@@ -14,6 +14,13 @@ from app.core.auth import UserContext
 from app.api.v1.endpoints import kite
 from app.services.exchanges.kite import token_reveal_mfa as mfa
 
+@pytest.fixture(autouse=True)
+def isolate_login_delegation(monkeypatch):
+    # This module tests the token-reveal MFA subsystem with an isolated fake
+    # SQLite connection (no real users/policy tables). Separate tests verify
+    # default-deny administrator delegation and 403/503 authorization behavior.
+    monkeypatch.setattr(kite, 'require_kite_login', lambda user: None)
+
 
 @pytest.fixture
 def store(tmp_path, monkeypatch):

@@ -49,3 +49,13 @@
 .sterling-pr-report .release-hero-footer>span{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;min-width:0;overflow-wrap:anywhere}
 .sterling-pr-report .release-hero-footer strong{color:var(--rc-text);font-weight:650}
 @media(max-width:750px){.sterling-pr-report .release-hero-title{flex-direction:column;gap:12px}.sterling-pr-report .release-version{flex:none;padding-top:0}}
+
+/* GitHub PR body: displayed verbatim and React-escaped, never interpreted as HTML. */
+.sterling-pr-report .pr-report-description{font-weight:650;line-height:1.5}
+.sterling-pr-report .pr-report-changelog{margin-top:10px;max-width:100%}
+.sterling-pr-report .pr-report-changelog summary{display:list-item;list-style-position:inside;cursor:pointer;min-height:40px;align-content:center;font-weight:700;color:var(--rc-text);font-size:12px;text-decoration:underline;text-underline-offset:3px}
+.sterling-pr-report .pr-report-changelog summary:focus-visible{outline:2px solid var(--rc-text);outline-offset:3px}
+.sterling-pr-report .pr-report-changelog__intro{font-size:11px;line-height:1.5;color:var(--rc-muted);margin:5px 0 9px}
+.sterling-pr-report .pr-report-changelog__body{white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal;font:inherit;line-height:1.65;max-height:580px;overflow-y:auto;margin:0;padding:14px;background:var(--rc-inset);color:var(--rc-text);border:1px solid var(--rc-border);border-radius:9px;tab-size:2}
+.sterling-pr-report .pr-report-changelog__warning{padding:8px 0;color:var(--rc-muted);font-size:11px}
+@media(max-width:750px){.sterling-pr-report .pr-report-changelog__body{max-height:460px;padding:10px}}

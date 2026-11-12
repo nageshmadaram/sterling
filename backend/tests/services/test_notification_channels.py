@@ -23,6 +23,8 @@ def notify_db(tmp_path, monkeypatch):
     monkeypatch.setattr(db, "_DB_PATH", path)
     monkeypatch.setattr(db, "_available", True)
     db.init()
+    from app.services.auth import user_store
+    user_store._init_table()  # same migration sequence as production startup
     nr._initialised_paths.clear()
     nr.notification_router.reset_for_tests()
     yield

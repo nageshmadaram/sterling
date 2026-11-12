@@ -14,6 +14,8 @@ beforeEach(()=>{vi.resetAllMocks();api.get.mockImplementation(async(url:string)=
  if(url==='/api/v1/admin/directory')return {users:[member],brokers:[]};
  if(url==='/api/v1/auth/users')return {current_user_id:'admin',users:[member]};
  if(url==='/api/v1/admin/access-requests')return {requests:[]};
+ if(url==='/api/v1/admin/telegram-user/settings')return {configured:false,token_set:false,username:'',bot_link:'',source:'none',worker_state:'unconfigured'};
+ if(url==='/api/v1/admin/telegram-user/users')return {users:[],features:[]};
  if(url.endsWith('/features'))return {user_id:'member',revision:3,features:member.features};
  if(url.endsWith('/configuration-access'))return {...capabilities,user_id:'member',administrator:false};
  throw Error(url);
@@ -73,10 +75,11 @@ it('offers the system Telegram bot on the administrator\'s Telegram tab only',as
  fireEvent.click(screen.getByRole('button',{name:/^Telegram ·/}));
  expect(await screen.findByRole('heading',{name:'System bot'})).toBeVisible();
  expect(screen.getByRole('button',{name:'Test and save'})).toBeVisible();
- // The Telegram section lists who receives alerts, with the system bot underneath.
+ // The dedicated Telegram administration screen uses separate bot profiles.
  fireEvent.click(screen.getByRole('button',{name:'Telegram'}));
- expect(await screen.findByRole('heading',{name:'Telegram recipients'})).toBeVisible();
- expect(screen.getByRole('row',{name:/admin — Not linked/})).toBeVisible();
+ expect(await screen.findByRole('heading',{name:'Telegram Control'})).toBeVisible();
+ expect(screen.getByRole('heading',{name:'Administrator Bot'})).toBeVisible();
+ expect(screen.getByRole('heading',{name:'Sterling User Bot'})).toBeVisible();
 });
 
 
@@ -165,4 +168,25 @@ it('keeps an unsaved access draft when a tier shortcut is cancelled',async()=>{
  expect(screen.getByRole('combobox',{name:'Account tier'})).toHaveValue('Sterling Basic');
  expect(within(tiers).getByRole('button',{name:/Sterling Basic/})).toHaveAttribute('aria-pressed','true');
  expect(api.put).not.toHaveBeenCalled();
+});
+
+it('shows only the selected Sterling user\'s brokers in their detail view',async()=>{
+ const base=api.get.getMockImplementation()!;
+ const own={id:'owned-kite',user_id:'member',label:'Member Kite',kite_user_id:'TEST_MEMBER',is_active:true,
+  connected:false,has_credentials:true,updated_at_ms:10};
+ const other={...own,id:'other-kite',user_id:'different-sterling-user',label:'Other User Kite',kite_user_id:'TEST_OTHER'};
+ api.get.mockImplementation(async(url:string)=>{
+   if(url==='/api/v1/admin/directory')return {users:[{...member,brokers:[own]}],brokers:[own,other]};
+   if(url==='/api/v1/admin/brokers')return {brokers:[own,other],preferred_login_by_user:{}};
+   if(url.includes('/login-credentials'))return {password_saved:false};
+   return base(url);
+ });
+ show();
+ await screen.findByRole('heading',{name:'Member'});
+ fireEvent.click(screen.getByRole('button',{name:/^Brokers · 1/}));
+ const section=await screen.findByRole('region',{name:'Broker connections for Member'});
+ expect(within(section).getByRole('article',{name:'Broker connection Member Kite'})).toBeVisible();
+ expect(within(section).queryByRole('article',{name:'Broker connection Other User Kite'})).toBeNull();
+ expect(within(section).getByRole('button',{name:'Open Broker Accounts Studio'})).toBeVisible();
+ expect(api.post).not.toHaveBeenCalled();
 });

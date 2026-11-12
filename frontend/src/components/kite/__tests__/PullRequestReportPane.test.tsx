@@ -84,3 +84,42 @@ it('hides a cached report immediately after GitHub viewing is refused',async()=>
  await waitFor(()=>expect(screen.queryByRole('link',{name:'Open PR #437 on GitHub'})).toBeNull());
  expect(screen.queryByLabelText('Pull request totals')).toBeNull();
 });
+
+it('displays the full proposed GitHub changelog without treating the release as installed',async()=>{
+ const body='## Broker Accounts Studio\n\n- Owner-scoped default Kite login\n- Not deployed\n\n## Security\n- Revoked Telegram grant';
+ mock.get.mockResolvedValue({...sample,pull_requests:sample.pull_requests.map((p,i)=>i===0?{...p,body,body_truncated:false}:p)});
+ view();
+ await screen.findByRole('link',{name:'Open PR #437 on GitHub'});
+ const toggle=screen.getByText('Full PR changelog');
+ fireEvent.click(toggle);
+ const text=screen.getByText(/Owner-scoped default Kite login/);
+ expect(text).toBeInTheDocument();
+ expect(text).toHaveTextContent('Not deployed');
+ expect(screen.getByText(/proposed changes, not proof of deployment/)).toBeVisible();
+});
+
+it('searches PR changelog contents while preserving the exact GitHub PR link',async()=>{
+ mock.get.mockResolvedValue({...sample,pull_requests:sample.pull_requests.map((p,i)=>i===0?{...p,body:'Unique Telegram owner lease\nNOT DEPLOYED'}:p)});
+ view();await screen.findByRole('link',{name:'Open PR #437 on GitHub'});
+ fireEvent.change(screen.getByRole('searchbox',{name:'Search pull requests'}),{target:{value:'Unique Telegram owner lease'}});
+ expect(screen.getByRole('link',{name:'Open PR #437 on GitHub'})).toBeVisible();
+ expect(screen.queryByRole('link',{name:'Open PR #408 on GitHub'})).toBeNull();
+});
+
+it('escapes malicious PR body content and warns when GitHub description is truncated',async()=>{
+ const body='<img src=x onerror=alert(1)>\n## Release not deployed';
+ mock.get.mockResolvedValue({...sample,pull_requests:sample.pull_requests.map((p,i)=>i===0?{...p,body,body_truncated:true}:p)});
+ const {container}=view();
+ await screen.findByRole('link',{name:'Open PR #437 on GitHub'});
+ fireEvent.click(screen.getByText('Full PR changelog'));
+ expect(screen.getByText(/GitHub description exceeded the display limit/)).toHaveAttribute('role','status');
+ expect(screen.getByText(/<img src=x onerror=alert/)).toBeVisible();
+ expect(container.querySelector('img')).toBeNull();
+});
+
+it('rejects fabricated PR-body types and oversized descriptions',()=>{
+ const inflated={...sample,pull_requests:sample.pull_requests.map((p,i)=>i===0?{...p,body:'x'.repeat(65_537)}:p)};
+ expect(reportIsValid(inflated)).toBe(false);
+ const injected={...sample,pull_requests:sample.pull_requests.map((p,i)=>i===0?{...p,body:{html:'bad'}}:p)};
+ expect(reportIsValid(injected)).toBe(false);
+});

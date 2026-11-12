@@ -1165,3 +1165,241 @@ Delivery status: PR #565 ready for review; no runtime deployment. GitHub check r
   "reconciliation": "Security source patch staged for review; independently verify deployed process and customer event audit before treating incident as mitigated."
 }
 ```
+
+## Kite login delegation and Telegram MFA onboarding (2026-11-12)
+
+```sterling-work-record
+{
+  "id": "pending:admin-granted-kite-login-telegram-mfa-20261112",
+  "status": "pending",
+  "title": "Separate administrator-approved Kite login permission from user Telegram MFA invitation",
+  "branch": "security/admin-granted-kite-login-20261112",
+  "goal": "Authorize a Sterling user to manage only their own Kite login after explicit administrator grant, and let admin send a nonsecret MFA onboarding invitation to an approved dedicated bot destination",
+  "scope": "Persistent SQLite admin-granted expiring Kite-login permission, audited CAS mutation, all interactive login/session boundaries, Telegram admin-bot leakage containment, MFA invitation endpoint, admin/user UI, isolated tests and architecture handover",
+  "blocker": "User bot worker, verified Telegram identity enrollment and per-feature bot grants not implemented; shared production backend maintenance requires independently verified customer-safe restart evidence",
+  "plan": [
+    "Only designated admin can grant/revoke per-user Kite login management with expiry and revision; default deny and preserve protective sessions.",
+    "Require explicit permission for signed Kite callback, interactive browser login, assisted login and owner login credential management.",
+    "Restrict the existing admin Telegram controller from performing customer-assisted login and customer-targeted login reminders.",
+    "Allow rate-limited MFA setup invitation through a configured reachable dedicated non-admin Telegram bot only; no TOTP seed, QR or recovery code leaves authenticated Sterling.",
+    "Implement full two-bot system, approved Telegram identity enrollment, command-level feature gates and account-bound callbacks in later separately tested work."
+  ],
+  "verification": [
+    "173 backend focused security/login/account isolation tests passed",
+    "TypeScript strict typecheck and seven focused frontend tests passed",
+    "bash -n scripts/sterlingctl, Python compileall, git diff --check",
+    "Production bot, shared backend restart, polling and interactive user-bot acceptance NOT tested"
+  ],
+  "validation": [
+    "All changes in isolated worktree with synthetic database/bot transport; no production service or customer Kite session touched.",
+    "Current public UI still previously observed at ca2098cd9560, not this branch."
+  ],
+  "reconciliation": "Review security diff and complete independent user-bot deployment before merging/production. This milestone does NOT claim full Telegram redesign."
+}
+```
+
+## Separate Telegram user bot — Phase 2 (2026-11-12)
+
+```sterling-work-record
+{
+  "id": "pending:telegram-user-identity-approval-v2-20261112",
+  "status": "pending",
+  "title": "Separate admin/user Telegram bots with verified enrollment, per-feature grants and secure MFA guidance",
+  "branch": "feat/telegram-user-approval-bot-20261112",
+  "goal": "Redesign Telegram administration and user onboarding while preserving per-Sterling-user isolation and no implicit Kite authority",
+  "scope": "New user bot token management and independent poller; private /start proof; DB-approved users/grants/revocation; admin and user UI; admin bot platform-only command containment; MFA invitation bound to approved security-help grant",
+  "blocker": "Depends on draft PR #636 and full independent review; legacy outbound alert migration and live tenant restart safety are unverified; user bot not configured in production",
+  "plan": [
+    "Admin configures distinct BotFather user bot in guided UI.",
+    "User submits Telegram ID, proves it from the exact private Telegram sender and receives admin approval.",
+    "Server enforces per-feature, expiry and revocation checks for every bot action.",
+    "Migrate existing legacy customer alerts separately with delivery and rollback proof before backend deployment."
+  ],
+  "verification": [
+    "PYTHONPATH=backend backend/.venv/bin/python -m pytest -q backend/tests/test_telegram_user_enrollment.py backend/tests/test_telegram_mfa_setup_invite.py backend/tests/test_telegram_desk_owner.py backend/tests/test_telegram_kite.py backend/tests/test_telegram_mobile_login.py backend/tests/test_telegram_user_alerts.py backend/tests/test_telegram_desk.py backend/tests/test_telegram_kite_login.py backend/tests/test_telegram_login_upgrade.py backend/tests/test_kite_login_admin_grants.py backend/tests/test_kite_assisted_login.py backend/tests/test_account_policy.py backend/tests/test_configuration_policy.py",
+    "cd frontend && ./node_modules/.bin/tsc --noEmit && ./node_modules/.bin/vitest run src/components/kite/__tests__/MyTelegramCard.test.tsx src/components/admin/__tests__/Administration.test.tsx src/components/admin/AccessEditor.test.tsx",
+    "cd frontend && npm run build"
+  ],
+  "validation": [
+    "Backend base regression suite 211 passed; supplementary policy tests 12 passed.",
+    "Frontend TypeScript, production build, 22 focused UI tests passed.",
+    "No real Telegram bot/credential/broker use and no live service restart/deploy performed."
+  ],
+  "reconciliation": "Explicit review required for bot identity proof, legacy alert delivery migration, independent security approval, real device and production release gate."
+}
+```
+
+## Per-user Telegram alert migration cutover (2026-11-12)
+
+```sterling-work-record
+{
+  "id": "pending:telegram-alert-migration-cutover-20261112",
+  "status": "pending",
+  "title": "Proof-gated per-tenant legacy Telegram alert cutover to verified user bot",
+  "branch": "feat/telegram-user-alert-cutover-20261112",
+  "goal": "Prevent cross-user and admin-bot disclosures during customer alert migration without dropping protective lifecycle evidence",
+  "scope": "Admin CAS-activated route and user confirmation; live and simulation outbox preflight; routed lifecycle/signal/notification/Snapback adapters; customer legacy-conversion alert isolation; UI and regressions",
+  "blocker": "Depends on draft PRs #636/#637, distinct bot provisioning, independent security review, real Telegram two-way proof, live outgoing alert migration/rollback acceptance, and shared backend maintenance gate; not deployed",
+  "plan": [
+    "Verify customer bot identity and user /confirmalerts receipt; require individual admin authorization.",
+    "Activate only when both live and simulation lifecycle queues are readable and empty under a single SQLite transaction.",
+    "Route every audited sender to the verified user bot without legacy fallback after cutover; preserve old configs as audit evidence.",
+    "Retain failed lifecycle events, block old signals replay and enforce bot-token-rotation re-confirmation.",
+    "Reject rollback to any older backend binary that ignores the persisted cutover state."
+  ],
+  "verification": [
+    "PYTHONPATH=backend python -m pytest -q backend/tests/test_telegram_user_alert_cutover.py backend/tests/test_telegram_user_enrollment.py backend/tests/test_telegram_mfa_setup_invite.py backend/tests/test_telegram_kite.py backend/tests/test_telegram_user_alerts.py backend/tests/services/test_telegram_alert_delivery.py backend/tests/services/test_telegram_lifecycle_outbox.py backend/tests/test_telegram_login_confirmation.py backend/tests/test_telegram_kite_login.py backend/tests/test_telegram_desk_owner.py backend/tests/services/test_notification_channels.py backend/tests/services/test_notification_router.py backend/tests/unit/test_snapback_alert_telegram_sink.py backend/tests/unit/test_snapback_alert_delivery_audit.py",
+    "cd frontend && ./node_modules/.bin/tsc --noEmit && ./node_modules/.bin/vitest run src/components/admin/TelegramAccessHub.test.tsx src/components/admin/__tests__/Administration.test.tsx src/components/admin/AccessEditor.test.tsx src/components/kite/__tests__/MyTelegramCard.test.tsx",
+    "cd frontend && npm run build"
+  ],
+  "validation": [
+    "226 backend tests passed before last negative-case additions; 19 dedicated cutover tests passed afterward.",
+    "25 focused frontend tests, TypeScript and production build passed.",
+    "No live customer broker or Telegram interaction and no production restart performed."
+  ],
+  "reconciliation": "Preserve historic legacy destination data; block old-binary rollback after cutover; repeat final pinned-head verification before any production approval."
+}
+```
+
+## Durable Telegram legacy delivery leases (2026-11-12)
+
+```sterling-work-record
+{
+  "id": "pending:telegram-cutover-legacy-lease-20261112",
+  "status": "pending",
+  "title": "Durable per-tenant legacy Telegram delivery barrier across admin cutover",
+  "branch": "security/telegram-cutover-delivery-lease-20261112",
+  "goal": "Prevent a selected historic Telegram recipient from receiving sensitive customer messages after their administrator-approved user-bot cutover",
+  "scope": "SQLite in-flight recipient lease, atomic activation guard, owner simulation mapping, all legacy send adapters, operator count UI, crash-safe no-timeout policy and regression tests",
+  "blocker": "Independent review required. Requires stacked drafts #636, #637, #638, exact release compatibility and no prior-version workers; real live getUpdates/sendMessage and broker-safe release unverified.",
+  "plan": [
+    "Apply durable old-recipient reservation in each upgraded network-send adapter; block admin activation until every lease releases.",
+    "Map simulation identities to their real owner for routing and reservations.",
+    "Leave crash leases durable rather than guessing a timeout; require independently reviewed recovery.",
+    "Verify full Telegram/Kite account ownership regressions; prohibit pre-lease worker rollback after user-bot activation."
+  ],
+  "verification": [
+    "PYTHONPATH=backend python -m pytest -q backend/tests/test_telegram_user_alert_cutover.py backend/tests/test_telegram_user_enrollment.py backend/tests/test_telegram_mfa_setup_invite.py backend/tests/test_telegram_kite.py backend/tests/test_telegram_user_alerts.py backend/tests/services/test_telegram_alert_delivery.py backend/tests/services/test_telegram_lifecycle_outbox.py backend/tests/test_telegram_login_confirmation.py backend/tests/test_telegram_kite_login.py backend/tests/test_telegram_desk_owner.py backend/tests/services/test_notification_channels.py backend/tests/services/test_notification_router.py backend/tests/unit/test_snapback_alert_telegram_sink.py backend/tests/unit/test_snapback_alert_delivery_audit.py backend/tests/test_telegram_welcome_clean.py backend/tests/test_telegram_recovery_20261028.py backend/tests/test_telegram_operator.py backend/tests/test_telegram_menu_recovery.py",
+    "PYTHONPATH=backend python -m pytest -q backend/tests/test_account_policy.py backend/tests/test_configuration_policy.py backend/tests/test_kite_login_admin_grants.py backend/tests/test_kite_assisted_login.py backend/tests/test_telegram_mobile_login.py backend/tests/test_telegram_desk.py backend/tests/test_telegram_sign_in.py",
+    "cd frontend && ./node_modules/.bin/tsc --noEmit && ./node_modules/.bin/vitest run src/components/admin/TelegramAccessHub.test.tsx src/components/admin/__tests__/Administration.test.tsx src/components/admin/AccessEditor.test.tsx src/components/kite/__tests__/MyTelegramCard.test.tsx && npm run build"
+  ],
+  "validation": [
+    "285 Telegram/notifications backend tests passed; 127 account-policy/Kite auth tests passed; 26 frontend UI tests plus TypeScript and build passed.",
+    "Dedicated real-SQLite lease interleaving tests demonstrate no old-recipient network call after activation.",
+    "No broker login, customer Telegram API use, production restart, merge or deploy."
+  ],
+  "reconciliation": "Hosted CI, immutable worker fleet verification, single-process Telegram polling, supervised orphan lease recovery, recipient migration checks, independently reviewed rollback and release gates remain open."
+}
+```
+
+## Fenced Telegram polling and release compatibility (2026-11-13)
+
+```sterling-work-record
+{
+  "id": "pending:telegram-fenced-polling-release-20261113",
+  "status": "pending",
+  "title": "Fenced one-owner Telegram pollers, durable update offsets and rollback compatibility preflight",
+  "branch": "security/telegram-fenced-poll-rollback-20261113",
+  "goal": "Prevent duplicate admin/user getUpdates pollers, stale confirmation replay after bot token rotation, and legacy customer target mutation after user-bot cutover",
+  "scope": "Per-token fenced SQLite owner epochs and renewals; two independently supervised pollers; persisted per-token update offset; first-new-token stale queue skip; provider webhook conflict detection; legacy user/admin target CRUD guards and no destructive backlog expiry; read-only candidate rollback preflight and operator runbook",
+  "blocker": "Depends on draft PR #639 and predecessors (#638/#637/#636); separate BotFather user bot, real-device approval and alert receipt, independent security, hosted CI, single DB/worker proof, clock synchronization, rollback restore and broker-safe release remain unverified.",
+  "plan": [
+    "Block duplicate same-token pollers at a shared SQLite fence; cancel on lost lease/rotation while preserving broker runtime.",
+    "Persist user-bot update offsets, skip old provider queue on first token use, refuse stale verification replay.",
+    "Refuse legacy target mutations and provider test sends after migration and preserve every pending lifecycle event.",
+    "Fail static release checker for incompatible source, active old-send leases, active poll claims or missing DB schema; never imply release approval.",
+    "Keep all PRs draft until real Telegram, multi-host, rollback and broker maintenance proofs pass."
+  ],
+  "verification": [
+    "PYTHONPATH=backend python -m pytest -q backend/tests/test_telegram_poll_ownership.py backend/tests/test_telegram_release_preflight.py backend/tests/test_telegram_user_alert_cutover.py backend/tests/test_telegram_user_enrollment.py backend/tests/test_telegram_mfa_setup_invite.py backend/tests/test_telegram_kite.py backend/tests/test_telegram_user_alerts.py backend/tests/services/test_telegram_alert_delivery.py backend/tests/services/test_telegram_lifecycle_outbox.py backend/tests/test_telegram_login_confirmation.py backend/tests/test_telegram_kite_login.py backend/tests/test_telegram_desk_owner.py backend/tests/services/test_notification_channels.py backend/tests/services/test_notification_router.py backend/tests/unit/test_snapback_alert_telegram_sink.py backend/tests/unit/test_snapback_alert_delivery_audit.py backend/tests/test_telegram_welcome_clean.py backend/tests/test_telegram_recovery_20261028.py backend/tests/test_telegram_operator.py backend/tests/test_telegram_menu_recovery.py",
+    "PYTHONPATH=backend python -m pytest -q backend/tests/test_account_policy.py backend/tests/test_configuration_policy.py backend/tests/test_kite_login_admin_grants.py backend/tests/test_kite_assisted_login.py backend/tests/test_telegram_mobile_login.py backend/tests/test_telegram_desk.py backend/tests/test_telegram_sign_in.py",
+    "cd frontend && ./node_modules/.bin/tsc --noEmit && ./node_modules/.bin/vitest run src/components/admin/TelegramAccessHub.test.tsx src/components/admin/__tests__/Administration.test.tsx src/components/admin/AccessEditor.test.tsx src/components/kite/__tests__/MyTelegramCard.test.tsx && npm run build"
+  ],
+  "validation": [
+    "304 selected Telegram/notifications backend tests passed, 127 account/Kite authorization tests passed.",
+    "26 focused UI tests, TypeScript and production frontend build passed.",
+    "A presentation-manager identity mismatch assertion failed on both unchanged PR #639 and current branch and remains unrelated to Telegram.",
+    "No production broker/Telegram interactions or service deployment occurred."
+  ],
+  "reconciliation": "Verify exact candidate static preflight after commit, hosted CI, single polling owner across actual hosts, real identity and delivery evidence, independent security approval and compatible release/rollback before deployment."
+}
+```
+
+## Broker Accounts Studio redesign (2026-11-13)
+
+```sterling-work-record
+{
+  "id": "pending:broker-accounts-studio-20261113",
+  "status": "pending",
+  "title": "Broker Accounts Studio with admin-preferred sign-in, owner permissions and Kite verification UX",
+  "branch": "feat/broker-accounts-studio-20261113",
+  "goal": "Redesign Sterling broker connection setup, safe owner assignment, account preference and Kite verification recovery",
+  "scope": "Responsive searchable admin connection library, add/edit/remove and existing safe reassignment, optional preferred after creation, owner-only user sign-in preference, explicit login grants, guided code/recovery, password non-transfer across tenants",
+  "blocker": "Real broker device UX acceptance, security review, provider terms, hosted exact-commit CI, broker safety/rollback and compatible release unverified. Other broker provider auth adapters outside this version.",
+  "plan": [
+    "Admin registers any number of Kite profiles assigned exclusively to regular Sterling users and may request a default sign-in preference.",
+    "Users with explicit administrator login grant select owned profiles and set preferred sign-in without changing active execution identity.",
+    "Keep official Kite login accessible when selector/auth challenge fails; do not fabricate TOTP availability.",
+    "Clear saved session and password on broker reassignment, retaining history and safety gates.",
+    "Complete accessible mobile/desktop acceptance, independent broker-security review and exact-commit CI before release."
+  ],
+  "verification": [
+    "PYTHONPATH=backend python -m pytest -q backend/tests/test_kite_login_preference.py backend/tests/test_kite_accounts.py backend/tests/test_workspace_access.py backend/tests/test_kite_login_admin_grants.py backend/tests/test_kite_assisted_login.py backend/tests/test_account_policy.py backend/tests/test_configuration_policy.py backend/tests/test_kite_login_credentials.py",
+    "cd frontend && ./node_modules/.bin/tsc --noEmit && ./node_modules/.bin/vitest run src/components/admin/BrokerAccountsStudio.test.tsx src/components/admin/__tests__/Administration.test.tsx src/components/kite/__tests__/KiteAssistedLogin.test.tsx src/components/kite/__tests__/ConnectPane.saved-login-access.test.tsx src/components/kite/__tests__/ConnectPane.navigator.test.tsx src/components/kite/__tests__/ConnectPane.settings-hub.test.tsx src/components/kite/__tests__/simulationView.denied.test.tsx",
+    "cd frontend && npm run build"
+  ],
+  "validation": [
+    "171 backend tests passed; 90 final UI tests passed; 10 focused account-preference security tests passed.",
+    "No production broker API or login changes, merge, release or publishing performed.",
+    "Pending independent real-device UX/security verification and final pinned-head test/build."
+  ],
+  "reconciliation": "Support only one owner per broker profile; other broker providers and true multi-user delegated brokerage access need separate broker-approved designs."
+}
+```
+
+
+### Broker verification hidden-field follow-up (2026-11-13)
+
+This draft adds a known Kite-origin verification-method chooser transition **after positive password acceptance and before TOTP input visibility**. The code does not infer a valid broker challenge or submit a human code. `select_verification_method(..., chooser_preselected=True)` avoids toggling the method again. Synthetic regression covers hidden-field and visible-field variants, fake callback capture and untrusted origins. Live Kite mobile/desktop acceptance remains pending.
+
+Final source verification for hidden-field follow-up: **171 backend**, **90 React frontend** tests passed; TypeScript and frontend production bundle passed. Exact hosted PR-head CI, real Kite UX, privacy review, and production rollback acceptance remain unverified.
+
+
+### Broker cancellation truthfulness and permission-read failure (2026-11-13)
+
+Active Kite assisted-login cancellation now verifies the final owner-scoped attempt state before claiming success, including the case where signed broker login completes during DELETE. Unknown outcomes remain unknown. Embedded login blocks requests if permission lookup fails and offers a retry. Source verification: **171 backend** and **94 React UI** tests, TypeScript and frontend build passed; no production Kite activity. See `docs/architecture/STERLING_BROKER_ACCOUNTS_STUDIO_V1.md`.
+
+
+### Broker safe manual-login handoff (2026-11-13)
+
+Before switching from assisted to official Kite login, require a confirmed `cancelled` terminal state of the active owner-scoped attempt. Suppress a second login for completed or unknown outcomes. This avoids conflicting provider sessions while preserving backend-signed callback and trading restrictions. Isolated source verification: **171 backend tests, 96 React UI tests, TypeScript and frontend production build passed**; no real broker calls. PR #641 remains a dependent draft.
+
+## PR changelog visibility amendment (2026-11-13)
+
+```sterling-work-record
+{
+  "id": "pending:integrated-pr-changelog-ui-20261113",
+  "status": "pending",
+  "title": "Expose full GitHub PR changelog in Sterling Pull Requests screen",
+  "branch": "release/telegram-broker-studio-reviewed-20261113",
+  "goal": "Keep integrated PR #644's full change history visible in the app's Pull Requests section without falsely claiming any draft PR was installed.",
+  "scope": "Add bounded optional PR description and explicit truncation contract to authorized report, searchable escaped disclosure in PR UI, and regression tests.",
+  "blocker": "The compatible application frontend/backend has not been deployed and the production broker/Telegram safety gates have not been verified. Never confuse draft PR descriptions with installed Release Notes.",
+  "plan": [
+    "Use GitHub PR list body already retrieved by the existing authorized backend report, with no additional network permissions.",
+    "Display exact GitHub text without evaluating HTML or scripts; warn when unavailable or truncated.",
+    "Retain installed-build Release Notes as a separate source of truth from draft pull requests.",
+    "Run PR-report, authorization, Kite preference, Telegram polling, TypeScript and frontend build tests.",
+    "Require runtime compatibility and independent production release acceptance before deployment."
+  ],
+  "verification": [
+    "PYTHONPATH=backend python -m pytest -q backend/tests/test_pull_request_report.py backend/tests/test_kite_login_preference.py backend/tests/test_telegram_poll_ownership.py backend/tests/test_telegram_release_preflight.py",
+    "cd frontend && ./node_modules/.bin/tsc --noEmit && ./node_modules/.bin/vitest run src/components/kite/__tests__/PullRequestReportPane.test.tsx src/components/kite/__tests__/ChangelogPane.test.tsx src/components/kite/__tests__/ChangelogManifest.test.ts && npm run build"
+  ],
+  "validation": [
+    "39 selected backend tests passed; 21 targeted frontend/release tests passed; TypeScript and production build passed.",
+    "Source-only implementation; no production broker, Telegram, merge, backend restart or Cloudflare publish."
+  ],
+  "reconciliation": "Verify approved PR body is visible and searchable for the correct PR in production after a compatible release, and that the Release Notes page still shows only installed commits."
+}
+```

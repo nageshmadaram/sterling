@@ -368,8 +368,19 @@ async def _application_lifespan(app: FastAPI):
     opening_volume_task = _opening_start()
 
     # ── Telegram bot + Kite signal alerts ────────────────────────────────────
+    from app.services.notifications import telegram_poll_ownership as _tg_owner
     from app.services.notifications import telegram_bot as _tg_bot
-    tg_bot_task = asyncio.create_task(_supervise_telegram("control", _tg_bot.poll_loop))
+    tg_bot_task = asyncio.create_task(_supervise_telegram(
+        'control', lambda: _tg_owner.run_owned(
+            'control', lambda: _tg_bot._tg.TELEGRAM_TOKEN,
+            _tg_bot.poll_loop,
+            on_state=lambda state: _tg_bot._poll_status.update(state=state))))
+    from app.services.notifications import telegram_user_bot as _tg_user_bot
+    tg_user_bot_task = asyncio.create_task(_supervise_telegram(
+        'sterling_user', lambda: _tg_owner.run_owned(
+            'sterling_user', lambda: _tg_user_bot.config()[0],
+            _tg_user_bot.poll_loop,
+            on_state=lambda state: setattr(_tg_user_bot, '_status', state))))
     tg_kite_alert_task = asyncio.create_task(_supervise_telegram(
         "alerts", lambda: _background_kite_alerts(interval=15)))
     log.info("Telegram control + lifecycle/signal alert workers supervised")
@@ -413,6 +424,7 @@ async def _application_lifespan(app: FastAPI):
         'ticker_watchdog': ticker_watchdog_task,
         'broker_session_keeper': kite_session_task,
         'telegram_control': tg_bot_task,
+        'telegram_user': tg_user_bot_task,
         'telegram_alerts': tg_kite_alert_task,
     }
     app.state.critical_workers.update({f'live_safety_{i}': task for i, task in enumerate(live_runtime_handles.tasks)})
@@ -459,7 +471,7 @@ async def _application_lifespan(app: FastAPI):
 
     await _live_runtime.stop_live_runtime(live_runtime_handles)
 
-    for _t in (tg_bot_task, tg_kite_alert_task):
+    for _t in (tg_bot_task, tg_user_bot_task, tg_kite_alert_task):
         _t.cancel()
         try:
             await _t
@@ -679,6 +691,11 @@ def create_app() -> FastAPI:
     # Kite-exclusive Sterling Kite Engine options engine (scanner + advisory/auto-exec)
     from app.api.v1.endpoints.kite_engine import router as kite_engine_router
     app.include_router(kite_engine_router, prefix="/api/v1")
+
+    # Separate verified, approved Sterling-user bot; never reuse the admin bot.
+    from app.api.v1.endpoints.telegram_user_portal import user_router, admin_router
+    app.include_router(user_router, prefix="/api/v1")
+    app.include_router(admin_router, prefix="/api/v1")
 
     # Kite-specific Telegram alert targets (per-user)
     from app.api.v1.endpoints.kite_telegram import router as kite_telegram_router

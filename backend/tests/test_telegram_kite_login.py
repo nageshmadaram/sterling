@@ -37,7 +37,7 @@ def _labels(kb):
 
 @pytest.mark.asyncio
 async def test_no_saved_login_points_to_the_browser(monkeypatch, fresh):
-    monkeypatch.setattr(kl, "loginable_accounts", lambda: [])
+    monkeypatch.setattr(kl, "loginable_accounts", lambda uid: [])
     await kl.start("123", 5)
     text, kb, _ = fresh[-1]
     assert "No live Kite account has a saved user ID and password" in text
@@ -46,7 +46,7 @@ async def test_no_saved_login_points_to_the_browser(monkeypatch, fresh):
 
 @pytest.mark.asyncio
 async def test_one_tap_starts_assisted_login_with_the_saved_password(monkeypatch, fresh):
-    monkeypatch.setattr(kl, "loginable_accounts", lambda: [ACCT])
+    monkeypatch.setattr(kl, "loginable_accounts", lambda uid: [ACCT])
     monkeypatch.setattr(kl, "saved_login", lambda uid, aid: ("AB1234", "s3cret", "fernet:v1"))
     started = {}
     def start(user_id, account_id, username, password, version, **kw):
@@ -66,7 +66,7 @@ async def test_one_tap_starts_assisted_login_with_the_saved_password(monkeypatch
 @pytest.mark.asyncio
 async def test_several_accounts_offer_a_choice(monkeypatch, fresh):
     other = SimpleNamespace(**{**ACCT.__dict__, "id": "KITE-2", "label": "Second"})
-    monkeypatch.setattr(kl, "loginable_accounts", lambda: [ACCT, other])
+    monkeypatch.setattr(kl, "loginable_accounts", lambda uid: [ACCT, other])
     await kl.start("123", 5)
     text, kb, _ = fresh[-1]
     assert "Which account?" in text
@@ -177,7 +177,7 @@ async def test_morning_reminder_carries_the_login_button(monkeypatch):
         sent.update(text=text, kb=reply_markup)
         return True
     monkeypatch.setattr(telegram, "send", send)
-    monkeypatch.setattr(kl, "loginable_accounts", lambda: [ACCT])
+    monkeypatch.setattr(kl, "loginable_accounts", lambda uid: [ACCT])
     class Monday(real_datetime):
         @classmethod
         def now(cls, tz=None):
@@ -186,8 +186,7 @@ async def test_morning_reminder_carries_the_login_button(monkeypatch):
     auth._login_reminded.clear()
     acct = SimpleNamespace(id="KITE-1", label="Family <Kite>", is_paper=False, access_token_enc="", token_expires_at=None)
     await auth._remind_daily_login(acct)
-    assert sent["kb"] == {"inline_keyboard": [[{"text": "🔑 Log in to Kite", "callback_data": "kal|KITE-1"}]]}
-    assert "reply with your 6-digit code" in sent["text"] and "Family &lt;Kite&gt;" in sent["text"]
+    assert sent == {}  # The account has no verified admin owner; no cross-tenant reminder.
 
 
 @pytest.mark.asyncio
@@ -200,7 +199,7 @@ async def test_a_second_nudge_comes_at_nine_and_never_more(monkeypatch):
         sent.append(text)
         return True
     monkeypatch.setattr(telegram, "send", send)
-    monkeypatch.setattr(kl, "loginable_accounts", lambda: [ACCT])
+    monkeypatch.setattr(kl, "loginable_accounts", lambda uid: [ACCT])
     clock = {"t": (8, 35)}
     class Clock(real_datetime):
         @classmethod
@@ -212,8 +211,7 @@ async def test_a_second_nudge_comes_at_nine_and_never_more(monkeypatch):
     for t in [(8, 35), (8, 45), (9, 2), (9, 20), (11, 0)]:
         clock["t"] = t
         await auth._remind_daily_login(acct)
-    assert len(sent) == 2
-    assert "before 09:15" in sent[0] and "before 09:15" in sent[1]
+    assert sent == []  # Customer reminders must never be sent to the admin chat.
 
 
 def test_offline_desk_leads_with_the_login_button(monkeypatch):
