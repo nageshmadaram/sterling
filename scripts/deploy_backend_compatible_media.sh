@@ -47,6 +47,13 @@ except (OSError,ValueError,TypeError):
 PY
 )" || abort 'cannot query running backend identity'
 [[ "$BACKEND_SHA" == "$APPROVED_SHA" ]] || abort "backend SHA $BACKEND_SHA is not the approved $APPROVED_SHA; do not risk MFA/backend skew"
+# Defend direct invocations of the older pinned-media helper against replacing
+# a newer, already compatible, publicly verified presentation release.
+if git cat-file -e "$BUILD_HELPER_SHA:scripts/check_presentation_noop.py" 2>/dev/null; then
+  if python3 -c "$(git show "$BUILD_HELPER_SHA:scripts/check_presentation_noop.py")" "$BACKEND_SHA" "$BUILD_HELPER_SHA"; then
+    exit 0
+  fi
+fi
 # Media HTML is read afresh by the running backend; the web gateway script is
 # executed afresh after web-only restart. Verify the installed bytes against
 # the approved commit (not against mutable local HEAD or remote main).

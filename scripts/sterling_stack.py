@@ -826,6 +826,8 @@ _NONRUNTIME_RELEASE_FILES = frozenset({
     'scripts/sterling_stack.py',
     'scripts/promote_prebuilt_ui.sh',
     'scripts/deploy_presentation.sh',  # Operator-only reviewed wrapper, not a live runtime.
+    'scripts/check_presentation_noop.py',  # Source-checked, read-only publisher no-op verification.
+    'scripts/tests/test_presentation_noop.py',  # Offline, fail-closed no-op regressions.
     'scripts/deploy_backend_compatible_media.sh',  # Approved pinned media-only rollout.
     'scripts/activate_reviewed_presentation.sh',  # Reviewed web-only manager activation.
     'scripts/stage_immutable_ui.py',  # Isolated commit-only frontend staging.

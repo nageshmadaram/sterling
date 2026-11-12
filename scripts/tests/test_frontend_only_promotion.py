@@ -248,7 +248,8 @@ def test_refuses_backend_contract_or_nonpresentation_delta(history,changed_path)
 @pytest.mark.parametrize('path',sorted(stack._BACKEND_NONRUNTIME_TEST_FILES)+[
     '.travis.yml', 'scripts/travis_pr_gate.py', 'scripts/tests/test_travis_pr_gate.py',
     'scripts/deploy_presentation.sh', 'scripts/activate_reviewed_presentation.sh', 'scripts/stage_immutable_ui.py',
-    'scripts/tests/test_stage_immutable_ui.py', 'DEPLOYMENT.md',
+    'scripts/tests/test_stage_immutable_ui.py',
+    'scripts/check_presentation_noop.py', 'scripts/tests/test_presentation_noop.py', 'DEPLOYMENT.md',
     'scripts/tests/mfa_gateway.test.mjs',
 ])
 def test_reviewed_test_and_ci_only_changes_preserve_runtime_proof(history,path):

@@ -42,6 +42,17 @@ local_head="$(git rev-parse HEAD)"
 git merge-base --is-ancestor "$local_head" "$target" || abort 'Local branch diverged; no automatic merge'
 git merge-base --is-ancestor "$backend_sha" "$target" || abort 'Running backend is not an ancestor of release'
 
+# Before selecting any older fallback, check whether the reviewed compatible
+# media UI is already live on BOTH local and Cloudflare routes. Source proof is
+# commit-pinned and requires exact backend/process/installed-template identity.
+# Execute from immutable target Git rather than local HEAD: the checkout must
+# not be fast-forwarded into newer MFA Python source merely to check status.
+if git cat-file -e "$target:scripts/check_presentation_noop.py" 2>/dev/null; then
+  if python3 -c "$(git show "$target:scripts/check_presentation_noop.py")" "$backend_sha" "$target"; then
+    exit 0
+  fi
+fi
+
 # HTML is re-read from disk on every authorized media request. Any other
 # backend runtime change cannot be deployed through this main-line publisher.
 # If the active broker already runs the previously reviewed TV/Radio release,
