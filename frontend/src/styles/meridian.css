@@ -264,7 +264,87 @@
   box-shadow: var(--shadow-md) !important;
 }
 
-/* 10 — Motion: reduced-motion and Motion: off remove every Meridian transition. */
+/* 10 — Meridian layout (presentation and navigation only; no logic, data or handlers change).
+   Principle: the working content is first on every page; decoration is removed, not restyled. */
+
+/* Home hub: a launcher list. One row per workspace: name, what it does, one action. */
+:root[data-appearance^="meridian"] .workspace-chooser:not(.workspace-chooser-reference) .chooser-options {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  max-width: 880px;
+}
+:root[data-appearance^="meridian"] .workspace-chooser:not(.workspace-chooser-reference) .chooser-workspace-card {
+  display: grid;
+  grid-template-columns: minmax(150px, 220px) minmax(0, 1fr) auto;
+  grid-template-areas: "top copy enter" "journey journey journey";
+  align-items: center;
+  column-gap: 20px;
+  row-gap: 6px;
+  padding: 16px 20px !important;
+  min-height: 0;
+}
+:root[data-appearance^="meridian"] .chooser-workspace-card .chooser-card-top { grid-area: top; }
+:root[data-appearance^="meridian"] .chooser-workspace-card .chooser-copy { grid-area: copy; align-self: center; }
+:root[data-appearance^="meridian"] .chooser-workspace-card .chooser-enter { grid-area: enter; white-space: nowrap; }
+:root[data-appearance^="meridian"] .chooser-workspace-card :is(.st-workspace-art,.chooser-unavailable-art) { display: none !important; }
+:root[data-appearance^="meridian"] .chooser-workspace-card :is(.st-journey,.st-workspace-journey,details) { grid-area: journey; }
+@media (max-width: 760px) {
+  :root[data-appearance^="meridian"] .workspace-chooser:not(.workspace-chooser-reference) .chooser-workspace-card {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "top" "copy" "enter" "journey";
+    row-gap: 10px;
+  }
+  :root[data-appearance^="meridian"] .chooser-workspace-card .chooser-enter { width: 100%; }
+}
+
+/* Administration: people and permissions first. The access-layers illustration is decoration
+   and its text is repeated in the legend, so it is removed; the overview stays one strip. */
+:root[data-appearance^="meridian"] .admin-account-hero {
+  display: block;
+  padding: 14px 18px;
+  min-height: 0;
+  background: transparent;
+  border-color: var(--border-subtle);
+}
+:root[data-appearance^="meridian"] .admin-account-hero .admin-account-model { display: none; }
+:root[data-appearance^="meridian"] .admin-account-hero h2 {
+  font-size: .9375rem;
+  line-height: 1.35;
+  letter-spacing: 0;
+  margin: 2px 0 4px;
+}
+:root[data-appearance^="meridian"] .admin-account-hero p { font-size: .8125rem; margin: 0 0 10px; max-width: 70ch; }
+:root[data-appearance^="meridian"] .admin-tier-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+:root[data-appearance^="meridian"] .admin-tier-legend > span {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  box-shadow: none;
+}
+:root[data-appearance^="meridian"] .admin-tier-statistics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 16px;
+}
+:root[data-appearance^="meridian"] .admin-tier-statistics > button {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: baseline;
+  gap: 8px;
+  min-height: 0;
+  padding: 6px 12px;
+  border-radius: var(--radius-sm);
+  box-shadow: none;
+}
+:root[data-appearance^="meridian"] .admin-tier-statistics > button strong { font-size: .9375rem; letter-spacing: 0; }
+:root[data-appearance^="meridian"] .admin-tier-statistics > button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent-primary);
+}
+:root[data-appearance^="meridian"] .admin-summary { margin-bottom: 14px; padding-bottom: 14px; }
+
+/* 11 — Motion: reduced-motion and Motion: off remove every Meridian transition. */
 @media (prefers-reduced-motion: reduce) {
   :root[data-appearance^="meridian"] .workspace-shell *,
   :root[data-appearance^="meridian"] .workspace-shell *::before,

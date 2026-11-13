@@ -1541,13 +1541,15 @@ Existing live-mode Kite profiles on the Ubuntu host still block restarting the s
   "title": "Add the Meridian Light and Dark theme with design and copy audits",
   "branch": "ccr-a3c0944b-vfrf8f",
   "goal": "Offer one more app-wide theme that is flat, high-contrast and plain-spoken, and keep it that way with automated design and copy checks.",
-  "scope": "Frontend theme tokens, stylesheet, catalog, theme pickers, chart neutrals, tests, DESIGN.md, PRODUCT.md and the ui:meridian audit script. No backend, trading, execution or broker code.",
+  "scope": "Frontend theme tokens, stylesheet, catalog, theme pickers, chart neutrals, tests, DESIGN.md, PRODUCT.md, the ui:meridian audit script, and phase 1 of the Meridian layout (Home hub and Administration, CSS only) with docs/design/meridian-redesign-plan.md. No backend, trading, execution or broker code.",
   "blocker": "The operator tracker runtime is not available in this cloud container: scripts/sterling_todo.py fails on a missing pydantic_settings module, and no backend runtime or database is mounted.",
   "plan": [
     "Add Meridian and Meridian Dark as token dictionaries on the existing neutral-role map, with no new component layer.",
     "Style fields, tables, dialogs, headers, hub tiles and KITE chrome in a gated stylesheet that never touches trading colours.",
     "Register the themes in the catalog, store, theme menu, account menu, chart neutrals and e2e matrices.",
     "Add unit tests for contrast, token parity and the trading-colour guard, and an audit that runs the Impeccable detector and the SlopMonster scorer.",
+    "Phase 1 layout under Meridian: Home hub as a launcher list and Administration with working content first, CSS only.",
+    "Publish the phased plan for the remaining surfaces in docs/design/meridian-redesign-plan.md.",
     "Reconcile the live KITE To-do item when tracker access returns."
   ],
   "verification": [
@@ -1555,7 +1557,8 @@ Existing live-mode Kite profiles on the Ubuntu host still block restarting the s
     "Choose Meridian Dark; expect a deep teal-black canvas, and expect the Kite top navigation to stay orange inside KITE.",
     "Open KITE; expect buy/sell and profit/loss colours unchanged from Light and Dark.",
     "Tab through any form; expect an amber focus ring that differs from the teal selection colour.",
-    "Reload; expect the chosen theme to persist."
+    "Reload; expect the chosen theme to persist.",
+    "With Meridian on, open Home; expect one row per workspace with a single Open button and no 3D art. Open Administration; expect the user directory near the top and no access-layers illustration."
   ],
   "validation": [
     "Meridian unit suite: 39 tests passed. Appearance, theme menu and account menu suites passed.",
@@ -1565,6 +1568,7 @@ Existing live-mode Kite profiles on the Ubuntu host still block restarting the s
     "Playwright theme-contrast for meridian and meridian-dark: 20 of 20 passed across Home, KITE, Administration, TV and Radio at 390 and 1440 px.",
     "Playwright interface-guidelines for meridian: 32 passed, 16 failed with the same missing-main-landmark failure that Magic shows in this container (no backend); not treated as a pass.",
     "npm run ui:meridian: Impeccable detector found nothing in the Meridian files; SlopMonster scored 5/5 on DESIGN.md, PRODUCT.md and the picker copy. The detector ran on files only, not on a live page.",
+    "Phase 1 layout reviewed in screenshots at 1440 and 390 px after a fresh build; theme-contrast e2e re-run 20 of 20 on the rebuilt app. The e2e harness serves the built dist, so an earlier screenshot of the hub icons came from a stale build.",
     "Not verified: real broker data, the live product, and a rendered check of every KITE pane."
   ],
   "reconciliation": "Find or create the real KITE To-do item, save these details, read it back, set this record to reconciled and add the real todo_id."
