@@ -31,6 +31,7 @@ Colour and opacity only, 120 to 240 ms. Off when the system asks for reduced mot
 Settings > Themes & appearance has a Meridian group. It applies only while Meridian or Meridian Dark is selected, and it is saved with the rest of the appearance settings.
 - Density sets row and cell spacing. Standard is the default. Compact fits more rows and Roomy gives each row more air.
 - Home layout chooses a list with one row per workspace, or the original cards with artwork.
+- Narrow tables hides minor columns in a narrow pane instead of scrolling sideways. Positions keeps Instrument, Qty, P&L and Chg.; Orders keeps Type, Instrument, Qty and Status. Choose Scroll all columns to keep every column.
 - Colour chooses the action colour. Teal is the default. Indigo, Graphite and Plum are the others.
 
 Every accent meets 4.5:1 on all Meridian surfaces, on its own tint and under inverse text. None is green, red or Kite blue or orange, so an accent never looks like buy, sell or the Kite identity. A custom accent set elsewhere in the same panel still wins over these.
