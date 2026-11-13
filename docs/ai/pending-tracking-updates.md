@@ -720,6 +720,7 @@ Delivery status: PR #565 ready for review; no runtime deployment. GitHub check r
     "Check phone navigation, account settings and existing broker safety messages without sending orders"
   ],
   "validation": [
+    "Implementation committed locally as 28f2b80e1 on feat/sterling-control. No PR, push, merge or deployment.",
     "Local review implementation prepared on feat/sterling-control; no PR, publication or deployment.",
     "Production build passed; 272 targeted unit tests passed across 32 files.",
     "26 Control browser cases passed; 6 final repeated browser cases passed; 2 real-template media continuity cases passed.",

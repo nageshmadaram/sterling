@@ -1,6 +1,6 @@
 # Sterling Control validation
 
-Local review candidate based on `212fb795b`, branch `feat/sterling-control`. No remote CI, PR, publication, deployment or real account acceptance is implied. The live operator tracker is unavailable; the durable record is `pending:sterling-control` in `docs/ai/pending-tracking-updates.md`.
+Implementation source commit `28f2b80e1`. Local review candidate based on `212fb795b`, branch `feat/sterling-control`. No remote CI, PR, publication, deployment or real account acceptance is implied. The live operator tracker is unavailable; the durable record is `pending:sterling-control` in `docs/ai/pending-tracking-updates.md`.
 
 | Check | Actual result | Scope |
 |---|---|---|
