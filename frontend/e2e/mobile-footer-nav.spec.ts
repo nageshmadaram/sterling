@@ -50,9 +50,12 @@ test('mobile footer status toggle controls shortcut visibility, order and overfl
   await expect(bar).toHaveAttribute('data-pnl-enabled','true');
   const pnlWidth=await dock.evaluate(el=>el.getBoundingClientRect().width);
   expect(Math.abs(pnlWidth-152)).toBeLessThan(2);
-  const barRight=await bar.evaluate(el=>el.getBoundingClientRect().right);
+  // Pinned to the right edge of the bar's CONTENT box. The bar has symmetric 4 px padding (its
+  // shortcuts start 4 px in from the left), so comparing against the outer edge would demand
+  // a dock that ignores that padding and sits closer to the screen edge than its neighbours.
+  const barContentRight=await bar.evaluate(el=>el.getBoundingClientRect().right-parseFloat(getComputedStyle(el).paddingRight));
   const pnlRight=await dock.evaluate(el=>el.getBoundingClientRect().right);
-  expect(Math.abs(barRight-pnlRight)).toBeLessThan(2);
+  expect(Math.abs(barContentRight-pnlRight)).toBeLessThan(2);
   await settings.getByRole('checkbox',{name:'Show Terminal in bottom bar'}).check();
   await expect(bar.getByRole('tab',{name:'Terminal'})).toBeVisible();
   await expect(bar.getByRole('tab',{name:'Terminal'})).toHaveAttribute('aria-selected','false');

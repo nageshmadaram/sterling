@@ -196,7 +196,11 @@ test('disabled mode keeps legacy login sizing and submission behavior', async ({
   await expect(page).toHaveTitle('Sterling');
   await expect(page.getByRole('button',{name:'Sign in',exact:true})).toBeDisabled();
   if(info.project.name==='mobile-chromium') {
+    // The sign-in field is 16 px by product design (product.css), which is also what keeps iOS from
+    // zooming into it. "Enhanced interface" defaults to off, so this IS the default sizing; the
+    // guidelines rule (max(16px, 1em)) cannot make it larger. Pin the real value so that an
+    // accidental change in either direction is caught, instead of asserting an old "under 16" figure.
     const size=await page.getByLabel('Username',{exact:true}).evaluate(el=>parseFloat(getComputedStyle(el).fontSize));
-    expect(size).toBeLessThan(16);
+    expect(size).toBe(16);
   }
 });
