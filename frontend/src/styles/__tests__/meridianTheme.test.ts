@@ -7,7 +7,7 @@ import {
   MERIDIAN_CHART_NEUTRALS, MERIDIAN_CHROME_ACCENT, MERIDIAN_DARK_ALIASES, MERIDIAN_DARK_TOKENS,
   MERIDIAN_LIGHT_ALIASES, MERIDIAN_LIGHT_TOKENS, MERIDIAN_STATUS_SURFACES, isActiveMeridianAppearance,
   meridianChartColors, meridianThemeCss, type MeridianTokens,
-  MERIDIAN_ACCENTS, MERIDIAN_ACCENT_IDS, isMeridianAccent,
+  MERIDIAN_ACCENTS, MERIDIAN_ACCENT_IDS, isMeridianAccent, MERIDIAN_TRADING_CONTRAST,
 } from '../meridianTheme';
 
 const root = () => document.documentElement;
@@ -283,5 +283,64 @@ describe('Meridian options', () => {
     for (const kept of ['inst', 'qty', 'pnl', 'chg', 'type', 'status', 'sel', 'more']) {
       expect(narrow, kept).not.toMatch(new RegExp(`\\[data-col="${kept}"\\][^{]*\\{\\s*display:\\s*none`));
     }
+  });
+
+  describe('higher-contrast trading colours', () => {
+    const hue = (hex: string): number => {
+      const [r, g, b] = hex.slice(1).match(/.{2}/g)!.map(x => parseInt(x, 16) / 255);
+      const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+      if (d === 0) return 0;
+      const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+      return (h * 60 + 360) % 360;
+    };
+    // Kite's own shades from theme.ts, light and dark, keyed by token.
+    const CLASSIC = {
+      light: { '--k-red': '#df514c', '--k-red-strong': '#e53935', '--k-red-deep': '#dc2626', '--k-red-muted': '#cc4444', '--k-red-brick': '#c9433e', '--k-orange': '#ff5722', '--k-blue': '#4184f3', '--k-blue-kite': '#387ed1', '--k-kite-blue': '#387ed1', '--k-green': '#277d38' },
+      dark: { '--k-red': '#ef5350', '--k-red-strong': '#f0605c', '--k-red-deep': '#f2554f', '--k-red-muted': '#e0706c', '--k-red-brick': '#e56a66' },
+    } as const;
+    const tints = { light: ['#edf7f1', '#fbe8eb', '#fbeed6', '#e3eef6', '#dff0f1'], dark: ['#12291e', '#33141c', '#2e2412', '#14283a'] } as const;
+
+    it.each(['light', 'dark'] as const)('%s: every override is at least 4.5:1 on every surface and status tint', variant => {
+      const base = variant === 'light' ? MERIDIAN_LIGHT_TOKENS : MERIDIAN_DARK_TOKENS;
+      const backgrounds = [...surfaces.map(name => base[name]), ...tints[variant]];
+      for (const [token, value] of Object.entries(MERIDIAN_TRADING_CONTRAST[variant])) {
+        for (const bg of backgrounds) expect(contrast(value, bg), `${token} ${value} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+      }
+    });
+
+    it.each(['light', 'dark'] as const)('%s: keeps each hue within 12 degrees of the classic shade', variant => {
+      for (const [token, value] of Object.entries(MERIDIAN_TRADING_CONTRAST[variant])) {
+        const original = CLASSIC[variant][token as keyof (typeof CLASSIC)[typeof variant]];
+        expect(original, token).toBeTruthy();
+        const diff = Math.abs(hue(value) - hue(original));
+        expect(Math.min(diff, 360 - diff), `${token} ${original} -> ${value}`).toBeLessThanOrEqual(12);
+      }
+    });
+
+    it('overrides only trading tokens that exist, never the Kite brand or neutrals', () => {
+      for (const variant of ['light', 'dark'] as const) {
+        for (const token of Object.keys(MERIDIAN_TRADING_CONTRAST[variant])) expect(token).toMatch(/^--k-(red|orange|blue|kite-blue|green)/);
+        expect(Object.keys(MERIDIAN_TRADING_CONTRAST[variant])).not.toContain('--k-brand');
+        expect(Object.keys(MERIDIAN_TRADING_CONTRAST[variant])).not.toContain('--k-kite-orange');
+      }
+    });
+
+    it('is emitted only for its own variant and only when the option is on', () => {
+      const css = meridianThemeCss();
+      expect(css).toContain('html:root[data-appearance="meridian"][data-meridian-trading="contrast"] {');
+      expect(css).toContain('html:root[data-appearance="meridian-dark"][data-meridian-trading="contrast"] {');
+      const light = css.split('html:root[data-appearance="meridian"][data-meridian-trading="contrast"] {')[1].split('}')[0];
+      expect(light).toContain('--k-orange: #b53c0a');
+      expect(light).not.toContain('#f26b67');
+    });
+
+    it('meridian.css changes text only on the Buy and Sell buttons, in dark, when the option is on', () => {
+      const rules = meridianCss.replace(/\/\*[\s\S]*?\*\//g, '');
+      const rule = rules.split('}').find(r => r.includes('[data-meridian-trading="contrast"]'))!;
+      expect(rule).toContain(':root[data-appearance="meridian-dark"][data-meridian-trading="contrast"]');
+      expect(rule).toContain('.kite-buy-action');
+      expect(rule).toContain('button[title="Sell"]');
+      expect(rule).not.toMatch(/\.mw-actions\s*(button)?\s*[,{]/);
+    });
   });
 });

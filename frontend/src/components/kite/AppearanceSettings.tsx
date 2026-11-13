@@ -9,6 +9,7 @@ import { MERIDIAN_ACCENT_IDS, MERIDIAN_ACCENT_LABELS } from '../../styles/meridi
 
 const MERIDIAN_DENSITIES = [['standard','Standard'],['compact','Compact'],['roomy','Roomy']] as const;
 const MERIDIAN_TABLES = [['priority','Key columns'],['scroll','Scroll all columns']] as const;
+const MERIDIAN_TRADING = [['classic','Classic'],['contrast','Higher contrast']] as const;
 const MERIDIAN_HOME_LAYOUTS = [['list','List'],['cards','Cards']] as const;
 export function AppearanceSettings({embedded = false}: {embedded?: boolean} = {}) {
   const { settings, update, replace } = useAppearance();
@@ -47,6 +48,7 @@ export function AppearanceSettings({embedded = false}: {embedded?: boolean} = {}
       <label>Home layout<select aria-label="Meridian home layout" value={settings.meridianHome} onChange={e => update({ meridianHome:e.target.value as typeof settings.meridianHome })}>{MERIDIAN_HOME_LAYOUTS.map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select><small>One row per workspace, or cards with artwork.</small></label>
       <label>Meridian colour<select aria-label="Meridian colour" value={settings.meridianAccent} onChange={e => update({ meridianAccent:e.target.value as typeof settings.meridianAccent })}>{MERIDIAN_ACCENT_IDS.map(id => <option key={id} value={id}>{MERIDIAN_ACCENT_LABELS[id]}</option>)}</select><small>Never green, red or Kite blue or orange.</small></label>
       <label>Narrow tables<select aria-label="Meridian narrow tables" value={settings.meridianTables} onChange={e => update({ meridianTables:e.target.value as typeof settings.meridianTables })}>{MERIDIAN_TABLES.map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select><small>In a narrow pane, Positions and Orders hide minor columns instead of scrolling sideways.</small></label>
+      <label>Trading colours<select aria-label="Meridian trading colours" value={settings.meridianTrading} onChange={e => update({ meridianTrading:e.target.value as typeof settings.meridianTrading })}>{MERIDIAN_TRADING.map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select><small>Same hues, deeper shades that are easier to read. Buy stays green and sell stays red.</small></label>
       <p className="appearance-note">{current?.id.startsWith('meridian') ? 'These apply to the Meridian theme you have selected.' : 'These apply when you select Meridian or Meridian Dark.'}</p>
     </div>
     <details className="appearance-transfer"><summary>Save, share & restore appearance</summary><p>Export only visual preferences. Paste a saved package to import it.</p><textarea aria-label="Appearance package" value={transfer} onChange={e => setTransfer(e.target.value)} placeholder="Appearance JSON" />
