@@ -6,7 +6,7 @@ import { auditVisibleThemeContrast } from './fixtures/themeContrastAudit';
 
 test.beforeEach(async({page,baseURL})=>{if(baseURL&&new URL(baseURL).hostname==='stellar.test')await serveStellarBuild(page);});
 
-for (const width of [390,1440]) for (const theme of ['light', 'dark', 'europe', 'magic','magic-dark','stellar','stellar-dark'] as GuidelineTheme[]) {
+for (const width of [390,1440]) for (const theme of ['light', 'dark', 'europe', 'magic','magic-dark','stellar','stellar-dark','meridian','meridian-dark'] as GuidelineTheme[]) {
   for (const route of ['/', '/kite', '/administration', '/tv', '/radio', '/?sterling_login=1']) {
     test(`${theme} ${route} ${width}px: real app landmarks, keyboard, chrome and accessibility`, async ({page}, info) => {
       await page.setViewportSize({width,height:960});
@@ -196,7 +196,11 @@ test('disabled mode keeps legacy login sizing and submission behavior', async ({
   await expect(page).toHaveTitle('Sterling');
   await expect(page.getByRole('button',{name:'Sign in',exact:true})).toBeDisabled();
   if(info.project.name==='mobile-chromium') {
+    // The sign-in field is 16 px by product design (product.css), which is also what keeps iOS from
+    // zooming into it. "Enhanced interface" defaults to off, so this IS the default sizing; the
+    // guidelines rule (max(16px, 1em)) cannot make it larger. Pin the real value so that an
+    // accidental change in either direction is caught, instead of asserting an old "under 16" figure.
     const size=await page.getByLabel('Username',{exact:true}).evaluate(el=>parseFloat(getComputedStyle(el).fontSize));
-    expect(size).toBeLessThan(16);
+    expect(size).toBe(16);
   }
 });

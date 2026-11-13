@@ -78,19 +78,15 @@ it('opens an explicit admin management link, with no empty-feature message', asy
   show({ ...base, role: 'admin', administrator: true }); await screen.findByText('Central administration mounted');
   expect(screen.queryByText('No features enabled')).toBeNull(); expect(screen.queryByText('Kite runtime mounted')).toBeNull();
 });
-it('uses the selected overview for admins and keeps management directly available', async () => {
-  useAppearance.getState().replace({...DEFAULT_APPEARANCE,startScreen:'overview',preset:'stellar',base:'light',interfaceGuidelines:true});
-  useStore.getState().setTheme('light');
-  show({...base,role:'admin',administrator:true,features:{kite:true,radio:true,tv:true}});
-  expect(window.location.pathname).toBe('/');
-  expect(screen.queryByRole('dialog',{name:'Choose your workspace'})).toBeNull();
-  expect(await screen.findByRole('heading',{name:/Welcome/})).toBeInTheDocument();
-  expect(screen.queryByText('Central administration mounted')).toBeNull();
-  expect(screen.getByRole('main',{name:'Sterling workspace hub'})).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button',{name:'Open administration'}));
-  expect(window.location.pathname).toBe('/administration');
-  await screen.findByText('Central administration mounted');
-  expect(screen.queryByRole('heading',{name:/Welcome/})).toBeNull();
+it('keeps administrators landing in management on / with no entry chooser, whatever the start screen', async () => {
+  for (const startScreen of ['chooser','overview'] as const) {
+    cleanup(); window.history.replaceState({}, '', '/');
+    useAppearance.getState().replace({...DEFAULT_APPEARANCE,startScreen,preset:'stellar',base:'light',interfaceGuidelines:true});
+    useStore.getState().setTheme('light');
+    show({...base,role:'admin',administrator:true,features:{kite:true,radio:true,tv:true}});
+    await screen.findByText('Central administration mounted');
+    expect(screen.queryByRole('dialog',{name:'Choose your workspace'})).toBeNull();
+  }
 });
 
 it('makes Stellar Home reachable through the chooser even when mobile navigation is hidden',async()=>{
@@ -430,7 +426,7 @@ it('does not reuse a different account’s cached GitHub capability',async()=>{
  await screen.findByRole('heading',{name:'GitHub viewing access required'});expect(screen.queryByText('Independent GitHub workspace mounted')).toBeNull();
 });
 
-for (const administrator of [false, true]) it(`defaults to the compact entry chooser for ${administrator ? 'administrators' : 'members'}`, async () => {
+for (const administrator of [false]) it(`defaults to the compact entry chooser for ${administrator ? 'administrators' : 'members'}`, async () => {
   useAppearance.getState().replace({...DEFAULT_APPEARANCE,interfaceGuidelines:true});
   show({...base,administrator,features:{kite:false,radio:true,tv:true},visibility:{kite:false,radio:true,tv:true}});
   const dialog=within(await screen.findByRole('dialog',{name:'Choose your workspace'}));
@@ -442,6 +438,14 @@ for (const administrator of [false, true]) it(`defaults to the compact entry cho
   await screen.findByText('radio runtime mounted');
   expect(screen.queryByRole('dialog',{name:'Choose your workspace'})).toBeNull();
   expect(api.post).not.toHaveBeenCalled();
+});
+it('skips the entry chooser in Meridian, whose home is already the workspace list', async () => {
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'meridian',base:'light',interfaceGuidelines:true});
+  useStore.getState().setTheme('light');
+  show({...base,features:{kite:true,radio:true,tv:true}});
+  await waitFor(()=>expect(screen.queryByText(/Access could not be verified/)).toBeNull());
+  await new Promise(r=>setTimeout(r,50));
+  expect(screen.queryByRole('dialog',{name:'Choose your workspace'})).toBeNull();
 });
 it('dismisses the default entry chooser to the overview and allows it to be reopened',async()=>{
   useAppearance.getState().replace({...DEFAULT_APPEARANCE,interfaceGuidelines:true});

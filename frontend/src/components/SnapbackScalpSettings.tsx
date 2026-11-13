@@ -22,13 +22,13 @@ const PLAN: Control[] = [
 
 const RISK: Control[] = [
   { key: 'capital_inr', label: 'Capital', fallback: 100000, min: 1000, max: 1e10, step: 1000, suffix: '₹', hint: 'Money in the account (₹). Lots are sized to fit it.' },
-  { key: 'scalp_risk_pct', label: 'Risk per trade', fallback: 0.5, min: 0.01, max: 5, step: 0.05, suffix: '%', hint: 'Most you plan to lose on one trade, with costs.' },
+  { key: 'scalp_risk_pct', label: 'Risk per trade', fallback: 0.5, min: 0.01, max: 2, step: 0.05, suffix: '%', hint: 'Most you plan to lose on one trade, with costs. Sterling caps this at 2%.' },
   { key: 'premium_pct_of_capital', label: 'Premium budget', fallback: 2, min: 0.01, max: 100, step: 0.5, suffix: '%', hint: 'Most premium to spend on one trade. A lot that costs more is skipped.' },
   { key: 'lots', label: 'Fixed lots requested', fallback: 1, min: 1, max: 100, hint: 'Lots per trade. Cash and risk limits can lower it.' },
   { key: 'max_lots', label: 'Maximum lots', fallback: 5, min: 1, max: 100, hint: 'More lots means bigger wins and bigger losses.' },
-  { key: 'scalp_daily_loss_pct', label: 'Daily loss limit', fallback: 2, min: 0.01, max: 20, step: 0.1, suffix: '%', hint: 'Stop new trades for the day after losing this much.' },
-  { key: 'scalp_max_trades_per_day', label: 'Daily trade limit', fallback: 6, min: 1, max: 100, hint: 'Most trades per day.' },
-  { key: 'scalp_cooldown_bars', label: 'Entry cooldown', fallback: 5, min: 0, max: 375, suffix: 'bars', hint: 'Completed bars to wait before another entry in the same instrument.' },
+  { key: 'scalp_daily_loss_pct', label: 'Daily loss limit', fallback: 2, min: 0.01, max: 20, step: 0.1, suffix: '%', hint: 'Stop new scalp trades for the day once today\'s closed scalp trades lose this much of the money in the account. Enforced on live and Simulation entries.' },
+  { key: 'scalp_max_trades_per_day', label: 'Daily trade limit', fallback: 6, min: 1, max: 100, hint: 'Most scalp entries per day across all instruments. Enforced on live and Simulation entries.' },
+  { key: 'scalp_cooldown_bars', label: 'Entry cooldown', fallback: 5, min: 0, max: 375, suffix: 'bars', hint: 'Completed bars to wait after any scalp exit before the next scalp entry. Enforced on live and Simulation entries (backtests apply it per instrument).' },
   { key: 'scalp_round_trip_cost_points', label: 'Variable round-trip costs', fallback: 1, min: 0, max: 1000, step: 0.05, suffix: 'pts', hint: 'Spread, fees and slippage per unit, in and out.' },
   { key: 'scalp_fixed_cost_inr', label: 'Fixed round-trip costs', fallback: 40, min: 0, max: 100000, step: 1, suffix: '₹', hint: 'Fixed charges per trade (₹), on top of the above.' },
   { key: 'scalp_min_net_rr', label: 'Minimum net reward/risk', fallback: 1, min: 0.1, max: 10, step: 0.1, suffix: 'x', hint: 'Profit after costs must be at least this many times the loss.' },

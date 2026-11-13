@@ -1,5 +1,6 @@
 import { StrategyModeInfo } from './kite/board/StrategyModeInfo';
 import React from 'react';
+import { useIsSimulation } from '../store/useViewStore';
 import {
   useGammaMoveConfig, useUpdateGammaMove,
   type DirectionMode, type GammaMoveConfig, type StopMode,
@@ -39,6 +40,7 @@ export function GammaMoveSettings() {
   const { data, isLoading } = useGammaMoveConfig();
   const setCfg = useUpdateGammaMove();
   const server = data?.config;
+  const sim = useIsSimulation();
   const defaults = data?.defaults;
   const strategy = data?.strategy;
   const eligible = data?.vocabularies?.scan_stocks ?? [];
@@ -87,9 +89,19 @@ export function GammaMoveSettings() {
     <Section title="Execution adapter" description="Sterling-only controls around the unchanged signal tier."
       summary={String(cfg.execution_lots) + ' lot(s) · ' + (cfg.auto_execute ? 'ALGO' : 'manual') + ' · ' + cfg.stop_mode}
       persistKey="gamma-unwind-execution" defaultOpen>
-      <Field label="Algo execute" hint="Needs this and ALGO on. Only ENTRY signals trade.">
-        <Switch checked={cfg.auto_execute} label={cfg.auto_execute ? 'On' : 'Off'}
-          onChange={() => patch({ auto_execute: !cfg.auto_execute })} />
+      {/* Read-only (audit UI-ST-07-1): this switch used to arm real money on Apply with no
+          real-money wording. Arming now happens only in Trading Config → Strategy mode,
+          which asks first and runs the readiness check. */}
+      <Field label="Automatic entry" hint="Change it in Trading Config → Strategy mode. Real money always asks first.">
+        <span data-testid="gamma-algo-mode-chip" style={{
+          display: 'inline-block', padding: '3px 9px', borderRadius: 999, fontSize: 'var(--sdl-type-caption-size)', fontWeight: 800, letterSpacing: 0.4,
+          border: `1px solid ${server.auto_execute ? (sim ? 'var(--k-blue-kite)' : 'var(--k-red-brick, var(--k-red))') : 'var(--k-border-strong-2)'}`,
+          color: server.auto_execute ? (sim ? 'var(--k-blue-kite)' : 'var(--k-red-brick, var(--k-red))') : DIM,
+        }}>
+          {server.auto_execute
+            ? (sim ? 'ALGO · PRACTICE (virtual money)' : 'ALGO · LIVE (real money)')
+            : 'Off · manual only'}
+        </span>
       </Field>
       <NumberField label="Execution lots" hint="Sterling execution size; not a reference signal input."
         value={cfg.execution_lots} defaultValue={defaults.execution_lots}

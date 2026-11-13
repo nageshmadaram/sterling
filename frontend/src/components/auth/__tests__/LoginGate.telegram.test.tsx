@@ -20,13 +20,20 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.clearAllMocks(); });
 
 describe('LoginGate inside Telegram', () => {
-  it('signs in with Telegram instead of asking for a password', async () => {
+  it('requires a TOTP challenge even after Telegram has verified identity', async () => {
     const { api } = await import('../../../utils/api');
     vi.mocked(api.get).mockRejectedValueOnce(unauthorized()).mockResolvedValueOnce({ id: 'asha' });
-    const fetchMock = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ access_token: 'tg-a', refresh_token: 'tg-r' }) });
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ok:true,json:async()=>({requires_totp:true,setup_required:false,challenge_token:'telegram-ticket'})})
+      .mockResolvedValueOnce({ok:true,json:async()=>({access_token:'tg-a',refresh_token:'tg-r'})});
     vi.stubGlobal('fetch', fetchMock);
     renderGate();
-    await waitFor(() => expect(screen.getByTestId('dashboard').parentElement).not.toHaveAttribute('inert'));
+    expect(await screen.findByRole('form',{name:'Sterling authenticator verification'})).toBeInTheDocument();
+    expect(getAccessToken()).toBe('');
+    const {fireEvent} = await import('@testing-library/react');
+    fireEvent.change(screen.getByLabelText('6-digit authenticator code'),{target:{value:'123456'}});
+    fireEvent.click(screen.getByRole('button',{name:'Verify and sign in'}));
+    await waitFor(() => expect(getAccessToken()).toBe('tg-a'));
     expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('/api/v1/auth/telegram'), expect.objectContaining({ method: 'POST' }));
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ init_data: 'user=%7B%22id%22%3A456%7D&hash=abc' });
     expect(getAccessToken()).toBe('tg-a');

@@ -130,6 +130,8 @@ def bootstrap() -> None:
     for u in _load_from_db():
         _users[u.id] = u
     _maybe_seed_admin()
+    from app.services.auth import mfa
+    mfa.migrate()
     _loaded = True
 
 
@@ -189,6 +191,26 @@ def _maybe_seed_admin() -> None:
 # ─── Lookups / CRUD ───────────────────────────────────────────────────────────
 def get_by_id(user_id: str) -> Optional["_User"]:
     return _users.get(user_id)
+
+
+def session_is_current(user_id: str, version: int, *, require_mfa: bool = True) -> bool:
+    """Read authoritative persisted session state; never trust a worker-local cache.
+
+    A reset, suspension or re-enrollment in another process must revoke tokens
+    immediately on every worker. SQLite errors fail closed.
+    """
+    from app.services import db
+    if not db.is_available():
+        return False
+    try:
+        with db._conn() as c:
+            row = c.execute("""SELECT u.token_version, u.is_active, t.active AS mfa_active
+                FROM users u LEFT JOIN user_totp t ON t.user_id=u.id
+                WHERE u.id=?""", (user_id,)).fetchone()
+        return bool(row and row['is_active'] and int(row['token_version']) == int(version)
+                    and (not require_mfa or row['mfa_active'] == 1))
+    except Exception:
+        return False
 
 
 def get_by_username(username: str) -> Optional["_User"]:

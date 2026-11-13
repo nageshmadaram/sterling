@@ -1,6 +1,8 @@
 import React from 'react';
-import { useEngineReadiness, useEngineSignals } from '../../hooks/useSterlingKiteEngine';
-import { useAlgoToggles } from '../../hooks/useAlgoToggles';
+import { useEngineConfig, useEngineReadiness, useEngineSignals } from '../../hooks/useSterlingKiteEngine';
+import { useArmMasterAuto } from '../../hooks/useArmingBlockers';
+import { useIsSimulation } from '../../store/useViewStore';
+import { StrategyModeSelector } from '../sim/StrategyModeSelector';
 import {
   BORDER, ChoiceRow, DIM, Field, MUTED, Section, SOFT, Switch, TEXT, inputStyle,
   settingsCardStyle,
@@ -9,7 +11,6 @@ import { AdvancedSection, ConfigNote, PanelCard, PanelHeader, PanelSectionHeadin
 import { FIELDS, STOP_MODE_OPTIONS, openSettingsSection } from './config/registry';
 import { useStagedConfigPatch } from './config/engineConfigDraft';
 import { DirectionalModePanel } from './DirectionalModePanel';
-import { RunningRow } from './TradingModePanel';
 import { ModeToggle } from './ModeToggle';
 
 /**
@@ -246,7 +247,11 @@ export function AutomaticRulesPanel() {
   const { cfg, patch, saving } = useStagedConfigPatch();
   // Rules need current solvability, not historical signal rows.
   const { data: stData } = useEngineSignals(true);
-  const algoToggles = useAlgoToggles();
+  // ON arms the shared master: always through the readiness re-check and the
+  // real-money confirm (audit UI-ST-01-2). OFF never needs a warning.
+  const armMaster = useArmMasterAuto();
+  const { data: savedCfg } = useEngineConfig();
+  const sim = useIsSimulation();
   const { data: readiness } = useEngineReadiness();
   const effective = readiness?.checks?.effective_limits?.data as EffectiveLimits | undefined;
 
@@ -300,55 +305,56 @@ export function AutomaticRulesPanel() {
             </div>
             <div style={{ color: MUTED, fontSize: 11.5, lineHeight: 1.5, marginTop: 3 }}>
               {autoOn
-                ? 'Signals can place real orders on your Zerodha account.'
-                : 'ALGO is off. Turn it on here or in Trading Config.'}
+                ? (sim
+                  ? 'PRACTICE: signals can place orders on the virtual account (virtual money).'
+                  : 'LIVE: signals can place REAL orders on your Zerodha account (real money).')
+                : 'ALGO is off. Turning it on asks first and checks readiness.'}
             </div>
           </div>
+          <span
+            data-testid="algo-book-label"
+            style={{
+              padding: '3px 9px', borderRadius: 999, fontSize: 'var(--sdl-type-caption-size)', fontWeight: 800, letterSpacing: 0.5,
+              border: `1px solid ${sim ? 'var(--k-blue-kite)' : 'var(--k-red-brick, var(--k-red))'}`,
+              color: sim ? 'var(--k-blue-kite)' : 'var(--k-red-brick, var(--k-red))',
+            }}
+          >
+            {sim ? 'PRACTICE · virtual money' : 'LIVE · real money'}
+          </span>
           <ModeToggle
             left="OFF" right="ON"
             value={autoOn ? 'right' : 'left'}
-            onSelect={(side) => patch({ auto_execute: side === 'right' }, undefined, `Algo Trade ${side === 'right' ? 'ON' : 'OFF'}`)}
+            onSelect={(side) => {
+              if (side === 'right') {
+                // Already ON at the server with an OFF only staged: undo the staged OFF.
+                if (savedCfg?.auto_execute) patch({ auto_execute: true }, undefined, 'Algo Trade ON');
+                else if (!autoOn) void armMaster.arm();
+                return;
+              }
+              patch({ auto_execute: false }, undefined, 'Algo Trade OFF');
+            }}
             leftColor="var(--k-blue-kite)" rightColor="var(--k-amber-2)"
             rightDotWhenActive
-            busy={saving}
+            busy={saving || armMaster.busy}
           />
         </div>
 
       <PanelCard>
         <PanelSectionHeading
           title="Algo Trade by signal-board strategy"
-          description="Arm or disarm automatic entry for each strategy."
+          description="Off, practice (virtual money) or real money for each strategy. Real money always asks first and runs the readiness check."
         />
-        <div style={{ padding: '2px 18px 16px' }}>
-          {algoToggles.map((algo) => {
-            const isOff = !algo.engineEnabled;
-            return (
-              <RunningRow
-                key={algo.id}
-                label={algo.label}
-                description={
-                  isOff
-                    ? `${algo.description} (Disabled — strategy engine is turned off above)`
-                    : algo.description
-                }
-                on={algo.engineEnabled && algo.enabled}
-              >
-                <Switch
-                  checked={algo.engineEnabled && algo.enabled}
-                  label={`Algo Trade — ${algo.label}`}
-                  disabled={isOff || !algo.toggle || algo.pending}
-                  onChange={() => !isOff && algo.toggle?.()}
-                />
-              </RunningRow>
-            );
-          })}
+        {/* One arming control per strategy (audit UI-ST-01-1): the mode selector. The
+            old one-click switches armed real money with no dialog and no readiness check. */}
+        <div data-testid="algo-strategy-modes" style={{ padding: '2px 18px 16px' }}>
+          <StrategyModeSelector />
         </div>
 
         <div style={{
           padding: '12px 18px', background: SOFT, borderTop: `1px solid ${BORDER}`,
           color: DIM, fontSize: 10.5, lineHeight: 1.5,
         }}>
-          ALGO and the strategy switch allow trades. Safety checks can still block them.
+          ALGO and the strategy mode allow trades. Safety checks can still block them.
         </div>
       </PanelCard>
       

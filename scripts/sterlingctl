@@ -104,6 +104,7 @@ Usage: sterlingctl <command>
   drills           the twelve failure drills and their record on this build
   digest           the one-screen daily status, including on a quiet day
   exposure         everything open: Sterling's own, and what the broker holds
+  exposure-account KITE_USER_ID   read only this active Kite account (no other tenant broker calls)
   egress           the outbound address this host answers from
   egress record IP [ROUTER_GENERATION]   record what the deployment observed
   secrets plan     how many stored secrets would be re-encrypted
@@ -477,6 +478,65 @@ if total is None:
 print(f"TOTAL EXPOSURE: {total}")
 sys.exit(0 if total == 0 else 1)
 PY
+    ;;
+
+  exposure-account)
+    [ -n "${2:-}" ] && [ -z "${3:-}" ] || {
+      echo 'usage: sterlingctl exposure-account KITE_USER_ID' >&2
+      exit 64
+    }
+    STERLING_DIAGNOSTIC_KITE_USER_ID="$2" run_py <<'PY_ACCOUNT'
+import asyncio
+import os
+import re
+import sys
+
+from app.services.external_positions import external_exposure
+from app.services.exchanges.kite import accounts
+
+# This is an operator diagnostic, NOT an alternate maintenance approval.
+# The broker request must be strictly limited to this verified live account.
+wanted = (os.environ.get('STERLING_DIAGNOSTIC_KITE_USER_ID') or '').strip().upper()
+if not re.fullmatch(r'[A-Z0-9]{4,20}', wanted):
+    raise SystemExit('Invalid Kite user ID')
+
+# Validate exactly one active real broker identity BEFORE making any broker call.
+# Registry metadata is local; this does not query another tenant's Kite API.
+accounts.bootstrap()
+matches = [
+    a for a in accounts.all_accounts()
+    if str(a.kite_user_id or "").upper() == wanted
+    and not a.is_paper and not a.is_sim and a.is_active
+]
+if len(matches) != 1:
+    print('ACCOUNT INVENTORY: UNKNOWN')
+    print('Requested Kite account is missing, inactive or ambiguous')
+    raise SystemExit(2)
+account_id = matches[0].id
+
+try:
+    result = asyncio.run(external_exposure(account=account_id))
+except Exception as exc:
+    # Do not print credential-related exception bodies.
+    print('ACCOUNT INVENTORY: UNKNOWN (' + type(exc).__name__ + ')')
+    raise SystemExit(2)
+
+if not result.readable or tuple(result.accounts) != (account_id,):
+    print('ACCOUNT INVENTORY: UNKNOWN')
+    print('Requested Kite ID:', wanted)
+    print('No other tenant broker inventory was requested')
+    # Avoid logging raw broker error bodies, credentials or private positions.
+    raise SystemExit(2)
+
+print('Requested Kite ID:', wanted)
+print('Active queried Sterling account count:', len(result.accounts))
+print('Unmanaged position count:', len(result.positions))
+print('Unowned broker automation count:', len(result.automation))
+print('Sterling-owned broker automation count:', len(result.owned_automation))
+print('ACCOUNT INVENTORY: READABLE')
+print('NOTE: This is NOT a global broker/maintenance approval or a complete')
+print('      Sterling-managed position and unresolved-intent inventory.')
+PY_ACCOUNT
     ;;
 
   egress)

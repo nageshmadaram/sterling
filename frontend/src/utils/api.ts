@@ -124,18 +124,29 @@ async function perform<T>(path: string, options?: RequestInit): Promise<T> {
   if (!resp.ok) {
     const err = await resp.json().catch(() => ({ detail: resp.statusText }));
     let msg = `HTTP ${resp.status}`;
+    let objectDetail: Record<string, unknown> | undefined;
     if (err && typeof err === 'object' && 'detail' in err) {
       if (typeof err.detail === 'string') {
         msg = err.detail;
       } else if (typeof err.detail === 'object' && err.detail !== null) {
         const detail = err.detail;
+        objectDetail = detail;
         const description = detail.reason_text || detail.message;
         msg = Array.isArray(description) ? description.join('; ')
           : typeof description === 'string' && description ? description : JSON.stringify(detail);
+        // A readiness refusal (409) carries the plain reasons the user must fix; keep
+        // them in the message so every toast shows them, not just the headline.
+        const reasons = Array.isArray(detail.reasons)
+          ? detail.reasons.filter((r: unknown): r is string => typeof r === 'string' && r.trim() !== '')
+          : [];
+        if (reasons.length > 0 && typeof description === 'string' && description) {
+          msg = `${description} ${reasons.join(' ')}`;
+        }
       }
     }
-    const failure = new Error(msg) as Error & { status?: number };
+    const failure = new Error(msg) as Error & { status?: number; detail?: Record<string, unknown> };
     failure.status = resp.status;
+    if (objectDetail) failure.detail = objectDetail;
     throw failure;
   }
   if (resp.status === 204) return undefined as T;

@@ -12,6 +12,7 @@ import {useMobileBackLayer} from '../hooks/useMobileBackLayer';
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../utils/api';
+import { isMeridianPreset } from '../styles/meridianTheme';
 import { PreferenceGate } from '../components/auth/PreferenceGate';
 import { AccountMenu } from '../components/AccountMenu';
 import { ProfileMenu } from '../components/kite/ProfileMenu';
@@ -70,7 +71,10 @@ export function WorkspaceRouter() {
   const githubAllowed=!!session&&!capabilities.isError&&capabilities.data?.user_id===session.user_id&&configurationAllowed(capabilities.data,'integrations');
   const appearance = useAppearance(s => s.settings);
   const theme = useTheme();
-  const current = destination === 'hub' ? 'home' : destination;
+  // Administrators keep landing in management on '/'; the redesigned hub stays
+  // reachable explicitly. Feature grants never determine management authority.
+  const current = destination === 'hub' ? 'home' :
+    destination === 'home' && session?.administrator ? 'administration' : destination;
   useLayoutEffect(() => {
     applyAppearance(appearance, theme, current);
     if (FEATURES.includes(current as Feature)) {
@@ -128,7 +132,7 @@ export function WorkspaceRouter() {
   const page = <>
     {policy.isLoading || (current==='github'&&capabilities.isLoading) ? <StartupPending/> : !session ? <main className="workspace-state"><h1>Access could not be verified</h1><p role="alert">{policy.error?.message || 'Try the connection again.'}</p><button onClick={() => void policy.refetch()}>Retry</button></main> :
       <PreferenceGate key={session.user_id} userId={session.user_id}>
-        <WorkspaceEntryChooser key={destination} startup={destination === 'home'} open={chooserOpen}
+        <WorkspaceEntryChooser key={destination} startup={destination === 'home' && !session.administrator} open={chooserOpen}
           onClose={() => setChooserOpen(false)}>{dialogChooser}</WorkspaceEntryChooser>
       {current==='github'&&capabilities.isError ? <main className="workspace-state"><h1>GitHub access unavailable</h1><p role="alert">Access could not be verified. Try again.</p><button type="button" onClick={()=>void capabilities.refetch()}>Retry GitHub access</button></main> :
       !allowed && FEATURES.includes(current as Feature) && session.visibility?.[current as Feature] === false ? <main className="workspace-access-state"><button type="button" className="bac-btn workspace-access-back" onClick={() => navigate('home')}>← Back to workspaces</button><p className="workspace-eyebrow">WORKSPACE ACCESS</p><h1>Workspace unavailable</h1><p>This workspace is not shown for your account. Contact your administrator if you need assistance.</p></main> :
@@ -159,8 +163,11 @@ function WorkspaceEntryChooser({startup, open, onClose, children}: {
   startup: boolean; open: boolean; onClose: () => void; children: React.ReactNode;
 }) {
   const startScreen = useAppearance(state => state.settings.startScreen);
+  // Meridian's own home is already a workspace list/cards (meridianHome), so a
+  // second chooser on top of it would be redundant.
+  const meridian = useAppearance(state => isMeridianPreset(state.settings.preset));
   const [offerEntry] = useState(() => startup && !accountSectionFromLocation());
   const [dismissed, setDismissed] = useState(false);
-  return <WorkspaceDialog open={open || (offerEntry && !dismissed && startScreen === 'chooser')}
+  return <WorkspaceDialog open={open || (offerEntry && !dismissed && !meridian && startScreen === 'chooser')}
     onClose={() => { setDismissed(true); onClose(); }}>{children}</WorkspaceDialog>;
 }

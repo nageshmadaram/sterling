@@ -117,9 +117,13 @@ type Detail = { code?: unknown; error?: unknown; message?: unknown; reasons?: un
 
 /** The API layer flattens an object `detail` to JSON text; read the pieces back out. */
 function detailOf(err: unknown): { status: number | null; detail: Detail; raw: string } {
-  const e = (err ?? {}) as { status?: unknown; message?: unknown };
+  const e = (err ?? {}) as { status?: unknown; message?: unknown; detail?: unknown };
   const status = typeof e.status === 'number' ? e.status : null;
   const raw = typeof e.message === 'string' ? e.message : '';
+  // The API layer keeps an object detail on the error; prefer it to re-parsing text.
+  if (e.detail && typeof e.detail === 'object' && !Array.isArray(e.detail)) {
+    return { status, detail: e.detail as Detail, raw };
+  }
   try {
     const parsed: unknown = JSON.parse(raw);
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {

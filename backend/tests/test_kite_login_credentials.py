@@ -8,7 +8,7 @@ from app.api.v1.endpoints import kite_login_credentials as vault
 @pytest.fixture
 def store(monkeypatch, tmp_path):
     from app.services import db
-    from app.services.auth import user_store, configuration_policy
+    from app.services.auth import user_store, configuration_policy, account_policy
     monkeypatch.setattr(db, '_DB_PATH', str(tmp_path / 'vault-policy.db'))
     assert db.init()
     user_store._init_table()
@@ -17,6 +17,8 @@ def store(monkeypatch, tmp_path):
     user_store.add('owner', 'Synthetic-password-123', user_id='owner')
     configuration_policy.replace_section('default', 'owner', 'brokers', visible=True,
         grants=[{'action': 'update', 'resource_id': 'account', 'expires_at_ms': None}], expected_revision=0)
+    account_policy.set_features('default', 'owner', {'kite': True, 'tv': False, 'radio': False}, 1)
+    account_policy.set_kite_login_access('default', 'owner', enabled=True, expires_at_ms=None, expected_revision=2)
     values = {}
     cipher = Fernet(Fernet.generate_key())
     monkeypatch.setattr(vault, 'encrypt', lambda value: 'fernet:' + cipher.encrypt(value.encode()).decode())

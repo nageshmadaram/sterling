@@ -1,0 +1,89 @@
+/* Scoped broker-verification journey. Uses the current design tokens, no global reset. */
+.kite-login-journey {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0,1fr));
+  gap: 8px;
+  padding: 14px 0 12px;
+  width: 100%;
+}
+.kite-login-journey__step {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 7px;
+  color: var(--k-dim);
+  font-size: var(--sdl-type-caption-size);
+  line-height: 1.4;
+  font-weight: 600;
+}
+.kite-login-journey__step.is-current { color: var(--k-text); font-weight: 750; }
+.kite-login-journey__step.is-complete { color: var(--k-green); }
+.kite-login-journey__index {
+  flex: 0 0 24px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--k-surface-2);
+  border: 1px solid var(--k-border);
+  font-size: var(--sdl-type-caption-size);
+}
+.kite-login-journey__step.is-current .kite-login-journey__index { border-color: var(--k-brand); }
+.kite-login-journey__step.is-complete .kite-login-journey__index { border-color: var(--k-green); }
+.kite-login-journey__waiting,
+.kite-login-journey__recovery {
+  margin: 8px 0 12px;
+  padding: 15px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--k-border);
+  background: var(--k-surface-2);
+  color: var(--k-text);
+  font-size: var(--sdl-type-footnote-size);
+  line-height: 1.5;
+}
+.kite-login-journey__waiting p,
+.kite-login-journey__recovery p { margin: 6px 0 8px; color: var(--k-dim); }
+.kite-login-journey__recovery { border-color: var(--k-border-strong-2); }
+.kite-login-journey__alternate {
+  display: inline-flex;
+  margin-top: 10px;
+  padding: 8px 0;
+  min-height: 40px;
+  border: 0;
+  background: transparent;
+  color: var(--k-brand);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: left;
+}
+.kite-login-journey__alternate:focus-visible { outline: 2px solid var(--k-brand); outline-offset: 2px; }
+.kite-login-journey__verification { margin-top: 8px; }
+@media (max-width: 420px) {
+  .kite-login-journey { gap: 5px; }
+  .kite-login-journey__step { flex-direction: column; align-items: flex-start; gap: 5px; font-size: 10px; }
+  .kite-login-journey__waiting,.kite-login-journey__recovery { padding: 13px; }
+}
+
+.kite-login-journey__official{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 0 18px;border-bottom:1px solid var(--k-border);margin-bottom:12px}
+.kite-login-journey__official strong{font-size:14px;color:var(--k-text)}
+.kite-login-journey__official p{font-size:var(--sdl-type-footnote-size);line-height:1.5;color:var(--k-dim);margin:4px 0 0;max-width:48ch}
+.kite-login-journey__official button{flex-shrink:0;min-height:43px}
+.kite-login-journey__preference{display:flex;align-items:center;justify-content:space-between;gap:15px;margin:10px 0 14px;padding:12px 14px;border:1px solid var(--k-border);border-radius:12px;background:var(--k-surface-2)}
+.kite-login-journey__preference>div{display:grid;gap:3px;min-width:0}
+.kite-login-journey__preference strong{color:var(--k-text);font-size:var(--sdl-type-footnote-size)}
+.kite-login-journey__preference span{color:var(--k-dim);font-size:var(--sdl-type-caption-size);line-height:1.4}
+.kite-login-journey__preference button{flex-shrink:0;min-height:39px;padding:7px 12px;border:1px solid var(--k-brand);border-radius:var(--sdl-radius-md);background:transparent;color:var(--k-brand);font-weight:600;cursor:pointer}
+@media(max-width:480px){.kite-login-journey__official,.kite-login-journey__preference{align-items:stretch;flex-direction:column}.kite-login-journey__preference button{align-self:stretch}}
+
+.kite-account-preferred{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;padding:14px;border:1px solid var(--k-border);border-radius:12px;margin:14px 0;background:var(--k-surface-2)}
+.kite-account-preferred>div{flex:1;min-width:180px}.kite-account-preferred strong{font-size:var(--sdl-type-footnote-size);color:var(--k-text)}
+.kite-account-preferred p{font-size:var(--sdl-type-caption-size);line-height:1.5;color:var(--k-dim);margin:5px 0 0}
+.kite-account-preferred button{min-height:40px}.kite-account-preferred__status{border-radius:9px;padding:7px 10px;border:1px solid var(--k-green);font-size:var(--sdl-type-caption-size)}
+.kite-account-preferred .kite-account-preferred__notice{width:100%;margin:0}
+@media(max-width:480px){.kite-account-preferred button{width:100%}}
+
+.kite-login-journey__access{border:1px solid var(--k-border);background:var(--k-surface-2);border-radius:11px;padding:13px 15px;margin:12px 0}
+.kite-login-journey__access strong{font-size:var(--sdl-type-footnote-size);color:var(--k-text)}
+.kite-login-journey__access p{font-size:var(--sdl-type-footnote-size);color:var(--k-dim);line-height:1.5;margin:6px 0 0}

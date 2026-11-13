@@ -16,6 +16,9 @@ import { AdaptiveEdgePositionCalculator } from './AdaptiveEdgePositionCalculator
 
 import { useOrderWindowStore } from '../../store/useOrderWindowStore';
 import { Glyph } from '../../art/glyphs/Glyph';
+import { detailLegBuyBlock } from './detailBuyGate';
+import { useEffectiveNowMs } from '../../hooks/useReplayStore';
+import { notifyOrder } from '../../store/useKiteNotifications';
 
 interface Props {
   token: number;
@@ -90,13 +93,15 @@ function PlanCell({ label, value, title, color }: { label: string; value: string
   );
 }
 
-function LegCard({ leg, exchange, underlying, spotPx, isBest, isBestDelta, isActive, onOpenChart }: {
+function LegCard({ leg, exchange, underlying, spotPx, isBest, isBestDelta, isActive, signalMs, nowMs, onOpenChart }: {
   leg: OptionDetail; exchange: string;
   underlying: string;
   spotPx?: number;
   isBest?: boolean;
   isBestDelta?: boolean;
   isActive?: boolean;
+  signalMs?: number;
+  nowMs?: number;
   onOpenChart?: (symbol: string) => void;
 }) {
   const [showDepth, setShowDepth] = useState(false);
@@ -126,7 +131,16 @@ function LegCard({ leg, exchange, underlying, spotPx, isBest, isBestDelta, isAct
 
   const [hovered, setHovered] = useState(false);
 
-  const handleAction = (e: React.MouseEvent, type: 'BUY' | 'SELL') => {
+  // Same buy rule as the board (audit UI-ST-04-1), with the reason shown when it says no.
+  const buyBlock = detailLegBuyBlock({
+    signalActive: isActive, legActive: leg.is_active, entryPremium: leg.entry_premium,
+    initialStop: leg.initial_stop_premium, trailStop: leg.trail_stop_premium,
+    livePx: lastPx, signalTimestampMs: signalMs, nowMs,
+  });
+
+  // BUY only (audit UI-ST-04-2): SuperTrend is long-only, and a SELL here would write
+  // (short) an option. Exits are made from Positions, never from a signal.
+  const handleAction = (e: React.MouseEvent, type: 'BUY') => {
     e.stopPropagation();
     const entryPx = lastPx || leg.entry_premium || leg.last_price || 0;
     const activeSl = leg.initial_stop_premium ?? leg.trail_stop_premium;
@@ -197,8 +211,9 @@ function LegCard({ leg, exchange, underlying, spotPx, isBest, isBestDelta, isAct
             <KiteActionButtons
               className="sd-actions"
               variant="long"
-              onBuy={isActive === false ? undefined : (e) => handleAction(e, 'BUY')}
-              onSell={(e) => handleAction(e, 'SELL')}
+              onBuy={(e) => { if (!buyBlock) handleAction(e, 'BUY'); else e.stopPropagation(); }}
+              buyDisabled={buyBlock != null}
+              disabledHint={buyBlock ?? undefined}
               onChart={onOpenChart ? (e) => { e.stopPropagation(); onOpenChart(sym); } : undefined}
               onMore={(e) => { e.stopPropagation(); }}
             />
@@ -265,8 +280,7 @@ function LegCard({ leg, exchange, underlying, spotPx, isBest, isBestDelta, isAct
                   spotPx={spotPx}
                   instrumentName={<InstrumentLabel symbol={leg.option_symbol} />} 
                   hideHeaderAndActions={false} 
-                  onBuy={() => handleAction({ stopPropagation: () => {} } as React.MouseEvent, 'BUY')}
-                  onSell={() => handleAction({ stopPropagation: () => {} } as React.MouseEvent, 'SELL')}
+                  onBuy={buyBlock ? undefined : () => handleAction({ stopPropagation: () => {} } as React.MouseEvent, 'BUY')}
                   greeks={leg}
                 />
             </div>
@@ -322,6 +336,7 @@ function CollapsibleCard({ id, title, collapsed, dragging, dragOffset, onHeaderP
 
 export function SignalDetailPane({ token, underlying, timestamp_ms, source, onClose, onShowSetup, onShowOptionChain, onOpenChart }: Props) {
   const { data, isLoading, isError, dataUpdatedAt } = useEngineDetail(token, timestamp_ms, true, source);
+  const nowMs = useEffectiveNowMs();
   const openOrderWindow = useOrderWindowStore((s) => s.openOrderWindow);
   const [pinned, setPinned] = useState<boolean>(() => {
     try { return JSON.parse(localStorage.getItem('kite_engine_pins') || '[]').includes(token); } catch { return false; }
@@ -634,13 +649,21 @@ export function SignalDetailPane({ token, underlying, timestamp_ms, source, onCl
                     headless
                     data={data}
                     updatedAt={dataUpdatedAt}
-                    onBuy={data.is_active === false ? undefined : (leg) => openOrderWindow({
+                    onBuy={(leg) => {
+                      const block = detailLegBuyBlock({
+                        signalActive: data.is_active, legActive: leg.is_active, entryPremium: leg.entry_premium,
+                        initialStop: leg.initial_stop_premium, trailStop: leg.trail_stop_premium,
+                        livePx: leg.last_price, signalTimestampMs: timestamp_ms, nowMs,
+                      });
+                      if (block) { notifyOrder({ kind: 'error', title: 'Not buyable', message: block }); return; }
+                      openOrderWindow({
                       symbol: leg.option_symbol,
                       exchange: data.exchange,
                       initialSide: 'BUY',
                       lotSize: leg.lot_size || 1,
                       lastPrice: leg.last_price || 0,
-                    })}
+                      });
+                    }}
                   />
                 </CollapsibleCard>
               );
@@ -671,7 +694,7 @@ export function SignalDetailPane({ token, underlying, timestamp_ms, source, onCl
                       })), sd,
                     );
                     return data.options.map((leg) => (
-                      <LegCard key={leg.option_symbol} leg={leg} exchange={data.exchange} underlying={underlying} spotPx={data.spot_now || undefined} isBest={leg.option_symbol === bestSym} isBestDelta={leg.option_symbol === bestDeltaSym} isActive={data.is_active !== false} onOpenChart={onOpenChart} />
+                      <LegCard key={leg.option_symbol} leg={leg} exchange={data.exchange} underlying={underlying} spotPx={data.spot_now || undefined} isBest={leg.option_symbol === bestSym} isBestDelta={leg.option_symbol === bestDeltaSym} isActive={data.is_active} signalMs={timestamp_ms} nowMs={nowMs} onOpenChart={onOpenChart} />
                     ));
                   })()
                 )}

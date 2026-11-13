@@ -31,3 +31,23 @@ it('updates only Kite menu visibility while retaining feature grants',async()=>{
     visibility:{kite:false,radio:true,tv:true},
   });
 });
+
+it('grants Kite login separately from workspace visibility and broker settings', async () => {
+  api.get.mockImplementation((path: string) => {
+    if (path.endsWith('/features')) return Promise.resolve(policy);
+    if (path.endsWith('/kite-login-access')) return Promise.resolve({
+      user_id:'member',revision:4,active:true,enabled:false,expires_at_ms:null,
+    });
+    return Promise.reject(new Error('Unrelated settings fixture'));
+  });
+  api.put.mockResolvedValue({user_id:'member',revision:5,active:true,enabled:true,expires_at_ms:null});
+  const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
+  render(<QueryClientProvider client={client}><AccessEditor userId="member" /></QueryClientProvider>);
+  fireEvent.click(await screen.findByRole('checkbox',{name:'Allow this user to manage Kite login'}));
+  fireEvent.click(screen.getByRole('button',{name:'Save Kite login permission'}));
+  await waitFor(() => expect(api.put).toHaveBeenCalledWith(
+    '/api/v1/auth/users/member/kite-login-access',
+    {enabled:true,expires_at_ms:null,expected_revision:4},
+  ));
+  expect(api.put).toHaveBeenCalledTimes(1);
+});

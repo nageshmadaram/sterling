@@ -26,8 +26,8 @@
   library.querySelector('span').textContent='UP NEXT · PLAYING QUEUE';
   const legacyTabs=library.children[1];legacyTabs.hidden=true;legacyTabs.style.display='none';
   $('sp-library-list').hidden=true;
-  const queueTabs=document.createElement('div');queueTabs.className='radio-queue-tabs';
-  const queueList=document.createElement('div');queueList.className='radio-queue-items';
+  const queueTabs=document.createElement('div');queueTabs.className='radio-queue-tabs';queueTabs.setAttribute('role','tablist');queueTabs.setAttribute('aria-label','Radio recommendations');
+  const queueList=document.createElement('div');queueList.className='radio-queue-items';queueList.id='radio-queue-panel';queueList.setAttribute('role','tabpanel');queueList.setAttribute('aria-live','polite');
   library.append(queueTabs,queueList);let queueKind='suggested',queueSignature='',queueInputs='';
   $('sp-lib-counter').hidden=true;const queueCount=document.createElement('span');library.firstElementChild.append(queueCount);
   // One relatedness engine (media/discovery.js) drives Up next, Next/Previous
@@ -37,13 +37,28 @@
     country:s=>s.country,region:s=>s.region,city:s=>s.city,languages:s=>s.languages,tags:s=>s.tags,pop:s=>s.pop,facet:s=>s.band||s.category||'',
     ensureCountry:iso=>radioCatalog?.loadCountry?.(iso,()=>discovery.catalogueChanged())||Promise.resolve({status:'disabled'}),
     current:()=>activeStream,recent:()=>recentsList,liked:()=>likedStations,
-    play:(station,list)=>{radioRowQueue=list&&list.length>1?list:null;playStationById(station.id);}});
+    play:(station,list)=>{radioRowQueue=list&&list.length>1?list:null;playStationById(station.id);if(root.dataset.radioView==='discovery'){loadCategory('all');canvas.scrollTo({top:0,behavior:'smooth'});}}});
   window.radioDiscovery=discovery;
-  const smartQueue=document.createElement('div');library.append(smartQueue);if(discovery)discovery.mountQueue(smartQueue);
-  for(const [key,label] of [['suggested','Up next'],['recent','History'],['liked','Liked']]){const b=document.createElement('button');b.type='button';b.textContent=label;b.dataset.queueKind=key;b.addEventListener('click',()=>{queueKind=key;renderQueue();});queueTabs.append(b);}
+  const smartQueue=document.createElement('div');smartQueue.id='radio-suggested-panel';smartQueue.setAttribute('role','tabpanel');smartQueue.setAttribute('aria-live','polite');library.append(smartQueue);if(discovery)discovery.mountQueue(smartQueue);
+  for(const [key,label] of [['suggested','Up next'],['recent','History'],['liked','Liked']]){const b=document.createElement('button');b.type='button';b.textContent=label;b.dataset.queueKind=key;b.setAttribute('role','tab');b.setAttribute('aria-controls',key==='suggested'?'radio-suggested-panel':'radio-queue-panel');b.setAttribute('aria-selected',String(key==='suggested'));b.addEventListener('click',()=>{queueKind=key;renderQueue();});queueTabs.append(b);}
+  queueTabs.addEventListener('keydown',event=>{
+    if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+    const tabs=[...queueTabs.children],index=tabs.indexOf(document.activeElement);
+    if(index<0)return;
+    event.preventDefault();
+    const next=event.key==='Home'?0:event.key==='End'?tabs.length-1:
+      (index+(event.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;
+    tabs[next].focus();queueKind=tabs[next].dataset.queueKind;renderQueue();
+  });
   function renderQueue(){
     if(innerWidth<1024)return;
     const smart=Boolean(discovery)&&queueKind==='suggested';smartQueue.hidden=!smart;queueList.hidden=smart;
+    for(const b of queueTabs.children) {
+      const selected=b.dataset.queueKind===queueKind;
+      b.setAttribute('aria-pressed',String(selected));
+      b.setAttribute('aria-selected',String(selected));
+      b.tabIndex=selected?0:-1;
+    }
     if(smart){for(const b of queueTabs.children)b.setAttribute('aria-pressed',String(b.dataset.queueKind===queueKind));queueCount.textContent='';discovery.refresh();return;}
     const inputs=[queueKind,activeStream?.id,MASTER_POOL.length,radioRowQueue?.length,radioRowQueue?.[0]?.id,recentsList.length,recentsList[0]?.id,likedStations.map(s=>s.id).join(',')].join('|');
     if(inputs===queueInputs)return;queueInputs=inputs;
@@ -77,6 +92,7 @@
       const result=category.call(this,cat,...args),on=cat==='discover';
       for(const prefix of ['sp-chip-','sp-mchip-']){const button=$(prefix+'discover');if(button){button.setAttribute('aria-pressed',String(on));button.className=$(prefix+'te').className;}}
       if(on){if(typeof closeMobileSheet==='function')closeMobileSheet();if(typeof closeSwPlayer==='function')closeSwPlayer();root.dataset.radioView='discovery';setHeadings('Explore stations');discovery.renderCanvas();}
+      else if(root.dataset.radioView==='discovery'){root.dataset.radioView='library';}
       return result;
     };
     addEventListener('message',event=>{if(event.source===parent&&event.data?.type==='sterling.radio.command'&&event.data.action==='explore')loadCategory('discover');});

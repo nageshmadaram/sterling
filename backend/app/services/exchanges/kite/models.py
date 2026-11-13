@@ -101,6 +101,9 @@ class KiteAccountListResponse(BaseModel):
     accounts: List[KiteAccountResponse]
     active_id: Optional[str]
     count: int
+    # Preferred sign-in only: NEVER used for broker execution routing.
+    preferred_login_id: Optional[str] = None
+    preferred_login_revision: int = 0
 
 
 # ─── Session / status ───────────────────────────────────────────────────────

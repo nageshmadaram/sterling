@@ -137,19 +137,18 @@ describe('Stellar account completion', () => {
     expect(window.location.search).toBe('?account=security');
   });
 
-  it('does not activate Stellar content, deep links or discard prompts in Classic', async () => {
+  it('opens account deep links in Classic too, without Stellar content or discard prompts', async () => {
     useAppearance.setState({settings:{...DEFAULT_APPEARANCE}});
     window.history.replaceState({}, '', '/?account=security');
     const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
     render(<QueryClientProvider client={client}><ProfileMenu/></QueryClientProvider>);
-    expect(screen.queryByRole('dialog')).toBeNull();
-    fireEvent.click(screen.getByRole('button', {name:'Sterling account profile'}));
-    await waitFor(() => expect(screen.getByLabelText('Profile display name')).toHaveValue('Operator'));
+    // Account links (e.g. the account menu's Appearance entry) work in every theme.
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
     expect(screen.queryByRole('heading', {name:'Your profile'})).toBeNull();
-    fireEvent.change(screen.getByLabelText('Profile display name'), {target:{value:'Draft'}});
     fireEvent.click(screen.getByRole('button', {name:'Close profile'}));
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(window.location.search).toBe('?account=security');
+    // Closing clears the link this panel restored, so a reload does not reopen it.
+    expect(window.location.search).toBe('');
   });
 });
 

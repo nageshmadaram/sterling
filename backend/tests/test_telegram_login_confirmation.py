@@ -106,6 +106,8 @@ def login_outbox(tmp_path, monkeypatch):
     monkeypatch.setattr(db, "_DB_PATH", path)
     monkeypatch.setattr(db, "_available", True)
     db.init()
+    from app.services.auth import user_store
+    user_store._init_table()  # production identity bootstrap creates route table
     outbox.clear_for_tests()
     monkeypatch.setattr(desk, "_lifecycle_delivery_locks", {})
     monkeypatch.setattr(desk, "_last_welcome_sent_time", {})

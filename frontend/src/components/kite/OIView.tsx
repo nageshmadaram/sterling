@@ -190,7 +190,7 @@ export function OIView({ symbol, mode }: { symbol: string; mode: Mode }) {
         <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--k-ink-1)' }}>
           {isChange ? 'Change in OI' : 'Open Interest'}
         </span>
-        {!isLive && <span style={{ fontSize: 10, color: k.amber, border: `1px solid ${k.amber}`, borderRadius: 3, padding: '1px 5px' }}>sample</span>}
+        {!isLive && <span style={{ fontSize: 10, color: 'var(--k-warn-ink)', border: `1px solid ${k.amber}`, borderRadius: 3, padding: '1px 5px' }}>sample</span>}
       </div>
 
       {/* Caption + legend */}

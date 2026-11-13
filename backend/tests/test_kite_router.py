@@ -34,6 +34,21 @@ def client():
             kite_accounts.clear()
 
 
+@pytest.fixture()
+def kite_operator(client):
+    """A regular user holding the administrator-issued Kite login grant.
+
+    Kite login, logout and disconnect require that grant, and administrators
+    never hold it implicitly (``account_policy.require_kite_login``), so these
+    tests act as a granted regular user rather than the platform admin.
+    """
+    from app.services.auth import account_policy
+    account_policy.set_kite_login_access('default', 'alice', enabled=True,
+        expires_at_ms=None, expected_revision=account_policy.read('alice').revision)
+    client.headers.update({'X-User-Id': 'alice'})
+    yield 'alice'
+
+
 @pytest.fixture(autouse=True)
 def _reset_safety():
     live_safety.set_kill_switch(False)
@@ -129,11 +144,11 @@ def test_update_ignores_the_mode_flag_and_refuses_to_change_it(client):
     assert kite_accounts.get("default", acc["id"]).is_paper is False
 
 
-def test_live_logout_refuses_broker_position_before_revoking_session(client, monkeypatch):
+def test_live_logout_refuses_broker_position_before_revoking_session(client, monkeypatch, kite_operator):
     from app.api.v1.endpoints import kite as kite_endpoint
 
     acc = _add_account(client, paper=False)
-    kite_accounts.get("default", acc["id"]).access_token_enc = "present-session"
+    kite_accounts.get("alice", acc["id"]).access_token_enc = "present-session"
     broker = MagicMock()
     broker._is_paper = False
     broker._account_id = acc["id"]
@@ -172,11 +187,11 @@ def _confirm_live_kite_logout(account_id: str) -> dict:
     }
 
 
-def test_explicit_kite_disconnect_allows_known_broker_position_without_trading(client, monkeypatch):
+def test_explicit_kite_disconnect_allows_known_broker_position_without_trading(client, monkeypatch, kite_operator):
     """An informed owner can revoke the API session while preserving positions."""
     from app.api.v1.endpoints import kite as endpoint
     account = _add_account(client, paper=False)
-    acct = kite_accounts.get("default", account["id"])
+    acct = kite_accounts.get("alice", account["id"])
     acct.access_token_enc = "synthetic-session"
     broker = MagicMock()
     broker._is_paper = False
@@ -201,9 +216,9 @@ def test_explicit_kite_disconnect_allows_known_broker_position_without_trading(c
     broker.get_positions_raw.assert_awaited_once()
     broker.invalidate_session.assert_awaited_once()
     broker.close.assert_awaited_once()
-    clear.assert_called_once_with("default", account["id"])
+    clear.assert_called_once_with("alice", account["id"])
     release.assert_awaited_once_with(account["id"])
-    stop.assert_awaited_once_with("default")
+    stop.assert_awaited_once_with("alice")
     # Never place/cancel/modify any exchange order during logout.
     assert not any(
         name in ("place_order", "cancel_order", "modify_order")
@@ -211,10 +226,10 @@ def test_explicit_kite_disconnect_allows_known_broker_position_without_trading(c
     )
 
 
-def test_explicit_kite_disconnect_requires_confirmation_and_current_account(client, monkeypatch):
+def test_explicit_kite_disconnect_requires_confirmation_and_current_account(client, monkeypatch, kite_operator):
     from app.api.v1.endpoints import kite as endpoint
     account = _add_account(client, paper=False)
-    acct = kite_accounts.get("default", account["id"])
+    acct = kite_accounts.get("alice", account["id"])
     acct.access_token_enc = "synthetic-session"
     client_acquire = AsyncMock()
     monkeypatch.setattr(kite_accounts, "acquire_client", client_acquire)
@@ -230,10 +245,10 @@ def test_explicit_kite_disconnect_requires_confirmation_and_current_account(clie
         client_acquire.assert_not_awaited()
 
 
-def test_explicit_kite_disconnect_refuses_sterling_managed_exposure(client, monkeypatch):
+def test_explicit_kite_disconnect_refuses_sterling_managed_exposure(client, monkeypatch, kite_operator):
     from app.api.v1.endpoints import kite as endpoint
     account = _add_account(client, paper=False)
-    acct = kite_accounts.get("default", account["id"])
+    acct = kite_accounts.get("alice", account["id"])
     acct.access_token_enc = "synthetic-session"
     acquire = AsyncMock()
     clear = MagicMock()
@@ -252,10 +267,10 @@ def test_explicit_kite_disconnect_refuses_sterling_managed_exposure(client, monk
     clear.assert_not_called()
 
 
-def test_explicit_kite_disconnect_refuses_unknown_or_mismatched_broker(client, monkeypatch):
+def test_explicit_kite_disconnect_refuses_unknown_or_mismatched_broker(client, monkeypatch, kite_operator):
     from app.api.v1.endpoints import kite as endpoint
     account = _add_account(client, paper=False)
-    acct = kite_accounts.get("default", account["id"])
+    acct = kite_accounts.get("alice", account["id"])
     acct.access_token_enc = "synthetic-session"
     clear = MagicMock()
     monkeypatch.setattr(endpoint, "_local_account_exposure", lambda *_a: [])
@@ -279,10 +294,10 @@ def test_explicit_kite_disconnect_refuses_unknown_or_mismatched_broker(client, m
     clear.assert_not_called()
 
 
-def test_explicit_kite_disconnect_rechecks_local_exposure_after_broker_read(client, monkeypatch):
+def test_explicit_kite_disconnect_rechecks_local_exposure_after_broker_read(client, monkeypatch, kite_operator):
     from app.api.v1.endpoints import kite as endpoint
     account = _add_account(client, paper=False)
-    acct = kite_accounts.get("default", account["id"])
+    acct = kite_accounts.get("alice", account["id"])
     acct.access_token_enc = "synthetic-session"
     broker = MagicMock()
     broker._is_paper = False
@@ -302,10 +317,10 @@ def test_explicit_kite_disconnect_rechecks_local_exposure_after_broker_read(clie
     clear.assert_not_called()
 
 
-def test_explicit_kite_disconnect_refuses_nonfinite_positions(client, monkeypatch):
+def test_explicit_kite_disconnect_refuses_nonfinite_positions(client, monkeypatch, kite_operator):
     from app.api.v1.endpoints import kite as endpoint
     account = _add_account(client, paper=False)
-    acct = kite_accounts.get("default", account["id"])
+    acct = kite_accounts.get("alice", account["id"])
     acct.access_token_enc = "synthetic-session"
     broker = MagicMock()
     broker._is_paper = False
@@ -325,10 +340,10 @@ def test_explicit_kite_disconnect_refuses_nonfinite_positions(client, monkeypatc
     clear.assert_not_called()
 
 
-def test_explicit_kite_disconnect_without_held_position_retains_standard_checks(client, monkeypatch):
+def test_explicit_kite_disconnect_without_held_position_retains_standard_checks(client, monkeypatch, kite_operator):
     from app.api.v1.endpoints import kite as endpoint
     account = _add_account(client, paper=False)
-    acct = kite_accounts.get("default", account["id"])
+    acct = kite_accounts.get("alice", account["id"])
     acct.access_token_enc = "synthetic-session"
     broker = MagicMock()
     broker._is_paper = False
@@ -353,10 +368,10 @@ def test_explicit_kite_disconnect_without_held_position_retains_standard_checks(
     clear.assert_not_called()
 
 
-def test_explicit_disconnect_discloses_failed_remote_kite_revocation(client, monkeypatch):
+def test_explicit_disconnect_discloses_failed_remote_kite_revocation(client, monkeypatch, kite_operator):
     from app.api.v1.endpoints import kite as endpoint
     account = _add_account(client, paper=False)
-    acct = kite_accounts.get("default", account["id"])
+    acct = kite_accounts.get("alice", account["id"])
     acct.access_token_enc = "synthetic-session"
     broker = MagicMock()
     broker._is_paper = False
@@ -378,10 +393,10 @@ def test_explicit_disconnect_discloses_failed_remote_kite_revocation(client, mon
     assert response.status_code == 200
     assert "disconnected from Sterling" in response.json()["message"]
     assert "Zerodha token invalidation could not be verified" in response.json()["message"]
-    clear.assert_called_once_with("default", account["id"])
+    clear.assert_called_once_with("alice", account["id"])
 
 
-def test_paper_logout_does_not_require_broker_flatness(client, monkeypatch):
+def test_paper_logout_does_not_require_broker_flatness(client, monkeypatch, kite_operator):
     from app.api.v1.endpoints import kite as kite_endpoint
 
     _add_account(client, paper=True)
@@ -423,11 +438,20 @@ def test_live_account_with_broker_position_cannot_be_deleted(client, monkeypatch
     assert client.get("/api/v1/kite/accounts").json()["count"] == 1
 
 
+def _enable_alice_broker_switch():
+    """Use a granted regular Sterling user, never the platform admin."""
+    from app.services.auth import account_policy
+    account_policy.set_kite_login_access('default','alice',enabled=True,
+        expires_at_ms=None,expected_revision=account_policy.read('alice').revision)
+    return {'X-User-Id':'alice'}
+
+
 def test_active_account_switch_refuses_live_pending_order(client, monkeypatch):
     from app.api.v1.endpoints import kite as kite_endpoint
+    headers = _enable_alice_broker_switch()
 
-    live = _add_account(client, label="live", paper=False)
-    paper = _add_account(client, label="paper", paper=True)
+    live = _add_account(client, headers=headers, label="live", paper=False)
+    paper = _add_account(client, headers=headers, label="paper", paper=True)
 
     broker = MagicMock()
     broker._is_paper = False
@@ -446,18 +470,19 @@ def test_active_account_switch_refuses_live_pending_order(client, monkeypatch):
         kite_accounts, "acquire_client", AsyncMock(return_value=broker)
     )
 
-    r = client.post(f"/api/v1/kite/accounts/{paper['id']}/activate")
+    r = client.post(f"/api/v1/kite/accounts/{paper['id']}/activate", headers=headers)
 
     assert r.status_code == 423
     assert "live/pending order" in str(r.json()["detail"])
-    assert client.get("/api/v1/kite/accounts").json()["active_id"] == live["id"]
+    assert client.get("/api/v1/kite/accounts", headers=headers).json()["active_id"] == live["id"]
 
 
 def test_active_account_switch_refuses_live_mutual_fund_sip(client, monkeypatch):
     from app.api.v1.endpoints import kite as kite_endpoint
+    headers = _enable_alice_broker_switch()
 
-    live = _add_account(client, label="live", paper=False)
-    paper = _add_account(client, label="paper", paper=True)
+    live = _add_account(client, headers=headers, label="live", paper=False)
+    paper = _add_account(client, headers=headers, label="paper", paper=True)
 
     broker = MagicMock()
     broker._is_paper = False
@@ -476,11 +501,11 @@ def test_active_account_switch_refuses_live_mutual_fund_sip(client, monkeypatch)
         kite_accounts, "acquire_client", AsyncMock(return_value=broker)
     )
 
-    r = client.post(f"/api/v1/kite/accounts/{paper['id']}/activate")
+    r = client.post(f"/api/v1/kite/accounts/{paper['id']}/activate", headers=headers)
 
     assert r.status_code == 423
     assert "mutual-fund SIP" in str(r.json()["detail"])
-    assert client.get("/api/v1/kite/accounts").json()["active_id"] == live["id"]
+    assert client.get("/api/v1/kite/accounts", headers=headers).json()["active_id"] == live["id"]
 
 
 def test_live_account_with_ato_alert_cannot_be_deleted(client, monkeypatch):
@@ -546,7 +571,7 @@ def test_holdings_requires_active_account(client):
     assert r.status_code == 409
 
 
-def test_login_url_after_account_added(client):
+def test_login_url_after_account_added(client, kite_operator):
     _add_account(client)
     r = client.get("/api/v1/kite/login-url")
     assert r.status_code == 200
@@ -618,22 +643,23 @@ def test_paper_idempotency_cannot_mask_later_live_order_refusal(client):
     Reusing the paper order id after switching to a live account would bypass
     the live canonical-routing guard without calling the broker at all.
     """
-    paper = _add_account(client, label="paper", paper=True)
+    headers = _enable_alice_broker_switch()
+    paper = _add_account(client, headers=headers, label="paper", paper=True)
     body = {
         "tradingsymbol": "INFY", "exchange": "NSE", "transaction_type": "BUY",
         "quantity": 1, "order_type": "MARKET", "product": "CNC",
     }
-    paper_order = client.post("/api/v1/kite/orders", json=body)
+    paper_order = client.post("/api/v1/kite/orders", json=body, headers=headers)
     assert paper_order.status_code == 200
     assert paper_order.json()["order_id"].startswith("PAPER-")
 
-    live = _add_account(client, label="live", paper=False)
-    activate = client.post(f"/api/v1/kite/accounts/{live['id']}/activate")
+    live = _add_account(client, headers=headers, label="live", paper=False)
+    activate = client.post(f"/api/v1/kite/accounts/{live['id']}/activate", headers=headers)
     assert activate.status_code == 200
     assert activate.json()["id"] == live["id"]
     assert live["id"] != paper["id"]
 
-    live_order = client.post("/api/v1/kite/orders", json=body)
+    live_order = client.post("/api/v1/kite/orders", json=body, headers=headers)
     assert live_order.status_code == 423
     assert "canonical strategy path" in str(live_order.json()["detail"])
     assert live_order.json().get("deduplicated") is not True
@@ -1146,7 +1172,7 @@ def test_ticker_subscribe_without_live_session(client):
     assert r.json()["ok"] is False  # paper account → no live ticker
 
 
-def test_session_without_access_token_is_not_reported_connected(client, monkeypatch):
+def test_session_without_access_token_is_not_reported_connected(client, monkeypatch, kite_operator):
     acc = _add_account(client, paper=True)
 
     async def fake_gen(self, request_token):
@@ -1165,7 +1191,7 @@ def test_session_without_access_token_is_not_reported_connected(client, monkeypa
     assert listed["connected"] is False
 
 
-def test_callback_success_connects_signed_account(client, monkeypatch):
+def test_callback_success_connects_signed_account(client, monkeypatch, kite_operator):
     _add_account(client, paper=True)
     state = client.get("/api/v1/kite/login-url").json()["state"]
 
@@ -1294,7 +1320,7 @@ def isolated_public_login_preflight(monkeypatch):
     monkeypatch.setattr("app.services.exchanges.kite.login_preflight.check_login_key", AsyncMock())
 
 
-def test_initial_live_credentials_can_be_repaired_and_telegram_uses_saved_key(client, monkeypatch):
+def test_initial_live_credentials_can_be_repaired_and_telegram_uses_saved_key(client, monkeypatch, kite_operator):
     from app.services.notifications import telegram_kite
     account = _add_account(client, paper=False)
     broker = AsyncMock(side_effect=RuntimeError("no access token"))
@@ -1302,7 +1328,7 @@ def test_initial_live_credentials_can_be_repaired_and_telegram_uses_saved_key(cl
     result = client.put(f"/api/v1/kite/accounts/{account['id']}", json={
         "api_key": "correctedkey", "api_secret": "correctedsecret"})
     assert result.status_code == 200, result.text
-    saved = kite_accounts.get("default", account["id"])
+    saved = kite_accounts.get("alice", account["id"])
     assert saved.api_key == "correctedkey" and saved.api_secret == "correctedsecret"
     assert saved.access_token_enc == "" and saved.kite_user_id == ""
     broker.assert_not_awaited()
@@ -1364,7 +1390,7 @@ def test_price_rules_exposure_is_included_in_account_detach_checks(client, monke
     assert any('price_rules:OWNED-PRICE-RULE' in item for item in endpoint._local_account_exposure('default',account['id']))
 
 
-def test_missing_session_logout_is_noop_preserving_monitoring(client, monkeypatch):
+def test_missing_session_logout_is_noop_preserving_monitoring(client, monkeypatch, kite_operator):
     from app.api.v1.endpoints import kite as endpoint
     acc = _add_account(client, paper=False)
     detachable = AsyncMock()
@@ -1379,4 +1405,4 @@ def test_missing_session_logout_is_noop_preserving_monitoring(client, monkeypatc
     detachable.assert_not_awaited()
     clear.assert_not_called()
     stop.assert_not_awaited()
-    assert kite_accounts.get('default', acc['id']) is not None
+    assert kite_accounts.get('alice', acc['id']) is not None

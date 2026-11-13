@@ -181,6 +181,14 @@ def _signals_response(uid: str, *, today_only: bool = False) -> SignalsResponse:
         live_rows = service.annotate_algo_picks(live_rows, state.get_effective_config(uid))
     except Exception as exc:  # noqa: BLE001 - annotation must never blank the board
         log.debug("algo-pick annotation failed user=%s: %s", uid, exc)
+    try:
+        # Why ALGO did / did not take each signal (audit UI-ST-03-1). Display only.
+        from app.services.kite_engine import entry_decisions
+        live_rows = entry_decisions.annotate(
+            uid, live_rows,
+            auto_armed=service.supertrend_auto_entry_armed(state.get_effective_config(uid)))
+    except Exception as exc:  # noqa: BLE001 - annotation must never blank the board
+        log.debug("entry-decision annotation failed user=%s: %s", uid, exc)
     return SignalsResponse(
         generated_ms=generated_ms,
         scanning=scanning,
@@ -216,6 +224,19 @@ def _gate_autoexec(uid: str, was_on: bool, now_on: bool, force: bool) -> None:
         })
 
 
+def _gate_arming(uid: str, current: EngineConfigModel, new: EngineConfigModel, force: bool) -> None:
+    """Gate both ways this config can arm SuperTrend real-money entries.
+
+    The master ``auto_execute`` off->on, and SuperTrend's own
+    ``supertrend_auto_execute`` off->on while the master is (or becomes) on: the
+    second used to skip the readiness check entirely (audit UI-ST-01-1).
+    """
+    _gate_autoexec(uid, bool(current.auto_execute), bool(new.auto_execute), force)
+    _gate_autoexec(uid,
+                   bool(current.auto_execute and current.supertrend_auto_execute),
+                   bool(new.auto_execute and new.supertrend_auto_execute), force)
+
+
 def _gate_risk_infra(user: UserContext, was_on: bool, now_on: bool) -> None:
     """Turning off the drawdown breaker and correlation sizing is an administrator
     decision, like loosening the daily-loss limit. Turning it on stays open."""
@@ -232,7 +253,7 @@ async def set_config(body: EngineConfigModel,
                      force: bool = False,
                      user: UserContext = Depends(get_current_user)) -> EngineConfigModel:
     current = state.get_config(user.user_id)
-    _gate_autoexec(user.user_id, bool(current.auto_execute), bool(body.auto_execute), force)
+    _gate_arming(user.user_id, current, body, force)
     _gate_risk_infra(user, bool(current.wire_risk_infra), bool(body.wire_risk_infra))
     return state.set_config(user.user_id, body)
 
@@ -260,8 +281,7 @@ async def patch_config(body: dict,
         raise HTTPException(422, f"Unknown engine config field(s): {', '.join(unknown)}")
     current = state.get_config(user.user_id).model_dump()
     merged = EngineConfigModel(**{**current, **body})
-    _gate_autoexec(user.user_id, bool(current.get("auto_execute")),
-                   bool(merged.auto_execute), force)
+    _gate_arming(user.user_id, state.get_config(user.user_id), merged, force)
     _gate_risk_infra(user, bool(current.get("wire_risk_infra")), bool(merged.wire_risk_infra))
     # Re-validate through the model so field validators still run on the merged
     # result (scan_expiries_stocks is forced to monthly, target_delta is bounded).
@@ -275,7 +295,7 @@ async def reset_config(user: UserContext = Depends(get_current_user)) -> EngineC
 
 @router.post("/config/production")
 async def apply_production_config(user: UserContext = Depends(get_current_user)) -> EngineConfigModel:
-    """Apply the sweep-validated, fail-safe production configuration preset."""
+    """Apply the risk-hardened production preset (tighter stops and limits; not evidence of profit, audit ST-02)."""
     prod_cfg = EngineConfigModel.production()
     return state.set_config(user.user_id, prod_cfg)
 

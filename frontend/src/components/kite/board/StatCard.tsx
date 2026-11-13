@@ -19,6 +19,7 @@
 import React from 'react';
 import { k, tint } from '../../../styles/kiteUI';
 import { Tip } from '../InfoTooltip';
+import { WARN_INK } from './warnInk';
 
 export interface Stat {
   label: string;
@@ -42,7 +43,7 @@ function EstimateMark({ hint }: { hint?: string }) {
       title={hint ?? 'Modelled, not observed'}
       aria-label="modelled value"
       style={{
-        marginLeft: 4, fontSize: 8, fontWeight: 700, color: k.amber,
+        marginLeft: 4, fontSize: 8, fontWeight: 700, color: WARN_INK,
         border: `1px solid ${tint(k.amber, 45)}`, background: tint(k.amber, 12),
         borderRadius: 2, padding: '0 3px', verticalAlign: 'middle',
       }}
