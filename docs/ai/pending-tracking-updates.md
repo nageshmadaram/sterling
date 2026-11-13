@@ -151,3 +151,41 @@
   "reconciliation": "Find or create the real KITE To-do item, save these details, read it back, set this record to reconciled and add the real todo_id."
 }
 ```
+
+## Session-policy query logged "No queryFn" in a loop — 13 November 2026
+
+- Status: pending; local implementation and validation complete. Live tracking
+  reconciliation remains pending. Not merged and not deployed.
+- Branch: `ccr-a3c0944b-vfrf8f`.
+- Goal: stop the Engine Terminal's passive read of the shared session-policy query from flooding the console and holding up page startup.
+- Scope: `EngineTerminal.tsx` (one `queryFn`, one import) and one regression test. No backend, trading, execution or broker change.
+
+```sterling-work-record
+{
+  "id": "pending:session-policy-queryfn-20261113",
+  "status": "pending",
+  "title": "Give the Engine Terminal's session-policy subscription a queryFn",
+  "branch": "ccr-a3c0944b-vfrf8f",
+  "goal": "Stop the repeating console error and the stalled startup caused by a query subscription with no queryFn.",
+  "scope": "frontend/src/components/kite/EngineTerminal.tsx and a new EngineTerminal.sessionPolicy.test.tsx. No backend, trading, execution or broker code.",
+  "blocker": "The operator tracker runtime is not available in this cloud container: scripts/sterling_todo.py fails on a missing pydantic_settings module, and no backend runtime or database is mounted.",
+  "plan": [
+    "Find why the interface-guidelines e2e never reached startup ready: a 6.8 MB console log of one repeated error.",
+    "Give the passive subscription the same queryFn as the key's owner while keeping enabled false, so it still never starts a request.",
+    "Add a regression test that fails without the fix, scan the code base for other query subscriptions with no queryFn, and re-run the suites.",
+    "Reconcile the live KITE To-do item when tracker access returns."
+  ],
+  "verification": [
+    "Open KITE in a browser with the developer console open and leave it for a minute.",
+    "Expect no repeating No queryFn was passed errors for sterling-session-policy, and the page to finish loading as before."
+  ],
+  "validation": [
+    "Before: a probe page produced a 6.8 MB console log of one repeated error and never set data-startup to ready. After: 14 KB, no such error, startup ready.",
+    "Interface-guidelines e2e (all four specs): 237 passed, 3 failed. The 3 are unrelated geometry assertions (mobile footer P&L dock right edge 4 px off; legacy mobile login font exactly 16 px) and were left alone; the earlier 16 failures in the Meridian-filtered run are resolved.",
+    "Regression test fails without the fix (two No queryFn errors) and passes with it; no other useQuery without a queryFn found in src.",
+    "Unit 3,450 passed across the full suite (391 files); tsc passed; ui:meridian 5 of 5; theme-contrast e2e 60 of 60.",
+    "Not verified: real broker data, and whether production shows the same loop (it was reproduced on the dev server)."
+  ],
+  "reconciliation": "Find or create the real KITE To-do item, save these details, read it back, set this record to reconciled and add the real todo_id."
+}
+```
