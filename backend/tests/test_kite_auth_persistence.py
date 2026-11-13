@@ -275,7 +275,7 @@ def test_login_url_returns_a_state_and_the_redirect_to_register(client, monkeypa
 
 
 @pytest.mark.kite_features('alice', 'bob', 'default', 'u')
-@pytest.mark.kite_login('alice')
+@pytest.mark.kite_login('alice', 'bob')
 def test_callback_binds_the_session_to_the_state_not_the_url(client, monkeypatch):
     """The registered redirect URL is one static value shared by every tenant, so
     the callback must take the identity from the signature it cannot forge."""

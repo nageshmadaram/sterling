@@ -27,6 +27,7 @@ from fastapi.responses import HTMLResponse
 
 from app.core.configuration_access import require_configuration
 from app.core.kite_login_access import require_login as require_kite_login
+from app.core.kite_login_access import require_credential_management as _require_credential_management
 from app.core.auth import UserContext, get_current_user
 from app.core.logging import get_logger
 from app.services import live_safety
@@ -394,7 +395,7 @@ async def add_account(body: KiteAccountCreateRequest,
     by the request model and ``to_domain`` pins the mode, so no value a caller
     sends can create a non-live account.
     """
-    require_configuration(user, 'brokers', 'create')
+    _require_credential_management(user, 'create')
     try:
         account = kite_accounts.add(user.user_id, body.to_domain())
     except RuntimeError as exc:
@@ -554,7 +555,7 @@ async def kite_access_token_reveal(
 @router.put("/accounts/{account_id}")
 async def update_account(account_id: str, body: KiteAccountUpdate,
                          user: UserContext = Depends(get_current_user)) -> KiteAccountResponse:
-    require_configuration(user, 'brokers', 'update', account_id)
+    _require_credential_management(user, 'update', account_id)
     from app.services.execution_identity_lock import account_lock
     async with account_lock(user.user_id):
         current = kite_accounts.get(user.user_id, account_id)
@@ -577,7 +578,7 @@ async def update_account(account_id: str, body: KiteAccountUpdate,
                 user.user_id, current, "Live Kite credential update", allow_initial_credentials=True
             )
 
-        require_configuration(user, 'brokers', 'update', account_id)
+        _require_credential_management(user, 'update', account_id)  # revoked while waiting -> refuse
         try:
             a = kite_accounts.update(user.user_id, account_id, body)
         except RuntimeError as exc:
@@ -593,14 +594,16 @@ async def delete_account(
     force: bool = Query(False, description="Allow removal of an unused account with no broker identity, login history or local exposure"),
     user: UserContext = Depends(get_current_user)
 ) -> None:
-    require_configuration(user, 'brokers', 'update', account_id, administrator_only=True)
+    # The owner removes their own credentials with the same permission as editing
+    # them. Exposure, protection and broker-identity checks below still apply.
+    _require_credential_management(user, 'update', account_id)
     from app.services.execution_identity_lock import account_lock
     async with account_lock(user.user_id):
         acct = kite_accounts.get(user.user_id, account_id)
         if not acct:
             raise HTTPException(404, "Kite account not found")
         await _require_account_detachable(user.user_id, acct, "Kite account deletion", force=force)
-        require_configuration(user, 'brokers', 'update', account_id, administrator_only=True)
+        _require_credential_management(user, 'update', account_id)  # revoked while waiting -> refuse
         if not kite_accounts.delete(user.user_id, account_id):
             raise HTTPException(404, "Kite account not found")
         await kite_accounts.release_client(account_id)

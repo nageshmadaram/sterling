@@ -1,3 +1,40 @@
+## One administrator switch for a Sterling user's Kite credentials — 14 November 2026
+
+- Status: pending; local implementation and validation complete. Live tracking
+  reconciliation remains pending.
+- Branch: `ccr-a3c0944b-vfrf8f-kite-login-rule`.
+- Goal: the owner's rule — the administrator has no Kite logins; one per-user switch lets a Sterling user log in and add, edit, update or delete their own Kite credentials, and turning it off removes all of that.
+- Scope: `backend/app/core/kite_login_access.py`, `backend/app/api/v1/endpoints/kite.py`, `backend/app/api/v1/endpoints/kite_login_credentials.py`, `frontend/src/components/kite/ConnectPane.tsx`, tests. No trading, execution, risk or broker-order code.
+
+```sterling-work-record
+{
+  "id": "pending:kite-login-switch-20261114",
+  "status": "pending",
+  "title": "Make the administrator's Kite login switch the only control over a Sterling user's own Kite credentials",
+  "branch": "ccr-a3c0944b-vfrf8f-kite-login-rule",
+  "goal": "Owner's rule: administrators have no Kite logins; one per-user switch grants a Sterling user login plus add, edit, update and delete of their own Kite credentials; switched off, none of these work.",
+  "scope": "backend/app/core/kite_login_access.py, backend/app/api/v1/endpoints/kite.py, backend/app/api/v1/endpoints/kite_login_credentials.py, frontend/src/components/kite/ConnectPane.tsx and their tests. No trading, execution, risk or order code.",
+  "blocker": "The operator tracker runtime is not available in this cloud container.",
+  "plan": [
+    "One backend rule, require_credential_management: a Sterling user needs only the Kite login grant; the administrator keeps its existing configuration-policy path.",
+    "Apply it to add, edit and delete of Kite accounts and to saving and removing saved logins; delete is no longer administrator-only.",
+    "Frontend: Add, Edit and Remove follow the same switch; messages name the switch.",
+    "Report, not change: two administrator-login e2e tests, and that nobody can loosen a regular user's daily-loss limit."
+  ],
+  "verification": [
+    "As administrator, turn Kite login off for a Sterling user; as that user, expect no Add, Edit or Remove and 403 from the API.",
+    "Turn it on; as that user, add, edit and remove their own Kite account and saved login; another user's account is not found.",
+    "Turn it off again; expect refusal immediately."
+  ],
+  "validation": [
+    "Backend: new switch test (off refuses add/edit/delete even with a legacy broker grant; on works with no broker grant; owner scoping; revocation); account and credential suites pass.",
+    "Frontend: account card tests rewritten for the switch, 12 of 12; full Vitest 3,594 passed; tsc passed.",
+    "Full backend suite result is recorded in the pull request."
+  ],
+  "reconciliation": "Find or create the real KITE To-do item, save these details, read it back, set this record to reconciled and add the real todo_id."
+}
+```
+
 ## Backend test debt and profile security ordering — 14 November 2026
 
 - Status: pending; local implementation and validation complete. Live tracking

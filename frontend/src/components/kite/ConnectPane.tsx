@@ -444,14 +444,28 @@ function initials(s: string): string {
   return s.slice(0, 2).toUpperCase();
 }
 
+/** The administrator's per-user switch for Kite login and own-credential management. */
+function useKiteLoginManagementAccess(enabled = true) {
+  return useQuery({queryKey:['kite-login-management-access'],
+    queryFn:()=>api.get<{allowed:boolean;reason:string}>('/api/v1/kite/login-management/access'),
+    retry:false,enabled});
+}
+
 /** Unified broker account card — all controls integrated in one expandable card. */
 export function AccountCard({ acc, loginPreference }: { acc: KiteAccount; loginPreference?: { account_id:string|null; revision:number } }) {
   const capabilities = useConfigurationCapabilities();
   const configuration = capabilities.isError ? undefined : capabilities.data;
-  const canConfigure = configurationAllowed(configuration, 'brokers');
-  const canUpdate = configurationAllowed(configuration, 'brokers', 'update', acc.id);
+  const [expanded, setExpanded] = useState(false);
+  const loginPermission = useKiteLoginManagementAccess(expanded);
+  // One administrator switch per Sterling user: Kite login management lets the
+  // owner add, edit and remove their own credentials. The administrator keeps
+  // its existing configuration-policy path and never holds Kite logins.
+  const isAdministrator = !!configuration?.administrator;
+  const canManageOwn = loginPermission.data?.allowed === true;
+  const canConfigure = isAdministrator ? configurationAllowed(configuration, 'brokers') : canManageOwn;
+  const canUpdate = isAdministrator ? configurationAllowed(configuration, 'brokers', 'update', acc.id) : canManageOwn;
   const canReveal = configurationAllowed(configuration, 'brokers', 'reveal', acc.id);
-  const canRemove = canUpdate && !!configuration?.administrator;
+  const canRemove = canUpdate;
   const qc = useQueryClient();
   const { data: status } = useKiteStatus();
   const kiteLogin = useOpenKiteLogin(acc.id);
@@ -464,10 +478,6 @@ export function AccountCard({ acc, loginPreference }: { acc: KiteAccount; loginP
   const refresh = useRefreshKiteSession();
   const confirm = useConfirm();
 
-  const [expanded, setExpanded] = useState(false);
-  const loginPermission=useQuery({queryKey:['kite-login-management-access'],
-    queryFn:()=>api.get<{allowed:boolean;reason:string}>('/api/v1/kite/login-management/access'),
-    retry:false,enabled:expanded && loginPreference !== undefined});
   const isPreferredLogin=loginPreference?.account_id===acc.id;
   const preferredLogin=useMutation({mutationFn:()=>api.put('/api/v1/kite/login-preference',{
     account_id:acc.id,expected_revision:loginPreference?.revision??0,
@@ -662,7 +672,7 @@ export function AccountCard({ acc, loginPreference }: { acc: KiteAccount; loginP
                     ? 'Could not check saved login permissions. Your saved login has not been removed.'
                     : !configuration?.active
                       ? 'Saved login is unavailable because this Sterling user is not active.'
-                      : 'Saved login is unavailable for this Sterling user. A designated administrator must enable Brokers visibility and update access for this account.'}
+                      : 'Saved login is unavailable. Ask your administrator to turn on Kite login for your Sterling account.'}
                 {capabilities.isError && <button type="button" className="bac-btn bac-btn-ghost"
                   onClick={() => void capabilities.refetch()}>Retry access check</button>}
               </div>
@@ -694,7 +704,7 @@ export function AccountCard({ acc, loginPreference }: { acc: KiteAccount; loginP
               </div>
             )}
             {!canUpdate && savedCred.data && (
-              <p className="bac-muted">Saved login is read-only. Ask a designated administrator to enable Brokers update access for this account.</p>
+              <p className="bac-muted">Saved login is read-only. Ask your administrator to turn on Kite login for your Sterling account.</p>
             )}
             {canUpdate && editingLogin && (
               <form className="bac-form" onSubmit={(e) => { e.preventDefault(); if (loginPass !== loginPassRepeat) { setLoginError('Passwords do not match.'); return; } setLoginError(''); saveCred.mutate(); }}>
@@ -913,6 +923,13 @@ export function AccountCard({ acc, loginPreference }: { acc: KiteAccount; loginP
       )}
     </div>
   );
+}
+
+/** A Sterling user may add Kite credentials only while the administrator's switch is on. */
+function OwnAddAccount() {
+  const access = useKiteLoginManagementAccess();
+  if (access.data?.allowed !== true) return null;
+  return <AddAccount />;
 }
 
 function AddAccount() {
@@ -1377,7 +1394,7 @@ export function ConnectPane() {
                   loginPreference={{ account_id:data.preferred_login_id??null,revision:data.preferred_login_revision??0 }} />)}
                 {accountsQuery.isError && <div role="alert" style={S.hint}>Broker accounts could not be loaded. <button type="button" onClick={() => void accountsQuery.refetch()}>Retry accounts</button></div>}
                 {data && data.accounts.length === 0 && <div style={{ ...S.hint, marginBottom: 10 }}>No broker account is assigned. Contact your Sterling administrator.</div>}
-                {configurationAllowed(configuration, 'brokers', 'create') && <AddAccount />}
+                {configuration?.administrator ? (configurationAllowed(configuration, 'brokers', 'create') && <AddAccount />) : configuration && <OwnAddAccount />}
                 </div>
               </>
             )}
