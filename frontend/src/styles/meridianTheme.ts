@@ -124,7 +124,7 @@ export const MERIDIAN_DARK_TOKENS: MeridianTokens = dark;
 
 /** Status chip surfaces; each is contrast-tested against its foreground. */
 const STATUS_SURFACES = {
-  light: { success: '#e4f3ea', warning: '#fbeed6', danger: '#fbe8eb', nrmlBg: '#e3eef6', nrmlInk: '#1f4f7a' },
+  light: { success: '#edf7f1', warning: '#fbeed6', danger: '#fbe8eb', nrmlBg: '#e3eef6', nrmlInk: '#1f4f7a' },
   dark: { success: '#12291e', warning: '#2e2412', danger: '#33141c', nrmlBg: '#14283a', nrmlInk: '#9cc7ee' },
 } as const;
 export const MERIDIAN_STATUS_SURFACES = STATUS_SURFACES;
