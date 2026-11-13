@@ -7,7 +7,7 @@
 .st-workspace-journey summary{display:flex;justify-content:space-between;align-items:center;list-style:none;cursor:pointer;min-height:34px;color:var(--text-secondary);font-size:var(--st-type-caption,12px)}
 .st-workspace-journey summary::-webkit-details-marker{display:none}.st-workspace-journey[open] summary>svg{transform:rotate(180deg)}
 .st-journey-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;margin-top:7px}
-.st-journey-steps button{position:relative;border:0;border-top:2px solid var(--border-subtle);padding:9px 1px;background:transparent;color:var(--text-secondary);font:inherit;font-size:11px;min-height:36px;cursor:pointer}
+.st-journey-steps button{position:relative;border:0;border-top:2px solid var(--border-subtle);padding:9px 1px;background:transparent;color:var(--text-secondary);font:inherit;font-size:var(--sdl-type-caption-size);min-height:36px;cursor:pointer}
 .st-journey-steps button[aria-pressed=true]{border-color:var(--st-accent,var(--accent-primary));color:var(--text-primary)}
 .st-journey-detail{font-size:var(--st-type-caption,12px);color:var(--text-secondary);line-height:1.65;margin:8px 0 0;min-height:5em}
 @media(prefers-reduced-motion:reduce){.st-model-object{transition:none;transform:none!important}}

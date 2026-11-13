@@ -74,7 +74,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
+  font-size: var(--sdl-type-footnote-size);
 }
 .sterling-watchlist .mw-item .mw-prices {
   grid-column: 2;
