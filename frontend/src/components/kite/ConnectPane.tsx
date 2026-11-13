@@ -861,14 +861,25 @@ export function AccountCard({ acc, loginPreference }: { acc: KiteAccount; loginP
               <button className="bac-btn" type="button" disabled={!loginPermission.data?.allowed || preferredLogin.isPending}
                 onClick={()=>preferredLogin.mutate()}>{preferredLogin.isPending?'Saving…':'Make preferred'}</button>}
             {!isPreferredLogin && loginPermission.data && !loginPermission.data.allowed &&
-              <p className="kite-account-preferred__notice">Ask your administrator to allow Kite login management before changing this preference.</p>}
+              <p className="kite-account-preferred__notice">Your administrator must approve Kite login management before you can change your preferred sign-in or active broker account. Existing positions and protective exits remain governed by separate safety controls.</p>}
             {preferredLogin.error&&<p role="alert">{preferredLogin.error.message}</p>}
+            {loginPermission.isError && <div role="alert" className="kite-account-preferred__notice">
+              <p>Could not verify your Kite login permission. Account switching and login preferences remain unavailable until access can be checked.</p>
+              <button className="bac-btn" type="button" onClick={()=>void loginPermission.refetch()}>Retry login access check</button>
+            </div>}
           </section>}
           {/* ── Footer: utility actions ── */}
           <div className="bac-footer">
             <div className="bac-row-gap">
               {!acc.is_active && (
-                <button className="bac-btn" onClick={() => activate.mutate(acc.id)}>Set as active</button>
+                <button className="bac-btn" type="button"
+                  disabled={Boolean(loginPreference) && (!loginPermission.data?.allowed || loginPermission.isLoading || activate.isPending)}
+                  title={loginPreference && loginPermission.isError ? 'Cannot verify Kite login permission. Retry the access check.'
+                    : loginPreference && loginPermission.isLoading ? 'Checking Kite login permission'
+                    : loginPreference && loginPermission.data && !loginPermission.data.allowed
+                      ? 'Administrator approval required to change the active broker account'
+                      : 'Switch active execution account after broker safety checks'}
+                  onClick={() => activate.mutate(acc.id)}>Set as active</button>
               )}
               <button className="bac-btn" disabled={test.isPending} onClick={() => test.mutate(acc.id)}>
                 {test.isPending ? 'Checking…' : 'Check session'}
