@@ -37,7 +37,7 @@
   "dependencies": {
     "@tanstack/react-query": "^5.100.8",
     "framer-motion": "^12.40.0",
-    "lightweight-charts": "^5.2.0",
+    "lightweight-charts": "^5.2.1",
     "qrcode": "1.5.4",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
