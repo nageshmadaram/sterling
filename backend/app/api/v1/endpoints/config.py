@@ -907,6 +907,11 @@ async def snapback_readiness(user: UserContext = Depends(get_current_user)) -> d
             "max_lots": int(cfg.max_lots),
             "max_risk_pct": cfg.scalp_risk_pct,
             "max_daily_loss_pct": cfg.scalp_daily_loss_pct,
+            # Enforced on the live scalp lanes by snapback_dispatcher.scalp_day_blockers
+            # (audit SG-01); the swing lane does not use these three.
+            "max_trades_per_day": int(cfg.scalp_max_trades_per_day),
+            "cooldown_bars": int(cfg.scalp_cooldown_bars),
+            "scalp_day_limits_enforced_live": str(cfg.trading_mode) != "swing",
             "universe_mode": cfg.universe_mode,
         },
     }

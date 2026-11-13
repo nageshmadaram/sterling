@@ -483,6 +483,15 @@ export function supertrendLegToBoard(
     liveUnderlyingPrice: (row.is_replay ? null : opts.spotOf?.(row.underlying)) ?? null,
     algoPick: leg.algo_pick ?? null,
     algoPickNote: row.algo_pick_note ?? null,
+    entryDecision: row.entry_decision
+      ? {
+        outcome: row.entry_decision.outcome,
+        code: row.entry_decision.code,
+        reason: row.entry_decision.reason,
+        detail: row.entry_decision.detail || null,
+        decidedMs: row.entry_decision.decided_ms || null,
+      }
+      : null,
     reason: row.source === 'derivatives'
       ? leg.exit_reason ?? (localOpenMs == null
         ? 'Contract signal time is unavailable. Wait for a fresh scan before entry.'

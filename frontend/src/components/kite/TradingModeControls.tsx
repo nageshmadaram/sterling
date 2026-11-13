@@ -22,6 +22,7 @@ import { notifyOrder } from '../../store/useKiteNotifications';
 import { useIsSimulation } from '../../store/useViewStore';
 import { StrategyModeSelector } from '../sim/StrategyModeSelector';
 import { SimDeniedNote } from '../sim/SimDeniedNote';
+import { SUPERTREND_EVIDENCE_DETAIL, SUPERTREND_EVIDENCE_SHORT } from './supertrendEvidence';
 
 function vehicleOrderLabel(cfg?: EngineConfigModel | null): string {
   if (!cfg) return 'option BUY orders';
@@ -349,7 +350,7 @@ export function TradingModeControls() {
             onClick={() => setConfirm('apply-production-preset')}
             disabled={applyProduction.isPending}
             style={{ background: 'var(--k-bg)', border: '1px solid var(--k-border-strong-2)', color: 'var(--k-brand)', borderRadius: 5, padding: '3px 8px', fontSize: 10.5, fontWeight: 700, cursor: 'pointer' }}
-            title="ADX 25, Time Stop 48, Daily Loss 2%, dual stop protection"
+            title={`Tighter stops and limits: ADX 25, Time Stop 48, Daily Loss 2%, dual stop protection. ${SUPERTREND_EVIDENCE_SHORT}`}
           >
             {applyProduction.isPending ? 'Applying…' : 'Load Production Preset'}
           </button>
@@ -466,7 +467,10 @@ export function TradingModeControls() {
           • ADX ≥ 25<br />
           • 48-bar time stop<br />
           • 2.0% daily-loss limit<br />
-          • Dual stop (broker GTT + monitor)</>}
+          • Dual stop (broker GTT + monitor)
+          <div role="note" data-testid="preset-evidence" style={{ marginTop: 10, padding: '8px 10px', borderRadius: 6, border: '1px solid var(--k-border-strong-2)', background: 'var(--k-surface-sunken-2)', color: 'var(--k-text)', fontSize: 11.5, lineHeight: 1.45 }}>
+            <strong>Evidence:</strong> {SUPERTREND_EVIDENCE_DETAIL}
+          </div></>}
         />
       )}
     </div>
