@@ -294,6 +294,20 @@ def reset_global_stores():
 
 
 @pytest.fixture(autouse=True)
+def _account_ready_for_arming(request, monkeypatch):
+    """Most arming tests are about the position book, not the account, and run with
+    no Zerodha account at all. Treat the account as ready unless a test opts in with
+    ``@pytest.mark.real_arming_readiness`` to exercise the broker-session, risk-config
+    and breaker checks in ``service.arming_readiness_blockers``."""
+    if request.node.get_closest_marker("real_arming_readiness"):
+        yield
+        return
+    from app.services.kite_engine import service as _kite_service
+    monkeypatch.setattr(_kite_service, "arming_readiness_blockers", lambda uid: [])
+    yield
+
+
+@pytest.fixture(autouse=True)
 def _no_live_yahoo_requests(request, monkeypatch):
     """Unit tests must not reach Yahoo: ``KiteClient.get_candles`` falls back to it
     when Kite fails, which would make a scan test depend on the network and on

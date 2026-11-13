@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import React from 'react';
 import { GammaMoveBoard } from '../GammaMoveBoard';
 
@@ -11,6 +11,12 @@ const replayClock = vi.hoisted(() => ({ now: null as number | null }));
 vi.mock('../../../../hooks/useReplayStore', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../../../hooks/useReplayStore')>(),
   useSimNowMs: () => replayClock.now,
+}));
+
+const review = vi.hoisted(() => ({ answer: true, calls: [] as any[] }));
+vi.mock('../../ConfirmDialog', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../ConfirmDialog')>(),
+  useConfirm: () => async (opts: any) => { review.calls.push(opts); return review.answer; },
 }));
 
 let snap: any = { data: undefined, isLoading: false, error: null };
@@ -137,6 +143,8 @@ beforeEach(() => {
   snap = { data: data(), isLoading: false, error: null };
   scanState = { mutate: vi.fn(), isPending: false, error: null, data: undefined };
   armState = { mutate: vi.fn(), isPending: false, error: null, data: undefined };
+  review.answer = true;
+  review.calls = [];
   historicalLoadState = { mutate: vi.fn(), isPending: false, error: null, data: undefined };
   backfillState = { mutate: vi.fn(), isPending: false, error: null, data: undefined };
   snapshotArgs = [];
@@ -242,7 +250,7 @@ describe('GammaMoveBoard / Gamma Unwind', () => {
     expect(scanState.mutate).not.toHaveBeenCalled();
   });
 
-  it('renders an ENTRY row with only the guarded strategy-owned buy action', () => {
+  it('renders an ENTRY row with only the guarded strategy-owned buy action', async () => {
     snap.data = data({ candidates: [signal()] });
     renderEvidence(<GammaMoveBoard nowMs={MORNING} />);
     expect(screen.getByText(/1 armable of 1 ENTRY signal/)).toBeTruthy();
@@ -254,9 +262,25 @@ describe('GammaMoveBoard / Gamma Unwind', () => {
     expect(screen.queryByText(/Quote & sizing preview/i)).toBeNull();
     expect(screen.queryByText(/Place BUY CALL/i)).toBeNull();
 
-    const buy = screen.getByRole('button', { name: /Buy 10 RELIANCE OCT 3000 CE/i });
+    const buy = screen.getByRole('button', { name: /Buy \(real money\) 10 RELIANCE OCT 3000 CE/i });
     fireEvent.click(buy);
-    expect(armState.mutate).toHaveBeenCalledWith(signal().id);
+    // A review step names the real money first (audit UI-ST-08-1); nothing is sent before it.
+    await waitFor(() => expect(armState.mutate).toHaveBeenCalledWith(signal().id));
+    const opts = review.calls.at(-1);
+    expect(opts.title).toMatch(/REAL entry/);
+    expect(opts.body).toMatch(/LIVE: this places a REAL order on your Zerodha account/);
+    expect(opts.confirmLabel).toBe('Place real order');
+    expect(opts.danger).toBe(true);
+  });
+
+  it('a cancelled review sends nothing', async () => {
+    review.answer = false;
+    snap.data = data({ candidates: [signal()] });
+    renderEvidence(<GammaMoveBoard nowMs={MORNING} />);
+    fireEvent.click(screen.getByText(/RELIANCE/));
+    fireEvent.click(screen.getByRole('button', { name: /Buy \(real money\) 10 RELIANCE OCT 3000 CE/i }));
+    await waitFor(() => expect(review.calls.length).toBeGreaterThan(0));
+    expect(armState.mutate).not.toHaveBeenCalled();
   });
 
   it('disables the dedicated Buy action when live entry transport is blocked', () => {
@@ -365,7 +389,7 @@ describe('GammaMoveBoard / Gamma Unwind', () => {
     expect(armState.mutate).not.toHaveBeenCalled();
   });
 
-  it('allows a live intraday ENTRY only with broker-backed protection and live floor on', () => {
+  it('allows a live intraday ENTRY only with broker-backed protection and live floor on', async () => {
     snap.data = data({
       candidates: [signal({
         watch: { ...signal().watch, dte: 1 },
@@ -383,10 +407,10 @@ describe('GammaMoveBoard / Gamma Unwind', () => {
     renderEvidence(<GammaMoveBoard nowMs={MORNING} />);
     fireEvent.click(screen.getByText(/RELIANCE/));
 
-    const buy = screen.getByRole('button', { name: /Buy 10 RELIANCE OCT 3000 CE/i });
+    const buy = screen.getByRole('button', { name: /Buy \(real money\) 10 RELIANCE OCT 3000 CE/i });
     expect(buy).not.toBeDisabled();
     fireEvent.click(buy);
-    expect(armState.mutate).toHaveBeenCalledWith(signal().id);
+    await waitFor(() => expect(armState.mutate).toHaveBeenCalledWith(signal().id));
   });
 
   it('blocks ENTRY when broker mode cannot be proved', () => {

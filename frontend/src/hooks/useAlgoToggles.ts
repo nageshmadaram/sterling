@@ -14,6 +14,11 @@ export interface AlgoToggle {
   /** The strategy's engine is running. A stopped engine cannot be armed. */
   engineEnabled: boolean;
   pending: boolean;
+  /**
+   * Real-money strategies (SuperTrend, Gamma, Snapback): DISARM only, null when off.
+   * Arming goes through Trading Config → Strategy mode, which asks first and runs the
+   * readiness check (audit UI-ST-01-1). EMA Trend is paper only and toggles both ways.
+   */
   toggle: (() => void) | null;
   description: string;
 }
@@ -47,7 +52,7 @@ export function useAlgoToggles(): AlgoToggle[] {
       enabled: stAuto,
       engineEnabled: engineOn.supertrend,
       pending: stSet.isPending,
-      toggle: st.data ? () => stSet.mutate({ supertrend_auto_execute: !stAuto }) : null,
+      toggle: st.data && stAuto ? () => stSet.mutate({ supertrend_auto_execute: false }) : null,
       description: stAuto
         ? 'Auto entry requested for ready SuperTrend signals. Safety gates still apply.'
         : 'Off. SuperTrend signals are manual only.',
@@ -58,7 +63,7 @@ export function useAlgoToggles(): AlgoToggle[] {
       enabled: gmAuto,
       engineEnabled: engineOn.gamma_move,
       pending: gmSet.isPending,
-      toggle: gm.data ? () => gmSet.mutate({ auto_execute: !gmAuto }) : null,
+      toggle: gm.data && gmAuto ? () => gmSet.mutate({ auto_execute: false }) : null,
       description: gmAuto
         ? 'Auto entry requested for ENTRY-tier rows only. Safety gates still apply.'
         : 'Off. ENTRY rows can be armed manually; watchlist rows never add exposure.',
@@ -69,7 +74,7 @@ export function useAlgoToggles(): AlgoToggle[] {
       enabled: sbAuto,
       engineEnabled: engineOn.snapback,
       pending: sbSet.isPending,
-      toggle: sb.data ? () => sbSet.mutate({ auto_execute: !sbAuto }) : null,
+      toggle: sb.data && sbAuto ? () => sbSet.mutate({ auto_execute: false }) : null,
       description: sbAuto
         ? 'Auto entry requested for armed Snapback plans. Safety gates still apply.'
         : 'Off. Snapback plans are manual only.',
