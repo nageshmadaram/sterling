@@ -10,7 +10,7 @@
 .feature-version-card legend{padding:0 5px;font-size:var(--sdl-type-body-size);font-weight:700;color:var(--k-text)}
 .feature-version-choices{display:grid;gap:8px;margin:8px 0 12px}
 .feature-version-choices label{min-width:0;display:flex;align-items:flex-start;gap:10px;border:1px solid var(--k-border);border-radius:var(--sdl-radius-md);padding:12px;cursor:pointer;background:var(--k-bg)}
-.feature-version-choices label[data-selected=true]{border-color:var(--k-brand);background:var(--k-surface-warm,rgba(255,130,32,.07))}
+.feature-version-choices label[data-selected=true]{border-color:var(--k-brand);background:var(--k-surface-warm,color-mix(in srgb,var(--k-brand) 7%,transparent))}
 .feature-version-choices label[aria-disabled=true]{opacity:.65;cursor:not-allowed}
 .feature-version-choices input{flex-shrink:0;margin:2px 0 0;accent-color:var(--k-brand)}
 .feature-version-choices span{display:flex;flex-direction:column;gap:5px;min-width:0}

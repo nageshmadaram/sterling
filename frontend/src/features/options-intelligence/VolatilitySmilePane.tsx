@@ -20,8 +20,8 @@ export function VolatilitySmilePane({rows,expiry}:{
   const x=(strike:number)=>LEFT+(strike-smile.minStrike)/span*(W-LEFT-RIGHT);
   const y=(iv:number)=>BOTTOM-iv/Math.max(1,smile.maxIv)*(BOTTOM-TOP);
   const paths=[
-    {side:'callIv' as const,name:'Call',color:'var(--lab-call,#4db8b2)'},
-    {side:'putIv' as const,name:'Put',color:'var(--lab-put,#db8ca0)'},
+    {side:'callIv' as const,name:'Call',color:'var(--lab-call)'},
+    {side:'putIv' as const,name:'Put',color:'var(--lab-put)'},
   ];
   const selected=smile.rows.find(row=>row.strike===selectedStrike)??smile.rows[Math.floor(smile.rows.length/2)];
   return <section className="options-lab-smile" aria-label="Volatility smile">
