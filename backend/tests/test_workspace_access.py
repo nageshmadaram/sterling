@@ -132,7 +132,10 @@ def test_administrator_can_manage_brokers_without_kite(workspace, monkeypatch):
     app.dependency_overrides[get_current_user] = lambda: admin
     monkeypatch.setattr(admin_connections.accounts, 'live_accounts', lambda: [])
     assert not account_policy.read('default').features['kite']
-    assert client.get('/api/v1/admin/brokers').json() == {'brokers': []}
+    listing=client.get('/api/v1/admin/brokers').json()
+    assert listing['brokers']==[]
+    assert listing['preferred_login_by_user']=={}
+
 
 
 def test_entry_feature_gate_does_not_replace_exposure_classification(workspace):
@@ -293,7 +296,7 @@ def test_broker_assignment_clears_session_is_durable_and_preserves_history(works
     result=accounts.reassign(broker.id,actor_id='default',source_user_id='default',target_user_id='member',expected_updated_at_ms=before)
     assert result.user_id=='member' and not result.is_active and not result.access_token_enc
     assert accounts.get('default',broker.id) is None
-    assert db.get_config_strict(f'kite_login_credentials:member:{broker.id}','')=='fernet:synthetic-ciphertext'
+    assert not db.get_config_strict(f'kite_login_credentials:member:{broker.id}','')
     assert not db.get_config_strict(f'kite_login_credentials:default:{broker.id}','')
     with db._conn() as c:
         assert c.execute('SELECT user_id FROM kite_accounts WHERE id=?',(broker.id,)).fetchone()[0]=='member'

@@ -1,0 +1,112 @@
+/* iPhone/iPad WebKit media layout recovery.
+ * Keep this scoped to iOS WebKit: Android/desktop keep their current layout.
+ * Fullscreen video on iPhone is native; these rules cover the web-based TV/
+ * Radio expanded-player sheets and Safari's collapsing browser chrome. */
+@media (max-width: 1023px) {
+    html[data-media-ios], html[data-media-ios] body { max-width: 100%; }
+    html[data-media-ios] body { min-width: 0; }
+    html[data-media-ios] #app-workspace, html[data-media-ios] #main-scroll, html[data-media-ios] #library-app, html[data-media-ios] #library-app main,
+    html[data-media-ios] #tv-mobile-home, html[data-media-ios] #tv-now-playing, html[data-media-ios] #mobile-player-sheet,
+    html[data-media-ios] #tv-mobile-sheet, html[data-media-ios] #sw-player-window { min-width: 0; max-width: 100%; box-sizing: border-box; }
+
+    /* Safari's dynamic toolbar and notch must not push the full-screen
+       overlays behind the home indicator or beyond the visible iframe. */
+    html[data-media-ios] #tv-now-playing,
+    html[data-media-ios] #mobile-player-sheet,
+    html[data-media-ios] #sw-player-window {
+      box-sizing: border-box;
+      width: 100%;
+      max-width: 100%;
+      height: var(--media-viewport-height, 100dvh);
+      max-height: var(--media-viewport-height, 100dvh) !important;
+      overflow-x: clip;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    html[data-media-ios] #tv-now-playing,
+    html[data-media-ios] #mobile-player-sheet {
+      padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px)) !important;
+    }
+    html[data-media-ios] #sw-player-window { padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
+
+    html[data-media-ios] #tv-now-playing .tm-now-main,
+    html[data-media-ios] #mobile-player-sheet .rnp-main {
+      max-width: 100%;
+      min-width: 0;
+    }
+    html[data-media-ios] #tv-now-playing .tm-now-controls,
+    html[data-media-ios] #mobile-player-sheet .radio-np-controls {
+      min-width: 0;
+      gap: clamp(4px, 2vw, 12px);
+      flex-wrap: nowrap;
+    }
+    html[data-media-ios] #tv-now-playing .tm-now-controls > button,
+    html[data-media-ios] #mobile-player-sheet .radio-np-controls > button {
+      flex-shrink: 1;
+      min-width: 36px;
+    }
+    html[data-media-ios] #tv-now-playing .tm-now-copy,
+    html[data-media-ios] #mobile-player-sheet .radio-np-copy {
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    html[data-media-ios] #tv-now-playing :is(.tm-now-more, .tm-now-more-head),
+    html[data-media-ios] #mobile-player-sheet :is(.rnp-more, .rnp-more header) {
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    /* Avoid independently sizing the artwork from (100dvh - 430px).
+       On short Safari viewports that expression becomes negative and
+       the artwork collapses while the stage remains fixed-height. */
+    html[data-media-ios].radio-tv-layout body.mode-library #mobile-player-sheet .rnp-main {
+      min-height: 0 !important;
+    }
+    html[data-media-ios].radio-tv-layout .radio-now-stage {
+      height: auto;
+      min-height: 0;
+      padding-block: 12px;
+    }
+    html[data-media-ios].radio-tv-layout body.mode-library #mobile-player-sheet .radio-mobile-art {
+      box-sizing: border-box;
+      width: min(76vw, 360px, max(140px, calc(var(--media-viewport-height, 100dvh) - 370px))) !important;
+      max-width: 100% !important;
+      height: auto !important;
+      aspect-ratio: 1 / 1;
+      flex-shrink: 0 !important;
+    }
+    html[data-media-ios].radio-tv-layout body.mode-library #mobile-player-sheet .radio-np-feature,
+    html[data-media-ios].radio-tv-layout body.mode-library #mobile-player-sheet .radio-np-playback {
+      min-width: 0;
+      flex-shrink: 0;
+    }
+  }
+@media (max-width: 1023px) and (orientation: landscape) and (max-height: 600px) {
+    /* Keep the two-column player, but let the sheet scroll rather than
+       clipping the close button or the transport in short landscape Safari. */
+    html[data-media-ios].radio-tv-layout body.mode-library #mobile-player-sheet .rnp-main {
+      grid-template-columns: minmax(0, 48%) minmax(0, 1fr) !important;
+      grid-template-rows: auto auto auto !important;
+      align-content: start;
+      min-height: 0 !important;
+      column-gap: 10px !important;
+    }
+    html[data-media-ios].radio-tv-layout .radio-now-stage {
+      grid-column: 1;
+      grid-row: 1 / 4;
+      min-height: 0;
+      padding: 8px 4px !important;
+    }
+    html[data-media-ios].radio-tv-layout body.mode-library #mobile-player-sheet .radio-mobile-art {
+      width: min(42vw, max(140px, calc(var(--media-viewport-height, 100dvh) - 36px))) !important;
+      max-width: 100% !important;
+    }
+    html[data-media-ios] #tv-now-playing .tm-now-main { min-height: 0 !important; }
+    html[data-media-ios] .theme-library.tm-now-open #player-stage {
+      height: var(--media-viewport-height, 100dvh) !important;
+    }
+    html[data-media-ios] .theme-library.tm-now-open #video-surface-card {
+      height: var(--media-viewport-height, 100dvh) !important;
+      max-height: var(--media-viewport-height, 100dvh) !important;
+    }
+  }

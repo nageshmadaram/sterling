@@ -373,6 +373,12 @@ async def _remind_daily_login(acct) -> None:
     logged in until 11:42, so nothing traded for the first 2.5 hours and nothing said so.
     From 08:30 to 15:30 IST on weekdays, a missing or expired session sends one reminder.
     """
+    # The legacy Telegram sender is the ADMIN bot. A customer account may not
+    # forward its Kite identity/session details to that chat. Per-user reminders
+    # belong to the separately authenticated Sterling-user bot.
+    from app.core.auth import DEFAULT_USER_ID
+    if getattr(acct, "user_id", None) != DEFAULT_USER_ID:
+        return
     from datetime import datetime, timedelta, timezone
     ist = datetime.now(timezone(timedelta(hours=5, minutes=30)))
     if acct.is_paper or ist.weekday() >= 5 or not (8 * 60 + 30 <= ist.hour * 60 + ist.minute <= 15 * 60 + 30):
@@ -392,7 +398,7 @@ async def _remind_daily_login(acct) -> None:
         import html
         from app.services.notifications import telegram, telegram_kite_login
         # One tap logs in from Telegram when the account's Kite user ID and password are saved.
-        quick = any(a.id == acct.id for a in telegram_kite_login.loginable_accounts())
+        quick = any(a.id == acct.id for a in telegram_kite_login.loginable_accounts(DEFAULT_USER_ID))
         await telegram.send(
             f"🔑 <b>Kite is not logged in</b> ({html.escape(acct.label or acct.id)}). No prices and no orders until you log in. "
             + ("Tap below, then reply with your 6-digit code." if quick

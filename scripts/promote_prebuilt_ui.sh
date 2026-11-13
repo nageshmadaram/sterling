@@ -28,6 +28,10 @@ target="$(git rev-parse --verify 'refs/remotes/origin/main^{commit}')"
   echo "BLOCKED: Remote main identity is invalid" >&2
   exit 2
 }
+if [[ -n "${STERLING_DEPLOY_EXPECTED_SHA:-}" && "$target" != "$STERLING_DEPLOY_EXPECTED_SHA" ]]; then
+  echo "BLOCKED: origin/main moved during the pinned presentation deploy" >&2
+  exit 2
+fi
 
 # Import the reviewed publisher from the immutable Git revision, not a dirty
 # working tree. The temporary module is a sibling of the canonical script,

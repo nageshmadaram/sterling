@@ -604,6 +604,7 @@ async def consume_order(client, uid: str, order: dict, *, recovering: bool = Fal
             booked_ok = _book_exit(uid, aid, latest, order)
             if p:
                 from app.services import db
+                was_closed = p.status == positions.CLOSED
                 inv = db.get_inventory_strict(aid, uid, symbol) if hasattr(db, "get_inventory_strict") else None
                 if inv and "net_quantity" in inv:
                     p.qty = abs(inv["net_quantity"])
@@ -617,6 +618,14 @@ async def consume_order(client, uid: str, order: dict, *, recovering: bool = Fal
                     if not p.closed_ms:
                         p.closed_ms = int(time.time() * 1000)
                 positions.persist_strict(uid)
+                if not was_closed and p.status == positions.CLOSED:
+                    # CLAUDE.md invariant: record_trade() on EVERY SuperTrend close.
+                    # This journal-owned close never passes through positions.close().
+                    total = int(latest.filled_quantity or 0)
+                    exit_avg = float(latest.filled_value) / total if total > 0 else 0.0
+                    positions.record_calibration(
+                        p, float(p.fill_price or p.entry_premium or 0.0), exit_avg,
+                        str(p.exit_reason or "broker exit"))
 
                 if filled > 0:
                     avg_exit = (

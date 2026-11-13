@@ -20,6 +20,7 @@ def interactive_feature_policy(tmp_path, monkeypatch):
     user_store.add('member', 'Synthetic-password-123', user_id='owner')
     for ident in ('default', 'owner'):
         account_policy.set_features('default', ident, dict.fromkeys(account_policy.FEATURES, True), 0)
+    account_policy.set_kite_login_access('default', 'owner', enabled=True, expires_at_ms=None, expected_revision=1)
 
 
 @pytest.fixture(autouse=True)
@@ -94,9 +95,11 @@ async def test_totp_requires_owner_and_waiting_state(monkeypatch):
 
 @pytest.mark.parametrize("verification_method", ["TOTP", "Kite Mobile App Code"])
 @pytest.mark.parametrize("test_only", [False, True])
-async def test_browser_fills_credentials_pauses_for_otp_and_saves_bound_callback(monkeypatch, test_only, verification_method):
+@pytest.mark.parametrize("hidden_form", [False, True])
+async def test_browser_fills_credentials_pauses_for_otp_and_saves_bound_callback(monkeypatch, test_only, verification_method, hidden_form):
     import playwright.async_api
     filled = []; clicks = []; closed = []; callback_route = None
+    ui = {'shown': not hidden_form, 'login_accepted': False}
     value = flow.Attempt('a', 'owner', 'account', 'AA001', test_only=test_only)
     acct = SimpleNamespace(api_key='test-key')
     monkeypatch.setattr(flow, 'select_verification_method', AsyncMock(return_value=verification_method))
@@ -113,20 +116,37 @@ async def test_browser_fills_credentials_pauses_for_otp_and_saves_bound_callback
             await page.press('auto-submit')
         async def get_attribute(self, name): return 'text' if name == 'type' else 'twofactor'
         async def wait_for(self, **kw): pass
-        async def is_visible(self): return self.selector in {'#userid', 'verification-field'} or (self.selector == 'mobile-label' and verification_method == 'Kite Mobile App Code')
+        async def is_visible(self):
+            if self.selector == 'verification-field': return ui['shown']
+            if self.selector == 'problem': return hidden_form and ui['login_accepted'] and not ui['shown']
+            if self.selector == 'mobile-label': return verification_method == 'Kite Mobile App Code'
+            return self.selector == '#userid'
         def filter(self, **kw): return self
         def or_(self, other): return self
         async def all_text_contents(self): return []
-        async def click(self): clicks.append(self.selector)
+        async def click(self):
+            clicks.append(self.selector)
+            if self.selector == 'Login' and hidden_form:
+                response = SimpleNamespace(
+                    url='https://kite.zerodha.com/api/login',
+                    request=SimpleNamespace(method='POST'),
+                    json=AsyncMock(return_value={'status':'success','data':{'request_id':'synthetic-login-id'}}),
+                )
+                await page.response_handler(response)
+                ui['login_accepted'] = True
+            if self.selector == 'problem': ui['shown'] = True
     class Page:
         main_frame = object()
         def __init__(self): self.keyboard = self
         def set_default_timeout(self, value): pass
-        def on(self, event, handler): pass
+        def on(self, event, handler):
+            if event == 'response': self.response_handler=handler
         def locator(self, selector): return Locator(selector)
         def get_by_role(self, role, **kw): return Locator(kw['name'])
         def get_by_label(self, *args): return Locator('verification-field')
-        def get_by_text(self, matcher, **kw): return Locator('mobile-label' if getattr(matcher, 'pattern', '') == '^Mobile App Code$' else 'not-visible')
+        def get_by_text(self, matcher, **kw):
+            if matcher == 'Problem with Mobile App Code?': return Locator('problem')
+            return Locator('mobile-label' if getattr(matcher, 'pattern', '') == '^Mobile App Code$' else 'not-visible')
         async def goto(self, url, **kw): self.url = url
         async def press(self, key):
             outer = parse_qs(urlsplit(self.url).query)
@@ -169,7 +189,8 @@ async def test_browser_fills_credentials_pauses_for_otp_and_saves_bound_callback
         return
     assert value.phase == 'awaiting_totp'
     assert value.verification_method == verification_method
-    assert clicks == ['Login']
+    assert clicks == (['Login', 'problem'] if hidden_form else ['Login'])
+    flow.select_verification_method.assert_awaited_once_with(page, chooser_preselected=hidden_form)
     assert filled[:2] == [('#userid','AA001'), ('#password','saved-password')]
     assert not complete.called
     value.otp.put_nowait('123456')
@@ -497,3 +518,43 @@ async def test_chromium_captures_real_http_redirect_chain_without_loading_callba
     finally:
         server.shutdown()
         server.server_close()
+
+
+@pytest.mark.parametrize('origin', [
+    'https://kite.zerodha.com.evil.example/connect/login',
+    'http://kite.zerodha.com/connect/login',
+    'https://evil.example/login',
+    'https://kite.zerodha.com@evil.example/connect/login',
+    '',
+])
+async def test_pre_field_chooser_refuses_untrusted_broker_origin(origin):
+    click = AsyncMock()
+    locator = SimpleNamespace(first=SimpleNamespace(is_visible=AsyncMock(return_value=True),click=click))
+    page = SimpleNamespace(url=origin,get_by_text=lambda *a,**kw: locator)
+    assert await flow.reveal_totp_choice(page) is False
+    click.assert_not_awaited()
+
+
+async def test_preselected_method_never_toggles_an_already_revealed_totp_challenge():
+    clicked = []
+    class Locator:
+        first = property(lambda self:self)
+        def __init__(self, name):self.name=name
+        async def is_visible(self):return self.name in ('problem','totp')
+        async def click(self):clicked.append(self.name)
+        def filter(self, *, has_text):
+            return Locator('totp' if 'TOTP' in has_text.pattern else 'mobile')
+    page = SimpleNamespace(get_by_text=lambda *args,**kw:Locator('problem'),
+                           locator=lambda *args,**kw:Locator('label'))
+    result=await flow.select_verification_method(page,chooser_preselected=True)
+    assert result=='TOTP'
+    assert clicked == []
+
+
+async def test_pre_field_chooser_does_not_claim_success_without_known_method():
+    click=AsyncMock()
+    locator=SimpleNamespace(first=SimpleNamespace(is_visible=AsyncMock(return_value=False),click=click))
+    page=SimpleNamespace(url='https://kite.zerodha.com/connect/login',
+                         get_by_text=lambda *a,**kw:locator)
+    assert await flow.reveal_totp_choice(page) is False
+    click.assert_not_awaited()

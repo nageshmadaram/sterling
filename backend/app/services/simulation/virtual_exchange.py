@@ -702,9 +702,13 @@ class VirtualExchange:
         premium = sum(float(p["avg_price"]) * int(p["quantity"]) for p in self.ledger.positions(self.owner, open_only=True)
                       if int(p["quantity"]) > 0 and p["meta"].get("instrument_type") in ("CE", "PE"))
         held = round(view["blocked_margin"] - premium, 2)
+        # Like Kite, the opening balance is START-OF-DAY cash, not the static virtual
+        # capital: the drawdown breaker computes equity as opening + today's realised +
+        # unrealised, so a static capital would hide every earlier day's loss.
+        opening = round(view["cash"] - view["net_realised_today"], 2)
         seg = {
             "enabled": True, "net": view["available"],
-            "available": {"adhoc_margin": 0, "cash": view["available"], "opening_balance": view["capital"],
+            "available": {"adhoc_margin": 0, "cash": view["available"], "opening_balance": opening,
                           "live_balance": view["available"], "collateral": 0, "intraday_payin": 0},
             "utilised": {"debits": view["blocked_margin"], "exposure": 0, "m2m_realised": view["realised_today"],
                          "m2m_unrealised": view["unrealised"], "option_premium": round(premium, 2), "payout": 0,

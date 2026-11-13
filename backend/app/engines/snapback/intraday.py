@@ -216,7 +216,8 @@ def make_plan(premium: float, lot_size: int, cfg: SnapbackConfig,
     stop = max(_TICK, math.floor((premium - stop_points + 1e-10) / _TICK) * _TICK)
     effective_stop = premium - stop
     capital = float(cfg.capital_inr)
-    risk_budget = capital * cfg.scalp_risk_pct / 100
+    from app.engines.sterling_kite_engine.schemas import MAX_RISK_PCT
+    risk_budget = capital * min(cfg.scalp_risk_pct, MAX_RISK_PCT) / 100
     risk_lots = max(0, math.floor((risk_budget - fixed) / ((max(effective_stop, 0) + cost) * lot_size)))
     cash_lots = max(0, math.floor((capital - fixed) / ((premium + cost) * lot_size)))
     cap = int(cfg.max_lots)
