@@ -23,6 +23,7 @@ import { computeGreeksFromLeg } from '../../../utils/computeGreeks';
 import { k } from '../../../styles/kiteUI';
 import type { BoardDayMove, BoardOrigin, BoardSection, BoardSignal, BoardStatus, EngineId } from './boardTypes';
 import { barCloseMs, parseTimestampMs, sessionDayKey, normalizeMode, withMode, MODE_LABEL } from './boardTypes';
+import { WARN_INK } from './warnInk';
 
 /**
  * A tradable price, or nothing.
@@ -272,7 +273,7 @@ function navigatorSection(row: EngineSignalRow): BoardSection | null {
       {
         label: 'Eligible to execute',
         value: nav.execution_eligible ? 'yes' : 'no',
-        color: nav.execution_eligible ? undefined : k.amber,
+        color: nav.execution_eligible ? undefined : WARN_INK,
         hint: 'Navigator can advise without being cleared to trade',
       },
       { label: 'Effective score', value: nav.effective_score?.toFixed(0) ?? '—', hint: 'Base blended with the suite, where the suite ran' },

@@ -36,6 +36,7 @@ import { InstrumentLabel, parseInstrument } from '../InstrumentLabel';
 import { fmtMoney, fmtPnl, fmtPx } from '../../../lib/format';
 import { EMA_TREND_MODE_LABEL } from '../../../types/emaTrend';
 import { Glyph } from '../../../art/glyphs/Glyph';
+import { inkOf } from './warnInk';
 
 /**
  * Determines whether a signal or contract leg belongs to a Weekly option series.
@@ -319,7 +320,7 @@ function Pill({ tone, children, title, emphasized = false }: { tone: string; chi
   return (
     <span title={title} style={{
       display: 'inline-block', fontSize: 10, fontWeight: emphasized ? 700 : 550,
-      letterSpacing: 0, color: tone, whiteSpace: 'nowrap',
+      letterSpacing: 0, color: inkOf(tone), whiteSpace: 'nowrap',
       background: emphasized ? tint(tone, 10) : 'transparent',
       border: emphasized ? `1px solid ${tint(tone, 30)}` : '0',
       borderRadius: 2, padding: emphasized ? '1px 4px' : 0,
@@ -353,7 +354,7 @@ function Marks({ marks }: { marks?: readonly BoardOrigin[] }) {
           <span style={{
             flexShrink: 0, padding: 0, borderRadius: 0, fontSize: 10, fontWeight: 550,
             letterSpacing: 0, whiteSpace: 'nowrap',
-            color: ORIGIN_TONE[m.tone], background: 'transparent', border: 0,
+            color: inkOf(ORIGIN_TONE[m.tone]), background: 'transparent', border: 0,
           }}>
             {m.label}
           </span>
@@ -511,7 +512,7 @@ function cellContent(
               <Tip text={`${signal.origin.label} — ${signal.origin.hint}`}>
                 <span tabIndex={0} style={{
                   fontSize: 8, fontWeight: 700, letterSpacing: '.04em',
-                  color: ORIGIN_TONE[signal.origin.tone], border: 0,
+                  color: inkOf(ORIGIN_TONE[signal.origin.tone]), border: 0,
                   borderRadius: 0, padding: 0, whiteSpace: 'nowrap', outlineOffset: 2,
                 }}>
                   {signal.origin.label}
@@ -525,7 +526,7 @@ function cellContent(
               <Tip key={flag.label} text={`${flag.label} — ${flag.hint}`}>
                 <span tabIndex={0} style={{
                   fontSize: 8, fontWeight: 700, letterSpacing: '.04em',
-                  color: ORIGIN_TONE[flag.tone], background: SAFETY_FLAGS.has(flag.label) ? tint(ORIGIN_TONE[flag.tone], 10) : 'transparent',
+                  color: inkOf(ORIGIN_TONE[flag.tone]), background: SAFETY_FLAGS.has(flag.label) ? tint(ORIGIN_TONE[flag.tone], 10) : 'transparent',
                   border: SAFETY_FLAGS.has(flag.label) ? `1px solid ${tint(ORIGIN_TONE[flag.tone], 30)}` : '0',
                   borderRadius: 2, padding: SAFETY_FLAGS.has(flag.label) ? '0 3px' : 0, whiteSpace: 'nowrap', outlineOffset: 2,
                 }}>
@@ -894,7 +895,7 @@ function GroupHeader({ signal, legCount, expanded, onToggle, onOpenDetail, nowMs
             <Tip text={`${signal.origin.label} — ${signal.origin.hint}`}>
               <span tabIndex={0} style={{
                 fontSize: 8, fontWeight: 700, letterSpacing: '.04em', flexShrink: 0,
-                color: ORIGIN_TONE[signal.origin.tone], border: `1px solid ${tint(ORIGIN_TONE[signal.origin.tone], 34)}`,
+                color: inkOf(ORIGIN_TONE[signal.origin.tone]), border: `1px solid ${tint(ORIGIN_TONE[signal.origin.tone], 34)}`,
                 borderRadius: 2, padding: '0 3px', whiteSpace: 'nowrap', outlineOffset: 2,
               }}>
                 {signal.origin.label}
@@ -933,7 +934,7 @@ function GroupHeader({ signal, legCount, expanded, onToggle, onOpenDetail, nowMs
         {(detailsOnly ? signal.flags?.filter((f) => SAFETY_FLAGS.has(f.label)) : signal.flags)?.map((flag) => (
           <Tip key={flag.label} text={`${flag.label} — ${flag.hint}`}>
             <span tabIndex={0} style={{
-              fontSize: 9, fontWeight: 700, color: ORIGIN_TONE[flag.tone],
+              fontSize: 9, fontWeight: 700, color: inkOf(ORIGIN_TONE[flag.tone]),
               background: tint(ORIGIN_TONE[flag.tone], 10), border: `1px solid ${tint(ORIGIN_TONE[flag.tone], 30)}`,
               borderRadius: 3, padding: '1px 4px', whiteSpace: 'nowrap', outlineOffset: 2,
             }}>
@@ -943,7 +944,7 @@ function GroupHeader({ signal, legCount, expanded, onToggle, onOpenDetail, nowMs
         ))}
         {NOTABLE_STATUS.has(signal.status) && (
           <span style={{
-            fontSize: 9, fontWeight: 700, color: statusTone, background: tint(statusTone, 12),
+            fontSize: 9, fontWeight: 700, color: inkOf(statusTone), background: tint(statusTone, 12),
             border: `1px solid ${tint(statusTone, 35)}`, borderRadius: 3, padding: '1px 4px', whiteSpace: 'nowrap',
           }}>
             {STATUS_LABEL[signal.status]}

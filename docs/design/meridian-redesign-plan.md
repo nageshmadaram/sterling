@@ -66,6 +66,15 @@ TypeScript types (`types/emaTrend.ts`, `hooks/useSnapback.ts`). Plain amber text
 used in other files. GammaMoveBoard's nine text uses (scan issue, loss streak, risk notes, tier labels,
 history banner) now use the shared `WARN_INK` in `board/warnInk.ts`. OrderWindow needed nothing: its five
 uses are a badge fill, tinted backgrounds that already pair with warn-ink text, and a checkbox accent.
-Still plain amber text, each on its own tint or chip and not yet checked state by state: StatCard,
-EntryDecision, supertrendAdapter, BoardDetailPane (TSL value), OIView ("sample" chip), EngineTerminal (WARN log
-lines), SignalImpactCalculator (risk-reward colour), SterlingKiteEnginePane and EngineToolbar.
+The rest were reviewed one by one. Where amber is a fill, a dot or a border it stays (EngineToolbar's
+state dot, the amber tints and borders everywhere, OrderWindow's badge and checkbox). Where it is text on
+the page or on its own amber tint it now uses the warn ink: the entry-decision chip and note, signal and
+detail-pane status pills and origin flags, the estimate mark, the TSL value, the Navigator eligibility value,
+the OI "sample" chip, terminal WARN lines, the risk-reward ratio and the replay banner. `inkOf()` in
+`board/warnInk.ts` swaps only the plain amber, so green, red and blue text are untouched.
+
+## Found, not fixed
+The "ALGO BLOCKED" chip on a SuperTrend row (from PR #656) is clipped to "AL" in a default-width Signals
+dock, because several fixed-width pills follow the instrument name in a fixed-width track. The tooltip and
+the detail pane still give the reason. A real fix changes the chip copy or the row track, so it is left for
+the owner of that feature.

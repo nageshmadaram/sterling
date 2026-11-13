@@ -284,7 +284,7 @@ export function SignalImpactCalculator({ data, onBuy, updatedAt, headless }: Pro
                   <td data-label="Reward / risk" style={td('left')}>
                     <span style={{
                       fontWeight: 500, fontSize: 11,
-                      color: r.rr == null ? k.dim : r.rr >= 2 ? k.green : r.rr >= 1 ? k.amber : k.red,
+                      color: r.rr == null ? k.dim : r.rr >= 2 ? k.green : r.rr >= 1 ? 'var(--k-warn-ink)' : k.red,
                     }}>
                       {r.rr == null ? '—' : Math.abs(r.rr - 1) < 0.05 ? '1' : `${r.rr.toFixed(1)}:1`}
                     </span>
