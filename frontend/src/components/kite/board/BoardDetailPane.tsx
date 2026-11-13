@@ -22,6 +22,7 @@ import { DepthLadder, QuoteStats } from '../MarketDepthPanel';
 import { EmaTrendTicket } from './EmaTrendTicket';
 import { AdaptiveEdgePositionCalculator } from '../AdaptiveEdgePositionCalculator';
 import { StatCard, StatCardGrid, type Stat } from './StatCard';
+import { EntryDecisionNote } from './EntryDecision';
 import { ENGINE_LABEL, STATUS_LABEL, type BoardSignal, type BoardStatus } from './boardTypes';
 import { k, tint } from '../../../styles/kiteUI';
 import { fmtMoney, fmtPx } from '../../../lib/format';
@@ -127,6 +128,7 @@ export function BoardDetailPane({ signal, onClose }: { signal: BoardSignal; onCl
       {stellar && <StellarSignalLevels entry={signal.levels.entry} stop={signal.levels.stop} target={signal.levels.target} trail={signal.levels.trail}/>}
 
       <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <EntryDecisionNote decision={signal.entryDecision} />
         {signal.reason && (
           <p style={{
             margin: 0, padding: '9px 11px', borderRadius: 4, fontSize: 11.5, lineHeight: 1.55,

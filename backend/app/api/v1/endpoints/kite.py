@@ -607,8 +607,14 @@ async def delete_account(
 
 @router.post("/accounts/{account_id}/activate")
 async def activate_account(account_id: str, user: UserContext = Depends(get_current_user)) -> KiteAccountResponse:
+    # This is an EXECUTION-account switch, not a default sign-in selection.
+    # A visible broker profile is insufficient authority. Require the
+    # administrator-issued Kite login management grant before altering the
+    # account the order/position APIs will address.
+    require_kite_login(user)
     from app.services.execution_identity_lock import account_lock
     async with account_lock(user.user_id):
+        require_kite_login(user)  # revoke during lock acquisition -> refuse
         target = kite_accounts.get(user.user_id, account_id)
         if not target:
             raise HTTPException(404, "Kite account not found")

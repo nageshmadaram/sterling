@@ -275,6 +275,24 @@ export const MERIDIAN_ACCENTS: Record<Exclude<MeridianAccent, 'teal'>, { light: 
     dark: { 'accent-primary': '#e0a3d3', 'accent-secondary': '#ebbbe1', 'accent-hover': '#e8b3dc', 'accent-active': '#d08cc0', 'accent-soft': '#3a1f35', 'accent-glow': 'color-mix(in srgb, #e0a3d3 22%, transparent)' },
   },
 };
+/**
+ * Opt-in "Higher contrast" trading colours (Settings > Meridian > Trading colours). Classic keeps
+ * Kite's own shades, several of which are under 4.5:1 as text on white (red 3.9, orange 3.2,
+ * blue 4.1). This keeps each hue (red stays red, blue stays blue, orange stays orange) and only
+ * deepens it on light surfaces or lifts it on dark ones. Off by default; chart canvases are not
+ * affected. Each value is at least 4.5:1 on every Meridian surface and status tint (unit-tested).
+ */
+export const MERIDIAN_TRADING_CONTRAST = {
+  light: {
+    '--k-red': '#c62828', '--k-red-strong': '#c62828', '--k-red-deep': '#c62828', '--k-red-muted': '#c62828', '--k-red-brick': '#c62828',
+    '--k-orange': '#b53c0a',
+    '--k-blue': '#2a64b8', '--k-blue-kite': '#2a64b8', '--k-kite-blue': '#2a64b8',
+    '--k-green': '#1f7a33',
+  },
+  dark: {
+    '--k-red': '#f26b67', '--k-red-strong': '#f26b67', '--k-red-deep': '#f26b67', '--k-red-muted': '#f26b67', '--k-red-brick': '#f26b67',
+  },
+} as const;
 export const isMeridianAccent = (id: unknown): id is MeridianAccent => (MERIDIAN_ACCENT_IDS as readonly unknown[]).includes(id);
 
 export function meridianThemeCss(): string {
@@ -287,6 +305,7 @@ export function meridianThemeCss(): string {
     variant('meridian-dark', dark, true),
     ...accent('meridian', 'light'),
     ...accent('meridian-dark', 'dark'),
+    ...(['light', 'dark'] as const).map(which => `html:root[data-appearance="${which === 'light' ? 'meridian' : 'meridian-dark'}"][data-meridian-trading="contrast"] {\n${declarations(MERIDIAN_TRADING_CONTRAST[which])}\n}`),
     ':is(html:root[data-appearance="meridian"], html:root[data-appearance="meridian-dark"])'
       + ':not([data-workspace="kite"]):not([data-workspace="tv"]):not([data-workspace="radio"]) {\n'
       + `${declarations(MERIDIAN_CHROME_ACCENT)}\n  --sdl-accent: var(--k-brand-fill);\n}`,

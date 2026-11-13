@@ -26,6 +26,7 @@ from app.services.simulation.seam import is_live_like as _live_like
 from app.services.simulation.identity import is_sim_uid
 from app.services.kite_engine import fill_ledger
 from app.services.kite_engine import canonical_entry, monitor, order_journal, positions, protection, protective_stop, sizing, state
+from app.services.kite_engine import entry_decisions
 from app.services.kite_engine import futures as futures_mod
 from app.services.kite_engine import lifecycle_alerts as _lifecycle_alerts
 from app.services.kite_engine.greeks import (
@@ -1692,7 +1693,8 @@ def _make_place_cb(client, uid: str):
     async def _serialized(row, item):
         async with _entry_locks.setdefault(uid, asyncio.Lock()):
             with _journal.st_scope(uid, row):   # trade journal: refusals logged while deciding this row are its skips
-                await _cb(row, item)
+                with entry_decisions.scope(uid, row):   # board: one "why (not) traded" per signal
+                    await _cb(row, item)
     return _serialized
 
 

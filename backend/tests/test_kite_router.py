@@ -423,11 +423,20 @@ def test_live_account_with_broker_position_cannot_be_deleted(client, monkeypatch
     assert client.get("/api/v1/kite/accounts").json()["count"] == 1
 
 
+def _enable_alice_broker_switch():
+    """Use a granted regular Sterling user, never the platform admin."""
+    from app.services.auth import account_policy
+    account_policy.set_kite_login_access('default','alice',enabled=True,
+        expires_at_ms=None,expected_revision=account_policy.read('alice').revision)
+    return {'X-User-Id':'alice'}
+
+
 def test_active_account_switch_refuses_live_pending_order(client, monkeypatch):
     from app.api.v1.endpoints import kite as kite_endpoint
+    headers = _enable_alice_broker_switch()
 
-    live = _add_account(client, label="live", paper=False)
-    paper = _add_account(client, label="paper", paper=True)
+    live = _add_account(client, headers=headers, label="live", paper=False)
+    paper = _add_account(client, headers=headers, label="paper", paper=True)
 
     broker = MagicMock()
     broker._is_paper = False
@@ -446,18 +455,19 @@ def test_active_account_switch_refuses_live_pending_order(client, monkeypatch):
         kite_accounts, "acquire_client", AsyncMock(return_value=broker)
     )
 
-    r = client.post(f"/api/v1/kite/accounts/{paper['id']}/activate")
+    r = client.post(f"/api/v1/kite/accounts/{paper['id']}/activate", headers=headers)
 
     assert r.status_code == 423
     assert "live/pending order" in str(r.json()["detail"])
-    assert client.get("/api/v1/kite/accounts").json()["active_id"] == live["id"]
+    assert client.get("/api/v1/kite/accounts", headers=headers).json()["active_id"] == live["id"]
 
 
 def test_active_account_switch_refuses_live_mutual_fund_sip(client, monkeypatch):
     from app.api.v1.endpoints import kite as kite_endpoint
+    headers = _enable_alice_broker_switch()
 
-    live = _add_account(client, label="live", paper=False)
-    paper = _add_account(client, label="paper", paper=True)
+    live = _add_account(client, headers=headers, label="live", paper=False)
+    paper = _add_account(client, headers=headers, label="paper", paper=True)
 
     broker = MagicMock()
     broker._is_paper = False
@@ -476,11 +486,11 @@ def test_active_account_switch_refuses_live_mutual_fund_sip(client, monkeypatch)
         kite_accounts, "acquire_client", AsyncMock(return_value=broker)
     )
 
-    r = client.post(f"/api/v1/kite/accounts/{paper['id']}/activate")
+    r = client.post(f"/api/v1/kite/accounts/{paper['id']}/activate", headers=headers)
 
     assert r.status_code == 423
     assert "mutual-fund SIP" in str(r.json()["detail"])
-    assert client.get("/api/v1/kite/accounts").json()["active_id"] == live["id"]
+    assert client.get("/api/v1/kite/accounts", headers=headers).json()["active_id"] == live["id"]
 
 
 def test_live_account_with_ato_alert_cannot_be_deleted(client, monkeypatch):
@@ -618,22 +628,23 @@ def test_paper_idempotency_cannot_mask_later_live_order_refusal(client):
     Reusing the paper order id after switching to a live account would bypass
     the live canonical-routing guard without calling the broker at all.
     """
-    paper = _add_account(client, label="paper", paper=True)
+    headers = _enable_alice_broker_switch()
+    paper = _add_account(client, headers=headers, label="paper", paper=True)
     body = {
         "tradingsymbol": "INFY", "exchange": "NSE", "transaction_type": "BUY",
         "quantity": 1, "order_type": "MARKET", "product": "CNC",
     }
-    paper_order = client.post("/api/v1/kite/orders", json=body)
+    paper_order = client.post("/api/v1/kite/orders", json=body, headers=headers)
     assert paper_order.status_code == 200
     assert paper_order.json()["order_id"].startswith("PAPER-")
 
-    live = _add_account(client, label="live", paper=False)
-    activate = client.post(f"/api/v1/kite/accounts/{live['id']}/activate")
+    live = _add_account(client, headers=headers, label="live", paper=False)
+    activate = client.post(f"/api/v1/kite/accounts/{live['id']}/activate", headers=headers)
     assert activate.status_code == 200
     assert activate.json()["id"] == live["id"]
     assert live["id"] != paper["id"]
 
-    live_order = client.post("/api/v1/kite/orders", json=body)
+    live_order = client.post("/api/v1/kite/orders", json=body, headers=headers)
     assert live_order.status_code == 423
     assert "canonical strategy path" in str(live_order.json()["detail"])
     assert live_order.json().get("deduplicated") is not True
