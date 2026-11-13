@@ -5,3 +5,4 @@ pandas>=2.2.0
 requests>=2.34.2
 pyotp>=2.9.0
 pydantic>=2.0.0
+cryptography>=42.0.0

@@ -16,6 +16,7 @@ holds no broker handles and makes no network calls.
 from __future__ import annotations
 
 import json
+import math
 import time
 from dataclasses import dataclass, asdict, field, fields
 from typing import Dict, List, Optional
@@ -523,15 +524,56 @@ def set_calibration_provider(provider) -> None:
     _calibration_provider = provider or _default_calibration_provider
 
 
-def _record_calibration(p: "OpenPosition", entry: float, exit_price: float) -> None:
-    """CalibrationService.record_trade() on every close. Never affects the close."""
+_STOP_WORDS = ("stop", "breach", "trail", "gtt")
+
+
+def calibration_exit_price(p: "OpenPosition", exit_price: float, reason: str = "") -> float:
+    """The exit price to calibrate with when the broker did not report one.
+
+    A stop-out whose fill price is unknown is calibrated at its protective stop
+    level: dropping it would remove a loser and bias the adaptive win-rate
+    upward, which the sizing layer reads. Any other unknown exit stays unknown
+    (0.0) rather than inventing a figure.
+    """
+    try:
+        price = float(exit_price or 0.0)
+    except (TypeError, ValueError):
+        price = 0.0
+    if price > 0 and math.isfinite(price):
+        return price
+    text = str(reason or getattr(p, "exit_reason", "") or "").lower()
+    stop = float(getattr(p, "stop_premium", 0.0) or 0.0)
+    if stop > 0 and math.isfinite(stop) and any(w in text for w in _STOP_WORDS):
+        return stop
+    return 0.0
+
+
+def record_calibration(p: "OpenPosition", entry: float, exit_price: float,
+                       reason: str = "") -> bool:
+    """CalibrationService.record_trade() on every close. Never affects the close.
+
+    Every SuperTrend close path calls this exactly once (``close`` and the
+    journal-owned broker exit in ``execution_lifecycle``). Returns whether a
+    trade was recorded; an unrecordable close is logged, never silently lost.
+    """
+    price = calibration_exit_price(p, exit_price, reason)
     try:
         from app.services.calibration import record_position_close
-        record_position_close(entry, exit_price, p.direction,
-                              regime=str(getattr(p, "vehicle", "") or "unknown"),
-                              service=_calibration_provider())
+        recorded = record_position_close(entry, price, p.direction,
+                                         regime=str(getattr(p, "vehicle", "") or "unknown"),
+                                         service=_calibration_provider())
     except Exception as exc:  # noqa: BLE001
         log.warning("calibration record_trade failed for %s: %s", p.symbol, exc)
+        return False
+    if not recorded:
+        log.warning("calibration skipped for %s: entry=%s exit=%s unknown (reason=%r)",
+                    p.symbol, entry, exit_price, reason or getattr(p, "exit_reason", ""))
+    return bool(recorded)
+
+
+# Backwards-compatible private name.
+def _record_calibration(p: "OpenPosition", entry: float, exit_price: float) -> None:
+    record_calibration(p, entry, exit_price)
 
 
 def close(uid: str, symbol: str, reason: str = "", *, exit_price: float = 0.0) -> Optional[OpenPosition]:
@@ -551,7 +593,7 @@ def close(uid: str, symbol: str, reason: str = "", *, exit_price: float = 0.0) -
         _journal.st_closed_fallback(uid, p, exit_price, p.exit_reason)
         from app.services.kite_engine import lifecycle_alerts as _alerts
         entry = float(p.fill_price or p.entry_premium or 0.0)
-        _record_calibration(p, entry, exit_price)
+        record_calibration(p, entry, exit_price, p.exit_reason)
         pnl = _alerts.realized_pnl(entry, exit_price, p.qty, p.direction)
         text = str(p.exit_reason or "")
         stop_out = any(w in text.lower() for w in ("stop", "breach", "trail", "gtt"))
