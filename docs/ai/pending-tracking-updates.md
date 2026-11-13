@@ -189,3 +189,40 @@
   "reconciliation": "Find or create the real KITE To-do item, save these details, read it back, set this record to reconciled and add the real todo_id."
 }
 ```
+
+## Three e2e geometry checks — 13 November 2026
+
+- Status: pending; local implementation and validation complete. Live tracking
+  reconciliation remains pending. Not merged and not deployed.
+- Branch: `ccr-a3c0944b-vfrf8f`.
+- Goal: make the last three failing interface-guidelines e2e checks assert what the app actually, deliberately does.
+- Scope: two Playwright specs only (`mobile-footer-nav.spec.ts`, `web-interface-guidelines.spec.ts`). No application code, backend, trading, execution or broker change.
+
+```sterling-work-record
+{
+  "id": "pending:e2e-geometry-checks-20261113",
+  "status": "pending",
+  "title": "Correct two stale geometry assertions in the interface-guidelines e2e specs",
+  "branch": "ccr-a3c0944b-vfrf8f",
+  "goal": "Bring the interface-guidelines e2e suite to green without weakening what it protects.",
+  "scope": "frontend/e2e/mobile-footer-nav.spec.ts (one assertion) and frontend/e2e/web-interface-guidelines.spec.ts (one assertion). No application code.",
+  "blocker": "The operator tracker runtime is not available in this cloud container: scripts/sterling_todo.py fails on a missing pydantic_settings module, and no backend runtime or database is mounted.",
+  "plan": [
+    "Measure the mobile footer: the bar has 4 px padding on both sides and the Live P&L dock is exactly 152 px wide at the bar's content edge.",
+    "Compare the dock with the bar's content-box right edge instead of its outer edge.",
+    "Confirm the sign-in field is 16 px by design in product.css (the switch defaults to off), and pin 16 instead of asserting under 16.",
+    "Run the whole interface-guidelines suite and reconcile the live KITE To-do item when tracker access returns."
+  ],
+  "verification": [
+    "Run npx playwright test -c playwright.guidelines.config.ts from the frontend folder.",
+    "Expect all 240 tests to pass."
+  ],
+  "validation": [
+    "Footer geometry probe on a 393 px viewport: bar 0 to 393 with 4 px padding each side, dock 237 to 389 and 152 px wide, so the dock sits exactly at the content edge.",
+    "Login field: base rule 14 px in workspace.css, product.css sets 16 px with a 48 px height, Enhanced interface defaults to off; the guidelines rule max(16px, 1em) cannot make it larger.",
+    "Interface-guidelines e2e, all four specs: 240 passed, 0 failed (previously 237 passed and 3 failed).",
+    "Judgement call, disclosed: both are changes to test expectations, not to the app. If the intent is a dock flush to the screen edge, or a legacy login field under 16 px, the app should change instead."
+  ],
+  "reconciliation": "Find or create the real KITE To-do item, save these details, read it back, set this record to reconciled and add the real todo_id."
+}
+```
