@@ -19,10 +19,16 @@
 
 /* 01 — Global: selection, scrollbars, focus, type, fields. */
 :root[data-appearance^="meridian"] {
+  /* Settings > Themes & appearance > Meridian > Density. Standard is the default. */
+  --mr-cell-y: 7px;
+  --mr-cell-x: 10px;
+  --mr-row-y: 16px;
   scrollbar-color: var(--border-strong) transparent;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
 }
+:root[data-appearance^="meridian"][data-meridian-density="compact"] { --mr-cell-y: 4px; --mr-cell-x: 8px; --mr-row-y: 10px; }
+:root[data-appearance^="meridian"][data-meridian-density="roomy"] { --mr-cell-y: 11px; --mr-cell-x: 14px; --mr-row-y: 22px; }
 :root[data-appearance="meridian"] { color-scheme: light; }
 :root[data-appearance="meridian-dark"] { color-scheme: dark; }
 :root[data-appearance^="meridian"] ::selection {
@@ -267,34 +273,35 @@
 /* 10 — Meridian layout (presentation and navigation only; no logic, data or handlers change).
    Principle: the working content is first on every page; decoration is removed, not restyled. */
 
-/* Home hub: a launcher list. One row per workspace: name, what it does, one action. */
-:root[data-appearance^="meridian"] .workspace-chooser:not(.workspace-chooser-reference) .chooser-options {
+/* Home hub: a launcher list. One row per workspace: name, what it does, one action.
+   Settings > Meridian > Home layout = "Cards" keeps the original cards with their artwork. */
+:root[data-appearance^="meridian"]:not([data-meridian-home="cards"]) .workspace-chooser:not(.workspace-chooser-reference) .chooser-options {
   grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   max-width: 880px;
 }
-:root[data-appearance^="meridian"] .workspace-chooser:not(.workspace-chooser-reference) .chooser-workspace-card {
+:root[data-appearance^="meridian"]:not([data-meridian-home="cards"]) .workspace-chooser:not(.workspace-chooser-reference) .chooser-workspace-card {
   display: grid;
   grid-template-columns: minmax(150px, 220px) minmax(0, 1fr) auto;
   grid-template-areas: "top copy enter" "journey journey journey";
   align-items: center;
   column-gap: 20px;
   row-gap: 6px;
-  padding: 16px 20px !important;
+  padding: var(--mr-row-y) 20px !important;
   min-height: 0;
 }
-:root[data-appearance^="meridian"] .chooser-workspace-card .chooser-card-top { grid-area: top; }
-:root[data-appearance^="meridian"] .chooser-workspace-card .chooser-copy { grid-area: copy; align-self: center; }
-:root[data-appearance^="meridian"] .chooser-workspace-card .chooser-enter { grid-area: enter; white-space: nowrap; }
-:root[data-appearance^="meridian"] .chooser-workspace-card :is(.st-workspace-art,.chooser-unavailable-art) { display: none !important; }
-:root[data-appearance^="meridian"] .chooser-workspace-card :is(.st-journey,.st-workspace-journey,details) { grid-area: journey; }
+:root[data-appearance^="meridian"]:not([data-meridian-home="cards"]) .chooser-workspace-card .chooser-card-top { grid-area: top; }
+:root[data-appearance^="meridian"]:not([data-meridian-home="cards"]) .chooser-workspace-card .chooser-copy { grid-area: copy; align-self: center; }
+:root[data-appearance^="meridian"]:not([data-meridian-home="cards"]) .chooser-workspace-card .chooser-enter { grid-area: enter; white-space: nowrap; }
+:root[data-appearance^="meridian"]:not([data-meridian-home="cards"]) .chooser-workspace-card :is(.st-workspace-art,.chooser-unavailable-art) { display: none !important; }
+:root[data-appearance^="meridian"]:not([data-meridian-home="cards"]) .chooser-workspace-card :is(.st-journey,.st-workspace-journey,details) { grid-area: journey; }
 @media (max-width: 760px) {
-  :root[data-appearance^="meridian"] .workspace-chooser:not(.workspace-chooser-reference) .chooser-workspace-card {
+  :root[data-appearance^="meridian"]:not([data-meridian-home="cards"]) .workspace-chooser:not(.workspace-chooser-reference) .chooser-workspace-card {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas: "top" "copy" "enter" "journey";
     row-gap: 10px;
   }
-  :root[data-appearance^="meridian"] .chooser-workspace-card .chooser-enter { width: 100%; }
+  :root[data-appearance^="meridian"]:not([data-meridian-home="cards"]) .chooser-workspace-card .chooser-enter { width: 100%; }
 }
 
 /* Administration: people and permissions first. The access-layers illustration is decoration
@@ -369,7 +376,7 @@
    table has a fixed 790 px width inside a ~330 px pane, and shrinking it makes columns overlap,
    so that needs a component change (column priority), not CSS. */
 :root[data-appearance^="meridian"] :is(.st-ledger-table,.portfolio-table) :is(th,td) {
-  padding: 7px 10px !important;
+  padding: var(--mr-cell-y) var(--mr-cell-x) !important;
   white-space: nowrap;
 }
 :root[data-appearance^="meridian"] .st-ledger-table .st-empty { white-space: normal; }

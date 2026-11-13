@@ -138,8 +138,9 @@ function aliases(isDark: boolean): Record<string, string> {
   const neutrals = Object.fromEntries(
     Object.entries(MAGIC_NEUTRAL_ROLES).map(([name, role]) => [`--k-${name}`, `var(--${role})`]),
   );
-  const tint = isDark ? '#5cc7cf' : '#0b6670';
-  const mix = (hex: string, pct: number) => `color-mix(in srgb, ${hex} ${pct}%, transparent)`;
+  // Tints follow the active accent (teal by default; see MERIDIAN_ACCENTS).
+  const tint = 'var(--accent-primary)';
+  const mix = (color: string, pct: number) => `color-mix(in srgb, ${color} ${pct}%, transparent)`;
   return {
     '--bg': 'var(--bg-base)',
     '--bg-surface': 'var(--bg-panel)',
@@ -250,12 +251,42 @@ const declarations = (entries: Record<string, string>, prefix = '') =>
   Object.entries(entries).map(([name, value]) => `  ${prefix}${name}: ${value};`).join('\n');
 
 /** Token stylesheet for both variants; installed beside the other theme sheets. */
+/** User-selectable accent. Teal is the default and lives in the base tokens. */
+export const MERIDIAN_ACCENT_IDS = ['teal', 'indigo', 'graphite', 'plum'] as const;
+export type MeridianAccent = (typeof MERIDIAN_ACCENT_IDS)[number];
+export const MERIDIAN_ACCENT_LABELS: Record<MeridianAccent, string> = { teal: 'Teal', indigo: 'Indigo', graphite: 'Graphite', plum: 'Plum' };
+type AccentTokens = Record<'accent-primary' | 'accent-secondary' | 'accent-hover' | 'accent-active' | 'accent-soft' | 'accent-glow', string>;
+/**
+ * None of these is green, red, Kite blue or Kite orange, so an accent can never be
+ * mistaken for buy/sell, profit/loss or the Kite identity. Each primary is at least
+ * 4.5:1 on every Meridian surface, on its own tint, and under inverse text (unit-tested).
+ */
+export const MERIDIAN_ACCENTS: Record<Exclude<MeridianAccent, 'teal'>, { light: AccentTokens; dark: AccentTokens }> = {
+  indigo: {
+    light: { 'accent-primary': '#3b4aa8', 'accent-secondary': '#4a5bc0', 'accent-hover': '#313f94', 'accent-active': '#283480', 'accent-soft': '#e6e9f7', 'accent-glow': 'color-mix(in srgb, #3b4aa8 18%, transparent)' },
+    dark: { 'accent-primary': '#a9b4f5', 'accent-secondary': '#c0c8f8', 'accent-hover': '#bac3f7', 'accent-active': '#8f9cee', 'accent-soft': '#1e2347', 'accent-glow': 'color-mix(in srgb, #a9b4f5 22%, transparent)' },
+  },
+  graphite: {
+    light: { 'accent-primary': '#3d4a52', 'accent-secondary': '#52626c', 'accent-hover': '#323d44', 'accent-active': '#272f35', 'accent-soft': '#e4e8ea', 'accent-glow': 'color-mix(in srgb, #3d4a52 18%, transparent)' },
+    dark: { 'accent-primary': '#b9c6cf', 'accent-secondary': '#cfd9e0', 'accent-hover': '#c9d4dc', 'accent-active': '#a3b3be', 'accent-soft': '#222c33', 'accent-glow': 'color-mix(in srgb, #b9c6cf 22%, transparent)' },
+  },
+  plum: {
+    light: { 'accent-primary': '#8a3278', 'accent-secondary': '#a0408c', 'accent-hover': '#762a66', 'accent-active': '#612155', 'accent-soft': '#f5e6f1', 'accent-glow': 'color-mix(in srgb, #8a3278 18%, transparent)' },
+    dark: { 'accent-primary': '#e0a3d3', 'accent-secondary': '#ebbbe1', 'accent-hover': '#e8b3dc', 'accent-active': '#d08cc0', 'accent-soft': '#3a1f35', 'accent-glow': 'color-mix(in srgb, #e0a3d3 22%, transparent)' },
+  },
+};
+export const isMeridianAccent = (id: unknown): id is MeridianAccent => (MERIDIAN_ACCENT_IDS as readonly unknown[]).includes(id);
+
 export function meridianThemeCss(): string {
   const variant = (id: MeridianPreset, tokens: MeridianTokens, isDark: boolean) =>
     `html:root[data-appearance="${id}"] {\n${declarations(tokens, '--')}\n${declarations(aliases(isDark))}\n}`;
+  const accent = (id: MeridianPreset, which: 'light' | 'dark') => (Object.keys(MERIDIAN_ACCENTS) as Array<keyof typeof MERIDIAN_ACCENTS>)
+    .map(name => `html:root[data-appearance="${id}"][data-meridian-accent="${name}"] {\n${declarations(MERIDIAN_ACCENTS[name][which], '--')}\n}`);
   return [
     variant('meridian', light, false),
     variant('meridian-dark', dark, true),
+    ...accent('meridian', 'light'),
+    ...accent('meridian-dark', 'dark'),
     ':is(html:root[data-appearance="meridian"], html:root[data-appearance="meridian-dark"])'
       + ':not([data-workspace="kite"]):not([data-workspace="tv"]):not([data-workspace="radio"]) {\n'
       + `${declarations(MERIDIAN_CHROME_ACCENT)}\n  --sdl-accent: var(--k-brand-fill);\n}`,

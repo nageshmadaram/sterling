@@ -1559,6 +1559,7 @@ Existing live-mode Kite profiles on the Ubuntu host still block restarting the s
     "Open KITE; expect buy/sell and profit/loss colours unchanged from Light and Dark.",
     "Tab through any form; expect an amber focus ring that differs from the teal selection colour.",
     "Reload; expect the chosen theme to persist.",
+    "Open Settings > Themes & appearance with Meridian selected; change Density, Home layout and Colour, and expect the page to follow each change and keep it after a reload.",
     "With Meridian on, open Home; expect one row per workspace with a single Open button and no 3D art. Open Administration; expect the user directory near the top and no access-layers illustration."
   ],
   "validation": [
@@ -1574,6 +1575,7 @@ Existing live-mode Kite profiles on the Ubuntu host still block restarting the s
     "Pre-existing unit failures: media exports and TV integration pass once media:styles has run (npm test does this in pretest); the mobile-zoom test harness lacked navigator and was fixed. The SDL font-size literal ratchet still fails on main (2381 against a budget of 2312) and was not changed.",
     "Phase 7 (this follow-up): 390 px survey of all five routes found no horizontal overflow; the header workspace name now truncates with an ellipsis. Theme-contrast for Meridian, Magic and Stellar 60 of 60; unit 272 passed. Phases 3 to 5 were not completed because they need rendered live or fixture data.",
     "Phases 3 to 5 (this follow-up): KITE Dashboard, Orders, Holdings and Positions rendered with synthetic broker data. Orders rows are now one line; the holdings search icon no longer overlaps its placeholder; the BUY chip passes contrast. Remaining contrast findings are Kite red, orange and blue, identical in Light and Magic. Positions still needs sideways scrolling for Qty, LTP and P&L (fixed 790 px table in a 330 px pane); a first attempt to shrink it made columns overlap and was reverted. Theme-contrast for Meridian, Magic and Stellar 60 of 60; unit 272 passed.",
+    "User options: Settings > Themes & appearance > Meridian adds Density (standard, compact, roomy), Home layout (list or cards) and Colour (teal, indigo, graphite, plum). Stored as meridianDensity, meridianHome and meridianAccent; older saved packages load with defaults. Unit tests cover validation, migration, attributes, every accent at WCAG AA, CSS gating and the settings controls (2,675 passed in the targeted run). Rendered and reviewed: cards layout, compact Orders, indigo dark and plum light Administration. Theme-contrast e2e 60 of 60.",
     "Not verified: real broker data, the live product, and a rendered check of every KITE pane."
   ],
   "reconciliation": "Find or create the real KITE To-do item, save these details, read it back, set this record to reconciled and add the real todo_id."

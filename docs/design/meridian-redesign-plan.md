@@ -42,3 +42,8 @@ candles. Copy `e2e/theme-contrast.spec.ts`, answer `/api/v1/kite/*` GETs from `s
 (add a few orders), switch tabs, then screenshot and run `auditVisibleThemeContrast` on each tab.
 Rebuild `dist` first. Contrast findings that remain are Kite's own red, orange and blue, which a
 theme must not change (the same findings appear in Light and Magic).
+
+## User options (added after phase 3)
+Density, Home layout and Colour live under Settings > Themes & appearance > Meridian. See
+`frontend/DESIGN.md`. They are stored as `meridianDensity`, `meridianHome` and `meridianAccent`
+in `sterling_appearance_v1`; packages saved earlier load with the defaults.

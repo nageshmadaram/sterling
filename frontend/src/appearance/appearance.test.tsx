@@ -6,6 +6,36 @@ import { applyAppearance,validateAppearance,DEFAULT_APPEARANCE,useAppearance,APP
 import { AppearanceSettings } from '../components/kite/AppearanceSettings';
 import { useStore } from '../store/useStore';
 beforeEach(()=>{cleanup();localStorage.clear();useAppearance.getState().replace(DEFAULT_APPEARANCE);useStore.getState().setTheme('light');});
+describe('Meridian options',()=>{
+ const root=()=>document.documentElement;
+ it('defaults to standard density, list home and teal, and loads packages saved before the options existed',()=>{
+  expect(DEFAULT_APPEARANCE).toMatchObject({meridianDensity:'standard',meridianHome:'list',meridianAccent:'teal'});
+  const {meridianDensity,meridianHome,meridianAccent,...old}=DEFAULT_APPEARANCE;void meridianDensity;void meridianHome;void meridianAccent;
+  expect(validateAppearance(old)).toEqual(DEFAULT_APPEARANCE);
+ });
+ it('rejects unknown option values',()=>{for(const v of [{meridianDensity:'tight'},{meridianHome:'grid'},{meridianAccent:'green'}])expect(()=>validateAppearance(v)).toThrow();});
+ it('exposes the options as attributes only while Meridian is active',()=>{
+  applyAppearance({...DEFAULT_APPEARANCE,preset:'meridian',meridianDensity:'compact',meridianHome:'cards',meridianAccent:'plum'},'light','home');
+  expect(root().dataset).toMatchObject({meridianDensity:'compact',meridianHome:'cards',meridianAccent:'plum'});
+  applyAppearance({...DEFAULT_APPEARANCE,preset:'magic',meridianAccent:'plum'},'light','home');
+  expect(root().dataset.meridianDensity).toBeUndefined();expect(root().dataset.meridianHome).toBeUndefined();expect(root().dataset.meridianAccent).toBeUndefined();
+  applyAppearance(DEFAULT_APPEARANCE,'light','home');
+ });
+ it('lets the user change each option in settings and saves it',()=>{
+  render(<AppearanceSettings/>);
+  fireEvent.change(screen.getByLabelText('Meridian density'),{target:{value:'roomy'}});
+  fireEvent.change(screen.getByLabelText('Meridian home layout'),{target:{value:'cards'}});
+  fireEvent.change(screen.getByLabelText('Meridian colour'),{target:{value:'indigo'}});
+  expect(useAppearance.getState().settings).toMatchObject({meridianDensity:'roomy',meridianHome:'cards',meridianAccent:'indigo'});
+  expect(JSON.parse(localStorage.getItem('sterling_appearance_v1')!)).toMatchObject({meridianDensity:'roomy',meridianHome:'cards',meridianAccent:'indigo'});
+ });
+ it('says when the options apply',()=>{
+  render(<AppearanceSettings/>);
+  expect(screen.getByText('These apply when you select Meridian or Meridian Dark.')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:'Apply Meridian'}));
+  expect(screen.getByText('These apply to the Meridian theme you have selected.')).toBeInTheDocument();
+ });
+});
 describe('Appearance packages',()=>{
  it('offers exactly the Sterling themes: Europe, Magic, Stellar and Meridian, each with its Dark variant (plus plain Light and Dark)',()=>{expect(THEME_PRESETS.map(p=>p.id)).toEqual(['europe','magic','magic-dark','stellar','stellar-dark','meridian','meridian-dark']);for(const p of THEME_PRESETS)for(const c of [p.bg,p.surface,p.text,p.accent])expect(c).toMatch(/^#[0-9a-f]{6}$/i);});
  it('rejects injected import values',()=>{for(const v of [{accent:'url(https://example.com)'},{preset:'url(x)'},{preset:'Bad Id'},{motion:'spin'},null])expect(()=>validateAppearance(v)).toThrow();});
