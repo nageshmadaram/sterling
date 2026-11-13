@@ -58,18 +58,28 @@ function show() {
 beforeEach(() => {
   vi.clearAllMocks();
   state.capabilities = { isPending: false, isError: false, data: policy(false, false), refetch: state.refetch };
-  state.get.mockResolvedValue({ username: 'AA001', password_saved: true, automatic_login_available: true });
+  allowKiteLogin(false);
 });
+
+// The administrator's single per-user switch: Kite login management.
+const ACCESS_URL = '/api/v1/kite/login-management/access';
+const CREDENTIALS_URL = '/api/v1/kite/accounts/account-1/login-credentials';
+function allowKiteLogin(allowed: boolean) {
+  state.get.mockImplementation(async (url: string) => url === ACCESS_URL
+    ? { allowed, reason: allowed ? 'permitted' : 'administrator_permission_required' }
+    : { username: 'AA001', password_saved: true, automatic_login_available: true });
+}
 afterEach(cleanup);
 
-it('explains hidden broker configuration instead of leaving an empty account section', () => {
+it('explains that the administrator must turn on Kite login instead of leaving an empty section', async () => {
   show();
   expect(screen.getByText('Saved login')).toBeInTheDocument();
+  await waitFor(() => expect(state.get).toHaveBeenCalledWith(ACCESS_URL));
   expect(screen.getByRole('status', { name: 'Saved login access status' }))
-    .toHaveTextContent('administrator must enable Brokers visibility and update access');
+    .toHaveTextContent('Ask your administrator to turn on Kite login');
   expect(screen.getByText('Use manual login instead')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Edit login' })).toBeNull();
-  expect(state.get).not.toHaveBeenCalled();
+  expect(state.get).not.toHaveBeenCalledWith(CREDENTIALS_URL);
 });
 it('labels permission loading without claiming denial', () => {
   state.capabilities = { isPending: true, isError: false, data: undefined, refetch: state.refetch };
@@ -84,21 +94,28 @@ it('offers a retry when the capability request fails', () => {
     .toHaveTextContent('Could not check saved login permissions');
   fireEvent.click(screen.getByRole('button', { name: 'Retry access check' }));
   expect(state.refetch).toHaveBeenCalledTimes(1);
-  expect(state.get).not.toHaveBeenCalled();
+  expect(state.get).not.toHaveBeenCalledWith(CREDENTIALS_URL);
 });
-it('displays linked saved login while retaining server-driven update permission', async () => {
-  state.capabilities = { isPending: false, isError: false, data: policy(true, true), refetch: state.refetch };
+it('lets the owner edit their saved login when the administrator turned on Kite login', async () => {
+  allowKiteLogin(true);
   show();
   expect(screen.getByText('Saved login')).toBeInTheDocument();
   await waitFor(() => expect(screen.getByRole('button', { name: 'Edit login' })).toBeInTheDocument());
-  expect(state.get).toHaveBeenCalledWith('/api/v1/kite/accounts/account-1/login-credentials');
+  expect(state.get).toHaveBeenCalledWith(CREDENTIALS_URL);
 });
-it('keeps saved login read-only without update grant', async () => {
-  state.capabilities = { isPending: false, isError: false, data: policy(true, false), refetch: state.refetch };
+it('offers no editing when Kite login is off, even with a legacy broker update grant', async () => {
+  state.capabilities = { isPending: false, isError: false, data: policy(true, true), refetch: state.refetch };
   show();
-  expect(await screen.findByText(/Saved login is read-only/)).toBeInTheDocument();
+  await waitFor(() => expect(state.get).toHaveBeenCalledWith(ACCESS_URL));
   expect(screen.queryByRole('button', { name: 'Edit login' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull();
   expect(state.put).not.toHaveBeenCalled();
+});
+it('lets the owner remove their own account only while Kite login is on', async () => {
+  allowKiteLogin(true);
+  show();
+  fireEvent.click(screen.getByText('Advanced options'));
+  expect(await screen.findByRole('button', { name: 'Remove' })).toBeInTheDocument();
 });
 
 it('uses one unsegmented broker surface with manual and advanced options collapsed by default', () => {
@@ -122,7 +139,7 @@ it('uses one unsegmented broker surface with manual and advanced options collaps
   expect(screen.getByRole('button', { name: 'Check session' })).toBeInTheDocument();
 });
 it('keeps credential editor editable but clears typed passwords on Cancel and card collapse', async () => {
-  state.capabilities = { isPending: false, isError: false, data: policy(true, true), refetch: state.refetch };
+  allowKiteLogin(true);
   show();
   fireEvent.click(await screen.findByRole('button', { name: 'Edit login' }));
   const pass = screen.getByLabelText('New password (blank = keep)') as HTMLInputElement;
@@ -142,7 +159,7 @@ it('keeps credential editor editable but clears typed passwords on Cancel and ca
   expect(state.put).not.toHaveBeenCalled();
 });
 it('provides API-key editing only inside Advanced and only with update permission', async () => {
-  state.capabilities = { isPending: false, isError: false, data: policy(true, true), refetch: state.refetch };
+  allowKiteLogin(true);
   show();
   await waitFor(() => expect(screen.getByRole('button', { name: 'Edit login' })).toBeInTheDocument());
   const advanced = screen.getByText('Advanced options').closest('details')!;
