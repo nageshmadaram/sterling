@@ -100,9 +100,21 @@ def migrate(c: sqlite3.Connection) -> None:
     c.execute('''CREATE TABLE IF NOT EXISTS account_schema_versions (
         version INTEGER PRIMARY KEY, description TEXT NOT NULL
     )''')
+    # Distinct from Kite workspace access and broker configuration grants:
+    # authenticating a broker account is opt-in and administrator-approved.
+    c.execute('''CREATE TABLE IF NOT EXISTS user_kite_login_grants (
+        user_id TEXT PRIMARY KEY REFERENCES users(id),
+        enabled INTEGER NOT NULL CHECK(enabled IN (0,1)),
+        expires_at_ms INTEGER,
+        actor_id TEXT NOT NULL,
+        updated_at_ms INTEGER NOT NULL
+    )''')
+    c.execute("INSERT OR IGNORE INTO account_schema_versions VALUES(7,'admin-granted interactive Kite logins')")
     c.execute("INSERT OR IGNORE INTO account_schema_versions VALUES(1,'singleton administrator and feature policy')")
     from app.services.auth.configuration_policy import migrate as migrate_configuration
     migrate_configuration(c)
+    from app.services.auth.telegram_user_policy import migrate as migrate_telegram_user
+    migrate_telegram_user(c)
     from app.services.auth.media_document_store import migrate as migrate_media
     migrate_media(c)
     from app.services.auth.access_requests import migrate as migrate_requests
@@ -278,3 +290,109 @@ def entry_refusal(user_id: str) -> str | None:
     except (PermissionError, PolicyUnavailable):
         return 'Kite access is disabled or its policy cannot be verified.'
     return None
+
+
+@dataclass(frozen=True)
+class KiteLoginAccess:
+    user_id: str
+    revision: int
+    active: bool
+    enabled: bool
+    expires_at_ms: int | None
+
+
+def kite_login_access(user_id: str) -> KiteLoginAccess:
+    """Read exact user grant, fail-closed if policy storage is unavailable.
+
+    It never returns Kite credentials or broker inventory. Admin identities have
+    no implicit interactive broker-login authority.
+    """
+    from app.services.auth.user_store import _now_ms
+
+    _available()
+    try:
+        with db._conn() as c:
+            c.execute('BEGIN')
+            row = c.execute('''SELECT u.is_active, u.role, p.revision,
+                    g.enabled, g.expires_at_ms
+                FROM users u
+                LEFT JOIN account_policy_revisions p ON p.user_id=u.id
+                LEFT JOIN user_kite_login_grants g ON g.user_id=u.id
+                WHERE u.id=?''', (user_id,)).fetchone()
+        if row is None:
+            return KiteLoginAccess(user_id, 0, False, False, None)
+        expiry = row['expires_at_ms']
+        if expiry is not None and type(expiry) is not int:
+            raise PolicyUnavailable('Broker login grant expiry is invalid.')
+        active = bool(row['is_active'] == 1)
+        enabled = bool(active and row['role'] != 'admin'
+                       and row['enabled'] == 1 and (expiry is None or expiry > _now_ms()))
+        return KiteLoginAccess(user_id, int(row['revision'] or 0), active, enabled, expiry)
+    except sqlite3.Error as exc:
+        raise PolicyUnavailable('Broker login permission unavailable; access denied.') from exc
+
+
+def require_kite_login(user_id: str) -> KiteLoginAccess:
+    """Allow interactive Kite authentication only on a live, explicitly granted tenant.
+
+    The broker account must still be independently bound to this tenant. The
+    permission does not approve order entry, trading or cross-tenant access.
+    """
+    require_feature(user_id, 'kite')
+    access = kite_login_access(user_id)
+    if not access.enabled:
+        raise PermissionError('Ask your Sterling administrator to allow Kite login management.')
+    return access
+
+
+def set_kite_login_access(actor_id: str, user_id: str, *, enabled: bool,
+                          expires_at_ms: int | None, expected_revision: int) -> KiteLoginAccess:
+    """Administrator-only audited CAS grant; revocation is immediate for new login actions.
+
+    Do not invalidate existing sessions on revocation: that could orphan active
+    positions, protection, ticker recovery and an already ongoing broker exit.
+    """
+    from app.services.auth.user_store import _now_ms
+
+    if type(enabled) is not bool or type(expected_revision) is not int or expected_revision < 0:
+        raise ValueError('Invalid Kite login grant request.')
+    now = _now_ms()
+    if expires_at_ms is not None and (type(expires_at_ms) is not int or
+                                      not now < expires_at_ms <= 2**63 - 1):
+        raise ValueError('Grant expiry must be a future timestamp.')
+    if not enabled and expires_at_ms is not None:
+        raise ValueError('Disabled grants must not carry an expiry.')
+    _available()
+    try:
+        with db._conn() as c:
+            c.execute('BEGIN IMMEDIATE')
+            actor = c.execute('''SELECT 1 FROM users u
+                JOIN platform_admin p ON p.user_id=u.id
+                WHERE u.id=? AND u.role='admin' AND u.is_active=1''', (actor_id,)).fetchone()
+            if actor is None:
+                raise PermissionError('Designated administrator access required.')
+            target = c.execute('SELECT role,is_active FROM users WHERE id=?', (user_id,)).fetchone()
+            if target is None or target['is_active'] != 1 or target['role'] == 'admin':
+                raise ValueError('Choose an active non-administrator Sterling user.')
+            old = c.execute('SELECT enabled,expires_at_ms FROM user_kite_login_grants WHERE user_id=?', (user_id,)).fetchone()
+            row = c.execute('SELECT revision FROM account_policy_revisions WHERE user_id=?', (user_id,)).fetchone()
+            revision = int(row['revision']) if row else 0
+            if revision != expected_revision:
+                raise PolicyConflict('Account policy changed; reload before saving.')
+            c.execute('''INSERT INTO user_kite_login_grants(user_id,enabled,expires_at_ms,actor_id,updated_at_ms)
+                VALUES(?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET
+                enabled=excluded.enabled,expires_at_ms=excluded.expires_at_ms,
+                actor_id=excluded.actor_id,updated_at_ms=excluded.updated_at_ms''',
+                (user_id, int(enabled), expires_at_ms, actor_id, now))
+            c.execute('''INSERT INTO account_policy_revisions(user_id,revision)
+                VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET revision=excluded.revision''',
+                (user_id, revision+1))
+            event_id = audit(c, actor_id, user_id, 'kite_login.updated',
+                             {'enabled': bool(old['enabled']) if old else False,
+                              'expires_at_ms': old['expires_at_ms'] if old else None},
+                             {'enabled': enabled, 'expires_at_ms': expires_at_ms}, now)
+            c.execute('INSERT INTO auth_event_outbox(event_id,user_id,revision) VALUES(?,?,?)',
+                      (event_id, user_id, revision+1))
+    except sqlite3.Error as exc:
+        raise PolicyUnavailable('Kite login grant could not be saved; no change committed.') from exc
+    return kite_login_access(user_id)

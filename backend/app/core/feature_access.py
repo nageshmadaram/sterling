@@ -31,6 +31,8 @@ def route_policy(path: str, method: str) -> str:
         return 'administration'
     if (path, method) in (('/api/v1/ops/runtime', 'GET'), ('/api/v1/snapback/prospective/health', 'GET')):
         return 'public'  # existing handlers retain their loopback/probe contracts
+    if path.startswith('/api/v1/telegram-user/'):
+        return 'identity'  # authenticated enrollment without Kite workspace rights
     if path.startswith(('/api/v1/auth/', '/api/v1/settings/')):
         return 'identity'
     if path.startswith('/api/v1/media/'):

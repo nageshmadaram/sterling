@@ -22,7 +22,7 @@ const PLAN: Control[] = [
 
 const RISK: Control[] = [
   { key: 'capital_inr', label: 'Capital', fallback: 100000, min: 1000, max: 1e10, step: 1000, suffix: '₹', hint: 'Money in the account (₹). Lots are sized to fit it.' },
-  { key: 'scalp_risk_pct', label: 'Risk per trade', fallback: 0.5, min: 0.01, max: 5, step: 0.05, suffix: '%', hint: 'Most you plan to lose on one trade, with costs.' },
+  { key: 'scalp_risk_pct', label: 'Risk per trade', fallback: 0.5, min: 0.01, max: 2, step: 0.05, suffix: '%', hint: 'Most you plan to lose on one trade, with costs. Sterling caps this at 2%.' },
   { key: 'premium_pct_of_capital', label: 'Premium budget', fallback: 2, min: 0.01, max: 100, step: 0.5, suffix: '%', hint: 'Most premium to spend on one trade. A lot that costs more is skipped.' },
   { key: 'lots', label: 'Fixed lots requested', fallback: 1, min: 1, max: 100, hint: 'Lots per trade. Cash and risk limits can lower it.' },
   { key: 'max_lots', label: 'Maximum lots', fallback: 5, min: 1, max: 100, hint: 'More lots means bigger wins and bigger losses.' },

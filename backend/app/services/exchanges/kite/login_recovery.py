@@ -23,7 +23,7 @@ class LoginAccessError(ValueError):
 def _require_interactive_access(user_id: str) -> None:
     from app.services.auth import account_policy
     try:
-        account_policy.require_feature(user_id, 'kite')
+        account_policy.require_kite_login(user_id)
     except (PermissionError, account_policy.PolicyUnavailable) as exc:
         raise LoginAccessError('Kite access was removed or cannot be verified. Start a new login after access is restored.') from exc
 

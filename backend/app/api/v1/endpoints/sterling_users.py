@@ -165,6 +165,57 @@ def policy_public(policy):
             'visibility': policy.visibility}
 
 
+# Kite-login delegation is not the Kite workspace feature or broker-settings grant.
+# This dedicated capability is default-deny, time-bound if desired, revocable and
+# auditable without stopping existing protective broker monitoring.
+class KiteLoginGrantEdit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    enabled: StrictBool
+    expires_at_ms: int | None = Field(default=None, ge=1, strict=True)
+    expected_revision: int = Field(ge=0, strict=True)
+
+
+def kite_login_public(access):
+    return {'user_id': access.user_id, 'revision': access.revision,
+            'active': access.active, 'enabled': access.enabled,
+            'expires_at_ms': access.expires_at_ms}
+
+
+@router.get('/{user_id}/kite-login-access')
+async def get_kite_login_access(user_id: str, response: Response,
+                                user: UserContext = Depends(get_current_user)):
+    admin(user)
+    response.headers['Cache-Control'] = 'no-store, private'
+    try:
+        if not account_policy.read(user.user_id).administrator:
+            raise HTTPException(403, 'Designated administrator access required.')
+        if not user_store.get_by_id(user_id):
+            raise HTTPException(404, 'Sterling user not found.')
+        return kite_login_public(account_policy.kite_login_access(user_id))
+    except account_policy.PolicyUnavailable as exc:
+        raise HTTPException(503, str(exc)) from None
+
+
+@router.put('/{user_id}/kite-login-access')
+async def update_kite_login_access(user_id: str, body: KiteLoginGrantEdit, response: Response,
+                                   user: UserContext = Depends(get_current_user)):
+    admin(user)
+    response.headers['Cache-Control'] = 'no-store, private'
+    try:
+        return kite_login_public(account_policy.set_kite_login_access(
+            user.user_id, user_id, enabled=body.enabled,
+            expires_at_ms=body.expires_at_ms,
+            expected_revision=body.expected_revision))
+    except account_policy.PolicyConflict as exc:
+        raise HTTPException(409, str(exc)) from None
+    except PermissionError as exc:
+        raise HTTPException(403, str(exc)) from None
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+    except account_policy.PolicyUnavailable as exc:
+        raise HTTPException(503, str(exc)) from None
+
+
 @router.get('/{user_id}/features')
 async def get_features(user_id: str, response: Response, user: UserContext = Depends(get_current_user)):
     admin(user)

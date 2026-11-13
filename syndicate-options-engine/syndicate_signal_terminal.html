@@ -29,7 +29,7 @@
               DISCONNECTED
             </span>
           </div>
-          <p id="connSubtext" class="text-xs text-slate-400">Auto-loads .env.runtime or generate token below</p>
+          <p id="connSubtext" class="text-xs text-slate-400">Uses the encrypted broker vault; authorize through official Kite OAuth</p>
         </div>
       </div>
 
@@ -40,30 +40,30 @@
             <label class="block text-[10px] uppercase tracking-wider text-slate-400">Capital (₹)</label>
             <input id="capitalInput" type="number" value="500000" step="50000"
               class="w-24 bg-transparent text-xs sm:text-sm font-bold text-white mono focus:outline-none border-b border-slate-700 focus:border-emerald-400"
-              oninput="renderSignals()" />
+              data-legacy-input="render-signals" />
           </div>
           <div class="pl-3 border-l border-slate-800">
             <label class="block text-[10px] uppercase tracking-wider text-slate-400">Risk (%)</label>
             <input id="riskInput" type="number" value="0.5" step="0.1" min="0.1" max="5"
               class="w-12 bg-transparent text-xs sm:text-sm font-bold text-emerald-400 mono focus:outline-none border-b border-slate-700 focus:border-emerald-400"
-              oninput="renderSignals()" />
+              data-legacy-input="render-signals" />
           </div>
         </div>
 
         <!-- Sound & Vibration Alert Toggle -->
-        <button id="soundToggleBtn" onclick="toggleSoundAlerts()"
+        <button id="soundToggleBtn" data-legacy-action="toggle-sound"
           class="px-3 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-xs font-semibold text-emerald-300 flex items-center gap-1.5 transition"
           title="Toggle Sound & Mobile Vibration Alerts on New Signals">
           🔔 Alerts: ON
         </button>
 
-        <button onclick="triggerBreakoutAlert('TEST ALERT: Sound & Vibration Working!')"
+        <button data-legacy-action="test-alert"
           class="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-300 transition"
           title="Test Chime & Vibration">
           🔊 Test
         </button>
 
-        <button onclick="toggleSetupPanel()"
+        <button data-legacy-action="toggle-setup"
           class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-white flex items-center gap-1.5 transition">
           ⚙️ Kite Login
         </button>
@@ -76,12 +76,12 @@
     <!-- ================= TOP VIEW SWITCHER: SIGNALS vs ACTIVE POSITIONS & P&L ================= -->
     <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-900/90 border border-slate-800 p-2 rounded-2xl">
       <div class="flex items-center gap-2">
-        <button id="tabBtnSignals" onclick="switchMainView('SIGNALS')"
+        <button id="tabBtnSignals" data-legacy-action="view-signals"
           class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 text-white transition flex items-center gap-2">
           📡 Option Buying Signals
           <span id="signalCountBadge" class="px-2 py-0.5 text-[11px] rounded-full bg-black/30 mono">0</span>
         </button>
-        <button id="tabBtnPositions" onclick="switchMainView('POSITIONS')"
+        <button id="tabBtnPositions" data-legacy-action="view-positions"
           class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold text-slate-400 hover:text-white transition flex items-center gap-2">
           💼 Active Positions & Live P&L
           <span id="posCountBadge" class="px-2 py-0.5 text-[11px] rounded-full bg-slate-800 text-slate-300 mono">0</span>
@@ -103,10 +103,10 @@
             🔑 In-App Zerodha Token Generator & Live Symbol Tester
           </h2>
           <p class="text-xs text-slate-400">
-            Generates today's <span class="text-emerald-400 mono">access_token</span> (or <span class="text-amber-300 mono">enctoken</span> fallback) and auto-saves it to <span class="mono text-sky-400">.env.runtime</span> on disk so restarts auto-connect.
+            Official Kite authorization stores the session in <span class="mono text-sky-400">an encrypted private vault</span> after authenticated connection and approved migration.
           </p>
         </div>
-        <button onclick="toggleSetupPanel()" class="text-xs text-slate-400 hover:text-white px-2.5 py-1 rounded bg-slate-800">
+        <button data-legacy-action="toggle-setup" class="text-xs text-slate-400 hover:text-white px-2.5 py-1 rounded bg-slate-800">
           Close ✕
         </button>
       </div>
@@ -114,78 +114,52 @@
       <!-- Row 1: App & Developer Credentials -->
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
         <div>
-          <label class="block text-slate-400 mb-1 font-medium">FastAPI Backend URL</label>
-          <input id="cfgBackendUrl" type="text" placeholder="http://127.0.0.1:9000"
+          <label class="block text-slate-400 mb-1 font-medium">Same-origin API endpoint (fixed)</label>
+          <input id="cfgBackendUrl" type="text" readonly autocomplete="off" placeholder="Served securely from this origin"
             class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-white mono focus:border-emerald-500 focus:outline-none" />
         </div>
         <div>
-          <label class="block text-slate-400 mb-1 font-medium">Kite API Key <span class="text-slate-500">(Optional for Enctoken)</span></label>
+          <label class="block text-slate-400 mb-1 font-medium">Kite API Key <span class="text-slate-500">(required for OAuth token exchange)</span></label>
           <input id="cfgApiKey" type="text" placeholder="e.g. xxxxxxxx1234"
             class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-white mono focus:border-emerald-500 focus:outline-none" />
         </div>
         <div>
-          <label class="block text-slate-400 mb-1 font-medium">Kite API Secret <span class="text-slate-500">(Optional for Enctoken)</span></label>
+          <label class="block text-slate-400 mb-1 font-medium">Kite API Secret <span class="text-slate-500">(required for OAuth token exchange)</span></label>
           <input id="cfgApiSecret" type="password" placeholder="••••••••••••••••"
             class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-white mono focus:border-emerald-500 focus:outline-none" />
         </div>
       </div>
 
-      <!-- Row 2: Direct In-App Login Details -->
+      <!-- Legacy headless broker login deliberately retired. Never collect
+           broker passwords, authenticator seeds or one-time codes here. -->
       <div class="bg-slate-950/70 border border-slate-800/90 rounded-xl p-3.5 space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <span class="text-xs font-bold text-emerald-400 uppercase tracking-wider block">
-            ⚡ 1-Click Auto-Generate Token & Save to Disk (.env.runtime)
-          </span>
-          <span class="text-[11px] text-slate-400">
-            Supports both 6-digit TOTP PIN or permanent Base32 TOTP Secret
-          </span>
-        </div>
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-          <div>
-            <label class="block text-slate-400 mb-1">Zerodha User ID</label>
-            <input id="cfgUserId" type="text" placeholder="e.g. AB1234"
-              class="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-white uppercase mono focus:border-emerald-500 focus:outline-none" />
-          </div>
-          <div>
-            <label class="block text-slate-400 mb-1">Zerodha Password</label>
-            <input id="cfgPassword" type="password" placeholder="Your Kite password"
-              class="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-white mono focus:border-emerald-500 focus:outline-none" />
-          </div>
-          <div>
-            <label class="block text-slate-400 mb-1">6-Digit TOTP Code (or Base32 Secret)</label>
-            <input id="cfgTotp" type="text" placeholder="123456 or Base32 Secret Key"
-              class="w-full bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-amber-300 mono focus:border-emerald-500 focus:outline-none"
-              onkeydown="if(event.key==='Enter') generateTokenFromUI()" />
-          </div>
-        </div>
-        <div class="flex flex-wrap items-center gap-2 pt-1">
-          <button id="btnAutoToken" onclick="generateTokenFromUI()"
-            class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white transition shadow-lg shadow-emerald-600/20">
-            ⚡ Auto-Generate Token & Save to .env.runtime
-          </button>
-          <button onclick="openKiteBrowserOAuth()"
-            class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-sky-300 transition"
-            title="Open official Zerodha OAuth login in a new tab if you prefer browser login">
-            🌐 Open Browser OAuth Login
-          </button>
-        </div>
+        <p class="text-xs text-slate-300">
+          Direct broker password and TOTP login is disabled for security.
+          Use Zerodha's official browser OAuth authorization instead.
+          Never enter a broker password or authenticator secret in this panel.
+        </p>
+        <button data-legacy-action="open-kite-oauth"
+          class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-sky-300 transition"
+          title="Open official Zerodha OAuth authorization">
+          Open official Kite OAuth login
+        </button>
       </div>
 
       <!-- Row 3: Active Access Token / Request Token / Callback URL Box -->
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end text-xs">
         <div class="sm:col-span-2">
           <label class="block text-slate-400 mb-1 font-medium">
-            Active Access Token / Request Token / Redirect URL <span class="text-slate-500">(Auto-detected & saved to .env.runtime)</span>
+            Active Access Token / Request Token / Redirect URL <span class="text-slate-500">(saved only to encrypted private vault)</span>
           </label>
-          <input id="cfgAccessToken" type="text" placeholder="Paste access_token, request_token, ENCTOKEN:..., or full callback URL here..."
+          <input id="cfgAccessToken" type="text" placeholder="Paste an official access token, request token or approved OAuth callback URL..."
             class="w-full bg-slate-950 border border-slate-800 rounded-lg px-3 py-2 text-emerald-400 mono focus:border-emerald-500 focus:outline-none" />
         </div>
         <div class="flex gap-2">
-          <button onclick="saveAndTestKiteConfig(false)"
+          <button data-legacy-action="verify-token"
             class="flex-1 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-white transition">
             🔌 Verify & Save Token
           </button>
-          <button onclick="saveAndTestKiteConfig(true)"
+          <button data-legacy-action="exchange-token"
             class="px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-xs font-semibold text-amber-300 transition"
             title="Force exchange of a 32-char request_token using your API Secret">
             ⇄ Exchange Req Token
@@ -211,8 +185,8 @@
           </select>
           <input id="symbolSearchInput" type="text" placeholder="Search symbol & strike e.g. RELIANCE 1260 CE, NIFTY 24400 CE, TATASTEEL..."
             class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white mono focus:border-emerald-500 focus:outline-none"
-            onkeydown="if(event.key==='Enter') searchLiveSymbols()" />
-          <button onclick="searchLiveSymbols()"
+            data-legacy-keydown="search-enter" />
+          <button data-legacy-action="search-symbols"
             class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white transition">
             Search Kite
           </button>
@@ -243,20 +217,20 @@
     <div id="viewSignals" class="space-y-5">
       <section class="flex flex-wrap items-center justify-between gap-4">
         <div class="flex flex-wrap gap-1.5 bg-slate-900/90 p-1.5 rounded-xl border border-slate-800">
-          <button onclick="setMode('ALL')" data-mode="ALL" class="mode-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white">All Modes</button>
-          <button onclick="setMode('Scalping')" data-mode="Scalping" class="mode-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white">⚡ Scalping (5–30m)</button>
-          <button onclick="setMode('Intraday')" data-mode="Intraday" class="mode-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white">📈 Intraday (Session)</button>
-          <button onclick="setMode('BTST')" data-mode="BTST" class="mode-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white">🌙 BTST (Overnight)</button>
-          <button onclick="setMode('Swing')" data-mode="Swing" class="mode-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white">🚀 Swing (2–10 Days)</button>
+          <button data-legacy-action="set-mode" data-legacy-mode="ALL" data-mode="ALL" class="mode-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white">All Modes</button>
+          <button data-legacy-action="set-mode" data-legacy-mode="Scalping" data-mode="Scalping" class="mode-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white">⚡ Scalping (5–30m)</button>
+          <button data-legacy-action="set-mode" data-legacy-mode="Intraday" data-mode="Intraday" class="mode-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white">📈 Intraday (Session)</button>
+          <button data-legacy-action="set-mode" data-legacy-mode="BTST" data-mode="BTST" class="mode-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white">🌙 BTST (Overnight)</button>
+          <button data-legacy-action="set-mode" data-legacy-mode="Swing" data-mode="Swing" class="mode-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-white">🚀 Swing (2–10 Days)</button>
         </div>
 
         <div class="flex items-center gap-2">
-          <select id="segmentFilter" onchange="renderSignals()" class="bg-slate-900 border border-slate-800 text-xs text-slate-200 rounded-xl px-3 py-2 focus:outline-none">
+          <select id="segmentFilter" data-legacy-change="render-signals" class="bg-slate-900 border border-slate-800 text-xs text-slate-200 rounded-xl px-3 py-2 focus:outline-none">
             <option value="ALL">All Segments (Index + Stocks)</option>
             <option value="INDEX">Indices Only (Nifty / Sensex)</option>
             <option value="STOCK">F&O Stocks Only</option>
           </select>
-          <button onclick="fetchLiveSignalsFromEngine()" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-xs font-medium text-slate-300 border border-slate-800 mono">
+          <button data-legacy-action="refresh-signals" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-xs font-medium text-slate-300 border border-slate-800 mono">
             ↻ Sync
           </button>
         </div>
@@ -283,7 +257,7 @@
           </div>
         </div>
 
-        <button onclick="triggerEmergencyKillSwitch()"
+        <button data-legacy-action="emergency-halt"
           class="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-bold text-white transition shadow-lg shadow-rose-600/20">
           🚨 Emergency Kill-Switch (Exit All)
         </button>
@@ -311,14 +285,18 @@
     let initialLoadDone = false;
 
     window.addEventListener('DOMContentLoaded', () => {
-      const defaultOrigin = window.location.origin.startsWith('http') ? window.location.origin : 'http://127.0.0.1:9000';
-      const savedUrl = localStorage.getItem('syndicate_backend_url') || defaultOrigin;
-
-      document.getElementById('cfgBackendUrl').value = savedUrl;
-      document.getElementById('cfgApiKey').value = localStorage.getItem('syndicate_api_key') || '';
-      document.getElementById('cfgApiSecret').value = localStorage.getItem('syndicate_api_secret') || '';
-      document.getElementById('cfgUserId').value = localStorage.getItem('syndicate_user_id') || '';
-      document.getElementById('cfgAccessToken').value = localStorage.getItem('syndicate_access_token') || '';
+      const trustedOrigin = getBaseUrl();
+      document.getElementById('cfgBackendUrl').value = trustedOrigin;
+      // Never retain alternate API URLs or developer credentials between visits.
+      localStorage.removeItem('syndicate_backend_url');
+      localStorage.removeItem('syndicate_api_key');
+      document.getElementById('cfgApiKey').value = '';
+      document.getElementById('cfgApiSecret').value = '';
+      localStorage.removeItem('syndicate_user_id');
+      document.getElementById('cfgAccessToken').value = '';
+      // Remove credentials cached by earlier releases of this standalone UI.
+      localStorage.removeItem('syndicate_api_secret');
+      localStorage.removeItem('syndicate_access_token');
 
       // If browser redirected back with ?request_token=... in the URL bar, auto-exchange it
       const urlParams = new URLSearchParams(window.location.search);
@@ -342,8 +320,16 @@
     });
 
     function getBaseUrl() {
-      const val = document.getElementById('cfgBackendUrl').value.trim();
-      return (val || window.location.origin).replace(/\/+$/, '');
+      // The browser must never send a Kite token or API secret to a URL
+      // supplied through form fields, localStorage, redirects or query params.
+      // Same-origin reverse proxy routing is an explicit release prerequisite.
+      const protocol = window.location.protocol;
+      const hostname = window.location.hostname;
+      const loopback = ['127.0.0.1', 'localhost', '[::1]'].includes(hostname);
+      if (protocol !== 'https:' && !(protocol === 'http:' && loopback)) {
+        throw new Error('Legacy API requires HTTPS or a loopback-only origin');
+      }
+      return window.location.origin;
     }
 
     function toggleSetupPanel() {
@@ -356,7 +342,6 @@
         showToast('Enter your Kite API Key first to open the browser OAuth login!', true);
         return;
       }
-      localStorage.setItem('syndicate_api_key', apiKey);
       const loginUrl = `https://kite.zerodha.com/connect/login?v=3&api_key=${encodeURIComponent(apiKey)}`;
       window.open(loginUrl, '_blank', 'noopener,noreferrer');
       showToast('Opened Zerodha Login. After login, paste the redirected URL or request_token into the Token box.');
@@ -444,67 +429,16 @@
       }
     }
 
-    // ================= KITE AUTHENTICATION & AUTO-DISK PERSISTENCE =================
-    async function generateTokenFromUI() {
-      const baseUrl = getBaseUrl();
-      const apiKey = document.getElementById('cfgApiKey').value.trim();
-      const apiSecret = document.getElementById('cfgApiSecret').value.trim();
-      const userId = document.getElementById('cfgUserId').value.trim();
-      const password = document.getElementById('cfgPassword').value;
-      const totp = document.getElementById('cfgTotp').value.trim();
-      const resBox = document.getElementById('testResultBox');
-      const btn = document.getElementById('btnAutoToken');
-
-      if (!userId || !password || !totp) {
-        showToast('Fill in Zerodha User ID, Password, and 6-digit TOTP (or Base32 Secret)!', true);
-        return;
-      }
-
-      localStorage.setItem('syndicate_backend_url', baseUrl);
-      if (apiKey) localStorage.setItem('syndicate_api_key', apiKey);
-      if (apiSecret) localStorage.setItem('syndicate_api_secret', apiSecret);
-      localStorage.setItem('syndicate_user_id', userId);
-
-      if (btn) btn.disabled = true;
-      resBox.textContent = '⏳ Logging into Zerodha, verifying 2FA TOTP & intercepting OAuth token...';
-      resBox.className = 'text-xs mono px-3.5 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300';
-
-      try {
-        const resp = await fetch(`${baseUrl}/api/kite/auto-token`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            user_id: userId,
-            password: password,
-            totp_secret_or_code: totp,
-            api_key: apiKey,
-            api_secret: apiSecret
-          })
-        });
-
-        const data = await resp.json();
-        if (!resp.ok || data.status !== 'CONNECTED') {
-          throw new Error(data.detail || 'Token generation failed');
-        }
-
-        document.getElementById('cfgAccessToken').value = data.access_token;
-        localStorage.setItem('syndicate_access_token', data.access_token);
-
-        const modeTag = data.auth_mode === 'enctoken' ? 'ENCTOKEN' : 'OAUTH';
-        updateHeaderStatus(true, `${data.user_name} (${data.user_id}) • [${modeTag}] • Margin: ₹${Number(data.available_margin || 0).toLocaleString('en-IN')} • Saved to ${data.saved_to_disk}`);
-        resBox.textContent = `✓ Token Active (${modeTag}) & Saved to ${data.saved_to_disk} | User: ${data.user_name} (${data.user_id}) | Cash: ₹${Number(data.available_margin || 0).toLocaleString('en-IN')}`;
-        resBox.className = 'text-xs mono px-3.5 py-2 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400';
-        triggerBreakoutAlert('Kite Token Generated & Saved to .env.runtime!');
-      } catch (err) {
-        updateHeaderStatus(false, `Token Error: ${err.message}`);
-        resBox.textContent = `✕ Auto-Token Failed: ${err.message}`;
-        resBox.className = 'text-xs mono px-3.5 py-2 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-400';
-        showToast(`Failed: ${err.message}`, true);
-      } finally {
-        if (btn) btn.disabled = false;
-      }
+    function escapeHtml(value) {
+      return String(value ?? '').replace(/[&<>"']/g, char => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[char]));
     }
 
+    let renderedSignalActions = [];
+    let renderedPositionActions = [];
+
+    // ================= KITE AUTHENTICATION & AUTO-DISK PERSISTENCE =================
     async function saveAndTestKiteConfig(exchangeRequestToken = false) {
       const baseUrl = getBaseUrl();
       const apiKey = document.getElementById('cfgApiKey').value.trim();
@@ -517,12 +451,11 @@
         return;
       }
 
-      localStorage.setItem('syndicate_backend_url', baseUrl);
-      if (apiKey) localStorage.setItem('syndicate_api_key', apiKey);
-      if (apiSecret) localStorage.setItem('syndicate_api_secret', apiSecret);
-      localStorage.setItem('syndicate_access_token', tokenVal);
+      // Never persist broker developer credentials or alternate backend origins.
+      
+      
 
-      resBox.textContent = '⏳ Verifying token & saving to .env.runtime...';
+      resBox.textContent = '⏳ Verifying token and persisting to encrypted vault...';
       resBox.className = 'text-xs mono px-3.5 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300';
 
       try {
@@ -543,10 +476,7 @@
           throw new Error(data.detail || 'Authentication failed');
         }
 
-        if (data.access_token) {
-          document.getElementById('cfgAccessToken').value = data.access_token;
-          localStorage.setItem('syndicate_access_token', data.access_token);
-        }
+        document.getElementById('cfgAccessToken').value = '';
 
         const modeTag = data.auth_mode === 'enctoken' ? 'ENCTOKEN' : 'OAUTH';
         updateHeaderStatus(true, `${data.user_name} (${data.user_id}) • [${modeTag}] • Margin: ₹${Number(data.available_margin || 0).toLocaleString('en-IN')}`);
@@ -569,7 +499,7 @@
           if (data.kite_authenticated) {
             const marginStr = data.available_margin ? ` • Margin: ₹${Number(data.available_margin).toLocaleString('en-IN')}` : '';
             const modeTag = data.auth_mode === 'enctoken' ? ' [ENCTOKEN]' : ' [OAUTH]';
-            updateHeaderStatus(true, `${data.user_name || data.user_id || 'Kite Active'}${modeTag}${marginStr} • Auto-Loaded from .env.runtime`);
+            updateHeaderStatus(true, `${data.user_name || data.user_id || 'Kite Active'}${modeTag}${marginStr} • Loaded from encrypted broker vault`);
           } else {
             document.getElementById('setupPanel').classList.remove('hidden');
           }
@@ -607,7 +537,7 @@
       }
 
       container.classList.remove('hidden');
-      tbody.innerHTML = `<tr><td colspan="7" class="py-4 text-center text-slate-400">Querying Zerodha Kite Instruments & Live Quotes for "${q}"...</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="7" class="py-4 text-center text-slate-400">Querying Zerodha Kite Instruments & Live Quotes for "${escapeHtml(q)}"...</td></tr>`;
 
       try {
         const resp = await fetch(`${getBaseUrl()}/api/kite/search?q=${encodeURIComponent(q)}&exchange=${encodeURIComponent(exch)}`);
@@ -615,7 +545,7 @@
         if (!resp.ok) throw new Error(data.detail || 'Search failed');
 
         if (!data.results || data.results.length === 0) {
-          tbody.innerHTML = `<tr><td colspan="7" class="py-4 text-center text-slate-400">No matching instruments found for "${q}".</td></tr>`;
+          tbody.innerHTML = `<tr><td colspan="7" class="py-4 text-center text-slate-400">No matching instruments found for "${escapeHtml(q)}".</td></tr>`;
           return;
         }
 
@@ -625,20 +555,20 @@
           const isOpt = item.instrument_type === 'CE' || item.instrument_type === 'PE';
           return `
             <tr class="hover:bg-slate-900/60 transition">
-              <td class="py-2.5 px-3 font-bold text-white">${item.exchange}:${item.tradingsymbol}</td>
-              <td class="py-2.5 px-3 text-slate-400">${item.instrument_token}</td>
+              <td class="py-2.5 px-3 font-bold text-white">${escapeHtml(item.exchange)}:${escapeHtml(item.tradingsymbol)}</td>
+              <td class="py-2.5 px-3 text-slate-400">${escapeHtml(item.instrument_token)}</td>
               <td class="py-2.5 px-3">
                 <span class="px-2 py-0.5 rounded text-[10px] font-bold ${item.instrument_type === 'CE' ? 'bg-emerald-500/15 text-emerald-400' : item.instrument_type === 'PE' ? 'bg-rose-500/15 text-rose-400' : 'bg-sky-500/15 text-sky-400'}">
-                  ${item.instrument_type} ${item.strike > 0 ? item.strike : ''}
+                  ${escapeHtml(item.instrument_type)} ${item.strike > 0 ? item.strike : ''}
                 </span>
-                <span class="text-[10px] text-slate-500 ml-1">${item.expiry || ''}</span>
+                <span class="text-[10px] text-slate-500 ml-1">${escapeHtml(item.expiry || '')}</span>
               </td>
-              <td class="py-2.5 px-3 text-slate-300">${item.lot_size}</td>
+              <td class="py-2.5 px-3 text-slate-300">${escapeHtml(item.lot_size)}</td>
               <td class="py-2.5 px-3 font-bold text-emerald-400">₹${Number(item.last_price || 0).toFixed(2)}</td>
-              <td class="py-2.5 px-3 text-slate-300">${item.bid || '—'} / ${item.ask || '—'}</td>
+              <td class="py-2.5 px-3 text-slate-300">${escapeHtml(item.bid || '—')} / ${escapeHtml(item.ask || '—')}</td>
               <td class="py-2.5 px-3 text-right">
                 ${isOpt ? `
-                  <button onclick="createSignalFromSearchIndex(${idx})"
+                  <button data-build-index="${idx}"
                     class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold">
                     + Build Signal
                   </button>
@@ -648,7 +578,7 @@
           `;
         }).join('');
       } catch (err) {
-        tbody.innerHTML = `<tr><td colspan="7" class="py-4 text-center text-rose-400">Error: ${err.message}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="7" class="py-4 text-center text-rose-400">Error: ${escapeHtml(err.message)}</td></tr>`;
       }
     }
 
@@ -785,6 +715,7 @@
       });
 
       if (filtered.length === 0) {
+        renderedSignalActions = [];
         grid.innerHTML = `
           <div class="col-span-1 md:col-span-2 bg-slate-900/50 border border-dashed border-slate-800 rounded-2xl p-10 text-center space-y-3">
             <div class="text-2xl">📡</div>
@@ -797,7 +728,8 @@
         return;
       }
 
-      grid.innerHTML = filtered.map(sig => {
+      renderedSignalActions = [];
+      grid.innerHTML = filtered.map((sig, idx) => {
         const entryMid = (sig.entryLow + sig.entryHigh) / 2;
         const slPoints = Math.max(0.5, entryMid - sig.sl);
         const targetMid = (sig.targetLow + sig.targetHigh) / 2;
@@ -818,18 +750,25 @@
 
         const plainHeadline = `Buy ${sig.symbol} ${sig.strike} ${sig.optType} @ ${sig.entryLow}-${sig.entryHigh} zone stop loss ${sig.sl} target ${sig.targetLow}-${sig.targetHigh}`;
 
+        renderedSignalActions[idx] = {
+          plainHeadline, mode: sig.mode, exchange: sig.exchange || 'NFO',
+          tradingsymbol: sig.tradingsymbol || '', token: sig.instrument_token || 0,
+          quantity: totalQty, lotSize: sig.lotSize || 1,
+          underlying: sig.symbol || '', optType: sig.optType || 'CE'
+        };
+
         return `
           <div class="bg-slate-900/95 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between transition hover:border-slate-700 ${glowClass}">
             <div>
               <div class="flex items-center justify-between gap-2 mb-3">
                 <div class="flex items-center gap-2">
                   <span class="px-2.5 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wider bg-slate-800 text-amber-400 border border-slate-700">
-                    ${sig.mode}
+                    ${escapeHtml(sig.mode)}
                   </span>
                   <span class="px-2.5 py-0.5 rounded-md text-[11px] font-bold border ${badgeColor} mono">
                     ${isCE ? '▲ CALL (CE)' : '▼ PUT (PE)'}
                   </span>
-                  <span class="text-[11px] text-slate-400 mono">Lot: ${sig.lotSize}</span>
+                  <span class="text-[11px] text-slate-400 mono">Lot: ${escapeHtml(sig.lotSize)}</span>
                 </div>
                 <div class="text-[11px] mono px-2.5 py-0.5 rounded-full border bg-emerald-500/10 text-emerald-400 border-emerald-500/30">
                   ⏱ ${formatTime(sig.probationLeftSec)}
@@ -837,14 +776,14 @@
               </div>
 
               <div class="bg-slate-950 border border-slate-800/90 rounded-xl p-3.5 mb-4">
-                <div class="text-[11px] uppercase tracking-wider font-semibold text-slate-400 mb-1">${sig.mode}</div>
+                <div class="text-[11px] uppercase tracking-wider font-semibold text-slate-400 mb-1">${escapeHtml(sig.mode)}</div>
                 <div class="text-base sm:text-lg font-bold text-white leading-snug">
-                  Buy <span class="text-emerald-400">${sig.symbol} ${sig.strike} ${sig.optType}</span>
-                  @ <span class="mono text-amber-300">${sig.entryLow}-${sig.entryHigh}</span> zone
+                  Buy <span class="text-emerald-400">${escapeHtml(sig.symbol)} ${escapeHtml(sig.strike)} ${escapeHtml(sig.optType)}</span>
+                  @ <span class="mono text-amber-300">${escapeHtml(sig.entryLow)}-${escapeHtml(sig.entryHigh)}</span> zone
                 </div>
                 <div class="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs sm:text-sm font-semibold mono">
-                  <span class="text-rose-400">🛑 Stop Loss: ${sig.sl}</span>
-                  <span class="text-emerald-400">🎯 Target: ${sig.targetLow}-${sig.targetHigh}</span>
+                  <span class="text-rose-400">🛑 Stop Loss: ${escapeHtml(sig.sl)}</span>
+                  <span class="text-emerald-400">🎯 Target: ${escapeHtml(sig.targetLow)}-${escapeHtml(sig.targetHigh)}</span>
                   <span class="text-slate-400 text-xs">(R:R 1:${rrRatio})</span>
                 </div>
               </div>
@@ -870,18 +809,18 @@
               <div class="text-xs text-slate-300 space-y-1 mb-4 bg-slate-950/40 p-3 rounded-lg border border-slate-800/60">
                 <div class="flex items-center justify-between">
                   <span class="text-slate-400">Spot Truth:</span>
-                  <span class="font-semibold text-sky-400 mono">${sig.spotLevel || 'Live Spot Feed'}</span>
+                  <span class="font-semibold text-sky-400 mono">${escapeHtml(sig.spotLevel || 'Live Spot Feed')}</span>
                 </div>
-                <p class="text-[11px] text-slate-400 pt-1 border-t border-slate-800/70">${sig.note || ''}</p>
+                <p class="text-[11px] text-slate-400 pt-1 border-t border-slate-800/70">${escapeHtml(sig.note || '')}</p>
               </div>
             </div>
 
             <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-800">
-              <button onclick="copySignal('${plainHeadline.replace(/'/g, "\\'")}', '${sig.mode}')"
+              <button data-signal-action="copy" data-signal-index="${idx}"
                 class="flex-1 py-2 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 transition">
                 📋 Copy Signal
               </button>
-              <button onclick="executeLiveOrder('${sig.exchange || 'NFO'}', '${sig.tradingsymbol || ''}', ${sig.instrument_token || 0}, ${totalQty}, ${sig.lotSize || 1}, '${(sig.symbol || '').replace(/'/g, "\\'")}', '${sig.optType || 'CE'}')"
+              <button data-signal-action="order" data-signal-index="${idx}"
                 class="flex-1 py-2 px-3 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/30 text-xs font-semibold text-emerald-300 transition">
                 ⚡ Place Order (${recommendedLots} Lot)
               </button>
@@ -894,6 +833,7 @@
     function renderPositions() {
       const grid = document.getElementById('positionsGrid');
       if (!activePositions || activePositions.length === 0) {
+        renderedPositionActions = [];
         grid.innerHTML = `
           <div class="col-span-1 md:col-span-2 bg-slate-900/50 border border-dashed border-slate-800 rounded-2xl p-10 text-center space-y-3">
             <div class="text-2xl">💼</div>
@@ -906,7 +846,8 @@
         return;
       }
 
-      grid.innerHTML = activePositions.map(pos => {
+      renderedPositionActions = activePositions.slice();
+      grid.innerHTML = activePositions.map((pos, idx) => {
         const isProfit = pos.pnl >= 0;
         const pnlColor = isProfit ? 'text-emerald-400' : 'text-rose-400';
         const pnlSign = isProfit ? '+' : '';
@@ -917,11 +858,11 @@
               <div class="flex items-center justify-between gap-2 mb-3">
                 <div class="flex items-center gap-2">
                   <span class="px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-slate-800 text-sky-400 border border-slate-700 mono">
-                    ${pos.state}
+                    ${escapeHtml(pos.state)}
                   </span>
-                  <span class="text-xs font-bold text-white mono">${pos.exchange}:${pos.long_opt_symbol}</span>
+                  <span class="text-xs font-bold text-white mono">${escapeHtml(pos.exchange)}:${escapeHtml(pos.long_opt_symbol)}</span>
                 </div>
-                <span class="text-xs font-semibold text-slate-400 mono">${pos.lots} Lot (${pos.quantity} Qty)</span>
+                <span class="text-xs font-semibold text-slate-400 mono">${escapeHtml(pos.lots)} Lot (${escapeHtml(pos.quantity)} Qty)</span>
               </div>
 
               <!-- Real-time P&L Banner -->
@@ -930,35 +871,107 @@
                   <div class="text-[10px] uppercase tracking-wider text-slate-400">Unrealized P&L</div>
                   <div class="text-xl font-bold mono ${pnlColor}">
                     ${pnlSign}₹${Number(pos.pnl).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
-                    <span class="text-xs">(${pnlSign}${pos.roi_pct}%)</span>
+                    <span class="text-xs">(${pnlSign}${escapeHtml(pos.roi_pct)}%)</span>
                   </div>
                 </div>
                 <div class="text-right mono">
-                  <div class="text-xs text-slate-400">Entry: <span class="text-white">₹${pos.entry_opt_price}</span></div>
-                  <div class="text-xs text-slate-400">LTP: <span class="text-emerald-400 font-bold">₹${pos.live_opt_ltp}</span></div>
+                  <div class="text-xs text-slate-400">Entry: <span class="text-white">₹${escapeHtml(pos.entry_opt_price)}</span></div>
+                  <div class="text-xs text-slate-400">LTP: <span class="text-emerald-400 font-bold">₹${escapeHtml(pos.live_opt_ltp)}</span></div>
                 </div>
               </div>
 
               <div class="grid grid-cols-2 gap-2 text-xs mono mb-4">
                 <div class="bg-slate-950/60 border border-slate-800/80 rounded-lg p-2">
                   <span class="text-slate-400 block text-[10px]">Underlying Spot</span>
-                  <span class="text-white font-semibold">₹${pos.live_spot}</span>
+                  <span class="text-white font-semibold">₹${escapeHtml(pos.live_spot)}</span>
                 </div>
                 <div class="bg-slate-950/60 border border-slate-800/80 rounded-lg p-2">
                   <span class="text-slate-400 block text-[10px]">Synthetic Spot SL</span>
-                  <span class="text-rose-400 font-semibold">₹${pos.synthetic_spot_sl}</span>
+                  <span class="text-rose-400 font-semibold">₹${escapeHtml(pos.synthetic_spot_sl)}</span>
                 </div>
               </div>
             </div>
 
-            <button onclick="squareOffPosition('${pos.trade_id}', '${pos.long_opt_symbol}')"
+            <button data-position-index="${idx}"
               class="w-full py-2.5 px-4 rounded-xl bg-rose-600/20 hover:bg-rose-600/30 border border-rose-500/40 text-xs font-bold text-rose-300 transition">
-              ✕ Square Off Position (${pos.quantity} Qty)
+              ✕ Square Off Position (${escapeHtml(pos.quantity)} Qty)
             </button>
           </div>
         `;
       }).join('');
     }
+
+    document.getElementById('searchResultsBody').addEventListener('click', event => {
+      const button = event.target.closest?.('button[data-build-index]');
+      if (!button || !event.currentTarget.contains(button)) return;
+      const idx = Number(button.dataset.buildIndex);
+      if (!Number.isSafeInteger(idx) || idx < 0 || idx >= lastSearchResults.length) return;
+      createSignalFromSearchIndex(idx);
+    });
+
+    document.getElementById('signalsGrid').addEventListener('click', event => {
+      const button = event.target.closest?.('button[data-signal-action][data-signal-index]');
+      if (!button || !event.currentTarget.contains(button)) return;
+      const idx = Number(button.dataset.signalIndex);
+      if (!Number.isSafeInteger(idx) || idx < 0 || idx >= renderedSignalActions.length) return;
+      const action = renderedSignalActions[idx];
+      if (!action) return;
+      if (button.dataset.signalAction === 'copy') {
+        copySignal(action.plainHeadline, action.mode);
+      } else if (button.dataset.signalAction === 'order') {
+        executeLiveOrder(
+          action.exchange, action.tradingsymbol, action.token, action.quantity,
+          action.lotSize, action.underlying, action.optType
+        );
+      }
+    });
+
+    document.getElementById('positionsGrid').addEventListener('click', event => {
+      const button = event.target.closest?.('button[data-position-index]');
+      if (!button || !event.currentTarget.contains(button)) return;
+      const idx = Number(button.dataset.positionIndex);
+      if (!Number.isSafeInteger(idx) || idx < 0 || idx >= renderedPositionActions.length) return;
+      const position = renderedPositionActions[idx];
+      if (position) squareOffPosition(position.trade_id, position.long_opt_symbol);
+    });
+
+    // Static HTML actions use registered listeners, never inline attributes.
+    // This permits a hash-based CSP and avoids evaluating markup as JavaScript.
+    document.addEventListener('click', event => {
+      const control = event.target.closest?.('[data-legacy-action]');
+      if (!control) return;
+      switch (control.dataset.legacyAction) {
+        case 'toggle-sound': toggleSoundAlerts(); break;
+        case 'test-alert': triggerBreakoutAlert('TEST ALERT: Sound & Vibration Working!'); break;
+        case 'toggle-setup': toggleSetupPanel(); break;
+        case 'view-signals': switchMainView('SIGNALS'); break;
+        case 'view-positions': switchMainView('POSITIONS'); break;
+        case 'open-kite-oauth': openKiteBrowserOAuth(); break;
+        case 'verify-token': saveAndTestKiteConfig(false); break;
+        case 'exchange-token': saveAndTestKiteConfig(true); break;
+        case 'search-symbols': searchLiveSymbols(); break;
+        case 'refresh-signals': fetchLiveSignalsFromEngine(); break;
+        case 'emergency-halt': triggerEmergencyKillSwitch(); break;
+        case 'set-mode': {
+          const value = control.dataset.legacyMode;
+          if (['ALL', 'Scalping', 'Intraday', 'BTST', 'Swing'].includes(value)) setMode(value);
+          break;
+        }
+        default: break;
+      }
+    });
+    document.addEventListener('input', event => {
+      if (event.target.dataset?.legacyInput === 'render-signals') renderSignals();
+    });
+    document.addEventListener('change', event => {
+      if (event.target.dataset?.legacyChange === 'render-signals') renderSignals();
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Enter' && event.target.dataset?.legacyKeydown === 'search-enter') {
+        event.preventDefault();
+        searchLiveSymbols();
+      }
+    });
 
     function copySignal(text, mode) {
       navigator.clipboard.writeText(`${mode}\n${text}`);
