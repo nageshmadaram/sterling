@@ -21,7 +21,6 @@ export function KiteExchangeSettingsCard() {
     void queryClient.invalidateQueries({ queryKey: ['kite-instruments'] });
     void queryClient.invalidateQueries({ queryKey: ['kite-engine-signals'] });
     void queryClient.invalidateQueries({ queryKey: ['kite-engine-open-positions'] });
-    window.dispatchEvent(new CustomEvent('kite-exchanges-changed', { detail: saved }));
     notifyOrder({
       kind: 'info',
       title: 'Exchange filters updated',

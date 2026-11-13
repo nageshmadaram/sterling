@@ -141,6 +141,7 @@ _READ_ARGS = {
     "get_quote": (["NFO:" + SYM],), "get_ltp": (["NFO:" + SYM],), "get_ohlc": (["NFO:" + SYM],),
     "get_historical": (1001, "minute", "2026-10-12 09:15:00", "2026-10-12 10:15:00"),
     "get_candles": (object(), "5m", 10), "get_option_chain": (object(),), "get_index_price": (object(),),
+    "get_research_futures_universe": ("NFO",), "get_research_option_chain": (object(),),
     "get_spot_price": (object(),), "search_instruments": ("NIFTY", "NFO", 5), "search_mf_instruments": ("x", 5),
     "instrument_lot_sizes": (["NFO:" + SYM],), "instrument_expiries": (["NFO:" + SYM],),
     "resolve_token": (SYM, "NFO"), "get_product_id": ("NFO:" + SYM,),

@@ -11,7 +11,7 @@ describe('settings section registry', () => {
   // A Record over the union: TypeScript fails to compile if a SectionId is missing,
   // so the compiler enforces the list even before the runtime assertions below.
   const EVERY_SECTION: Record<SectionId, true> = {
-    github: true, account: true, users: true, truedata: true, diagnostics: true, mode: true, manualRules: true,
+    featureVersions: true, github: true, account: true, users: true, truedata: true, diagnostics: true, mode: true, manualRules: true,
     autoRules: true, engine: true,
     gammaMove: true, emaTrend: true, snapback: true, priceRules: true, archived: true,
     markets: true, notifications: true,

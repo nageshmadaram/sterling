@@ -2,10 +2,11 @@ import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 
 /** Static CSS/layout contract; behavioral auth tests mount the actual React AccountCard. */
+const sdlCss = readFileSync(new URL('../src/sdl/tokens.css', import.meta.url), 'utf8');
 const globalCss = readFileSync(new URL('../src/styles/globals.css', import.meta.url), 'utf8');
 const compactCss = readFileSync(new URL('../src/components/kite/BrokerAccountCompact.css', import.meta.url), 'utf8');
 const html = `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<style>${globalCss}\n${compactCss}</style></head><body style="margin:0">
+<style>${sdlCss}\n${globalCss}\n${compactCss}</style></head><body style="margin:0">
 <main class="account-hub" style="max-width:520px;margin:0 auto;padding:16px">
 <div class="bac-card bac-compact">
   <div class="bac-header" role="button" aria-expanded="true" tabindex="0">

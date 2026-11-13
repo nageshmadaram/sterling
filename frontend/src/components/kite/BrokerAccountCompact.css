@@ -6,7 +6,7 @@
   max-width: 100%;
   overflow: visible;
   border: 1px solid var(--k-border, #d7dee7);
-  border-radius: 15px;
+  border-radius:var(--sdl-radius-lg);
   background: var(--k-bg, #fff);
   box-shadow: none;
 }
@@ -62,9 +62,9 @@
   width: 100%;
   min-height: var(--bac-tap);
   border: 1px solid var(--k-border, #d7dee7);
-  border-radius: 10px;
+  border-radius:var(--sdl-radius-md);
   padding: 9px 12px;
-  font-size: 16px;
+  font-size:var(--sdl-type-title-size);
   line-height: 1.4;
   background: var(--k-bg, #fff);
 }
@@ -274,10 +274,10 @@
   padding: 7px 8px !important;
   border: 0 !important;
   border-style: none !important;
-  border-radius: 8px !important;
+  border-radius:var(--sdl-radius-md) !important;
   background: transparent !important;
   color: var(--k-dim, #697383) !important;
-  font-size: 12px !important;
+  font-size:var(--sdl-type-footnote-size) !important;
   font-weight: 600 !important;
 }
 .account-hub > button.account-add:focus-visible {

@@ -58,7 +58,7 @@
 }
 .kite-session-overlay .kite-session-panel .kite-session-tools > summary::before {
   content: '›';
-  font-size: 16px;
+  font-size:var(--sdl-type-title-size);
   font-weight: 500;
   transition: transform .15s;
 }
@@ -119,7 +119,7 @@
   min-height: 44px;
   padding: 9px 10px;
   border: 1px solid var(--k-border,#d6dce4);
-  border-radius: 10px;
+  border-radius:var(--sdl-radius-md);
   box-sizing: border-box;
   background: var(--k-bg,#fff);
   color: var(--k-text,#202935);
@@ -183,7 +183,7 @@
     border-left: 0 !important;
     border-right: 0 !important;
     border-bottom: 0 !important;
-    border-radius: 18px 18px 0 0 !important;
+    border-radius:var(--sdl-radius-lg) 18px 0 0 !important;
     overflow-x: hidden !important;
   }
   /* Connected status needs only content height unless the user elects
