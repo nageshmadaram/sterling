@@ -1541,7 +1541,7 @@ Existing live-mode Kite profiles on the Ubuntu host still block restarting the s
   "title": "Add the Meridian Light and Dark theme with design and copy audits",
   "branch": "ccr-a3c0944b-vfrf8f",
   "goal": "Offer one more app-wide theme that is flat, high-contrast and plain-spoken, and keep it that way with automated design and copy checks.",
-  "scope": "Frontend theme tokens, stylesheet, catalog, theme pickers, chart neutrals, tests, DESIGN.md, PRODUCT.md, the ui:meridian audit script, and phase 1 of the Meridian layout (Home hub and Administration, CSS only) with docs/design/meridian-redesign-plan.md. No backend, trading, execution or broker code.",
+  "scope": "Frontend theme tokens, stylesheet, catalog, theme pickers, chart neutrals, tests, DESIGN.md, PRODUCT.md, the ui:meridian audit script, and phases 1 and 2 of the Meridian layout (Home hub, Administration and the shared account menu, CSS only) with docs/design/meridian-redesign-plan.md. No backend, trading, execution or broker code.",
   "blocker": "The operator tracker runtime is not available in this cloud container: scripts/sterling_todo.py fails on a missing pydantic_settings module, and no backend runtime or database is mounted.",
   "plan": [
     "Add Meridian and Meridian Dark as token dictionaries on the existing neutral-role map, with no new component layer.",
@@ -1549,6 +1549,7 @@ Existing live-mode Kite profiles on the Ubuntu host still block restarting the s
     "Register the themes in the catalog, store, theme menu, account menu, chart neutrals and e2e matrices.",
     "Add unit tests for contrast, token parity and the trading-colour guard, and an audit that runs the Impeccable detector and the SlopMonster scorer.",
     "Phase 1 layout under Meridian: Home hub as a launcher list and Administration with working content first, CSS only.",
+    "Phase 2: scope the account menu to the Meridian accent and lay out theme chips in a grid.",
     "Publish the phased plan for the remaining surfaces in docs/design/meridian-redesign-plan.md.",
     "Reconcile the live KITE To-do item when tracker access returns."
   ],
@@ -1569,6 +1570,7 @@ Existing live-mode Kite profiles on the Ubuntu host still block restarting the s
     "Playwright interface-guidelines for meridian: 32 passed, 16 failed with the same missing-main-landmark failure that Magic shows in this container (no backend); not treated as a pass.",
     "npm run ui:meridian: Impeccable detector found nothing in the Meridian files; SlopMonster scored 5/5 on DESIGN.md, PRODUCT.md and the picker copy. The detector ran on files only, not on a live page.",
     "Phase 1 layout reviewed in screenshots at 1440 and 390 px after a fresh build; theme-contrast e2e re-run 20 of 20 on the rebuilt app. The e2e harness serves the built dist, so an earlier screenshot of the hub icons came from a stale build.",
+    "Phase 2: account menu open on every route, 20 of 20 Meridian contrast runs pass (one KITE run failed before the accent scope); theme-contrast for Meridian, Magic and Stellar 60 of 60; unit 274 passed.",
     "Not verified: real broker data, the live product, and a rendered check of every KITE pane."
   ],
   "reconciliation": "Find or create the real KITE To-do item, save these details, read it back, set this record to reconciled and add the real todo_id."

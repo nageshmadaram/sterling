@@ -344,6 +344,24 @@
 }
 :root[data-appearance^="meridian"] .admin-summary { margin-bottom: 14px; padding-bottom: 14px; }
 
+/* Phase 2 — shared shell. The account menu is SDL chrome that follows the workspace accent
+   (Kite orange in KITE). Its own selected states use the Meridian accent in every workspace,
+   so selection reads the same everywhere and passes contrast on the tinted fill. */
+:root[data-appearance^="meridian"] dialog.sdl-account {
+  --sdl-accent: var(--accent-primary);
+  --sdl-accent-subtle: var(--accent-soft);
+}
+/* Theme chips: light and dark variants sit side by side, one family per row. */
+:root[data-appearance^="meridian"] dialog.sdl-account .am-chips {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+:root[data-appearance^="meridian"] dialog.sdl-account .am-chips .am-chip {
+  justify-content: center;
+  text-align: center;
+}
+
 /* 11 — Motion: reduced-motion and Motion: off remove every Meridian transition. */
 @media (prefers-reduced-motion: reduce) {
   :root[data-appearance^="meridian"] .workspace-shell *,

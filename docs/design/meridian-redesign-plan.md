@@ -18,7 +18,7 @@ Playwright theme-contrast evidence.
 |---|---|---|---|
 | 1 | Home hub | Launcher list: name, purpose, one action per row; 3D art removed | Done (this PR) |
 | 1 | Administration | Overview strip, compact access note, tier filters as one row; layers illustration removed | Done (this PR) |
-| 2 | Shared shell | Header, account menu and command palette density and grouping | Planned |
+| 2 | Shared shell | Account menu: Meridian accent for selected states in every workspace, theme chips as a two-column grid. Header was already flat. The command palette exists only in the Stellar layout, so it is out of scope here | Done (this PR) |
 | 3 | KITE panes | Pane header density, watchlist rows, signals board, empty and error states | Planned |
 | 4 | KITE tables | Orders, positions, holdings: tabular columns, sticky headers, row actions | Planned |
 | 5 | Dialogs and forms | Order ticket, login, profile, appearance: one field rhythm, inline validation | Planned |
