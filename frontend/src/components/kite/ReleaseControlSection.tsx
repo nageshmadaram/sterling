@@ -100,7 +100,7 @@ export function ReleaseControlSection({report,reportStale}:{report:PullRequestRe
  return <section className="release-control" aria-label="Release control and validation">
   <header className="release-control-heading">
    <div><span className="release-control-overline">RELEASE OPERATIONS · READ-ONLY EVIDENCE</span>
-    <h3>Release control</h3>
+    <h3>CI checks and merge readiness</h3>
     <p>Reuse the PR report and delivery flow above. Validate each current source, job, safety gate and served origin before a separate release decision.</p></div>
    <div className="release-control-tools">
     <label>Inspect target<select aria-label="Release control target" value={selection} onChange={e=>setSelection(e.target.value)}>

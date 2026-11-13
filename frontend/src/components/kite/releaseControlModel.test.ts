@@ -59,7 +59,7 @@ describe('release-control fail-closed gates',()=>{
   value.workflows[0].jobs[0].steps[0].conclusion='failure';
   const gates=releaseGates(value,runtime(),HEAD,false,Date.parse(NOW));
   expect(gates.find(g=>g.id==='ci')?.state).toBe('blocked');
-  expect(nextSafeActions(gates,value).join(' ')).toMatch(/Reproduce the named failing test step/);
+  expect(nextSafeActions(gates,value).join(' ')).toMatch(/Reproduce the provider-documented assertion/);
  });
  it('never allows an old matching success to mask another failed required run',()=>{
   const value=fixture();

@@ -55,12 +55,12 @@ def _classification(conclusion, steps, annotations):
     # A failed step *named* tests may still be a package install, runner
     # outage, missing dependency, or environment error. Classify assertions
     # only when a bounded provider annotation explicitly describes them.
-    if any(re.search(r"(?i)assertionerror|assertion failed|failed assertion|expect\\(.+\\).*to|pytest .*failed|test failed:", _safe_text(a.get("message"), 300))
+    if any(re.search(r"(?i)assertionerror|assertion failed|failed assertion|expect\(.+\).*to|pytest .*failed|test failed:", _safe_text(a.get("message"), 300))
            for a in annotations):
         return "application-test"
     failed = [str(s.get("name") or "").lower() for s in steps
               if s.get("conclusion") in {"failure", "timed_out"}]
-    if any(re.search(r"\\b(tests?|vitest|pytest|playwright|jest|unit|integration|e2e)\\b", name)
+    if any(re.search(r"\b(tests?|vitest|pytest|playwright|jest|unit|integration|e2e)\b", name)
            for name in failed):
         return "test-step-failed"
     return "unclassified"
