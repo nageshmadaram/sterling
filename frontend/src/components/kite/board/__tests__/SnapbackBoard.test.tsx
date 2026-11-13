@@ -185,6 +185,19 @@ describe('Snapback board', () => {
     expect(screen.getByText(/Manual execution is blocked.*strategy-owned/i)).toBeInTheDocument();
   });
 
+  it('draws warning and gate notices in the theme warn ink, never the pale amber', () => {
+    // The plain amber is about 2:1 on a white page: too faint for a safety notice. The warn ink
+    // is the token made to be read as text in both light and dark.
+    snap = {
+      data: snapshot({ last_error: 'No active Kite account', auto_execution_blocker: 'Snapback did not pass the harness' }),
+      isLoading: false, error: null,
+    };
+    const { container } = renderEvidence(<SnapbackBoard nowMs={1_789_009_200_000} />);
+    expect(screen.getByText(/Last scan failed: No active Kite account/)).toHaveStyle({ color: 'var(--k-warn-ink)' });
+    const withAmber = [...container.querySelectorAll<HTMLElement>('[style]')].filter(e => /var\(--k-amber\)/.test(e.style.color));
+    expect(withAmber).toHaveLength(0);
+  });
+
   it('never reports AUTO available when validation clears but execution is disconnected', () => {
     snap = {
       data: snapshot({ auto_execution_blocker: null }),

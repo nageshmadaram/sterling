@@ -35,18 +35,18 @@
     "check:flows:test": "node --test scripts/product-flow-report.node-test.mjs"
   },
   "dependencies": {
-    "@tanstack/react-query": "^5.100.8",
+    "@tanstack/react-query": "^5.107.1",
     "framer-motion": "^12.40.0",
-    "lightweight-charts": "^5.2.0",
+    "lightweight-charts": "^5.2.1",
     "qrcode": "1.5.4",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-resizable-panels": "^2.1.0",
-    "zustand": "^5.0.16"
+    "zustand": "^5.1.0"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",
-    "@babel/parser": "7.28.5",
+    "@babel/parser": "8.1.0",
     "@playwright/test": "^1.64.1",
     "@testing-library/jest-dom": "^6.0.0",
     "@testing-library/react": "^16.0.0",
