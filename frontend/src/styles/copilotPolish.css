@@ -115,12 +115,12 @@
 }
 .workspace-shell.is-kite .kw-dock-chip {
   border: 1px solid var(--polish-line);
-  border-radius: 8px;
+  border-radius: var(--sdl-radius-md);
   background: var(--polish-panel);
   box-shadow: none;
 }
 .workspace-shell.is-kite .kw-menu-button {
-  border-radius: 8px;
+  border-radius: var(--sdl-radius-md);
   min-height: 36px;
 }
 .workspace-shell.is-kite .kw-menu-button:hover,
