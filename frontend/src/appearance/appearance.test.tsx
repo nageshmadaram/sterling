@@ -7,7 +7,7 @@ import { AppearanceSettings } from '../components/kite/AppearanceSettings';
 import { useStore } from '../store/useStore';
 beforeEach(()=>{cleanup();localStorage.clear();useAppearance.getState().replace(DEFAULT_APPEARANCE);useStore.getState().setTheme('light');});
 describe('Appearance packages',()=>{
- it('offers exactly the Sterling themes: Europe, Magic, Magic Dark, Stellar and Stellar Dark (plus plain Light and Dark)',()=>{expect(THEME_PRESETS.map(p=>p.id)).toEqual(['europe','magic','magic-dark','stellar','stellar-dark']);for(const p of THEME_PRESETS)for(const c of [p.bg,p.surface,p.text,p.accent])expect(c).toMatch(/^#[0-9a-f]{6}$/i);});
+ it('offers exactly the Sterling themes: Europe, Magic, Stellar and Meridian, each with its Dark variant (plus plain Light and Dark)',()=>{expect(THEME_PRESETS.map(p=>p.id)).toEqual(['europe','magic','magic-dark','stellar','stellar-dark','meridian','meridian-dark']);for(const p of THEME_PRESETS)for(const c of [p.bg,p.surface,p.text,p.accent])expect(c).toMatch(/^#[0-9a-f]{6}$/i);});
  it('rejects injected import values',()=>{for(const v of [{accent:'url(https://example.com)'},{preset:'url(x)'},{preset:'Bad Id'},{motion:'spin'},null])expect(()=>validateAppearance(v)).toThrow();});
  it('restores stock tokens and preserves trading semantic colours',()=>{const root=document.documentElement;applyAppearance({...DEFAULT_APPEARANCE,preset:'magic-dark'},'dark');expect(root.style.getPropertyValue('--k-green')).toBe('');expect(root.style.getPropertyValue('--k-red')).toBe('');applyAppearance(DEFAULT_APPEARANCE,'light');expect(root.style.getPropertyValue('--k-bg')).toBe('');});
  it('does not silently recolor original Kite blue and orange when a preset is selected',()=>{
