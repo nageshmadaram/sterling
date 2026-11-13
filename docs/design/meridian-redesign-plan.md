@@ -19,7 +19,7 @@ Playwright theme-contrast evidence.
 | 1 | Home hub | Launcher list: name, purpose, one action per row; 3D art removed | Done (this PR) |
 | 1 | Administration | Overview strip, compact access note, tier filters as one row; layers illustration removed | Done (this PR) |
 | 2 | Shared shell | Account menu: Meridian accent for selected states in every workspace, theme chips as a two-column grid. Header was already flat. The command palette exists only in the Stellar layout, so it is out of scope here | Done (this PR) |
-| 3 | KITE panes | Pane header density, watchlist rows, signals board, empty and error states | Reviewed with synthetic broker data (Dashboard, Orders, Holdings, Positions); no pane-chrome change needed beyond the rules already shipped |
+| 3 | KITE panes | Pane header density, watchlist rows, signals board, empty and error states | Reviewed with synthetic broker data: Dashboard, Orders, Holdings, Positions, PCR and the SuperTrend board in the Signals dock. One real bug fixed: in a narrow dock the SuperTrend board header drew its timestamp over the status chip (Ready, Trend turned). The Gamma Unwind, Snapback and EMA Trend boards were not reviewed because the fixture has no data for their endpoints |
 | 4 | KITE tables | Orders, positions, holdings: tabular columns, sticky headers, row actions | Done for Positions and Orders: in a pane under 600 px wide the minor columns are hidden (Positions keeps Instrument, Qty, P&L, Chg.; Orders keeps Type, Instrument, Qty, Status), switchable in Settings. Orders Modify and Cancel still need a short sideways scroll in a 283 px pane. Holdings not changed |
 | 5 | Dialogs and forms | Order ticket, login, profile, appearance: one field rhythm, inline validation | Partly done: generic field rules plus a fix for the holdings search icon overlapping its placeholder. Order ticket and login dialogs not reviewed |
 | 6 | TV and Radio shells | Toolbar and library chrome only; player documents untouched | Reviewed at 390 px with a fixture player; no change needed |
@@ -55,3 +55,7 @@ from Kite's own red, orange and blue. Settings > Meridian > Trading colours > Hi
 each hue and changes the shade; with it on, the synthetic-data audit of Dashboard, Orders, Holdings
 and Positions reports no findings in either variant (classic: 3 to 6 per tab in light, 2 in dark).
 Not changed: the order ticket's duplicated "limited to NFO/BFO options" notice, which is product copy.
+
+## Reviewed with data, no change needed
+- Holdings: three columns at pane width, totals aligned, search icon fixed earlier. No remaining findings with Higher contrast on.
+- PCR: layout is sound. With Higher contrast on it has one finding, the selected "OI" tab label, which uses Kite's brand orange (an identity colour that option leaves alone).
