@@ -59,6 +59,22 @@ describe('SignalBoard rendering', () => {
     expect(row.style.gridTemplateColumns).toBe(header.style.gridTemplateColumns);
   });
 
+  it('bounds the instrument cell content to the cell and lets its pills wrap, so none is clipped', () => {
+    // It used to be inline-flex: that sizes to its content, so it overflowed the fixed-width cell and
+    // the cell's overflow cut the last pill (the ALGO outcome chip) down to "AL". The name must keep
+    // its width, so the pills wrap to a second line instead of the name shrinking.
+    const { container } = show([sig({ status: 'watching' }), sig({ id: 'second', status: 'ended' })]);
+    const contents = [...container.querySelectorAll('[data-testid="instrument-cell-content"]')] as HTMLElement[];
+    expect(contents.length).toBeGreaterThan(0);
+    for (const content of contents) {
+      expect(content.style.display).toBe('flex');
+      expect(content.style.flexWrap).toBe('wrap');
+      expect(content.style.maxWidth).toBe('100%');
+      expect(['0', '0px']).toContain(content.style.minWidth);
+      expect(content.style.display).not.toBe('inline-flex');
+    }
+  });
+
   it('keeps headings and numeric values aligned in the compact table', () => {
     const { container } = show([sig({ status: 'watching' }), sig({ id: 'second', status: 'ended' })]);
     const header = container.querySelector('.sb-head-row') as HTMLElement;

@@ -34,9 +34,12 @@ Settings > Themes & appearance has a Meridian group. It applies only while Merid
 - Narrow tables hides minor columns in a narrow pane instead of scrolling sideways. Positions keeps Instrument, Qty, P&L and Chg.; Orders keeps Type, Instrument, Qty and Status. Choose Scroll all columns to keep every column.
 - Colour chooses the action colour. Teal is the default. Indigo, Graphite and Plum are the others.
 
-- Trading colours chooses Classic or Higher contrast. Classic keeps Kite's own red, orange and blue, several of which are below 4.5:1 as text on white. Higher contrast keeps each hue and deepens it on light surfaces or lifts it on dark ones, so buy stays green and sell stays red. It is off by default and does not touch chart canvases.
+- Trading colours chooses Classic or Higher contrast. Classic keeps Kite's own red, orange and blue, several of which are below 4.5:1 as text on white. Higher contrast keeps each hue and deepens it on light surfaces or lifts it on dark ones, so buy stays green and sell stays red. It includes the Kite brand orange where that colour is used as text, such as the selected tab in PCR. It is off by default and does not touch chart canvases.
 
 Every accent meets 4.5:1 on all Meridian surfaces, on its own tint and under inverse text. None is green, red or Kite blue or orange, so an accent never looks like buy, sell or the Kite identity. A custom accent set elsewhere in the same panel still wins over these.
+
+## Sign-in
+The sign-in, authenticator and backup-code screens follow the saved theme, as every other screen does. The theme is stored in the browser, so no session is needed to apply it.
 
 ## Checks
 `npm run ui:meridian` runs the Impeccable detector on the Meridian files and scores this file, PRODUCT.md and the theme picker copy with SlopMonster. Unit tests cover contrast, token parity and the trading-colour guard.

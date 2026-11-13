@@ -427,11 +427,17 @@ function cellContent(
       // Inside a group the header already names the instrument, states where
       // the signal came from and how it is doing. A leg repeating all three
       // buries the one thing only it can say: which contract this is.
+      // The content span is bounded by the cell and WRAPS (display:flex, flex-wrap, maxWidth 100%), not
+      // inline-flex: an inline-flex span sizes to its content, so it overflowed the cell and the cell's
+      // overflow cut off the last pill (the ALGO outcome chip, down to "AL"). Shrinking the name instead
+      // would hide the strike and CE/PE, which is the identity of the contract. So the name keeps its
+      // width and the pills drop to a second line only when they do not fit; the row has a minHeight,
+      // not a fixed height, so just that row grows. The standalone row below uses the same container.
       if (isLeg) {
         return {
           node: (
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
-              <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', color: k.text }}>
+            <span data-testid="instrument-cell-content" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '2px 5px', minWidth: 0, maxWidth: '100%', padding: '2px 0' }}>
+              <span title={signal.instrument.symbol} style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', color: k.text }}>
                 <InstrumentLabel symbol={signal.instrument.symbol} />
               </span>
               {marks?.has('bestRR') && (
@@ -479,7 +485,7 @@ function cellContent(
         : signal.underlying;
       return {
         node: (
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
+          <span data-testid="instrument-cell-content" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '2px 5px', minWidth: 0, maxWidth: '100%', padding: '2px 0' }}>
             {onOpenDetail ? (
               // A real button, not a click handler on a span: the row itself
               // expands on click, so the label needs its own focus stop and its
