@@ -1,0 +1,2 @@
+:root{font-family:system-ui;--k-bg:var(--sdl-bg-canvas);--k-surface-2:var(--sdl-bg-surface);--k-border:var(--sdl-border-default);--k-text:var(--sdl-text-primary);--k-ink-5:var(--sdl-text-secondary)}
+body{background:var(--k-bg)}
