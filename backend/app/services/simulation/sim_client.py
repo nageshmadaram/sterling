@@ -71,6 +71,7 @@ VIRTUAL = frozenset({
 READ_ALLOWLIST = frozenset({
     "get_quote", "get_ltp", "get_ohlc", "get_historical", "get_candles", "get_option_chain",
     "get_index_price", "get_spot_price", "search_instruments", "search_mf_instruments",
+    "get_research_futures_universe", "get_research_option_chain",
     "instrument_lot_sizes", "instrument_expiries", "resolve_token", "get_product_id",
 })
 #: Public on the real client, meaningless or dangerous in a simulation: always raises.

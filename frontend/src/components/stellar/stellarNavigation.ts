@@ -1,4 +1,4 @@
-import {NAV_OPTIONS} from '../../store/useExperienceOptions';
+import {NAV_OPTIONS,useExperienceOptions} from '../../store/useExperienceOptions';
 import type {NavItem} from '../kite/KiteLayout';
 
 export const STELLAR_NAV_GROUPS = ['Trading','Research','System'] as const;
@@ -8,6 +8,7 @@ export const STELLAR_MODULES: Array<{id: NavItem; label: string; icon: string; g
   {id:'positions',label:'Positions',icon:'activity',group:'Trading',description:'Open positions and protection'},
   {id:'orders',label:'Orders',icon:'list',group:'Trading',description:'Orders, trades, baskets and GTT'},
   {id:'holdings',label:'Holdings',icon:'holdings',group:'Trading',description:'Portfolio holdings and performance'},
+  {id:'options-intelligence',label:'Options Intelligence',icon:'chart',group:'Research',description:'All F&O instruments, option-chain open interest and strike analysis'},
   {id:'pcr',label:'PCR analytics',icon:'chart',group:'Research',description:'Put-call ratio and strike distribution'},
   {id:'astro',label:'Astrology',icon:'sparkles',group:'Research',description:'Market cycles and timing research'},
   {id:'backtest',label:'Backtest',icon:'replay',group:'Research',description:'Historical strategy validation'},
@@ -19,8 +20,8 @@ export const STELLAR_MODULES: Array<{id: NavItem; label: string; icon: string; g
   {id:'connect',label:'Settings',icon:'settings',group:'System',description:'Account, connections and configuration'},
   {id:'help',label:'Help',icon:'help',group:'System',description:'Operator documentation'},
 ];
-export function stellarModules(hidden: readonly string[], order?: readonly string[]) {
-  const modules = STELLAR_MODULES.filter(module => !hidden.includes(module.id));
+export function stellarModules(hidden: readonly string[], order?: readonly string[],extendedVersionEnabled=false) {
+  const modules = STELLAR_MODULES.filter(module => !hidden.includes(module.id) && (extendedVersionEnabled||module.id!=='options-intelligence'));
   return order ? modules.sort((a,b) => {
     const index = (id:string) => order.includes(id) ? order.indexOf(id) : order.length;
     return index(a.id) - index(b.id);
@@ -33,6 +34,7 @@ export function moduleLabel(id: string) {
   return STELLAR_MODULES.find(module => module.id === id)?.label || NAV_OPTIONS.find(([key]) => key === id)?.[1] || 'Overview';
 }
 export function openStellarModule(id: NavItem) {
+  if(id==='options-intelligence'&&!useExperienceOptions.getState().options.extendedVersionEnabled)return;
   resetStellarView();
   window.dispatchEvent(new CustomEvent('kite-nav-click', {detail:id}));
 }

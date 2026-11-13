@@ -22,6 +22,7 @@ import threading
 import time
 import uuid
 from datetime import datetime, timedelta, timezone
+from math import isfinite
 from typing import Dict, List, Optional, Sequence, Tuple, Union
 
 import httpx
@@ -105,6 +106,55 @@ def _parse_kite_ts(ts_str) -> int:
         return int(dt.timestamp() * 1000)
     except Exception:
         return int(time.time() * 1000)
+
+
+def _research_option_matches_underlying(row: dict, underlying: str) -> bool:
+    """Strict fallback for empty broker option names on monthly contracts.
+
+    A broker-supplied nonempty name is authoritative. When missing, require
+    the FULL YYMMM-strike-CE/PE symbol to agree with the instrument expiry,
+    type and strike. Unrecognized weekly formats remain unavailable rather
+    than allowing a prefix-only SENSEX vs SENSEX50 match.
+    """
+    name = str(row.get("name") or "").strip().upper()
+    if name:
+        return name == underlying
+    try:
+        expiry = datetime.strptime(str(row["expiry"]), "%Y-%m-%d")
+        strike = float(row["strike"])
+        option_type = str(row["instrument_type"]).upper()
+        symbol = str(row["tradingsymbol"]).strip().upper()
+        if not isfinite(strike) or strike <= 0 or not strike.is_integer():
+            return False
+        if option_type not in ("CE", "PE"):
+            return False
+        expected = (
+            underlying + expiry.strftime("%y%b").upper()
+            + str(int(strike)) + option_type
+        )
+        return symbol == expected
+    except (ValueError, TypeError, KeyError, OverflowError):
+        return False
+
+
+def _research_quote_source_ms(value, now_ms: int) -> Optional[int]:
+    """Strict source-time gate for read-only Extended research.
+
+    Unlike _parse_kite_ts (which defaults to local receipt time for legacy
+    clients), this refuses missing/bad provider timestamps. Naive Kite
+    timestamps are in IST; offset-aware ISO timestamps retain their offset.
+    """
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        instant = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+        if instant.tzinfo is None:
+            instant = instant.replace(tzinfo=_IST)
+        source_ms = int(instant.timestamp() * 1000)
+    except (ValueError, TypeError, OverflowError):
+        return None
+    # No quote may be presented as live if source is missing, old or future.
+    return source_ms if -30_000 <= now_ms - source_ms <= 5*60_000 else None
 
 
 def _aggregate_4h(candles_1h: List[Candle]) -> List[Candle]:
@@ -454,6 +504,49 @@ class KiteClient(TradingExchangeAdapter):
     async def search_instruments(self, query: str, exchange: str = "", limit: int = 50) -> List[dict]:
         """exchange="" → universal search across the full instruments dump."""
         return await self._instruments.search(query, exchange, limit)
+
+    async def get_research_futures_universe(self, exchange: str) -> dict:
+        """Read-only Extended F&O listing from the authenticated broker master.
+
+        Unlike search_instruments('FUT', limit=10000), this examines *every*
+        returned instrument-master row and never silently truncates the result.
+        The coverage marker describes the broker master snapshot, not any
+        independent exchange certification or entitlement to redistribute.
+        """
+        self._require_session()
+        if exchange not in (K.EXCHANGE_NFO, K.EXCHANGE_BFO):
+            raise ValueError("Research futures exchange must be NFO or BFO")
+        master = await self._instruments.load(exchange)
+        if not master:
+            # Empty/broken broker downloads cannot prove a complete universe.
+            raise KiteError("Research futures instrument master is unavailable")
+        futures = []
+        for row in master:
+            if not isinstance(row, dict):
+                continue
+            if str(row.get("exchange", "")).upper() != exchange:
+                continue
+            if str(row.get("segment", "")).upper() != f"{exchange}-FUT":
+                continue
+            if str(row.get("instrument_type", "")).upper() != "FUT":
+                continue
+            futures.append({
+                "exchange": exchange,
+                "segment": f"{exchange}-FUT",
+                "instrument_type": "FUT",
+                "name": str(row.get("name") or ""),
+                "tradingsymbol": str(row.get("tradingsymbol") or ""),
+                "expiry": str(row.get("expiry") or ""),
+            })
+        futures.sort(key=lambda r: (r["name"], r["expiry"], r["tradingsymbol"]))
+        return {
+            "exchange": exchange,
+            "source": "authenticated_broker_instrument_master",
+            "listing_scope": "all_rows_in_returned_broker_master",
+            "master_rows": len(master),
+            "count": len(futures),
+            "instruments": futures,
+        }
 
     async def instrument_lot_sizes(self, symbols: list) -> dict:
         """EXCHANGE:TRADINGSYMBOL → lot_size for a batch (found instruments only)."""
@@ -1478,29 +1571,58 @@ class KiteClient(TradingExchangeAdapter):
             return []
 
     async def get_option_chain(self, instrument: InstrumentMeta) -> List[OptionSummary]:
+        """Original NFO-only option chain for strategy and risk consumers."""
+        return await self._collect_option_chain(instrument, allow_bfo=False)
+
+    async def get_research_option_chain(self, instrument: InstrumentMeta) -> List[OptionSummary]:
+        """Read-only Extended Sterling research path; BFO allowed for BSE-backed indices.
+
+        Do not call from trading selection/Greeks admission or broker order routes.
+        """
+        return await self._collect_option_chain(instrument, allow_bfo=True)
+
+    async def _collect_option_chain(
+        self, instrument: InstrumentMeta, *, allow_bfo: bool
+    ) -> List[OptionSummary]:
         if not instrument.has_options or not self._access_token:
             return []
         spot = await self.get_index_price(instrument)
-        if spot <= 0:
+        if spot <= 0 or (allow_bfo and not isfinite(spot)):
             return []
-        name_filter = instrument.underlying
+        name_filter = str(instrument.underlying or "").upper() if allow_bfo else instrument.underlying
+        # Select the existing BFO quote/master path only for BSE-backed indices.
+        option_exchange = (
+            K.EXCHANGE_BFO if allow_bfo and str(instrument.zerodha_index_symbol or "").upper().startswith("BSE:")
+            else K.EXCHANGE_NFO
+        )
         now = datetime.now(_IST)
         now_ms = int(time.time() * 1000)
         try:
-            all_instruments = await self._load_nfo_instruments()
+            all_instruments = (
+                await self._instruments.load(K.EXCHANGE_BFO)
+                if option_exchange == K.EXCHANGE_BFO
+                else await self._load_nfo_instruments()
+            )
         except Exception:
             return []
         max_strike_delta = spot * 0.20
         filtered: List[Dict] = []
         for row in all_instruments:
-            if str(row.get("name", "")).upper() != name_filter:
+            if allow_bfo:
+                if row.get("exchange") != option_exchange:
+                    continue
+                if not _research_option_matches_underlying(row, name_filter):
+                    continue
+            elif str(row.get("name", "")).upper() != name_filter:
                 continue
             if row.get("instrument_type", "") not in ("CE", "PE"):
                 continue
-            if row.get("segment", "") != "NFO-OPT":
+            if row.get("segment", "") != f"{option_exchange}-OPT":
                 continue
             try:
                 strike = float(row["strike"])
+                if allow_bfo and (not isfinite(strike) or strike <= 0):
+                    continue
                 if abs(strike - spot) > max_strike_delta:
                     continue
                 expiry_str = row.get("expiry", "")
@@ -1508,6 +1630,14 @@ class KiteClient(TradingExchangeAdapter):
                     continue
                 dt_expiry = datetime.strptime(expiry_str, "%Y-%m-%d").replace(tzinfo=timezone.utc)
                 dte = (dt_expiry - now.replace(tzinfo=timezone.utc)).days
+                if allow_bfo:
+                    # Research admits the actual expiry session until the
+                    # explicit IST settlement cutoff, never the prior midnight.
+                    cutoff = datetime.strptime(expiry_str, "%Y-%m-%d").replace(
+                        hour=15, minute=30, tzinfo=_IST)
+                    if now >= cutoff:
+                        continue
+                    dte = (cutoff.date() - now.date()).days
                 if dte < instrument.min_dte or dte > 60:
                     continue
                 filtered.append({**row, "_dte": dte, "_strike": strike})
@@ -1517,19 +1647,37 @@ class KiteClient(TradingExchangeAdapter):
             return []
         expiries = sorted({r["expiry"] for r in filtered})[:3]
         filtered = [r for r in filtered if r["expiry"] in expiries]
-        symbols = [f"NFO:{r['tradingsymbol']}" for r in filtered[:400]]
+        symbols = [f"{option_exchange}:{r['tradingsymbol']}" for r in filtered[:400]]
         if not symbols:
             return []
         try:
             quotes = await self.get_quote(symbols)
         except Exception as exc:
-            log.warning("NFO quote fetch failed: %s", exc)
+            log.warning("%s option quote fetch failed: %s", option_exchange, exc)
             return []
         options: List[OptionSummary] = []
         for row in filtered:
-            q = quotes.get(f"NFO:{row['tradingsymbol']}", {})
+            q = quotes.get(f"{option_exchange}:{row['tradingsymbol']}", {})
             if not q:
                 continue
+            source_timestamp_ms = now_ms
+            if allow_bfo:
+                # Research-only admission: preserve actual source time, never
+                # substitute server receipt time for a missing broker timestamp.
+                source_timestamp_ms = _research_quote_source_ms(q.get("timestamp"), now_ms)
+                if source_timestamp_ms is None:
+                    continue
+                # Research-only admission: absent OI is UNKNOWN, never zero.
+                # Keep the original NFO trading/risk adapter unchanged.
+                measured_oi = q.get("oi")
+                if (
+                    type(measured_oi) not in (int, float)
+                    or measured_oi < 0
+                    or measured_oi > (2**53 - 1)
+                    or not isfinite(measured_oi)
+                    or int(measured_oi) != measured_oi
+                ):
+                    continue
             try:
                 depth = q.get("depth", {})
                 buy_side = depth.get("buy", [{}])
@@ -1537,8 +1685,16 @@ class KiteClient(TradingExchangeAdapter):
                 bid = float((buy_side[0] if buy_side else {}).get("price") or 0.0)
                 ask = float((sell_side[0] if sell_side else {}).get("price") or 0.0)
                 ltp = float(q.get("last_price") or 0.0)
+                if allow_bfo and (not isfinite(ltp) or ltp <= 0):
+                    continue
                 mid = (bid + ask) / 2 if bid > 0 and ask > 0 else ltp
-                iv = float(q.get("implied_volatility") or 0.0) / 100.0
+                # Kite full quote has no documented native IV field. The
+                # research adapter must not promote an arbitrary extra field
+                # into observed IV or model Greeks. Classic behavior is retained.
+                iv = 0.0 if allow_bfo else float(q.get("implied_volatility") or 0.0) / 100.0
+                if allow_bfo and (not isfinite(iv) or iv < 0 or iv > 10):
+                    # Absent/untrustworthy quote IV is unknown, not a model input.
+                    iv = 0.0
                 opt_type = "call" if row["instrument_type"] == "CE" else "put"
                 strike = row["_strike"]
                 moneyness = (spot - strike) / spot
@@ -1548,9 +1704,9 @@ class KiteClient(TradingExchangeAdapter):
                     instrument_name=row["tradingsymbol"], underlying=instrument.underlying,
                     strike=strike, expiry_date=row["expiry"], dte=row["_dte"],
                     option_type=opt_type, bid=bid, ask=ask, mark_price=ltp, mid_price=mid,
-                    mark_iv=iv * 100, delta=delta,
+                    mark_iv=iv * 100, delta=0.0 if allow_bfo else delta,
                     open_interest=float(q.get("oi") or 0.0), volume_24h=float(q.get("volume") or 0.0),
-                    last_updated_ms=now_ms,
+                    last_updated_ms=source_timestamp_ms,
                 ))
             except (ValueError, TypeError, KeyError):
                 continue
