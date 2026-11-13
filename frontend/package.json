@@ -35,7 +35,7 @@
     "check:flows:test": "node --test scripts/product-flow-report.node-test.mjs"
   },
   "dependencies": {
-    "@tanstack/react-query": "^5.100.8",
+    "@tanstack/react-query": "^5.107.1",
     "framer-motion": "^12.40.0",
     "lightweight-charts": "^5.2.1",
     "qrcode": "1.5.4",
