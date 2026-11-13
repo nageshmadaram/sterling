@@ -92,6 +92,16 @@
 }
 :root[data-appearance^="meridian"] :is(select,input,textarea) { border-radius: var(--radius-sm); }
 
+/* The sign-in fields keep a Kite-orange focus ring everywhere (workspace.css and product.css). On
+   the Meridian sign-in screen, which now follows the saved theme, that sits beside a Meridian
+   action colour, so use Meridian's own focus colour there like every other field. */
+:root[data-appearance^="meridian"] .sterling-signin .signin-card input:not([type="checkbox"]):is(:focus,:focus-visible) {
+  border-color: var(--border-focus) !important;
+  outline: 2px solid var(--border-focus) !important;
+  outline-offset: 2px !important;
+  box-shadow: none !important;
+}
+
 /* 03 — App shell outside KITE: one flat canvas. No decorative layers. */
 :root[data-appearance^="meridian"] .workspace-shell:not(.is-kite) {
   background: var(--bg-base);

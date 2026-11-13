@@ -1,11 +1,12 @@
-import {useInterfaceGuidelines} from '../../appearance/store';
+import {applyAppearance,useAppearance,useInterfaceGuidelines} from '../../appearance/store';
+import {useTheme} from '../../store/useStore';
 import * as QRCode from 'qrcode';
 import {consumeEarlyStartup} from '../../utils/earlyStartup';
 import {useStartupPending} from '../StartupCurtain';
 import {preloadDestination,prepareVerifiedStartup,clearStartupPreparation} from '../../utils/startupPreparation';
 import type {SessionPolicy} from '../../pages/WorkspaceRouter';
 import { SessionRestoreCard } from './SessionRestoreCard';
-import { FormEvent, ReactNode, useEffect, useRef, useState } from 'react';
+import { FormEvent, ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../../utils/api';
 import { clearAuthTokens, loginSterling, loginWithTelegram, telegramInitData, beginSterlingEnrollment, confirmSterlingEnrollment, verifySterlingTotp, type SterlingChallenge, type SterlingEnrollment } from '../../utils/auth';
@@ -20,6 +21,16 @@ export function LoginGate({ children }: { children: ReactNode }) {
   const enhanced=useInterfaceGuidelines();
   const explicitSignIn = useRef(new URLSearchParams(window.location.search).get('sterling_login') === '1');
   const [phase, setPhase] = useState<Phase>(() => explicitSignIn.current ? 'login' : 'checking');
+  // The saved theme used to be applied only by WorkspaceRouter, which mounts after this gate lets the
+  // user in, so the sign-in, authenticator and backup-code screens always showed the default Light or
+  // Dark whatever theme was chosen. The choice is stored locally and needs no session, so apply it here
+  // for every phase except 'ready', where WorkspaceRouter takes over with the real workspace.
+  const appearance=useAppearance(state=>state.settings);
+  const baseTheme=useTheme();
+  useLayoutEffect(()=>{
+    if(phase==='ready')return;
+    applyAppearance(appearance,baseTheme,'login');
+  },[phase,appearance,baseTheme]);
   const [connectionAttempt,setConnectionAttempt]=useState(0);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');

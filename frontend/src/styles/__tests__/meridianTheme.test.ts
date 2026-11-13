@@ -295,7 +295,7 @@ describe('Meridian options', () => {
     };
     // Kite's own shades from theme.ts, light and dark, keyed by token.
     const CLASSIC = {
-      light: { '--k-red': '#df514c', '--k-red-strong': '#e53935', '--k-red-deep': '#dc2626', '--k-red-muted': '#cc4444', '--k-red-brick': '#c9433e', '--k-orange': '#ff5722', '--k-blue': '#4184f3', '--k-blue-kite': '#387ed1', '--k-kite-blue': '#387ed1', '--k-green': '#277d38' },
+      light: { '--k-red': '#df514c', '--k-red-strong': '#e53935', '--k-red-deep': '#dc2626', '--k-red-muted': '#cc4444', '--k-red-brick': '#c9433e', '--k-orange': '#ff5722', '--k-brand': '#f06428', '--k-kite-orange': '#f06428', '--k-blue': '#4184f3', '--k-blue-kite': '#387ed1', '--k-kite-blue': '#387ed1', '--k-green': '#277d38' },
       dark: { '--k-red': '#ef5350', '--k-red-strong': '#f0605c', '--k-red-deep': '#f2554f', '--k-red-muted': '#e0706c', '--k-red-brick': '#e56a66' },
     } as const;
     const tints = { light: ['#edf7f1', '#fbe8eb', '#fbeed6', '#e3eef6', '#dff0f1'], dark: ['#12291e', '#33141c', '#2e2412', '#14283a'] } as const;
@@ -317,11 +317,14 @@ describe('Meridian options', () => {
       }
     });
 
-    it('overrides only trading tokens that exist, never the Kite brand or neutrals', () => {
+    it('overrides only trading and brand-orange text tokens, never fills or neutrals', () => {
       for (const variant of ['light', 'dark'] as const) {
-        for (const token of Object.keys(MERIDIAN_TRADING_CONTRAST[variant])) expect(token).toMatch(/^--k-(red|orange|blue|kite-blue|green)/);
-        expect(Object.keys(MERIDIAN_TRADING_CONTRAST[variant])).not.toContain('--k-brand');
-        expect(Object.keys(MERIDIAN_TRADING_CONTRAST[variant])).not.toContain('--k-kite-orange');
+        for (const token of Object.keys(MERIDIAN_TRADING_CONTRAST[variant])) {
+          expect(token).toMatch(/^--k-(red|orange|blue|kite-blue|green|brand|kite-orange)$|^--k-(red|orange|blue|kite-blue|green)-/);
+          // Fill tokens stay as they are: their text pairs with --k-on-accent and was already tested.
+          expect(token).not.toMatch(/fill/);
+          expect(token).not.toMatch(/^--k-(bg|surface|border|ink|text)/);
+        }
       }
     });
 
@@ -342,5 +345,13 @@ describe('Meridian options', () => {
       expect(rule).toContain('button[title="Sell"]');
       expect(rule).not.toMatch(/\.mw-actions\s*(button)?\s*[,{]/);
     });
+  });
+
+  it('gives the Meridian sign-in fields the Meridian focus colour, not the fixed Kite orange', () => {
+    const rules = meridianCss.replace(/\/\*[\s\S]*?\*\//g, '');
+    const rule = rules.split('}').find(r => r.includes('.sterling-signin'))!;
+    expect(rule).toContain('[data-appearance^="meridian"]');
+    expect(rule).toContain('outline: 2px solid var(--border-focus) !important');
+    expect(rule).not.toMatch(/kite-orange|#f06428|#ed7644/);
   });
 });

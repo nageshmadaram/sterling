@@ -279,13 +279,18 @@ export const MERIDIAN_ACCENTS: Record<Exclude<MeridianAccent, 'teal'>, { light: 
  * Opt-in "Higher contrast" trading colours (Settings > Meridian > Trading colours). Classic keeps
  * Kite's own shades, several of which are under 4.5:1 as text on white (red 3.9, orange 3.2,
  * blue 4.1). This keeps each hue (red stays red, blue stays blue, orange stays orange) and only
- * deepens it on light surfaces or lifts it on dark ones. Off by default; chart canvases are not
- * affected. Each value is at least 4.5:1 on every Meridian surface and status tint (unit-tested).
+ * deepens it on light surfaces or lifts it on dark ones, including the Kite brand orange when it is
+ * used as text. Off by default; chart canvases and the brand's fills (`--k-brand-fill`) are not affected. Each value is at least 4.5:1 on every Meridian surface and status tint (unit-tested).
  */
+/** One deep orange for every orange token in the option, so a change is made in one place. */
+const DEEP_ORANGE = '#b53c0a';
 export const MERIDIAN_TRADING_CONTRAST = {
   light: {
     '--k-red': '#c62828', '--k-red-strong': '#c62828', '--k-red-deep': '#c62828', '--k-red-muted': '#c62828', '--k-red-brick': '#c62828',
-    '--k-orange': '#b53c0a',
+    '--k-orange': DEEP_ORANGE,
+    // The Kite brand orange is used as TEXT for selected tabs (PCR's OI, Volume, ΔOI) at 3.2:1. Same
+    // deeper orange as above; outside KITE the theme's own accent still wins (it is more specific).
+    '--k-brand': DEEP_ORANGE, '--k-kite-orange': DEEP_ORANGE,
     '--k-blue': '#2a64b8', '--k-blue-kite': '#2a64b8', '--k-kite-blue': '#2a64b8',
     '--k-green': '#1f7a33',
   },

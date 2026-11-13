@@ -78,3 +78,13 @@ The "ALGO BLOCKED" chip on a SuperTrend row (from PR #656) is clipped to "AL" in
 dock, because several fixed-width pills follow the instrument name in a fixed-width track. The tooltip and
 the detail pane still give the reason. A real fix changes the chip copy or the row track, so it is left for
 the owner of that feature.
+
+## Gaps closed in the last pass
+- **Chip clipping:** the "ALGO BLOCKED" chip is no longer clipped. The instrument cell content is bounded by the cell and wraps, so the contract name keeps its width and the ALGO pill and outcome chip drop to a second line only when they do not fit.
+- **Sign-in follows the theme:** the saved appearance was applied only after sign-in (by `WorkspaceRouter`), so the sign-in, authenticator and backup-code screens ignored every preset, not only Meridian. `LoginGate` now applies it for every phase except `ready`. Meridian also uses its own focus colour on those fields.
+- **Higher contrast and the brand orange:** the option now covers `--k-brand` and `--k-kite-orange` in light mode (PCR's selected tab was the one remaining finding). With it on, every KITE tab audits clean in both variants.
+
+## Still open, and why
+- Orders Modify and Cancel need a short sideways scroll in a 283 px pane. Status already fits; the pane is simply narrower than the five columns plus two actions.
+- Real broker data, the TV and Radio player documents, and states the fixtures cannot reach (OI sample chip, terminal WARN lines, risk-reward colour) were not verified.
+- Deployment: the frontend publisher on the operator host builds from main and is likely blocked by the backend change in PR #656 until the backend is rolled out.
