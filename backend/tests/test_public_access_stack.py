@@ -1357,7 +1357,7 @@ def test_old_manager_identity_mismatch_never_signals_process(monkeypatch,tmp_pat
  def fail_kill(*args):
   raise AssertionError('Must not terminate unrelated PID')
  monkeypatch.setattr(stack.os,'kill',fail_kill)
- with pytest.raises(RuntimeError,match='identity mismatch'):
+ with pytest.raises(RuntimeError,match='ownership unverified'):
   stack._stop_old_managed_presentation(456789)
 
 def test_up_replaces_stale_dev_publisher_after_main_enrollment(monkeypatch,tmp_path):

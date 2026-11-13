@@ -44,7 +44,17 @@ def _add_account(client, paper=True):
 
 
 # ─── Session refresh ─────────────────────────────────────────────────────────
-def test_refresh_session_persists_new_token(client, monkeypatch):
+# Refreshing a broker session is an interactive Kite login action: it needs the
+# administrator-issued login grant, which an administrator can never hold.
+@pytest.fixture()
+def login_user(client):
+    from tests.feature_grants import grant_kite_login
+    grant_kite_login("alice")
+    client.headers.update({"X-User-Id": "alice"})
+    return "alice"
+
+
+def test_refresh_session_persists_new_token(client, login_user, monkeypatch):
     _add_account(client)
 
     async def fake_renew(self, refresh_token):
@@ -56,13 +66,13 @@ def test_refresh_session_persists_new_token(client, monkeypatch):
     r = client.post("/api/v1/kite/session/refresh", json={"refresh_token": "RTOK"})
     assert r.status_code == 200, r.text
     assert r.json()["connected"] is True
-    acc = ka.get_active("default")
+    acc = ka.get_active(login_user)
     assert acc.access_token == "NEWTOK"
 
 
-def test_refresh_session_uses_stored_refresh_token(client, monkeypatch):
+def test_refresh_session_uses_stored_refresh_token(client, login_user, monkeypatch):
     acc = _add_account(client)
-    ka.save_session("default", acc["id"], access_token="OLD", refresh_token="STORED-RTOK")
+    ka.save_session(login_user, acc["id"], access_token="OLD", refresh_token="STORED-RTOK")
 
     seen = {}
 
@@ -78,7 +88,7 @@ def test_refresh_session_uses_stored_refresh_token(client, monkeypatch):
     assert seen["token"] == "STORED-RTOK"
 
 
-def test_refresh_session_without_token_or_store_is_400(client):
+def test_refresh_session_without_token_or_store_is_400(client, login_user):
     _add_account(client)  # never logged in → no stored refresh_token
     r = client.post("/api/v1/kite/session/refresh", json={})
     assert r.status_code == 400

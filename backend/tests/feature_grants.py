@@ -55,3 +55,23 @@ def grant_broker_configuration(*user_ids: str) -> None:
             grants=[{'action': action, 'resource_id': 'own', 'expires_at_ms': None}
                     for action in ('create', 'update')],
             expected_revision=account_policy.read(uid).revision)
+
+
+def grant_kite_login(*user_ids: str) -> None:
+    """Issue the administrator's interactive Kite-login grant to synthetic users.
+
+    Login, callback and session refresh need this separate grant on top of the
+    Kite feature (``account_policy.require_kite_login``). Administrators can
+    never hold it, so tests that log in must act as a granted regular user.
+    """
+    from app.services import db
+    from app.services.auth import account_policy
+
+    grant_kite(*user_ids)
+    with db._conn() as conn:
+        admin_id = conn.execute('SELECT user_id FROM platform_admin WHERE slot=1').fetchone()['user_id']
+    for uid in user_ids:
+        assert not account_policy.read(uid).administrator, 'Administrators cannot hold the Kite login grant'
+        if not account_policy.kite_login_access(uid).enabled:
+            account_policy.set_kite_login_access(admin_id, uid, enabled=True, expires_at_ms=None,
+                                                 expected_revision=account_policy.read(uid).revision)
