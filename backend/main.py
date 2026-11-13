@@ -588,7 +588,12 @@ def create_app() -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
-        allow_origin_regex=r"^https?://([a-zA-Z0-9-]+\.)*trycloudflare\.com(:[0-9]+)?$|^https?://localhost(:[0-9]+)?$|^https?://127\.0\.0\.1(:[0-9]+)?$|^https?://(192\.168\.|10\.|172\.(1[6-9]|2[0-9]|3[0-1])\.)[0-9.]*(:[0-9]+)?$",
+        # With credentials enabled, every permitted browser Origin must be an
+        # explicitly configured trusted origin. Never accept arbitrary
+        # trycloudflare.com tunnels or untrusted LAN hosts by regex.
+        # Native mobile is not subject to browser CORS; Telegram web origins
+        # must be explicitly included when a reviewed integration requires them.
+        allow_origin_regex=None,
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
