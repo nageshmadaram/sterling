@@ -13,6 +13,9 @@ import { useSimNowMs } from '../../../hooks/useReplayStore';
  */
 import React from 'react';
 import { KiteActionButtons } from '../KiteActionButtons';
+import { useConfirm } from '../ConfirmDialog';
+import { useIsSimulation } from '../../../store/useViewStore';
+import { gammaEntryReview } from './gammaEntryReview';
 import {
   useArmGammaMove, useBackfillGammaMoveHistory, useGammaMoveHistory,
   useGammaMoveScan, useGammaMoveSnapshot, useLoadGammaMoveHistoricalDay,
@@ -287,6 +290,13 @@ export function GammaMoveBoard({ nowMs, onOpenDetail, onOpenChart }: {
   const historicalLoad = useLoadGammaMoveHistoricalDay();
   const backfill = useBackfillGammaMoveHistory();
   const arm = useArmGammaMove();
+  const confirmEntry = useConfirm();
+  const simBook = useIsSimulation();
+  // Review before submit (audit UI-ST-08-1): one click on B used to place the entry.
+  const reviewAndArm = async (sig: BoardSignal) => {
+    if (arm.isPending) return;
+    if (await confirmEntry(gammaEntryReview(sig, simBook))) arm.mutate(sig.id);
+  };
   const history = useGammaMoveHistory(!replay && priority.olderReady, 60, 500);
 
   const data = snapshot.data;
@@ -706,10 +716,10 @@ export function GammaMoveBoard({ nowMs, onOpenDetail, onOpenChart }: {
           const eligible = sig.status === 'armed' && !historicalView && !reason && sig.executionEligible !== false;
           return <KiteActionButtons className="sb-row-trade"
             buyAriaLabel={`Execute Gamma Unwind ${sig.instrument.symbol}`}
-            buyLabel={arm.isPending && arm.variables === sig.id ? '…' : undefined}
             buyDisabled={!eligible || arm.isPending}
             disabledHint={reason || sig.reason || 'This signal is not eligible for entry'}
-            onBuy={() => { if (eligible) arm.mutate(sig.id); }} />;
+            buyLabel={arm.isPending && arm.variables === sig.id ? '…' : undefined}
+            onBuy={() => { if (eligible) void reviewAndArm(sig); }} />;
         }}
         renderChart={rowActions.renderChart}
         signals={view.visible}
@@ -729,7 +739,7 @@ export function GammaMoveBoard({ nowMs, onOpenDetail, onOpenChart }: {
                 <button
                   type="button"
                   onClick={() => {
-                    if (!blocked) arm.mutate(sig.id);
+                    if (!blocked) void reviewAndArm(sig);
                   }}
                   disabled={arm.isPending || blocked}
                   title={entryBlock || 'Submit this ENTRY through the Gamma-Unwind execution path.'}
@@ -746,7 +756,7 @@ export function GammaMoveBoard({ nowMs, onOpenDetail, onOpenChart }: {
                     ? 'Entry blocked'
                     : arm.isPending
                       ? 'Buying…'
-                      : `Buy ${sig.sizing.quantity ?? ''} ${formatInstrument(sig.instrument.symbol)}`}
+                      : `${simBook ? 'Practice buy' : 'Buy (real money)'} ${sig.sizing.quantity ?? ''} ${formatInstrument(sig.instrument.symbol)}…`}
                 </button>
                 {blocked && (
                   <span data-testid="gamma-entry-block-reason"

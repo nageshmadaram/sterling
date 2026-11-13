@@ -63,15 +63,17 @@ describe('useAlgoToggles', () => {
     expect(supertrendMutate).not.toHaveBeenCalledWith({ auto_execute: false });
   });
 
-  it('sends only auto_execute for Gamma Unwind and Snapback', () => {
+  it('real-money strategy switches only DISARM: arming goes through the guarded mode selector', () => {
     gammaMutate.mockClear();
     snapbackMutate.mockClear();
     const { result } = setup();
 
-    result.current.find((t) => t.id === 'gamma_move')?.toggle?.();
+    // Gamma is off: no one-click arm of real money (audit UI-ST-01-1).
+    expect(result.current.find((t) => t.id === 'gamma_move')?.toggle).toBeNull();
+    // Snapback is on: turning it off stays one click and sends only its own flag.
     result.current.find((t) => t.id === 'snapback')?.toggle?.();
 
-    expect(gammaMutate).toHaveBeenCalledWith({ auto_execute: true });
+    expect(gammaMutate).not.toHaveBeenCalled();
     expect(snapbackMutate).toHaveBeenCalledWith({ auto_execute: false });
   });
 });
