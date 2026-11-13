@@ -12,6 +12,9 @@ def admin(tmp_path,monkeypatch):
     monkeypatch.setattr(db,'_DB_PATH',str(tmp_path/'users.db'))
     db.init();user_store._init_table()
     monkeypatch.setattr(user_store,'_users',{})
+    # bootstrap() creates the MFA tables in production; this fixture builds storage by hand.
+    from app.services.auth import mfa
+    mfa.migrate()
     user_store.add('primary','Synthetic-admin-password-123',role='admin',user_id='default')
     return UserContext(user_id='default',username='primary',role='admin')
 

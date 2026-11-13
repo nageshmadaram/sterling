@@ -15,6 +15,10 @@ def accounts(tmp_path, monkeypatch):
     assert db.init()
     user_store._init_table()
     monkeypatch.setattr(user_store, "_users", {})
+    # Production creates the MFA tables in user_store.bootstrap(); this fixture
+    # builds identity storage by hand, so it must create them too.
+    from app.services.auth import mfa
+    mfa.migrate()
     user_store.add("primary", "Synthetic-admin-password-123", role="admin", user_id="default")
     user_store.add("member", "Synthetic-member-password-123", user_id="member")
     return UserContext(user_id="default", role="admin"), UserContext(user_id="member", role="user")

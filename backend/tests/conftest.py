@@ -135,6 +135,10 @@ def pytest_runtest_call(item):
     if licensed:
         from tests.feature_grants import grant_kite
         grant_kite(*licensed.args)
+    login = item.get_closest_marker('kite_login')
+    if login:
+        from tests.feature_grants import grant_kite_login
+        grant_kite_login(*login.args)
     yield
 
 
@@ -444,6 +448,7 @@ def _isolated_gamma_history_cache(_gamma_history_test_root, request, monkeypatch
 
 def pytest_configure(config):
     config.addinivalue_line('markers', 'kite_features(*user_ids): persisted Kite grants for explicitly named synthetic fixture owners')
+    config.addinivalue_line('markers', 'kite_login(*user_ids): also issue the administrator Kite-login grant (never to an administrator)')
 
 
 @pytest.fixture(autouse=True)

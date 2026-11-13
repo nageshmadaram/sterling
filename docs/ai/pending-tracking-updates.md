@@ -1,3 +1,39 @@
+## Backend test debt and profile security ordering — 14 November 2026
+
+- Status: pending; local implementation and validation complete. Live tracking
+  reconciliation remains pending.
+- Branch: `ccr-a3c0944b-vfrf8f-test-debt`.
+- Goal: the backend suite passes on a clean checkout, except tests that need a product decision.
+- Scope: `backend/app/api/v1/endpoints/profile.py` (read the caller's token before committing a security edit) and backend tests only.
+
+```sterling-work-record
+{
+  "id": "pending:backend-test-debt-20261114",
+  "status": "pending",
+  "title": "Repair stale backend tests and stop a profile security edit committing before its token is read",
+  "branch": "ccr-a3c0944b-vfrf8f-test-debt",
+  "goal": "30 backend tests failed on main; CI could not show it because GitHub Actions has not started steps. Fix the stale tests, make clock-dependent tests hermetic, and fix the one real defect found.",
+  "scope": "backend/app/api/v1/endpoints/profile.py; backend/tests: conftest.py, feature_grants.py, e2e_live/machine.py, test_kite_auth_persistence.py, test_kite_completeness_router.py, test_kite_login_preflight.py, test_public_access_stack.py, test_sterling_users.py, test_workspace_visibility.py, unit/test_experience_features.py, unit/test_snapback_live_health.py.",
+  "blocker": "The operator tracker runtime is not available in this cloud container.",
+  "plan": [
+    "Kite login: give tests that log in the administrator-issued login grant through a kite_login marker and grant_kite_login helper; administrators can never hold it.",
+    "MFA: fixtures that build identity storage by hand also create the MFA tables, as bootstrap() does in production.",
+    "Clock: the e2e harness and two live-health tests stub the NTP probe; the clock gate keeps its own dedicated tests.",
+    "Profile: decode the caller's access token before writing, so an unreadable token returns 401 with nothing changed instead of a committed change and a 500.",
+    "Leave the two e2e tests where the administrator logs in to Kite failing and report them: they need a product decision."
+  ],
+  "verification": [
+    "Run the backend suite; expect only the two administrator-login e2e tests to fail.",
+    "POST /profile/security without a readable bearer token; expect 401 and the username and password unchanged."
+  ],
+  "validation": [
+    "28 of the 30 previously failing tests pass; a new test covers the profile 401 path.",
+    "Full backend suite result is recorded in the pull request."
+  ],
+  "reconciliation": "Find or create the real KITE To-do item, save these details, read it back, set this record to reconciled and add the real todo_id."
+}
+```
+
 ## Backend boot failure from systemd-inhibit — 14 November 2026
 
 - Status: pending; local implementation and validation complete. Live tracking

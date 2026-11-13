@@ -12,14 +12,16 @@ def _beat(seconds_ago):
     h.record_cycle("live_dispatcher", datetime.now(timezone.utc) - timedelta(seconds=seconds_ago))
 
 
-def test_a_dead_evidence_runner_does_not_block_live_trading():
+def test_a_dead_evidence_runner_does_not_block_live_trading(monkeypatch):
+    _fresh_env(monkeypatch)  # host NTP and disk state are not this test's subject
     _beat(5)
     out = h.live_health(_health("runner_stale", "manifest_mismatch", "market_data_stale",
                                 "prospective_runner_unavailable", "startup_preflight_failed"))
     assert out == {"status": "HEALTHY", "errors": []}
 
 
-def test_a_silent_dispatcher_is_degraded():
+def test_a_silent_dispatcher_is_degraded(monkeypatch):
+    _fresh_env(monkeypatch)  # host NTP and disk state are not this test's subject
     _beat(h.DISPATCHER_STALE_AFTER_SECONDS + 30)
     out = h.live_health(_health())
     assert out["status"] == "DEGRADED" and out["errors"] == ["dispatcher_stale"]
