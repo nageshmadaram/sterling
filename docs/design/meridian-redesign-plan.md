@@ -63,5 +63,9 @@ Not changed: the order ticket's duplicated "limited to NFO/BFO options" notice, 
 ## Signals boards: what the fixtures were
 Gamma Unwind used the builders from its own test file. EMA Trend and Snapback were built from their
 TypeScript types (`types/emaTrend.ts`, `hooks/useSnapback.ts`). Plain amber text (`k.amber`) is still
-used in other files (OrderWindow, GammaMoveBoard, StatCard and others) and was not flagged in the
-states these fixtures reach; it is a candidate for the same warn-ink change if a state shows it.
+used in other files. GammaMoveBoard's nine text uses (scan issue, loss streak, risk notes, tier labels,
+history banner) now use the shared `WARN_INK` in `board/warnInk.ts`. OrderWindow needed nothing: its five
+uses are a badge fill, tinted backgrounds that already pair with warn-ink text, and a checkbox accent.
+Still plain amber text, each on its own tint or chip and not yet checked state by state: StatCard,
+EntryDecision, supertrendAdapter, BoardDetailPane (TSL value), OIView ("sample" chip), EngineTerminal (WARN log
+lines), SignalImpactCalculator (risk-reward colour), SterlingKiteEnginePane and EngineToolbar.

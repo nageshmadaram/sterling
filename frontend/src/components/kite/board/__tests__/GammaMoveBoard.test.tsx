@@ -505,6 +505,21 @@ describe('GammaMoveBoard / Gamma Unwind', () => {
     expect(screen.getByTestId('gamma-scan-issue').textContent).toMatch(/no Kite session/);
   });
 
+  it('draws warning text in the theme warn ink, never the pale amber', () => {
+    // The plain amber is about 2:1 on a white page. The scan issue, the loss streak and the
+    // risk notes are warnings a trader should notice, so they use the readable warn ink.
+    snap.data = data({
+      scan: { issue: 'no Kite session — log in to scan' },
+      record: { trades: 5, wins: 2, losses: 3, win_rate: 40, consecutive_losses: 2, consecutive_wins: 0,
+        realised_inr: -1500, day_realised_inr: -500, day: '2026-10-03', verdict: 'losing' },
+      blockers: ['no Kite session — log in to scan'],
+    });
+    const { container } = renderEvidence(<GammaMoveBoard nowMs={Date.now()} />);
+    expect(screen.getByTestId('gamma-scan-issue')).toHaveStyle({ color: 'var(--k-warn-ink)' });
+    const amberText = [...container.querySelectorAll<HTMLElement>('[style]')].filter(e => /var\(--k-amber\)/.test(e.style.color));
+    expect(amberText).toHaveLength(0);
+  });
+
   it('keeps a durable held position visible after its watch row disappears', () => {
     snap.data = data({ positions: [position()] });
     renderEvidence(<GammaMoveBoard nowMs={Date.now()} />);

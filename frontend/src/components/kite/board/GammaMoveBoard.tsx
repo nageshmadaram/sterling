@@ -36,6 +36,7 @@ import { StrategyBoardFooter } from './StrategyBoardFooter';
 import { formatInstrument } from '../../../lib/instrument';
 import { useSignalMarketData } from './useSignalMarketData';
 import { useTodaySignalPriority } from './TodaySignalPriority';
+import { WARN_INK } from './warnInk';
 
 const note: React.CSSProperties = {
   padding: '10px 12px', margin: 0, fontSize: 11, color: k.dim, lineHeight: 1.6,
@@ -80,7 +81,7 @@ function Record({ record }: { record?: GammaTradeRecord }) {
         {record.win_rate == null ? '—' : `${record.win_rate.toFixed(1)}%`}</b></span>
       <span>{LABELS.pnl} <b style={{ color: pnlColor(record.realised_inr) }}>{fmtPnl(record.realised_inr)}</b></span>
       {record.consecutive_losses > 0 && (
-        <span style={{ color: k.amber }}>
+        <span style={{ color: WARN_INK }}>
           {record.consecutive_losses} consecutive loss{record.consecutive_losses === 1 ? '' : 'es'}
         </span>
       )}
@@ -140,7 +141,7 @@ function GammaSessionTimeline({
               {row.entry != null ? ` · ${row.entry} ENTRY` : ''}
               {row.strong_watchlist != null ? ` · ${row.strong_watchlist} STRONG` : ''}
             </div>
-            <div style={{ fontSize: 9, color: row.issue ? k.amber : k.dim, marginTop: 1 }}>
+            <div style={{ fontSize: 9, color: row.issue ? WARN_INK : k.dim, marginTop: 1 }}>
               {row.is_trading_day === false ? 'Non-session archive' : row.issue ? 'coverage issue' : source}
             </div>
           </button>
@@ -226,7 +227,7 @@ function GammaHistoryLedger({
                   });
                   const tone = row.tier === 'ENTRY'
                     ? k.green
-                    : (row.tier === 'NEAR ENTRY' || row.tier === 'STRONG_WATCHLIST') ? k.amber : k.dim;
+                    : (row.tier === 'NEAR ENTRY' || row.tier === 'STRONG_WATCHLIST') ? WARN_INK : k.dim;
                   return (
                     <tr key={day + ':' + row.id} style={{ borderTop: `1px solid ${k.border}` }}>
                       <td data-mobile-label="When" style={{ padding: '5px 12px', color: k.dim, whiteSpace: 'nowrap' }}>{stamp}</td>
@@ -581,7 +582,7 @@ export function GammaMoveBoard({ nowMs, onOpenDetail, onOpenChart }: {
       </div>
 
       {historicalView && <p role="status" style={note}>Historical · read-only · {selectedDay || data?.day || 'Session'}</p>}
-      {data?.scan?.issue && <p role="alert" data-testid="gamma-scan-issue" style={{ ...note, color: k.amber }}>
+      {data?.scan?.issue && <p role="alert" data-testid="gamma-scan-issue" style={{ ...note, color: WARN_INK }}>
         Scan could not read the market — {data.scan.issue}
       </p>}
       {scan.error && (
@@ -602,7 +603,7 @@ export function GammaMoveBoard({ nowMs, onOpenDetail, onOpenChart }: {
         </p>
       )}
       {arm.data && !arm.data.ok && (
-        <p style={{ ...note, color: k.amber }}>Not entered — {arm.data.message}</p>
+        <p style={{ ...note, color: WARN_INK }}>Not entered — {arm.data.message}</p>
       )}
       {arm.error && (
         <p style={{ ...note, color: k.red }}>Entry failed: {(arm.error as Error).message}</p>
@@ -648,7 +649,7 @@ export function GammaMoveBoard({ nowMs, onOpenDetail, onOpenChart }: {
       {data?.historical && (
         <p style={{
           ...note,
-          color: data.source === 'live_recorded' ? k.blue : k.amber,
+          color: data.source === 'live_recorded' ? k.blue : WARN_INK,
           borderBottom: `1px solid ${k.border}`,
         }}>
           {data.source === 'live_recorded'
@@ -681,13 +682,13 @@ export function GammaMoveBoard({ nowMs, onOpenDetail, onOpenChart }: {
         </p>
       )}
       {(data?.scan?.coverage ?? []).slice(0, 3).map((item) => (
-        <p key={item} style={{ ...note, color: k.amber }}>
+        <p key={item} style={{ ...note, color: WARN_INK }}>
           Scan coverage: {item}
         </p>
       ))}
 
       {backfill.data?.failed?.length ? (
-        <p style={{ ...note, color: k.amber }}>
+        <p style={{ ...note, color: WARN_INK }}>
           Historical coverage: {backfill.data.completed.length} loaded · {backfill.data.failed.length} unavailable.
           {' '}{backfill.data.failed.slice(0, 2).map((item) => `${item.day}: ${item.error}`).join(' · ')}
         </p>
@@ -698,7 +699,7 @@ export function GammaMoveBoard({ nowMs, onOpenDetail, onOpenChart }: {
         </p>
       )}
       {(data?.coverage ?? []).slice(0, 5).map((item) => (
-        <p key={item} style={{ ...note, color: k.amber }}>
+        <p key={item} style={{ ...note, color: WARN_INK }}>
           Historical coverage: {item}
         </p>
       ))}

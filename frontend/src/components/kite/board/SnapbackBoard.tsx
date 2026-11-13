@@ -35,6 +35,7 @@ import { useSignalColumns } from './useSignalColumns';
 import { StrategyBoardFooter } from './StrategyBoardFooter';
 import { useSignalMarketData } from './useSignalMarketData';
 import { istDay, useTodaySignalPriority } from './TodaySignalPriority';
+import { WARN_INK } from './warnInk';
 
 const note: React.CSSProperties = {
   padding: '10px 12px', margin: 0, fontSize: 11, color: k.dim, lineHeight: 1.6,
@@ -114,8 +115,6 @@ function Evidence({ v }: { v: SnapbackValidation }) {
   );
 }
 
-/** Warning TEXT uses the theme's warn ink: the plain amber is 2:1 on white, too faint for a safety notice. */
-const WARN_INK = 'var(--k-warn-ink)';
 
 export function SnapbackBoard({ nowMs = Date.now(), onOpenDetail, onOpenChart }: {
   onOpenChart?: (quoteKey: string) => void;
