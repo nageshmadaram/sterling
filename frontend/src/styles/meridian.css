@@ -371,10 +371,8 @@
 
 /* Phases 3 to 5 — KITE data panes. Checked with synthetic broker data in a 390 px middle pane:
    Positions showed only Product and Instrument, with Qty and P&L off-screen to the right, and
-   Orders wrapped each timestamp over three lines. Ledger cells are now compact and never wrap, so
-   each Orders row is one line. Positions still scrolls sideways to reach Qty, LTP and P&L: the
-   table has a fixed 790 px width inside a ~330 px pane, and shrinking it makes columns overlap,
-   so that needs a component change (column priority), not CSS. */
+   Orders wrapped each timestamp over three lines. Ledger cells are compact and never wrap, so
+   each Orders row is one line. Column priority for narrow panes follows. */
 :root[data-appearance^="meridian"] :is(.st-ledger-table,.portfolio-table) :is(th,td) {
   padding: var(--mr-cell-y) var(--mr-cell-x) !important;
   white-space: nowrap;
@@ -382,6 +380,29 @@
 :root[data-appearance^="meridian"] .st-ledger-table .st-empty { white-space: normal; }
 /* The holdings search icon overlapped the first letter of "Search" in every theme. */
 :root[data-appearance^="meridian"] .portfolio-search input { padding-inline-start: 28px !important; }
+
+/* Narrow ledgers. In the default three-pane layout the middle pane is about 330 px, and Positions
+   (fixed 790 px table) hid Qty, LTP and P&L behind a sideways scroll. Below 600 px of pane width,
+   minor columns are hidden so the ones a trader reads first fit: Positions keeps Instrument, Qty,
+   P&L and Chg. (Chg. also hosts the inline Convert editor); Orders keeps Type, Instrument, Qty
+   and Status. The query measures the pane, not the window. Settings > Meridian > Narrow
+   tables = "Scroll all columns" turns this off. */
+:root[data-appearance^="meridian"]:not([data-meridian-tables="scroll"]) .st-ledger-scroll { container-type: inline-size; }
+@container (max-width: 599px) {
+  :root[data-appearance^="meridian"]:not([data-meridian-tables="scroll"]) :is(.positions-page,.st-order-ledger) :is([data-col="product"],[data-col="time"]),
+  :root[data-appearance^="meridian"]:not([data-meridian-tables="scroll"]) .st-order-ledger [data-col="price"],
+  :root[data-appearance^="meridian"]:not([data-meridian-tables="scroll"]) .positions-page :is([data-col="entry"],[data-col="ltp"]) { display: none; }
+  /* The Positions footer label spans six columns; with three hidden it spans three. */
+  :root[data-appearance^="meridian"]:not([data-meridian-tables="scroll"]) .positions-page td[data-foot="wide"] { display: none; }
+  :root[data-appearance^="meridian"]:not([data-meridian-tables="scroll"]) .positions-page td[data-foot="narrow"] { display: table-cell !important; }
+  :root[data-appearance^="meridian"]:not([data-meridian-tables="scroll"]) .positions-page .st-ledger-table { min-width: 0 !important; }
+  :root[data-appearance^="meridian"]:not([data-meridian-tables="scroll"]) .positions-page col[data-col="sel"] { width: 30px !important; }
+  :root[data-appearance^="meridian"]:not([data-meridian-tables="scroll"]) .positions-page col[data-col="inst"] { width: auto !important; }
+  :root[data-appearance^="meridian"]:not([data-meridian-tables="scroll"]) .positions-page col[data-col="qty"] { width: 52px !important; }
+  :root[data-appearance^="meridian"]:not([data-meridian-tables="scroll"]) .positions-page col[data-col="pnl"] { width: 84px !important; }
+  :root[data-appearance^="meridian"]:not([data-meridian-tables="scroll"]) .positions-page col[data-col="chg"] { width: 70px !important; }
+  :root[data-appearance^="meridian"]:not([data-meridian-tables="scroll"]) .positions-page col[data-col="more"] { width: 28px !important; }
+}
 
 /* Phase 7 — mobile. The workspace name beside the wordmark ("Administration") was clipped
    mid-word at 390 px. Truncate it with an ellipsis instead; the page heading repeats it in full. */

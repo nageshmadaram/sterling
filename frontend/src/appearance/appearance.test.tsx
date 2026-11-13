@@ -9,16 +9,16 @@ beforeEach(()=>{cleanup();localStorage.clear();useAppearance.getState().replace(
 describe('Meridian options',()=>{
  const root=()=>document.documentElement;
  it('defaults to standard density, list home and teal, and loads packages saved before the options existed',()=>{
-  expect(DEFAULT_APPEARANCE).toMatchObject({meridianDensity:'standard',meridianHome:'list',meridianAccent:'teal'});
-  const {meridianDensity,meridianHome,meridianAccent,...old}=DEFAULT_APPEARANCE;void meridianDensity;void meridianHome;void meridianAccent;
+  expect(DEFAULT_APPEARANCE).toMatchObject({meridianDensity:'standard',meridianHome:'list',meridianAccent:'teal',meridianTables:'priority'});
+  const {meridianDensity,meridianHome,meridianAccent,meridianTables,...old}=DEFAULT_APPEARANCE;void meridianDensity;void meridianHome;void meridianAccent;void meridianTables;
   expect(validateAppearance(old)).toEqual(DEFAULT_APPEARANCE);
  });
- it('rejects unknown option values',()=>{for(const v of [{meridianDensity:'tight'},{meridianHome:'grid'},{meridianAccent:'green'}])expect(()=>validateAppearance(v)).toThrow();});
+ it('rejects unknown option values',()=>{for(const v of [{meridianDensity:'tight'},{meridianHome:'grid'},{meridianAccent:'green'},{meridianTables:'wrap'}])expect(()=>validateAppearance(v)).toThrow();});
  it('exposes the options as attributes only while Meridian is active',()=>{
-  applyAppearance({...DEFAULT_APPEARANCE,preset:'meridian',meridianDensity:'compact',meridianHome:'cards',meridianAccent:'plum'},'light','home');
-  expect(root().dataset).toMatchObject({meridianDensity:'compact',meridianHome:'cards',meridianAccent:'plum'});
+  applyAppearance({...DEFAULT_APPEARANCE,preset:'meridian',meridianDensity:'compact',meridianHome:'cards',meridianAccent:'plum',meridianTables:'scroll'},'light','home');
+  expect(root().dataset).toMatchObject({meridianDensity:'compact',meridianHome:'cards',meridianAccent:'plum',meridianTables:'scroll'});
   applyAppearance({...DEFAULT_APPEARANCE,preset:'magic',meridianAccent:'plum'},'light','home');
-  expect(root().dataset.meridianDensity).toBeUndefined();expect(root().dataset.meridianHome).toBeUndefined();expect(root().dataset.meridianAccent).toBeUndefined();
+  expect(root().dataset.meridianDensity).toBeUndefined();expect(root().dataset.meridianHome).toBeUndefined();expect(root().dataset.meridianAccent).toBeUndefined();expect(root().dataset.meridianTables).toBeUndefined();
   applyAppearance(DEFAULT_APPEARANCE,'light','home');
  });
  it('lets the user change each option in settings and saves it',()=>{
@@ -26,7 +26,8 @@ describe('Meridian options',()=>{
   fireEvent.change(screen.getByLabelText('Meridian density'),{target:{value:'roomy'}});
   fireEvent.change(screen.getByLabelText('Meridian home layout'),{target:{value:'cards'}});
   fireEvent.change(screen.getByLabelText('Meridian colour'),{target:{value:'indigo'}});
-  expect(useAppearance.getState().settings).toMatchObject({meridianDensity:'roomy',meridianHome:'cards',meridianAccent:'indigo'});
+  fireEvent.change(screen.getByLabelText('Meridian narrow tables'),{target:{value:'scroll'}});
+  expect(useAppearance.getState().settings).toMatchObject({meridianDensity:'roomy',meridianHome:'cards',meridianAccent:'indigo',meridianTables:'scroll'});
   expect(JSON.parse(localStorage.getItem('sterling_appearance_v1')!)).toMatchObject({meridianDensity:'roomy',meridianHome:'cards',meridianAccent:'indigo'});
  });
  it('says when the options apply',()=>{

@@ -215,7 +215,7 @@ describe('meridian.css treatment', () => {
     const blocks = rules.split('}').map(r => r.trim()).filter(r => r.includes('{'));
     for (const block of blocks) {
       const selector = block.slice(0, block.indexOf('{')).trim();
-      if (selector.startsWith('@media') || selector === '.sterling-meridian-glyph') continue;
+      if (selector.startsWith('@media') || selector.startsWith('@container') || selector === '.sterling-meridian-glyph') continue;
       expect(selector, selector).toMatch(/\[data-appearance\^?="meridian/);
     }
     expect(meridianCss).toContain('@media (prefers-reduced-motion: reduce)');
@@ -268,5 +268,20 @@ describe('Meridian options', () => {
     const listRules = rules.split('}').filter(r => /\.chooser-workspace-card|\.chooser-options/.test(r));
     expect(listRules.length).toBeGreaterThan(4);
     for (const rule of listRules) expect(rule, rule.trim().slice(0, 80)).toContain(':not([data-meridian-home="cards"])');
+  });
+
+  it('narrow ledger rules use a container query, can be switched off, and never target a column that must stay', () => {
+    const rules = meridianCss.replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(rules).toContain('@container (max-width: 599px)');
+    expect(rules).toMatch(/\.st-ledger-scroll \{ container-type: inline-size; \}/);
+    const block = rules.slice(rules.indexOf('@container (max-width: 599px)'));
+    const closing = block.indexOf('\n}\n');
+    const narrow = block.slice(0, closing);
+    for (const selector of narrow.split('}').map(r => r.trim()).filter(r => r.includes('{'))) {
+      expect(selector, selector.slice(0, 90)).toContain(':not([data-meridian-tables="scroll"])');
+    }
+    for (const kept of ['inst', 'qty', 'pnl', 'chg', 'type', 'status', 'sel', 'more']) {
+      expect(narrow, kept).not.toMatch(new RegExp(`\\[data-col="${kept}"\\][^{]*\\{\\s*display:\\s*none`));
+    }
   });
 });

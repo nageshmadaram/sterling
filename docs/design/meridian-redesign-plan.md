@@ -20,7 +20,7 @@ Playwright theme-contrast evidence.
 | 1 | Administration | Overview strip, compact access note, tier filters as one row; layers illustration removed | Done (this PR) |
 | 2 | Shared shell | Account menu: Meridian accent for selected states in every workspace, theme chips as a two-column grid. Header was already flat. The command palette exists only in the Stellar layout, so it is out of scope here | Done (this PR) |
 | 3 | KITE panes | Pane header density, watchlist rows, signals board, empty and error states | Reviewed with synthetic broker data (Dashboard, Orders, Holdings, Positions); no pane-chrome change needed beyond the rules already shipped |
-| 4 | KITE tables | Orders, positions, holdings: tabular columns, sticky headers, row actions | Partly done: ledger cells are compact and never wrap, so each Orders row is one line. Positions still scrolls sideways to reach Qty, LTP and P&L; that needs a component change (column priority), not CSS |
+| 4 | KITE tables | Orders, positions, holdings: tabular columns, sticky headers, row actions | Done for Positions and Orders: in a pane under 600 px wide the minor columns are hidden (Positions keeps Instrument, Qty, P&L, Chg.; Orders keeps Type, Instrument, Qty, Status), switchable in Settings. Orders Modify and Cancel still need a short sideways scroll in a 283 px pane. Holdings not changed |
 | 5 | Dialogs and forms | Order ticket, login, profile, appearance: one field rhythm, inline validation | Partly done: generic field rules plus a fix for the holdings search icon overlapping its placeholder. Order ticket and login dialogs not reviewed |
 | 6 | TV and Radio shells | Toolbar and library chrome only; player documents untouched | Reviewed at 390 px with a fixture player; no change needed |
 | 7 | Mobile | 390 px pass on every surface; footer navigation and sheets | Done for the five routes with fixture data: no horizontal overflow; header workspace name now truncates with an ellipsis |
@@ -45,5 +45,5 @@ theme must not change (the same findings appear in Light and Magic).
 
 ## User options (added after phase 3)
 Density, Home layout and Colour live under Settings > Themes & appearance > Meridian. See
-`frontend/DESIGN.md`. They are stored as `meridianDensity`, `meridianHome` and `meridianAccent`
+`frontend/DESIGN.md`. They are stored as `meridianDensity`, `meridianHome`, `meridianAccent` and `meridianTables`
 in `sterling_appearance_v1`; packages saved earlier load with the defaults.

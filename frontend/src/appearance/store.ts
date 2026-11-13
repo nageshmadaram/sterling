@@ -7,8 +7,9 @@ import { isMeridianPreset, MERIDIAN_ACCENT_IDS, type MeridianAccent } from '../s
 export const APPEARANCE_KEY = 'sterling_appearance_v1';
 export type MeridianDensity = 'standard' | 'compact' | 'roomy';
 export type MeridianHome = 'list' | 'cards';
-export type Appearance = { interfaceGuidelines: boolean; base: 'light' | 'dark' | 'grey'; preset: string; font: FontId | 'preset'; motion: 'system' | 'off' | 'calm' | 'expressive'; background: 'plain' | 'glow' | 'grid' | 'dots'; corners: 'preset' | 'square' | 'soft'; accent: string; favorites: string[]; meridianDensity: MeridianDensity; meridianHome: MeridianHome; meridianAccent: MeridianAccent };
-export const DEFAULT_APPEARANCE: Appearance = { interfaceGuidelines: false, base: 'light', preset: '', font: 'preset', motion: 'system', background: 'plain', corners: 'preset', accent: '', favorites: [], meridianDensity: 'standard', meridianHome: 'list', meridianAccent: 'teal' };
+export type MeridianTables = 'priority' | 'scroll';
+export type Appearance = { interfaceGuidelines: boolean; base: 'light' | 'dark' | 'grey'; preset: string; font: FontId | 'preset'; motion: 'system' | 'off' | 'calm' | 'expressive'; background: 'plain' | 'glow' | 'grid' | 'dots'; corners: 'preset' | 'square' | 'soft'; accent: string; favorites: string[]; meridianDensity: MeridianDensity; meridianHome: MeridianHome; meridianAccent: MeridianAccent; meridianTables: MeridianTables };
+export const DEFAULT_APPEARANCE: Appearance = { interfaceGuidelines: false, base: 'light', preset: '', font: 'preset', motion: 'system', background: 'plain', corners: 'preset', accent: '', favorites: [], meridianDensity: 'standard', meridianHome: 'list', meridianAccent: 'teal', meridianTables: 'priority' };
 export function validateAppearance(raw: unknown): Appearance {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Expected an appearance settings object.');
   const r = raw as Record<string, unknown>;
@@ -34,6 +35,7 @@ export function validateAppearance(raw: unknown): Appearance {
     meridianDensity: one('meridianDensity', ['standard', 'compact', 'roomy'], 'standard'),
     meridianHome: one('meridianHome', ['list', 'cards'], 'list'),
     meridianAccent: one('meridianAccent', MERIDIAN_ACCENT_IDS, 'teal'),
+    meridianTables: one('meridianTables', ['priority', 'scroll'], 'priority'),
     favorites: Array.isArray(r.favorites) ? [...new Set(r.favorites.filter((id): id is string => typeof id === 'string' && THEME_PRESETS.some(p => p.id === id)))] : [] };
 }
 function load(): Appearance { try { const saved = localStorage.getItem(APPEARANCE_KEY); return saved ? validateAppearance(JSON.parse(saved)) : { ...DEFAULT_APPEARANCE }; } catch { return { ...DEFAULT_APPEARANCE }; } }
@@ -103,11 +105,12 @@ export function applyAppearance(settings: Appearance, base: string, workspace = 
     && (candidate.id !== 'europe' || workspace === 'kite') ? candidate : undefined;
   root.dataset.appearance = p?.id ?? 'default';
   // Meridian options: attributes exist only while Meridian is active, so no other theme can read them.
-  for (const name of ['meridianDensity', 'meridianHome', 'meridianAccent']) delete root.dataset[name];
+  for (const name of ['meridianDensity', 'meridianHome', 'meridianAccent', 'meridianTables']) delete root.dataset[name];
   if (isMeridianPreset(p?.id)) {
     root.dataset.meridianDensity = settings.meridianDensity;
     root.dataset.meridianHome = settings.meridianHome;
     root.dataset.meridianAccent = settings.meridianAccent;
+    root.dataset.meridianTables = settings.meridianTables;
   }
   root.dataset.appearanceMotion = europeOutsideKite ? 'system' : settings.motion;
   root.dataset.appearanceBackground = europeOutsideKite ? 'plain' : settings.background;
