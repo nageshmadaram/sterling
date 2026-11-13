@@ -414,7 +414,7 @@
   height: var(--rd-h-control);
   padding: 0 9px;
   border: 1px solid var(--k-border);
-  border-radius: 4px;
+  border-radius: var(--sdl-radius-sm);
   background: var(--k-surface);
   color: var(--k-text);
   font-family: inherit;
@@ -619,7 +619,7 @@
   align-items: center;
   gap: 4px;
   padding: 1px 6px;
-  border-radius: 4px;
+  border-radius: var(--sdl-radius-sm);
   background: var(--k-surface);
   border: 1px solid var(--k-border);
   font-size: var(--rd-fs-micro);
@@ -746,7 +746,7 @@
   overscroll-behavior: contain;
   padding: 8px;
   border: 1px solid var(--k-border-strong);
-  border-radius: 8px;
+  border-radius: var(--sdl-radius-md);
   background: var(--k-bg);
   color: var(--k-text);
   box-shadow: 0 10px 26px color-mix(in srgb, var(--k-text) 18%, transparent);
@@ -776,7 +776,7 @@
   width: 100%;
   min-height: 26px;
   padding: 3px 6px;
-  border-radius: 4px;
+  border-radius: var(--sdl-radius-sm);
   cursor: pointer;
   font-size: var(--rd-fs-body);
   font-weight: 600;
@@ -797,7 +797,7 @@
   height: 28px;
   padding: 0 8px;
   border: 1px solid var(--k-border);
-  border-radius: 4px;
+  border-radius: var(--sdl-radius-sm);
   background: var(--k-bg);
   color: var(--k-text);
   font-family: var(--rd-font-mono);
@@ -1243,7 +1243,7 @@ tinted {
 .rd-speed-drop-btn {
   height: 28px;
   padding: 0 8px;
-  font-size: 11px;
+  font-size: var(--sdl-type-caption-size);
 }
 .rd-speed-drop-btn .rd-inline-drop-value {
   font-family: var(--rd-font-mono);
@@ -1525,7 +1525,7 @@ out,
   border: none;
   border-bottom: 2px solid transparent;
   color: var(--k-dim);
-  font-size: 12px;
+  font-size: var(--sdl-type-footnote-size);
   font-weight: 600;
   font-family: inherit;
   cursor: pointer;
@@ -1551,7 +1551,7 @@ out,
   padding: 0 5px;
   line-height: 15px;
   height: 15px;
-  border-radius: 8px;
+  border-radius: var(--sdl-radius-md);
   background: var(--k-surface-hover);
   color: var(--k-dim);
   font-weight: 600;
@@ -1585,7 +1585,7 @@ out,
 }
 
 .rd-clean-header .rd-shell-title {
-  font-size: 13px;
+  font-size: var(--sdl-type-body-size);
   font-weight: 750;
   color: var(--k-text);
   letter-spacing: -0.01em;
@@ -1647,7 +1647,7 @@ filters {
   gap: 5px;
   height: 24px;
   padding: 0 8px;
-  border-radius: 4px;
+  border-radius: var(--sdl-radius-sm);
   border: 1px solid var(--k-border);
   background: var(--k-bg);
   color: var(--k-text);
@@ -1734,7 +1734,7 @@ filters {
   background: transparent;
   color: var(--k-text);
   font-family: inherit;
-  font-size: 11px;
+  font-size: var(--sdl-type-caption-size);
   text-align: left;
   cursor: pointer;
   transition: background var(--rd-dur-instant) ease;
@@ -1753,7 +1753,7 @@ filters {
 .rd-drop-check {
   width: 12px;
   color: var(--k-brand);
-  font-size: 11px;
+  font-size: var(--sdl-type-caption-size);
   font-weight: 750;
   flex-shrink: 0;
 }
@@ -1799,9 +1799,9 @@ filters {
   align-items: center;
   justify-content: center;
   padding: 4px 6px;
-  font-size: 11px;
+  font-size: var(--sdl-type-caption-size);
   font-weight: 600;
-  border-radius: 4px;
+  border-radius: var(--sdl-radius-sm);
   border: none;
   background: transparent;
   color: var(--k-dim);
@@ -1837,7 +1837,7 @@ filters {
 .rd-drop-date-input,
 .rd-drop-time-input {
   padding: 2px 6px;
-  border-radius: 4px;
+  border-radius: var(--sdl-radius-sm);
   border: 1px solid var(--k-border);
   background: var(--k-bg);
   color: var(--k-text);
@@ -1850,7 +1850,7 @@ filters {
   align-items: center;
   gap: 8px;
   padding: 5px 8px;
-  border-radius: 4px;
+  border-radius: var(--sdl-radius-sm);
   cursor: pointer;
   font-size: 11.5px;
   user-select: none;
@@ -1875,11 +1875,11 @@ filters {
 .rd-drop-lot-input {
   width: 55px;
   padding: 2px 6px;
-  border-radius: 4px;
+  border-radius: var(--sdl-radius-sm);
   border: 1px solid var(--k-border);
   background: var(--k-bg);
   color: var(--k-text);
-  font-size: 11px;
+  font-size: var(--sdl-type-caption-size);
   font-family: inherit;
 }
 
@@ -1903,7 +1903,7 @@ filters {
 .rd-invested-bracket {
   font-family: var(--rd-font-mono);
   font-weight: 700;
-  font-size: 11px;
+  font-size: var(--sdl-type-caption-size);
 }
 
 .rd-invested-bracket[data-tone="profit"] {
@@ -1975,7 +1975,7 @@ filters {
   align-items: center;
   gap: 8px;
   padding: 5px 10px;
-  font-size: 11px;
+  font-size: var(--sdl-type-caption-size);
   font-weight: 600;
   letter-spacing: 0.02em;
   color: var(--k-amber);

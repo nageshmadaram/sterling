@@ -89,7 +89,7 @@
   min-width: 126px;
   padding: 5px;
   border: 1px solid var(--chart-border);
-  border-radius: 4px;
+  border-radius: var(--sdl-radius-sm);
   background: var(--chart-surface);
   box-shadow: 0 8px 24px rgba(0,0,0,.16);
   color: var(--chart-text);
@@ -175,7 +175,7 @@
   align-items: center;
 }
 .zk-instrument-line { gap: 6px; }
-.zk-instrument-line strong { color: var(--chart-text); font-size: 12px; font-weight: 600; }
+.zk-instrument-line strong { color: var(--chart-text); font-size: var(--sdl-type-footnote-size); font-weight: 600; }
 .zk-instrument-line span { color: var(--chart-faint); font-size: 9px; }
 .zk-ohlc { gap: 9px; flex-wrap: wrap; }
 .zk-ohlc span { white-space: nowrap; }
@@ -197,7 +197,7 @@
   line-height: 1.05;
 }
 .zk-quote small { font-size: 8px; font-weight: 700; letter-spacing: .35px; opacity: .82; }
-.zk-quote strong { font-size: 11px; font-weight: 600; }
+.zk-quote strong { font-size: var(--sdl-type-caption-size); font-weight: 600; }
 .zk-quote.is-sell { color: #e05260; }
 .zk-quote.is-buy { color: #4184f3; }
 .zk-spread { min-width: 31px; color: var(--chart-faint); font-size: 9px; text-align: center; }

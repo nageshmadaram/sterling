@@ -78,3 +78,40 @@
   "reconciliation": "Find or create the real KITE To-do item, save these details, read it back, set this record to reconciled and add the real todo_id."
 }
 ```
+
+## Warning text colour in GammaMoveBoard — 13 November 2026
+
+- Status: pending; local implementation and validation complete. Live tracking
+  reconciliation remains pending. Not merged and not deployed.
+- Branch: `ccr-a3c0944b-vfrf8f`.
+- Goal: make Gamma Unwind warning text readable by using the theme's warn ink instead of pale amber.
+- Scope: `GammaMoveBoard.tsx` (nine text colours), a shared `warnInk.ts` also used by Snapback, one test and the plan notes. No backend, trading, execution or broker change. OrderWindow was reviewed and needs no change.
+
+```sterling-work-record
+{
+  "id": "pending:gamma-warn-ink-20261113",
+  "status": "pending",
+  "title": "Use the warn ink for Gamma Unwind warning text",
+  "branch": "ccr-a3c0944b-vfrf8f",
+  "goal": "Make the Gamma Unwind scan issue, loss streak, risk notes and banners readable on every theme.",
+  "scope": "GammaMoveBoard.tsx text colours, board/warnInk.ts shared by Snapback, GammaMoveBoard.test.tsx and docs/design/meridian-redesign-plan.md. No backend, trading, execution or broker code.",
+  "blocker": "The operator tracker runtime is not available in this cloud container: scripts/sterling_todo.py fails on a missing pydantic_settings module, and no backend runtime or database is mounted.",
+  "plan": [
+    "Check each amber use in OrderWindow and GammaMoveBoard for what sits behind it.",
+    "Replace the nine plain-text uses in GammaMoveBoard with the shared warn ink; leave fills, tints and accents alone.",
+    "Add a regression test, audit contrast before and after with synthetic data, and re-run the suites.",
+    "Reconcile the live KITE To-do item when tracker access returns."
+  ],
+  "verification": [
+    "Open KITE, the Signals dock and the Gamma Unwind tab while the scan reports an issue or the loss streak is above zero.",
+    "Expect the notice in dark gold on Light and light gold on Dark, readable on both."
+  ],
+  "validation": [
+    "OrderWindow: all five amber uses are a fill, tints with warn-ink text already, or a checkbox accent, so no change.",
+    "Audited Gamma with a scan issue, a loss streak and a coverage note: before, the scan notice was 2.03:1; after, no amber-related findings in Meridian or Meridian Dark.",
+    "Unit 2,725 passed in the components, styles and appearance suites; tsc passed; ui:meridian 5 of 5; theme-contrast e2e 60 of 60; SDL literal counts equal to main.",
+    "Not verified: real broker data and the remaining plain-amber text in StatCard, EntryDecision, supertrendAdapter, BoardDetailPane, OIView, EngineTerminal, SignalImpactCalculator, SterlingKiteEnginePane and EngineToolbar."
+  ],
+  "reconciliation": "Find or create the real KITE To-do item, save these details, read it back, set this record to reconciled and add the real todo_id."
+}
+```

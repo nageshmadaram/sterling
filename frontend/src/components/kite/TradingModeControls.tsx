@@ -22,6 +22,7 @@ import { notifyOrder } from '../../store/useKiteNotifications';
 import { useIsSimulation } from '../../store/useViewStore';
 import { StrategyModeSelector } from '../sim/StrategyModeSelector';
 import { SimDeniedNote } from '../sim/SimDeniedNote';
+import { armingBlockers } from '../../hooks/useArmingBlockers';
 import { SUPERTREND_EVIDENCE_DETAIL, SUPERTREND_EVIDENCE_SHORT } from './supertrendEvidence';
 
 function vehicleOrderLabel(cfg?: EngineConfigModel | null): string {
@@ -107,7 +108,6 @@ export function TradingModeControls() {
 
   const live = liveResult?.available ? liveResult.status : null;
   const engaged = safeModeEngaged(live);
-  const killSwitchOff = live?.liveExecution === false;
   const recoveryBlocked = recoveryNeedsAttention(live);
 
   const sessionChip: { tone: Tone; text: string } = !accountKnown
@@ -140,7 +140,7 @@ export function TradingModeControls() {
       notifyOrder({ kind: 'error', title: 'Readiness unavailable', message: 'Automatic entry remains off.' });
       return;
     }
-    if (current.isError || current.data?.ready_for_live !== true || current.data.blockers.length > 0) return;
+    if (current.isError || current.data?.ready_for_live !== true || armingBlockers(current.data, live).length > 0) return;
     setCfg.mutate({ auto_execute: true }, {
       onSuccess: () => {
         setConfirm(null);
@@ -195,21 +195,8 @@ export function TradingModeControls() {
     });
   };
 
-  // Everything that stops new entries, in one list: the backend readiness blockers plus
-  // what the live-status feed reports. Arming ALGO is refused while any exist.
-  const blockers: string[] = [...(readiness?.blockers ?? [])];
-  if (engaged === true) {
-    const why = live?.safeMode.reason ? ` (${live.safeMode.reason})` : '';
-    blockers.push(`Safe mode is ON${why}. New entries are blocked until trading is resumed.`);
-  }
-  if (killSwitchOff) {
-    blockers.push(live?.killSwitch === false
-      ? 'Live trading is off. No new trades.'
-      : 'Kill switch is on. No new trades.');
-  }
-  if (recoveryBlocked) {
-    blockers.push(`Recovery: ${recoveryLabel(live?.recoveryState)}. Resolve it before new entries.`);
-  }
+  // Everything that stops new entries, in one list (shared with every ALGO arming control).
+  const blockers: string[] = armingBlockers(readiness, live);
   const autoBlocked = blockers.length > 0;
 
   const exposure = live?.exposure;
