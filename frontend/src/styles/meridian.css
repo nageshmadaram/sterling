@@ -415,6 +415,14 @@
   white-space: nowrap;
 }
 
+/* Trading colours: Higher contrast (Settings > Meridian). The shades themselves are set in
+   meridianTheme.ts. Dark mode lightens the Buy and Sell fills but the watchlist buttons hard-code
+   white text, which is 2.8:1 on the blue and 2.6:1 on the orange. Use the theme's text-on-accent
+   colour there instead. Only these two buttons; the icon buttons beside them are untouched. */
+:root[data-appearance="meridian-dark"][data-meridian-trading="contrast"] :is(.kite-buy-action,button[title="Sell"]):not(:disabled) {
+  color: var(--k-on-accent) !important;
+}
+
 /* 11 — Motion: reduced-motion and Motion: off remove every Meridian transition. */
 @media (prefers-reduced-motion: reduce) {
   :root[data-appearance^="meridian"] .workspace-shell *,

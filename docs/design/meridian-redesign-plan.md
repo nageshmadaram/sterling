@@ -45,5 +45,13 @@ theme must not change (the same findings appear in Light and Magic).
 
 ## User options (added after phase 3)
 Density, Home layout and Colour live under Settings > Themes & appearance > Meridian. See
-`frontend/DESIGN.md`. They are stored as `meridianDensity`, `meridianHome`, `meridianAccent` and `meridianTables`
+`frontend/DESIGN.md`. They are stored as `meridianDensity`, `meridianHome`, `meridianAccent`, `meridianTables` and `meridianTrading`
 in `sterling_appearance_v1`; packages saved earlier load with the defaults.
+
+## Trading colours and the order ticket
+The order ticket is a Kite identity surface (Buy blue, Sell orange) and its contrast findings are
+identical in plain Light, so Meridian leaves it alone. The remaining contrast findings in KITE came
+from Kite's own red, orange and blue. Settings > Meridian > Trading colours > Higher contrast keeps
+each hue and changes the shade; with it on, the synthetic-data audit of Dashboard, Orders, Holdings
+and Positions reports no findings in either variant (classic: 3 to 6 per tab in light, 2 in dark).
+Not changed: the order ticket's duplicated "limited to NFO/BFO options" notice, which is product copy.
