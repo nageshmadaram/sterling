@@ -5,7 +5,10 @@ import React, { useState, useEffect, useRef } from 'react';
 import { THEME_PRESETS, FONTS, type ThemePreset } from '../../appearance/catalog';
 import { useAppearance, DEFAULT_APPEARANCE, validateAppearance } from '../../appearance/store';
 import { useStore } from '../../store/useStore';
+import { MERIDIAN_ACCENT_IDS, MERIDIAN_ACCENT_LABELS } from '../../styles/meridianTheme';
 
+const MERIDIAN_DENSITIES = [['standard','Standard'],['compact','Compact'],['roomy','Roomy']] as const;
+const MERIDIAN_HOME_LAYOUTS = [['list','List'],['cards','Cards']] as const;
 export function AppearanceSettings({embedded = false}: {embedded?: boolean} = {}) {
   const { settings, update, replace } = useAppearance();
   const base = useStore(s => s.theme);
@@ -37,6 +40,12 @@ export function AppearanceSettings({embedded = false}: {embedded?: boolean} = {}
       <label>Backdrop<select aria-label="Appearance background" value={settings.background} onChange={e => update({ background:e.target.value as typeof settings.background })}>{['plain','glow','grid','dots'].map(v => <option key={v}>{v}</option>)}</select></label>
       <label>Corners<select aria-label="Appearance corners" value={settings.corners} onChange={e => update({ corners:e.target.value as typeof settings.corners })}>{['preset','square','soft'].map(v => <option key={v}>{v}</option>)}</select></label>
       <label>Accent<input aria-label="Appearance accent" type="color" value={settings.accent || current?.accent || '#2563eb'} onChange={e => update({ accent:e.target.value })} /><button onClick={() => update({ accent:'' })}>Use theme accent</button></label>
+    </div>
+    <div className="appearance-options appearance-meridian" role="group" aria-label="Meridian options">
+      <label>Density<select aria-label="Meridian density" value={settings.meridianDensity} onChange={e => update({ meridianDensity:e.target.value as typeof settings.meridianDensity })}>{MERIDIAN_DENSITIES.map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select><small>Row and cell spacing in tables and lists.</small></label>
+      <label>Home layout<select aria-label="Meridian home layout" value={settings.meridianHome} onChange={e => update({ meridianHome:e.target.value as typeof settings.meridianHome })}>{MERIDIAN_HOME_LAYOUTS.map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select><small>One row per workspace, or cards with artwork.</small></label>
+      <label>Meridian colour<select aria-label="Meridian colour" value={settings.meridianAccent} onChange={e => update({ meridianAccent:e.target.value as typeof settings.meridianAccent })}>{MERIDIAN_ACCENT_IDS.map(id => <option key={id} value={id}>{MERIDIAN_ACCENT_LABELS[id]}</option>)}</select><small>Never green, red or Kite blue or orange.</small></label>
+      <p className="appearance-note">{current?.id.startsWith('meridian') ? 'These apply to the Meridian theme you have selected.' : 'These apply when you select Meridian or Meridian Dark.'}</p>
     </div>
     <details className="appearance-transfer"><summary>Save, share & restore appearance</summary><p>Export only visual preferences. Paste a saved package to import it.</p><textarea aria-label="Appearance package" value={transfer} onChange={e => setTransfer(e.target.value)} placeholder="Appearance JSON" />
       <div className="appearance-toolbar"><button onClick={() => { setTransfer(JSON.stringify({ ...settings, base },null,2)); setMessage('Appearance package ready to copy.'); }}>Export package</button><button onClick={() => { try { const next = validateAppearance(JSON.parse(transfer)); const p = THEME_PRESETS.find(x => x.id === next.preset); setTheme(p ? p.dark ? 'dark' : 'light' : next.base); replace(next); setMessage('Appearance imported.'); } catch (e) { setMessage(e instanceof Error ? e.message : 'Invalid appearance package.'); } }}>Import package</button><button onClick={() => { replace(DEFAULT_APPEARANCE); setTheme('light'); setMessage('Classic light appearance restored.'); }}>Restore defaults</button></div>

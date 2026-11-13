@@ -7,6 +7,7 @@ import {
   MERIDIAN_CHART_NEUTRALS, MERIDIAN_CHROME_ACCENT, MERIDIAN_DARK_ALIASES, MERIDIAN_DARK_TOKENS,
   MERIDIAN_LIGHT_ALIASES, MERIDIAN_LIGHT_TOKENS, MERIDIAN_STATUS_SURFACES, isActiveMeridianAppearance,
   meridianChartColors, meridianThemeCss, type MeridianTokens,
+  MERIDIAN_ACCENTS, MERIDIAN_ACCENT_IDS, isMeridianAccent,
 } from '../meridianTheme';
 
 const root = () => document.documentElement;
@@ -219,5 +220,53 @@ describe('meridian.css treatment', () => {
     }
     expect(meridianCss).toContain('@media (prefers-reduced-motion: reduce)');
     expect(meridianCss).toContain('[data-appearance-motion="off"]');
+  });
+});
+
+describe('Meridian options', () => {
+  const surfaces = ['bg-base', 'bg-elevated', 'bg-card', 'bg-panel', 'bg-subtle', 'bg-floating'] as const;
+  const variants = [['light', MERIDIAN_LIGHT_TOKENS], ['dark', MERIDIAN_DARK_TOKENS]] as const;
+
+  it('offers teal first, then three accents that are not teal or each other', () => {
+    expect(MERIDIAN_ACCENT_IDS).toEqual(['teal', 'indigo', 'graphite', 'plum']);
+    const primaries = Object.values(MERIDIAN_ACCENTS).flatMap(a => [a.light['accent-primary'], a.dark['accent-primary']]);
+    expect(new Set(primaries).size).toBe(primaries.length);
+    expect(isMeridianAccent('indigo')).toBe(true);
+    expect(isMeridianAccent('green')).toBe(false);
+  });
+
+  it.each(Object.entries(MERIDIAN_ACCENTS))('%s meets WCAG AA in both variants', (_name, accent) => {
+    for (const [variant, base] of variants) {
+      const t = accent[variant];
+      for (const surface of surfaces) expect(contrast(t['accent-primary'], base[surface]), `${variant} ${surface}`).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(t['accent-primary'], t['accent-soft']), `${variant} on its tint`).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(base['text-inverse'], t['accent-primary']), `${variant} inverse text`).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(base['text-inverse'], t['accent-hover']), `${variant} hover`).toBeGreaterThanOrEqual(4.5);
+      expect(t['accent-primary']).not.toBe(base['border-focus']);
+    }
+  });
+
+  it('emits accent overrides scoped to each variant and omits teal', () => {
+    const css = meridianThemeCss();
+    for (const name of ['indigo', 'graphite', 'plum']) {
+      expect(css).toContain(`html:root[data-appearance="meridian"][data-meridian-accent="${name}"] {`);
+      expect(css).toContain(`html:root[data-appearance="meridian-dark"][data-meridian-accent="${name}"] {`);
+    }
+    expect(css).not.toContain('data-meridian-accent="teal"');
+  });
+
+  it('tints follow the active accent instead of a fixed teal', () => {
+    expect(MERIDIAN_LIGHT_ALIASES['--kite-europe-watchlist-row-hover']).toContain('var(--accent-primary)');
+    expect(MERIDIAN_DARK_ALIASES['--kite-europe-option-muted-overlay']).toContain('var(--accent-primary)');
+  });
+
+  it('meridian.css reads density from variables and gates the list layout on the home option', () => {
+    expect(meridianCss).toMatch(/\[data-meridian-density="compact"\][^}]*--mr-cell-y: 4px/);
+    expect(meridianCss).toMatch(/\[data-meridian-density="roomy"\][^}]*--mr-cell-y: 11px/);
+    expect(meridianCss).toContain('padding: var(--mr-cell-y) var(--mr-cell-x) !important');
+    const rules = meridianCss.replace(/\/\*[\s\S]*?\*\//g, '');
+    const listRules = rules.split('}').filter(r => /\.chooser-workspace-card|\.chooser-options/.test(r));
+    expect(listRules.length).toBeGreaterThan(4);
+    for (const rule of listRules) expect(rule, rule.trim().slice(0, 80)).toContain(':not([data-meridian-home="cards"])');
   });
 });
