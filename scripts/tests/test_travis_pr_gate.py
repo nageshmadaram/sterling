@@ -84,9 +84,27 @@ class TravisGateTests(unittest.TestCase):
                 "TRAVIS_PULL_REQUEST": "539", "TRAVIS_PULL_REQUEST_SHA": HEAD,
             }), 1)
 
-    def test_branch_build_validates_checkout_not_pr_merge_message(self):
+    def test_mainline_merge_validates_second_parent_not_merge_wrapper(self):
         with patch.object(gate, "git", side_effect=fake_git):
+            self.assertEqual(gate.reviewed_head({"TRAVIS_PULL_REQUEST": "false"}), HEAD)
+            self.assertEqual(gate.run({"TRAVIS_PULL_REQUEST": "false"}), 0)
+
+    def test_mainline_direct_commit_validates_checkout(self):
+        def direct(*args):
+            if args == ("rev-list", "--parents", "-n", "1", "HEAD"):
+                return f"{MERGE} {BASE}\n"
+            return fake_git(*args)
+        with patch.object(gate, "git", side_effect=direct):
             self.assertEqual(gate.reviewed_head({"TRAVIS_PULL_REQUEST": "false"}), MERGE)
+
+    def test_invalid_octopus_merge_fails_closed(self):
+        def octopus(*args):
+            if args == ("rev-list", "--parents", "-n", "1", "HEAD"):
+                return f"{MERGE} {BASE} {HEAD} {'d'*40}\n"
+            return fake_git(*args)
+        with patch.object(gate, "git", side_effect=octopus):
+            with self.assertRaisesRegex(gate.GateError, 'ancestry'):
+                gate.reviewed_head({"TRAVIS_PULL_REQUEST": "false"})
 
 
 if __name__ == "__main__":

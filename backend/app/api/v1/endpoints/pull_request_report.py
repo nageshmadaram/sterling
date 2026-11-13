@@ -28,7 +28,8 @@ _REPO = "nageshmadaram/sterling"
 _GITHUB = "https://api.github.com/repos/" + _REPO
 _TTL_SECONDS = 1800  # bounded public API usage, 30-minute documented freshness
 _MAX_PAGES = 5
-_MAX_CHECKED = 10  # 2 calls/PR + listing/main <=44 unauthenticated calls/hour
+_MAX_CHECKED = 10  # 2 calls/open PR + two listings/main, 30m public cache
+_RECENT_MERGED = 8  # a bounded recent-history sample, not total merged count
 _LOCK = threading.Lock()
 _CACHE: dict = {"at": 0.0, "report": None, "failed_until": 0.0}
 
@@ -111,6 +112,21 @@ def _collect() -> dict:
         raise GitHubReportUnavailable("Open PR list exceeds supported size")
     if not all(isinstance(p, dict) for p in pulls):
         raise GitHubReportUnavailable("Malformed pull-request item")
+    # A merged release's PR is not in state=open. Keep a bounded recent merged
+    # inventory so its changelog remains findable after the source merge.
+    # Failure to fetch closed PRs does not fabricate a zero count or erase
+    # open-PR evidence. This is not installed-runtime verification.
+    recent_merged = []
+    merged_history_available = False
+    try:
+        closed = _get_json('/pulls?state=closed&sort=updated&direction=desc&per_page=30&page=1')
+        if not isinstance(closed,list) or not all(isinstance(p,dict) for p in closed):
+            raise GitHubReportUnavailable('Malformed closed pull-request history')
+        recent_merged = [p for p in closed if isinstance(p.get('merged_at'),str)
+                         and p.get('merged_at')][: _RECENT_MERGED]
+        merged_history_available = True
+    except GitHubReportUnavailable:
+        pass
     head = _get_json("/branches/main")
     main_sha = ((head.get("commit") or {}).get("sha") if isinstance(head, dict) else None)
     if not isinstance(main_sha, str) or len(main_sha) != 40:
@@ -143,10 +159,23 @@ def _collect() -> dict:
             except GitHubReportUnavailable:
                 pass  # merge conflict status unknown, not falsely 'clean'
             checked += 1
+        # The GitHub PR-list payload already contains its submitted Markdown
+        # body. Carry it through, without additional API calls or guessing
+        # which draft changes are installed. Enforce an explicit size ceiling;
+        # do not silently claim a truncated document is complete.
+        raw_body = p.get('body')
+        pr_body = raw_body if isinstance(raw_body,str) else None
+        was_truncated = pr_body is not None and len(pr_body)>65_536
+        if was_truncated:
+            pr_body = pr_body[:65_536]
         items.append({
+            "body": pr_body,
+            "body_truncated": was_truncated,
             "number": number,
             "title": str(p.get("title") or "")[:300],
             "draft": p.get("draft") is True,
+            "state": "open",
+            "merged_at": None,
             "head_sha": sha,
             "updated_at": p.get("updated_at"),
             "url": f"https://github.com/{_REPO}/pull/{number}",
@@ -156,16 +185,37 @@ def _collect() -> dict:
             "ci": ci,
         })
     complete_ci = all(p["ci"]["failed"] is not None and p["ci"]["in_progress"] is not None for p in items)
+    open_items=list(items)  # workflow counts describe OPEN PRs only
+    for p in recent_merged:
+        number=p.get('number')
+        sha=((p.get('head') or {}).get('sha') if isinstance(p.get('head'),dict) else None)
+        if type(number) is not int or number < 1 or not isinstance(sha,str) or len(sha)!=40:
+            continue  # malformed merged PR is not a trustworthy display item
+        raw_body=p.get('body')
+        body=raw_body if isinstance(raw_body,str) else None
+        truncated=body is not None and len(body)>65_536
+        if truncated: body=body[:65_536]
+        items.append({
+            'body':body, 'body_truncated':truncated,
+            'number':number, 'title':str(p.get('title') or '')[:300],
+            'draft':False,'state':'merged','merged_at':p['merged_at'],
+            'head_sha':sha,'updated_at':p.get('updated_at'),
+            'url':f'https://github.com/{_REPO}/pull/{number}',
+            'mergeable':None,'mergeable_state':'unknown',
+            'ci':{'status':'not_checked','failed':None,'in_progress':None,'total':None},
+        })
     return {
         "repository": _REPO,
         "main_sha": main_sha,
         "fetched_at": datetime.now(timezone.utc).isoformat(),
         "stale": False,
-        "open_count": len(items),
-        "draft_count": sum(1 for p in items if p["draft"]),
+        "open_count": len(open_items),
+        "recent_merged_count": len(items)-len(open_items) if merged_history_available else None,
+        "merged_history_available": merged_history_available,
+        "draft_count": sum(1 for p in open_items if p["draft"]),
         "ci_complete": complete_ci,
-        "failed_workflows": sum(p["ci"]["failed"] or 0 for p in items) if complete_ci else None,
-        "in_progress_workflows": sum(p["ci"]["in_progress"] or 0 for p in items) if complete_ci else None,
+        "failed_workflows": sum(p["ci"]["failed"] or 0 for p in open_items) if complete_ci else None,
+        "in_progress_workflows": sum(p["ci"]["in_progress"] or 0 for p in open_items) if complete_ci else None,
         "pull_requests": items,
     }
 

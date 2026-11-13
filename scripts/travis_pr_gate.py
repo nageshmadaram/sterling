@@ -44,7 +44,12 @@ def reviewed_head(env: dict[str, str]) -> str:
         raise GateError("Invalid checked-out commit identity")
     pull_request = env.get("TRAVIS_PULL_REQUEST", "false")
     if pull_request == "false":
-        return checked_out
+        # On main, a normal GitHub merge commit carries a generic message.
+        # Validate the actual merged second-parent commit instead.
+        parents = git("rev-list", "--parents", "-n", "1", "HEAD").strip().split()
+        if not parents or parents[0] != checked_out or len(parents) not in (1, 2, 3):
+            raise GateError('Unexpected mainline commit ancestry')
+        return parents[2] if len(parents) == 3 else checked_out
     if not PR_NUMBER.fullmatch(pull_request):
         raise GateError("Travis pull-request number is missing or invalid")
     candidate = env.get("TRAVIS_PULL_REQUEST_SHA", "").strip()

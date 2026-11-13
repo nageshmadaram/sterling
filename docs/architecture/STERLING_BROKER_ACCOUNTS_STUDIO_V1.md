@@ -97,3 +97,27 @@ The backend's `awaiting_totp` state is intentionally required before Sterling ac
 - User-visible connected status must be confirmed against fresh Kite evidence, not simply a saved token window. Existing broker flatness, SAFE_MODE/HALT, independent broker risk review and CI release gates stay in force.
 - Other broker integrations are not automatically enabled by these generic UX patterns; each requires provider-specific authentication consent, field validation, callbacks, token lifetime, reconciliation and operations safety reviews.
 - A full broker credential vault with simultaneous multi-user access and automated sharing is outside scope. No public route should expose another user's saved credentials or TOTP seed.
+
+## Follow-up: Cancellation outcome and unavailable login grant (2026-11-13)
+
+The previously implemented active-login Cancel button prematurely claimed "cancelled" on an HTTP DELETE response, even when Kite had completed its callback concurrently. The new flow reads the owner-scoped immutable attempt ID again after DELETE and differentiates:
+
+- `cancelled`: clear the six-digit code and confirm cancellation;
+- `done`: report that Kite completed first and refresh account/broker status;
+- another terminal phase: report the observed final phase without falsely asserting cancellation;
+- still active, failed read-back, or unknown state: **no success claim**; explicitly request connection review before another attempt.
+
+The existing "Cancel existing login" recovery flow already followed these rules. These additional checks align both actions without changing the backend broker cancellation API.
+
+An embedded Kite login's permission check now treats `allowed !== true` as denied while loading, unavailable, or explicitly rejected. A failed query displays **permission could not be verified** with a retry action. It does not auto-start an assisted login or test saved broker credentials on uncertain authorization. Server-side grant checks remain authoritative; the UI is additional fail-closed feedback.
+
+**Synthetic acceptance:** 171 backend tests, 94 React UI tests (including 4 additional cancel/permission cases), TypeScript and production frontend build passed. No live Kite session, account, TOTP, position, order, Telegram notification, production host, or Cloudflare deployment was accessed.
+
+
+## Guarded handoff to official Kite login (2026-11-13)
+
+A further audit identified the possibility of opening an official Kite login while the same Sterling user's assisted login is still running. The previous recovery link launched official login directly, creating competing verification attempts with potentially ambiguous callback/session outcomes.
+
+The updated manual fallback calls the same owner-scoped cancellation procedure as the active-login Cancel action before starting a second sign-in. Manual fallback opens only if the exact attempt is read back in `cancelled` state. If the attempt already completed, Sterling reports that the connection finished and refreshes broker status. If the cancellation result remains unknown, it **does not** open another login, claim cancellation, or issue a fresh broker API call. A terminal failed attempt can use the official Kite recovery path directly. All callbacks and permission checks remain scoped to the current Sterling user.
+
+Final isolated source acceptance after this patch: **171 backend** and **96 frontend tests** passed; TypeScript and production frontend bundle passed. Tests cover verified cancellation → manual navigation, raced completion → no manual navigation, unknown outcome → no second login, and the separate explicit Cancel button. Real Kite interaction, broker browser approval and mobile-device acceptance remain open.

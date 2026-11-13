@@ -29,6 +29,7 @@ export const STATUS_META: Record<TodoStatus, { label: string; section: string; h
 };
 const ORDER: TodoStatus[] = ['in_progress', 'next', 'later', 'done'];
 const NO_TOPIC = 'General';
+const OVERRIDDEN_RULES_TOPIC = 'Overridden Rules';
 const KEY = ['todo'];
 const HISTORY_KEY = ['todo', 'history'];
 const PREFS = 'sterling.todo.view.v1';
@@ -81,10 +82,11 @@ function useTodo() {
 }
 
 export function TodoPane() {
-  const [tab, setTab] = useState<'plan' | 'history'>('plan');
+  const [tab, setTab] = useState<'plan' | 'overridden' | 'history'>('plan');
   const { list } = useTodo();
   const items = list.data?.items ?? [];
   const active = items.filter(i => !i.archived);
+  const deferredRules = active.filter(i => i.topic === OVERRIDDEN_RULES_TOPIC).length;
   const counts = ORDER.map(s => [s, active.filter(i => i.status === s).length] as const).filter(([, n]) => n);
   return (
     <section className="td-page" aria-label="To-do">
@@ -94,9 +96,55 @@ export function TodoPane() {
           <p>{counts.length ? counts.map(([s, n]) => `${n} ${STATUS_META[s].label.toLowerCase()}`).join(' · ') : 'Nothing planned yet'}</p>
         </div>
         <Segmented label="To-do view" value={tab} onChange={setTab}
-          options={[{ value: 'plan', label: 'Plan' }, { value: 'history', label: 'History' }]} />
+          options={[{ value: 'plan', label: 'Plan' }, { value: 'overridden', label: `Overridden Rules (${deferredRules})` }, { value: 'history', label: 'History' }]} />
       </header>
-      {tab === 'plan' ? <PlanView /> : <HistoryView items={items} />}
+      {tab === 'plan' ? <PlanView /> : tab === 'overridden' ? <OverriddenRulesView /> : <HistoryView items={items} />}
+    </section>
+  );
+}
+
+/**
+ * This is the real per-user To-do store, not a second task database. The topic
+ * tracks requested development exceptions and restoration work; a row never
+ * authorizes a broker or deployment control override.
+ */
+function OverriddenRulesView() {
+  const { list, create, patch } = useTodo();
+  const items = (list.data?.items ?? []).filter(
+    item => item.topic === OVERRIDDEN_RULES_TOPIC && !item.archived
+  );
+  return (
+    <section className="td-plan" aria-label="Overridden Rules">
+      <p className="td-state">
+        Development exception and remediation register. Entries describe requested
+        deferrals, their risks, owners, and the checks required before production.
+        Adding or completing an item never changes runtime gates, broker permissions,
+        SAFE_MODE, HALT, or release authorization.
+      </p>
+      <AddBar topics={list.data?.topics ?? []} defaultTopic={OVERRIDDEN_RULES_TOPIC}
+        busy={create.isPending} error={create.error ? (create.error as Error).message : ''}
+        onAdd={body => create.mutateAsync({ ...body, topic: OVERRIDDEN_RULES_TOPIC })} />
+      {list.isLoading && <p className="td-state" role="status">Loading exceptions…</p>}
+      {list.isError && <p className="td-state" role="alert">Cannot load the exception register.</p>}
+      {list.isSuccess && !items.length && (
+        <p className="td-state">
+          No exceptions recorded in your To-do database. Run the reviewed
+          seed_overridden_rules_todos.py script, or add an item here.
+        </p>
+      )}
+      {items.length > 0 && (
+        <ul className="td-list">
+          {items.map(item => (
+            <Row key={item.id} item={item} topics={list.data?.topics ?? []}
+              onChange={changes => patch.mutate({ id: item.id, ...changes })} />
+          ))}
+        </ul>
+      )}
+      {patch.isError && (
+        <p className="td-state" role="alert">
+          Could not save the change: {(patch.error as Error).message}
+        </p>
+      )}
     </section>
   );
 }

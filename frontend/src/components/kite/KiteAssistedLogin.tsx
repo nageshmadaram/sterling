@@ -27,7 +27,7 @@ function journeyStep(phase: string): number {
   if (['awaiting_totp', 'verifying_totp', 'saving_session'].includes(phase)) return 2;
   return 1;
 }
-export function KiteAssistedLogin({ accountId, autoStart = false, hideSelectorHeading = false, onSaved, onManualLogin, loginAllowed, loginAccessLoading }: { accountId?: string; autoStart?: boolean; hideSelectorHeading?: boolean; onSaved?: (accountId: string) => void; onManualLogin?: () => void; loginAllowed?:boolean; loginAccessLoading?:boolean }) {
+export function KiteAssistedLogin({ accountId, autoStart = false, hideSelectorHeading = false, onSaved, onManualLogin, loginAllowed, loginAccessLoading, loginAccessError = false, onRetryLoginAccess }: { accountId?: string; autoStart?: boolean; hideSelectorHeading?: boolean; onSaved?: (accountId: string) => void; onManualLogin?: () => void; loginAllowed?:boolean; loginAccessLoading?:boolean; loginAccessError?:boolean; onRetryLoginAccess?:()=>void }) {
   const accounts = useKiteAccounts();
   const qc = useQueryClient();
   const [selected, setSelected] = useState(accountId ?? '');
@@ -211,16 +211,61 @@ export function KiteAssistedLogin({ accountId, autoStart = false, hideSelectorHe
     catch (failure) { setError((failure as Error).message); }
     finally { submittingCode.current = false; setBusy(false); }
   };
+  const cancelCurrentLogin = async (continueOfficial: boolean) => {
+    if (!attempt || terminal(attempt.phase) || busy) return;
+    const attemptId=attempt.id;
+    setBusy(true); setError(''); setNotice('');
+    try {
+      await api.delete(`${BASE}/${encodeURIComponent(attemptId)}`);
+      // Telegram/device or manual sign-in must not be started while an
+      // unknown assisted login could still complete in another browser.
+      try {
+        const final=await api.get<Attempt>(`${BASE}/${encodeURIComponent(attemptId)}`);
+        setAttempt(previous=>previous?.id===attemptId?final:previous);
+        if (final.phase==='cancelled') {
+          setCode('');
+          if (continueOfficial && onManualLogin) {
+            setNotice('Assisted login cancelled. Continuing through the official Kite login.');
+            onManualLogin();
+          } else {
+            setNotice('Broker login cancelled. No new login session was created by this attempt.');
+          }
+        } else if (final.phase==='done') {
+          setCode('');
+          setNotice('Kite login completed before cancellation. Broker connection status is being refreshed.');
+          void qc.invalidateQueries({queryKey:['kite-accounts']});
+          void qc.invalidateQueries({queryKey:['kite-status']});
+        } else if (terminal(final.phase)) {
+          setCode('');
+          setNotice('The earlier login finished. Review its final status before another attempt.');
+        } else {
+          setError('The cancellation result is not confirmed. Review the broker connection before retrying.');
+        }
+      } catch {
+        setError('Cancellation was requested, but its final status is unknown. Refresh broker status before retrying.');
+      }
+    } catch (e) {
+      setError((e as Error).message || 'Cancellation request failed.');
+    } finally { setBusy(false); }
+  };
+  const openOfficialLogin = () => {
+    if (!onManualLogin || loginAllowed===false || loginAccessLoading || busy) return;
+    if (running) {
+      void cancelCurrentLogin(true);
+    } else {
+      onManualLogin();
+    }
+  };
   return <section aria-label="Assisted broker login" className={`assisted-login${hideSelectorHeading ? ' assisted-login--embedded' : ''}`}>
     {hideSelectorHeading && onManualLogin && <div className="kite-login-journey__official">
       <div><strong>Connect securely with Kite</strong><p>Broker-hosted sign-in is the recommended recovery path when the verification page changes.</p></div>
-      <button type="button" className="account-primary" disabled={loginAllowed===false || loginAccessLoading} onClick={onManualLogin}>Open official Kite login</button>
+      <button type="button" className="account-primary" disabled={loginAllowed===false || loginAccessLoading} onClick={openOfficialLogin}>Open official Kite login</button>
     </div>}
     {!hideSelectorHeading && <>
       <div className="account-section-heading"><strong>Broker login</strong><span className="account-caption">Saved credentials</span></div>
       {onManualLogin && <div className="kite-login-journey__official">
         <div><strong>Connect securely with Kite</strong><p>Use Kite’s official sign-in if saved-login verification fails or the broker challenge changes.</p></div>
-        <button type="button" className="account-primary" disabled={loginAllowed===false || loginAccessLoading} onClick={onManualLogin}>Open official Kite login</button>
+        <button type="button" className="account-primary" disabled={loginAllowed===false || loginAccessLoading} onClick={openOfficialLogin}>Open official Kite login</button>
       </div>}
       <label>Broker account<select aria-label="Broker account" disabled={running || busy} value={selected} onChange={e => { setSelected(e.target.value); setAttempt(null); setExistingLogin(null); setError(''); setNotice(''); }}>
         <option value="">Choose a saved broker account</option>
@@ -245,9 +290,11 @@ export function KiteAssistedLogin({ accountId, autoStart = false, hideSelectorHe
       </div>
     </div>}
     {(loginAllowed===false || loginAccessLoading) && <div className="kite-login-journey__access" role="status">
-      <strong>{loginAccessLoading?'Checking Kite login permission…':'Kite login needs administrator approval'}</strong>
-      <p>{loginAccessLoading?'Sterling is checking this user’s approved login permission.':
+      <strong>{loginAccessLoading?'Checking Kite login permission…':loginAccessError?'Kite login permission could not be verified':'Kite login needs administrator approval'}</strong>
+      <p>{loginAccessLoading?'Sterling is checking this user’s approved login permission.':loginAccessError?
+        'Sterling could not read the current access grant. Sign-in is blocked until permissions are verified; no broker session or credentials were changed.':
         'You can view your saved broker information, but only an administrator can allow Kite login management. No broker credentials have been changed.'}</p>
+      {loginAccessError && onRetryLoginAccess && <button type="button" className="account-secondary" onClick={onRetryLoginAccess}>Retry permission check</button>}
     </div>}
     {!running && !existingLogin && attempt?.phase !== 'done' && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
       <button type="button" className="account-primary" aria-label="Login with saved credentials" disabled={!selected || busy || loginAccessLoading || loginAllowed===false} onClick={() => start()}>{busy ? 'Starting…' : 'Log in'}</button>
@@ -268,7 +315,7 @@ export function KiteAssistedLogin({ accountId, autoStart = false, hideSelectorHe
       <p>{attempt.credential_status === 'accepted'
         ? 'Waiting for Kite to display your verification method. Your code field will appear here when the broker is ready.'
         : 'Verification is controlled by Kite. You will be able to enter your code as soon as Kite presents its challenge.'}</p>
-      {onManualLogin && <button type="button" className="kite-login-journey__alternate" onClick={onManualLogin}>Use Kite’s official login instead</button>}
+      {onManualLogin && <button type="button" className="kite-login-journey__alternate" onClick={openOfficialLogin}>Use Kite’s official login instead</button>}
     </section>}
     {attempt?.phase === 'awaiting_totp' && <form className="kite-verification-form kite-login-journey__verification" aria-label="Enter Kite verification code" onSubmit={async e => {
       e.preventDefault(); void submitCode(code);
@@ -279,12 +326,12 @@ export function KiteAssistedLogin({ accountId, autoStart = false, hideSelectorHe
       <span className="account-caption">Six digits are submitted once. Do not share the code through messages or support chats.</span>
       <KiteMobileAppCodeHandoff />
       <button type="submit" disabled={busy || code.length !== 6}>Verify {attempt.verification_method === 'Kite Mobile App Code' ? 'App Code' : 'TOTP'}</button>
-      {onManualLogin && <button className="kite-login-journey__alternate" type="button" onClick={onManualLogin}>Trouble getting a code? Open Kite’s official login</button>}
+      {onManualLogin && <button className="kite-login-journey__alternate" type="button" onClick={openOfficialLogin}>Trouble getting a code? Open Kite’s official login</button>}
     </form>}
     {attempt?.phase === 'failed' && verificationTrouble.has(attempt.error_code || '') && <section className="kite-login-journey__recovery" role="region" aria-label="Kite verification recovery">
       <strong>The verification step did not finish</strong>
       <p>The broker’s verification challenge may have changed or timed out. Your saved password is not proven incorrect. Use the broker-hosted login instead of repeating the same failed code.</p>
-      {onManualLogin ? <button type="button" className="account-primary" onClick={onManualLogin}>Continue on Kite</button>
+      {onManualLogin ? <button type="button" className="account-primary" onClick={openOfficialLogin}>Continue on Kite</button>
         : <p>Open this account’s Manual login option to continue directly with Kite.</p>}
     </section>}
     {attempt && <div className="assisted-progress" data-phase={attempt.phase} aria-label="Broker login progress">
@@ -333,11 +380,7 @@ export function KiteAssistedLogin({ accountId, autoStart = false, hideSelectorHe
           void qc.invalidateQueries({ queryKey: ['kite-login-credentials', selected] });
         }}
       />}
-    {running && <button type="button" disabled={busy} onClick={async () => {
-      setBusy(true);
-      try { await api.delete(`${BASE}/${encodeURIComponent(attempt!.id)}`); setAttempt(previous => previous ? { ...previous, phase: 'cancelled', message: 'Broker login cancelled.' } : null); setCode(''); }
-      catch (e) { setError((e as Error).message); } finally { setBusy(false); }
-    }}>Cancel broker login</button>}
+    {running && <button type="button" disabled={busy} onClick={() => void cancelCurrentLogin(false)}>Cancel broker login</button>}
     {notice && <p role="status">{notice}</p>}
     {error && <p role="alert">{error}</p>}
   </section>;

@@ -132,10 +132,28 @@ def get_config(uid: str | None = None) -> SnapbackConfig:
         from app.engines.snapback import validate
         stored = json.loads(raw) if isinstance(raw, str) else raw
         known = set(SnapbackConfig().as_dict())
-        return validate({k: v for k, v in dict(stored).items() if k in known})
+        values = {k: v for k, v in dict(stored).items() if k in known}
+        values = _clamp_legacy_scalp_risk(values)
+        return validate(values)
     except (ValueError, TypeError, json.JSONDecodeError) as exc:
         log.error("Stored %s config is invalid (%s); defaults OFF", STRATEGY_ID, exc)
         return SnapbackConfig(enabled=False)
+
+
+def _clamp_legacy_scalp_risk(values: dict) -> dict:
+    """Configs saved before the 2% cap may hold up to 5%. Clamp them instead of
+    rejecting the whole stored config (which would reset every setting to OFF)."""
+    from app.engines.sterling_kite_engine.schemas import MAX_RISK_PCT
+    raw = values.get("scalp_risk_pct")
+    try:
+        risk = float(raw)
+    except (TypeError, ValueError):
+        return values
+    if risk > MAX_RISK_PCT and not isinstance(raw, bool):
+        log.warning("%s: stored scalp_risk_pct %.2f%% exceeds the %.1f%% cap; using the cap",
+                    STRATEGY_ID, risk, MAX_RISK_PCT)
+        values = {**values, "scalp_risk_pct": MAX_RISK_PCT}
+    return values
 
 
 def get_effective_config(uid: str | None = None) -> SnapbackConfig:
