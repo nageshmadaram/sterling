@@ -11,6 +11,7 @@ import React from 'react';
 import { k, tint } from '../../../styles/kiteUI';
 import { Tip } from '../InfoTooltip';
 import type { BoardEntryDecision } from './boardTypes';
+import { inkOf } from './warnInk';
 
 const LABEL: Record<BoardEntryDecision['outcome'], string> = {
   entered: 'ALGO ENTERED',
@@ -51,7 +52,7 @@ export function EntryDecisionChip({ decision }: { decision: BoardEntryDecision |
         aria-label={`${LABEL[decision.outcome]}: ${decision.reason}`}
         style={{
           fontSize: 9, fontWeight: 700, whiteSpace: 'nowrap', flexShrink: 0, lineHeight: 1.3,
-          color: tone, border: `1px solid ${tint(tone, 45)}`, borderRadius: 2, padding: '0 3px',
+          color: inkOf(tone), border: `1px solid ${tint(tone, 45)}`, borderRadius: 2, padding: '0 3px',
         }}
       >
         {LABEL[decision.outcome]}
@@ -73,7 +74,7 @@ export function EntryDecisionNote({ decision }: { decision: BoardEntryDecision |
         background: tint(tone, 8), border: `1px solid ${tint(tone, 30)}`, color: k.text,
       }}
     >
-      <div style={{ fontWeight: 700, color: tone }}>
+      <div style={{ fontWeight: 700, color: inkOf(tone) }}>
         {headlineOf(decision)}{at ? ` · ${at} IST` : ''}
       </div>
       <div>{decision.reason}</div>

@@ -53,6 +53,22 @@ describe('entry decision UI', () => {
     expect(chip.getAttribute('aria-label')).toContain('daily loss limit');
   });
 
+  it('draws the blocked chip text in the readable warn ink while its border stays a pale amber tint', () => {
+    // The plain amber is about 2:1 as text on a white page; as a border or tint it is what makes
+    // the ink readable on top. Only the text colour changes.
+    render(<EntryDecisionChip decision={d} />);
+    const chip = screen.getByTestId('entry-decision');
+    expect(chip).toHaveStyle({ color: 'var(--k-warn-ink)' });
+    expect(chip.style.border).toContain('--k-amber');
+  });
+
+  it('keeps entered and failed chips in their own green and red', () => {
+    const { rerender } = render(<EntryDecisionChip decision={{ ...d, outcome: 'entered' }} />);
+    expect(screen.getByTestId('entry-decision')).toHaveStyle({ color: 'var(--k-green)' });
+    rerender(<EntryDecisionChip decision={{ ...d, outcome: 'failed' }} />);
+    expect(screen.getByTestId('entry-decision')).toHaveStyle({ color: 'var(--k-red)' });
+  });
+
   it('detail note says why, in plain words, with the engine line', () => {
     render(<EntryDecisionNote decision={d} />);
     const note = screen.getByTestId('entry-decision-note');

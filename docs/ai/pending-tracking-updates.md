@@ -115,3 +115,39 @@
   "reconciliation": "Find or create the real KITE To-do item, save these details, read it back, set this record to reconciled and add the real todo_id."
 }
 ```
+
+## Remaining amber text on the Signals boards — 13 November 2026
+
+- Status: pending; local implementation and validation complete. Live tracking
+  reconciliation remains pending. Not merged and not deployed.
+- Branch: `ccr-a3c0944b-vfrf8f`.
+- Goal: use the readable warn ink wherever plain amber was used as text, and nowhere else.
+- Scope: ten frontend components, a small `inkOf()` helper in `board/warnInk.ts`, tests and the plan notes. No backend, trading, execution or broker change.
+
+```sterling-work-record
+{
+  "id": "pending:amber-text-remaining-20261113",
+  "status": "pending",
+  "title": "Use the warn ink for the remaining amber warning text",
+  "branch": "ccr-a3c0944b-vfrf8f",
+  "goal": "Make every remaining amber warning label, chip and banner readable, without touching fills, dots, borders or tints.",
+  "scope": "EngineTerminal, OIView, SignalImpactCalculator, SterlingKiteEnginePane, BoardDetailPane, EntryDecision, SignalBoard, StatCard, supertrendAdapter, warnInk.ts, two tests and docs/design/meridian-redesign-plan.md. No backend, trading, execution or broker code.",
+  "blocker": "The operator tracker runtime is not available in this cloud container: scripts/sterling_todo.py fails on a missing pydantic_settings module, and no backend runtime or database is mounted.",
+  "plan": [
+    "Read each remaining amber use in context and decide: fill, dot or border stays; text on the page or on its own tint changes.",
+    "Add inkOf() that swaps only the plain amber and apply it to text colours only.",
+    "Audit contrast before and after with synthetic data, add tests, and re-run the suites.",
+    "Reconcile the live KITE To-do item when tracker access returns."
+  ],
+  "verification": [
+    "Open KITE, the Signals dock and the SuperTrend tab with a replay feed and a row that automatic entry blocked.",
+    "Expect the MARKET REPLAY banner and the ALGO BLOCKED chip in dark gold on Light and light gold on Dark, readable on both, with their amber tint and border unchanged."
+  ],
+  "validation": [
+    "Before: the MARKET REPLAY banner and the ALGO BLOCKED chip measured 2.03:1 with synthetic data. After: no amber-related findings in Meridian or Meridian Dark.",
+    "Unit 2,730 passed in the components, styles and appearance suites; tsc passed; ui:meridian 5 of 5; theme-contrast e2e 60 of 60; Stellar suites 43 of 43; SDL literal counts equal to main.",
+    "Found, not fixed: the ALGO BLOCKED chip is clipped to AL in a default-width dock (a layout limit of PR #656's feature). Not verified: real broker data, and states not reachable with the fixtures (OI sample chip, terminal WARN lines, risk-reward colour)."
+  ],
+  "reconciliation": "Find or create the real KITE To-do item, save these details, read it back, set this record to reconciled and add the real todo_id."
+}
+```

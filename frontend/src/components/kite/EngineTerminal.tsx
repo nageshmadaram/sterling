@@ -32,7 +32,7 @@ const LEVEL_META: Record<Level, { color: string }> = {
   DEBUG:   { color: k.dim },
   INFO:    { color: k.blue },
   SUCCESS: { color: k.green },
-  WARN:    { color: k.amber },
+  WARN:    { color: 'var(--k-warn-ink)' },
   ERROR:   { color: k.red },
 };
 
