@@ -1,3 +1,39 @@
+## Backend boot failure from systemd-inhibit — 14 November 2026
+
+- Status: pending; local implementation and validation complete. Live tracking
+  reconciliation remains pending.
+- Branch: `ccr-a3c0944b-vfrf8f-keep-awake`.
+- Goal: the backend must start on the first attempt after a reboot.
+- Scope: `scripts/sterling_keep_awake.sh`, `scripts/install_keep_awake.sh`, `scripts/keep_awake_dropin.py`, `deploy/systemd/sterling-keep-awake.service`, a comment in `deploy/systemd/sterling-backend.service`, and tests. No backend, trading, execution or broker code.
+
+```sterling-work-record
+{
+  "id": "pending:keep-awake-boot-20261114",
+  "status": "pending",
+  "title": "Start the backend outside systemd-inhibit so a refused lid-switch lock cannot fail it at boot",
+  "branch": "ccr-a3c0944b-vfrf8f-keep-awake",
+  "goal": "After every reboot the backend's first start failed with systemd-inhibit Access denied and came up only on systemd's 10 s retry; the backend must start first time.",
+  "scope": "scripts/sterling_keep_awake.sh, scripts/install_keep_awake.sh, scripts/keep_awake_dropin.py, deploy/systemd/sterling-keep-awake.service, deploy/systemd/sterling-backend.service comment, scripts/tests/test_keep_awake_dropin.py. No backend, trading, execution or broker code.",
+  "blocker": "The operator tracker runtime is not available in this cloud container; no backend runtime or database is mounted.",
+  "plan": [
+    "Move the sleep, idle and lid-switch locks into their own user unit that retries until logind allows them, holding the sleep and idle locks it is allowed meanwhile.",
+    "Rewrite the host drop-in so ExecStart runs the supervisor directly, keeping the command exactly, with a backup and a rollback.",
+    "Refuse a backend restart during NSE hours; verify with unit tests and a dry run against fake systemctl."
+  ],
+  "verification": [
+    "On the host run scripts/install_keep_awake.sh --restart outside market hours; expect the drop-in diff, sterling-keep-awake.service enabled, and the backend live.",
+    "Run systemd-inhibit --list and expect a sterling lock for sleep:idle:handle-lid-switch.",
+    "Reboot; journalctl --user -u sterling-backend shows no Failed to inhibit line and a single start."
+  ],
+  "validation": [
+    "Unit tests 9 of 9: drop-in rewrite keeps the backend command exactly, is idempotent, refuses unrecognised files; keep-awake loop holds the full lock when allowed and falls back to sleep:idle with retry when refused.",
+    "Installer dry run against a fake home and systemctl: rewrite with backup, enable, restart and health wait; rerun is a no-op; rollback restores the original byte for byte; a weekday 10:15 IST run refuses the restart.",
+    "Not verified: a real reboot on the host."
+  ],
+  "reconciliation": "Find or create the real KITE To-do item, save these details, read it back, set this record to reconciled and add the real todo_id."
+}
+```
+
 
 
 ## Chip clipping, sign-in theming and brand-orange contrast — 13 November 2026

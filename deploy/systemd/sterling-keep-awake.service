@@ -1,0 +1,27 @@
+# Sterling keep-awake: blocks sleep, idle and lid-switch suspend while the
+# backend runs. Separate from sterling-backend.service so a refused logind
+# lock (for example straight after a reboot, before any login session exists)
+# can never stop or delay the trading backend.
+#
+# Install alongside the backend unit and enable it:
+#   cp deploy/systemd/sterling-keep-awake.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now sterling-keep-awake
+# Existing hosts that wrap the backend in systemd-inhibit: run
+#   scripts/install_keep_awake.sh
+[Unit]
+Description=Sterling keep-awake (blocks sleep, idle and lid-switch suspend while the backend runs)
+PartOf=sterling-backend.service
+After=sterling-backend.service
+# Never give up retrying: the lid-switch lock may only become available after login.
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+ExecStart=%h/Sterling/scripts/sterling_keep_awake.sh
+Restart=always
+RestartSec=15
+SyslogIdentifier=sterling-keep-awake
+
+[Install]
+WantedBy=sterling-backend.service
