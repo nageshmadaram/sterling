@@ -8,6 +8,7 @@ import {api} from '../../utils/api';
 import './ChangelogPane.css';
 import './PullRequestReportPane.css';
 import {DeliveryFlowView} from './DeliveryFlowView';
+import {ReleaseControlSection} from './ReleaseControlSection';
 
 export type ReportCi={
  status:'completed'|'failed'|'in_progress'|'no_runs'|'unavailable'|'incomplete'|'not_checked';
@@ -124,6 +125,7 @@ export function PullRequestReportPane(){
     </div>
    </header>
    <DeliveryFlowView/>
+   <ReleaseControlSection report={data||null} reportStale={!!data?.stale||query.isError}/>
    {query.isLoading&&!data&&<div role="status" className="release-message">Loading GitHub pull requests…</div>}
    {query.isError&&!data&&<div role="alert" className="release-message">
     Live PR report unavailable. No zero counts are inferred.

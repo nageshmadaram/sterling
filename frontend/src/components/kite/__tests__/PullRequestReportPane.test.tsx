@@ -37,7 +37,7 @@ it('loads dynamic GitHub data and clearly distinguishes CI workflow conclusions'
  const link=screen.getByRole('link',{name:'Open PR #437 on GitHub'});
  expect(link).toHaveAttribute('href','https://github.com/nageshmadaram/sterling/pull/437');
  expect(link).toHaveAttribute('rel','noopener noreferrer');
- const rows=screen.getAllByRole('row');
+ const rows=within(document.querySelector('.pr-report-table') as HTMLElement).getAllByRole('row');
  expect(rows).toHaveLength(3);
  expect(within(rows[1]).getByText('Draft')).toBeInTheDocument();
  expect(within(rows[2]).getByText('1 running/queued')).toBeInTheDocument();
@@ -64,7 +64,7 @@ it('never reports zero failures when CI evidence is incomplete',async()=>{
 it('shows stale report warning rather than claiming live results',async()=>{
  mock.get.mockResolvedValue({...sample,stale:true});
  view();await screen.findByRole('link',{name:'Open PR #437 on GitHub'});
- expect(screen.getByRole('alert')).toHaveTextContent('last verified snapshot');
+ expect(screen.getAllByRole('alert').some(a=>a.textContent?.includes('last verified snapshot'))).toBe(true);
 });
 it('shows a bounded failure state without inventing PR counts',async()=>{
  mock.get.mockRejectedValue(new Error('offline'));
