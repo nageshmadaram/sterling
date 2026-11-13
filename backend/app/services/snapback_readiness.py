@@ -349,6 +349,9 @@ REASON_TEXT: Dict[str, str] = {
     "hedge_opposes_open_hedge": "This hedge would net against an open Snapback hedge on the same futures contract.",
     "hedge_incomplete": "An entry is still waiting for its futures hedge; no new position is opened until it fills.",
     "max_open_positions": "The open-position cap is reached.",
+    "scalp_daily_trade_cap": "The scalp daily trade limit is reached; no more scalp entries today.",
+    "scalp_daily_loss_limit": "Today's scalp losses reached the scalp daily loss limit; no more scalp entries today.",
+    "scalp_cooldown": "The scalp entry cooldown after the last exit has not finished yet.",
     "evidence_not_promoted": ("Automatic Snapback entries need a current walk-forward promotion "
                               "(set STERLING_SNAPBACK_EVIDENCE_WAIVED=1 to waive); manual entries still work."),
     "exceeds_freeze_quantity": "The order would exceed the exchange freeze quantity for one order; lower the lots.",

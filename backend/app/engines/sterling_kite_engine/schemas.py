@@ -60,6 +60,20 @@ class OptionLeg(BaseModel):
     algo_pick: Optional[bool] = None
 
 
+class EntryDecision(BaseModel):
+    """What automatic entry decided for this signal on its latest pass (audit UI-ST-03-1).
+
+    Set at read time by ``kite_engine.entry_decisions.annotate``; never stored with the row.
+    """
+    outcome: Literal["entered", "blocked", "failed", "not_taken"]
+    code: str
+    reason: str
+    detail: str = ""
+    decided_ms: int = 0
+    signal_ts_ms: int = 0
+    symbol: str = ""
+
+
 class EngineSignalRow(BaseModel):
     scan_refresh_state: Optional[ScanRefreshState] = None
     horizon_mode: str = 'swing'
@@ -146,6 +160,8 @@ class EngineSignalRow(BaseModel):
     #: A row from a mode SuperTrend is not set to trade in: shown so the board can filter by
     #: mode, never offered for entry (switch the strategy's mode to trade it).
     view_only: bool = False
+    #: Why automatic entry did or did not take this signal (read-time annotation only).
+    entry_decision: Optional[EntryDecision] = None
     #: A confluence transition seen only on the still-FORMING bar. Shown so the board
     #: can preview it, but it can repaint before the bar closes: never active, never
     #: fresh, never auto-executed. The closed-bar scan decides once the bar closes.
@@ -696,11 +712,17 @@ class EngineConfigModel(BaseModel):
 
     @classmethod
     def production(cls) -> "EngineConfigModel":
-        """Validated, fail-safe production configuration preset.
+        """Risk-hardened ("fail-safe") configuration preset. NOT evidence of profit.
 
-        Hardened defaults from 7.5y IS/OOS parameter sweeps:
-        - trail_target = 'fast' (mult 1.0, 4/4 indices OOS positive)
-        - exit_mode = 'one_red' (tightest validated exit)
+        The preset tightens stops, filters and loss limits. It keeps the default
+        vehicle (buying OTM/ATM options), and the retained study found that wrapper
+        net-negative out of sample: 0 of 60 configs OOS net-positive
+        (``docs/kite_st_permutation_backtest.md``). The "4/4 indices OOS positive"
+        trail result below is the delta-1 signal, not option buying (audit ST-02).
+
+        Settings chosen from 7.5y IS/OOS parameter sweeps:
+        - trail_target = 'fast' (mult 1.0; best of the trails on the delta-1 signal)
+        - exit_mode = 'one_red' (tightest exit tested)
         - price_stop_exit = True (enforces price stop breach)
         - adx_min = 25.0 (filters false signals, win rate 46% -> 60%)
         - time_stop_bars = 48 (theta protection on long options)

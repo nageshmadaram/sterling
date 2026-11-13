@@ -31,6 +31,7 @@ import { DraggableColHeader, makeHscrollSync } from './tableMechanics';
 import { useKiteSettings } from '../../../store/useKiteSettings';
 import { fitColumns } from './columnFit';
 import { Tip } from '../InfoTooltip';
+import { EntryDecisionChip } from './EntryDecision';
 import { InstrumentLabel, parseInstrument } from '../InstrumentLabel';
 import { fmtMoney, fmtPnl, fmtPx } from '../../../lib/format';
 import { EMA_TREND_MODE_LABEL } from '../../../types/emaTrend';
@@ -464,6 +465,7 @@ function cellContent(
                   </span>
                 </Tip>
               )}
+              {signal.algoPick !== false && <EntryDecisionChip decision={signal.entryDecision} />}
             </span>
           ),
         };

@@ -154,3 +154,61 @@ it('provides API-key editing only inside Advanced and only with update permissio
   expect(screen.getByRole('button', { name: 'Save changes' })).toBeInTheDocument();
   expect(screen.getByLabelText(/New API secret/)).toHaveAttribute('type','password');
 });
+
+it('requires administrator Kite login permission before enabling active-account switch', async () => {
+  state.capabilities={isPending:false,isError:false,data:policy(true,true),refetch:state.refetch};
+  state.get.mockImplementation(async(url:string)=>
+    url==='/api/v1/kite/login-management/access'
+      ? {allowed:false,reason:'administrator_permission_required'}
+      : {username:'AA001',password_saved:true,automatic_login_available:true});
+  const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+  render(<QueryClientProvider client={client}>
+    <AccountCard acc={{...account,is_active:false}}
+      loginPreference={{account_id:null,revision:0}}/>
+  </QueryClientProvider>);
+  fireEvent.click(screen.getByRole('button',{name:/Manage Kite/}));
+  await waitFor(()=>expect(state.get).toHaveBeenCalledWith('/api/v1/kite/login-management/access'));
+  fireEvent.click(screen.getByText('Advanced options'));
+  expect(screen.getByRole('button',{name:'Set as active'})).toBeDisabled();
+  expect(await screen.findByText(/administrator must approve Kite login management/)).toBeVisible();
+  expect(state.put).not.toHaveBeenCalled();
+});
+
+it('enables the switch control when the current user has an explicit login grant', async () => {
+  state.capabilities={isPending:false,isError:false,data:policy(true,true),refetch:state.refetch};
+  state.get.mockImplementation(async(url:string)=>
+    url==='/api/v1/kite/login-management/access'
+      ? {allowed:true,reason:'permitted'}
+      : {username:'AA001',password_saved:true,automatic_login_available:true});
+  const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+  render(<QueryClientProvider client={client}>
+    <AccountCard acc={{...account,is_active:false}}
+      loginPreference={{account_id:null,revision:0}}/>
+  </QueryClientProvider>);
+  fireEvent.click(screen.getByRole('button',{name:/Manage Kite/}));
+  await waitFor(()=>expect(state.get).toHaveBeenCalledWith('/api/v1/kite/login-management/access'));
+  fireEvent.click(screen.getByText('Advanced options'));
+  await waitFor(()=>expect(screen.getByRole('button',{name:'Set as active'})).toBeEnabled());
+  expect(state.put).not.toHaveBeenCalled();
+});
+
+
+it('fails closed and offers a retry when Kite login grant cannot be verified', async () => {
+  state.capabilities={isPending:false,isError:false,data:policy(true,true),refetch:state.refetch};
+  state.get.mockImplementation(async(url:string)=>{
+    if(url==='/api/v1/kite/login-management/access')throw new Error('Permission service unavailable');
+    return {username:'AA001',password_saved:true,automatic_login_available:true};
+  });
+  const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+  render(<QueryClientProvider client={client}>
+    <AccountCard acc={{...account,is_active:false}}
+      loginPreference={{account_id:null,revision:0}}/>
+  </QueryClientProvider>);
+  fireEvent.click(screen.getByRole('button',{name:/Manage Kite/}));
+  fireEvent.click(screen.getByText('Advanced options'));
+  const error=await screen.findByRole('alert');
+  expect(error).toHaveTextContent('Could not verify your Kite login permission');
+  expect(screen.getByRole('button',{name:'Set as active'})).toBeDisabled();
+  expect(screen.getByRole('button',{name:'Retry login access check'})).toBeEnabled();
+  expect(state.put).not.toHaveBeenCalled();
+});

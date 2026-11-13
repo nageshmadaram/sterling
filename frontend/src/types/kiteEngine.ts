@@ -113,8 +113,23 @@ export interface EngineSignalRow {
   direction_policy?: 'long_only' | null;
   /** Why legs not marked `algo_pick` differ from what automatic entry buys. */
   algo_pick_note?: string | null;
+  /** Why automatic entry did or did not take this signal on its latest pass (audit UI-ST-03-1). */
+  entry_decision?: EntryDecision | null;
   horizon_mode?: 'ultra_scalping' | 'scalping' | 'intraday' | 'overnight' | 'swing';
   signal_timeframe_minutes?: number;
+}
+
+export interface EntryDecision {
+  outcome: 'entered' | 'blocked' | 'failed' | 'not_taken';
+  /** Short classified code, e.g. drawdown_breaker, daily_loss, auto_off, not_taken. */
+  code: string;
+  /** One plain sentence for the trader. */
+  reason: string;
+  /** The engine's own log line, when there was one. */
+  detail?: string;
+  decided_ms?: number;
+  signal_ts_ms?: number;
+  symbol?: string;
 }
 
 export interface SignalsResponse {

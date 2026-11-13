@@ -437,6 +437,9 @@ describe('Safeguards', () => {
     render(<TradingModeControls />);
     fireEvent.click(screen.getByRole('button', { name: /Load Production Preset/ }));
     expect(presetMutate).not.toHaveBeenCalled();
+    // Audit ST-02: the confirmation states the evidence, not a "validated" claim.
+    expect(screen.getByTestId('preset-evidence')).toHaveTextContent(/0 of 60/);
+    expect(screen.getByTestId('preset-evidence')).toHaveTextContent(/does not make the strategy profitable/);
     fireEvent.click(screen.getByRole('button', { name: 'Apply Preset' }));
     expect(presetMutate).toHaveBeenCalledTimes(1);
   });
