@@ -826,7 +826,8 @@ function GroupHeader({ signal, legCount, expanded, onToggle, onOpenDetail, nowMs
           wherever the count happened to end. Fixed tracks make each a column.
           (An earlier pass at reordering these also left the badges nested INSIDE
           the count's span, which is why they rendered jammed against it.) */}
-      <span className="sb-parent-fields" style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flex: 1 }}>
+      {/* overflow hidden: the fields have fixed tracks, so in a narrow dock they overflow their box and used to paint over the flags (Ready, Trend turned) on the right. Tip renders through a portal, so clipping cannot cut a tooltip. */}
+      <span className="sb-parent-fields" style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flex: 1, overflow: 'hidden' }}>
         <span style={{ color: k.dim, display: 'inline-flex', flexShrink: 0 }}><Chevron open={expanded} /></span>
 
         {/* A FIXED track, not a growing one. `instrumentFlex()` grows, which
