@@ -2,6 +2,7 @@ import React from 'react';
 import { k, tint } from '../../styles/kiteUI';
 import type { KiteLoginPhase } from '../../hooks/useKite';
 import { KiteLoginLinkFallback } from './KiteLoginLinkFallback';
+import { KiteMobileAppCodeHandoff } from './KiteMobileAppCodeHandoff';
 
 /**
  * The Kite login handshake, shown inside the app.
@@ -96,6 +97,7 @@ export function KiteLoginModal({
 
         <div style={{ padding: '14px 16px', fontSize: 11, color: k.dim, lineHeight: 1.6 }}>
           {body}
+          {phase === 'waiting' && <div style={{ marginTop: 12 }}><KiteMobileAppCodeHandoff /></div>}
           {!done && loginUrl && onContinue && <KiteLoginLinkFallback url={loginUrl} onContinue={onContinue} />}
           {!done && !failed && (
             /* A determinate bar would be a lie: how long this takes is however

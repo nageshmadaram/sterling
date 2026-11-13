@@ -20,9 +20,9 @@ from pydantic import BaseModel
 from app.core import tokens
 from app.core.auth import UserContext, get_current_user
 from app.core.passwords import hash_password, verify_password
-from app.core.rate_limit import check_login, check_refresh
+from app.core.rate_limit import check_login, check_refresh, check_mfa
 from app.core.logging import get_logger
-from app.services.auth import user_store
+from app.services.auth import user_store, mfa
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 from .sterling_users import router as users_router
@@ -68,10 +68,11 @@ class MeResponse(BaseModel):
     visibility: dict[str, bool]
     policy_revision: int
     administrator: bool
+    account_type: str
 
 
-@router.post("/login", response_model=TokenResponse)
-async def login(request: Request, form: OAuth2PasswordRequestForm = Depends()) -> TokenResponse:
+@router.post("/login")
+async def login(request: Request, response: Response, form: OAuth2PasswordRequestForm = Depends()) -> dict:
     check_login(request)
     user = user_store.get_by_username(form.username)
     if user is None or not user.is_active:
@@ -90,22 +91,18 @@ async def login(request: Request, form: OAuth2PasswordRequestForm = Depends()) -
             detail="Incorrect username or password",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    log.info("login ok user=%.64r peer=%s", user.username, _peer(request))
-    from app.services.auth import login_activity
-    import time
-    login_activity.record(user.id,user.token_version,request,login=True,expires_ms=int(time.time()*1000)+tokens.ACCESS_TTL_S*1000)
-    return TokenResponse(
-        access_token=tokens.mint_access(user.id, user.username, user.role, user.token_version),
-        refresh_token=tokens.mint_refresh(user.id, user.username, user.role, user.token_version),
-    )
+    response.headers['Cache-Control'] = 'no-store'
+    log.info('password verified; MFA challenge issued user=%.64r peer=%s', user.username, _peer(request))
+    return {'challenge_token': mfa.challenge(user), 'requires_totp': True,
+            'setup_required': not mfa.status(user.id)['enrolled']}
 
 
 class TelegramSignIn(BaseModel):
     init_data: str
 
 
-@router.post("/telegram", response_model=TokenResponse)
-async def telegram_sign_in(request: Request, body: TelegramSignIn) -> TokenResponse:
+@router.post("/telegram")
+async def telegram_sign_in(request: Request, response: Response, body: TelegramSignIn) -> dict:
     """Exchange Telegram Mini App initData for a normal Sterling session.
 
     initData is only fresh for an hour and Telegram renews it only when the
@@ -115,19 +112,78 @@ async def telegram_sign_in(request: Request, body: TelegramSignIn) -> TokenRespo
     check_login(request)
     from app.services.notifications.telegram_webapp_auth import resolve_user
     user = resolve_user(body.init_data)
-    log.info("telegram sign-in ok user=%.64r peer=%s", user.username, _peer(request))
+    response.headers['Cache-Control'] = 'no-store'
+    log.info('Telegram identity verified; MFA challenge issued user=%.64r peer=%s', user.username, _peer(request))
+    return {'challenge_token': mfa.challenge(user), 'requires_totp': True,
+            'setup_required': not mfa.status(user.id)['enrolled']}
+
+
+class MFAChallengeRequest(BaseModel):
+    challenge_token: str
+
+
+class MFAVerifyRequest(MFAChallengeRequest):
+    code: str
+
+
+def _completed_session(user, request: Request) -> TokenResponse:
     from app.services.auth import login_activity
     import time
-    login_activity.record(user.id,user.token_version,request,login=True,expires_ms=int(time.time()*1000)+tokens.ACCESS_TTL_S*1000)
+    auth_time = int(time.time())
+    login_activity.record(user.id, user.token_version, request, login=True,
+                          expires_ms=auth_time * 1000 + tokens.ACCESS_TTL_S * 1000)
     return TokenResponse(
-        access_token=tokens.mint_access(user.id, user.username, user.role, user.token_version),
-        refresh_token=tokens.mint_refresh(user.id, user.username, user.role, user.token_version),
+        access_token=tokens.mint_access(user.id, user.username, user.role,
+                                        user.token_version, mfa_verified=True, auth_time=auth_time),
+        refresh_token=tokens.mint_refresh(user.id, user.username, user.role,
+                                          user.token_version, mfa_verified=True, auth_time=auth_time),
     )
+
+
+@router.post('/mfa/enroll/start')
+async def mfa_enroll_start(request: Request, response: Response, body: MFAChallengeRequest):
+    check_mfa(request)
+    response.headers['Cache-Control'] = 'no-store'
+    try:
+        return mfa.begin_enrollment(body.challenge_token)
+    except mfa.MFAError as exc:
+        raise HTTPException(401, str(exc)) from None
+    except RuntimeError:
+        raise HTTPException(503, 'Authenticator service unavailable') from None
+
+
+@router.post('/mfa/enroll/confirm')
+async def mfa_enroll_confirm(request: Request, response: Response, body: MFAVerifyRequest):
+    check_mfa(request)
+    response.headers['Cache-Control'] = 'no-store'
+    try:
+        user, recovery = mfa.enroll(body.challenge_token, body.code)
+        return {'session': _completed_session(user, request).model_dump(), 'recovery_codes': recovery}
+    except mfa.MFAError as exc:
+        raise HTTPException(401, str(exc)) from None
+    except RuntimeError:
+        raise HTTPException(503, 'Authenticator service unavailable') from None
+
+
+@router.post('/mfa/verify', response_model=TokenResponse)
+async def mfa_verify(request: Request, response: Response, body: MFAVerifyRequest):
+    check_mfa(request)
+    response.headers['Cache-Control'] = 'no-store'
+    try:
+        return _completed_session(mfa.verify(body.challenge_token, body.code), request)
+    except mfa.MFAError as exc:
+        raise HTTPException(401, str(exc)) from None
+    except RuntimeError:
+        raise HTTPException(503, 'Authenticator service unavailable') from None
 
 
 @router.post("/refresh", response_model=TokenResponse)
 async def refresh(request: Request, body: RefreshRequest) -> TokenResponse:
     check_refresh(request)
+    try:
+        mfa.require_secure_keys()
+    except RuntimeError:
+        raise HTTPException(503, 'Secure authentication configuration required') from None
     try:
         claims = tokens.decode(body.refresh_token, expected_typ="refresh")
     except tokens.TokenError:
@@ -137,25 +193,34 @@ async def refresh(request: Request, body: RefreshRequest) -> TokenResponse:
             headers={"WWW-Authenticate": "Bearer"},
         )
     user = user_store.get_by_id(claims.get("sub") or "")
-    if user is None or not user.is_active or int(claims.get("ver", -1)) != int(user.token_version):
+    if (user is None or not user.is_active or
+            int(claims.get("ver", -1)) != int(user.token_version) or
+            claims.get('mfa') is not True or not user_store.session_is_current(user.id, int(claims['ver']), require_mfa=True)):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid refresh token",
             headers={"WWW-Authenticate": "Bearer"},
         )
     return TokenResponse(
-        access_token=tokens.mint_access(user.id, user.username, user.role, user.token_version),
-        refresh_token=tokens.mint_refresh(user.id, user.username, user.role, user.token_version, remembered=bool(claims.get("remembered"))),
+        access_token=tokens.mint_access(user.id, user.username, user.role, user.token_version, mfa_verified=True, auth_time=claims['auth_time']),
+        refresh_token=tokens.mint_refresh(user.id, user.username, user.role, user.token_version, mfa_verified=True, auth_time=claims['auth_time']),
     )
 
 
 @router.post("/remember", response_model=TokenResponse)
-async def remember(user: UserContext = Depends(get_current_user)) -> TokenResponse:
-    """Remember this authenticated operator device; logout/version revocation remains authoritative."""
+async def remember(request: Request, user: UserContext = Depends(get_current_user)) -> TokenResponse:
+    """No persistent MFA bypass: authenticated sessions have normal finite TTL."""
+    token = request.headers.get('Authorization', '').removeprefix('Bearer ').strip()
+    try:
+        claims = tokens.decode(token, expected_typ='access')
+    except tokens.TokenError:
+        raise HTTPException(401, 'Invalid session') from None
+    if (claims.get('mfa') is not True
+            or not user_store.session_is_current(user.user_id, int(claims['ver']), require_mfa=True)):
+        raise HTTPException(403, 'Authenticator verification required')
     stored = user_store.get_by_id(user.user_id)
-    if stored is None or not stored.is_active:
-        raise HTTPException(status_code=401, detail="Invalid session")
-    return TokenResponse(access_token=tokens.mint_access(stored.id,stored.username,stored.role,stored.token_version),refresh_token=tokens.mint_refresh(stored.id,stored.username,stored.role,stored.token_version,remembered=True))
+    return TokenResponse(access_token=tokens.mint_access(stored.id,stored.username,stored.role,stored.token_version,mfa_verified=True,auth_time=claims['auth_time']),
+                         refresh_token=tokens.mint_refresh(stored.id,stored.username,stored.role,stored.token_version,mfa_verified=True,auth_time=claims['auth_time']))
 
 
 @router.post("/logout")
@@ -167,12 +232,14 @@ async def logout(user: UserContext = Depends(get_current_user)) -> dict:
 
 @router.get("/me", response_model=MeResponse)
 async def me(response: Response, user: UserContext = Depends(get_current_user)) -> MeResponse:
-    from app.services.auth import account_policy
+    from app.services.auth import account_policy, configuration_policy
     response.headers['Cache-Control'] = 'no-store, private'
     try:
         policy = account_policy.read(user.user_id)
+        configuration = configuration_policy.read(user.user_id)
     except account_policy.PolicyUnavailable as exc:
         raise HTTPException(503, str(exc)) from None
     return MeResponse(user_id=user.user_id, username=user.username, role=user.role,
                       features=policy.features, visibility=policy.visibility, policy_revision=policy.revision,
-                      administrator=policy.administrator)
+                      administrator=policy.administrator,
+                      account_type=account_policy.account_type(policy, configuration))

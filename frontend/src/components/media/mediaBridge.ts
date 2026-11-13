@@ -2,12 +2,12 @@ import {readMediaSuggestions, type MediaSuggestion} from './mediaSuggestions';
 
 export type MediaKind = 'tv' | 'radio';
 export type MediaCommand = {
-  action: 'shortcut' | 'appearance' | 'theme' | 'search' | 'more' | 'startup' | 'suggest' | 'select-suggestion' | 'play-search' | 'collapse' | 'minimize' | 'sources' | 'back';
+  action: 'explore' | 'shortcut' | 'appearance' | 'theme' | 'search' | 'more' | 'startup' | 'suggest' | 'select-suggestion' | 'play-search' | 'collapse' | 'minimize' | 'sources' | 'back';
   value?: string;
   requestId?: string;
 };
 export type MediaSuggestionResponse = {query: string; items: MediaSuggestion[]; requestId?: string};
-const common = new Set(['shortcut','appearance','theme','search','more','startup','sources','suggest','select-suggestion','back']);
+const common = new Set(['explore','shortcut','appearance','theme','search','more','startup','sources','suggest','select-suggestion','back']);
 /** Sterling's players have one skin. */
 export type MediaTheme = 'library';
 // Legacy migration: skin ids saved or sent before the single Library skin are

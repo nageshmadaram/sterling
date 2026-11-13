@@ -113,7 +113,7 @@ for (const scenario of ['offline','empty','partial','failed'] as StellarScenario
 
 test('switching theme preserves account form identity and restores the ordinary shell',async({page})=>{
   await mockStellarApp(page);await page.goto('/kite');await ready(page);
-  await page.getByRole('button',{name:'Menu',exact:true}).click();await page.getByRole('button',{name:'Appearance',exact:true}).click();
+  await page.getByRole('button',{name:'Menu',exact:true}).click();await page.getByRole('dialog',{name:'Account and navigation'}).getByRole('button',{name:/^Appearance(?:\s|$)/}).click();
   const profile=page.getByRole('dialog',{name:'Sterling profile'});await expect(profile).toBeVisible();
   const handle=await profile.elementHandle();
   await profile.getByRole('button',{name:'light',exact:true}).click();
@@ -142,6 +142,56 @@ test('new shell, overview and command palette meet accessibility checks',async({
   await page.getByRole('button',{name:'Open command palette',exact:true}).click();
   const commands=await new AxeBuilder({page}).include('.st-command').withTags(['wcag2a','wcag2aa','wcag21aa']).analyze();
   expect(commands.violations.map(item=>({id:item.id,targets:item.nodes.map(node=>node.target)}))).toEqual([]);
+});
+
+for (const theme of ['stellar','stellar-dark'] as const) for (const width of [390,1440]) {
+  test(`${theme} ${width}: product ledger filters, density and dialog focus`,async({page},info)=>{
+    await page.setViewportSize({width,height:960});await mockStellarApp(page,theme);
+    await page.route('**/api/v1/kite/orders',route=>route.fulfill({json:[
+      {order_id:'working-1',tradingsymbol:'ALPHA',exchange:'NSE',product:'CNC',status:'OPEN',quantity:5,filled_quantity:0,transaction_type:'BUY',average_price:0},
+      {order_id:'complete-1',tradingsymbol:'BETA',exchange:'NSE',product:'CNC',status:'COMPLETE',quantity:2,filled_quantity:2,transaction_type:'BUY',average_price:100},
+    ]}));
+    await page.goto('/kite');await ready(page);
+    let rail=await sidebar(page);await rail.getByRole('button',{name:'Orders',exact:true}).click();
+    await expect(page.getByLabel('Order summary')).toBeVisible();
+    await page.getByRole('group',{name:'Order status'}).getByRole('button',{name:'Working',exact:true}).click();
+    await expect(page.locator('.st-order-ledger table')).toContainText('ALPHA');await expect(page.locator('.st-order-ledger table')).not.toContainText('BETA');
+    await page.getByRole('searchbox',{name:'Search orders'}).fill('BETA');await expect(page.getByText('No matching orders')).toBeVisible();
+    await page.getByRole('button',{name:'Clear filters'}).click();await expect(page.locator('.st-order-ledger table')).toContainText('BETA');
+    const cell=page.locator('.st-order-ledger tbody td').first();const comfortable=await cell.evaluate(node=>parseFloat(getComputedStyle(node).paddingTop));
+    await page.getByRole('group',{name:'Data density'}).getByRole('button',{name:'Compact',exact:true}).click();
+    expect(await cell.evaluate(node=>parseFloat(getComputedStyle(node).paddingTop))).toBeLessThan(comfortable);
+    await page.getByRole('tab',{name:'Alerts',exact:true}).click();const opener=page.getByRole('button',{name:'New alert',exact:true});await opener.click();
+    const dialog=page.getByRole('dialog',{name:'New alert',exact:true});await expect(dialog).toBeVisible();
+    expect(await dialog.evaluate(node=>Boolean(node.closest('.stellar-app')))).toBe(false);
+    await page.keyboard.press('Escape');await expect(dialog).toHaveCount(0);await expect(opener).toBeFocused();
+    rail=await sidebar(page);await rail.getByRole('button',{name:'Positions',exact:true}).click();
+    await expect(page.getByLabel('Position summary')).toBeVisible();await page.getByRole('textbox',{name:'Search positions'}).fill('no-match');
+    await expect(page.getByText('No matching positions')).toBeVisible();await page.getByRole('button',{name:'Clear search'}).click();
+    const geometry=await page.evaluate(()=>({width:document.documentElement.scrollWidth,viewport:innerWidth}));expect(geometry.width).toBeLessThanOrEqual(geometry.viewport+1);
+    await page.screenshot({path:info.outputPath(`${theme}-${width}-positions.png`)});await expect(page.locator(legacy)).toHaveCount(0);
+    const more=page.getByRole('button',{name:'More actions for ALPHA'});await more.focus();await page.keyboard.press('ArrowDown');
+    const actions=page.getByRole('menu',{name:'Actions for ALPHA'});await expect(actions.getByRole('menuitem',{name:'Exit',exact:true})).toBeFocused();
+    const bounds=await actions.boundingBox();expect(bounds).not.toBeNull();expect(bounds!.x).toBeGreaterThanOrEqual(0);expect(bounds!.x+bounds!.width).toBeLessThanOrEqual(width);expect(bounds!.y+bounds!.height).toBeLessThanOrEqual(960);
+    await actions.getByRole('menuitem',{name:'Info',exact:true}).click();
+    const details=page.getByRole('dialog',{name:'ALPHA',exact:true});await expect(details).toBeVisible();await expect(details.locator('.st-depth-table')).toContainText('1,247.90');
+    await page.keyboard.press('Escape');await expect(details).toHaveCount(0);await expect(more).toBeFocused();
+    const analyze=page.getByRole('button',{name:'Analyze',exact:true});await analyze.click();await expect(page.getByRole('dialog',{name:'Positions analytics'})).toBeVisible();await page.keyboard.press('Escape');await expect(analyze).toBeFocused();
+    await page.getByRole('button',{name:'Settings',exact:true}).click();const display=page.getByRole('dialog',{name:'Display settings'});await expect(display).toBeVisible();
+    const checkbox=display.getByRole('checkbox',{name:'Show exchange badge'});await expect(checkbox).toBeVisible();expect(await checkbox.evaluate(node=>node.getBoundingClientRect().height)).toBeGreaterThan(0);expect(await checkbox.evaluate(node=>node.getBoundingClientRect().height)).toBeLessThan(34);
+    await page.keyboard.press('Escape');
+
+  });
+}
+
+for(const theme of ['stellar','stellar-dark'] as const)for(const width of [390,960,1440])test(`workspace models and workflow guides ${theme} ${width}`,async({page},info)=>{
+ await page.setViewportSize({width,height:960});await page.emulateMedia({reducedMotion:'reduce'});await mockStellarApp(page,theme);await page.goto('/hub');await ready(page);
+ await expect(page.getByRole('heading',{name:/Welcome/})).toBeVisible();await expect(page.locator('.st-workspace-model')).toHaveCount(3);await expect(page.getByText('AVAILABLE WORKSPACES',{exact:true})).toHaveCount(0);
+ const guide=page.locator('.st-workspace-journey').first();await guide.locator('summary').click();await guide.getByRole('button',{name:'Authorize',exact:true}).click();await expect(guide.getByRole('status')).toContainText('Server-side permissions');await guide.getByRole('button',{name:'Track',exact:true}).click();await expect(guide.getByRole('status')).toContainText('reconciliation');await expect(page).toHaveURL(/\/hub$/);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+ const report=await new AxeBuilder({page}).include('.st-hub').analyze();expect(report.violations.filter(v=>['serious','critical'].includes(v.impact||''))).toEqual([]);
+ await page.screenshot({path:info.outputPath(`workspace-models-${theme}-${width}.png`)});
+ await page.getByRole('button',{name:'Open Kite',exact:true}).click();await expect(page.getByRole('heading',{name:'Overview',exact:true})).toBeVisible();
 });
 
 });

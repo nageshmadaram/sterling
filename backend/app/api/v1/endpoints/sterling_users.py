@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field, ConfigDict, StrictBool
 from app.core.auth import UserContext, get_current_user
-from app.services.auth import user_store, operator_credentials, account_policy
+from app.services.auth import user_store, operator_credentials, account_policy, mfa
 from app.services import db
 
 router=APIRouter(prefix='/users',tags=['Sterling users'])
@@ -31,14 +31,24 @@ def _photo(user_id: str) -> str:
 def public(user):
     return {'id': user.id, 'username': user.username, 'role': user.role, 'active': user.is_active,
             'password_set': bool(user.password_hash), 'primary': user.id == 'default',
-            'photo': _photo(user.id)}
+            'photo': _photo(user.id), 'mfa': mfa.status(user.id)}
 
 
 @router.get('')
 async def list_users(response:Response,user:UserContext=Depends(get_current_user)):
     admin(user)
     response.headers['Cache-Control']='no-store, private'
-    return {'current_user_id':user.user_id,'users':[public(u) for u in user_store.all_users()]}
+    from app.services.auth import configuration_policy
+    members=[]
+    try:
+        for member in user_store.all_users():
+            policy=account_policy.read(member.id)
+            configuration=configuration_policy.read(member.id)
+            members.append({**public(member),
+                'account_type':account_policy.account_type(policy, configuration)})
+    except account_policy.PolicyUnavailable as exc:
+        raise HTTPException(503, str(exc)) from None
+    return {'current_user_id':user.user_id,'users':members}
 
 
 class FeatureGrants(BaseModel):
@@ -88,6 +98,47 @@ async def update_user(user_id:str,body:UserEdit,user:UserContext=Depends(get_cur
     return save(user,body,'update',user_id)
 
 
+class MFAResetRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    administrator_totp: str = Field(min_length=6, max_length=6, pattern=r'^[0-9]{6}$')
+
+
+@router.post('/{user_id}/mfa/reset')
+async def reset_user_mfa(user_id: str, body: MFAResetRequest, response: Response,
+                         user: UserContext = Depends(get_current_user)):
+    """Revoke enrollment and sessions; user's NEXT password login must re-enroll."""
+    admin(user)
+    response.headers['Cache-Control'] = 'no-store, private'
+    if not user_store.get_by_id(user_id):
+        raise HTTPException(404, 'Account not found')
+    try:
+        mfa.reset_by_admin(user.user_id, user_id, body.administrator_totp)
+    except mfa.MFAError as exc:
+        raise HTTPException(403, str(exc)) from None
+    except RuntimeError:
+        raise HTTPException(503, 'Authenticator service unavailable') from None
+    return {'reset': True, 'user_id': user_id, 'next_login': 'enroll_required'}
+
+
+@router.get('/{user_id}/mfa/audit')
+async def user_mfa_audit(user_id: str, response: Response,
+                         user: UserContext = Depends(get_current_user)):
+    """Read the latest redacted MFA security events for an account."""
+    admin(user)
+    response.headers['Cache-Control'] = 'no-store, private'
+    if not user_store.get_by_id(user_id):
+        raise HTTPException(404, 'Account not found')
+    try:
+        with db._conn() as c:
+            events = c.execute('SELECT actor_id,event,created_ms FROM user_mfa_audit '
+                               'WHERE subject_id=? ORDER BY id DESC LIMIT 20', (user_id,)).fetchall()
+    except Exception:
+        raise HTTPException(503, 'Authenticator audit unavailable') from None
+    return {'user_id': user_id,
+            'events': [{'actor_id': e['actor_id'], 'event': e['event'],
+                        'created_ms': e['created_ms']} for e in events]}
+
+
 @router.delete('/{user_id}')
 async def delete_user(user_id:str,user:UserContext=Depends(get_current_user)):
     admin(user)
@@ -112,6 +163,57 @@ def policy_public(policy):
             'active': policy.active, 'administrator': policy.administrator,
             'features': policy.features,
             'visibility': policy.visibility}
+
+
+# Kite-login delegation is not the Kite workspace feature or broker-settings grant.
+# This dedicated capability is default-deny, time-bound if desired, revocable and
+# auditable without stopping existing protective broker monitoring.
+class KiteLoginGrantEdit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    enabled: StrictBool
+    expires_at_ms: int | None = Field(default=None, ge=1, strict=True)
+    expected_revision: int = Field(ge=0, strict=True)
+
+
+def kite_login_public(access):
+    return {'user_id': access.user_id, 'revision': access.revision,
+            'active': access.active, 'enabled': access.enabled,
+            'expires_at_ms': access.expires_at_ms}
+
+
+@router.get('/{user_id}/kite-login-access')
+async def get_kite_login_access(user_id: str, response: Response,
+                                user: UserContext = Depends(get_current_user)):
+    admin(user)
+    response.headers['Cache-Control'] = 'no-store, private'
+    try:
+        if not account_policy.read(user.user_id).administrator:
+            raise HTTPException(403, 'Designated administrator access required.')
+        if not user_store.get_by_id(user_id):
+            raise HTTPException(404, 'Sterling user not found.')
+        return kite_login_public(account_policy.kite_login_access(user_id))
+    except account_policy.PolicyUnavailable as exc:
+        raise HTTPException(503, str(exc)) from None
+
+
+@router.put('/{user_id}/kite-login-access')
+async def update_kite_login_access(user_id: str, body: KiteLoginGrantEdit, response: Response,
+                                   user: UserContext = Depends(get_current_user)):
+    admin(user)
+    response.headers['Cache-Control'] = 'no-store, private'
+    try:
+        return kite_login_public(account_policy.set_kite_login_access(
+            user.user_id, user_id, enabled=body.enabled,
+            expires_at_ms=body.expires_at_ms,
+            expected_revision=body.expected_revision))
+    except account_policy.PolicyConflict as exc:
+        raise HTTPException(409, str(exc)) from None
+    except PermissionError as exc:
+        raise HTTPException(403, str(exc)) from None
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+    except account_policy.PolicyUnavailable as exc:
+        raise HTTPException(503, str(exc)) from None
 
 
 @router.get('/{user_id}/features')

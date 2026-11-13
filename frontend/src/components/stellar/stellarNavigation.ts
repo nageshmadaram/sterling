@@ -26,6 +26,9 @@ export function stellarModules(hidden: readonly string[], order?: readonly strin
     return index(a.id) - index(b.id);
   }) : modules;
 }
+export function stellarModule(id: string) {
+  return STELLAR_MODULES.find(module => module.id === id);
+}
 export function moduleLabel(id: string) {
   return STELLAR_MODULES.find(module => module.id === id)?.label || NAV_OPTIONS.find(([key]) => key === id)?.[1] || 'Overview';
 }

@@ -4,7 +4,16 @@ import {clearAuthTokens} from './auth';
  * Device push cleanup is attempted before removing the credentials it needs;
  * an unreachable service must never keep this browser signed in. */
 export async function signOutThisBrowser(disconnectDevice: () => Promise<void>): Promise<void> {
-  try { await disconnectDevice(); }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      disconnectDevice(),
+      new Promise<void>(resolve => { timer = setTimeout(resolve, 2000); }),
+    ]);
+  }
   catch { /* unsubscribe is best effort; local identity must still be removed */ }
-  finally { clearAuthTokens(); }
+  finally {
+    clearTimeout(timer);
+    clearAuthTokens();
+  }
 }

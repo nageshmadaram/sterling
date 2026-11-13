@@ -28,6 +28,8 @@ describe('shared IPTV/Radio mobile and desktop media header',()=>{
     window.removeEventListener(`sterling-${kind}-command`,command);
   });
 
+  it.each(['tv','radio'] as const)('opens Explore from the %s application header',kind=>{const command=vi.fn();window.addEventListener(`sterling-${kind}-command`,command);mount(kind);fireEvent.click(screen.getByRole('button',{name:kind==='tv'?'Explore TV map':'Explore radio map'}));expect(command.mock.calls.at(-1)?.[0].detail).toEqual({action:'explore'});window.removeEventListener(`sterling-${kind}-command`,command);});
+
   it('shows suggestions, ignores stale queries and selects with the keyboard',()=>{
     vi.useFakeTimers();mount('radio');const command=vi.fn();window.addEventListener('sterling-radio-command',command);
     fireEvent.click(screen.getByRole('button',{name:'Search radio stations'}));

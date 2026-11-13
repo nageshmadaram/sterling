@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import html
+import math
 import os
 from datetime import datetime
 from typing import List, Optional, Tuple
@@ -25,6 +26,7 @@ from app.core.csp import csp_nonce
 from fastapi.responses import HTMLResponse
 
 from app.core.configuration_access import require_configuration
+from app.core.kite_login_access import require_login as require_kite_login
 from app.core.auth import UserContext, get_current_user
 from app.core.logging import get_logger
 from app.services import live_safety
@@ -336,15 +338,48 @@ async def _require_account_detachable(
         ) from exc
 
 
+# ─── Owner-scoped login preference (never an execution-account switch) ──────
+class PreferredLoginRequest(BaseModel):
+    account_id: str = Field(min_length=1,max_length=128)
+    expected_revision: int = Field(ge=0,strict=True)
+
+
+@router.put('/login-preference')
+async def set_preferred_login(body: PreferredLoginRequest,
+                              user: UserContext = Depends(get_current_user)) -> dict:
+    require_kite_login(user)
+    from app.services.exchanges.kite import login_preference
+    from app.services.execution_identity_lock import account_lock
+    async with account_lock(user.user_id):
+        require_kite_login(user)
+        if not kite_accounts.get(user.user_id,body.account_id):
+            raise HTTPException(404,'This broker account is not assigned to your Sterling user.')
+        try:
+            preference=login_preference.set_for_owner(
+                user.user_id,body.account_id,actor_id=user.user_id,
+                expected_revision=body.expected_revision)
+        except login_preference.PreferenceConflict as exc:
+            raise HTTPException(409,str(exc)) from None
+        except (ValueError,PermissionError) as exc:
+            raise HTTPException(403,str(exc)) from None
+        except RuntimeError:
+            raise HTTPException(503,'Broker login preference storage unavailable') from None
+    return preference.public()
+
+
 # ─── Account credentials CRUD (user-scoped) ──────────────────────────────────
 @router.get("/accounts")
 async def list_accounts(user: UserContext = Depends(get_current_user)) -> KiteAccountListResponse:
     accts = kite_accounts.list_accounts(user.user_id)
     active = kite_accounts.get_active(user.user_id)
+    from app.services.exchanges.kite import login_preference
+    preferred=login_preference.read(user.user_id)
     return KiteAccountListResponse(
         accounts=[kite_accounts.to_response(a) for a in accts],
         active_id=active.id if active else None,
         count=len(accts),
+        preferred_login_id=preferred.account_id,
+        preferred_login_revision=preferred.revision,
     )
 
 
@@ -392,6 +427,7 @@ class KiteTokenRevealRequest(KiteAuthenticatorCode):
 
 def _owner_token_account(user: UserContext, account_id: str):
     from app.services.simulation import identity as simulation_identity
+    require_kite_login(user)
     if user.view or user.owner_uid or simulation_identity.is_sim_uid(user.user_id):
         raise HTTPException(403, 'Broker access tokens are unavailable in simulation')
     # The section itself must be visible to the owner. The old bulk 'reveal'
@@ -571,8 +607,14 @@ async def delete_account(
 
 @router.post("/accounts/{account_id}/activate")
 async def activate_account(account_id: str, user: UserContext = Depends(get_current_user)) -> KiteAccountResponse:
+    # This is an EXECUTION-account switch, not a default sign-in selection.
+    # A visible broker profile is insufficient authority. Require the
+    # administrator-issued Kite login management grant before altering the
+    # account the order/position APIs will address.
+    require_kite_login(user)
     from app.services.execution_identity_lock import account_lock
     async with account_lock(user.user_id):
+        require_kite_login(user)  # revoke during lock acquisition -> refuse
         target = kite_accounts.get(user.user_id, account_id)
         if not target:
             raise HTTPException(404, "Kite account not found")
@@ -611,6 +653,23 @@ async def test_account(account_id: str, user: UserContext = Depends(get_current_
         await client.close()
 
 
+@router.get('/login-management/access')
+async def own_login_management_access(user: UserContext = Depends(get_current_user)):
+    """A read-only capability for client UX, not a login authorization token."""
+    from app.services.auth import account_policy
+    from app.services.simulation import identity as simulation_identity
+    if user.view or user.owner_uid or simulation_identity.is_sim_uid(user.user_id):
+        return {'allowed': False, 'expires_at_ms': None, 'reason': 'unavailable_in_simulation'}
+    try:
+        access = account_policy.kite_login_access(user.user_id)
+        feature = account_policy.read(user.user_id)
+    except account_policy.PolicyUnavailable:
+        raise HTTPException(503, 'Kite login authorization temporarily unavailable') from None
+    allowed = bool(feature.features.get('kite') and access.enabled)
+    return {'allowed': allowed, 'expires_at_ms': access.expires_at_ms if allowed else None,
+            'reason': 'permitted' if allowed else 'administrator_permission_required'}
+
+
 # ─── Session / login ──────────────────────────────────────────────────────────
 @router.get("/login-url")
 async def login_url(user: UserContext = Depends(get_current_user), request: Request = None, account_id: str | None = None) -> LoginUrlResponse:
@@ -621,6 +680,7 @@ async def login_url(user: UserContext = Depends(get_current_user), request: Requ
     caller-supplied ``?uid=``. The registered Redirect URL therefore stays a single
     static value that works for every tenant.
     """
+    require_kite_login(user)
     acct = kite_accounts.get(user.user_id, account_id) if account_id else _require_active(user)
     if acct is None:
         raise HTTPException(404, "Kite account not found")
@@ -650,6 +710,7 @@ async def login_url(user: UserContext = Depends(get_current_user), request: Requ
 @router.post("/session")
 async def create_session(body: GenerateSessionRequest,
                          user: UserContext = Depends(get_current_user)) -> KiteSessionResult:
+    require_kite_login(user)
     acct = (kite_accounts.get(user.user_id, body.account_id) if body.account_id
             else kite_accounts.get_active(user.user_id))
     if not acct:
@@ -720,6 +781,7 @@ async def create_session(body: GenerateSessionRequest,
 async def refresh_session(body: RefreshSessionRequest,
                          user: UserContext = Depends(get_current_user)) -> KiteSessionResult:
     """Renew the access_token from a refresh_token (skips the full login redirect)."""
+    require_kite_login(user)
     acct = (kite_accounts.get(user.user_id, body.account_id) if body.account_id
             else kite_accounts.get_active(user.user_id))
     if not acct:
@@ -1019,6 +1081,13 @@ async def kite_callback(
                                  "again from Sterling to get a fresh one.")],
             note="Nothing was changed")
     user_id, account_id = bound
+    from app.core.kite_login_access import require_user_login
+    try:
+        require_user_login(user_id)
+    except HTTPException:
+        return _callback_page('Kite login not permitted', ok=False,
+            rows=[('What to do', 'Ask your administrator to enable Kite login management.')],
+            note='No broker session was changed')
     from app.core.feature_access import require_feature
     try:
         require_feature(UserContext(user_id=user_id))
@@ -1068,37 +1137,126 @@ async def status(user: UserContext = Depends(get_current_user)) -> KiteStatus:
     )
 
 
+class ConfirmedKiteDisconnect(BaseModel):
+    """Explicit user decision to revoke a broker session with held positions.
+
+    Ordinary logout still requires flatness. This authenticated, account-bound
+    opt-out cannot bypass Sterling's *locally managed* positions/intents.
+    """
+
+    account_id: str = Field(min_length=1, max_length=128)
+    confirmation: str = Field(pattern=r'^DISCONNECT KITE$')
+    acknowledge_unmonitored_risk: bool = Field()
+
+
+async def _confirm_known_broker_disconnect(user_id: str, acct) -> None:
+    """Require a fresh broker-identity/positions read and no local automation.
+
+    Broker-held positions are not orders placed by this action. We do not
+    close them, cancel pending orders, or claim that exchange protection exists.
+    Unknown broker state and any locally managed exposure remain fail-closed.
+    """
+    local = _local_account_exposure(user_id, str(acct.id))
+    if local:
+        raise HTTPException(
+            423,
+            "Cannot disconnect Kite while Sterling manages live exposure: "
+            + "; ".join(local[:5]),
+        )
+    try:
+        broker = await kite_accounts.acquire_client(acct)
+        if getattr(broker, "_is_paper", None) is not False:
+            raise RuntimeError("live Kite account type is unverified")
+        if str(getattr(broker, "_account_id", "") or "") != str(acct.id):
+            raise RuntimeError("Kite broker account identity mismatch")
+        positions = await broker.get_positions_raw()
+        if not isinstance(positions, dict) or not isinstance(positions.get("net"), list):
+            raise RuntimeError("Kite positions could not be verified")
+        held = False
+        for row in positions["net"]:
+            if not isinstance(row, dict):
+                raise RuntimeError("Kite returned a malformed position row")
+            try:
+                quantity = float(row.get("quantity"))
+            except (TypeError, ValueError, OverflowError) as exc:
+                raise RuntimeError("Kite returned an invalid position quantity") from exc
+            if not math.isfinite(quantity):
+                raise RuntimeError("Kite returned a non-finite position quantity")
+            held = held or quantity != 0
+        if not held:
+            # Without a confirmed broker-held position, there is no reason
+            # to skip the standard pending-orders/GTT/ATO flatness checks.
+            await _require_account_detachable(user_id, acct, "Kite logout")
+        # Recheck after the awaited broker request. A local trade or strategy
+        # activation during validation must not silently lose monitoring.
+        if _local_account_exposure(user_id, str(acct.id)):
+            raise RuntimeError("Sterling exposure changed while checking Kite")
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(
+            423, f"Kite disconnection requires a verified account and positions read: {exc}",
+        ) from exc
+
+
 @router.post("/logout")
-async def logout(user: UserContext = Depends(get_current_user)) -> OkResponse:
+async def logout(
+    body: Optional[ConfirmedKiteDisconnect] = Body(default=None),
+    user: UserContext = Depends(get_current_user),
+) -> OkResponse:
+    """Default logout is flatness-guarded; explicit informed opt-out is separate.
+
+    This route never liquidates positions or cancels orders. When the user
+    explicitly chooses to stop Sterling's broker monitoring, an authenticated
+    confirmation can allow disconnection with independently broker-held
+    positions, provided Sterling has no locally-managed open exposure.
+    """
+    require_kite_login(user)
     from app.services.execution_identity_lock import account_lock
     async with account_lock(user.user_id):
+        remote_invalidation_failed = False
         acct = kite_accounts.get_active(user.user_id)
+        if body and (not acct or str(acct.id) != body.account_id):
+            raise HTTPException(409, "Active Kite account changed. Reopen the logout confirmation.")
+        if body and body.acknowledge_unmonitored_risk is not True:
+            raise HTTPException(422, "Explicitly acknowledge loss of Sterling monitoring.")
         if acct and not acct.is_paper and not acct.connected:
-            # There is no broker authority left to revoke. Idempotent no-op:
-            # preserve account, reconciliation and local exposure information.
             return OkResponse(message="Already logged out. Reconnect to restore the broker session.")
         if acct:
-            # Logging out of a LIVE broker account is an account-detach operation:
-            # revoking the session and stopping its ticker while broker exposure,
-            # orders, GTTs or executable automation remain would orphan real-money
-            # state from Sterling's monitoring/reconciliation authority. Require the
-            # same local + broker flatness proof used by account switch/delete and
-            # credential mutation. PAPER logout remains freely available.
             if not acct.is_paper:
-                await _require_account_detachable(
-                    user.user_id, acct, "Kite logout"
-                )
+                if body:
+                    await _confirm_known_broker_disconnect(user.user_id, acct)
+                else:
+                    await _require_account_detachable(user.user_id, acct, "Kite logout")
             if acct.connected and not acct.is_paper:
                 client = kite_accounts.build_client(acct)
                 try:
                     await client.invalidate_session()
-                except Exception as _exc:# noqa: BLE001
-                    log.debug("suppressed: %s", _exc)
+                except Exception as exc:  # noqa: BLE001
+                    # The remote token may remain valid. The local session will
+                    # still be removed: report only what was actually verified.
+                    remote_invalidation_failed = True
+                    log.warning(
+                        "Kite remote token revocation not confirmed (account=%s; error=%s)",
+                        acct.id, type(exc).__name__,
+                    )
                 finally:
                     await client.close()
             kite_accounts.clear_session(user.user_id, acct.id)
             await kite_accounts.release_client(acct.id)
         await ticker_manager.stop(user.user_id)
+        if body:
+            log.warning(
+                "User-requested Kite disconnect despite broker holdings: user=%s account=%s",
+                user.user_id, body.account_id,
+            )
+            return OkResponse(
+                message=(
+                    "Kite disconnected from Sterling. Broker-held positions and orders were not changed."
+                    + (" Zerodha token invalidation could not be verified."
+                       if remote_invalidation_failed else "")
+                ),
+            )
         return OkResponse(message="Logged out")
 
 

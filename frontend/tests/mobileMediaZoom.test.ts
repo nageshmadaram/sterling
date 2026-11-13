@@ -33,7 +33,8 @@ function harness(mobile:boolean){
   addEventListener:(event:string,handler:(e:Gesture)=>void,options:{capture?:boolean;passive?:boolean})=>
     listeners.set(event,{handler,options})
  };
- runInNewContext(noZoom,{window:zoomWindow,document});
+ // The script detects iPadOS desktop-mode Safari from navigator; a bare vm context has none.
+ runInNewContext(noZoom,{window:zoomWindow,document,navigator:{userAgent:'',platform:'',maxTouchPoints:0}});
  function dispatch(type:string,data:Partial<Gesture>={}){
   let prevented=false;
   const event={cancelable:true,preventDefault:()=>{prevented=true;},...data};

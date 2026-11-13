@@ -1,5 +1,7 @@
+import {serveStellarBuild} from './fixtures/serveStellarBuild';
 import {test,expect} from '@playwright/test';
 import {mockGuidelinesApp} from './fixtures/guidelinesApp';
+test.beforeEach(async({page,baseURL})=>{if(baseURL&&new URL(baseURL).hostname==='stellar.test')await serveStellarBuild(page);});
 
 // Synthetic read-only evidence. No broker session, real account or order request.
 const config={engine_enabled:true,horizon_mode:'swing',trail_target:'fast',exit_mode:'one_red',

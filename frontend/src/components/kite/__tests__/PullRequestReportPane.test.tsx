@@ -77,3 +77,85 @@ it('rejects repo confusion or malformed payloads',()=>{
  expect(reportIsValid({...sample,open_count:20})).toBe(false);
  expect(reportIsValid(sample)).toBe(true);
 });
+it('hides a cached report immediately after GitHub viewing is refused',async()=>{
+ client.setQueryData(['sterling-pr-report'],sample);view();await screen.findByRole('link',{name:'Open PR #437 on GitHub'});
+ mock.get.mockRejectedValue(Object.assign(new Error('GitHub access revoked'),{status:403}));
+ await client.invalidateQueries({queryKey:['sterling-pr-report']});
+ await waitFor(()=>expect(screen.queryByRole('link',{name:'Open PR #437 on GitHub'})).toBeNull());
+ expect(screen.queryByLabelText('Pull request totals')).toBeNull();
+});
+
+it('displays the full proposed GitHub changelog without treating the release as installed',async()=>{
+ const body='## Broker Accounts Studio\n\n- Owner-scoped default Kite login\n- Not deployed\n\n## Security\n- Revoked Telegram grant';
+ mock.get.mockResolvedValue({...sample,pull_requests:sample.pull_requests.map((p,i)=>i===0?{...p,body,body_truncated:false}:p)});
+ view();
+ await screen.findByRole('link',{name:'Open PR #437 on GitHub'});
+ const toggle=screen.getByText('Full PR changelog');
+ fireEvent.click(toggle);
+ const text=screen.getByText(/Owner-scoped default Kite login/);
+ expect(text).toBeInTheDocument();
+ expect(text).toHaveTextContent('Not deployed');
+ expect(screen.getByText(/proposed changes, not proof of deployment/)).toBeVisible();
+});
+
+it('searches PR changelog contents while preserving the exact GitHub PR link',async()=>{
+ mock.get.mockResolvedValue({...sample,pull_requests:sample.pull_requests.map((p,i)=>i===0?{...p,body:'Unique Telegram owner lease\nNOT DEPLOYED'}:p)});
+ view();await screen.findByRole('link',{name:'Open PR #437 on GitHub'});
+ fireEvent.change(screen.getByRole('searchbox',{name:'Search pull requests'}),{target:{value:'Unique Telegram owner lease'}});
+ expect(screen.getByRole('link',{name:'Open PR #437 on GitHub'})).toBeVisible();
+ expect(screen.queryByRole('link',{name:'Open PR #408 on GitHub'})).toBeNull();
+});
+
+it('escapes malicious PR body content and warns when GitHub description is truncated',async()=>{
+ const body='<img src=x onerror=alert(1)>\n## Release not deployed';
+ mock.get.mockResolvedValue({...sample,pull_requests:sample.pull_requests.map((p,i)=>i===0?{...p,body,body_truncated:true}:p)});
+ const {container}=view();
+ await screen.findByRole('link',{name:'Open PR #437 on GitHub'});
+ fireEvent.click(screen.getByText('Full PR changelog'));
+ expect(screen.getByText(/GitHub description exceeded the display limit/)).toHaveAttribute('role','status');
+ expect(screen.getByText(/<img src=x onerror=alert/)).toBeVisible();
+ expect(container.querySelector('img')).toBeNull();
+});
+
+it('rejects fabricated PR-body types and oversized descriptions',()=>{
+ const inflated={...sample,pull_requests:sample.pull_requests.map((p,i)=>i===0?{...p,body:'x'.repeat(65_537)}:p)};
+ expect(reportIsValid(inflated)).toBe(false);
+ const injected={...sample,pull_requests:sample.pull_requests.map((p,i)=>i===0?{...p,body:{html:'bad'}}:p)};
+ expect(reportIsValid(injected)).toBe(false);
+});
+
+it('shows merged PR #644 with its full changelog after it disappears from open GitHub PRs',async()=>{
+ const merged={...sample.pull_requests[0],number:644,title:'Integrated Telegram and Broker Studio',draft:false,
+  state:'merged' as const,merged_at:'2026-11-13T00:20:00Z',
+  url:'https://github.com/nageshmadaram/sterling/pull/644',
+  body:'## Complete changelog\n\n- Broker Accounts Studio\n- Telegram tenant isolation\n- Production deployment pending',
+  ci:{status:'not_checked',failed:null,in_progress:null,total:null}};
+ mock.get.mockResolvedValue({...sample,recent_merged_count:1,merged_history_available:true,
+  pull_requests:[...sample.pull_requests,merged]});
+ view();
+ const link=await screen.findByRole('link',{name:'Open PR #644 on GitHub'});
+ expect(link).toHaveAttribute('href','https://github.com/nageshmadaram/sterling/pull/644');
+ expect(screen.getByLabelText('Pull request totals')).toHaveTextContent('1Recent merged PRs');
+ const row=link.closest('tr') as HTMLTableRowElement;
+ expect(within(row).getByText('Merged')).toBeVisible();
+ expect(within(row).getByText(/deployment unverified/)).toBeVisible();
+ fireEvent.click(within(row).getByText('Full PR changelog'));
+ expect(within(row).getByText(/Telegram tenant isolation/)).toBeVisible();
+ fireEvent.change(screen.getByRole('combobox',{name:'Filter pull requests'}),{target:{value:'merged'}});
+ expect(screen.getByRole('link',{name:'Open PR #644 on GitHub'})).toBeVisible();
+ expect(screen.queryByRole('link',{name:'Open PR #437 on GitHub'})).toBeNull();
+ fireEvent.change(screen.getByRole('combobox',{name:'Filter pull requests'}),{target:{value:'open'}});
+ expect(screen.queryByRole('link',{name:'Open PR #644 on GitHub'})).toBeNull();
+});
+
+it('distinguishes unavailable merged history from a count of zero',async()=>{
+ mock.get.mockResolvedValue({...sample,recent_merged_count:null,merged_history_available:false});
+ view();await screen.findByRole('link',{name:'Open PR #437 on GitHub'});
+ expect(screen.getByLabelText('Pull request totals')).toHaveTextContent('UnavailableRecent merged PRs');
+});
+
+it('rejects merged items with invalid GitHub merge timestamps',()=>{
+ const fake={...sample.pull_requests[0],state:'merged' as const,
+  merged_at:'invalid',draft:false};
+ expect(reportIsValid({...sample,recent_merged_count:1,pull_requests:[...sample.pull_requests,fake]})).toBe(false);
+});

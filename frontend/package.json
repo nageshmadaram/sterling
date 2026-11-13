@@ -25,23 +25,30 @@
     "ui:guidelines": "node scripts/audit-web-guidelines.mjs",
     "ui:verify:read-only": "node ../scripts/ui/verify-product.mjs",
     "ui:guidelines:test": "node --test scripts/web-guidelines-rules.node-test.mjs",
+    "ui:meridian": "node scripts/audit-meridian.mjs",
     "drawings:render": "node scripts/render-dimensional-drawing.mjs",
     "sdl:tokens": "node scripts/build-sdl-tokens.mjs",
-    "e2e:stellar": "npm run build && playwright test -c playwright.stellar.config.ts"
+    "e2e:stellar": "npm run build && playwright test -c playwright.stellar.config.ts",
+    "ui:architecture": "python3 scripts/audit-architecture.py --output test-results/architecture-audit/artifact-ledger.json",
+    "check:flows": "node scripts/run-product-flows.mjs",
+    "check:flows:report": "node scripts/run-product-flows.mjs --suite=report",
+    "check:flows:test": "node --test scripts/product-flow-report.node-test.mjs"
   },
   "dependencies": {
-    "@tanstack/react-query": "^5.100.8",
+    "@tanstack/react-query": "^5.107.1",
     "framer-motion": "^12.40.0",
-    "lightweight-charts": "^5.2.0",
+    "lightweight-charts": "^5.2.1",
+    "qrcode": "1.5.4",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-resizable-panels": "^2.1.0",
-    "zustand": "^5.0.16"
+    "zustand": "^5.1.0"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",
-    "@babel/parser": "7.28.5",
+    "@babel/parser": "8.1.0",
     "@playwright/test": "^1.64.1",
+    "@tailwindcss/cli": "^4.3.5",
     "@testing-library/jest-dom": "^6.0.0",
     "@testing-library/react": "^16.0.0",
     "@types/node": "^24.19.2",
@@ -50,7 +57,7 @@
     "@vitejs/plugin-react": "^6.0.1",
     "hls.js": "1.5.15",
     "jsdom": "^24.0.0",
-    "tailwindcss": "^3.4.17",
+    "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
     "vite": "8.3.4",
     "vitest": "^5.0.3"

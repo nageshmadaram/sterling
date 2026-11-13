@@ -68,6 +68,7 @@ def _scheduler(tmp_path, calls, **overrides):
     backup_artifact = SimpleNamespace(
         db_path=tmp_path / "backup.db",
         checksum_path=tmp_path / "backup.db.sha256",
+        directory=tmp_path / "backups",
     )
 
     def backup_fn(**kwargs):
@@ -96,15 +97,36 @@ def _scheduler(tmp_path, calls, **overrides):
         state_path=tmp_path / "ops-state.json",
         backup_fn=backup_fn,
         verify_backup_fn=verify_fn,
+        augment_backup_fn=lambda *_a, **_k: SimpleNamespace(missing=(), gaps=()),
         report_fn=report_fn,
         health_fn=health_fn,
         dispatcher=FakeDispatcher(),
         is_trading_day_fn=lambda d: d == date(2026, 9, 16),
+        # Backup tests start from completed synthetic market evidence. Exercise
+        # the real evidence/finalization gate in its dedicated test module.
+        session_evidence_complete_fn=lambda _d: True,
+        finalize_session_fn=lambda _d: pytest.fail("healthy fixture must not finalize runtime evidence"),
     )
 
     defaults.update(overrides)
 
     return SnapbackOpsScheduler(**defaults)
+
+
+def test_injected_scheduler_fixture_never_reads_runtime_market_evidence(tmp_path, monkeypatch):
+    def runtime_probe(_session_date):
+        pytest.fail("backup unit fixture reached the runtime evidence warehouse")
+
+    monkeypatch.setattr(
+        SnapbackOpsScheduler, "_default_session_evidence_complete", staticmethod(runtime_probe)
+    )
+    monkeypatch.setattr(
+        SnapbackOpsScheduler, "_default_finalize_session", staticmethod(runtime_probe)
+    )
+    calls = []
+    result = _scheduler(tmp_path, calls).run_due(now_ist=_dt(15, 40))
+    assert result.status == "COMPLETE"
+    assert calls == ["backup", "verify", "report", "health"]
 
 
 def test_before_post_market_window_does_nothing(tmp_path):
@@ -204,6 +226,51 @@ def test_backup_verification_failure_does_not_suppress_alerts(tmp_path):
     }
 
     assert "backup_failed" in sent_codes
+
+
+@pytest.mark.parametrize(
+    ("failure", "expected_error"),
+    [
+        ("missing", "backup_database_absent:sterling_paper.db"),
+        ("gap", "backup_artifact_gap:safety_state"),
+        ("exception", "backup_manifest_failed:disk I/O error"),
+    ],
+)
+def test_incomplete_full_backup_does_not_mark_session_complete_or_hide_alerts(
+    tmp_path, failure, expected_error
+):
+    calls = []
+    dispatcher = FakeDispatcher()
+
+    def augmentation(_directory, *, already_included):
+        calls.append("augment")
+        assert already_included == [tmp_path / "backup.db"]
+        if failure == "exception":
+            raise OSError("disk I/O error")
+        if failure == "missing":
+            return SimpleNamespace(missing=("sterling_paper.db",), gaps=())
+        return SimpleNamespace(missing=(), gaps=("safety_state",))
+
+    scheduler = _scheduler(
+        tmp_path,
+        calls,
+        dispatcher=dispatcher,
+        augment_backup_fn=augmentation,
+    )
+    first = scheduler.run_due(now_ist=_dt(15, 40))
+    assert first.status == "PARTIAL_FAILURE"
+    assert first.backup_ok is False
+    assert first.report_ok is False
+    assert expected_error in first.errors
+    assert "report_skipped_no_verified_snapshot" in first.errors
+    assert not (tmp_path / "ops-state.json").exists()
+    assert len(dispatcher.calls) == 1
+    assert "backup_failed" in {a.code for a in dispatcher.calls[0][0]}
+
+    second = scheduler.run_due(now_ist=_dt(15, 45))
+    assert second.status == "PARTIAL_FAILURE"
+    assert calls.count("backup") == 2
+    assert calls.count("augment") == 2
 
 
 def test_report_failure_does_not_suppress_alerts(tmp_path):
@@ -365,3 +432,4 @@ def test_health_poll_dispatches_operational_fault_without_waiting_for_close(
     }
 
     assert "broker_disconnected" in codes
+

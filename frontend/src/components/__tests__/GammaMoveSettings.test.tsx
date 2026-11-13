@@ -123,3 +123,19 @@ it('keeps Gamma expiry-based without offering added horizon modes', () => {
   expect(screen.queryByRole('group', { name: 'Trading modes' })).not.toBeInTheDocument();
   expect(screen.getByText(/Expiry within 1 trading day uses the original Intraday hold/)).toBeInTheDocument();
 });
+
+// Audit 2026-11-13 UI-ST-07-1: this page must not arm real money on Apply.
+describe('GammaMoveSettings / automatic entry is read-only here', () => {
+  it('shows a mode chip and no switch that writes auto_execute', () => {
+    render(<GammaMoveSettings />);
+    expect(screen.queryByText('Algo execute')).toBeNull();
+    expect(screen.getByTestId('gamma-algo-mode-chip').textContent).toMatch(/Off · manual only/);
+    expect(screen.getByText(/Change it in Trading Config → Strategy mode/)).toBeTruthy();
+  });
+
+  it('names real money when the saved config is armed in the LIVE view', () => {
+    cfgQuery.data.config.auto_execute = true;
+    render(<GammaMoveSettings />);
+    expect(screen.getByTestId('gamma-algo-mode-chip').textContent).toBe('ALGO · LIVE (real money)');
+  });
+});

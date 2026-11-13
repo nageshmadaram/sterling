@@ -17,63 +17,44 @@ function setup(){
  const dom=new JSDOM('<section id="discovery"></section>',{url:'https://sterling.example',runScripts:'outside-only',pretendToBeVisual:true});opened.push(dom);
  for(const file of ['discovery-data.js','discovery.js'])new Script(readFileSync(`media/${file}`,'utf8')).runInContext(dom.getInternalVMContext());
  const w=dom.window as any,play=vi.fn(),items=structuredClone(rows);
+ w.HTMLCanvasElement.prototype.getContext=()=>null;
  const engine=w.SterlingDiscovery.create({items:()=>items,key:(s:any)=>s.id,title:(s:any)=>s.title,art:()=>'',country:(s:any)=>s.country,region:(s:any)=>s.region,city:(s:any)=>s.city,languages:(s:any)=>s.languages,tags:(s:any)=>s.tags,pop:(s:any)=>s.pop,current:()=>items[6],play});
  const canvas=w.document.querySelector('section');engine.mountCanvas(canvas);engine.renderCanvas();
  const click=(selector:string)=>{const b=canvas.querySelector(selector);expect(b,selector).not.toBeNull();b.click();};
  const keys=()=>Array.from(canvas.querySelectorAll('.sd-card')).map((e:any)=>e.dataset.key);
- return {w,engine,canvas,click,keys,play,items};
+ const change=(selector:string,value:string)=>{const el=canvas.querySelector(selector);el.value=value;el.dispatchEvent(new w.Event('change',{bubbles:true}));};
+ const search=async(text:string)=>{const el=canvas.querySelector('input');el.focus();el.value=text;el.dispatchEvent(new w.Event('input',{bubbles:true}));await new Promise(r=>setTimeout(r,120));};
+ const country=async(name:string,iso:string)=>{await search(name);click('[data-iso='+iso+']');};
+ return {w,engine,canvas,click,keys,play,items,change,search,country};
 }
-it('drills Asia > India > state > city, groups stations and never autoplays',()=>{
- const {canvas,click,keys,play}=setup();click('.sd-places [data-zoom=AS]');
- expect(keys()).toEqual(expect.arrayContaining(['hy','tokyo','cn']));expect(keys()).not.toContain('paris');
- expect([...canvas.querySelectorAll('.sd-places [data-iso]')].slice(0,3).map((e:any)=>e.dataset.iso)).toEqual(['in','cn','jp']);
- click('.sd-places [data-iso=in]');expect(keys()).toHaveLength(4);
- expect(canvas.querySelector('.sd-location-note').textContent).toContain('1 station has no state');
- expect([...canvas.querySelectorAll('[aria-label="Languages in this location"] button')][0].dataset.lang).toBe('telugu');
- expect(canvas.querySelectorAll('.sd-category')).toHaveLength(2);
- click('[data-region=telangana]');expect(keys()).toEqual(expect.arrayContaining(['hy','wa']));expect(keys()).toHaveLength(2);
- click('[data-city=hyderabad]');expect(keys()).toEqual(['hy']);click('[data-place=country]');expect(keys()).toHaveLength(4);
- click('[data-place=world]');expect(canvas.querySelector('[data-zoom=AS]')).not.toBeNull();expect(play).not.toHaveBeenCalled();
+it('starts with icon controls and opens a dismissible country panel grouped by state',async()=>{
+ const {canvas,country,click,keys,play}=setup();expect(canvas.querySelector('.sd-earth-toolbar').hidden).toBe(true);expect(canvas.querySelector('[data-result-panel]').hidden).toBe(true);expect(canvas.querySelector('[data-explore-view]')).toBeNull();
+ await country('India','in');expect(keys()).toEqual([]);expect([...canvas.querySelectorAll('summary span')].map((e:any)=>e.textContent)).toEqual(['Andhra Pradesh','Telangana','Location not supplied']);
+ click('[data-collapse-states]');expect(keys()).toHaveLength(4);click('[data-close-place]');expect(canvas.querySelector('[data-result-panel]').hidden).toBe(true);expect(play).not.toHaveBeenCalled();
 });
-it('searches country and city metadata, retains focus and safely handles no matches',async()=>{
- const {w,canvas,click,keys}=setup();
- const search=async(text:string)=>{const input=canvas.querySelector('input');input.focus();input.value=text;input.dispatchEvent(new w.Event('input',{bubbles:true}));await new Promise(r=>setTimeout(r,120));expect(w.document.activeElement).toBe(canvas.querySelector('input'));};
- await search('Japan');expect(keys()).toEqual(['tokyo']);click('.sd-places [data-iso=jp]');expect(keys()).toEqual(['tokyo']);
- click('[data-place=world]');await search('hyderabad');expect(keys()).toEqual(['hy']);
- await search('<img src=x onerror=alert(1)>');expect(keys()).toEqual([]);expect(canvas.querySelector('input').value).toContain('<img');expect(canvas.querySelector('[onerror]')).toBeNull();
- await search('');expect(canvas.querySelectorAll('.sd-places [data-zoom]').length).toBeGreaterThan(0);
+it('filters supplied state/city and prioritises Telugu without inventing locations',async()=>{
+ const {canvas,country,click,keys,change}=setup();await country('India','in');click('[data-toggle-filters]');expect(canvas.querySelector('[data-discovery-filter=lang]').options[1].value).toBe('telugu');
+ change('[data-discovery-filter=region]','telangana');expect(keys()).toHaveLength(2);change('[data-discovery-filter=city]','hyderabad');expect(keys()).toEqual(['hy']);change('[data-discovery-filter=region]','andhra pradesh');expect(keys()).toEqual(['vi']);
+ await country('Japan','jp');click('[data-toggle-filters]');expect(canvas.querySelector('[data-discovery-filter=region]')).toBeNull();expect(canvas.querySelector('.sd-location-note').textContent).toContain('not supplied');
 });
-it('scopes Voices and Orbit to the location and puts Telugu above popularity',()=>{
- const {canvas,click,keys,play}=setup();click('[data-zoom=AS]');click('.sd-places [data-iso=in]');click('[data-lens=voices]');
- expect(canvas.querySelector('.sd-voice').dataset.lang).toBe('telugu');click('.sd-voice[data-lang=telugu]');expect(keys()).toHaveLength(3);expect(keys()).not.toContain('unknown');
- click('[data-lens=orbit]');expect(canvas.querySelector('.sd-orbit-caption strong').textContent).not.toBe('Paris Jazz');
- for(const node of canvas.querySelectorAll('.sd-orb'))expect(['hy','wa','vi']).toContain(node.dataset.key);
- expect(play).not.toHaveBeenCalled();click('.sd-card');expect(play).toHaveBeenCalledTimes(1);
+it('keeps search and graphics stable through composition and catalog updates',async()=>{
+ const {w,canvas,search,engine,keys,click}=setup();click('[data-open-search]');const input=canvas.querySelector('input'),globe=canvas.querySelector('[data-earth-canvas]');await search('hyderabad');expect(keys()).toEqual(['hy']);
+ input.dispatchEvent(new w.CompositionEvent('compositionstart',{bubbles:true}));input.value='తెలుగు';engine.catalogueChanged();await new Promise(r=>setTimeout(r,80));expect(input.value).toBe('తెలుగు');input.dispatchEvent(new w.CompositionEvent('compositionend',{bubbles:true}));await new Promise(r=>setTimeout(r,120));expect(keys()).toHaveLength(3);expect(canvas.querySelector('input')).toBe(input);expect(canvas.querySelector('[data-earth-canvas]')).toBe(globe);
+ await search('<img src=x onerror=alert(1)>');expect(keys()).toEqual([]);expect(canvas.querySelector('[onerror]')).toBeNull();
 });
-it('retains stations with missing city information without inventing cities',async()=>{
- const {canvas,items,engine,click,keys}=setup();items[0].city='';items[1].city='';engine.catalogueChanged();await new Promise(r=>setTimeout(r,70));
- click('[data-zoom=AS]');click('.sd-places [data-iso=in]');click('[data-region=telangana]');expect(keys()).toHaveLength(2);expect(canvas.querySelector('[data-city]')).toBeNull();expect(canvas.querySelector('.sd-location-note').textContent).toContain('no city');
+it('supports keyboard country selection, hiding search and adjustable results',async()=>{
+ const {w,canvas,click,search}=setup();click('[data-open-search]');await search('India');const input=canvas.querySelector('input');input.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Enter',bubbles:true}));expect(canvas.querySelector('.sd-detail-head h3').textContent).toBe('India');expect(canvas.querySelector('.sd-earth-toolbar').hidden).toBe(true);
+ click('[data-expand-results]');expect(canvas.querySelector('.sd-earth-scene').style.getPropertyValue('--sd-panel-size')).toBe('94%');click('[data-expand-results]');expect(canvas.querySelector('.sd-earth-scene').style.getPropertyValue('--sd-panel-size')).toBe('42%');
+ const grip=canvas.querySelector('[data-panel-resize]');grip.dispatchEvent(new w.KeyboardEvent('keydown',{key:'End',bubbles:true}));expect(grip.getAttribute('aria-valuenow')).toBe('94');
 });
-it('supports keyboard tabs, native Telugu search and composition without losing the input',async()=>{
- const {w,canvas,click,keys}=setup();
- const atlas=canvas.querySelector('[role=tab][data-lens=atlas]');atlas.focus();atlas.dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));
- expect(canvas.querySelector('[role=tab][aria-selected=true]').dataset.lens).toBe('voices');expect(w.document.activeElement.dataset.lens).toBe('voices');
- click('[data-lens=atlas]');click('[data-zoom=AS]');click('.sd-places [data-iso=jp]');
- const input=canvas.querySelector('input');input.focus();input.value='తెలుగు';input.dispatchEvent(new w.InputEvent('input',{bubbles:true,isComposing:true}));
- expect(canvas.querySelector('input')).toBe(input);expect(keys()).toEqual(['tokyo']);
- input.dispatchEvent(new w.CompositionEvent('compositionend',{bubbles:true}));await new Promise(r=>setTimeout(r,120));
- expect(keys()).toEqual(expect.arrayContaining(['hy','wa','vi']));expect(keys()).toHaveLength(3);expect(canvas.querySelector('.sd-breadcrumb').textContent).toBe('World');
+it('browses every state with incremental station loading and no autoplay',async()=>{
+ const {canvas,country,items,engine,click,keys,play}=setup();items.push(...Array.from({length:90},(_,i)=>({...items[0],id:'extra-'+i,title:'Extra '+i})));engine.catalogueChanged();await new Promise(r=>setTimeout(r,90));await country('India','in');click('[data-collapse-states]');expect(keys().length).toBeLessThan(30);click('[data-more-state=telangana]');expect(keys().length).toBeGreaterThan(60);expect(play).not.toHaveBeenCalled();click('.sd-card');expect(play).toHaveBeenCalledTimes(1);
 });
-it('keeps map controls stable during playback refresh, even with an out-of-scope playing station',async()=>{
- const {canvas,engine,click}=setup();await new Promise(r=>setTimeout(r,60));
- let header=canvas.firstElementChild;engine.refresh();await new Promise(r=>setTimeout(r,40));expect(canvas.firstElementChild).toBe(header);
- click('[data-zoom=AS]');click('.sd-places [data-iso=in]');click('[data-lens=orbit]');
- header=canvas.firstElementChild;engine.refresh();await new Promise(r=>setTimeout(r,40));expect(canvas.firstElementChild).toBe(header);
+it('keeps empty countries selectable and offers only accurate map styles',async()=>{
+ const {canvas,country,click}=setup();await country('Finland','fi');expect(canvas.querySelector('.sd-empty').textContent).toContain('No stations loaded');click('[data-open-layers]');expect([...canvas.querySelectorAll('button[data-map-style]')].map((e:any)=>e.textContent)).toEqual(['Earth','Map','Satellite','Terrain']);click('[data-map-style=terrain]');expect(canvas.querySelector('[data-map-credit]').textContent).toContain('ASTER');expect(canvas.querySelector('.sd-map-layers').hidden).toBe(true);
 });
-
-it('finds countries with no loaded stations and keeps one search input across updates',async()=>{
- const {w,canvas,engine,keys,click}=setup(),input=canvas.querySelector('input');input.value='Finland';input.dispatchEvent(new w.Event('input',{bubbles:true}));await new Promise(r=>setTimeout(r,120));
- expect(canvas.querySelector('input')).toBe(input);expect(keys()).toHaveLength(0);expect(canvas.querySelector('[data-iso=fi]')).not.toBeNull();click('[data-iso=fi]');expect(canvas.querySelector('.sd-empty').textContent).toContain('loaded catalogue');
- input.focus();input.dispatchEvent(new w.CompositionEvent('compositionstart',{bubbles:true}));input.value='తెలుగు';engine.catalogueChanged();await new Promise(r=>setTimeout(r,80));expect(input.value).toBe('తెలుగు');expect(canvas.querySelector('input')).toBe(input);
- input.dispatchEvent(new w.CompositionEvent('compositionend',{bubbles:true}));await new Promise(r=>setTimeout(r,120));expect(keys()).toHaveLength(3);
+it('round trips spherical and Mercator coordinates and picks land, ocean and dateline countries',()=>{
+ const {w}=setup(),earth=w.SterlingEarth;
+ for(const [lat,lon,iso] of [[22,79,'in'],[36,138,'jp'],[48,2,'fr'],[-15,-47,'br'],[40,-100,'us'],[60,100,'ru'],[-17.5,178,'fj']]){expect(earth.countryAt(lat,lon)).toBe(iso);const view={lon:lon+10,lat:lat-5};const p=earth.project(lat,lon,view),point=earth.unproject(p.x,p.y,view),flat=earth.mercator(lat,lon),back=earth.inverse(flat.x,flat.y);expect(point.lat).toBeCloseTo(lat,6);expect(point.lon).toBeCloseTo(lon,6);expect(back.lat).toBeCloseTo(lat,5);expect(back.lon).toBeCloseTo(lon,5);}
+ expect(earth.countryAt(0,-140)).toBe('');expect(earth.unproject(2,0,{lon:0,lat:0})).toBeNull();
 });

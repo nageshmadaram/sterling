@@ -250,7 +250,7 @@ export function DataLakePane() {
   const chunkTotal = stats.chunks_total ?? 0;
 
   return (
-    <div className="offline-data-page" style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 14, fontFamily: c.fontFamily }}>
+    <div className="offline-data-page st-data-page" style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 14, fontFamily: c.fontFamily }}>
       {/* ── header ─────────────────────────────────────────────────────── */}
       <div style={{ ...card, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         <div style={{ minWidth: 0 }}>

@@ -1,0 +1,703 @@
+{
+  "schema": 1,
+  "scope": "Regression cases and acceptance procedures. Linked automated tests are not exhaustive live certification.",
+  "flows": [
+    {
+      "id": "identity",
+      "title": "Sign in, refusal and local sign out",
+      "area": "Account",
+      "checks": [
+        {
+          "suite": "browser",
+          "file": "frontend/e2e/product-flows.spec.ts",
+          "match": "@flow:identity"
+        },
+        {
+          "suite": "backend",
+          "file": "backend/tests/unit/test_auth_endpoint_hardening.py",
+          "match": ""
+        }
+      ],
+      "steps": [
+        "Open sign-in without a session; protected content must stay hidden.",
+        "Submit valid synthetic credentials; choose a granted workspace.",
+        "Sign out; return to sign-in with local tokens removed.",
+        "Wrong/expired credentials must show an error without a false signed-in state."
+      ],
+      "acceptance": "Synthetic automated regression; real operational acceptance remains separate."
+    },
+    {
+      "id": "workspace",
+      "title": "Workspace permissions and orientation",
+      "area": "Account",
+      "checks": [
+        {
+          "suite": "browser",
+          "file": "frontend/e2e/product-flows.spec.ts",
+          "match": "@flow:workspace-guide|@flow:hub-return"
+        },
+        {
+          "suite": "ui",
+          "file": "frontend/src/pages/__tests__/WorkspaceRouter.test.tsx",
+          "match": ""
+        },
+        {
+          "suite": "ui",
+          "file": "frontend/src/components/__tests__/WorkspaceChooser.test.tsx",
+          "match": ""
+        },
+        {
+          "suite": "ui",
+          "file": "frontend/src/components/stellar/__tests__/StellarHub.test.tsx",
+          "match": ""
+        }
+      ],
+      "steps": [
+        "Check every preset at320/390/960/1440px.",
+        "Only granted visible workspaces mount their content.",
+        "Open a workflow guide with keyboard or pointer; it must never trade.",
+        "Reduced motion, illustration-off and GPU fallback retain usable destination actions."
+      ],
+      "acceptance": "Synthetic automated regression; real operational acceptance remains separate."
+    },
+    {
+      "id": "access-request",
+      "title": "Request workspace access",
+      "area": "Account",
+      "checks": [
+        {
+          "suite": "browser",
+          "file": "frontend/e2e/product-flows.spec.ts",
+          "match": "@flow:access-request"
+        }
+      ],
+      "steps": [
+        "Navigate to a denied but visible workspace without sending a request.",
+        "Submit explicitly; show pending/granted/rejected/error accurately.",
+        "Hidden workspaces must not offer requests."
+      ],
+      "acceptance": "Synthetic automated regression; real operational acceptance remains separate."
+    },
+    {
+      "id": "profile",
+      "title": "Profile and unsaved drafts",
+      "area": "Account",
+      "checks": [
+        {
+          "suite": "browser",
+          "file": "frontend/e2e/stellar-account.spec.ts",
+          "match": "Stellar account"
+        }
+      ],
+      "steps": [
+        "Edit name/photo; cancel and save through the existing owner.",
+        "Back/Escape must preserve or explicitly discard unsaved edits.",
+        "Theme changes must not reset account form identity."
+      ],
+      "acceptance": "Synthetic automated regression; real operational acceptance remains separate."
+    },
+    {
+      "id": "session-security",
+      "title": "Session revocation and tenant isolation",
+      "area": "Account",
+      "checks": [
+        {
+          "suite": "backend",
+          "file": "backend/tests/unit/test_auth_environment_hardening.py",
+          "match": ""
+        },
+        {
+          "suite": "backend",
+          "file": "backend/tests/unit/test_auth_endpoint_hardening.py",
+          "match": ""
+        }
+      ],
+      "steps": [
+        "Expired, suspended, impersonated and anonymous public requests must fail closed.",
+        "Revoke sessions and verify the next protected request is denied.",
+        "A previous account cache must not grant access to a new account."
+      ],
+      "acceptance": "Automated server contracts. Real device/session revocation acceptance is not performed by this runner."
+    },
+    {
+      "id": "navigation",
+      "title": "Navigation, focus and back",
+      "area": "Experience",
+      "checks": [
+        {
+          "suite": "browser",
+          "file": "frontend/e2e/application-navigation.spec.ts",
+          "match": ""
+        },
+        {
+          "suite": "browser",
+          "file": "frontend/e2e/stellar-architecture.spec.ts",
+          "match": "global commands|sidebar|focused tools"
+        },
+        {
+          "suite": "ui",
+          "file": "frontend/src/components/stellar/__tests__/StellarAppShell.test.tsx",
+          "match": ""
+        }
+      ],
+      "steps": [
+        "Use command search, arrows, Enter, Escape and restore focus.",
+        "Switch theme/workspace without recreating persistent desktop media.",
+        "Phone back closes the current UI layer before leaving the workspace."
+      ],
+      "acceptance": "Synthetic automated regression; real operational acceptance remains separate."
+    },
+    {
+      "id": "themes",
+      "title": "All-theme readability and geometry",
+      "area": "Experience",
+      "checks": [
+        {
+          "suite": "browser",
+          "file": "frontend/e2e/theme-contrast.spec.ts",
+          "match": ""
+        },
+        {
+          "suite": "browser",
+          "file": "frontend/e2e/product-flows.spec.ts",
+          "match": "@flow:workspace-guide"
+        }
+      ],
+      "steps": [
+        "Check light/dark/Europe/Magic/Magic Dark/Stellar/Stellar Dark.",
+        "Measure computed text contrast and horizontal bounds.",
+        "Check expanded panels, long content, dialogs, zoom and reduced motion."
+      ],
+      "acceptance": "Synthetic automated regression; real operational acceptance remains separate."
+    },
+    {
+      "id": "admin-access",
+      "title": "Administrator directory and GitHub grants",
+      "area": "Administration",
+      "checks": [
+        {
+          "suite": "browser",
+          "file": "frontend/e2e/product-flows.spec.ts",
+          "match": "@flow:github-access"
+        },
+        {
+          "suite": "ui",
+          "file": "frontend/src/components/admin/AccessEditor.test.tsx",
+          "match": ""
+        },
+        {
+          "suite": "backend",
+          "file": "backend/tests/test_configuration_policy.py",
+          "match": ""
+        },
+        {
+          "suite": "ui",
+          "file": "frontend/src/components/admin/__tests__/Administration.test.tsx",
+          "match": ""
+        }
+      ],
+      "steps": [
+        "Select a user; Access shows Kite/Echo/Space/GitHub with actual policy state.",
+        "Save GitHub viewing with the observed revision; retain all other grants.",
+        "Conflicting or failed saves must retain the draft and never claim success."
+      ],
+      "acceptance": "Synthetic automated regression; real operational acceptance remains separate."
+    },
+    {
+      "id": "github-view",
+      "title": "GitHub viewing independent of Kite",
+      "area": "Development",
+      "checks": [
+        {
+          "suite": "browser",
+          "file": "frontend/e2e/product-flows.spec.ts",
+          "match": "@flow:github-view|@flow:github-denial"
+        },
+        {
+          "suite": "backend",
+          "file": "backend/tests/test_github_viewer_access.py",
+          "match": ""
+        },
+        {
+          "suite": "ui",
+          "file": "frontend/src/components/kite/__tests__/PullRequestReportPane.test.tsx",
+          "match": ""
+        }
+      ],
+      "steps": [
+        "Grant Integration/GitHub viewing to a user with Kite disabled.",
+        "Open /github without mounting the trading runtime.",
+        "Revoke viewing; the next server read and UI mount must be denied.",
+        "A policy outage must be shown separately from permission denial."
+      ],
+      "acceptance": "Synthetic automated regression; real operational acceptance remains separate."
+    },
+    {
+      "id": "github-connect",
+      "title": "Shared GitHub App setup and disconnect",
+      "area": "Development",
+      "checks": [
+        {
+          "suite": "backend",
+          "file": "backend/tests/test_github_app_connection.py",
+          "match": ""
+        },
+        {
+          "suite": "browser",
+          "file": "frontend/e2e/delivery-flow.spec.ts",
+          "match": "configuration|client|setup"
+        }
+      ],
+      "steps": [
+        "Only the administrator may save Client ID/private key and disconnect.",
+        "Never return the key or token; clear private file input after a request.",
+        "Show setup/installation/expired/failed states accurately."
+      ],
+      "acceptance": "Synthetic App/network tests. Actual GitHub installation and credentials require an administrator; never generated or entered by this runner."
+    },
+    {
+      "id": "github-merge",
+      "title": "Review and merge safeguards",
+      "area": "Development",
+      "checks": [
+        {
+          "suite": "backend",
+          "file": "backend/tests/test_github_merge.py",
+          "match": ""
+        },
+        {
+          "suite": "browser",
+          "file": "frontend/e2e/delivery-flow.spec.ts",
+          "match": "manual merge"
+        },
+        {
+          "suite": "ui",
+          "file": "frontend/src/components/kite/__tests__/GitHubMergePanel.test.tsx",
+          "match": ""
+        }
+      ],
+      "steps": [
+        "Read current head, permissions, protection and real check identities.",
+        "Require explicit head/reason/confirmation for an allowed manual CI exception.",
+        "Block stale head, conflicts, revoked permission and required/unknown gates.",
+        "Unknown timeout results require a fresh read; never blindly resubmit."
+      ],
+      "acceptance": "Synthetic GitHub only. The runner never merges a real pull request or changes branch protection."
+    },
+    {
+      "id": "delivery",
+      "title": "Commit to publish evidence",
+      "area": "Development",
+      "checks": [
+        {
+          "suite": "browser",
+          "file": "frontend/e2e/delivery-flow.spec.ts",
+          "match": "actual Pull Requests"
+        },
+        {
+          "suite": "backend",
+          "file": "backend/tests/test_github_delivery.py",
+          "match": ""
+        },
+        {
+          "suite": "ui",
+          "file": "frontend/src/components/kite/__tests__/DeliveryFlowView.test.tsx",
+          "match": ""
+        }
+      ],
+      "steps": [
+        "Follow main or one PR in horizontal/vertical view.",
+        "Local/dev/Cloudflare publication needs exact observed source identity.",
+        "Stale GitHub snapshots, unknown CI execution and mixed backend/UI identities remain explicit."
+      ],
+      "acceptance": "Synthetic automated regression; real operational acceptance remains separate."
+    },
+    {
+      "id": "market-data",
+      "title": "Market data, stale fallback and unavailable values",
+      "area": "Trading research",
+      "checks": [
+        {
+          "suite": "browser",
+          "file": "frontend/e2e/dashboard-data.spec.ts",
+          "match": ""
+        },
+        {
+          "suite": "backend",
+          "file": "backend/tests/api/test_candles_stale_fallback.py",
+          "match": ""
+        }
+      ],
+      "steps": [
+        "Exercise observed, empty, missing, failed and offline responses.",
+        "Missing measurements remain unknown rather than fabricated zero.",
+        "Show data age and stale fallback instead of implying a live feed."
+      ],
+      "acceptance": "Synthetic data/API contracts; real provider freshness and market-session acceptance remain unverified."
+    },
+    {
+      "id": "supertrend",
+      "title": "SuperTrend signals and visibility",
+      "area": "Trading research",
+      "checks": [
+        {
+          "suite": "browser",
+          "file": "frontend/e2e/supertrend-visibility.spec.ts",
+          "match": ""
+        }
+      ],
+      "steps": [
+        "Display representative signal rows at phone/tablet/desktop widths.",
+        "Rows must be in the viewport above fixed controls.",
+        "Signals remain research; a displayed signal never proves an order or fill."
+      ],
+      "acceptance": "Synthetic automated regression; real operational acceptance remains separate."
+    },
+    {
+      "id": "gamma",
+      "title": "Gamma filters and history",
+      "area": "Trading research",
+      "checks": [
+        {
+          "suite": "browser",
+          "file": "frontend/e2e/gamma-toolbar.spec.ts",
+          "match": ""
+        }
+      ],
+      "steps": [
+        "Switch to Gamma; filter/history row stays aligned and reachable.",
+        "Open/close history; restore focus and maintain viewport clearance."
+      ],
+      "acceptance": "Synthetic automated regression; real operational acceptance remains separate."
+    },
+    {
+      "id": "execution",
+      "title": "Order review and canonical admission",
+      "area": "Execution",
+      "checks": [
+        {
+          "suite": "backend",
+          "file": "backend/tests/unit/test_safety_wiring_end_to_end.py",
+          "match": ""
+        },
+        {
+          "suite": "backend",
+          "file": "backend/tests/unit/test_execution_authority_hardening.py",
+          "match": ""
+        },
+        {
+          "suite": "backend",
+          "file": "backend/tests/unit/test_release_entry_authority.py",
+          "match": ""
+        },
+        {
+          "suite": "backend",
+          "file": "backend/tests/unit/test_production_binding_execution_gate.py",
+          "match": ""
+        }
+      ],
+      "steps": [
+        "Review account/instrument/quantity/margin/risk before submission.",
+        "Canonical safety/release/account checks must approve increasing exposure.",
+        "Recheck authority immediately before send; stale or revoked approval blocks."
+      ],
+      "acceptance": "Server integration with fake brokers. Real order placement is intentionally not executed; live trading remains NO-GO."
+    },
+    {
+      "id": "intent-recovery",
+      "title": "Durable intent and unknown settlement",
+      "area": "Execution",
+      "checks": [
+        {
+          "suite": "backend",
+          "file": "backend/tests/unit/test_execution_unknown_settlement.py",
+          "match": ""
+        },
+        {
+          "suite": "backend",
+          "file": "backend/tests/unit/test_trade_intent_bridge.py",
+          "match": ""
+        }
+      ],
+      "steps": [
+        "Persist/reserve identity before a fake broker send.",
+        "Duplicate intent and unknown outcomes require reconciliation.",
+        "Cancellation, protection, reduction and new exposure retain their distinct contracts."
+      ],
+      "acceptance": "Mocked execution/reconciliation boundaries, not real broker fills or exits."
+    },
+    {
+      "id": "broker-config",
+      "title": "Scoped broker configuration",
+      "area": "Integrations",
+      "checks": [
+        {
+          "suite": "backend",
+          "file": "backend/tests/test_configuration_policy.py",
+          "match": "broker|delegat|reveal"
+        }
+      ],
+      "steps": [
+        "Only assigned/scoped users may edit the correct connection.",
+        "Raw secret reveal remains separately protected.",
+        "Account replacement, revoked grants and stale revision must fail closed."
+      ],
+      "acceptance": "Mocked provider only; no real credential edits or connection actions."
+    },
+    {
+      "id": "notifications",
+      "title": "Telegram and notification authority",
+      "area": "Integrations",
+      "checks": [
+        {
+          "suite": "backend",
+          "file": "backend/tests/test_configuration_policy.py",
+          "match": "telegram"
+        }
+      ],
+      "steps": [
+        "Manage only assigned recipients and scoped settings.",
+        "Shared bot tokens and delivery tests remain protected.",
+        "A saved destination is distinct from a delivered notification."
+      ],
+      "acceptance": "No real messages are sent. Real notification delivery acceptance is not performed."
+    },
+    {
+      "id": "media",
+      "title": "Radio and TV discovery/playback continuity",
+      "area": "Media",
+      "checks": [
+        {
+          "suite": "media",
+          "file": "frontend/e2e/media/library.spec.ts",
+          "match": ""
+        },
+        {
+          "suite": "media",
+          "file": "frontend/e2e/media/discovery-geography.spec.ts",
+          "match": ""
+        }
+      ],
+      "steps": [
+        "Open Explore in both Radio and TV, including actual host-header mode.",
+        "Search/select a place, inspect supplied state groups, resize/load more results.",
+        "Change Earth/Map/Satellite/Terrain and handle tile failures.",
+        "Player/bottom navigation must not overlap the map; source credits remain reachable.",
+        "Choose playback explicitly and preserve queue/library/history state."
+      ],
+      "acceptance": "Private templates and synthetic catalogues/media. Real provider stream availability and full state/city metadata are separate acceptance."
+    },
+    {
+      "id": "backup",
+      "title": "Backup identity and restore evidence",
+      "area": "Operations",
+      "checks": [
+        {
+          "suite": "backend",
+          "file": "backend/tests/unit/test_backup_manifest_identity.py",
+          "match": ""
+        },
+        {
+          "suite": "backend",
+          "file": "backend/tests/unit/test_backup_manifest_restore_proof.py",
+          "match": ""
+        }
+      ],
+      "steps": [
+        "Checksums, schema, row counts and frozen release identity must match.",
+        "Incomplete or stale evidence must remain failed/incomplete.",
+        "Run a real isolated restore separately before any recovery certificate."
+      ],
+      "acceptance": "Unit contracts only. Actual restore proof is separate and must come from dated runtime evidence; never infer recovery from this test pass."
+    },
+    {
+      "id": "auth-surface",
+      "title": "All-route authentication coverage",
+      "area": "Operations",
+      "checks": [
+        {
+          "suite": "backend",
+          "file": "backend/tests/unit/test_route_auth_coverage.py",
+          "match": ""
+        }
+      ],
+      "steps": [
+        "Enumerate mounted route dependencies and the reviewed public allow-list.",
+        "Keep trading controls authenticated and filesystem access administrator-only."
+      ],
+      "acceptance": "Synthetic automated regression; real operational acceptance remains separate."
+    },
+    {
+      "id": "broker-login",
+      "title": "Broker login, rejection and saved-login recovery",
+      "area": "Integrations",
+      "checks": [
+        {
+          "suite": "backend",
+          "file": "backend/tests/test_kite_assisted_login.py",
+          "match": ""
+        },
+        {
+          "suite": "backend",
+          "file": "backend/tests/test_kite_router.py",
+          "match": ""
+        },
+        {
+          "suite": "ui",
+          "file": "frontend/src/components/kite/__tests__/KiteAssistedLogin.test.tsx",
+          "match": ""
+        },
+        {
+          "suite": "ui",
+          "file": "frontend/src/components/kite/__tests__/KiteSessionGuardCard.test.tsx",
+          "match": ""
+        },
+        {
+          "suite": "ui",
+          "file": "frontend/src/components/kite/__tests__/ConnectPane.saved-login-access.test.tsx",
+          "match": ""
+        }
+      ],
+      "steps": [
+        "Start or cancel a synthetic assisted login; never silently retry a rejected password.",
+        "Wrong saved credentials show explicit recovery; saving requires current ownership and scope.",
+        "Offline login editors, app-code handoff and current session state remain distinct."
+      ],
+      "acceptance": "Mocked brokers and controlled React interactions; no real credentials, sign-ins or external TCP connections."
+    },
+    {
+      "id": "broker-sheets",
+      "title": "Broker settings and verification sheet geometry",
+      "area": "Experience",
+      "checks": [
+        {
+          "suite": "browser",
+          "file": "frontend/e2e/broker-account-compact-mobile.spec.ts",
+          "match": ""
+        },
+        {
+          "suite": "browser",
+          "file": "frontend/e2e/kite-connected-sheet-compact.spec.ts",
+          "match": ""
+        },
+        {
+          "suite": "browser",
+          "file": "frontend/e2e/kite-rejected-login-mobile.spec.ts",
+          "match": ""
+        },
+        {
+          "suite": "browser",
+          "file": "frontend/e2e/kite-verification-mobile-matrix.spec.ts",
+          "match": ""
+        }
+      ],
+      "steps": [
+        "Check short/long phone viewports and desktop with the actual component CSS.",
+        "Fields, connection state, recovery and guarded disconnect controls must fit without overlay collision.",
+        "Acknowledge held-position monitoring risk explicitly; the UI must not imply that API disconnect closes positions."
+      ],
+      "acceptance": "Static CSS fixtures plus separate React/server behavioural checks; not a real broker disconnect."
+    },
+    {
+      "id": "maintenance",
+      "title": "Controlled halted maintenance release",
+      "area": "Operations",
+      "checks": [
+        {
+          "suite": "backend",
+          "file": "backend/tests/unit/test_maintenance_release.py",
+          "match": ""
+        }
+      ],
+      "steps": [
+        "Require explicit maintenance authorization and the exact reviewed source.",
+        "Require existing SAFE_MODE/global HALT, zero managed exposure/intents, readable broker inventory without automation, and a passing rollback restore for the actual running backend.",
+        "Unknown evidence refuses restart; preserve externally held positions and historical manifests/tags.",
+        "Verify the same service and source identity after maintenance; this never permits new trading entries."
+      ],
+      "acceptance": "Pure blocker contract tests. No live maintenance, freeze, backup, broker inventory request or restart is performed by this regression runner."
+    },
+    {
+      "id": "regression-report",
+      "title": "Regression report readability and filters",
+      "area": "Operations",
+      "checks": [
+        {
+          "suite": "browser",
+          "file": "frontend/e2e/product-flow-report.spec.ts",
+          "match": ""
+        }
+      ],
+      "steps": [
+        "Open the generated HTML report on phone and desktop.",
+        "Expand long case names and stack traces; the page stays inside the viewport.",
+        "Filter failed, incomplete and passed flows; empty filters explicitly explain that no matching flows are recorded."
+      ],
+      "acceptance": "Synthetic report fixtures verify presentation and filtering. Actual run status comes from the recorded source and test reports."
+    },
+    {
+      "id": "runtime-status",
+      "title": "Backend observation and independent UI publication",
+      "area": "Delivery",
+      "checks": [
+        {
+          "suite": "backend",
+          "file": "scripts/tests/test_frontend_only_promotion.py",
+          "match": ""
+        }
+      ],
+      "steps": [
+        "Inspect backend status after a separately authorized service restart.",
+        "A healthy, same-user engine from this checkout must refresh its observed PID and clear a stale recovery warning.",
+        "A missing, ambiguous, unrelated or unhealthy process must remain unverified.",
+        "Publish compatible UI using the existing gate; incompatible backend/API changes must stay blocked."
+      ],
+      "acceptance": "Offline process fixtures and native release-gate tests; these tests never restart or control the running engine."
+    },
+    {
+      "id": "interface-accessibility",
+      "title": "Keyboard, landmarks and accessible theme layouts",
+      "area": "Interface",
+      "checks": [
+        {
+          "suite": "browser",
+          "file": "frontend/e2e/web-interface-guidelines.spec.ts",
+          "match": ""
+        },
+        {
+          "suite": "ui",
+          "file": "frontend/src/components/kite/__tests__/KiteLayout.workspace.test.tsx",
+          "match": ""
+        },
+        {
+          "suite": "ui",
+          "file": "frontend/src/components/kite/__tests__/KiteLayout.footerPnl.test.tsx",
+          "match": ""
+        },
+        {
+          "suite": "ui",
+          "file": "frontend/src/components/kite/__tests__/MobileFooterToggle.health.test.ts",
+          "match": ""
+        },
+        {
+          "suite": "ui",
+          "file": "frontend/src/components/kite/__tests__/EngineTerminal.footer.test.tsx",
+          "match": ""
+        },
+        {
+          "suite": "ui",
+          "file": "frontend/src/components/__tests__/WebGuidelinesApp.test.tsx",
+          "match": ""
+        }
+      ],
+      "steps": [
+        "Open each theme on phone and desktop widths.",
+        "Use Tab and the skip link to reach main content.",
+        "Check account-dialog focus, keyboard tabs and reduced-motion sign-in.",
+        "Check landmark structure, readable controls and accessibility assertions on workspace, admin, sign-in and media screens.",
+        "Use the terminal filter button, arrow keys, Enter and Escape; only an open menu exposes its options, and the menu fits within the viewport."
+      ],
+      "acceptance": "Built application with synthetic API responses. Physical handset, screen-reader and provider acceptance remain separate."
+    }
+  ]
+}

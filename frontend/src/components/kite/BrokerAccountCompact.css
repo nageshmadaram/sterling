@@ -1,0 +1,286 @@
+/* Broker accounts: a single surface and progressive disclosure.
+   Scoped to the settings card; does not restyle the broker auth sheet or admin. */
+.bac-card.bac-compact {
+  --bac-tap: 44px;
+  min-width: 0;
+  max-width: 100%;
+  overflow: visible;
+  border: 1px solid var(--k-border, #d7dee7);
+  border-radius: 15px;
+  background: var(--k-bg, #fff);
+  box-shadow: none;
+}
+.bac-compact, .bac-compact * { box-sizing: border-box; }
+.bac-compact .bac-header {
+  padding: 14px 16px;
+  min-height: 70px;
+  border-radius: var(--sdl-radius-lg);
+}
+.bac-compact .bac-body {
+  min-width: 0;
+  border-top: 1px solid var(--k-border, #d7dee7);
+}
+.bac-compact .bac-primary {
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+  padding: 16px 16px 8px;
+}
+.bac-compact .bac-sl {
+  font-size: var(--sdl-type-body-size);
+  letter-spacing: 0;
+  text-transform: none;
+  font-weight: 690;
+  color: var(--k-text, #202a37);
+}
+.bac-compact .bac-sl-row { min-width: 0; }
+.bac-compact .bac-divider { display: none; }
+.bac-compact .bac-cred-row {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  border-radius: 0;
+  gap: 12px;
+}
+.bac-compact .bac-cred-row strong { font-size: var(--sdl-type-body-size); }
+.bac-compact .bac-caption { font-size: var(--sdl-type-caption-size); }
+.bac-compact .bac-form {
+  min-width: 0;
+  display: grid;
+  gap: 11px;
+}
+.bac-compact .bac-label {
+  min-width: 0;
+  font-size: var(--sdl-type-footnote-size);
+  line-height: 1.4;
+  letter-spacing: 0;
+  font-weight: 560;
+}
+.bac-compact .bac-input {
+  min-width: 0;
+  width: 100%;
+  min-height: var(--bac-tap);
+  border: 1px solid var(--k-border, #d7dee7);
+  border-radius: 10px;
+  padding: 9px 12px;
+  font-size: 16px;
+  line-height: 1.4;
+  background: var(--k-bg, #fff);
+}
+.bac-compact .bac-input-row {
+  min-width: 0;
+  display: flex;
+  gap: 8px;
+}
+.bac-compact .bac-input-row .bac-input {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+}
+.bac-compact .bac-btn {
+  min-height: var(--bac-tap);
+  height: auto;
+  border-radius: 10px;
+  font-size: var(--sdl-type-footnote-size);
+  padding: 9px 13px;
+  line-height: 1.3;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.bac-compact .bac-btn-primary {
+  border-color: transparent;
+  background: var(--k-brand-fill, #b94714);
+  color: var(--k-on-accent, #fff);
+}
+.bac-compact .bac-btn-ghost,
+.bac-compact .bac-btn:not(.bac-btn-primary):not(.bac-btn-secondary):not(.bac-btn-danger):not(.bac-btn-icon) {
+  border: 0;
+  background: transparent;
+}
+.bac-compact .bac-btn-icon {
+  min-width: var(--bac-tap);
+  width: var(--bac-tap);
+  padding-inline: 0;
+  flex: 0 0 var(--bac-tap);
+}
+.bac-compact .bac-btn-secondary {
+  border: 1px solid var(--k-border, #d7dee7);
+  background: transparent;
+  color: var(--k-text, #202a37);
+}
+.bac-compact .bac-row-gap {
+  gap: 8px;
+  min-width: 0;
+}
+.bac-compact .bac-form .bac-row-gap { margin-top: 2px; }
+.bac-compact .bac-form .bac-row-gap .bac-btn-primary { min-width: 128px; }
+.bac-compact .bac-cred-row .bac-btn {
+  min-height: var(--bac-tap);
+  border: 0;
+  background: transparent;
+  padding-inline: 8px;
+}
+.bac-compact .bac-more > summary {
+  min-height: var(--bac-tap);
+  height: var(--bac-tap);
+  border: 0;
+  background: transparent;
+}
+.bac-compact .bac-more[open] > button {
+  max-width: min(80vw, 230px);
+}
+.bac-compact .bac-manual-alternative {
+  display: block;
+  min-width: 0;
+  margin: 1px 16px 0;
+  color: var(--k-dim, #697383);
+}
+.bac-compact .bac-manual-alternative > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--bac-tap);
+  width: fit-content;
+  max-width: 100%;
+  list-style: none;
+  cursor: pointer;
+  font-size: var(--sdl-type-footnote-size);
+  font-weight: 600;
+}
+.bac-compact .bac-manual-alternative > summary::-webkit-details-marker,
+.bac-compact .bac-advanced > summary::-webkit-details-marker,
+.bac-compact .bac-disclosure > summary::-webkit-details-marker { display: none; }
+.bac-compact .bac-manual-alternative > summary::before,
+.bac-compact .bac-advanced > summary::before,
+.bac-compact .bac-disclosure > summary::before {
+  content: '›';
+  font-size: var(--sdl-type-title-size);
+  font-weight: 400;
+  display: inline-block;
+  transition: transform .14s;
+}
+.bac-compact .bac-manual-alternative[open] > summary::before,
+.bac-compact .bac-advanced[open] > summary::before,
+.bac-compact .bac-disclosure[open] > summary::before { transform: rotate(90deg); }
+.bac-compact .bac-manual-content {
+  min-width: 0;
+  display: grid;
+  justify-items: start;
+  gap: 9px;
+  padding: 2px 0 10px 16px;
+}
+.bac-compact .bac-advanced {
+  margin: 0 16px 10px;
+  min-width: 0;
+  color: var(--k-dim, #697383);
+}
+.bac-compact .bac-advanced > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--bac-tap);
+  cursor: pointer;
+  list-style: none;
+  width: fit-content;
+  max-width: 100%;
+  font-size: var(--sdl-type-footnote-size);
+  font-weight: 600;
+}
+.bac-compact .bac-advanced-content {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+  padding: 2px 0 4px 16px;
+}
+.bac-compact .bac-advanced-keys { min-width: 0; }
+.bac-compact .bac-disclosure {
+  display: block;
+  min-width: 0;
+  color: var(--k-dim, #697383);
+  font-size: var(--sdl-type-footnote-size);
+  border: 0;
+  padding: 0;
+}
+.bac-compact .bac-disclosure > summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: var(--bac-tap);
+  padding: 4px 0;
+  cursor: pointer;
+  list-style: none;
+  font-weight: 560;
+}
+.bac-compact .bac-disclosure-body {
+  min-width: 0;
+  display: grid;
+  gap: 10px;
+  padding: 5px 0 12px 15px;
+}
+.bac-compact .bac-advanced-toolbar { display: flex; justify-content: flex-start; }
+.bac-compact .bac-advanced-toolbar .bac-btn {
+  padding-left: 0;
+  color: var(--k-brand-fill, #b94714);
+}
+.bac-compact .bac-key-grid { min-width: 0; gap: 10px; }
+.bac-compact .bac-key-row {
+  min-width: 0;
+  grid-template-columns: minmax(58px, 75px) minmax(0, 1fr) auto;
+}
+.bac-compact .bac-footer {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+  padding: 5px 0 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+}
+.bac-compact .bac-footer .bac-row-gap {
+  flex: 1 1 auto;
+  gap: 8px;
+}
+.bac-compact :is(summary, button, input):focus-visible {
+  outline: 2px solid var(--k-brand-fill, #b94714);
+  outline-offset: 2px;
+}
+@media (max-width: 520px) {
+  .bac-card.bac-compact { border-radius: var(--sdl-radius-lg); }
+  .bac-compact .bac-header { padding: 13px 13px; }
+  .bac-compact .bac-primary { padding: 14px 13px 4px; gap: 10px; }
+  .bac-compact .bac-manual-alternative { margin-inline: 13px; }
+  .bac-compact .bac-advanced { margin-inline: 13px; }
+  .bac-compact .bac-btn { min-height: 44px; }
+  .bac-compact .bac-form .bac-row-gap { flex-wrap: nowrap; }
+  .bac-compact .bac-form .bac-row-gap .bac-btn-primary { flex: 1 1 auto; }
+  .bac-compact .bac-form .bac-row-gap .bac-btn:not(.bac-btn-primary) { flex: 0 1 auto; }
+}
+@media (max-width: 340px) {
+  .bac-compact .bac-cred-row { flex-wrap: wrap; }
+  .bac-compact .bac-form .bac-row-gap { flex-wrap: wrap; }
+  .bac-compact .bac-form .bac-row-gap .bac-btn-primary { width: 100%; }
+  .bac-compact .bac-advanced-content { padding-left: 7px; }
+  .bac-compact .bac-disclosure-body { padding-left: 7px; }
+}
+
+/* The add-account affordance belongs to the card collection, not another
+   dashed, bordered panel. This overrides the legacy workspace rule only
+   for the broker settings surface. */
+.account-hub > button.account-add {
+  min-height: 44px !important;
+  height: auto !important;
+  padding: 7px 8px !important;
+  border: 0 !important;
+  border-style: none !important;
+  border-radius: 8px !important;
+  background: transparent !important;
+  color: var(--k-dim, #697383) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+}
+.account-hub > button.account-add:focus-visible {
+  outline: 2px solid var(--k-brand-fill, #b94714);
+  outline-offset: 2px;
+}

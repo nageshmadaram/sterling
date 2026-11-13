@@ -94,6 +94,16 @@ describe('rendering a grouped board', () => {
     expect(container.querySelectorAll('.sb-row:not(.sb-parent)')).toHaveLength(0);
   });
 
+  it('clips the header\'s fields so they cannot paint over the flags on the right', () => {
+    // The fields use fixed tracks. In a narrow dock they overflow their box, and before this
+    // they drew over the status chip (Ready, Trend turned) that sits after them.
+    const { container } = show();
+    const fields = container.querySelector('.sb-parent .sb-parent-fields') as HTMLElement;
+    expect(fields).not.toBeNull();
+    expect(fields.style.overflow).toBe('hidden');
+    expect(['0', '0px']).toContain(fields.style.minWidth);
+  });
+
   it('states how many contracts the signal holds', () => {
     const { container } = show();
     const parent = container.querySelector('.sb-parent') as HTMLElement;

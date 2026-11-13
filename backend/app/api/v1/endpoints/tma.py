@@ -963,6 +963,23 @@ def _generate_tma_html(nonce: str = "") -> str:
         <button class="btn btn-emerald" type="submit">Sign in</button>
         <p id="sterling-login-error" role="status"></p>
       </form>
+      <form id="sterling-mfa-form" hidden>
+        <h3 id="sterling-mfa-title">Verify your authenticator</h3>
+        <p id="sterling-mfa-description">Enter the code from your personal authenticator app.</p>
+        <div id="sterling-mfa-enrollment" hidden>
+          <label>Private setup key<input id="sterling-mfa-secret" readonly autocomplete="off" style="display:block;width:100%;margin:8px 0;padding:12px" /></label>
+          <a id="sterling-mfa-open-app" href="#">Open authenticator app</a>
+        </div>
+        <label>Authenticator or recovery code<input id="sterling-mfa-code" inputmode="numeric" autocomplete="one-time-code" maxlength="24" required style="display:block;width:100%;margin:8px 0;padding:12px" /></label>
+        <button class="btn btn-emerald" type="submit">Verify</button>
+        <button class="btn btn-outline" id="sterling-mfa-cancel" type="button">Start over</button>
+        <p id="sterling-mfa-error" role="status"></p>
+      </form>
+      <div id="sterling-mfa-recovery" hidden>
+        <h3>Save your recovery codes</h3><p>Store these one-time codes securely offline. They will not be shown again.</p>
+        <pre id="sterling-mfa-recovery-codes" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
+        <button id="sterling-mfa-recovery-done" class="btn btn-emerald" type="button">I saved my codes</button>
+      </div>
       <a href="/" style="display:inline-block;margin-top:12px">Open full Sterling app ↗</a>
     </section>
     <!-- Quick Action Bar -->
@@ -1423,6 +1440,45 @@ def _generate_tma_html(nonce: str = "") -> str:
       })();
       try {return await refreshPending;} finally {refreshPending=null;}
     }
+    let pendingTmaMfa = null;
+    let pendingTmaRecoverySession = null;
+    async function beginTmaMfa(challenge) {
+      if (!challenge?.requires_totp || !challenge.challenge_token) throw new Error('Server did not require authenticator verification.');
+      pendingTmaMfa = {ticket:challenge.challenge_token, setup:!!challenge.setup_required};
+      authorizationFailed = true;
+      document.getElementById('sterling-login').hidden = false;
+      document.getElementById('sterling-login-form').hidden = true;
+      document.getElementById('sterling-mfa-recovery').hidden = true;
+      document.getElementById('sterling-mfa-form').hidden = false;
+      document.getElementById('sterling-mfa-code').value = '';
+      document.getElementById('sterling-mfa-title').textContent = pendingTmaMfa.setup ? 'Set up your authenticator' : 'Verify your authenticator';
+      document.getElementById('sterling-mfa-description').textContent = pendingTmaMfa.setup ? 'Add this private key as a time-based account in Google Authenticator or another compatible app.' : 'Enter your current 6-digit code or an unused recovery code.';
+      document.getElementById('sterling-mfa-enrollment').hidden = !pendingTmaMfa.setup;
+      document.getElementById('sterling-mfa-secret').value='';
+      document.getElementById('sterling-mfa-open-app').removeAttribute('href');
+      if (pendingTmaMfa.setup) {
+        const response = await fetch('/api/v1/auth/mfa/enroll/start', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({challenge_token:pendingTmaMfa.ticket})});
+        if (!response.ok) throw new Error('Authenticator enrollment could not be started.');
+        const enrollment = await response.json();
+        document.getElementById('sterling-mfa-secret').value = enrollment.secret;
+        document.getElementById('sterling-mfa-open-app').href = enrollment.otpauth_uri;
+      }
+    }
+    async function finishTmaMfa(session) {
+      saveTokens(session);
+      pendingTmaMfa=null;pendingTmaRecoverySession=null;
+      authorizationFailed=false;useSterlingLogin=true;
+      document.getElementById('sterling-login').hidden=true;
+      document.getElementById('sterling-login-form').hidden=false;
+      document.getElementById('sterling-mfa-form').hidden=true;
+      document.getElementById('sterling-mfa-recovery').hidden=true;
+      document.getElementById('sterling-mfa-secret').value='';
+      document.getElementById('sterling-mfa-open-app').removeAttribute('href');
+      document.getElementById('sterling-mfa-code').value='';
+      document.getElementById('sterling-mfa-recovery-codes').textContent='';
+      document.getElementById('sterling-password').value='';
+      await fetchData();
+    }
     document.getElementById('sterling-login-form').addEventListener('submit',async event=>{
       event.preventDefault();
       const button=event.target.querySelector('button');button.disabled=true;
@@ -1434,13 +1490,40 @@ def _generate_tma_html(nonce: str = "") -> str:
           const failure = await tmaResponseError(response);
           throw new Error(response.status===429?'Too many attempts. Please try again later.':failure.message);
         }
-        saveTokens(await response.json());
-        const remembered=await fetch('/api/v1/auth/remember',{method:'POST',headers:{Authorization:'Bearer '+savedToken('sterling.auth.access')}});
-        if(remembered.ok)saveTokens(await remembered.json());
-        authorizationFailed=false;useSterlingLogin=true;document.getElementById('sterling-login').hidden=true;
-        password.value='';await fetchData();
+        await beginTmaMfa(await response.json());
+        password.value='';
       } catch(error){document.getElementById('sterling-login-error').textContent=error.message || 'Unable to connect. Try again.';}
       finally {button.disabled=false;}
+    });
+    document.getElementById('sterling-mfa-form').addEventListener('submit',async event=>{
+      event.preventDefault();
+      if (!pendingTmaMfa) return;
+      const button=event.target.querySelector('button');button.disabled=true;
+      document.getElementById('sterling-mfa-error').textContent='';
+      try {
+        const endpoint=pendingTmaMfa.setup?'/api/v1/auth/mfa/enroll/confirm':'/api/v1/auth/mfa/verify';
+        const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({challenge_token:pendingTmaMfa.ticket,code:document.getElementById('sterling-mfa-code').value.trim()})});
+        if(!response.ok)throw new Error((await tmaResponseError(response)).message);
+        const result=await response.json();
+        if(pendingTmaMfa.setup){
+          pendingTmaRecoverySession=result.session;
+          document.getElementById('sterling-mfa-form').hidden=true;
+          document.getElementById('sterling-mfa-recovery').hidden=false;
+          document.getElementById('sterling-mfa-recovery-codes').textContent=result.recovery_codes.join('\n');
+        } else await finishTmaMfa(result);
+      }catch(error){document.getElementById('sterling-mfa-error').textContent=error.message||'Unable to verify.';}
+      finally{button.disabled=false;}
+    });
+    document.getElementById('sterling-mfa-recovery-done').addEventListener('click',()=>{
+      if(pendingTmaRecoverySession)void finishTmaMfa(pendingTmaRecoverySession);
+    });
+    document.getElementById('sterling-mfa-cancel').addEventListener('click',()=>{
+      pendingTmaMfa=null;pendingTmaRecoverySession=null;
+      document.getElementById('sterling-mfa-secret').value='';
+      document.getElementById('sterling-mfa-open-app').removeAttribute('href');
+      document.getElementById('sterling-mfa-code').value='';
+      document.getElementById('sterling-mfa-form').hidden=true;
+      document.getElementById('sterling-login-form').hidden=false;
     });
     let telegramExchange = null;
     function clearTokens() {
@@ -1457,9 +1540,8 @@ def _generate_tma_html(nonce: str = "") -> str:
         try {
           const response = await fetch('/api/v1/auth/telegram',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({init_data:tg.initData})});
           if (!response.ok) return {ok:false};
-          saveTokens(await response.json());
-          useSterlingLogin = true; authorizationFailed = false;
-          return {ok:true};
+          await beginTmaMfa(await response.json());
+          return {ok:false,mfaRequired:true};
         } catch { return {ok:false}; }
       })();
       try {return await telegramExchange;} finally {telegramExchange=null;}
@@ -1467,11 +1549,12 @@ def _generate_tma_html(nonce: str = "") -> str:
     async function tmaFetch(url, options = {}, notifyFailure = true) {
       if (authorizationFailed) throw new Error('Sign in to Sterling to continue.');
       const headers = new Headers(options.headers || {});
-      if (!savedToken('sterling.auth.access') && tg?.initData) await telegramSignIn();
+      if (!savedToken('sterling.auth.access') && tg?.initData && !pendingTmaMfa) await telegramSignIn();
+      if (pendingTmaMfa) throw new Error('Complete Sterling authenticator verification first.');
       const authorize = () => {
         const token = savedToken('sterling.auth.access');
         if (token) { headers.set('Authorization', 'Bearer ' + token); headers.delete('X-Telegram-Init-Data'); }
-        else if (tg?.initData) headers.set('X-Telegram-Init-Data', tg.initData);
+        // Raw Telegram launch data never grants authenticated API access.
       };
       authorize();
       let response = await fetch(url, {...options, headers});
@@ -1479,8 +1562,9 @@ def _generate_tma_html(nonce: str = "") -> str:
         // A saved session can be expired or revoked. Inside Telegram, fall back
         // to a fresh Telegram sign-in instead of locking onto the password form.
         let renewed = await renewSession();
-        if (!renewed && tg?.initData) { clearTokens(); renewed = (await telegramSignIn()).ok; }
-        if (renewed || tg?.initData) { headers.delete('Authorization'); authorize(); response = await fetch(url,{...options,headers}); }
+        if (!renewed && tg?.initData && !pendingTmaMfa) { clearTokens(); renewed = (await telegramSignIn()).ok; }
+        if (pendingTmaMfa) throw new Error('Complete Sterling authenticator verification first.');
+        if (renewed) { headers.delete('Authorization'); authorize(); response = await fetch(url,{...options,headers}); }
       }
       if (!response.ok) {
         const {message,authenticationRejected} = await tmaResponseError(response);

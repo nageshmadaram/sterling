@@ -8,7 +8,7 @@ afterEach(()=>{cleanup();useAppearance.getState().replace(DEFAULT_APPEARANCE);})
 it('opens with exactly the Sterling themes',()=>{
  render(<ThemeToggle/>);
  fireEvent.click(screen.getByRole('button',{name:'Choose theme'}));
- expect(screen.getAllByRole('menuitemradio').map(el=>el.textContent?.replace('✓','').trim())).toEqual(['☀ Light','☾ Dark','◈ Europe','✦ Magic','✦ Magic Dark','◈ Stellar','◈ Stellar Dark']);
+ expect(screen.getAllByRole('menuitemradio').map(el=>el.textContent?.replace('✓','').trim())).toEqual(['☀ Light','☾ Dark','◈ Europe','✦ Magic','✦ Magic Dark','◈ Stellar','◈ Stellar Dark','◐ Meridian','◐ Meridian Dark']);
 });
 
 it('navigates built-in themes by keyboard and restores trigger focus',()=>{
@@ -29,6 +29,10 @@ it('navigates built-in themes by keyboard and restores trigger focus',()=>{
  expect(screen.getByRole('menuitemradio',{name:/^◈ Stellar$/})).toHaveFocus();
  fireEvent.keyDown(document,{key:'ArrowDown'});
  expect(screen.getByRole('menuitemradio',{name:/^◈ Stellar Dark$/})).toHaveFocus();
+ fireEvent.keyDown(document,{key:'ArrowDown'});
+ expect(screen.getByRole('menuitemradio',{name:/^Meridian$/})).toHaveFocus();
+ fireEvent.keyDown(document,{key:'ArrowDown'});
+ expect(screen.getByRole('menuitemradio',{name:/^Meridian Dark$/})).toHaveFocus();
  fireEvent.keyDown(document,{key:'ArrowDown'});
  expect(screen.getByRole('menuitemradio',{name:/^☀ Light/})).toHaveFocus();
  expect(screen.queryByRole('menuitemradio',{name:/GPT/})).toBeNull();

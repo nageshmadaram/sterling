@@ -71,7 +71,10 @@ def edit_security(body:SecurityEdit,request:Request,ctx:UserContext=Depends(get_
             if c.execute('SELECT changes()').fetchone()[0]!=1:raise HTTPException(409,'Account changed; sign in again before retrying')
     except sqlite3.IntegrityError:raise HTTPException(409,'Username is already in use')
     u.username=name;u.password_hash=password;u.token_version=version
-    return {'profile':profile(u),'access_token':tokens.mint_access(u.id,u.username,u.role,version),'refresh_token':tokens.mint_refresh(u.id,u.username,u.role,version),'token_type':'bearer'}
+    source_token = request.headers.get('Authorization','').removeprefix('Bearer ').strip()
+    verified = tokens.decode(source_token, expected_typ='access')
+    auth_time = verified['auth_time'] if verified.get('mfa') else None
+    return {'profile':profile(u),'access_token':tokens.mint_access(u.id,u.username,u.role,version,mfa_verified=True,auth_time=auth_time),'refresh_token':tokens.mint_refresh(u.id,u.username,u.role,version,mfa_verified=True,auth_time=auth_time),'token_type':'bearer'}
 
 @router.post('/revoke-sessions')
 def revoke(ctx:UserContext=Depends(get_current_user)):

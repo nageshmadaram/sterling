@@ -17,6 +17,7 @@ reason code so "why did nothing trade?" is always answerable:
     lane_*               the (snapback, mode) lane may not originate
     safe_mode / ...      the SafetySupervisor refuses new exposure (safe mode, recovery
                          state, unresolved intents, daily-loss halt, external exposure)
+    scalp_*              the scalp lane's own daily trade cap, daily-loss % or cooldown
     session_* / entry_*  outside the market session or the entry cutoff
     system_not_healthy / broker_not_reconciled   the retained family gate
     no_broker_session    no connected, authenticated Kite account
@@ -143,6 +144,62 @@ def _evidence_allows_auto(uid: str = "") -> bool:
         return False
 
 
+def scalp_day_blockers(cfg: Any, rows: List[Any], *, now: Optional[datetime] = None) -> List[str]:
+    """The scalp lane's own day limits, enforced on the live path (audit SG-01).
+
+    The scalp settings ``scalp_max_trades_per_day``, ``scalp_cooldown_bars`` and
+    ``scalp_daily_loss_pct`` were applied only in the backtest loop
+    (``engines/snapback/intraday.py``). This applies the same three rules to today's
+    live Snapback non-swing positions:
+
+        scalp_daily_trade_cap   entries opened today >= the daily trade limit
+        scalp_daily_loss_limit  today's realised scalp P&L <= -capital x daily-loss %
+        scalp_cooldown          the last scalp exit is inside the entry cooldown
+
+    The loss base is ``capital_inr``, the same base the backtest uses. Open-position
+    MTM is not marked here; the account-wide daily-loss halt (realised + unrealised
+    MTM, ``live_safety``) still applies on top. Only blocks new entries; exits are
+    never gated by this.
+    """
+    now = now or datetime.now(_IST)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=_IST)
+    now_ist = now.astimezone(_IST)
+    today = now_ist.date()
+    now_ms = int(now_ist.timestamp() * 1000)
+
+    def _day(ms: int):
+        return datetime.fromtimestamp(ms / 1000, _IST).date() if ms > 0 else None
+
+    todays = [p for p in rows
+              if str(getattr(p, "lane", "") or "") != "swing"
+              and _day(int(getattr(p, "opened_ms", 0) or 0)) == today]
+    out: List[str] = []
+
+    cap = int(getattr(cfg, "scalp_max_trades_per_day", 0) or 0)
+    if cap > 0 and len(todays) >= cap:
+        out.append("scalp_daily_trade_cap")
+
+    loss_pct = float(getattr(cfg, "scalp_daily_loss_pct", 0.0) or 0.0)
+    capital = float(getattr(cfg, "capital_inr", 0.0) or 0.0)
+    if loss_pct > 0 and capital > 0:
+        realised = sum(float(getattr(p, "realised_pnl", 0.0) or 0.0) for p in todays
+                       if str(getattr(p, "status", "")) == "CLOSED")
+        if realised <= -capital * loss_pct / 100.0:
+            out.append("scalp_daily_loss_limit")
+
+    bars = int(getattr(cfg, "scalp_cooldown_bars", 0) or 0)
+    tf_min = max(1, int(getattr(cfg, "scalp_timeframe_minutes", 1) or 1))
+    if bars > 0:
+        exits = [int(getattr(p, "closed_ms", 0) or 0) for p in todays
+                 if str(getattr(p, "status", "")) == "CLOSED"]
+        exits = [ms for ms in exits if ms > 0 and _day(ms) == today]
+        # Backtest rule: a new entry needs MORE than ``bars`` bars since the last exit.
+        if exits and now_ms - max(exits) <= bars * tf_min * 60_000:
+            out.append("scalp_cooldown")
+    return out
+
+
 def origination_blockers(uid: str, cfg: Any, *, account_id: str = "", auto: bool = True,
                          now: Optional[datetime] = None, plan_store: Any = None,
                          positions: Any = None) -> List[str]:
@@ -186,6 +243,16 @@ def origination_blockers(uid: str, cfg: Any, *, account_id: str = "", auto: bool
             out.append("hedge_incomplete")
     except Exception as exc:  # noqa: BLE001 - an unreadable book is not an empty one
         out.append(f"book_unreadable:{type(exc).__name__}")
+
+    if lane is not None and lane != "swing":
+        try:
+            from app.services import snapback_live_positions
+
+            book = positions if positions is not None else snapback_live_positions.default_store()
+            day_rows = book.list(uid, account_id=account_id or "")
+            out.extend(b for b in scalp_day_blockers(cfg, day_rows, now=now) if b not in out)
+        except Exception as exc:  # noqa: BLE001 - an unreadable book is not an empty one
+            out.append(f"scalp_limits_unreadable:{type(exc).__name__}")
 
     try:
         from app.services.kite_engine.market_hours import entry_block_reason

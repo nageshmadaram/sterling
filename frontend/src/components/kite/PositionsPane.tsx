@@ -1,6 +1,12 @@
+import {StellarPositionDepth} from '../stellar/StellarPositionDepth';
+import {StellarActionMenu, type StellarMenuAction} from '../stellar/StellarActionMenu';
+import {useStellarTheme} from '../stellar/useStellarTheme';
+import {StellarSummary, StellarSnapshot, StellarToolbar, StellarDialog} from '../stellar/StellarWorkspaceUI';
+import {StellarEmpty} from '../stellar/StellarUI';
+import {formatInstrument} from '../../lib/instrument';
 import {BrokerReadStatus} from './BrokerReadStatus';
 import { fmtPnl } from '../../lib/format';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState, useRef, useId } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   useConvertKitePosition,
@@ -38,7 +44,7 @@ function ProductPill({ product }: { product: string }) {
     : product === 'MIS'
       ? { background: 'var(--kite-europe-product-mis-bg, rgba(56,126,209,.10))', color: C.blue }
       : { background: 'var(--k-surface-hover)', color: C.muted };
-  return <span style={{ ...style, padding: '2px 7px', borderRadius: 2, fontSize: 10, fontWeight: 500 }}>{product}</span>;
+  return <span className="st-product-badge" style={{ ...style, padding: '2px 7px', borderRadius: 2, fontSize: 10, fontWeight: 500 }}>{product}</span>;
 }
 
 function ConvertInline({ position, onClose }: { position: any; onClose: () => void }) {
@@ -61,10 +67,19 @@ function ConvertInline({ position, onClose }: { position: any; onClose: () => vo
   );
 }
 
-function PositionInfo({ position, onClose }: { position: any; onClose: () => void }) {
+function PositionInfo({ position, onClose, updatedAt = 0, error }: { position: any; onClose: () => void; updatedAt?: number; error?: unknown }) {
+  const stellar = useStellarTheme();
   const sym = `${position.exchange}:${position.tradingsymbol}`;
-  const { data } = useKiteQuote([sym], true, 5_000, 'full');
+  const { data, isLoading:quoteLoading, error:quoteError, isFetching:quoteFetching, dataUpdatedAt:quoteUpdatedAt = 0, refetch:retryQuote } = useKiteQuote([sym], true, 5_000, 'full');
   const q: any = data?.[sym];
+  if (stellar) return <StellarDialog title={formatInstrument(position.tradingsymbol)} caption={`${position.exchange} · ${position.product}`} onClose={onClose}>
+    <div className="st-detail-snapshot"><StellarSnapshot updatedAt={updatedAt} hasData error={error}/></div>
+    <dl className="st-detail-facts">
+      <div><dt>Quantity</dt><dd>{position.quantity}</dd></div><div><dt>Average entry</dt><dd>{num(position.average_price).toFixed(2)}</dd></div>
+      <div><dt>Last price</dt><dd>{num(position.last_price).toFixed(2)}</dd></div><div><dt>Gross P&amp;L</dt><dd style={{color:color(num(position.pnl))}}>{money(num(position.pnl))}</dd></div>
+      <div><dt>Position</dt><dd>{num(position.quantity) !== 0 ? 'Open' : 'Closed'}</dd></div><div><dt>Day range</dt><dd>{q?.ohlc ? `${num(q.ohlc.low).toFixed(2)} – ${num(q.ohlc.high).toFixed(2)}` : 'Unavailable'}</dd></div>
+    </dl><StellarPositionDepth quote={q} loading={quoteLoading} error={quoteError} fetching={quoteFetching} updatedAt={quoteUpdatedAt} retry={retryQuote}/><p className="st-ledger-note">P&amp;L is before charges. Quote availability follows the connected broker.</p>
+  </StellarDialog>;
   return (
     <>
       <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'var(--kite-europe-backdrop-soft, rgba(0,0,0,.08))', zIndex: 1200 }} />
@@ -80,7 +95,8 @@ function PositionInfo({ position, onClose }: { position: any; onClose: () => voi
 }
 
 export function PositionsPane({ onOpenInstrument }: { onOpenInstrument?: (symbol: string, tab: InstrumentTab | 'chart' | 'option-chain') => void }) {
-  const { data: response, error, refetch, isFetching } = useKitePositions(true);
+  const stellar = useStellarTheme();
+  const { data: response, error, refetch, isFetching, dataUpdatedAt = 0 } = useKitePositions(true);
   const brokerRows = response?.net ?? EMPTY_POSITIONS;
   const symbols = useMemo(() => Array.from(new Set(brokerRows.map((p: any) => `${p.exchange}:${p.tradingsymbol}`))), [brokerRows]);
   const { data: ltp } = useKiteLtp(symbols, symbols.length > 0);
@@ -99,7 +115,9 @@ export function PositionsPane({ onOpenInstrument }: { onOpenInstrument?: (symbol
   const place = usePlaceKiteOrder();
 
   const [query, setQuery] = useState('');
-  const [menu, setMenu] = useState<{ key: string; top: number; left: number } | null>(null);
+  const [menu, setMenu] = useState<{ key: string; top: number; left: number; focus?: 'first' | 'last' } | null>(null);
+  const menuAnchor = useRef<HTMLButtonElement | null>(null);
+  const menuId = useId();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [convertKey, setConvertKey] = useState<string | null>(null);
   // Product conversion is refused (423) for a live account — it can extend intraday exposure
@@ -115,16 +133,25 @@ export function PositionsPane({ onOpenInstrument }: { onOpenInstrument?: (symbol
   const [exiting, setExiting] = useState(false);
 
   useEffect(() => {
+    if (stellar) return;
     const close = () => setMenu(null);
     window.addEventListener('click', close);
     return () => window.removeEventListener('click', close);
-  }, []);
+  }, [stellar]);
 
   useEffect(() => {
     const live = new Set(openRows.map(keyOf));
     setSelected((current) => new Set([...current].filter((x) => live.has(x))));
     if (convertKey && !live.has(convertKey)) setConvertKey(null);
   }, [openRows, convertKey]);
+
+  const owner = useRef({client:qc, accountId:accountList?.active_id});
+  useEffect(() => {
+    const previous = owner.current;
+    owner.current = {client:qc,accountId:accountList?.active_id};
+    if (!stellar || (previous.client === qc && previous.accountId === accountList?.active_id)) return;
+    setMenu(null);setInfo(null);setConvertKey(null);setSelected(new Set());setAnalyticsOpen(false);
+  }, [stellar, qc, accountList?.active_id]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -169,6 +196,10 @@ export function PositionsPane({ onOpenInstrument }: { onOpenInstrument?: (symbol
   };
 
   const menuPosition = menu ? rows.find((p: any) => keyOf(p) === menu.key) : null;
+  const visibleMenuPosition = menuPosition && (!stellar || (num(menuPosition.quantity) !== 0 && filtered.some((p: any) => keyOf(p) === menu!.key))) ? menuPosition : null;
+  const infoPosition = stellar && info ? rows.find((p: any) => keyOf(p) === keyOf(info)) : info;
+  useEffect(() => {if (stellar && menu && !visibleMenuPosition) setMenu(null);}, [stellar, menu, visibleMenuPosition]);
+  useEffect(() => {if (stellar && info && !infoPosition) setInfo(null);}, [stellar, info, infoPosition]);
   const addToWatch = (p: any) => watch.add({ symbol: `${p.exchange}:${p.tradingsymbol}`, token: num(p.instrument_token), name: p.tradingsymbol, sub: `${p.exchange} · ${p.product} position` });
   const download = () => downloadCsv('positions.csv', toCsv(rows, [
     { header: 'Status', value: (p: any) => num(p.quantity) !== 0 ? 'OPEN' : 'CLOSED' },
@@ -178,71 +209,107 @@ export function PositionsPane({ onOpenInstrument }: { onOpenInstrument?: (symbol
     { header: 'P&L', value: (p: any) => num(p.pnl).toFixed(2) },
   ]));
 
+  const menuActions: StellarMenuAction[] = visibleMenuPosition ? [
+    {id:'exit',label:'Exit',icon:'activity',onSelect:() => openOrder(visibleMenuPosition,num(visibleMenuPosition.quantity) > 0 ? 'SELL' : 'BUY')},
+    {id:'add',label:'Add',icon:'plus',onSelect:() => openOrder(visibleMenuPosition,num(visibleMenuPosition.quantity) > 0 ? 'BUY' : 'SELL')},
+    ...(canConvert ? [{id:'convert',label:'Convert',icon:'layers',onSelect:() => setConvertKey(keyOf(visibleMenuPosition))}] : []),
+    {id:'info',label:'Info',icon:'info',onSelect:() => setInfo(visibleMenuPosition)},
+    {id:'chart',label:'Chart',icon:'chart',separatorBefore:true,disabled:!onOpenInstrument,onSelect:() => onOpenInstrument?.(`${visibleMenuPosition.exchange}:${visibleMenuPosition.tradingsymbol}`,'chart')},
+    {id:'chain',label:'Option chain',icon:'layers',disabled:!onOpenInstrument,onSelect:() => onOpenInstrument?.(`${visibleMenuPosition.exchange}:${visibleMenuPosition.tradingsymbol}`,'option-chain')},
+    {id:'depth',label:'Market depth',icon:'list',onSelect:() => setInfo(visibleMenuPosition)},
+    {id:'watch',label:'Add to marketwatch',icon:'eye',separatorBefore:true,onSelect:() => addToWatch(visibleMenuPosition)},
+    {id:'basket',label:'Add to basket',icon:'layers',onSelect:() => addToBasket({symbol:visibleMenuPosition.tradingsymbol,exchange:visibleMenuPosition.exchange,side:num(visibleMenuPosition.quantity) > 0 ? 'SELL' : 'BUY',qty:Math.abs(num(visibleMenuPosition.quantity)),product:visibleMenuPosition.product,orderType:'MARKET',price:0,trigger:0})},
+    {id:'technicals',label:'Technicals',icon:'activity',disabled:!onOpenInstrument,onSelect:() => onOpenInstrument?.(`${visibleMenuPosition.exchange}:${visibleMenuPosition.tradingsymbol}`,'chart')},
+  ] : [];
+
   const th: React.CSSProperties = { padding: '10px 10px', borderBottom: `1px solid ${C.border}`, color: C.muted, fontSize: 11, fontWeight: 400, textAlign: 'left', whiteSpace: 'nowrap' };
   const td: React.CSSProperties = { padding: '9px 10px', borderBottom: `1px solid ${C.border}`, color: C.text, fontSize: 12, verticalAlign: 'middle' };
 
   return (
-    <div className="positions-page" style={{ padding: '18px 24px 32px', width: '100%', boxSizing: 'border-box' }}>
+    <div className={`positions-page${stellar ? ' st-trading-ledger' : ''}`} style={{ padding: '18px 24px 32px', width: '100%', boxSizing: 'border-box' }}>
       <style>{`
         .pos-row:hover{background:${C.hover}} .pos-more{opacity:0}.pos-row:hover .pos-more{opacity:1}
         .pos-menu-item{padding:8px 12px;font-size:12px;display:flex;align-items:center;gap:9px;cursor:pointer;color:${C.text}}
         .pos-menu-item:hover{background:var(--k-surface-4)}.pos-menu-item.disabled{color:var(--k-faint-2);cursor:not-allowed}.pos-menu-sep{height:1px;background:${C.border};margin:4px 0}
       `}</style>
-      <div style={{ maxWidth: 1120, margin: '0 auto' }}>
+      <div className="st-ledger-inner" style={{ maxWidth: 1120, margin: '0 auto' }}>
+        {stellar ? <>
+          <StellarSummary label="Position summary" items={[
+            {label:'Gross P&L',value:response == null || error ? '—' : money(totalPnl),detail:'All positions · before charges',tone:response == null || error ? 'neutral' : totalPnl > 0 ? 'positive' : totalPnl < 0 ? 'negative' : 'neutral'},
+            {label:'Open positions',value:response == null || error ? '—' : openRows.length,detail:'Non-zero quantity'},
+            {label:'Closed positions',value:response == null || error ? '—' : closedRows.length,detail:'Included in this snapshot'},
+            {label:'Selected',value:selected.size,detail:'Open positions only'},
+          ]}/>
+          <div className="st-ledger-context"><StellarSnapshot updatedAt={dataUpdatedAt} hasData={response != null} error={error} fetching={isFetching}/><span>Quantities and P&amp;L follow the connected book</span></div>
+          <StellarToolbar title="Position ledger" count={response == null || error ? '—' : rows.length}>
+            {selected.size > 0 && <button disabled={exiting} onClick={exitSelected} style={{ border: 0, borderRadius: 3, background: C.red, color: 'var(--k-bg)', padding: '5px 10px', fontSize: 11, cursor: exiting ? 'wait' : 'pointer' }}>{exiting ? 'Exiting…' : `Exit Selected (${selected.size})`}</button>}
+            <input name="position-search" aria-label="Search positions" placeholder="Search" value={query} onChange={(e) => setQuery(e.target.value)} style={{ width: 125, height: 27, border: `1px solid ${C.border}`, borderRadius: 3, padding: '4px 8px', fontSize: 11 }} />
+            <button disabled={response == null || !!error} onClick={() => setAnalyticsOpen(true)} style={{ border: 0, background: 'transparent', color: response == null || error ? C.muted : C.blue, fontSize: 11, cursor: response == null || error ? 'not-allowed' : 'pointer' }}>Analyze</button>
+            <button onClick={() => setSettingsOpen(true)} style={{ border: 0, background: 'transparent', color: C.muted, fontSize: 11, cursor: 'pointer' }}>Settings</button>
+            <button disabled={response == null || !!error} onClick={download} style={{ border: 0, background: 'transparent', color: response == null || error ? C.muted : C.blue, fontSize: 11, cursor: response == null || error ? 'not-allowed' : 'pointer' }}>Download</button>
+          </StellarToolbar>
+        </> : <>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 14, flexWrap: 'wrap' }}>
           <h2 style={{ margin: 0, fontSize: 17, fontWeight: 400 }}>Positions <span style={{ color: C.muted }}>({response == null || error ? '—' : rows.length})</span> <span style={{ color: response == null || error ? C.muted : C.green, fontSize: 11, marginLeft: 7 }}>{response == null || error ? 'Exposure unknown' : `${openRows.length} open`}</span></h2>
           <div style={{ display: 'flex', alignItems: 'center', gap: 11, flexWrap: 'wrap' }}>
             {selected.size > 0 && <button disabled={exiting} onClick={exitSelected} style={{ border: 0, borderRadius: 3, background: C.red, color: 'var(--k-bg)', padding: '5px 10px', fontSize: 11, cursor: exiting ? 'wait' : 'pointer' }}>{exiting ? 'Exiting…' : `Exit Selected (${selected.size})`}</button>}
-            <input aria-label="Search positions" placeholder="Search" value={query} onChange={(e) => setQuery(e.target.value)} style={{ width: 125, height: 27, border: `1px solid ${C.border}`, borderRadius: 3, padding: '4px 8px', fontSize: 11 }} />
+            <input name="position-search" aria-label="Search positions" placeholder="Search" value={query} onChange={(e) => setQuery(e.target.value)} style={{ width: 125, height: 27, border: `1px solid ${C.border}`, borderRadius: 3, padding: '4px 8px', fontSize: 11 }} />
             <button disabled={response == null || !!error} onClick={() => setAnalyticsOpen(true)} style={{ border: 0, background: 'transparent', color: response == null || error ? C.muted : C.blue, fontSize: 11, cursor: response == null || error ? 'not-allowed' : 'pointer' }}>Analyze</button>
             <button onClick={() => setSettingsOpen(true)} style={{ border: 0, background: 'transparent', color: C.muted, fontSize: 11, cursor: 'pointer' }}>Settings</button>
             <button disabled={response == null || !!error} onClick={download} style={{ border: 0, background: 'transparent', color: response == null || error ? C.muted : C.blue, fontSize: 11, cursor: response == null || error ? 'not-allowed' : 'pointer' }}>Download</button>
           </div>
         </div>
+        </>}
+
 
         <BrokerReadStatus label="positions" error={error} hasData={response != null} retry={refetch} isFetching={isFetching} />
-        {response != null && <>
-        <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', minWidth: 790, borderCollapse: 'collapse', tableLayout: 'fixed' }}>
-            <colgroup><col style={{ width: 38 }} /><col style={{ width: 76 }} /><col style={{ width: '31%' }} /><col style={{ width: 74 }} /><col style={{ width: 88 }} /><col style={{ width: 88 }} /><col style={{ width: 110 }} /><col style={{ width: 82 }} /><col style={{ width: 30 }} /></colgroup>
-            <thead><tr><th style={{ ...th, textAlign: 'center' }}><input type="checkbox" aria-label="Select all open positions" checked={allSelected} onChange={toggleAll} disabled={!selectable.length} /></th><th style={th}>Product</th><th style={th}>Instrument</th><th style={{ ...th, textAlign: 'right' }}>Qty</th><th style={{ ...th, textAlign: 'right' }}>Entry</th><th style={{ ...th, textAlign: 'right' }}>LTP</th><th style={{ ...th, textAlign: 'right', background: 'var(--k-surface-5)' }}>P&amp;L</th><th style={{ ...th, textAlign: 'right' }}>Chg.</th><th style={th} /></tr></thead>
-            <tbody>{filtered.map((p: any) => {
+        {response != null && (!stellar || !error || rows.length > 0) && <>
+        <div className="st-ledger-scroll" style={{ overflowX: 'auto' }}>
+          <table className="st-ledger-table" style={{ width: '100%', minWidth: 790, borderCollapse: 'collapse', tableLayout: 'fixed' }}>
+            <colgroup><col data-col="sel" style={{ width: 38 }} /><col data-col="product" style={{ width: 76 }} /><col data-col="inst" style={{ width: '31%' }} /><col data-col="qty" style={{ width: 74 }} /><col data-col="entry" style={{ width: 88 }} /><col data-col="ltp" style={{ width: 88 }} /><col data-col="pnl" style={{ width: 110 }} /><col data-col="chg" style={{ width: 82 }} /><col data-col="more" style={{ width: 30 }} /></colgroup>
+            <thead><tr><th data-col="sel" style={{ ...th, textAlign: 'center' }}><input type="checkbox" aria-label="Select all open positions" checked={allSelected} onChange={toggleAll} disabled={!selectable.length} /></th><th data-col="product" style={th}>Product</th><th data-col="inst" style={th}>Instrument</th><th data-col="qty" style={{ ...th, textAlign: 'right' }}>Qty</th><th data-col="entry" style={{ ...th, textAlign: 'right' }}>Entry</th><th data-col="ltp" style={{ ...th, textAlign: 'right' }}>LTP</th><th data-col="pnl" style={{ ...th, textAlign: 'right', background: 'var(--k-surface-5)' }}>P&amp;L</th><th data-col="chg" style={{ ...th, textAlign: 'right' }}>Chg.</th><th data-col="more" style={th} /></tr></thead>
+            <tbody>{stellar && !filtered.length && <tr><td colSpan={9}><StellarEmpty icon="activity" title={query.trim() ? 'No matching positions' : 'No positions in this book'} detail={query.trim() ? 'Try a different instrument or clear your search.' : 'Broker positions appear here when the connected account reports them.'} action={query.trim() ? <button type="button" className="st-button" onClick={() => setQuery('')}>Clear search</button> : undefined}/></td></tr>}{filtered.map((p: any) => {
               const qty = num(p.quantity); const open = qty !== 0; const k = keyOf(p); const selectedRow = selected.has(k);
               const chg = open && num(p.average_price) > 0 ? (num(p.last_price) - num(p.average_price)) / num(p.average_price) * 100 : 0;
               return <tr key={k} className="pos-row" style={{ background: selectedRow ? 'var(--kite-europe-selected-row, rgba(56,126,209,.05))' : undefined, opacity: open ? 1 : .82 }}>
-                <td style={{ ...td, textAlign: 'center' }}><input type="checkbox" aria-label={`Select ${p.tradingsymbol} ${p.product}`} checked={selectedRow} disabled={!open} onChange={() => setSelected((current) => { const next = new Set(current); next.has(k) ? next.delete(k) : next.add(k); return next; })} title={!open ? 'Closed position' : undefined} /></td>
-                <td style={td}><ProductPill product={p.product} /></td>
-                <td style={{ ...td, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}><InstrumentLabel symbol={p.tradingsymbol} /><span style={{ marginLeft: 6, fontSize: 9, color: C.muted, background: 'var(--k-surface-hover)', padding: '1px 4px', borderRadius: 2 }}>{p.exchange}</span>{!open && <span style={{ marginLeft: 6, fontSize: 9, color: C.muted }}>CLOSED</span>}</td>
-                <td style={{ ...td, textAlign: 'right', color: open ? C.blue : C.muted }}>{qty}</td><td style={{ ...td, textAlign: 'right' }}>{num(p.average_price).toFixed(2)}</td><td style={{ ...td, textAlign: 'right' }}>{num(p.last_price).toFixed(2)}</td>
-                <td style={{ ...td, textAlign: 'right', color: color(num(p.pnl)), background: 'var(--k-surface-5)' }}>{money(num(p.pnl))}</td>
-                <td style={{ ...td, textAlign: 'right', color: color(chg) }}>{canConvert && convertKey === k ? <ConvertInline position={p} onClose={() => setConvertKey(null)} /> : `${chg.toFixed(2)}%`}</td>
-                <td style={{ ...td, textAlign: 'center', paddingLeft: 0, paddingRight: 0 }}>{open && <button className="pos-more" aria-label={`More actions for ${p.tradingsymbol}`} title="More" onClick={(e) => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setMenu({ key: k, top: r.bottom + 3, left: Math.max(8, r.right - 190) }); }} style={{ border: 0, background: 'transparent', color: C.muted, cursor: 'pointer', fontSize: 18, lineHeight: 1 }}>⋮</button>}</td>
+                <td data-col="sel" style={{ ...td, textAlign: 'center' }}><input type="checkbox" aria-label={`Select ${p.tradingsymbol} ${p.product}`} checked={selectedRow} disabled={!open} onChange={() => setSelected((current) => { const next = new Set(current); next.has(k) ? next.delete(k) : next.add(k); return next; })} title={!open ? 'Closed position' : undefined} /></td>
+                <td data-col="product" style={td}><ProductPill product={p.product} /></td>
+                <td data-col="inst" title={`${p.tradingsymbol} ${p.exchange}${open ? '' : ' (closed)'}`} style={{ ...td, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}><InstrumentLabel symbol={p.tradingsymbol} /><span style={{ marginLeft: 6, fontSize: 9, color: C.muted, background: 'var(--k-surface-hover)', padding: '1px 4px', borderRadius: 2 }}>{p.exchange}</span>{!open && <span style={{ marginLeft: 6, fontSize: 9, color: C.muted }}>CLOSED</span>}</td>
+                <td data-col="qty" style={{ ...td, textAlign: 'right', color: open ? C.blue : C.muted }}>{qty}</td><td data-col="entry" style={{ ...td, textAlign: 'right' }}>{num(p.average_price).toFixed(2)}</td><td data-col="ltp" style={{ ...td, textAlign: 'right' }}>{num(p.last_price).toFixed(2)}</td>
+                <td data-col="pnl" style={{ ...td, textAlign: 'right', color: color(num(p.pnl)), background: 'var(--k-surface-5)' }}>{money(num(p.pnl))}</td>
+                <td data-col="chg" style={{ ...td, textAlign: 'right', color: color(chg) }}>{canConvert && convertKey === k ? <ConvertInline position={p} onClose={() => setConvertKey(null)} /> : `${chg.toFixed(2)}%`}</td>
+                <td data-col="more" style={{ ...td, textAlign: 'center', paddingLeft: 0, paddingRight: 0 }}>{open && <button type="button" className="pos-more" aria-label={`More actions for ${p.tradingsymbol}`} aria-haspopup={stellar ? 'menu' : undefined} aria-expanded={stellar ? menu?.key === k : undefined} aria-controls={stellar && menu?.key === k ? menuId : undefined} title="More" onKeyDown={event => {
+                  if (!stellar || !['ArrowDown','ArrowUp'].includes(event.key)) return;
+                  event.preventDefault();menuAnchor.current=event.currentTarget;
+                  setMenu({key:k,top:0,left:0,focus:event.key === 'ArrowUp' ? 'last' : 'first'});
+                }} onClick={(e) => { e.stopPropagation();menuAnchor.current=e.currentTarget;const r = e.currentTarget.getBoundingClientRect(); setMenu(stellar && menu?.key === k ? null : { key: k, top: r.bottom + 3, left: Math.max(8, r.right - 190) }); }} style={{ border: 0, background: 'transparent', color: C.muted, cursor: 'pointer', fontSize: 18, lineHeight: 1 }}>⋮</button>}</td>
               </tr>;
             })}</tbody>
-            <tfoot><tr><td colSpan={6} style={{ ...td, borderTop: `1px solid ${C.border}`, borderBottom: 0, textAlign: 'right' }} title="Before charges, same basis as the footer">Gross P&amp;L</td><td style={{ ...td, borderTop: `1px solid ${C.border}`, borderBottom: 0, textAlign: 'right', color: color(totalPnl), background: 'var(--k-surface-5)', fontSize: 14 }}>{money(totalPnl)}</td><td colSpan={2} /></tr></tfoot>
+            <tfoot><tr><td data-foot="wide" colSpan={6} style={{ ...td, borderTop: `1px solid ${C.border}`, borderBottom: 0, textAlign: 'right' }} title="Before charges, same basis as the footer">Gross P&amp;L</td>{/* Narrow panes hide three columns, so the label spans three instead of six (see meridian.css). Hidden by default. */}<td data-foot="narrow" colSpan={3} style={{ ...td, borderTop: `1px solid ${C.border}`, borderBottom: 0, textAlign: 'right', display: 'none' }} title="Before charges, same basis as the footer">Gross P&amp;L</td><td style={{ ...td, borderTop: `1px solid ${C.border}`, borderBottom: 0, textAlign: 'right', color: color(totalPnl), background: 'var(--k-surface-5)', fontSize: 14 }}>{money(totalPnl)}</td><td colSpan={2} /></tr></tfoot>
           </table>
         </div>
 
-        <div style={{ marginTop: 18, borderTop: `1px solid ${C.border}` }}><button onClick={() => setHistoryOpen((x) => !x)} style={{ width: '100%', padding: '13px 0', border: 0, background: 'transparent', textAlign: 'left', cursor: 'pointer', color: C.text, fontSize: 12 }}>Day&apos;s history {historyOpen ? '⌃' : '⌄'}</button>{historyOpen && <div style={{ color: C.muted, fontSize: 11, paddingBottom: 14 }}>{closedRows.length} closed position{closedRows.length === 1 ? '' : 's'} with realised P&amp;L are included in the table. Only the {openRows.length} non-zero quantity row{openRows.length === 1 ? '' : 's'} are open.</div>}</div>
+        <div style={{ marginTop: 18, borderTop: `1px solid ${C.border}` }}><button aria-expanded={historyOpen} onClick={() => setHistoryOpen((x) => !x)} style={{ width: '100%', padding: '13px 0', border: 0, background: 'transparent', textAlign: 'left', cursor: 'pointer', color: C.text, fontSize: 12 }}>Day&apos;s history {historyOpen ? '⌃' : '⌄'}</button>{historyOpen && <div style={{ color: C.muted, fontSize: 11, paddingBottom: 14 }}>{closedRows.length} closed position{closedRows.length === 1 ? '' : 's'} with realised P&amp;L are included in the table. Only the {openRows.length} non-zero quantity row{openRows.length === 1 ? '' : 's'} are open.</div>}</div>
         <div style={{ borderTop: `1px solid ${C.border}`, paddingTop: 18 }}><h3 style={{ fontSize: 12, fontWeight: 400 }}>Breakdown</h3>{rows.filter((p: any) => num(p.pnl) !== 0).sort((a: any, b: any) => num(a.pnl) - num(b.pnl)).map((p: any) => { const max = Math.max(...rows.map((x: any) => Math.abs(num(x.pnl))), 1); const w = `${Math.max(1, Math.abs(num(p.pnl)) / max * 100)}%`; return <div key={`b:${keyOf(p)}`} style={{ display: 'grid', gridTemplateColumns: 'minmax(100px, 210px) minmax(0,1fr)', alignItems: 'center', gap: 10, marginBottom: 8 }}><div style={{ textAlign: 'right', color: 'var(--k-ink-5)', fontSize: 9 }}><InstrumentLabel symbol={p.tradingsymbol} /> ({p.product})</div><div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', position: 'relative', height: 7 }}><div style={{ display: 'flex', justifyContent: 'flex-end' }}>{num(p.pnl) < 0 && <span style={{ width: w, background: C.red }} />}</div><div>{num(p.pnl) > 0 && <span style={{ display: 'block', width: w, height: 7, background: C.blue }} />}</div><i style={{ position: 'absolute', left: '50%', width: 1, top: -1, bottom: -1, background: 'var(--k-border-strong-3)' }} /></div></div>; })}</div>
         </>}
         <details open={engineOpen} onToggle={(e) => setEngineOpen((e.currentTarget as HTMLDetailsElement).open)} style={{ borderTop: `1px solid ${C.border}`, marginTop: 22, paddingTop: 10 }}><summary style={{ cursor: 'pointer', fontSize: 12 }}>Engine Positions</summary><EnginePositionsPane /></details>
       </div>
 
-      {menu && menuPosition && <div onClick={(e) => e.stopPropagation()} style={{ position: 'fixed', top: menu.top, left: menu.left, width: 190, background: 'var(--k-bg)', border: `1px solid ${C.border}`, boxShadow: 'var(--kite-europe-shadow-lg, 0 5px 18px rgba(0,0,0,.18))', zIndex: 1300, padding: '5px 0', borderRadius: 3 }}>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', borderBottom: `1px solid ${C.border}`, paddingBottom: 4, marginBottom: 4 }}><div className="pos-menu-item" onClick={() => { openOrder(menuPosition, num(menuPosition.quantity) > 0 ? 'SELL' : 'BUY'); setMenu(null); }}>↪ Exit</div><div className="pos-menu-item" onClick={() => { openOrder(menuPosition, num(menuPosition.quantity) > 0 ? 'BUY' : 'SELL'); setMenu(null); }}>＋ Add</div></div>
-        {canConvert && <div className="pos-menu-item" onClick={() => { setConvertKey(keyOf(menuPosition)); setMenu(null); }}>◫ Convert</div>}
-        <div className="pos-menu-item" onClick={() => { setInfo(menuPosition); setMenu(null); }}>ⓘ Info</div>
+      {stellar && menu && visibleMenuPosition && <StellarActionMenu id={menuId} label={`Actions for ${visibleMenuPosition.tradingsymbol}`} anchorRef={menuAnchor} initialFocus={menu.focus} actions={menuActions} onClose={() => setMenu(null)}/>}
+      {!stellar && menu && menuPosition && <div onClick={(e) => e.stopPropagation()} style={{ position: 'fixed', top: menu.top, left: menu.left, width: 190, background: 'var(--k-bg)', border: `1px solid ${C.border}`, boxShadow: 'var(--kite-europe-shadow-lg, 0 5px 18px rgba(0,0,0,.18))', zIndex: 1300, padding: '5px 0', borderRadius: 3 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', borderBottom: `1px solid ${C.border}`, paddingBottom: 4, marginBottom: 4 }}><button type="button" className="pos-menu-item" onClick={() => { openOrder(menuPosition, num(menuPosition.quantity) > 0 ? 'SELL' : 'BUY'); setMenu(null); }}>↪ Exit</button><button type="button" className="pos-menu-item" onClick={() => { openOrder(menuPosition, num(menuPosition.quantity) > 0 ? 'BUY' : 'SELL'); setMenu(null); }}>＋ Add</button></div>
+        {canConvert && <button type="button" className="pos-menu-item" onClick={() => { setConvertKey(keyOf(menuPosition)); setMenu(null); }}>◫ Convert</button>}
+        <button type="button" className="pos-menu-item" onClick={() => { setInfo(menuPosition); setMenu(null); }}>ⓘ Info</button>
         <div className="pos-menu-sep" />
-        <div className="pos-menu-item" onClick={() => { onOpenInstrument?.(`${menuPosition.exchange}:${menuPosition.tradingsymbol}`, 'chart'); setMenu(null); }}>⌁ Chart</div>
-        <div className="pos-menu-item" onClick={() => { onOpenInstrument?.(`${menuPosition.exchange}:${menuPosition.tradingsymbol}`, 'option-chain'); setMenu(null); }}>◈ Option chain</div>
-        <div className="pos-menu-item" onClick={() => { setInfo(menuPosition); setMenu(null); }}>≋ Market depth</div>
+        <button type="button" className="pos-menu-item" onClick={() => { onOpenInstrument?.(`${menuPosition.exchange}:${menuPosition.tradingsymbol}`, 'chart'); setMenu(null); }}>⌁ Chart</button>
+        <button type="button" className="pos-menu-item" onClick={() => { onOpenInstrument?.(`${menuPosition.exchange}:${menuPosition.tradingsymbol}`, 'option-chain'); setMenu(null); }}>◈ Option chain</button>
+        <button type="button" className="pos-menu-item" onClick={() => { setInfo(menuPosition); setMenu(null); }}>≋ Market depth</button>
         <div className="pos-menu-sep" />
-        <div className="pos-menu-item" onClick={() => { addToWatch(menuPosition); setMenu(null); }}>＋ Add to marketwatch</div>
-        <div className="pos-menu-item" onClick={() => { addToBasket({ symbol: menuPosition.tradingsymbol, exchange: menuPosition.exchange, side: num(menuPosition.quantity) > 0 ? 'SELL' : 'BUY', qty: Math.abs(num(menuPosition.quantity)), product: menuPosition.product, orderType: 'MARKET', price: 0, trigger: 0 }); setMenu(null); }}>▣ Add to basket</div>
-        <div className="pos-menu-item" onClick={() => { onOpenInstrument?.(`${menuPosition.exchange}:${menuPosition.tradingsymbol}`, 'chart'); setMenu(null); }}>⚡ Technicals</div>
+        <button type="button" className="pos-menu-item" onClick={() => { addToWatch(menuPosition); setMenu(null); }}>＋ Add to marketwatch</button>
+        <button type="button" className="pos-menu-item" onClick={() => { addToBasket({ symbol: menuPosition.tradingsymbol, exchange: menuPosition.exchange, side: num(menuPosition.quantity) > 0 ? 'SELL' : 'BUY', qty: Math.abs(num(menuPosition.quantity)), product: menuPosition.product, orderType: 'MARKET', price: 0, trigger: 0 }); setMenu(null); }}>▣ Add to basket</button>
+        <button type="button" className="pos-menu-item" onClick={() => { onOpenInstrument?.(`${menuPosition.exchange}:${menuPosition.tradingsymbol}`, 'chart'); setMenu(null); }}>⚡ Technicals</button>
       </div>}
-      {info && <PositionInfo position={info} onClose={() => setInfo(null)} />}
+      {infoPosition && <PositionInfo position={infoPosition} updatedAt={dataUpdatedAt} error={error} onClose={() => setInfo(null)} />}
       {analyticsOpen && <KitePortfolioAnalyticsModal view="positions" positions={rows} holdings={[]} onClose={() => setAnalyticsOpen(false)} />}
       {settingsOpen && <KiteSettingsPopover onClose={() => setSettingsOpen(false)} />}
     </div>

@@ -170,3 +170,30 @@ def test_calibration_singleton_persists_trades(tmp_path, monkeypatch):
     assert svc is calibration.get_calibration_service()
     svc.record_trade(1.5, "otm_options")
     assert calibration.CalibrationService(db_path=str(tmp_path / "cal.db")).trade_count() == 1
+
+
+def test_unknown_price_stop_out_is_calibrated_at_the_stop_not_dropped():
+    """Dropping stop-outs with an unknown fill would bias the win-rate upward."""
+    r = _Recorder()
+    positions.set_calibration_provider(lambda: r)
+    positions.reset("cal")
+    positions.register(positions.OpenPosition(uid="cal", symbol="NIFTYXCE", exchange="NFO", qty=75,
+                                              lot_size=75, entry_premium=100.0, fill_price=100.0,
+                                              stop_premium=70.0, status=positions.OPEN))
+    positions.close("cal", "NIFTYXCE", "GTT stop triggered")      # broker reported no price
+    assert r.trades == [(pytest.approx(-30.0), "otm_options")]
+    positions.reset("cal")
+
+
+def test_unknown_price_non_stop_exit_is_skipped_and_logged(caplog):
+    r = _Recorder()
+    positions.set_calibration_provider(lambda: r)
+    positions.reset("cal")
+    positions.register(positions.OpenPosition(uid="cal", symbol="NIFTYXCE", exchange="NFO", qty=75,
+                                              lot_size=75, entry_premium=100.0, fill_price=100.0,
+                                              stop_premium=70.0, status=positions.OPEN))
+    with caplog.at_level("WARNING"):
+        positions.close("cal", "NIFTYXCE", "reconciled: broker flat")
+    assert r.trades == []                                         # never a fabricated return
+    assert any("calibration skipped" in m for m in caplog.messages)
+    positions.reset("cal")

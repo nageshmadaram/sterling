@@ -80,6 +80,7 @@ class SnapbackOpsScheduler:
         state_path: Optional[Path] = None,
         backup_fn: Optional[Callable[..., Any]] = None,
         verify_backup_fn: Optional[Callable[..., bool]] = None,
+        augment_backup_fn: Optional[Callable[..., Any]] = None,
         report_fn: Optional[Callable[..., Any]] = None,
         health_fn: Optional[Callable[[], dict]] = None,
         dispatcher: Any = None,
@@ -124,6 +125,7 @@ class SnapbackOpsScheduler:
 
         self.backup_fn = backup_fn or snapback_backup.create_backup
         self.verify_backup_fn = verify_backup_fn or snapback_backup.verify_backup
+        self.augment_backup_fn = augment_backup_fn
         self.report_fn = report_fn or self._default_report_fn
         self.health_fn = health_fn or self._default_health_fn
         # Logging always; Telegram additionally when a target is configured.
@@ -343,14 +345,24 @@ class SnapbackOpsScheduler:
                 try:
                     from app.core.backup_manifest import augment_backup_directory
 
-                    extra = augment_backup_directory(
+                    augment = self.augment_backup_fn or augment_backup_directory
+                    extra = augment(
                         artifact.directory, already_included=[artifact.db_path]
                     )
                     for name in extra.missing:
                         result.errors.append(f"backup_database_absent:{name}")
+                    for name in extra.gaps:
+                        result.errors.append(f"backup_artifact_gap:{name}")
+                    if extra.missing or extra.gaps:
+                        # A verified evidence snapshot is NOT a complete
+                        # recoverable backup. Preserve its bytes, report the
+                        # missing coverage, and retry the session instead of
+                        # falsely recording package_complete.
+                        backup_ok = False
                 except Exception as exc:  # noqa: BLE001
                     log.warning("Snapback ops: backup not augmented: %s", exc)
                     result.errors.append(f"backup_manifest_failed:{exc}")
+                    backup_ok = False
         except Exception as exc:
             log.exception("Snapback ops: evidence backup failed: %s", exc)
             result.errors.append(f"backup_failed:{exc}")

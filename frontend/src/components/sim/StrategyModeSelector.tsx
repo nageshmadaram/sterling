@@ -176,9 +176,11 @@ export function StrategyModeSelector({ readOnly }: { readOnly?: boolean }) {
           onCancel={() => setPending(null)}
           onConfirm={() => apply(pending.strategy, 'AUTO')}
         >
-          {strategyLabel(pending.strategy)} will place <strong>REAL orders on your Zerodha account</strong> by itself,
-          using <strong>real money</strong>. Any losses are real. Simulation for this strategy is switched off.
-          Safety checks still apply and can refuse an order.
+          <strong>LIVE · real money.</strong> {strategyLabel(pending.strategy)} will place <strong>REAL orders on your Zerodha account</strong> by itself,
+          using <strong>real money</strong>. Each entry risks real rupees up to this strategy&apos;s risk settings, until the
+          daily loss limit stops new entries. Any losses are real. Simulation for this strategy is switched off.
+          Before arming, Sterling checks the Zerodha session, the risk settings and the breakers; if anything is wrong it
+          stays off and shows you why. Safety checks still apply and can refuse an order.
         </SimDialog>
       )}
     </div>

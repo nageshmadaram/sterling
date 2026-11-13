@@ -299,10 +299,15 @@ for(const preset of ['stellar','stellar-dark'] as const)test(`Radio ${preset} ca
   const legacyHeight=await all.evaluate(el=>el.getBoundingClientRect().height);
   expect(legacyHeight).toBeGreaterThanOrEqual(44);
   const legacyScheme=(await frame.locator('html').getAttribute('data-color-scheme'))||'dark';
-  const discovery=frame.locator('#radio-explore .sd-head');
-  const legacyDiscovery=await discovery.evaluate(el=>({background:getComputedStyle(el).backgroundColor,
-    text:getComputedStyle(el.querySelector('h2')!).color}));
+  // Explore mounts lazily. Measure a visible control, not the retired heading.
+  await frame.locator('#sp-mchip-discover').click();
+  const discovery=frame.locator('#radio-explore [data-open-search]');
+  await expect(discovery).toBeVisible();
+  const legacyDiscovery=await discovery.evaluate(el=>({background:getComputedStyle(el).backgroundColor,text:getComputedStyle(el).color}));
+  await frame.locator('#sp-mchip-all').click();
   const tokens=preset==='stellar'?STELLAR_LIGHT_TOKENS:STELLAR_DARK_TOKENS;
+  const resolvedColor=(value:string)=>frame.locator('html').evaluate((html,color)=>{const probe=document.createElement('span');probe.style.color=color;html.append(probe);const result=getComputedStyle(probe).color;probe.remove();return result;},value);
+  const canvasColor=await resolvedColor(tokens['bg-base']),surfaceColor=await resolvedColor(tokens['bg-card']);
   await page.locator('#player').evaluate((element,{preset,tokens})=>{
     (element as HTMLIFrameElement).contentWindow!.postMessage({type:'sterling.radio.command',action:'appearance',value:preset==='stellar'?'light':'dark'},'*');
     (element as HTMLIFrameElement).contentWindow!.postMessage({type:'sterling.media.material',preset,tokens:{
@@ -312,8 +317,12 @@ for(const preset of ['stellar','stellar-dark'] as const)test(`Radio ${preset} ca
   },{preset,tokens});
   await expect(frame.locator('html')).toHaveAttribute('data-material',preset);
   await expect(frame.locator('html')).toHaveAttribute('data-color-scheme',preset==='stellar'?'light':'dark');
-  await expect(frame.locator('#library-app main.sp-canvas-bg')).toHaveCSS('background-color',preset==='stellar'?'rgb(247, 245, 241)':'rgb(12, 12, 13)');
-  await expect(discovery).toHaveCSS('background-color',preset==='stellar'?'rgb(255, 254, 250)':'rgb(28, 27, 29)');
+  await expect(frame.locator('#library-app main.sp-canvas-bg')).toHaveCSS('background-color',canvasColor);
+  await frame.locator('#sp-mchip-discover').click();
+  await expect(discovery).toBeVisible();
+  await expect(discovery).toHaveCSS('background-color',surfaceColor);
+  expect(await discovery.evaluate(el=>el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+  await frame.locator('#sp-mchip-all').click();
   const contrast=await frame.locator('html').evaluate(auditVisibleThemeContrast);
   await test.info().attach('Real-player contrast',{body:JSON.stringify(contrast,null,2),contentType:'application/json'});
   expect(contrast.checked).toBeGreaterThan(100);
@@ -349,8 +358,8 @@ for(const preset of ['stellar','stellar-dark'] as const)test(`Radio ${preset} ca
   },legacyScheme);
   await expect(frame.locator('html')).not.toHaveAttribute('data-material');
   expect(await all.evaluate(el=>el.getBoundingClientRect().height)).toBe(legacyHeight);
-  expect(await discovery.evaluate(el=>({background:getComputedStyle(el).backgroundColor,
-    text:getComputedStyle(el.querySelector('h2')!).color}))).toEqual(legacyDiscovery);
+  await frame.locator('#sp-mchip-discover').click();
+  expect(await discovery.evaluate(el=>({background:getComputedStyle(el).backgroundColor,text:getComputedStyle(el).color}))).toEqual(legacyDiscovery);
 });
 
 test('TV queue order matches next, previous and explicit queued selection',async({page})=>{
@@ -1286,13 +1295,16 @@ for(const kind of ['radio','tv'] as const)test(`${kind} expanded artwork follows
       const art=box(kind==='radio'?'.radio-mobile-art':'#video-surface-card');
       const title=box(kind==='radio'?'#sheet-title':'#tm-now-title');
       const controls=box(kind==='radio'?'.radio-np-controls':'.tm-now-controls');
-      return {width:art.width,height:art.height,left:art.left,artTitleGap:title.top-art.bottom,titleControlsGap:controls.top-title.bottom};
+      const stage=kind==='radio'?box('.radio-now-stage'):null;
+      return {width:art.width,height:art.height,left:art.left,
+        stageLeft:stage?.left,stageWidth:stage?.width,
+        artTitleGap:title.top-art.bottom,titleControlsGap:controls.top-title.bottom};
     },kind);
     if(kind==='radio'){
       expect(geometry.width/width).toBeGreaterThan(.50);
       expect(geometry.width/width).toBeLessThanOrEqual(.79);
       expect(geometry.height).toBeCloseTo(geometry.width,0);
-      expect(geometry.left).toBeCloseTo((width-geometry.width)/2,0);
+      expect(geometry.left).toBeCloseTo(geometry.stageLeft!+(geometry.stageWidth!-geometry.width)/2,0);
       // Original generated artwork already contains its station identity.
       // The separate title remains visible; duplicate overlay labels stay hidden.
       await expect(frame.locator('.radio-mobile-art')).toHaveAttribute('data-generated-art','');
@@ -1338,7 +1350,7 @@ for(const kind of ['radio','tv'] as const)test(`${kind} Wind down follows Light 
   await dragSheet(page,sheet.locator('.media-comfort-handle'),260);await expect(sheet).toBeHidden();
 });
 
-test('Radio equalizer is a stable native sheet and swipes closed',async({page})=>{
+test('Radio equalizer is a stable native sheet and swipes closed',async({page,browserName})=>{
   const frame=await openPlayer(page,'radio');await frame.locator('#library-app .solid-sp-miniplayer').click();
   await frame.locator('html').evaluate(el=>el.setAttribute('data-color-scheme','light'));
   await frame.getByRole('button',{name:'Radio options',exact:true}).click();
@@ -1347,7 +1359,14 @@ test('Radio equalizer is a stable native sheet and swipes closed',async({page})=
   expect(await sheet.evaluate(el=>el.matches(':modal'))).toBe(true);
   const width=(await sheet.boundingBox())!.width;await page.waitForTimeout(350);expect((await sheet.boundingBox())!.width).toBeCloseTo(width,0);
   await sheet.locator('#eq-bass').fill('4');await expect(sheet.locator('#eq-bass')).toHaveValue('4');
-  await dragSheet(page,sheet.locator('.media-sheet-handle'),125);await expect(sheet).toBeHidden();
+  if(browserName==='chromium') {
+    await dragSheet(page,sheet.locator('.media-sheet-handle'),125);
+  } else {
+    // CDP Input.dispatchTouchEvent is Chromium-only. WebKit verifies the
+    // accessible close control; a native swipe still needs a real iPhone.
+    await sheet.getByRole('button',{name:'Close audio settings'}).click();
+  }
+  await expect(sheet).toBeHidden();
   await expect(frame.locator('html')).not.toHaveClass(/radio-modal-open/);
 });
 
@@ -1437,8 +1456,8 @@ for(const mode of ['library','ytmusic'])test(`Radio follows the TV watch layout 
   await expect(frame.locator('.solid-sp-mob-nav button:visible')).toHaveCount(4);
   await page.setViewportSize({width:1440,height:900});
   await expect(frame.locator('#radio-watch-scene')).toBeVisible();
-  const geometry=await frame.locator('#radio-watch-stage').evaluate(el=>{const r=el.getBoundingClientRect(),queue=document.querySelector('.radio-watch-queue')!.getBoundingClientRect(),browse=document.querySelector('.radio-desktop-chips')!.getBoundingClientRect();return {ratio:r.width/r.height,right:r.right,queueLeft:queue.left,browseTop:browse.top,height:innerHeight};});
-  expect(geometry.ratio).toBeCloseTo(16/9,1);expect(geometry.queueLeft).toBeGreaterThan(geometry.right);expect(geometry.browseTop).toBeGreaterThanOrEqual(geometry.height);
+  const geometry=await frame.locator('#radio-watch-stage').evaluate(el=>{const r=el.getBoundingClientRect(),queue=document.querySelector('.radio-watch-queue')!.getBoundingClientRect(),nav=document.querySelector('.radio-desktop-chips')!.getBoundingClientRect(),browse=document.querySelector('#sp-recents-section')!.getBoundingClientRect();return {ratio:r.width/r.height,right:r.right,top:r.top,queueLeft:queue.left,navBottom:nav.bottom,browseTop:browse.top,height:innerHeight};});
+  expect(geometry.ratio).toBeCloseTo(16/9,1);expect(geometry.queueLeft).toBeGreaterThan(geometry.right);expect(geometry.navBottom).toBeLessThanOrEqual(geometry.top);expect(geometry.browseTop).toBeGreaterThanOrEqual(geometry.height);
   const next=frame.locator('.radio-watch-queue .sd-queue .sd-row').first();await expect(next).toBeVisible();const title=await next.locator('strong').innerText();await next.click();await expect(frame.locator('#sp-np-title')).toHaveText(title);
   await frame.locator('[data-queue-kind="liked"]').click();await expect(frame.locator('.radio-queue-items')).toContainText('Save a station');
   await frame.locator('#sp-np-like').click();await expect(frame.locator('.radio-queue-items')).toContainText(title);
@@ -1455,4 +1474,94 @@ test('Radio feature menu follows TV sizing, opens children in front and restores
   await menu.getByRole('button',{name:'Default startup station'}).click();await expect(menu).toBeHidden();await expect(frame.locator('#startup-modal')).toBeVisible();expect(await frame.locator('#startup-modal').evaluate(el=>el.matches(':modal'))).toBe(true);
   await frame.locator('#startup-modal').press('Escape');await frame.getByRole('button',{name:'Radio options',exact:true}).click();await expect(grip).toHaveAttribute('aria-valuenow','72');
   await menu.getByRole('button',{name:'Close Radio features'}).click();await expect(menu).toBeHidden();
+});
+
+// iPhone uses native video presentation rather than Element.requestFullscreen().
+// Simulated WebKit API events exercise the lifecycle; real-device activation
+// and hardware decoder behavior require separate release acceptance.
+test('TV native iPhone fullscreen restores inline controls after exit',async({page})=>{
+ await page.setViewportSize({width:390,height:844});
+ const frame=await openPlayer(page,'tv',{},true);
+ const video=frame.locator('#video-player');
+ const beforeControls=await video.evaluate(el=>(el as HTMLVideoElement).controls);
+ await video.evaluate(el=>{
+   const v=el as HTMLVideoElement & {
+     webkitEnterFullscreen?:()=>void;webkitExitFullscreen?:()=>void;
+     webkitDisplayingFullscreen?:boolean;webkitSupportsFullscreen?:boolean;
+   };
+   Object.defineProperty(document,'fullscreenEnabled',{configurable:true,value:false});
+   Object.defineProperty(document,'webkitFullscreenEnabled',{configurable:true,value:false});
+   Object.defineProperty(v,'readyState',{configurable:true,get:()=>4});
+   Object.defineProperty(v,'webkitSupportsFullscreen',{configurable:true,value:true});
+   Object.defineProperty(v,'webkitDisplayingFullscreen',{configurable:true,get:()=>v.dataset.nativeActive==='true'});
+   v.webkitEnterFullscreen=()=>{
+     v.dataset.nativeActive='true';
+     v.dispatchEvent(new Event('webkitbeginfullscreen'));
+   };
+   v.webkitExitFullscreen=()=>{
+     v.dataset.nativeActive='false';
+     v.dispatchEvent(new Event('webkitendfullscreen'));
+   };
+ });
+ await video.evaluate(()=>{(window as any).toggleFullscreenPlayer();});
+ await expect(video).toHaveAttribute('data-native-active','true');
+ expect(await video.evaluate(el=>(el as HTMLVideoElement).controls)).toBe(true);
+ await video.evaluate(()=>{(window as any).toggleFullscreenPlayer();});
+ await expect(video).toHaveAttribute('data-native-active','false');
+ expect(await video.evaluate(el=>(el as HTMLVideoElement).controls)).toBe(beforeControls);
+});
+
+for(const kind of ['tv','radio'] as const){
+ test(kind+' expanded player keeps close and transport reachable across iPhone sizes',async({page})=>{
+   // Propagate an iPhone UA to the sandboxed media iframe so we exercise
+   // data-media-ios rules on both Chromium and Linux WebKit simulators.
+   await page.addInitScript(() => {
+     Object.defineProperty(navigator,'userAgent',{configurable:true,get:()=>
+       'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1'});
+   });
+   await page.setViewportSize({width:390,height:844});
+   const frame=await openPlayer(page,kind,{},true);
+   const selector=kind==='tv'?'#tv-now-playing':'#mobile-player-sheet.drawer-visible';
+   const sheet=frame.locator(selector);
+   await expect(frame.locator('html')).toHaveAttribute('data-media-ios','');
+   const close=sheet.getByRole('button',{name:'Close Now Playing'});
+   const play=kind==='tv'?sheet.locator('.tm-now-controls [data-tm-action=play]'):
+     sheet.locator('.radio-np-controls [data-radio-click="56"]');
+   for(const size of [
+     {width:375,height:667},{width:390,height:844},
+     {width:430,height:932},{width:844,height:390},{width:667,height:375}
+   ]){
+     await page.setViewportSize(size);
+     await expect(sheet).toBeVisible();
+     const geometry=await sheet.evaluate(el=>{
+       const rect=el.getBoundingClientRect();
+       return {width:rect.width,left:rect.left,client:document.documentElement.clientWidth,
+         scrollWidth:el.scrollWidth,clientWidth:el.clientWidth};
+     });
+     expect(geometry.width).toBeLessThanOrEqual(geometry.client+2);
+     expect(geometry.left).toBeGreaterThanOrEqual(-2);
+     expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.clientWidth+3);
+     await close.scrollIntoViewIfNeeded();
+     await expect(close).toBeInViewport();
+     await play.scrollIntoViewIfNeeded();
+     await expect(play).toBeInViewport();
+   }
+ });
+}
+
+
+// The offline announcement previously captured touch over the top-left
+// player close button (observed as a WebKit locator interception).
+test('Radio offline banner does not block the expanded player close button',async({page})=>{
+ await page.setViewportSize({width:390,height:844});
+ const frame=await openPlayer(page,'radio',{},true);
+ const sheet=frame.locator('#mobile-player-sheet.drawer-visible');
+ await page.context().setOffline(true);
+ await expect(frame.locator('.media-connection')).toBeVisible();
+ await expect(frame.locator('.media-connection')).toHaveCSS('pointer-events','none');
+ await expect(frame.locator('.media-connection button')).toHaveCSS('pointer-events','auto');
+ await sheet.getByRole('button',{name:'Close Now Playing'}).click();
+ await expect(frame.locator('#mobile-player-sheet')).toHaveClass(/drawer-hidden/);
+ await frame.locator('.media-connection button').click();
+ await expect(frame.locator('.media-connection')).toBeHidden();
 });

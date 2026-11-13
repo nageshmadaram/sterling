@@ -25,6 +25,8 @@ def lifecycle_db(tmp_path, monkeypatch):
     monkeypatch.setattr(db, "_DB_PATH", db_path)
     monkeypatch.setattr(db, "_available", True)
     db.init()
+    from app.services.auth import user_store
+    user_store._init_table()  # real app startup migrates tenant routes
     outbox.clear_for_tests()
     monkeypatch.setattr(tk, "_MIN_SEND_GAP_S", 0.0)
     tk._alerted.clear()

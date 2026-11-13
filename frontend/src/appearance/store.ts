@@ -3,9 +3,14 @@ import { FONTS, THEME_PRESETS, type FontId } from './catalog';
 import { THEME_TOKENS } from '../styles/theme';
 import { isMagicPreset } from '../styles/magicTheme';
 import { isStellarPreset } from '../styles/stellarTheme';
+import { isMeridianPreset, MERIDIAN_ACCENT_IDS, type MeridianAccent } from '../styles/meridianTheme';
 export const APPEARANCE_KEY = 'sterling_appearance_v1';
-export type Appearance = { interfaceGuidelines: boolean; base: 'light' | 'dark' | 'grey'; preset: string; font: FontId | 'preset'; motion: 'system' | 'off' | 'calm' | 'expressive'; background: 'plain' | 'glow' | 'grid' | 'dots'; corners: 'preset' | 'square' | 'soft'; accent: string; favorites: string[] };
-export const DEFAULT_APPEARANCE: Appearance = { interfaceGuidelines: false, base: 'light', preset: '', font: 'preset', motion: 'system', background: 'plain', corners: 'preset', accent: '', favorites: [] };
+export type MeridianDensity = 'standard' | 'compact' | 'roomy';
+export type MeridianHome = 'list' | 'cards';
+export type MeridianTables = 'priority' | 'scroll';
+export type MeridianTrading = 'classic' | 'contrast';
+export type Appearance = { interfaceGuidelines: boolean; base: 'light' | 'dark' | 'grey'; preset: string; font: FontId | 'preset'; motion: 'system' | 'off' | 'calm' | 'expressive'; background: 'plain' | 'glow' | 'grid' | 'dots'; corners: 'preset' | 'square' | 'soft'; accent: string; favorites: string[]; meridianDensity: MeridianDensity; meridianHome: MeridianHome; meridianAccent: MeridianAccent; meridianTables: MeridianTables; meridianTrading: MeridianTrading };
+export const DEFAULT_APPEARANCE: Appearance = { interfaceGuidelines: false, base: 'light', preset: '', font: 'preset', motion: 'system', background: 'plain', corners: 'preset', accent: '', favorites: [], meridianDensity: 'standard', meridianHome: 'list', meridianAccent: 'teal', meridianTables: 'priority', meridianTrading: 'classic' };
 export function validateAppearance(raw: unknown): Appearance {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Expected an appearance settings object.');
   const r = raw as Record<string, unknown>;
@@ -28,6 +33,11 @@ export function validateAppearance(raw: unknown): Appearance {
     motion: one('motion', ['system', 'off', 'calm', 'expressive'], 'system'),
     background: one('background', ['plain', 'glow', 'grid', 'dots'], 'plain'),
     corners: one('corners', ['preset', 'square', 'soft'], 'preset'),
+    meridianDensity: one('meridianDensity', ['standard', 'compact', 'roomy'], 'standard'),
+    meridianHome: one('meridianHome', ['list', 'cards'], 'list'),
+    meridianAccent: one('meridianAccent', MERIDIAN_ACCENT_IDS, 'teal'),
+    meridianTables: one('meridianTables', ['priority', 'scroll'], 'priority'),
+    meridianTrading: one('meridianTrading', ['classic', 'contrast'], 'classic'),
     favorites: Array.isArray(r.favorites) ? [...new Set(r.favorites.filter((id): id is string => typeof id === 'string' && THEME_PRESETS.some(p => p.id === id)))] : [] };
 }
 function load(): Appearance { try { const saved = localStorage.getItem(APPEARANCE_KEY); return saved ? validateAppearance(JSON.parse(saved)) : { ...DEFAULT_APPEARANCE }; } catch { return { ...DEFAULT_APPEARANCE }; } }
@@ -96,13 +106,22 @@ export function applyAppearance(settings: Appearance, base: string, workspace = 
   const p = candidate && (candidate.dark ? base !== 'light' : base === 'light')
     && (candidate.id !== 'europe' || workspace === 'kite') ? candidate : undefined;
   root.dataset.appearance = p?.id ?? 'default';
+  // Meridian options: attributes exist only while Meridian is active, so no other theme can read them.
+  for (const name of ['meridianDensity', 'meridianHome', 'meridianAccent', 'meridianTables', 'meridianTrading']) delete root.dataset[name];
+  if (isMeridianPreset(p?.id)) {
+    root.dataset.meridianDensity = settings.meridianDensity;
+    root.dataset.meridianHome = settings.meridianHome;
+    root.dataset.meridianAccent = settings.meridianAccent;
+    root.dataset.meridianTables = settings.meridianTables;
+    root.dataset.meridianTrading = settings.meridianTrading;
+  }
   root.dataset.appearanceMotion = europeOutsideKite ? 'system' : settings.motion;
   root.dataset.appearanceBackground = europeOutsideKite ? 'plain' : settings.background;
   const put = (key: string, value: string) => root.style.setProperty(`--${key}`, value);
   // Europe (europeTheme.ts) and Magic (magicTheme.ts) carry complete semantic
   // dictionaries in the theme stylesheet. Avoid inline values that would
   // defeat their scoped cascade.
-  const semantic = p?.id === 'europe' || isMagicPreset(p?.id) || isStellarPreset(p?.id);
+  const semantic = p?.id === 'europe' || isMagicPreset(p?.id) || isStellarPreset(p?.id) || isMeridianPreset(p?.id);
   // Stellar shares its surfaces with the TV and Radio players through the
   // validated media material hand-off (useMediaMaterial).
   if (p && isStellarPreset(p.id)) {

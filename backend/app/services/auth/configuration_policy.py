@@ -12,14 +12,15 @@ from typing import Literal
 from app.services import db
 from app.services.auth import account_policy
 
-Section = Literal['brokers', 'telegram', 'integrations']
-Action = Literal['create', 'update', 'test', 'recipients', 'reveal', 'merge']
-SECTIONS = ('brokers', 'telegram', 'integrations')
-ACTIONS = ('create', 'update', 'test', 'recipients', 'reveal', 'merge')
+Section = Literal['brokers', 'telegram', 'integrations', 'releases']
+Action = Literal['create', 'update', 'test', 'recipients', 'reveal', 'merge', 'refresh']
+SECTIONS = ('brokers', 'telegram', 'integrations', 'releases')
+ACTIONS = ('create', 'update', 'test', 'recipients', 'reveal', 'merge', 'refresh')
 DELEGABLE_ACTIONS = {
     'brokers': ('create', 'update'),
     'telegram': ('recipients', 'test'),
     'integrations': ('create', 'update', 'test', 'merge'),
+    'releases': ('refresh',),
 }
 
 
@@ -53,6 +54,31 @@ def migrate(c: sqlite3.Connection) -> None:
         c.execute("DROP TABLE user_configuration_grants_legacy")
     c.execute("INSERT OR IGNORE INTO account_schema_versions VALUES(2,'scoped configuration delegation')")
     c.execute("INSERT OR IGNORE INTO account_schema_versions VALUES(4,'explicit GitHub merge delegation')")
+    # Add the release-control section without loosening existing broker grants.
+    # SQLite CHECK constraints are immutable, so migrate both small ACL tables
+    # transactionally; never rename them while a dependent policy read is active.
+    for table, legacy, create in (
+        ('user_configuration_sections', 'user_configuration_sections_old',
+         """CREATE TABLE user_configuration_sections (
+              user_id TEXT NOT NULL REFERENCES users(id), section TEXT NOT NULL
+              CHECK(section IN ('brokers','telegram','integrations','releases')),
+              visible INTEGER NOT NULL CHECK(visible IN (0,1)), PRIMARY KEY(user_id,section))"""),
+        ('user_configuration_grants', 'user_configuration_grants_old',
+         """CREATE TABLE user_configuration_grants (
+              user_id TEXT NOT NULL REFERENCES users(id), section TEXT NOT NULL
+              CHECK(section IN ('brokers','telegram','integrations','releases')),
+              action TEXT NOT NULL CHECK(action IN ('create','update','test','recipients','reveal','merge','refresh')),
+              resource_id TEXT NOT NULL CHECK(length(resource_id) BETWEEN 1 AND 128),
+              expires_at_ms INTEGER, actor_id TEXT NOT NULL, updated_at_ms INTEGER NOT NULL,
+              PRIMARY KEY(user_id,section,action,resource_id))"""),
+    ):
+        row = c.execute('SELECT sql FROM sqlite_master WHERE type=? AND name=?', ('table', table)).fetchone()
+        if row is not None and "'releases'" not in row['sql']:
+            c.execute(f'ALTER TABLE {table} RENAME TO {legacy}')
+            c.execute(create)
+            c.execute(f'INSERT INTO {table} SELECT * FROM {legacy}')
+            c.execute(f'DROP TABLE {legacy}')
+    c.execute("INSERT OR IGNORE INTO account_schema_versions VALUES(5,'release-control view and refresh delegation')")
 
 
 def _read(c, user_id: str, now: int) -> dict:
@@ -126,7 +152,7 @@ def validate_section(section: Section, *, visible: bool, grants: list[dict], now
         action, resource, expiry = grant['action'], grant['resource_id'], grant['expires_at_ms']
         if action not in ACTIONS or not isinstance(resource, str) or not 1 <= len(resource) <= 128 or resource in ('*', 'global', 'shared'):
             raise ValueError('Grant must name an eligible action and an own-scope resource.')
-        if action == 'create' and resource != 'own':
+        if action in ('create', 'refresh') and resource != 'own':
             raise ValueError('Creation can only be delegated in the user’s own scope.')
         if action == 'reveal':
             raise ValueError('Reveal delegation is unavailable until MFA-bound challenges are implemented.')

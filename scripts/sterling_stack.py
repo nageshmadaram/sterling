@@ -2,7 +2,6 @@
 """Start, supervise and publish the Sterling web stack without changing trading controls."""
 from __future__ import annotations
 import argparse
-import functools
 import fcntl
 import hashlib
 import io
@@ -254,21 +253,61 @@ def _reclaim_gateway(port):
     )
 
 
-def alive(pid):
-    """Only regard our exact, same-UID checkout's supervisor as running."""
+def _manager_script_identity(pid):
+    """Prove that a live manager belongs to this checkout, including SHA pins.
+
+    systemd may intentionally start scripts/.sterling-web-<40/64-hex>.py from
+    a reviewed commit instead of the mutable canonical launcher. Require the
+    same UID, exact checkout/cwd, a regular non-symlink script in scripts/,
+    a Python 'run' invocation, and a non-zombie process. Never trust a cached
+    PID or an arbitrary script merely containing 'sterling' in its name.
+    This is process identity only, NOT backend or release compatibility proof.
+    """
     try:
         pid=int(pid)
-        if pid<=1 or not sys.platform.startswith('linux'):return False
+        if pid<=1 or not sys.platform.startswith('linux'):return None
         proc=Path(f'/proc/{pid}')
-        if proc.stat().st_uid!=os.getuid():return False
-        if (proc/'stat').read_text().rsplit(') ',1)[-1].startswith('Z'):return False
+        if proc.stat().st_uid!=os.getuid():return None
+        if (proc/'stat').read_text().rsplit(') ',1)[-1].startswith('Z'):return None
         argv=[part.decode('utf-8','replace') for part in
               (proc/'cmdline').read_bytes().split(b'\x00') if part]
-        if str(ROOT/'scripts/sterling_stack.py') not in argv:return False
-        if (proc/'cwd').resolve()!=ROOT.resolve():return False
+        if len(argv)<3 or not Path(argv[0]).name.startswith('python') or 'run' not in argv[2:]:
+            return None
+        script=Path(argv[1])
+        if not script.is_absolute() or script.is_symlink() or not script.is_file():
+            return None
+        if script.parent.resolve(strict=True)!=(ROOT/'scripts').resolve(strict=True):
+            return None
+        if (proc/'cwd').resolve(strict=True)!=ROOT.resolve(strict=True):
+            return None
+        if script.name=='sterling_stack.py':
+            identity={'kind':'canonical','sha':''}
+        else:
+            match=re.fullmatch(r'\.sterling-web-([0-9a-f]{40}|[0-9a-f]{64})\.py',script.name)
+            if not match:return None
+            identity={'kind':'pinned','sha':match.group(1)}
         os.kill(pid,0)
-        return True
-    except (OSError,ValueError,TypeError):return False
+        return identity
+    except (OSError,ValueError,TypeError):
+        return None
+
+
+def alive(pid):
+    """Accept only a verified canonical or immutable SHA-pinned web manager."""
+    return _manager_script_identity(pid) is not None
+
+
+def _systemd_web_owns_manager(pid):
+    """Prevent a CLI 'up' from racing systemd's automatic restart of the web service."""
+    try:
+        result=subprocess.run(['systemctl','--user','show','sterling-web.service',
+                               '--property=MainPID','--property=ActiveState'],
+                              capture_output=True,text=True,timeout=4,check=False)
+        if result.returncode!=0:return False
+        values=dict(line.split('=',1) for line in result.stdout.splitlines() if '=' in line)
+        return values.get('ActiveState')=='active' and int(values.get('MainPID','0'))==int(pid)
+    except (OSError,ValueError,TypeError,subprocess.SubprocessError):
+        return False
 
 
 def _managed_web_owns_port(state):
@@ -282,19 +321,16 @@ def _managed_web_owns_port(state):
 
 
 def _stop_old_managed_presentation(pid):
-    """Gracefully replace only our old manager; never terminate its broker."""
+    """Replace only a verified manager, never systemd's process or the broker."""
     if not alive(pid):
         return
-    # status.json can outlive the process; a reused PID is never authority to kill.
-    try:
-        proc=Path(f'/proc/{pid}')
-        argv=proc.joinpath('cmdline').read_bytes().split(b'\0')
-        expected=str((ROOT/'scripts/sterling_stack.py').resolve()).encode()
-        if (proc.stat().st_uid!=os.getuid() or expected not in argv or
-                b'run' not in argv):
-            raise RuntimeError('Presentation manager identity mismatch')
-    except (OSError,ValueError) as exc:
-        raise RuntimeError('Presentation manager ownership unverified') from exc
+    # systemd will respawn its manager if a separate CLI kills it, causing
+    # two competing owners of 5180 and false gateway-ready reporting.
+    if _systemd_web_owns_manager(pid):
+        raise RuntimeError('Systemd owns the web manager; use the reviewed sterling-web.service lifecycle')
+    # Re-check immediately before signaling; saved status.json is not authority.
+    if _manager_script_identity(pid) is None:
+        raise RuntimeError('Presentation manager ownership unverified')
     os.kill(pid,signal.SIGTERM)
     # The previous launcher may wait for web/tunnel close independently.
     # Never escalate to SIGKILL if it has not drained yet.
@@ -499,6 +535,35 @@ def _backend_http_ready():
         return False
 
 
+def _is_own_backend_process(pid, *, proc_root=Path('/proc')):
+    """Identify this checkout's engine without taking control of its supervisor."""
+    if not sys.platform.startswith('linux') or pid <= 1:
+        return False
+    try:
+        proc=proc_root/str(pid)
+        if proc.stat().st_uid != os.getuid():
+            return False
+        argv=[part.decode('utf-8','replace') for part in
+              (proc/'cmdline').read_bytes().split(b'\x00') if part]
+        if (proc/'cwd').resolve(strict=True) != (ROOT/'backend').resolve(strict=True):
+            return False
+        if not argv or not re.fullmatch(r'python(?:\d+(?:\.\d+)?)?',Path(argv[0]).name):
+            return False
+        return (argv[1:4] == ['-m','uvicorn','main:app'] or
+                (len(argv)>2 and Path(argv[1]).name=='uvicorn' and argv[2]=='main:app'))
+    except (OSError,ValueError,RuntimeError):
+        return False
+
+
+def _verified_backend_listener_pids():
+    """A missing or ambiguous process observation is never ownership proof."""
+    pids=_gateway_listener_pids(8000)
+    return pids if len(pids)==1 and _is_own_backend_process(pids[0]) else []
+
+
+_TRANSIENT_BACKEND_ERRORS={'BACKEND_OWNERSHIP_UNVERIFIED','EXTERNAL_SUPERVISOR_RECOVERY_PENDING'}
+
+
 def desired_publisher_config():
     """Return the presentation-only ref and fetch mode selected by the operator."""
     release_ref=os.environ.get('STERLING_PUBLISH_REF') or 'origin/main'
@@ -549,9 +614,12 @@ def live_presentation_status(state, running):
     # callback URLs if the broker API fails a fresh local health check.
     live_verified={'cloudflare':bool(verified.get('cloudflare'))} if gateway and backend_ready else {}
     urls=state.get('urls') or {}
+    manager_identity=_manager_script_identity(state.get('manager_pid')) if running else None
     reported = {
         **state,
         'manager_running':bool(running),
+        'manager_script_kind':manager_identity['kind'] if manager_identity else 'unverified',
+        'manager_source_sha':manager_identity['sha'] if manager_identity else '',
         'gateway_running':gateway,
         'backend_listening':backend_listening,
         'backend_ready':backend_ready,
@@ -589,6 +657,12 @@ def live_presentation_status(state, running):
     reported['urls_consistent']=consistency=='consistent'
     if backend_ready and reported.get('backend_error')=='EXTERNAL_SUPERVISOR_RECOVERY_PENDING':
         reported.pop('backend_error')
+    if running and isinstance(state.get('manager_pid'),int) and state['manager_pid']>1:
+        pids=_verified_backend_listener_pids() if backend_ready else []
+        reported['backend_process_verified']=bool(pids)
+        reported['backend_listener_pids']=pids
+        if pids and reported.get('backend_error') in _TRANSIENT_BACKEND_ERRORS:
+            reported.pop('backend_error')
     return reported
 
 
@@ -691,6 +765,42 @@ def backend_ui_skew(ui_sha, backend_sha):
 # This deliberately narrow exception admits only presentation-only changes.
 # Any unknown commit, backend source delta, core client transport delta,
 # unreviewed manager source delta, or changed nonpresentation file fails closed.
+# Reviewed PR #615 MFA gateway repair: exact original/new Git blob IDs for
+# scripts/serve_frontend.mjs. This is not an arbitrary Node-gateway exception.
+_REVIEWED_MFA_GATEWAY_OLD_BLOB = '77ba39803a20cbb6843adda7b135cbf283e3e443'
+_REVIEWED_MFA_GATEWAY_NEW_BLOB = 'ab7fe5143b30c89ecfc7dc6886c0d7c7227dd63e'
+
+
+def _verified_running_mfa_gateway():
+    """Proof the running gateway forwards the enrollment challenge to FastAPI.
+
+    An intentionally invalid challenge, no bearer, and a specific upstream
+    error prove the signed challenge route is reachable; the old gateway
+    rejected it before reaching FastAPI. Static blob proof alone is not enough.
+    """
+    request=urllib.request.Request(
+        'http://127.0.0.1:5180/api/v1/auth/mfa/enroll/start',
+        data=b'{"challenge_token":"reviewed-release-probe-invalid"}',
+        headers={'Content-Type':'application/json',
+                 'User-Agent':'Sterling-Release-Compatibility/1'},
+        method='POST',
+    )
+    try:
+        with OPENER.open(request,timeout=5):
+            return False  # Invalid challenge must never be accepted.
+    except urllib.error.HTTPError as error:
+        if error.code!=401:
+            return False
+        try:
+            payload=json.loads(error.read(1024))
+        except (ValueError,UnicodeDecodeError,TypeError):
+            return False
+        return (isinstance(payload,dict) and
+                payload.get('detail')=='Invalid or expired authentication challenge')
+    except (OSError,TimeoutError,urllib.error.URLError):
+        return False
+
+
 _FRONTEND_CONTRACT_PATHS = (
     'frontend/vite.config.ts',
     'frontend/buildBackendFingerprint.ts',
@@ -715,8 +825,18 @@ _NONRUNTIME_RELEASE_FILES = frozenset({
     '.gitignore',  # Ignore rules affect staging, not the running backend.
     'scripts/sterling_stack.py',
     'scripts/promote_prebuilt_ui.sh',
+    'scripts/deploy_presentation.sh',  # Operator-only reviewed wrapper, not a live runtime.
+    'scripts/check_presentation_noop.py',  # Source-checked, read-only publisher no-op verification.
+    'scripts/tests/test_presentation_noop.py',  # Offline, fail-closed no-op regressions.
+    'scripts/deploy_backend_compatible_media.sh',  # Approved pinned media-only rollout.
+    'scripts/activate_reviewed_presentation.sh',  # Reviewed web-only manager activation.
+    'scripts/stage_immutable_ui.py',  # Isolated commit-only frontend staging.
+    'scripts/tests/test_stage_immutable_ui.py',  # Offline staging regressions.
+    'scripts/tests/test_snapback_secret_scan_redaction.py',  # Offline CI scanner regression, no runtime import.
+    'DEPLOYMENT.md',  # Runbook only.
     'scripts/snapback_secret_scan.sh',
     'scripts/tests/test_frontend_only_promotion.py',
+    'scripts/tests/mfa_gateway.test.mjs',  # PR #615's isolated Node gateway regression only.
 })
 # Exact reviewed test files only: never exempt backend/tests wholesale or
 # ignore backend configuration, dependencies, application code or new paths.
@@ -726,20 +846,34 @@ _BACKEND_NONRUNTIME_TEST_FILES = frozenset({
     'backend/tests/test_pull_request_report.py',
     'backend/tests/unit/simulation/test_tenancy_api.py',
     'backend/tests/unit/test_route_auth_coverage.py',
+    'backend/tests/unit/test_snapback_ops_scheduler.py',  # Offline scheduler fixture; no runtime import.
+    'backend/tests/test_telegram_login_upgrade.py',  # Offline Telegram/login unit tests only.
 })
+# Media documents are authenticated by the unchanged FastAPI endpoint, but
+# their HTML is re-read from disk on every authorized GET. The two reviewed
+# presentation templates can therefore be updated without restarting trading.
+# This does NOT exempt the media endpoint, authorization, Python, or any other
+# backend source from immutable backend identity checks.
+_BACKEND_PRESENTATION_TEMPLATES = frozenset({
+    'backend/app/media_templates/tv.html',
+    'backend/app/media_templates/radio.html',
+})
+
+
 _MEDIA_CSS_MIRRORS = frozenset({
     'sterling-iptv/sterling-iptv.html',
     'sterling-radio/sterling-radio.html',
 })
 
 
-@functools.lru_cache(maxsize=64)
 def frontend_only_release_compatible(ui_sha, backend_sha):
-    """Prove frontend-only release compatibility from immutable Git sources.
+    """Recheck immutable source and *live* gateway proof every publication attempt.
 
-    All failures stay fail-closed, but return an explicit bounded reason to
-    stdout so an operator can diagnose the release gate without restarting the
-    broker or exposing secrets. No working-tree source is trusted.
+    Do not cache a failed or successful result: the first startup check may
+    run before the Node gateway is serving, and an already verified gateway
+    may subsequently go offline. Caching either result would strand the
+    publication or skip required runtime evidence. No working-tree source is
+    trusted, and every rejection remains fail-closed.
     """
     def reject(reason):
         print(f'Frontend-only compatibility BLOCKED: {reason}',flush=True)
@@ -777,6 +911,10 @@ def frontend_only_release_compatible(ui_sha, backend_sha):
                     if kind!=b'blob' or mode not in {b'100644',b'100755'}:
                         return None  # A test exemption cannot introduce a link.
                     continue
+                if path in _BACKEND_PRESENTATION_TEMPLATES:
+                    if kind!=b'blob' or mode!=b'100644':
+                        return None  # Templates must remain regular non-executable files.
+                    continue
                 snapshot[path]=(mode,kind,object_id)
         except (ValueError,UnicodeError):
             return None
@@ -791,6 +929,38 @@ def frontend_only_release_compatible(ui_sha, backend_sha):
         return reject('GIT_OBJECT_UNAVAILABLE_backend')
     if old_backend!=new_backend:
         return reject('SOURCE_OR_CONTRACT_CHANGED_backend')
+
+    # The running backend reads these HTML documents afresh per authenticated
+    # request, with its existing media-cookie checks and CSP nonce injection.
+    # A matching Git tree is insufficient if some OTHER backend owns port 8000.
+    media_changed=any(
+        git('rev-parse','--verify',f'{backend_sha}:{path}')!=
+        git('rev-parse','--verify',f'{ui_sha}:{path}')
+        for path in _BACKEND_PRESENTATION_TEMPLATES
+    )
+    if media_changed and (not _verified_backend_listener_pids() or not _backend_http_ready()):
+        return reject('MEDIA_BACKEND_OWNERSHIP_UNVERIFIED')
+    # Require the *actual* on-disk documents to be the exact committed release
+    # blobs before admitting their SHA difference. Otherwise a new UI could
+    # advertise assets/scripts absent from the still-served media documents.
+    # No runtime service restart, symlink, generated HTML, or mtime proof.
+    for path in sorted(_BACKEND_PRESENTATION_TEMPLATES):
+        old_blob=git('rev-parse','--verify',f'{backend_sha}:{path}')
+        new_blob=git('rev-parse','--verify',f'{ui_sha}:{path}')
+        if old_blob==new_blob:
+            continue
+        if not old_blob or not new_blob:
+            return reject('MEDIA_TEMPLATE_BLOB_UNAVAILABLE_'+path)
+        target=git('show',f'{ui_sha}:{path}')
+        actual_path=ROOT/path
+        if target is None or actual_path.is_symlink() or not actual_path.is_file():
+            return reject('MEDIA_TEMPLATE_NOT_INSTALLED_'+path)
+        try:
+            actual=actual_path.read_bytes()
+        except OSError:
+            return reject('MEDIA_TEMPLATE_UNREADABLE_'+path)
+        if actual!=target:
+            return reject('MEDIA_TEMPLATE_NOT_AT_TARGET_'+path)
 
     # The exact frontend API transport and build contracts must also match.
     required=_FRONTEND_CONTRACT_PATHS
@@ -825,53 +995,34 @@ def frontend_only_release_compatible(ui_sha, backend_sha):
         if hashlib.sha256(manager).hexdigest()!=_LOADED_MANAGER_SHA256:
             return reject('LOADED_MANAGER_SOURCE_MISMATCH')
 
-    def css_mirror_proven(path):
-        # Standalone HTML is not executed by the web/backend publisher, but
-        # still requires exact proof. Normalize only these reviewed asset
-        # blocks against immutable Git blobs; never run an exporter or trust
-        # generated working-tree files. Any other markup/JS delta fails closed.
-        shared=('frontend/public/media/color-scheme.css',
-                'frontend/media/discovery.css','frontend/media/discovery.js',
-                'frontend/media/discovery-data.js')
-        radio=('frontend/media/radio-catalog.js','frontend/media/radio-directory.js',
-               'frontend/media/radio-tv-layout.js')
-        television=('frontend/media/tv-discovery.js',)
-        assets=shared+(radio if path=='sterling-radio/sterling-radio.html' else television)
-        old_html=git('show',f'{backend_sha}:{path}')
-        new_html=git('show',f'{ui_sha}:{path}')
-        if old_html is None or new_html is None:return False
-        changed=False
-        for asset in assets:
-            old=git('show',f'{backend_sha}:{asset}')
-            new=git('show',f'{ui_sha}:{asset}')
-            if old==new:continue
-            if not old or not new:return False
-            if asset.endswith('.css'):
-                if any(re.search(br'</style|<script',css,re.IGNORECASE) for css in (old,new)):
-                    return False
-                old_block=b'<style>\n'+old+b'\n</style>'
-                new_block=b'<style>\n'+new+b'\n</style>'
-            else:
-                old=old.replace(b'</script',b'<\\/script')
-                new=new.replace(b'</script',b'<\\/script')
-                if any(re.search(br'</script',js,re.IGNORECASE) for js in (old,new)):
-                    return False
-                old_block=b'<script>\n'+old+b'\n</script>'
-                new_block=b'<script>\n'+new+b'\n</script>'
-            if old_html.count(old_block)!=1 or new_html.count(new_block)!=1:
-                return False
-            marker=b'\x00VERIFIED_MEDIA_ASSET:'+asset.encode()+b'\x00'
-            old_html=old_html.replace(old_block,marker,1)
-            new_html=new_html.replace(new_block,marker,1)
-            changed=True
-        return changed and old_html==new_html
-
     for path in paths:
         if not path:
             return reject('EMPTY_CHANGED_PATH')
+        if path=='scripts/serve_frontend.mjs':
+            # Exact immutable source identity and live forwarding proof are
+            # mandatory. Any new gateway change continues to fail closed.
+            original=git('rev-parse','--verify',f'{backend_sha}:{path}')
+            reviewed=git('rev-parse','--verify',f'{ui_sha}:{path}')
+            if (not original or not reviewed or
+                    original.decode().strip()!=_REVIEWED_MFA_GATEWAY_OLD_BLOB or
+                    reviewed.decode().strip()!=_REVIEWED_MFA_GATEWAY_NEW_BLOB):
+                return reject('UNREVIEWED_GATEWAY_CHANGE')
+            if not _verified_running_mfa_gateway():
+                return reject('MFA_GATEWAY_RUNTIME_UNVERIFIED')
+            continue
+        if path in _BACKEND_PRESENTATION_TEMPLATES:
+            # Verified above against immutable Git blobs and installed HTML.
+            continue
         if path in _MEDIA_CSS_MIRRORS:
-            if not css_mirror_proven(path):
-                return reject('UNPROVEN_MEDIA_CSS_MIRROR_'+path)
+            # These are offline standalone exports, not served by the protected
+            # media endpoint or the frontend-only publisher (which extracts
+            # solely frontend/). Their CSS/JS/markup can legitimately change
+            # together. Require a committed regular blob, never a symlink;
+            # their correctness belongs to export/browser regression tests.
+            entry=git('ls-tree','--full-tree',ui_sha,'--',path)
+            if not entry or not entry.startswith(b'100644 blob ') or (
+                    entry.rstrip(b'\n').split(b'\t',1)[-1]!=path.encode()):
+                return reject('UNVERIFIED_OFFLINE_MEDIA_EXPORT_'+path)
             continue
         if not (path.startswith('frontend/') or path.startswith('docs/')
                 or path.startswith('.github/')
@@ -880,7 +1031,14 @@ def frontend_only_release_compatible(ui_sha, backend_sha):
             # Git-controlled paths are safe to print, but keep output short.
             return reject('UNAPPROVED_SOURCE_PATH_'+path[:160])
     if not any(path.startswith('frontend/') for path in paths):
-        return reject('NO_FRONTEND_SOURCE_DELTA')
+        # The running backend may already contain the current frontend tree
+        # while the public release pointer is older. Permit only identical
+        # complete frontend trees together with exactly reviewed nonruntime
+        # changes; all backend/API/source checks above still apply.
+        old_tree=git('rev-parse','--verify',f'{backend_sha}:frontend')
+        new_tree=git('rev-parse','--verify',f'{ui_sha}:frontend')
+        if not old_tree or not new_tree or old_tree!=new_tree:
+            return reject('NO_FRONTEND_SOURCE_DELTA')
     print(f'Frontend-only compatibility VERIFIED: {backend_sha[:12]} -> '
           f'{ui_sha[:12]} ({len(paths)} changed paths)',flush=True)
     return True
@@ -1367,6 +1525,7 @@ class Stack:
         return True
 
     def notify_deployment(self, sha, force=False):
+        if os.environ.get('STERLING_DEPLOY_NOTIFY','1')=='0':return
         if not sha:return
         try:
             cmd = [str(self.python), str(ROOT/'scripts/notify_deployment.py'), sha]
@@ -1402,6 +1561,17 @@ class Stack:
         """Compare the backend's loaded commit with the UI actually served."""
         backend=backend_runtime_sha()
         self.backend_observation=(backend,backend_ui_skew(self.publisher.current(),backend))
+        pids=_verified_backend_listener_pids()
+        verified=bool(pids and _backend_http_ready())
+        self.status['backend_process_verified']=verified
+        self.status['backend_listener_pids']=pids if verified else []
+        if verified:
+            # A systemd restart changes the engine PID. Refresh the observed
+            # process only; do not adopt authority to stop or replace it.
+            if not self.backend_owned:
+                self.adopted_backend_pids=pids
+            if self.status.get('backend_error') in _TRANSIENT_BACKEND_ERRORS:
+                self.status.pop('backend_error')
 
     def report_backend_skew(self):
         backend,skew=self.backend_observation
@@ -1489,6 +1659,8 @@ class Stack:
             while not self.release_results.empty():
                 outcome,revision,promoted=self.release_results.get()
                 self.release_running=False
+                self.status['release_check_completed_at_ms']=int(time.time()*1000)
+                self.status['release_check_result']='ready' if outcome=='ready' else 'blocked'
                 self.report_backend_skew()
                 if outcome=='ready':
                     self.status['release_commit']=revision
@@ -1513,6 +1685,7 @@ class Stack:
                 self.status['release_update_pending']=bool(target and target!=self.status['release_commit'])
             trigger_fetch=(STATE/'trigger-fetch').is_file()
             if trigger_fetch:
+                self.status['release_trigger_consumed_at_ms']=int(time.time()*1000)
                 try:(STATE/'trigger-fetch').unlink(missing_ok=True)
                 except OSError:pass
             if (trigger_fetch or now>=self.last_release_check) and not self.release_running:
@@ -1580,6 +1753,15 @@ class Stack:
                 self.status['public_errors']={'cloudflare':primary_error}
                 self.status['public_ready']={'cloudflare':primary_ready}
                 self.status['urls']={'cloudflare':primary} if primary_ready else {}
+                # Persist verified RELEASE identities, not merely a remembered
+                # successful health probe. The admin Release Control reads this
+                # without executing Git or invoking a service restart.
+                self.status['cloudflare_release_commit']=(
+                    _served_frontend_revision(primary, timeout=2.5) if primary_ready else '')
+                self.status['local_release_commit']=(
+                    _served_frontend_revision(self.status.get('local_url',''), timeout=1.5)
+                    if self.children.get('web') and self.children['web'].poll() is None else '')
+                self.status['release_identity_checked_at_ms']=int(time.time()*1000)
                 # Surface freshly verified endpoints to ./sterling.sh up NOW,
                 # before the optional Telegram-menu publication can block.
                 self.status['children']={name:proc.pid for name,proc in self.children.items()}

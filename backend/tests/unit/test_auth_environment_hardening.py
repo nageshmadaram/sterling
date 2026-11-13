@@ -50,6 +50,8 @@ def dev_env(tmp_path, monkeypatch):
     monkeypatch.setattr(db, "_available", True)
     db.init()
     user_store._init_table()
+    from app.services.auth import mfa
+    mfa.migrate()  # Install the migration before issuing synthetic JWT fixtures.
     user_store.clear()
     user_store.add('primary', 'Synthetic-password-123', role='admin', user_id='default')
     from app.services.auth import account_policy
@@ -133,12 +135,38 @@ def test_dev_header_identity_allows_loopback_host_names(dev_env, host):
     assert client.get("/who", headers={"Host": host}).status_code == 200
 
 
+@pytest.mark.parametrize("public_host", [
+    "example-tunnel.trycloudflare.com",
+    "192.168.1.5",
+    "my-dev.example.test",
+])
+def test_proxy_loopback_peer_cannot_grant_anonymous_admin(dev_env, public_host):
+    # A local reverse proxy reaches Uvicorn from 127.0.0.1, but its Host
+    # identifies a non-local audience. Only signed JWTs may traverse it.
+    client = TestClient(_app(), client=("127.0.0.1", 1234))
+    assert client.get("/who", headers={"Host": public_host}).status_code == 401
+    assert client.post("/mutate", headers={"Host": public_host}).status_code == 401
+
+
 def test_dev_mutation_with_foreign_origin_is_refused(dev_env):
     client = TestClient(_app(), client=("127.0.0.1", 1234))
     refused = client.post("/mutate", headers={"Origin": "https://evil.example"})
     assert refused.status_code == 403
     null_origin = client.post("/mutate", headers={"Origin": "null"})
     assert null_origin.status_code == 403
+
+
+@pytest.mark.parametrize("public_origin", [
+    "https://example-tunnel.trycloudflare.com",
+    "http://192.168.1.20:5174",
+    "https://configured.example.test",
+])
+def test_anonymous_dev_mutation_refuses_nonloopback_origin(dev_env, public_origin):
+    client = TestClient(_app(), client=("127.0.0.1", 1234))
+    response = client.post("/mutate", headers={
+        "Host": "localhost:8000", "Origin": public_origin,
+    })
+    assert response.status_code == 403
 
 
 def test_dev_mutation_with_local_origin_is_allowed(dev_env):
@@ -159,10 +187,10 @@ def test_dev_read_with_foreign_origin_is_not_blocked_by_identity_layer(dev_env):
     assert client.get("/who", headers={"Origin": "https://evil.example"}).status_code == 200
 
 
-def test_explicit_opt_out_allows_remote_dev_identity(dev_env, monkeypatch):
+def test_remote_dev_override_cannot_restore_anonymous_public_access(dev_env, monkeypatch):
     monkeypatch.setenv("STERLING_DEV_AUTH_ALLOW_REMOTE", "1")
     client = TestClient(_app(), client=LAN_PEER)
-    assert client.get("/who", headers={"Host": "192.168.29.252:8000"}).status_code == 200
+    assert client.get("/who", headers={"Host": "192.168.29.252:8000"}).status_code == 401
 
 
 def test_valid_bearer_token_works_from_lan_in_development(dev_env):
@@ -289,3 +317,35 @@ def test_ws_anonymous_identity_refused_while_a_live_account_exists(dev_env, live
         with pytest.raises(WebSocketDisconnect) as denied:
             ws.receive_json()
         assert denied.value.code == 4403
+
+
+@pytest.mark.parametrize('method', ['GET', 'POST', 'WEBSOCKET'])
+@pytest.mark.parametrize('host', ['', ' ', '[]:8000'])
+def test_anonymous_identity_requires_explicit_loopback_host(dev_env, host, method):
+    from app.core.auth import dev_identity_refusal
+    refusal = dev_identity_refusal(peer='127.0.0.1', host_header=host, origin='', method=method)
+    assert refusal is not None and refusal[0] == 401
+
+
+def test_missing_host_does_not_reject_valid_bearer(dev_env):
+    user = user_store.get_by_id('default')
+    access = tokens.mint_access(user.id, user.username, user.role, user.token_version)
+    response = TestClient(_app()).get('/who', headers={'Host': '', 'Authorization': f'Bearer {access}'})
+    assert response.status_code == 200
+
+
+@pytest.mark.parametrize('peer', [None, ''])
+def test_anonymous_identity_requires_known_loopback_peer(dev_env, peer):
+    from app.core.auth import dev_identity_refusal
+    refusal = dev_identity_refusal(peer=peer, host_header='localhost:8000', origin='', method='GET')
+    assert refusal is not None and refusal[0] == 401
+
+
+def test_deployable_development_runtime_never_allows_anonymous_loopback_admin(dev_env, monkeypatch):
+    """A public tunnel might forward Host: localhost and use a loopback TCP peer."""
+    monkeypatch.setattr(db, 'under_test', lambda: False)
+    monkeypatch.setenv('ENVIRONMENT', 'development')
+    monkeypatch.setenv('STERLING_DEV_AUTH_ALLOW_REMOTE', '1')
+    client = TestClient(_app(), client=('127.0.0.1', 31000))
+    assert client.get('/who', headers={'Host':'localhost:8000'}).status_code == 401
+    assert client.post('/mutate', headers={'Host':'localhost:8000'}).status_code == 401

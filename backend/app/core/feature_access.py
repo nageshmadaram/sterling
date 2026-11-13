@@ -25,10 +25,14 @@ def route_policy(path: str, method: str) -> str:
         return 'public'
     if path.startswith(('/tma/', '/api/v1/tma/')):
         return 'telegram'
+    if path.startswith('/api/v1/deployment/control/') or path == '/api/v1/deployment/trigger':
+        return 'configuration'  # Release Control adapter enforces per-user grants.
     if path.startswith('/api/v1/admin/'):
         return 'administration'
     if (path, method) in (('/api/v1/ops/runtime', 'GET'), ('/api/v1/snapback/prospective/health', 'GET')):
         return 'public'  # existing handlers retain their loopback/probe contracts
+    if path.startswith('/api/v1/telegram-user/'):
+        return 'identity'  # authenticated enrollment without Kite workspace rights
     if path.startswith(('/api/v1/auth/', '/api/v1/settings/')):
         return 'identity'
     if path.startswith('/api/v1/media/'):
@@ -38,6 +42,8 @@ def route_policy(path: str, method: str) -> str:
     # Configuration routes have independent scoped action checks in their adapters.
     if method in ('POST', 'PUT', 'DELETE') and re.fullmatch(r'/api/v1/kite/accounts(?:/[^/]+(?:/(?:credentials/reveal|login-credentials))?)?', path):
         return 'configuration'
+    if method == 'GET' and path in ('/api/v1/ops/pull-request-report', '/api/v1/ops/delivery-view'):
+        return 'configuration'  # Report adapters enforce Integration viewing independently of Kite.
     if re.fullmatch(r'/api/v1/ops/github-merge/[1-9][0-9]*', path):
         return 'configuration'  # explicit merge delegation in the adapter
     if re.fullmatch(r'/api/v1/ops/github-connection(?:/(?:config|start|poll))?', path) or re.fullmatch(r'/api/v1/ops/github-connections/[^/]+', path):

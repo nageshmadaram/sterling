@@ -53,6 +53,28 @@ async def get_gamma_move_config(user: UserContext = Depends(get_current_user)) -
     }
 
 
+def _gate_strategy_arm(uid: str, was_on: bool, values: dict) -> None:
+    """Refuse a strategy's own ``auto_execute`` off->on unless the account is ready.
+
+    The per-strategy flag arms real-money automatic entry once the shared master is
+    on, so it runs the same readiness check as the master switch (registry, broker
+    session, risk config, breakers). Turning it off is never gated. Audit UI-ST-01-1.
+    """
+    if "auto_execute" not in values or not bool(values["auto_execute"]) or was_on:
+        return
+    from app.services.kite_engine import service as kite_service
+    try:
+        reasons = kite_service.autoexec_enable_blockers(uid, was_on=False, now_on=True)
+    except Exception as exc:  # noqa: BLE001 - an unreadable check is not a clear one
+        reasons = [f"Readiness check unavailable: {exc}"]
+    if reasons:
+        raise HTTPException(status_code=409, detail={
+            "error": "auto_execute_blocked",
+            "message": "Automatic entry was not turned on. Resolve these first.",
+            "reasons": reasons,
+        })
+
+
 @router.put("/gamma-move")
 async def update_gamma_move_config(body: dict = Body(...),
                                    user: UserContext = Depends(get_current_user)) -> dict:
@@ -67,6 +89,8 @@ async def update_gamma_move_config(body: dict = Body(...),
     if not values:
         raise HTTPException(status_code=422, detail="no settings to change")
     uid = getattr(user, "user_id", None) or getattr(user, "uid", None) or "default"
+    from app.services.gamma_move import get_config as _gm_get
+    _gate_strategy_arm(uid, bool(_gm_get(uid).auto_execute), values)
     try:
         cfg = set_config(values, uid=uid)
     except (ValueError, TypeError) as exc:
@@ -777,6 +801,8 @@ async def update_snapback_config(body: dict = Body(...),
     values = {k: v for k, v in dict(body).items() if v is not None}
     if not values:
         raise HTTPException(status_code=422, detail="no settings to change")
+    from app.services.snapback import get_config as _sb_get
+    _gate_strategy_arm(uid, bool(_sb_get(uid).auto_execute), values)
     try:
         cfg = set_config(values, uid)
     except FrozenExperimentConfigError as exc:
@@ -907,6 +933,11 @@ async def snapback_readiness(user: UserContext = Depends(get_current_user)) -> d
             "max_lots": int(cfg.max_lots),
             "max_risk_pct": cfg.scalp_risk_pct,
             "max_daily_loss_pct": cfg.scalp_daily_loss_pct,
+            # Enforced on the live scalp lanes by snapback_dispatcher.scalp_day_blockers
+            # (audit SG-01); the swing lane does not use these three.
+            "max_trades_per_day": int(cfg.scalp_max_trades_per_day),
+            "cooldown_bars": int(cfg.scalp_cooldown_bars),
+            "scalp_day_limits_enforced_live": str(cfg.trading_mode) != "swing",
             "universe_mode": cfg.universe_mode,
         },
     }

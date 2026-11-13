@@ -268,7 +268,7 @@ def test_github_shared_connection_enforces_admin_ownership(identities, monkeypat
         actor[0]=member
         actor[0]=member
         policy.replace_section('default','member','integrations',visible=False,grants=[],expected_revision=policy.read('member')['revision'])
-        assert client.get('/api/v1/ops/delivery-view').json()['github'] is None
+        assert client.get('/api/v1/ops/delivery-view').status_code == 403
         assert not client.get('/api/v1/ops/github-connection').json()['access_allowed']
 
 
@@ -276,7 +276,7 @@ def test_github_configuration_routes_use_scoped_policy_and_unrelated_ops_keep_fe
     from app.core.feature_access import route_policy
     for path in ["/api/v1/ops/github-connection", "/api/v1/ops/github-connection/config", "/api/v1/ops/github-connection/start", "/api/v1/ops/github-connection/poll", "/api/v1/ops/github-connections/member"]:
         assert route_policy(path, "PUT") == "configuration"
-    assert route_policy("/api/v1/ops/delivery-view", "GET") == "kite"
+    assert route_policy("/api/v1/ops/delivery-view", "GET") == "configuration"
     assert route_policy("/api/v1/ops/unknown", "POST") == "kite"
 
 

@@ -23,6 +23,7 @@ import { computeGreeksFromLeg } from '../../../utils/computeGreeks';
 import { k } from '../../../styles/kiteUI';
 import type { BoardDayMove, BoardOrigin, BoardSection, BoardSignal, BoardStatus, EngineId } from './boardTypes';
 import { barCloseMs, parseTimestampMs, sessionDayKey, normalizeMode, withMode, MODE_LABEL } from './boardTypes';
+import { WARN_INK } from './warnInk';
 
 /**
  * A tradable price, or nothing.
@@ -272,7 +273,7 @@ function navigatorSection(row: EngineSignalRow): BoardSection | null {
       {
         label: 'Eligible to execute',
         value: nav.execution_eligible ? 'yes' : 'no',
-        color: nav.execution_eligible ? undefined : k.amber,
+        color: nav.execution_eligible ? undefined : WARN_INK,
         hint: 'Navigator can advise without being cleared to trade',
       },
       { label: 'Effective score', value: nav.effective_score?.toFixed(0) ?? '—', hint: 'Base blended with the suite, where the suite ran' },
@@ -483,6 +484,15 @@ export function supertrendLegToBoard(
     liveUnderlyingPrice: (row.is_replay ? null : opts.spotOf?.(row.underlying)) ?? null,
     algoPick: leg.algo_pick ?? null,
     algoPickNote: row.algo_pick_note ?? null,
+    entryDecision: row.entry_decision
+      ? {
+        outcome: row.entry_decision.outcome,
+        code: row.entry_decision.code,
+        reason: row.entry_decision.reason,
+        detail: row.entry_decision.detail || null,
+        decidedMs: row.entry_decision.decided_ms || null,
+      }
+      : null,
     reason: row.source === 'derivatives'
       ? leg.exit_reason ?? (localOpenMs == null
         ? 'Contract signal time is unavailable. Wait for a fresh scan before entry.'

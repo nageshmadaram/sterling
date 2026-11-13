@@ -12,10 +12,12 @@ it.each(['tv','radio'] as const)('queues only the latest valid %s suggestion req
  const post=vi.spyOn(frame.contentWindow!,'postMessage');
  const command=(detail:unknown)=>act(()=>{window.dispatchEvent(new CustomEvent(`sterling-${kind}-command`,{detail}));});
  const receive=(type:string,data:Record<string,unknown>={})=>act(()=>{window.dispatchEvent(new MessageEvent('message',{source:frame.contentWindow,origin:'null',data:{type,...data}}));});
+ command({action:'explore',token:'must-not-cross'});
  command({action:'suggest',value:'News',requestId:'request-old'});
  command({action:'suggest',value:'News',requestId:'request-new',token:'must-not-cross'});
  command({action:'suggest',value:'x'.repeat(201),requestId:'invalid'});
  receive(`sterling.${kind}.ready`);
+ expect(post.mock.calls.map(call=>call[0])).toContainEqual({type:`sterling.${kind}.command`,action:'explore'});
  const suggestions=post.mock.calls.map(call=>call[0]).filter(message=>message.action==='suggest');
  expect(suggestions).toEqual([{type:`sterling.${kind}.command`,action:'suggest',value:'News',requestId:'request-new'}]);
  const relayed=vi.fn();window.addEventListener(`sterling-${kind}-suggestions`,relayed);

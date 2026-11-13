@@ -35,6 +35,7 @@ import { useSignalColumns } from './useSignalColumns';
 import { StrategyBoardFooter } from './StrategyBoardFooter';
 import { useSignalMarketData } from './useSignalMarketData';
 import { istDay, useTodaySignalPriority } from './TodaySignalPriority';
+import { WARN_INK } from './warnInk';
 
 const note: React.CSSProperties = {
   padding: '10px 12px', margin: 0, fontSize: 11, color: k.dim, lineHeight: 1.6,
@@ -71,7 +72,7 @@ function Evidence({ v }: { v: SnapbackValidation }) {
       background: 'color-mix(in srgb, var(--k-amber) 6%, transparent)',
     }}>
       <div style={{ color: k.text }}>
-        <strong style={{ color: v.promoted ? k.green : k.amber }}>
+        <strong style={{ color: v.promoted ? k.green : WARN_INK }}>
           Research model · {v.promoted ? 'HARNESS GATE PASSED' : `PASSES ${v.passed} OF ${v.total_checks} CHECKS`}
         </strong>{' '}
         Modelled out of sample it took {v.oos_trades} trades on {v.oos_entry_days} distinct
@@ -88,7 +89,7 @@ function Evidence({ v }: { v: SnapbackValidation }) {
             title={CHECK_HINT[key]}
             style={{
               display: 'inline-block', marginRight: 10,
-              color: ok ? k.green : k.amber,
+              color: ok ? k.green : WARN_INK,
               cursor: CHECK_HINT[key] ? 'help' : undefined,
             }}
           >
@@ -113,6 +114,7 @@ function Evidence({ v }: { v: SnapbackValidation }) {
     </div>
   );
 }
+
 
 export function SnapbackBoard({ nowMs = Date.now(), onOpenDetail, onOpenChart }: {
   onOpenChart?: (quoteKey: string) => void;
@@ -229,20 +231,20 @@ export function SnapbackBoard({ nowMs = Date.now(), onOpenDetail, onOpenChart }:
           {replay
             ? <> · <strong style={{ color: 'var(--k-blue-fill)' }}>REPLAY · VIEW ONLY</strong></>
             : researchOnly
-            ? <> · <strong style={{ color: k.amber }}>TEST MODE · NO REAL ORDERS</strong></>
+            ? <> · <strong style={{ color: WARN_INK }}>TEST MODE · NO REAL ORDERS</strong></>
             : (autoCapability?.session?.length ?? 0) > 0
-              ? <> · <strong style={{ color: k.amber }}>MARKET CLOSED</strong><span style={{ color: k.dim }}> · entries require an open session and a fresh plan</span></>
+              ? <> · <strong style={{ color: WARN_INK }}>MARKET CLOSED</strong><span style={{ color: k.dim }}> · entries require an open session and a fresh plan</span></>
             : autoExecutable
               ? <> · <strong style={{ color: k.green }}>AUTO TRADING READY</strong></>
               : manualExecutable
-                ? <> · <strong style={{ color: k.amber }}>BUY BY HAND ONLY</strong></>
+                ? <> · <strong style={{ color: WARN_INK }}>BUY BY HAND ONLY</strong></>
                 : <> · <strong style={{ color: k.red }}>TRADING BLOCKED · open a row to see why</strong></>}
           {enabled ? '' : ' · strategy off'}
         </span>
         {armed.length > 0 && (
           <span style={{
             fontSize: 11,
-            color: manualExecutable && !researchOnly ? k.green : k.amber,
+            color: manualExecutable && !researchOnly ? k.green : WARN_INK,
             marginLeft: 'auto',
           }}>
             {manualExecutable && !researchOnly
@@ -254,13 +256,13 @@ export function SnapbackBoard({ nowMs = Date.now(), onOpenDetail, onOpenChart }:
 
       <button className="sb-help-link" type="button" onClick={() => window.dispatchEvent(new CustomEvent('kite-nav-click', { detail: 'help' }))}>Snapback help ↗</button>
       {data?.auto_execution_blocker && data.auto_execution_blocker !== autoReason && (
-        <p style={{ ...note, color: k.amber, borderBottom: `1px solid ${k.border}` }}>
+        <p style={{ ...note, color: WARN_INK, borderBottom: `1px solid ${k.border}` }}>
           Strategy gate: {data.auto_execution_blocker}
         </p>
       )}
 
       {!researchOnly && sharedBlocker && (
-        <p role="status" style={{ ...note, color: k.amber, borderBottom: `1px solid ${k.border}` }}>
+        <p role="status" style={{ ...note, color: WARN_INK, borderBottom: `1px solid ${k.border}` }}>
           New entries are unavailable. {autoReason}
           {needsLogin && <> <button type="button" onClick={() => openSettingsSection('account')}>Reconnect Kite ↗</button></>}
         </p>
@@ -279,11 +281,11 @@ export function SnapbackBoard({ nowMs = Date.now(), onOpenDetail, onOpenChart }:
       )}
 
       {warnings.length > 0 && <details className="strategy-help"><summary>ⓘ Strategy risk notes ({warnings.length})</summary>{warnings.map((w) => (
-        <p key={w} style={{ ...note, color: k.amber }}>{w}</p>
+        <p key={w} style={{ ...note, color: WARN_INK }}>{w}</p>
       ))}</details>}
 
       {data?.last_error && signals.length > 0 && (
-        <p style={{ ...note, color: k.amber, borderBottom: `1px solid ${k.border}` }}>
+        <p style={{ ...note, color: WARN_INK, borderBottom: `1px solid ${k.border}` }}>
           Last scan failed: {data.last_error}
         </p>
       )}

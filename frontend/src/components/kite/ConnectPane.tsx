@@ -1,3 +1,4 @@
+import {useStellarTheme} from '../stellar/useStellarTheme';
 import { useConfigurationCapabilities, configurationAllowed } from '../../hooks/useConfigurationCapabilities';
 import { FeedTestSettings } from './FeedTestSettings';
 import { PushSettings } from './PushSettings';
@@ -54,6 +55,7 @@ import { KiteLoginModal } from './KiteLoginModal';
 import { KiteLoginLinkFallback } from './KiteLoginLinkFallback';
 import { useIsSimulation } from '../../store/useViewStore';
 import { SimDeniedNote } from '../sim/SimDeniedNote';
+import './BrokerAccountCompact.css';
 
 const S: Record<string, React.CSSProperties> = {
   card: { background: 'var(--k-bg)', border: `1px solid var(--k-border)`, borderRadius: 9, padding: 18, marginBottom: 16, boxShadow: 'var(--kite-europe-shadow-xs, 0 1px 2px rgba(0,0,0,.025))' },
@@ -442,7 +444,7 @@ function initials(s: string): string {
 }
 
 /** Unified broker account card — all controls integrated in one expandable card. */
-function AccountCard({ acc }: { acc: KiteAccount }) {
+export function AccountCard({ acc, loginPreference }: { acc: KiteAccount; loginPreference?: { account_id:string|null; revision:number } }) {
   const capabilities = useConfigurationCapabilities();
   const configuration = capabilities.isError ? undefined : capabilities.data;
   const canConfigure = configurationAllowed(configuration, 'brokers');
@@ -462,6 +464,13 @@ function AccountCard({ acc }: { acc: KiteAccount }) {
   const confirm = useConfirm();
 
   const [expanded, setExpanded] = useState(false);
+  const loginPermission=useQuery({queryKey:['kite-login-management-access'],
+    queryFn:()=>api.get<{allowed:boolean;reason:string}>('/api/v1/kite/login-management/access'),
+    retry:false,enabled:expanded && loginPreference !== undefined});
+  const isPreferredLogin=loginPreference?.account_id===acc.id;
+  const preferredLogin=useMutation({mutationFn:()=>api.put('/api/v1/kite/login-preference',{
+    account_id:acc.id,expected_revision:loginPreference?.revision??0,
+  }),onSuccess:()=>void qc.invalidateQueries({queryKey:['kite-accounts']})});
   const [reqToken, setReqToken] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [apiSecret, setApiSecret] = useState('');
@@ -535,6 +544,28 @@ function AccountCard({ acc }: { acc: KiteAccount }) {
   const hasCred = acc.has_credentials;
   const hasAutoLogin = savedCred.data?.automatic_login_available ?? false;
 
+  function closeLoginEditor() {
+    setEditingLogin(false);
+    setLoginPass('');
+    setLoginPassRepeat('');
+    setLoginPassVisible(false);
+    setLoginError('');
+    saveCred.reset();
+  }
+
+  function toggleAccountCard() {
+    if (expanded) {
+      closeLoginEditor();
+      setReqToken('');
+      setApiKey('');
+      setApiSecret('');
+      setEditingKeys(false);
+      revealGen.current += 1;
+      setRevealed({});
+    }
+    setExpanded(!expanded);
+  }
+
   async function revealKey(field: 'api_key' | 'api_secret') {
     if (revealed[field] !== undefined) {
       setRevealed((prev) => { const n = { ...prev }; delete n[field]; return n; });
@@ -552,15 +583,15 @@ function AccountCard({ acc }: { acc: KiteAccount }) {
   }
 
   return (
-    <div className="bac-card">
+    <div className="bac-card bac-compact">
 
       {/* ── Header (always visible, click to expand) ── */}
       <div
         className="bac-header"
         role="button" tabIndex={0} aria-expanded={expanded}
         aria-label={`Manage ${displayName}`}
-        onClick={() => setExpanded((v) => !v)}
-        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setExpanded((v) => !v); } }}
+        onClick={toggleAccountCard}
+        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleAccountCard(); } }}
       >
         <div className="bac-avatar">{initials(displayName)}</div>
         <div className="bac-header-text">
@@ -584,7 +615,7 @@ function AccountCard({ acc }: { acc: KiteAccount }) {
         <div className="bac-body">
 
           {/* §1+2 Session + Saved login — unified when connected, separate when offline */}
-          <div className="bac-section">
+          <div className="bac-primary">
             {/* Session row — only when connected */}
             {connected && (
               <>
@@ -612,14 +643,30 @@ function AccountCard({ acc }: { acc: KiteAccount }) {
               </>
             )}
 
-            {canConfigure && <>
-            {/* Saved login */}
+            {/* Always show the section title. Previously a failed/denied
+                capabilities query silently removed the entire Saved login
+                section and left a blank gap above Manual login. This notice
+                never exposes credentials or grants permission. */}
             <div className="bac-sl-row">
               <span className="bac-sl">Saved login</span>
-              {canUpdate && !editingLogin && savedCred.data && !savedCred.data.username && (
+              {canConfigure && canUpdate && !editingLogin && savedCred.data && !savedCred.data.username && (
                 <button className="bac-btn bac-btn-ghost" onClick={() => { setLoginUser(''); setLoginPass(''); setLoginPassRepeat(''); setLoginError(''); saveCred.reset(); setEditingLogin(true); }}>+ Add</button>
               )}
             </div>
+            {!canConfigure && (
+              <div className="bac-muted" role={capabilities.isError ? 'alert' : 'status'} aria-label="Saved login access status">
+                {capabilities.isPending
+                  ? 'Checking your access to saved Kite login…'
+                  : capabilities.isError
+                    ? 'Could not check saved login permissions. Your saved login has not been removed.'
+                    : !configuration?.active
+                      ? 'Saved login is unavailable because this Sterling user is not active.'
+                      : 'Saved login is unavailable for this Sterling user. A designated administrator must enable Brokers visibility and update access for this account.'}
+                {capabilities.isError && <button type="button" className="bac-btn bac-btn-ghost"
+                  onClick={() => void capabilities.refetch()}>Retry access check</button>}
+              </div>
+            )}
+            {canConfigure && <>
             {savedCred.isLoading && <p className="bac-muted">Loading…</p>}
             {savedCred.error && <p className="bac-err">✗ {savedCred.error.message}</p>}
             {savedCred.data?.username && !editingLogin && (
@@ -645,6 +692,9 @@ function AccountCard({ acc }: { acc: KiteAccount }) {
                 </div>}
               </div>
             )}
+            {!canUpdate && savedCred.data && (
+              <p className="bac-muted">Saved login is read-only. Ask a designated administrator to enable Brokers update access for this account.</p>
+            )}
             {canUpdate && editingLogin && (
               <form className="bac-form" onSubmit={(e) => { e.preventDefault(); if (loginPass !== loginPassRepeat) { setLoginError('Passwords do not match.'); return; } setLoginError(''); saveCred.mutate(); }}>
                 <label className="bac-label">Kite user ID
@@ -665,73 +715,87 @@ function AccountCard({ acc }: { acc: KiteAccount }) {
                 {(loginError || saveCred.error) && <p className="bac-err">✗ {loginError || saveCred.error?.message}</p>}
                 <div className="bac-row-gap">
                   <button type="submit" className="bac-btn bac-btn-primary" disabled={saveCred.isPending}>{saveCred.isPending ? 'Saving…' : 'Save login'}</button>
-                  <button type="button" className="bac-btn" onClick={() => { setEditingLogin(false); saveCred.reset(); }}>Cancel</button>
+                  <button type="button" className="bac-btn" onClick={closeLoginEditor}>Cancel</button>
                 </div>
               </form>
             )}
             </>}
             {!editingLogin && hasAutoLogin && hasCred && (
-              <KiteAssistedLogin accountId={acc.id} hideSelectorHeading />
+              <KiteAssistedLogin accountId={acc.id} hideSelectorHeading onManualLogin={kiteLogin.open}
+                loginAllowed={loginPermission.data?.allowed === true}
+                loginAccessLoading={loginPermission.isLoading}
+                loginAccessError={loginPermission.isError}
+                onRetryLoginAccess={()=>void loginPermission.refetch()} />
             )}
           </div>
 
-          {/* §3 Manual login & callback recovery */}
+          {/* Manual sign-in is an alternative, not a competing primary section. */}
           {hasCred && (
-            <div className="bac-section">
-              <div className="bac-sl-row">
-                <span className="bac-sl">Manual login</span>
-                <button className="bac-btn bac-btn-primary" disabled={kiteLogin.opening} onClick={kiteLogin.open}>
+            <details className="bac-manual-alternative">
+              <summary>Use manual login instead</summary>
+              <div className="bac-manual-content">
+                <button type="button" className="bac-btn bac-btn-secondary" disabled={kiteLogin.opening} onClick={kiteLogin.open}>
                   {kiteLogin.opening ? 'Opening…' : 'Open Kite ↗'}
                 </button>
+                {kiteLogin.error && <p role="alert" className="bac-err">{kiteLogin.error}</p>}
+                {kiteLogin.loginUrl && (kiteLogin.phase === 'failed' || kiteLogin.phase === 'waiting') && (
+                  <KiteLoginLinkFallback url={kiteLogin.loginUrl} onContinue={kiteLogin.waitForLogin} />
+                )}
               </div>
-              {kiteLogin.error && <p className="bac-err">{kiteLogin.error}</p>}
-              {kiteLogin.loginUrl && (kiteLogin.phase === 'failed' || kiteLogin.phase === 'waiting') && (
-                <KiteLoginLinkFallback url={kiteLogin.loginUrl} onContinue={kiteLogin.waitForLogin} />
-              )}
-              {/* Auto-connect redirect URL + callback token — collapsed by default */}
-              <details className="bac-disclosure">
+            </details>
+          )}
+
+          {/* Advanced controls stay available without filling the primary view. */}
+          <details className="bac-advanced" data-testid="broker-advanced" onToggle={(event) => {
+            if (event.target !== event.currentTarget || event.currentTarget.open) return;
+            setReqToken('');
+            setApiKey(''); setApiSecret('');
+            setEditingKeys(false);
+            revealGen.current += 1;
+            setRevealed({});
+          }}>
+            <summary>Advanced options</summary>
+            <div className="bac-advanced-content">
+              {hasCred && <details className="bac-disclosure bac-recovery-options">
                 <summary>Recovery &amp; redirect URL</summary>
                 <div className="bac-disclosure-body">
                   <AutoConnectHint redirectUri={kiteLogin.redirectUri} />
-                  <label className="bac-label" style={{ marginTop: 10 }}>Callback URL or request_token
+                  <label className="bac-label">Callback URL or request_token
                     <div className="bac-input-row">
-                      <input
-                        className="bac-input" value={reqToken}
+                      <input className="bac-input" value={reqToken}
                         placeholder="Full callback URL or request_token"
                         autoCapitalize="none" autoCorrect="off" spellCheck={false}
                         onChange={(e) => setReqToken(e.target.value)}
                         onKeyDown={(e) => { if (e.key === 'Enter' && reqToken.trim() && !gen.isPending) gen.mutate({ request_token: reqToken.trim(), account_id: acc.id }, { onSuccess: () => setReqToken('') }); }}
                       />
-                      <button className="bac-btn bac-btn-primary" disabled={!reqToken.trim() || gen.isPending}
+                      <button className="bac-btn bac-btn-secondary" type="button" disabled={!reqToken.trim() || gen.isPending}
                         onClick={() => gen.mutate({ request_token: reqToken.trim(), account_id: acc.id }, { onSuccess: () => setReqToken('') })}>
                         {gen.isPending ? <ButtonLoader /> : 'Connect'}
                       </button>
                     </div>
                   </label>
                   {gen.isSuccess && <p className="bac-ok">✓ Connected{gen.data?.user_name ? ` — ${gen.data.user_name}` : ''}</p>}
-                  {gen.error && (
-                    <p className="bac-err">✗ {gen.error.message}
-                      {kiteErrorHelp(gen.error.message) && <> · <span className="bac-hint">{kiteErrorHelp(gen.error.message)}</span></>}
-                    </p>
-                  )}
+                  {gen.error && <p role="alert" className="bac-err">✗ {gen.error.message}
+                    {kiteErrorHelp(gen.error.message) && <> · <span className="bac-hint">{kiteErrorHelp(gen.error.message)}</span></>}
+                  </p>}
                 </div>
-              </details>
-            </div>
-          )}
-
+              </details>}
           {/* §4 API Keys — collapsed behind disclosure */}
-          {canConfigure && <div className="bac-section">
+          {canConfigure && <div className="bac-advanced-keys">
             <details className="bac-disclosure">
-              <summary>
-                <span style={{ flex: 1 }}>API Keys</span>
-                {canUpdate && (!editingKeys
-                  ? <button className="bac-btn bac-btn-ghost" style={{ marginLeft: 'auto', pointerEvents: 'auto' }}
-                      onClick={(e) => { e.preventDefault(); e.stopPropagation(); setAccountLabel(cleanLabel); setApiKey(''); setApiSecret(''); update.reset(); setEditingKeys(true); (e.currentTarget.closest('details') as HTMLDetailsElement).open = true; }}>Edit</button>
-                  : <button className="bac-btn bac-btn-ghost" style={{ marginLeft: 'auto', pointerEvents: 'auto' }}
-                      onClick={(e) => { e.preventDefault(); e.stopPropagation(); setEditingKeys(false); update.reset(); }}>Cancel</button>
-                )}
-              </summary>
+              <summary>API keys</summary>
               <div className="bac-disclosure-body">
+                {canUpdate && <div className="bac-advanced-toolbar">
+                  {!editingKeys ? (
+                    <button className="bac-btn bac-btn-ghost" type="button" onClick={() => {
+                      setAccountLabel(cleanLabel); setApiKey(''); setApiSecret(''); update.reset(); setEditingKeys(true);
+                    }}>Edit API keys</button>
+                  ) : (
+                    <button className="bac-btn bac-btn-ghost" type="button" onClick={() => {
+                      setEditingKeys(false); setApiKey(''); setApiSecret(''); update.reset();
+                    }}>Cancel API key edit</button>
+                  )}
+                </div>}
                 <div className="bac-key-grid">
                   {(['api_key', 'api_secret'] as const).map((field) => {
                     const label = field === 'api_key' ? 'API key' : 'API secret';
@@ -789,11 +853,33 @@ function AccountCard({ acc }: { acc: KiteAccount }) {
             </details>
           </div>}
 
+
+          {loginPreference && <section className="kite-account-preferred" aria-label="Preferred sign-in profile">
+            <div><strong>{isPreferredLogin ? 'Preferred sign-in' : 'Use for future sign-ins'}</strong>
+              <p>This preference affects your login choice only. It does not switch the account used for live trading or change existing positions.</p></div>
+            {isPreferredLogin ? <span className="kite-account-preferred__status">Preferred</span> :
+              <button className="bac-btn" type="button" disabled={!loginPermission.data?.allowed || preferredLogin.isPending}
+                onClick={()=>preferredLogin.mutate()}>{preferredLogin.isPending?'Saving…':'Make preferred'}</button>}
+            {!isPreferredLogin && loginPermission.data && !loginPermission.data.allowed &&
+              <p className="kite-account-preferred__notice">Your administrator must approve Kite login management before you can change your preferred sign-in or active broker account. Existing positions and protective exits remain governed by separate safety controls.</p>}
+            {preferredLogin.error&&<p role="alert">{preferredLogin.error.message}</p>}
+            {loginPermission.isError && <div role="alert" className="kite-account-preferred__notice">
+              <p>Could not verify your Kite login permission. Account switching and login preferences remain unavailable until access can be checked.</p>
+              <button className="bac-btn" type="button" onClick={()=>void loginPermission.refetch()}>Retry login access check</button>
+            </div>}
+          </section>}
           {/* ── Footer: utility actions ── */}
           <div className="bac-footer">
             <div className="bac-row-gap">
               {!acc.is_active && (
-                <button className="bac-btn" onClick={() => activate.mutate(acc.id)}>Set as active</button>
+                <button className="bac-btn" type="button"
+                  disabled={Boolean(loginPreference) && (!loginPermission.data?.allowed || loginPermission.isLoading || activate.isPending)}
+                  title={loginPreference && loginPermission.isError ? 'Cannot verify Kite login permission. Retry the access check.'
+                    : loginPreference && loginPermission.isLoading ? 'Checking Kite login permission'
+                    : loginPreference && loginPermission.data && !loginPermission.data.allowed
+                      ? 'Administrator approval required to change the active broker account'
+                      : 'Switch active execution account after broker safety checks'}
+                  onClick={() => activate.mutate(acc.id)}>Set as active</button>
               )}
               <button className="bac-btn" disabled={test.isPending} onClick={() => test.mutate(acc.id)}>
                 {test.isPending ? 'Checking…' : 'Check session'}
@@ -818,6 +904,9 @@ function AccountCard({ acc }: { acc: KiteAccount }) {
               Remove
             </button>}
           </div>
+
+            </div>
+          </details>
 
         </div>
       )}
@@ -1122,6 +1211,7 @@ function SectionHeading({ title, description }: { title: string; description: st
 }
 
 export function ConnectPane() {
+  const stellar = useStellarTheme();
   const capabilities = useConfigurationCapabilities();
   const configuration = capabilities.isError ? undefined : capabilities.data;
   const brokerSettings = configurationAllowed(configuration, 'brokers');
@@ -1209,12 +1299,12 @@ export function ConnectPane() {
   }, [section]);
 
   return (
-    <div className="kite-settings-hub" style={{
+    <div className={`kite-settings-hub${stellar ? ' st-settings-page' : ''}`} style={{
       width: '100%', height: '100%', minHeight: '100%', boxSizing: 'border-box',
       padding: 0, background: 'var(--k-bg)', display: 'flex', flexDirection: 'column',
       overflow: 'hidden',
     }}>
-      <header className="settings-page-header"><h1>{page.label}</h1></header>
+      <header className="settings-page-header">{stellar ? <div><p className="st-eyebrow">{page.group}</p><h2>{page.label}</h2><p>{page.pageDescription}</p></div> : <h1>{page.label}</h1>}</header>
 
       <label className="mobile-settings-picker">Settings section
         <select aria-label="Settings section" value={section} onChange={event => select(event.target.value as ConnectSection)}>
@@ -1225,7 +1315,7 @@ export function ConnectPane() {
         flex: 1, minHeight: 0, width: '100%',
         display: 'grid', gridTemplateColumns: '220px minmax(0, 1fr)', gap: 0, alignItems: 'stretch',
       }}>
-        <nav aria-label="Kite settings sections" style={{
+        <nav className="st-settings-navigation" aria-label="Kite settings sections" style={{
           background: 'var(--k-bg)', borderRight: '1px solid var(--k-border)', padding: '10px 8px 16px',
           overflowY: 'auto', minHeight: 0,
         }}>
@@ -1266,7 +1356,7 @@ export function ConnectPane() {
           })}
         </nav>
 
-        <main ref={mainRef} style={{
+        <main className="st-settings-editor" ref={mainRef} style={{
           minWidth: 0, minHeight: 0, overflowY: 'auto',
           padding: '24px 32px 116px', background: 'var(--k-bg)',
         }}>
@@ -1280,7 +1370,8 @@ export function ConnectPane() {
 
 
                 {isLoading && <div style={S.hint}>Loading accounts…</div>}
-                {data?.accounts.map((account) => <AccountCard key={account.id} acc={account} />)}
+                {data?.accounts.map(account => <AccountCard key={account.id} acc={account}
+                  loginPreference={{ account_id:data.preferred_login_id??null,revision:data.preferred_login_revision??0 }} />)}
                 {accountsQuery.isError && <div role="alert" style={S.hint}>Broker accounts could not be loaded. <button type="button" onClick={() => void accountsQuery.refetch()}>Retry accounts</button></div>}
                 {data && data.accounts.length === 0 && <div style={{ ...S.hint, marginBottom: 10 }}>No broker account is assigned. Contact your Sterling administrator.</div>}
                 {configurationAllowed(configuration, 'brokers', 'create') && <AddAccount />}

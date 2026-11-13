@@ -140,3 +140,48 @@ it('retains explicit state/city in JSON, playlists and duplicate merges',async()
  const parsed=serviceApi.parsePlaylist('#EXTM3U\n#EXTINF:-1 tvg-country="IN" tvg-state="Telangana" tvg-city="Hyderabad",Fixture\nhttps://stream.fixture/city.mp3',source);
  expect(parsed[0]).toMatchObject({country:'India',region:'TELANGANA',city:'Hyderabad'});
 });
+
+const world={...source,id:'world',url:'https://de1.api.radio-browser.info/json/stations'};
+const jpRow=(id:number)=>({...row(id),name:'Japan station '+id,country:'Japan',countrycode:'JP',language:'Japanese'});
+it('loads a selected country before bulk loading, shares requests, paginates and counts unique imports',async()=>{
+ const serviceApi=api(),calls:string[]=[],progress:number[]=[];
+ const service=serviceApi.create({sources:[world],fetcher:async(address:string)=>{calls.push(address);const u=new URL(address),offset=Number(u.searchParams.get('offset'));return response(offset? [jpRow(1001)]:Array.from({length:1000},(_,i)=>jpRow(i)));}});
+ const a=service.loadCountry('jp',()=>progress.push(service.snapshot().stations.length)),b=service.loadCountry('JP');
+ expect(a).toBe(b);await a;expect(calls).toHaveLength(2);expect(progress).toEqual([1000,1001]);
+ expect(calls.every(address=>new URL(address).pathname==='/json/stations/bycountrycodeexact/JP')).toBe(true);
+ expect(service.snapshot().stations).toHaveLength(1001);expect(service.snapshot().sources[0].count).toBe(1001);
+ await service.loadCountry('jp');expect(calls).toHaveLength(2);
+ // Loading the same records through bulk import must not inflate this source.
+ await service.load();expect(service.snapshot().stations).toHaveLength(1001);expect(service.snapshot().sources[0].count).toBe(1001);
+});
+it('does not request a country when global source access is disabled, absent or restricted',async()=>{
+ const serviceApi=api();
+ for(const sources of [[],[{...world,enabled:false}],[{...world,kind:'m3u'}],[{...world,url:world.url+'?language=telugu'}],[{...world,url:'https://de1.api.radio-browser.info/json/stations/bylanguage/telugu'}],[source]]){
+  let count=0;const service=serviceApi.create({sources,fetcher:async()=>{count++;return response([]);}});
+  expect((await service.loadCountry('jp')).status).toBe('disabled');expect(count).toBe(0);
+ }
+});
+it('uses the mirror fallback, omits credentials and enriches missing seed country metadata',async()=>{
+ const serviceApi=api(),hosts:string[]=[],policies:any[]=[];
+ const service=serviceApi.create({seeds:[{id:'seed',title:'Existing seed',streamUrl:'https://stream.fixture/1.mp3',languages:[],tags:[],country:''}],sources:[world],fetcher:async(address:string,policy:any)=>{hosts.push(new URL(address).hostname);policies.push(policy);if(hosts.length===1)throw Error('offline');return response([jpRow(1),{...jpRow(2),country:'India',countrycode:'IN'}]);}});
+ expect((await service.loadCountry('jp')).status).toBe('loaded');expect(hosts).toEqual(['de1.api.radio-browser.info','de2.api.radio-browser.info']);expect(policies.every(p=>p.credentials==='omit'&&p.referrerPolicy==='no-referrer')).toBe(true);
+ expect(service.snapshot().stations).toHaveLength(1);expect(service.snapshot().stations[0]).toMatchObject({id:'seed',country:'Japan',languages:['japanese'],tags:['news','talk']});
+});
+it('rejects late country responses after source removal and allows retry after transient errors',async()=>{
+ const serviceApi=api();let finish:(r:any)=>void=()=>{};
+ const service=serviceApi.create({sources:[world],fetcher:async()=>new Promise(r=>{finish=r;})});
+ const pending=service.loadCountry('jp');await service.reload([]);finish(response([jpRow(1)]));expect((await pending).status).toBe('cancelled');expect(service.snapshot().stations).toHaveLength(0);
+ let offline=true;const retry=serviceApi.create({sources:[world],fetcher:async()=>{if(offline)throw Error('offline');return response([jpRow(2)]);}});
+ expect((await retry.loadCountry('jp')).status).toBe('error');offline=false;expect((await retry.loadCountry('jp')).status).toBe('loaded');
+});
+it('cancels an older country request and rejects repeated pages',async()=>{
+ const serviceApi=api();let finish:(r:any)=>void=()=>{};
+ const service=serviceApi.create({sources:[world],fetcher:async(address:string)=>new URL(address).pathname.endsWith('/JP')?new Promise(r=>{finish=r;}):response([{...jpRow(2),country:'India',countrycode:'IN'}])});
+ const japan=service.loadCountry('jp');expect((await service.loadCountry('in')).status).toBe('loaded');finish(response([jpRow(1)]));expect((await japan).status).toBe('cancelled');expect(service.snapshot().stations.every((s:any)=>s.country==='India')).toBe(true);
+ const repeated=serviceApi.create({sources:[world],fetcher:async()=>response(Array.from({length:1000},(_,i)=>jpRow(i)))});
+ expect((await repeated.loadCountry('jp')).status).toBe('error');expect(repeated.snapshot().stations).toHaveLength(1000);
+});
+it('uses an already completed world directory without extra country traffic',async()=>{
+ const serviceApi=api();let calls=0;const service=serviceApi.create({sources:[world],fetcher:async(address:string)=>{calls++;return response(address.endsWith('/stats')?{}:[jpRow(1)]);}});
+ await service.load();const before=calls;expect((await service.loadCountry('jp')).status).toBe('available');expect(calls).toBe(before);expect(service.snapshot().stations).toHaveLength(1);
+});

@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { EmaTrendOperations } from '../EmaTrendOperations';
 import { emaCampaign } from '../../../../test/emaTrendFixtures';
+import panelCss from '../emaTrendOperations.css?raw';
 
 const mutate = vi.hoisted(() => vi.fn());
 const state = vi.hoisted(() => ({ data: undefined as unknown }));
@@ -48,4 +49,33 @@ it('warns when supervision is stale without disabling the emergency close reques
   expect(screen.getByText(/Paper supervision needs attention/)).toBeInTheDocument();
   expect(screen.getByText('quote feed unavailable')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Close all EMA paper campaigns' })).toBeEnabled();
+});
+
+describe('EMA paper operations presentation', () => {
+  it('styles warnings by tone and the confirm button as destructive, without changing any text', () => {
+    state.data = { status: 'UNRESOLVED', results: [{ campaign_id: 'u1', status: 'UNRESOLVED', reason: 'UNKNOWN settlement' }] };
+    render(<EmaTrendOperations campaigns={[emaCampaign()]} supervision={{ status: 'STALE', age_ms: 45000, errors: [{ reason: 'quote feed unavailable' }] }} />);
+    expect(screen.getByText(/Paper supervision needs attention/)).toHaveAttribute('data-tone', 'warning');
+    expect(screen.getByText('quote feed unavailable')).toHaveAttribute('data-tone', 'warning');
+    expect(screen.getByText('Unresolved u1: UNKNOWN settlement')).toHaveAttribute('data-tone', 'danger');
+    fireEvent.click(screen.getByRole('button', { name: 'Close all EMA paper campaigns' }));
+    expect(screen.getByRole('button', { name: 'Confirm paper close all' })).toHaveAttribute('data-danger', 'true');
+    expect(screen.getByRole('button', { name: 'Keep campaigns' })).not.toHaveAttribute('data-danger');
+  });
+
+  it('puts every action in one wrapping row and uses the panel class on the region', () => {
+    const { container } = render(<EmaTrendOperations campaigns={[emaCampaign()]} showPause />);
+    expect(screen.getByRole('region', { name: 'EMA Trend paper operations' })).toHaveClass('ema-ops');
+    const actions = container.querySelector('.ema-ops-actions') as HTMLElement;
+    expect(actions.querySelectorAll('button.ema-ops-btn').length).toBe(2);
+  });
+
+  it('colours tints from tokens every theme defines, never from a fixed light fallback', () => {
+    // A fixed fallback such as #fdf1dc is light: on Dark it put pale amber text on a pale
+    // background at 1.6:1. The tint is mixed from the ink and the page background instead.
+    expect(panelCss).toContain('color-mix(in srgb, var(--k-warn-ink) 11%, var(--k-bg))');
+    expect(panelCss).toContain('color-mix(in srgb, var(--k-danger-ink) 11%, var(--k-bg))');
+    expect(panelCss).not.toMatch(/kite-europe/);
+    expect(panelCss).not.toMatch(/background:\s*#/);
+  });
 });

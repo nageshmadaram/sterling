@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { Glyph } from '../../art/glyphs/Glyph';
-import {InitialAccessFields,newAccess,type InitialAccess} from '../admin/InitialAccess';
+import {InitialAccessFields,newAccess,presetForTier,TIER_LABELS,TIER_DETAILS,type SterlingTier,type InitialAccess} from '../admin/InitialAccess';
 import {useUnsavedDraftGuard} from './config/unsavedDraftGuard';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../utils/api';
 import { useIsSimulation } from '../../store/useViewStore';
-export type User = { id: string; username: string; role: 'admin' | 'user'; active: boolean; password_set: boolean; primary: boolean; photo?: string };
+export type User = { id: string; username: string; role: 'admin' | 'user'; active: boolean; password_set: boolean; primary: boolean; photo?: string; mfa?: {enrolled: boolean; enrollment_pending: boolean; last_verified_ms: number|null};
+ account_type?: 'administrator'|'sterling_basic'|'sterling_pro'|'sterling_pro_plus'|'suspended'|'custom' };
 export type Draft = { id?: string; username: string; password: string; repeat: string; role: 'admin' | 'user'; active: boolean; primary?: boolean; access?:InitialAccess };
 
 export type List = { current_user_id: string; users: User[] };
@@ -36,14 +37,28 @@ function ShieldIcon() {
 }
 
 /** Single expandable user card — same pattern as AccountCard */
-function UserCard({ user, currentId, busy, onEdit, onDelete }: {
+function UserCard({ user, currentId, busy, onEdit, onDelete, onMfaReset }: {
   user: User; currentId: string; busy: boolean;
-  onEdit: (u: User) => void; onDelete: (id: string) => void;
+  onEdit: (u: User) => void; onDelete: (id: string) => void; onMfaReset: (id: string, code: string) => Promise<unknown>;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const [resetOpen, setResetOpen] = useState(false);
+  const [adminCode, setAdminCode] = useState('');
+  const [resetError, setResetError] = useState('');
+  const [showAudit, setShowAudit] = useState(false);
+  const audit = useQuery<{user_id: string; events: Array<{event: string; actor_id: string; created_ms: number}>}>({
+    queryKey: ['sterling-mfa-audit', user.id],
+    queryFn: () => api.get(`${BASE}/${encodeURIComponent(user.id)}/mfa/audit`),
+    enabled: expanded && showAudit && !!user.mfa,
+  });
   const [imgError, setImgError]  = useState(false);
   const isYou    = user.id === currentId;
   const isPrimary = user.primary;
+  const tierLabel:Record<NonNullable<User['account_type']>,string>={
+    administrator:'Administrator',sterling_basic:'Sterling Basic',sterling_pro:'Sterling Pro',
+    sterling_pro_plus:'Sterling Pro+',suspended:'Suspended',custom:'Custom / restricted',
+  };
+  const tier=user.account_type?tierLabel[user.account_type]:'Tier unverified';
   // Priority: saved photo → Gravatar identicon
   const avatarUrl = user.photo || '';
 
@@ -72,6 +87,7 @@ function UserCard({ user, currentId, busy, onEdit, onDelete }: {
               <span className="bac-badge-active sup-badge-admin"><ShieldIcon /> Admin</span>
             )}
             {isYou && <span className="sup-badge-you">You</span>}
+            <span className="admin-tier-badge">{tier}</span>
           </div>
           <div className="bac-header-meta">
             <span className={`bac-status-pill${user.active ? ' is-on' : ' is-off'}`}>
@@ -79,6 +95,7 @@ function UserCard({ user, currentId, busy, onEdit, onDelete }: {
             </span>
             {user.primary && <span className="bac-validity">Primary</span>}
             {!user.password_set && <span className="bac-validity">No password set</span>}
+            {user.mfa && <span className="bac-validity">MFA: {user.mfa.enrolled ? "Active" : "Setup required"}</span>}
           </div>
         </div>
 
@@ -104,11 +121,42 @@ function UserCard({ user, currentId, busy, onEdit, onDelete }: {
             <div className="sup-detail-grid">
               <span className="bac-key-label">Username</span><span>{user.username}</span>
               <span className="bac-key-label">Role</span>
-              <span>{user.role === 'admin' ? 'Administrator' : 'User'}</span>
+              <span>{tier} (stored role: {user.role})</span>
               <span className="bac-key-label">Status</span>
               <span className={user.active ? 'bac-ok' : 'bac-err'}>{user.active ? 'Login enabled' : 'Login suspended'}</span>
             </div>
           </div>
+
+          <div className="bac-section">
+            <div className="bac-sl">Authenticator security</div>
+            <div className="sup-detail-grid">
+              <span className="bac-key-label">TOTP</span><span>{user.mfa ? user.mfa.enrolled ? 'Active' : 'Setup required' : 'Unknown'}</span>
+              <span className="bac-key-label">Last verified</span><span>{user.mfa?.last_verified_ms ? new Date(user.mfa.last_verified_ms).toLocaleString() : 'Not recorded'}</span>
+            </div>
+            <p>Each user has a private authenticator. Administrators may revoke enrollment, but cannot read an enrolled key.</p>
+            {user.mfa && <button className="bac-btn" type="button" onClick={() => {setResetOpen(v => !v);setAdminCode('');setResetError('');}}>{resetOpen ? 'Cancel reset' : 'Reset authenticator'}</button>}
+            {resetOpen && <form onSubmit={event => {event.preventDefault();setResetError('');void onMfaReset(user.id,adminCode).then(() => {setResetOpen(false);setAdminCode('');void audit.refetch();}).catch(err => setResetError(err instanceof Error ? err.message : 'Authenticator reset failed'));}}>
+              <p>The user will be signed out and required to enroll a fresh authenticator on the next password login.</p>
+              <label className="bac-label">Your administrator TOTP code
+                <input className="bac-input" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="one-time-code" required value={adminCode} onChange={event=>setAdminCode(event.target.value.replace(/\D/g,''))}/>
+              </label>
+              <button className="bac-btn bac-btn-danger" type="submit" disabled={busy || adminCode.length !== 6}>Confirm reset</button>
+              {resetError && <p role="alert">{resetError}</p>}
+            </form>}
+          </div>
+
+          {user.mfa && <div className="bac-section">
+            <button className="bac-btn" type="button" onClick={() => setShowAudit(v => !v)} aria-expanded={showAudit}>
+              {showAudit ? 'Hide security activity' : 'View security activity'}
+            </button>
+            {showAudit && (audit.isLoading ? <p>Loading security activity…</p> : audit.isError ?
+              <p role="alert">Unable to load account security activity.</p> :
+              <ul aria-label={`Recent authenticator activity for ${user.username}`}>
+                {(audit.data?.events || []).length === 0 && <li>No recorded authenticator activity.</li>}
+                {(audit.data?.events || []).map((entry, index) =>
+                  <li key={`${entry.created_ms}-${index}`}>{entry.event.replaceAll('_', ' ')} — {new Date(entry.created_ms).toLocaleString()} ({entry.actor_id === user.id ? 'account owner' : 'administrator'})</li>)}
+              </ul>)}
+          </div>}
 
           {/* Footer actions */}
           <div className="bac-footer">
@@ -142,6 +190,7 @@ export function SterlingUsersPanel({ standalone = false, initialCreate=false, on
 
   const [draft,   setDraft]   = useState<Draft | null>(()=>initialCreate?{username:'',password:'',repeat:'',role:'user',active:true,access:newAccess()}:null);
   const [visible, setVisible] = useState(false);
+  const [selectedTier,setSelectedTier] = useState<SterlingTier|null>(null);
   const [error,   setError]   = useState('');
   const [notice,  setNotice]  = useState('');
 
@@ -176,15 +225,26 @@ export function SterlingUsersPanel({ standalone = false, initialCreate=false, on
     onError: (e: Error) => setError(e.message),
   });
 
+  const resetMfa = useMutation({
+    mutationFn: ({id, code}: {id: string; code: string}) => api.post(`${BASE}/${encodeURIComponent(id)}/mfa/reset`, {administrator_totp: code}),
+    onSuccess: (_data, variables) => {
+      void qc.invalidateQueries({queryKey: KEY});
+      void qc.invalidateQueries({queryKey: ['admin-directory']});
+      void qc.invalidateQueries({queryKey: ['sterling-mfa-audit', variables.id]});
+      setNotice('Authenticator reset. Previous sessions revoked; next login requires new enrollment.');
+    },
+    onError: (e: Error) => setError(e.message),
+  });
+
   const openEdit = (user?: User) => {
-    setError(''); setNotice(''); setVisible(false);
+    setError(''); setNotice(''); setVisible(false);setSelectedTier(null);
     setDraft({ id: user?.id, username: user?.username || '', password: '', repeat: '',
                role: user?.role || 'user', active: user?.active ?? true, ...(!user?{access:newAccess()}:{}) });
   };
 
   const patch = (v: Partial<Draft>) => setDraft(prev => prev ? { ...prev, ...v } : null);
   useUnsavedDraftGuard('admin-user-form',!!draft&&(!!draft.username||!!draft.password||!!draft.access&&JSON.stringify(draft.access)!==JSON.stringify(newAccess())));
-  const busy  = save.isPending || remove.isPending;
+  const busy  = save.isPending || remove.isPending || resetMfa.isPending;
   const locked = draft?.id === query.data?.current_user_id
               || query.data?.users.some(u => u.id === draft?.id && u.primary);
 
@@ -225,7 +285,7 @@ export function SterlingUsersPanel({ standalone = false, initialCreate=false, on
               busy={busy}
               onEdit={openEdit}
               onDelete={id => remove.mutate(id)}
-            />
+             onMfaReset={(id, code) => resetMfa.mutateAsync({id,code})} />
           ))}
         </div>
       )}
@@ -284,7 +344,22 @@ export function SterlingUsersPanel({ standalone = false, initialCreate=false, on
               Login enabled
             </label>
 
-            {!draft.id&&draft.access&&<InitialAccessFields value={draft.access} onChange={access=>patch({access})}/>}
+            {!draft.id&&draft.access&&<>
+              <fieldset className="sterling-tier-picker">
+                <legend>Account experience</legend>
+                <p>Choose an initial access template. You can then refine individual workspaces and scoped settings below. This is not a trading authorization.</p>
+                <div className="sterling-tier-grid">
+                  {(['basic','pro','pro-plus'] as const).map(tier=><button type="button"
+                    className="sterling-tier-option" key={tier} aria-pressed={selectedTier===tier}
+                    onClick={()=>{setSelectedTier(tier);patch({access:presetForTier(tier)});}}>
+                    <span className="sterling-tier-orbit" aria-hidden="true"><i/><i/><i/></span>
+                    <strong>{TIER_LABELS[tier]}</strong><small>{TIER_DETAILS[tier]}</small>
+                    <span className="sterling-tier-state">{selectedTier===tier?'Selected':'Apply template'}</span>
+                  </button>)}
+                </div>
+              </fieldset>
+              <InitialAccessFields value={draft.access} onChange={access=>{setSelectedTier(null);patch({access});}}/>
+            </>}
 
             {save.error && <p className="bac-err" role="alert">✗ {explainSterlingUserError((save.error as Error).message)}</p>}
 

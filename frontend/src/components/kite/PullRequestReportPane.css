@@ -2,17 +2,17 @@
 .sterling-pr-report .pr-report-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px}
 .sterling-pr-report .pr-report-stat{min-width:0;padding:20px 17px;background:var(--rc-card);border:1px solid var(--rc-border);border-radius:var(--st-ui-radius-md,11px);display:flex;flex-direction:column;gap:7px}
 .sterling-pr-report .pr-report-stat strong{font-size:clamp(23px,2.8vw,32px);line-height:1.1;letter-spacing:-.04em;overflow-wrap:anywhere}
-.sterling-pr-report .pr-report-stat span,.sterling-pr-report .pr-report-explain{font-size:12px;line-height:1.6;color:var(--rc-muted)}
+.sterling-pr-report .pr-report-stat span,.sterling-pr-report .pr-report-explain{font-size:var(--sdl-type-footnote-size);line-height:1.6;color:var(--rc-muted)}
 .sterling-pr-report .pr-report-explain{margin:0;padding:0 2px}
 .sterling-pr-report .pr-report-tools{display:flex;align-items:end;gap:12px;flex-wrap:wrap;padding:13px;background:var(--rc-card);border:1px solid var(--rc-border);border-radius:11px}
-.sterling-pr-report .pr-report-tools label{display:flex;flex-direction:column;gap:6px;font-size:11px;font-weight:650;color:var(--rc-muted)}
+.sterling-pr-report .pr-report-tools label{display:flex;flex-direction:column;gap:6px;font-size:var(--sdl-type-caption-size);font-weight:650;color:var(--rc-muted)}
 .sterling-pr-report .pr-report-tools .pr-report-search{flex:1 1 200px}
-.sterling-pr-report .pr-report-tools :is(input,select){min-height:40px;width:100%;border:1px solid var(--rc-border);border-radius:8px;background:var(--rc-inset);color:var(--rc-text);padding:8px 11px;font:inherit;font-size:12px}
-.sterling-pr-report .pr-report-tools button{min-height:40px;padding:8px 14px;border:1px solid var(--rc-border);border-radius:8px;background:var(--rc-card);color:var(--rc-text);cursor:pointer;font:inherit;font-weight:650;font-size:12px}
+.sterling-pr-report .pr-report-tools :is(input,select){min-height:40px;width:100%;border:1px solid var(--rc-border);border-radius:var(--sdl-radius-md);background:var(--rc-inset);color:var(--rc-text);padding:8px 11px;font:inherit;font-size:var(--sdl-type-footnote-size)}
+.sterling-pr-report .pr-report-tools button{min-height:40px;padding:8px 14px;border:1px solid var(--rc-border);border-radius:var(--sdl-radius-md);background:var(--rc-card);color:var(--rc-text);cursor:pointer;font:inherit;font-weight:650;font-size:var(--sdl-type-footnote-size)}
 .sterling-pr-report .pr-report-tools button:disabled{opacity:.5;cursor:default}
 .sterling-pr-report .pr-report-table-wrap{overflow-x:auto;min-width:0;border:1px solid var(--rc-border);border-radius:11px;background:var(--rc-card)}
-.sterling-pr-report .pr-report-table{width:100%;border-collapse:collapse;table-layout:fixed;text-align:left;font-size:12px}
-.sterling-pr-report .pr-report-table th{padding:15px 13px;font-weight:750;font-size:11px;color:var(--rc-muted);background:var(--rc-inset);border-bottom:1px solid var(--rc-border)}
+.sterling-pr-report .pr-report-table{width:100%;border-collapse:collapse;table-layout:fixed;text-align:left;font-size:var(--sdl-type-footnote-size)}
+.sterling-pr-report .pr-report-table th{padding:15px 13px;font-weight:750;font-size:var(--sdl-type-caption-size);color:var(--rc-muted);background:var(--rc-inset);border-bottom:1px solid var(--rc-border)}
 .sterling-pr-report .pr-report-table td{padding:15px 13px;line-height:1.5;border-bottom:1px solid var(--rc-border);overflow-wrap:anywhere;vertical-align:top}
 .sterling-pr-report .pr-report-table tbody tr:last-child td{border-bottom:0}
 .sterling-pr-report .pr-report-table th:nth-child(1){width:10%}
@@ -31,3 +31,35 @@
  .sterling-pr-report .pr-report-table td{padding:7px 0;border:0}
  .sterling-pr-report .pr-report-table td:before{content:attr(data-label);display:block;margin-bottom:3px;font-size:10px;font-weight:700;color:var(--rc-muted)}
 }
+
+/* Small links need readable ink and an unmistakable affordance. */
+.sterling-release-center.sterling-pr-report a{color:var(--rc-text);text-decoration:underline;text-underline-offset:3px}
+.sterling-pr-report .release-eyebrow{color:var(--rc-text)}
+.sterling-pr-report .pr-report-tools input::placeholder{color:var(--rc-muted);opacity:1}
+
+/* PR reports retain their own header geometry when Release Center evolves. */
+.sterling-pr-report .release-hero-title{display:flex;justify-content:space-between;align-items:flex-start;gap:24px}
+.sterling-pr-report .release-hero-title>div:first-child{flex:1;min-width:0}
+.sterling-pr-report .release-hero-title p{margin:10px 0 0;max-width:66ch;font-size:var(--sdl-type-body-size);line-height:1.7;color:var(--rc-muted)}
+.sterling-pr-report .release-version{display:grid;align-content:start;gap:6px;flex:0 1 220px;min-width:0;padding-top:16px;font-size:var(--sdl-type-footnote-size);line-height:1.6}
+.sterling-pr-report .release-version small{font-size:10px;letter-spacing:.1em;color:var(--rc-muted)}
+.sterling-pr-report .release-version strong{font-size:16px}
+.sterling-pr-report .release-version a{display:inline-flex;align-items:center;min-height:44px}
+.sterling-pr-report .release-hero-footer{display:flex;flex-wrap:wrap;gap:12px 24px;margin-top:20px;padding-top:16px;border-top:1px solid var(--rc-border);font-size:var(--sdl-type-footnote-size);line-height:1.6;color:var(--rc-muted)}
+.sterling-pr-report .release-hero-footer>span{display:inline-flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;min-width:0;overflow-wrap:anywhere}
+.sterling-pr-report .release-hero-footer strong{color:var(--rc-text);font-weight:650}
+@media(max-width:750px){.sterling-pr-report .release-hero-title{flex-direction:column;gap:12px}.sterling-pr-report .release-version{flex:none;padding-top:0}}
+
+/* GitHub PR body: displayed verbatim and React-escaped, never interpreted as HTML. */
+.sterling-pr-report .pr-report-description{font-weight:650;line-height:1.5}
+.sterling-pr-report .pr-report-changelog{margin-top:10px;max-width:100%}
+.sterling-pr-report .pr-report-changelog summary{display:list-item;list-style-position:inside;cursor:pointer;min-height:40px;align-content:center;font-weight:700;color:var(--rc-text);font-size:var(--sdl-type-footnote-size);text-decoration:underline;text-underline-offset:3px}
+.sterling-pr-report .pr-report-changelog summary:focus-visible{outline:2px solid var(--rc-text);outline-offset:3px}
+.sterling-pr-report .pr-report-changelog__intro{font-size:var(--sdl-type-caption-size);line-height:1.5;color:var(--rc-muted);margin:5px 0 9px}
+.sterling-pr-report .pr-report-changelog__body{white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal;font:inherit;line-height:1.65;max-height:580px;overflow-y:auto;margin:0;padding:14px;background:var(--rc-inset);color:var(--rc-text);border:1px solid var(--rc-border);border-radius:9px;tab-size:2}
+.sterling-pr-report .pr-report-changelog__warning{padding:8px 0;color:var(--rc-muted);font-size:var(--sdl-type-caption-size)}
+@media(max-width:750px){.sterling-pr-report .pr-report-changelog__body{max-height:460px;padding:10px}}
+
+/* Recent merged PRs share the same safe changelog viewer; no deploy badge. */
+.sterling-pr-report .pr-report-stats{grid-template-columns:repeat(5,minmax(0,1fr))}
+@media(max-width:900px){.sterling-pr-report .pr-report-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
