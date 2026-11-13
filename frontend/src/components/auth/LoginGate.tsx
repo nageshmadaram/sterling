@@ -12,6 +12,7 @@ import { clearAuthTokens, loginSterling, loginWithTelegram, telegramInitData, be
 import '../../styles/workspace.css';
 import { syncBrowserChrome } from '../../utils/browserChrome';
 import { AUTH_EXPIRED_EVENT } from '../../utils/liveSync';
+import { verificationAppLauncher } from '../../utils/authenticatorLaunch';
 
 type Phase = 'checking' | 'login' | 'mfa' | 'backup' | 'ready';
 
@@ -29,13 +30,22 @@ export function LoginGate({ children }: { children: ReactNode }) {
   const [enrollmentQr, setEnrollmentQr] = useState('');
   const [setupRequired, setSetupRequired] = useState(false);
   const [mfaCode, setMfaCode] = useState('');
+  const [recoveryMode, setRecoveryMode] = useState(false);
+  const [copyStatus, setCopyStatus] = useState('');
+  const [showHelp, setShowHelp] = useState(false);
   const [recoveryCodes, setRecoveryCodes] = useState<string[]>([]);
   const [usernameInvalid, setUsernameInvalid] = useState(false);
   const usernameInput = useRef<HTMLInputElement>(null);
+  const verificationInput = useRef<HTMLInputElement>(null);
   const [submitting, setSubmitting] = useState(false);
   const qc = useQueryClient();
   useStartupPending(phase==='checking'&&!error);
   const telegramTried = useRef(false);
+  const manualMode = useRef(false);
+  const challengeEpoch = useRef(0);
+  const verificationAbort = useRef<AbortController | null>(null);
+  const verificationInFlight = useRef(false);
+  const lastAutoAttempt = useRef('');
   const phaseRef = useRef<Phase>(phase);
   phaseRef.current = phase;
 
@@ -45,6 +55,8 @@ export function LoginGate({ children }: { children: ReactNode }) {
   useEffect(() => {
     const onExpired = () => {
       if (phaseRef.current !== 'ready') return;
+      challengeEpoch.current += 1;
+      verificationAbort.current?.abort();
       clearAuthTokens();
       clearStartupPreparation();
       qc.clear();
@@ -63,9 +75,9 @@ export function LoginGate({ children }: { children: ReactNode }) {
     let retry: ReturnType<typeof setTimeout> | undefined;
     preloadDestination();
     const check = () => consumeEarlyStartup<SessionPolicy>('session').then(early=>early||api.get<SessionPolicy>('/api/v1/auth/me'))
-      .then(session => { if (alive) { prepareVerifiedStartup(qc,session); setError(''); setPhase('ready'); } })
+      .then(session => { if (alive && !manualMode.current) { prepareVerifiedStartup(qc,session); setError(''); setPhase('ready'); } })
       .catch((err: Error & { status?: number }) => {
-        if (!alive) return;
+        if (!alive || manualMode.current) return;
         if (err.status === 401) {
           clearAuthTokens();
           // Opened from the Telegram bot: sign in with Telegram once before asking for a password.
@@ -73,7 +85,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
           if (initData && !telegramTried.current) {
             telegramTried.current = true;
             void loginWithTelegram(initData).then(result => {
-              if (!alive) return;
+              if (!alive || manualMode.current) return;
               if (result.ok) void acceptChallenge(result.challenge);
               else { setError(result.message); setPhase('login'); }
             });
@@ -88,25 +100,66 @@ export function LoginGate({ children }: { children: ReactNode }) {
   }, [connectionAttempt]);
 
   async function acceptChallenge(value: SterlingChallenge) {
+    const epoch = ++challengeEpoch.current;
+    lastAutoAttempt.current = '';
     setChallenge(value.challenge_token);
     setSetupRequired(value.setup_required);
-    setMfaCode('');
+    setMfaCode(''); setRecoveryMode(false); setShowHelp(false); setCopyStatus('');
     setEnrollment(null);setEnrollmentQr('');
     setError('');
     setPhase('mfa');
     if (value.setup_required) {
       try {
         const setup = await beginSterlingEnrollment(value.challenge_token);
+        if (epoch !== challengeEpoch.current) return;
+        const qr = await QRCode.toDataURL(setup.otpauth_uri, {width: 192, margin: 2, errorCorrectionLevel: 'M'});
+        if (epoch !== challengeEpoch.current) return;
         setEnrollment(setup);
-        setEnrollmentQr(await QRCode.toDataURL(setup.otpauth_uri, {width: 192, margin: 2, errorCorrectionLevel: 'M'}));
+        setEnrollmentQr(qr);
       }
-      catch (err) { setError(err instanceof Error ? err.message : 'Unable to start enrollment'); }
+      catch (err) { if (epoch === challengeEpoch.current) setError(err instanceof Error ? err.message : 'Unable to start enrollment'); }
+    }
+  }
+
+  function startOver() {
+    // A late session check, Telegram callback or QR creation must not reopen MFA.
+    manualMode.current = true;
+    explicitSignIn.current = true;
+    telegramTried.current = true;
+    challengeEpoch.current += 1;
+    verificationInFlight.current = false;
+    lastAutoAttempt.current = '';
+    verificationAbort.current?.abort();
+    verificationAbort.current = null;
+    clearAuthTokens();
+    clearStartupPreparation();
+    const url = new URL(window.location.href);
+    url.searchParams.set('sterling_login', '1');
+    window.history.replaceState(window.history.state, '', url.href);
+    setUsername(''); setPassword(''); setPasswordVisible(false);
+    setChallenge(''); setEnrollment(null); setEnrollmentQr('');
+    setMfaCode(''); setRecoveryMode(false); setCopyStatus(''); setShowHelp(false);
+    setRecoveryCodes([]); setSetupRequired(false);
+    setUsernameInvalid(false); setError(''); setSubmitting(false);
+    setPhase('login');
+  }
+
+  async function copySetupKey() {
+    if (!enrollment) return;
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+      await navigator.clipboard.writeText(enrollment.secret);
+      setCopyStatus('Setup key copied. Keep it private.');
+    } catch {
+      setCopyStatus('Copy unavailable. Select the setup key above to copy it manually.');
     }
   }
 
   async function finishSignIn() {
-    qc.clear();
+    const epoch = challengeEpoch.current;
     const session = await api.get<SessionPolicy>('/api/v1/auth/me');
+    if (epoch !== challengeEpoch.current) return;
+    qc.clear();
     prepareVerifiedStartup(qc, session);
     explicitSignIn.current = false;
     const url = new URL(window.location.href);
@@ -117,23 +170,94 @@ export function LoginGate({ children }: { children: ReactNode }) {
     setPhase('ready');
   }
 
-  async function submitTotp(event: FormEvent) {
-    event.preventDefault();
-    if (submitting || !challenge || !mfaCode.trim()) return;
+  async function pasteVerificationCode() {
+    // Read the clipboard only in response to an explicit paste-button tap.
+    // A valid six-digit input is verified by the same debounced auto-submit
+    // handler as typed input; never log or persist clipboard credentials.
+    setError('');
+    if (!navigator.clipboard?.readText) {
+      setError('Clipboard access is unavailable. Long-press the code field and choose Paste.');
+      verificationInput.current?.focus();
+      return;
+    }
+    try {
+      const code = (await navigator.clipboard.readText()).replace(/\s/g, '');
+      const expectedRecovery = !setupRequired && recoveryMode;
+      if (expectedRecovery ? !/^[0-9a-f]{24}$/i.test(code) : !/^[0-9]{6}$/.test(code)) {
+        setError(expectedRecovery ? 'Clipboard must contain a 24-character recovery code.' : 'Clipboard must contain a six-digit authenticator code.');
+        verificationInput.current?.focus();
+        return;
+      }
+      setMfaCode(code);
+      verificationInput.current?.focus();
+    } catch {
+      setError('Clipboard permission was denied. Long-press the code field and choose Paste.');
+      verificationInput.current?.focus();
+    }
+  }
+
+  async function verifyEnteredCode(code: string) {
+    // The synchronous ref protects against a tap arriving in the same frame
+    // as an automatic submit, before React updates `submitting`.
+    if (verificationInFlight.current || !challenge ||
+        (recoveryMode && !setupRequired ? !/^[a-f0-9]{24}$/i.test(code) : !/^[0-9]{6}$/.test(code)) ||
+        (setupRequired && !enrollment)) return;
+    verificationInFlight.current = true;
+    if (/^[0-9]{6}$/.test(code))
+      lastAutoAttempt.current = `${challenge}:${setupRequired ? 'enroll' : 'verify'}:${code}`;
+    const epoch = challengeEpoch.current;
+    const controller = new AbortController();
+    verificationAbort.current = controller;
     setSubmitting(true); setError('');
     try {
       if (setupRequired) {
-        const result = await confirmSterlingEnrollment(challenge, mfaCode.trim());
+        const result = await confirmSterlingEnrollment(challenge, code, controller.signal);
+        if (controller.signal.aborted || epoch !== challengeEpoch.current) return;
         setRecoveryCodes(result.recovery_codes);
         setChallenge(''); setMfaCode(''); setEnrollment(null);
         setPhase('backup');
       } else {
-        await verifySterlingTotp(challenge, mfaCode.trim());
+        await verifySterlingTotp(challenge, code, controller.signal);
+        if (controller.signal.aborted || epoch !== challengeEpoch.current) return;
         await finishSignIn();
       }
-    } catch (err) { setError(err instanceof Error ? err.message : 'Authenticator verification failed'); }
-    finally { setSubmitting(false); }
+    } catch (err) {
+      if (!controller.signal.aborted && epoch === challengeEpoch.current)
+        setError(err instanceof Error ? err.message : 'Authenticator verification failed');
+    } finally {
+      if (verificationAbort.current === controller) {
+        verificationInFlight.current = false;
+        verificationAbort.current = null;
+      }
+      if (epoch === challengeEpoch.current) setSubmitting(false);
+    }
   }
+
+  function submitTotp(event: FormEvent) {
+    event.preventDefault();
+    void verifyEnteredCode(mfaCode.trim());
+  }
+
+  useEffect(() => {
+    // The user need not tap Verify after six digits are typed, auto-filled,
+    // or pasted. Never auto-submit recovery codes (24 digits) and never
+    // retry the same rejected six-digit code in an effect loop.
+    if (phase !== 'mfa' || recoveryMode || !challenge ||
+        (setupRequired && !enrollment)) return;
+    const code = mfaCode.trim();
+    if (!/^[0-9]{6}$/.test(code)) {
+      lastAutoAttempt.current = '';
+      return;
+    }
+    const attempt = `${challenge}:${setupRequired ? 'enroll' : 'verify'}:${code}`;
+    if (submitting || verificationInFlight.current || lastAutoAttempt.current === attempt) return;
+    const handle = window.setTimeout(() => {
+      if (verificationInFlight.current || lastAutoAttempt.current === attempt) return;
+      lastAutoAttempt.current = attempt;
+      void verifyEnteredCode(code);
+    }, 280);
+    return () => window.clearTimeout(handle);
+  }, [phase, challenge, mfaCode, setupRequired, recoveryMode, enrollment, submitting]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -181,21 +305,56 @@ export function LoginGate({ children }: { children: ReactNode }) {
   if (phase === 'mfa') return <main id="sterling-main" className="sterling-signin"><section className="signin-intro"><div className="signin-brand">STERLING</div></section>
     <form className="signin-card" onSubmit={submitTotp} aria-label="Sterling authenticator verification">
       <h1>{setupRequired ? 'Set up your authenticator' : 'Verify your authenticator'}</h1>
+      <div className="signin-progress" aria-label="Sign-in progress"><span className="is-complete">1. Password</span><span className="is-current">2. {setupRequired ? 'Setup' : 'Verification'}</span></div>
       {setupRequired ? <>
-        <p>In Google Authenticator, Microsoft Authenticator or another TOTP app, add a new time-based account using this setup key.</p>
+        <p>Use an authenticator app to add Sterling as a time-based account. Scan the QR code, or enter the private key manually.</p>
         {enrollment ? <>
-          {enrollmentQr && <img src={enrollmentQr} width={192} height={192} alt="Scan this private setup QR code with your authenticator" style={{display:'block',margin:'12px auto'}} />}
+          {enrollmentQr && <div className="signin-qr-panel"><img src={enrollmentQr} width={192} height={192} alt="Private authenticator setup QR code" /><span>Scan with your authenticator app</span></div>}
           <label htmlFor="sterling-mfa-secret">Your private setup key</label>
-          <input id="sterling-mfa-secret" readOnly value={enrollment.secret} autoComplete="off" aria-label="Authenticator setup secret" />
-          <button className="bac-btn" type="button" onClick={() => void navigator.clipboard?.writeText(enrollment.secret)}>Copy setup key</button>
-          <a href={enrollment.otpauth_uri}>Open authenticator app</a>
-        </> : <p>Preparing your authenticator setup…</p>}
-      </> : <p>Enter the current 6-digit code from your own Sterling authenticator. You can also use one unused recovery code.</p>}
-      <label htmlFor="sterling-mfa-code">{setupRequired ? '6-digit authenticator code' : 'Authenticator or recovery code'}</label>
-      <input id="sterling-mfa-code" type="text" inputMode={setupRequired ? 'numeric' : 'text'} autoComplete="one-time-code" autoFocus required maxLength={24} value={mfaCode} onChange={e => setMfaCode(e.target.value.replace(/\s/g, ''))} />
+          <input id="sterling-mfa-secret" readOnly value={enrollment.secret} autoComplete="off" aria-label="Authenticator setup secret" onFocus={event => event.currentTarget.select()} />
+          <div className="signin-actions">
+            <button className="signin-key-copy" type="button" onClick={() => void copySetupKey()} aria-label="Copy setup key">Copy setup key</button>
+            <a className="signin-open-app" role="button" href={enrollment.otpauth_uri} aria-label="Open authenticator app">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 3h7v7M21 3l-10 10"/><path d="M19 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h6"/></svg>
+              Open authenticator app
+            </a>
+          </div>
+          {copyStatus && <p className="signin-copy-status" role="status">{copyStatus}</p>}
+          <p className="signin-helper">If your phone does not support opening the app directly, scan the QR code or copy the setup key.</p>
+        </> : <p className="signin-wait" role="status">Preparing your authenticator setup…</p>}
+      </> : <>
+        <p>{recoveryMode ? 'Enter one unused recovery code saved when you enrolled.' : 'Enter the six-digit code from your previously enrolled authenticator app.'}</p>
+        <div className="signin-method-toggle" role="group" aria-label="Verification method">
+          <button type="button" aria-pressed={!recoveryMode} className={!recoveryMode ? 'is-selected' : ''} onClick={() => {setRecoveryMode(false);setMfaCode('');setError('');}}>Authenticator code</button>
+          <button type="button" aria-pressed={recoveryMode} className={recoveryMode ? 'is-selected' : ''} onClick={() => {setRecoveryMode(true);setMfaCode('');setError('');}}>Recovery code</button>
+        </div>
+      </>}
+      {!setupRequired && !recoveryMode && (() => {
+        const launcher = verificationAppLauncher(navigator.userAgent, navigator.maxTouchPoints);
+        return launcher && <div className="signin-mobile-app-launch">
+          <a className="signin-open-app" role="button" href={launcher.href} aria-label={launcher.title}>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 3h7v7M21 3l-10 10"/><path d="M19 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h6"/></svg>
+            {launcher.title}
+          </a>
+          <p className="signin-helper">Return here to paste your code, or use your phone's code autofill. App opening depends on your device and installed authenticator.</p>
+        </div>;
+      })()}
+      <label htmlFor="sterling-mfa-code">{setupRequired || !recoveryMode ? '6-digit authenticator code' : '24-character recovery code'}</label>
+      <div className="signin-code-entry">
+        <input ref={verificationInput} id="sterling-mfa-code" type="text" inputMode={setupRequired || !recoveryMode ? 'numeric' : 'text'} autoComplete={setupRequired || !recoveryMode ? 'one-time-code' : 'off'} autoCapitalize="off" spellCheck={false} autoFocus={!setupRequired} required minLength={setupRequired || !recoveryMode ? 6 : 24} maxLength={setupRequired || !recoveryMode ? 6 : 24} pattern={setupRequired || !recoveryMode ? '[0-9]{6}' : '[0-9a-fA-F]{24}'} placeholder={setupRequired || !recoveryMode ? '000000' : 'Enter recovery code'} value={mfaCode} onChange={e => setMfaCode(e.target.value.replace(/\s/g, ''))} />
+        <button className="signin-code-paste" type="button" aria-label="Paste verification code" title="Paste from clipboard" onClick={() => void pasteVerificationCode()}>
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" focusable="false" aria-hidden="true">
+            <rect x="5" y="5" width="14" height="17" rx="2" />
+            <rect x="9" y="2" width="6" height="5" rx="1" />
+            <path d="M9 12h6M9 16h6" />
+          </svg>
+        </button>
+      </div>
+      {!recoveryMode && <p className="signin-auto-verify-hint" aria-live="polite">{submitting ? 'Checking your code…' : 'Verification starts automatically after six digits.'}</p>}
+      {!setupRequired && <div className="signin-help"><button type="button" onClick={() => setShowHelp(value => !value)} aria-expanded={showHelp}>{showHelp ? 'Hide recovery help' : 'Lost your authenticator?'}</button>{showHelp && <p role="note">Use a saved recovery code or ask a verified Sterling administrator to reset enrollment. A Kite or Telegram code is not a Sterling authenticator code.</p>}</div>}
       {error && <p role="alert" className="signin-error">{error}</p>}
       <button className="signin-submit" type="submit" disabled={submitting || (setupRequired && !enrollment)}>{submitting ? 'Verifying…' : setupRequired ? 'Activate authenticator' : 'Verify and sign in'}</button>
-      <button type="button" className="bac-btn" onClick={() => { setChallenge(''); setEnrollment(null);setEnrollmentQr(''); setMfaCode(''); setPhase('login'); }}>Start over</button>
+      <button type="button" className="signin-start-over" onClick={startOver} aria-label="Start over with username and password">Start over · change account</button>
     </form></main>;
 
   if (phase === 'backup') return <main id="sterling-main" className="sterling-signin"><section className="signin-intro"><div className="signin-brand">STERLING</div></section>

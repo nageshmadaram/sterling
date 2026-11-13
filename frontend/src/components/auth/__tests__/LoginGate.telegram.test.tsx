@@ -31,7 +31,7 @@ describe('LoginGate inside Telegram', () => {
     expect(await screen.findByRole('form',{name:'Sterling authenticator verification'})).toBeInTheDocument();
     expect(getAccessToken()).toBe('');
     const {fireEvent} = await import('@testing-library/react');
-    fireEvent.change(screen.getByLabelText('Authenticator or recovery code'),{target:{value:'123456'}});
+    fireEvent.change(screen.getByLabelText('6-digit authenticator code'),{target:{value:'123456'}});
     fireEvent.click(screen.getByRole('button',{name:'Verify and sign in'}));
     await waitFor(() => expect(getAccessToken()).toBe('tg-a'));
     expect(fetchMock).toHaveBeenCalledWith(expect.stringContaining('/api/v1/auth/telegram'), expect.objectContaining({ method: 'POST' }));

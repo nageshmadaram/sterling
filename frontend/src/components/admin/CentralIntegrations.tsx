@@ -27,9 +27,9 @@ export function BotLink() {
   const [copied, setCopied] = useState(false);
   const link = query.data?.bot_link;
   if (!link) return null;
-  return <p className="admin-bot-link">Users open <a href={link} target="_blank" rel="noreferrer">{link}</a>{' '}
+  return <p className="admin-bot-link"><strong>Administrator bot only.</strong> The link <a href={link} target="_blank" rel="noreferrer">{link}</a>{' '}
     <button className="bac-btn" type="button" onClick={() => { void navigator.clipboard?.writeText(link); setCopied(true); }}>{copied ? 'Copied' : 'Copy link'}</button>{' '}
-    and tap Start once. The bot replies with their chat ID for you to link here.</p>;
+    is for the administrator. Do not enroll customers through the administrator bot. Configure a separate Sterling-user bot under the user's destinations instead.</p>;
 }
 
 /** Replace a saved destination's token or chat in place (after a BotFather /revoke), then test it. */
@@ -69,7 +69,7 @@ export function SystemTelegramBot() {
   const bot = query.data;
   const locked = bot?.env_overrides.bot_token;
   return <article className="admin-connection" aria-label="System Telegram bot"><h3>System bot</h3>
-    <p>Sends every user's alerts, and answers /menu for you only. Replace its token here after revoking it in @BotFather.</p>
+    <p>Administrator control and platform diagnostics only. Customer account details must never flow to this bot. Use a separate Sterling-user bot for each approved recipient.</p>
     {query.isLoading && <p role="status">Loading…</p>}{query.isError && <p role="alert">{query.error.message}</p>}
     {bot && <p>{bot.configured ? `Token •••${bot.token_hint} · chat ${bot.chat_id}${bot.verified ? ' · last test accepted' : ''}` : 'Not configured'}{bot.bot_username ? ` · @${bot.bot_username}` : ''}{bot.source === 'environment' ? ' · set in backend/.env' : ''}</p>}
     <p>Previous delivery verification does not prove /menu polling works now. Check the live bot connection independently from sending a test message.</p>
@@ -143,7 +143,27 @@ export function UserTelegram({ userId }: { userId: string }) {
           <button className="bac-btn bac-btn-primary" disabled={save.isPending}>Save destination</button>
           {save.error && <p role="alert">{save.error.message}</p>}{save.isSuccess && <p role="status">Destination saved. No test message was sent.</p>}
         </form></details>
+      <UserMfaSetupInvite userId={userId} />
     </div></div>;
+}
+
+/** Invitation contains NO MFA QR or secret; those exist only in Sterling after sign-in. */
+export function UserMfaSetupInvite({ userId }: { userId: string }) {
+  const invite = useMutation({mutationFn: () => api.post<{sent:boolean;message:string}>(
+    `/api/v1/admin/users/${encodeURIComponent(userId)}/telegram/mfa/setup-invite`, {}),
+  });
+  return <section className="admin-connection" aria-label="Authenticator setup invitation">
+    <h3>Authenticator setup</h3>
+    <p>Invite this user to configure Sterling MFA through their verified user-bot chat. The setup QR and manual key are displayed only after they sign in to Sterling.</p>
+    <p>Only a separate, reachable Sterling-user bot is allowed. The administrator bot cannot deliver account-setup secrets or links for another user.</p>
+    <button type="button" className="bac-btn bac-btn-primary" disabled={invite.isPending}
+      onClick={() => invite.mutate()}>
+      {invite.isPending ? 'Sending invitation…' : 'Send secure MFA setup invitation'}
+    </button>
+    {invite.data?.sent && <p role="status">Invitation delivered. The recipient must sign in and complete setup independently.</p>}
+    {invite.isError && <p role="alert">{invite.error.message}</p>}
+    <small>If MFA is already active, use the separate administrator-verified MFA reset process first. Reset immediately invalidates the user's existing sessions.</small>
+  </section>;
 }
 
 /** Who receives Telegram alerts: one row per active user, managed only by the administrator. */

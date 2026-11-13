@@ -22,6 +22,8 @@ frontend/dist/
 # Runtime environment files can contain live broker/Telegram credentials.
 # Never add these to Git history (also enforced by the secret scan).
 **/.env.runtime
+**/.env.runtime.enc
+**/*.broker-vault.enc
 
 # === System / Editor files ===
 .DS_Store

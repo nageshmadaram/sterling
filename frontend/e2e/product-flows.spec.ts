@@ -4,7 +4,7 @@ import {serveStellarBuild} from './fixtures/serveStellarBuild';
 import {mockGuidelinesApp,type GuidelineTheme} from './fixtures/guidelinesApp';
 import {mockProductAccess} from './fixtures/productAccess';
 import {auditVisibleThemeContrast} from './fixtures/themeContrastAudit';
-const themes:GuidelineTheme[]=['light','dark','europe','magic','magic-dark','stellar','stellar-dark'];
+const themes:GuidelineTheme[]=['light','dark','europe','magic','magic-dark','stellar','stellar-dark','meridian','meridian-dark'];
 test.beforeEach(async({page})=>serveStellarBuild(page));
 for(const theme of themes)for(const width of [320,390,960,1440])test(`@flow:workspace-guide ${theme} ${width}`,async({page},info)=>{
  await page.setViewportSize({width,height:960});await page.emulateMedia({reducedMotion:'reduce'});

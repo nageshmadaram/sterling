@@ -1,0 +1,141 @@
+{
+ "config_flags": {
+  "adaptive_edge_config": {
+   "auto_execute": false,
+   "enabled": false,
+   "risk_pct": 0.5,
+   "stop_mode": "both"
+  },
+  "daily_loss_cfg_sim:USR-0FD8F15C82": {
+   "enabled": true,
+   "flatten_on_breach": false
+  },
+  "daily_loss_cfg_sim:USR-12EF6F954D": {
+   "enabled": true,
+   "flatten_on_breach": false
+  },
+  "daily_loss_cfg_sim:USR-5ADF9D5183": {
+   "enabled": true,
+   "flatten_on_breach": false
+  },
+  "kite_engine_config_USR-0FD8F15C82": {
+   "auto_execute": false,
+   "max_daily_loss_pct": 2.0,
+   "max_lots": 10,
+   "risk_pct": 2.0,
+   "stop_mode": "both",
+   "supertrend_auto_execute": true,
+   "wire_risk_infra": true
+  },
+  "snapback_config:USR-0FD8F15C82": {
+   "auto_execute": false,
+   "enabled": true,
+   "max_lots": 5,
+   "stop_mode": "both",
+   "trading_mode": "swing"
+  }
+ },
+ "config_hashes": {
+  "adaptive_edge_config": "480c39bc025a916d",
+  "daily_loss_cfg_sim:USR-0FD8F15C82": "728789b274e48118",
+  "daily_loss_cfg_sim:USR-12EF6F954D": "728789b274e48118",
+  "daily_loss_cfg_sim:USR-5ADF9D5183": "728789b274e48118",
+  "kite_engine_auto_open_USR-0FD8F15C82": "4f53cda18c2baa0c",
+  "kite_engine_auto_open_USR-12EF6F954D": "4f53cda18c2baa0c",
+  "kite_engine_auto_open_sim:USR-0FD8F15C82": "4f53cda18c2baa0c",
+  "kite_engine_auto_open_sim:USR-12EF6F954D": "4f53cda18c2baa0c",
+  "kite_engine_auto_open_sim:USR-5ADF9D5183": "4f53cda18c2baa0c",
+  "kite_engine_config_USR-0FD8F15C82": "947f710c871163dc",
+  "kite_tg_alerts_enabled:USR-0FD8F15C82": "6b86b273ff34fce1",
+  "snapback_config:USR-0FD8F15C82": "e99d22cf400caee1",
+  "trading_mode": "2da977e917bcbc5e"
+ },
+ "counts": {
+  "ema_settings": [
+   [
+    "USR-0FD8F15C82",
+    "PAPER_ONLY",
+    2
+   ],
+   [
+    "default",
+    "PAPER_ONLY",
+    5
+   ]
+  ],
+  "ema_signals_armed": 28,
+  "kite_inventory_nonzero": 0,
+  "kite_order_intents_nonterminal": 0,
+  "positions_open": 0,
+  "sim_gtts_active": 0,
+  "sim_orders_open": 0,
+  "sim_positions_nonzero": 0
+ },
+ "execution_control": [
+  {
+   "account_id": "KITE-4DDDB5FE4E",
+   "operator_state": "RUNNING",
+   "reason_code": "RECONCILIATION_CLEAN",
+   "recovery_state": "CLEAN",
+   "scope": "global",
+   "uid": "USR-0FD8F15C82"
+  },
+  {
+   "account_id": "KITE-53371F39B1",
+   "operator_state": "RUNNING",
+   "reason_code": "RECONCILIATION_CLEAN",
+   "recovery_state": "CLEAN",
+   "scope": "global",
+   "uid": "USR-12EF6F954D"
+  },
+  {
+   "account_id": "KITE-4DDDB5FE4E",
+   "operator_state": "RUNNING",
+   "reason_code": "RECONCILIATION_CLEAN",
+   "recovery_state": "CLEAN",
+   "scope": "global",
+   "uid": "default"
+  },
+  {
+   "account_id": "default",
+   "operator_state": "HALTED",
+   "reason_code": "kill_switch",
+   "recovery_state": "CLEAN",
+   "scope": "global",
+   "uid": "default"
+  },
+  {
+   "account_id": "SIM-FE272B8DC7",
+   "operator_state": "RUNNING",
+   "reason_code": "SIM_INIT",
+   "recovery_state": "CLEAN",
+   "scope": "global",
+   "uid": "sim:USR-0FD8F15C82"
+  },
+  {
+   "account_id": "SIM-071829E145",
+   "operator_state": "RUNNING",
+   "reason_code": "SIM_INIT",
+   "recovery_state": "CLEAN",
+   "scope": "global",
+   "uid": "sim:USR-12EF6F954D"
+  },
+  {
+   "account_id": "SIM-8F21B9667F",
+   "operator_state": "RUNNING",
+   "reason_code": "SIM_INIT",
+   "recovery_state": "CLEAN",
+   "scope": "global",
+   "uid": "sim:USR-5ADF9D5183"
+  },
+  {
+   "account_id": "SIM-7505D64A54",
+   "operator_state": "RUNNING",
+   "reason_code": "RECONCILIATION_CLEAN",
+   "recovery_state": "CLEAN",
+   "scope": "global",
+   "uid": "sim:default"
+  }
+ ],
+ "taken_ms": 1794551609929
+}
