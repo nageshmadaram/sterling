@@ -584,6 +584,18 @@ async def test_the_funds_view_reports_cash_blocked_margin_and_available(exchange
     assert m["available"]["opening_balance"] == 1_000_000.0
 
 
+async def test_opening_balance_is_start_of_day_cash_so_earlier_losses_count(exchange, ledger, clock):
+    """Audit ST-03: the sim drawdown breaker reads opening_balance; a static capital
+    would make yesterday's realised P&L invisible to it."""
+    await mkt(exchange, "BUY")
+    await mkt(exchange, "SELL")                                       # day 1 round trip, booked to cash
+    day_one_cash = ledger.cash("default")
+    assert day_one_cash != 1_000_000.0
+    assert exchange.margins("equity")["available"]["opening_balance"] == 1_000_000.0   # same day: SOD cash
+    clock.advance(days=1)
+    assert exchange.margins("equity")["available"]["opening_balance"] == day_one_cash
+
+
 async def test_the_order_book_is_todays_orders_plus_anything_still_open(exchange, clock):
     first = (await mkt(exchange, "BUY"))["order_id"]
     resting = (await lim(exchange, "BUY", 90.0))["order_id"]

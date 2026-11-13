@@ -373,3 +373,40 @@ def test_paper_protection_failure_does_not_engage_real_money_global_halt(monkeyp
     life._halt_new_entries_after_protection_failure(paper, held, "simulated refusal")
 
     halt.assert_not_called()
+
+
+class _CalibrationRecorder:
+    def __init__(self):
+        self.trades = []
+
+    def record_trade(self, pnl_pct, regime):
+        self.trades.append((pnl_pct, regime))
+
+
+@pytest.mark.asyncio
+async def test_journal_owned_exit_records_calibration_exactly_once(setup):
+    """CLAUDE.md invariant: record_trade() on EVERY SuperTrend close, including the
+    broker exit that the canonical journal settles without positions.close()."""
+    _, order, client, _ = setup
+    recorder = _CalibrationRecorder()
+    positions.set_calibration_provider(lambda: recorder)
+    try:
+        await life.consume_order(client, "u", order)              # entry fills at 121
+        assert positions.get("u", "OPT").status == positions.OPEN
+        exit_intent = journal.reserve(
+            uid="u", account_id="account", strategy_id="sterling-kite",
+            generation_id="v1", signal_id="signal-exit", exchange="NFO", symbol="OPT",
+            side="SELL", quantity=100, capital_required=0, available_capital=100000,
+            payload=dict(intent_type="EXIT", exposure_effect="CLOSE_POSITION"))
+        assert journal.claim_submission(exit_intent.intent_key)
+        exit_order = dict(order_id="O2", tag=exit_intent.tag, tradingsymbol="OPT",
+                          exchange="NFO", product="NRML", quantity=100,
+                          transaction_type="SELL", status="COMPLETE",
+                          filled_quantity=100, average_price=96.8)
+        await life.consume_order(client, "u", exit_order)
+        assert positions.get("u", "OPT").status == positions.CLOSED
+        await life.consume_order(client, "u", exit_order)          # duplicate broker event
+        positions.close("u", "OPT", "broker exit", exit_price=96.8)  # late fallback close
+        assert recorder.trades == [(pytest.approx(-20.0), "otm_options")]
+    finally:
+        positions.set_calibration_provider(None)
