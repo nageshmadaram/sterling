@@ -18,7 +18,7 @@ export type ThemeContrastReport = {
   violations: ThemeContrastFinding[];
 };
 
-export function auditVisibleThemeContrast(): ThemeContrastReport {
+export function auditVisibleThemeContrast(scope?: unknown): ThemeContrastReport {
   type RGB = { r: number; g: number; b: number; a: number };
   const parse = (value: string): RGB | null => {
     const match = value.match(/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+))?\s*\)$/);
@@ -88,7 +88,12 @@ export function auditVisibleThemeContrast(): ThemeContrastReport {
   };
   let checked = 0, unknown = 0, exempt = 0;
   const violations: ThemeContrastFinding[] = [];
-  const elements = Array.from(document.body.querySelectorAll('*'));
+  // Locator.evaluate supplies the element as its first argument. Existing
+  // locator calls still audit the document; page calls may supply a selector.
+  const selector = typeof scope === 'string' ? scope : undefined;
+  const root = selector ? document.querySelector(selector) : document.body;
+  if (!root) throw new Error('Contrast audit scope is missing: ' + selector);
+  const elements = [root, ...Array.from(root.querySelectorAll('*'))];
   for (const el of elements) {
     if (el.matches('script,style,noscript,svg,canvas,img,video') || el.closest('svg,canvas')) continue;
     if (!looksVisible(el)) continue;

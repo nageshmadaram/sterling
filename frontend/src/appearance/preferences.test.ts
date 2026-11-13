@@ -3,6 +3,7 @@ const get=vi.fn(),patch=vi.fn();
 vi.mock('../utils/api',()=>({api:{get:(...args:unknown[])=>get(...args),patch:(...args:unknown[])=>patch(...args)}}));
 import { startPreferenceSync,stopPreferenceSync,flushPreferences,retryPreferenceRestore,usePreferenceSync } from './preferences';
 import { useKiteSettings } from '../store/useKiteSettings';
+import { useAppearance, APPEARANCE_KEY } from './store';
 import { isPreferenceKey } from './preferenceKeys';
 beforeEach(()=>{stopPreferenceSync();localStorage.clear();get.mockReset();patch.mockReset();patch.mockImplementation(async(_url,body)=>({values:body.values,initialized:true}));});
 afterEach(()=>stopPreferenceSync());
@@ -364,4 +365,18 @@ describe('non-blocking preference startup when SQLite is unavailable',()=>{
   await flushPreferences();
   expect(usePreferenceSync.getState().state).toBe('saved');
  });
+});
+
+it('restores and saves each account starting screen without leaking it to the next account',async()=>{
+ get.mockResolvedValue({values:{[APPEARANCE_KEY]:JSON.stringify({startScreen:'overview'})},initialized:true});
+ await startPreferenceSync('alice');await flushPreferences();patch.mockClear();
+ expect(useAppearance.getState().settings.startScreen).toBe('overview');
+ useAppearance.getState().update({startScreen:'chooser'});await flushPreferences();
+ const sent=patch.mock.calls.at(-1)?.[1].values[APPEARANCE_KEY];
+ expect(JSON.parse(sent).startScreen).toBe('chooser');
+ get.mockResolvedValue({values:{[APPEARANCE_KEY]:JSON.stringify({startScreen:'overview'})},initialized:true});
+ await startPreferenceSync('alice');
+ expect(useAppearance.getState().settings.startScreen).toBe('overview');
+ get.mockResolvedValue({values:{},initialized:true});await startPreferenceSync('bob');
+ expect(useAppearance.getState().settings.startScreen).toBe('chooser');
 });

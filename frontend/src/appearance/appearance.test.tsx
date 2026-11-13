@@ -149,3 +149,23 @@ it('keeps enhanced interface opt-in, validates it and persists both toggle state
   fireEvent.click(toggle);
   expect(JSON.parse(localStorage.getItem(APPEARANCE_KEY)!).interfaceGuidelines).toBe(false);
 });
+
+ it('defaults legacy appearance packages to the chooser and rejects unknown start screens',()=>{
+  expect(validateAppearance({preset:'magic-dark',motion:'off'}).startScreen).toBe('chooser');
+  expect(()=>validateAppearance({startScreen:'administration'})).toThrow('Invalid startScreen');
+ });
+ it('offers both account starting screens and preserves the selection when changing themes',()=>{
+  render(<AppearanceSettings/>);
+  const group=screen.getByRole('group',{name:'After sign-in'});
+  expect(group).toHaveTextContent('Workspace chooser');
+  expect(group).toHaveTextContent('Default');
+  expect(group).toHaveTextContent('Workspace overview');
+  expect(group).toHaveTextContent('New');
+  expect(screen.getByRole('radio',{name:/Workspace chooser/})).toBeChecked();
+  fireEvent.click(screen.getByRole('radio',{name:/Workspace overview/}));
+  expect(JSON.parse(localStorage.getItem(APPEARANCE_KEY)!).startScreen).toBe('overview');
+  fireEvent.click(screen.getByRole('button',{name:'Apply Magic Dark'}));
+  expect(useAppearance.getState().settings.startScreen).toBe('overview');
+  fireEvent.click(screen.getByRole('radio',{name:/Workspace chooser/}));
+  expect(JSON.parse(localStorage.getItem(APPEARANCE_KEY)!).startScreen).toBe('chooser');
+ });

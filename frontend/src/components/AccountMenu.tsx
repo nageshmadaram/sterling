@@ -89,6 +89,7 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
         <section className="am-section am-rows" aria-label="App">
           <AccountMenuRow icon="workspace-switch" label="Switch workspace" onClick={()=>action('sterling-select-workspace')}/>
           {!stellar && <AccountMenuRow icon="user" label="Profile & security" onClick={()=>action('sterling-open-profile')}/>}
+          {!stellar && <AccountMenuRow icon="sparkles" label="Appearance" onClick={()=>account('appearance')}/>}
           {!install.installed&&<AccountMenuRow icon="download" label="Install app" onClick={()=>{if(install.prompt)void install.prompt.prompt();else setInstallNote(/iPhone|iPad/.test(navigator.userAgent)?'Safari → Share → Add to Home Screen':'Browser menu → Install app / Add to Home screen');}}/>}
           {installNote&&<p className="am-note" role="status">{installNote}</p>}
           {!stellar && <button type="button" className="am-row am-row--switch" role="switch" aria-checked={icons8.options.enabled} onClick={icons8.toggleMaster}>
