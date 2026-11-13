@@ -19,11 +19,11 @@ Playwright theme-contrast evidence.
 | 1 | Home hub | Launcher list: name, purpose, one action per row; 3D art removed | Done (this PR) |
 | 1 | Administration | Overview strip, compact access note, tier filters as one row; layers illustration removed | Done (this PR) |
 | 2 | Shared shell | Account menu: Meridian accent for selected states in every workspace, theme chips as a two-column grid. Header was already flat. The command palette exists only in the Stellar layout, so it is out of scope here | Done (this PR) |
-| 3 | KITE panes | Pane header density, watchlist rows, signals board, empty and error states | Planned |
-| 4 | KITE tables | Orders, positions, holdings: tabular columns, sticky headers, row actions | Planned |
-| 5 | Dialogs and forms | Order ticket, login, profile, appearance: one field rhythm, inline validation | Planned |
-| 6 | TV and Radio shells | Toolbar and library chrome only; player documents untouched | Planned |
-| 7 | Mobile | 390 px pass on every surface; footer navigation and sheets | Planned |
+| 3 | KITE panes | Pane header density, watchlist rows, signals board, empty and error states | Not started: needs rendered live or fixture data to verify; empty states were reviewed and left as they are |
+| 4 | KITE tables | Orders, positions, holdings: tabular columns, sticky headers, row actions | Partly covered by the generic table rules (tabular figures, quiet header, row hover); not verified on real rows |
+| 5 | Dialogs and forms | Order ticket, login, profile, appearance: one field rhythm, inline validation | Partly covered by the generic field rules (every control and state); order ticket and login not reviewed |
+| 6 | TV and Radio shells | Toolbar and library chrome only; player documents untouched | Reviewed at 390 px with a fixture player; no change needed |
+| 7 | Mobile | 390 px pass on every surface; footer navigation and sheets | Done for the five routes with fixture data: no horizontal overflow; header workspace name now truncates with an ellipsis |
 
 ## Not in scope
 Backend, broker integration, strategy engines, chart engine internals, and the

@@ -1572,6 +1572,7 @@ Existing live-mode Kite profiles on the Ubuntu host still block restarting the s
     "Phase 1 layout reviewed in screenshots at 1440 and 390 px after a fresh build; theme-contrast e2e re-run 20 of 20 on the rebuilt app. The e2e harness serves the built dist, so an earlier screenshot of the hub icons came from a stale build.",
     "Phase 2: account menu open on every route, 20 of 20 Meridian contrast runs pass (one KITE run failed before the accent scope); theme-contrast for Meridian, Magic and Stellar 60 of 60; unit 274 passed.",
     "Pre-existing unit failures: media exports and TV integration pass once media:styles has run (npm test does this in pretest); the mobile-zoom test harness lacked navigator and was fixed. The SDL font-size literal ratchet still fails on main (2381 against a budget of 2312) and was not changed.",
+    "Phase 7 (this follow-up): 390 px survey of all five routes found no horizontal overflow; the header workspace name now truncates with an ellipsis. Theme-contrast for Meridian, Magic and Stellar 60 of 60; unit 272 passed. Phases 3 to 5 were not completed because they need rendered live or fixture data.",
     "Not verified: real broker data, the live product, and a rendered check of every KITE pane."
   ],
   "reconciliation": "Find or create the real KITE To-do item, save these details, read it back, set this record to reconciled and add the real todo_id."

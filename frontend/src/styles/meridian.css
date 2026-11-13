@@ -362,6 +362,17 @@
   text-align: center;
 }
 
+/* Phase 7 — mobile. The workspace name beside the wordmark ("Administration") was clipped
+   mid-word at 390 px. Truncate it with an ellipsis instead; the page heading repeats it in full. */
+:root[data-appearance^="meridian"] body .workspace-shell .workspace-header .workspace-current.workspace-active-name {
+  display: inline-block !important;
+  line-height: 44px !important;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* 11 — Motion: reduced-motion and Motion: off remove every Meridian transition. */
 @media (prefers-reduced-motion: reduce) {
   :root[data-appearance^="meridian"] .workspace-shell *,
