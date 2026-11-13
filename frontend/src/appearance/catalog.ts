@@ -16,6 +16,8 @@ export type ThemePreset = { id: string; name: string; family: string; dark: bool
  * 2026-11-05; saved choices of them fall back to Light or Dark.
  */
 const palettes: Array<[string, string, boolean, string, string, string, string, FontId, number]> = [
+  ["Sterling Control", "Sterling", false, "#f5f6f8", "#ffffff", "#18202b", "#6d28d9", "system", 8],
+  ["Sterling Control Dark", "Sterling", true, "#111318", "#191d24", "#f2f4f8", "#c4b5fd", "system", 8],
   // KITE-only Europe token system; gallery values are for its preview tile.
   ["Europe", "Sterling", false, "#f4f6f8", "#ffffff", "#17212f", "#245a9b", "inter", 8],
   // App-wide Magic token system (magicTheme.ts), Light and Dark variants.

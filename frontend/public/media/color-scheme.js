@@ -9,7 +9,7 @@
   const material = data => {
     const root = document.documentElement;
     const names = ['sm-bg','sm-surface','sm-text','sm-border','text-muted'];
-    if (typeof data.preset !== 'string' || !/^stellar(?:-dark)?$/.test(data.preset)) {
+    if (typeof data.preset !== 'string' || !/^(?:stellar|sterling-control)(?:-dark)?$/.test(data.preset)) {
       delete root.dataset.material;
       names.concat(['sm-font','sm-radius']).forEach(name=>root.style.removeProperty('--'+name));
       return;

@@ -138,7 +138,7 @@ describe('Stellar account completion', () => {
   });
 
   it('does not activate Stellar content, deep links or discard prompts in Classic', async () => {
-    useAppearance.setState({settings:{...DEFAULT_APPEARANCE}});
+    useAppearance.setState({settings:{...DEFAULT_APPEARANCE,preset:''}});
     window.history.replaceState({}, '', '/?account=security');
     const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
     render(<QueryClientProvider client={client}><ProfileMenu/></QueryClientProvider>);

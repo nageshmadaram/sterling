@@ -1,6 +1,8 @@
+import {readControlPage} from '../control/navigation';
+import {isControlPreset} from '../styles/controlTheme';
 import {useApplicationSidebarHost} from '../hooks/useApplicationSidebarHost';
 import {useInterfaceGuidelines,useAppearance} from '../appearance/store';
-import {isStellarPreset} from '../styles/stellarTheme';
+import {isActiveWorkbenchAppearance} from '../styles/workbenchTheme';
 import {useTheme} from '../store/useStore';
 import { useViewStore, type AppView } from '../store/useViewStore';
 import { useSterlingProfile } from '../components/kite/ProfileMenu';
@@ -36,8 +38,7 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
   const enhanced=useInterfaceGuidelines();
   const stellarAppearance=useAppearance(s=>s.settings.preset);
   const selectedTheme=useTheme();
-  const stellarLayout=isStellarPreset(stellarAppearance) &&
-    (stellarAppearance==='stellar' ? selectedTheme==='light' : selectedTheme!=='light');
+  const stellarLayout=isActiveWorkbenchAppearance(stellarAppearance,selectedTheme);
   const { options: icons8 } = useIcons8Experience();
   const mobileStyle = useMobileExperience(s => s.style);
   useEffect(() => { document.body.dataset.mobileStyle = mobileStyle; return () => { delete document.body.dataset.mobileStyle; }; }, [mobileStyle]);
@@ -128,9 +129,10 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
   const toolsRef = useRef<HTMLDivElement>(null);
   const preferredSection = useKiteSettings((s) => s.defaultSection);
   const notificationParams = new URLSearchParams(window.location.search);
+  const routePage=isControlPreset(stellarAppearance)?readControlPage():undefined;
   const notificationNav = notificationParams.get('view') === 'live' ? notificationDestination(notificationParams.get('notification')) : null;
-  const userNavigatedRef = useRef(Boolean(notificationNav) || (() => { try { return Boolean(sessionStorage.getItem('sterling.page.workspace.nav')); } catch { return false; } })());
-  const [kiteNav, setKiteNav] = useSavedSelection<NavItem>('workspace.nav', useKiteSettings.getState().defaultSection || 'dashboard', notificationNav);
+  const userNavigatedRef = useRef(Boolean(notificationNav||routePage) || (() => { try { return Boolean(sessionStorage.getItem('sterling.page.workspace.nav')); } catch { return false; } })());
+  const [kiteNav, setKiteNav] = useSavedSelection<NavItem>('workspace.nav', useKiteSettings.getState().defaultSection || 'dashboard', notificationNav||routePage);
   const [mobilePaneTitle, setMobilePaneTitle] = useState('');
   useLayoutEffect(() => {
     // Subscribe before child passive effects publish their initial pane title.

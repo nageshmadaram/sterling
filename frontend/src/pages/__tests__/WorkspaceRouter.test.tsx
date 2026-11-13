@@ -16,7 +16,8 @@ vi.mock('../../components/kite/ThemeToggle', () => ({ ThemeToggle: () => <button
 vi.mock('../../components/kite/ProfilePhotoCropper', () => ({ ProfilePhotoCropper: () => <div>Selected photo crop preserved</div> }));
 const base: SessionPolicy = { user_id: 'member', username: 'Member', role: 'user', administrator: false, policy_revision: 0, features: { kite: false, tv: false, radio: false } };
 beforeEach(() => {
-  useAppearance.getState().replace({...DEFAULT_APPEARANCE,interfaceGuidelines:true});
+  useStore.getState().setTheme('light');
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'',interfaceGuidelines:true});
   vi.resetAllMocks(); window.history.replaceState({}, '', '/'); vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
   HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
   HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
@@ -357,7 +358,7 @@ it('does not render the Stellar sidebar when the selected theme returns to class
   await screen.findByTestId('stellar-app-shell');
   expect(document.querySelector('.stellar-app')).not.toBeNull();
   expect(document.querySelector('.workspace-shell')).toBeNull();
-  act(()=>useAppearance.getState().replace({...DEFAULT_APPEARANCE,interfaceGuidelines:true}));
+  act(()=>useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'',interfaceGuidelines:true}));
   await waitFor(()=>expect(screen.queryByTestId('stellar-app-shell')).toBeNull());
   expect(document.querySelector('.workspace-shell')).not.toHaveClass('stellar-has-rail');
 });

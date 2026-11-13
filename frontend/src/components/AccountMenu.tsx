@@ -8,7 +8,7 @@ import { Glyph } from '../art/glyphs/Glyph';
 import {useAppInstall} from '../store/useAppInstall';
 import {signOutThisBrowser} from '../utils/signOut';
 import {disconnectPushDevice} from './kite/PushSettings';
-import {isActiveStellarAppearance} from '../styles/stellarTheme';
+import {isActiveWorkbenchAppearance} from '../styles/workbenchTheme';
 import type {AccountSection} from './stellar/StellarAccountHeading';
 
 const AccountMenuRow=({icon,label,onClick,danger,disabled,trailing}:{icon:string;label:string;onClick:()=>void;danger?:boolean;disabled?:boolean;trailing?:ReactNode})=>
@@ -22,7 +22,7 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
   const dialog=useRef<HTMLDialogElement>(null);
   const profile=useSterlingProfile();
   const theme=useTheme(),setTheme=useSetTheme(),appearance=useAppearance();
-  const stellar=isActiveStellarAppearance(appearance.settings.preset,theme);
+  const stellar=isActiveWorkbenchAppearance(appearance.settings.preset,theme);
   const install=useAppInstall();
   const icons8=useIcons8Experience();
   const [installNote,setInstallNote]=useState('');
@@ -70,7 +70,7 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
             </div>
             <div className="am-chips">
               {/* These semantic themes apply in every workspace; Europe remains KITE-only. */}
-              {([['magic','light','Magic'],['magic-dark','dark','Magic Dark'],['stellar','light','Stellar'],['stellar-dark','dark','Stellar Dark']] as const).map(([preset,base,label])=><button key={preset} type="button" className="am-chip" aria-pressed={(base==='light'?theme==='light':theme!=='light')&&isPreset(preset)} onClick={()=>{appearance.update({preset,base,accent:''});setTheme(base);close();}}>{label}</button>)}
+              {([['sterling-control','light','Sterling Control'],['sterling-control-dark','dark','Sterling Control Dark'],['magic','light','Magic'],['magic-dark','dark','Magic Dark'],['stellar','light','Stellar'],['stellar-dark','dark','Stellar Dark']] as const).map(([preset,base,label])=><button key={preset} type="button" className="am-chip" aria-pressed={(base==='light'?theme==='light':theme!=='light')&&isPreset(preset)} onClick={()=>{appearance.update({preset,base,accent:''});setTheme(base);close();}}>{label}</button>)}
               {showEurope && <button type="button" className="am-chip" aria-pressed={theme==='light'&&isPreset('europe')} onClick={()=>{appearance.update({preset:'europe',base:'light',accent:''});setTheme('light');close();}}>Europe</button>}
             </div>
           </div>
@@ -80,7 +80,7 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
           <h3 className="am-label">Account settings</h3>
           <AccountMenuRow icon="user" label="Profile" onClick={()=>account('profile')}/>
           <AccountMenuRow icon="shield" label="Security & sessions" onClick={()=>account('security')}/>
-          <AccountMenuRow icon="sparkles" label="Appearance" onClick={()=>account('appearance')} trailing={<small>{appearance.settings.preset==='stellar-dark'?'Stellar Dark':'Stellar'}</small>}/>
+          <AccountMenuRow icon="sparkles" label="Appearance" onClick={()=>account('appearance')} trailing={<small>{appearance.settings.preset.startsWith('sterling-control')?(theme==='light'?'Control Light':'Control Dark'):appearance.settings.preset==='stellar-dark'?'Stellar Dark':'Stellar'}</small>}/>
         </section>}
         {children && <section className="am-section am-workspace" aria-label="Workspace" onClick={e=>{if((e.target as HTMLElement).closest('button'))close();}}>
           <h3 className="am-label">Workspace</h3>

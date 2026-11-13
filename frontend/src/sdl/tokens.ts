@@ -48,6 +48,43 @@ export const SDL_COLOR = {
   },
 };
 
+/** Sterling Control: utility actions are independent of workspace/market identity. */
+export const SDL_CONTROL_COLOR = {
+  light: {
+    'bg-canvas':'#F5F6F8', 'bg-surface':'#FFFFFF', 'bg-subtle':'#EDF0F4', 'bg-raised':'#FFFFFF',
+    'text-primary':'#18202B', 'text-secondary':'#4B5563', 'text-tertiary':'#5C6878',
+    'border-default':'#D5DAE2', 'border-strong':'#7B8796',
+    action:'#6D28D9', 'action-hover':'#5B21B6', 'action-foreground':'#FFFFFF',
+    selection:'#F2EEFF', focus:'#0E7490',
+    'state-disabled':'#5C6878', 'state-readonly':'#EDF0F4', 'state-invalid':'#B42318',
+    'state-pending':'#2457C5', 'status-success':'#1F7A4D', 'status-warning':'#855000',
+    'status-danger':'#B42318', 'status-information':'#2457C5',
+    'state-unknown':'#5C6878', 'state-stale':'#855000', 'state-partial':'#855000',
+    'state-blocked':'#B42318', 'state-halted':'#B42318', 'state-reconciling':'#2457C5',
+    'execution-pending':'#2457C5', 'execution-confirmed':'#1F7A4D',
+    'protection-confirmed':'#1F7A4D', 'protection-unverified':'#855000',
+    'connection-connected':'#1F7A4D', 'connection-disconnected':'#B42318',
+    'chart-grid':'#D5DAE2', 'chart-label':'#4B5563', 'chart-crosshair':'#5C6878',
+  },
+  dark: {
+    'bg-canvas':'#111318', 'bg-surface':'#191D24', 'bg-subtle':'#242A34', 'bg-raised':'#202631',
+    'text-primary':'#F2F4F8', 'text-secondary':'#C0C8D4', 'text-tertiary':'#A1ADBE',
+    'border-default':'#3B4554', 'border-strong':'#7B8796',
+    action:'#C4B5FD', 'action-hover':'#DDD6FE', 'action-foreground':'#211331',
+    selection:'#302445', focus:'#67E8F9',
+    'state-disabled':'#A1ADBE', 'state-readonly':'#242A34', 'state-invalid':'#F97066',
+    'state-pending':'#9DBBFF', 'status-success':'#62D8A4', 'status-warning':'#F2B65A',
+    'status-danger':'#F97066', 'status-information':'#9DBBFF',
+    'state-unknown':'#A1ADBE', 'state-stale':'#F2B65A', 'state-partial':'#F2B65A',
+    'state-blocked':'#F97066', 'state-halted':'#F97066', 'state-reconciling':'#9DBBFF',
+    'execution-pending':'#9DBBFF', 'execution-confirmed':'#62D8A4',
+    'protection-confirmed':'#62D8A4', 'protection-unverified':'#F2B65A',
+    'connection-connected':'#62D8A4', 'connection-disconnected':'#F97066',
+    'chart-grid':'#3B4554', 'chart-label':'#C0C8D4', 'chart-crosshair':'#A1ADBE',
+  },
+} as const;
+export const isControlPreset = (id: string | undefined): boolean => id === 'sterling-control' || id === 'sterling-control-dark';
+
 /** The only colour that changes between workspaces. */
 export const SDL_ACCENT = {
   kite: { light: '#E8590C', dark: '#F47A3A' },
@@ -94,7 +131,7 @@ export const SDL_ELEVATION = {
  * Toasts and the critical banner sit above the legacy KITE layers (maximised
  * pane 12000, order ticket 100100) until those move onto SDL layers too.
  */
-export const SDL_LAYER = { base: 0, sticky: 10, dock: 20, popover: 100, overlay: 200, toast: 100200, banner: 100300 };
+export const SDL_LAYER = { base: 0, sticky: 10, dock: 20, popover: 100110, overlay: 100120, toast: 100200, banner: 100300 };
 
 export const SDL_MOTION = {
   fast: '120ms',
@@ -137,6 +174,7 @@ export function sdlCss(): string {
     ':root {\n  --sdl-accent-subtle: color-mix(in srgb, var(--sdl-accent) 10%, transparent);\n}',
     `:is(${dark}) {\n  --sdl-accent-subtle: color-mix(in srgb, var(--sdl-accent) 16%, transparent);\n}`,
     '@media (pointer: coarse) {\n  :root {\n    --sdl-control-default: var(--sdl-control-touch);\n  }\n}',
+    ...Object.entries(SDL_CONTROL_COLOR).map(([mode, colors]) => `:root[data-appearance="sterling-control${mode === 'dark' ? '-dark' : ''}"] {\n${decls(Object.entries(colors))}\n  --sdl-control-regular: 36px;\n  --sdl-type-body-size: 14px;\n  --sdl-type-body-line: 20px;\n  --sdl-type-caption-size: 12px;\n  --sdl-type-caption-line: 16px;\n  --sdl-type-title-size: 18px;\n  --sdl-type-title-line: 26px;\n  --sdl-type-headline-size: 24px;\n  --sdl-type-headline-line: 32px;\n}`),
     ...Object.keys(SDL_TYPE).map(k => `.sdl-type-${k} {\n  font-size: var(--sdl-type-${k}-size);\n  line-height: var(--sdl-type-${k}-line);\n  font-weight: var(--sdl-type-${k}-weight);\n}`),
     '.sdl-tabular {\n  font-variant-numeric: tabular-nums;\n}',
   ];

@@ -6,13 +6,13 @@ export function useMediaMaterial(frame: RefObject<HTMLIFrameElement | null>) {
   const send = useCallback(() => {
       const root = document.documentElement;
       const preset = root.dataset.appearance || '';
-      const activeMaterial = preset === 'stellar' || preset === 'stellar-dark';
+      const activeMaterial = preset === 'stellar' || preset === 'stellar-dark' || preset === 'sterling-control' || preset === 'sterling-control-dark';
       if (!activeMaterial && !hasMaterial.current) return;
       hasMaterial.current = activeMaterial;
       const tokens: Record<string,string> = {};
       if (activeMaterial) {
         for (const name of ['sm-bg','sm-surface','sm-text','sm-border','text-muted']) {
-          const value = root.style.getPropertyValue(`--${name}`).trim();
+          const value = getComputedStyle(root).getPropertyValue(`--${name}`).trim();
           if (/^#[0-9a-f]{6}$/i.test(value)) tokens[name] = value;
         }
       }

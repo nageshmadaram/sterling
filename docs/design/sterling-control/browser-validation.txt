@@ -1,0 +1,37 @@
+
+> sterling-frontend@0.1.0 e2e:control
+> playwright test -c playwright.control.config.ts
+
+
+Running 26 tests using 1 worker
+
+(node:10279) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   1 e2e/control.spec.ts:12:2 › sterling-control 390: home and preserved trading metrics (16.5s)
+  ✓   2 e2e/control.spec.ts:12:2 › sterling-control 1440: home and preserved trading metrics (17.7s)
+  ✓   3 e2e/control.spec.ts:12:2 › sterling-control-dark 390: home and preserved trading metrics (11.0s)
+  ✓   4 e2e/control.spec.ts:12:2 › sterling-control-dark 1440: home and preserved trading metrics (28.1s)
+  ✓   5 e2e/control.spec.ts:30:2 › sterling-control: every top-level tool mounts without a second navigation owner (20.3s)
+  ✓   6 e2e/control.spec.ts:39:2 › sterling-control: search, theme persistence, collapsed labels and account settings (20.6s)
+  ✓   7 e2e/control.spec.ts:52:2 › sterling-control: denied direct routes never mount protected owners (8.8s)
+  ✓   8 e2e/control.spec.ts:58:2 › sterling-control: sign-in is themed before session verification (2.8s)
+  ✓   9 e2e/control.spec.ts:30:2 › sterling-control-dark: every top-level tool mounts without a second navigation owner (19.9s)
+  ✓  10 e2e/control.spec.ts:39:2 › sterling-control-dark: search, theme persistence, collapsed labels and account settings (16.2s)
+  ✓  11 e2e/control.spec.ts:52:2 › sterling-control-dark: denied direct routes never mount protected owners (5.7s)
+  ✓  12 e2e/control.spec.ts:58:2 › sterling-control-dark: sign-in is themed before session verification (3.1s)
+  ✓  13 e2e/control.spec.ts:64:71 › Control empty: preserves uncertainty and recovery (5.7s)
+  ✓  14 e2e/control.spec.ts:64:71 › Control partial: preserves uncertainty and recovery (18.9s)
+  ✓  15 e2e/control.spec.ts:64:71 › Control offline: preserves uncertainty and recovery (15.0s)
+  ✓  16 e2e/control.spec.ts:64:71 › Control failed: preserves uncertainty and recovery (8.5s)
+  ✓  17 e2e/control.spec.ts:69:61 › sterling-control 320: administration, scoped templates and draft protection (6.5s)
+  ✓  18 e2e/control.spec.ts:69:61 › sterling-control 768: administration, scoped templates and draft protection (5.7s)
+  ✓  19 e2e/control.spec.ts:69:61 › sterling-control 1440: administration, scoped templates and draft protection (4.6s)
+  ✓  20 e2e/control.spec.ts:69:61 › sterling-control-dark 320: administration, scoped templates and draft protection (4.0s)
+  ✓  21 e2e/control.spec.ts:69:61 › sterling-control-dark 768: administration, scoped templates and draft protection (4.6s)
+  ✓  22 e2e/control.spec.ts:69:61 › sterling-control-dark 1440: administration, scoped templates and draft protection (3.9s)
+  ✓  23 e2e/control.spec.ts:86:27 › sterling-control: profile draft survives repeated mobile Back (2.9s)
+  ✓  24 e2e/control.spec.ts:86:27 › sterling-control-dark: profile draft survives repeated mobile Back (3.1s)
+  ✓  25 e2e/control.spec.ts:93:27 › sterling-control: canonical research aliases preserve selected tool on reload (8.1s)
+  ✓  26 e2e/control.spec.ts:93:27 › sterling-control-dark: canonical research aliases preserve selected tool on reload (8.1s)
+
+  26 passed (4.6m)

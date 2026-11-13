@@ -9,14 +9,17 @@ import { LoginGate } from './components/auth/LoginGate';
 import { appQueryDefaults } from './utils/queryDefaults';
 import { ConfirmProvider } from './components/kite/ConfirmDialog';
 import './styles/product.css';
+import './styles/control.css';
 import { WorkspaceRouter } from './pages/WorkspaceRouter';
 import { SkipToContent } from './components/SkipToContent';
-import {useInterfaceGuidelines} from './appearance/store';
+import {useAppearance,applyAppearance,useInterfaceGuidelines} from './appearance/store';
 import { syncBrowserChrome } from './utils/browserChrome';
 const queryClient = new QueryClient({ defaultOptions: appQueryDefaults });
 
 function ThemedApp() {
   const theme = useTheme();
+  const appearance=useAppearance(s=>s.settings);
+  useLayoutEffect(()=>{applyAppearance(appearance,theme,document.documentElement.dataset.workspace||'home');},[appearance,theme]);
   const enhanced = useInterfaceGuidelines();
   // Keeps the layout on its design width whatever the monitor hands us.
   useViewportScale();

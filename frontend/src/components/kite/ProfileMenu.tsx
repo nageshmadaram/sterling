@@ -2,7 +2,7 @@ import {signOutThisBrowser} from '../../utils/signOut';
 import { useModalLayer } from '../../hooks/useModalLayer';
 import { useAppearance } from '../../appearance/store';
 import { useStore } from '../../store/useStore';
-import { isActiveStellarAppearance } from '../../styles/stellarTheme';
+import { isActiveWorkbenchAppearance } from '../../styles/workbenchTheme';
 import { ACCOUNT_SECTIONS, StellarAccountHeading, accountSectionFromLocation, setAccountLocation, type AccountSection } from '../stellar/StellarAccountHeading';
 import { useMobileBackLayer } from '../../hooks/useMobileBackLayer';
 import { ProfilePhotoCropper } from './ProfilePhotoCropper';
@@ -38,7 +38,7 @@ function PI({ name, size = 16 }: { name: string; size?: number }) {
 // ─── Section header row ───────────────────────────────────────────────────────
 function SectionHeader({ icon, label }: { icon: string; label: string }) {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 11, fontWeight: 750, color: 'var(--k-dim)', letterSpacing: '.06em', textTransform: 'uppercase', marginBottom: 10 }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 'var(--sdl-type-caption-size)', fontWeight: 750, color: 'var(--k-dim)', letterSpacing: '.06em', textTransform: 'uppercase', marginBottom: 10 }}>
       <PI name={icon} size={13} />
       {label}
     </div>
@@ -52,7 +52,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
   const { options: icons8, setCuratedAvatar } = useIcons8Experience();
   const preset = useAppearance(state => state.settings.preset);
   const base = useStore(state => state.theme);
-  const stellar = isActiveStellarAppearance(preset,base);
+  const stellar = isActiveWorkbenchAppearance(preset,base);
 
   // ── Form state ──────────────────────────────────────────────────────────────
   const [open, setOpen] = useState(false);
@@ -231,7 +231,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
     >
       {q.data?.photo
         ? <img src={q.data.photo} alt="" width={28} height={28} style={{ borderRadius: '50%', objectFit: 'cover', flexShrink: 0, aspectRatio: '1 / 1' }} />
-        : <span style={{ borderRadius: '50%', width: 28, height: 28, minWidth: 28, flexShrink: 0, aspectRatio: '1 / 1', display: 'grid', placeItems: 'center', fontSize: 11, background: 'var(--k-surface-2)' }}>
+        : <span style={{ borderRadius: '50%', width: 28, height: 28, minWidth: 28, flexShrink: 0, aspectRatio: '1 / 1', display: 'grid', placeItems: 'center', fontSize: 'var(--sdl-type-caption-size)', background: 'var(--k-surface-2)' }}>
             {label.slice(0, 2).toUpperCase()}
           </span>
       }
@@ -302,7 +302,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                   >
                     {icons8.enabled && icons8.icons
                       ? <Icons8Icon name="close" size={16} />
-                      : <span aria-hidden="true" style={{ fontSize: 18, lineHeight: 1 }}>×</span>
+                      : <span aria-hidden="true" style={{ fontSize: 'var(--sdl-type-title-size)', lineHeight: 1 }}>×</span>
                     }
                   </button>
                 </div>
@@ -409,7 +409,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                           Remove
                         </button>
                       </div>
-                      <small style={{ color: 'var(--k-dim)', fontSize: 11, marginTop: 4, display: 'block' }}>PNG, JPEG or WebP · up to 10 MB · crop before saving</small>
+                      <small style={{ color: 'var(--k-dim)', fontSize: 'var(--sdl-type-caption-size)', marginTop: 4, display: 'block' }}>PNG, JPEG or WebP · up to 10 MB · crop before saving</small>
                     </div>
 
                     <div className="profile-divider" />
@@ -478,7 +478,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                   <div className="profile-section-body" role="tabpanel" id="sterling-profile-panel-security" aria-labelledby="sterling-profile-tab-security">
                     {stellar && <StellarAccountHeading section="security"/>}
                     <SectionHeader icon="shield" label="Username &amp; Password" />
-                    <p style={{ fontSize: 12, color: 'var(--k-dim)', margin: '0 0 14px', lineHeight: 1.5 }}>
+                    <p style={{ fontSize: 'var(--sdl-type-footnote-size)', color: 'var(--k-dim)', margin: '0 0 14px', lineHeight: 1.5 }}>
                       Current password is required to update. Changes sign out your other sessions.
                     </p>
 
@@ -499,7 +499,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                       <input aria-label="Confirm Sterling password" type="password" autoComplete="new-password" disabled={stellar && (busy || !q.data)} aria-invalid={stellar && !!password && !!confirm && password !== confirm || undefined} aria-describedby={stellar && !!password && !!confirm && password !== confirm ? 'stellar-password-mismatch' : undefined} value={confirm} onChange={e => setConfirm(e.target.value)} className="profile-field-input" />
                     </label>
                     {password && confirm && password !== confirm && (
-                      <p id="stellar-password-mismatch" role="alert" style={{ fontSize: 11, color: 'var(--k-red, #ef4444)', margin: '4px 0 8px' }}>Passwords do not match</p>
+                      <p id="stellar-password-mismatch" role="alert" style={{ fontSize: 'var(--sdl-type-caption-size)', color: 'var(--k-red, #ef4444)', margin: '4px 0 8px' }}>Passwords do not match</p>
                     )}
 
                     <button
@@ -521,7 +521,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                   <div className="profile-section-body" role="tabpanel" id="sterling-profile-panel-sessions" aria-labelledby="sterling-profile-tab-sessions">
                     {stellar && <StellarAccountHeading section="sessions"/>}
                     <SectionHeader icon="lock" label="Sessions &amp; Sign Out" />
-                    <p style={{ fontSize: 12, color: 'var(--k-dim)', margin: '0 0 16px', lineHeight: 1.5 }}>
+                    <p style={{ fontSize: 'var(--sdl-type-footnote-size)', color: 'var(--k-dim)', margin: '0 0 16px', lineHeight: 1.5 }}>
                       Sign out from this browser or revoke all active sessions everywhere.
                     </p>
                     <div className="profile-session-actions">
@@ -564,8 +564,8 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                     style={{
                       margin: '12px 0 0',
                       padding: '8px 12px',
-                      borderRadius: 6,
-                      fontSize: 12,
+                      borderRadius: 'var(--sdl-radius-sm)',
+                      fontSize: 'var(--sdl-type-footnote-size)',
                       background: messageKind === 'success' ? 'rgba(16,185,129,.12)' : messageKind === 'error' ? 'rgba(239,68,68,.12)' : 'var(--k-surface-2)',
                       color: messageKind === 'success' ? 'var(--k-green, #10b981)' : messageKind === 'error' ? 'var(--k-red, #ef4444)' : 'var(--k-text)',
                       display: 'flex',

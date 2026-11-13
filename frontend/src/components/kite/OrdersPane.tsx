@@ -23,12 +23,12 @@ import { useIcons8Experience } from '../../store/useIcons8Experience';
 
 const S: Record<string, React.CSSProperties> = {
   emptyContainer: { display: 'flex', flexDirection: 'column', alignItems: 'center', marginTop: 100 },
-  emptyTitle: { fontSize: 16, color: 'var(--k-dim)', marginBottom: 20 },
-  emptySubtitle: { fontSize: 14, color: 'var(--k-dim)', marginBottom: 24, textAlign: 'center', lineHeight: '20px', maxWidth: 400 },
-  primaryBtn: { background: 'var(--k-blue-kite-fill)', color: 'var(--k-on-accent)', padding: '10px 20px', borderRadius: 3, border: 'none', cursor: 'pointer', fontSize: 14, fontWeight: 500 },
-  linkBlue: { color: 'var(--k-blue-kite-fill)', textDecoration: 'none', fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 },
-  th: { textAlign: 'left', color: 'var(--k-dim)', fontSize: 12, fontWeight: 400, padding: '12px 16px', borderBottom: '1px solid var(--k-surface-hover)' },
-  td: { padding: '12px 16px', fontSize: 13, color: 'var(--k-text)', borderBottom: '1px solid var(--k-surface-hover)' },
+  emptyTitle: { fontSize: 'var(--sdl-type-title-size)', color: 'var(--k-dim)', marginBottom: 20 },
+  emptySubtitle: { fontSize: 'var(--sdl-type-callout-size)', color: 'var(--k-dim)', marginBottom: 24, textAlign: 'center', lineHeight: '20px', maxWidth: 400 },
+  primaryBtn: { background: 'var(--k-blue-kite-fill)', color: 'var(--k-on-accent)', padding: '10px 20px', borderRadius: 'var(--sdl-radius-sm)', border: 'none', cursor: 'pointer', fontSize: 'var(--sdl-type-callout-size)', fontWeight: 500 },
+  linkBlue: { color: 'var(--k-blue-kite-fill)', textDecoration: 'none', fontSize: 'var(--sdl-type-body-size)', display: 'flex', alignItems: 'center', gap: 6 },
+  th: { textAlign: 'left', color: 'var(--k-dim)', fontSize: 'var(--sdl-type-footnote-size)', fontWeight: 400, padding: '12px 16px', borderBottom: '1px solid var(--k-surface-hover)' },
+  td: { padding: '12px 16px', fontSize: 'var(--sdl-type-body-size)', color: 'var(--k-text)', borderBottom: '1px solid var(--k-surface-hover)' },
 };
 
 const STATUS_COLOR: Record<string, { fg: string; bg: string }> = {
@@ -41,7 +41,7 @@ const STATUS_COLOR: Record<string, { fg: string; bg: string }> = {
 
 function statusStyle(status: string): React.CSSProperties {
   const c = STATUS_COLOR[status] ?? { fg: 'var(--k-dim)', bg: 'var(--kite-europe-neutral-bg, rgba(155, 155, 155, 0.1))' };
-  return { padding: '2px 6px', background: c.bg, color: c.fg, borderRadius: 3, fontSize: 11 };
+  return { padding: '2px 6px', background: c.bg, color: c.fg, borderRadius: 'var(--sdl-radius-sm)', fontSize: 'var(--sdl-type-caption-size)' };
 }
 
 const MODIFIABLE_STATUSES = new Set(['OPEN', 'TRIGGER PENDING']);
@@ -126,7 +126,7 @@ function OrdersSubPane({ onOpenBasket }: { onOpenBasket: () => void }) {
         <div className="st-ledger-filters"><StellarSegmented label="Order status" value={filter} onChange={setFilter} options={[{id:'all',label:'All'},{id:'working',label:'Working'},{id:'complete',label:'Complete'},{id:'issues',label:'Cancelled / rejected'}]}/></div>
       </>}
       {readStatus}
-      <div className="st-ledger-scroll"><table className="st-ledger-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
+      <div className="st-ledger-scroll" tabIndex={0} role="region" aria-label="Order ledger table"><table className="st-ledger-table" style={{ width: '100%', borderCollapse: 'collapse' }}>
         <thead><tr>
           <th style={S.th}>Time</th><th style={S.th}>Type</th><th style={S.th}>Instrument</th>
           <th style={S.th}>Product</th><th style={S.th}>Qty</th><th style={S.th}>Price</th>
@@ -139,11 +139,11 @@ function OrdersSubPane({ onOpenBasket }: { onOpenBasket: () => void }) {
             <tr onClick={() => setExpandedId(expandedId === o.order_id ? null : o.order_id)} style={{ cursor: 'pointer' }}>
               <td style={S.td}>{o.order_timestamp}</td>
               <td style={{ ...S.td, color: o.transaction_type === 'BUY' ? 'var(--k-green)' : 'var(--k-red-strong)' }}>
-                <span style={{ padding: '2px 6px', background: o.transaction_type === 'BUY' ? 'var(--kite-europe-success-bg, rgba(76, 175, 80, 0.1))' : 'var(--kite-europe-danger-bg, rgba(229, 57, 53, 0.1))', borderRadius: 3, fontSize: 11 }}>{o.transaction_type}</span>
+                <span style={{ padding: '2px 6px', background: o.transaction_type === 'BUY' ? 'var(--kite-europe-success-bg, rgba(76, 175, 80, 0.1))' : 'var(--kite-europe-danger-bg, rgba(229, 57, 53, 0.1))', borderRadius: 'var(--sdl-radius-sm)', fontSize: 'var(--sdl-type-caption-size)' }}>{o.transaction_type}</span>
               </td>
               <td style={{...S.td, whiteSpace: 'nowrap'}}>
                 {stellar ? <button type="button" className="st-text-action" aria-label={`Order history for ${formatInstrument(o.tradingsymbol)} ${o.order_id}`} aria-expanded={expandedId === o.order_id} onClick={event => {event.stopPropagation();setExpandedId(expandedId === o.order_id ? null : o.order_id);}}><InstrumentLabel symbol={o.tradingsymbol} /></button> : <span style={{ color: 'var(--k-text)', marginRight: 8 }}><InstrumentLabel symbol={o.tradingsymbol} /></span>}
-                <span style={{ fontSize: 9, color: 'var(--k-dim)', background: 'var(--k-surface-hover)', padding: '1px 4px', borderRadius: 2 }}>{o.exchange || 'NSE'}</span>
+                <span style={{ fontSize: 'var(--sdl-type-caption-size)', color: 'var(--k-dim)', background: 'var(--k-surface-hover)', padding: '1px 4px', borderRadius: 'var(--sdl-radius-sm)' }}>{o.exchange || 'NSE'}</span>
               </td>
               <td style={S.td}>{o.product}</td>
               <td style={S.td}>{o.filled_quantity ?? 0}/{o.quantity}</td>
@@ -151,13 +151,13 @@ function OrdersSubPane({ onOpenBasket }: { onOpenBasket: () => void }) {
               <td style={S.td}>
                 <span style={statusStyle(o.status)}>{o.status}</span>
                 {o.variety && o.variety !== 'regular' && (
-                  <span style={{ marginLeft: 6, padding: '1px 5px', background: 'var(--k-surface-hover)', color: 'var(--k-dim)', borderRadius: 2, fontSize: 9, fontWeight: 600, textTransform: 'uppercase' }}>{o.variety}</span>
+                  <span style={{ marginLeft: 6, padding: '1px 5px', background: 'var(--k-surface-hover)', color: 'var(--k-dim)', borderRadius: 'var(--sdl-radius-sm)', fontSize: 'var(--sdl-type-caption-size)', fontWeight: 600, textTransform: 'uppercase' }}>{o.variety}</span>
                 )}
               </td>
               <td style={{ ...S.td, textAlign: 'right' }}>
                 {MODIFIABLE_STATUSES.has(o.status) && (
                   <>
-                    <button type="button" className="st-text-action" onClick={(e) => { e.stopPropagation(); setModifyOrder(o); }} style={{ border:0, background:'transparent', padding:0, cursor: 'pointer', color: 'var(--k-blue-kite-fill)', fontSize: 12, marginRight: 12 }}>Modify</button>
+                    <button type="button" className="st-text-action" onClick={(e) => { e.stopPropagation(); setModifyOrder(o); }} style={{ border:0, background:'transparent', padding:0, cursor: 'pointer', color: 'var(--k-blue-kite-fill)', fontSize: 'var(--sdl-type-footnote-size)', marginRight: 12 }}>Modify</button>
                     <button type="button" className="st-text-action" disabled={cancelOrder.isPending}
                       onClick={(e) => {
                         e.stopPropagation();
@@ -166,7 +166,7 @@ function OrdersSubPane({ onOpenBasket }: { onOpenBasket: () => void }) {
                           cancelOrder.mutate({ id: o.order_id, variety: o.variety });
                         }
                       }}
-                      style={{ border:0, background:'transparent', padding:0, cursor: cancelOrder.isPending ? 'not-allowed' : 'pointer', color: 'var(--k-red)', fontSize: 12, opacity: cancelOrder.isPending ? 0.6 : 1 }}
+                      style={{ border:0, background:'transparent', padding:0, cursor: cancelOrder.isPending ? 'not-allowed' : 'pointer', color: 'var(--k-red)', fontSize: 'var(--sdl-type-footnote-size)', opacity: cancelOrder.isPending ? 0.6 : 1 }}
                     >
                       Cancel
                     </button>
@@ -219,15 +219,15 @@ function SipPane() {
   return (
     <div style={{ padding: '0 8px' }}>
       <div style={{ marginBottom: 18 }}>
-        <div style={{ fontSize: 16, fontWeight: 500 }}>Mutual fund SIPs</div>
-        <div style={{ fontSize: 12, color: 'var(--k-dim)', marginTop: 4 }}>
+        <div style={{ fontSize: 'var(--sdl-type-title-size)', fontWeight: 500 }}>Mutual fund SIPs</div>
+        <div style={{ fontSize: 'var(--sdl-type-footnote-size)', color: 'var(--k-dim)', marginTop: 4 }}>
           View and cancel SIPs. Create or pause them in Kite.
         </div>
       </div>
 
-      {cancelSip.error && <div style={{ color: 'var(--k-red)', fontSize: 12, marginBottom: 12 }}>{cancelSip.error.message}</div>}
-      {error && <div style={{ color: 'var(--k-red)', fontSize: 12 }}>Could not load SIPs: {error.message}</div>}
-      {isLoading && <div style={{ color: 'var(--k-dim)', fontSize: 12 }}>Loading SIPs…</div>}
+      {cancelSip.error && <div style={{ color: 'var(--k-red)', fontSize: 'var(--sdl-type-footnote-size)', marginBottom: 12 }}>{cancelSip.error.message}</div>}
+      {error && <div style={{ color: 'var(--k-red)', fontSize: 'var(--sdl-type-footnote-size)' }}>Could not load SIPs: {error.message}</div>}
+      {isLoading && <div style={{ color: 'var(--k-dim)', fontSize: 'var(--sdl-type-footnote-size)' }}>Loading SIPs…</div>}
 
       {!isLoading && !error && sips.length === 0 && (
         <div style={S.emptyContainer}>
@@ -249,7 +249,7 @@ function SipPane() {
                 <tr key={id || String(sip.tradingsymbol || '')}>
                   <td style={S.td}>
                     <div>{sip.fund || sip.name || sip.tradingsymbol || '—'}</div>
-                    <div style={{ fontSize: 10.5, color: 'var(--k-dim)', marginTop: 2 }}>{sip.tradingsymbol || id}</div>
+                    <div style={{ fontSize: 'var(--sdl-type-caption-size)', color: 'var(--k-dim)', marginTop: 2 }}>{sip.tradingsymbol || id}</div>
                   </td>
                   <td style={S.td}>{fmtMoney(sip.amount || 0, 0)}</td>
                   <td style={{ ...S.td, textTransform: 'capitalize' }}>{sip.frequency || '—'}</td>
@@ -295,7 +295,7 @@ export function OrdersPane({ onOpenBasket }: { onOpenBasket?: () => void }) {
     <div className={`orders-page${stellar ? ' st-section-page' : ''}`} style={{ display: 'flex', flexDirection: 'column', height: '100%', background: 'var(--k-bg)', color: 'var(--k-text)' }}>
       {stellar ? <StellarSectionTabs label="Order sections" value={tab} options={tabs.map(id => ({id,label:tabLabels[id]}))} onChange={setTab} panelId="order-section-panel"/> : <>
       <div style={{ padding: '0 32px', borderBottom: '1px solid var(--k-surface-hover)', marginTop: 12 }}>
-        <h2 style={{ fontSize: 24, fontWeight: 400, color: 'var(--k-text)', margin: '0 0 24px 0' }}>Orders</h2>
+        <h2 style={{ fontSize: 'var(--sdl-type-headline-size)', fontWeight: 400, color: 'var(--k-text)', margin: '0 0 24px 0' }}>Orders</h2>
         <div className="orders-page-tabs" role="tablist" aria-label="Order sections" style={{ display: 'flex', gap: 32, marginBottom: -1 }}>
           {tabs.map(tName => (
             <button
@@ -316,7 +316,7 @@ export function OrdersPane({ onOpenBasket }: { onOpenBasket?: () => void }) {
                 cursor: 'pointer',
                 color: tab === tName ? 'var(--k-orange)' : 'var(--k-text)',
                 borderBottom: tab === tName ? '2px solid var(--k-orange)' : '2px solid transparent',
-                fontSize: 14,
+                fontSize: 'var(--sdl-type-callout-size)',
                 fontWeight: 400,
                 transition: 'color 0.2s',
               }}

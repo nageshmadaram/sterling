@@ -1,7 +1,9 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useLayoutEffect, useId, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { IconButton } from './Button';
 import './sdl.css';
+import {useModalLayer} from '../../hooks/useModalLayer';
+import {useMobileBackLayer} from '../../hooks/useMobileBackLayer';
 import { Glyph } from '../../art/glyphs/Glyph';
 
 /**
@@ -27,46 +29,12 @@ export interface OverlayProps {
   initialFocus?: () => HTMLElement | null;
 }
 
-const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
-const stack: symbol[] = [];
-let locks = 0;
-let savedOverflow = '';
-
 function Overlay({ kind, open, onClose, title, children, actions, footer, wide, dismissOnScrim = true, initialFocus }: OverlayProps & { kind: 'dialog' | 'drawer' }) {
   const surface = useRef<HTMLDivElement>(null);
   const titleId = useId();
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
-
-  useEffect(() => {
-    if (!open) return;
-    const token = Symbol('sdl-overlay');
-    stack.push(token);
-    const opener = document.activeElement as HTMLElement | null;
-    if (locks++ === 0) { savedOverflow = document.body.style.overflow; document.body.style.overflow = 'hidden'; }
-    const node = surface.current;
-    const first = initialFocus?.() || node?.querySelector<HTMLElement>(FOCUSABLE.split(',').map(sel => `.sdl-surface__body ${sel}`).join(',')) || node?.querySelector<HTMLElement>(FOCUSABLE) || node;
-    first?.focus({ preventScroll: true });
-    const onKey = (event: KeyboardEvent) => {
-      if (stack[stack.length - 1] !== token || !node) return; // only the topmost overlay reacts
-      if (event.key === 'Escape') { event.stopPropagation(); closeRef.current(); return; }
-      if (event.key !== 'Tab') return;
-      const items = [...node.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(el => !el.closest('[hidden],[inert]'));
-      if (!items.length) { event.preventDefault(); node.focus(); return; }
-      const [head, tail] = [items[0], items[items.length - 1]];
-      if (event.shiftKey && document.activeElement === head) { event.preventDefault(); tail.focus(); }
-      else if (!event.shiftKey && document.activeElement === tail) { event.preventDefault(); head.focus(); }
-    };
-    document.addEventListener('keydown', onKey, true);
-    return () => {
-      document.removeEventListener('keydown', onKey, true);
-      stack.splice(stack.indexOf(token), 1);
-      if (--locks === 0) document.body.style.overflow = savedOverflow;
-      if (opener?.isConnected) opener.focus({ preventScroll: true });
-    };
-    // initialFocus is read once on open by design.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  useModalLayer(open,surface,onClose);
+  useMobileBackLayer(open,onClose,`sdl-${kind}`);
+  useLayoutEffect(()=>{if(open){const first=initialFocus?.()||surface.current?.querySelector<HTMLElement>('.sdl-surface__body input:not(:disabled),.sdl-surface__body button:not(:disabled),.sdl-surface__body select:not(:disabled),.sdl-surface__body textarea:not(:disabled)');first?.focus({preventScroll:true});}},[open]);
 
   if (!open || typeof document === 'undefined') return null;
   return createPortal(

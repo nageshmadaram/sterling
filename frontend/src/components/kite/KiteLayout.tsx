@@ -1,6 +1,6 @@
 import {useApplicationSidebarHost} from '../../hooks/useApplicationSidebarHost';
 import {KiteSidebarNavigation} from './KiteSidebarNavigation';
-import {isActiveStellarAppearance} from '../../styles/stellarTheme';
+import {isActiveWorkbenchAppearance} from '../../styles/workbenchTheme';
 import {useStore} from '../../store/useStore';
 import {useAppearance,useInterfaceGuidelines} from '../../appearance/store';
 import {useWorkspaceOverlayBounds} from '../../hooks/useWorkspaceOverlayBounds';
@@ -309,7 +309,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
   const enhanced=useInterfaceGuidelines();
   const stellarPreset=useAppearance(state=>state.settings.preset);
   const stellarBase=useStore(state=>state.theme);
-  const stellarNavigation=isActiveStellarAppearance(stellarPreset,stellarBase);
+  const stellarNavigation=isActiveWorkbenchAppearance(stellarPreset,stellarBase);
   const applicationSidebar=useApplicationSidebarHost(stellarNavigation);
   const [phone, setPhone] = useState(() => window.innerWidth <= 900);
   const mobileStyle = useMobileExperience(s => s.style);

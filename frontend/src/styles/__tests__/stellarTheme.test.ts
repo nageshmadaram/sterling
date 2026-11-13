@@ -181,7 +181,7 @@ describe('Stellar application and restoration', () => {
     expect(stellarMedia).not.toContain(':is(input,select,textarea)');
   });
   it('keeps the embedded-player protocol allowlisted for both Stellar variants', () => {
-    expect(mediaBridge).toContain('stellar(?:-dark)?');
+    expect(mediaBridge).toContain('(?:stellar|sterling-control)(?:-dark)?');
     expect(mediaCss).toContain('[data-material="stellar"]');
     expect(mediaCss).toContain('[data-material="stellar-dark"]');
   });

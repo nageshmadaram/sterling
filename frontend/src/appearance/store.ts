@@ -3,9 +3,10 @@ import { FONTS, THEME_PRESETS, type FontId } from './catalog';
 import { THEME_TOKENS } from '../styles/theme';
 import { isMagicPreset } from '../styles/magicTheme';
 import { isStellarPreset } from '../styles/stellarTheme';
+import {isControlPreset} from '../styles/controlTheme';
 export const APPEARANCE_KEY = 'sterling_appearance_v1';
 export type Appearance = { interfaceGuidelines: boolean; base: 'light' | 'dark' | 'grey'; preset: string; font: FontId | 'preset'; motion: 'system' | 'off' | 'calm' | 'expressive'; background: 'plain' | 'glow' | 'grid' | 'dots'; corners: 'preset' | 'square' | 'soft'; accent: string; favorites: string[] };
-export const DEFAULT_APPEARANCE: Appearance = { interfaceGuidelines: false, base: 'light', preset: '', font: 'preset', motion: 'system', background: 'plain', corners: 'preset', accent: '', favorites: [] };
+export const DEFAULT_APPEARANCE: Appearance = { interfaceGuidelines: false, base: 'light', preset: 'sterling-control', font: 'preset', motion: 'system', background: 'plain', corners: 'preset', accent: '', favorites: [] };
 export function validateAppearance(raw: unknown): Appearance {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Expected an appearance settings object.');
   const r = raw as Record<string, unknown>;
@@ -30,7 +31,7 @@ export function validateAppearance(raw: unknown): Appearance {
     corners: one('corners', ['preset', 'square', 'soft'], 'preset'),
     favorites: Array.isArray(r.favorites) ? [...new Set(r.favorites.filter((id): id is string => typeof id === 'string' && THEME_PRESETS.some(p => p.id === id)))] : [] };
 }
-function load(): Appearance { try { const saved = localStorage.getItem(APPEARANCE_KEY); return saved ? validateAppearance(JSON.parse(saved)) : { ...DEFAULT_APPEARANCE }; } catch { return { ...DEFAULT_APPEARANCE }; } }
+function load(): Appearance { try { const saved = localStorage.getItem(APPEARANCE_KEY); if(saved)return validateAppearance(JSON.parse(saved)); const base=localStorage.getItem('sterling_theme')==='dark'||localStorage.getItem('sterling_theme')==='grey'?'dark':'light'; return {...DEFAULT_APPEARANCE,base,preset:base==='dark'?'sterling-control-dark':'sterling-control'}; } catch { return { ...DEFAULT_APPEARANCE }; } }
 export const useAppearance = create<{ settings: Appearance; update: (patch: Partial<Appearance>) => void; replace: (settings: Appearance) => void }>((set, get) => ({
   settings: load(),
   update: patch => get().replace(validateAppearance({ ...get().settings, ...patch })),
@@ -102,15 +103,15 @@ export function applyAppearance(settings: Appearance, base: string, workspace = 
   // Europe (europeTheme.ts) and Magic (magicTheme.ts) carry complete semantic
   // dictionaries in the theme stylesheet. Avoid inline values that would
   // defeat their scoped cascade.
-  const semantic = p?.id === 'europe' || isMagicPreset(p?.id) || isStellarPreset(p?.id);
+  const semantic = p?.id === 'europe' || isMagicPreset(p?.id) || isStellarPreset(p?.id) || isControlPreset(p?.id);
   // Stellar shares its surfaces with the TV and Radio players through the
   // validated media material hand-off (useMediaMaterial).
-  if (p && isStellarPreset(p.id)) {
+  if (p && (isStellarPreset(p.id) || isControlPreset(p.id))) {
     put('sm-bg', p.bg);
     put('sm-surface', p.surface);
     put('sm-text', p.text);
-    put('sm-border', p.dark ? '#35465c' : '#d6deda');
-    put('text-muted', p.dark ? '#97a8bd' : '#606d77');
+    put('sm-border', isControlPreset(p.id) ? (p.dark ? '#3b4554' : '#d5dae2') : (p.dark ? '#35465c' : '#d6deda'));
+    if (!isControlPreset(p.id)) put('text-muted', p.dark ? '#97a8bd' : '#606d77');
   }
   // A preset may change surfaces, not silently replace Kite's orange/blue/green identity.
   // Only an explicitly chosen custom accent may recolor Kite controls.

@@ -1,3 +1,6 @@
+import {isControlPreset} from '../../styles/controlTheme';
+import {ControlNavigation} from '../../control/ControlNavigation';
+import {controlDestinations,type ControlDestination,readControlPage} from '../../control/navigation';
 import {useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode} from 'react';
 import {createPortal} from 'react-dom';
 import {Glyph} from '../../art/glyphs/Glyph';
@@ -5,7 +8,7 @@ import {useModalLayer} from '../../hooks/useModalLayer';
 import {useMobileBackLayer} from '../../hooks/useMobileBackLayer';
 import {useAppearance} from '../../appearance/store';
 import {useSetTheme} from '../../store/useStore';
-import {useExperienceOptions} from '../../store/useExperienceOptions';
+import {DEFAULT_EXPERIENCE_OPTIONS,useExperienceOptions} from '../../store/useExperienceOptions';
 import {useKiteSettings} from '../../store/useKiteSettings';
 import {AccountMenu} from '../AccountMenu';
 import {SterlingLogo} from '../SterlingLogo';
@@ -20,6 +23,7 @@ export type StellarDestination = Workspace | 'home' | 'hub' | 'administration' |
 type Props = {enabled?: boolean; legacyHeader?: ReactNode; current: string; session?: SessionPolicy; allowed: boolean; githubAllowed?:boolean; verifiedAt: number; onNavigate: (next: StellarDestination) => boolean | void; onChoose: () => void; children: ReactNode};
 const workspaceOrder: Workspace[] = ['kite','radio','tv'];
 function initialModule(): NavItem {
+  const routePage=readControlPage(); if(routePage)return routePage;
   try {const saved = JSON.parse(sessionStorage.getItem('sterling.page.workspace.nav') || 'null'); if (stellarModules([]).some(module => module.id === saved)) return saved;} catch {}
   return useKiteSettings.getState().defaultSection || 'dashboard';
 }
@@ -40,10 +44,13 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
   useMobileBackLayer(enabled && palette, () => setPalette(false), 'stellar-commands');
   const appearance = useAppearance();
   const setTheme = useSetTheme();
-  const dark = appearance.settings.preset === 'stellar-dark';
+  const control = isControlPreset(appearance.settings.preset);
+  const dark = appearance.settings.base !== 'light';
+  const customOrder=order.length!==DEFAULT_EXPERIENCE_OPTIONS.navOrder.length||order.some((id,index)=>id!==DEFAULT_EXPERIENCE_OPTIONS.navOrder[index]);
+  const destinations = controlDestinations(session,githubAllowed,hidden,order);
   const granted = workspaceOrder.filter(workspace => session?.features[workspace] && session.visibility?.[workspace] !== false);
   const canKite = granted.includes('kite');
-  const title = current === 'kite' ? moduleLabel(activeModule) : current === 'home' ? 'Workspace overview' : current === 'administration' ? 'Administration' : current==='github'?'GitHub': WORKSPACE_NAMES[current as Workspace] || 'Sterling';
+  const title = control && current === 'home' ? 'Home' : current === 'kite' ? moduleLabel(activeModule) : current === 'home' ? 'Workspace overview' : current === 'administration' ? 'Administration' : current==='github'?'GitHub': WORKSPACE_NAMES[current as Workspace] || 'Sterling';
   useEffect(() => {
     const query = window.matchMedia?.('(max-width: 960px)');
     const update = () => {setMobile(query?.matches ?? false); setDrawer(false);};
@@ -84,10 +91,21 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
       if (onNavigate('kite') === false) return;
       try {sessionStorage.setItem('sterling.page.workspace.nav', JSON.stringify(id));} catch {}
     }
+    // The domain page owns the draft decision; do not reset its panels before that decision.
     setDrawer(false);
     window.dispatchEvent(new CustomEvent('stellar-workbench-view', {detail:'overview'}));
     window.dispatchEvent(new CustomEvent('kite-nav-click', {detail:id}));
   }, [canKite, current, hidden, onNavigate]);
+  const navigateControl = (item:ControlDestination) => {
+    if(item.module) {
+      if (current !== 'kite') {
+        if (onNavigate('kite') === false) return;
+        try {sessionStorage.setItem('sterling.page.workspace.nav',JSON.stringify(item.module));} catch {}
+      }
+      setDrawer(false);
+      window.dispatchEvent(new CustomEvent('kite-nav-click',{detail:item.module}));
+    } else navigate(item.workspace === 'home' ? 'hub' : item.workspace);
+  };
   const account = (section: string) => {setDrawer(false); requestAnimationFrame(() => window.dispatchEvent(new CustomEvent('sterling-open-profile', {detail:{section}})));};
   const commands: StellarCommand[] = session ? [
     {id:'home', title:'Workspace overview', description:'Your accessible Sterling workspaces', group:'Workspaces', icon:'home', run:() => navigate(session.administrator ? 'hub' : 'home')},
@@ -106,12 +124,16 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
     {id:'appearance',title:'Appearance',description:'Theme, typography and motion',group:'Account',icon:'sun',run:() => account('appearance')},
     {id:'security',title:'Security and sessions',description:'Sterling account controls',group:'Account',icon:'shield',run:() => account('security')},
   ] : [];
+  const activeCommands = control ? [
+    ...destinations.map(item=>({id:item.id,title:item.label,description:item.description,group:item.group,icon:item.icon,run:()=>navigateControl(item)})),
+    ...commands.filter(command=>command.group==='Account'||command.group==='Quick actions'),
+  ] : commands;
   const sidebar = <>
-    <div className="st-brand"><span className="st-brand-mark"><SterlingLogo size={27}/></span><div><strong>Sterling</strong><small>CONNECTED WORKSPACE</small></div><button className="st-icon-button st-collapse" type="button" aria-label={mobile ? 'Close navigation' : preferences.collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => mobile ? setDrawer(false) : preferences.update({collapsed:!preferences.collapsed})}><Glyph name={mobile ? 'close' : 'half'} size={17}/></button></div>
-    <button type="button" className="st-workspace-switch" aria-label="Choose workspace" onClick={() => {setDrawer(false); onChoose();}} title="Switch workspace"><Glyph name="layers" size={17}/><span>{current === 'kite' ? 'KITE workspace' : current === 'radio' ? 'Echo workspace' : current === 'tv' ? 'Space workspace' : 'All workspaces'}</span><Glyph name="chevron-down" size={14}/></button>
-    <button type="button" className="st-sidebar-search" aria-label="Search Sterling commands" onClick={() => {setDrawer(false); requestAnimationFrame(() => setPalette(true));}}><Glyph name="search" size={17}/><span>Quick search</span><kbd>⌘ K</kbd></button>
-    {githubAllowed&&<button type="button" className="st-sidebar-search" onClick={()=>navigate('github')}><Glyph name="connect" size={17}/><span>GitHub</span></button>}
-    <div className="st-nav-scroll">{current === 'kite' && canKite && allowed && <nav className="st-nav st-module-nav" aria-label="KITE modules">{STELLAR_NAV_GROUPS.map(group => {
+    <div className="st-brand"><span className="st-brand-mark"><SterlingLogo size={27}/></span><div><strong>{control ? 'STERLING' : 'Sterling'}</strong><small>{control ? 'CONTROL' : 'CONNECTED WORKSPACE'}</small></div><button className="st-icon-button st-collapse" type="button" aria-label={mobile ? 'Close navigation' : preferences.collapsed ? 'Expand sidebar' : 'Collapse sidebar'} onClick={() => mobile ? setDrawer(false) : preferences.update({collapsed:!preferences.collapsed})}><Glyph name={mobile ? 'close' : 'half'} size={17}/></button></div>
+    {!control && <button type="button" className="st-workspace-switch" aria-label="Choose workspace" onClick={() => {setDrawer(false); onChoose();}} title="Switch workspace"><Glyph name="layers" size={17}/><span>{current === 'kite' ? 'KITE workspace' : current === 'radio' ? 'Echo workspace' : current === 'tv' ? 'Space workspace' : 'All workspaces'}</span><Glyph name="chevron-down" size={14}/></button>}
+    {!control && <button type="button" className="st-sidebar-search" aria-label="Search Sterling commands" onClick={() => {setDrawer(false); requestAnimationFrame(() => setPalette(true));}}><Glyph name="search" size={17}/><span>Quick search</span><kbd>Ctrl / ⌘ K</kbd></button>}
+    {!control&&githubAllowed&&<button type="button" className="st-sidebar-search" onClick={()=>navigate('github')}><Glyph name="connect" size={17}/><span>GitHub</span></button>}
+    <div className="st-nav-scroll">{control ? <ControlNavigation items={destinations} preserveCustomOrder={customOrder} current={current} module={activeModule} onNavigate={navigateControl}/> : current === 'kite' && canKite && allowed && <nav className="st-nav st-module-nav" aria-label="KITE modules">{STELLAR_NAV_GROUPS.map(group => {
       const items = modules.filter(module => module.group === group);
       if (!items.length) return null;
       const expanded = preferences.expandedGroups[group];
@@ -123,17 +145,17 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
         <div id={panelId} className="st-nav-group-items" role="group" aria-label={`${group} modules`} hidden={!expanded}>{items.map(module => <button key={module.id} title={module.label} type="button" aria-current={activeModule === module.id ? 'page' : undefined} onClick={() => goModule(module.id)}><Glyph name={module.icon} size={17}/><span>{module.label}</span>{activeModule === module.id && <i/>}</button>)}</div>
       </div>;
     })}</nav>}</div>
-    <div className="st-sidebar-footer"><div className="st-sidebar-note"><span className="st-status-dot" data-tone={session ? 'positive' : 'warning'}/><span>{session ? 'Authenticated session' : 'Verifying access'}</span></div><button type="button" className="st-appearance-button" aria-label="Account & appearance" title="Account appearance" onClick={() => account('appearance')}><Glyph name="settings" size={17}/><span>Account & appearance</span><small>{dark ? 'DARK' : 'LIGHT'}</small></button><div className="st-sidebar-edition"><span>STELLAR</span><span>STERLING WORKSPACE</span></div></div>
+    <div className="st-sidebar-footer"><div className="st-sidebar-note"><span className="st-status-dot" data-tone={session ? 'positive' : 'warning'}/><span>{session ? 'Authenticated session' : 'Verifying access'}</span></div><button type="button" className="st-appearance-button" aria-label="Account & appearance" title="Account appearance" onClick={() => account('appearance')}><Glyph name="settings" size={17}/><span>Account & appearance</span><small>{dark ? 'DARK' : 'LIGHT'}</small></button><div className="st-sidebar-edition"><span>{control ? 'CONTROL' : 'STELLAR'}</span><span>STERLING WORKSPACE</span></div></div>
   </>;
-  return <div className={enabled ? "stellar-app" : `workspace-shell ${current === 'kite' ? 'is-kite' : ''}`} data-testid={enabled ? "stellar-app-shell" : undefined} data-collapsed={preferences.collapsed && !mobile} data-density={preferences.density} data-workspace={current}>
+  return <div className={enabled ? "stellar-app" : `workspace-shell ${current === 'kite' ? 'is-kite' : ''}`} data-testid={enabled ? "stellar-app-shell" : undefined} data-collapsed={preferences.collapsed && !mobile} data-density={preferences.density} data-workspace={current} data-control={control||undefined}>
     {enabled && <a href="#sterling-main" className="st-skip-link">Skip to workspace</a>}
     {enabled && !mobile && <aside className="st-sidebar" aria-label="Sterling navigation">{sidebar}</aside>}
     {enabled && mobile && drawer && createPortal(<div className="st-modal-backdrop st-drawer-backdrop" onClick={event => {if (event.target === event.currentTarget) setDrawer(false);}}><aside ref={drawerRef} className="st-sidebar st-drawer" role="dialog" aria-modal="true" aria-label="Sterling navigation" tabIndex={-1}>{sidebar}</aside></div>, document.body)}
-    {enabled ? <header className="st-app-header"><div className="st-command-header">{mobile && <button className="st-icon-button" type="button" aria-label="Open navigation" aria-expanded={drawer} onClick={() => setDrawer(true)}><Glyph name="menu" size={20}/></button>}<div className="st-breadcrumb"><span>{current === 'kite' ? 'KITE' : 'STERLING'}</span><span aria-hidden="true">/</span><strong data-testid="workspace-active-name">{title}</strong></div><div className="st-header-actions"><time className="st-header-time" dateTime={new Date(now).toISOString()}>{new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(now)} <small>IST</small></time><button type="button" className="st-header-search" aria-label="Open command palette" onClick={() => setPalette(true)}><Glyph name="search" size={16}/><span>Search anything</span><kbd>⌘ K</kbd></button><button className="st-icon-button st-mode-toggle" type="button" aria-label={`Switch to Stellar ${dark ? 'Light' : 'Dark'}`} onClick={() => {appearance.update({preset:dark ? 'stellar' : 'stellar-dark',base:dark ? 'light' : 'dark'}); setTheme(dark ? 'light' : 'dark');}}><Glyph name={dark ? 'sun' : 'moon'} size={18}/></button>{session && <AccountMenu showEurope={current === 'kite'} mediaKind={current === 'radio' || current === 'tv' ? current : undefined}/>}</div></div>
+    {enabled ? <header className="st-app-header"><div className="st-command-header">{mobile && <button className="st-icon-button" type="button" aria-label="Open navigation" aria-expanded={drawer} onClick={() => setDrawer(true)}><Glyph name="menu" size={20}/></button>}<div className="st-breadcrumb"><span>{current === 'kite' ? 'KITE' : 'STERLING'}</span><span aria-hidden="true">/</span><strong data-testid="workspace-active-name">{title}</strong></div><div className="st-header-actions"><time className="st-header-time" dateTime={new Date(now).toISOString()}>{new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(now)} <small>IST</small></time><button type="button" className="st-header-search" aria-label="Open command palette" onClick={() => setPalette(true)}><Glyph name="search" size={16}/><span>Search anything</span><kbd>Ctrl / ⌘ K</kbd></button><button className="st-icon-button st-mode-toggle" type="button" aria-label={`Switch to ${control ? 'Sterling Control' : 'Stellar'} ${dark ? 'Light' : 'Dark'}`} onClick={() => {appearance.update({preset:control ? (dark ? 'sterling-control' : 'sterling-control-dark') : (dark ? 'stellar' : 'stellar-dark'),base:dark ? 'light' : 'dark'}); setTheme(dark ? 'light' : 'dark');}}><Glyph name={dark ? 'sun' : 'moon'} size={18}/></button>{session && <AccountMenu showEurope={current === 'kite'} mediaKind={current === 'radio' || current === 'tv' ? current : undefined}/>}</div></div>
       <div className="st-system-pulse" id="stellar-pulse-slot" role="region" tabIndex={0} aria-label="System and data status">{(current !== 'kite' || !allowed) && <><span><i className="st-status-dot" data-tone={session ? 'positive' : 'warning'}/>{session ? 'Session verified' : 'Access unverified'}</span><span>{granted.length} workspaces available</span><span className="st-pulse-tail">{verifiedAt ? `Policy checked ${Math.max(0, Math.floor((now - verifiedAt) / 1000))}s ago` : 'Awaiting policy response'}</span></>}</div>
       <div id="workspace-toolbar" className="st-media-toolbar"/>
     </header> : legacyHeader}
     <div key="workspace-content" className={enabled ? "st-stage" : "workspace-content-owner"}>{children}</div>
-    {enabled && <StellarCommandPalette open={palette} onClose={() => setPalette(false)} commands={commands}/>}
+    {enabled && <StellarCommandPalette open={palette} onClose={() => setPalette(false)} commands={activeCommands}/>}
   </div>;
 }
