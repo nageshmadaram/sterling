@@ -1,0 +1,36 @@
+# Design: Meridian
+
+Meridian is the flat, quiet theme. It has a light and a dark variant. Tokens live in `src/styles/meridianTheme.ts` and rules in `src/styles/meridian.css`.
+
+## Idea
+Numbers come first. Every surface steps back so a price, a quantity or a limit is the loudest thing on screen.
+
+## Colour
+- Neutrals lean toward the accent hue, so no neutral is pure grey.
+- One action colour: deep teal in light (`#0b6670`), pale teal in dark (`#5cc7cf`). It marks actions and selection only.
+- Focus is amber (`#9a4a00` light, `#f0b36b` dark). Focus and selection never share a colour.
+- Success, warning, danger and info follow the existing status roles and pass 4.5:1 on every surface.
+- Meridian maps neutral roles only. Green, red, amber, Kite orange and Kite blue are never aliased.
+
+## Type
+IBM Plex Sans when installed, then Segoe UI Variable, then the system face. Nothing downloads. Figures use tabular numerals everywhere they are compared. Headings balance their line breaks and paragraphs avoid orphans.
+
+## Surfaces
+- Flat. No gradient fill, gradient text, glow or lift on hover.
+- A card inside a card loses its shadow and fill. Depth has one level.
+- Icons sit bare beside their label. No rounded tile behind them.
+- Radius scale: 3, 5, 7, 10, 12 px.
+
+## Fields
+Inputs sit on the raised surface with a default border that darkens on hover and turns teal on focus. Disabled and read-only fields use the subtle surface. Invalid fields use the danger border. Number inputs right-align.
+
+## Motion
+Colour and opacity only, 120 to 240 ms. Off when the system asks for reduced motion or Motion is set to off.
+
+## Checks
+`npm run ui:meridian` runs the Impeccable detector on the Meridian files and scores this file, PRODUCT.md and the theme picker copy with SlopMonster. Unit tests cover contrast, token parity and the trading-colour guard.
+
+## Source projects
+- Impeccable: https://github.com/pbakaus/impeccable
+- Ponytail: https://github.com/DietrichGebert/ponytail
+- SlopMonster: https://github.com/ItsssssJack/SlopMonster

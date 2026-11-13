@@ -1519,3 +1519,54 @@ Existing live-mode Kite profiles on the Ubuntu host still block restarting the s
 ```
 
 **13 November 2026 tracking reconciliation:** User-provided Ubuntu output shows 11 real saved To-do entries under topic Overridden Rules with status later. Anchor: ebd5b499e2ba. Remaining IDs: 73064dc81eeb, 295bbefd800f, a06dd92c2472, 009b9eec906c, 036e44938c39, ba967e04b7be, 9ba08612f15d, 89e4092d2ccd, e5ece2ce32d5, 91b6a3a50c02. No runtime gate change or backend deployment occurred.
+
+## Meridian theme — 13 November 2026
+
+- Status: pending; local implementation and validation complete. Live tracking
+  reconciliation remains pending. Not merged and not deployed.
+- Branch: `ccr-a3c0944b-vfrf8f`.
+- Goal: add a new app-wide Light and Dark theme, Meridian, built from the
+  Impeccable design rules, the Ponytail reuse rule and the SlopMonster copy rules.
+- Scope: frontend appearance catalog, theme tokens and stylesheet, theme pickers,
+  chart neutrals, unit and e2e coverage, `DESIGN.md`, `PRODUCT.md` and the
+  `ui:meridian` audit. No backend, trading, execution or broker change.
+- Trading colours (buy/sell, profit/loss, status tints, chart studies) and the
+  Kite orange/blue identity are never aliased by the theme. TV and Radio keep
+  their own workspace identity, as Stellar does.
+
+```sterling-work-record
+{
+  "id": "pending:meridian-theme-20261113",
+  "status": "pending",
+  "title": "Add the Meridian Light and Dark theme with design and copy audits",
+  "branch": "ccr-a3c0944b-vfrf8f",
+  "goal": "Offer one more app-wide theme that is flat, high-contrast and plain-spoken, and keep it that way with automated design and copy checks.",
+  "scope": "Frontend theme tokens, stylesheet, catalog, theme pickers, chart neutrals, tests, DESIGN.md, PRODUCT.md and the ui:meridian audit script. No backend, trading, execution or broker code.",
+  "blocker": "The operator tracker runtime is not available in this cloud container: scripts/sterling_todo.py fails on a missing pydantic_settings module, and no backend runtime or database is mounted.",
+  "plan": [
+    "Add Meridian and Meridian Dark as token dictionaries on the existing neutral-role map, with no new component layer.",
+    "Style fields, tables, dialogs, headers, hub tiles and KITE chrome in a gated stylesheet that never touches trading colours.",
+    "Register the themes in the catalog, store, theme menu, account menu, chart neutrals and e2e matrices.",
+    "Add unit tests for contrast, token parity and the trading-colour guard, and an audit that runs the Impeccable detector and the SlopMonster scorer.",
+    "Reconcile the live KITE To-do item when tracker access returns."
+  ],
+  "verification": [
+    "Open Home, choose Meridian from the account menu; expect a flat pale teal-grey canvas with teal actions and no gradients.",
+    "Choose Meridian Dark; expect a deep teal-black canvas, and expect the Kite top navigation to stay orange inside KITE.",
+    "Open KITE; expect buy/sell and profit/loss colours unchanged from Light and Dark.",
+    "Tab through any form; expect an amber focus ring that differs from the teal selection colour.",
+    "Reload; expect the chosen theme to persist."
+  ],
+  "validation": [
+    "Meridian unit suite: 39 tests passed. Appearance, theme menu and account menu suites passed.",
+    "Full frontend unit run: 3,360 passed and 7 failed; the same 7 fail on the untouched main checkout (media styles, mobile zoom, SDL font-size ratchet, TV integration).",
+    "SDL literal ratchet: rgb/hsl, z-index and radius counts equal the baseline; hex rose within its budget.",
+    "tsc --noEmit and the production build passed.",
+    "Playwright theme-contrast for meridian and meridian-dark: 20 of 20 passed across Home, KITE, Administration, TV and Radio at 390 and 1440 px.",
+    "Playwright interface-guidelines for meridian: 32 passed, 16 failed with the same missing-main-landmark failure that Magic shows in this container (no backend); not treated as a pass.",
+    "npm run ui:meridian: Impeccable detector found nothing in the Meridian files; SlopMonster scored 5/5 on DESIGN.md, PRODUCT.md and the picker copy. The detector ran on files only, not on a live page.",
+    "Not verified: real broker data, the live product, and a rendered check of every KITE pane."
+  ],
+  "reconciliation": "Find or create the real KITE To-do item, save these details, read it back, set this record to reconciled and add the real todo_id."
+}
+```

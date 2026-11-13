@@ -6,12 +6,12 @@ import { auditVisibleThemeContrast } from './fixtures/themeContrastAudit';
 test.beforeEach(async({page,baseURL})=>{if(baseURL&&new URL(baseURL).hostname==='stellar.test')await serveStellarBuild(page);});
 
 // Europe is KITE-only; Magic and Stellar each have app-wide light/dark variants.
-const PRESET_BASE: Record<string, 'light' | 'dark'> = { europe: 'light', magic: 'light', 'magic-dark': 'dark', stellar: 'light', 'stellar-dark': 'dark' };
+const PRESET_BASE: Record<string, 'light' | 'dark'> = { europe: 'light', magic: 'light', 'magic-dark': 'dark', stellar: 'light', 'stellar-dark': 'dark', meridian: 'light', 'meridian-dark': 'dark' };
 
 // TV/Radio iframe content here is a fixture; the real player is separately
 // covered by e2e/media/library.spec.ts and requires actual-media review.
 for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const) {
-  for (const mode of ['light', 'dark', 'europe', 'magic', 'magic-dark', 'stellar', 'stellar-dark'] as const) {
+  for (const mode of ['light', 'dark', 'europe', 'magic', 'magic-dark', 'stellar', 'stellar-dark', 'meridian', 'meridian-dark'] as const) {
     for (const width of [390, 1440] as const) {
       test('theme '+mode+' '+width+'px route '+route, async ({page}, info) => {
         const admin = route === '/administration';
@@ -69,7 +69,8 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
         await page.goto(route);
         await expect(page.locator('html')).toHaveAttribute('data-startup','ready',{timeout:15000});
         await expect(page.locator('#sterling-startup')).toBeHidden();
-        const magic = mode === 'magic' || mode === 'magic-dark';
+        // Meridian is a token-level theme like Magic: same KITE hooks, same chrome contract.
+        const magic = mode === 'magic' || mode === 'magic-dark' || mode === 'meridian' || mode === 'meridian-dark';
         const stellar = mode === 'stellar' || mode === 'stellar-dark';
         await expect(page.locator('html')).toHaveAttribute('data-theme',base,{timeout:30000});
         await expect(page.locator('html')).toHaveAttribute('data-appearance',magic || stellar ? mode : mode === 'europe' && route === '/kite' ? 'europe' : 'default',{timeout:30000});
@@ -99,7 +100,8 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
           expect(magicChrome.glow).toBeTruthy();
           // KITE keeps its orange identity; other workspaces adopt the theme action accent.
           if (route === '/kite') expect(magicChrome.brand).toBe(magicChrome.kiteOrange);
-          else if (magic || route === '/' || route === '/administration') {
+          // Meridian, like Stellar, keeps TV and Radio on their own workspace identity.
+          else if ((magic && !(mode.startsWith('meridian') && (route === '/tv' || route === '/radio'))) || route === '/' || route === '/administration') {
             // Stellar preserves Echo/Space identity; only shared Home/Admin chrome
             // receives the new bronze action color.
             expect(magicChrome.brand).not.toBe(magicChrome.kiteOrange);
@@ -253,6 +255,11 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
           await expect(page.locator('html')).toHaveAttribute('data-appearance','magic-dark');
           await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
           expect(pageErrors,'Theme selection must not cause runtime errors').toEqual([]);
+          await page.getByRole('button',{name:'Menu'}).click();
+          await page.getByRole('button',{name:'Meridian',exact:true}).click();
+          await expect(page.locator('html')).toHaveAttribute('data-appearance','meridian');
+          await expect(page.locator('html')).toHaveAttribute('data-theme','light');
+          expect(pageErrors,'Meridian selection must not cause runtime errors').toEqual([]);
         }
         // Stellar is reachable from every workspace and survives a light-to-dark change.
         if (route === '/' && mode === 'stellar') {
