@@ -39,3 +39,42 @@
   "reconciliation": "Find or create the real KITE To-do item, save these details, read it back, set this record to reconciled and add the real todo_id."
 }
 ```
+
+## Signals boards review and EMA operations panel — 13 November 2026
+
+- Status: pending; local implementation and validation complete. Live tracking
+  reconciliation remains pending. Not merged and not deployed.
+- Branch: `ccr-a3c0944b-vfrf8f`.
+- Goal: review the Gamma Unwind, Snapback and EMA Trend boards with data and fix what is wrong.
+- Scope: EMA Trend paper-operations panel markup and a new stylesheet, Snapback board warning
+  text colour, tests, and the Meridian redesign plan. No backend, trading, execution or broker change.
+
+```sterling-work-record
+{
+  "id": "pending:signals-boards-20261113",
+  "status": "pending",
+  "title": "Review the remaining Signals boards and fix the EMA operations panel and Snapback notices",
+  "branch": "ccr-a3c0944b-vfrf8f",
+  "goal": "Make the EMA Trend paper-operations panel look finished in every theme and make Snapback safety notices readable.",
+  "scope": "EmaTrendOperations.tsx (class names and one wrapper, same text and roles), emaTrendOperations.css, SnapbackBoard.tsx (warning text colour), tests and docs/design/meridian-redesign-plan.md. No backend, trading, execution or broker code.",
+  "blocker": "The operator tracker runtime is not available in this cloud container: scripts/sterling_todo.py fails on a missing pydantic_settings module, and no backend runtime or database is mounted.",
+  "plan": [
+    "Render Gamma Unwind, EMA Trend and Snapback with synthetic data built from their own types and tests.",
+    "Give the EMA operations panel a heading, tone-coloured warnings and styled buttons using tokens every theme defines.",
+    "Use the warn ink for Snapback warning text instead of the 2:1 pale amber.",
+    "Add tests, re-run the component, theme-contrast and Stellar suites, and reconcile the live KITE To-do item when tracker access returns."
+  ],
+  "verification": [
+    "Open KITE, then the Signals dock, then the EMA Trend tab with at least one open EMA paper campaign.",
+    "Expect a small-caps PAPER EXPOSURE heading, an amber supervision warning when supervision is not running, and bordered buttons; the Close all button asks for confirmation in red.",
+    "Open the Snapback tab and expect BUY BY HAND ONLY and strategy gate notices in a dark gold in Light and a light gold in Dark, readable in both."
+  ],
+  "validation": [
+    "Rendered all four Signals boards with synthetic data. Gamma Unwind needed no change.",
+    "EMA panel and Snapback notice audited in Meridian, Meridian Dark, Light, Dark, Magic Dark and Stellar Dark: no findings from these changes (a first version failed 1.6:1 on Dark and was fixed).",
+    "Unit 2,704 passed in the components, styles and appearance suites; tsc passed; ui:meridian 5 of 5; theme-contrast e2e 60 of 60; Stellar architecture, navigation, account and dashboard e2e 43 of 43; SDL literal counts at or below main.",
+    "Not verified: real broker data, the live product, and plain amber text in other files (OrderWindow, GammaMoveBoard, StatCard) in states the fixtures do not reach."
+  ],
+  "reconciliation": "Find or create the real KITE To-do item, save these details, read it back, set this record to reconciled and add the real todo_id."
+}
+```

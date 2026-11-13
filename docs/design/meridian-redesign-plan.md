@@ -19,7 +19,7 @@ Playwright theme-contrast evidence.
 | 1 | Home hub | Launcher list: name, purpose, one action per row; 3D art removed | Done (this PR) |
 | 1 | Administration | Overview strip, compact access note, tier filters as one row; layers illustration removed | Done (this PR) |
 | 2 | Shared shell | Account menu: Meridian accent for selected states in every workspace, theme chips as a two-column grid. Header was already flat. The command palette exists only in the Stellar layout, so it is out of scope here | Done (this PR) |
-| 3 | KITE panes | Pane header density, watchlist rows, signals board, empty and error states | Reviewed with synthetic broker data: Dashboard, Orders, Holdings, Positions, PCR and the SuperTrend board in the Signals dock. One real bug fixed: in a narrow dock the SuperTrend board header drew its timestamp over the status chip (Ready, Trend turned). The Gamma Unwind, Snapback and EMA Trend boards were not reviewed because the fixture has no data for their endpoints |
+| 3 | KITE panes | Pane header density, watchlist rows, signals board, empty and error states | Done. Reviewed with synthetic data: Dashboard, Orders, Holdings, Positions, PCR and all four Signals boards (SuperTrend, Gamma Unwind, Snapback, EMA Trend). Fixed: SuperTrend header text drawn over the status chip; the EMA Trend paper-operations panel (unstyled buttons, plain text warnings) redesigned with theme-safe tokens; Snapback safety notices in pale amber at 2:1 now use the warn ink. Gamma Unwind needed no change |
 | 4 | KITE tables | Orders, positions, holdings: tabular columns, sticky headers, row actions | Done for Positions and Orders: in a pane under 600 px wide the minor columns are hidden (Positions keeps Instrument, Qty, P&L, Chg.; Orders keeps Type, Instrument, Qty, Status), switchable in Settings. Orders Modify and Cancel still need a short sideways scroll in a 283 px pane. Holdings not changed |
 | 5 | Dialogs and forms | Order ticket, login, profile, appearance: one field rhythm, inline validation | Partly done: generic field rules plus a fix for the holdings search icon overlapping its placeholder. Order ticket and login dialogs not reviewed |
 | 6 | TV and Radio shells | Toolbar and library chrome only; player documents untouched | Reviewed at 390 px with a fixture player; no change needed |
@@ -59,3 +59,9 @@ Not changed: the order ticket's duplicated "limited to NFO/BFO options" notice, 
 ## Reviewed with data, no change needed
 - Holdings: three columns at pane width, totals aligned, search icon fixed earlier. No remaining findings with Higher contrast on.
 - PCR: layout is sound. With Higher contrast on it has one finding, the selected "OI" tab label, which uses Kite's brand orange (an identity colour that option leaves alone).
+
+## Signals boards: what the fixtures were
+Gamma Unwind used the builders from its own test file. EMA Trend and Snapback were built from their
+TypeScript types (`types/emaTrend.ts`, `hooks/useSnapback.ts`). Plain amber text (`k.amber`) is still
+used in other files (OrderWindow, GammaMoveBoard, StatCard and others) and was not flagged in the
+states these fixtures reach; it is a candidate for the same warn-ink change if a state shows it.
