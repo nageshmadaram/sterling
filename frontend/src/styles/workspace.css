@@ -893,3 +893,16 @@ button,a{-webkit-tap-highlight-color:transparent}
 .workspace-chooser:not(.workspace-chooser-reference) .chooser-enter:focus-visible{outline:2px solid var(--k-brand);outline-offset:3px}
 .workspace-chooser:not(.workspace-chooser-reference) .chooser-enter:hover{border-color:var(--k-brand)}
 .workspace-chooser:not(.workspace-chooser-reference) .chooser-workspace-card .st-workspace-journey{margin:0;border-top:1px solid var(--k-border);padding-top:8px}
+
+/* A full-size media player must not inherit the desktop minimum height when an
+   iPhone or Android device rotates to short landscape. The iframe must remain
+   inside the host content region, with internal scrolling owned by the player. */
+@media (max-width: 1024px) and (max-height: 600px) {
+  .workspace-media-deck, .workspace-media-layer,
+  .workspace-media-layer > .workspace-media {
+    min-width: 0;
+    min-height: 0;
+    max-width: 100%;
+  }
+  .workspace-media-layer iframe { min-width: 0; min-height: 0; }
+}

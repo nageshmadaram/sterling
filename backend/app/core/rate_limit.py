@@ -48,7 +48,8 @@ _run_all_limiter = SlidingWindowRateLimiter(max_calls=6, window_seconds=60)     
 _run_once_limiter = SlidingWindowRateLimiter(max_calls=20, window_seconds=60)    # 20/min
 _backtest_limiter = SlidingWindowRateLimiter(max_calls=10, window_seconds=60)    # 10/min
 _login_limiter = SlidingWindowRateLimiter(max_calls=10, window_seconds=60)       # 10/min
-_refresh_limiter = SlidingWindowRateLimiter(max_calls=30, window_seconds=60)     # 30/min
+_refresh_limiter = SlidingWindowRateLimiter(max_calls=30, window_seconds=60)
+_mfa_limiter = SlidingWindowRateLimiter(max_calls=30, window_seconds=60)     # 30/min
 
 
 def _is_production() -> bool:
@@ -157,6 +158,12 @@ def check_login(request: Request) -> None:
             status_code=429,
             detail="Too many login attempts. Try again later.",
         )
+
+
+def check_mfa(request: Request) -> None:
+    """Separate transport ceiling; durable per-user limits are in the MFA store."""
+    if not _mfa_limiter.is_allowed(limiter_client_key(request)):
+        raise HTTPException(status_code=429, detail='Too many authenticator requests. Try again later.')
 
 
 def check_refresh(request: Request) -> None:

@@ -18,7 +18,12 @@ from app.services.auth import user_store, account_policy
 def workspace(tmp_path, monkeypatch):
     monkeypatch.setattr(db, '_DB_PATH', str(tmp_path / 'workspace.db'))
     assert db.init()
+    from app.core import rate_limit
+    monkeypatch.setattr(rate_limit, '_login_limiter', rate_limit.SlidingWindowRateLimiter(10, 60))
+    monkeypatch.setattr(rate_limit, '_mfa_limiter', rate_limit.SlidingWindowRateLimiter(30, 60))
     user_store._init_table()
+    from app.services.auth import mfa
+    mfa.migrate()
     monkeypatch.setattr(user_store, '_users', {})
     monkeypatch.setattr(user_store, '_loaded', True)
     user_store.add('primary', 'Synthetic-password-123', role='admin', user_id='default')
@@ -127,7 +132,10 @@ def test_administrator_can_manage_brokers_without_kite(workspace, monkeypatch):
     app.dependency_overrides[get_current_user] = lambda: admin
     monkeypatch.setattr(admin_connections.accounts, 'live_accounts', lambda: [])
     assert not account_policy.read('default').features['kite']
-    assert client.get('/api/v1/admin/brokers').json() == {'brokers': []}
+    listing=client.get('/api/v1/admin/brokers').json()
+    assert listing['brokers']==[]
+    assert listing['preferred_login_by_user']=={}
+
 
 
 def test_entry_feature_gate_does_not_replace_exposure_classification(workspace):
@@ -288,7 +296,7 @@ def test_broker_assignment_clears_session_is_durable_and_preserves_history(works
     result=accounts.reassign(broker.id,actor_id='default',source_user_id='default',target_user_id='member',expected_updated_at_ms=before)
     assert result.user_id=='member' and not result.is_active and not result.access_token_enc
     assert accounts.get('default',broker.id) is None
-    assert db.get_config_strict(f'kite_login_credentials:member:{broker.id}','')=='fernet:synthetic-ciphertext'
+    assert not db.get_config_strict(f'kite_login_credentials:member:{broker.id}','')
     assert not db.get_config_strict(f'kite_login_credentials:default:{broker.id}','')
     with db._conn() as c:
         assert c.execute('SELECT user_id FROM kite_accounts WHERE id=?',(broker.id,)).fetchone()[0]=='member'
@@ -456,7 +464,14 @@ def test_tier_login_media_configuration_and_revocation_journey(workspace, monkey
         login = client.post('/api/v1/auth/login', data={
             'username': 'journey-user', 'password': 'Synthetic-journey-password-123'})
         assert login.status_code == 200, login.text
-        session = login.json()
+        from app.services.auth import mfa
+        challenge = login.json()['challenge_token']
+        enrollment = client.post('/api/v1/auth/mfa/enroll/start', json={'challenge_token':challenge})
+        assert enrollment.status_code == 200, enrollment.text
+        activated = client.post('/api/v1/auth/mfa/enroll/confirm',json={
+            'challenge_token':challenge, 'code':mfa.totp_for_test(enrollment.json()['secret'])})
+        assert activated.status_code == 200, activated.text
+        session = activated.json()['session']
         user_headers = {'Authorization': 'Bearer ' + session['access_token']}
         me = client.get('/api/v1/auth/me', headers=user_headers)
         assert me.status_code == 200 and me.json()['account_type'] == tier

@@ -19,6 +19,8 @@ def client(tmp_path, monkeypatch):
     user_store.clear()
     # These cases create their own sole admin; do not seed another durable one.
     user_store._init_table()
+    from app.services.auth import mfa
+    mfa.migrate()
     monkeypatch.setattr(
         rate_limit, "_refresh_limiter", rate_limit.SlidingWindowRateLimiter(30, 60)
     )
@@ -41,8 +43,8 @@ def test_valid_refresh_still_works_under_the_limit(client):
     user = user_store.add("op", "correct horse battery staple", role="admin", user_id="op-id")
     refresh = tokens.mint_refresh(user.id, user.username, user.role, user.token_version)
     response = client.post("/api/v1/auth/refresh", json={"refresh_token": refresh})
-    assert response.status_code == 200
-    assert response.json()["token_type"] == "bearer"
+    assert response.status_code == 401
+    assert 'access_token' not in response.text
 
 
 def test_failed_login_is_logged_without_the_password(client, caplog):
@@ -118,17 +120,18 @@ def test_trusted_proxy_must_match_exact_ip(monkeypatch):
     assert rate_limit.limiter_client_key(_req("172.18.0.2", "203.0.113.4")) == "203.0.113.4"
 
 
-def test_remembered_device_renews_until_explicit_logout(client):
-    from app.core import tokens
+def test_remember_does_not_extend_mfa_session(client):
+    from app.services.auth import mfa
     user = user_store.add('remember-test','correct horse battery staple',role='admin',user_id='remember-test-id')
-    access = tokens.mint_access(user.id,user.username,user.role,user.token_version)
+    ticket = mfa.challenge(user)
+    secret = mfa.begin_enrollment(ticket)['secret']
+    mfa.enroll(ticket, mfa.totp_for_test(secret))
+    access = tokens.mint_access(user.id,user.username,user.role,user.token_version,mfa_verified=True)
     response = client.post('/api/v1/auth/remember',headers={'Authorization':f'Bearer {access}'})
     assert response.status_code == 200
-    refresh=response.json()['refresh_token']
-    claims=tokens.decode(refresh,expected_typ='refresh')
-    assert claims['remembered'] is True
-    assert 0 < claims['exp'] - claims['iat'] <= 30 * 24 * 60 * 60
-    assert 'exp' in tokens.decode(response.json()['access_token'],expected_typ='access')
-    assert client.post('/api/v1/auth/refresh',json={'refresh_token':refresh}).status_code==200
+    claims = tokens.decode(response.json()['refresh_token'], expected_typ='refresh')
+    assert claims['mfa'] is True and claims.get('remembered') is not True
+    assert 0 < claims['exp'] - claims['iat'] <= tokens.REFRESH_TTL_S
+    assert client.post('/api/v1/auth/refresh',json={'refresh_token':response.json()['refresh_token']}).status_code==200
     assert client.post('/api/v1/auth/logout',headers={'Authorization':f'Bearer {access}'}).status_code==200
-    assert client.post('/api/v1/auth/refresh',json={'refresh_token':refresh}).status_code==401
+    assert client.post('/api/v1/auth/refresh',json={'refresh_token':response.json()['refresh_token']}).status_code==401

@@ -696,3 +696,890 @@ Delivery status: PR #565 ready for review; no runtime deployment. GitHub check r
   "updated_at": "2026-11-08 IST"
 }
 ```
+
+
+## Mandatory Sterling authenticator MFA — 11 November 2026
+
+```sterling-work-record
+{
+  "id": "pending:mandatory-user-totp-20261111",
+  "status": "pending",
+  "title": "Sterling mandatory per-user TOTP application authentication",
+  "branch": "feat/mandatory-user-totp-20261111",
+  "goal": "Require authenticator verification at each Sterling application sign-in for every user across web, native mobile and Telegram; give administrators auditable reset and account lifecycle controls.",
+  "scope": "Credential exchange, encrypted per-account TOTP, replay and recovery, 24-hour absolute MFA sessions, operator form, redacted admin activity, bounded security logs, test-only identity hardening, tests, and rollout documentation. No live broker execution or runtime deployment.",
+  "blocker": "Live Sterling KITE To-do tracker, verified production backup/restore, independent security and release approval, and host deployment evidence are unavailable here. GitHub Actions jobs have zero executed steps; the Travis failure log is inaccessible via unauthenticated API.",
+  "plan": [
+    "Keep PR #606 draft until exact-head CI and independent security review establish a safe coordinated backend and client release.",
+    "Audit password, Telegram, admin, refresh, WebSocket, token replay, session expiry and user reset paths with redacted test evidence.",
+    "Require separate strong encryption and signing keys, immutable backup, verified restore, deployment identity and rollback rehearsal on the actual host.",
+    "Enroll the administrator and existing users only after coordinated release readiness; keep trading authorization fail-closed."
+  ],
+  "verification": [
+    "Run isolated backend MFA, administrator, Telegram, TMA, security, workspace and WebSocket suites; require all to pass.",
+    "Run React administrator and login regressions and production build; run native mobile TypeScript and unit tests.",
+    "Run scripts/check_work_record.py and scripts/travis_pr_gate.py at exact proposed commit with a pending record, never fabricate a saved tracker identifier.",
+    "At rollout, validate encryption keys, full backend and frontend compatibility, Cloudflare public login/TOTP, backup restore, revocation, direct-route denial and broker-live NO-GO."
+  ],
+  "validation": [
+    "Selected backend security regression suites passed 176 tests after new Telegram operator and per-user audit changes; frontend selected regressions passed 28 tests. Full repository suite has not run.",
+    "The previous immutable candidate passed native mobile TypeScript, 43 mobile unit tests, and frontend production build; rerun at the new head before approval.",
+    "The Telegram controller operator form now requires its own fresh MFA session; it does not accept raw Telegram initData as private API authorization.",
+    "Administrator management reads only redacted event metadata and reset errors keep the form open. Existing TOTP seeds and one-use recovery hashes are never returned in the audit response.",
+    "GitHub Actions PR #606 sampled jobs failed with zero runner and zero executed steps, not executed failing application tests. Travis build #279164388 reports failure but its unauthenticated v3 API returned 404/insufficient access; root cause not verified.",
+    "The code is not merged or deployed and cannot establish real-world attack resistance, backup health, TLS, production keys, broker exposure or independent approval.",
+    "Full frontend suite ran: 3269 tests passed and one pre-existing SDL literal-budget failure. Exact origin/main and this branch both count numericFontSize=2361 against inherited budget=2312, with delta zero; the ratchet budget was not changed.",
+    "Credential scan passed without committed credentials; local Travis gate unit suite passed six tests, and work-record unit suite passed 25 tests. Remote Travis execution is not verified."
+  ],
+  "reconciliation": "When the authenticated live Sterling KITE To-do tracker is accessible, find or create the matching MFA release item, save this evidence, read back the actual 12-character identifier, and reconcile this pending record without discarding historic evidence.",
+  "pr_url": "https://github.com/nageshmadaram/sterling/pull/606",
+  "delivery_status": "Draft PR #606, implementation and isolated tests only; no production merge, host deployment, Cloudflare publication or live broker authorization. Independent review, real CI and release preflight remain NO-GO."
+}
+```
+
+
+## Release Control access and stale-publication recovery — 11 November 2026
+
+```sterling-work-record
+{
+  "id": "pending:release-control-safe-20261111",
+  "status": "pending",
+  "title": "Release Control permissions and safe stale-release recovery",
+  "branch": "feat/release-control-safe-20261111",
+  "goal": "Expose verifiable GitHub, fetched, published, Cloudflare and backend identities in Sterling and let administrators control which users can read status or request a safe latest fetch.",
+  "scope": "Add a default-deny Release Control configuration section with independent view and time-bounded safe-fetch grants; new-user and admin Access Editor controls; Release notes and Administration panels; server-side authenticated status and throttled trigger; supervisor-consumed and public-build verification evidence; harden legacy deployment trigger/webhook; no broker restart or live authorization.",
+  "blocker": "The actual sterlinghq.me operator host/backend is not attached to this cloud worktree; coordinated backend and frontend rollout, secrets, tested restore, independent security and live-site acceptance remain unverified. GitHub-hosted CI jobs are failing without runner steps; Travis is not verified.",
+  "plan": [
+    "Keep source changes in a draft PR with immutable head and full local test evidence. Do not merge or deploy until the required approval and CI evidence exists.",
+    "Verify admin-only grant management, viewer isolation from Kite, grant expiry/revocation, simulation denial, stale-manager fail-closed, cross-worker fetch throttling and no backend restart routes.",
+    "After an independently reviewed backup/restore and release plan, update the production backend and frontend together, validate MFA login and release control with real public SHA evidence.",
+    "Preserve broker live routing NO-GO and use the release status page to distinguish merge from deployment; resolve runner/billing issues without bypassing checks."
+  ],
+  "verification": [
+    "Run focused backend SQLite migration, release security/trigger, MFA, production admission and GitHub viewer tests.",
+    "Run all React tests including permissions, Release notes and release status UI; run TypeScript, production frontend build, SDL ratchet and secret scan.",
+    "Run local synthetic trigger/mock manager tests, ensure queued_not_deployed never says deploy completed and no broker restart or command execution is possible.",
+    "Require exact SHA plus backup, security review, HTTPS public health and backend authentication acceptance before production rollout."
+  ],
+  "validation": [
+    "Selected backend release/account/auth/security tests passed 86 tests, five warnings, in a disposable SQLite host.",
+    "Full frontend suite passed 3,278 tests across 373 files. TypeScript check and Vite production bundle passed. SDL test passed 3 tests.",
+    "The inherited SDL baseline exceeded numeric font-size budget (2361 vs 2312) and radius budget (1157 vs 1133); exact pixel-equivalent SDL-token substitutions from the separately tested PR #609 patch reduce these to 2307 and 1130 without changing the budgets.",
+    "Legacy GitHub webhook tests now demand a configured SHA-256 HMAC; unsigned and nonmain push cannot signal deploy. Legacy manual trigger shares the new scoped safe-refresh gate.",
+    "Backend/process restart, live broker execution, compatible deployment, CI jobs with assigned runner, backup/restore, real host rollout, and independent security review have not been verified."
+  ],
+  "reconciliation": "When the authenticated Sterling KITE To-do tracker is accessible, find or create the corresponding release-control item, save its evidence, read back the actual saved identifier and reconcile this pending item without fabricating one.",
+  "delivery_status": "Implementation prepared in feature branch; review PR and actual production deployment are separate. No GitHub merge, broker action, backend restart or public publication is claimed."
+}
+```
+
+
+```sterling-work-record
+{
+  "id": "pending:pinned-web-supervisor-process-identity-20261111",
+  "status": "pending",
+  "title": "Sterling web manager immutable systemd pin identity and lifecycle race fix",
+  "branch": "fix/pinned-web-supervisor-identity-20261111",
+  "goal": "Recognize verified canonical and immutable systemd-pinned web manager processes and avoid false unavailable gateway status.",
+  "scope": "scripts/sterling_stack.py manager PID identity and systemd-owned CLI stop interlock, isolated regression tests and deployment documentation.",
+  "blocker": "No direct access to the Zenbook for deployment validation; remote GitHub workflow jobs currently show zero executed steps, and Travis remains unverified.",
+  "plan": [
+    "Review process identity handling for active pinned and canonical systemd managers and reject untrusted scripts.",
+    "Run isolated Linux pytest process-based identity regression tests and existing supervisor tests at the exact PR SHA.",
+    "After review merge, safely update the host checkout without discarding dirty files, verify manager and gateway health, and preserve the backend compatibility block.",
+    "Reconcile the tracker when the authenticated KITE To-do record is available."
+  ],
+  "verification": [
+    "Run python -m pytest -q backend/tests/test_web_supervisor_identity.py backend/tests/test_auto_remote_publish.py backend/tests/test_backend_ui_skew.py on the exact pull request head.",
+    "Assert systemd active PID matches CLI manager and gateway health reports; verify Cloudflare public SHA separately.",
+    "Verify PR #606 backend-sensitive authentication remains blocked from frontend-only promotion, with live-entry authorization unchanged."
+  ],
+  "validation": [
+    "GitHub branch and draft PR #610 created with source, tests, and documentation; code review pending.",
+    "Remote GitHub Actions checks on initial PR commit report failure with zero executed job steps; not evidence of app test failure.",
+    "No runtime restart, production deployment, broker-order authorization or secrets modification has been performed."
+  ],
+  "reconciliation": "When the Sterling KITE To-do tracker is available, save and read back the actual 12-hex identifier for this incident; replace pending reference after confirmation.",
+  "pr_url": "https://github.com/nageshmadaram/sterling/pull/610",
+  "delivery_status": "Draft PR #610 code committed only; tests, merge, deployment and independent host parity checks remain unverified."
+}
+```
+
+
+```sterling-work-record
+{
+  "id": "pending:release-control-pinned-manager-20261111",
+  "status": "pending",
+  "title": "Release Control recognizes immutable pinned supervisor",
+  "branch": "fix/release-control-pinned-manager-20261111",
+  "goal": "Prevent the protected Release Control dashboard from falsely reporting a healthy systemd pinned web manager as unavailable.",
+  "scope": "Backend release_control process identity check, focused regression tests, operator documentation; no backend execution controls changed.",
+  "blocker": "Full-stack release to live Sterling requires separate verified MFA crypto keys, backup/restore, controlled maintenance window and broker exposure evidence; no host access or remote CI runner evidence.",
+  "plan": [
+    "Review root and process/cwd validation against current canonical and SHA-pinned web manager conventions.",
+    "Run isolated Linux identity tests and existing Release Control authorization tests on exact candidate commit.",
+    "Verify current backend source and full-stack TOTP release gates independently prior to production rollout.",
+    "Reconcile pending tracking identifier when KITE To-do tracker can be accessed."
+  ],
+  "verification": [
+    "Run PYTHONPATH=backend backend/.venv/bin/python -m pytest -q backend/tests/test_release_control_manager_identity.py backend/tests/test_release_control.py.",
+    "Verify under a real systemd pinned process that Release Control reports verified manager with a fresh snapshot and never treats unverified PIDs as trustworthy.",
+    "Preserve backend/frontend compatibility blocks and live-execution fail-closed defaults."
+  ],
+  "validation": [
+    "Repository review found the Release Control module accepted only scripts/sterling_stack.py while the proven systemd manager uses a SHA-pinned filename.",
+    "No live process, broker order, database or service change was performed; no CI passing status is asserted."
+  ],
+  "reconciliation": "Save and read back the actual 12-hex KITE To-do identifier for this incident before replacing the pending reference.",
+  "pr_url": "Pending GitHub PR creation.",
+  "delivery_status": "Code proposed; full-stack MFA production rollout remains separately gated and not performed."
+}
+```
+
+```sterling-work-record
+{
+  "id": "pending:mandatory-mfa-gateway-enrollment-recovery-20261111",
+  "status": "pending",
+  "title": "Repair public MFA enrollment and verification gateway access",
+  "branch": "fix/mfa-challenge-gateway-20261111",
+  "goal": "Restore challenge-based TOTP enrollment and verification after the coordinated MFA deployment without enabling a password-only session.",
+  "scope": "Node gateway exact POST/OPTIONS challenge route allowlist, isolated HTTP gateway regression and operations verification guide.",
+  "blocker": "Authenticated public TOTP enrollment and recovery-code smoke testing require live operator intervention on the Zenbook and a real authenticator; the cloud workspace cannot restart the host web service.",
+  "plan": [
+    "Verify FastAPI retains challenge signature, expiry, replay and rate-limit enforcement.",
+    "Confirm node gateway forwards exactly three MFA challenge endpoints and denies other methods and sensitive APIs.",
+    "Merge reviewed fix, fast-forward host checkout and restart only existing web service.",
+    "Verify public invalid-challenge response differs from gateway rejection and complete private browser enrollment acceptance."
+  ],
+  "verification": [
+    "node --test scripts/tests/mfa_gateway.test.mjs scripts/tests/tv_gateway.test.mjs scripts/tests/public_static_asset.test.mjs",
+    "PYTHONPATH=backend backend/.venv/bin/python -m pytest -q backend/tests/unit/test_mandatory_totp.py backend/tests/unit/test_auth_endpoint_hardening.py backend/tests/unit/test_auth_environment_hardening.py backend/tests/test_telegram_sign_in.py",
+    "Verify unauthenticated broker/API paths stay 401 and invalid signed MFA challenge stays 401 upstream."
+  ],
+  "validation": [
+    "Real public /api/v1/auth/mfa/enroll/start returned the Node gateway 401 text before patch; a real login challenge cannot carry the ordinary bearer missing at that stage.",
+    "Local isolated Node gateway tests: 8 passed, 0 failed; backend MFA/auth regression tests: 78 passed, 0 failed.",
+    "No broker orders, production service restarts, database writes or key rotations from this cloud workspace."
+  ],
+  "reconciliation": "Record a verified real KITE To-do identifier when tracker access becomes available.",
+  "pr_url": "Pending pull request creation.",
+  "delivery_status": "Source fix locally verified; GitHub merge and real web deployment require separate confirmation."
+}
+```
+
+```sterling-work-record
+{
+  "id": "pending:mfa-login-responsive-ux-start-over-20261111",
+  "status": "pending",
+  "title": "Responsive Sterling login and MFA setup redesign with race-safe Start over",
+  "branch": "fix/mfa-clipboard-paste-20261111",
+  "goal": "Fix distorted MFA setup card, unsafe Start over auto-reentry, unstyled app opener and missing clipboard paste on mobile and desktop without weakening server MFA.",
+  "scope": "Frontend login UI, local product CSS, abortable verification requests, focused login component regression and operator acceptance document; no backend/broker/data migration.",
+  "blocker": "Physical iPhone Safari and live authenticated user acceptance require independent operator verification; cloud worktree cannot restart services on the Ubuntu host.",
+  "plan": [
+    "Run the exact front-end TypeScript checker, auth component tests and production build.",
+    "Check six responsive viewport/orientation combinations using only synthetic login/enrollment credentials.",
+    "Review, merge and verify immutable GitHub SHA, then publish frontend-only through the existing compatible promotion gate.",
+    "Verify the public release SHA and complete a real login on mobile and desktop without recording MFA secrets."
+  ],
+  "verification": [
+    "(cd frontend && npx --no-install vitest run src/components/auth/__tests__)",
+    "(cd frontend && npx --no-install tsc --noEmit)",
+    "npm run build --prefix frontend",
+    "Isolated Chromium HTTP-mocked UI: 320x568, 375x812, 390x844, 768x1024, 1440x900 and 667x375."
+  ],
+  "validation": [
+    "35 auth component tests passed, 0 failed; no TypeScript compilation errors; Vite production build passed with chunk-size advisory only.",
+    "Six viewport width/landscape checks passed, app button at least 44px, no horizontal overflow, Start over returns to explicit password form.",
+    "No changes to broker routing, auth backend, customer secrets, order pipelines or production services in this branch."
+  ],
+  "reconciliation": "Link the actual KITE To-do ID when a verified tracking record is available.",
+  "pr_url": "Pending pull request creation.",
+  "delivery_status": "Code and isolated UI tests verified; PR merge and physical-device/public-host deployment remain separately gated."
+}
+```
+
+```sterling-work-record
+{
+  "id": "pending:mfa-gateway-immutable-ui-compat-proof-20261111",
+  "status": "pending",
+  "title": "Allow reviewed MFA gateway patch in immutable frontend-only promotion without backend restart",
+  "branch": "fix/mfa-gateway-frontonly-proof-20261111",
+  "goal": "Unblock publication of the already tested and merged responsive authenticator UI without restarting the running broker backend or widening executable-source trust.",
+  "scope": "Narrow exact Git blob allowlist for PR #615's Node MFA gateway change, mandatory running-loopback challenge attestation, release regression tests and operations proof.",
+  "blocker": "Production gateway attestation and immutable built release staging must be performed on the physical Ubuntu host; current public web release remains stale.",
+  "plan": [
+    "Compare complete backend source and critical frontend API contract paths between running backend SHA and proposed UI main SHA.",
+    "Prove the exact old and reviewed Node gateway Git blobs and runtime 401 upstream-challenge signature.",
+    "Run offline release gate regressions and actual Git-history compatibility proof without network or broker orders.",
+    "Merge reviewed gate and allow the canonical immutable UI publisher to stage and promote under existing disk and safety checks.",
+    "Verify published SHA on localhost and public hostname, followed by separate iOS Safari acceptance."
+  ],
+  "verification": [
+    "PYTHONPATH=backend backend/.venv/bin/python -m pytest -q scripts/tests/test_frontend_only_promotion.py",
+    "Verify frontend_only_release_compatible(candidate_main, running_backend) using a mocked valid loopback response on exact immutable commits.",
+    "Read-only request to 127.0.0.1:5180/api/v1/auth/mfa/enroll/start with invalid challenge must return FastAPI 401 detail."
+  ],
+  "validation": [
+    "Existing target d889470f4d14e62c97bcd4891199b9a73faa6c98 was blocked for one reviewable Node gateway source path; no backend paths changed since 258dbe8b3a9eadfb6d52dfb5791bfd547d157e8a.",
+    "95 isolated frontend-only promotion tests passed, including wrong gateway and unavailable loopback denial.",
+    "No runtime host, trading backend, broker API, actual account credential, or production service was changed."
+  ],
+  "reconciliation": "Link actual KITE To-do record ID when verified.",
+  "pr_url": "Pending pull request creation.",
+  "delivery_status": "Offline proof implemented and tested; merge, stage and physical publication separately unverified."
+}
+```
+
+```sterling-work-record
+{
+  "id": "pending:mobile-authenticator-handoff-auto-otp-20261111",
+  "status": "pending",
+  "title": "Mobile authenticator app launch shortcut and automatic six-digit verification",
+  "branch": "feat/mobile-authenticator-autosubmit-20261111",
+  "goal": "Allow a user to jump to an installed authenticator when supported, paste the code using a touch icon and automatically validate six digits without a separate Verify click.",
+  "scope": "Frontend-only LoginGate, OS-aware app launcher helper, layout tokens and isolated MFA regression tests. Existing backend/TOTP cryptography and broker gates unchanged.",
+  "plan": [
+    "Keep QR and private setup key in enrollment; never expose an already enrolled account secret.",
+    "Provide a best-effort mobile app launcher with manual paste and OS autofill fallback.",
+    "Debounce one six-digit verification attempt, prevent duplicates and retry loops, keep recovery codes manual.",
+    "Verify full authentication component tests, TypeScript and production build, then merge and publish with immutable frontend-only gate.",
+    "Acceptance-test app handoff on physical iPhone Safari and Android Chrome."
+  ],
+  "verification": [
+    "npx --no-install vitest run src/components/auth/__tests__",
+    "npx --no-install tsc --noEmit",
+    "npm run build --prefix frontend"
+  ],
+  "validation": [
+    "43 authentication component tests passed including eight mobile auto-submit and launcher scenarios; TypeScript passed; Vite production build passed with existing chunk-size advisory.",
+    "Real Safari and Android native app handoff unverified; no production services modified or broker actions triggered."
+  ],
+  "reconciliation": "Record the verified operational tracking identifier when available.",
+  "pr_url": "Pending pull request creation.",
+  "delivery_status": "UI implementation and isolated tests complete, GitHub review and physical-device/public-host acceptance pending."
+}
+```
+
+```sterling-work-record
+{
+  "id": "pending:mfa-gateway-startup-cache-retry-20261111",
+  "status": "pending",
+  "title": "Re-evaluate live MFA gateway attestation across presentation manager restart and release retries",
+  "branch": "release/mfa-mobile-gateway-retry-20261111",
+  "goal": "Unblock pinned mobile MFA UI publication on the physical Ubuntu host without bypassing gateway verification or restarting the trading backend.",
+  "scope": "Remove dynamic frontend_only_release_compatible cache, add fail-closed gateway retry regression tests and operator runbook; preserve backend source and previous release fallback.",
+  "blocker": "Physical host systemd web-only rollout and local/public SHA checks have not yet been performed for the new immutable commit.",
+  "plan": [
+    "Verify preflight compatibility and actual running backend SHA before modifying any presentation configuration.",
+    "Store the reviewed hotfix commit in a new immutable, pinned release branch and manager script file.",
+    "Switch the web-only systemd unit to the new manager and pin its presentation release ref; preserve the old unit and env configuration privately.",
+    "Verify the same backend PID remains live and the new frontend SHA is served locally and publicly."
+  ],
+  "verification": [
+    "PYTHONPATH=backend backend/.venv/bin/python -m pytest -q scripts/tests/test_frontend_only_promotion.py",
+    "Repeat source compatibility proof with the exact new immutable commit and verified runtime gateway; verify missing gateway fails closed.",
+    "After rollout, verify live runtime backend PID and exact local/public frontend commit identities."
+  ],
+  "validation": [
+    "Root cause reproduced in source: startup publisher runs before web gateway; dynamic lru_cache retained a transient negative proof.",
+    "98 offline frontend-only publication tests passed including first-failure/retry-success and previously-true/runtime-failure cases.",
+    "No release has been published to the physical Ubuntu host by the cloud mirror; existing release and backend preserved."
+  ],
+  "reconciliation": "Link verified KITE To-do identifier when known.",
+  "pr_url": "Pinned release branch to be created and reviewed.",
+  "delivery_status": "Code and offline tests complete; physical host deployment and mobile Safari acceptance remain pending."
+}
+```
+
+## MFA immutable source/runtime release parity evidence — pending work-record (623)
+
+```sterling-work-record
+{
+  "id": "pending:mfa-immutable-release-reconciliation-20261111",
+  "status": "pending",
+  "title": "MFA immutable source/runtime release parity evidence",
+  "branch": "audit/mfa-release-reconciliation-20261111",
+  "goal": "Record exact backend/gateway/public SHA parity and reject unsafe source-skew clearance",
+  "scope": "Read-only local/public health, immutable source Git diff, 0600 redacted evidence",
+  "blocker": "Operator live tracker and physical devices are not accessible from the isolated cloud worktree; do not fabricate a saved tracker ID.",
+  "plan": [
+    "Complete isolated code and regression tests for the scoped MFA workstream.",
+    "Review security, backend/frontend compatibility and unaffected trading execution gates.",
+    "Keep draft unmerged until independent checks and operator acceptance are established."
+  ],
+  "verification": [
+    "Verify the exact branch commit SHA and clean diff for this PR.",
+    "Run the isolated workstream tests and compare outcomes to documented expected results.",
+    "Confirm no running backend, broker, real credentials or safety controls changed."
+  ],
+  "validation": [
+    "7 unit tests passed; live Ubuntu reconciliation and controlled backend migration remain pending",
+    "No operator production deployment, key rotation or live broker entry was performed."
+  ],
+  "reconciliation": "Reconcile pending tracker status with the canonical live operator tracking service when accessible; do not mark it done from this draft."
+}
+```
+
+## MFA browser emulation across Chromium and WebKit — pending work-record (624)
+
+```sterling-work-record
+{
+  "id": "pending:mfa-browser-emulated-acceptance-20261111",
+  "status": "pending",
+  "title": "MFA browser emulation across Chromium and WebKit",
+  "branch": "test/mfa-browser-webkit-chromium-20261111",
+  "goal": "Test six-digit verification, recovery, restart, clipboard and handoff across desktop/mobile emulations",
+  "scope": "Synthetic Playwright browser suite without real user or broker account",
+  "blocker": "Operator live tracker and physical devices are not accessible from the isolated cloud worktree; do not fabricate a saved tracker ID.",
+  "plan": [
+    "Complete isolated code and regression tests for the scoped MFA workstream.",
+    "Review security, backend/frontend compatibility and unaffected trading execution gates.",
+    "Keep draft unmerged until independent checks and operator acceptance are established."
+  ],
+  "verification": [
+    "Verify the exact branch commit SHA and clean diff for this PR.",
+    "Run the isolated workstream tests and compare outcomes to documented expected results.",
+    "Confirm no running backend, broker, real credentials or safety controls changed."
+  ],
+  "validation": [
+    "20 emulated browser cases passed; physical iPhone/Android and Telegram signed-user acceptance unverified",
+    "No operator production deployment, key rotation or live broker entry was performed."
+  ],
+  "reconciliation": "Reconcile pending tracker status with the canonical live operator tracking service when accessible; do not mark it done from this draft."
+}
+```
+
+## Native MFA auto verification, handoff, paste and secure logout — pending work-record (621)
+
+```sterling-work-record
+{
+  "id": "pending:native-mfa-acceptance-20261111",
+  "status": "pending",
+  "title": "Native MFA auto verification, handoff, paste and secure logout",
+  "branch": "fix/native-mfa-flow-acceptance-20261111",
+  "goal": "Validate native six-digit verification, error recovery, mobile handoff and token revocation",
+  "scope": "TypeScript, Expo runtime, authenticated logout and device-native behavior",
+  "blocker": "Operator live tracker and physical devices are not accessible from the isolated cloud worktree; do not fabricate a saved tracker ID.",
+  "plan": [
+    "Complete isolated code and regression tests for the scoped MFA workstream.",
+    "Review security, backend/frontend compatibility and unaffected trading execution gates.",
+    "Keep draft unmerged until independent checks and operator acceptance are established."
+  ],
+  "verification": [
+    "Verify the exact branch commit SHA and clean diff for this PR.",
+    "Run the isolated workstream tests and compare outcomes to documented expected results.",
+    "Confirm no running backend, broker, real credentials or safety controls changed."
+  ],
+  "validation": [
+    "49 native tests passed; iPhone/Android device acceptance and signed builds remain unverified",
+    "No operator production deployment, key rotation or live broker entry was performed."
+  ],
+  "reconciliation": "Reconcile pending tracker status with the canonical live operator tracking service when accessible; do not mark it done from this draft."
+}
+```
+
+## MFA replay, recovery-code normalization and revocation — pending work-record (622)
+
+```sterling-work-record
+{
+  "id": "pending:mfa-security-replay-recovery-20261111",
+  "status": "pending",
+  "title": "MFA replay, recovery-code normalization and revocation",
+  "branch": "audit/mfa-revocation-replay-acceptance-20261111",
+  "goal": "Enforce correct one-time recovery matching and verify replay/logout/reset defenses",
+  "scope": "FastAPI auth, durable SQLite, recovery hash, protected API and WebSocket admission",
+  "blocker": "Operator live tracker and physical devices are not accessible from the isolated cloud worktree; do not fabricate a saved tracker ID.",
+  "plan": [
+    "Complete isolated code and regression tests for the scoped MFA workstream.",
+    "Review security, backend/frontend compatibility and unaffected trading execution gates.",
+    "Keep draft unmerged until independent checks and operator acceptance are established."
+  ],
+  "verification": [
+    "Verify the exact branch commit SHA and clean diff for this PR.",
+    "Run the isolated workstream tests and compare outcomes to documented expected results.",
+    "Confirm no running backend, broker, real credentials or safety controls changed."
+  ],
+  "validation": [
+    "146 offline backend tests passed; offline key custody and independent production review unverified",
+    "No operator production deployment, key rotation or live broker entry was performed."
+  ],
+  "reconciliation": "Reconcile pending tracker status with the canonical live operator tracking service when accessible; do not mark it done from this draft."
+}
+```
+
+## Tenant-scoped Kite inventory diagnostic — pending work-record (2026-11-12)
+
+```sterling-work-record
+{
+  "id": "pending:tenant-scoped-kite-diagnostic-20261112",
+  "status": "pending",
+  "title": "Add tenant-scoped read-only broker exposure diagnostic, preserving global maintenance safety",
+  "branch": "fix/tenant-scoped-kite-inventory-20261112",
+  "goal": "Show AA0595 broker inventory without querying the separate customer VWR597 broker session",
+  "scope": "scripts/sterlingctl exposure-account, three unit/contract tests, operator documentation; no modifications to global restart policy or broker account registration",
+  "blocker": "Requires operator-owned Ubuntu runtime execution for real AA0595 inventory; shared backend maintenance remains blocked by customer inventory UNKNOWN until independently resolved or service isolation implemented",
+  "plan": [
+    "Resolve exactly one active non-paper Kite account by requested broker user ID.",
+    "Call the existing account-scoped broker reader using that one internal account id, without writing global exposure or contacting other broker accounts.",
+    "Report only account-scoped external inventory counts and fail closed for missing or unreadable account.",
+    "Preserve maintenance-check global inventory and SAFE_MODE/HALT requirements."
+  ],
+  "verification": [
+    "PYTHONPATH=backend python -m pytest -q backend/tests/unit/test_operator_account_inventory_scope.py backend/tests/unit/test_exposure_isolation.py backend/tests/unit/test_external_positions.py",
+    "bash -n scripts/sterlingctl",
+    "Operator must run scripts/sterlingctl exposure-account AA0595 on the host; do not claim broker verification before it does."
+  ],
+  "validation": [
+    "52 offline tests passed in isolated worktree including customer non-contact and global regression tests.",
+    "No production broker accounts, positions, sessions or services modified."
+  ],
+  "reconciliation": "Follow-up needed for live operator verification and distinct global backend maintenance release; do not mark deployment complete."
+}
+```
+
+## Admin Telegram tenant containment (2026-11-12)
+
+```sterling-work-record
+{
+  "id": "pending:telegram-admin-tenant-containment-20261112",
+  "status": "pending",
+  "title": "Eliminate customer account adoption by administrator Telegram desk",
+  "branch": "security/telegram-admin-tenant-isolation-20261112",
+  "goal": "Pin @myalgo147bot to DEFAULT_USER_ID and prevent any customer target from delivering to the admin control chat",
+  "scope": "telegram_kite controller scope, enabled alert target policy, regression tests, source-only security doc",
+  "blocker": "Production backend deployment needs separate, proven shared-service safety and rollback; old Telegram messages cannot be recalled",
+  "plan": [
+    "Refuse stored customer desk UID pins and one-customer fallback.",
+    "Restrict admin control chat fallback to administrator alone.",
+    "Refuse misconfigured customer outbound destinations aimed at admin private chat without modifying customer stored records.",
+    "Run relevant Telegram security and delivery regression suite."
+  ],
+  "verification": [
+    "PYTHONPATH=backend python -m pytest -q backend/tests/test_telegram_desk_owner.py backend/tests/test_telegram_desk.py backend/tests/test_telegram_user_alerts.py backend/tests/services/test_telegram_alert_delivery.py",
+    "Inspect codepaths for other cross-tenant controller fallbacks before production deploy"
+  ],
+  "validation": [
+    "70 scoped tests passed in the isolated development worktree; no customer broker connections or production service operations performed."
+  ],
+  "reconciliation": "Security source patch staged for review; independently verify deployed process and customer event audit before treating incident as mitigated."
+}
+```
+
+## Kite login delegation and Telegram MFA onboarding (2026-11-12)
+
+```sterling-work-record
+{
+  "id": "pending:admin-granted-kite-login-telegram-mfa-20261112",
+  "status": "pending",
+  "title": "Separate administrator-approved Kite login permission from user Telegram MFA invitation",
+  "branch": "security/admin-granted-kite-login-20261112",
+  "goal": "Authorize a Sterling user to manage only their own Kite login after explicit administrator grant, and let admin send a nonsecret MFA onboarding invitation to an approved dedicated bot destination",
+  "scope": "Persistent SQLite admin-granted expiring Kite-login permission, audited CAS mutation, all interactive login/session boundaries, Telegram admin-bot leakage containment, MFA invitation endpoint, admin/user UI, isolated tests and architecture handover",
+  "blocker": "User bot worker, verified Telegram identity enrollment and per-feature bot grants not implemented; shared production backend maintenance requires independently verified customer-safe restart evidence",
+  "plan": [
+    "Only designated admin can grant/revoke per-user Kite login management with expiry and revision; default deny and preserve protective sessions.",
+    "Require explicit permission for signed Kite callback, interactive browser login, assisted login and owner login credential management.",
+    "Restrict the existing admin Telegram controller from performing customer-assisted login and customer-targeted login reminders.",
+    "Allow rate-limited MFA setup invitation through a configured reachable dedicated non-admin Telegram bot only; no TOTP seed, QR or recovery code leaves authenticated Sterling.",
+    "Implement full two-bot system, approved Telegram identity enrollment, command-level feature gates and account-bound callbacks in later separately tested work."
+  ],
+  "verification": [
+    "173 backend focused security/login/account isolation tests passed",
+    "TypeScript strict typecheck and seven focused frontend tests passed",
+    "bash -n scripts/sterlingctl, Python compileall, git diff --check",
+    "Production bot, shared backend restart, polling and interactive user-bot acceptance NOT tested"
+  ],
+  "validation": [
+    "All changes in isolated worktree with synthetic database/bot transport; no production service or customer Kite session touched.",
+    "Current public UI still previously observed at ca2098cd9560, not this branch."
+  ],
+  "reconciliation": "Review security diff and complete independent user-bot deployment before merging/production. This milestone does NOT claim full Telegram redesign."
+}
+```
+
+## Separate Telegram user bot — Phase 2 (2026-11-12)
+
+```sterling-work-record
+{
+  "id": "pending:telegram-user-identity-approval-v2-20261112",
+  "status": "pending",
+  "title": "Separate admin/user Telegram bots with verified enrollment, per-feature grants and secure MFA guidance",
+  "branch": "feat/telegram-user-approval-bot-20261112",
+  "goal": "Redesign Telegram administration and user onboarding while preserving per-Sterling-user isolation and no implicit Kite authority",
+  "scope": "New user bot token management and independent poller; private /start proof; DB-approved users/grants/revocation; admin and user UI; admin bot platform-only command containment; MFA invitation bound to approved security-help grant",
+  "blocker": "Depends on draft PR #636 and full independent review; legacy outbound alert migration and live tenant restart safety are unverified; user bot not configured in production",
+  "plan": [
+    "Admin configures distinct BotFather user bot in guided UI.",
+    "User submits Telegram ID, proves it from the exact private Telegram sender and receives admin approval.",
+    "Server enforces per-feature, expiry and revocation checks for every bot action.",
+    "Migrate existing legacy customer alerts separately with delivery and rollback proof before backend deployment."
+  ],
+  "verification": [
+    "PYTHONPATH=backend backend/.venv/bin/python -m pytest -q backend/tests/test_telegram_user_enrollment.py backend/tests/test_telegram_mfa_setup_invite.py backend/tests/test_telegram_desk_owner.py backend/tests/test_telegram_kite.py backend/tests/test_telegram_mobile_login.py backend/tests/test_telegram_user_alerts.py backend/tests/test_telegram_desk.py backend/tests/test_telegram_kite_login.py backend/tests/test_telegram_login_upgrade.py backend/tests/test_kite_login_admin_grants.py backend/tests/test_kite_assisted_login.py backend/tests/test_account_policy.py backend/tests/test_configuration_policy.py",
+    "cd frontend && ./node_modules/.bin/tsc --noEmit && ./node_modules/.bin/vitest run src/components/kite/__tests__/MyTelegramCard.test.tsx src/components/admin/__tests__/Administration.test.tsx src/components/admin/AccessEditor.test.tsx",
+    "cd frontend && npm run build"
+  ],
+  "validation": [
+    "Backend base regression suite 211 passed; supplementary policy tests 12 passed.",
+    "Frontend TypeScript, production build, 22 focused UI tests passed.",
+    "No real Telegram bot/credential/broker use and no live service restart/deploy performed."
+  ],
+  "reconciliation": "Explicit review required for bot identity proof, legacy alert delivery migration, independent security approval, real device and production release gate."
+}
+```
+
+## Per-user Telegram alert migration cutover (2026-11-12)
+
+```sterling-work-record
+{
+  "id": "pending:telegram-alert-migration-cutover-20261112",
+  "status": "pending",
+  "title": "Proof-gated per-tenant legacy Telegram alert cutover to verified user bot",
+  "branch": "feat/telegram-user-alert-cutover-20261112",
+  "goal": "Prevent cross-user and admin-bot disclosures during customer alert migration without dropping protective lifecycle evidence",
+  "scope": "Admin CAS-activated route and user confirmation; live and simulation outbox preflight; routed lifecycle/signal/notification/Snapback adapters; customer legacy-conversion alert isolation; UI and regressions",
+  "blocker": "Depends on draft PRs #636/#637, distinct bot provisioning, independent security review, real Telegram two-way proof, live outgoing alert migration/rollback acceptance, and shared backend maintenance gate; not deployed",
+  "plan": [
+    "Verify customer bot identity and user /confirmalerts receipt; require individual admin authorization.",
+    "Activate only when both live and simulation lifecycle queues are readable and empty under a single SQLite transaction.",
+    "Route every audited sender to the verified user bot without legacy fallback after cutover; preserve old configs as audit evidence.",
+    "Retain failed lifecycle events, block old signals replay and enforce bot-token-rotation re-confirmation.",
+    "Reject rollback to any older backend binary that ignores the persisted cutover state."
+  ],
+  "verification": [
+    "PYTHONPATH=backend python -m pytest -q backend/tests/test_telegram_user_alert_cutover.py backend/tests/test_telegram_user_enrollment.py backend/tests/test_telegram_mfa_setup_invite.py backend/tests/test_telegram_kite.py backend/tests/test_telegram_user_alerts.py backend/tests/services/test_telegram_alert_delivery.py backend/tests/services/test_telegram_lifecycle_outbox.py backend/tests/test_telegram_login_confirmation.py backend/tests/test_telegram_kite_login.py backend/tests/test_telegram_desk_owner.py backend/tests/services/test_notification_channels.py backend/tests/services/test_notification_router.py backend/tests/unit/test_snapback_alert_telegram_sink.py backend/tests/unit/test_snapback_alert_delivery_audit.py",
+    "cd frontend && ./node_modules/.bin/tsc --noEmit && ./node_modules/.bin/vitest run src/components/admin/TelegramAccessHub.test.tsx src/components/admin/__tests__/Administration.test.tsx src/components/admin/AccessEditor.test.tsx src/components/kite/__tests__/MyTelegramCard.test.tsx",
+    "cd frontend && npm run build"
+  ],
+  "validation": [
+    "226 backend tests passed before last negative-case additions; 19 dedicated cutover tests passed afterward.",
+    "25 focused frontend tests, TypeScript and production build passed.",
+    "No live customer broker or Telegram interaction and no production restart performed."
+  ],
+  "reconciliation": "Preserve historic legacy destination data; block old-binary rollback after cutover; repeat final pinned-head verification before any production approval."
+}
+```
+
+## Durable Telegram legacy delivery leases (2026-11-12)
+
+```sterling-work-record
+{
+  "id": "pending:telegram-cutover-legacy-lease-20261112",
+  "status": "pending",
+  "title": "Durable per-tenant legacy Telegram delivery barrier across admin cutover",
+  "branch": "security/telegram-cutover-delivery-lease-20261112",
+  "goal": "Prevent a selected historic Telegram recipient from receiving sensitive customer messages after their administrator-approved user-bot cutover",
+  "scope": "SQLite in-flight recipient lease, atomic activation guard, owner simulation mapping, all legacy send adapters, operator count UI, crash-safe no-timeout policy and regression tests",
+  "blocker": "Independent review required. Requires stacked drafts #636, #637, #638, exact release compatibility and no prior-version workers; real live getUpdates/sendMessage and broker-safe release unverified.",
+  "plan": [
+    "Apply durable old-recipient reservation in each upgraded network-send adapter; block admin activation until every lease releases.",
+    "Map simulation identities to their real owner for routing and reservations.",
+    "Leave crash leases durable rather than guessing a timeout; require independently reviewed recovery.",
+    "Verify full Telegram/Kite account ownership regressions; prohibit pre-lease worker rollback after user-bot activation."
+  ],
+  "verification": [
+    "PYTHONPATH=backend python -m pytest -q backend/tests/test_telegram_user_alert_cutover.py backend/tests/test_telegram_user_enrollment.py backend/tests/test_telegram_mfa_setup_invite.py backend/tests/test_telegram_kite.py backend/tests/test_telegram_user_alerts.py backend/tests/services/test_telegram_alert_delivery.py backend/tests/services/test_telegram_lifecycle_outbox.py backend/tests/test_telegram_login_confirmation.py backend/tests/test_telegram_kite_login.py backend/tests/test_telegram_desk_owner.py backend/tests/services/test_notification_channels.py backend/tests/services/test_notification_router.py backend/tests/unit/test_snapback_alert_telegram_sink.py backend/tests/unit/test_snapback_alert_delivery_audit.py backend/tests/test_telegram_welcome_clean.py backend/tests/test_telegram_recovery_20261028.py backend/tests/test_telegram_operator.py backend/tests/test_telegram_menu_recovery.py",
+    "PYTHONPATH=backend python -m pytest -q backend/tests/test_account_policy.py backend/tests/test_configuration_policy.py backend/tests/test_kite_login_admin_grants.py backend/tests/test_kite_assisted_login.py backend/tests/test_telegram_mobile_login.py backend/tests/test_telegram_desk.py backend/tests/test_telegram_sign_in.py",
+    "cd frontend && ./node_modules/.bin/tsc --noEmit && ./node_modules/.bin/vitest run src/components/admin/TelegramAccessHub.test.tsx src/components/admin/__tests__/Administration.test.tsx src/components/admin/AccessEditor.test.tsx src/components/kite/__tests__/MyTelegramCard.test.tsx && npm run build"
+  ],
+  "validation": [
+    "285 Telegram/notifications backend tests passed; 127 account-policy/Kite auth tests passed; 26 frontend UI tests plus TypeScript and build passed.",
+    "Dedicated real-SQLite lease interleaving tests demonstrate no old-recipient network call after activation.",
+    "No broker login, customer Telegram API use, production restart, merge or deploy."
+  ],
+  "reconciliation": "Hosted CI, immutable worker fleet verification, single-process Telegram polling, supervised orphan lease recovery, recipient migration checks, independently reviewed rollback and release gates remain open."
+}
+```
+
+## Fenced Telegram polling and release compatibility (2026-11-13)
+
+```sterling-work-record
+{
+  "id": "pending:telegram-fenced-polling-release-20261113",
+  "status": "pending",
+  "title": "Fenced one-owner Telegram pollers, durable update offsets and rollback compatibility preflight",
+  "branch": "security/telegram-fenced-poll-rollback-20261113",
+  "goal": "Prevent duplicate admin/user getUpdates pollers, stale confirmation replay after bot token rotation, and legacy customer target mutation after user-bot cutover",
+  "scope": "Per-token fenced SQLite owner epochs and renewals; two independently supervised pollers; persisted per-token update offset; first-new-token stale queue skip; provider webhook conflict detection; legacy user/admin target CRUD guards and no destructive backlog expiry; read-only candidate rollback preflight and operator runbook",
+  "blocker": "Depends on draft PR #639 and predecessors (#638/#637/#636); separate BotFather user bot, real-device approval and alert receipt, independent security, hosted CI, single DB/worker proof, clock synchronization, rollback restore and broker-safe release remain unverified.",
+  "plan": [
+    "Block duplicate same-token pollers at a shared SQLite fence; cancel on lost lease/rotation while preserving broker runtime.",
+    "Persist user-bot update offsets, skip old provider queue on first token use, refuse stale verification replay.",
+    "Refuse legacy target mutations and provider test sends after migration and preserve every pending lifecycle event.",
+    "Fail static release checker for incompatible source, active old-send leases, active poll claims or missing DB schema; never imply release approval.",
+    "Keep all PRs draft until real Telegram, multi-host, rollback and broker maintenance proofs pass."
+  ],
+  "verification": [
+    "PYTHONPATH=backend python -m pytest -q backend/tests/test_telegram_poll_ownership.py backend/tests/test_telegram_release_preflight.py backend/tests/test_telegram_user_alert_cutover.py backend/tests/test_telegram_user_enrollment.py backend/tests/test_telegram_mfa_setup_invite.py backend/tests/test_telegram_kite.py backend/tests/test_telegram_user_alerts.py backend/tests/services/test_telegram_alert_delivery.py backend/tests/services/test_telegram_lifecycle_outbox.py backend/tests/test_telegram_login_confirmation.py backend/tests/test_telegram_kite_login.py backend/tests/test_telegram_desk_owner.py backend/tests/services/test_notification_channels.py backend/tests/services/test_notification_router.py backend/tests/unit/test_snapback_alert_telegram_sink.py backend/tests/unit/test_snapback_alert_delivery_audit.py backend/tests/test_telegram_welcome_clean.py backend/tests/test_telegram_recovery_20261028.py backend/tests/test_telegram_operator.py backend/tests/test_telegram_menu_recovery.py",
+    "PYTHONPATH=backend python -m pytest -q backend/tests/test_account_policy.py backend/tests/test_configuration_policy.py backend/tests/test_kite_login_admin_grants.py backend/tests/test_kite_assisted_login.py backend/tests/test_telegram_mobile_login.py backend/tests/test_telegram_desk.py backend/tests/test_telegram_sign_in.py",
+    "cd frontend && ./node_modules/.bin/tsc --noEmit && ./node_modules/.bin/vitest run src/components/admin/TelegramAccessHub.test.tsx src/components/admin/__tests__/Administration.test.tsx src/components/admin/AccessEditor.test.tsx src/components/kite/__tests__/MyTelegramCard.test.tsx && npm run build"
+  ],
+  "validation": [
+    "304 selected Telegram/notifications backend tests passed, 127 account/Kite authorization tests passed.",
+    "26 focused UI tests, TypeScript and production frontend build passed.",
+    "A presentation-manager identity mismatch assertion failed on both unchanged PR #639 and current branch and remains unrelated to Telegram.",
+    "No production broker/Telegram interactions or service deployment occurred."
+  ],
+  "reconciliation": "Verify exact candidate static preflight after commit, hosted CI, single polling owner across actual hosts, real identity and delivery evidence, independent security approval and compatible release/rollback before deployment."
+}
+```
+
+## Broker Accounts Studio redesign (2026-11-13)
+
+```sterling-work-record
+{
+  "id": "pending:broker-accounts-studio-20261113",
+  "status": "pending",
+  "title": "Broker Accounts Studio with admin-preferred sign-in, owner permissions and Kite verification UX",
+  "branch": "feat/broker-accounts-studio-20261113",
+  "goal": "Redesign Sterling broker connection setup, safe owner assignment, account preference and Kite verification recovery",
+  "scope": "Responsive searchable admin connection library, add/edit/remove and existing safe reassignment, optional preferred after creation, owner-only user sign-in preference, explicit login grants, guided code/recovery, password non-transfer across tenants",
+  "blocker": "Real broker device UX acceptance, security review, provider terms, hosted exact-commit CI, broker safety/rollback and compatible release unverified. Other broker provider auth adapters outside this version.",
+  "plan": [
+    "Admin registers any number of Kite profiles assigned exclusively to regular Sterling users and may request a default sign-in preference.",
+    "Users with explicit administrator login grant select owned profiles and set preferred sign-in without changing active execution identity.",
+    "Keep official Kite login accessible when selector/auth challenge fails; do not fabricate TOTP availability.",
+    "Clear saved session and password on broker reassignment, retaining history and safety gates.",
+    "Complete accessible mobile/desktop acceptance, independent broker-security review and exact-commit CI before release."
+  ],
+  "verification": [
+    "PYTHONPATH=backend python -m pytest -q backend/tests/test_kite_login_preference.py backend/tests/test_kite_accounts.py backend/tests/test_workspace_access.py backend/tests/test_kite_login_admin_grants.py backend/tests/test_kite_assisted_login.py backend/tests/test_account_policy.py backend/tests/test_configuration_policy.py backend/tests/test_kite_login_credentials.py",
+    "cd frontend && ./node_modules/.bin/tsc --noEmit && ./node_modules/.bin/vitest run src/components/admin/BrokerAccountsStudio.test.tsx src/components/admin/__tests__/Administration.test.tsx src/components/kite/__tests__/KiteAssistedLogin.test.tsx src/components/kite/__tests__/ConnectPane.saved-login-access.test.tsx src/components/kite/__tests__/ConnectPane.navigator.test.tsx src/components/kite/__tests__/ConnectPane.settings-hub.test.tsx src/components/kite/__tests__/simulationView.denied.test.tsx",
+    "cd frontend && npm run build"
+  ],
+  "validation": [
+    "171 backend tests passed; 90 final UI tests passed; 10 focused account-preference security tests passed.",
+    "No production broker API or login changes, merge, release or publishing performed.",
+    "Pending independent real-device UX/security verification and final pinned-head test/build."
+  ],
+  "reconciliation": "Support only one owner per broker profile; other broker providers and true multi-user delegated brokerage access need separate broker-approved designs."
+}
+```
+
+
+### Broker verification hidden-field follow-up (2026-11-13)
+
+This draft adds a known Kite-origin verification-method chooser transition **after positive password acceptance and before TOTP input visibility**. The code does not infer a valid broker challenge or submit a human code. `select_verification_method(..., chooser_preselected=True)` avoids toggling the method again. Synthetic regression covers hidden-field and visible-field variants, fake callback capture and untrusted origins. Live Kite mobile/desktop acceptance remains pending.
+
+Final source verification for hidden-field follow-up: **171 backend**, **90 React frontend** tests passed; TypeScript and frontend production bundle passed. Exact hosted PR-head CI, real Kite UX, privacy review, and production rollback acceptance remain unverified.
+
+
+### Broker cancellation truthfulness and permission-read failure (2026-11-13)
+
+Active Kite assisted-login cancellation now verifies the final owner-scoped attempt state before claiming success, including the case where signed broker login completes during DELETE. Unknown outcomes remain unknown. Embedded login blocks requests if permission lookup fails and offers a retry. Source verification: **171 backend** and **94 React UI** tests, TypeScript and frontend build passed; no production Kite activity. See `docs/architecture/STERLING_BROKER_ACCOUNTS_STUDIO_V1.md`.
+
+
+### Broker safe manual-login handoff (2026-11-13)
+
+Before switching from assisted to official Kite login, require a confirmed `cancelled` terminal state of the active owner-scoped attempt. Suppress a second login for completed or unknown outcomes. This avoids conflicting provider sessions while preserving backend-signed callback and trading restrictions. Isolated source verification: **171 backend tests, 96 React UI tests, TypeScript and frontend production build passed**; no real broker calls. PR #641 remains a dependent draft.
+
+## PR changelog visibility amendment (2026-11-13)
+
+```sterling-work-record
+{
+  "id": "pending:integrated-pr-changelog-ui-20261113",
+  "status": "pending",
+  "title": "Expose full GitHub PR changelog in Sterling Pull Requests screen",
+  "branch": "release/telegram-broker-studio-reviewed-20261113",
+  "goal": "Keep integrated PR #644's full change history visible in the app's Pull Requests section without falsely claiming any draft PR was installed.",
+  "scope": "Add bounded optional PR description and explicit truncation contract to authorized report, searchable escaped disclosure in PR UI, and regression tests.",
+  "blocker": "The compatible application frontend/backend has not been deployed and the production broker/Telegram safety gates have not been verified. Never confuse draft PR descriptions with installed Release Notes.",
+  "plan": [
+    "Use GitHub PR list body already retrieved by the existing authorized backend report, with no additional network permissions.",
+    "Display exact GitHub text without evaluating HTML or scripts; warn when unavailable or truncated.",
+    "Retain installed-build Release Notes as a separate source of truth from draft pull requests.",
+    "Run PR-report, authorization, Kite preference, Telegram polling, TypeScript and frontend build tests.",
+    "Require runtime compatibility and independent production release acceptance before deployment."
+  ],
+  "verification": [
+    "PYTHONPATH=backend python -m pytest -q backend/tests/test_pull_request_report.py backend/tests/test_kite_login_preference.py backend/tests/test_telegram_poll_ownership.py backend/tests/test_telegram_release_preflight.py",
+    "cd frontend && ./node_modules/.bin/tsc --noEmit && ./node_modules/.bin/vitest run src/components/kite/__tests__/PullRequestReportPane.test.tsx src/components/kite/__tests__/ChangelogPane.test.tsx src/components/kite/__tests__/ChangelogManifest.test.ts && npm run build"
+  ],
+  "validation": [
+    "39 selected backend tests passed; 21 targeted frontend/release tests passed; TypeScript and production build passed.",
+    "Source-only implementation; no production broker, Telegram, merge, backend restart or Cloudflare publish."
+  ],
+  "reconciliation": "Verify approved PR body is visible and searchable for the correct PR in production after a compatible release, and that the Release Notes page still shows only installed commits."
+}
+```
+
+## Retain merged PR changelog after integration (2026-11-13)
+
+```sterling-work-record
+{
+  "id": "pending:merged-pr-changelog-visible-20261113",
+  "status": "pending",
+  "title": "Keep PR #644 merged changelog visible in Sterling's PR section",
+  "branch": "fix/merged-pr-changelog-visibility-20261113",
+  "goal": "Preserve full changelog when integrated PR #644 changes from open to merged, without claiming any source merge is a live deployment.",
+  "scope": "Add bounded recent merged PR history to authorized GitHub report, preserve open-only metrics, and display search/filter/merged/deployment states in PR UI.",
+  "blocker": "Host deployment requires fresh broker-maintenance checks, protected backup and restore, frontend/backend compatibility and independent security signoff.",
+  "plan": [
+    "Fetch and validate recent merged GitHub PRs with bounded pagination and retain their submitted body.",
+    "Keep open-only CI and draft totals separate from recently merged changelog entries.",
+    "Display source merge status and warn that production deployment is unverified.",
+    "Test blocked GitHub history, closed-without-merging and completed PR #644 visibility.",
+    "Verify live publication only after coordinated backend and frontend deployment acceptance."
+  ],
+  "verification": [
+    "PYTHONPATH=backend python -m pytest -q backend/tests/test_pull_request_report.py",
+    "cd frontend && ./node_modules/.bin/tsc --noEmit && ./node_modules/.bin/vitest run src/components/kite/__tests__/PullRequestReportPane.test.tsx && npm run build"
+  ],
+  "validation": [
+    "42 selected backend and 29 frontend/release tests passed; TypeScript and production frontend build passed.",
+    "No production broker, Telegram, publisher, main branch or host service changed at this stage."
+  ],
+  "reconciliation": "Verify #644 appears as Merged in Sterling's PR screen after deployment and its full changelog is readable, while runtime release SHA remains separately labeled."
+}
+```
+
+## P0 production maintenance inventory diagnosis (2026-11-13)
+
+```sterling-work-record
+{
+  "id": "pending:production-inventory-readiness-diagnostic-20261113",
+  "status": "pending",
+  "title": "Read-only redacted local Kite session readiness for blocked maintenance restart",
+  "branch": "fix/maintenance-inventory-diagnostics-20261113",
+  "goal": "Identify missing, expired or locally unverified Kite sessions without exposing other Sterling users' broker details or bypassing the global broker inventory gate.",
+  "scope": "Add stdlib-only SQLite read-only diagnostic from immutable backup coverage metadata, tenant-redacted aggregate statuses, no Kite API calls and no credential decryption.",
+  "blocker": "Actual provider inventory is UNKNOWN. Production host is not connected to the cloud development Box; operator-authorized Kite reads and coordinated deployment remain necessary.",
+  "plan": [
+    "Use coverage evidence to locate the canonical live journal and refuse missing or ambiguous sources.",
+    "Count live session readiness without displaying names, IDs, tokens, API keys or holdings.",
+    "Classify local expiry at the broker 06:00 IST reset without claiming live token acceptance.",
+    "Require each affected account's Sterling user to reconnect through their authorized Kite flow, not an admin impersonation.",
+    "Rerun the original maintenance gate and obtain authorized broker/rollback proof before deployment."
+  ],
+  "verification": [
+    "PYTHONPATH=backend python -m pytest -q backend/tests/unit/test_maintenance_inventory_diagnostics.py backend/tests/unit/test_maintenance_release.py backend/tests/unit/test_external_positions.py",
+    "python3 -m py_compile scripts/diagnose_kite_inventory.py"
+  ],
+  "validation": [
+    "82 backend tests passed across maintenance, external broker exposure, local inventory and snapshots; Python compile succeeded.",
+    "No production services, sessions, database contents, broker account routing, main branch or Cloudflare publication modified."
+  ],
+  "reconciliation": "The diagnostic counts are not broker positions. Unknown full inventory remains a hard block on maintenance restart until original proof passes."
+}
+```
+
+## Development-only release exceptions and To-do register — 13 November 2026
+
+The operator executed the seeder against the actual Sterling runtime and pasted terminal evidence showing all 11 items created and read back. The GitHub-only session cannot directly inspect the private database; the user-supplied execution log is the reconciliation evidence.
+The feature branch adds a visible Overridden Rules tab, an idempotent seed script to write the user's real To-do database when run locally, a narrowly scoped synthetic-only dev maintenance exception, and tests.
+Existing live-mode Kite profiles on the Ubuntu host still block restarting the shared trading backend; no broker inventory or safe backend restart has been proven.
+
+```sterling-work-record
+{
+  "id": "pending:development-release-exceptions",
+  "status": "reconciled",
+  "title": "Development-only release exceptions, audited register and scalable backend release separation",
+  "branch": "feature/development-release-exceptions-20261113",
+  "goal": "Track development release waivers in the real To-do and allow broker-free synthetic-only maintenance without missing-user-login dependencies.",
+  "scope": "TodoPane.tsx, seed_overridden_rules_todos.py, maintenance_release.py, maintenance gate tests, development exception register and the operator rollout runbook.",
+  "blocker": "Live Sterling runtime and authenticated To-do storage are on the operator Ubuntu host; this GitHub-only session cannot call scripts/sterling_todo.py against that database. No release/backend restart access.",
+  "plan": [
+    "Show an Overridden Rules view in existing per-user To-do without creating a substitute tracker.",
+    "Seed and read back remediation items on the operator's configured runtime; preserve existing edits.",
+    "Implement explicitly opted-in synthetic-only development maintenance exception with mandatory logged evidence and no real Kite account eligibility.",
+    "Keep SAFE_MODE, HALT, backup restore and trade entry guards unchanged.",
+    "Test rejected real-mode, inactive real and legacy-paper registry profiles; test auditing and restore gates.",
+    "Separately design API-worker deployment isolation and tenanted recovery before allowing live accounts to deploy independently."
+  ],
+  "verification": [
+    "On a feature branch checkout, inspect the changes and run focused backend tests and frontend TypeScript/build; note any missing dependencies.",
+    "Run the seed script with the configured Sterling backend runtime and confirm Overridden Rules rows appear in KITE > To-do and To-do > History.",
+    "Verify a broker-free synthetic-only development fixture can pass its narrow maintenance gate with explicit flag and audit record, but a live registered Kite profile cannot.",
+    "Verify SAFE_MODE/HALT/backup remain mandatory and production/realtime Kite use still fail closed.",
+    "Only after correct rollout and independent checks, verify exact running backend/frontend SHAs and local/public health endpoints."
+  ],
+  "validation": [
+    "GitHub file changes committed on feature branch; no backend/frontend tests run in the operator runtime.",
+    "Actual live host evidence: two live-mode profiles, one missing token, one unverified; maintenance_restart_allowed=false; prior isolated restore passed.",
+    "No broker credential access, service restart, live To-do mutation, merge, or deployment by this session.",
+    "Operator terminal output on 13 November 2026 confirms idempotent seeder saved 11 Overridden Rules To-do rows and independently read them back with 12-character IDs (all status later; actor AI). This verifies database registration, not build/test/deployment."
+  ],
+  "reconciliation": "Operator ran committed seeder against their configured Sterling runtime, created 11 real To-do items and verified them through scripts/sterling_todo.py list --topic 'Overridden Rules'. Anchor saved ID ebd5b499e2ba; all other saved IDs in registered_items. GitHub session has no direct host database access; source evidence is user-supplied terminal output.",
+  "todo_id": "ebd5b499e2ba",
+  "registered_items": {
+    "ebd5b499e2ba": "Separate API/frontend lifecycle from Kite execution",
+    "73064dc81eeb": "Tenant-scoped broker session readiness",
+    "295bbefd800f": "Crash-safe worker handoff and recovery",
+    "a06dd92c2472": "Synthetic simulation isolation",
+    "009b9eec906c": "Replace global flatness gate",
+    "036e44938c39": "Broker archive versus removal",
+    "ba967e04b7be": "Time-bounded procedural waiver ledger",
+    "9ba08612f15d": "Schema compatibility and blue-green",
+    "89e4092d2ccd": "Deferred-rule observability",
+    "e5ece2ce32d5": "Production CI and approval restoration",
+    "91b6a3a50c02": "Release reconciliation"
+  }
+}
+```
+
+**13 November 2026 tracking reconciliation:** User-provided Ubuntu output shows 11 real saved To-do entries under topic Overridden Rules with status later. Anchor: ebd5b499e2ba. Remaining IDs: 73064dc81eeb, 295bbefd800f, a06dd92c2472, 009b9eec906c, 036e44938c39, ba967e04b7be, 9ba08612f15d, 89e4092d2ccd, e5ece2ce32d5, 91b6a3a50c02. No runtime gate change or backend deployment occurred.
+
+## Meridian theme — 13 November 2026
+
+- Status: pending; local implementation and validation complete. Live tracking
+  reconciliation remains pending. Not merged and not deployed.
+- Branch: `ccr-a3c0944b-vfrf8f`.
+- Goal: add a new app-wide Light and Dark theme, Meridian, built from the
+  Impeccable design rules, the Ponytail reuse rule and the SlopMonster copy rules.
+- Scope: frontend appearance catalog, theme tokens and stylesheet, theme pickers,
+  chart neutrals, unit and e2e coverage, `DESIGN.md`, `PRODUCT.md` and the
+  `ui:meridian` audit. No backend, trading, execution or broker change.
+- Trading colours (buy/sell, profit/loss, status tints, chart studies) and the
+  Kite orange/blue identity are never aliased by the theme. TV and Radio keep
+  their own workspace identity, as Stellar does.
+
+```sterling-work-record
+{
+  "id": "pending:meridian-theme-20261113",
+  "status": "pending",
+  "title": "Add the Meridian Light and Dark theme with design and copy audits",
+  "branch": "ccr-a3c0944b-vfrf8f",
+  "goal": "Offer one more app-wide theme that is flat, high-contrast and plain-spoken, and keep it that way with automated design and copy checks.",
+  "scope": "Frontend theme tokens, stylesheet, catalog, theme pickers, chart neutrals, tests, DESIGN.md, PRODUCT.md, the ui:meridian audit script, and phases 1 and 2 of the Meridian layout (Home hub, Administration and the shared account menu, CSS only) with docs/design/meridian-redesign-plan.md. No backend, trading, execution or broker code.",
+  "blocker": "The operator tracker runtime is not available in this cloud container: scripts/sterling_todo.py fails on a missing pydantic_settings module, and no backend runtime or database is mounted.",
+  "plan": [
+    "Add Meridian and Meridian Dark as token dictionaries on the existing neutral-role map, with no new component layer.",
+    "Style fields, tables, dialogs, headers, hub tiles and KITE chrome in a gated stylesheet that never touches trading colours.",
+    "Register the themes in the catalog, store, theme menu, account menu, chart neutrals and e2e matrices.",
+    "Add unit tests for contrast, token parity and the trading-colour guard, and an audit that runs the Impeccable detector and the SlopMonster scorer.",
+    "Phase 1 layout under Meridian: Home hub as a launcher list and Administration with working content first, CSS only.",
+    "Phase 2: scope the account menu to the Meridian accent and lay out theme chips in a grid.",
+    "Publish the phased plan for the remaining surfaces in docs/design/meridian-redesign-plan.md.",
+    "Reconcile the live KITE To-do item when tracker access returns."
+  ],
+  "verification": [
+    "Open Home, choose Meridian from the account menu; expect a flat pale teal-grey canvas with teal actions and no gradients.",
+    "Choose Meridian Dark; expect a deep teal-black canvas, and expect the Kite top navigation to stay orange inside KITE.",
+    "Open KITE; expect buy/sell and profit/loss colours unchanged from Light and Dark.",
+    "Tab through any form; expect an amber focus ring that differs from the teal selection colour.",
+    "Reload; expect the chosen theme to persist.",
+    "Open Settings > Themes & appearance with Meridian selected; change Density, Home layout and Colour, and expect the page to follow each change and keep it after a reload.",
+    "With Meridian on, open Home; expect one row per workspace with a single Open button and no 3D art. Open Administration; expect the user directory near the top and no access-layers illustration."
+  ],
+  "validation": [
+    "Meridian unit suite: 39 tests passed. Appearance, theme menu and account menu suites passed.",
+    "Full frontend unit run: 3,360 passed and 7 failed; the same 7 fail on the untouched main checkout (media styles, mobile zoom, SDL font-size ratchet, TV integration).",
+    "SDL literal ratchet: rgb/hsl, z-index and radius counts equal the baseline; hex rose within its budget.",
+    "tsc --noEmit and the production build passed.",
+    "Playwright theme-contrast for meridian and meridian-dark: 20 of 20 passed across Home, KITE, Administration, TV and Radio at 390 and 1440 px.",
+    "Playwright interface-guidelines for meridian: 32 passed, 16 failed with the same missing-main-landmark failure that Magic shows in this container (no backend); not treated as a pass.",
+    "npm run ui:meridian: Impeccable detector found nothing in the Meridian files; SlopMonster scored 5/5 on DESIGN.md, PRODUCT.md and the picker copy. The detector ran on files only, not on a live page.",
+    "Phase 1 layout reviewed in screenshots at 1440 and 390 px after a fresh build; theme-contrast e2e re-run 20 of 20 on the rebuilt app. The e2e harness serves the built dist, so an earlier screenshot of the hub icons came from a stale build.",
+    "Phase 2: account menu open on every route, 20 of 20 Meridian contrast runs pass (one KITE run failed before the accent scope); theme-contrast for Meridian, Magic and Stellar 60 of 60; unit 274 passed.",
+    "Pre-existing unit failures: media exports and TV integration pass once media:styles has run (npm test does this in pretest); the mobile-zoom test harness lacked navigator and was fixed. The SDL font-size literal ratchet still fails on main (2381 against a budget of 2312) and was not changed.",
+    "Phase 7 (this follow-up): 390 px survey of all five routes found no horizontal overflow; the header workspace name now truncates with an ellipsis. Theme-contrast for Meridian, Magic and Stellar 60 of 60; unit 272 passed. Phases 3 to 5 were not completed because they need rendered live or fixture data.",
+    "Phases 3 to 5 (this follow-up): KITE Dashboard, Orders, Holdings and Positions rendered with synthetic broker data. Orders rows are now one line; the holdings search icon no longer overlaps its placeholder; the BUY chip passes contrast. Remaining contrast findings are Kite red, orange and blue, identical in Light and Magic. Positions still needs sideways scrolling for Qty, LTP and P&L (fixed 790 px table in a 330 px pane); a first attempt to shrink it made columns overlap and was reverted. Theme-contrast for Meridian, Magic and Stellar 60 of 60; unit 272 passed.",
+    "User options: Settings > Themes & appearance > Meridian adds Density (standard, compact, roomy), Home layout (list or cards) and Colour (teal, indigo, graphite, plum). Stored as meridianDensity, meridianHome and meridianAccent; older saved packages load with defaults. Unit tests cover validation, migration, attributes, every accent at WCAG AA, CSS gating and the settings controls (2,675 passed in the targeted run). Rendered and reviewed: cards layout, compact Orders, indigo dark and plum light Administration. Theme-contrast e2e 60 of 60.",
+    "Narrow tables (this follow-up): Positions and Orders columns carry data-col; in a pane under 600 px Meridian hides minor columns (Positions Product, Entry, LTP; Orders Time, Product, Price) with a container query, and the Positions footer label uses a three-column span. Measured with synthetic broker data in the default three-pane layout: Positions fits 331 of 331 px with Instrument, Qty, P&L and Chg. visible (was 790 px with Qty, LTP and P&L off-screen); Orders keeps Type, Instrument, Qty and Status (COMPLETE no longer cut off) and only Modify and Cancel need a short scroll (408 of 283 px). A first attempt with visibility collapse shrank the table and was reverted. Setting meridianTables (priority or scroll). Unit 2,191 passed in the targeted run.",
+    "Trading colours (this follow-up): opt-in meridianTrading (classic or contrast). Contrast keeps each hue and deepens red, orange, blue and green on light surfaces, lifts red on dark, and uses text-on-accent on the dark Buy and Sell buttons. Synthetic-data audit of Dashboard, Orders, Holdings and Positions: classic 3 to 6 findings per tab in light and 2 in dark; contrast 0 in both. Unit tests cover contrast on every surface and status tint, hue preservation within 12 degrees, token scope and CSS scope (2,684 passed in the targeted run). The order ticket was reviewed and left alone: it is a Kite identity surface with the same findings in Light.",
+    "Not verified: real broker data, the live product, and a rendered check of every KITE pane."
+  ],
+  "reconciliation": "Find or create the real KITE To-do item, save these details, read it back, set this record to reconciled and add the real todo_id."
+}
+```

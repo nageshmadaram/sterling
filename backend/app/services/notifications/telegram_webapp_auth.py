@@ -90,9 +90,13 @@ async def tma_user(request: Request) -> UserContext:
     if request.headers.get('X-Sterling-View', '').lower() == 'simulation':
         raise HTTPException(403, 'Mini App broker controls are available in Live view only.')
     raw = request.headers.get('X-Telegram-Init-Data', '')
-    if raw:
-        user = resolve_user(raw)
-        return UserContext(user_id=user.id, username=user.username, role=user.role)
+    # Signed Telegram launch data proves Telegram identity, not completed Sterling MFA.
+    # Never give direct API authority on initData alone, even for controller chat.
     if not request.headers.get('Authorization', '').startswith('Bearer '):
-        raise HTTPException(401, 'Open this Mini App from Telegram or sign into Sterling.')
-    return await get_current_user(request)
+        raise HTTPException(401, 'Complete Sterling authenticator verification first.')
+    context = await get_current_user(request)
+    if raw:
+        linked = resolve_user(raw)
+        if linked.id != context.user_id:
+            raise HTTPException(403, 'Telegram account does not match verified session.')
+    return context

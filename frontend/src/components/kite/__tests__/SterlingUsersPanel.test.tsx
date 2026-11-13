@@ -33,7 +33,7 @@ describe('Sterling users', () => {
     fireEvent.change(screen.getByLabelText('Repeat password'), { target: { value: 'Synthetic-password-123' } });
     api.post.mockResolvedValue({ id: 'new' });
     fireEvent.click(screen.getByRole('button', { name: 'Save user' }));
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/v1/auth/users', { username: 'new-user', password: 'Synthetic-password-123', role: 'user', active: true, features:{kite:false,radio:false,tv:false},visibility:{kite:true,radio:true,tv:true},configuration:{brokers:{visible:false,grants:[]},telegram:{visible:false,grants:[]},integrations:{visible:false,grants:[]}} }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith('/api/v1/auth/users', { username: 'new-user', password: 'Synthetic-password-123', role: 'user', active: true, features:{kite:false,radio:false,tv:false},visibility:{kite:true,radio:true,tv:true},configuration:{brokers:{visible:false,grants:[]},telegram:{visible:false,grants:[]},integrations:{visible:false,grants:[]},releases:{visible:false,grants:[]}} }));
   });
 });
 
@@ -47,4 +47,50 @@ it('sets initial workspace and settings access in the creation request',async()=
   api.post.mockResolvedValue({id:'configured'});
   fireEvent.click(screen.getByRole('button',{name:'Save user'}));
   await waitFor(()=>expect(api.post).toHaveBeenCalledWith('/api/v1/auth/users',expect.objectContaining({features:{kite:false,radio:true,tv:false},configuration:expect.objectContaining({brokers:{visible:true,grants:[{action:'create',resource_id:'own',expires_at_ms:null}]}})})));
+});
+
+it('shows independent MFA status and requires the administrator OTP for reset', async () => {
+  api.get.mockResolvedValue({current_user_id:'primary',users:[
+    {id:'primary',username:'Sterling',primary:true,role:'admin',active:true,password_set:true,mfa:{enrolled:true,enrollment_pending:false,last_verified_ms:1760000000000}},
+    {id:'member',username:'Member',primary:false,role:'user',active:true,password_set:true,mfa:{enrolled:true,enrollment_pending:false,last_verified_ms:null}},
+  ]});
+  api.post.mockResolvedValue({reset:true});
+  show();
+  fireEvent.click(await screen.findByRole('button',{name:'Manage Member'}));
+  expect(screen.getByText('Authenticator security')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:'Reset authenticator'}));
+  fireEvent.change(screen.getByLabelText('Your administrator TOTP code'),{target:{value:'123456'}});
+  fireEvent.click(screen.getByRole('button',{name:'Confirm reset'}));
+  await waitFor(()=>expect(api.post).toHaveBeenCalledWith('/api/v1/auth/users/member/mfa/reset',{administrator_totp:'123456'}));
+});
+
+it('shows redacted per-user authenticator activity only on administrator request', async () => {
+  api.get.mockImplementation((path: string) => path.endsWith('/mfa/audit')
+    ? Promise.resolve({user_id:'member',events:[{actor_id:'primary',event:'reset',created_ms:1760000000000}]})
+    : Promise.resolve({current_user_id:'primary',users:[
+      {id:'primary',username:'Sterling',primary:true,role:'admin',active:true,password_set:true},
+      {id:'member',username:'Member',primary:false,role:'user',active:true,password_set:true,mfa:{enrolled:true,enrollment_pending:false,last_verified_ms:null}},
+    ]}));
+  show();
+  fireEvent.click(await screen.findByRole('button',{name:'Manage Member'}));
+  expect(api.get).not.toHaveBeenCalledWith('/api/v1/auth/users/member/mfa/audit');
+  fireEvent.click(screen.getByRole('button',{name:'View security activity'}));
+  expect(await screen.findByText(/reset.*administrator/)).toBeInTheDocument();
+  expect(api.get).toHaveBeenCalledWith('/api/v1/auth/users/member/mfa/audit');
+});
+
+it('keeps authenticator reset open after an invalid administrator code', async () => {
+  api.get.mockResolvedValue({current_user_id:'primary',users:[
+    {id:'primary',username:'Sterling',primary:true,role:'admin',active:true,password_set:true},
+    {id:'member',username:'Member',primary:false,role:'user',active:true,password_set:true,mfa:{enrolled:true,enrollment_pending:false,last_verified_ms:null}},
+  ]});
+  api.post.mockRejectedValueOnce(new Error('Code refused'));
+  show();
+  fireEvent.click(await screen.findByRole('button',{name:'Manage Member'}));
+  fireEvent.click(screen.getByRole('button',{name:'Reset authenticator'}));
+  fireEvent.change(screen.getByLabelText('Your administrator TOTP code'),{target:{value:'111111'}});
+  fireEvent.click(screen.getByRole('button',{name:'Confirm reset'}));
+  await screen.findAllByText(/Code refused/);
+  expect(screen.getByRole('button',{name:'Confirm reset'})).toBeInTheDocument();
+  expect(screen.getByLabelText('Your administrator TOTP code')).toHaveValue('111111');
 });

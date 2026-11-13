@@ -79,8 +79,21 @@ def _live_account_exists() -> bool:
         return True
 
 
+def _hermetic_auth_fixture() -> bool:
+    """Only pytest can activate synthetic anonymous login fixtures.
+
+    An environment variable alone cannot make a publicly exposed uvicorn
+    process treat arbitrary visitors as the default administrator.
+    """
+    import sys
+    from app.services import db
+    return 'pytest' in sys.modules and db.under_test() and db.is_disposable_path(db._DB_PATH)
+
+
 def _remote_dev_auth_allowed() -> bool:
-    return _env_flag(ALLOW_REMOTE_DEV_ENV)
+    # No caller, including a test process with an opt-out flag, should be able
+    # to convert a public endpoint into an anonymous administrator.
+    return False
 
 
 def _configured_origin_hosts() -> set[str]:
@@ -310,12 +323,20 @@ def _bearer(request: Request) -> str:
     return value.strip()
 
 
-def _context_from_access_token(token: str) -> UserContext:
+def _context_from_access_token(token: str, *, require_mfa: bool = False) -> UserContext:
+    if require_mfa:
+        from app.services.auth import mfa
+        try:
+            mfa.require_secure_keys()
+        except RuntimeError as exc:
+            raise _unauthorized('Secure authentication configuration required') from exc
     try:
         claims = tokens.decode(token, expected_typ="access")
     except tokens.TokenError as exc:
         raise _unauthorized("Invalid or expired access token") from exc
 
+    if require_mfa and claims.get("mfa") is not True:
+        raise _unauthorized("Authenticator verification required")
     from app.services.auth import user_store
 
     # Tests may call a dependency without entering the application lifespan;
@@ -326,6 +347,8 @@ def _context_from_access_token(token: str) -> UserContext:
         raise _unauthorized("User is inactive or does not exist")
     if int(claims.get("ver", -1)) != int(user.token_version):
         raise _unauthorized("Access token has been revoked")
+    if require_mfa and not user_store.session_is_current(user.id, int(claims['ver']), require_mfa=True):
+        raise _unauthorized("Authenticator enrollment or session was revoked")
 
     return UserContext(user_id=user.id, username=user.username, role=user.role)
 
@@ -349,9 +372,12 @@ async def _authenticate(request: Request) -> UserContext:
     """Who is calling (always a REAL identity; the view is applied afterwards)."""
     token = _bearer(request)
     if token:
-        return _context_from_access_token(token)
+        return _context_from_access_token(token, require_mfa=not _hermetic_auth_fixture())
 
-    if _production():
+    # A public tunnel or reverse proxy may appear as loopback to the backend,
+    # even if the app was launched with ENVIRONMENT=development. No deployable
+    # runtime can use the historical anonymous/default-admin fallback.
+    if _production() or not _hermetic_auth_fixture():
         raise _unauthorized()
 
     refusal = dev_identity_refusal(

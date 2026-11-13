@@ -15,6 +15,17 @@ from app.services.notifications.telegram_webapp_auth import tma_user
 
 @pytest.fixture
 def broker_desk(monkeypatch):
+    # This suite tests the TMA signed login exchange with an explicitly granted
+    # synthetic tenant; default-deny is tested independently.
+    from tests.feature_grants import grant_kite
+    from app.services.auth import account_policy
+    grant_kite('mobile-user')
+    with account_policy.db._conn() as conn:
+        admin_id = conn.execute('SELECT user_id FROM platform_admin WHERE slot=1').fetchone()['user_id']
+    access = account_policy.kite_login_access('mobile-user')
+    if not access.enabled:
+        account_policy.set_kite_login_access(admin_id, 'mobile-user', enabled=True,
+            expires_at_ms=None, expected_revision=account_policy.read('mobile-user').revision)
     accounts.clear()
     acct = accounts.add("mobile-user", KiteAccountCreate(
         label="Mobile", api_key="synthetic-key", api_secret="synthetic-secret", is_paper=True,

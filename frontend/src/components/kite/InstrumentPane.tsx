@@ -5,6 +5,7 @@ import { useAppearance } from '../../appearance/store';
 import { EUROPE_CHART_COLOR_OVERRIDES } from '../../styles/europeTheme';
 import { magicChartColors } from '../../styles/magicTheme';
 import { stellarChartColors } from '../../styles/stellarTheme';
+import { meridianChartColors } from '../../styles/meridianTheme';
 import { k, Icons, tint } from '../../styles/kiteUI';
 import { Glyph } from '../../art/glyphs/Glyph';
 import { useCandles } from '../../hooks/useCandles';
@@ -341,7 +342,7 @@ function ChartView({ symbol, onSymbolChange, trailTarget, signalData }: { symbol
   }, []);
 
   const stellarChrome = stellarChartColors(preset, isDark);
-  const magicMaterial = magicChartColors(preset, isDark);
+  const magicMaterial = magicChartColors(preset, isDark) ?? meridianChartColors(preset, isDark);
   const theme = React.useMemo(() => {
     // Custom themes override chart neutrals only; gain/loss and studies persist.
     const material = magicMaterial;

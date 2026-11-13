@@ -71,8 +71,9 @@ def test_stale_or_forged_data_is_401(world):
 @pytest.mark.asyncio
 async def test_mini_app_requests_act_as_the_linked_user(world):
     request = SimpleNamespace(headers={'X-Telegram-Init-Data': signed(456)})
-    context = await auth.tma_user(request)
-    assert (context.user_id, context.role) == ('asha', 'trader')
+    with pytest.raises(HTTPException) as exc:
+        await auth.tma_user(request)
+    assert exc.value.status_code == 401
 
 
 def test_exchange_issues_a_normal_session(world, monkeypatch):
@@ -81,12 +82,15 @@ def test_exchange_issues_a_normal_session(world, monkeypatch):
     from app.api.v1.endpoints import auth as endpoints
     from app.core import tokens
     monkeypatch.setattr(endpoints, 'check_login', lambda request: None)
+    monkeypatch.setattr(endpoints.mfa, 'challenge', lambda user: 'synthetic-challenge')
+    monkeypatch.setattr(endpoints.mfa, 'status', lambda user_id: {'enrolled': False})
     monkeypatch.setattr('app.services.auth.login_activity.record', lambda *a, **k: None)
     app = FastAPI(); app.include_router(endpoints.router, prefix='/api/v1')
     with TestClient(app) as client:
         ok = client.post('/api/v1/auth/telegram', json={'init_data': signed(456)})
         assert ok.status_code == 200
-        claims = tokens.decode(ok.json()['access_token'], expected_typ='access')
-        assert claims['sub'] == 'asha'
+        assert ok.json()['requires_totp'] is True
+        assert ok.json()['challenge_token'] == 'synthetic-challenge'
+        assert 'access_token' not in ok.json()
         refused = client.post('/api/v1/auth/telegram', json={'init_data': signed(999)})
         assert refused.status_code == 403 and '999' in refused.json()['detail']

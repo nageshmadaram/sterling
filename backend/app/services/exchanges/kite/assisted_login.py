@@ -89,6 +89,8 @@ def active_for_user(user_id: str) -> Attempt | None:
 
 
 def start(user_id, account_id, username, password, credential_version, *, test_only=False):
+    from app.services.auth.account_policy import require_kite_login
+    require_kite_login(user_id)
     # A single pending browser per owner, including double-clicks and other tabs.
     for ident, value in list(attempts.items()):
         if time.monotonic() - value.created > TTL + 60:
@@ -211,12 +213,26 @@ async def browser_login(value, password, version):
                 page.locator('input[autocomplete="one-time-code"], input#totp, input#pin, input#otp, input#twofactor, input[name="totp"], input[placeholder*="TOTP" i], input[placeholder*="OTP" i], input[inputmode="numeric"]')
             ).filter(visible=True).first
             deadline = time.monotonic() + 30
+            chooser_tried = False
+            chooser_exposed = False
             while time.monotonic() < deadline:
                 if result['failure']: raise result['failure']
                 if await otp_field.is_visible():
                     value.credential_status = 'accepted'
                     break
                 if value.test_only and result['accepted']: break
+                # The Kite challenge can show a verification-method chooser
+                # before rendering any input. Waiting for the input before
+                # offering the method choice deadlocks this supported flow.
+                # Only attempt a known Kite-origin method choice AFTER the
+                # broker accepted the password; never guess or submit a code.
+                if result['accepted'] and not chooser_tried:
+                    chooser_tried = True
+                    if await reveal_totp_choice(page):
+                        chooser_exposed = True
+                        value.stage = 'waiting_totp'
+                        value.message = 'Kite accepted your login. Preparing its TOTP verification field…'
+                        continue
                 # Only classify fixed known rejection messages; never return page text.
                 for text in await page.locator('.error, .error-message, [role="alert"]').all_text_contents():
                     failure = rejection(text)
@@ -229,7 +245,8 @@ async def browser_login(value, password, version):
             if value.test_only:
                 value.phase, value.message = 'tested', 'Kite accepted the saved user ID and password. TOTP is still required to log in. No broker session was created by this test.'
                 return
-            value.verification_method = await select_verification_method(page)
+            value.verification_method = await select_verification_method(
+                page, chooser_preselected=chooser_exposed)
             value.stage = 'waiting_totp'
             log.info('Assisted verification field account=%s type=%s id=%s', value.account_id,
                      await otp_field.get_attribute('type'), await otp_field.get_attribute('id'))
@@ -291,10 +308,37 @@ async def install_navigation_guard(context, page, value, state, callback):
     return cdp
 
 
-async def select_verification_method(page):
-    """Select authenticator TOTP only after the asynchronous challenge renders."""
+async def reveal_totp_choice(page) -> bool:
+    """Reveal a supported Kite challenge that hides its code field initially.
+
+    This is an optional, one-time UI transition after Kite's positive login
+    response. It does NOT prove the challenge is ready, accept a code or bypass
+    any broker verification. Unknown pages and methods fail closed.
+    """
+    parsed = urlsplit(str(getattr(page, 'url', '') or ''))
+    if parsed.scheme != 'https' or parsed.hostname != 'kite.zerodha.com':
+        return False
     problem = page.get_by_text('Problem with Mobile App Code?', exact=True).first
-    if await problem.is_visible():
+    if not await problem.is_visible():
+        return False
+    await problem.click()
+    external = page.get_by_text(re.compile(r'^(Use )?(external )?TOTP( instead)?$', re.I)).first
+    try:
+        await external.wait_for(state='visible', timeout=2000)
+    except Exception:
+        # Some Kite versions switch straight to the TOTP method.
+        pass
+    if await external.is_visible():
+        await external.click()
+    return True
+
+
+async def select_verification_method(page, *, chooser_preselected: bool = False):
+    """Identify verification once the field is visible, avoiding repeat chooser clicks."""
+    problem = page.get_by_text('Problem with Mobile App Code?', exact=True).first
+    # If the hidden challenge was already revealed, toggling the chooser again
+    # could undo the method change or hide the verification input.
+    if not chooser_preselected and await problem.is_visible():
         await problem.click()
         external = page.get_by_text(re.compile(r'^(Use )?(external )?TOTP( instead)?$', re.I)).first
         # Some Kite versions switch directly, others first show a method menu.

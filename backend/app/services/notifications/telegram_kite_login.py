@@ -45,17 +45,27 @@ def saved_login(user_id: str, account_id: str) -> tuple[str, str, str]:
     return str(value.get("username") or ""), str(value.get("password") or ""), raw
 
 
-def loginable_accounts() -> list:
-    """Live accounts with API credentials and a saved Kite user ID + password."""
-    from app.services.exchanges.kite import accounts
+def loginable_accounts(user_id: str = "") -> list:
+    """Only show explicitly permitted owner accounts in Telegram.
 
+    The admin controller has no broker-login authority and must NEVER list
+    every tenant's Kite accounts or saved broker usernames.
+    """
+    if not user_id:
+        return []
+    from app.services.auth import account_policy
+    from app.services.exchanges.kite import accounts
+    try:
+        account_policy.require_kite_login(user_id)
+    except (PermissionError, account_policy.PolicyUnavailable):
+        return []
     out = []
-    for acct in accounts.live_accounts():
-        if acct.is_paper or not acct.has_credentials:
+    for acct in accounts.list_accounts(user_id):
+        if acct.user_id != user_id or acct.is_paper or not acct.has_credentials:
             continue
         try:
             username, password, _ = saved_login(acct.user_id, acct.id)
-        except Exception:  # noqa: BLE001 — unreadable credentials are simply not offered
+        except Exception:  # noqa: BLE001
             continue
         if username and password:
             out.append(acct)
@@ -86,7 +96,8 @@ async def start(chat_id: str, message_id: Optional[int], account_id: str = "") -
     from app.services.exchanges.kite import assisted_login
     from app.services.execution_identity_lock import account_lock
 
-    candidates = loginable_accounts()
+    from app.services.notifications.telegram_kite import desk_uid
+    candidates = loginable_accounts(desk_uid())
     if account_id:
         candidates = [a for a in candidates if a.id == account_id]
     if not candidates:

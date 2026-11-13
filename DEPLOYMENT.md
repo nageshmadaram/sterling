@@ -6,6 +6,71 @@ when unset or blank, and independent runtime safety checks also apply. Explicitl
 enabling new entries can place real orders; read the first-day section before
 considering that change.
 
+## Publishing a backend-compatible media release while main has newer MFA code
+
+When `origin/main` contains changed backend runtime modules, the normal
+frontend-only release gate correctly rejects it. A reviewed, immutable
+presentation commit may be published without changing the backend by pinning
+an approved remote release ref. The one-command operator helper:
+
+```bash
+cd ~/Sterling && git fetch --no-tags origin main && \
+  bash -c "$(git show origin/main:scripts/deploy_backend_compatible_media.sh)"
+```
+
+The currently approved media UI source is
+`56e9300fa23a6b33861dcb99431a8c5e3cf7f077`. Its frontend includes the TV/Radio
+redesign and its backend matches the running backend observed on 2026-11-12.
+The script requires exact broker-backend identity, independently stages and
+verifies both build identity files, preserves untracked data and backups, and
+pins the public web manager to a static reviewed release branch. It restarts
+only the web supervisor, verifies the local and public Cloudflare release
+SHAs, and attempts a web-only configuration rollback if activation fails.
+This does NOT deploy the newer MFA backend changes on `origin/main`, and does
+NOT change safe mode, broker protection or trading authorization.
+
+## One-command presentation releases (including TV/Radio)
+
+Use the reviewed `scripts/deploy_presentation.sh` from `main` on the host that
+currently runs the Sterling services. If your local checkout predates the script:
+
+```bash
+cd ~/Sterling
+git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main && \
+  bash -c "$(git show origin/main:scripts/deploy_presentation.sh)"
+```
+
+When the active web service is pinned to an obsolete release branch, the
+wrapper installs a SHA-pinned reviewed web supervisor, enrolls the static
+publisher to origin/main, and restarts **only sterling-web.service**. This
+briefly interrupts presentation and Cloudflare transport, but never restarts
+sterling-backend.service or authorizes new trades. The activation refuses to
+change an unrecognized systemd service or a named Cloudflare domain it cannot
+prove will remain stable. This step is not needed when the service already
+follows origin/main.
+
+The one-shot publisher requires a prebuilt release. When it is missing,
+`scripts/stage_immutable_ui.py` extracts exactly the requested Git commit into
+a separate temporary frontend tree, runs `npm ci` and the production build,
+verifies both committed build identities, and stages that artifact without
+changing the published pointer. It does not depend on an older pinned manager
+building the release or share its `committed-source` directory. Failure leaves
+the public app unchanged; diagnostics are in
+`.runtime/stack/isolated-stage-build.log`.
+
+This command preserves untracked data and a running broker backend, requires
+a clean tracked `main` checkout, fast-forwards only, and promotes the committed
+frontend. It permits *only* the backend-served `tv.html` and `radio.html` files
+to change without restarting trading, because the unchanged authenticated
+media endpoint rereads these templates on each access. The publisher verifies
+the exact installed HTML blobs, process ownership, protected frontend/API
+contracts, reviewed gateway and immutable build identity. The Cloudflare URL
+is unchanged. A backend Python, dependency, trading, authorization or unknown
+source change remains a hard stop: use a separately reviewed backend rollout.
+A failed UI promotion leaves the previous published frontend online and
+reports the blocker; do not change service protection or remove untracked files
+to force a release.
+
 ## Automatic frontend publication from `main`
 
 The Sterling presentation supervisor follows `origin/main` with a bounded
@@ -39,6 +104,44 @@ rewritten without risking uncommitted work. Use 5180 or Cloudflare to view
 automatic releases. Backend, broker, database and strategy changes on main
 are **not** deployed by the frontend publisher and require their own controlled
 operator process. Auto-update does not authorize live trading.
+
+
+## Web supervisor identity and versioned systemd deployments
+
+The Sterling web service may deliberately execute an immutable script named
+`scripts/.sterling-web-<full-commit-SHA>.py`, rather than
+`scripts/sterling_stack.py`. Both are valid **presentation** supervisor
+layouts. The status CLI recognizes a pinned manager only when Linux process
+identity proves its UID, exact Python script/cwd under this checkout, and
+a live `run` process. An obsolete PID, symlink, unrelated script, or
+wrong checkout fails closed. Status exposes `manager_script_kind` and
+`manager_source_sha` separately from `release_commit`.
+
+A pinned supervisor is intentionally **not automatically upgraded** by an
+`origin/main` fetch: a new frontend release cannot silently replace
+supervisor code, and a changed backend cannot be deployed through the
+frontend-only publisher. The pin identifies supervisor provenance, not
+the backend version or an approved production release. A manager can be
+healthy while `release_stale=true` due to a required backend upgrade.
+
+For a systemd-managed web process, use the reviewed
+`sterling-web.service` lifecycle. Do not run a competing
+`./sterling.sh up` to replace it: the CLI refuses to terminate an owned,
+active systemd manager because systemd would respawn it. Verify with:
+
+```sh
+systemctl --user show sterling-web.service -p MainPID -p ExecStart -p ActiveState
+./sterling.sh status
+./sterling.sh urls
+curl --fail --max-time 5 http://127.0.0.1:5180/__sterling_web_health
+```
+
+Only a reviewed service-unit update and a presentation-only service restart
+may change the pinned supervisor. Do not change the backend service, disable
+compatibility checks, or claim deployment from systemd's `active` state alone.
+Validate local gateway ownership, public HTTPS, and release SHA parity
+independently. Historical `No space left on device` errors require fresh
+block/inode preflights; they are not evidence that the current disk is full.
 
 ## Local development
 
@@ -159,3 +262,24 @@ account is left alone, an error is logged and a critical alert is sent.
    `./scripts/sterlingctl doctor` has no FAIL.
 6. A backup exists and `restore-check` passed.
 7. You know the three ways to stop entries ([EXECUTION.md](EXECUTION.md)).
+
+## Already-published compatible media UI: no-op
+
+When the web supervisor is already serving the reviewed compatible presentation
+commit `ca2098cd95601a402bebb12292644f029884dd80` against running backend
+`56e9300fa23a6b33861dcb99431a8c5e3cf7f077`, the standard
+`scripts/deploy_presentation.sh` must print `ALREADY_DEPLOYED` and exit
+successfully **before** attempting to deploy older UI artifacts or newer
+`main` MFA backend Python changes. This is NOT an assertion that all of main
+is in production.
+
+The read-only release check verifies the approved immutable release ref, Git
+source/contract and installed media file identities, manager and backend
+runtime status, and the real local and public health/build SHA endpoints.
+Any stale, unknown or mismatched evidence rejects the no-op and continues to
+the existing fail-closed release checks. A confirmed no-op does not fast-forward
+the local checkout, restart web or backend services, retarget Cloudflare, or
+mutate broker orders and settings.
+
+See `docs/qa/PRESENTATION_CA2098_ACCEPTANCE_20261112.md` for the exercised
+Chromium/WebKit media acceptance and outstanding physical iPhone validation.
