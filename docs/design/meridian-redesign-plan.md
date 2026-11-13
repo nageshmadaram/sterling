@@ -19,9 +19,9 @@ Playwright theme-contrast evidence.
 | 1 | Home hub | Launcher list: name, purpose, one action per row; 3D art removed | Done (this PR) |
 | 1 | Administration | Overview strip, compact access note, tier filters as one row; layers illustration removed | Done (this PR) |
 | 2 | Shared shell | Account menu: Meridian accent for selected states in every workspace, theme chips as a two-column grid. Header was already flat. The command palette exists only in the Stellar layout, so it is out of scope here | Done (this PR) |
-| 3 | KITE panes | Pane header density, watchlist rows, signals board, empty and error states | Not started: needs rendered live or fixture data to verify; empty states were reviewed and left as they are |
-| 4 | KITE tables | Orders, positions, holdings: tabular columns, sticky headers, row actions | Partly covered by the generic table rules (tabular figures, quiet header, row hover); not verified on real rows |
-| 5 | Dialogs and forms | Order ticket, login, profile, appearance: one field rhythm, inline validation | Partly covered by the generic field rules (every control and state); order ticket and login not reviewed |
+| 3 | KITE panes | Pane header density, watchlist rows, signals board, empty and error states | Reviewed with synthetic broker data (Dashboard, Orders, Holdings, Positions); no pane-chrome change needed beyond the rules already shipped |
+| 4 | KITE tables | Orders, positions, holdings: tabular columns, sticky headers, row actions | Partly done: ledger cells are compact and never wrap, so each Orders row is one line. Positions still scrolls sideways to reach Qty, LTP and P&L; that needs a component change (column priority), not CSS |
+| 5 | Dialogs and forms | Order ticket, login, profile, appearance: one field rhythm, inline validation | Partly done: generic field rules plus a fix for the holdings search icon overlapping its placeholder. Order ticket and login dialogs not reviewed |
 | 6 | TV and Radio shells | Toolbar and library chrome only; player documents untouched | Reviewed at 390 px with a fixture player; no change needed |
 | 7 | Mobile | 390 px pass on every surface; footer navigation and sheets | Done for the five routes with fixture data: no horizontal overflow; header workspace name now truncates with an ellipsis |
 
@@ -35,3 +35,10 @@ limit does needs a separate request.
 2. `playwright test -c playwright.stellar.config.ts theme-contrast -g "theme meridian"` (rebuild `dist` first: the harness serves the built app).
 3. Screenshots at 1440 and 390 px in both variants, reviewed by a person.
 4. `npm run ui:meridian`.
+
+## How KITE was checked with data
+`frontend/e2e/fixtures/stellarFixture.ts` holds synthetic holdings, positions, margins, quotes and
+candles. Copy `e2e/theme-contrast.spec.ts`, answer `/api/v1/kite/*` GETs from `stellarFixtureData`
+(add a few orders), switch tabs, then screenshot and run `auditVisibleThemeContrast` on each tab.
+Rebuild `dist` first. Contrast findings that remain are Kite's own red, orange and blue, which a
+theme must not change (the same findings appear in Light and Magic).

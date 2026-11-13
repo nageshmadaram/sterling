@@ -362,6 +362,20 @@
   text-align: center;
 }
 
+/* Phases 3 to 5 — KITE data panes. Checked with synthetic broker data in a 390 px middle pane:
+   Positions showed only Product and Instrument, with Qty and P&L off-screen to the right, and
+   Orders wrapped each timestamp over three lines. Ledger cells are now compact and never wrap, so
+   each Orders row is one line. Positions still scrolls sideways to reach Qty, LTP and P&L: the
+   table has a fixed 790 px width inside a ~330 px pane, and shrinking it makes columns overlap,
+   so that needs a component change (column priority), not CSS. */
+:root[data-appearance^="meridian"] :is(.st-ledger-table,.portfolio-table) :is(th,td) {
+  padding: 7px 10px !important;
+  white-space: nowrap;
+}
+:root[data-appearance^="meridian"] .st-ledger-table .st-empty { white-space: normal; }
+/* The holdings search icon overlapped the first letter of "Search" in every theme. */
+:root[data-appearance^="meridian"] .portfolio-search input { padding-inline-start: 28px !important; }
+
 /* Phase 7 — mobile. The workspace name beside the wordmark ("Administration") was clipped
    mid-word at 390 px. Truncate it with an ellipsis instead; the page heading repeats it in full. */
 :root[data-appearance^="meridian"] body .workspace-shell .workspace-header .workspace-current.workspace-active-name {
