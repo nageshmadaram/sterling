@@ -69,43 +69,48 @@ def fetch(url, timeout=8):
 
 
 def public_ready(origin, *, on_error=None):
-    """Verify the HTTPS app, Telegram desk, and private API boundary concurrently.
+    """Prove public visitors only see the login document, not the app shell.
 
-    Each request retains fetch()'s bounded timeout and full TLS certificate
-    verification. Parallel checks avoid serial timeout delays on a bad tunnel.
+    The edge must publish login HTML, an opaque liveness response, and deny a
+    private API. The public / and Telegram entrypoints must redirect to the
+    login experience, never serve the full trading SPA before authentication.
     """
     def failed(code):
         if on_error is not None:on_error(code)
         return False
     if not isinstance(origin, str) or not origin.startswith('https://'):
         return failed('PUBLIC_ORIGIN_INVALID')
-    routes=[('APP','/'),('TELEGRAM','/tma'),
+    routes=[('APP','/'),('LOGIN','/login'),('TELEGRAM','/tma'),
             ('HEALTH','/health'),('PRIVATE_API','/api/v1/tma/data')]
     try:
-        with ThreadPoolExecutor(max_workers=4) as pool:
+        with ThreadPoolExecutor(max_workers=5) as pool:
             tasks=[(role,pool.submit(fetch,origin+path)) for role,path in routes]
             for role,task in tasks:
                 try:
                     status,body=task.result()
                 except urllib.error.HTTPError as error:
                     if role=='PRIVATE_API' and error.code==401:continue
-                    code=f'{role}_HTTP_{error.code}'
-                    return failed(code)
+                    return failed(f'{role}_HTTP_{error.code}')
                 except Exception as error:
                     cause=error.reason if isinstance(error,urllib.error.URLError) else error
-                    # Exception messages and provider bodies can contain tokens.
                     code=('TIMEOUT' if isinstance(cause,TimeoutError) else
                           error_code(cause if isinstance(cause,BaseException) else error))
                     return failed(f'{role}_{code}')
                 if status!=200:return failed(f'{role}_HTTP_{status}')
-                if role=='APP' and 'id="root"' not in body:return failed('APP_SHELL_INVALID')
-                if role=='TELEGRAM' and 'Telegram Mini App' not in body:return failed('TELEGRAM_SHELL_INVALID')
+                if role in ('APP','LOGIN','TELEGRAM'):
+                    # urllib follows the gateway's same-origin 302 redirects.
+                    # This verifies the final HTML is the small public login,
+                    # not the trading application's index.html.
+                    if ('id="password-form"' not in body or
+                            'id="root"' in body or '/assets/' in body):
+                        return failed(f'{role}_LOGIN_BOUNDARY_INVALID')
                 if role=='HEALTH':
                     try:
                         payload=json.loads(body)
                         if not isinstance(payload,dict):return failed('HEALTH_PAYLOAD_INVALID')
                     except (TypeError,ValueError):return failed('HEALTH_PAYLOAD_INVALID')
                     if payload.get('status')!='ok':return failed('HEALTH_NOT_READY')
+                    if set(payload)-{'status'}:return failed('HEALTH_LEAKS_INTERNAL_METADATA')
                 if role=='PRIVATE_API':return failed('PRIVATE_API_AUTH_REQUIRED')
         return True
     except Exception as error:
