@@ -44,3 +44,5 @@ This feature must never:
 A separately authorized operational workflow and independent reviewer remain responsible for any eventual merge, deployment, live-broker approval and release certification.
 
 The GitHub message 'payments have failed or your spending limit needs to be increased' is classified **payment-or-spending (ambiguous)**; 'job was not started' alone is not evidence of a no-runner incident. Resolving this account restriction requires GitHub account administration; no CI protection is bypassed.
+
+The smallest-safe next-action panel prioritizes an explicit **GitHub Billing & plans** account investigation when the provider reports payment failure OR a spending-limit restriction. It must not claim one cause is confirmed, treat a missing runner as the root cause, or request a test fix before jobs have actually started.

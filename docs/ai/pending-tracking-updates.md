@@ -30,7 +30,8 @@
     "New focused classification tests prove job-not-started without cause is unclassified and combined payment/spending wording remains ambiguous.",
     "GitHub Actions is blocked before test execution by GitHub account payment or spending-limit restriction; remote CI is not certified.",
     "No merge, Cloudflare publication, host restart, broker interaction, or live trading was performed.",
-    "Extended GitHub-viewer, release, route authorization and tracker regression: 121 backend tests passed; 38 frontend tracker/navigation tests passed; TypeScript passed."
+    "Extended GitHub-viewer, release, route authorization and tracker regression: 121 backend tests passed; 38 frontend tracker/navigation tests passed; TypeScript passed.",
+    "Release-operation regression: ambiguous GitHub payment/spending-limit check-runs now appear in the P0 next-action list, with tests proving no fictitious executed jobs or no-runner diagnosis; scoped TypeScript and 19 frontend tracker/model tests passed."
   ],
   "reconciliation": "Create or locate the authentic KITE To-do item for the release evidence tracker; save the full record, read back its 12-character ID, and update this pending record to reconciled. Do not fabricate tracker IDs."
 }

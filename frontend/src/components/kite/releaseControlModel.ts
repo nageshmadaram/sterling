@@ -94,6 +94,9 @@ export function releaseGates(
  ];
  const stale=releaseSnapshotStale(evidence,observedAt,expectedSha,reportStale);
  const unknown=stale?'stale':'unverified';
+ const billingOrSpending=evidence.check_runs.some(c=>
+   c.conclusion==='failure'&&c.classification==='infrastructure/billing-or-spending')||
+  evidence.commit_statuses.some(c=>c.status==='failure'&&c.classification==='infrastructure/billing-or-spending');
  const failed=evidence.workflows.some(w=>['failure','timed_out','startup_failure','action_required'].includes(w.conclusion||''))||
   evidence.check_runs.some(c=>['failure','timed_out','startup_failure','action_required'].includes(c.conclusion||''))||
   evidence.commit_statuses.some(c=>['failure','error'].includes(c.status));
@@ -132,7 +135,9 @@ export function releaseGates(
      'Open PR: review, policy rules and current mergeability still require the existing admin-only merge preview.',
     source:'GitHub PR / merge preview'},
   {id:'ci',title:'CI workflows / jobs',state:stale?'stale':failed?'blocked':ciSuccess?'verified':unknown,
-    reason:failed?'A provider recorded failure; inspect executed steps before classifying.':
+    reason:failed?(billingOrSpending?
+       'Provider reports payment failure or spending-limit exhaustion as alternatives; affected jobs did not run, and application-test results are unknown.':
+       'A provider recorded failure; jobs may not have started. Inspect annotations and logs before attributing the cause.'):
       ciSuccess?'All returned workflows and jobs succeeded with executed steps. Coverage is bounded.':
       'Workflow/job coverage or execution evidence is incomplete.',source:'Actions / statuses'},
   {id:'required',title:'Required checks / rulesets',state:stale?'stale':required===null?'unverified':
@@ -167,9 +172,18 @@ export function nextSafeActions(gates:Gate[],evidence:ReleaseEvidence|null){
  if(evidence?.pr?.mergeable===false&&!evidence.pr.draft)
   actions.push('Resolve GitHub merge conflicts or out-of-date branch state; recheck the current head.');
  const allJobs=evidence?.workflows.flatMap(w=>w.jobs)||[];
- if(allJobs.some(j=>j.classification==='infrastructure/no-runner')||
-    evidence?.workflows.some(w=>w.classification==='infrastructure/no-runner'))
-  actions.push('Restore CI runner/billing/capacity; obtain executed jobs before diagnosing application tests.');
+ const classifications=[
+  ...allJobs.map(j=>j.classification),
+  ...(evidence?.workflows.map(w=>w.classification)||[]),
+  ...(evidence?.check_runs.map(c=>c.classification)||[]),
+  ...(evidence?.commit_statuses.map(c=>c.classification)||[]),
+ ];
+ if(classifications.includes('infrastructure/billing-or-spending'))
+  actions.push('P0: In GitHub Billing & plans, determine whether failed account payments or the Actions spending limit stopped jobs; fix the confirmed account condition, then rerun exact-head CI.');
+ else if(classifications.some(c=>c!==undefined&&['infrastructure/payment','infrastructure/spending-limit','infrastructure/billing'].includes(c)))
+  actions.push('P0: Resolve the provider-diagnosed billing, payment or spending-limit restriction in the connected CI account; rerun exact-head jobs.');
+ if(classifications.includes('infrastructure/no-runner'))
+  actions.push('Check the provider runner pool / capacity; obtain started jobs before diagnosing application tests.');
  if(allJobs.some(j=>j.classification==='test-step-failed'))
   actions.push('Read the executed test-step log before attributing its failure to a test assertion or application code.');
  if(allJobs.some(j=>j.classification==='application-test')||
