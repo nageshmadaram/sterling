@@ -299,7 +299,7 @@
      ? `Exploring ${country} · ${ix.list.length.toLocaleString()} ${nouns} indexed globally · Choose an item or refine filters`
      : `Explore ${ix.list.length.toLocaleString()} ${nouns} in ${ix.byIso.size} countries. Select a country or open Search.`;
    }
-   canvas.querySelector('.sd-earth-toolbar').hidden=!searchOpen;canvas.querySelector('[data-open-search]').setAttribute('aria-expanded',String(searchOpen));canvas.querySelector('[data-open-layers]').setAttribute('aria-expanded',String(layersOpen));canvas.querySelector('.sd-map-layers').hidden=!layersOpen;canvas.querySelectorAll('button[data-map-style]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.mapStyle===mapStyle)));
+   canvas.querySelector('.sd-earth-toolbar').hidden=!searchOpen;canvas.querySelector('.sd-map-actions [data-open-search]').setAttribute('aria-expanded',String(searchOpen));canvas.querySelector('[data-open-layers]').setAttribute('aria-expanded',String(layersOpen));canvas.querySelector('.sd-map-layers').hidden=!layersOpen;canvas.querySelectorAll('button[data-map-style]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.mapStyle===mapStyle)));
    canvas.querySelector('[data-map-credit]').innerHTML=mapStyle==='map'?'<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>':`<a href="https://earthdata.nasa.gov/eosdis/science-system-description/eosdis-standard-products" target="_blank" rel="noopener noreferrer">${mapStyle==='terrain'?'NASA/METI ASTER GDEM terrain':mapStyle==='satellite'?'NASA Blue Marble · historical imagery':'NASA Earth Observatory'}</a>`;
    const grip=canvas.querySelector('[data-panel-resize]');grip?.setAttribute('aria-orientation',canvas.clientWidth<700?'horizontal':'vertical');
    globe.setSelection(state.iso,Boolean(detail));globe.setVisible(canvasVisible);canvas.querySelector('[data-search-status]').textContent=state.query?'Matches for “'+state.query+'”':state.iso?(D.countryByIso(state.iso)?.name||'')+' selected':'';
@@ -336,7 +336,7 @@
   function onCanvasClick(event){
    const t=event.target.closest('button,[role="button"]');if(!t||!canvas.contains(t))return;const ix=build();
    if(searchPending)flushSearch();
-   if('openSearch' in t.dataset||'closeSearch' in t.dataset){searchOpen='openSearch' in t.dataset?!searchOpen:false;layersOpen=false;if(!searchOpen)state.query='';renderCanvas();canvas.querySelector(searchOpen?'input':'[data-open-search]').focus({preventScroll:true});return;}
+   if('openSearch' in t.dataset||'closeSearch' in t.dataset){searchOpen='openSearch' in t.dataset?!searchOpen:false;layersOpen=false;if(!searchOpen)state.query='';renderCanvas();canvas.querySelector(searchOpen?'input':'.sd-map-actions [data-open-search]').focus({preventScroll:true});return;}
    if('openLayers' in t.dataset){layersOpen=!layersOpen;searchOpen=false;state.query='';renderCanvas();return;}
    if(t.dataset.mapStyle){mapStyle=t.dataset.mapStyle;globe.setStyle(mapStyle);layersOpen=false;renderCanvas();return;}
    if('retryMap' in t.dataset){globe.retry();return;}
@@ -348,7 +348,7 @@
    else if('toggleFilters' in t.dataset){filtersOpen=!filtersOpen;}
    else if('resetFilters' in t.dataset){state.lang='';state.tag='';state.region='';state.city='';}
    else if('retryCountry' in t.dataset){ensureCountry();return;}
-   else if('closePlace' in t.dataset){Object.assign(state,{iso:'',zoom:'',region:'',city:'',lang:'',tag:'',query:''});countryToken++;countryRequest=null;filtersOpen=false;renderCanvas();canvas.querySelector('[data-open-search]')?.focus({preventScroll:true});return;}
+   else if('closePlace' in t.dataset){Object.assign(state,{iso:'',zoom:'',region:'',city:'',lang:'',tag:'',query:''});countryToken++;countryRequest=null;filtersOpen=false;renderCanvas();canvas.querySelector('.sd-map-actions [data-open-search]')?.focus({preventScroll:true});return;}
    else if(t.dataset.earthZoom){globe.zoom(t.dataset.earthZoom==='in'?1.2:1/1.2);return;}
    else if(t.classList.contains('sd-card')){const keys=[...canvas.querySelectorAll('.sd-card')].map(c=>c.dataset.key);const set=new Set(keys);playKey(t.dataset.key,ix.list.filter(p=>set.has(p.key)).sort((a,b)=>keys.indexOf(a.key)-keys.indexOf(b.key)));return;}
    else return;
@@ -364,7 +364,7 @@
    el.addEventListener('keydown',event=>{
     if(event.target.matches('[data-discovery-search]')&&['ArrowDown','ArrowUp','Enter','Escape'].includes(event.key)){
      event.preventDefault();event.stopPropagation();if(searchPending)flushSearch();const options=[...canvas.querySelectorAll('[data-search-options] [role=option]')];
-     if(event.key==='Escape'){state.query='';searchOpen=false;renderCanvas();canvas.querySelector('[data-open-search]').focus();return;}
+     if(event.key==='Escape'){state.query='';searchOpen=false;renderCanvas();canvas.querySelector('.sd-map-actions [data-open-search]').focus();return;}
      if(event.key==='Enter'){options[searchActive]?.click();return;}
      if(options.length){searchActive=(searchActive+(event.key==='ArrowDown'?1:-1)+options.length)%options.length;options.forEach((row,i)=>row.setAttribute('aria-selected',String(i===searchActive)));event.target.setAttribute('aria-activedescendant',options[searchActive].id);}return;
     }

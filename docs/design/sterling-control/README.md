@@ -46,6 +46,8 @@ Control derives its shortcuts and hidden tools from the existing experience mode
 
 More/Data and More/Backtest migrate to canonical module/local-tab selections. The original tools are retained. Other themes keep their established composition and legacy links. Chart appearance and saved studies are untouched. The media bridge sends only validated neutral colors, local font names and bounded radius values; player state, queue and transport semantics are not part of the material message.
 
+Component contracts are documented in [components.md](components.md); the complete SDL export is [tokens.json](tokens.json).
+
 ## Shared components and behavior
 
 New pages use `PageHeader`, `PageTemplate`, SDL `Button`, `Tabs` and existing SDL controls. The page template supports overview, resource list/detail, analysis, trading, settings, setup, directory, media, activity and recovery composition; a variant is a layout contract, not proof that a workflow has been manually redesigned.

@@ -301,7 +301,7 @@ for(const preset of ['stellar','stellar-dark'] as const)test(`Radio ${preset} ca
   const legacyScheme=(await frame.locator('html').getAttribute('data-color-scheme'))||'dark';
   // Explore mounts lazily. Measure a visible control, not the retired heading.
   await frame.locator('#sp-mchip-discover').click();
-  const discovery=frame.locator('#radio-explore [data-open-search]');
+  const discovery=frame.locator('#radio-explore').getByRole('button',{name:'Search map',exact:true});
   await expect(discovery).toBeVisible();
   const legacyDiscovery=await discovery.evaluate(el=>({background:getComputedStyle(el).backgroundColor,text:getComputedStyle(el).color}));
   await frame.locator('#sp-mchip-all').click();

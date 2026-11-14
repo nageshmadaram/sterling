@@ -65,9 +65,9 @@ Main text uses 14px/20px, labels 13px/18px, supporting text 12px/16px, headings 
     "sticky": 10,
     "dock": 20,
     "popover": 100110,
-    "overlay": 100120,
-    "toast": 100200,
-    "banner": 100300
+    "overlay": 210000,
+    "toast": 220000,
+    "banner": 230000
   },
   "controls": {
     "compact": 28,
@@ -78,8 +78,28 @@ Main text uses 14px/20px, labels 13px/18px, supporting text 12px/16px, headings 
   "fonts": {
     "sans": "system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif",
     "mono": "ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace"
+  },
+  "radii": {
+    "sm": 4,
+    "md": 8,
+    "lg": 14,
+    "full": 9999
+  },
+  "icons": {
+    "inline": 12,
+    "control": 16,
+    "nav": 20
+  },
+  "motion": {
+    "fast": "120ms",
+    "base": "200ms",
+    "slow": "320ms",
+    "standard": "cubic-bezier(0.2, 0, 0, 1)",
+    "exit": "cubic-bezier(0.4, 0, 1, 1)"
   }
 }
 ```
 
 Legacy mapping is explicit in `controlTheme.ts`: neutral `--k-*`, `--bg-*`, `--text-*`, `--border-*`, `--st-ui-*` resolve to SDL. `--accent` is never aliased. Disabled controls retain readable text plus native disabled state; read-only, invalid and pending use separate states. Essential controls use border-strong; decorative panels use border-default. Focus uses its own contrast-tested token.
+
+The machine-readable `tokens.json` also exports the complete shared type and elevation scales. Control composition sets its scoped 14px/20px body, 24px/32px title and minimum supporting type; it does not redefine financial or chart-study colors. See `components.md` for composition and interaction contracts.
