@@ -20,7 +20,7 @@ function contrast(a: string, b: string): number {
 }
 
 afterEach(() => {
-  applyAppearance(DEFAULT_APPEARANCE, 'light', 'kite');
+  applyAppearance({...DEFAULT_APPEARANCE,preset:''}, 'light', 'kite');
 });
 
 describe('Europe theme isolation and semantic tokens', () => {
@@ -56,7 +56,7 @@ describe('Europe theme isolation and semantic tokens', () => {
     expect(root().style.getPropertyValue('--k-brand')).toBe('');
     expect(root().style.getPropertyValue('--k-green')).toBe('');
     expect(root().style.getPropertyValue('--k-red')).toBe('');
-    applyAppearance(DEFAULT_APPEARANCE, 'light', 'kite');
+    applyAppearance({...DEFAULT_APPEARANCE,preset:''}, 'light', 'kite');
     expect(root().dataset.appearance).toBe('default');
   });
 

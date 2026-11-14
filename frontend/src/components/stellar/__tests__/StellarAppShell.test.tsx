@@ -78,7 +78,7 @@ it('starts System collapsed and independently collapses groups without hiding co
   fireEvent.click(trading);expect(within(nav).queryByRole('button',{name:'Positions'})).toBeNull();
   expect(within(nav).getByRole('button',{name:'PCR analytics'})).toBeVisible();
   fireEvent.click(research);expect(within(nav).queryByRole('button',{name:'PCR analytics'})).toBeNull();
-  expect(JSON.parse(localStorage.getItem('sterling.stellar.workspace.v1')!).expandedGroups).toEqual({Trading:false,Research:false,System:true});
+  expect(useAppearance.getState().settings.workbench!.expandedGroups).toEqual({Trading:false,Research:false,System:true});
   fireEvent.click(system);expect(within(nav).queryByRole('button',{name:'Settings'})).toBeNull();
   fireEvent.click(screen.getByRole('button',{name:'Open command palette'}));
   fireEvent.change(screen.getByRole('combobox'),{target:{value:'Settings'}});

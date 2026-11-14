@@ -68,6 +68,7 @@ const props = {
 
 beforeEach(() => {
   mockTerminalActivity = undefined;
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:''});
   localStorage.clear();sessionStorage.clear();
   useExperienceOptions.setState({options:readExperienceOptions()});
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {

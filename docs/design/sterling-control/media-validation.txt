@@ -1,0 +1,322 @@
+Broad media run before final corrections (four failures retained honestly):
+
+[WebServer] (node:55664) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+(node:55645) ExperimentalWarning: stripTypeScriptTypes is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 114 tests using 1 worker
+
+(node:55673) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:55673) ExperimentalWarning: stripTypeScriptTypes is an experimental feature and might change at any time
+  ✓    1 e2e/media/discovery-geography.spec.ts:42:109 › Radio map workbench light 390 (18.8s)
+  ✓    2 e2e/media/discovery-geography.spec.ts:42:109 › Radio map workbench dark 390 (13.7s)
+  ✓    3 e2e/media/discovery-geography.spec.ts:42:109 › Radio map workbench grey 390 (13.1s)
+  ✓    4 e2e/media/discovery-geography.spec.ts:42:109 › Radio map workbench stellar 390 (12.3s)
+  ✓    5 e2e/media/discovery-geography.spec.ts:42:109 › Radio map workbench stellar-dark 390 (14.1s)
+  ✓    6 e2e/media/discovery-geography.spec.ts:42:109 › Radio map workbench light 1440 (17.6s)
+  ✓    7 e2e/media/discovery-geography.spec.ts:42:109 › Radio map workbench dark 1440 (11.1s)
+  ✓    8 e2e/media/discovery-geography.spec.ts:42:109 › Radio map workbench grey 1440 (22.8s)
+  ✓    9 e2e/media/discovery-geography.spec.ts:42:109 › Radio map workbench stellar 1440 (16.7s)
+  ✓   10 e2e/media/discovery-geography.spec.ts:42:109 › Radio map workbench stellar-dark 1440 (21.0s)
+  ✓   11 e2e/media/discovery-geography.spec.ts:76:164 › Embedded TV Explore access and player clearance light 390 (9.8s)
+  ✓   12 e2e/media/discovery-geography.spec.ts:76:164 › Embedded TV Explore access and player clearance dark 390 (11.8s)
+  ✓   13 e2e/media/discovery-geography.spec.ts:76:164 › Embedded TV Explore access and player clearance light 900 (11.5s)
+  ✓   14 e2e/media/discovery-geography.spec.ts:76:164 › Embedded TV Explore access and player clearance dark 900 (12.3s)
+  ✓   15 e2e/media/discovery-geography.spec.ts:76:164 › Embedded TV Explore access and player clearance light 1440 (12.2s)
+  ✓   16 e2e/media/discovery-geography.spec.ts:76:164 › Embedded TV Explore access and player clearance dark 1440 (15.5s)
+  ✓   17 e2e/media/discovery-geography.spec.ts:76:164 › Embedded TV Explore access and player clearance light 844 (11.3s)
+  ✓   18 e2e/media/discovery-geography.spec.ts:76:164 › Embedded TV Explore access and player clearance dark 844 (11.2s)
+  ✓   19 e2e/media/discovery-geography.spec.ts:85:31 › 50k map search stays bounded 390 (14.9s)
+  ✓   20 e2e/media/discovery-geography.spec.ts:85:31 › 50k map search stays bounded 1440 (14.7s)
+  ✓   21 e2e/media/discovery-geography.spec.ts:99:31 › Country search loads stations before the bulk directory: 390 (9.6s)
+  ✓   22 e2e/media/discovery-geography.spec.ts:99:31 › Country search loads stations before the bulk directory: 1440 (8.9s)
+  ✓   23 e2e/media/discovery-geography.spec.ts:120:1 › Country loading offers retry without changing sources or playback (9.2s)
+  ✓   24 e2e/media/discovery-geography.spec.ts:130:36 › Borders, picking and graphics recovery false (9.2s)
+  ✓   25 e2e/media/discovery-geography.spec.ts:130:36 › Borders, picking and graphics recovery true (6.6s)
+  ✓   26 e2e/media/discovery-geography.spec.ts:136:1 › Layers use real viewport tiles, expose attribution and survive network failure (10.9s)
+  ✓   27 e2e/media/discovery-geography.spec.ts:143:1 › Flat map pans, zooms and resizes without starting playback (9.7s)
+  ✓   28 e2e/media/discovery-geography.spec.ts:148:1 › Phone pinch zoom and graphics-free search remain functional (6.1s)
+  ✓   29 e2e/media/discovery-geography.spec.ts:151:1 › Search remains available without graphics acceleration (7.0s)
+  ✓   30 e2e/media/library.spec.ts:41:43 › radio opens its expanded player by default on mobile entry (5.3s)
+  ✓   31 e2e/media/library.spec.ts:41:43 › tv opens its expanded player by default on mobile entry (6.2s)
+  ✓   32 e2e/media/library.spec.ts:58:1 › Radio expanded player keeps artwork inside its stage on portrait phones (6.4s)
+  ✓   33 e2e/media/library.spec.ts:79:43 › tv menu puts a working volume slider first (7.0s)
+  ✓   34 e2e/media/library.spec.ts:79:43 › radio menu puts a working volume slider first (5.7s)
+  ✓   35 e2e/media/library.spec.ts:115:1 › Radio categories suppress home shelves and SW/AM is a separate shared player (15.1s)
+  ✓   36 e2e/media/library.spec.ts:137:1 › Radio standalone suggestions select a station and restore its collection (7.7s)
+  ✓   37 e2e/media/library.spec.ts:153:1 › Library-skin TV categories and mobile widths keep the home experience separate (7.5s)
+  ✓   38 e2e/media/library.spec.ts:167:1 › Radio plays a controlled audio stream and preserves user pause (17.6s)
+  ✓   39 e2e/media/library.spec.ts:214:2 › radio sleep timer is accessible, cancellable and pauses on expiry (7.5s)
+  ✓   40 e2e/media/library.spec.ts:214:2 › tv sleep timer is accessible, cancellable and pauses on expiry (7.7s)
+  ✓   41 e2e/media/library.spec.ts:254:1 › Copilot-style TV tab, inline guide and queue use bounded borders without altering navigation (7.9s)
+  ✓   42 e2e/media/library.spec.ts:277:47 › Radio light shared category targets stay at least 44px (8.5s)
+  ✓   43 e2e/media/library.spec.ts:277:47 › Radio dark shared category targets stay at least 44px (8.3s)
+  ✘   44 e2e/media/library.spec.ts:295:57 › Radio stellar categories preserve shared touch targets and legacy colors (7.4s)
+(node:61054) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘   45 e2e/media/library.spec.ts:295:57 › Radio stellar-dark categories preserve shared touch targets and legacy colors (7.3s)
+(node:61272) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   46 e2e/media/library.spec.ts:365:1 › TV queue order matches next, previous and explicit queued selection (12.4s)
+  ✓   47 e2e/media/library.spec.ts:384:1 › TV Live and Indian badge counts agree with all loadable channels (11.2s)
+  ✓   48 e2e/media/library.spec.ts:401:1 › TV More like this is a vertical list beneath Queue and grows as the player scrolls (10.1s)
+  ✓   49 e2e/media/library.spec.ts:429:1 › Radio recommendations are vertical and broadcaster programme slots scroll sideways (6.0s)
+  ✓   50 e2e/media/library.spec.ts:471:1 › TV authenticated programme guide scrolls sideways across multiple time slots (5.8s)
+  ✓   51 e2e/media/library.spec.ts:504:1 › TV renders authenticated programme results inline above About without changing playback (8.7s)
+  ✓   52 e2e/media/library.spec.ts:529:1 › TV programme guide exposes a retry after a failed request and recovers without changing playback (8.7s)
+  ✓   53 e2e/media/library.spec.ts:558:1 › TV menu resizes and player exposes honest programme info and instant PiP (10.9s)
+  ✓   54 e2e/media/library.spec.ts:595:2 › library bottom scrolling keeps filter rows stable and preserves loaded cards (7.1s)
+  ✓   55 e2e/media/library.spec.ts:628:1 › TV keeps stream health in Your Library, not player tools (8.2s)
+  ✓   56 e2e/media/library.spec.ts:643:1 › portrait TV has no video overlay controls while landscape keeps them (8.0s)
+  ✓   57 e2e/media/library.spec.ts:655:1 › desktop TV discovery begins after the first watch viewport (7.1s)
+  ✓   58 e2e/media/library.spec.ts:661:1 › unchanged discovery views preserve existing cards and home shelves (7.3s)
+  ✓   59 e2e/media/library.spec.ts:676:1 › feature menus restore focus to the player instead of their removed controls (8.0s)
+  ✓   60 e2e/media/library.spec.ts:685:1 › comfort sheet padding is not treated as a backdrop dismissal (8.9s)
+  ✓   61 e2e/media/library.spec.ts:694:1 › standalone TV boots without a host, persists settings and tolerates damaged libraries (5.9s)
+  ✘   62 e2e/media/library.spec.ts:717:43 › tv offline notices support touch dismissal and reconnect (12.2s)
+(node:63660) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘   63 e2e/media/library.spec.ts:717:43 › radio offline notices support touch dismissal and reconnect (12.6s)
+(node:63991) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   64 e2e/media/library.spec.ts:735:43 › tv echoes bounded search request IDs through the real player (5.9s)
+  ✓   65 e2e/media/library.spec.ts:735:43 › radio echoes bounded search request IDs through the real player (5.6s)
+  ✓   66 e2e/media/library.spec.ts:766:1 › Radio exposes all loaded stations, matching category counts and append-only pagination (6.0s)
+  ✓   67 e2e/media/library.spec.ts:796:1 › Radio source manager adds, edits, disables and deletes URL feeds without changing playback (4.4s)
+  ✓   68 e2e/media/library.spec.ts:819:1 › Library-skin TV browse tiles use channel artwork and exact category counts (3.6s)
+  ✓   69 e2e/media/library.spec.ts:836:1 › standalone Radio keeps edited source URLs across a reload (3.7s)
+  ✓   70 e2e/media/library.spec.ts:860:1 › Radio light discovery has transparent shelf headings and distinct selected pills (3.9s)
+  ✓   71 e2e/media/library.spec.ts:904:1 › TV expanded video shares its clipped corners and Surprise changes channel (4.8s)
+  ✓   72 e2e/media/library.spec.ts:928:1 › Radio expanded player replaces device copy with Surprise station (2.9s)
+  ✓   73 e2e/media/library.spec.ts:940:1 › TV Surprise reaches globally available channels outside the active News filter (3.5s)
+  ✓   74 e2e/media/library.spec.ts:954:1 › Radio Surprise escapes Akashvani and respects a globally loaded directory (3.3s)
+  ✓   75 e2e/media/library.spec.ts:979:1 › frontend media compatibility updates old TV control markup without backend restart (3.0s)
+  ✓   76 e2e/media/library.spec.ts:1001:1 › frontend media compatibility updates old Radio player buttons (2.8s)
+  ✓   77 e2e/media/library.spec.ts:1020:1 › TV Queue retains expandable sheet while Guide is an inline section ahead of About (3.6s)
+  ✓   78 e2e/media/library.spec.ts:1041:43 › tv Wind down icon retains identical size and vertical centering before and after timer activation (2.6s)
+  ✓   79 e2e/media/library.spec.ts:1041:43 › radio Wind down icon retains identical size and vertical centering before and after timer activation (2.9s)
+  ✓   80 e2e/media/library.spec.ts:1086:43 › tv options enable and disable isolated page zoom without restarting playback (4.1s)
+  ✓   81 e2e/media/library.spec.ts:1086:43 › radio options enable and disable isolated page zoom without restarting playback (3.7s)
+  ✓   82 e2e/media/library.spec.ts:1114:1 › Wind down uses the matching expandable mobile sheet and resets its size on reopen (4.0s)
+  ✓   83 e2e/media/library.spec.ts:1130:1 › Delisted follows Queue/Guide sheet sizing and remains closable after expansion (3.8s)
+  ✓   84 e2e/media/library.spec.ts:1147:1 › TV now playing has PiP, saved-heart, and no Volume or Delisted shortcut (3.0s)
+  ✓   85 e2e/media/library.spec.ts:1159:1 › Radio now playing uses mini-player and saved-heart, with Delisted in Library (4.2s)
+  ✓   86 e2e/media/library.spec.ts:1175:1 › About channel shows the only Delist toggle, updates on channel switch and reports failures (5.3s)
+  ✓   87 e2e/media/library.spec.ts:1223:1 › TV has only the browser refresh indicator, without the duplicate Release to refresh pill (3.0s)
+  ✓   88 e2e/media/library.spec.ts:1245:1 › TV never creates floating video when scrolling down and back on mobile (3.0s)
+  ✓   89 e2e/media/library.spec.ts:1263:1 › radio player removes information button and matches TV PiP icon shape (2.6s)
+  ✓   90 e2e/media/library.spec.ts:1270:1 › Radio first visible frame is Home even with a saved SW/AM section (2.5s)
+  ✓   91 e2e/media/library.spec.ts:1285:43 › radio expanded artwork follows portrait reference proportions (6.5s)
+  ✓   92 e2e/media/library.spec.ts:1285:43 › tv expanded artwork follows portrait reference proportions (5.4s)
+  ✓   93 e2e/media/library.spec.ts:1339:43 › radio Wind down follows Light theme and touch drag expands then dismisses (3.7s)
+  ✓   94 e2e/media/library.spec.ts:1339:43 › tv Wind down follows Light theme and touch drag expands then dismisses (3.9s)
+  ✓   95 e2e/media/library.spec.ts:1353:1 › Radio equalizer is a stable native sheet and swipes closed (3.9s)
+  ✓   96 e2e/media/library.spec.ts:1373:43 › radio expanded recommendations require scrolling and glyph stays centered (2.4s)
+  ✓   97 e2e/media/library.spec.ts:1373:43 › tv expanded recommendations require scrolling and glyph stays centered (2.7s)
+  ✓   98 e2e/media/library.spec.ts:1387:43 › radio mobile Now Playing scroll never opens compact mini controls (2.9s)
+  ✓   99 e2e/media/library.spec.ts:1387:43 › tv mobile Now Playing scroll never opens compact mini controls (3.3s)
+  ✓  100 e2e/media/library.spec.ts:1403:1 › TV playback shortcuts use native fullscreen and respect a focused search field (4.8s)
+  ✓  101 e2e/media/library.spec.ts:1418:43 › radio pauses hidden catalogue requests and resumes without discarding loaded sources (2.5s)
+  ✓  102 e2e/media/library.spec.ts:1418:43 › tv pauses hidden catalogue requests and resumes without discarding loaded sources (2.3s)
+  ✓  103 e2e/media/library.spec.ts:1451:41 › Radio follows the TV watch layout from saved appMode library without losing queue playback (4.1s)
+  ✓  104 e2e/media/library.spec.ts:1451:41 › Radio follows the TV watch layout from saved appMode ytmusic without losing queue playback (4.0s)
+  ✓  105 e2e/media/library.spec.ts:1468:1 › Radio feature menu follows TV sizing, opens children in front and restores its height (3.4s)
+  ✓  106 e2e/media/library.spec.ts:1482:1 › TV native iPhone fullscreen restores inline controls after exit (2.1s)
+  ✓  107 e2e/media/library.spec.ts:1515:2 › tv expanded player keeps close and transport reachable across iPhone sizes (3.7s)
+  ✓  108 e2e/media/library.spec.ts:1515:2 › radio expanded player keeps close and transport reachable across iPhone sizes (4.0s)
+  ✓  109 e2e/media/library.spec.ts:1555:1 › Radio offline banner does not block the expanded player close button (3.7s)
+  ✓  110 e2e/media/rail-explore-regression.spec.ts:37:1 › TV recommendation tabs replace rather than overlap panels, and stay in column bounds (9.9s)
+  ✓  111 e2e/media/rail-explore-regression.spec.ts:79:1 › Radio History and Liked hide Suggested, and Explore can be exited (3.6s)
+  ✓  112 e2e/media/rail-explore-regression.spec.ts:104:1 › TV Explore presents a discoverable search and restores player navigation (4.1s)
+  ✓  113 e2e/media/stellar-material.spec.ts:47:3 › radio: Stellar and Control material variants affect shell only and restore on exit (6.0s)
+  ✓  114 e2e/media/stellar-material.spec.ts:47:3 › tv: Stellar and Control material variants affect shell only and restore on exit (4.6s)
+
+
+  1) e2e/media/library.spec.ts:295:57 › Radio stellar categories preserve shared touch targets and legacy colors
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: locator('#player').contentFrame().locator('#radio-explore [data-open-search]')
+    Expected: visible
+    Error: strict mode violation: locator('#radio-explore [data-open-search]') resolved to 2 elements:
+        1) <button type="button" data-open-search="" aria-expanded="false">Search stations and places</button> aka getByRole('button', { name: 'Search stations and places' })
+        2) <button type="button" title="Search map" data-open-search="" aria-expanded="false" aria-label="Search map">…</button> aka getByRole('button', { name: 'Search map' })
+
+    Call log:
+      - Expect "toBeVisible" locator('#player').contentFrame().locator('#radio-explore [data-open-search]') with timeout 5000ms
+      - waiting for locator('#player').contentFrame().locator('#radio-explore [data-open-search]')
+
+
+      303 |   await frame.locator('#sp-mchip-discover').click();
+      304 |   const discovery=frame.locator('#radio-explore [data-open-search]');
+    > 305 |   await expect(discovery).toBeVisible();
+          |                           ^
+      306 |   const legacyDiscovery=await discovery.evaluate(el=>({background:getComputedStyle(el).backgroundColor,text:getComputedStyle(el).color}));
+      307 |   await frame.locator('#sp-mchip-all').click();
+      308 |   const tokens=preset==='stellar'?STELLAR_LIGHT_TOKENS:STELLAR_DARK_TOKENS;
+        at /workspace/work/sterling-control/frontend/e2e/media/library.spec.ts:305:27
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/media/library-Radio-stellar-cate-b7bc4-h-targets-and-legacy-colors/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/media/library-Radio-stellar-cate-b7bc4-h-targets-and-legacy-colors/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/media/library-Radio-stellar-cate-b7bc4-h-targets-and-legacy-colors/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/media/library-Radio-stellar-cate-b7bc4-h-targets-and-legacy-colors/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) e2e/media/library.spec.ts:295:57 › Radio stellar-dark categories preserve shared touch targets and legacy colors
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: locator('#player').contentFrame().locator('#radio-explore [data-open-search]')
+    Expected: visible
+    Error: strict mode violation: locator('#radio-explore [data-open-search]') resolved to 2 elements:
+        1) <button type="button" data-open-search="" aria-expanded="false">Search stations and places</button> aka getByRole('button', { name: 'Search stations and places' })
+        2) <button type="button" title="Search map" data-open-search="" aria-expanded="false" aria-label="Search map">…</button> aka getByRole('button', { name: 'Search map' })
+
+    Call log:
+      - Expect "toBeVisible" locator('#player').contentFrame().locator('#radio-explore [data-open-search]') with timeout 5000ms
+      - waiting for locator('#player').contentFrame().locator('#radio-explore [data-open-search]')
+
+
+      303 |   await frame.locator('#sp-mchip-discover').click();
+      304 |   const discovery=frame.locator('#radio-explore [data-open-search]');
+    > 305 |   await expect(discovery).toBeVisible();
+          |                           ^
+      306 |   const legacyDiscovery=await discovery.evaluate(el=>({background:getComputedStyle(el).backgroundColor,text:getComputedStyle(el).color}));
+      307 |   await frame.locator('#sp-mchip-all').click();
+      308 |   const tokens=preset==='stellar'?STELLAR_LIGHT_TOKENS:STELLAR_DARK_TOKENS;
+        at /workspace/work/sterling-control/frontend/e2e/media/library.spec.ts:305:27
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/media/library-Radio-stellar-dark-08f1d-h-targets-and-legacy-colors/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/media/library-Radio-stellar-dark-08f1d-h-targets-and-legacy-colors/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/media/library-Radio-stellar-dark-08f1d-h-targets-and-legacy-colors/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/media/library-Radio-stellar-dark-08f1d-h-targets-and-legacy-colors/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  3) e2e/media/library.spec.ts:717:43 › tv offline notices support touch dismissal and reconnect ───
+
+    Error: expect(locator).toBeHidden() failed
+
+    Locator:  locator('#player').contentFrame().locator('.media-connection')
+    Expected: hidden
+    Received: visible
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toBeHidden" locator('#player').contentFrame().locator('.media-connection') with timeout 5000ms
+      - waiting for locator('#player').contentFrame().locator('.media-connection')
+        13 × locator resolved to <div role="status" class="media-connection">…</div>
+           - unexpected value "visible"
+
+
+      730 |  await page.mouse.move(bounds.x+12,bounds.y+bounds.height/2);await page.mouse.down();
+      731 |  await page.mouse.move(bounds.x+100,bounds.y+bounds.height/2);await page.mouse.up();
+    > 732 |  await expect(notice).toBeHidden();
+          |                       ^
+      733 | });
+      734 |
+      735 | for(const kind of ['tv','radio'] as const)test(`${kind} echoes bounded search request IDs through the real player`,async({page})=>{
+        at /workspace/work/sterling-control/frontend/e2e/media/library.spec.ts:732:23
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/media/library-tv-offline-notices-64c55-uch-dismissal-and-reconnect/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/media/library-tv-offline-notices-64c55-uch-dismissal-and-reconnect/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/media/library-tv-offline-notices-64c55-uch-dismissal-and-reconnect/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/media/library-tv-offline-notices-64c55-uch-dismissal-and-reconnect/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  4) e2e/media/library.spec.ts:717:43 › radio offline notices support touch dismissal and reconnect
+
+    Error: expect(locator).toBeHidden() failed
+
+    Locator:  locator('#player').contentFrame().locator('.media-connection')
+    Expected: hidden
+    Received: visible
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toBeHidden" locator('#player').contentFrame().locator('.media-connection') with timeout 5000ms
+      - waiting for locator('#player').contentFrame().locator('.media-connection')
+        13 × locator resolved to <div role="status" class="media-connection">…</div>
+           - unexpected value "visible"
+
+
+      730 |  await page.mouse.move(bounds.x+12,bounds.y+bounds.height/2);await page.mouse.down();
+      731 |  await page.mouse.move(bounds.x+100,bounds.y+bounds.height/2);await page.mouse.up();
+    > 732 |  await expect(notice).toBeHidden();
+          |                       ^
+      733 | });
+      734 |
+      735 | for(const kind of ['tv','radio'] as const)test(`${kind} echoes bounded search request IDs through the real player`,async({page})=>{
+        at /workspace/work/sterling-control/frontend/e2e/media/library.spec.ts:732:23
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/media/library-radio-offline-noti-99b3e-uch-dismissal-and-reconnect/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/media/library-radio-offline-noti-99b3e-uch-dismissal-and-reconnect/error-context.md
+
+    attachment #3: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/media/library-radio-offline-noti-99b3e-uch-dismissal-and-reconnect/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/media/library-radio-offline-noti-99b3e-uch-dismissal-and-reconnect/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  Slow test file: e2e/media/discovery-geography.spec.ts (6.1m)
+  Consider running tests from slow files in parallel. See: https://playwright.dev/docs/test-parallel
+  4 failed
+    e2e/media/library.spec.ts:295:57 › Radio stellar categories preserve shared touch targets and legacy colors
+    e2e/media/library.spec.ts:295:57 › Radio stellar-dark categories preserve shared touch targets and legacy colors
+    e2e/media/library.spec.ts:717:43 › tv offline notices support touch dismissal and reconnect ────
+    e2e/media/library.spec.ts:717:43 › radio offline notices support touch dismissal and reconnect ─
+  110 passed (14.7m)
+
+
+Final corrective and continuity selection:
+
+[WebServer] (node:67943) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+[WebServer] (Use `node --trace-warnings ...` to show where the warning was created)
+(node:67929) ExperimentalWarning: stripTypeScriptTypes is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+Running 8 tests using 1 worker
+
+(node:67952) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:67952) ExperimentalWarning: stripTypeScriptTypes is an experimental feature and might change at any time
+  ✓  1 e2e/media/discovery-geography.spec.ts:157:1 › Map search Escape returns to its visible toolbar after choosing a country (4.1s)
+  ✓  2 e2e/media/library.spec.ts:295:57 › Radio stellar categories preserve shared touch targets and legacy colors (5.6s)
+  ✓  3 e2e/media/library.spec.ts:295:57 › Radio stellar-dark categories preserve shared touch targets and legacy colors (5.7s)
+  ✓  4 e2e/media/library.spec.ts:717:43 › tv offline notices support touch dismissal and reconnect (2.9s)
+  ✓  5 e2e/media/library.spec.ts:717:43 › radio offline notices support touch dismissal and reconnect (2.8s)
+  ✓  6 e2e/media/library.spec.ts:1558:1 › Radio offline banner does not block the expanded player close button (2.3s)
+  ✓  7 e2e/media/stellar-material.spec.ts:47:3 › radio: Stellar and Control material variants affect shell only and restore on exit (5.8s)
+  ✓  8 e2e/media/stellar-material.spec.ts:47:3 › tv: Stellar and Control material variants affect shell only and restore on exit (4.4s)
+
+  8 passed (36.0s)

@@ -1,3 +1,4 @@
+import {useAppearance,DEFAULT_APPEARANCE} from '../../../appearance/store';
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import {beforeAll,beforeEach,afterEach,describe,expect,it,vi} from 'vitest';
 import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
@@ -24,6 +25,7 @@ function stubCanvas2d(){
 beforeAll(async()=>{await import('../../icons8/Icons8ProfileSection');});
 
 beforeEach(()=>{
+  useAppearance.setState({settings:{...DEFAULT_APPEARANCE,preset:''}});
   useIcons8Experience.setState({options:{...DEFAULT_ICONS8_OPTIONS}});
   vi.mocked(api.patch).mockReset();
   vi.stubGlobal('matchMedia',vi.fn((query:string)=>({

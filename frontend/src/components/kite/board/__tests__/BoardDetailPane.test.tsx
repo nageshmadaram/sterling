@@ -1,3 +1,5 @@
+import {beforeEach} from 'vitest';
+import {useAppearance,DEFAULT_APPEARANCE} from '../../../../appearance/store';
 /**
  * The shared detail page, and the label that opens it.
  *
@@ -122,3 +124,5 @@ describe('the instrument label on a board row', () => {
     expect(onToggle).not.toHaveBeenCalled();
   });
 });
+
+beforeEach(()=>useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:''}));

@@ -1,9 +1,12 @@
+import {isControlPreset} from '../../styles/controlTheme';
+import {readControlPage,canonicalResearchDestination} from '../../control/navigation';
+import {ResearchResourcePage} from '../../control/ResearchResourcePage';
 import {StellarSectionTabs} from '../stellar/StellarWorkspaceUI';
 import {StellarSkeleton} from '../stellar/StellarUI';
 import {useStellarTheme} from '../stellar/useStellarTheme';
 import {useAppearance} from '../../appearance/store';
 import {useTheme} from '../../store/useStore';
-import {isActiveStellarAppearance} from '../../styles/stellarTheme';
+import {isActiveWorkbenchAppearance} from '../../styles/workbenchTheme';
 import {StellarKiteLayout} from '../stellar/StellarKiteLayout';
 import {StellarTicker} from '../stellar/StellarTicker';
 import {StellarDashboard} from '../stellar/StellarDashboard';
@@ -141,7 +144,9 @@ function MorePane({ activeTab: savedTab, onTabChange }: { activeTab: MoreTab; on
 export function KiteTab() {
   const preset = useAppearance(state => state.settings.preset);
   const theme = useTheme();
-  const stellar = isActiveStellarAppearance(preset, theme);
+  const stellar = isActiveWorkbenchAppearance(preset, theme);
+  const control=isControlPreset(preset);
+  const routePage=control?readControlPage():undefined;
   const Layout = stellar ? StellarKiteLayout : KiteLayout;
   const preferredSection = useKiteSettings((s) => s.defaultSection);
   const featureVersions=useExperienceOptions(s=>s.options.featureVersions);
@@ -149,8 +154,8 @@ export function KiteTab() {
   const extendedVersionEnabled=useExperienceOptions(s=>s.options.extendedVersionEnabled);
   const params = new URLSearchParams(window.location.search);
   const notificationNav = params.get('view') === 'live' ? notificationDestination(params.get('notification')) : null;
-  const userNavigatedRef = useRef(Boolean(notificationNav) || (()=>{try{return Boolean(sessionStorage.getItem('sterling.page.workspace.nav'));}catch{return false;}})());
-  const [nav, setNav] = useSavedSelection<NavItem>('workspace.nav', useKiteSettings.getState().defaultSection || 'dashboard', notificationNav);
+  const userNavigatedRef = useRef(Boolean(notificationNav||routePage) || (()=>{try{return Boolean(sessionStorage.getItem('sterling.page.workspace.nav'));}catch{return false;}})());
+  const [nav, setNav] = useSavedSelection<NavItem>('workspace.nav', useKiteSettings.getState().defaultSection || 'dashboard', notificationNav||routePage);
   const [moreTab, setMoreTab] = useSavedSelection<MoreTab>('workspace.moreTab', 'bids');
   // Retired destinations may still exist in a user's persisted workspace selection.
   // Resolve them before subsequent navigation instead of rendering an empty main pane.
@@ -182,12 +187,12 @@ export function KiteTab() {
 
   const handleNavClick = (n: NavItem) => {
     const options=useExperienceOptions.getState().options;
-    if(!canOpenKiteNavigation(n,options))return;
+    if(!canOpenKiteNavigation(n,options))return false;
     userNavigatedRef.current = true;
     if (n !== nav && hasUnsavedDraft()) {
       window.dispatchEvent(new CustomEvent('kite-scroll-to-draft-bar'));
       if (!window.confirm('You have unsaved settings changes. Leave this page and discard them?')) {
-        return;
+        return false;
       }
     }
     closeChartView();
@@ -196,8 +201,48 @@ export function KiteTab() {
     setSetupView(null);
     setDetailView(null);
     setBoardDetail(null);
+    return true;
   };
 
+  const historyReady=useRef(false);
+  const historyPop=useRef(false);
+  const currentControlUrl=useRef(window.location.href);
+  useEffect(()=>{
+    if(!control || location.pathname!=='/kite')return;
+    const url=new URL(location.href);
+    if(url.searchParams.get('page')!==nav){
+      url.searchParams.set('page',nav);
+      const alias=canonicalResearchDestination(new URLSearchParams(location.search).get('page')||nav,new URLSearchParams(location.search).get('tab'));
+      if(!historyReady.current&&alias.module===nav&&alias.tab)url.searchParams.set('tab',alias.tab);
+      else url.searchParams.delete('tab');
+      if(!historyReady.current||historyPop.current)history.replaceState(history.state,'',url);
+      else history.pushState(history.state,'',url);
+    }
+    historyReady.current=true;historyPop.current=false;currentControlUrl.current=location.href;
+  },[control,nav]);
+  useEffect(()=>{
+    if(!control)return;
+    const pop=()=>{
+      if(location.pathname!=='/kite')return;
+      const next=readControlPage()||'dashboard';
+      if(next===nav)return;
+      if(!canOpenKiteNavigation(next,useExperienceOptions.getState().options)){
+        history.replaceState(history.state,'',currentControlUrl.current);return;
+      }
+      historyPop.current=true;
+      if(handleNavClick(next)===false){historyPop.current=false;history.replaceState(history.state,'',currentControlUrl.current);}
+    };
+    addEventListener('popstate',pop);return()=>removeEventListener('popstate',pop);
+  },[control,nav,handleNavClick]);
+  // Explicit migration of former More/Data and More/Backtest selections.
+  useEffect(()=>{
+    if(!control)return;
+    const canonical=canonicalResearchDestination(nav,moreTab);
+    if(canonical.module!==nav){
+      const url=new URL(location.href);url.searchParams.set('page',canonical.module);url.searchParams.set('tab',canonical.tab!);
+      if(handleNavClick(canonical.module)!==false)history.replaceState(history.state,'',url);
+    }
+  },[control,nav,moreTab]);
   useEffect(() => {
     const cb = (e: Event) => {
       userNavigatedRef.current = true;
@@ -279,9 +324,15 @@ export function KiteTab() {
     else if (nav === 'orders') content = <OrdersPane onOpenBasket={() => setBasketOpen(true)} />;
     else if (nav === 'holdings') content = <PortfolioPane view="holdings" />;
     else if (nav === 'positions') content = <PositionsPane onOpenInstrument={handleOpenInstrument} />;
-    else if (nav === 'more') content = <MorePane activeTab={moreTab} onTabChange={setMoreTab} />;
-    else if (nav === 'data') content = <DataLakePane />;
-    else if (nav === 'backtest') content = <UnifiedBacktestPane />;
+    else if (nav === 'more') content = <MorePane activeTab={moreTab} onTabChange={tab=>{
+      if(control&&(tab==='data'||tab==='backtest')){
+        const canonical=canonicalResearchDestination('more',tab);
+        const url=new URL(location.href);url.searchParams.set('page',canonical.module);url.searchParams.set('tab',canonical.tab!);
+        if(handleNavClick(canonical.module)!==false)history.replaceState(history.state,'',url);
+      }else setMoreTab(tab);
+    }} />;
+    else if (nav === 'data') content = control ? <ResearchResourcePage kind="data"/> : <DataLakePane />;
+    else if (nav === 'backtest') content = control ? <ResearchResourcePage kind="backtest"/> : <UnifiedBacktestPane />;
     else if (nav === 'connect') content = <ConnectPane />;
     else if (nav === 'help') content = <HelpPane />;
     else if (nav === 'changelog') content = <ChangelogPane />;

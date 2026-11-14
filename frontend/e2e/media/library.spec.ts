@@ -301,7 +301,7 @@ for(const preset of ['stellar','stellar-dark'] as const)test(`Radio ${preset} ca
   const legacyScheme=(await frame.locator('html').getAttribute('data-color-scheme'))||'dark';
   // Explore mounts lazily. Measure a visible control, not the retired heading.
   await frame.locator('#sp-mchip-discover').click();
-  const discovery=frame.locator('#radio-explore [data-open-search]');
+  const discovery=frame.locator('#radio-explore').getByRole('button',{name:'Search map',exact:true});
   await expect(discovery).toBeVisible();
   const legacyDiscovery=await discovery.evaluate(el=>({background:getComputedStyle(el).backgroundColor,text:getComputedStyle(el).color}));
   await frame.locator('#sp-mchip-all').click();
@@ -726,9 +726,12 @@ for(const kind of ['tv','radio'] as const)test(`${kind} offline notices support 
   Object.defineProperty(navigator,'onLine',{value:false,configurable:true});window.dispatchEvent(new Event('offline'));
  });
  await expect(notice).toBeVisible();
- const bounds=await notice.boundingBox();if(!bounds)throw Error('Missing offline notice');
- await page.mouse.move(bounds.x+12,bounds.y+bounds.height/2);await page.mouse.down();
- await page.mouse.move(bounds.x+100,bounds.y+bounds.height/2);await page.mouse.up();
+ // The banner background stays pass-through so it cannot cover player Close.
+ // Swipe only the explicit 44px dismissal control, which owns this gesture.
+ await expect(notice).toHaveCSS('pointer-events','none');
+ const bounds=await notice.getByRole('button',{name:'Dismiss offline notice'}).boundingBox();if(!bounds)throw Error('Missing offline dismiss control');
+ await page.mouse.move(bounds.x+bounds.width/2,bounds.y+bounds.height/2);await page.mouse.down();
+ await page.mouse.move(bounds.x+bounds.width/2-88,bounds.y+bounds.height/2,{steps:4});await page.mouse.up();
  await expect(notice).toBeHidden();
 });
 

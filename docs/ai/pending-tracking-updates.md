@@ -147,3 +147,48 @@
   "reconciliation": "Find or create the real KITE To-do item, save these details, read it back, set this record to reconciled and add the real todo_id."
 }
 ```
+
+## Sterling Control
+
+```sterling-work-record
+{
+  "id": "pending:sterling-control",
+  "status": "pending",
+  "title": "Implement Sterling Control interface",
+  "branch": "feat/sterling-control",
+  "goal": "Close the remaining Sterling Control implementation and validation gaps, then merge, publish source, and deploy through existing compatibility gates.",
+  "scope": "Control frontend and preservation gaps; current main synchronization; supported authentication flows; overlay, responsive and workflow validation; authorized PR merge, source publication and frontend-only deployment.",
+  "blocker": "The live KITE operator runtime/database and the Sterling deployment service host are unavailable. Public build metadata returns HTTP 403 here. GitHub source access works; do not invent a tracker item or deployment.",
+  "plan": [
+    "Inspect current main, actual authentication contracts and the remaining ledger",
+    "Fix implementation gaps and verify supported routes/states in both themes",
+    "Run current release checks and save a reviewable PR with actual remaining access blockers",
+    "Merge and publish source, then use the existing frontend-only gate and verify running build identity; preserve trading and backend operational state"
+  ],
+  "verification": [
+    "Open the local review build and select Sterling Control Light or Dark in Appearance",
+    "Use sidebar and keyboard search to open permitted destinations; denied direct routes must remain denied",
+    "Check phone navigation, account settings and existing broker safety messages without sending orders"
+  ],
+  "validation": [
+    "Source published through PR #670: https://github.com/nageshmadaram/sterling/pull/670. Current main through 86ebbaa56 preserved; consult the PR for authoritative merge and deployment status.",
+    "Complete frontend unit run: 3,610 passed across 414 files. Complete Control browser matrix: 42 passed. Backend authentication/configuration/release selection: 48 passed.",
+    "Media: broad run 110/114 passed; all four corrected cases plus one new focus regression passed in the final eight-case selection, with three continuity/player-close cases repeated. This verifies 115 unique cases across runs. Final affected media units: 22 passed.",
+    "Production build/TypeScript, 10 parser cases, current-main incremental guidelines, SDL generation/literal budgets and PR whitespace checks passed. Standalone exports are deterministic. Critical backend/API/build/preference transport contracts are unchanged against main.",
+    "Current preview/screenshots, navigation map, complete token export, component contracts, source inventory and preservation ledger are saved in docs/design/sterling-control/. Preview business mutations return HTTP 423.",
+    "GitHub workflows failed before job steps were recorded; remote CI is not claimed to pass and protections remain unchanged. No running Sterling deployment host or live KITE operator tracker is attached. Public build metadata returned HTTP 403.",
+    "Deployment and running release-log verification require the actual compatible Sterling service host. Native adaptation is the requested documented plan; physical-device and real broker/provider acceptance require those environments."
+  ],
+  "reconciliation": "When the operator runtime is available, find/create the real KITE To-do, save the goal, branch, release explanation, verification and actual results, read it back, then mark this record reconciled with its real todo_id."
+}
+```
+
+User summary: Add Sterling Control Light and Dark with consistent workspace navigation and readable data surfaces.
+User detail: Preserve current main features, scoped permissions, domain handlers, saved choices and media ownership.
+Why it matters: Make navigation and account setup consistent across screen sizes.
+
+Delivery status: Source published through PR #670; its GitHub state records normal merge progress. Production deployment is unverified because the service host is unavailable. Live tracker reconciliation remains pending.
+
+Verification: 1. Build and run the isolated preview on localhost:5186/hub; select Sterling Control in Account Appearance. 2. Open Trading, Data, Backtest and account settings in both themes. 3. Check denied routes, drafts and nested Back behavior using synthetic fixtures; expect HTTP 423 for preview business mutations.
+
+Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend cases and 10 parser cases passed. Broad media plus corrective/new selections verify 115 unique cases; the final affected media unit selection passed 22 cases. Build, guidelines, SDL/budget, deterministic exports and PR diff checks passed. See docs/design/sterling-control/validation.md for precise run boundaries and real-service limits.

@@ -1,3 +1,4 @@
+import {useAppearance,DEFAULT_APPEARANCE} from '../../../appearance/store';
 import React from 'react';
 import {describe,it,expect,beforeEach,afterEach,vi} from 'vitest';
 import {act,render,screen,fireEvent,cleanup,waitFor} from '@testing-library/react';
@@ -10,7 +11,7 @@ import {ProfileMenu} from '../ProfileMenu';
 import {FeedTestSettings} from '../FeedTestSettings';
 import {PushSettings} from '../PushSettings';
 const wrap=(child:React.ReactNode)=>render(<QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}>{child}</QueryClientProvider>);
-beforeEach(()=>{localStorage.clear();useExperienceOptions.setState({options:readExperienceOptions()});get.mockReset();post.mockReset();patch.mockReset();put.mockReset();});afterEach(()=>{cleanup();vi.unstubAllGlobals();vi.restoreAllMocks();});
+beforeEach(()=>{useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:''});localStorage.clear();useExperienceOptions.setState({options:readExperienceOptions()});get.mockReset();post.mockReset();patch.mockReset();put.mockReset();});afterEach(()=>{cleanup();vi.unstubAllGlobals();vi.restoreAllMocks();});
 describe('Experience controls',()=>{
  it('hides and reorders navigation while keeping settings accessible',()=>{render(<NavigationSettings/>);fireEvent.click(screen.getByRole('checkbox',{name:'Astrology'}));expect(useExperienceOptions.getState().options.navHidden).toContain('astro');expect(screen.getByRole('checkbox',{name:'Settings'})).toBeDisabled();fireEvent.click(screen.getByRole('button',{name:'Move pcr up'}));expect(useExperienceOptions.getState().options.navOrder[1]).toBe('pcr');expect(orderedNavigation([{id:'astro'},{id:'pcr'}],useExperienceOptions.getState().options)).toEqual([{id:'pcr'}]);});
  it('does not show Extended-only navigation settings in Classic and restores them on opt-in',()=>{

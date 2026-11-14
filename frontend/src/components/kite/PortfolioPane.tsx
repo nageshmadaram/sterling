@@ -38,22 +38,22 @@ const COLORS = {
 
 const S: Record<string, React.CSSProperties> = {
   th: {
-    textAlign: 'left', color: COLORS.muted, fontSize: 12, fontWeight: 400,
+    textAlign: 'left', color: COLORS.muted, fontSize: 'var(--sdl-type-footnote-size)', fontWeight: 400,
     padding: '11px 12px', borderBottom: `1px solid ${COLORS.border}`,
     whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums',
   },
   td: {
-    padding: '10px 12px', fontSize: 13, color: COLORS.text,
+    padding: '10px 12px', fontSize: 'var(--sdl-type-body-size)', color: COLORS.text,
     borderBottom: `1px solid ${COLORS.border}`, verticalAlign: 'middle',
     fontVariantNumeric: 'tabular-nums',
   },
-  hint: { color: COLORS.muted, fontSize: 13, padding: '14px 0' },
+  hint: { color: COLORS.muted, fontSize: 'var(--sdl-type-body-size)', padding: '14px 0' },
   inSm: {
-    background: 'var(--k-bg)', color: COLORS.text, border: `1px solid var(--k-border-strong-4)`, borderRadius: 3,
-    padding: '4px 6px', fontFamily: 'inherit', fontSize: 11, outline: 'none',
+    background: 'var(--k-bg)', color: COLORS.text, border: `1px solid var(--k-border-strong-4)`, borderRadius: 'var(--sdl-radius-sm)',
+    padding: '4px 6px', fontFamily: 'inherit', fontSize: 'var(--sdl-type-caption-size)', outline: 'none',
   },
   pill: {
-    padding: '2px 7px', borderRadius: 2, fontSize: 10, fontWeight: 500,
+    padding: '2px 7px', borderRadius: 'var(--sdl-radius-sm)', fontSize: 'var(--sdl-type-caption-size)', fontWeight: 500,
     background: 'var(--k-surface-hover)', color: COLORS.muted, letterSpacing: 0.2,
   },
 };
@@ -78,7 +78,7 @@ function ToolbarLink({ children, onClick, muted = false, disabled = false }: { c
       onClick={onClick}
       style={{
         border: 0, background: 'transparent', padding: 0, color: muted || disabled ? COLORS.muted : COLORS.blue,
-        cursor: disabled ? 'not-allowed' : 'pointer', font: 'inherit', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 4,
+        cursor: disabled ? 'not-allowed' : 'pointer', font: 'inherit', fontSize: 'var(--sdl-type-footnote-size)', display: 'inline-flex', alignItems: 'center', gap: 4,
       }}
     >
       {children}
@@ -131,7 +131,7 @@ export function ConvertControl({ p }: { p: any }) {
             new_product: target,
           });
         }}
-        style={{ border: 0, background: 'transparent', padding: 0, font: 'inherit', fontSize: 11, color: invalidQty ? 'var(--k-faint-3)' : convert.isError ? COLORS.red : COLORS.blue, cursor: invalidQty ? 'not-allowed' : 'pointer' }}
+        style={{ border: 0, background: 'transparent', padding: 0, font: 'inherit', fontSize: 'var(--sdl-type-caption-size)', color: invalidQty ? 'var(--k-faint-3)' : convert.isError ? COLORS.red : COLORS.blue, cursor: invalidQty ? 'not-allowed' : 'pointer' }}
       >
         {convert.isPending ? '…' : convert.isSuccess ? '✓' : 'convert'}
       </button>
@@ -147,7 +147,7 @@ function AuthoriseHoldingsButton() {
       disabled={authorise.isPending}
       onClick={() => authorise.mutate({}, { onSuccess: (result) => { if (result.authorise_url) window.open(result.authorise_url, '_blank', 'noopener'); } })}
       title="Authorise holdings via CDSL TPIN (eDIS)"
-      style={{ background: COLORS.blue, color: 'var(--k-bg)', border: `1px solid ${COLORS.blue}`, borderRadius: 3, padding: '5px 11px', fontSize: 11, fontWeight: 500, cursor: authorise.isPending ? 'wait' : 'pointer', fontFamily: 'inherit' }}
+      style={{ background: COLORS.blue, color: 'var(--k-bg)', border: `1px solid ${COLORS.blue}`, borderRadius: 'var(--sdl-radius-sm)', padding: '5px 11px', fontSize: 'var(--sdl-type-caption-size)', fontWeight: 500, cursor: authorise.isPending ? 'wait' : 'pointer', fontFamily: 'inherit' }}
     >
       {authorise.isPending ? 'Authorising…' : 'Authorise holdings'}
     </button>
@@ -159,7 +159,7 @@ function AuctionsSection() {
   if (!auctions?.length) return null;
   return (
     <section style={{ marginTop: 36 }}>
-      <h2 style={{ fontSize: 17, fontWeight: 400, color: COLORS.text, margin: '0 0 16px' }}>
+      <h2 style={{ fontSize: 'var(--sdl-type-title-size)', fontWeight: 400, color: COLORS.text, margin: '0 0 16px' }}>
         Auctions <span style={{ color: COLORS.muted }}>({auctions.length})</span>
       </h2>
       <div className="portfolio-table-scroll">
@@ -479,7 +479,7 @@ export function PortfolioPane({ view }: { view?: 'holdings' | 'positions' }) {
             <h2 className="portfolio-title">Positions <span>({positionResponse == null || positionsError ? '—' : positions.length})</span></h2>
             <div className="portfolio-tools">
               {selectedPos.size > 0 && (
-                <button type="button" onClick={exitSelected} disabled={exitingSelected} style={{ background: COLORS.red, color: 'var(--k-bg)', border: 0, borderRadius: 3, padding: '5px 11px', fontSize: 11, cursor: exitingSelected ? 'wait' : 'pointer', opacity: exitingSelected ? .65 : 1 }}>
+                <button type="button" onClick={exitSelected} disabled={exitingSelected} style={{ background: COLORS.red, color: 'var(--k-bg)', border: 0, borderRadius: 'var(--sdl-radius-sm)', padding: '5px 11px', fontSize: 'var(--sdl-type-caption-size)', cursor: exitingSelected ? 'wait' : 'pointer', opacity: exitingSelected ? .65 : 1 }}>
                   {exitingSelected ? 'Exiting…' : `Exit Selected (${selectedPos.size})`}
                 </button>
               )}
@@ -522,7 +522,7 @@ export function PortfolioPane({ view }: { view?: 'holdings' | 'positions' }) {
                         <td className="pnl-column" style={{ ...S.td, textAlign: 'right', color: pnlColor(num(p.pnl)) }}>{formatMoney(num(p.pnl))}</td>
                         <td style={{ ...S.td, textAlign: 'right', color: pnlColor(chg), position: 'relative' }}>
                           {expandedConvertId === key ? (
-                            <div onClick={(event) => event.stopPropagation()} style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 5 }}><ConvertControl p={p} /><button type="button" title="Close" onClick={() => setExpandedConvertId(null)} style={{ border: 0, background: 'transparent', padding: 0, color: COLORS.muted, cursor: 'pointer', fontSize: 15 }}>×</button></div>
+                            <div onClick={(event) => event.stopPropagation()} style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 5 }}><ConvertControl p={p} /><button type="button" title="Close" onClick={() => setExpandedConvertId(null)} style={{ border: 0, background: 'transparent', padding: 0, color: COLORS.muted, cursor: 'pointer', fontSize: 'var(--sdl-type-callout-size)' }}>×</button></div>
                           ) : (
                             <><span className="portfolio-content">{chg.toFixed(2)}%</span><div className="portfolio-actions" style={{ position: 'absolute', right: 10, top: '50%', transform: 'translateY(-50%)', display: 'none', background: COLORS.rowHover, paddingLeft: 6, alignItems: 'center', whiteSpace: 'nowrap' }}>
                               <KiteActionButtons
@@ -530,14 +530,14 @@ export function PortfolioPane({ view }: { view?: 'holdings' | 'positions' }) {
                                 onSell={(event) => { event.stopPropagation(); handleOpenOrder(p, qty >= 0 ? 'SELL' : 'BUY', Math.abs(qty)); }} sellLabel="Exit"
                                 onBasket={(event) => { event.stopPropagation(); if (!qty) return; addToBasket({ symbol: p.tradingsymbol, exchange: p.exchange, side: qty >= 0 ? 'SELL' : 'BUY', qty: Math.abs(qty), product: p.product, orderType: 'MARKET', price: 0, trigger: 0 }); }}
                               />
-                              {!!qty && <button type="button" title={`Convert this ${p.product} position`} onClick={(event) => { event.stopPropagation(); setExpandedConvertId(key); }} style={{ border: 0, background: 'transparent', color: COLORS.muted, font: 'inherit', fontSize: 10, cursor: 'pointer', marginLeft: 5, padding: 0 }}>Convert</button>}
+                              {!!qty && <button type="button" title={`Convert this ${p.product} position`} onClick={(event) => { event.stopPropagation(); setExpandedConvertId(key); }} style={{ border: 0, background: 'transparent', color: COLORS.muted, font: 'inherit', fontSize: 'var(--sdl-type-caption-size)', cursor: 'pointer', marginLeft: 5, padding: 0 }}>Convert</button>}
                             </div></>
                           )}
                         </td>
                       </tr>
                     );
                   })}</tbody>
-                  <tfoot><tr className="portfolio-total-row"><td colSpan={5} /><td style={{ ...S.td, textAlign: 'right', fontSize: 12 }}>Total P&amp;L</td><td className="pnl-column" style={{ ...S.td, textAlign: 'right', color: pnlColor(totalPosPnl), fontSize: 14 }}>{formatMoney(totalPosPnl)}</td><td /></tr></tfoot>
+                  <tfoot><tr className="portfolio-total-row"><td colSpan={5} /><td style={{ ...S.td, textAlign: 'right', fontSize: 'var(--sdl-type-footnote-size)' }}>Total P&amp;L</td><td className="pnl-column" style={{ ...S.td, textAlign: 'right', color: pnlColor(totalPosPnl), fontSize: 'var(--sdl-type-callout-size)' }}>{formatMoney(totalPosPnl)}</td><td /></tr></tfoot>
                 </table>
               </div>
 
@@ -590,7 +590,7 @@ export function PortfolioPane({ view }: { view?: 'holdings' | 'positions' }) {
                   const dayChangePct = num(h.day_change_percentage);
                   return (
                     <tr key={`${h.exchange}:${h.tradingsymbol}:${index}`} className="portfolio-row">
-                      <td style={{ ...S.td, whiteSpace: 'nowrap' }}><InstrumentLabel symbol={h.tradingsymbol} /><span className="exchange-tag">{h.exchange}</span>{num(h.t1_quantity) > 0 && <span title={`${num(h.t1_quantity)} shares are not settled`} style={{ marginLeft: 6, fontSize: 9, color: 'var(--kite-europe-warning, #f57c00)', background: 'var(--kite-europe-warning-bg, rgba(245,124,0,.09))', padding: '1px 4px', borderRadius: 2 }}>T1: {num(h.t1_quantity)}</span>}</td>
+                      <td style={{ ...S.td, whiteSpace: 'nowrap' }}><InstrumentLabel symbol={h.tradingsymbol} /><span className="exchange-tag">{h.exchange}</span>{num(h.t1_quantity) > 0 && <span title={`${num(h.t1_quantity)} shares are not settled`} style={{ marginLeft: 6, fontSize: 'var(--sdl-type-caption-size)', color: 'var(--kite-europe-warning, #f57c00)', background: 'var(--kite-europe-warning-bg, rgba(245,124,0,.09))', padding: '1px 4px', borderRadius: 'var(--sdl-radius-sm)' }}>T1: {num(h.t1_quantity)}</span>}</td>
                       <td style={{ ...S.td, textAlign: 'right' }}>{num(h.quantity)}</td>
                       <td style={{ ...S.td, textAlign: 'right' }}>{num(h.average_price).toFixed(2)}</td>
                       <td style={{ ...S.td, textAlign: 'right' }}>{num(h.last_price).toFixed(2)}</td>
@@ -602,7 +602,7 @@ export function PortfolioPane({ view }: { view?: 'holdings' | 'positions' }) {
                   );
                 })}</tbody>
               </table>
-              <div style={{ display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 24, padding: '13px 12px', borderTop: `1px solid ${COLORS.border}`, fontSize: 12 }}>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 24, padding: '13px 12px', borderTop: `1px solid ${COLORS.border}`, fontSize: 'var(--sdl-type-footnote-size)' }}>
                 <span><span style={{ color: COLORS.muted, marginRight: 7 }}>Total investment</span>{formatMoney(totalHoldingsInvestment, false)}</span>
                 <span><span style={{ color: COLORS.muted, marginRight: 7 }}>Current value</span>{formatMoney(totalHoldingsVal, false)}</span>
                 <span style={{ color: pnlColor(totalHoldingsDayPnl) }}><span style={{ color: COLORS.muted, marginRight: 7 }}>Day&apos;s P&amp;L</span>{formatMoney(totalHoldingsDayPnl)}</span>

@@ -1,13 +1,13 @@
 /* One application sidebar. KITE contributes tools without mounting a second rail. */
-:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"],[data-appearance="sterling-control"],[data-appearance="sterling-control-dark"])
 .workspace-shell.stellar-has-rail.is-kite > .stellar-rail {gap:var(--sdl-space-5)}
-:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"],[data-appearance="sterling-control"],[data-appearance="sterling-control-dark"])
 .workspace-shell.stellar-has-rail.is-kite .stellar-rail-nav {
   display:grid;
   grid-template-columns:repeat(2,minmax(0,1fr));
   gap:var(--sdl-space-2);
 }
-:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"])
+:root:is([data-appearance="stellar"],[data-appearance="stellar-dark"],[data-appearance="sterling-control"],[data-appearance="sterling-control-dark"])
 .workspace-shell.stellar-has-rail.is-kite .stellar-rail-nav button {
   min-height:var(--sdl-control-touch);
   gap:var(--sdl-space-3);

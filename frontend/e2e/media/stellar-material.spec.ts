@@ -44,7 +44,7 @@ async function openPlayer(page: Page, kind: 'tv'|'radio') {
 }
 
 for (const kind of ['radio','tv'] as const) {
-  test(`${kind}: Stellar material variants affect shell only and restore on exit`, async ({page}) => {
+  test(`${kind}: Stellar and Control material variants affect shell only and restore on exit`, async ({page}) => {
     const frame = await openPlayer(page, kind);
     // The TV Now Playing overlay starts hidden; requiring it to be visible
     // would reject a healthy startup. Check the persistent player workspace
@@ -60,6 +60,8 @@ for (const kind of ['radio','tv'] as const) {
     }
     const assertPlaying=await startPlaybackContinuity(page,frame,kind);
     for (const material of [
+      {preset:'sterling-control',scheme:'light',canvas:'#f5f6f8',surface:'#ffffff',text:'#18202b',border:'#d5dae2',muted:'#5c6878',bodyColor:'rgb(245, 246, 248)'},
+      {preset:'sterling-control-dark',scheme:'dark',canvas:'#111318',surface:'#191d24',text:'#f2f4f8',border:'#3b4554',muted:'#a1adbe',bodyColor:'rgb(17, 19, 24)'},
       {
         preset:'stellar', scheme:'light', canvas:'#f7f5f1', surface:'#fffefa',
         text:'#201a16', border:'#d6ccc0', muted:'#655d55',

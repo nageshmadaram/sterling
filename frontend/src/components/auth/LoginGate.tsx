@@ -207,6 +207,23 @@ export function LoginGate({ children }: { children: ReactNode }) {
     }
   }
 
+  async function copyRecoveryCodes() {
+    try {
+      if(!navigator.clipboard?.writeText)throw new Error('Clipboard unavailable');
+      await navigator.clipboard.writeText(recoveryCodes.join('\n'));
+      setCopyStatus('Recovery codes copied. Store them somewhere private.');
+    } catch {
+      setCopyStatus('Copy unavailable. Select the recovery codes below and copy them manually.');
+    }
+  }
+  async function continueAfterRecovery() {
+    if(submitting)return;
+    setSubmitting(true);setError('');
+    try {await finishSignIn();setRecoveryCodes([]);setCopyStatus('');}
+    catch(err){setError(err instanceof Error?err.message:'Unable to finish sign-in. Your recovery codes are retained.');}
+    finally {setSubmitting(false);}
+  }
+
   async function verifyEnteredCode(code: string) {
     // The synchronous ref protects against a tap arriving in the same frame
     // as an automatic submit, before React updates `submitting`.
@@ -224,7 +241,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
       if (setupRequired) {
         const result = await confirmSterlingEnrollment(challenge, code, controller.signal);
         if (controller.signal.aborted || epoch !== challengeEpoch.current) return;
-        setRecoveryCodes(result.recovery_codes);
+        setRecoveryCodes(result.recovery_codes);setCopyStatus('');
         setChallenge(''); setMfaCode(''); setEnrollment(null);
         setPhase('backup');
       } else {
@@ -371,9 +388,10 @@ export function LoginGate({ children }: { children: ReactNode }) {
   if (phase === 'backup') return <main id="sterling-main" className="sterling-signin"><section className="signin-intro"><div className="signin-brand">STERLING</div></section>
     <section className="signin-card" aria-label="Recovery codes"><h1>Save your recovery codes</h1>
       <p>Store these eight one-time codes offline in a secure location. They will not be shown again. An administrator can reset your authenticator if they are lost.</p>
-      <pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{recoveryCodes.join('\n')}</pre>
-      <button className="bac-btn" type="button" onClick={() => void navigator.clipboard?.writeText(recoveryCodes.join('\n'))}>Copy recovery codes</button>
-      <button className="signin-submit" type="button" onClick={() => { void finishSignIn().then(() => setRecoveryCodes([])).catch(err => setError(err.message)); }}>I saved my recovery codes — Continue</button>
+      <pre tabIndex={0} aria-label="One-time recovery codes" style={{userSelect:'all',whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{recoveryCodes.join('\n')}</pre>
+      <button className="bac-btn" type="button" onClick={() => void copyRecoveryCodes()}>Copy recovery codes</button>
+      {copyStatus && <p role="status" aria-live="polite">{copyStatus}</p>}
+      <button className="signin-submit" type="button" disabled={submitting} onClick={() => void continueAfterRecovery()}>{submitting?'Finishing sign-in…':'I saved my recovery codes — Continue'}</button>
       {error && <p role="alert" className="signin-error">{error}</p>}
     </section></main>;
 

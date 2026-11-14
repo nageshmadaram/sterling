@@ -86,7 +86,7 @@
 .sterling-media-quick-actions .sterling-media-suggestions>small{font-size:11px!important;color:var(--media-search-muted)!important;}
 .sterling-media-quick-actions .sterling-media-expanded-search input:focus-visible{box-shadow:none!important;}
 @media(max-width:767px){
- :is(.sterling-tv-mode,.sterling-radio-mode) .sterling-media-quick-actions:has(.sterling-media-expanded-search[data-search-active=true]){isolation:auto;z-index:2147482001;}
+ :is(.sterling-tv-mode,.sterling-radio-mode) .sterling-media-quick-actions:has(.sterling-media-expanded-search[data-search-active=true]){isolation:auto;z-index:calc(var(--sdl-layer-popover) + 1);}
  .sterling-media-quick-actions .sterling-media-expanded-search[data-search-active=true]{gap:4px!important;min-height:52px;height:52px!important;padding:4px 9px!important;top:calc(8px + env(safe-area-inset-top,0px))!important;}
  .sterling-media-expanded-search[data-search-active=true] .sterling-media-search-magnifier{display:none;}
  .sterling-media-expanded-search[data-search-active=true] input{font-size:14px!important;}
@@ -104,7 +104,7 @@
 /* Mobile search is a body-level portal, so no workspace header, iframe
    compositor or overflow container can cover Back / Close. */
 .sterling-mobile-search-overlay{
-  position:fixed!important;inset:0!important;z-index:2147483000!important;
+  position:fixed!important;inset:0!important;z-index:var(--sdl-layer-overlay)!important;
   width:100vw!important;height:100dvh!important;min-width:0!important;
   display:block!important;background:var(--media-search-bg,#121212)!important;
   color:var(--media-search-text,#fff);isolation:isolate;pointer-events:auto;

@@ -1,5 +1,8 @@
+import {WorkbenchPreferenceOwner} from '../components/stellar/WorkbenchPreferenceOwner';
+import {ControlHome} from '../control/ControlHome';
+import {isControlPreset} from '../styles/controlTheme';
 import {useConfigurationCapabilities,configurationAllowed} from '../hooks/useConfigurationCapabilities';
-import {useLayoutEffect} from 'react';
+import {useLayoutEffect,useRef} from 'react';
 import { syncBrowserChrome } from '../utils/browserChrome';
 import {useAppearance, applyAppearance} from '../appearance/store';
 import {useTheme} from '../store/useStore';
@@ -22,7 +25,7 @@ import { SterlingLogo } from '../components/SterlingLogo';
 import { WorkspaceChooser, WorkspaceDialog, WORKSPACE_NAMES, type Workspace } from '../components/WorkspaceChooser';
 import {StellarAppShell} from '../components/stellar/StellarAppShell';
 import {StellarHub} from '../components/stellar/StellarHub';
-import { isActiveStellarAppearance } from '../styles/stellarTheme';
+import { isActiveWorkbenchAppearance } from '../styles/workbenchTheme';
 import { WorkspaceAccessRequest } from '../components/WorkspaceAccessRequest';
 import '../styles/workspace.css';
 import '../styles/copilotSystem.css';
@@ -36,6 +39,7 @@ const FEATURES: Feature[] = ['kite', 'radio', 'tv'];
 function readDestination(): Destination { const path = window.location.pathname; return path === '/github' ? 'github' : path === '/administration' ? 'administration' : path === '/hub' ? 'hub' : path === '/kite' ? 'kite' : path === '/tv' ? 'tv' : path === '/radio' ? 'radio' : 'home'; }
 export function WorkspaceRouter() {
   const [destination, setDestination] = useState<Destination>(readDestination), [chooserOpen, setChooserOpen] = useState(false);
+  const currentUrl=useRef(window.location.href);
   const [radioNavDepth,setRadioNavDepth]=useState(0);
   const [tvNavDepth,setTvNavDepth]=useState(0);
   useEffect(()=>{
@@ -90,11 +94,17 @@ export function WorkspaceRouter() {
     if (!['home', 'hub', 'administration', 'github', ...FEATURES].includes(next)) return false;
     if (next !== destination && hasUnsavedDraft() && !window.confirm('You have unsaved settings changes. Switch workspace and discard them?')) return false;
     window.dispatchEvent(new Event('sterling-home'));
-    const url = new URL(window.location.href); url.pathname = next === 'home' ? '/' : '/' + next;
-    window.history.pushState({}, '', url); setDestination(next); setChooserOpen(false); window.scrollTo(0, 0); return true;
+    const url = new URL(window.location.href); url.pathname = next === 'home' ? '/' : '/' + next; if(next !== 'kite'){url.searchParams.delete('page');url.searchParams.delete('tab');}
+    window.history.pushState({}, '', url); currentUrl.current=url.href; setDestination(next); setChooserOpen(false); window.scrollTo(0, 0); return true;
   }, [destination]);
   useEffect(() => {
-    const pop = () => setDestination(readDestination());
+    const pop = () => {
+      const next=readDestination();
+      if(next!==destination&&hasUnsavedDraft()&&!window.confirm('You have unsaved settings changes. Switch workspace and discard them?')){
+        window.history.pushState({},'',currentUrl.current);return;
+      }
+      currentUrl.current=window.location.href;setDestination(next);
+    };
     const open = () => { window.dispatchEvent(new Event('sterling-home')); setChooserOpen(true); };
     const change = (event: Event) => { const next = (event as CustomEvent).detail; if (next === 'home') open(); else navigate(next); };
     window.addEventListener('popstate', pop); window.addEventListener('sterling-navigate', change); window.addEventListener('sterling-select-workspace', open);
@@ -111,7 +121,7 @@ export function WorkspaceRouter() {
 
   useEffect(()=>{window.addEventListener('sterling-cycle-workspace',cycleWorkspace);return()=>window.removeEventListener('sterling-cycle-workspace',cycleWorkspace);},[cycleWorkspace]);
 
-  const stellarLayout = isActiveStellarAppearance(appearance.preset, theme);
+  const stellarLayout = isActiveWorkbenchAppearance(appearance.preset, theme);
   const onWorkspaceHome = session ? () => navigate('hub') : undefined;
   const chooser = session && <WorkspaceChooser showHeading={!stellarLayout} features={session.features} visibility={session.visibility} administrator={session.administrator} onSelect={navigate} onAdmin={() => navigate('administration')} onHome={current==='home'?undefined:onWorkspaceHome} githubAllowed={githubAllowed} onGitHub={()=>navigate('github')} />;
   // Both the sign-in landing and the workspace switcher share the compact design.
@@ -132,6 +142,7 @@ export function WorkspaceRouter() {
   const page = <>
     {policy.isLoading || (current==='github'&&capabilities.isLoading) ? <StartupPending/> : !session ? <main className="workspace-state"><h1>Access could not be verified</h1><p role="alert">{policy.error?.message || 'Try the connection again.'}</p><button onClick={() => void policy.refetch()}>Retry</button></main> :
       <PreferenceGate key={session.user_id} userId={session.user_id}>
+        <WorkbenchPreferenceOwner userId={session.user_id}/>
         <WorkspaceEntryChooser key={destination} startup={destination === 'home' && !session.administrator} open={chooserOpen}
           onClose={() => setChooserOpen(false)}>{dialogChooser}</WorkspaceEntryChooser>
       {current==='github'&&capabilities.isError ? <main className="workspace-state"><h1>GitHub access unavailable</h1><p role="alert">Access could not be verified. Try again.</p><button type="button" onClick={()=>void capabilities.refetch()}>Retry GitHub access</button></main> :
@@ -140,7 +151,7 @@ export function WorkspaceRouter() {
       <>
         <MediaDeck current={current} session={session}/>
         {current === 'home' ? (stellarLayout
-          ? <StellarHub session={session} onNavigate={navigate} githubAllowed={githubAllowed}/>
+          ? (isControlPreset(appearance.preset) ? <ControlHome session={session} onNavigate={navigate} githubAllowed={githubAllowed}/> : <StellarHub session={session} onNavigate={navigate} githubAllowed={githubAllowed}/>)
           : <main className="workspace-launcher">{chooser}</main>) : current === 'administration' || current === 'kite' || current === 'github' ? <Suspense fallback={<StartupOrLoader><main className="workspace-state" role="status" aria-live="polite"><Icons8Loader workspace={current === 'kite' ? 'kite' : 'data'} random={true} text={`Loading ${current === 'kite' ? 'KITE workspace' : current==='github'?'GitHub':'administration'}…`} size="large" /></main></StartupOrLoader>}>{current === 'github' ? <GitHubWorkspace/> : current === 'administration' ? <Administration/> : <KiteRuntime/>}</Suspense> : null}
       </>}
       </PreferenceGate>}

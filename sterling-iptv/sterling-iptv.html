@@ -2434,14 +2434,14 @@ sb|Solomon Islands|-9.6|160|OC|`;
      ? `Exploring ${country} · ${ix.list.length.toLocaleString()} ${nouns} indexed globally · Choose an item or refine filters`
      : `Explore ${ix.list.length.toLocaleString()} ${nouns} in ${ix.byIso.size} countries. Select a country or open Search.`;
    }
-   canvas.querySelector('.sd-earth-toolbar').hidden=!searchOpen;canvas.querySelector('[data-open-search]').setAttribute('aria-expanded',String(searchOpen));canvas.querySelector('[data-open-layers]').setAttribute('aria-expanded',String(layersOpen));canvas.querySelector('.sd-map-layers').hidden=!layersOpen;canvas.querySelectorAll('button[data-map-style]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.mapStyle===mapStyle)));
+   canvas.querySelector('.sd-earth-toolbar').hidden=!searchOpen;canvas.querySelector('.sd-map-actions [data-open-search]').setAttribute('aria-expanded',String(searchOpen));canvas.querySelector('[data-open-layers]').setAttribute('aria-expanded',String(layersOpen));canvas.querySelector('.sd-map-layers').hidden=!layersOpen;canvas.querySelectorAll('button[data-map-style]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.mapStyle===mapStyle)));
    canvas.querySelector('[data-map-credit]').innerHTML=mapStyle==='map'?'<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>':`<a href="https://earthdata.nasa.gov/eosdis/science-system-description/eosdis-standard-products" target="_blank" rel="noopener noreferrer">${mapStyle==='terrain'?'NASA/METI ASTER GDEM terrain':mapStyle==='satellite'?'NASA Blue Marble · historical imagery':'NASA Earth Observatory'}</a>`;
    const grip=canvas.querySelector('[data-panel-resize]');grip?.setAttribute('aria-orientation',canvas.clientWidth<700?'horizontal':'vertical');
    globe.setSelection(state.iso,Boolean(detail));globe.setVisible(canvasVisible);canvas.querySelector('[data-search-status]').textContent=state.query?'Matches for “'+state.query+'”':state.iso?(D.countryByIso(state.iso)?.name||'')+' selected':'';
   }
   function setPanelSize(value){panelSize=Math.max(30,Math.min(94,value));const scene=canvas.querySelector('.sd-earth-scene');scene.style.setProperty('--sd-panel-size',panelSize+'%');scene.dataset.resultExpanded=String(panelSize>70);const grip=canvas.querySelector('[data-panel-resize]');grip?.setAttribute('aria-valuenow',String(Math.round(panelSize)));globe.setSelection(state.iso,!canvas.querySelector('[data-result-panel]').hidden);}
   function installWorkbench(){
-   const fit=()=>{if(!canvas.isConnected)return;const top=canvas.getBoundingClientRect().top;let bottom=Math.min(innerHeight,window.visualViewport?window.visualViewport.height+window.visualViewport.offsetTop:innerHeight);for(const el of document.querySelectorAll('.solid-sp-miniplayer,.solid-sp-mob-nav,#tv-mobile-mini,#tv-mobile-nav')){const r=el.getBoundingClientRect(),css=getComputedStyle(el);if(r.width&&r.height&&css.display!=='none'&&css.visibility!=='hidden'&&css.position==='fixed')bottom=Math.min(bottom,r.top);}const h=Math.max(180,Math.floor(bottom-Math.max(0,top)-32));canvas.style.setProperty('--sd-scene-height',h+'px');globe.setSelection(state.iso,!canvas.querySelector('[data-result-panel]').hidden);};
+   const fit=()=>{if(!canvas.isConnected)return;const scene=canvas.querySelector('.sd-earth-scene');if(!scene||!scene.getClientRects().length)return;const top=scene.getBoundingClientRect().top;let bottom=Math.min(innerHeight,window.visualViewport?window.visualViewport.height+window.visualViewport.offsetTop:innerHeight);for(const el of document.querySelectorAll('.solid-sp-miniplayer,.solid-sp-mob-nav,#tv-mobile-mini,#tv-mobile-nav')){const r=el.getBoundingClientRect(),css=getComputedStyle(el);if(r.width&&r.height&&css.display!=='none'&&css.visibility!=='hidden'&&css.position==='fixed')bottom=Math.min(bottom,r.top);}const h=Math.max(180,Math.floor(bottom-Math.max(0,top)-8));canvas.style.setProperty('--sd-scene-height',h+'px');globe.setSelection(state.iso,!canvas.querySelector('[data-result-panel]').hidden);};
    window.addEventListener('resize',fit);window.visualViewport?.addEventListener('resize',fit);if(typeof ResizeObserver==='function'){const ob=new ResizeObserver(fit);ob.observe(canvas);for(const el of document.querySelectorAll('.solid-sp-miniplayer,#tv-mobile-mini'))ob.observe(el);}requestAnimationFrame(fit);
    let drag=null;canvas.addEventListener('pointerdown',event=>{const handle=event.target.closest('[data-panel-resize]');if(!handle)return;event.preventDefault();handle.setPointerCapture(event.pointerId);const b=canvas.querySelector('.sd-earth-scene').getBoundingClientRect();drag={id:event.pointerId,x:event.clientX,y:event.clientY,size:panelSize,b,mobile:b.width<700};});canvas.addEventListener('pointermove',event=>{if(!drag||drag.id!==event.pointerId)return;const delta=drag.mobile?(drag.y-event.clientY)/drag.b.height:(drag.x-event.clientX)/drag.b.width;setPanelSize(drag.size+delta*100);});const stop=()=>{if(drag){drag=null;renderCanvas();}};canvas.addEventListener('pointerup',stop);canvas.addEventListener('pointercancel',stop);canvas.addEventListener('lostpointercapture',stop);
    window.addEventListener('keydown',event=>{if(!canvas.contains(event.target))return;if(event.target.matches('.sd-state-group summary')&&['Enter',' '].includes(event.key)){event.preventDefault();event.stopPropagation();event.target.parentElement.open=!event.target.parentElement.open;return;}if(!event.target.matches('[data-panel-resize]')||!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();event.stopPropagation();setPanelSize(event.key==='Home'?30:event.key==='End'?94:panelSize+(['ArrowUp','ArrowLeft'].includes(event.key)?5:-5));},true);
@@ -2471,7 +2471,7 @@ sb|Solomon Islands|-9.6|160|OC|`;
   function onCanvasClick(event){
    const t=event.target.closest('button,[role="button"]');if(!t||!canvas.contains(t))return;const ix=build();
    if(searchPending)flushSearch();
-   if('openSearch' in t.dataset||'closeSearch' in t.dataset){searchOpen='openSearch' in t.dataset?!searchOpen:false;layersOpen=false;if(!searchOpen)state.query='';renderCanvas();canvas.querySelector(searchOpen?'input':'[data-open-search]').focus({preventScroll:true});return;}
+   if('openSearch' in t.dataset||'closeSearch' in t.dataset){searchOpen='openSearch' in t.dataset?!searchOpen:false;layersOpen=false;if(!searchOpen)state.query='';renderCanvas();canvas.querySelector(searchOpen?'input':'.sd-map-actions [data-open-search]').focus({preventScroll:true});return;}
    if('openLayers' in t.dataset){layersOpen=!layersOpen;searchOpen=false;state.query='';renderCanvas();return;}
    if(t.dataset.mapStyle){mapStyle=t.dataset.mapStyle;globe.setStyle(mapStyle);layersOpen=false;renderCanvas();return;}
    if('retryMap' in t.dataset){globe.retry();return;}
@@ -2483,7 +2483,7 @@ sb|Solomon Islands|-9.6|160|OC|`;
    else if('toggleFilters' in t.dataset){filtersOpen=!filtersOpen;}
    else if('resetFilters' in t.dataset){state.lang='';state.tag='';state.region='';state.city='';}
    else if('retryCountry' in t.dataset){ensureCountry();return;}
-   else if('closePlace' in t.dataset){Object.assign(state,{iso:'',zoom:'',region:'',city:'',lang:'',tag:'',query:''});countryToken++;countryRequest=null;filtersOpen=false;renderCanvas();canvas.querySelector('[data-open-search]')?.focus({preventScroll:true});return;}
+   else if('closePlace' in t.dataset){Object.assign(state,{iso:'',zoom:'',region:'',city:'',lang:'',tag:'',query:''});countryToken++;countryRequest=null;filtersOpen=false;renderCanvas();canvas.querySelector('.sd-map-actions [data-open-search]')?.focus({preventScroll:true});return;}
    else if(t.dataset.earthZoom){globe.zoom(t.dataset.earthZoom==='in'?1.2:1/1.2);return;}
    else if(t.classList.contains('sd-card')){const keys=[...canvas.querySelectorAll('.sd-card')].map(c=>c.dataset.key);const set=new Set(keys);playKey(t.dataset.key,ix.list.filter(p=>set.has(p.key)).sort((a,b)=>keys.indexOf(a.key)-keys.indexOf(b.key)));return;}
    else return;
@@ -2499,7 +2499,7 @@ sb|Solomon Islands|-9.6|160|OC|`;
    el.addEventListener('keydown',event=>{
     if(event.target.matches('[data-discovery-search]')&&['ArrowDown','ArrowUp','Enter','Escape'].includes(event.key)){
      event.preventDefault();event.stopPropagation();if(searchPending)flushSearch();const options=[...canvas.querySelectorAll('[data-search-options] [role=option]')];
-     if(event.key==='Escape'){state.query='';searchOpen=false;renderCanvas();canvas.querySelector('[data-open-search]').focus();return;}
+     if(event.key==='Escape'){state.query='';searchOpen=false;renderCanvas();canvas.querySelector('.sd-map-actions [data-open-search]').focus();return;}
      if(event.key==='Enter'){options[searchActive]?.click();return;}
      if(options.length){searchActive=(searchActive+(event.key==='ArrowDown'?1:-1)+options.length)%options.length;options.forEach((row,i)=>row.setAttribute('aria-selected',String(i===searchActive)));event.target.setAttribute('aria-activedescendant',options[searchActive].id);}return;
     }
@@ -3579,7 +3579,7 @@ html[data-radio-view=library] #sp-cards-grid button.btn-circle {display:none!imp
    player controls. Only the explicit dismiss button is hit-testable. */
 .media-connection {pointer-events:none;display:flex;align-items:center;gap:12px;}
 .media-connection[hidden] {display:none;}
-.media-connection button {pointer-events:auto;touch-action:manipulation;flex:0 0 44px;width:44px;height:44px;border:0;border-radius:50%;color:inherit;background:#ffffff12;font-size:18px;}
+.media-connection button {pointer-events:auto;touch-action:none;flex:0 0 44px;width:44px;height:44px;border:0;border-radius:50%;color:inherit;background:#ffffff12;font-size:18px;}
 .media-connection button:focus-visible {outline:2px solid currentColor;outline-offset:2px;}
 /* Library browse tiles use broadcaster artwork, quiet surfaces, and clear counts. */
 .media-browse-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
@@ -4910,7 +4910,7 @@ html.radio-tv-layout .radio-queue-tabs button:focus-visible {
     connection.innerHTML = '<span>You’re offline · Your saved channels are still here</span><button type="button" aria-label="Dismiss offline notice">✕</button>';
     connection.querySelector('button').addEventListener('click',()=>{connection.hidden=true;});
     let connectionDrag = null;
-    connection.addEventListener('pointerdown',event=>{if(event.target.closest('button'))return;connectionDrag={id:event.pointerId,x:event.clientX,y:event.clientY};connection.setPointerCapture(event.pointerId);});
+    connection.addEventListener('pointerdown',event=>{const handle=event.target.closest('button');if(!handle)return;connectionDrag={id:event.pointerId,x:event.clientX,y:event.clientY};handle.setPointerCapture(event.pointerId);});
     connection.addEventListener('pointerup',event=>{
       if(connectionDrag?.id!==event.pointerId)return;
       if(Math.abs(event.clientX-connectionDrag.x)>64||connectionDrag.y-event.clientY>48)connection.hidden=true;
@@ -5308,7 +5308,7 @@ html[data-color-scheme] body #tv-now-playing .tm-now-controls button{transition:
 /* Stellar media material for licence-clean Sterling players.
    Only neutral shells are themed. Never recolor artwork captions, playback
    overlays, play/pause HUDs, stream state or transport-significant indicators. */
-html:is([data-material="stellar"],[data-material="stellar-dark"]) {
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"]) {
   --media-canvas:var(--sm-bg);
   --media-muted:var(--text-muted);
   --text-primary:var(--sm-text);
@@ -5318,7 +5318,7 @@ html:is([data-material="stellar"],[data-material="stellar-dark"]) {
 /* Discovery is neutral chrome, including the header inherited from the old
    player skin. Keep maps/queues in the selected material without changing
    their selection, health or transport accents. */
-html:is([data-material="stellar"],[data-material="stellar-dark"])
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"])
 :is(.sd-canvas,.sd-queue) {
   --sd-bg:var(--sm-bg);
   --sd-surface:var(--sm-surface);
@@ -5328,21 +5328,21 @@ html:is([data-material="stellar"],[data-material="stellar-dark"])
   --sd-muted:var(--text-muted);
   --sd-map:var(--sm-bg);
 }
-html:is([data-material="stellar"],[data-material="stellar-dark"])
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"])
 body :is(#library-app,#app-workspace) .sd-head {background:var(--sd-surface)!important;color:var(--sd-text)!important;}
-html:is([data-material="stellar"],[data-material="stellar-dark"])
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"])
 body :is(#library-app,#app-workspace) .sd-head h2 {color:var(--sd-text)!important;}
-html:is([data-material="stellar"],[data-material="stellar-dark"])
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"])
 body :is(#library-app,#app-workspace) .sd-lenses button[aria-selected="true"] strong {color:var(--sm-text)!important;}
-html:is([data-material="stellar"],[data-material="stellar-dark"])
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"])
 body #library-app .radio-collection-shelf > header > button {color:var(--text-muted)!important;}
-html:is([data-material="stellar"],[data-material="stellar-dark"]) body,
-html:is([data-material="stellar"],[data-material="stellar-dark"]) body
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"]) body,
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"]) body
 :is(#app-workspace,#main-scroll,#library-app,.sps-root,.sp-canvas-bg) {
   background:var(--sm-bg)!important;
   color:var(--sm-text)!important;
 }
-html:is([data-material="stellar"],[data-material="stellar-dark"]) body
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"]) body
 :is(.sp-sidebar,.sp-topbar,.sp-main,.tm-context,.tm-top,
     .solid-sp-footer,.solid-sp-mob-nav,#tv-mobile-nav,
     #mobile-player-sheet,#tv-now-playing) {
@@ -5352,17 +5352,17 @@ html:is([data-material="stellar"],[data-material="stellar-dark"]) body
 }
 /* Native volume, seek, colour and selection inputs are transport controls,
    not neutral text fields; never force their backgrounds to theme material. */
-html:is([data-material="stellar"],[data-material="stellar-dark"]) body
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"]) body
 :is(input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]):not([type="image"]):not([type="submit"]):not([type="button"]):not([type="reset"]):not([type="hidden"]),select,textarea) {
   background:var(--sm-surface)!important;
   color:var(--sm-text)!important;
   /* Border roles already map to --sm-border; avoid suppressing
      validation/error indicators on media configuration fields. */
 }
-html:is([data-material="stellar"],[data-material="stellar-dark"]) body {
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"]) body {
   font-family:var(--sm-font,system-ui)!important;
 }
-html:is([data-material="stellar"],[data-material="stellar-dark"])
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"])
 :is(.sps-card,.sp-card,.tm-album) {
   border-radius:var(--sm-radius,8px);
 }
@@ -5371,74 +5371,74 @@ html:is([data-material="stellar"],[data-material="stellar-dark"])
 /* Stellar studio layout for the first-party Library skin.
    Operates on the actual current player DOM; never touch artwork, album/video
    overlays, HLS controls, stream elements or radio/tv transport state. */
-html:is([data-material="stellar"],[data-material="stellar-dark"]) body
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"]) body
 :is(.sd-canvas,.sd-stage) {
   border-radius:var(--sm-radius,12px);
   background:var(--sm-surface);
   box-shadow:none;
 }
-html:is([data-material="stellar"],[data-material="stellar-dark"]) body .sd-canvas {
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"]) body .sd-canvas {
   padding:20px;
   border:1px solid var(--sm-border);
 }
-html:is([data-material="stellar"],[data-material="stellar-dark"]) body .sd-head h2 {
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"]) body .sd-head h2 {
   font-weight:650;
   letter-spacing:-.025em;
 }
-html:is([data-material="stellar"],[data-material="stellar-dark"]) body .sd-lenses {
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"]) body .sd-lenses {
   gap:3px;
   padding:3px;
   border:1px solid var(--sm-border);
   border-radius:var(--sm-radius,8px);
   background:var(--sm-bg);
 }
-html:is([data-material="stellar"],[data-material="stellar-dark"]) body .sd-lenses button {
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"]) body .sd-lenses button {
   border:1px solid transparent;
   border-radius:var(--sm-radius,8px);
   transition:background-color 150ms,border-color 150ms;
 }
-html:is([data-material="stellar"],[data-material="stellar-dark"]) body .sd-lenses button[aria-selected="true"] {
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"]) body .sd-lenses button[aria-selected="true"] {
   border-color:var(--sm-border);
   box-shadow:none;
 }
-html:is([data-material="stellar"],[data-material="stellar-dark"]) body
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"]) body
 :is(.sd-voice,.sd-row,.sd-reshuffle,.sd-zoom button) {
   border-radius:var(--sm-radius,8px);
   transition:background-color 150ms,border-color 150ms;
 }
-html:is([data-material="stellar"],[data-material="stellar-dark"]) body .sd-qsec header {
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"]) body .sd-qsec header {
   padding-bottom:9px;
   border-bottom:1px solid var(--sm-border);
 }
-html:is([data-material="stellar"],[data-material="stellar-dark"]) body .sd-qsec h3 {
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"]) body .sd-qsec h3 {
   font-size:11px;
   font-weight:650;
   letter-spacing:.07em;
   text-transform:uppercase;
 }
-html:is([data-material="stellar"],[data-material="stellar-dark"]) body .sd-qsec header small {
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"]) body .sd-qsec header small {
   font-family:ui-monospace,monospace;
   font-variant-numeric:tabular-nums;
 }
 @media(max-width:640px) {
-  html:is([data-material="stellar"],[data-material="stellar-dark"]) body .sd-canvas {padding:14px}
-  html:is([data-material="stellar"],[data-material="stellar-dark"]) body .sd-lenses {max-width:100%;overflow-x:auto}
-  html:is([data-material="stellar"],[data-material="stellar-dark"]) body .sd-lenses button {flex-shrink:0}
+  html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"]) body .sd-canvas {padding:14px}
+  html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"]) body .sd-lenses {max-width:100%;overflow-x:auto}
+  html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"]) body .sd-lenses button {flex-shrink:0}
 }
-html:is([data-material="stellar"],[data-material="stellar-dark"])
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"])
 body.mode-library #library-app > header {
   background-color:var(--sm-surface)!important;
   color:var(--sm-text)!important;
   border-bottom:1px solid var(--sm-border);
 }
-html:is([data-material="stellar"],[data-material="stellar-dark"])
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"])
 body.mode-library #library-app > div.flex-1 > aside:first-of-type {
   background-color:var(--sm-surface)!important;
   color:var(--sm-text)!important;
   border:1px solid var(--sm-border);
   border-radius:12px;
 }
-html[data-color-scheme]:is([data-material="stellar"],[data-material="stellar-dark"])
+html[data-color-scheme]:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"])
 body.mode-library #library-app main.sp-canvas-bg {
   background-color:var(--sm-bg)!important;
   /* Clear the former Library-gradient layer; it can otherwise remain visible
@@ -5447,7 +5447,7 @@ body.mode-library #library-app main.sp-canvas-bg {
   color:var(--sm-text)!important;
   border:1px solid var(--sm-border);
 }
-html:is([data-material="stellar"],[data-material="stellar-dark"])
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"])
 body #app-workspace #main-scroll {
   background-color:var(--sm-bg)!important;
   color:var(--sm-text)!important;
@@ -5455,27 +5455,27 @@ body #app-workspace #main-scroll {
 /* Desktop-only spacing. Players on phones retain their original usable
    viewport, scroll mechanics, PiP, fullscreen and reachability. */
 @media (min-width:1024px) {
-  html:is([data-material="stellar"],[data-material="stellar-dark"])
+  html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"])
   body.mode-library #library-app > div.flex-1 {
     gap:16px;
     padding:12px;
   }
-  html:is([data-material="stellar"],[data-material="stellar-dark"])
+  html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"])
   body.mode-library #library-app > div.flex-1 > aside:first-of-type {
     width:clamp(240px,21vw,310px);
     flex-shrink:0;
   }
-  html:is([data-material="stellar"],[data-material="stellar-dark"])
+  html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"])
   body.mode-library #library-app main.sp-canvas-bg {
     padding:20px 22px 28px;
     border-radius:12px;
   }
-  html:is([data-material="stellar"],[data-material="stellar-dark"])
+  html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"])
   body #app-workspace #main-scroll #player-stage {
     padding-inline:clamp(20px,3vw,44px);
     padding-top:16px;
   }
-  html:is([data-material="stellar"],[data-material="stellar-dark"])
+  html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"])
   body #app-workspace #main-scroll #watch-up-next-rail {
     border:1px solid var(--sm-border);
     border-radius:12px;
@@ -5484,9 +5484,9 @@ body #app-workspace #main-scroll {
   }
 }
 @media (max-width:1023px) {
-  html:is([data-material="stellar"],[data-material="stellar-dark"])
+  html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"])
   body.mode-library #library-app > div.flex-1 > aside:first-of-type {border:0}
-  html:is([data-material="stellar"],[data-material="stellar-dark"])
+  html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"])
   body.mode-library #library-app main.sp-canvas-bg {border:0}
 }
 
@@ -5649,7 +5649,7 @@ html.radio-tv-layout :is(#sp-chip-discover,#sp-mchip-discover)[aria-pressed=true
   const material = data => {
     const root = document.documentElement;
     const names = ['sm-bg','sm-surface','sm-text','sm-border','text-muted'];
-    if (typeof data.preset !== 'string' || !/^stellar(?:-dark)?$/.test(data.preset)) {
+    if (typeof data.preset !== 'string' || !/^(?:stellar|sterling-control)(?:-dark)?$/.test(data.preset)) {
       delete root.dataset.material;
       names.concat(['sm-font','sm-radius']).forEach(name=>root.style.removeProperty('--'+name));
       return;

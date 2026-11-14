@@ -1,3 +1,4 @@
+import {useAppearance,DEFAULT_APPEARANCE} from '../../../appearance/store';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render as rtlRender, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -86,6 +87,7 @@ vi.mock('../../datalake/DataLakeSettingsPanel', () => ({ DataLakeSettingsPanel: 
 
 describe('ConnectPane settings hub', () => {
   beforeEach(() => {
+    useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:''});
     localStorage.clear();
     sessionStorage.clear();
     setConfig.mockClear();
@@ -221,6 +223,7 @@ describe('ConnectPane — every option engine is reachable and complete', () => 
   };
 
   beforeEach(() => {
+    useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:''});
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const url = typeof input === 'string' ? input : input.toString();
       const key = Object.keys(PAYLOADS).find((k) => url.endsWith(k));

@@ -16,7 +16,8 @@ vi.mock('../../components/kite/ThemeToggle', () => ({ ThemeToggle: () => <button
 vi.mock('../../components/kite/ProfilePhotoCropper', () => ({ ProfilePhotoCropper: () => <div>Selected photo crop preserved</div> }));
 const base: SessionPolicy = { user_id: 'member', username: 'Member', role: 'user', administrator: false, policy_revision: 0, features: { kite: false, tv: false, radio: false } };
 beforeEach(() => {
-  useAppearance.getState().replace({...DEFAULT_APPEARANCE,startScreen:'overview',interfaceGuidelines:true});
+  useStore.getState().setTheme('light');
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'',startScreen:'overview',interfaceGuidelines:true});
   vi.resetAllMocks(); window.history.replaceState({}, '', '/'); vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
   HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
   HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
@@ -351,7 +352,7 @@ it('does not render the Stellar sidebar when the selected theme returns to class
   await screen.findByTestId('stellar-app-shell');
   expect(document.querySelector('.stellar-app')).not.toBeNull();
   expect(document.querySelector('.workspace-shell')).toBeNull();
-  act(()=>useAppearance.getState().replace({...DEFAULT_APPEARANCE,startScreen:'overview',interfaceGuidelines:true}));
+  act(()=>useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'',startScreen:'overview',interfaceGuidelines:true}));
   await waitFor(()=>expect(screen.queryByTestId('stellar-app-shell')).toBeNull());
   expect(document.querySelector('.workspace-shell')).not.toHaveClass('stellar-has-rail');
 });
@@ -427,7 +428,7 @@ it('does not reuse a different account’s cached GitHub capability',async()=>{
 });
 
 for (const administrator of [false]) it(`defaults to the compact entry chooser for ${administrator ? 'administrators' : 'members'}`, async () => {
-  useAppearance.getState().replace({...DEFAULT_APPEARANCE,interfaceGuidelines:true});
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'',interfaceGuidelines:true});
   show({...base,administrator,features:{kite:false,radio:true,tv:true},visibility:{kite:false,radio:true,tv:true}});
   const dialog=within(await screen.findByRole('dialog',{name:'Choose your workspace'}));
   expect(dialog.queryByRole('button',{name:/Kite/})).toBeNull();
@@ -448,7 +449,7 @@ it('skips the entry chooser in Meridian, whose home is already the workspace lis
   expect(screen.queryByRole('dialog',{name:'Choose your workspace'})).toBeNull();
 });
 it('dismisses the default entry chooser to the overview and allows it to be reopened',async()=>{
-  useAppearance.getState().replace({...DEFAULT_APPEARANCE,interfaceGuidelines:true});
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'',interfaceGuidelines:true});
   show({...base,features:{kite:true,radio:true,tv:true}});
   const dialog=await screen.findByRole('dialog',{name:'Choose your workspace'});
   fireEvent.click(within(dialog).getByRole('button',{name:'Close workspace selector'}));
@@ -458,7 +459,7 @@ it('dismisses the default entry chooser to the overview and allows it to be reop
   expect(screen.getByRole('dialog',{name:'Choose your workspace'})).toBeInTheDocument();
 });
 for(const path of ['/radio','/hub','/administration','/?account=appearance']) it(`preserves direct ${path} links with the default entry preference`,async()=>{
-  useAppearance.getState().replace({...DEFAULT_APPEARANCE,interfaceGuidelines:true});
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'',interfaceGuidelines:true});
   window.history.replaceState({},'',path);
   show({...base,administrator:true,features:{kite:true,radio:true,tv:true}});
   await screen.findByRole('button',{name:'Choose workspace'});

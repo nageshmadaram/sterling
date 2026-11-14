@@ -1,3 +1,4 @@
+import {useAppearance,DEFAULT_APPEARANCE} from '../../../appearance/store';
 import React from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
@@ -22,7 +23,7 @@ vi.mock('../KiteStartupSurfaces', () => ({ KiteStartupCoordinator: () => null, W
 vi.mock('../KiteInteractionMotion', () => ({ KiteInteractionMotion: ({children}:any) => <>{children}</> }));
 vi.mock('../AdaptiveEdgeRightSidebar', () => ({ AdaptiveEdgeRightSidebar: () => null }));
 import { KiteTab } from '../KiteTab';
-beforeEach(()=>{sessionStorage.clear();window.history.replaceState({},'','/');});
+beforeEach(()=>{useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:''});sessionStorage.clear();window.history.replaceState({},'','/');});
 afterEach(()=>{cleanup();vi.restoreAllMocks();window.history.replaceState({},'','/');});
 it.each([
  ['alerts','positions','Positions content',null],

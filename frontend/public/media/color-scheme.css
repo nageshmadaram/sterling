@@ -199,7 +199,7 @@ html[data-color-scheme] body #tv-now-playing .tm-now-controls button{transition:
 /* Stellar media material for licence-clean Sterling players.
    Only neutral shells are themed. Never recolor artwork captions, playback
    overlays, play/pause HUDs, stream state or transport-significant indicators. */
-html:is([data-material="stellar"],[data-material="stellar-dark"]) {
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"]) {
   --media-canvas:var(--sm-bg);
   --media-muted:var(--text-muted);
   --text-primary:var(--sm-text);
@@ -209,7 +209,7 @@ html:is([data-material="stellar"],[data-material="stellar-dark"]) {
 /* Discovery is neutral chrome, including the header inherited from the old
    player skin. Keep maps/queues in the selected material without changing
    their selection, health or transport accents. */
-html:is([data-material="stellar"],[data-material="stellar-dark"])
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"])
 :is(.sd-canvas,.sd-queue) {
   --sd-bg:var(--sm-bg);
   --sd-surface:var(--sm-surface);
@@ -219,21 +219,21 @@ html:is([data-material="stellar"],[data-material="stellar-dark"])
   --sd-muted:var(--text-muted);
   --sd-map:var(--sm-bg);
 }
-html:is([data-material="stellar"],[data-material="stellar-dark"])
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"])
 body :is(#library-app,#app-workspace) .sd-head {background:var(--sd-surface)!important;color:var(--sd-text)!important;}
-html:is([data-material="stellar"],[data-material="stellar-dark"])
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"])
 body :is(#library-app,#app-workspace) .sd-head h2 {color:var(--sd-text)!important;}
-html:is([data-material="stellar"],[data-material="stellar-dark"])
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"])
 body :is(#library-app,#app-workspace) .sd-lenses button[aria-selected="true"] strong {color:var(--sm-text)!important;}
-html:is([data-material="stellar"],[data-material="stellar-dark"])
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"])
 body #library-app .radio-collection-shelf > header > button {color:var(--text-muted)!important;}
-html:is([data-material="stellar"],[data-material="stellar-dark"]) body,
-html:is([data-material="stellar"],[data-material="stellar-dark"]) body
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"]) body,
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"]) body
 :is(#app-workspace,#main-scroll,#library-app,.sps-root,.sp-canvas-bg) {
   background:var(--sm-bg)!important;
   color:var(--sm-text)!important;
 }
-html:is([data-material="stellar"],[data-material="stellar-dark"]) body
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"]) body
 :is(.sp-sidebar,.sp-topbar,.sp-main,.tm-context,.tm-top,
     .solid-sp-footer,.solid-sp-mob-nav,#tv-mobile-nav,
     #mobile-player-sheet,#tv-now-playing) {
@@ -243,17 +243,17 @@ html:is([data-material="stellar"],[data-material="stellar-dark"]) body
 }
 /* Native volume, seek, colour and selection inputs are transport controls,
    not neutral text fields; never force their backgrounds to theme material. */
-html:is([data-material="stellar"],[data-material="stellar-dark"]) body
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"]) body
 :is(input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]):not([type="image"]):not([type="submit"]):not([type="button"]):not([type="reset"]):not([type="hidden"]),select,textarea) {
   background:var(--sm-surface)!important;
   color:var(--sm-text)!important;
   /* Border roles already map to --sm-border; avoid suppressing
      validation/error indicators on media configuration fields. */
 }
-html:is([data-material="stellar"],[data-material="stellar-dark"]) body {
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"]) body {
   font-family:var(--sm-font,system-ui)!important;
 }
-html:is([data-material="stellar"],[data-material="stellar-dark"])
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"])
 :is(.sps-card,.sp-card,.tm-album) {
   border-radius:var(--sm-radius,8px);
 }
@@ -262,74 +262,74 @@ html:is([data-material="stellar"],[data-material="stellar-dark"])
 /* Stellar studio layout for the first-party Library skin.
    Operates on the actual current player DOM; never touch artwork, album/video
    overlays, HLS controls, stream elements or radio/tv transport state. */
-html:is([data-material="stellar"],[data-material="stellar-dark"]) body
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"]) body
 :is(.sd-canvas,.sd-stage) {
   border-radius:var(--sm-radius,12px);
   background:var(--sm-surface);
   box-shadow:none;
 }
-html:is([data-material="stellar"],[data-material="stellar-dark"]) body .sd-canvas {
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"]) body .sd-canvas {
   padding:20px;
   border:1px solid var(--sm-border);
 }
-html:is([data-material="stellar"],[data-material="stellar-dark"]) body .sd-head h2 {
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"]) body .sd-head h2 {
   font-weight:650;
   letter-spacing:-.025em;
 }
-html:is([data-material="stellar"],[data-material="stellar-dark"]) body .sd-lenses {
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"]) body .sd-lenses {
   gap:3px;
   padding:3px;
   border:1px solid var(--sm-border);
   border-radius:var(--sm-radius,8px);
   background:var(--sm-bg);
 }
-html:is([data-material="stellar"],[data-material="stellar-dark"]) body .sd-lenses button {
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"]) body .sd-lenses button {
   border:1px solid transparent;
   border-radius:var(--sm-radius,8px);
   transition:background-color 150ms,border-color 150ms;
 }
-html:is([data-material="stellar"],[data-material="stellar-dark"]) body .sd-lenses button[aria-selected="true"] {
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"]) body .sd-lenses button[aria-selected="true"] {
   border-color:var(--sm-border);
   box-shadow:none;
 }
-html:is([data-material="stellar"],[data-material="stellar-dark"]) body
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"]) body
 :is(.sd-voice,.sd-row,.sd-reshuffle,.sd-zoom button) {
   border-radius:var(--sm-radius,8px);
   transition:background-color 150ms,border-color 150ms;
 }
-html:is([data-material="stellar"],[data-material="stellar-dark"]) body .sd-qsec header {
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"]) body .sd-qsec header {
   padding-bottom:9px;
   border-bottom:1px solid var(--sm-border);
 }
-html:is([data-material="stellar"],[data-material="stellar-dark"]) body .sd-qsec h3 {
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"]) body .sd-qsec h3 {
   font-size:11px;
   font-weight:650;
   letter-spacing:.07em;
   text-transform:uppercase;
 }
-html:is([data-material="stellar"],[data-material="stellar-dark"]) body .sd-qsec header small {
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"]) body .sd-qsec header small {
   font-family:ui-monospace,monospace;
   font-variant-numeric:tabular-nums;
 }
 @media(max-width:640px) {
-  html:is([data-material="stellar"],[data-material="stellar-dark"]) body .sd-canvas {padding:14px}
-  html:is([data-material="stellar"],[data-material="stellar-dark"]) body .sd-lenses {max-width:100%;overflow-x:auto}
-  html:is([data-material="stellar"],[data-material="stellar-dark"]) body .sd-lenses button {flex-shrink:0}
+  html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"]) body .sd-canvas {padding:14px}
+  html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"]) body .sd-lenses {max-width:100%;overflow-x:auto}
+  html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"]) body .sd-lenses button {flex-shrink:0}
 }
-html:is([data-material="stellar"],[data-material="stellar-dark"])
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"])
 body.mode-library #library-app > header {
   background-color:var(--sm-surface)!important;
   color:var(--sm-text)!important;
   border-bottom:1px solid var(--sm-border);
 }
-html:is([data-material="stellar"],[data-material="stellar-dark"])
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"])
 body.mode-library #library-app > div.flex-1 > aside:first-of-type {
   background-color:var(--sm-surface)!important;
   color:var(--sm-text)!important;
   border:1px solid var(--sm-border);
   border-radius:12px;
 }
-html[data-color-scheme]:is([data-material="stellar"],[data-material="stellar-dark"])
+html[data-color-scheme]:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"])
 body.mode-library #library-app main.sp-canvas-bg {
   background-color:var(--sm-bg)!important;
   /* Clear the former Library-gradient layer; it can otherwise remain visible
@@ -338,7 +338,7 @@ body.mode-library #library-app main.sp-canvas-bg {
   color:var(--sm-text)!important;
   border:1px solid var(--sm-border);
 }
-html:is([data-material="stellar"],[data-material="stellar-dark"])
+html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"])
 body #app-workspace #main-scroll {
   background-color:var(--sm-bg)!important;
   color:var(--sm-text)!important;
@@ -346,27 +346,27 @@ body #app-workspace #main-scroll {
 /* Desktop-only spacing. Players on phones retain their original usable
    viewport, scroll mechanics, PiP, fullscreen and reachability. */
 @media (min-width:1024px) {
-  html:is([data-material="stellar"],[data-material="stellar-dark"])
+  html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"])
   body.mode-library #library-app > div.flex-1 {
     gap:16px;
     padding:12px;
   }
-  html:is([data-material="stellar"],[data-material="stellar-dark"])
+  html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"])
   body.mode-library #library-app > div.flex-1 > aside:first-of-type {
     width:clamp(240px,21vw,310px);
     flex-shrink:0;
   }
-  html:is([data-material="stellar"],[data-material="stellar-dark"])
+  html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"])
   body.mode-library #library-app main.sp-canvas-bg {
     padding:20px 22px 28px;
     border-radius:12px;
   }
-  html:is([data-material="stellar"],[data-material="stellar-dark"])
+  html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"])
   body #app-workspace #main-scroll #player-stage {
     padding-inline:clamp(20px,3vw,44px);
     padding-top:16px;
   }
-  html:is([data-material="stellar"],[data-material="stellar-dark"])
+  html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"])
   body #app-workspace #main-scroll #watch-up-next-rail {
     border:1px solid var(--sm-border);
     border-radius:12px;
@@ -375,9 +375,9 @@ body #app-workspace #main-scroll {
   }
 }
 @media (max-width:1023px) {
-  html:is([data-material="stellar"],[data-material="stellar-dark"])
+  html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"])
   body.mode-library #library-app > div.flex-1 > aside:first-of-type {border:0}
-  html:is([data-material="stellar"],[data-material="stellar-dark"])
+  html:is([data-material="stellar"],[data-material="stellar-dark"],[data-material="sterling-control"],[data-material="sterling-control-dark"])
   body.mode-library #library-app main.sp-canvas-bg {border:0}
 }
 

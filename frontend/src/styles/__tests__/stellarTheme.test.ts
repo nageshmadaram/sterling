@@ -22,7 +22,7 @@ function contrast(a: string, b: string): number {
   return (Math.max(l, r) + .05) / (Math.min(l, r) + .05);
 }
 
-afterEach(() => applyAppearance(DEFAULT_APPEARANCE, 'light', 'kite'));
+afterEach(() => applyAppearance({...DEFAULT_APPEARANCE,preset:''}, 'light', 'kite'));
 
 describe('Stellar registration and licensing isolation', () => {
   it('registers both original Sterling variants without duplicate preset IDs', () => {
@@ -129,7 +129,7 @@ describe('Stellar application and restoration', () => {
     applyAppearance({ ...DEFAULT_APPEARANCE, preset: 'stellar-dark' }, 'dark', 'radio');
     expect(document.documentElement.style.getPropertyValue('--sm-surface')).toBe('#141d29');
     expect(document.documentElement.style.getPropertyValue('--text-muted')).toBe('#97a8bd');
-    applyAppearance(DEFAULT_APPEARANCE, 'light', 'radio');
+    applyAppearance({...DEFAULT_APPEARANCE,preset:''}, 'light', 'radio');
     for (const token of ['--sm-bg', '--sm-surface', '--sm-border', '--text-muted']) {
       expect(document.documentElement.style.getPropertyValue(token)).toBe('');
     }
@@ -181,7 +181,7 @@ describe('Stellar application and restoration', () => {
     expect(stellarMedia).not.toContain(':is(input,select,textarea)');
   });
   it('keeps the embedded-player protocol allowlisted for both Stellar variants', () => {
-    expect(mediaBridge).toContain('stellar(?:-dark)?');
+    expect(mediaBridge).toContain('(?:stellar|sterling-control)(?:-dark)?');
     expect(mediaCss).toContain('[data-material="stellar"]');
     expect(mediaCss).toContain('[data-material="stellar-dark"]');
   });

@@ -15,7 +15,7 @@ import { formatInstrument } from '../../../lib/instrument';
 import React from 'react';
 import {useAppearance} from '../../../appearance/store';
 import {useTheme} from '../../../store/useStore';
-import {isActiveStellarAppearance} from '../../../styles/stellarTheme';
+import {isActiveWorkbenchAppearance} from '../../../styles/workbenchTheme';
 import {StellarSignalLevels} from '../../stellar/StellarSignalLevels';
 import { useKiteQuote } from '../../../hooks/useKite';
 import { DepthLadder, QuoteStats } from '../MarketDepthPanel';
@@ -98,7 +98,7 @@ function Header({ signal, onClose }: { signal: BoardSignal; onClose: () => void 
 export function BoardDetailPane({ signal, onClose }: { signal: BoardSignal; onClose: () => void }) {
   const preset = useAppearance(state => state.settings.preset);
   const base = useTheme();
-  const stellar = isActiveStellarAppearance(preset,base);
+  const stellar = isActiveWorkbenchAppearance(preset,base);
   const frozen = signal.historical === true || signal.engine === 'ema_trend';
   const key = frozen ? null : signal.instrument.quoteKey;
   const { data } = useKiteQuote(key ? [key] : [], !!key, 5_000, 'full');

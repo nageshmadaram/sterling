@@ -1,3 +1,6 @@
+import {PageHeader} from '../control/PageTemplate';
+import {useAppearance} from '../appearance/store';
+import {isControlPreset} from '../styles/controlTheme';
 import {useStartupPending} from '../components/StartupCurtain';
 import {useState,useEffect} from 'react';
 import {useQuery,useMutation,useQueryClient} from '@tanstack/react-query';
@@ -41,6 +44,7 @@ function tierFor(person:Person){
 function Avatar({person}:{person:Person}){return person.photo?<img className="directory-avatar" src={person.photo} alt=""/>:<span className="directory-avatar" aria-hidden="true">{person.username.slice(0,2).toUpperCase()}</span>;}
 
 export default function Administration(){
+  const control=useAppearance(s=>isControlPreset(s.settings.preset));
   const qc=useQueryClient(),confirm=useConfirm();
   const capabilities=useConfigurationCapabilities();
   const allowed=!!capabilities.data?.administrator&&!!capabilities.data?.active&&!capabilities.isError;
@@ -80,8 +84,8 @@ export default function Administration(){
   if(capabilities.isLoading)return null;
   if(capabilities.isError)return <main className="administration"><p role="alert">Administration unavailable.</p><button className="bac-btn" onClick={()=>void capabilities.refetch()}>Retry</button></main>;
   if(!allowed)return <main className="administration"><p role="alert">Administrator access required.</p></main>;
-  return <main className="administration admin-directory" data-person-open={personOpen}>
-    <header className="directory-heading"><div><span className="admin-brand">STERLING · ADMINISTRATOR</span><h1>Administration</h1><p>Manage people, permissions and service connections.</p></div><button className="bac-btn bac-btn-primary" onClick={()=>void openCreate()}>Add user</button></header>
+  return <main id="sterling-main" tabIndex={-1} data-page-kind="directory" className="administration admin-directory" data-person-open={personOpen}>
+    {control ? <PageHeader title="People & access" description="Manage people, scoped permissions and service connections." context="Administration" actions={<button className="sdl-btn sdl-btn--primary sdl-btn--regular" onClick={()=>void openCreate()}>Add user</button>}/> : (<header className="directory-heading"><div><span className="admin-brand">STERLING · ADMINISTRATOR</span><h1>Administration</h1><p>Manage people, permissions and service connections.</p></div><button className="bac-btn bac-btn-primary" onClick={()=>void openCreate()}>Add user</button></header>)}
     <div className="admin-workspace">
     <nav className="admin-tabs admin-sections" aria-label="Administration sections">
       {([['people',`Users · ${users.length}`,'account'],['requests',`Requests${pending.length?' · '+pending.length:''}`,'orders'],['brokers','Brokers','connect'],['github','GitHub','connect'],['releases','Release Control','settings'],['telegram','Telegram','command'],['accounts','Login accounts','settings']] as const).map(([id,label,icon])=><button type="button" key={id} aria-current={section===id?'page':undefined} onClick={()=>void chooseSection(id)}><NavigationIcon id={icon} size={16}/><span>{label}</span></button>)}

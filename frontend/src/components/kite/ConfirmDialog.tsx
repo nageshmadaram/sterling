@@ -1,3 +1,4 @@
+import {useMobileBackLayer} from '../../hooks/useMobileBackLayer';
 import {useInterfaceGuidelines} from '../../appearance/store';
 import {useModalLayer} from '../../hooks/useModalLayer';
 /**
@@ -48,6 +49,7 @@ export function ConfirmDialog({
 
   const panelRef=useRef<HTMLDivElement>(null);
   useModalLayer(open,panelRef,onCancel);
+  useMobileBackLayer(open,onCancel,'confirmation');
   if (!open) return null;
 
   return createPortal(

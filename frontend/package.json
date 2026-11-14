@@ -32,7 +32,9 @@
     "ui:architecture": "python3 scripts/audit-architecture.py --output test-results/architecture-audit/artifact-ledger.json",
     "check:flows": "node scripts/run-product-flows.mjs",
     "check:flows:report": "node scripts/run-product-flows.mjs --suite=report",
-    "check:flows:test": "node --test scripts/product-flow-report.node-test.mjs"
+    "check:flows:test": "node --test scripts/product-flow-report.node-test.mjs",
+    "preview:control": "node scripts/preview-control.mjs",
+    "e2e:control": "playwright test -c playwright.control.config.ts"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.107.1",

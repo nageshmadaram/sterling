@@ -8,7 +8,7 @@ export const STELLAR_MEDIA_COMMANDS = `
 /* Sterling hosted Stellar commands */
 (()=>{
   addEventListener('keydown',event=>{
-    if(!/^stellar(?:-dark)?$/.test(document.documentElement.dataset.material||''))return;
+    if(!/^(?:stellar|sterling-control)(?:-dark)?$/.test(document.documentElement.dataset.material||''))return;
     if((event.ctrlKey||event.metaKey)&&!event.altKey&&event.key.toLowerCase()==='k'&&parent!==window){
       event.preventDefault();event.stopImmediatePropagation();
       parent.postMessage({type:'sterling.media.command-palette'},'*');

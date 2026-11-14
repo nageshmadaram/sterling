@@ -39,7 +39,7 @@ const VARIANTS: Array<[string, MagicTokens, Record<string, string>]> = [
 ];
 
 afterEach(() => {
-  applyAppearance(DEFAULT_APPEARANCE, 'light', 'kite');
+  applyAppearance({...DEFAULT_APPEARANCE,preset:''}, 'light', 'kite');
 });
 
 describe('Magic theme registration', () => {
@@ -84,7 +84,7 @@ describe('Magic applies app-wide, gated by its Light/Dark base', () => {
     for (const name of ['--k-bg', '--k-text', '--k-brand', '--k-green', '--k-red', '--bg', '--text-primary', '--brand', '--blue', '--brand-1']) {
       expect(root().style.getPropertyValue(name), name).toBe('');
     }
-    applyAppearance(DEFAULT_APPEARANCE, 'light', workspace);
+    applyAppearance({...DEFAULT_APPEARANCE,preset:''}, 'light', workspace);
     expect(root().dataset.appearance).toBe('default');
   });
 

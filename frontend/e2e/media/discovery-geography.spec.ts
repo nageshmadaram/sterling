@@ -151,3 +151,15 @@ test('Phone pinch zoom and graphics-free search remain functional',async({page})
 test('Search remains available without graphics acceleration',async({page})=>{
  await page.addInitScript(()=>{HTMLCanvasElement.prototype.getContext=(()=>null) as any;});await page.emulateMedia({reducedMotion:'reduce'});const frame=await openPlayer(page,'radio');await frame.locator('#sp-mchip-discover').click();const explore=frame.locator('#radio-explore');await expect(explore.locator('.sd-earth-unavailable')).toBeVisible();await chooseCountry(explore,'India','in');await expect(explore.locator('.sd-detail-head h3')).toHaveText('India');
 });
+
+// The empty-state prompt and persistent toolbar both open search. Returning
+// focus to the first matching node fails once the prompt is hidden by results.
+test('Map search Escape returns to its visible toolbar after choosing a country',async({page})=>{
+ await page.setViewportSize({width:390,height:844});const frame=await openPlayer(page,'radio');
+ await frame.locator('#sp-mchip-discover').click();const explore=frame.locator('#radio-explore');
+ await chooseCountry(explore,'India','in');await expect(explore.locator('[data-explore-start]')).toBeHidden();
+ const trigger=explore.getByRole('button',{name:'Search map',exact:true});await trigger.click();
+ const input=explore.getByRole('combobox',{name:/Search countries/});await expect(input).toBeFocused();
+ await expect(trigger).toHaveAttribute('aria-expanded','true');await input.press('Escape');
+ await expect(trigger).toBeFocused();await expect(trigger).toHaveAttribute('aria-expanded','false');
+});

@@ -63,7 +63,7 @@ import { resetDraftGuard, setDraftDirty } from '../../components/kite/config/uns
 beforeEach(() => {
   mobileTitleFixture.initial = '';
   localStorage.clear();
-  useAppearance.getState().replace(DEFAULT_APPEARANCE);
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:''});
   sessionStorage.clear();
   resetDraftGuard();
   useViewStore.setState({ view: 'live' });

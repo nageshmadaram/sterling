@@ -1,3 +1,4 @@
+import {SDL_CONTROL_COLOR} from '../sdl/tokens';
 export const FONTS = {
   system: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
   inter: 'Inter, system-ui, sans-serif',
@@ -18,6 +19,8 @@ export type ThemePreset = { id: string; name: string; family: string; dark: bool
  * 2026-11-05; saved choices of them fall back to Light or Dark.
  */
 const palettes: Array<[string, string, boolean, string, string, string, string, FontId, number]> = [
+  ["Sterling Control", "Sterling", false, SDL_CONTROL_COLOR.light['bg-canvas'], SDL_CONTROL_COLOR.light['bg-surface'], SDL_CONTROL_COLOR.light['text-primary'], SDL_CONTROL_COLOR.light['action'], "system", 8],
+  ["Sterling Control Dark", "Sterling", true, SDL_CONTROL_COLOR.dark['bg-canvas'], SDL_CONTROL_COLOR.dark['bg-surface'], SDL_CONTROL_COLOR.dark['text-primary'], SDL_CONTROL_COLOR.dark['action'], "system", 8],
   // KITE-only Europe token system; gallery values are for its preview tile.
   ["Europe", "Sterling", false, "#f4f6f8", "#ffffff", "#17212f", "#245a9b", "inter", 8],
   // App-wide Magic token system (magicTheme.ts), Light and Dark variants.
