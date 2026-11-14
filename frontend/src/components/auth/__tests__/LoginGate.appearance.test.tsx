@@ -11,7 +11,7 @@ import { useStore } from '../../../store/useStore';
  */
 const get = vi.hoisted(() => vi.fn());
 vi.mock('../../../utils/api', () => ({ api: { get } }));
-vi.mock('../../../utils/auth', () => ({ clearAuthTokens: vi.fn(), loginSterling: vi.fn(), rememberSterlingSession: vi.fn(), telegramInitData: () => '', loginWithTelegram: vi.fn(), beginSterlingEnrollment: vi.fn(), confirmSterlingEnrollment: vi.fn(), verifySterlingTotp: vi.fn(), verifySterlingBackupCode: vi.fn() }));
+vi.mock('../../../utils/auth', () => ({ clearAuthTokens: vi.fn(), clearBrowserNavigationSession: vi.fn(async()=>{}), loginSterling: vi.fn(), rememberSterlingSession: vi.fn(), telegramInitData: () => '', loginWithTelegram: vi.fn(), beginSterlingEnrollment: vi.fn(), confirmSterlingEnrollment: vi.fn(), verifySterlingTotp: vi.fn(), verifySterlingBackupCode: vi.fn() }));
 vi.mock('../BrokerLoginEntry', () => ({ BrokerLoginEntry: () => <div>Authenticated broker entry</div> }));
 
 const root = () => document.documentElement;

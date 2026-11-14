@@ -1,4 +1,4 @@
-import {clearAuthTokens} from './auth';
+import {clearAuthTokens,clearBrowserNavigationSession} from './auth';
 
 /** Local sign-out is distinct from the server's revoke-all endpoint.
  * Device push cleanup is attempted before removing the credentials it needs;
@@ -15,5 +15,6 @@ export async function signOutThisBrowser(disconnectDevice: () => Promise<void>):
   finally {
     clearTimeout(timer);
     clearAuthTokens();
+    await clearBrowserNavigationSession();
   }
 }

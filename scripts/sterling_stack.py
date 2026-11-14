@@ -63,49 +63,65 @@ OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
 def fetch(url, timeout=8):
-    request=urllib.request.Request(url,headers={'User-Agent':'Sterling-Launcher/1','x-sterling-launcher':'1'})
+    try:
+        from release_probe import probe_headers  # invoked as scripts/*.py
+    except ModuleNotFoundError:
+        from scripts.release_probe import probe_headers  # imported as module in tests
+    headers={'User-Agent':'Sterling-Launcher/1','x-sterling-launcher':'1'}
+    try:
+        headers.update(probe_headers(url))
+    except (OSError, ValueError):
+        # Missing signing proof cannot reveal the public SHA. Release parity
+        # remains unknown and is therefore blocked; plain readiness still works.
+        pass
+    request=urllib.request.Request(url,headers=headers)
     with OPENER.open(request,timeout=timeout) as response:
         return response.status,response.read(2_000_000).decode('utf-8',errors='replace')
 
 
 def public_ready(origin, *, on_error=None):
-    """Verify the HTTPS app, Telegram desk, and private API boundary concurrently.
+    """Prove public visitors only see the login document, not the app shell.
 
-    Each request retains fetch()'s bounded timeout and full TLS certificate
-    verification. Parallel checks avoid serial timeout delays on a bad tunnel.
+    The edge must publish login HTML, an opaque liveness response, and deny a
+    private API. The public / and Telegram entrypoints must redirect to the
+    login experience, never serve the full trading SPA before authentication.
     """
     def failed(code):
         if on_error is not None:on_error(code)
         return False
     if not isinstance(origin, str) or not origin.startswith('https://'):
         return failed('PUBLIC_ORIGIN_INVALID')
-    routes=[('APP','/'),('TELEGRAM','/tma'),
+    routes=[('APP','/'),('LOGIN','/login'),('TELEGRAM','/tma'),
             ('HEALTH','/health'),('PRIVATE_API','/api/v1/tma/data')]
     try:
-        with ThreadPoolExecutor(max_workers=4) as pool:
+        with ThreadPoolExecutor(max_workers=5) as pool:
             tasks=[(role,pool.submit(fetch,origin+path)) for role,path in routes]
             for role,task in tasks:
                 try:
                     status,body=task.result()
                 except urllib.error.HTTPError as error:
                     if role=='PRIVATE_API' and error.code==401:continue
-                    code=f'{role}_HTTP_{error.code}'
-                    return failed(code)
+                    return failed(f'{role}_HTTP_{error.code}')
                 except Exception as error:
                     cause=error.reason if isinstance(error,urllib.error.URLError) else error
-                    # Exception messages and provider bodies can contain tokens.
                     code=('TIMEOUT' if isinstance(cause,TimeoutError) else
                           error_code(cause if isinstance(cause,BaseException) else error))
                     return failed(f'{role}_{code}')
                 if status!=200:return failed(f'{role}_HTTP_{status}')
-                if role=='APP' and 'id="root"' not in body:return failed('APP_SHELL_INVALID')
-                if role=='TELEGRAM' and 'Telegram Mini App' not in body:return failed('TELEGRAM_SHELL_INVALID')
+                if role in ('APP','LOGIN','TELEGRAM'):
+                    # urllib follows the gateway's same-origin 302 redirects.
+                    # This verifies the final HTML is the small public login,
+                    # not the trading application's index.html.
+                    if ('id="password-form"' not in body or
+                            'id="root"' in body or '/assets/' in body):
+                        return failed(f'{role}_LOGIN_BOUNDARY_INVALID')
                 if role=='HEALTH':
                     try:
                         payload=json.loads(body)
                         if not isinstance(payload,dict):return failed('HEALTH_PAYLOAD_INVALID')
                     except (TypeError,ValueError):return failed('HEALTH_PAYLOAD_INVALID')
                     if payload.get('status')!='ok':return failed('HEALTH_NOT_READY')
+                    if set(payload)-{'status'}:return failed('HEALTH_LEAKS_INTERNAL_METADATA')
                 if role=='PRIVATE_API':return failed('PRIVATE_API_AUTH_REQUIRED')
         return True
     except Exception as error:
@@ -583,8 +599,8 @@ def publisher_config_loaded(state):
 def _served_frontend_revision(origin, *, timeout=1.5):
     """Read the exact SHA served by this origin; never trust a saved manifest.
 
-    Local aliases and public tunnels all expose the same anonymous, read-only
-    gateway health route. A stale page, dev Vite or unreachable host returns ''.
+    The public gateway exposes a release SHA only to a short-lived, locally
+    signed read-only proof. Stale aliases and missing proof return ''.
     """
     try:
         status,raw=fetch(origin.rstrip('/')+'/__sterling_web_health',timeout)
@@ -801,6 +817,66 @@ def _verified_running_mfa_gateway():
         return False
 
 
+# Reviewed login-only security gateway, backported onto the 5cdf0498
+# backend-compatible presentation baseline. These are immutable Git blob IDs,
+# not globs, environment overrides, or policy-disable switches. Runtime
+# verification remains mandatory before publication.
+_REVIEWED_LOGIN_ONLY_GATEWAY_BLOBS = {
+    'scripts/serve_frontend.mjs': '62406653fc5bdf311404be30dffb6a5e7252ba41',
+    'scripts/navigation_session.mjs': '74fe5f6937fab44a7b434847de5f13d71ad1f4ee',
+    'scripts/release_probe_auth.mjs': '93d04bc2b54101080c77728c9f3132a517ece518',
+    'scripts/release_probe.py': 'da8279acfc78694c72e27f24bd65e754b5079cc2',
+}
+
+
+def _verified_running_login_only_gateway():
+    """Prove an actual local gateway denies anonymous application bytes.
+
+    A pre-promotion gateway may still point at the previous frontend, which
+    has no login.html. Do not require the new login page until final acceptance;
+    require private routes, source assets and metadata denied immediately.
+    """
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            return None
+    opener=urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+    host='http://127.0.0.1:5180'
+    # Use a real listed immutable asset; a missing made-up filename proves
+    # nothing about protecting private JavaScript.
+    assets=ROOT/'.runtime/stack/published/assets'
+    try:
+        asset=next(p.name for p in assets.iterdir()
+                   if p.is_file() and p.suffix=='.js' and not p.is_symlink())
+    except (OSError,StopIteration):
+        return False
+    for suffix,allowed in (('/administration',{302}),
+                           ('/assets/'+asset,{404}),
+                           ('/sterling-build.json',{404}),
+                           ('/api/v1/auth/me',{401})):
+        request=urllib.request.Request(host+suffix,headers={
+            'Cache-Control':'no-store','Host':'www.sterlinghq.me'})
+        try:
+            with opener.open(request,timeout=3) as response:
+                code=response.status
+                if suffix=='/administration' and code==200:
+                    return False
+        except urllib.error.HTTPError as error:
+            code=error.code
+            if suffix=='/administration' and not error.headers.get('Location','').startswith('/login?'):
+                return False
+        except (OSError,TimeoutError,urllib.error.URLError):
+            return False
+        if code not in allowed:
+            return False
+    try:
+        with opener.open(urllib.request.Request(host+'/__sterling_web_health',headers={
+            'Host':'www.sterlinghq.me'}),timeout=3) as response:
+            value=json.load(response)
+        return value.get('service')=='sterling-web' and 'release_commit' not in value
+    except (OSError,ValueError,TimeoutError,urllib.error.URLError):
+        return False
+
+
 _FRONTEND_CONTRACT_PATHS = (
     'frontend/vite.config.ts',
     'frontend/buildBackendFingerprint.ts',
@@ -837,6 +913,19 @@ _NONRUNTIME_RELEASE_FILES = frozenset({
     'scripts/snapback_secret_scan.sh',
     'scripts/tests/test_frontend_only_promotion.py',
     'scripts/tests/mfa_gateway.test.mjs',  # PR #615's isolated Node gateway regression only.
+    'scripts/deploy_login_only_compatible.sh',  # Exact reviewed web-only compatibility release installer.
+    # Exact offline tests and operator-only scripts from login-only backport.
+    'scripts/audit_authenticated_route_inventory.py',
+    'scripts/release_probe_client.mjs',
+    'scripts/mfa_release_evidence.py',
+    'scripts/recover_frozen_identity_and_deploy.sh',
+    'scripts/tests/login_bundle_boundary.test.mjs',
+    'scripts/tests/navigation_auth_gateway.test.mjs',
+    'scripts/tests/security_login_browser.test.mjs',
+    'scripts/tests/test_release_probe.py',
+    'scripts/tests/tv_gateway.test.mjs',
+    'scripts/ui/verify-published-updates.mjs',
+    'scripts/verify_kite_token_runtime.py',
 })
 # Exact reviewed test files only: never exempt backend/tests wholesale or
 # ignore backend configuration, dependencies, application code or new paths.
@@ -848,6 +937,7 @@ _BACKEND_NONRUNTIME_TEST_FILES = frozenset({
     'backend/tests/unit/test_route_auth_coverage.py',
     'backend/tests/unit/test_snapback_ops_scheduler.py',  # Offline scheduler fixture; no runtime import.
     'backend/tests/test_telegram_login_upgrade.py',  # Offline Telegram/login unit tests only.
+    'backend/tests/test_public_access_stack.py',  # Offline HTTP gateway checks only.
 })
 # Media documents are authenticated by the unchanged FastAPI endpoint, but
 # their HTML is re-read from disk on every authorized GET. The two reviewed
@@ -998,6 +1088,22 @@ def frontend_only_release_compatible(ui_sha, backend_sha):
     for path in paths:
         if not path:
             return reject('EMPTY_CHANGED_PATH')
+        if path in _REVIEWED_LOGIN_ONLY_GATEWAY_BLOBS and (
+            path != 'scripts/serve_frontend.mjs' or
+            (git('rev-parse','--verify',f'{ui_sha}:scripts/serve_frontend.mjs') or b'').decode().strip()==
+                _REVIEWED_LOGIN_ONLY_GATEWAY_BLOBS['scripts/serve_frontend.mjs']):
+            # The installed source and target Git blob must be identical and
+            # the live gateway must demonstrate a denied anonymous boundary.
+            # All four modules are required, never permit a partial upgrade.
+            if any(git('rev-parse','--verify',f'{ui_sha}:{entry}') is None or
+                   git('rev-parse','--verify',f'{ui_sha}:{entry}').decode().strip()!=blob or
+                   not (ROOT/entry).is_file() or (ROOT/entry).is_symlink() or
+                   hashlib.sha1(b'blob '+str((ROOT/entry).stat().st_size).encode()+b'\0'+(ROOT/entry).read_bytes()).hexdigest()!=blob
+                   for entry,blob in _REVIEWED_LOGIN_ONLY_GATEWAY_BLOBS.items()):
+                return reject('LOGIN_ONLY_GATEWAY_BLOB_MISMATCH')
+            if not _verified_running_login_only_gateway():
+                return reject('LOGIN_ONLY_GATEWAY_RUNTIME_UNVERIFIED')
+            continue
         if path=='scripts/serve_frontend.mjs':
             # Exact immutable source identity and live forwarding proof are
             # mandatory. Any new gateway change continues to fail closed.

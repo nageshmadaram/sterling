@@ -15,11 +15,12 @@ function openApp() {
 }
 
 beforeEach(() => {
+  window.history.replaceState({}, '', '/');
   clearAuthTokens();
   localStorage.setItem('kite-settings', '{"saved":"retained"}');
   setAuthTokens({ access_token: 'expired-access', refresh_token: 'remembered-refresh' });
 });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); clearAuthTokens(); localStorage.clear(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); clearAuthTokens(); localStorage.clear(); window.history.replaceState({}, '', '/'); });
 
 describe('mobile startup with a remembered session', () => {
   it('renews expired access and opens the full app without asking for login again', async () => {
@@ -92,5 +93,36 @@ describe('mobile startup with a remembered session', () => {
     await screen.findByRole('form', { name: 'Sterling login' });
     expect(screen.queryByText(/Sterling is reconnecting/)).toBeNull();
     expect(localStorage.getItem('kite-settings')).toBe('{"saved":"retained"}');
+  });
+});
+
+
+describe('login-only document navigation', () => {
+  it('restores a validated same-origin deep link only AFTER /auth/me succeeds', async () => {
+    window.history.replaceState({}, '', '/login?next=%2Fkite%3Fpage%3Dorders');
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(json(200, { user_id: 'operator', features: {kite:true} }));
+    openApp();
+    await waitFor(() => expect(screen.getByTestId('dashboard')).toBeInTheDocument());
+    expect(window.location.pathname).toBe('/kite');
+    expect(window.location.search).toBe('?page=orders');
+  });
+
+  it('rejects a cross-origin next URL even when the identity is valid', async () => {
+    window.history.replaceState({}, '', '/login?next=%2F%2Fmalicious.example%2F');
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(json(200, { user_id: 'operator' }));
+    openApp();
+    await waitFor(() => expect(screen.getByTestId('dashboard')).toBeInTheDocument());
+    expect(window.location.pathname).toBe('/');
+    expect(window.location.search).toBe('');
+  });
+
+  it('keeps an unauthenticated deep link on the login URL, never a workspace path', async () => {
+    window.history.replaceState({}, '', '/kite?page=orders');
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(json(401, { detail:'No active session' }));
+    openApp();
+    await screen.findByRole('form', {name:'Sterling login'});
+    expect(window.location.pathname).toBe('/login');
+    expect(new URLSearchParams(window.location.search).get('next')).toBe('/kite?page=orders');
+    expect(screen.queryByTestId('dashboard')).toBeNull();
   });
 });

@@ -9,13 +9,46 @@ import { SessionRestoreCard } from './SessionRestoreCard';
 import { FormEvent, ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../../utils/api';
-import { clearAuthTokens, loginSterling, loginWithTelegram, telegramInitData, beginSterlingEnrollment, confirmSterlingEnrollment, verifySterlingTotp, type SterlingChallenge, type SterlingEnrollment } from '../../utils/auth';
+import { clearAuthTokens, clearBrowserNavigationSession, loginSterling, loginWithTelegram, telegramInitData, beginSterlingEnrollment, confirmSterlingEnrollment, verifySterlingTotp, type SterlingChallenge, type SterlingEnrollment } from '../../utils/auth';
 import '../../styles/workspace.css';
 import { syncBrowserChrome } from '../../utils/browserChrome';
 import { AUTH_EXPIRED_EVENT } from '../../utils/liveSync';
 import { verificationAppLauncher } from '../../utils/authenticatorLaunch';
 
 type Phase = 'checking' | 'login' | 'mfa' | 'backup' | 'ready';
+
+/** Once authentication ends, the visible browser path must also be /login. */
+function moveToLoginRoute() {
+  if (window.location.pathname === '/login') return;
+  const current = window.location.pathname + window.location.search;
+  const url = new URL('/login', window.location.origin);
+  url.searchParams.set('next', current);
+  if (new URLSearchParams(window.location.search).get('sterling_login') === '1') {
+    url.searchParams.set('sterling_login', '1');
+  }
+  window.history.replaceState(window.history.state, '', url.href);
+}
+
+/** Never use an arbitrary next URL as a redirect or bypass workspace grants. */
+function restoreLoginDestination() {
+  const url = new URL(window.location.href);
+  const requested = url.searchParams.get('next');
+  const known = new Set(['/', '/kite', '/radio', '/tv', '/administration', '/github', '/hub']);
+  let destination = '/';
+  if (requested?.startsWith('/') && !requested.startsWith('//')) {
+    const parsed = new URL(requested, url.origin);
+    if (parsed.origin === url.origin && known.has(parsed.pathname)) {
+      destination = parsed.pathname + parsed.search;
+    }
+  }
+  url.searchParams.delete('sterling_login');
+  url.searchParams.delete('next');
+  if (url.pathname === '/login') {
+    window.history.replaceState(window.history.state, '', destination);
+  } else {
+    window.history.replaceState(window.history.state, '', url.href);
+  }
+}
 
 export function LoginGate({ children }: { children: ReactNode }) {
   const enhanced=useInterfaceGuidelines();
@@ -69,7 +102,9 @@ export function LoginGate({ children }: { children: ReactNode }) {
       challengeEpoch.current += 1;
       verificationAbort.current?.abort();
       clearAuthTokens();
+      void clearBrowserNavigationSession();
       clearStartupPreparation();
+      moveToLoginRoute();
       qc.clear();
       setPassword('');
       setError('Your session expired. Sign in again to resume live data.');
@@ -86,11 +121,15 @@ export function LoginGate({ children }: { children: ReactNode }) {
     let retry: ReturnType<typeof setTimeout> | undefined;
     preloadDestination();
     const check = () => consumeEarlyStartup<SessionPolicy>('session').then(early=>early||api.get<SessionPolicy>('/api/v1/auth/me'))
-      .then(session => { if (alive && !manualMode.current) { prepareVerifiedStartup(qc,session); setError(''); setPhase('ready'); } })
+      .then(session => { if (alive && !manualMode.current) { prepareVerifiedStartup(qc,session); restoreLoginDestination(); setError(''); setPhase('ready'); } })
       .catch((err: Error & { status?: number }) => {
         if (!alive || manualMode.current) return;
         if (err.status === 401) {
           clearAuthTokens();
+          // The backend has already rejected this bearer; a stale navigation
+          // cookie cannot admit private content. An asynchronous cookie-clear
+          // here could race a new MFA completion and erase its fresh cookie.
+          moveToLoginRoute();
           // Opened from the Telegram bot: sign in with Telegram once before asking for a password.
           const initData = telegramInitData();
           if (initData && !telegramTried.current) {
@@ -143,8 +182,11 @@ export function LoginGate({ children }: { children: ReactNode }) {
     verificationAbort.current?.abort();
     verificationAbort.current = null;
     clearAuthTokens();
+    void clearBrowserNavigationSession();
     clearStartupPreparation();
     const url = new URL(window.location.href);
+    url.pathname = '/login';
+    url.searchParams.delete('next');
     url.searchParams.set('sterling_login', '1');
     window.history.replaceState(window.history.state, '', url.href);
     setUsername(''); setPassword(''); setPasswordVisible(false);
@@ -173,10 +215,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
     qc.clear();
     prepareVerifiedStartup(qc, session);
     explicitSignIn.current = false;
-    const url = new URL(window.location.href);
-    url.searchParams.delete('sterling_login');
-    url.pathname = '/';
-    window.history.replaceState(window.history.state, '', url.href);
+    restoreLoginDestination();
     setPassword(''); setMfaCode(''); setChallenge(''); setEnrollment(null);setEnrollmentQr('');
     setPhase('ready');
   }

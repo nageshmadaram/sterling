@@ -31,8 +31,12 @@ def require(condition: bool, failure: str) -> None:
 
 
 def get_json(url: str) -> dict:
+    try:
+        from release_probe import probe_headers  # invoked as scripts/*.py
+    except ModuleNotFoundError:
+        from scripts.release_probe import probe_headers  # imported as module in tests
     request = urllib.request.Request(url, headers={"User-Agent": "Sterling-Kite-ReadOnly-Release-Probe/1",
-                                                    "Cache-Control": "no-store"})
+                                                    "Cache-Control": "no-store", **probe_headers(url)})
     with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=8) as resp:
         require(resp.status == 200, "unverified response for " + urlsplit(url).path)
         body = resp.read(1_000_001)

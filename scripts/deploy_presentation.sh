@@ -162,9 +162,10 @@ STERLING_DEPLOY_EXPECTED_SHA="$target" \
 
 TARGET_SHA="$target" python3 - <<'PY'
 import json, os, urllib.request
+from scripts.release_probe import probe_headers
 for url in ('http://127.0.0.1:5180/__sterling_web_health',
             'https://www.sterlinghq.me/__sterling_web_health'):
-    request=urllib.request.Request(url, headers={'User-Agent':'Sterling-Presentation-Release/1', 'Accept':'application/json'})
+    request=urllib.request.Request(url, headers={'User-Agent':'Sterling-Presentation-Release/1', 'Accept':'application/json', **probe_headers(url)})
     with urllib.request.urlopen(request, timeout=12) as response:
         status=json.load(response)
     published=status.get('release_commit')

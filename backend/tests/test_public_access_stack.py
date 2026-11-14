@@ -54,20 +54,20 @@ def test_publication_requires_live_app_desk_and_auth(monkeypatch):
  def fetch(url):
   if url.endswith('/data'):raise urllib.error.HTTPError(url,401,'',{},None)
   if url.endswith('/health'):return 200,'{"status":"ok"}'
-  return 200,'id="root" Telegram Mini App'
+  return 200,'<html><form id="password-form"></form></html>'
  monkeypatch.setattr(stack,'fetch',fetch)
  assert stack.public_ready('https://synthetic.example.test')
  monkeypatch.setattr(stack,'fetch',lambda url:(_ for _ in ()).throw(TimeoutError()))
  assert not stack.public_ready('https://synthetic.example.test')
 
 def test_public_readiness_checks_are_concurrent_and_fail_closed(monkeypatch):
- barrier=threading.Barrier(4,timeout=2)
+ barrier=threading.Barrier(5,timeout=2)
  def fetch(url):
   barrier.wait()
   if url.endswith('/api/v1/tma/data'):
    raise urllib.error.HTTPError(url,401,'Unauthorized',{},None)
   if url.endswith('/health'):return 200,'{"status":"ok"}'
-  return 200,('Telegram Mini App' if url.endswith('/tma') else 'id="root"')
+  return 200,'<html><form id="password-form"></form></html>'
  monkeypatch.setattr(stack,'fetch',fetch)
  assert stack.public_ready('https://parallel.example.test')
 
@@ -76,7 +76,7 @@ def test_public_readiness_rejects_healthy_html_when_backend_is_down(monkeypatch)
  def fetch(url):
   if url.endswith('/data'):raise urllib.error.HTTPError(url,401,'',{},None)
   if url.endswith('/health'):raise urllib.error.HTTPError(url,503,'Service Unavailable',{},None)
-  return 200,'id="root" Telegram Mini App'
+  return 200,'<html><form id="password-form"></form></html>'
  monkeypatch.setattr(stack,'fetch',fetch)
  assert not stack.public_ready('https://synthetic.example.test')
 
@@ -251,27 +251,37 @@ def test_existing_hidden_file_and_nested_symlink_cannot_escape_public_assets(tmp
    with pytest.raises(urllib.error.HTTPError) as denied:
     urllib.request.urlopen(origin+path,timeout=2)
    assert denied.value.code==404,path
-  with urllib.request.urlopen(origin+'/assets/app.js',timeout=2) as response:
-   assert response.read().decode()=='PUBLIC SCRIPT'
-   assert response.headers['Cache-Control'] in {'public, max-age=3600', 'public, max-age=31536000, immutable'}
-  for filename in ['sterling-build.json','sterling-changelog.json']:
-   with urllib.request.urlopen(origin+'/'+filename,timeout=2) as response:
-    assert response.headers['Cache-Control']=='no-store'
-    assert response.headers['Content-Type']=='application/json'
-    assert json.load(response)
-  with urllib.request.urlopen(origin+'/signals',timeout=2) as response:
-   assert 'PUBLIC STERLING' in response.read().decode()
+  # Previously public bundles and release metadata are no longer readable by
+  # an anonymous visitor, even if the file exists in the published release.
+  for path in ['/assets/app.js','/sterling-build.json','/sterling-changelog.json']:
+   with pytest.raises(urllib.error.HTTPError) as denied:
+    urllib.request.urlopen(origin+path,timeout=2)
+   assert denied.value.code==404,path
+  class NoRedirect(urllib.request.HTTPRedirectHandler):
+   def redirect_request(self,req,fp,code,msg,headers,newurl):return None
+  opener=urllib.request.build_opener(NoRedirect())
+  with pytest.raises(urllib.error.HTTPError) as redirect:
+   opener.open(origin+'/signals',timeout=2)
+  assert redirect.value.code==302
+  assert redirect.value.headers['Location'].startswith('/login?next=')
   assert process.poll() is None
  finally:
   process.terminate()
   process.wait(5)
 
 
-def test_backend_outage_keeps_public_desk_shell_and_protects_private_data(gateway):
- with urllib.request.urlopen(gateway+'/tma') as response:
-  assert response.status==200
-  assert 'Telegram Mini App' in response.read().decode()
- with pytest.raises(urllib.error.HTTPError) as denied:urllib.request.urlopen(gateway+'/api/v1/tma/data')
+def test_backend_outage_does_not_serve_public_desk_shell_or_private_data(gateway):
+ # When identity validation is unavailable, even the former cached Telegram
+ # desk must not be delivered without authentication.
+ class NoRedirect(urllib.request.HTTPRedirectHandler):
+  def redirect_request(self,req,fp,code,msg,headers,newurl):return None
+ opener=urllib.request.build_opener(NoRedirect())
+ with pytest.raises(urllib.error.HTTPError) as redirect:
+  opener.open(gateway+'/tma')
+ assert redirect.value.code==302
+ assert redirect.value.headers['Location'].startswith('/login?telegram=1')
+ with pytest.raises(urllib.error.HTTPError) as denied:
+  urllib.request.urlopen(gateway+'/api/v1/tma/data')
  assert denied.value.code==401
 
 
@@ -805,12 +815,10 @@ def test_gateway_serves_new_committed_release_without_restart(tmp_path):
  try:
   for _ in range(80):
    try:
-    with urllib.request.urlopen(origin+'/',timeout=.25) as response:
-     assert response.status==200
-     assert 'COMMIT A' in response.read().decode()
-     assert response.headers['Cache-Control']=='no-store'
+    with urllib.request.urlopen(origin+'/__sterling_web_health',timeout=.25) as response:
+     assert json.load(response)['release_commit']=='a'*40
     break
-   except (ConnectionError,urllib.error.URLError):
+   except (ConnectionError,urllib.error.URLError,KeyError):
     time.sleep(.05)
   else:pytest.fail('Committed gateway failed to start')
   temp=tmp_path/'published.next'
@@ -818,8 +826,14 @@ def test_gateway_serves_new_committed_release_without_restart(tmp_path):
   temp.replace(pointer)
   # Simulate the dangerous boundary: gateway already serves COMMIT B, while
   # published.json still contains COMMIT A (or its update may have failed).
-  with urllib.request.urlopen(origin+'/',timeout=2) as response:
-   assert 'COMMIT B' in response.read().decode()
+  # Anonymous visitors must not receive either release's trading HTML.
+  class NoRedirect(urllib.request.HTTPRedirectHandler):
+   def redirect_request(self,req,fp,code,msg,headers,newurl):return None
+  opener=urllib.request.build_opener(NoRedirect())
+  with pytest.raises(urllib.error.HTTPError) as redirect:
+   opener.open(origin+'/',timeout=2)
+  assert redirect.value.code==302
+  assert redirect.value.headers['Location'].startswith('/login?next=')
   assert json.loads(manifest.read_text())['sha']=='a'*40
   with urllib.request.urlopen(origin+'/__sterling_web_health',timeout=2) as response:
    health=json.load(response)
@@ -1244,7 +1258,7 @@ def test_publication_selects_only_verified_cloudflare():
 
 
 @pytest.mark.parametrize('route,expected',[
- ('/','APP_TIMEOUT'),('/tma','TELEGRAM_TIMEOUT'),('/health','HEALTH_TIMEOUT'),
+ ('/','APP_TIMEOUT'),('/login','LOGIN_TIMEOUT'),('/tma','TELEGRAM_TIMEOUT'),('/health','HEALTH_TIMEOUT'),
  ('/api/v1/tma/data','PRIVATE_API_TIMEOUT'),
 ])
 def test_public_probe_reports_timeout_route_without_private_details(monkeypatch,route,expected):
@@ -1253,13 +1267,13 @@ def test_public_probe_reports_timeout_route_without_private_details(monkeypatch,
    raise urllib.error.URLError(TimeoutError('private token=never-log'))
   if url.endswith('/data'):raise urllib.error.HTTPError(url,401,'',{},None)
   if url.endswith('/health'):return 200,'{"status":"ok"}'
-  return 200,'id="root" Telegram Mini App'
+  return 200,'<html><form id="password-form"></form></html>'
  monkeypatch.setattr(stack,'fetch',fetch)
  assert stack.probe_public_endpoint('https://probe.example.test')==(False,expected)
 
 @pytest.mark.parametrize('route,payload,expected',[
- ('/','unexpected login page','APP_SHELL_INVALID'),
- ('/tma','unexpected login page','TELEGRAM_SHELL_INVALID'),
+ ('/','unexpected app document','APP_LOGIN_BOUNDARY_INVALID'),
+ ('/tma','unexpected app document','TELEGRAM_LOGIN_BOUNDARY_INVALID'),
  ('/health','not-json','HEALTH_PAYLOAD_INVALID'),
  ('/health','[]','HEALTH_PAYLOAD_INVALID'),
  ('/health','{"status":"starting"}','HEALTH_NOT_READY'),
@@ -1270,7 +1284,7 @@ def test_public_probe_explains_failed_route_contract(monkeypatch,route,payload,e
   if url=='https://probe.example.test'+route:return 200,payload
   if url.endswith('/data'):raise urllib.error.HTTPError(url,401,'',{},None)
   if url.endswith('/health'):return 200,'{"status":"ok"}'
-  return 200,'id="root" Telegram Mini App'
+  return 200,'<html><form id="password-form"></form></html>'
  monkeypatch.setattr(stack,'fetch',fetch)
  assert stack.probe_public_endpoint('https://probe.example.test')==(False,expected)
 
@@ -1301,7 +1315,7 @@ def test_public_probe_transport_diagnostics_never_echo_error_text(monkeypatch,fa
  def fetch(url):
   if url.endswith('/health'):raise failure
   if url.endswith('/data'):raise urllib.error.HTTPError(url,401,'',{},None)
-  return 200,'id="root" Telegram Mini App'
+  return 200,'<html><form id="password-form"></form></html>'
  monkeypatch.setattr(stack,'fetch',fetch)
  assert stack.probe_public_endpoint('https://probe.example.test')==(False,expected)
 
@@ -1311,7 +1325,7 @@ def test_public_probe_names_http_failure_route_without_echoing_page(monkeypatch)
   if url.endswith('/health'):
    raise urllib.error.HTTPError(url,503,'private message',{},io.BytesIO(b'private URL token=secret'))
   if url.endswith('/data'):raise urllib.error.HTTPError(url,401,'',{},None)
-  return 200,'id="root" Telegram Mini App'
+  return 200,'<html><form id="password-form"></form></html>'
  monkeypatch.setattr(stack,'fetch',fetch)
  assert stack.probe_public_endpoint('https://probe.example.test')==(False,'HEALTH_HTTP_503')
 

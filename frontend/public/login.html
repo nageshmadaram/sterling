@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Sign in | Sterling</title>
+<meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+:root{color-scheme:dark;font:15px system-ui,-apple-system,Segoe UI,sans-serif;background:#10161f;color:#f2f6fa}
+*{box-sizing:border-box}body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:28px}
+main{width:min(100%,430px)}.brand{letter-spacing:.25em;color:#b6d6ef;font-size:15px;font-weight:750;text-align:center;margin-bottom:28px}
+section{background:#182330;border:1px solid #334254;border-radius:18px;padding:clamp(22px,5vw,34px);box-shadow:0 15px 45px #0005}
+h1{font-size:25px;margin:0 0 9px}p{line-height:1.5;color:#bccad8}label{display:block;font-weight:600;margin:19px 0 7px}
+input{width:100%;padding:13px 14px;border:1px solid #5b6e82;border-radius:9px;background:#101923;color:white;font:inherit}
+input:focus{outline:2px solid #6bb6ff;outline-offset:1px}button{font:inherit;cursor:pointer}
+button.primary{display:block;width:100%;padding:13px;border:0;background:#6bb6ff;color:#061a2c;border-radius:9px;font-weight:750;margin-top:22px}
+button.primary:disabled{opacity:.6;cursor:wait}.secondary{border:0;background:transparent;color:#91d0ff;margin-top:18px;padding:6px 0;font-weight:600}
+.status{margin-top:18px;color:#f3c5c5;min-height:1.4em}.help{font-size:13px;color:#bfcad5}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;user-select:all;font-size:12px;line-height:1.6;padding:12px;background:#0e1925;border:1px solid #334254;border-radius:9px}
+#qr{background:white;border-radius:8px;width:fit-content;margin:12px auto;padding:7px}canvas{display:block;max-width:100%}[hidden]{display:none!important}.action-row{display:flex;flex-wrap:wrap;align-items:center;gap:12px}.action-row .secondary{margin-top:7px}.secondary:focus-visible{outline:2px solid #6bb6ff;border-radius:5px}.status{overflow-wrap:anywhere}
+</style></head>
+<body><main><div class="brand">STERLING</div><section aria-label="Sterling authentication">
+<h1 id="heading">Sign in</h1><p id="explanation">Your workspaces are available after password and authenticator verification.</p>
+<form id="password-form" autocomplete="on">
+<label for="username">Username</label><input id="username" name="username" autocomplete="username" required maxlength="160">
+<label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required>
+<button class="secondary" type="button" id="show-password" aria-label="Show password">Show password</button>
+<label class="help" style="display:flex;gap:9px;align-items:center;font-weight:400"><input id="remember" type="checkbox" style="width:auto" checked>Remember this device</label>
+<button class="primary" type="submit">Continue</button></form>
+<form id="mfa-form" hidden><div id="setup" hidden>
+<p class="help">Set up an authenticator using this QR code or the manual setup key.</p>
+<div id="qr"></div><label for="setup-key">Manual setup key</label>
+<input id="setup-key" readonly aria-label="Authenticator setup key"><div class="action-row"><a id="setup-link" href="#" class="secondary">Open authenticator</a><button class="secondary" type="button" id="copy-setup">Copy setup key</button></div>
+</div>
+<label for="code" id="code-label">6-digit authenticator code</label>
+<input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required>
+<div class="action-row"><a id="open-existing" class="secondary" hidden>Open authenticator app</a><button class="secondary" type="button" id="paste-code">Paste code</button></div>
+<button class="primary" type="submit">Verify and sign in</button>
+<button class="secondary" type="button" id="recovery-toggle">Use a recovery code</button><p class="help" id="mfa-help">Lost your authenticator? Use a saved recovery code or ask a verified Sterling administrator to reset enrollment. A broker or Telegram code is not a Sterling authenticator code.</p>
+</form>
+<div id="recovery" hidden><p><strong>Save these recovery codes offline.</strong> They will not be shown again.</p><pre id="recovery-codes"></pre>
+<button class="secondary" type="button" id="copy-recovery">Copy recovery codes</button><button class="primary" id="finish" type="button">I saved my recovery codes — Continue</button></div>
+<p class="status" role="alert" id="status" aria-live="polite"></p>
+<button class="secondary" id="start-over" type="button" hidden>Start over</button>
+</section><p class="help" style="text-align:center">Authenticated Sterling accounts only. No trading data is exposed before sign-in.</p></main>
+<script src="/login-qr.js" defer></script>
+<script>
+(() => {
+'use strict';
+const byId = id => document.getElementById(id);
+const status=message=>{byId('status').textContent=message||'';};
+const state={challenge:'',enroll:false,backup:false,busy:false,codes:[],telegramTried:false,epoch:0};
+const pending=new Set();
+const current=epoch=>epoch===state.epoch;
+let autoTimer=null,autoAttempt='';
+const cancelAuto=()=>{if(autoTimer!==null)clearTimeout(autoTimer);autoTimer=null;};
+async function copyText(value,label){
+ try{if(!navigator.clipboard?.writeText)throw Error('Unavailable');
+  await navigator.clipboard.writeText(value);status(label+' copied. Store it securely.');}
+ catch{status('Copy unavailable. Select and copy the text manually.');}
+}
+const android=/Android/i.test(navigator.userAgent),ios=/iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+ (/Macintosh/i.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
+const launcher=android?'intent://#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=com.google.android.apps.authenticator2;end':ios?'otpauth://':'';
+if(launcher){byId('open-existing').href=launcher;byId('open-existing').hidden=false;}
+byId('show-password').addEventListener('click',()=>{
+ const input=byId('password');input.type=input.type==='password'?'text':'password';
+ byId('show-password').textContent=input.type==='password'?'Show password':'Hide password';
+ byId('show-password').setAttribute('aria-label',byId('show-password').textContent);
+});
+byId('copy-setup').addEventListener('click',()=>void copyText(byId('setup-key').value,'Setup key'));
+byId('copy-recovery').addEventListener('click',()=>void copyText(state.codes.join('\n'),'Recovery codes'));
+byId('paste-code').addEventListener('click',async()=>{
+ try{if(!navigator.clipboard?.readText)throw Error('Unavailable');
+  const value=(await navigator.clipboard.readText()).replace(/\s/g,'');
+  if(!(state.backup?/^[a-f0-9]{24}$/i.test(value):/^\d{6}$/.test(value)))
+   throw Error('Clipboard does not contain a valid verification code.');
+  byId('code').value=value;byId('code').focus();status('');
+ }catch(error){status(error.message==='Unavailable'?'Clipboard unavailable. Long-press the code field and choose Paste.':error.message||'Clipboard permission denied.');}
+});
+function saveSession(tokens){
+ if(!tokens?.access_token||!tokens?.refresh_token)throw Error('Authentication server did not issue a complete session.');
+ sessionStorage.setItem('sterling.auth.access',tokens.access_token);
+ sessionStorage.setItem('sterling.auth.refresh',tokens.refresh_token);
+ const remembered=byId('remember').checked;
+ localStorage.setItem('sterling.auth.remember',remembered?'1':'0');
+ if(remembered){localStorage.setItem('sterling.auth.access',tokens.access_token);
+  localStorage.setItem('sterling.auth.refresh',tokens.refresh_token);}
+ else{localStorage.removeItem('sterling.auth.access');localStorage.removeItem('sterling.auth.refresh');}
+}
+function removeSession(){
+ for(const store of [sessionStorage,localStorage]){
+  store.removeItem('sterling.auth.access');store.removeItem('sterling.auth.refresh');
+ }
+}
+const next = (() => {
+ const requested=new URLSearchParams(location.search).get('next')||'/';
+ try { const url=new URL(requested,location.origin);
+   if(url.origin!==location.origin||!requested.startsWith('/')||requested.startsWith('//'))return '/';
+   if(!['/','/hub','/kite','/tv','/radio','/administration','/github'].includes(url.pathname))return '/';
+   return url.pathname+url.search;
+ }catch{return '/';}
+})();
+function phase(name){
+ cancelAuto();
+ byId('password-form').hidden=name!=='password';byId('mfa-form').hidden=name!=='mfa';
+ byId('recovery').hidden=name!=='recovery';byId('start-over').hidden=name==='password';
+ byId('heading').textContent=name==='password'?'Sign in':name==='mfa'?'Verify your identity':'Recovery codes';
+ byId('explanation').textContent=name==='password'?'Your workspaces are available after password and authenticator verification.'
+   :name==='mfa'?'Complete authenticator verification to unlock Sterling.':'Store these codes securely before continuing.';
+ status('');
+}
+async function post(path,payload){
+ const ctrl=new AbortController(),timeout=setTimeout(()=>ctrl.abort(),20000);pending.add(ctrl);
+ try{const result=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),cache:'no-store',credentials:'same-origin',signal:ctrl.signal});
+ const data=await result.json().catch(()=>({}));
+ if(!result.ok){
+   const problem=new Error(typeof data.detail==='string'?data.detail:(result.status===429?'Too many attempts. Please try again.':'Authentication failed.'));
+   problem.status=result.status;throw problem;
+ }
+ return data;
+ }finally{clearTimeout(timeout);pending.delete(ctrl);}
+}
+async function challengeLogin(challenge,epoch=state.epoch){
+ if(!current(epoch))return;
+ if(!challenge?.requires_totp||typeof challenge.challenge_token!=='string')throw Error('Authenticator verification required.');
+ state.challenge=challenge.challenge_token;state.enroll=!!challenge.setup_required;state.backup=false;autoAttempt='';
+ byId('setup').hidden=!state.enroll;byId('code').value='';byId('code').pattern='[0-9]{6}';byId('code').maxLength=6;
+ byId('recovery-toggle').hidden=state.enroll;
+ phase('mfa');
+ if(state.enroll){
+  const enrollment=await post('/api/v1/auth/mfa/enroll/start',{challenge_token:state.challenge});
+  if(!current(epoch))return;
+  if(typeof enrollment.secret!=='string'||typeof enrollment.otpauth_uri!=='string')throw Error('Invalid authenticator enrollment response.');
+  if(!enrollment.otpauth_uri.startsWith('otpauth://totp/'))throw Error('Invalid authenticator setup link.');
+  byId('setup-key').value=enrollment.secret;byId('setup-link').href=enrollment.otpauth_uri;
+  byId('qr').replaceChildren();
+  try{if(window.SterlingLoginQr)await window.SterlingLoginQr.toCanvas(
+   byId('qr').appendChild(document.createElement('canvas')),enrollment.otpauth_uri,{width:190,margin:2});}
+  catch{/* Manual key remains usable. */}
+ }
+ byId('code').focus();
+}
+byId('password-form').addEventListener('submit',async event=>{
+ event.preventDefault();if(state.busy)return;state.busy=true;status('');const epoch=++state.epoch;
+ try{
+  const payload=new URLSearchParams({username:byId('username').value,password:byId('password').value});
+  const ctrl=new AbortController(), timeout=setTimeout(()=>ctrl.abort(),20000);pending.add(ctrl);
+  let response;try{response=await fetch('/api/v1/auth/login',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:payload,cache:'no-store',credentials:'same-origin',signal:ctrl.signal});}finally{clearTimeout(timeout);pending.delete(ctrl);}
+  if(!response.ok)throw Error(response.status===429?'Too many attempts. Please try again.':'Invalid username or password.');
+  const result=await response.json();if(!current(epoch))return;
+  byId('password').value='';await challengeLogin(result,epoch);
+ }catch(error){if(current(epoch))status(error.message||'Sign-in unavailable.');}
+ finally{if(current(epoch))state.busy=false;}
+});
+byId('mfa-form').addEventListener('submit',async event=>{
+ event.preventDefault();if(state.busy)return;state.busy=true;status('');const epoch=state.epoch;
+ try{
+  const code=byId('code').value.replace(/\s/g,'');
+  cancelAuto();if(!state.backup&&/^\d{6}$/.test(code))autoAttempt=state.challenge+':'+state.enroll+':'+code;
+  if(! (state.backup?/^[a-f\d]{24}$/i.test(code):/^\d{6}$/.test(code)))throw Error('Invalid verification code format.');
+  const endpoint=state.enroll?'/api/v1/auth/mfa/enroll/confirm':'/api/v1/auth/mfa/verify';
+  const result=await post(endpoint,{challenge_token:state.challenge,code});
+  if(!current(epoch))return;
+  saveSession(state.enroll?result.session:result);
+  if(state.enroll){state.codes=result.recovery_codes||[];byId('recovery-codes').textContent=state.codes.join('\n');phase('recovery');}
+  else location.replace(next);
+ }catch(error){if(current(epoch))status(error.message||'Verification failed.');}
+ finally{if(current(epoch))state.busy=false;}
+});
+byId('finish').addEventListener('click',()=>location.replace(next));
+byId('code').addEventListener('input',()=>{
+ cancelAuto();if(state.backup||state.busy||!state.challenge)return;
+ const value=byId('code').value.replace(/\s/g,'');
+ if(!/^\d{6}$/.test(value)){autoAttempt='';return;}
+ const key=state.challenge+':'+state.enroll+':'+value,epoch=state.epoch;
+ if(autoAttempt===key)return;
+ autoTimer=setTimeout(()=>{autoTimer=null;if(current(epoch)&&!state.busy&&autoAttempt!==key){
+   autoAttempt=key;byId('mfa-form').requestSubmit();}},280);
+});
+byId('recovery-toggle').addEventListener('click',()=>{
+ cancelAuto();autoAttempt='';state.backup=!state.backup;byId('code-label').textContent=state.backup?'24-character recovery code':'6-digit authenticator code';
+ byId('code').value='';byId('code').inputMode=state.backup?'text':'numeric';
+ byId('code').pattern=state.backup?'[a-fA-F0-9]{24}':'[0-9]{6}';byId('code').maxLength=state.backup?24:6;
+ byId('recovery-toggle').textContent=state.backup?'Use authenticator code':'Use a recovery code';
+});
+byId('start-over').addEventListener('click',async()=>{
+ ++state.epoch;cancelAuto();autoAttempt='';for(const ctrl of pending)ctrl.abort();state.busy=true;state.telegramTried=true;
+ state.codes=[];byId('recovery-codes').textContent='';byId('setup-key').value='';byId('qr').replaceChildren();
+ state.challenge='';state.enroll=false;state.backup=false;byId('password').value='';
+ removeSession();phase('password');
+ // Complete the previous cookie deletion before enabling a new sign-in.
+ // Otherwise a slow /logout response could delete the new MFA session cookie.
+ const button=byId('password-form').querySelector('button[type=submit]');
+ button.disabled=true;
+ try{await fetch('/__sterling_nav_logout',{method:'POST',credentials:'same-origin',cache:'no-store'});}
+ catch{}finally{state.busy=false;button.disabled=false;}
+});
+async function telegramLogin(){
+ const initData=window.Telegram?.WebApp?.initData;
+ if(!initData||state.challenge||state.telegramTried)return;
+ state.telegramTried=true;const epoch=state.epoch;
+ try{const challenge=await post('/api/v1/auth/telegram',{init_data:initData});
+   if(current(epoch))await challengeLogin(challenge,epoch);}
+ catch{if(current(epoch))status('Telegram sign-in unavailable. Use your Sterling username and password.');}
+}
+if(location.search.includes('telegram=1')){
+ const telegram=document.createElement('script');telegram.src='https://telegram.org/js/telegram-web-app.js';
+ telegram.onload=()=>void telegramLogin();document.head.appendChild(telegram);
+}
+async function restoreRememberedSession(){
+ if(new URLSearchParams(location.search).get('sterling_login')==='1')return;
+ let refresh='';
+ try{refresh=sessionStorage.getItem('sterling.auth.refresh')||localStorage.getItem('sterling.auth.refresh')||'';}
+ catch{return;}
+ if(!refresh)return;
+ const epoch=state.epoch;
+ try{const result=await post('/api/v1/auth/refresh',{refresh_token:refresh});
+  if(!current(epoch)||state.busy)return;
+  saveSession(result);location.replace(next);
+ }catch(error){
+   if(!current(epoch)||state.busy)return;
+   if(error.status===401||error.status===403)removeSession();
+   else status('Sterling is reconnecting. Your saved session is retained.');
+ }
+}
+try{byId('remember').checked=localStorage.getItem('sterling.auth.remember')==='1';}catch{}
+phase('password');
+void restoreRememberedSession();
+})();
+</script></body></html>

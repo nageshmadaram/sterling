@@ -7,7 +7,7 @@ import {beginSterlingEnrollment, confirmSterlingEnrollment, loginSterling, verif
 vi.mock('qrcode', () => ({toDataURL: vi.fn().mockResolvedValue('data:image/png;base64,synthetic-image')}));
 vi.mock('../../../utils/api', () => ({api: {get: vi.fn()}}));
 vi.mock('../../../utils/auth', () => ({
-  clearAuthTokens: vi.fn(), loginSterling: vi.fn(),
+  clearAuthTokens: vi.fn(), clearBrowserNavigationSession: vi.fn(async()=>{}), loginSterling: vi.fn(),
   telegramInitData: () => '', loginWithTelegram: vi.fn(),
   beginSterlingEnrollment: vi.fn(), confirmSterlingEnrollment: vi.fn(),
   verifySterlingTotp: vi.fn(),
