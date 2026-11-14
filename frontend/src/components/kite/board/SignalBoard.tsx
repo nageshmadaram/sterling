@@ -31,10 +31,12 @@ import { DraggableColHeader, makeHscrollSync } from './tableMechanics';
 import { useKiteSettings } from '../../../store/useKiteSettings';
 import { fitColumns } from './columnFit';
 import { Tip } from '../InfoTooltip';
+import { EntryDecisionChip } from './EntryDecision';
 import { InstrumentLabel, parseInstrument } from '../InstrumentLabel';
 import { fmtMoney, fmtPnl, fmtPx } from '../../../lib/format';
 import { EMA_TREND_MODE_LABEL } from '../../../types/emaTrend';
 import { Glyph } from '../../../art/glyphs/Glyph';
+import { inkOf } from './warnInk';
 
 /**
  * Determines whether a signal or contract leg belongs to a Weekly option series.
@@ -318,7 +320,7 @@ function Pill({ tone, children, title, emphasized = false }: { tone: string; chi
   return (
     <span title={title} style={{
       display: 'inline-block', fontSize: 10, fontWeight: emphasized ? 700 : 550,
-      letterSpacing: 0, color: tone, whiteSpace: 'nowrap',
+      letterSpacing: 0, color: inkOf(tone), whiteSpace: 'nowrap',
       background: emphasized ? tint(tone, 10) : 'transparent',
       border: emphasized ? `1px solid ${tint(tone, 30)}` : '0',
       borderRadius: 2, padding: emphasized ? '1px 4px' : 0,
@@ -352,7 +354,7 @@ function Marks({ marks }: { marks?: readonly BoardOrigin[] }) {
           <span style={{
             flexShrink: 0, padding: 0, borderRadius: 0, fontSize: 10, fontWeight: 550,
             letterSpacing: 0, whiteSpace: 'nowrap',
-            color: ORIGIN_TONE[m.tone], background: 'transparent', border: 0,
+            color: inkOf(ORIGIN_TONE[m.tone]), background: 'transparent', border: 0,
           }}>
             {m.label}
           </span>
@@ -425,11 +427,17 @@ function cellContent(
       // Inside a group the header already names the instrument, states where
       // the signal came from and how it is doing. A leg repeating all three
       // buries the one thing only it can say: which contract this is.
+      // The content span is bounded by the cell and WRAPS (display:flex, flex-wrap, maxWidth 100%), not
+      // inline-flex: an inline-flex span sizes to its content, so it overflowed the cell and the cell's
+      // overflow cut off the last pill (the ALGO outcome chip, down to "AL"). Shrinking the name instead
+      // would hide the strike and CE/PE, which is the identity of the contract. So the name keeps its
+      // width and the pills drop to a second line only when they do not fit; the row has a minHeight,
+      // not a fixed height, so just that row grows. The standalone row below uses the same container.
       if (isLeg) {
         return {
           node: (
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
-              <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', color: k.text }}>
+            <span data-testid="instrument-cell-content" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '2px 5px', minWidth: 0, maxWidth: '100%', padding: '2px 0' }}>
+              <span title={signal.instrument.symbol} style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', color: k.text }}>
                 <InstrumentLabel symbol={signal.instrument.symbol} />
               </span>
               {marks?.has('bestRR') && (
@@ -464,6 +472,7 @@ function cellContent(
                   </span>
                 </Tip>
               )}
+              {signal.algoPick !== false && <EntryDecisionChip decision={signal.entryDecision} />}
             </span>
           ),
         };
@@ -476,7 +485,7 @@ function cellContent(
         : signal.underlying;
       return {
         node: (
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, minWidth: 0 }}>
+          <span data-testid="instrument-cell-content" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '2px 5px', minWidth: 0, maxWidth: '100%', padding: '2px 0' }}>
             {onOpenDetail ? (
               // A real button, not a click handler on a span: the row itself
               // expands on click, so the label needs its own focus stop and its
@@ -509,7 +518,7 @@ function cellContent(
               <Tip text={`${signal.origin.label} — ${signal.origin.hint}`}>
                 <span tabIndex={0} style={{
                   fontSize: 8, fontWeight: 700, letterSpacing: '.04em',
-                  color: ORIGIN_TONE[signal.origin.tone], border: 0,
+                  color: inkOf(ORIGIN_TONE[signal.origin.tone]), border: 0,
                   borderRadius: 0, padding: 0, whiteSpace: 'nowrap', outlineOffset: 2,
                 }}>
                   {signal.origin.label}
@@ -523,7 +532,7 @@ function cellContent(
               <Tip key={flag.label} text={`${flag.label} — ${flag.hint}`}>
                 <span tabIndex={0} style={{
                   fontSize: 8, fontWeight: 700, letterSpacing: '.04em',
-                  color: ORIGIN_TONE[flag.tone], background: SAFETY_FLAGS.has(flag.label) ? tint(ORIGIN_TONE[flag.tone], 10) : 'transparent',
+                  color: inkOf(ORIGIN_TONE[flag.tone]), background: SAFETY_FLAGS.has(flag.label) ? tint(ORIGIN_TONE[flag.tone], 10) : 'transparent',
                   border: SAFETY_FLAGS.has(flag.label) ? `1px solid ${tint(ORIGIN_TONE[flag.tone], 30)}` : '0',
                   borderRadius: 2, padding: SAFETY_FLAGS.has(flag.label) ? '0 3px' : 0, whiteSpace: 'nowrap', outlineOffset: 2,
                 }}>
@@ -826,7 +835,8 @@ function GroupHeader({ signal, legCount, expanded, onToggle, onOpenDetail, nowMs
           wherever the count happened to end. Fixed tracks make each a column.
           (An earlier pass at reordering these also left the badges nested INSIDE
           the count's span, which is why they rendered jammed against it.) */}
-      <span className="sb-parent-fields" style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flex: 1 }}>
+      {/* overflow hidden: the fields have fixed tracks, so in a narrow dock they overflow their box and used to paint over the flags (Ready, Trend turned) on the right. Tip renders through a portal, so clipping cannot cut a tooltip. */}
+      <span className="sb-parent-fields" style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flex: 1, overflow: 'hidden' }}>
         <span style={{ color: k.dim, display: 'inline-flex', flexShrink: 0 }}><Chevron open={expanded} /></span>
 
         {/* A FIXED track, not a growing one. `instrumentFlex()` grows, which
@@ -891,7 +901,7 @@ function GroupHeader({ signal, legCount, expanded, onToggle, onOpenDetail, nowMs
             <Tip text={`${signal.origin.label} — ${signal.origin.hint}`}>
               <span tabIndex={0} style={{
                 fontSize: 8, fontWeight: 700, letterSpacing: '.04em', flexShrink: 0,
-                color: ORIGIN_TONE[signal.origin.tone], border: `1px solid ${tint(ORIGIN_TONE[signal.origin.tone], 34)}`,
+                color: inkOf(ORIGIN_TONE[signal.origin.tone]), border: `1px solid ${tint(ORIGIN_TONE[signal.origin.tone], 34)}`,
                 borderRadius: 2, padding: '0 3px', whiteSpace: 'nowrap', outlineOffset: 2,
               }}>
                 {signal.origin.label}
@@ -930,7 +940,7 @@ function GroupHeader({ signal, legCount, expanded, onToggle, onOpenDetail, nowMs
         {(detailsOnly ? signal.flags?.filter((f) => SAFETY_FLAGS.has(f.label)) : signal.flags)?.map((flag) => (
           <Tip key={flag.label} text={`${flag.label} — ${flag.hint}`}>
             <span tabIndex={0} style={{
-              fontSize: 9, fontWeight: 700, color: ORIGIN_TONE[flag.tone],
+              fontSize: 9, fontWeight: 700, color: inkOf(ORIGIN_TONE[flag.tone]),
               background: tint(ORIGIN_TONE[flag.tone], 10), border: `1px solid ${tint(ORIGIN_TONE[flag.tone], 30)}`,
               borderRadius: 3, padding: '1px 4px', whiteSpace: 'nowrap', outlineOffset: 2,
             }}>
@@ -940,7 +950,7 @@ function GroupHeader({ signal, legCount, expanded, onToggle, onOpenDetail, nowMs
         ))}
         {NOTABLE_STATUS.has(signal.status) && (
           <span style={{
-            fontSize: 9, fontWeight: 700, color: statusTone, background: tint(statusTone, 12),
+            fontSize: 9, fontWeight: 700, color: inkOf(statusTone), background: tint(statusTone, 12),
             border: `1px solid ${tint(statusTone, 35)}`, borderRadius: 3, padding: '1px 4px', whiteSpace: 'nowrap',
           }}>
             {STATUS_LABEL[signal.status]}

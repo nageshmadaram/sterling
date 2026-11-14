@@ -284,6 +284,12 @@ class LiveMachine:
             self.m("app.services.continuity_doctor")
             self.m("app.services.execution_service")
             satisfy_live_entry_gates(self.monkeypatch)
+        # The scenario clock is frozen inside an NSE session. Whether the machine
+        # running the suite is NTP-synchronised is not what these scenarios test;
+        # the clock gate itself is covered in tests/unit/test_snapback_live_health.py.
+        preflight_mod = self.m("app.services.snapback_preflight")
+        self.monkeypatch.setattr(preflight_mod, "check_clock",
+                                 lambda: (True, "pytest frozen scenario clock"))
         accounts = self.m("app.services.exchanges.kite.accounts")
         real_build = accounts.build_client
 

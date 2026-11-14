@@ -39,6 +39,32 @@ def document(record=None):
     return '# Pending tracking\n\n```sterling-work-record\n' + json.dumps(RECORD if record is None else record) + '\n```\n'
 
 
+class MainlineMergeTests(unittest.TestCase):
+    def test_two_parent_merge_checks_second_parent_message(self):
+        from unittest.mock import patch
+        sha = 'a'*40
+        base = 'b'*40
+        feature = 'c'*40
+        result = [f'{sha} {base} {feature}\n', VALID]
+        with patch.object(mod.subprocess, 'check_output', side_effect=result) as called:
+            self.assertEqual(mod.mainline_commit_message(), VALID)
+            self.assertEqual(called.call_args_list[1].args[0][-1], feature)
+
+    def test_nonmerge_checks_own_message(self):
+        from unittest.mock import patch
+        sha='a'*40
+        with patch.object(mod.subprocess, 'check_output', side_effect=[f'{sha} {'b'*40}\n', VALID]) as called:
+            self.assertEqual(mod.mainline_commit_message(), VALID)
+            self.assertEqual(called.call_args_list[1].args[0][-1], sha)
+
+    def test_octopus_refused_before_message_lookup(self):
+        from unittest.mock import patch
+        with patch.object(mod.subprocess, 'check_output', return_value='a b c d\n') as called:
+            with self.assertRaisesRegex(RuntimeError, 'Unexpected merge history'):
+                mod.mainline_commit_message()
+            self.assertEqual(called.call_count, 1)
+
+
 class WorkRecordTests(unittest.TestCase):
     def test_accepts_complete_record(self):
         self.assertEqual(mod.validate(VALID), [])

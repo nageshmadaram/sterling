@@ -1,0 +1,39 @@
+{
+  "phase": 1,
+  "pr": 567,
+  "todo_id": "419f106ec867",
+  "release_decision": "NO-GO",
+  "draft": true,
+  "merged": false,
+  "deployed": false,
+  "live_authority": "NOT_AUTHORIZED",
+  "initial_head": "7f19cca35122f4b14f342de73438fa734df54827",
+  "gates": {
+    "candidate_build": "PASS",
+    "candidate_frontend_tests": "PASS",
+    "research_browser_fixture": "PASS",
+    "backend_offline_tests": "PASS",
+    "independent_security": "UNVERIFIED",
+    "authenticated_broker": "UNVERIFIED",
+    "data_rights": "UNVERIFIED",
+    "production_restore": "UNVERIFIED",
+    "integrated_current_main": "UNVERIFIED",
+    "deployment": "NOT ATTEMPTED",
+    "cloudflare_draft_publication": "NOT ATTEMPTED",
+    "combined_head_revalidation": "UNVERIFIED"
+  },
+  "blockers": [
+    "REL-01",
+    "DATA-01",
+    "DATA-02",
+    "OPS-01",
+    "OPS-02",
+    "CI-01",
+    "MAIN-01",
+    "UI-01",
+    "V2-01"
+  ],
+  "evidence_scope": "Candidate/historical checks are scoped in the report; final exact SHA reruns and runtime probes are in PR567, live To-do and SHA-bound workspace manifests. No independent release approval.",
+  "reconciled_remote_head": "892ec7affcec938fa977c3fb427df3bc64ab179a",
+  "integrated_main": "2c1cf2eeb4e1c23576effb88249e584d185b57b3"
+}

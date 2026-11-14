@@ -1,3 +1,4 @@
+import {useAppearance,DEFAULT_APPEARANCE} from '../../../appearance/store';
 import React from 'react';
 import {beforeEach, expect, it, vi} from 'vitest';
 import {fireEvent, render, screen} from '@testing-library/react';
@@ -24,7 +25,7 @@ vi.mock('../AlertsPane',()=>({AlertsPane:()=>null}));
 vi.mock('../InstrumentLabel',()=>({InstrumentLabel:({symbol}:any)=><span>{symbol}</span>}));
 vi.mock('../ModifyOrderModal',()=>({ModifyOrderModal:()=>null}));
 vi.mock('../OrderHistoryRow',()=>({OrderHistoryRow:()=>null}));
-beforeEach(()=>{
+beforeEach(()=>{useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:''});
  localStorage.clear();sessionStorage.clear();vi.clearAllMocks();h.positionCalls=0;
  h.positions={data:{net:[],day:[]},error:null,refetch:h.retry};
  h.orders={data:[],error:null,refetch:h.retry};h.holdings={data:[],error:null,refetch:h.retry};

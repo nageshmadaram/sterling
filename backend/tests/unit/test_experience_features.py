@@ -23,11 +23,13 @@ def client(tmp_path,monkeypatch):
  with db._conn() as conn:db._create_tables(conn)
  user_store._init_table();user_store._persist(u)
  monkeypatch.setattr(profile,'check_login',lambda r:None)
- monkeypatch.setattr(profile.tokens,'mint_access',lambda *a:'test-access');monkeypatch.setattr(profile.tokens,'mint_refresh',lambda *a:'test-refresh')
+ monkeypatch.setattr(profile.tokens,'mint_access',lambda *a,**k:'test-access');monkeypatch.setattr(profile.tokens,'mint_refresh',lambda *a,**k:'test-refresh')
+ monkeypatch.setattr(profile.tokens,'decode',lambda token,expected_typ=None:{'mfa':True,'auth_time':1} if token=='caller-access' else (_ for _ in ()).throw(profile.tokens.TokenError('bad')))
  app=FastAPI()
  for router in [profile.router,push.router,pcr.router,feed_test.router]:app.include_router(router)
  app.dependency_overrides[get_current_user]=lambda:UserContext('alice')
- return TestClient(app),app
+ client=TestClient(app);client.headers['Authorization']='Bearer caller-access'
+ return client,app
 
 def test_profile_identity_and_security(client):
  c,app=client
@@ -44,6 +46,16 @@ def test_profile_identity_and_security(client):
   assert row['username']=='renamed' and row['token_version']==2 and verify_password('New secure passphrase!42',row['password_hash'])
  app.dependency_overrides[get_current_user]=lambda:UserContext('bob')
  assert c.get('/profile').status_code==401
+
+def test_security_edit_without_a_readable_token_changes_nothing(client):
+ c,app=client
+ before=user_store.get_by_id('alice').token_version
+ r=c.post('/profile/security',headers={'Authorization':''},json={'current_password':'Current secure passphrase!42','username':'renamed','new_password':'New secure passphrase!42'})
+ assert r.status_code==401
+ assert user_store.get_by_id('alice').username=='alice' and user_store.get_by_id('alice').token_version==before
+ with db._conn() as conn:
+  row=conn.execute('SELECT username,token_version FROM users WHERE id=?',('alice',)).fetchone()
+  assert row['username']=='alice' and row['token_version']==before
 
 def test_profile_photo_upload_replace_remove_persists(client):
  c,app=client

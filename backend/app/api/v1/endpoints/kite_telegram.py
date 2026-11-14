@@ -354,6 +354,17 @@ async def get_own_chat(user: UserContext = Depends(get_current_user)) -> dict:
     }
 
 
+def reject_migrated_legacy_target(user_id: str) -> None:
+    """Historic bot targets are audit evidence after user-bot migration."""
+    from app.services.auth import telegram_user_policy as policy
+    try:
+        mode = policy.alert_route_status(user_id)['mode']
+    except Exception:
+        raise HTTPException(503, 'Telegram route policy unavailable; target changes denied.') from None
+    if mode == 'user_bot':
+        raise HTTPException(409, 'This Sterling user is migrated to the verified user bot. Legacy Telegram destinations are read-only.')
+
+
 # ─── Routes ───────────────────────────────────────────────────────────────────
 @router.get("")
 async def list_targets(user: UserContext = Depends(get_current_user)) -> TargetListResponse:
@@ -364,13 +375,13 @@ async def list_targets(user: UserContext = Depends(get_current_user)) -> TargetL
 @router.post("")
 async def create_target(body: TargetIn, user: UserContext = Depends(get_current_user)) -> TargetOut:
     require_configuration(user, 'telegram', 'create', administrator_only=True)
-    t = store.add(
-        user.user_id,
-        label=body.label,
-        bot_token=body.bot_token,
-        chat_id=body.chat_id,
-        enabled=body.enabled,
-    )
+    reject_migrated_legacy_target(user.user_id)
+    from app.services.notifications import telegram_legacy_delivery_guard as guard
+    async with guard.legacy_send(user.user_id) as permitted:
+        if not permitted:
+            raise HTTPException(409, 'Telegram migration has activated; legacy target remains read-only.')
+        t = store.add(user.user_id,label=body.label,bot_token=body.bot_token,
+                      chat_id=body.chat_id,enabled=body.enabled)
     return _to_out(t)
 
 
@@ -380,11 +391,14 @@ async def update_target(target_id: str, body: TargetPatch,
     require_configuration(user, 'telegram', 'recipients', target_id)
     if body.bot_token is not None:
         require_configuration(user, 'telegram', 'update', target_id, administrator_only=True)
-    t = store.update(
-        user.user_id, target_id,
-        label=body.label, bot_token=body.bot_token,
-        chat_id=body.chat_id, enabled=body.enabled,
-    )
+    reject_migrated_legacy_target(user.user_id)
+    from app.services.notifications import telegram_legacy_delivery_guard as guard
+    async with guard.legacy_send(user.user_id) as permitted:
+        if not permitted:
+            raise HTTPException(409, 'Telegram migration has activated; legacy target remains read-only.')
+        t = store.update(user.user_id,target_id,label=body.label,
+                         bot_token=body.bot_token,chat_id=body.chat_id,
+                         enabled=body.enabled)
     if t is None:
         raise HTTPException(404, "Kite telegram target not found")
     return _to_out(t)
@@ -393,14 +407,21 @@ async def update_target(target_id: str, body: TargetPatch,
 @router.delete("/{target_id}")
 async def delete_target(target_id: str, user: UserContext = Depends(get_current_user)) -> OkResponse:
     require_configuration(user, 'telegram', 'update', target_id, administrator_only=True)
-    if not store.delete(user.user_id, target_id):
-        raise HTTPException(404, "Kite telegram target not found")
+    reject_migrated_legacy_target(user.user_id)
+    from app.services.notifications import telegram_legacy_delivery_guard as guard
+    async with guard.legacy_send(user.user_id) as permitted:
+        if not permitted:
+            raise HTTPException(409, 'Telegram migration has activated; legacy target remains read-only.')
+        deleted = store.delete(user.user_id,target_id)
+    if not deleted:
+        raise HTTPException(404, 'Kite telegram target not found')
     return OkResponse(ok=True)
 
 
 @router.post("/{target_id}/test")
 async def test_target(target_id: str, user: UserContext = Depends(get_current_user)) -> TargetOut:
     require_configuration(user, 'telegram', 'test', target_id)
+    reject_migrated_legacy_target(user.user_id)
     t = store.get(user.user_id, target_id)
     if t is None:
         raise HTTPException(404, "Kite telegram target not found")
@@ -409,9 +430,13 @@ async def test_target(target_id: str, user: UserContext = Depends(get_current_us
     if getattr(t, "credential_error", ""):
         raise HTTPException(409, t.credential_error)
     label = t.label or "Kite alerts"
-    ok = await store.send_via(
-        t.bot_token, t.chat_id,
-        f"✅ Kite alerts connected — <b>{html.escape(label)}</b>",
-    )
+    from app.services.notifications import telegram_legacy_delivery_guard as guard
+    async with guard.legacy_send(user.user_id) as permitted:
+        if not permitted:
+            raise HTTPException(409, 'Telegram legacy route changed while testing.')
+        ok = await store.send_via(
+            t.bot_token, t.chat_id,
+            f'✅ Kite alerts connected — <b>{html.escape(label)}</b>',
+        )
     updated = store.set_reachable(user.user_id, target_id, ok) or t
     return _to_out(updated)

@@ -6,8 +6,40 @@ import { applyAppearance,validateAppearance,DEFAULT_APPEARANCE,useAppearance,APP
 import { AppearanceSettings } from '../components/kite/AppearanceSettings';
 import { useStore } from '../store/useStore';
 beforeEach(()=>{cleanup();localStorage.clear();useAppearance.getState().replace(DEFAULT_APPEARANCE);useStore.getState().setTheme('light');});
+describe('Meridian options',()=>{
+ const root=()=>document.documentElement;
+ it('defaults to standard density, list home and teal, and loads packages saved before the options existed',()=>{
+  expect(DEFAULT_APPEARANCE).toMatchObject({meridianDensity:'standard',meridianHome:'list',meridianAccent:'teal',meridianTables:'priority',meridianTrading:'classic'});
+  const {meridianDensity,meridianHome,meridianAccent,meridianTables,meridianTrading,...old}=DEFAULT_APPEARANCE;void meridianDensity;void meridianHome;void meridianAccent;void meridianTables;void meridianTrading;
+  expect(validateAppearance(old)).toEqual(DEFAULT_APPEARANCE);
+ });
+ it('rejects unknown option values',()=>{for(const v of [{meridianDensity:'tight'},{meridianHome:'grid'},{meridianAccent:'green'},{meridianTables:'wrap'},{meridianTrading:'neon'}])expect(()=>validateAppearance(v)).toThrow();});
+ it('exposes the options as attributes only while Meridian is active',()=>{
+  applyAppearance({...DEFAULT_APPEARANCE,preset:'meridian',meridianDensity:'compact',meridianHome:'cards',meridianAccent:'plum',meridianTables:'scroll',meridianTrading:'contrast'},'light','home');
+  expect(root().dataset).toMatchObject({meridianDensity:'compact',meridianHome:'cards',meridianAccent:'plum',meridianTables:'scroll',meridianTrading:'contrast'});
+  applyAppearance({...DEFAULT_APPEARANCE,preset:'magic',meridianAccent:'plum'},'light','home');
+  expect(root().dataset.meridianDensity).toBeUndefined();expect(root().dataset.meridianHome).toBeUndefined();expect(root().dataset.meridianAccent).toBeUndefined();expect(root().dataset.meridianTables).toBeUndefined();expect(root().dataset.meridianTrading).toBeUndefined();
+  applyAppearance(DEFAULT_APPEARANCE,'light','home');
+ });
+ it('lets the user change each option in settings and saves it',()=>{
+  render(<AppearanceSettings/>);
+  fireEvent.change(screen.getByLabelText('Meridian density'),{target:{value:'roomy'}});
+  fireEvent.change(screen.getByLabelText('Meridian home layout'),{target:{value:'cards'}});
+  fireEvent.change(screen.getByLabelText('Meridian colour'),{target:{value:'indigo'}});
+  fireEvent.change(screen.getByLabelText('Meridian narrow tables'),{target:{value:'scroll'}});
+  fireEvent.change(screen.getByLabelText('Meridian trading colours'),{target:{value:'contrast'}});
+  expect(useAppearance.getState().settings).toMatchObject({meridianDensity:'roomy',meridianHome:'cards',meridianAccent:'indigo',meridianTables:'scroll',meridianTrading:'contrast'});
+  expect(JSON.parse(localStorage.getItem('sterling_appearance_v1')!)).toMatchObject({meridianDensity:'roomy',meridianHome:'cards',meridianAccent:'indigo'});
+ });
+ it('says when the options apply',()=>{
+  render(<AppearanceSettings/>);
+  expect(screen.getByText('These apply when you select Meridian or Meridian Dark.')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:'Apply Meridian'}));
+  expect(screen.getByText('These apply to the Meridian theme you have selected.')).toBeInTheDocument();
+ });
+});
 describe('Appearance packages',()=>{
- it('offers the supported Sterling themes including Control Light and Dark',()=>{expect(THEME_PRESETS.map(p=>p.id)).toEqual(['sterling-control','sterling-control-dark','europe','magic','magic-dark','stellar','stellar-dark']);for(const p of THEME_PRESETS)for(const c of [p.bg,p.surface,p.text,p.accent])expect(c).toMatch(/^#[0-9a-f]{6}$/i);});
+ it('offers the supported Sterling themes including Control Light and Dark',()=>{expect(THEME_PRESETS.map(p=>p.id)).toEqual(['sterling-control','sterling-control-dark','europe','magic','magic-dark','stellar','stellar-dark','meridian','meridian-dark']);for(const p of THEME_PRESETS)for(const c of [p.bg,p.surface,p.text,p.accent])expect(c).toMatch(/^#[0-9a-f]{6}$/i);});
  it('rejects injected import values',()=>{for(const v of [{accent:'url(https://example.com)'},{preset:'url(x)'},{preset:'Bad Id'},{motion:'spin'},null])expect(()=>validateAppearance(v)).toThrow();});
  it('restores stock tokens and preserves trading semantic colours',()=>{const root=document.documentElement;applyAppearance({...DEFAULT_APPEARANCE,preset:'magic-dark'},'dark');expect(root.style.getPropertyValue('--k-green')).toBe('');expect(root.style.getPropertyValue('--k-red')).toBe('');applyAppearance(DEFAULT_APPEARANCE,'light');expect(root.style.getPropertyValue('--k-bg')).toBe('');});
  it('does not silently recolor original Kite blue and orange when a preset is selected',()=>{
@@ -117,3 +149,23 @@ it('keeps enhanced interface opt-in, validates it and persists both toggle state
   fireEvent.click(toggle);
   expect(JSON.parse(localStorage.getItem(APPEARANCE_KEY)!).interfaceGuidelines).toBe(false);
 });
+
+ it('defaults legacy appearance packages to the chooser and rejects unknown start screens',()=>{
+  expect(validateAppearance({preset:'magic-dark',motion:'off'}).startScreen).toBe('chooser');
+  expect(()=>validateAppearance({startScreen:'administration'})).toThrow('Invalid startScreen');
+ });
+ it('offers both account starting screens and preserves the selection when changing themes',()=>{
+  render(<AppearanceSettings/>);
+  const group=screen.getByRole('group',{name:'After sign-in'});
+  expect(group).toHaveTextContent('Workspace chooser');
+  expect(group).toHaveTextContent('Default');
+  expect(group).toHaveTextContent('Workspace overview');
+  expect(group).toHaveTextContent('New');
+  expect(screen.getByRole('radio',{name:/Workspace chooser/})).toBeChecked();
+  fireEvent.click(screen.getByRole('radio',{name:/Workspace overview/}));
+  expect(JSON.parse(localStorage.getItem(APPEARANCE_KEY)!).startScreen).toBe('overview');
+  fireEvent.click(screen.getByRole('button',{name:'Apply Magic Dark'}));
+  expect(useAppearance.getState().settings.startScreen).toBe('overview');
+  fireEvent.click(screen.getByRole('radio',{name:/Workspace chooser/}));
+  expect(JSON.parse(localStorage.getItem(APPEARANCE_KEY)!).startScreen).toBe('chooser');
+ });

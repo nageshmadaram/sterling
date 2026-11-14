@@ -6,7 +6,7 @@ import {isActiveWorkbenchAppearance} from '../styles/workbenchTheme';
 import {useTheme} from '../store/useStore';
 import { useViewStore, type AppView } from '../store/useViewStore';
 import { useSterlingProfile } from '../components/kite/ProfileMenu';
-import { useExperienceOptions, orderedNavigation, NAV_OPTIONS } from '../store/useExperienceOptions';
+import { useExperienceOptions, orderedNavigation, NAV_OPTIONS,canOpenKiteNavigation } from '../store/useExperienceOptions';
 import { groupPrimaryNavigation } from '../components/kite/navigationDensity';
 import React, { useState, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
 import { SimpleSettingsDrawer } from '../components/SimpleSettings';
@@ -172,7 +172,7 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
       window.dispatchEvent(new Event('sterling-home'));
       setToolsOpen(false); setShowSettings(false); setSelectedView('live');
       const preferred = useKiteSettings.getState().defaultSection || 'dashboard';
-      const section = navOptions.navHidden.includes(preferred) ? (navigation[0]?.id || 'dashboard') : preferred;
+      const section = canOpenKiteNavigation(preferred,navOptions) ? preferred : (navigation[0]?.id || 'dashboard');
       userNavigatedRef.current = true; setKiteNav(section);
       window.dispatchEvent(new CustomEvent('kite-nav-click', { detail: section }));
       return;
@@ -225,7 +225,7 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
   const navigation = orderedNavigation(NAV_OPTIONS.map(([id,label])=>({id,label})), navOptions);
   const { primary, overflow } = groupPrimaryNavigation(navigation);
   useEffect(() => {
-    if (!navOptions.navHidden.includes(kiteNav)) return;
+    if (canOpenKiteNavigation(kiteNav,navOptions)) return;
     const next = navigation.find(item=>item.id===preferredSection)?.id || navigation[0]?.id || 'dashboard';
     setKiteNav(next);
     window.dispatchEvent(new CustomEvent('kite-nav-click',{detail:next}));
@@ -248,13 +248,13 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
   }, [toolsOpen]);
 
   useEffect(() => {
-    if (!userNavigatedRef.current && preferredSection && preferredSection !== kiteNav) {
+    if (!userNavigatedRef.current && preferredSection && canOpenKiteNavigation(preferredSection,navOptions) && preferredSection !== kiteNav) {
       setKiteNav(preferredSection);
     }
-  }, [preferredSection, kiteNav]);
+  }, [preferredSection, kiteNav, navOptions]);
 
   const handleKiteNav = (nav: NavItem) => {
-    if (navOptions.navHidden.includes(nav)) return;
+    if (!canOpenKiteNavigation(nav,navOptions)) return;
     userNavigatedRef.current = true;
     if (nav !== kiteNav && hasUnsavedDraft()) {
       window.dispatchEvent(new CustomEvent('kite-scroll-to-draft-bar'));
@@ -271,7 +271,7 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
   useEffect(() => {
     const onNav = (event: Event) => {
       const next = (event as CustomEvent<NavItem>).detail;
-      if (typeof next === 'string' && !useExperienceOptions.getState().options.navHidden.includes(next)) {
+      if (typeof next === 'string' && canOpenKiteNavigation(next,useExperienceOptions.getState().options)) {
         userNavigatedRef.current = true;
         setKiteNav(next);
       }

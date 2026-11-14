@@ -70,7 +70,7 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
             </div>
             <div className="am-chips">
               {/* These semantic themes apply in every workspace; Europe remains KITE-only. */}
-              {([['sterling-control','light','Sterling Control'],['sterling-control-dark','dark','Sterling Control Dark'],['magic','light','Magic'],['magic-dark','dark','Magic Dark'],['stellar','light','Stellar'],['stellar-dark','dark','Stellar Dark']] as const).map(([preset,base,label])=><button key={preset} type="button" className="am-chip" aria-pressed={(base==='light'?theme==='light':theme!=='light')&&isPreset(preset)} onClick={()=>{appearance.update({preset,base,accent:''});setTheme(base);close();}}>{label}</button>)}
+              {([['sterling-control','light','Sterling Control'],['sterling-control-dark','dark','Sterling Control Dark'],['magic','light','Magic'],['magic-dark','dark','Magic Dark'],['stellar','light','Stellar'],['stellar-dark','dark','Stellar Dark'],['meridian','light','Meridian'],['meridian-dark','dark','Meridian Dark']] as const).map(([preset,base,label])=><button key={preset} type="button" className="am-chip" aria-pressed={(base==='light'?theme==='light':theme!=='light')&&isPreset(preset)} onClick={()=>{appearance.update({preset,base,accent:''});setTheme(base);close();}}>{label}</button>)}
               {showEurope && <button type="button" className="am-chip" aria-pressed={theme==='light'&&isPreset('europe')} onClick={()=>{appearance.update({preset:'europe',base:'light',accent:''});setTheme('light');close();}}>Europe</button>}
             </div>
           </div>
@@ -89,6 +89,7 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
         <section className="am-section am-rows" aria-label="App">
           <AccountMenuRow icon="workspace-switch" label="Switch workspace" onClick={()=>action('sterling-select-workspace')}/>
           {!stellar && <AccountMenuRow icon="user" label="Profile & security" onClick={()=>action('sterling-open-profile')}/>}
+          {!stellar && <AccountMenuRow icon="sparkles" label="Appearance" onClick={()=>account('appearance')}/>}
           {!install.installed&&<AccountMenuRow icon="download" label="Install app" onClick={()=>{if(install.prompt)void install.prompt.prompt();else setInstallNote(/iPhone|iPad/.test(navigator.userAgent)?'Safari → Share → Add to Home Screen':'Browser menu → Install app / Add to Home screen');}}/>}
           {installNote&&<p className="am-note" role="status">{installNote}</p>}
           {!stellar && <button type="button" className="am-row am-row--switch" role="switch" aria-checked={icons8.options.enabled} onClick={icons8.toggleMaster}>

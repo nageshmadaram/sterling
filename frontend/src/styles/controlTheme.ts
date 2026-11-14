@@ -33,8 +33,12 @@ export function controlThemeCss(): string {
   const selector = ':root:is([data-appearance="sterling-control"],[data-appearance="sterling-control-dark"])';
   return `${selector}{\n${Object.entries(declarations).map(([name,value])=>`--${name}:${value};`).join('\n')}\n}`;
 }
+const chartNeutrals = (mode:'light'|'dark') => {
+  const t=SDL_CONTROL_COLOR[mode];
+  return {bg:t['bg-surface'],surface:t['bg-surface'],surfaceHover:t['bg-subtle'],border:t['border-default'],text:t['text-primary'],dim:t['text-secondary']};
+};
+const CONTROL_CHART_NEUTRALS={light:chartNeutrals('light'),dark:chartNeutrals('dark')};
 export function controlChartColors(preset:string|undefined, dark:boolean) {
   if (!isControlPreset(preset) || (preset!.endsWith('-dark') !== dark)) return undefined;
-  const t = SDL_CONTROL_COLOR[dark?'dark':'light'];
-  return {bg:t['bg-surface'],surface:t['bg-surface'],surfaceHover:t['bg-subtle'],border:t['border-default'],text:t['text-primary'],dim:t['text-secondary']};
+  return CONTROL_CHART_NEUTRALS[dark?'dark':'light'];
 }

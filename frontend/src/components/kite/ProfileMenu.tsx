@@ -69,8 +69,8 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
   const [cropFile, setCropFile] = useState<File | null>(null);
   const [activeSection, setActiveSection] = useState<AccountSection>('profile');
   const [discardPrompt, setDiscardPrompt] = useState(false);
-  // Retain the settings gallery when a user exits Stellar from inside it.
-  const [openedWithStellar, setOpenedWithStellar] = useState(false);
+  // Clear only account links created or restored by this panel when closing.
+  const [hasAccountLocation, setHasAccountLocation] = useState(false);
   const [narrowSettings, setNarrowSettings] = useState(() => window.matchMedia?.('(max-width:700px)').matches ?? false);
 
   const trigger = useRef<HTMLButtonElement>(null);
@@ -102,9 +102,9 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
 
   useEffect(() => {
     const show = (event:Event) => {
-      setOpenedWithStellar(stellar);
-      if (stellar) {
-        const requested=(event as CustomEvent<{section?:AccountSection}>).detail?.section;
+      const requested=(event as CustomEvent<{section?:AccountSection}>).detail?.section;
+      setHasAccountLocation(stellar || !!requested);
+      if (stellar || requested) {
         const section=requested && ACCOUNT_SECTIONS.includes(requested) ? requested : accountSectionFromLocation() ?? 'profile';
         setActiveSection(section); setAccountLocation(section);
       }
@@ -115,9 +115,8 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
   }, [stellar]);
 
   useEffect(() => {
-    if (!stellar) return;
     const section = accountSectionFromLocation();
-    if (section) { setActiveSection(section); setOpenedWithStellar(true); setOpen(true); }
+    if (section) { setActiveSection(section); setHasAccountLocation(true); setOpen(true); }
   }, [stellar]);
 
   const profileDirty = !!q.data && initialized.current && (name !== q.data.display_name || photo !== q.data.photo);
@@ -133,8 +132,8 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
 
   // ── Handlers ─────────────────────────────────────────────────────────────────
   const close = () => {
-    setCropFile(null); setOpen(false); setDiscardPrompt(false); setOpenedWithStellar(false); setPendingAvatarId(null); setCurrent(''); setPassword(''); setConfirm('');
-    if (openedWithStellar) setAccountLocation();
+    setCropFile(null); setOpen(false); setDiscardPrompt(false); setHasAccountLocation(false); setPendingAvatarId(null); setCurrent(''); setPassword(''); setConfirm('');
+    if (hasAccountLocation) setAccountLocation();
     // useModalLayer restores the actual opener, including the application
     // navigation trigger. Forcing the avatar here overrides that restoration.
   };
@@ -223,7 +222,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
       aria-expanded={open}
       onClick={() => {
         if (open) { requestClose(); return; }
-        setOpenedWithStellar(stellar);
+        setHasAccountLocation(stellar);
         if (stellar) setAccountLocation('profile');
         setOpen(true);
       }}
@@ -251,7 +250,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
           role="dialog"
           aria-modal="true"
           aria-label={cropFile ? 'Crop profile picture' : discardPrompt ? 'Unsaved account changes' : 'Sterling profile'}
-          style={{ position: 'fixed', inset: 0, zIndex: 2147483000, pointerEvents: 'auto', display: 'grid', placeItems: 'center', background: 'rgba(0,0,0,.80)', overscrollBehavior: 'contain', touchAction: 'auto' }}
+          style={{ position: 'fixed', inset: 0, zIndex: 'var(--sdl-layer-overlay)', pointerEvents: 'auto', display: 'grid', placeItems: 'center', background: 'rgba(0,0,0,.80)', overscrollBehavior: 'contain', touchAction: 'auto' }}
           onPointerDown={e => e.stopPropagation()}
           onTouchStart={e => e.stopPropagation()}
           onClick={e => { e.stopPropagation(); if (e.target === e.currentTarget) requestClose(); }}
@@ -449,11 +448,9 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                 {/* Presentation preferences are separate from personal identity. */}
                 {activeSection === 'appearance' && (
                   <div className="profile-section-body" role="tabpanel" id="sterling-profile-panel-appearance" aria-labelledby="sterling-profile-tab-appearance">
-                    {(stellar || openedWithStellar) && <>
-                      {stellar && <StellarAccountHeading section="appearance"/>}
-                      <Suspense fallback={<p role="status">Loading appearance settings…</p>}><AppearanceSettings embedded/></Suspense>
-                      <div className="profile-divider"/>
-                    </>}
+                    {stellar && <StellarAccountHeading section="appearance"/>}
+                    <Suspense fallback={<p role="status">Loading appearance settings…</p>}><AppearanceSettings embedded/></Suspense>
+                    <div className="profile-divider"/>
                     <SectionHeader icon="sparkles" label="Icons & Presentation" />
                     <p className="profile-section-description">
                       Choose locally available icons, illustrations, profile avatars and optional sounds.

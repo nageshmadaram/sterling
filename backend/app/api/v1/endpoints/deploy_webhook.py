@@ -15,7 +15,7 @@ import time
 from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 
 from app.core.auth import UserContext, get_current_user
 
@@ -51,6 +51,8 @@ async def github_push_webhook(
     body = await request.body()
     secret = os.getenv("GITHUB_WEBHOOK_SECRET", "").strip()
 
+    if not secret:
+        raise HTTPException(status_code=503, detail='GitHub webhook is not configured.')
     if secret:
         if not x_hub_signature_256:
             raise HTTPException(status_code=401, detail="Missing signature header")
@@ -70,7 +72,7 @@ async def github_push_webhook(
 
     ref = payload.get("ref", "")
     triggered = False
-    if not ref or ref in ("refs/heads/main", "refs/heads/master") or x_github_event in ("push", "workflow_run", None):
+    if x_github_event == 'push' and ref == 'refs/heads/main':
         triggered = _signal_stack_fetch()
 
     head_commit = (payload.get("head_commit") or {}).get("id", "")
@@ -84,14 +86,7 @@ async def github_push_webhook(
 
 
 @router.post("/trigger")
-async def deploy_trigger(
-    user: UserContext = Depends(get_current_user),
-):
-    """Authenticated operator trigger to immediately fetch and deploy latest release."""
-    triggered = _signal_stack_fetch()
-    return {
-        "ok": True,
-        "triggered": triggered,
-        "by": user.username,
-        "timestamp": time.time(),
-    }
+async def deploy_trigger(response: Response, user: UserContext = Depends(get_current_user)):
+    """Compatibility alias; no legacy permission bypass or direct deployment."""
+    from app.api.v1.endpoints.release_control import request_release_refresh
+    return await request_release_refresh(response, user)

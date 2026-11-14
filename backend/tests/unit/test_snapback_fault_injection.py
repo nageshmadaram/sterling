@@ -7,9 +7,12 @@ recorded as a measurement, and a degraded component must be visible as degraded.
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import sqlite3
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -144,8 +147,10 @@ def test_an_alert_transport_outage_does_not_fail_the_evidence_cycle(tmp_path):
             raise RuntimeError("Telegram unreachable")
 
     class _Artifact:
+        directory = tmp_path / "backup"
         db_path = tmp_path / "snap.db"
         checksum_path = tmp_path / "snap.sha256"
+        directory = tmp_path
 
     scheduler = SnapbackOpsScheduler(
         source_db=tmp_path / "live.db",
@@ -154,7 +159,11 @@ def test_an_alert_transport_outage_does_not_fail_the_evidence_cycle(tmp_path):
         is_trading_day_fn=lambda _d: True,
         session_evidence_complete_fn=lambda _d: True,
         backup_fn=lambda **_k: _Artifact(),
+        # Isolate notification transport from the independently tested backup gate.
         verify_backup_fn=lambda *_a, **_k: True,
+        # The backup-completeness augment is covered by its own tests; this one
+        # isolates the alert transport, so report full coverage.
+        augment_backup_fn=lambda *_a, **_k: SimpleNamespace(missing=(), gaps=()),
         report_fn=lambda **_k: None,
         health_fn=lambda: {"status": "HEALTHY", "healthy": True},
         dispatcher=ExplodingDispatcher(),

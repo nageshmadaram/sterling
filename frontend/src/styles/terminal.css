@@ -25,7 +25,7 @@
   background: var(--t-bg);
   color: var(--t-text);
   font-family: var(--app-font, 'Plus Jakarta Sans', 'Google Sans', system-ui, sans-serif);
-  font-size: 12px;
+  font-size: var(--sdl-type-footnote-size);
   line-height: 1.4;
   overflow: hidden;
   display: flex;
@@ -172,7 +172,7 @@
 
 /* Bloomberg-dense overrides for SignalsTable inside terminal */
 .term-signals-wrap {
-  font-size: 11px;
+  font-size: var(--sdl-type-caption-size);
 }
 .term-signals-wrap [class*="border"] {
   border-radius: 0 !important;
@@ -208,7 +208,7 @@
   border-bottom: 2px solid transparent;
   cursor: pointer;
   font-family: inherit;
-  font-size: 11px;
+  font-size: var(--sdl-type-caption-size);
   font-weight: 700;
   letter-spacing: 1.2px;
   padding: 11px 18px;

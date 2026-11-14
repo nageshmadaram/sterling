@@ -1,6 +1,7 @@
+import {useAppearance,DEFAULT_APPEARANCE} from '../../../appearance/store';
 import React from 'react';
 import {describe,it,expect,beforeEach,afterEach,vi} from 'vitest';
-import {render,screen,fireEvent,cleanup,waitFor} from '@testing-library/react';
+import {act,render,screen,fireEvent,cleanup,waitFor} from '@testing-library/react';
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 const get=vi.fn(),post=vi.fn(),patch=vi.fn(),put=vi.fn();
 vi.mock('../../../utils/api',()=>({api:{get:(...a:unknown[])=>get(...a),post:(...a:unknown[])=>post(...a),patch:(...a:unknown[])=>patch(...a),put:(...a:unknown[])=>put(...a),delete:vi.fn()}}));
@@ -10,9 +11,19 @@ import {ProfileMenu} from '../ProfileMenu';
 import {FeedTestSettings} from '../FeedTestSettings';
 import {PushSettings} from '../PushSettings';
 const wrap=(child:React.ReactNode)=>render(<QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}>{child}</QueryClientProvider>);
-beforeEach(()=>{localStorage.clear();useExperienceOptions.setState({options:readExperienceOptions()});get.mockReset();post.mockReset();patch.mockReset();put.mockReset();});afterEach(()=>{cleanup();vi.unstubAllGlobals();vi.restoreAllMocks();});
+beforeEach(()=>{useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:''});localStorage.clear();useExperienceOptions.setState({options:readExperienceOptions()});get.mockReset();post.mockReset();patch.mockReset();put.mockReset();});afterEach(()=>{cleanup();vi.unstubAllGlobals();vi.restoreAllMocks();});
 describe('Experience controls',()=>{
  it('hides and reorders navigation while keeping settings accessible',()=>{render(<NavigationSettings/>);fireEvent.click(screen.getByRole('checkbox',{name:'Astrology'}));expect(useExperienceOptions.getState().options.navHidden).toContain('astro');expect(screen.getByRole('checkbox',{name:'Settings'})).toBeDisabled();fireEvent.click(screen.getByRole('button',{name:'Move pcr up'}));expect(useExperienceOptions.getState().options.navOrder[1]).toBe('pcr');expect(orderedNavigation([{id:'astro'},{id:'pcr'}],useExperienceOptions.getState().options)).toEqual([{id:'pcr'}]);});
+ it('does not show Extended-only navigation settings in Classic and restores them on opt-in',()=>{
+  render(<NavigationSettings/>);
+  expect(screen.queryByRole('checkbox',{name:'Options Intelligence'})).toBeNull();
+  expect(useExperienceOptions.getState().options.extendedVersionEnabled).toBe(false);
+  act(()=>useExperienceOptions.getState().update({extendedVersionEnabled:true}));
+  expect(screen.getByRole('checkbox',{name:'Options Intelligence'})).toBeInTheDocument();
+  act(()=>useExperienceOptions.getState().update({extendedVersionEnabled:false}));
+  expect(screen.queryByRole('checkbox',{name:'Options Intelligence'})).toBeNull();
+  expect(useExperienceOptions.getState().options.navHidden).not.toContain('options-intelligence');
+ });
  it('opens the Sterling profile, not the broker identity, and does not mutate on render',async()=>{get.mockResolvedValue({username:'sterling-user',display_name:'Operator',photo:'',role:'user',user_id:'user'});wrap(<ProfileMenu/>);await screen.findByText('Operator');fireEvent.click(screen.getByRole('button',{name:'Sterling account profile'}));expect(await screen.findByRole('dialog',{name:'Sterling profile'})).toBeInTheDocument();expect(post).not.toHaveBeenCalled();expect(patch).not.toHaveBeenCalled();});
  it('edits a picture with a grid, circular preview and zoom before saving',async()=>{
   const profile={username:'sterling-user',display_name:'Operator',photo:'',role:'user',user_id:'user'};
@@ -92,7 +103,9 @@ describe('Experience controls',()=>{
   const input=screen.getByLabelText('Choose profile picture');
   fireEvent.change(input,{target:{files:[new File(['<svg />'],'unsafe.svg',{type:'image/svg+xml'})]}});
   expect(await screen.findByText('Choose a PNG, JPEG or WebP up to 10 MB.')).toBeInTheDocument();
-  fireEvent.change(input,{target:{files:[new File(['x'.repeat(10000001)],'large.png',{type:'image/png'})]}});
+  const large=new File(['x'],'large.png',{type:'image/png'});
+  Object.defineProperty(large,'size',{value:10_000_001});
+  fireEvent.change(input,{target:{files:[large]}});
   expect(screen.getByRole('img',{name:'No profile picture'})).toBeInTheDocument();
   expect(patch).not.toHaveBeenCalled();
  });

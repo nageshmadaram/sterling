@@ -93,3 +93,7 @@ it('accepts Control media material only from the validated parent and rejects ma
 it('keeps zero distinct from missing, invalid and nonfinite observations',()=>{expect(financialFigure(0)).toBe('0.00');for(const value of [null,undefined,'',NaN,Infinity,false,'invalid'])expect(financialFigure(value)).toBe('—');expect(financialFigure(12345.6)).toBe('12,345.60');});
 
 it('keeps an independently granted GitHub link visible when its former group was collapsed',()=>{useStellarPreferences.setState({controlGroups:{'Work & Delivery':false}});render(<ControlNavigation items={controlDestinations({...policy,features:{kite:false,radio:false,tv:false}},true)} current="home" module="dashboard" onNavigate={()=>{}}/>);expect(screen.getByRole('link',{name:'GitHub delivery'})).toBeVisible();});
+it('keeps opt-in research absent from navigation until its existing feature switch is enabled',()=>{
+ expect(controlDestinations(policy,false).map(d=>d.id)).not.toContain('options-intelligence');
+ expect(controlDestinations(policy,false,[],[],true).map(d=>d.id)).toContain('options-intelligence');
+});

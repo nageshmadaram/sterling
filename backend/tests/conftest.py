@@ -135,6 +135,10 @@ def pytest_runtest_call(item):
     if licensed:
         from tests.feature_grants import grant_kite
         grant_kite(*licensed.args)
+    login = item.get_closest_marker('kite_login')
+    if login:
+        from tests.feature_grants import grant_kite_login
+        grant_kite_login(*login.args)
     yield
 
 
@@ -294,6 +298,20 @@ def reset_global_stores():
 
 
 @pytest.fixture(autouse=True)
+def _account_ready_for_arming(request, monkeypatch):
+    """Most arming tests are about the position book, not the account, and run with
+    no Zerodha account at all. Treat the account as ready unless a test opts in with
+    ``@pytest.mark.real_arming_readiness`` to exercise the broker-session, risk-config
+    and breaker checks in ``service.arming_readiness_blockers``."""
+    if request.node.get_closest_marker("real_arming_readiness"):
+        yield
+        return
+    from app.services.kite_engine import service as _kite_service
+    monkeypatch.setattr(_kite_service, "arming_readiness_blockers", lambda uid: [])
+    yield
+
+
+@pytest.fixture(autouse=True)
 def _no_live_yahoo_requests(request, monkeypatch):
     """Unit tests must not reach Yahoo: ``KiteClient.get_candles`` falls back to it
     when Kite fails, which would make a scan test depend on the network and on
@@ -430,6 +448,7 @@ def _isolated_gamma_history_cache(_gamma_history_test_root, request, monkeypatch
 
 def pytest_configure(config):
     config.addinivalue_line('markers', 'kite_features(*user_ids): persisted Kite grants for explicitly named synthetic fixture owners')
+    config.addinivalue_line('markers', 'kite_login(*user_ids): also issue the administrator Kite-login grant (never to an administrator)')
 
 
 @pytest.fixture(autouse=True)

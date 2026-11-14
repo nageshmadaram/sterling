@@ -62,7 +62,7 @@ function buildPlaceholder(): { spot: number; atm: number; rows: OiRow[] } {
 }
 const PLACEHOLDER = buildPlaceholder();
 
-export function OIView({ symbol, mode }: { symbol: string; mode: Mode }) {
+export function OIView({ symbol, mode, allowPlaceholder=true }: { symbol: string; mode: Mode; allowPlaceholder?: boolean }) {
   const [expiry, setExpiry] = useState(0);
   const { data: live } = useKiteOptionChain(symbol);
   const [baseline, setBaseline] = useState<Baseline | null>(null);
@@ -179,6 +179,8 @@ export function OIView({ symbol, mode }: { symbol: string; mode: Mode }) {
     </span>
   );
 
+  if (!isLive && !allowPlaceholder) return <p role="status" style={{padding:16,color:k.dim}}>No verified KITE option-chain data available for this underlying. Original sample mode is disabled in research views.</p>;
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: k.bg, fontFamily: k.fontFamily }}>
       {/* Header */}
@@ -190,7 +192,7 @@ export function OIView({ symbol, mode }: { symbol: string; mode: Mode }) {
         <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--k-ink-1)' }}>
           {isChange ? 'Change in OI' : 'Open Interest'}
         </span>
-        {!isLive && <span style={{ fontSize: 10, color: k.amber, border: `1px solid ${k.amber}`, borderRadius: 3, padding: '1px 5px' }}>sample</span>}
+        {!isLive && <span style={{ fontSize: 10, color: 'var(--k-warn-ink)', border: `1px solid ${k.amber}`, borderRadius: 3, padding: '1px 5px' }}>sample</span>}
       </div>
 
       {/* Caption + legend */}

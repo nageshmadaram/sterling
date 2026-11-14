@@ -50,13 +50,41 @@
           "suite": "ui",
           "file": "frontend/src/components/stellar/__tests__/StellarHub.test.tsx",
           "match": ""
+        },
+        {
+          "suite": "browser",
+          "file": "frontend/e2e/workspace-start-screen.spec.ts",
+          "match": "@flow:workspace-start"
+        },
+        {
+          "suite": "ui",
+          "file": "frontend/src/appearance/appearance.test.tsx",
+          "match": ""
+        },
+        {
+          "suite": "ui",
+          "file": "frontend/src/appearance/preferences.test.ts",
+          "match": ""
+        },
+        {
+          "suite": "ui",
+          "file": "frontend/src/components/__tests__/AccountMenu.magic.test.tsx",
+          "match": ""
+        },
+        {
+          "suite": "ui",
+          "file": "frontend/src/components/kite/__tests__/ProfileMenu.media.test.tsx",
+          "match": ""
         }
       ],
       "steps": [
         "Check every preset at320/390/960/1440px.",
         "Only granted visible workspaces mount their content.",
         "Open a workflow guide with keyboard or pointer; it must never trade.",
-        "Reduced motion, illustration-off and GPU fallback retain usable destination actions."
+        "Reduced motion, illustration-off and GPU fallback retain usable destination actions.",
+        "Sign in with no saved starting-screen choice; the compact chooser opens after account preferences restore.",
+        "Open Account > Appearance > After sign-in. Workspace chooser is Default; Workspace overview is New. Choose either, reload or sign in again, and verify this account keeps its choice.",
+        "Close or press Escape on the entry chooser to reveal the overview; direct workspace and account links remain direct."
       ],
       "acceptance": "Synthetic automated regression; real operational acceptance remains separate."
     },

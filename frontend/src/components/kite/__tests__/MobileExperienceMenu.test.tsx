@@ -5,7 +5,7 @@ import {readExperienceOptions,useExperienceOptions} from '../../../store/useExpe
 import {useAppearance, DEFAULT_APPEARANCE} from '../../../appearance/store';
 import {useStore} from '../../../store/useStore';
 vi.mock('../ProfileMenu',()=>({useSterlingProfile:()=>({data:{username:'Member',photo:''}})}));
-beforeEach(()=>{localStorage.clear();useExperienceOptions.setState({options:readExperienceOptions()});HTMLDialogElement.prototype.showModal=function(){this.setAttribute('open','');};HTMLDialogElement.prototype.close=function(){this.removeAttribute('open');};});
+beforeEach(()=>{useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:''});localStorage.clear();useExperienceOptions.setState({options:readExperienceOptions()});HTMLDialogElement.prototype.showModal=function(){this.setAttribute('open','');};HTMLDialogElement.prototype.close=function(){this.removeAttribute('open');};});
 afterEach(()=>{cleanup();useAppearance.getState().replace(DEFAULT_APPEARANCE);useStore.getState().setTheme('light');});
 it('places account and navigation in the same header menu, with hidden tools omitted',()=>{
   const options=useExperienceOptions.getState().options;useExperienceOptions.setState({options:{...options,navHidden:['astro']}});

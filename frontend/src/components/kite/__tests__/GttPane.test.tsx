@@ -1,3 +1,4 @@
+import {useAppearance,DEFAULT_APPEARANCE} from '../../../appearance/store';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import React from 'react';
@@ -21,6 +22,7 @@ vi.mock('../GttOptionsModal', () => ({
 const activeGtt = { id: 1, type: 'single', status: 'active', condition: { tradingsymbol: 'INFY', exchange: 'NSE' } };
 
 beforeEach(() => {
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:''});
   mockGtts = [activeGtt];
 });
 

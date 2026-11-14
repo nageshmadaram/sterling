@@ -1,11 +1,18 @@
+import {useMobileBackLayer} from '../../hooks/useMobileBackLayer';
 import {useModalLayer} from '../../hooks/useModalLayer';
 import {InterfaceGuidelinesToggle} from '../InterfaceGuidelinesToggle';
+import {Glyph} from '../../art/glyphs/Glyph';
 import { createPortal } from 'react-dom';
 import React, { useState, useEffect, useRef } from 'react';
 import { THEME_PRESETS, FONTS, type ThemePreset } from '../../appearance/catalog';
 import { useAppearance, DEFAULT_APPEARANCE, validateAppearance } from '../../appearance/store';
 import { useStore } from '../../store/useStore';
+import { MERIDIAN_ACCENT_IDS, MERIDIAN_ACCENT_LABELS } from '../../styles/meridianTheme';
 
+const MERIDIAN_DENSITIES = [['standard','Standard'],['compact','Compact'],['roomy','Roomy']] as const;
+const MERIDIAN_TABLES = [['priority','Key columns'],['scroll','Scroll all columns']] as const;
+const MERIDIAN_TRADING = [['classic','Classic'],['contrast','Higher contrast']] as const;
+const MERIDIAN_HOME_LAYOUTS = [['list','List'],['cards','Cards']] as const;
 export function AppearanceSettings({embedded = false}: {embedded?: boolean} = {}) {
   const { settings, update, replace } = useAppearance();
   const base = useStore(s => s.theme);
@@ -15,13 +22,30 @@ export function AppearanceSettings({embedded = false}: {embedded?: boolean} = {}
   const previewTrigger = useRef<HTMLButtonElement | null>(null);
   const [preview, setPreview] = useState<ThemePreset | null>(null);
   const previewPanel = useRef<HTMLDivElement>(null);
-  useModalLayer(embedded && !!preview, previewPanel, () => setPreview(null));
+  useModalLayer(!!preview, previewPanel, () => setPreview(null));
+  useMobileBackLayer(!!preview,()=>setPreview(null),'appearance-preview');
   useEffect(() => { if (preview) return () => previewTrigger.current?.focus(); }, [preview]);
   const current = THEME_PRESETS.find(p => p.id === settings.preset && p.dark === (base !== 'light'));
   const choose = (p: ThemePreset) => { setTheme(p.dark ? 'dark' : 'light'); update({ preset: p.id, base: p.dark ? 'dark' : 'light', accent: '', background: 'plain' }); setPreview(null); setMessage(`${p.name} applied.`); };
   const shown = THEME_PRESETS;
   return <section className="appearance-settings" aria-label="Themes and appearance">
-    <header className="appearance-heading"><div><div className="appearance-eyebrow">EXPERIENCE / APPEARANCE</div><h2>Themes & appearance</h2><p>Sterling Control Light and Dark, Stellar, Magic, Europe (KITE), and Classic. A look that stays yours across reloads.</p></div><span className="appearance-current">{current?.name ?? `Classic ${base}`} · selected</span></header>
+    <header className="appearance-heading"><div><div className="appearance-eyebrow">EXPERIENCE / APPEARANCE</div><h2>Themes & appearance</h2><p>Sterling Control, Meridian, Stellar, Magic, Europe (KITE) and Classic, each in light and dark where available. Your choice is kept across reloads.</p></div><span className="appearance-current">{current?.name ?? `Classic ${base}`} · selected</span></header>
+    <fieldset className="appearance-start-screen">
+      <legend>After sign-in</legend>
+      <p>Choose your starting screen. This choice saves with your account.</p>
+      <div className="appearance-start-options">
+        {([
+          {id:'chooser',name:'Workspace chooser',badge:'Default',detail:'A simple list: Kite, Echo and Space.',icon:'workspace-switch'},
+          {id:'overview',name:'Workspace overview',badge:'New',detail:'Graphical cards, illustrations and workspace guides.',icon:'home'},
+        ] as const).map(option => <label key={option.id} className={`appearance-start-option${settings.startScreen === option.id ? ' is-selected' : ''}`}>
+          <input type="radio" name="workspace-start-screen" value={option.id} aria-label={option.name}
+            checked={settings.startScreen === option.id} onChange={() => update({startScreen:option.id})}/>
+          <Glyph name={option.icon} size={24}/>
+          <span><strong>{option.name}</strong><small>{option.detail}</small></span>
+          <span className="appearance-start-badge">{option.badge}</span>
+        </label>)}
+      </div>
+    </fieldset>
     <InterfaceGuidelinesToggle/>
     <div className="appearance-classics"><span>Classic</span>{(['light','dark','grey'] as const).map(t => <button key={t} aria-pressed={!current && base === t} onClick={() => { update({ preset: '', accent: '', base:t }); setTheme(t); }}>{t}</button>)}</div>
     <div className="appearance-grid" aria-label="Theme gallery">{shown.map(p => <article key={p.id} className="appearance-tile" style={{ background: p.bg, color: p.text, borderColor: current?.id === p.id ? p.accent : 'transparent', borderRadius: p.radius || 3 }}>
@@ -29,7 +53,7 @@ export function AppearanceSettings({embedded = false}: {embedded?: boolean} = {}
         <span className="appearance-mini" style={{ background:p.surface }}><span style={{ background:p.accent }} /><span /><span /><i style={{ color:p.accent }}>Aa 123</i></span>
         <strong>{p.name}</strong><small>{p.family} · {p.dark ? 'Dark' : 'Light'}</small>
       </button>
-      <div className="appearance-tile-actions"><button aria-label={`Apply ${p.name}`} onClick={() => choose(p)} style={{ color:p.accent }}>{current?.id === p.id ? '✓ Selected' : 'Apply'}</button></div>
+      <div className="appearance-tile-actions"><button aria-label={`Apply ${p.name}`} onClick={() => choose(p)}>{current?.id === p.id ? '✓ Selected' : 'Apply'}</button></div>
     </article>)}</div>
     <div className="appearance-options">
       <label>Typeface<select aria-label="Appearance font" value={settings.font} onChange={e => update({ font:e.target.value as typeof settings.font })}>{['preset',...Object.keys(FONTS)].map(f => <option key={f}>{f}</option>)}</select><small>Uses installed fonts with local fallbacks.</small></label>
@@ -38,10 +62,18 @@ export function AppearanceSettings({embedded = false}: {embedded?: boolean} = {}
       <label>Corners<select aria-label="Appearance corners" value={settings.corners} onChange={e => update({ corners:e.target.value as typeof settings.corners })}>{['preset','square','soft'].map(v => <option key={v}>{v}</option>)}</select></label>
       <label>Accent<input aria-label="Appearance accent" type="color" value={settings.accent || current?.accent || '#2563eb'} onChange={e => update({ accent:e.target.value })} /><button onClick={() => update({ accent:'' })}>Use theme accent</button></label>
     </div>
+    <div className="appearance-options appearance-meridian" role="group" aria-label="Meridian options">
+      <label>Density<select aria-label="Meridian density" value={settings.meridianDensity} onChange={e => update({ meridianDensity:e.target.value as typeof settings.meridianDensity })}>{MERIDIAN_DENSITIES.map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select><small>Row and cell spacing in tables and lists.</small></label>
+      <label>Home layout<select aria-label="Meridian home layout" value={settings.meridianHome} onChange={e => update({ meridianHome:e.target.value as typeof settings.meridianHome })}>{MERIDIAN_HOME_LAYOUTS.map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select><small>One row per workspace, or cards with artwork.</small></label>
+      <label>Meridian colour<select aria-label="Meridian colour" value={settings.meridianAccent} onChange={e => update({ meridianAccent:e.target.value as typeof settings.meridianAccent })}>{MERIDIAN_ACCENT_IDS.map(id => <option key={id} value={id}>{MERIDIAN_ACCENT_LABELS[id]}</option>)}</select><small>Never green, red or Kite blue or orange.</small></label>
+      <label>Narrow tables<select aria-label="Meridian narrow tables" value={settings.meridianTables} onChange={e => update({ meridianTables:e.target.value as typeof settings.meridianTables })}>{MERIDIAN_TABLES.map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select><small>In a narrow pane, Positions and Orders hide minor columns instead of scrolling sideways.</small></label>
+      <label>Trading colours<select aria-label="Meridian trading colours" value={settings.meridianTrading} onChange={e => update({ meridianTrading:e.target.value as typeof settings.meridianTrading })}>{MERIDIAN_TRADING.map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select><small>Same hues, deeper shades that are easier to read. Buy stays green and sell stays red.</small></label>
+      <p className="appearance-note">{current?.id.startsWith('meridian') ? 'These apply to the Meridian theme you have selected.' : 'These apply when you select Meridian or Meridian Dark.'}</p>
+    </div>
     <details className="appearance-transfer"><summary>Save, share & restore appearance</summary><p>Export only visual preferences. Paste a saved package to import it.</p><textarea aria-label="Appearance package" value={transfer} onChange={e => setTransfer(e.target.value)} placeholder="Appearance JSON" />
       <div className="appearance-toolbar"><button onClick={() => { setTransfer(JSON.stringify({ ...settings, base },null,2)); setMessage('Appearance package ready to copy.'); }}>Export package</button><button onClick={() => { try { const next = validateAppearance(JSON.parse(transfer)); const p = THEME_PRESETS.find(x => x.id === next.preset); setTheme(p ? p.dark ? 'dark' : 'light' : next.base); replace(next); setMessage('Appearance imported.'); } catch (e) { setMessage(e instanceof Error ? e.message : 'Invalid appearance package.'); } }}>Import package</button><button onClick={() => { replace(DEFAULT_APPEARANCE); setTheme('light'); setMessage('Sterling Control light appearance restored.'); }}>Restore defaults</button></div>
     </details>
     <p role="status" aria-live="polite" className="appearance-message">{message || 'Changes save automatically. Buy/sell colours keep their trading meaning.'}</p>
-    {preview && createPortal(<div className="appearance-modal" style={embedded ? {zIndex:2147483100} : undefined} role="dialog" aria-modal="true" aria-label={`${preview.name} preview`} onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setPreview(null); } if (e.key === 'Tab') { const buttons = e.currentTarget.querySelectorAll<HTMLButtonElement>('button'); const first=buttons[0],last=buttons[buttons.length-1]; if(e.shiftKey && document.activeElement===first){e.preventDefault();last.focus();} else if(!e.shiftKey && document.activeElement===last){e.preventDefault();first.focus();} } }}><div ref={previewPanel} style={{ background:preview.bg,color:preview.text,borderRadius:preview.radius || 3,fontFamily:FONTS[preview.font] }}><button autoFocus aria-label="Close theme preview" onClick={() => setPreview(null)}>×</button><small>{preview.family} / {preview.dark ? 'DARK' : 'LIGHT'}</small><h2>{preview.name}</h2><p>A calmer place to make your next decision.</p><div className="appearance-sample" style={{ background:preview.surface }}><strong>NIFTY · Watchlist</strong><span style={{ color:preview.accent }}>22,520.45</span><p>Workspace preview · sample values</p><svg viewBox="0 0 300 70" aria-label="Sample chart"><path d="M0 60 L30 48 L60 55 L90 25 L120 39 L150 20 L180 35 L210 18 L240 28 L270 9 L300 17" fill="none" stroke={preview.accent} strokeWidth="3" /></svg></div><div className="appearance-toolbar"><button onClick={() => setPreview(null)}>Cancel</button><button onClick={() => choose(preview)}>Apply {preview.name}</button></div></div></div>,document.body)}
+    {preview && createPortal(<div className="appearance-modal" style={{zIndex:'var(--sdl-layer-overlay)'}} role="dialog" aria-modal="true" aria-label={`${preview.name} preview`}><div ref={previewPanel} style={{ background:preview.bg,color:preview.text,borderRadius:preview.radius || 3,fontFamily:FONTS[preview.font] }}><button autoFocus aria-label="Close theme preview" onClick={() => setPreview(null)}>×</button><small>{preview.family} / {preview.dark ? 'DARK' : 'LIGHT'}</small><h2>{preview.name}</h2><p>A calmer place to make your next decision.</p><div className="appearance-sample" style={{ background:preview.surface }}><strong>NIFTY · Watchlist</strong><span style={{ color:preview.accent }}>22,520.45</span><p>Workspace preview · sample values</p><svg viewBox="0 0 300 70" aria-label="Sample chart"><path d="M0 60 L30 48 L60 55 L90 25 L120 39 L150 20 L180 35 L210 18 L240 28 L270 9 L300 17" fill="none" stroke={preview.accent} strokeWidth="3" /></svg></div><div className="appearance-toolbar"><button onClick={() => setPreview(null)}>Cancel</button><button onClick={() => choose(preview)}>Apply {preview.name}</button></div></div></div>,document.body)}
   </section>;
 }

@@ -2,7 +2,7 @@ import {parse} from '@babel/parser';
 import {createHash} from 'node:crypto';
 /** Static JSX sites, not rendered states or runtime certification. */
 export function inspectJSX(file,text){
- const source=parse(text,{sourceType:'module',plugins:['typescript','jsx'],errorRecovery:false});
+ const source=parse(text,{sourceType:'module',plugins:file.endsWith('.tsx')?['typescript','jsx']:['typescript'],errorRecovery:false});
  const record={file,sha256:createHash('sha256').update(text).digest('hex'),lines:text.split('\n').length,buttons:0,forms:0,inputs:0,dialogs:[],imports:[],apiCalls:[]};
  const raw=node=>node?text.slice(node.start,node.end):'';
  function visit(node){

@@ -26,6 +26,8 @@ from app.core.csp import csp_nonce
 from fastapi.responses import HTMLResponse
 
 from app.core.configuration_access import require_configuration
+from app.core.kite_login_access import require_login as require_kite_login
+from app.core.kite_login_access import require_credential_management as _require_credential_management
 from app.core.auth import UserContext, get_current_user
 from app.core.logging import get_logger
 from app.services import live_safety
@@ -57,7 +59,7 @@ def _require_active(user: UserContext):
     return acct
 
 
-async def _run(user: UserContext, fn):
+async def _run(user: UserContext, fn, *, expected_account_id: str | None = None):
     """Build a client from the user's active account, run ``fn(client)``, and map
     Kite errors to HTTP statuses.
 
@@ -69,6 +71,8 @@ async def _run(user: UserContext, fn):
     daily login.
     """
     acct = _require_active(user)
+    if expected_account_id is not None and acct.id != expected_account_id:
+        raise HTTPException(409, "Active research account changed; verify the session and retry")
     try:
         client = await kite_accounts.acquire_client(acct)   # warm, cached per account
     except RuntimeError as exc:
@@ -337,15 +341,48 @@ async def _require_account_detachable(
         ) from exc
 
 
+# ─── Owner-scoped login preference (never an execution-account switch) ──────
+class PreferredLoginRequest(BaseModel):
+    account_id: str = Field(min_length=1,max_length=128)
+    expected_revision: int = Field(ge=0,strict=True)
+
+
+@router.put('/login-preference')
+async def set_preferred_login(body: PreferredLoginRequest,
+                              user: UserContext = Depends(get_current_user)) -> dict:
+    require_kite_login(user)
+    from app.services.exchanges.kite import login_preference
+    from app.services.execution_identity_lock import account_lock
+    async with account_lock(user.user_id):
+        require_kite_login(user)
+        if not kite_accounts.get(user.user_id,body.account_id):
+            raise HTTPException(404,'This broker account is not assigned to your Sterling user.')
+        try:
+            preference=login_preference.set_for_owner(
+                user.user_id,body.account_id,actor_id=user.user_id,
+                expected_revision=body.expected_revision)
+        except login_preference.PreferenceConflict as exc:
+            raise HTTPException(409,str(exc)) from None
+        except (ValueError,PermissionError) as exc:
+            raise HTTPException(403,str(exc)) from None
+        except RuntimeError:
+            raise HTTPException(503,'Broker login preference storage unavailable') from None
+    return preference.public()
+
+
 # ─── Account credentials CRUD (user-scoped) ──────────────────────────────────
 @router.get("/accounts")
 async def list_accounts(user: UserContext = Depends(get_current_user)) -> KiteAccountListResponse:
     accts = kite_accounts.list_accounts(user.user_id)
     active = kite_accounts.get_active(user.user_id)
+    from app.services.exchanges.kite import login_preference
+    preferred=login_preference.read(user.user_id)
     return KiteAccountListResponse(
         accounts=[kite_accounts.to_response(a) for a in accts],
         active_id=active.id if active else None,
         count=len(accts),
+        preferred_login_id=preferred.account_id,
+        preferred_login_revision=preferred.revision,
     )
 
 
@@ -358,7 +395,7 @@ async def add_account(body: KiteAccountCreateRequest,
     by the request model and ``to_domain`` pins the mode, so no value a caller
     sends can create a non-live account.
     """
-    require_configuration(user, 'brokers', 'create')
+    _require_credential_management(user, 'create')
     try:
         account = kite_accounts.add(user.user_id, body.to_domain())
     except RuntimeError as exc:
@@ -393,6 +430,7 @@ class KiteTokenRevealRequest(KiteAuthenticatorCode):
 
 def _owner_token_account(user: UserContext, account_id: str):
     from app.services.simulation import identity as simulation_identity
+    require_kite_login(user)
     if user.view or user.owner_uid or simulation_identity.is_sim_uid(user.user_id):
         raise HTTPException(403, 'Broker access tokens are unavailable in simulation')
     # The section itself must be visible to the owner. The old bulk 'reveal'
@@ -517,7 +555,7 @@ async def kite_access_token_reveal(
 @router.put("/accounts/{account_id}")
 async def update_account(account_id: str, body: KiteAccountUpdate,
                          user: UserContext = Depends(get_current_user)) -> KiteAccountResponse:
-    require_configuration(user, 'brokers', 'update', account_id)
+    _require_credential_management(user, 'update', account_id)
     from app.services.execution_identity_lock import account_lock
     async with account_lock(user.user_id):
         current = kite_accounts.get(user.user_id, account_id)
@@ -540,7 +578,7 @@ async def update_account(account_id: str, body: KiteAccountUpdate,
                 user.user_id, current, "Live Kite credential update", allow_initial_credentials=True
             )
 
-        require_configuration(user, 'brokers', 'update', account_id)
+        _require_credential_management(user, 'update', account_id)  # revoked while waiting -> refuse
         try:
             a = kite_accounts.update(user.user_id, account_id, body)
         except RuntimeError as exc:
@@ -556,14 +594,16 @@ async def delete_account(
     force: bool = Query(False, description="Allow removal of an unused account with no broker identity, login history or local exposure"),
     user: UserContext = Depends(get_current_user)
 ) -> None:
-    require_configuration(user, 'brokers', 'update', account_id, administrator_only=True)
+    # The owner removes their own credentials with the same permission as editing
+    # them. Exposure, protection and broker-identity checks below still apply.
+    _require_credential_management(user, 'update', account_id)
     from app.services.execution_identity_lock import account_lock
     async with account_lock(user.user_id):
         acct = kite_accounts.get(user.user_id, account_id)
         if not acct:
             raise HTTPException(404, "Kite account not found")
         await _require_account_detachable(user.user_id, acct, "Kite account deletion", force=force)
-        require_configuration(user, 'brokers', 'update', account_id, administrator_only=True)
+        _require_credential_management(user, 'update', account_id)  # revoked while waiting -> refuse
         if not kite_accounts.delete(user.user_id, account_id):
             raise HTTPException(404, "Kite account not found")
         await kite_accounts.release_client(account_id)
@@ -572,8 +612,14 @@ async def delete_account(
 
 @router.post("/accounts/{account_id}/activate")
 async def activate_account(account_id: str, user: UserContext = Depends(get_current_user)) -> KiteAccountResponse:
+    # This is an EXECUTION-account switch, not a default sign-in selection.
+    # A visible broker profile is insufficient authority. Require the
+    # administrator-issued Kite login management grant before altering the
+    # account the order/position APIs will address.
+    require_kite_login(user)
     from app.services.execution_identity_lock import account_lock
     async with account_lock(user.user_id):
+        require_kite_login(user)  # revoke during lock acquisition -> refuse
         target = kite_accounts.get(user.user_id, account_id)
         if not target:
             raise HTTPException(404, "Kite account not found")
@@ -612,6 +658,23 @@ async def test_account(account_id: str, user: UserContext = Depends(get_current_
         await client.close()
 
 
+@router.get('/login-management/access')
+async def own_login_management_access(user: UserContext = Depends(get_current_user)):
+    """A read-only capability for client UX, not a login authorization token."""
+    from app.services.auth import account_policy
+    from app.services.simulation import identity as simulation_identity
+    if user.view or user.owner_uid or simulation_identity.is_sim_uid(user.user_id):
+        return {'allowed': False, 'expires_at_ms': None, 'reason': 'unavailable_in_simulation'}
+    try:
+        access = account_policy.kite_login_access(user.user_id)
+        feature = account_policy.read(user.user_id)
+    except account_policy.PolicyUnavailable:
+        raise HTTPException(503, 'Kite login authorization temporarily unavailable') from None
+    allowed = bool(feature.features.get('kite') and access.enabled)
+    return {'allowed': allowed, 'expires_at_ms': access.expires_at_ms if allowed else None,
+            'reason': 'permitted' if allowed else 'administrator_permission_required'}
+
+
 # ─── Session / login ──────────────────────────────────────────────────────────
 @router.get("/login-url")
 async def login_url(user: UserContext = Depends(get_current_user), request: Request = None, account_id: str | None = None) -> LoginUrlResponse:
@@ -622,6 +685,7 @@ async def login_url(user: UserContext = Depends(get_current_user), request: Requ
     caller-supplied ``?uid=``. The registered Redirect URL therefore stays a single
     static value that works for every tenant.
     """
+    require_kite_login(user)
     acct = kite_accounts.get(user.user_id, account_id) if account_id else _require_active(user)
     if acct is None:
         raise HTTPException(404, "Kite account not found")
@@ -651,6 +715,7 @@ async def login_url(user: UserContext = Depends(get_current_user), request: Requ
 @router.post("/session")
 async def create_session(body: GenerateSessionRequest,
                          user: UserContext = Depends(get_current_user)) -> KiteSessionResult:
+    require_kite_login(user)
     acct = (kite_accounts.get(user.user_id, body.account_id) if body.account_id
             else kite_accounts.get_active(user.user_id))
     if not acct:
@@ -721,6 +786,7 @@ async def create_session(body: GenerateSessionRequest,
 async def refresh_session(body: RefreshSessionRequest,
                          user: UserContext = Depends(get_current_user)) -> KiteSessionResult:
     """Renew the access_token from a refresh_token (skips the full login redirect)."""
+    require_kite_login(user)
     acct = (kite_accounts.get(user.user_id, body.account_id) if body.account_id
             else kite_accounts.get_active(user.user_id))
     if not acct:
@@ -1020,6 +1086,13 @@ async def kite_callback(
                                  "again from Sterling to get a fresh one.")],
             note="Nothing was changed")
     user_id, account_id = bound
+    from app.core.kite_login_access import require_user_login
+    try:
+        require_user_login(user_id)
+    except HTTPException:
+        return _callback_page('Kite login not permitted', ok=False,
+            rows=[('What to do', 'Ask your administrator to enable Kite login management.')],
+            note='No broker session was changed')
     from app.core.feature_access import require_feature
     try:
         require_feature(UserContext(user_id=user_id))
@@ -1143,6 +1216,7 @@ async def logout(
     confirmation can allow disconnection with independently broker-held
     positions, provided Sterling has no locally-managed open exposure.
     """
+    require_kite_login(user)
     from app.services.execution_identity_lock import account_lock
     async with account_lock(user.user_id):
         remote_invalidation_failed = False
@@ -1209,6 +1283,41 @@ async def instruments(exchange: str = "", query: str = "", limit: int = 50,
     """Universal search by default (exchange="" → all segments incl. option strikes)."""
     rows = await _run(user, lambda c: c.search_instruments(query, exchange, limit))
     return {"exchange": exchange, "query": query, "count": len(rows), "instruments": rows}
+
+
+@router.get("/research-futures")
+async def research_futures(exchange: str = Query(...), user: UserContext = Depends(get_current_user), account_id: str | None = None):
+    """Extended-only, account-authenticated read of all futures in the returned
+    NFO/BFO Kite instrument master. Does not authorize orders or redistribute
+    the raw options/equities master.
+    """
+    if exchange not in ("NFO", "BFO"):
+        raise HTTPException(400, "Research futures exchange must be NFO or BFO")
+
+    async def _read(c):
+        reader = getattr(c, "get_research_futures_universe", None)
+        if not callable(reader):
+            raise HTTPException(503, "Exchange-complete futures research reader is not available on this backend")
+        return await reader(exchange)
+
+    result = await _run(user, _read, expected_account_id=account_id) if account_id is not None else await _run(user, _read)
+    return {**result, "account_id": account_id} if account_id is not None else result
+
+
+@router.get("/research-quotes")
+async def research_quotes(
+    i: List[str] = Query(...),
+    account_id: str = Query(..., min_length=1, max_length=128),
+    user: UserContext = Depends(get_current_user),
+):
+    """Bounded research GET bound to the verified account; Classic /quote is unchanged."""
+    import re
+    if not 1 <= len(i) <= 25 or len(set(i)) != len(i) or any(
+        not re.fullmatch(r"(?:NFO|BFO):[A-Z0-9&._-]{1,100}", symbol) for symbol in i
+    ):
+        raise HTTPException(400, "Request 1 to 25 distinct NFO/BFO research contracts")
+    quotes = await _run(user, lambda c: c.get_quote(i), expected_account_id=account_id)
+    return {"account_id": account_id, "quotes": quotes}
 
 
 @router.get("/instruments/lots")
@@ -1298,6 +1407,21 @@ def _resolve_chain_instrument(underlying: str):
 
 @router.get("/option-chain")
 async def option_chain(underlying: str = Query(...), user: UserContext = Depends(get_current_user)):
+    """Unmodified Classic KITE option-chain response and NFO reader."""
+    return await _option_chain_payload(underlying, user, research=False)
+
+
+@router.get("/research-option-chain")
+async def research_option_chain(underlying: str = Query(...), user: UserContext = Depends(get_current_user), account_id: str | None = None):
+    """Extended Sterling read-only chain: strict OI and source-provenance admission."""
+    import re
+    if not re.fullmatch(r"[A-Za-z0-9 .&_/:\-]{1,50}", underlying):
+        raise HTTPException(400, "Invalid research underlying")
+    result = await _option_chain_payload(underlying, user, research=True, account_id=account_id)
+    return {**result, "account_id": account_id} if account_id is not None else result
+
+
+async def _option_chain_payload(underlying: str, user: UserContext, *, research: bool, account_id: str | None = None):
     """Live option chain for an index/stock, grouped by expiry with CE+PE per
     strike and the full Greek vector. Reuses the client's proven get_option_chain
     (strikes within ±20% of spot, nearest 3 expiries) + BSM greek enrichment."""
@@ -1309,10 +1433,21 @@ async def option_chain(underlying: str = Query(...), user: UserContext = Depends
 
     async def _build(c):
         spot = await c.get_index_price(inst)
-        raw = await c.get_option_chain(inst)
-        return float(spot or 0.0), raw
+        if not research:
+            # Original path; never change what Classic strategy/UI receives.
+            return float(spot or 0.0), await c.get_option_chain(inst), True
+        reader = getattr(c, "get_research_option_chain", None)
+        if not callable(reader):
+            return float(spot or 0.0), [], False
+        return float(spot or 0.0), await reader(inst), True
 
-    spot, raw = await _run(user, _build)
+    spot, raw, supported = await _run(user, _build, expected_account_id=account_id) if account_id is not None else await _run(user, _build)
+    if research and not supported:
+        raise HTTPException(503, "An exchange-aware research option-chain reader is not available on this backend")
+    if research:
+        from math import isfinite
+        if not isfinite(spot) or spot <= 0:
+            raise HTTPException(503, "Research underlying price is unavailable")
     chain = enrich_chain(raw, spot=spot) if spot > 0 else raw
 
     step = float(inst.strike_step or 50.0)
@@ -1326,10 +1461,10 @@ async def option_chain(underlying: str = Query(...), user: UserContext = Depends
             "ltp": round(o.mark_price, 2),
             "oi": round(o.open_interest, 2),
             "iv": round(o.mark_iv, 2),
-            "delta": round(o.delta, 2),
-            "theta": round(o.theta, 2),
-            "vega": round(o.vega, 2),
-            "gamma": round(o.gamma, 4),
+            "delta": round(o.delta, 2) if not research or o.greeks_enriched else None,
+            "theta": round(o.theta, 2) if not research or o.greeks_enriched else None,
+            "vega": round(o.vega, 2) if not research or o.greeks_enriched else None,
+            "gamma": round(o.gamma, 4) if not research or o.greeks_enriched else None,
             "symbol": o.instrument_name,
         }
         strikes = by_expiry.setdefault(o.expiry_date, {})
@@ -1354,7 +1489,7 @@ async def option_chain(underlying: str = Query(...), user: UserContext = Depends
             rows.append(r)
         chain_out[exp] = rows
 
-    return {
+    reply = {
         "underlying": inst.index_name,
         "spot": round(spot, 2),
         "atm_strike": atm_strike,
@@ -1362,6 +1497,18 @@ async def option_chain(underlying: str = Query(...), user: UserContext = Depends
         "expiries": expiries,
         "chain": chain_out,
     }
+    if research:
+        # Field exists ONLY on the new research endpoint, never Classic.
+        reply["option_exchange"] = (
+            "BFO" if str(inst.zerodha_index_symbol or "").upper().startswith("BSE:") else "NFO"
+        )
+        reply["research_adapter_version"] = 1
+        # A source-timestamped lower bound; the browser must expire this
+        # research snapshot independently of React Query cache lifetime.
+        reply["oldest_quote_timestamp_ms"] = min(
+            (o.last_updated_ms for o in raw), default=None
+        )
+    return reply
 
 
 @router.get("/historical")

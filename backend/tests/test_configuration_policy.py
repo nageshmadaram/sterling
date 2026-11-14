@@ -124,17 +124,53 @@ async def test_legacy_broker_writes_rejected_before_provider_lookup(identities, 
         assert denied.value.status_code == 403
 
 
+def allow_kite_login(user_id='member', enabled=True):
+    """The administrator's single per-user switch for Kite credentials and login."""
+    from app.services.auth import account_policy
+    current = account_policy.read(user_id)
+    if enabled and not current.features['kite']:
+        account_policy.set_features('default', user_id, {**current.features, 'kite': True}, current.revision)
+    account_policy.set_kite_login_access('default', user_id, enabled=enabled, expires_at_ms=None,
+                                         expected_revision=account_policy.read(user_id).revision)
+
+
 @pytest.mark.asyncio
-async def test_delegated_broker_replacement_remains_owner_scoped(identities, monkeypatch):
+async def test_kite_login_switch_alone_governs_own_broker_credentials(identities, monkeypatch):
+    """One administrator switch: on -> the user manages their own credentials;
+    off -> add, edit and remove are all refused, whatever broker grants exist."""
     _, member = identities
-    grant(resource='one')
-    monkeypatch.setattr(kite.kite_accounts, 'get', lambda uid, aid: None)
-    with pytest.raises(HTTPException) as not_owned:
+    grant(resource='one')  # a legacy broker grant on its own is not enough
+    def forbidden(*args, **kwargs):
+        raise AssertionError('Unauthorized request touched broker store')
+    monkeypatch.setattr(kite.kite_accounts, 'get', forbidden)
+    monkeypatch.setattr(kite.kite_accounts, 'add', forbidden)
+    for operation in (
+        lambda: kite.add_account(KiteAccountCreateRequest(label='A', api_key='synthetic', api_secret='synthetic'), member),
+        lambda: kite.update_account('one', KiteAccountUpdate(label='Changed'), member),
+        lambda: kite.delete_account('one', False, member),
+    ):
+        with pytest.raises(HTTPException) as denied:
+            await operation()
+        assert denied.value.status_code == 403
+
+    allow_kite_login()
+    # Switched on: no broker grant is needed, and accounts are still looked up
+    # under the caller's own id, so another user's account is simply not found.
+    seen = []
+    monkeypatch.setattr(kite.kite_accounts, 'get', lambda uid, aid: seen.append(uid) or None)
+    for account_id in ('one', 'two'):
+        with pytest.raises(HTTPException) as not_owned:
+            await kite.update_account(account_id, KiteAccountUpdate(label='Changed'), member)
+        assert not_owned.value.status_code == 404
+        with pytest.raises(HTTPException) as not_owned:
+            await kite.delete_account(account_id, False, member)
+        assert not_owned.value.status_code == 404
+    assert set(seen) == {'member'}
+
+    allow_kite_login(enabled=False)
+    with pytest.raises(HTTPException) as revoked:
         await kite.update_account('one', KiteAccountUpdate(label='Changed'), member)
-    assert not_owned.value.status_code == 404
-    with pytest.raises(HTTPException) as wrong_scope:
-        await kite.update_account('two', KiteAccountUpdate(label='Changed'), member)
-    assert wrong_scope.value.status_code == 403
+    assert revoked.value.status_code == 403
 
 
 @pytest.mark.asyncio

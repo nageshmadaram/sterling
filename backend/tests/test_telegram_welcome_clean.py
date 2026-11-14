@@ -5,6 +5,17 @@ import pytest
 from app.services.notifications import telegram_kite as tk
 
 
+@pytest.fixture(autouse=True)
+def mock_legacy_send_for_rendering_only(monkeypatch):
+    # This module tests card copy and formatting, not the durable routing
+    # database; the real lease is integration-tested in the cutover suite.
+    from contextlib import asynccontextmanager
+    @asynccontextmanager
+    async def allow(uid):
+        yield True
+    monkeypatch.setattr('app.services.notifications.telegram_legacy_delivery_guard.legacy_send',allow)
+
+
 def test_welcome_card_contains_login_broker_and_only_enabled_strategies(monkeypatch):
     """Welcome card must show clean login info, correct broker icon, and ONLY enabled strategies."""
     monkeypatch.setattr(tk, "connection_state", lambda uid=tk.UID: "CONNECTED")

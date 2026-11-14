@@ -9,11 +9,12 @@
  * rework, which turned the split itself into the misleading part.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import React from 'react';
 import {
   ManualRulesPanel, AutomaticRulesPanel, bindingLotsNote, bindingDailyLossNote,
 } from '../TradeRulesPanels';
+import { useEngineConfigDraft } from '../config/engineConfigDraft';
 
 let cfg: Record<string, unknown>;
 let readiness: unknown;
@@ -36,13 +37,18 @@ vi.mock('../../../hooks/useNavigator', () => ({
 vi.mock('../DirectionalModePanel', () => ({
   DirectionalModePanel: () => <div>Directional mode panel</div>,
 }));
-vi.mock('../../../hooks/useAlgoToggles', () => ({
-  useAlgoToggles: () => [],
-  default: () => [],
+const armMaster = vi.hoisted(() => ({ arm: vi.fn(async () => true) }));
+vi.mock('../../../hooks/useArmingBlockers', () => ({
+  useArmMasterAuto: () => ({ arm: armMaster.arm, busy: false }),
+}));
+vi.mock('../../sim/StrategyModeSelector', () => ({
+  StrategyModeSelector: () => <div data-testid="mode-selector-stub">Strategy mode selector</div>,
 }));
 
 beforeEach(() => {
   patch.mockClear();
+  armMaster.arm.mockClear();
+  useEngineConfigDraft.getState().clear();
   readiness = undefined;
   engineCfg = {};
   cfg = {
@@ -110,5 +116,45 @@ describe('effective limits', () => {
     expect(screen.getByText(/max 1 lot \(setting 10\)/)).toBeTruthy();
     expect(screen.getByText(/2% · binds at -₹1,500/)).toBeTruthy();
     expect(screen.getByText(/Binding now: -₹1,500 \(account daily-loss hard halt\)/)).toBeTruthy();
+  });
+});
+
+// Audit 2026-11-13 UI-ST-01-1 / UI-ST-01-2: arming real money from the Algo page.
+describe('arming real money from the Algo page', () => {
+  it('master ON goes through the guarded arm (readiness + real-money confirm), never a staged write', () => {
+    render(<AutomaticRulesPanel />);
+    fireEvent.click(screen.getByRole('button', { name: 'ON' }));
+    expect(armMaster.arm).toHaveBeenCalledTimes(1);
+    expect(useEngineConfigDraft.getState().draft).not.toHaveProperty('auto_execute');
+  });
+
+  it('master OFF needs no warning and is staged as before', () => {
+    engineCfg = { auto_execute: true };
+    render(<AutomaticRulesPanel />);
+    fireEvent.click(screen.getByRole('button', { name: 'OFF' }));
+    expect(armMaster.arm).not.toHaveBeenCalled();
+    expect(useEngineConfigDraft.getState().draft).toMatchObject({ auto_execute: false });
+  });
+
+  it('ON after a staged OFF (server still ON) only undoes the staged change', () => {
+    engineCfg = { auto_execute: true };
+    useEngineConfigDraft.getState().stage({ auto_execute: false });
+    render(<AutomaticRulesPanel />);
+    fireEvent.click(screen.getByRole('button', { name: 'ON' }));
+    expect(armMaster.arm).not.toHaveBeenCalled();
+    expect(useEngineConfigDraft.getState().draft).toMatchObject({ auto_execute: true });
+  });
+
+  it('labels the book: LIVE real money, and says ON asks first', () => {
+    render(<AutomaticRulesPanel />);
+    expect(screen.getByTestId('algo-book-label').textContent).toBe('LIVE · real money');
+    expect(screen.getByText(/Turning it on asks first and checks readiness/)).toBeTruthy();
+  });
+
+  it('per-strategy arming is the guarded mode selector, not one-click switches', () => {
+    render(<AutomaticRulesPanel />);
+    expect(screen.getByTestId('algo-strategy-modes')).toBeTruthy();
+    expect(screen.getByTestId('mode-selector-stub')).toBeTruthy();
+    expect(screen.queryByRole('switch', { name: /Algo Trade —/ })).toBeNull();
   });
 });

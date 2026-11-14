@@ -4,6 +4,7 @@ import { FeedTestSettings } from './FeedTestSettings';
 import { PushSettings } from './PushSettings';
 import { NotificationChannelsSettings } from './NotificationChannelsSettings';
 import { NavigationSettings } from './NavigationSettings';
+import { FeatureVersionSettings } from './FeatureVersionSettings';
 import { SpectrumSettings } from './SpectrumSettings';
 import { usePreferenceSync, flushPreferences } from '../../appearance/preferences';
 import { AppearanceSettings } from './AppearanceSettings';
@@ -443,14 +444,28 @@ function initials(s: string): string {
   return s.slice(0, 2).toUpperCase();
 }
 
+/** The administrator's per-user switch for Kite login and own-credential management. */
+function useKiteLoginManagementAccess(enabled = true) {
+  return useQuery({queryKey:['kite-login-management-access'],
+    queryFn:()=>api.get<{allowed:boolean;reason:string}>('/api/v1/kite/login-management/access'),
+    retry:false,enabled});
+}
+
 /** Unified broker account card — all controls integrated in one expandable card. */
-export function AccountCard({ acc }: { acc: KiteAccount }) {
+export function AccountCard({ acc, loginPreference }: { acc: KiteAccount; loginPreference?: { account_id:string|null; revision:number } }) {
   const capabilities = useConfigurationCapabilities();
   const configuration = capabilities.isError ? undefined : capabilities.data;
-  const canConfigure = configurationAllowed(configuration, 'brokers');
-  const canUpdate = configurationAllowed(configuration, 'brokers', 'update', acc.id);
+  const [expanded, setExpanded] = useState(false);
+  const loginPermission = useKiteLoginManagementAccess(expanded);
+  // One administrator switch per Sterling user: Kite login management lets the
+  // owner add, edit and remove their own credentials. The administrator keeps
+  // its existing configuration-policy path and never holds Kite logins.
+  const isAdministrator = !!configuration?.administrator;
+  const canManageOwn = loginPermission.data?.allowed === true;
+  const canConfigure = isAdministrator ? configurationAllowed(configuration, 'brokers') : canManageOwn;
+  const canUpdate = isAdministrator ? configurationAllowed(configuration, 'brokers', 'update', acc.id) : canManageOwn;
   const canReveal = configurationAllowed(configuration, 'brokers', 'reveal', acc.id);
-  const canRemove = canUpdate && !!configuration?.administrator;
+  const canRemove = canUpdate;
   const qc = useQueryClient();
   const { data: status } = useKiteStatus();
   const kiteLogin = useOpenKiteLogin(acc.id);
@@ -463,7 +478,10 @@ export function AccountCard({ acc }: { acc: KiteAccount }) {
   const refresh = useRefreshKiteSession();
   const confirm = useConfirm();
 
-  const [expanded, setExpanded] = useState(false);
+  const isPreferredLogin=loginPreference?.account_id===acc.id;
+  const preferredLogin=useMutation({mutationFn:()=>api.put('/api/v1/kite/login-preference',{
+    account_id:acc.id,expected_revision:loginPreference?.revision??0,
+  }),onSuccess:()=>void qc.invalidateQueries({queryKey:['kite-accounts']})});
   const [reqToken, setReqToken] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [apiSecret, setApiSecret] = useState('');
@@ -654,7 +672,7 @@ export function AccountCard({ acc }: { acc: KiteAccount }) {
                     ? 'Could not check saved login permissions. Your saved login has not been removed.'
                     : !configuration?.active
                       ? 'Saved login is unavailable because this Sterling user is not active.'
-                      : 'Saved login is unavailable for this Sterling user. A designated administrator must enable Brokers visibility and update access for this account.'}
+                      : 'Saved login is unavailable. Ask your administrator to turn on Kite login for your Sterling account.'}
                 {capabilities.isError && <button type="button" className="bac-btn bac-btn-ghost"
                   onClick={() => void capabilities.refetch()}>Retry access check</button>}
               </div>
@@ -686,7 +704,7 @@ export function AccountCard({ acc }: { acc: KiteAccount }) {
               </div>
             )}
             {!canUpdate && savedCred.data && (
-              <p className="bac-muted">Saved login is read-only. Ask a designated administrator to enable Brokers update access for this account.</p>
+              <p className="bac-muted">Saved login is read-only. Ask your administrator to turn on Kite login for your Sterling account.</p>
             )}
             {canUpdate && editingLogin && (
               <form className="bac-form" onSubmit={(e) => { e.preventDefault(); if (loginPass !== loginPassRepeat) { setLoginError('Passwords do not match.'); return; } setLoginError(''); saveCred.mutate(); }}>
@@ -714,7 +732,11 @@ export function AccountCard({ acc }: { acc: KiteAccount }) {
             )}
             </>}
             {!editingLogin && hasAutoLogin && hasCred && (
-              <KiteAssistedLogin accountId={acc.id} hideSelectorHeading />
+              <KiteAssistedLogin accountId={acc.id} hideSelectorHeading onManualLogin={kiteLogin.open}
+                loginAllowed={loginPermission.data?.allowed === true}
+                loginAccessLoading={loginPermission.isLoading}
+                loginAccessError={loginPermission.isError}
+                onRetryLoginAccess={()=>void loginPermission.refetch()} />
             )}
           </div>
 
@@ -843,11 +865,32 @@ export function AccountCard({ acc }: { acc: KiteAccount }) {
           </div>}
 
 
+          {loginPreference && <section className="kite-account-preferred" aria-label="Preferred sign-in profile">
+            <div><strong>{isPreferredLogin ? 'Preferred sign-in' : 'Use for future sign-ins'}</strong>
+              <p>This preference affects your login choice only. It does not switch the account used for live trading or change existing positions.</p></div>
+            {isPreferredLogin ? <span className="kite-account-preferred__status">Preferred</span> :
+              <button className="bac-btn" type="button" disabled={!loginPermission.data?.allowed || preferredLogin.isPending}
+                onClick={()=>preferredLogin.mutate()}>{preferredLogin.isPending?'Saving…':'Make preferred'}</button>}
+            {!isPreferredLogin && loginPermission.data && !loginPermission.data.allowed &&
+              <p className="kite-account-preferred__notice">Your administrator must approve Kite login management before you can change your preferred sign-in or active broker account. Existing positions and protective exits remain governed by separate safety controls.</p>}
+            {preferredLogin.error&&<p role="alert">{preferredLogin.error.message}</p>}
+            {loginPermission.isError && <div role="alert" className="kite-account-preferred__notice">
+              <p>Could not verify your Kite login permission. Account switching and login preferences remain unavailable until access can be checked.</p>
+              <button className="bac-btn" type="button" onClick={()=>void loginPermission.refetch()}>Retry login access check</button>
+            </div>}
+          </section>}
           {/* ── Footer: utility actions ── */}
           <div className="bac-footer">
             <div className="bac-row-gap">
               {!acc.is_active && (
-                <button className="bac-btn" onClick={() => activate.mutate(acc.id)}>Set as active</button>
+                <button className="bac-btn" type="button"
+                  disabled={Boolean(loginPreference) && (!loginPermission.data?.allowed || loginPermission.isLoading || activate.isPending)}
+                  title={loginPreference && loginPermission.isError ? 'Cannot verify Kite login permission. Retry the access check.'
+                    : loginPreference && loginPermission.isLoading ? 'Checking Kite login permission'
+                    : loginPreference && loginPermission.data && !loginPermission.data.allowed
+                      ? 'Administrator approval required to change the active broker account'
+                      : 'Switch active execution account after broker safety checks'}
+                  onClick={() => activate.mutate(acc.id)}>Set as active</button>
               )}
               <button className="bac-btn" disabled={test.isPending} onClick={() => test.mutate(acc.id)}>
                 {test.isPending ? 'Checking…' : 'Check session'}
@@ -880,6 +923,13 @@ export function AccountCard({ acc }: { acc: KiteAccount }) {
       )}
     </div>
   );
+}
+
+/** A Sterling user may add Kite credentials only while the administrator's switch is on. */
+function OwnAddAccount() {
+  const access = useKiteLoginManagementAccess();
+  if (access.data?.allowed !== true) return null;
+  return <AddAccount />;
 }
 
 function AddAccount() {
@@ -1100,6 +1150,7 @@ const SECTION_ICONS: Record<ConnectSection, React.ReactNode> = {
   markets: <Icons.Basket />,
   notifications: <Icons.Bell />,
   experience: <Icons.Settings />,
+  featureVersions: <Icons.Chart />,
   push: <Icons.Settings />,
   alertChannels: <Icons.Bell />,
   feedTest: <Icons.Settings />,
@@ -1141,6 +1192,7 @@ const SECTION_DEFS: (SectionDef & { pageDescription: string })[] = [
   { id: 'push', label: 'Push notifications', eyebrow: 'Mobile & browser alerts', group: 'Platform', pageDescription: 'Devices, permissions, quiet hours and notification categories.' },
   { id: 'experience', label: 'Experience', eyebrow: 'Themes, fonts & motion', group: 'Platform',
     pageDescription: 'Themes, typography, backgrounds, motion and workspace preferences.' },
+  { id: 'featureVersions', label: 'Feature Versions', eyebrow: 'KITE or Sterling Enhanced per feature', group: 'Platform', pageDescription: 'Choose which independently implemented version appears for each supported research feature; no broker execution changes.' },
   { id: 'dataLake', label: 'Offline Data', eyebrow: 'Where history is stored', group: 'Platform',
     pageDescription: 'Where downloaded market history is stored, and how to fetch more.' },
 ];
@@ -1338,10 +1390,11 @@ export function ConnectPane() {
 
 
                 {isLoading && <div style={S.hint}>Loading accounts…</div>}
-                {data?.accounts.map((account) => <AccountCard key={account.id} acc={account} />)}
+                {data?.accounts.map(account => <AccountCard key={account.id} acc={account}
+                  loginPreference={{ account_id:data.preferred_login_id??null,revision:data.preferred_login_revision??0 }} />)}
                 {accountsQuery.isError && <div role="alert" style={S.hint}>Broker accounts could not be loaded. <button type="button" onClick={() => void accountsQuery.refetch()}>Retry accounts</button></div>}
                 {data && data.accounts.length === 0 && <div style={{ ...S.hint, marginBottom: 10 }}>No broker account is assigned. Contact your Sterling administrator.</div>}
-                {configurationAllowed(configuration, 'brokers', 'create') && <AddAccount />}
+                {configuration?.administrator ? (configurationAllowed(configuration, 'brokers', 'create') && <AddAccount />) : configuration && <OwnAddAccount />}
                 </div>
               </>
             )}
@@ -1439,6 +1492,7 @@ export function ConnectPane() {
               ? <SimDeniedNote what="Alert channels" why="They deliver the owner's live alerts and are set from the LIVE view." />
               : <NotificationChannelsSettings />)}
             {section === 'feedTest' && <FeedTestSettings />}
+            {section === 'featureVersions' && <FeatureVersionSettings />}
             {section === 'experience' && (
               <>
                 <section aria-label="Settings storage" style={{...S.card, padding:12}}><strong>Settings storage</strong><p role="status">{preferenceSync.state === 'saved' ? 'Saved to your account database.' : preferenceSync.state === 'error' ? preferenceSync.error : 'Saving your selections…'}</p>{preferenceSync.state === 'error' && <button onClick={() => void flushPreferences()}>Retry save</button>}</section>

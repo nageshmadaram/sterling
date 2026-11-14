@@ -2,7 +2,7 @@
 import json
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
-from app.core.configuration_access import require_configuration
+from app.core.kite_login_access import require_login as require_kite_login, require_credential_management
 from app.core.auth import UserContext, get_current_user
 from app.core.security import encrypt, decrypt
 from app.services import db
@@ -46,6 +46,7 @@ def public(value):
 @router.get('/accounts/{account_id}/login-credentials')
 async def get_credentials(account_id: str, response: Response, user: UserContext = Depends(get_current_user)):
     acct = owned(user, account_id)
+    require_kite_login(user)
     value = read(user, account_id)
     if not value['username']:
         value['username'] = acct.kite_user_id or ''
@@ -55,9 +56,9 @@ async def get_credentials(account_id: str, response: Response, user: UserContext
 
 @router.put('/accounts/{account_id}/login-credentials')
 async def save_credentials(account_id: str, body: LoginCredentials, response: Response, user: UserContext = Depends(get_current_user)):
-    require_configuration(user, 'brokers', 'update', account_id)
+    require_credential_management(user, 'update', account_id)
     async with account_lock(user.user_id):
-        require_configuration(user, 'brokers', 'update', account_id)
+        require_credential_management(user, 'update', account_id)  # revoked while waiting -> refuse
         acct = owned(user, account_id)
         username = body.username.strip().upper()
         if not username or not username.isascii() or not username.isalnum():
@@ -83,9 +84,9 @@ async def save_credentials(account_id: str, body: LoginCredentials, response: Re
 
 @router.delete('/accounts/{account_id}/login-credentials', status_code=204)
 async def remove_credentials(account_id: str, user: UserContext = Depends(get_current_user)):
-    require_configuration(user, 'brokers', 'update', account_id)
+    require_credential_management(user, 'update', account_id)
     async with account_lock(user.user_id):
-        require_configuration(user, 'brokers', 'update', account_id)
+        require_credential_management(user, 'update', account_id)  # revoked while waiting -> refuse
         owned(user, account_id)
         with db._conn() as connection:
             connection.execute('DELETE FROM system_config WHERE key=?', (key(user, account_id),))
@@ -102,6 +103,7 @@ class AssistedTotp(BaseModel):
 
 @router.post('/assisted-login')
 async def start_assisted(body: AssistedStart, response: Response, user: UserContext = Depends(get_current_user)):
+    require_kite_login(user)
     from app.services.exchanges.kite import assisted_login
     async with account_lock(user.user_id):
         acct = owned(user, body.account_id)
@@ -140,6 +142,7 @@ async def assisted_status(attempt_id: str, response: Response, user: UserContext
         value = assisted_login.get(user.user_id, attempt_id)
     except ValueError:
         raise HTTPException(404, 'Login attempt not found') from None
+    require_kite_login(user)
     response.headers['Cache-Control'] = 'no-store, private'
     return value.public()
 
@@ -151,6 +154,7 @@ async def assisted_totp(attempt_id: str, body: AssistedTotp, response: Response,
         value = assisted_login.get(user.user_id, attempt_id)
     except ValueError:
         raise HTTPException(404, 'Login attempt not found') from None
+    require_kite_login(user)
     owned(user, value.account_id)
     if value.phase != 'awaiting_totp' or not value.otp.empty():
         raise HTTPException(409, 'This login is not waiting for TOTP. Check its status.')
@@ -186,6 +190,7 @@ async def assisted_preview(attempt_id: str, response: Response, user: UserContex
         value = assisted_login.get(user.user_id, attempt_id)
     except ValueError:
         raise HTTPException(404, 'Login attempt not found') from None
+    require_kite_login(user)
     owned(user, value.account_id)
     try:
         frame = await assisted_login.preview(value)

@@ -5,6 +5,7 @@
 #   cp deploy/systemd/*.service deploy/systemd/*.timer ~/.config/systemd/user/
 #   systemctl --user daemon-reload
 #   systemctl --user enable --now sterling-backend
+#   systemctl --user enable --now sterling-keep-awake   # sleep/lid locks; never gates this unit
 #   loginctl enable-linger "$USER"     # so it survives logout
 #
 # Secrets are NOT in this file. This unit is committed to the repository; the

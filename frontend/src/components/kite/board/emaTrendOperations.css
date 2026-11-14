@@ -1,0 +1,65 @@
+/* EMA Trend paper operations panel (above the EMA Trend board).
+   Uses --k-* tokens that every theme defines, so it follows Light, Dark, Magic, Stellar, Europe
+   and Meridian. The warn and danger inks are the tokens already made for tinted surfaces. */
+.ema-ops {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--k-border);
+  color: var(--k-text);
+  font-size: .75rem;
+  line-height: 1.5;
+}
+.ema-ops > strong {
+  color: var(--k-dim);
+  font-size: .6875rem;
+  font-weight: 650;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+.ema-ops p { margin: 0; }
+.ema-ops [role="alert"] {
+  padding: 6px 10px;
+  border: 1px solid var(--k-border);
+  border-radius: var(--st-ui-radius-sm, 4px);
+  font-weight: 500;
+}
+/* The tint is mixed from the ink and the page background, so it is light on light themes and dark
+   on dark ones; a fixed fallback colour fails on whichever theme it was not drawn for. */
+.ema-ops [role="alert"][data-tone="warning"] {
+  background: color-mix(in srgb, var(--k-warn-ink) 11%, var(--k-bg));
+  color: var(--k-warn-ink);
+  border-color: color-mix(in srgb, var(--k-warn-ink) 35%, var(--k-bg));
+}
+.ema-ops [role="alert"][data-tone="danger"] {
+  background: color-mix(in srgb, var(--k-danger-ink) 11%, var(--k-bg));
+  color: var(--k-danger-ink);
+  border-color: color-mix(in srgb, var(--k-danger-ink) 35%, var(--k-bg));
+}
+.ema-ops-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+.ema-ops-btn {
+  min-height: 28px;
+  padding: 4px 10px;
+  border: 1px solid var(--k-border-strong, var(--k-border));
+  border-radius: var(--st-ui-radius-sm, 4px);
+  background: var(--k-surface, transparent);
+  color: var(--k-text);
+  font-family: inherit;
+  font-size: .75rem;
+  font-weight: 600;
+  line-height: 1.3;
+  cursor: pointer;
+}
+.ema-ops-btn:hover:not(:disabled) { background: var(--k-surface-hover, var(--k-surface-2)); }
+.ema-ops-btn:focus-visible { outline: 2px solid var(--k-border-focus, var(--k-blue)); outline-offset: 2px; }
+.ema-ops-btn:disabled { cursor: not-allowed; opacity: .55; }
+.ema-ops-btn[data-danger="true"] { color: var(--k-danger-ink, #b91c1c); border-color: currentColor; }
+@media (prefers-reduced-motion: no-preference) {
+  .ema-ops-btn { transition: background-color .12s ease, border-color .12s ease; }
+}

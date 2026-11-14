@@ -1,5 +1,5 @@
 /* Shared presentation only. Models and guides never own permission or execution state. */
-.st-workspace-model{position:relative;height:178px;display:grid;place-items:center;border-radius:12px;background:var(--bg-subtle,var(--k-surface-2));overflow:hidden;isolation:isolate;background-image:none;perspective:850px}
+.st-workspace-model{position:relative;height:178px;display:grid;place-items:center;border-radius:var(--sdl-radius-lg);background:var(--bg-subtle,var(--k-surface-2));overflow:hidden;isolation:isolate;background-image:none;perspective:850px}
 .st-model-object{position:relative;z-index:1;transform:rotateX(var(--model-x,0deg)) rotateY(var(--model-y,0deg));transform-style:preserve-3d;transition:transform .18s ease-out}
 .st-model-platform{position:absolute;bottom:23px;width:110px;height:36px;border-radius:50%;background:color-mix(in srgb,var(--st-accent,var(--accent-primary)) 9%,transparent);filter:blur(4px)}
 .st-model-fallback{width:164px;height:164px;display:grid;place-items:center;transform:rotateX(12deg) rotateY(-12deg);filter:drop-shadow(8px 12px 9px #0002)}
@@ -7,7 +7,7 @@
 .st-workspace-journey summary{display:flex;justify-content:space-between;align-items:center;list-style:none;cursor:pointer;min-height:34px;color:var(--text-secondary);font-size:var(--st-type-caption,12px)}
 .st-workspace-journey summary::-webkit-details-marker{display:none}.st-workspace-journey[open] summary>svg{transform:rotate(180deg)}
 .st-journey-steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px;margin-top:7px}
-.st-journey-steps button{position:relative;border:0;border-top:2px solid var(--border-subtle);padding:9px 1px;background:transparent;color:var(--text-secondary);font:inherit;font-size:11px;min-height:36px;cursor:pointer}
+.st-journey-steps button{position:relative;border:0;border-top:2px solid var(--border-subtle);padding:9px 1px;background:transparent;color:var(--text-secondary);font:inherit;font-size:var(--sdl-type-caption-size);min-height:36px;cursor:pointer}
 .st-journey-steps button[aria-pressed=true]{border-color:var(--st-accent,var(--accent-primary));color:var(--text-primary)}
 .st-journey-detail{font-size:var(--st-type-caption,12px);color:var(--text-secondary);line-height:1.65;margin:8px 0 0;min-height:5em}
 @media(prefers-reduced-motion:reduce){.st-model-object{transition:none;transform:none!important}}

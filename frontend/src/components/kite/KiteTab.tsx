@@ -10,7 +10,8 @@ import {isActiveWorkbenchAppearance} from '../../styles/workbenchTheme';
 import {StellarKiteLayout} from '../stellar/StellarKiteLayout';
 import {StellarTicker} from '../stellar/StellarTicker';
 import {StellarDashboard} from '../stellar/StellarDashboard';
-import {NAV_OPTIONS, useExperienceOptions} from '../../store/useExperienceOptions';
+import {NAV_OPTIONS,canOpenKiteNavigation,useExperienceOptions} from '../../store/useExperienceOptions';
+import {effectiveLicensedResearchVersion} from '../../store/licensePolicy';
 import { useMobileBackLayer } from '../../hooks/useMobileBackLayer';
 import { useSavedSelection } from '../../hooks/useSavedSelection';
 import { notificationDestination } from '../../lib/notificationDestination';
@@ -77,6 +78,7 @@ const AlertsPane = lazy(() => import('./AlertsPane').then(m => ({ default: m.Ale
 const BacktestPane = lazy(() => import('./BacktestPane').then(m => ({ default: m.BacktestPane })));
 const UnifiedBacktestPane = lazy(() => import('../backtest/UnifiedBacktestPane').then(m => ({ default: m.UnifiedBacktestPane })));
 const AstroPane = lazy(() => import('./AstroPane').then(m => ({ default: m.AstroPane })));
+const OptionsIntelligencePane = lazy(() => import('../../features/options-intelligence/OptionsIntelligencePane').then(m => ({default:m.OptionsIntelligencePane})));
 const PcrPane = lazy(() => import('./PcrPane').then(m => ({ default: m.PcrPane })));
 const LiveOperationsPanel = lazy(() => import('./LiveOperationsPanel').then(m => ({ default: m.LiveOperationsPanel })));
 
@@ -147,6 +149,9 @@ export function KiteTab() {
   const routePage=control?readControlPage():undefined;
   const Layout = stellar ? StellarKiteLayout : KiteLayout;
   const preferredSection = useKiteSettings((s) => s.defaultSection);
+  const featureVersions=useExperienceOptions(s=>s.options.featureVersions);
+  const commercialUseEnabled=useExperienceOptions(s=>s.options.commercialUseEnabled);
+  const extendedVersionEnabled=useExperienceOptions(s=>s.options.extendedVersionEnabled);
   const params = new URLSearchParams(window.location.search);
   const notificationNav = params.get('view') === 'live' ? notificationDestination(params.get('notification')) : null;
   const userNavigatedRef = useRef(Boolean(notificationNav||routePage) || (()=>{try{return Boolean(sessionStorage.getItem('sterling.page.workspace.nav'));}catch{return false;}})());
@@ -155,8 +160,8 @@ export function KiteTab() {
   // Retired destinations may still exist in a user's persisted workspace selection.
   // Resolve them before subsequent navigation instead of rendering an empty main pane.
   useEffect(() => {
-    if (!NAV_OPTIONS.some(([id]) => id === nav)) setNav('dashboard');
-  }, [nav, setNav]);
+    if (!canOpenKiteNavigation(nav,useExperienceOptions.getState().options)) setNav('dashboard');
+  }, [nav, setNav, extendedVersionEnabled]);
   const [instrumentView, setInstrumentView] = useState<{ symbol: string; tab: InstrumentTab; trailTarget?: 'fast' | 'mid' | 'slow'; signalData?: SignalChartData } | null>(null);
   const [setupView, setSetupView] = useState<{ token: number; underlying: string } | null>(null);
   const [detailView, setDetailView] = useState<{ token: number; underlying: string; timestamp_ms: number; source?: string } | null>(null);
@@ -171,10 +176,10 @@ export function KiteTab() {
   useKiteAutoSession();
 
   useEffect(() => {
-    if (!userNavigatedRef.current && preferredSection && NAV_OPTIONS.some(([id]) => id === preferredSection) && preferredSection !== nav) {
+    if (!userNavigatedRef.current && preferredSection && canOpenKiteNavigation(preferredSection,useExperienceOptions.getState().options) && preferredSection !== nav) {
       setNav(preferredSection);
     }
-  }, [preferredSection, nav]);
+  }, [preferredSection, nav, extendedVersionEnabled]);
 
   const { isOpen, options, closeOrderWindow } = useOrderWindowStore();
 
@@ -182,7 +187,7 @@ export function KiteTab() {
 
   const handleNavClick = (n: NavItem) => {
     const options=useExperienceOptions.getState().options;
-    if(options.navHidden.includes(n))return false;
+    if(!canOpenKiteNavigation(n,options))return false;
     userNavigatedRef.current = true;
     if (n !== nav && hasUnsavedDraft()) {
       window.dispatchEvent(new CustomEvent('kite-scroll-to-draft-bar'));
@@ -221,7 +226,7 @@ export function KiteTab() {
       if(location.pathname!=='/kite')return;
       const next=readControlPage()||'dashboard';
       if(next===nav)return;
-      if(!NAV_OPTIONS.some(([id])=>id===next)||useExperienceOptions.getState().options.navHidden.includes(next)){
+      if(!canOpenKiteNavigation(next,useExperienceOptions.getState().options)){
         history.replaceState(history.state,'',currentControlUrl.current);return;
       }
       historyPop.current=true;
@@ -314,7 +319,8 @@ export function KiteTab() {
   } else {
     if (nav === 'dashboard') content = stellar ? <StellarDashboard/> : <KiteDashboard/>;
     else if (nav === 'astro') content = <AstroPane />;
-    else if (nav === 'pcr') content = <PcrPane />;
+    else if (nav === 'pcr') {const licensedPcr=effectiveLicensedResearchVersion('pcr',featureVersions.pcr,commercialUseEnabled,extendedVersionEnabled); content = licensedPcr===null ? <p role="alert">PCR is unavailable in the selected usage mode: no licensed implementation is enabled.</p> : licensedPcr==='enhanced' ? <OptionsIntelligencePane key="enhanced-pcr" initialScreen="chain" researchSurface="pcr" /> : <PcrPane />;}
+    else if (nav === 'options-intelligence') content = extendedVersionEnabled ? <OptionsIntelligencePane /> : <KiteDashboard />;
     else if (nav === 'orders') content = <OrdersPane onOpenBasket={() => setBasketOpen(true)} />;
     else if (nav === 'holdings') content = <PortfolioPane view="holdings" />;
     else if (nav === 'positions') content = <PositionsPane onOpenInstrument={handleOpenInstrument} />;

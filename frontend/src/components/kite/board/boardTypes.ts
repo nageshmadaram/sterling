@@ -359,6 +359,12 @@ export interface BoardSignal {
   algoPick?: boolean | null;
   /** Why this contract is or is not the algo's selection. */
   algoPickNote?: string | null;
+  /**
+   * What automatic entry decided for this signal on its latest pass: entered,
+   * or the gate that stopped it (breaker, daily loss, cap, session...). From the
+   * server's `entry_decision` (audit UI-ST-03-1). Unset = no decision recorded.
+   */
+  entryDecision?: BoardEntryDecision | null;
   /** Everything this engine knows that the others do not. */
   sections: BoardSection[];
   /**
@@ -801,4 +807,13 @@ export function parentStamp(atMs: number | null, nowMs: number): ParentStamp | n
   if (hours < 24) return { absolute, relative: `${hours} h ago` };
   const days = Math.floor(hours / 24);
   return { absolute, relative: `${days} d ago` };
+}
+
+/** Automatic entry's decision for one signal (SuperTrend `entry_decision`). */
+export interface BoardEntryDecision {
+  outcome: 'entered' | 'blocked' | 'failed' | 'not_taken';
+  code: string;
+  reason: string;
+  detail: string | null;
+  decidedMs: number | null;
 }

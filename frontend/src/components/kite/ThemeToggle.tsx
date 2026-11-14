@@ -1,5 +1,5 @@
 /**
- * One KITE appearance selector with Light, Dark, Europe, Magic and Stellar
+ * One KITE appearance selector with Light, Dark, Europe, Magic, Stellar and Meridian
  * choices. Selected state is explicitly marked in the same popover for all of
  * them, without a redundant standalone control or a second theme menu.
  * The icon stays compact to preserve the existing terminal header layout.
@@ -69,5 +69,7 @@ export function ThemeToggle({ size = 32 }: { size?: number }) {
       <button type="button" role="menuitemradio" aria-checked={settings.preset==='magic-dark'&&theme!=='light'} onClick={()=>choose('magic-dark','dark')}><span className="sterling-magic-glyph" aria-hidden="true">✦</span> Magic Dark <span className="sterling-theme-selected-mark" aria-hidden="true">{settings.preset==='magic-dark'&&theme!=='light'?'✓':''}</span></button>
       <button type="button" role="menuitemradio" aria-checked={settings.preset==='stellar'&&theme==='light'} onClick={()=>choose('stellar','light')}>◈ Stellar <span className="sterling-theme-selected-mark" aria-hidden="true">{settings.preset==='stellar'&&theme==='light'?'✓':''}</span></button>
       <button type="button" role="menuitemradio" aria-checked={settings.preset==='stellar-dark'&&theme!=='light'} onClick={()=>choose('stellar-dark','dark')}>◈ Stellar Dark <span className="sterling-theme-selected-mark" aria-hidden="true">{settings.preset==='stellar-dark'&&theme!=='light'?'✓':''}</span></button>
+      <button type="button" role="menuitemradio" aria-checked={settings.preset==='meridian'&&theme==='light'} onClick={()=>choose('meridian','light')}><span className="sterling-meridian-glyph" aria-hidden="true">◐</span> Meridian <span className="sterling-theme-selected-mark" aria-hidden="true">{settings.preset==='meridian'&&theme==='light'?'✓':''}</span></button>
+      <button type="button" role="menuitemradio" aria-checked={settings.preset==='meridian-dark'&&theme!=='light'} onClick={()=>choose('meridian-dark','dark')}><span className="sterling-meridian-glyph" aria-hidden="true">◐</span> Meridian Dark <span className="sterling-theme-selected-mark" aria-hidden="true">{settings.preset==='meridian-dark'&&theme!=='light'?'✓':''}</span></button>
     </div>,document.body)}</>;
 }

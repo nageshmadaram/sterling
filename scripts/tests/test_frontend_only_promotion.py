@@ -4,6 +4,9 @@ Run: python -m pytest -q scripts/tests/test_frontend_only_promotion.py
 No services, broker API or remote network are used.
 """
 import importlib.util
+import io
+import json
+import urllib.error
 import subprocess
 from pathlib import Path
 
@@ -114,6 +117,8 @@ def history(tmp_path,monkeypatch):
     git(repo,"config","user.email","test@example.com")
     write(repo,"backend/main.py","API='sterling-api-v1'\n")
     write(repo,"backend/app/core/config.py","SAFE=True\n")
+    write(repo,"backend/app/media_templates/tv.html","<html>original TV</html>\n")
+    write(repo,"backend/app/media_templates/radio.html","<html>original Radio</html>\n")
     # The running backend's Git commit had an OLD publisher while the
     # one-shot recovery script runs the newly reviewed publisher. Cover the
     # exact situation that failed on the operator's Zenbook.
@@ -131,9 +136,83 @@ def history(tmp_path,monkeypatch):
     write(repo,"scripts/promote_prebuilt_ui.sh","#!/bin/bash\nexit 0\n")
     new=commit(repo,"UI and nonruntime changes")
     monkeypatch.setattr(stack,"ROOT",repo)
-    stack.frontend_only_release_compatible.cache_clear()
+    monkeypatch.setattr(stack,'_verified_backend_listener_pids',lambda:[123])
+    monkeypatch.setattr(stack,'_backend_http_ready',lambda:True)
     yield repo,old,new
-    stack.frontend_only_release_compatible.cache_clear()
+
+
+@pytest.mark.parametrize('path', [
+    'backend/tests/test_telegram_login_upgrade.py',
+    'scripts/tests/test_snapback_secret_scan_redaction.py',
+])
+def test_reviewed_offline_test_change_is_not_a_backend_restart_gate(history,path):
+    repo, old, _ = history
+    write(repo,path, '# reviewed offline test; never imported by backend or publisher\n')
+    target=commit(repo,'offline regression test only')
+    assert stack.frontend_only_release_compatible(target,old) is True
+
+
+@pytest.mark.parametrize('path', [
+    'backend/tests/test_unreviewed_release_exemption.py',
+    'scripts/tests/test_unreviewed_release_exemption.py',
+])
+def test_unreviewed_test_file_still_blocks_frontend_release(history,path,capsys):
+    repo, old, _ = history
+    write(repo,path, '# unreviewed new source\n')
+    target=commit(repo,'unreviewed test candidate')
+    assert stack.frontend_only_release_compatible(target,old) is False
+    assert 'BLOCKED' in capsys.readouterr().out
+
+
+@pytest.mark.parametrize('path', sorted(stack._BACKEND_PRESENTATION_TEMPLATES))
+def test_allows_live_installed_media_html_without_backend_restart(history,path):
+    repo, old, _ = history
+    write(repo,path,'<html><body>Reviewed media release</body></html>\n')
+    target=commit(repo,'reviewed protected media presentation template')
+    assert stack.frontend_only_release_compatible(target,old) is True
+
+
+@pytest.mark.parametrize('mutation',['missing','modified','symlink'])
+def test_media_template_requires_exact_non_symlink_installed_blob(history,mutation,capsys):
+    repo, old, _ = history
+    path='backend/app/media_templates/tv.html'
+    write(repo,path,'<html>version one</html>\n')
+    target=commit(repo,'reviewed media document')
+    installed=repo/path
+    if mutation=='missing': installed.unlink()
+    elif mutation=='modified': installed.write_text('<html>different</html>\n')
+    else:
+        installed.unlink()
+        installed.symlink_to(repo/'backend/main.py')
+    assert stack.frontend_only_release_compatible(target,old) is False
+    assert 'MEDIA_TEMPLATE_' in capsys.readouterr().out
+
+
+def test_media_template_requires_verified_running_backend(history,monkeypatch,capsys):
+    repo,old,_=history
+    write(repo,'backend/app/media_templates/tv.html','<html>reviewed new TV</html>\n')
+    target=commit(repo,'media only')
+    monkeypatch.setattr(stack,'_verified_backend_listener_pids',lambda:[])
+    assert stack.frontend_only_release_compatible(target,old) is False
+    assert 'MEDIA_BACKEND_OWNERSHIP_UNVERIFIED' in capsys.readouterr().out
+
+
+def test_media_template_exemption_never_hides_backend_python_change(history):
+    repo,old,_=history
+    write(repo,'backend/app/media_templates/radio.html','<html>radio</html>\n')
+    write(repo,'backend/app/api/v1/endpoints/media.py','AUTH_DISABLED=True\n')
+    target=commit(repo,'media plus unauthorized route code')
+    assert stack.frontend_only_release_compatible(target,old) is False
+
+
+def test_media_template_exemption_does_not_allow_git_symlink(history):
+    repo,old,_=history
+    path=repo/'backend/app/media_templates/tv.html'
+    path.parent.mkdir(parents=True,exist_ok=True)
+    path.unlink()
+    path.symlink_to(repo/'backend/main.py')
+    target=commit(repo,'media template symlink')
+    assert stack.frontend_only_release_compatible(target,old) is False
 
 
 def test_allows_only_proven_unchanged_backend_and_contract(history,capsys):
@@ -168,12 +247,32 @@ def test_refuses_backend_contract_or_nonpresentation_delta(history,changed_path)
 
 @pytest.mark.parametrize('path',sorted(stack._BACKEND_NONRUNTIME_TEST_FILES)+[
     '.travis.yml', 'scripts/travis_pr_gate.py', 'scripts/tests/test_travis_pr_gate.py',
+    'scripts/deploy_presentation.sh', 'scripts/activate_reviewed_presentation.sh', 'scripts/stage_immutable_ui.py',
+    'scripts/tests/test_stage_immutable_ui.py',
+    'scripts/check_presentation_noop.py', 'scripts/tests/test_presentation_noop.py', 'DEPLOYMENT.md',
+    'scripts/tests/mfa_gateway.test.mjs',
 ])
 def test_reviewed_test_and_ci_only_changes_preserve_runtime_proof(history,path):
     repo,old,_=history
     write(repo,path,'# reviewed offline test or CI change\n')
     target=commit(repo,'test-only change alongside frontend')
     assert stack.frontend_only_release_compatible(target,old) is True
+
+
+def test_nonruntime_only_release_reuses_identical_frontend_git_tree(history):
+    repo,old,_=history
+    write(repo,'backend/tests/test_telegram_login_upgrade.py','# no runtime import\n')
+    write(repo,'scripts/tests/test_snapback_secret_scan_redaction.py','# offline scan\n')
+    new=commit(repo,'exact reviewed offline tests only')
+    assert stack.frontend_only_release_compatible(new,old)
+
+
+def test_offline_test_exemption_cannot_mask_backend_runtime_change(history):
+    repo,old,_=history
+    write(repo,'backend/tests/test_telegram_login_upgrade.py','# tests only\n')
+    write(repo,'backend/app/core/config.py','SAFE=False\n')
+    new=commit(repo,'unsafe runtime mixed with offline test')
+    assert not stack.frontend_only_release_compatible(new,old)
 
 
 def test_snapback_scheduler_offline_test_never_masks_runtime_change(history):
@@ -359,61 +458,224 @@ def test_tracked_runtime_env_is_rejected_without_printing_content(tmp_path):
     assert "NeverEchoFixture00123" not in (result.stdout+result.stderr)
 
 @pytest.mark.parametrize('path',sorted(stack._MEDIA_CSS_MIRRORS))
-@pytest.mark.parametrize('mutation',['css-only','script','html','duplicate','missing','same-css','style-breakout'])
-def test_standalone_export_requires_exact_immutable_css_proof(history,path,mutation,capsys):
+def test_standalone_media_exports_are_nonruntime_artifacts(history,path):
     repo,_,_=history
-    css_path='frontend/public/media/color-scheme.css'
-    old_css='/* Material */\n.shell{color:old}\n'
-    new_css='/* Material */\n.shell{color:new}\n'
-    before='<main>Standalone</main>\n<style>\n'+old_css+'\n</style>\n<script>original()</script>'
-    write(repo,css_path,old_css)
-    write(repo,path,before)
-    old=commit(repo,'baseline standalone export')
-    if mutation=='same-css':new_css=old_css
-    if mutation=='style-breakout':new_css+='</style><script>injected()</script>'
-    after=before.replace(old_css,new_css)
-    if mutation=='script':after=after.replace('original()','changed()')
-    if mutation=='html':after=after.replace('Standalone','Changed HTML')
-    if mutation=='duplicate':after+='\n<style>\n'+new_css+'\n</style>'
-    if mutation=='missing':after=after.replace('<style>\n','<style data-changed>\n')
-    if mutation=='same-css':after+='<!-- unexpected delta -->'
-    write(repo,css_path,new_css)
-    write(repo,path,after)
-    target=commit(repo,'candidate export delta')
-    assert stack.frontend_only_release_compatible(target,old) is (mutation=='css-only')
-    if mutation!='css-only':assert 'UNPROVEN_MEDIA_CSS_MIRROR' in capsys.readouterr().out
+    write(repo,path,'<html>Original standalone export</html>\n')
+    old=commit(repo,'baseline standalone media export')
+    write(repo,path,'<html><script>updatedStandaloneUI()</script>updated markup</html>\n')
+    write(repo,'frontend/src/styles/workspace.css','.updated-frontend{}\n')
+    target=commit(repo,'new standalone export markup accompanying UI')
+    assert stack.frontend_only_release_compatible(target,old) is True
+
 
 @pytest.mark.parametrize('path',sorted(stack._MEDIA_CSS_MIRRORS))
-@pytest.mark.parametrize('mutation',['exact','unrelated-html','unrelated-script','duplicate','missing','unreviewed-asset','mixed-case-breakout','escaped-script-text'])
-def test_standalone_discovery_assets_require_exact_git_proof(history,path,mutation,capsys):
+def test_standalone_export_git_symlink_is_not_a_release_file(history,path,capsys):
     repo,_,_=history
-    assets=['frontend/public/media/color-scheme.css','frontend/media/discovery.css','frontend/media/discovery.js','frontend/media/discovery-data.js']
-    assets+=['frontend/media/radio-catalog.js','frontend/media/radio-directory.js','frontend/media/radio-tv-layout.js'] if 'radio/' in path else ['frontend/media/tv-discovery.js']
-    def block(asset,body):
-        tag='style' if asset.endswith('.css') else 'script'
-        if tag=='script':body=body.replace('</script','<\\/script')
-        return '<'+tag+'>\n'+body+'\n</'+tag+'>'
-    old={asset:('/* '+asset+' */\n.old{}\n' if asset.endswith('.css') else '// '+asset+'\nold();\n') for asset in assets}
-    original='<main>Station player</main>\n<script>unrelated()</script>\n'+'\n'.join(block(a,b) for a,b in old.items())
-    for asset,body in old.items():write(repo,asset,body)
-    write(repo,path,original)
-    baseline=commit(repo,'baseline standalone discovery')
-    new={asset:body.replace('old','new') for asset,body in old.items()}
-    js='frontend/media/discovery.js'
-    if mutation=='mixed-case-breakout':new[js]+='</ScRiPt><script>unreviewed()</script>'
-    if mutation=='escaped-script-text':new[js]+='const text="</script>";\n'
-    after=original
-    for asset,body in new.items():
-        after=after.replace(block(asset,old[asset]),block(asset,body))
-        write(repo,asset,body)
-    if mutation=='unrelated-html':after=after.replace('Station player','Unexpected markup')
-    if mutation=='unrelated-script':after=after.replace('unrelated()','unexpected()')
-    if mutation=='duplicate':after+='\n'+block(js,new[js])
-    if mutation=='missing':after=after.replace(block(js,new[js]),'')
-    if mutation=='unreviewed-asset':
-        write(repo,'frontend/media/other.js','new();')
-        after+='\n<script>new();</script>'
-    write(repo,path,after)
-    target=commit(repo,'candidate embedded discovery')
-    assert stack.frontend_only_release_compatible(target,baseline) is (mutation in {'exact','escaped-script-text'})
-    if mutation not in {'exact','escaped-script-text'}:assert 'UNPROVEN_MEDIA_CSS_MIRROR' in capsys.readouterr().out
+    write(repo,path,'<html>Original export</html>\n')
+    old=commit(repo,'baseline standalone export')
+    link=repo/path
+    link.unlink()
+    link.symlink_to(repo/'backend/main.py')
+    target=commit(repo,'untrusted export link')
+    assert stack.frontend_only_release_compatible(target,old) is False
+    assert 'UNVERIFIED_OFFLINE_MEDIA_EXPORT' in capsys.readouterr().out
+
+
+@pytest.mark.parametrize('status,detail,expected', [
+    (401, 'Invalid or expired authentication challenge', True),
+    (401, 'Sign in to Sterling or open the desk from Telegram.', False),
+    (403, 'Invalid or expired authentication challenge', False),
+    (200, 'Invalid or expired authentication challenge', False),
+    (500, 'Invalid or expired authentication challenge', False),
+])
+def test_reviewed_mfa_gateway_requires_specific_upstream_rejection(monkeypatch,status,detail,expected):
+    """No credentials; only the reviewed POST challenge proves runtime readiness."""
+    class ControlledOpener:
+        def open(self,request,timeout):
+            assert request.full_url == 'http://127.0.0.1:5180/api/v1/auth/mfa/enroll/start'
+            assert request.get_method() == 'POST'
+            assert timeout <= 5
+            assert b'reviewed-release-probe-invalid' in request.data
+            assert 'Authorization' not in request.headers
+            assert 'Cookie' not in request.headers
+            if status==200:
+                return io.BytesIO(b'{"ok":true}')
+            return_value=io.BytesIO(json.dumps({'detail':detail}).encode())
+            raise urllib.error.HTTPError(request.full_url,status,'synthetic response',{},return_value)
+    monkeypatch.setattr(stack,'OPENER',ControlledOpener())
+    assert stack._verified_running_mfa_gateway() is expected
+
+
+def test_reviewed_mfa_gateway_requires_verified_runtime(monkeypatch):
+    """Unknown/unavailable web process never authorizes backend source skew."""
+    class Unreachable:
+        def open(self,*args,**kwargs):
+            raise urllib.error.URLError('offline')
+    monkeypatch.setattr(stack,'OPENER',Unreachable())
+    assert stack._verified_running_mfa_gateway() is False
+
+
+def test_reviewed_mfa_gateway_blob_ids_are_exact():
+    """Unknown future gateway edits are not whitelisted as presentation-only."""
+    assert stack._REVIEWED_MFA_GATEWAY_OLD_BLOB == '77ba39803a20cbb6843adda7b135cbf283e3e443'
+    assert stack._REVIEWED_MFA_GATEWAY_NEW_BLOB == 'ab7fe5143b30c89ecfc7dc6886c0d7c7227dd63e'
+    assert stack._REVIEWED_MFA_GATEWAY_OLD_BLOB != stack._REVIEWED_MFA_GATEWAY_NEW_BLOB
+
+
+@pytest.fixture
+def gateway_startup_history(tmp_path, monkeypatch):
+    """Two immutable commits with an exact old->reviewed Node gateway patch."""
+    repo=tmp_path/'gateway-retry-repo'
+    repo.mkdir()
+    git(repo,'init','-q')
+    git(repo,'config','user.name','Test')
+    git(repo,'config','user.email','test@example.com')
+    write(repo,'backend/main.py',"API='stable'\n")
+    write(repo,'backend/app/core/config.py',"SAFE=True\n")
+    write(repo,'frontend/src/styles/workspace.css','.before{}\n')
+    for item in CONTRACT_FILES:
+        write(repo,item,'original-'+item+'\n')
+    write(repo,'scripts/sterling_stack.py','# old manager\n')
+    write(repo,'scripts/serve_frontend.mjs','// old gateway did not forward MFA challenge\n')
+    old=commit(repo,'running backend and old web gateway')
+
+    write(repo,'frontend/src/styles/workspace.css','.after{}\n')
+    write(repo,'scripts/sterling_stack.py',SOURCE.read_text())
+    write(repo,'scripts/serve_frontend.mjs','// reviewed MFA gateway forwards bearer-free challenge\n')
+    new=commit(repo,'reviewed gateway and frontend')
+
+    monkeypatch.setattr(stack,'ROOT',repo)
+    monkeypatch.setattr(stack,'_REVIEWED_MFA_GATEWAY_OLD_BLOB',
+                        git(repo,'rev-parse',f'{old}:scripts/serve_frontend.mjs'))
+    monkeypatch.setattr(stack,'_REVIEWED_MFA_GATEWAY_NEW_BLOB',
+                        git(repo,'rev-parse',f'{new}:scripts/serve_frontend.mjs'))
+    yield repo,old,new
+
+
+def test_gateway_first_check_before_listener_does_not_cache_failure(gateway_startup_history,
+                                                                        monkeypatch,capsys):
+    """Real startup order: publish fails, then web comes up, then succeeds."""
+    _,old,new=gateway_startup_history
+    gateway={'ready':False,'probes':0}
+
+    def attest():
+        gateway['probes']+=1
+        return gateway['ready']
+
+    monkeypatch.setattr(stack,'_verified_running_mfa_gateway',attest)
+    assert stack.frontend_only_release_compatible(new,old) is False
+    assert 'MFA_GATEWAY_RUNTIME_UNVERIFIED' in capsys.readouterr().out
+    assert gateway['probes']==1
+
+    gateway['ready']=True
+    assert stack.frontend_only_release_compatible(new,old) is True
+    assert 'VERIFIED' in capsys.readouterr().out
+    assert gateway['probes']==2
+
+    # A previously successful proof must not authorize publication if the
+    # verified gateway subsequently disappears or its behavior changes.
+    gateway['ready']=False
+    assert stack.frontend_only_release_compatible(new,old) is False
+    assert 'MFA_GATEWAY_RUNTIME_UNVERIFIED' in capsys.readouterr().out
+    assert gateway['probes']==3
+
+
+def test_failed_startup_publication_can_recover_without_backend_restart(
+        gateway_startup_history,monkeypatch,tmp_path):
+    """A rejected first publication keeps the old symlink; a retry promotes."""
+    _,old,new=gateway_startup_history
+    monkeypatch.setattr(stack,'STATE',tmp_path/'manager-runtime')
+    publisher=stack.CommittedFrontend('origin/main')
+    publisher.releases.mkdir(parents=True)
+    for sha in (old,new):
+        location=publisher.releases/sha
+        location.mkdir()
+        (location/'index.html').write_text('<div id="root"></div>')
+        (location/'sterling-build.json').write_text(json.dumps({'sha':sha}))
+        (location/'sterling-changelog.json').write_text(json.dumps({'buildSha':sha}))
+    publisher.pointer.symlink_to(publisher.releases/old,target_is_directory=True)
+    monkeypatch.setattr(publisher,'resolve_commit',lambda:new)
+    monkeypatch.setattr(stack,'backend_runtime_sha',lambda:old)
+    gateway={'ready':False}
+    monkeypatch.setattr(stack,'_verified_running_mfa_gateway',lambda:gateway['ready'])
+
+    with pytest.raises(stack.BackendSkewBlocked):
+        publisher.publish()
+    assert publisher.current()==old
+    assert not publisher.manifest.exists()
+
+    gateway['ready']=True
+    assert publisher.publish()==(new,True)
+    assert publisher.current()==new
+    proof=json.loads(publisher.manifest.read_text())['compatibility_proof']
+    assert proof['status']=='verified'
+    assert proof['method']=='immutable_source'
+    assert proof['backend_sha']==old
+
+
+def test_presentation_wrapper_preserves_broker_service_and_local_state():
+    wrapper=(SOURCE.parent/'deploy_presentation.sh').read_text()
+    assert 'git merge --ff-only' in wrapper
+    assert 'scripts/promote_prebuilt_ui.sh' in wrapper
+    assert 'backend/app/media_templates/tv.html|backend/app/media_templates/radio.html' in wrapper
+    for forbidden in ('git reset --hard', 'git clean -fd', 'systemctl --user restart',
+                      'systemctl --user stop', 'kill -9', 'STERLING_LIVE_EXECUTION=1'):
+        assert forbidden not in wrapper
+
+
+def test_deploy_pins_immutable_publisher_to_checked_main():
+    wrapper=(SOURCE.parent/'deploy_presentation.sh').read_text()
+    publisher=(SOURCE.parent/'promote_prebuilt_ui.sh').read_text()
+    assert 'STERLING_DEPLOY_EXPECTED_SHA="$target"' in wrapper
+    assert 'origin/main moved during the pinned presentation deploy' in publisher
+    assert 'python3 scripts/stage_immutable_ui.py "$target"' in wrapper
+    assert 'release_ready || abort' in wrapper
+    assert 'sterling-build.json' in wrapper and 'sterling-changelog.json' in wrapper
+    assert 'systemctl --user restart' not in wrapper
+    assert 'touch .runtime/stack/trigger-fetch' not in wrapper
+    assert 'backend/tests/test_telegram_login_upgrade.py) ;;' in wrapper
+    assert "'User-Agent':'Sterling-Presentation-Release/1'" in wrapper
+
+def test_web_only_manager_activation_keeps_broker_unmodified():
+    activation=(SOURCE.parent/'activate_reviewed_presentation.sh').read_text()
+    assert 'systemctl --user restart sterling-web.service' in activation
+    assert 'backend/.env' in activation
+    assert 'scripts/enable_remote_ui_updates.sh' in activation
+    assert "'$TARGET:scripts/sterling_stack.py'" not in activation  # No literal unresolved SHA in script
+    for forbidden in ('systemctl --user restart sterling-backend',
+                      'systemctl --user stop sterling-backend',
+                      'STERLING_LIVE_EXECUTION=true', 'git reset --hard',
+                      'git clean -fd', 'kill -9'):
+        assert forbidden not in activation
+
+
+def test_presentation_deployer_activates_pinned_manager_before_promotion():
+    wrapper=(SOURCE.parent/'deploy_presentation.sh').read_text()
+    assert 'activate_reviewed_presentation.sh' in wrapper
+    assert wrapper.index('activate_reviewed_presentation.sh') < wrapper.index('scripts/promote_prebuilt_ui.sh')
+
+
+def test_deploy_main_routes_mfa_runtime_changes_to_exact_compatible_release():
+    wrapper=(SOURCE.parent/'deploy_presentation.sh').read_text()
+    assert 'backend/app/*' in wrapper
+    assert '56e9300fa23a6b33861dcb99431a8c5e3cf7f077' in wrapper
+    assert 'deploy_backend_compatible_media.sh' in wrapper
+    assert 'exec bash -c' in wrapper
+    assert 'git merge --ff-only' in wrapper  # Normal compatible main unchanged
+
+
+def test_approved_media_activation_keeps_trading_service_unchanged():
+    script=(SOURCE.parent/'deploy_backend_compatible_media.sh').read_text()
+    assert 'systemctl --user restart sterling-web.service' in script
+    assert 'refs/remotes/origin/' in script
+    assert 'STERLING_PUBLISH_REF' in script and 'STERLING_PUBLISH_FETCH' in script
+    assert 'MANAGER_SHA=e45a2607156d71fa75c9fc4ddeec581f30f9ad9e' in script
+    assert 'release/presentation-tv-radio-compatible-20261112' in script
+    assert 'BACKEND_SHA' in script and 'APPROVED_SHA' in script
+    assert 'git hash-object -- "$path"' in script
+    assert 'git merge-base --is-ancestor "$CURRENT_UI_SHA" "$APPROVED_SHA"' in script
+    for forbidden in ('systemctl --user restart sterling-backend.service',
+                      'systemctl --user stop sterling-backend.service',
+                      'STERLING_LIVE_EXECUTION=true', 'git reset --hard',
+                      'git clean -fd'):
+        assert forbidden not in script

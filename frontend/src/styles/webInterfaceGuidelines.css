@@ -10,7 +10,7 @@
   inset-inline-start: max(8px, env(safe-area-inset-left));
   z-index: 2147483646;
   padding: 12px 16px;
-  border-radius: 8px;
+  border-radius: var(--sdl-radius-md);
   background: var(--k-bg, var(--bg, #fff));
   color: var(--k-text, var(--text-primary, #111));
   border: 2px solid var(--k-brand, var(--blue, #2563eb));
@@ -29,7 +29,7 @@
   outline-offset: 2px !important;
 }
 :root[data-interface-guidelines="enabled"] :where(.signin-password, .workspace-settings):focus-within {
-  border-radius: 8px;
+  border-radius: var(--sdl-radius-md);
 }
 :root[data-interface-guidelines="enabled"] :is(button, a[href], summary, [role="button"], [role="tab"], [role="menuitem"], [role="menuitemradio"]) {
   touch-action: manipulation;

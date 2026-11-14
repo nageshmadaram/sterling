@@ -6,7 +6,7 @@
   max-width: 100%;
   overflow: visible;
   border: 1px solid var(--k-border, #d7dee7);
-  border-radius: 15px;
+  border-radius:var(--sdl-radius-lg);
   background: var(--k-bg, #fff);
   box-shadow: none;
 }
@@ -14,7 +14,7 @@
 .bac-compact .bac-header {
   padding: 14px 16px;
   min-height: 70px;
-  border-radius: 14px;
+  border-radius: var(--sdl-radius-lg);
 }
 .bac-compact .bac-body {
   min-width: 0;
@@ -27,7 +27,7 @@
   padding: 16px 16px 8px;
 }
 .bac-compact .bac-sl {
-  font-size: 13px;
+  font-size: var(--sdl-type-body-size);
   letter-spacing: 0;
   text-transform: none;
   font-weight: 690;
@@ -43,8 +43,8 @@
   border-radius: 0;
   gap: 12px;
 }
-.bac-compact .bac-cred-row strong { font-size: 13px; }
-.bac-compact .bac-caption { font-size: 11px; }
+.bac-compact .bac-cred-row strong { font-size: var(--sdl-type-body-size); }
+.bac-compact .bac-caption { font-size: var(--sdl-type-caption-size); }
 .bac-compact .bac-form {
   min-width: 0;
   display: grid;
@@ -52,7 +52,7 @@
 }
 .bac-compact .bac-label {
   min-width: 0;
-  font-size: 12px;
+  font-size: var(--sdl-type-footnote-size);
   line-height: 1.4;
   letter-spacing: 0;
   font-weight: 560;
@@ -62,9 +62,9 @@
   width: 100%;
   min-height: var(--bac-tap);
   border: 1px solid var(--k-border, #d7dee7);
-  border-radius: 10px;
+  border-radius:var(--sdl-radius-md);
   padding: 9px 12px;
-  font-size: 16px;
+  font-size:var(--sdl-type-title-size);
   line-height: 1.4;
   background: var(--k-bg, #fff);
 }
@@ -82,7 +82,7 @@
   min-height: var(--bac-tap);
   height: auto;
   border-radius: 10px;
-  font-size: 12px;
+  font-size: var(--sdl-type-footnote-size);
   padding: 9px 13px;
   line-height: 1.3;
   white-space: normal;
@@ -145,7 +145,7 @@
   max-width: 100%;
   list-style: none;
   cursor: pointer;
-  font-size: 12px;
+  font-size: var(--sdl-type-footnote-size);
   font-weight: 600;
 }
 .bac-compact .bac-manual-alternative > summary::-webkit-details-marker,
@@ -155,7 +155,7 @@
 .bac-compact .bac-advanced > summary::before,
 .bac-compact .bac-disclosure > summary::before {
   content: '›';
-  font-size: 17px;
+  font-size: var(--sdl-type-title-size);
   font-weight: 400;
   display: inline-block;
   transition: transform .14s;
@@ -184,7 +184,7 @@
   list-style: none;
   width: fit-content;
   max-width: 100%;
-  font-size: 12px;
+  font-size: var(--sdl-type-footnote-size);
   font-weight: 600;
 }
 .bac-compact .bac-advanced-content {
@@ -198,7 +198,7 @@
   display: block;
   min-width: 0;
   color: var(--k-dim, #697383);
-  font-size: 12px;
+  font-size: var(--sdl-type-footnote-size);
   border: 0;
   padding: 0;
 }
@@ -247,7 +247,7 @@
   outline-offset: 2px;
 }
 @media (max-width: 520px) {
-  .bac-card.bac-compact { border-radius: 14px; }
+  .bac-card.bac-compact { border-radius: var(--sdl-radius-lg); }
   .bac-compact .bac-header { padding: 13px 13px; }
   .bac-compact .bac-primary { padding: 14px 13px 4px; gap: 10px; }
   .bac-compact .bac-manual-alternative { margin-inline: 13px; }
@@ -274,10 +274,10 @@
   padding: 7px 8px !important;
   border: 0 !important;
   border-style: none !important;
-  border-radius: 8px !important;
+  border-radius:var(--sdl-radius-md) !important;
   background: transparent !important;
   color: var(--k-dim, #697383) !important;
-  font-size: 12px !important;
+  font-size:var(--sdl-type-footnote-size) !important;
   font-weight: 600 !important;
 }
 .account-hub > button.account-add:focus-visible {

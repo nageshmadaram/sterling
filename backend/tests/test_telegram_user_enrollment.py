@@ -1,0 +1,193 @@
+"""Disposable DB tests; no production tokens, bots or broker requests."""
+from __future__ import annotations
+
+import re
+from unittest.mock import AsyncMock
+
+import pytest
+from fastapi import HTTPException, Response
+
+from app.services import db
+from app.services.auth import user_store, telegram_user_policy as policy
+from app.services.notifications import telegram_user_bot as bot
+from app.api.v1.endpoints import telegram_user_portal as api
+from app.core.auth import UserContext
+
+
+@pytest.fixture
+def people(tmp_path, monkeypatch):
+    monkeypatch.setattr(db, '_DB_PATH', str(tmp_path / 'bot-enrollment-test.db'))
+    assert db.init()
+    monkeypatch.setattr(user_store,'_users',{})
+    monkeypatch.setattr(user_store,'_loaded',True)
+    user_store._init_table()
+    user_store.add('supervisor','Synthetic-password-123',role='admin',user_id='default')
+    user_store.add('me','Synthetic-password-123',user_id='owner')
+    user_store.add('customer','Synthetic-password-123',user_id='customer')
+    monkeypatch.setattr(bot, 'public_status', lambda: {'configured':True,
+        'username':'SterlingUserBot','bot_link':'https://t.me/SterlingUserBot'})
+    return UserContext(user_id='default',role='admin'), UserContext(user_id='owner',role='user')
+
+
+def test_default_denial_and_wrong_telegram_identity(people):
+    assert policy.for_user('owner') is None
+    nonce=policy.request('owner','1234567890')
+    assert len(nonce)>30
+    assert policy.for_user('owner').status=='pending'
+    assert policy.for_chat('1234567890','1234567890') is None
+    with pytest.raises(policy.InvalidBinding):
+        policy.verify_start('2222222222',nonce)
+    assert policy.verify_start('1234567890',nonce).status=='verified'
+    with pytest.raises(policy.InvalidBinding):
+        policy.verify_start('1234567890',nonce)  # replay
+    assert policy.for_chat('1234567890','1234567890') is None
+    assert policy.for_chat('1234567890','9999999999') is None
+
+
+def test_approval_is_separate_from_ownership_and_never_crosses_users(people):
+    with pytest.raises(policy.InvalidBinding):
+        policy.approve('default','owner',{'alerts':True,'account_health':False,'mfa_help':False})
+    nonce=policy.request('owner','1234567890')
+    policy.verify_start('1234567890',nonce)
+    with pytest.raises(PermissionError):
+        policy.approve('customer','owner',{'alerts':True,'account_health':False,'mfa_help':False})
+    access=policy.approve('default','owner',{'alerts':True,'account_health':False,'mfa_help':False})
+    assert access.features==('alerts',)
+    assert policy.for_chat('1234567890','1234567890').user_id=='owner'
+    assert policy.for_user('customer') is None
+    assert policy.for_chat('2222222222','2222222222') is None
+    with pytest.raises(policy.InvalidBinding):
+        policy.request('owner','3333333333')  # cannot rebind approved chat
+    policy.revoke('default','owner')
+    assert policy.for_chat('1234567890','1234567890') is None
+    assert policy.for_user('owner').features==()
+
+
+def test_second_user_cannot_claim_another_persons_telegram_id(people):
+    policy.request('owner','1234567890')
+    with pytest.raises(policy.InvalidBinding,match='already registered'):
+        policy.request('customer','1234567890')
+    with pytest.raises(policy.InvalidBinding):
+        policy.request('customer','-1234567890')
+
+
+@pytest.mark.asyncio
+async def test_private_start_telegram_verification_never_auto_approves(people, monkeypatch):
+    nonce=policy.request('owner','1234567890')
+    send=AsyncMock()
+    monkeypatch.setattr(bot,'_message',send)
+    await bot.handle_update('fake-user-token',{'message':{
+        'chat':{'id':1234567890,'type':'private'},'from':{'id':1234567890},'text':'/start '+nonce}})
+    assert policy.for_user('owner').status=='verified'
+    assert policy.for_chat('1234567890','1234567890') is None
+    assert 'administrator' in send.await_args.args[2].lower()
+    send.reset_mock()
+    await bot.handle_update('fake-user-token',{'message':{
+        'chat':{'id':-1234567890,'type':'group'},'from':{'id':1234567890},'text':'/start '+nonce}})
+    send.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_callbacks_only_have_current_owner_granted_features(people,monkeypatch):
+    nonce=policy.request('owner','1234567890')
+    policy.verify_start('1234567890',nonce)
+    policy.approve('default','owner',{'alerts':True,'account_health':False,'mfa_help':False})
+    calls=[]
+    async def mock_call(token, method, payload, **kw):
+        calls.append((method,payload))
+        return {'ok':True}
+    monkeypatch.setattr(bot,'_call',mock_call)
+    message={'chat':{'id':1234567890,'type':'private'}}
+    await bot.handle_update('test-user-token',{'callback_query':{
+        'id':'cb','from':{'id':1234567890},'message':message,'data':'user:accounts'}})
+    assert any('unavailable' in a[1].get('text','') for a in calls)
+    assert not any('linked live Kite' in a[1].get('text','') for a in calls)
+    calls.clear()
+    await bot.handle_update('test-user-token',{'callback_query':{
+        'id':'cb2','from':{'id':9876543210},'message':message,'data':'user:alerts'}})
+    assert calls == []
+
+
+@pytest.mark.asyncio
+async def test_api_user_cannot_self_approve_and_no_nonce_in_status(people):
+    admin, owner=people
+    request=await api.request_enrollment(api.EnrollmentRequest(telegram_id='1234567890'),Response(),owner)
+    assert request['bot_link'].startswith('https://t.me/SterlingUserBot?start=')
+    status=await api.my_telegram(Response(),owner)
+    assert 'start=' not in str(status)
+    assert '1234567890' not in str(status)
+    with pytest.raises(HTTPException) as denied:
+        await api.approve_enrollment('owner',api.GrantRequest(alerts=True,expected_revision=policy.for_user('owner').revision),Response(),owner)
+    assert denied.value.status_code==403
+    with pytest.raises(HTTPException):
+        await api.approve_enrollment('owner',api.GrantRequest(alerts=True,expected_revision=policy.for_user('owner').revision),Response(),admin)
+    match=re.search(r'\?start=([A-Za-z0-9_-]+)',request['bot_link'])
+    policy.verify_start('1234567890',match.group(1))
+    approved=await api.approve_enrollment('owner',api.GrantRequest(alerts=True,expected_revision=policy.for_user('owner').revision),Response(),admin)
+    assert approved['binding']['status']=='approved'
+    assert approved['binding']['features']==['alerts']
+    await api.revoke_enrollment('owner',api.RevokeRequest(expected_revision=policy.for_user('owner').revision),Response(),admin)
+    assert policy.for_chat('1234567890','1234567890') is None
+
+
+def test_middleware_treats_user_enrollment_as_identity_not_kite():
+    from app.core.feature_access import route_policy
+    assert route_policy('/api/v1/telegram-user/enrollment','POST')=='identity'
+    assert route_policy('/api/v1/admin/telegram-user/users','GET')=='administration'
+
+
+def test_stale_administrator_tab_must_not_replace_grants(people):
+    nonce=policy.request('owner','1234567890')
+    policy.verify_start('1234567890',nonce)
+    observed=policy.for_user('owner').revision
+    policy.approve('default','owner',{'alerts':True,'account_health':False,'mfa_help':False}, expected_revision=observed)
+    with pytest.raises(policy.InvalidBinding,match='Reload'):
+        policy.approve('default','owner',{'alerts':False,'account_health':True,'mfa_help':True}, expected_revision=observed)
+    with pytest.raises(policy.InvalidBinding,match='Reload'):
+        policy.revoke('default','owner',expected_revision=observed)
+    assert policy.for_user('owner').features==('alerts',)
+
+
+
+def test_telegram_one_time_link_expires_without_approving(people,monkeypatch):
+    now=1_800_000_000_000
+    monkeypatch.setattr(policy,'_now',lambda:now)
+    nonce=policy.request('owner','1234567890')
+    monkeypatch.setattr(policy,'_now',lambda:now+policy.LINK_TTL_MS+1)
+    with pytest.raises(policy.InvalidBinding,match='expired'):
+        policy.verify_start('1234567890',nonce)
+    assert policy.for_chat('1234567890','1234567890') is None
+
+
+def test_expiring_permissions_stop_all_private_commands_after_expiration(people,monkeypatch):
+    now=1_800_000_000_000
+    monkeypatch.setattr(policy,'_now',lambda:now)
+    nonce=policy.request('owner','1234567890')
+    policy.verify_start('1234567890',nonce)
+    policy.approve('default','owner',{'alerts':True,'account_health':True,'mfa_help':True},expires_ms=now+1000)
+    assert len(policy.for_chat('1234567890','1234567890').features)==3
+    monkeypatch.setattr(policy,'_now',lambda:now+2000)
+    assert policy.for_chat('1234567890','1234567890').features == ()
+
+
+@pytest.mark.asyncio
+async def test_user_bot_cannot_be_same_as_admin_bot_even_with_rotated_token(people,monkeypatch):
+    from app.services.notifications import telegram as admin
+    admin_token='123456789:'+('X'*35)
+    user_token='987654321:'+('Y'*35)
+    monkeypatch.setattr(admin,'TELEGRAM_TOKEN',admin_token)
+    with pytest.raises(ValueError,match='own BotFather'):
+        await bot.verify_bot_token(admin_token)
+    async def fake_call(token,method,payload,**kwargs):
+        return {'ok':True,'result':{'is_bot':True,'id':455,'username':'SameBot'}}
+    monkeypatch.setattr(bot,'_call',fake_call)
+    with pytest.raises(ValueError,match='different Telegram bots'):
+        await bot.verify_bot_token(user_token)
+
+
+@pytest.mark.asyncio
+async def test_unauthorized_user_cannot_modify_bot_configuration(people):
+    _,member=people
+    with pytest.raises(HTTPException) as denied:
+        await api.save_bot(api.BotCredentials(bot_token='123456789:'+('Y'*35)),Response(),member)
+    assert denied.value.status_code==403

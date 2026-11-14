@@ -121,3 +121,16 @@ html:root:is([data-appearance="sterling-control"],[data-appearance="sterling-con
 html:root:is([data-appearance="sterling-control"],[data-appearance="sterling-control-dark"]) .st-ledger-table :is(th,td){font-size:var(--sdl-type-body-size)!important;line-height:20px;min-height:40px}
 html:root:is([data-appearance="sterling-control"],[data-appearance="sterling-control-dark"]) :is(.st-product-badge,.st-ledger-table td>span,.st-ledger-table .instrument-label){font-size:var(--sdl-type-footnote-size)!important}
 html:root:is([data-appearance="sterling-control"],[data-appearance="sterling-control-dark"]) .st-order-ledger .st-ledger-table :is(th,td):is(:nth-child(5),:nth-child(6)){text-align:right;font-variant-numeric:tabular-nums}
+/* Authenticator and recovery use the same controls as sign-in; QR pixels stay unmodified. */
+html:root:is([data-appearance="sterling-control"],[data-appearance="sterling-control-dark"]) .signin-card :is(.signin-helper,.signin-auto-verify-hint,.signin-help,.signin-status){color:var(--sdl-text-secondary);font-size:var(--sdl-type-footnote-size);line-height:20px}
+html:root:is([data-appearance="sterling-control"],[data-appearance="sterling-control-dark"]) .signin-card :is(.signin-start-over,.signin-code-paste,.signin-help>button,.signin-open-app){color:var(--sdl-action);border-color:var(--sdl-border-strong);border-radius:var(--sdl-radius-sm)}
+html:root:is([data-appearance="sterling-control"],[data-appearance="sterling-control-dark"]) .signin-card :is(#sterling-mfa-code,#sterling-mfa-secret,pre){font-family:var(--sdl-font-mono);font-variant-numeric:tabular-nums}
+html:root:is([data-appearance="sterling-control"],[data-appearance="sterling-control-dark"]) .signin-card pre{padding:16px;background:var(--sdl-bg-subtle);border:1px solid var(--sdl-border-default);border-radius:var(--sdl-radius-sm);line-height:24px}
+/* Reflow against the actual workspace width, including narrow panes and browser zoom. */
+.stellar-app[data-control=true] .st-kite{container-type:inline-size;container-name:control-workspace}
+@container control-workspace (max-width:900px){
+ .st-workbench[data-research=true]{grid-template-columns:minmax(0,1fr)}
+ .st-workbench[data-research=true] .st-research-region{height:500px}
+ .st-workspace-controls{gap:12px;flex-wrap:wrap}
+ .st-workspace-controls>.st-segmented{flex-wrap:wrap;max-width:100%}
+}

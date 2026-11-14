@@ -695,7 +695,9 @@ def validate(values: dict[str, Any], base: SnapbackConfig | None = None) -> Snap
     _range(merged, "scalp_round_trip_cost_points", 0.0, 10_000, float)
     _range(merged, "scalp_fixed_cost_inr", 0.0, 100_000, float)
     _range(merged, "scalp_min_net_rr", 0.1, 10.0, float)
-    _range(merged, "scalp_risk_pct", 0.01, 5.0, float)
+    # Sterling-wide per-trade risk cap (CLAUDE.md: risk_pct capped at 2.0%).
+    from app.engines.sterling_kite_engine.schemas import MAX_RISK_PCT
+    _range(merged, "scalp_risk_pct", 0.01, MAX_RISK_PCT, float)
     _range(merged, "scalp_daily_loss_pct", 0.01, 20.0, float)
     _range(merged, "scalp_max_adx", 1.0, 100.0, float)
     _range(merged, "scalp_min_relative_volume", 0.0, 20.0, float)

@@ -46,6 +46,9 @@ def test_app_invalid_key_returns_actionable_error(monkeypatch):
     monkeypatch.setattr(endpoint, '_require_active', lambda user: SimpleNamespace(api_key='synthetic', id='synthetic-account'))
     monkeypatch.setattr(preflight, 'check_login_key', AsyncMock(side_effect=ValueError(preflight.INVALID_KEY_MESSAGE)))
     app = FastAPI(); app.include_router(endpoint.router, prefix='/api/v1')
-    app.dependency_overrides[get_current_user] = lambda: UserContext(user_id='default', username='operator', role='admin')
+    # Interactive Kite login needs the administrator-issued grant; administrators never hold it.
+    from tests.feature_grants import grant_kite_login
+    grant_kite_login('alice')
+    app.dependency_overrides[get_current_user] = lambda: UserContext(user_id='alice', username='operator', role='user')
     with TestClient(app) as client: response = client.get('/api/v1/kite/login-url')
     assert response.status_code == 400 and 'Update the API key' in response.json()['detail']

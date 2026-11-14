@@ -22,9 +22,11 @@ import { DepthLadder, QuoteStats } from '../MarketDepthPanel';
 import { EmaTrendTicket } from './EmaTrendTicket';
 import { AdaptiveEdgePositionCalculator } from '../AdaptiveEdgePositionCalculator';
 import { StatCard, StatCardGrid, type Stat } from './StatCard';
+import { EntryDecisionNote } from './EntryDecision';
 import { ENGINE_LABEL, STATUS_LABEL, type BoardSignal, type BoardStatus } from './boardTypes';
 import { k, tint } from '../../../styles/kiteUI';
 import { fmtMoney, fmtPx } from '../../../lib/format';
+import { WARN_INK, inkOf } from './warnInk';
 
 const STATUS_TONE: Record<BoardStatus, string> = {
   armed: k.blue, running: k.green, weakening: k.amber,
@@ -65,7 +67,7 @@ function Header({ signal, onClose }: { signal: BoardSignal; onClose: () => void 
         {signal.instrument.optionType ?? signal.instrument.kind.toUpperCase()} · {signal.direction.toUpperCase()}
       </span>
       <span style={{
-        fontSize: 9, fontWeight: 700, letterSpacing: '.05em', color: statusTone,
+        fontSize: 9, fontWeight: 700, letterSpacing: '.05em', color: inkOf(statusTone),
         background: tint(statusTone, 12), border: `1px solid ${tint(statusTone, 35)}`, borderRadius: 3, padding: '1px 5px',
       }}>
         {STATUS_LABEL[signal.status]}
@@ -108,7 +110,7 @@ export function BoardDetailPane({ signal, onClose }: { signal: BoardSignal; onCl
     { label: 'LTP', value: px(live), hint: 'Live quote; blank when none is available' },
     { label: 'Entry', value: px(signal.levels.entry) },
     { label: 'SL', value: px(signal.levels.stop), color: signal.levels.stop == null ? undefined : k.red, hint: 'The hard stop set at entry — the original risk' },
-    { label: 'TSL', value: px(signal.levels.trail), color: signal.levels.trail == null ? undefined : k.amber, hint: 'Where the ratchet has reached' },
+    { label: 'TSL', value: px(signal.levels.trail), color: signal.levels.trail == null ? undefined : WARN_INK, hint: 'Where the ratchet has reached' },
     { label: 'Target', value: px(signal.levels.target), color: signal.levels.target == null ? undefined : k.green, hint: 'Where the plan gets out, for an engine that quotes one' },
     { label: 'Exit', value: px(signal.levels.exit), hint: 'Where it actually got out, once it has' },
   ].filter((s) => s.value !== '—' || s.label === 'Entry' || s.label === 'SL');
@@ -127,6 +129,7 @@ export function BoardDetailPane({ signal, onClose }: { signal: BoardSignal; onCl
       {stellar && <StellarSignalLevels entry={signal.levels.entry} stop={signal.levels.stop} target={signal.levels.target} trail={signal.levels.trail}/>}
 
       <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: 12, display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <EntryDecisionNote decision={signal.entryDecision} />
         {signal.reason && (
           <p style={{
             margin: 0, padding: '9px 11px', borderRadius: 4, fontSize: 11.5, lineHeight: 1.55,

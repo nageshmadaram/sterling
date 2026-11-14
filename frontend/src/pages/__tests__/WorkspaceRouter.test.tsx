@@ -17,7 +17,7 @@ vi.mock('../../components/kite/ProfilePhotoCropper', () => ({ ProfilePhotoCroppe
 const base: SessionPolicy = { user_id: 'member', username: 'Member', role: 'user', administrator: false, policy_revision: 0, features: { kite: false, tv: false, radio: false } };
 beforeEach(() => {
   useStore.getState().setTheme('light');
-  useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'',interfaceGuidelines:true});
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'',startScreen:'overview',interfaceGuidelines:true});
   vi.resetAllMocks(); window.history.replaceState({}, '', '/'); vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
   HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
   HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); };
@@ -74,32 +74,26 @@ it('does not expose hidden Kite in the chooser, including direct URL requests', 
   expect(api.post).not.toHaveBeenCalled();
 });
 
-it('opens admin management directly, with no empty-feature message', async () => {
+it('opens an explicit admin management link, with no empty-feature message', async () => {
+  window.history.replaceState({}, '', '/administration');
   show({ ...base, role: 'admin', administrator: true }); await screen.findByText('Central administration mounted');
   expect(screen.queryByText('No features enabled')).toBeNull(); expect(screen.queryByText('Kite runtime mounted')).toBeNull();
 });
-it('makes the Stellar hub available to admins without changing their default management landing', async () => {
-  useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'stellar',base:'light',interfaceGuidelines:true});
-  useStore.getState().setTheme('light');
-  show({...base,role:'admin',administrator:true,features:{kite:true,radio:true,tv:true}});
-  await screen.findByText('Central administration mounted');
-  expect(window.location.pathname).toBe('/');
-  expect(screen.queryByRole('heading',{name:/Welcome/})).toBeNull();
-  fireEvent.click(screen.getByRole('button',{name:'Choose workspace'}));
-  fireEvent.click(screen.getByRole('link',{name:/^Open workspace overview/}));
-  expect(window.location.pathname).toBe('/hub');
-  expect(await screen.findByRole('heading',{name:/Welcome/})).toBeInTheDocument();
-  expect(screen.queryByText('Central administration mounted')).toBeNull();
-  expect(screen.getByRole('main',{name:'Sterling workspace hub'})).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button',{name:'Open administration'}));
-  expect(window.location.pathname).toBe('/administration');
-  await screen.findByText('Central administration mounted');
-  expect(screen.queryByRole('heading',{name:/Welcome/})).toBeNull();
+it('keeps administrators landing in management on / with no entry chooser, whatever the start screen', async () => {
+  for (const startScreen of ['chooser','overview'] as const) {
+    cleanup(); window.history.replaceState({}, '', '/');
+    useAppearance.getState().replace({...DEFAULT_APPEARANCE,startScreen,preset:'stellar',base:'light',interfaceGuidelines:true});
+    useStore.getState().setTheme('light');
+    show({...base,role:'admin',administrator:true,features:{kite:true,radio:true,tv:true}});
+    await screen.findByText('Central administration mounted');
+    expect(screen.queryByRole('dialog',{name:'Choose your workspace'})).toBeNull();
+  }
 });
 
 it('makes Stellar Home reachable through the chooser even when mobile navigation is hidden',async()=>{
-  useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'stellar',base:'light',interfaceGuidelines:true});
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,startScreen:'overview',preset:'stellar',base:'light',interfaceGuidelines:true});
   useStore.getState().setTheme('light');
+  window.history.replaceState({}, '', '/administration');
   show({...base,role:'admin',administrator:true,features:{kite:true,radio:true,tv:true}});
   await screen.findByText('Central administration mounted');
   fireEvent.click(screen.getByRole('button',{name:'Choose workspace'}));
@@ -111,7 +105,7 @@ it('makes Stellar Home reachable through the chooser even when mobile navigation
 });
 
 it('reopens the Stellar admin hub from a direct URL after a browser refresh',async()=>{
-  useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'stellar',base:'light',interfaceGuidelines:true});
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,startScreen:'overview',preset:'stellar',base:'light',interfaceGuidelines:true});
   useStore.getState().setTheme('light');
   window.history.replaceState({},'', '/hub');
   show({...base,role:'admin',administrator:true});
@@ -308,7 +302,7 @@ it('keeps native workspace links for modified clicks without routing the current
 
 
 it('renders the structurally redesigned Stellar hub with permission-filtered navigation', async () => {
-  useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'stellar',base:'light',interfaceGuidelines:true});
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,startScreen:'overview',preset:'stellar',base:'light',interfaceGuidelines:true});
   useStore.getState().setTheme('light');
   const policy={...base,features:{kite:false,radio:true,tv:true},visibility:{kite:false,radio:true,tv:true}};
   show(policy);
@@ -335,7 +329,7 @@ it('renders the structurally redesigned Stellar hub with permission-filtered nav
 });
 
 it('mounts the independent Stellar shell and its one authorized KITE sidebar', async () => {
-  useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'stellar',base:'light',interfaceGuidelines:true});
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,startScreen:'overview',preset:'stellar',base:'light',interfaceGuidelines:true});
   useStore.getState().setTheme('light');
   show({...base,features:{kite:true,radio:true,tv:false}});
   fireEvent.click(await screen.findByRole('button',{name:'Open Kite'}));
@@ -352,19 +346,19 @@ it('mounts the independent Stellar shell and its one authorized KITE sidebar', a
 });
 
 it('does not render the Stellar sidebar when the selected theme returns to classic', async () => {
-  useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'stellar',base:'light',interfaceGuidelines:true});
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,startScreen:'overview',preset:'stellar',base:'light',interfaceGuidelines:true});
   useStore.getState().setTheme('light');
   show({...base,features:{kite:true,radio:true,tv:true}});
   await screen.findByTestId('stellar-app-shell');
   expect(document.querySelector('.stellar-app')).not.toBeNull();
   expect(document.querySelector('.workspace-shell')).toBeNull();
-  act(()=>useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'',interfaceGuidelines:true}));
+  act(()=>useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'',startScreen:'overview',interfaceGuidelines:true}));
   await waitFor(()=>expect(screen.queryByTestId('stellar-app-shell')).toBeNull());
   expect(document.querySelector('.workspace-shell')).not.toHaveClass('stellar-has-rail');
 });
 
 it('keeps original Home composition when Stellar is not selected', async () => {
-  useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'',base:'light',interfaceGuidelines:true});
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,startScreen:'overview',preset:'',base:'light',interfaceGuidelines:true});
   useStore.getState().setTheme('light');
   show({...base,features:{kite:true,radio:true,tv:true}});
   await screen.findByRole('heading',{name:'Choose your workspace'});
@@ -375,7 +369,7 @@ it('keeps original Home composition when Stellar is not selected', async () => {
 
 
 it('collapses Stellar navigation for a zero-grant account without hiding access requests', async () => {
-  useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'stellar',base:'light',interfaceGuidelines:true});
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,startScreen:'overview',preset:'stellar',base:'light',interfaceGuidelines:true});
   useStore.getState().setTheme('light');
   show({...base,features:{kite:false,radio:false,tv:false}});
   await screen.findByRole('heading',{name:'No workspaces assigned'});
@@ -389,7 +383,7 @@ it('collapses Stellar navigation for a zero-grant account without hiding access 
 
 it('refuses granted-but-hidden direct workspace URLs until visibility is restored', async () => {
   useAppearance.getState().replace({
-    ...DEFAULT_APPEARANCE,preset:'stellar',base:'light',interfaceGuidelines:true,
+    ...DEFAULT_APPEARANCE,startScreen:'overview',preset:'stellar',base:'light',interfaceGuidelines:true,
   });
   useStore.getState().setTheme('light');
   const restricted = {
@@ -431,4 +425,44 @@ it('does not reuse a different account’s cached GitHub capability',async()=>{
  api.get.mockImplementation(async(path:string)=>path==='/api/v1/auth/me'?base:{user_id:'other',active:true,administrator:true,sections:{integrations:{visible:true,grants:[]}}});
  const client=new QueryClient({defaultOptions:{queries:{retry:false}}});render(<QueryClientProvider client={client}><WorkspaceRouter/></QueryClientProvider>);
  await screen.findByRole('heading',{name:'GitHub viewing access required'});expect(screen.queryByText('Independent GitHub workspace mounted')).toBeNull();
+});
+
+for (const administrator of [false]) it(`defaults to the compact entry chooser for ${administrator ? 'administrators' : 'members'}`, async () => {
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'',interfaceGuidelines:true});
+  show({...base,administrator,features:{kite:false,radio:true,tv:true},visibility:{kite:false,radio:true,tv:true}});
+  const dialog=within(await screen.findByRole('dialog',{name:'Choose your workspace'}));
+  expect(dialog.queryByRole('button',{name:/Kite/})).toBeNull();
+  expect(dialog.getByRole('link',{name:'Open Echo'})).toHaveAttribute('href','/radio');
+  expect(document.querySelector('dialog .st-workspace-model')).toBeNull();
+  expect(screen.queryByText('Central administration mounted')).toBeNull();
+  fireEvent.click(dialog.getByRole('link',{name:'Open Echo'}));
+  await screen.findByText('radio runtime mounted');
+  expect(screen.queryByRole('dialog',{name:'Choose your workspace'})).toBeNull();
+  expect(api.post).not.toHaveBeenCalled();
+});
+it('skips the entry chooser in Meridian, whose home is already the workspace list', async () => {
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'meridian',base:'light',interfaceGuidelines:true});
+  useStore.getState().setTheme('light');
+  show({...base,features:{kite:true,radio:true,tv:true}});
+  await waitFor(()=>expect(screen.queryByText(/Access could not be verified/)).toBeNull());
+  await new Promise(r=>setTimeout(r,50));
+  expect(screen.queryByRole('dialog',{name:'Choose your workspace'})).toBeNull();
+});
+it('dismisses the default entry chooser to the overview and allows it to be reopened',async()=>{
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'',interfaceGuidelines:true});
+  show({...base,features:{kite:true,radio:true,tv:true}});
+  const dialog=await screen.findByRole('dialog',{name:'Choose your workspace'});
+  fireEvent.click(within(dialog).getByRole('button',{name:'Close workspace selector'}));
+  expect(screen.queryByRole('dialog',{name:'Choose your workspace'})).toBeNull();
+  expect(document.querySelectorAll('.workspace-launcher .st-workspace-model')).toHaveLength(3);
+  fireEvent.click(screen.getByRole('button',{name:'Choose workspace'}));
+  expect(screen.getByRole('dialog',{name:'Choose your workspace'})).toBeInTheDocument();
+});
+for(const path of ['/radio','/hub','/administration','/?account=appearance']) it(`preserves direct ${path} links with the default entry preference`,async()=>{
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'',interfaceGuidelines:true});
+  window.history.replaceState({},'',path);
+  show({...base,administrator:true,features:{kite:true,radio:true,tv:true}});
+  await screen.findByRole('button',{name:'Choose workspace'});
+  expect(screen.queryByRole('dialog',{name:'Choose your workspace'})).toBeNull();
+  expect(window.location.pathname + window.location.search).toBe(path);
 });

@@ -4,7 +4,7 @@ import {render,fireEvent,cleanup} from '@testing-library/react';
 import {useMediaMaterial} from '../useMediaMaterial';
 import {applyAppearance,DEFAULT_APPEARANCE} from '../../../appearance/store';
 function Frame(){const frame=useRef<HTMLIFrameElement>(null);const loaded=useMediaMaterial(frame);return <iframe onLoad={loaded} ref={frame} title="fixture"/>;}
-afterEach(()=>{cleanup();applyAppearance(DEFAULT_APPEARANCE,'light','home');});
+afterEach(()=>{cleanup();applyAppearance({...DEFAULT_APPEARANCE,preset:''},'light','home');});
 it('replays the material after document load and clears it when switching to classic',()=>{
   const view=render(<Frame/>);
   const frame=view.getByTitle('fixture') as HTMLIFrameElement;
@@ -14,7 +14,7 @@ it('replays the material after document load and clears it when switching to cla
   post.mockClear();fireEvent.load(frame);
   expect(post).toHaveBeenCalledTimes(1);
   expect(Object.keys(post.mock.calls[0][0].tokens)).toEqual(['sm-bg','sm-surface','sm-text','sm-border','text-muted']);
-  applyAppearance(DEFAULT_APPEARANCE,'light','radio');
+  applyAppearance({...DEFAULT_APPEARANCE,preset:''},'light','radio');
   expect(post).toHaveBeenLastCalledWith(expect.objectContaining({preset:'default',tokens:{}}),'*');
 });
 it('accepts readiness only from its own frame',()=>{
@@ -44,7 +44,7 @@ it('Stellar media materials propagate across variants and clear without affectin
     tokens:expect.objectContaining({'sm-bg':'#0b1018','sm-surface':'#141d29'}),
   }),'*');
   post.mockClear();
-  applyAppearance(DEFAULT_APPEARANCE,'dark','radio');
+  applyAppearance({...DEFAULT_APPEARANCE,preset:''},'dark','radio');
   expect(post).toHaveBeenLastCalledWith(expect.objectContaining({
     type:'sterling.media.material',preset:'default',tokens:{},
   }),'*');

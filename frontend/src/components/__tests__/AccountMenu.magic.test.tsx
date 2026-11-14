@@ -7,6 +7,7 @@ const profileFixture=vi.hoisted(()=>({photo:''}));
 vi.mock('../kite/ProfileMenu',()=>({useSterlingProfile:()=>({data:{username:'Member',photo:profileFixture.photo}})}));
 beforeEach(()=>{
   profileFixture.photo='';
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:''});
   HTMLDialogElement.prototype.showModal=function(){this.setAttribute('open','');};
   HTMLDialogElement.prototype.close=function(){this.removeAttribute('open');};
   vi.stubGlobal('matchMedia',vi.fn((query:string)=>({
@@ -14,7 +15,7 @@ beforeEach(()=>{
     addEventListener:vi.fn(),removeEventListener:vi.fn(),
   })));
 });
-afterEach(()=>{cleanup();vi.unstubAllGlobals();useAppearance.getState().replace(DEFAULT_APPEARANCE);useStore.getState().setTheme('light');});
+afterEach(()=>{cleanup();vi.unstubAllGlobals();useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:''});useStore.getState().setTheme('light');});
 
 // Home, Administration, TV and Radio render AccountMenu without showEurope.
 it.each([undefined,'tv','radio'] as const)('offers Magic outside KITE (mediaKind=%s) while Europe stays KITE-only',mediaKind=>{
@@ -110,4 +111,14 @@ it('preserves the focused app action when installation guidance appears',()=>{
   install.focus();fireEvent.click(install);
   expect(screen.getByRole('button',{name:'Install app'})).toBe(install);
   expect(document.activeElement).toBe(install);
+});
+
+it('opens the full Appearance settings directly from the Classic account menu',async()=>{
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:''});
+  const listener=vi.fn();window.addEventListener('sterling-open-profile',listener);
+  render(<AccountMenu/>);fireEvent.click(screen.getByRole('button',{name:'Menu'}));
+  fireEvent.click(screen.getByRole('button',{name:'Appearance'}));
+  await waitFor(()=>expect(listener).toHaveBeenCalled());
+  expect((listener.mock.calls[0][0] as CustomEvent).detail).toEqual({section:'appearance'});
+  window.removeEventListener('sterling-open-profile',listener);
 });

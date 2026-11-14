@@ -6,9 +6,9 @@ import {
 import Header from '../../src/components/Header';
 import { ThemePicker } from '../../src/components/ThemePicker';
 import { api } from '../../src/services/api';
-import { stopRetryLoop } from '../../src/services/preferences';
+import { signOutAndRevoke } from '../../src/services/signOut';
 import { themeFor,isStellarNativeTheme,type NativeThemePalette } from '../../src/styles/theme';
-import { useStore, useTheme } from '../../src/store/useStore';
+import { useTheme } from '../../src/store/useStore';
 
 
 export default function SettingsDashboard() {
@@ -18,6 +18,7 @@ export default function SettingsDashboard() {
   const styles = React.useMemo(() => makeStyles(palette,stellar), [palette,stellar]);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   
   // States
   const [killSwitch, setKillSwitch] = useState({ enabled: false, reason: '' });
@@ -158,7 +159,14 @@ export default function SettingsDashboard() {
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>BROKER ACCOUNT</Text>
           <Text style={styles.cardSubtitle}>Orders use your connected Kite account. Check account readiness and entry safeguards before trading.</Text>
-          <TouchableOpacity onPress={() => { stopRetryLoop(); useStore.getState().setSession('', ''); }}>
+          <TouchableOpacity disabled={signingOut} onPress={() => {
+            if (signingOut) return;
+            setSigningOut(true);
+            void signOutAndRevoke().then(revoked => {
+              if (!revoked) Alert.alert('Signed out locally',
+                'Server-wide token revocation could not be confirmed. Revoke other sessions when connected.');
+            }).finally(() => setSigningOut(false));
+          }}>
             <Text style={{ color: palette.colors.blue, paddingVertical: 12 }}>Sign out</Text>
           </TouchableOpacity>
         </View>

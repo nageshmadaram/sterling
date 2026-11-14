@@ -1243,7 +1243,7 @@ export function SterlingKiteEnginePane({ onSelectSignal, onOpenChart }: Props) {
             display: 'flex', alignItems: 'center', gap: 8,
             padding: '5px 10px', flexShrink: 0,
             fontSize: 11, fontWeight: 600, letterSpacing: '0.02em',
-            color: k.amber,
+            color: 'var(--k-warn-ink)',
             background: `color-mix(in srgb, ${k.amber} 12%, transparent)`,
             borderBottom: `1px solid color-mix(in srgb, ${k.amber} 35%, transparent)`,
           }}

@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 
+const sdlCss = readFileSync(new URL('../src/sdl/tokens.css', import.meta.url), 'utf8');
 const globalCss = readFileSync(new URL('../src/styles/globals.css', import.meta.url), 'utf8');
 const verifyCss = readFileSync(new URL('../src/components/kite/KiteVerificationLayout.css', import.meta.url), 'utf8');
 const compactCss = readFileSync(new URL('../src/components/kite/KiteConnectedSheet.css', import.meta.url), 'utf8');
@@ -20,7 +21,7 @@ function fixture(protectedLogout: boolean): string {
        </section>`
     : '';
   return `<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-    <style>${globalCss}\n${verifyCss}\n${compactCss}</style></head><body style="margin:0">
+    <style>${sdlCss}\n${globalCss}\n${verifyCss}\n${compactCss}</style></head><body style="margin:0">
     <div class="kite-session-overlay kite-sheet-backdrop" style="position:fixed;inset:0;" role="dialog" aria-modal="true">
       <div class="kite-session-panel kite-sheet-panel" data-compact-connected="true"
            style="--kite-sheet-height:56dvh">

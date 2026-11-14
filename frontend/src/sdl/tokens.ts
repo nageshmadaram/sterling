@@ -93,6 +93,47 @@ export const SDL_ACCENT = {
 };
 
 /** [size px, line-height px, weight] */
+// Options-intelligence lab chart palette: fixed hues (not theme-switched) so the
+// 3D lab reads the same in every theme. Names are positional by design.
+export const SDL_CHART: Record<string, string> = {
+  '01': '#39404a',
+  '02': '#131722',
+  '03': '#f0f3f8',
+  '04': '#a7afc0',
+  '05': '#386cb2',
+  '06': '#86b7ed',
+  '07': '#2b6598',
+  '08': '#0d2745',
+  '09': '#76b8ff',
+  '10': '#79b9ff',
+  '11': '#235075',
+  '12': '#4899cc',
+  '13': '#50a8e5',
+  '14': '#559ee2',
+  '15': '#ed9568',
+  '16': '#54b6bc',
+  '17': '#9c483c',
+  '18': '#216876',
+  '19': '#d97475',
+  '20': '#d66b7e',
+  '21': '#63a8e2',
+  '22': '#88b9db',
+  '23': '#d46b79',
+  '24': '#e3a678',
+  '25': '#7b8da3',
+  '26': '#58b4bb',
+  '27': '#8098ab',
+  '28': '#e68b8b',
+  '29': '#4fb4a4',
+  '30': '#e48184',
+  '31': '#55b9a9',
+  '32': '#9ca8b2',
+  '33': '#d67e86',
+  '34': '#4db8b2',
+  '35': '#db8ca0',
+  '36': '#62aadf',
+};
+
 export const SDL_TYPE: Record<string, [number, number, number]> = {
   caption: [11, 14, 500],
   footnote: [12, 16, 400],
@@ -131,7 +172,7 @@ export const SDL_ELEVATION = {
  * Toasts and the critical banner sit above the legacy KITE layers (maximised
  * pane 12000, order ticket 100100) until those move onto SDL layers too.
  */
-export const SDL_LAYER = { base: 0, sticky: 10, dock: 20, popover: 100110, overlay: 100120, toast: 100200, banner: 100300 };
+export const SDL_LAYER = { base: 0, sticky: 10, dock: 20, popover: 100110, overlay: 210000, toast: 220000, banner: 230000 };
 
 export const SDL_MOTION = {
   fast: '120ms',
@@ -157,6 +198,7 @@ export function sdlCss(): string {
     ...Object.entries(SDL_LAYER).map(([k, v]): [string, string] => [`layer-${k}`, String(v)]),
     ...Object.entries(SDL_MOTION).map(([k, v]): [string, string] => [`motion-${k}`, v]),
     ...Object.entries(SDL_TYPE).flatMap(([k, [size, line, weight]]): [string, string][] => [[`type-${k}-size`, px(size)], [`type-${k}-line`, px(line)], [`type-${k}-weight`, String(weight)]]),
+    ...Object.entries(SDL_CHART).map(([k, v]): [string, string] => [`chart-${k}`, v]),
     ['font-sans', SDL_FONT.sans],
     ['font-mono', SDL_FONT.mono],
     ['scrim-blur', px(SDL_SCRIM_BLUR)],

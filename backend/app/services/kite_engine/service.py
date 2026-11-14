@@ -26,6 +26,7 @@ from app.services.simulation.seam import is_live_like as _live_like
 from app.services.simulation.identity import is_sim_uid
 from app.services.kite_engine import fill_ledger
 from app.services.kite_engine import canonical_entry, monitor, order_journal, positions, protection, protective_stop, sizing, state
+from app.services.kite_engine import entry_decisions
 from app.services.kite_engine import futures as futures_mod
 from app.services.kite_engine import lifecycle_alerts as _lifecycle_alerts
 from app.services.kite_engine.greeks import (
@@ -1692,7 +1693,8 @@ def _make_place_cb(client, uid: str):
     async def _serialized(row, item):
         async with _entry_locks.setdefault(uid, asyncio.Lock()):
             with _journal.st_scope(uid, row):   # trade journal: refusals logged while deciding this row are its skips
-                await _cb(row, item)
+                with entry_decisions.scope(uid, row):   # board: one "why (not) traded" per signal
+                    await _cb(row, item)
     return _serialized
 
 
@@ -2404,7 +2406,73 @@ def autoexec_enable_blockers(uid: str, *, was_on: bool, now_on: bool) -> List[st
     """
     if not now_on or was_on:
         return []
-    return autoexec_preflight(uid)
+    return autoexec_preflight(uid) + arming_readiness_blockers(uid)
+
+
+def arming_readiness_blockers(uid: str) -> List[str]:
+    """Account-level health that arming REAL-MONEY automatic entry needs; empty = ready.
+
+    ``autoexec_preflight`` asks whether the positions already held are accounted
+    for. This asks whether the account itself can be trusted to run unattended:
+    a logged-in broker session, a sane risk config and breakers that are not
+    tripped. Every reason is a plain sentence the UI shows as-is.
+
+    The virtual Simulation tenant has no broker session or real money, so it is
+    never refused here. Stored state only: no broker call, so it can run inline
+    on a config write.
+    """
+    if is_sim_uid(uid):
+        return []
+    reasons: List[str] = []
+
+    # 1. Broker session: an active Zerodha account with an unexpired token.
+    try:
+        from app.services.exchanges.kite import accounts as kite_accounts, session as kite_session
+        acct = kite_accounts.get_active(uid)
+        if acct is None:
+            reasons.append("No Zerodha account is connected. Add one in Connect, then log in.")
+        elif not kite_accounts.is_sim_account(acct):
+            if not acct.api_key:
+                reasons.append("The Zerodha account has no API key. Set it in Connect.")
+            elif not acct.access_token_enc or kite_session.is_expired(acct.token_expires_at):
+                reasons.append("The Zerodha session is logged out or expired. Log in again in Connect.")
+    except Exception as exc:  # noqa: BLE001 - an unreadable session is not a healthy one
+        reasons.append(f"The Zerodha session could not be checked ({type(exc).__name__}).")
+
+    # 2. Risk config: per-trade risk within the cap, a daily-loss cap, risk guards on.
+    try:
+        from app.engines.sterling_kite_engine.schemas import MAX_RISK_PCT
+        cfg = state.get_effective_config(uid)
+        if float(cfg.risk_pct or 0.0) > MAX_RISK_PCT:
+            reasons.append(f"Risk per trade is {cfg.risk_pct}%, above the {MAX_RISK_PCT}% cap. Lower it first.")
+        if getattr(cfg, "max_daily_loss_pct", None) is None:
+            reasons.append("No daily loss limit is set. Set one in Trading Config first.")
+        if not bool(getattr(cfg, "wire_risk_infra", True)):
+            reasons.append("Portfolio risk guards (drawdown breaker, correlation sizing) are off. Turn them on first.")
+    except Exception as exc:  # noqa: BLE001
+        reasons.append(f"The risk settings could not be read ({type(exc).__name__}).")
+
+    # 3. Breakers: kill switch, drawdown breaker, today's daily loss.
+    try:
+        ks = live_safety.effective_kill_switch_state()
+        if ks.get("enabled"):
+            reasons.append(f"The kill switch is on ({ks.get('reason') or 'manual halt'}). New entries are stopped.")
+    except Exception as exc:  # noqa: BLE001
+        reasons.append(f"The kill switch state could not be read ({type(exc).__name__}).")
+    dd = state.drawdown_status(uid)
+    dd_state = str(dd.get("state") or "")
+    if dd_state in {"halt", "reset"}:
+        reasons.append(f"The drawdown breaker is {dd_state.upper()}: new entries are blocked until it is reset.")
+    elif dd_state == "unknown":
+        reasons.append("The drawdown breaker state could not be read. New entries are blocked until it is.")
+    try:
+        loss = live_safety.daily_loss_state(uid=uid)
+        if loss.get("level") == "halt":
+            reasons.append(f"Today's loss (₹{-float(loss.get('pnl_inr') or 0):,.0f} incl. open positions) "
+                           f"has reached the daily loss limit. New entries are blocked for today.")
+    except Exception as exc:  # noqa: BLE001
+        reasons.append(f"Today's loss could not be read ({type(exc).__name__}).")
+    return reasons
 
 
 def pnl_reconciliation_blockers(uid: str) -> List[str]:

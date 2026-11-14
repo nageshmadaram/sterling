@@ -1,3 +1,4 @@
+import {WorkbenchPreferenceOwner} from '../components/stellar/WorkbenchPreferenceOwner';
 import {ControlHome} from '../control/ControlHome';
 import {isControlPreset} from '../styles/controlTheme';
 import {useConfigurationCapabilities,configurationAllowed} from '../hooks/useConfigurationCapabilities';
@@ -14,9 +15,11 @@ import {useMobileBackLayer} from '../hooks/useMobileBackLayer';
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../utils/api';
+import { isMeridianPreset } from '../styles/meridianTheme';
 import { PreferenceGate } from '../components/auth/PreferenceGate';
 import { AccountMenu } from '../components/AccountMenu';
 import { ProfileMenu } from '../components/kite/ProfileMenu';
+import {accountSectionFromLocation} from '../components/stellar/StellarAccountHeading';
 import { hasUnsavedDraft } from '../components/kite/config/unsavedDraftGuard';
 import { SterlingLogo } from '../components/SterlingLogo';
 import { WorkspaceChooser, WorkspaceDialog, WORKSPACE_NAMES, type Workspace } from '../components/WorkspaceChooser';
@@ -70,12 +73,10 @@ export function WorkspaceRouter() {
   const denied=[401,403].includes((policy.error as Error & {status?:number}|null)?.status||0);
   const session = policy.data && !denied && (!policy.isError || Date.now()-policy.dataUpdatedAt<60_000) ? policy.data : undefined;
   const githubAllowed=!!session&&!capabilities.isError&&capabilities.data?.user_id===session.user_id&&configurationAllowed(capabilities.data,'integrations');
-  // Administrators land in management; feature grants never determine management authority.
   const appearance = useAppearance(s => s.settings);
   const theme = useTheme();
-  // Preserve the existing administrator default landing on '/', but make the
-  // redesigned hub reachable explicitly. Otherwise admins can never see the
-  // Stellar Home layout even when the theme is selected.
+  // Administrators keep landing in management on '/'; the redesigned hub stays
+  // reachable explicitly. Feature grants never determine management authority.
   const current = destination === 'hub' ? 'home' :
     destination === 'home' && session?.administrator ? 'administration' : destination;
   useLayoutEffect(() => {
@@ -123,7 +124,7 @@ export function WorkspaceRouter() {
   const stellarLayout = isActiveWorkbenchAppearance(appearance.preset, theme);
   const onWorkspaceHome = session ? () => navigate('hub') : undefined;
   const chooser = session && <WorkspaceChooser showHeading={!stellarLayout} features={session.features} visibility={session.visibility} administrator={session.administrator} onSelect={navigate} onAdmin={() => navigate('administration')} onHome={current==='home'?undefined:onWorkspaceHome} githubAllowed={githubAllowed} onGitHub={()=>navigate('github')} />;
-  // Modal uses the reference design; keep the full workspace hub on /.
+  // Both the sign-in landing and the workspace switcher share the compact design.
   const dialogChooser = session && <WorkspaceChooser
     features={session.features} visibility={session.visibility}
     administrator={session.administrator} onSelect={navigate}
@@ -140,20 +141,24 @@ export function WorkspaceRouter() {
     session?.features[feature] && session?.visibility?.[feature] !== false);
   const page = <>
     {policy.isLoading || (current==='github'&&capabilities.isLoading) ? <StartupPending/> : !session ? <main className="workspace-state"><h1>Access could not be verified</h1><p role="alert">{policy.error?.message || 'Try the connection again.'}</p><button onClick={() => void policy.refetch()}>Retry</button></main> :
-      current==='github'&&capabilities.isError ? <main className="workspace-state"><h1>GitHub access unavailable</h1><p role="alert">Access could not be verified. Try again.</p><button type="button" onClick={()=>void capabilities.refetch()}>Retry GitHub access</button></main> :
+      <PreferenceGate key={session.user_id} userId={session.user_id}>
+        <WorkbenchPreferenceOwner userId={session.user_id}/>
+        <WorkspaceEntryChooser key={destination} startup={destination === 'home' && !session.administrator} open={chooserOpen}
+          onClose={() => setChooserOpen(false)}>{dialogChooser}</WorkspaceEntryChooser>
+      {current==='github'&&capabilities.isError ? <main className="workspace-state"><h1>GitHub access unavailable</h1><p role="alert">Access could not be verified. Try again.</p><button type="button" onClick={()=>void capabilities.refetch()}>Retry GitHub access</button></main> :
       !allowed && FEATURES.includes(current as Feature) && session.visibility?.[current as Feature] === false ? <main className="workspace-access-state"><button type="button" className="bac-btn workspace-access-back" onClick={() => navigate('home')}>← Back to workspaces</button><p className="workspace-eyebrow">WORKSPACE ACCESS</p><h1>Workspace unavailable</h1><p>This workspace is not shown for your account. Contact your administrator if you need assistance.</p></main> :
       !allowed && FEATURES.includes(current as Feature) ? <WorkspaceAccessRequest key={current} feature={current as Feature} onBack={() => navigate('home')} /> : !allowed ? <main className="workspace-state"><h1>{current==='github'?'GitHub viewing access required':'Administrator access required'}</h1>{current==='github'&&<p>Your administrator can enable GitHub in Access settings.</p>}<button onClick={() => navigate('home')}>Return to your workspaces</button></main> :
-      <PreferenceGate key={session.user_id} userId={session.user_id}>
+      <>
         <MediaDeck current={current} session={session}/>
         {current === 'home' ? (stellarLayout
           ? (isControlPreset(appearance.preset) ? <ControlHome session={session} onNavigate={navigate} githubAllowed={githubAllowed}/> : <StellarHub session={session} onNavigate={navigate} githubAllowed={githubAllowed}/>)
           : <main className="workspace-launcher">{chooser}</main>) : current === 'administration' || current === 'kite' || current === 'github' ? <Suspense fallback={<StartupOrLoader><main className="workspace-state" role="status" aria-live="polite"><Icons8Loader workspace={current === 'kite' ? 'kite' : 'data'} random={true} text={`Loading ${current === 'kite' ? 'KITE workspace' : current==='github'?'GitHub':'administration'}…`} size="large" /></main></StartupOrLoader>}>{current === 'github' ? <GitHubWorkspace/> : current === 'administration' ? <Administration/> : <KiteRuntime/>}</Suspense> : null}
+      </>}
       </PreferenceGate>}
     {/* Account editing has its own authenticated API. Preserve a crop/draft
         across a failed workspace-policy poll; protected workspaces above
         still fail closed until the current policy can be verified. */}
     {policy.data && <ProfileMenu hiddenTrigger mediaKind={current==='tv'||current==='radio'?current:undefined} />}
-    <WorkspaceDialog open={chooserOpen} onClose={() => setChooserOpen(false)}>{dialogChooser}</WorkspaceDialog>
   </>;
   return <StellarAppShell enabled={stellarLayout} current={current} session={session}
     allowed={allowed} githubAllowed={githubAllowed} verifiedAt={policy.dataUpdatedAt} onNavigate={navigate}
@@ -161,4 +166,19 @@ export function WorkspaceRouter() {
       <span className="workspace-current workspace-active-name" data-testid="workspace-active-name">{FEATURES.includes(current as Feature) ? WORKSPACE_NAMES[current as Feature] : current === 'administration' ? 'Administration' : current === 'github' ? 'GitHub' : ''}</span>
       <div id="workspace-toolbar" className="workspace-personal"/><AccountMenu mediaKind={current === 'tv' || current === 'radio' ? current : undefined}/>
     </header>}>{page}</StellarAppShell>;
+}
+
+/** Mount only after this user's preferences are restored. Direct workspace and
+ * /hub links stay direct; closing the entry chooser reveals the overview. */
+function WorkspaceEntryChooser({startup, open, onClose, children}: {
+  startup: boolean; open: boolean; onClose: () => void; children: React.ReactNode;
+}) {
+  const startScreen = useAppearance(state => state.settings.startScreen);
+  // Meridian's own home is already a workspace list/cards (meridianHome), so a
+  // second chooser on top of it would be redundant.
+  const meridian = useAppearance(state => isMeridianPreset(state.settings.preset));
+  const [offerEntry] = useState(() => startup && !accountSectionFromLocation());
+  const [dismissed, setDismissed] = useState(false);
+  return <WorkspaceDialog open={open || (offerEntry && !dismissed && !meridian && startScreen === 'chooser')}
+    onClose={() => { setDismissed(true); onClose(); }}>{children}</WorkspaceDialog>;
 }

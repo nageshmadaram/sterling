@@ -1,6 +1,7 @@
 from pydantic import field_validator
 from pydantic_settings import BaseSettings
 from typing import List
+from urllib.parse import urlsplit
 
 
 class Settings(BaseSettings):
@@ -47,6 +48,48 @@ class Settings(BaseSettings):
                     pass
             return [s.strip().strip('"\'') for s in stripped.split(",") if s.strip()]
         return v
+
+    @field_validator("cors_origins", mode="after")
+    @classmethod
+    def _require_explicit_trusted_origins(cls, origins: List[str]) -> List[str]:
+        """Never turn an operator typo or wildcard into credentialed CORS trust.
+
+        Canonical public web can use same-origin fetch without CORS.
+        Cross-origin browser clients must be listed explicitly as complete
+        scheme + authority, without userinfo, path, query or fragment.
+        """
+        valid: List[str] = []
+        for value in origins:
+            if not isinstance(value, str):
+                raise ValueError("CORS origins must be explicit URI strings")
+            origin = value.strip()
+            try:
+                parsed = urlsplit(origin)
+                hostname = (parsed.hostname or "").lower()
+                port = parsed.port  # raises ValueError for malformed ports
+            except ValueError:
+                raise ValueError("Invalid CORS origin") from None
+            local = hostname in {"localhost", "127.0.0.1", "::1"}
+            authority = parsed.netloc
+            if (
+                not origin
+                or "*" in origin
+                or origin.lower() == "null"
+                or parsed.scheme not in {"http", "https"}
+                or (parsed.scheme == "http" and not local)
+                or not hostname
+                or parsed.username is not None
+                or parsed.password is not None
+                or parsed.path
+                or parsed.query
+                or parsed.fragment
+                or any(char.isspace() for char in origin)
+                or not authority
+            ):
+                raise ValueError("CORS origin must be an explicit trusted HTTPS origin")
+            if origin not in valid:
+                valid.append(origin)
+        return valid
 
     model_config = {
         "env_file": ".env",

@@ -1,0 +1,451 @@
+/*
+ * Meridian visual treatment (Light "meridian" and Dark "meridian-dark").
+ * App-wide: Home, Administration, KITE, and the TV/Radio shells. Tokens live
+ * in meridianTheme.ts.
+ *
+ * Presentation only. No layout, routing, workflow, broker, chart-engine,
+ * media-playback or font-download changes. Trading semantics are untouched:
+ * no buy/sell, P&L, signal-row or study colours are set here, and the Kite
+ * orange navigation identity stays exactly as in Light/Dark.
+ *
+ * House rules (see frontend/DESIGN.md):
+ *   - Flat surfaces: no gradient fills, no gradient text, no glow, no lift.
+ *   - A card inside a card drops its shadow and fill (one level of depth).
+ *   - Icons sit bare beside labels; no rounded-square tile behind them.
+ *   - Figures use tabular numerals so columns align.
+ *   - Focus is amber, selection is teal; they never look alike.
+ *   - All motion is opacity/colour only and off for reduced motion or Motion: off.
+ */
+
+/* 01 — Global: selection, scrollbars, focus, type, fields. */
+:root[data-appearance^="meridian"] {
+  /* Settings > Themes & appearance > Meridian > Density. Standard is the default. */
+  --mr-cell-y: 7px;
+  --mr-cell-x: 10px;
+  --mr-row-y: 16px;
+  scrollbar-color: var(--border-strong) transparent;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+:root[data-appearance^="meridian"][data-meridian-density="compact"] { --mr-cell-y: 4px; --mr-cell-x: 8px; --mr-row-y: 10px; }
+:root[data-appearance^="meridian"][data-meridian-density="roomy"] { --mr-cell-y: 11px; --mr-cell-x: 14px; --mr-row-y: 22px; }
+:root[data-appearance="meridian"] { color-scheme: light; }
+:root[data-appearance="meridian-dark"] { color-scheme: dark; }
+:root[data-appearance^="meridian"] ::selection {
+  background: var(--accent-glow);
+  color: inherit;
+}
+:root[data-appearance^="meridian"] :is(button,a,input,select,textarea,summary,[tabindex],[role="tab"],[role="menuitem"],[role="menuitemradio"],[role="switch"]):focus-visible {
+  outline: 2px solid var(--border-focus) !important;
+  outline-offset: 2px !important;
+  box-shadow: none !important;
+}
+:root[data-appearance^="meridian"] :is(h1,h2,h3) { text-wrap: balance; }
+:root[data-appearance^="meridian"] :is(p,li,dd,figcaption) { text-wrap: pretty; }
+/* Figures: tabular numerals wherever numbers are compared or scanned. */
+:root[data-appearance^="meridian"] :is(table,td,th,output,time,kbd,[data-numeric],.num,.mono,.st-number) {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+
+/* 02 — Fields, one rule per control kind. */
+:root[data-appearance^="meridian"] :is(input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]):not([type="file"]):not([type="button"]):not([type="submit"]):not([type="reset"]),textarea,select) {
+  color: var(--text-primary);
+  background-color: var(--bg-elevated);
+  border-color: var(--border-default);
+  caret-color: var(--accent-primary);
+}
+:root[data-appearance^="meridian"] :is(input,textarea,select):hover:not(:disabled):not(:focus) {
+  border-color: var(--border-strong);
+}
+:root[data-appearance^="meridian"] :is(input,textarea,select):focus {
+  border-color: var(--accent-primary);
+}
+:root[data-appearance^="meridian"] :is(input,textarea)::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+:root[data-appearance^="meridian"] :is(input,textarea,select):is(:disabled,[readonly]) {
+  background-color: var(--bg-subtle);
+  color: var(--text-tertiary);
+}
+:root[data-appearance^="meridian"] :is(input,textarea,select):is([aria-invalid="true"],:user-invalid) {
+  border-color: var(--danger);
+}
+:root[data-appearance^="meridian"] input[type="number"] {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+:root[data-appearance^="meridian"] :is(input[type="checkbox"],input[type="radio"],input[type="range"],progress,meter) {
+  accent-color: var(--accent-primary);
+}
+:root[data-appearance^="meridian"] input[type="file"]::file-selector-button {
+  background: var(--bg-subtle);
+  color: var(--text-primary);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+}
+:root[data-appearance^="meridian"] :is(label,legend) { color: var(--text-secondary); }
+:root[data-appearance^="meridian"] :is(button,[role="button"]):disabled {
+  opacity: .6;
+  cursor: not-allowed;
+}
+:root[data-appearance^="meridian"] :is(select,input,textarea) { border-radius: var(--radius-sm); }
+
+/* The sign-in fields keep a Kite-orange focus ring everywhere (workspace.css and product.css). On
+   the Meridian sign-in screen, which now follows the saved theme, that sits beside a Meridian
+   action colour, so use Meridian's own focus colour there like every other field. */
+:root[data-appearance^="meridian"] .sterling-signin .signin-card input:not([type="checkbox"]):is(:focus,:focus-visible) {
+  border-color: var(--border-focus) !important;
+  outline: 2px solid var(--border-focus) !important;
+  outline-offset: 2px !important;
+  box-shadow: none !important;
+}
+
+/* 03 — App shell outside KITE: one flat canvas. No decorative layers. */
+:root[data-appearance^="meridian"] .workspace-shell:not(.is-kite) {
+  background: var(--bg-base);
+  color: var(--text-primary);
+}
+:root[data-appearance^="meridian"] .workspace-shell:not(.is-kite) :is(.workspace-media,.workspace-media-layer) {
+  background-color: var(--bg-base);
+}
+:root[data-appearance^="meridian"] .workspace-shell:not(.is-kite) .workspace-media-toolbar {
+  background: var(--bg-elevated);
+  border-bottom-color: var(--border-subtle);
+}
+
+/* 04 — Workspace header and wordmark: solid, one hairline, no gradient text. */
+:root[data-appearance^="meridian"] .workspace-header {
+  background: var(--bg-elevated);
+  border-bottom: 1px solid var(--border-subtle);
+  border-image: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root[data-appearance^="meridian"] .workspace-header .workspace-wordmark span {
+  background: none;
+  -webkit-background-clip: border-box;
+  background-clip: border-box;
+  color: var(--accent-primary);
+}
+:root[data-appearance^="meridian"] .workspace-header button:hover:not(:disabled) {
+  background: var(--accent-soft);
+}
+:root[data-appearance^="meridian"] .workspace-header .workspace-current:not(:empty) {
+  background: transparent;
+  color: var(--text-primary);
+  padding: 6px 10px;
+}
+
+/* 05 — Home launcher and workspace chooser: flat tiles, colour-only hover, bare icons. */
+:root[data-appearance^="meridian"] .chooser-option {
+  background: var(--bg-card);
+  border-color: var(--border-subtle);
+  box-shadow: none;
+  transition: border-color var(--duration-fast) ease-out, background-color var(--duration-fast) ease-out;
+}
+:root[data-appearance^="meridian"] .chooser-option:hover:not(:disabled) {
+  transform: none;
+  border-color: var(--accent-primary);
+  background: var(--bg-panel);
+  box-shadow: none;
+}
+:root[data-appearance^="meridian"] :is(.chooser-icon,.chooser-management-icon) {
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+  border-radius: initial !important;
+}
+:root[data-appearance^="meridian"] .chooser-icon { color: var(--accent-primary); }
+/* One accent for all three workspace marks; the per-workspace tints are decoration. */
+:root[data-appearance^="meridian"] .chooser-option:hover .chooser-icon { transform: none; }
+:root[data-appearance^="meridian"] .chooser-brand { color: var(--accent-primary); }
+
+/* 06 — Dialogs: account menu, workspace chooser, theme menu, profile. */
+:root[data-appearance^="meridian"] :is(.account-menu,.workspace-dialog) {
+  background: var(--bg-floating);
+  color: var(--text-primary);
+  border-color: var(--border-default);
+  box-shadow: var(--shadow-lg);
+}
+:root[data-appearance^="meridian"] :is(.account-menu,.workspace-dialog)::backdrop {
+  background: var(--bg-overlay);
+}
+:root[data-appearance^="meridian"] :is(.cdlg-panel,.kite-login-modal,.appearance-panel,.profile-panel,[role="dialog"]) {
+  --ui-modal-shadow: var(--shadow-xl);
+}
+:root[data-appearance^="meridian"] .account-theme button[aria-pressed="true"],
+:root[data-appearance^="meridian"] .am-chip[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent-primary);
+  color: var(--text-primary);
+}
+:root[data-appearance^="meridian"] .sterling-theme-menu {
+  background: var(--bg-floating);
+  border-color: var(--border-default);
+  box-shadow: var(--shadow-md);
+}
+:root[data-appearance^="meridian"] :is(.sterling-theme-menu [role="menuitemradio"],.sterling-theme-menu [role="menuitem"]) {
+  color: var(--text-primary);
+}
+:root[data-appearance^="meridian"] :is(.sterling-theme-menu [role="menuitemradio"],.sterling-theme-menu [role="menuitem"]):hover {
+  background: var(--accent-soft);
+}
+/* The Meridian mark in every theme picker; accent-primary is AA on every picker surface. */
+.sterling-meridian-glyph { color: var(--accent-primary, var(--k-text, #0b6670)); }
+
+/* 07 — Administration: one level of depth. */
+:root[data-appearance^="meridian"] .administration :is(section,article,.admin-summary) {
+  border-color: var(--border-subtle);
+  box-shadow: none;
+}
+/* Nested cards: the inner one keeps its border, loses shadow and fill. */
+:root[data-appearance^="meridian"] :is(.card,[class$="-card"]) :is(.card,[class$="-card"]) {
+  box-shadow: none;
+  background: transparent;
+}
+
+/* 08 — Tables: quiet header, hairline rows, teal hover. Numbers stay tabular. */
+:root[data-appearance^="meridian"] table thead th {
+  color: var(--text-tertiary);
+  background: var(--bg-subtle);
+  font-weight: 600;
+}
+:root[data-appearance^="meridian"] table :is(td,th) { border-color: var(--border-subtle); }
+:root[data-appearance^="meridian"] table tbody tr:hover > :is(td,th) {
+  background-color: color-mix(in srgb, var(--accent-soft) 60%, transparent);
+}
+
+/* 09 — KITE: quiet layered depth; dense data stays neutral. */
+:root[data-appearance^="meridian"] .workspace-shell.is-kite {
+  color: var(--text-primary);
+  --polish-canvas: var(--bg-base);
+  --polish-panel: var(--bg-card);
+  --polish-soft: var(--bg-subtle);
+  --polish-line: var(--border-subtle);
+  --polish-shadow: none;
+  --polish-dialog-shadow: var(--shadow-lg);
+  --polish-hover: var(--accent-soft);
+  --polish-radius: var(--radius-md);
+}
+:root[data-appearance^="meridian"] .workspace-shell.is-kite :is(.term-root,.sterling-workspace-shell) {
+  background: var(--bg-base) !important;
+}
+:root[data-appearance^="meridian"] .workspace-shell.is-kite .sterling-workspace-shell .kw-pane {
+  background: var(--bg-card) !important;
+  border: 0 !important;
+  border-radius: initial !important;
+  box-shadow: none !important;
+}
+:root[data-appearance^="meridian"] .workspace-shell.is-kite .kw-pane > div:first-child {
+  background: var(--bg-panel) !important;
+  border-bottom-color: var(--border-subtle) !important;
+}
+:root[data-appearance^="meridian"] .workspace-shell.is-kite .sterling-header-row {
+  border-bottom: 1px solid var(--border-subtle);
+  border-image: none;
+}
+:root[data-appearance^="meridian"] .workspace-shell.is-kite :is(.kw-dock-chip,.kw-menu-button,.kite-topnav > button,.more-tabs > button) {
+  transition: background-color var(--duration-fast) ease-out,
+              color var(--duration-fast) ease-out,
+              border-color var(--duration-fast) ease-out;
+}
+:root[data-appearance^="meridian"] .workspace-shell.is-kite .kw-menu-button:hover:not(:disabled) {
+  background: var(--accent-soft) !important;
+}
+/* KITE top navigation keeps the Kite orange text and underline; never teal, never a pill. */
+:root[data-appearance^="meridian"] .workspace-shell.is-kite :is(.kite-topnav > button,.more-tabs > button) {
+  background: transparent !important;
+  border-radius: initial !important;
+}
+:root[data-appearance^="meridian"] .workspace-shell.is-kite .kite-topnav > button,
+:root[data-appearance^="meridian"] .workspace-shell.is-kite .kite-topnav > button[aria-current="page"] {
+  background: transparent !important;
+  border-bottom: 2px solid transparent !important;
+}
+:root[data-appearance^="meridian"] .workspace-shell.is-kite .kite-topnav > button[aria-current="page"] {
+  color: var(--k-brand) !important;
+  border-bottom: 2px solid var(--k-brand) !important;
+  font-weight: 650 !important;
+}
+:root[data-appearance^="meridian"] .workspace-shell.is-kite .more-tabs > button[aria-selected="true"] {
+  background: transparent !important;
+  color: var(--k-brand) !important;
+  border-bottom-color: var(--k-brand) !important;
+}
+:root[data-appearance^="meridian"] .kite-notice {
+  background: var(--bg-floating) !important;
+  border-color: var(--border-default) !important;
+  box-shadow: var(--shadow-md) !important;
+}
+
+/* 10 — Meridian layout (presentation and navigation only; no logic, data or handlers change).
+   Principle: the working content is first on every page; decoration is removed, not restyled. */
+
+/* Home hub: a launcher list. One row per workspace: name, what it does, one action.
+   Settings > Meridian > Home layout = "Cards" keeps the original cards with their artwork. */
+:root[data-appearance^="meridian"]:not([data-meridian-home="cards"]) .workspace-chooser:not(.workspace-chooser-reference) .chooser-options {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  max-width: 880px;
+}
+:root[data-appearance^="meridian"]:not([data-meridian-home="cards"]) .workspace-chooser:not(.workspace-chooser-reference) .chooser-workspace-card {
+  display: grid;
+  grid-template-columns: minmax(150px, 220px) minmax(0, 1fr) auto;
+  grid-template-areas: "top copy enter" "journey journey journey";
+  align-items: center;
+  column-gap: 20px;
+  row-gap: 6px;
+  padding: var(--mr-row-y) 20px !important;
+  min-height: 0;
+}
+:root[data-appearance^="meridian"]:not([data-meridian-home="cards"]) .chooser-workspace-card .chooser-card-top { grid-area: top; }
+:root[data-appearance^="meridian"]:not([data-meridian-home="cards"]) .chooser-workspace-card .chooser-copy { grid-area: copy; align-self: center; }
+:root[data-appearance^="meridian"]:not([data-meridian-home="cards"]) .chooser-workspace-card .chooser-enter { grid-area: enter; white-space: nowrap; }
+:root[data-appearance^="meridian"]:not([data-meridian-home="cards"]) .chooser-workspace-card :is(.st-workspace-art,.chooser-unavailable-art) { display: none !important; }
+:root[data-appearance^="meridian"]:not([data-meridian-home="cards"]) .chooser-workspace-card :is(.st-journey,.st-workspace-journey,details) { grid-area: journey; }
+@media (max-width: 760px) {
+  :root[data-appearance^="meridian"]:not([data-meridian-home="cards"]) .workspace-chooser:not(.workspace-chooser-reference) .chooser-workspace-card {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "top" "copy" "enter" "journey";
+    row-gap: 10px;
+  }
+  :root[data-appearance^="meridian"]:not([data-meridian-home="cards"]) .chooser-workspace-card .chooser-enter { width: 100%; }
+}
+
+/* Administration: people and permissions first. The access-layers illustration is decoration
+   and its text is repeated in the legend, so it is removed; the overview stays one strip. */
+:root[data-appearance^="meridian"] .admin-account-hero {
+  display: block;
+  padding: 14px 18px;
+  min-height: 0;
+  background: transparent;
+  border-color: var(--border-subtle);
+}
+:root[data-appearance^="meridian"] .admin-account-hero .admin-account-model { display: none; }
+:root[data-appearance^="meridian"] .admin-account-hero h2 {
+  font-size: .9375rem;
+  line-height: 1.35;
+  letter-spacing: 0;
+  margin: 2px 0 4px;
+}
+:root[data-appearance^="meridian"] .admin-account-hero p { font-size: .8125rem; margin: 0 0 10px; max-width: 70ch; }
+:root[data-appearance^="meridian"] .admin-tier-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+:root[data-appearance^="meridian"] .admin-tier-legend > span {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  box-shadow: none;
+}
+:root[data-appearance^="meridian"] .admin-tier-statistics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 16px;
+}
+:root[data-appearance^="meridian"] .admin-tier-statistics > button {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: baseline;
+  gap: 8px;
+  min-height: 0;
+  padding: 6px 12px;
+  border-radius: var(--radius-sm);
+  box-shadow: none;
+}
+:root[data-appearance^="meridian"] .admin-tier-statistics > button strong { font-size: .9375rem; letter-spacing: 0; }
+:root[data-appearance^="meridian"] .admin-tier-statistics > button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent-primary);
+}
+:root[data-appearance^="meridian"] .admin-summary { margin-bottom: 14px; padding-bottom: 14px; }
+
+/* Phase 2 — shared shell. The account menu is SDL chrome that follows the workspace accent
+   (Kite orange in KITE). Its own selected states use the Meridian accent in every workspace,
+   so selection reads the same everywhere and passes contrast on the tinted fill. */
+:root[data-appearance^="meridian"] dialog.sdl-account {
+  --sdl-accent: var(--accent-primary);
+  --sdl-accent-subtle: var(--accent-soft);
+}
+/* Theme chips: light and dark variants sit side by side, one family per row. */
+:root[data-appearance^="meridian"] dialog.sdl-account .am-chips {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+:root[data-appearance^="meridian"] dialog.sdl-account .am-chips .am-chip {
+  justify-content: center;
+  text-align: center;
+}
+
+/* Phases 3 to 5 — KITE data panes. Checked with synthetic broker data in a 390 px middle pane:
+   Positions showed only Product and Instrument, with Qty and P&L off-screen to the right, and
+   Orders wrapped each timestamp over three lines. Ledger cells are compact and never wrap, so
+   each Orders row is one line. Column priority for narrow panes follows. */
+:root[data-appearance^="meridian"] :is(.st-ledger-table,.portfolio-table) :is(th,td) {
+  padding: var(--mr-cell-y) var(--mr-cell-x) !important;
+  white-space: nowrap;
+}
+:root[data-appearance^="meridian"] .st-ledger-table .st-empty { white-space: normal; }
+/* The holdings search icon overlapped the first letter of "Search" in every theme. */
+:root[data-appearance^="meridian"] .portfolio-search input { padding-inline-start: 28px !important; }
+
+/* Narrow ledgers. In the default three-pane layout the middle pane is about 330 px, and Positions
+   (fixed 790 px table) hid Qty, LTP and P&L behind a sideways scroll. Below 600 px of pane width,
+   minor columns are hidden so the ones a trader reads first fit: Positions keeps Instrument, Qty,
+   P&L and Chg. (Chg. also hosts the inline Convert editor); Orders keeps Type, Instrument, Qty
+   and Status. The query measures the pane, not the window. Settings > Meridian > Narrow
+   tables = "Scroll all columns" turns this off. */
+:root[data-appearance^="meridian"]:not([data-meridian-tables="scroll"]) .st-ledger-scroll { container-type: inline-size; }
+@container (max-width: 599px) {
+  :root[data-appearance^="meridian"]:not([data-meridian-tables="scroll"]) :is(.positions-page,.st-order-ledger) :is([data-col="product"],[data-col="time"]),
+  :root[data-appearance^="meridian"]:not([data-meridian-tables="scroll"]) .st-order-ledger [data-col="price"],
+  :root[data-appearance^="meridian"]:not([data-meridian-tables="scroll"]) .positions-page :is([data-col="entry"],[data-col="ltp"]) { display: none; }
+  /* The Positions footer label spans six columns; with three hidden it spans three. */
+  :root[data-appearance^="meridian"]:not([data-meridian-tables="scroll"]) .positions-page td[data-foot="wide"] { display: none; }
+  :root[data-appearance^="meridian"]:not([data-meridian-tables="scroll"]) .positions-page td[data-foot="narrow"] { display: table-cell !important; }
+  :root[data-appearance^="meridian"]:not([data-meridian-tables="scroll"]) .positions-page .st-ledger-table { min-width: 0 !important; }
+  :root[data-appearance^="meridian"]:not([data-meridian-tables="scroll"]) .positions-page col[data-col="sel"] { width: 30px !important; }
+  :root[data-appearance^="meridian"]:not([data-meridian-tables="scroll"]) .positions-page col[data-col="inst"] { width: auto !important; }
+  :root[data-appearance^="meridian"]:not([data-meridian-tables="scroll"]) .positions-page col[data-col="qty"] { width: 52px !important; }
+  :root[data-appearance^="meridian"]:not([data-meridian-tables="scroll"]) .positions-page col[data-col="pnl"] { width: 84px !important; }
+  :root[data-appearance^="meridian"]:not([data-meridian-tables="scroll"]) .positions-page col[data-col="chg"] { width: 70px !important; }
+  :root[data-appearance^="meridian"]:not([data-meridian-tables="scroll"]) .positions-page col[data-col="more"] { width: 28px !important; }
+}
+
+/* Phase 7 — mobile. The workspace name beside the wordmark ("Administration") was clipped
+   mid-word at 390 px. Truncate it with an ellipsis instead; the page heading repeats it in full. */
+:root[data-appearance^="meridian"] body .workspace-shell .workspace-header .workspace-current.workspace-active-name {
+  display: inline-block !important;
+  line-height: 44px !important;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Trading colours: Higher contrast (Settings > Meridian). The shades themselves are set in
+   meridianTheme.ts. Dark mode lightens the Buy and Sell fills but the watchlist buttons hard-code
+   white text, which is 2.8:1 on the blue and 2.6:1 on the orange. Use the theme's text-on-accent
+   colour there instead. Only these two buttons; the icon buttons beside them are untouched. */
+:root[data-appearance="meridian-dark"][data-meridian-trading="contrast"] :is(.kite-buy-action,button[title="Sell"]):not(:disabled) {
+  color: var(--k-on-accent) !important;
+}
+
+/* 11 — Motion: reduced-motion and Motion: off remove every Meridian transition. */
+@media (prefers-reduced-motion: reduce) {
+  :root[data-appearance^="meridian"] .workspace-shell *,
+  :root[data-appearance^="meridian"] .workspace-shell *::before,
+  :root[data-appearance^="meridian"] .workspace-shell *::after,
+  :root[data-appearance^="meridian"] .kite-notice {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+:root[data-appearance^="meridian"][data-appearance-motion="off"] :is(.workspace-shell,.workspace-shell *,.kite-notice) {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}

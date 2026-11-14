@@ -25,6 +25,11 @@ def alerts_db(tmp_path, monkeypatch):
     monkeypatch.setattr(db, "_DB_PATH", path)
     monkeypatch.setattr(db, "_available", True)
     db.init()
+    # Production startup migrates the per-user Telegram alert routes before the
+    # alert worker runs; without them routing fails closed and nothing drains.
+    from app.services.auth import user_store
+
+    user_store._init_table()
     outbox.clear_for_tests()
     sa.reset_for_tests()
     yield

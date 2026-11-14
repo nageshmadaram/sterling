@@ -1,6 +1,6 @@
 # Sterling Control implementation and review
 
-Candidate branch: `feat/sterling-control`, isolated worktree `/workspace/work/sterling-control`. Baseline `212fb795b` (PR #585). Local source only; no push, PR, merge, publication, deployment, broker action or operational runtime change. This document records implementation scope and acceptance gaps, not a production readiness certificate.
+Branch: `feat/sterling-control`. The original implementation at `28f2b80e1` was reconciled with current main `86ebbaa56` (PR #669), preserving mandatory MFA, Meridian, the saved startup chooser, Options Intelligence opt-in, payoff research and current release controls. The user authorized source publication, merge and deployment. Deployment status and actual checks are recorded in `validation.md`.
 
 ## Runtime and design decisions
 
@@ -23,6 +23,7 @@ Kumo was evaluated as a reference rather than a new dependency: this React 19 ap
 | Trading | Positions, Orders, Holdings | `/kite?page=positions`, `orders`, `holdings` → existing ledgers and details |
 | Trading | Account tools | `/kite?page=more` → Bids, Funds, Mutual funds, Alerts, Operations, Price rules |
 | Trading | Settings, Help | `/kite?page=connect`, `help` → existing configuration registry and help |
+| Research | Options Intelligence | `/kite?page=options-intelligence` → existing research owner, only after Extended opt-in |
 | Research | PCR, Astrology | `/kite?page=pcr`, `astro` → existing analytical owners |
 | Research | Backtest | `/kite?page=backtest` → Strategy research / Historical runs local tabs |
 | Research | Data | `/kite?page=data` → Historical storage / Market data local tabs |
@@ -39,7 +40,7 @@ Navigation has native links for copy/open-new-tab, current-page markers, labelle
 
 ## Preference migration
 
-The migration is additive and idempotent. Existing `sterling_appearance_v1`, `sterling.experience.options.v1`, session-scoped workspace selections, density, chart templates and account preference synchronization retain their keys. Appearance validation now recognizes two new IDs and continues to validate old presets and custom choices. Fresh profiles use Control; existing Light/Dark base preferences choose the matching Control variant only when there is no saved appearance package. No automatic overwrite of an explicit appearance choice occurs.
+The migration is additive and idempotent. Existing appearance, experience options, chart studies and legacy layout records are preserved. Portable workbench layout now travels inside the existing owner-scoped `sterling_appearance_v1` package: sidebar/group expansion, density and research/terminal visibility. Legacy device-local layout is claimed once by its original authenticated owner (or the first owner of an unclaimed legacy layout); another account starts with defaults and restores only its own hydrated package. Replay selection, drafts, orders and account data are never transported. Old packages without `workbench` remain valid. The legacy key is retained for rollback.
 
 Control derives its shortcuts and hidden tools from the existing experience model. A custom cross-group order appears in a single Your shortcuts section, preserving its sequence without duplicate destinations. It reuses existing collapse/density preferences. Its saved group expansion map is added within the existing local workbench preference record, deriving Trading/Research from their prior groups and Work & Delivery from System when no Control value exists. Original expansion keys remain intact. This local workbench record follows the existing device-local persistence policy; it is not newly claimed to synchronize across devices.
 
@@ -53,13 +54,13 @@ Existing shared workbench components provide the resource toolbar, summary, obse
 
 Buttons expose disabled/pending state. Tabs use roving focus, arrows and Home/End; search uses the existing combobox/listbox contract. Links retain native modified-click behavior. Shared fields link labels/help/errors. Dialogs and drawers now use the same `useModalLayer` stack as profile, commands and workbench details: topmost Escape, trapping, scroll lock, lower-layer inertness and opener restoration. The existing mobile Back manager remains the sole Back owner. Native account menus retain browser dialog behavior.
 
-SDL provides named layers above retained ticket layers (`popover 100110`, `overlay 100120`, `toast 100200`, `banner 100300`). Existing bespoke overlays still need a per-owner migration before arbitrary historical layer numbers can be deleted. Appearance previews and legacy order surfaces are explicit remaining migration cases. This branch does not claim that every legacy overlay was replaced.
+SDL provides named layers above retained ticket layers (`popover 100110`, `overlay 210000`, `toast 220000`, `banner 230000`). The shared stack assigns each nested portalled dialog a layer above its parent and restores the owner's style on exit. Appearance previews and confirmations join the existing profile/details stack, with topmost Escape/Back, lower-panel inertness and opener restoration. Legacy domain overlays retain their domain handlers and named layer aliases; the shared manager does not replace order execution semantics.
 
 ## Trading and operational boundaries
 
 No broker API, backend authorization, risk, admission, execution, protection, release compatibility or simulation grant was changed. Existing Broker/Simulation book labels and prominent broker/feed/routing state remain visible. Manual ticket handoffs and practice-only engine restrictions retain their original handlers. Existing acknowledgement/reconciliation, unknown outcome, protection and safe-fetch/deployed semantics are covered by targeted regression suites; synthetic tests do not establish live account truth.
 
-The new presentation tokens distinguish success, warning, danger, information, unknown, stale, partial, blocked, halted and reconciling. Tokens do not synthesize those states or turn an HTTP acceptance into a fill. No `--accent`, BUY/SELL, P&L, Kite orange/blue or study/candle palette is mapped to the violet utility action. Only chart neutrals are passed to the existing chart adapter. Real broker, release, MFA/provider and media acceptance requires the actual authenticated environment.
+The new presentation tokens distinguish success, warning, danger, information, unknown, stale, partial, blocked, halted and reconciling. Tokens do not synthesize those states or turn an HTTP acceptance into a fill. No `--accent`, BUY/SELL, P&L, Kite orange/blue or study/candle palette is mapped to the violet utility action. Only chart neutrals are passed to the existing chart adapter. Real broker, release, authenticator/provider and media acceptance requires the actual authenticated environment.
 
 ## Native mobile adaptation plan
 
@@ -76,7 +77,7 @@ Build with `npm --prefix frontend run build`. Start the isolated, read-only synt
 5. Review People & access with synthetic fixtures; edit an unsaved account template and cancel dismissal. Expect the draft to remain. Grant visibility and direct-route denial are tested independently.
 6. Run the real media fixture suite to verify actual protected template material, source validation and playback continuity. The isolated review server does not simulate complete live media or provider integrations.
 
-Actual results and remaining gaps are recorded in `validation.md` and `feature-preservation.md`. No live deployment or release-log verification is claimed.
+Actual results and remaining gaps are recorded in `validation.md` and `feature-preservation.md`. Source publication and deployment evidence are recorded separately in the validation report.
 
 ## Representative rendering
 

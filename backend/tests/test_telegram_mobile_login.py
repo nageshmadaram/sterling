@@ -150,24 +150,20 @@ async def test_signed_callback_cannot_bypass_telegram_controller_authorization(m
     recover.assert_not_awaited()
 
 
-async def test_authorized_dispatcher_completes_pasted_signed_callback(monkeypatch, account):
+async def test_admin_dispatcher_refuses_pasted_signed_broker_callback(monkeypatch, account):
     from app.services.exchanges.kite import login_recovery
     from app.services.notifications import telegram_bot
-
-    complete = AsyncMock(return_value={"user_name": "Mobile Account"})
-    send = AsyncMock()
-    monkeypatch.setattr(telegram_bot._tg, "TELEGRAM_CHAT_ID", "123")
-    monkeypatch.setattr(desk, "_send", send)
-    monkeypatch.setattr(login_recovery, "complete_login", complete)
-    await telegram_bot._handle_update({"message": {
-        "chat": {"id": "123", "type": "private"}, "from": {"id": "123"},
-        "text": _redirect(account), "message_id": 1,
-    }})
-    complete.assert_awaited_once_with(
-        desk.UID, account, "synthetic-request-token", login_state=complete.await_args.kwargs["login_state"],
-    )
-    assert session.parse_state(complete.await_args.kwargs["login_state"]) == (desk.UID, account.id)
-    assert "KITE LOGIN SUCCESSFUL" in send.await_args.args[0]
+    complete = AsyncMock()
+    send = AsyncMock(return_value={'ok':True})
+    monkeypatch.setattr(telegram_bot._tg, 'TELEGRAM_CHAT_ID', '123')
+    monkeypatch.setattr(telegram_bot, '_send', send)
+    monkeypatch.setattr(login_recovery, 'complete_login', complete)
+    await telegram_bot._handle_update({'message': {
+        'chat':{'id':'123','type':'private'},'from':{'id':'123'},
+        'text':_redirect(account),'message_id':1}})
+    complete.assert_not_awaited()
+    send.assert_awaited_once()
+    assert 'does not manage Kite' in send.await_args.args[0]
 
 
 async def test_telegram_defers_broker_choices_until_sterling_authentication(monkeypatch, account):

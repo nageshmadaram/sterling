@@ -30,6 +30,7 @@ for(const theme of themes){
  test(`${theme}: every top-level tool mounts without a second navigation owner`,async({page})=>{
   const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
   await mockStellarApp(page,theme);await page.goto('/kite');await ready(page);
+  const delivery=page.getByRole('button',{name:'Work & Delivery',exact:true});if(await delivery.getAttribute('aria-expanded')==='false')await delivery.click();
   for(const [label,title] of [['Orders','Orders'],['Holdings','Holdings'],['PCR analytics','PCR analytics'],['Astrology','Astrology'],['Backtest','Backtest'],['Data','Data'],['Account tools','Markets'],['To-do','To-do'],['Release notes','Release notes'],['Settings','Settings'],['Help','Help']]){
    await (await nav(page)).getByRole('link',{name:label,exact:true}).click();
    await expect(page.locator('.control-page-header h1')).toHaveText(title);await fits(page);

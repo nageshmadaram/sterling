@@ -1,3 +1,4 @@
+import {canOpenKiteNavigation,useExperienceOptions} from '../store/useExperienceOptions';
 import type {NavItem} from '../components/kite/KiteLayout';
 import type {SessionPolicy} from '../pages/WorkspaceRouter';
 import {STELLAR_MODULES} from '../components/stellar/stellarNavigation';
@@ -7,7 +8,7 @@ export type ControlGroup = typeof CONTROL_GROUPS[number];
 export type ControlDestination = {id:string;label:string;description:string;icon:string;group:ControlGroup;workspace:'home'|'kite'|'radio'|'tv'|'github'|'administration';module?:NavItem;href:string};
 const moduleGroups: Record<NavItem,ControlGroup> = {
   dashboard:'Trading',positions:'Trading',orders:'Trading',holdings:'Trading',more:'Trading',
-  pcr:'Research',astro:'Research',backtest:'Research',data:'Research',
+  'options-intelligence':'Research',pcr:'Research',astro:'Research',backtest:'Research',data:'Research',
   'pr-report':'Work & Delivery',todo:'Work & Delivery',changelog:'Work & Delivery',connect:'Trading',help:'Trading',
 };
 export const CONTROL_DESTINATIONS: readonly ControlDestination[] = [
@@ -19,11 +20,11 @@ export const CONTROL_DESTINATIONS: readonly ControlDestination[] = [
   {id:'administration',label:'People & access',description:'Users, scoped grants and service connections',icon:'shield',group:'Administration',workspace:'administration',href:'/administration'},
 ];
 /** Visibility is presentation only; WorkspaceRouter and every server retain admission authority. */
-export function controlDestinations(session:SessionPolicy|undefined, githubAllowed:boolean, hidden:readonly string[]=[], order:readonly string[]=[]) {
+export function controlDestinations(session:SessionPolicy|undefined, githubAllowed:boolean, hidden:readonly string[]=[], order:readonly string[]=[],extendedVersionEnabled=false) {
   if(!session)return [];
   const rank=(d:ControlDestination)=>{const n=order.indexOf(d.id);return n<0?order.length:n;};
   return CONTROL_DESTINATIONS.filter(d=>d.workspace==='home' || (d.workspace==='administration' ? session.administrator : d.workspace==='github' ? githubAllowed : session.features[d.workspace] && session.visibility?.[d.workspace]!==false))
-    .filter(d=>!d.module || !hidden.includes(d.module)).sort((a,b)=>rank(a)-rank(b));
+    .filter(d=>!d.module || (!hidden.includes(d.module)&&(extendedVersionEnabled||d.module!=='options-intelligence'))).sort((a,b)=>rank(a)-rank(b));
 }
 /** Preserve former local destinations as aliases to a single resource page with local tabs. */
 export function canonicalResearchDestination(module:string, tab?:string|null) {
@@ -34,5 +35,6 @@ export function canonicalResearchDestination(module:string, tab?:string|null) {
 export function readControlPage(search=window.location.search):NavItem|undefined {
   const p=new URLSearchParams(search);
   const id=p.get('page');
-  return STELLAR_MODULES.some(m=>m.id===id)?canonicalResearchDestination(id!,p.get('tab')).module:undefined;
+  const next=STELLAR_MODULES.some(m=>m.id===id)?canonicalResearchDestination(id!,p.get('tab')).module:undefined;
+  return next&&canOpenKiteNavigation(next,useExperienceOptions.getState().options)?next:undefined;
 }

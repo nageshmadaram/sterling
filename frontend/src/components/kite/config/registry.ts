@@ -26,7 +26,7 @@ export type SectionId =
   | 'account' | 'users' | 'github' | 'truedata' | 'diagnostics' | 'mode' | 'manualRules' | 'autoRules'
   | 'engine' | 'gammaMove' | 'snapback' | 'emaTrend' | 'priceRules' | 'archived'
   | 'markets' | 'notifications'
-  | 'push' | 'alertChannels' | 'feedTest' | 'experience' | 'dataLake';
+  | 'push' | 'alertChannels' | 'feedTest' | 'experience' | 'featureVersions' | 'dataLake';
 
 /** Where an order came from. The axis the user asked to see settings split by. */
 export type Applies = 'manual' | 'auto' | 'both';
@@ -444,7 +444,7 @@ const LEGACY_SECTIONS: Record<string, SectionId> = {
 export const SECTION_IDS: SectionId[] = [
   'account', 'users', 'github', 'truedata', 'diagnostics', 'mode', 'manualRules', 'autoRules', 'engine',
   'gammaMove', 'snapback', 'emaTrend', 'priceRules', 'archived', 'markets',
-  'notifications', 'push', 'alertChannels', 'feedTest', 'experience',
+  'notifications', 'push', 'alertChannels', 'feedTest', 'experience', 'featureVersions',
   'dataLake',
 ];
 

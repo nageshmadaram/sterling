@@ -1,6 +1,7 @@
 import { formatInstrumentText } from '../../lib/instrument';
 import {diagnosticBundle, redactDiagnostic, safeDiagnosticValue, setDiagnosticDetailCapture, useFrontendDiagnostics} from '../../lib/diagnostics';
 import { useQuery } from '@tanstack/react-query';
+import { api } from '../../utils/api';
 import { useSavedSelection } from '../../hooks/useSavedSelection';
 import {TerminalFilterMenu} from './TerminalFilterMenu';
 import { fmtTimeIST } from '../../lib/format';
@@ -32,7 +33,7 @@ const LEVEL_META: Record<Level, { color: string }> = {
   DEBUG:   { color: k.dim },
   INFO:    { color: k.blue },
   SUCCESS: { color: k.green },
-  WARN:    { color: k.amber },
+  WARN:    { color: 'var(--k-warn-ink)' },
   ERROR:   { color: k.red },
 };
 
@@ -228,8 +229,13 @@ export function EngineTerminal({embedded = false}: {embedded?: boolean} = {}) {
   // Subscribe to the verified /auth/me query without initiating another request.
   // getQueryData() is not reactive: an initially missing policy could permanently
   // hide administrator logs even after the signed-in session becomes available.
+  // It carries the same queryFn as the owner of this key (WorkspaceRouter): a subscription with no
+  // queryFn makes TanStack Query log "No queryFn was passed" and retry whenever the shared query is
+  // refetched while this observer's options are the ones in force. enabled:false still means this
+  // component never starts the request itself.
   const sessionPolicy = useQuery<{administrator?: boolean}>({
     queryKey: ['sterling-session-policy'],
+    queryFn: () => api.get<{administrator?: boolean}>('/api/v1/auth/me'),
     enabled: false,
   });
   const isAdministrator = sessionPolicy.data?.administrator === true;

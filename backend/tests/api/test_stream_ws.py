@@ -88,7 +88,7 @@ def test_ws_public_channel_allowed():
 def test_ws_production_requires_auth_before_subscription(monkeypatch):
     monkeypatch.setenv("ENVIRONMENT", "production")
     client = TestClient(app)
-    token = tokens.mint_access("alice_uid", "stream_alice", "trader", 1)
+    token = tokens.mint_access("alice_uid", "stream_alice", "trader", 1, mfa_verified=True)
 
     with client.websocket_connect("/api/v1/stream/ws") as ws:
         ws.send_json({"action": "subscribe", "channel": "kite_orders:alice_uid"})
@@ -130,3 +130,14 @@ def test_ws_notification_channel_is_user_scoped():
         resp = ws.receive_json()
         assert resp.get("error") == "unauthorized_channel"
         assert resp.get("channel") == "notifications:default"
+
+
+def test_deployable_dev_websocket_rejects_anonymous_tunnel_even_with_localhost_host(monkeypatch):
+    from app.services import db
+    monkeypatch.setenv('ENVIRONMENT', 'development')
+    monkeypatch.setattr(db, 'under_test', lambda: False)
+    client = TestClient(app, client=('127.0.0.1', 31000))
+    with client.websocket_connect('/api/v1/stream/ws', headers={'Host':'localhost:8000'}) as ws:
+        ws.send_json({'action':'subscribe', 'channel':'kite_orders:default'})
+        response = ws.receive_json()
+        assert response['error'] == 'authentication_required'
