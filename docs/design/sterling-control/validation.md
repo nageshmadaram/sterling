@@ -10,13 +10,15 @@ Source is published in [PR #670](https://github.com/nageshmadaram/sterling/pull/
 | Earlier frontend regression rerun | 308 of 309 passed; remaining complete 8-case theme-menu suite subsequently passed | Superseded by the complete green frontend run above. |
 | Complete Control browser matrix | 42 passed | Exact committed-source build `24432d362`; Light/Dark, 390/1440px, all primary destinations, MFA enrollment/recovery, expired OTP, nested Back/focus, direct grants, opt-in research, uncertain data, drafts and canonical aliases. |
 | Map/player clearance | 9 passed | Radio phone plus TV phone/tablet/desktop/landscape in Light/Dark. Fixed scene sizing to measure its actual top edge rather than assume a header height. |
-| Full media suite | Final revalidation pending | Initial expanded run caught the map sizing issue; interrupted to fix it. No interrupted run is counted as passing. |
+| Broad media and final corrective checks | 115 unique cases verified across the broad run and corrective selection | Broad 114-case run: 110 passed, 4 failed. All four corrected cases and the new search-focus regression passed in the final 8-case selection; three continuity/player-close cases were repeated. The initial map run was interrupted to fix its sizing issue and is not counted as passing. |
+| Final affected media units | 22 passed across 4 files | Comfort, discovery, geography and generated exports after the final media corrections. |
 | Audit parser selection | 10 passed | JSX inventory, TypeScript assertions and guideline rule regressions. |
 | Web guidelines | Incremental pass against current main | 620 scanned files; zero critical findings, shell invariant failures or new regressions. Historical heuristic findings remain. |
 | Source inventory | Regenerated | 571 production TypeScript artifacts, 1,035 button sites, 29 forms, 437 inputs and 30 static dialog sites. These are source counts, not workflow coverage. |
 | SDL generation/literal budget | Passed in targeted foundations suite | Generated CSS equals token authority. Existing main budgets retained; no cap increased. |
-| Whitespace | Passed for this PR against current main | Inherited main whitespace is outside this change. |
-| Source publication | PR #670 open | Source pushed; merge and final delivery checks pending. |
+| Generated exports | Deterministic | Consecutive media export runs produce identical standalone TV/Radio checksums. |
+| Whitespace and core source contracts | Passed against current main | No backend or critical API/build/preference transport contract changes in this PR. Inherited main whitespace is outside this change. |
+| Source publication | Published through PR #670 | GitHub PR #670 is the authoritative merge-state record; its final body records the deployment gate outcome separately. |
 | GitHub CI | Workflows report failure before job steps | No steps/logs available for the inspected regression job. Remote CI is not claimed to pass; branch protections remain unchanged. |
 | Deployment access | Blocked by environment | No running Sterling backend/web services or authenticated service host; public build metadata returned HTTP 403. The existing compatibility gate must authorize any deployment. |
 
@@ -27,6 +29,8 @@ The complete green unit run uses two isolated fork workers and a 15-second defau
 Current main mandatory MFA contracts are retained. Recovery copy refusal now gives a manual-copy path; successful enrollment retains one-time codes until explicit continuation, and failed completion retains the codes. OTP auto-submit remains single-attempt, recovery verification remains explicit, and the server owns authentication.
 
 Nested portalled dialogs use a shared ordered layer, topmost Escape/Back, inert lower content, scroll lock and opener restoration. Narrow workspaces reflow using their actual container width. Research opt-in is checked in links and direct routes. Portable layout is validated inside the existing owner-scoped appearance package, with non-destructive legacy migration and cross-owner isolation; transient views, account data and drafts are excluded.
+
+Map search now updates and restores focus to its persistent visible toolbar, rather than a hidden empty-state prompt. The new browser regression was observed failing against the old built asset, then passed after the fix. Offline-notice swipe capture belongs to the explicit dismiss control; the banner background remains pass-through so player Close stays reachable.
 
 Trading state, permissions, broker handoffs and order/reconciliation owners are preserved. Media tests use actual private documents in opaque sandboxes with synthetic local fixtures, not external broadcasts. No live order, grant, routing mode, kill switch or backend operational setting is changed.
 
@@ -40,4 +44,6 @@ Start the isolated preview with `npm --prefix frontend run preview:control` and 
 
 The implementation closes the identified presentation, MFA/recovery, modal, reflow, capability and preference-migration gaps. Tests certify their named cases; they do not certify every possible account/data combination or physical device. The requested native adaptation plan is provided in README; responsive CSS does not create a native binary. Actual authenticator, broker, Telegram/GitHub provider and external media acceptance requires the real authenticated environment. Live tracker reconciliation and verification of the running release log remain pending until that environment is attached.
 
-The production deployment is not complete. The existing frontend-only deployment script requires an active compatible backend and web service on the Sterling service host. It must not be bypassed, and an older compatible media fallback does not constitute deployment of Control.
+Production deployment has not been verified. The existing frontend-only deployment script requires an active compatible backend and web service on the Sterling service host. It must not be bypassed, and an older compatible media fallback does not constitute deployment of Control.
+
+The complete Control host suite ran against `24432d362`; host application source is unchanged by the subsequent media-only corrections. The final committed media changes at `51986de91` passed a fresh production build, 22 affected unit cases and the final 8-case browser selection. The final merged artifact is rebuilt and its build/release identity checked separately; that artifact check does not imply the live service was deployed.

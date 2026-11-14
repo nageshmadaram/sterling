@@ -171,11 +171,13 @@
     "Check phone navigation, account settings and existing broker safety messages without sending orders"
   ],
   "validation": [
-    "Source published in PR #670: https://github.com/nageshmadaram/sterling/pull/670; draft while final validation completes. Main through 86ebbaa56 preserved.",
-    "Current production build and TypeScript passed; 48 backend authentication/configuration/release tests passed; 10 audit parser cases passed; guidelines incremental pass against current main.",
-    "Expanded browser cases cover MFA/recovery, nested overlays, narrow panes, reflow and denied opt-in routes. Legacy tests now select Classic explicitly. Full final suite results are being collected.",
-    "A wider media run exposed Explore map/player overlap; scene sizing now measures the actual map position. Generated exports and clearance checks are being revalidated.",
-    "No merge, production deployment or live trading action has occurred. Native adaptation remains the requested documented plan; physical devices and live broker/provider acceptance require their actual environments."
+    "Source published through PR #670: https://github.com/nageshmadaram/sterling/pull/670. Current main through 86ebbaa56 preserved; consult the PR for authoritative merge and deployment status.",
+    "Complete frontend unit run: 3,610 passed across 414 files. Complete Control browser matrix: 42 passed. Backend authentication/configuration/release selection: 48 passed.",
+    "Media: broad run 110/114 passed; all four corrected cases plus one new focus regression passed in the final eight-case selection, with three continuity/player-close cases repeated. This verifies 115 unique cases across runs. Final affected media units: 22 passed.",
+    "Production build/TypeScript, 10 parser cases, current-main incremental guidelines, SDL generation/literal budgets and PR whitespace checks passed. Standalone exports are deterministic. Critical backend/API/build/preference transport contracts are unchanged against main.",
+    "Current preview/screenshots, navigation map, complete token export, component contracts, source inventory and preservation ledger are saved in docs/design/sterling-control/. Preview business mutations return HTTP 423.",
+    "GitHub workflows failed before job steps were recorded; remote CI is not claimed to pass and protections remain unchanged. No running Sterling deployment host or live KITE operator tracker is attached. Public build metadata returned HTTP 403.",
+    "Deployment and running release-log verification require the actual compatible Sterling service host. Native adaptation is the requested documented plan; physical-device and real broker/provider acceptance require those environments."
   ],
   "reconciliation": "When the operator runtime is available, find/create the real KITE To-do, save the goal, branch, release explanation, verification and actual results, read it back, then mark this record reconciled with its real todo_id."
 }
@@ -185,8 +187,8 @@ User summary: Add Sterling Control Light and Dark with consistent workspace navi
 User detail: Preserve current main features, scoped permissions, domain handlers, saved choices and media ownership.
 Why it matters: Make navigation and account setup consistent across screen sizes.
 
-Delivery status: Source published in PR #670; final validation in progress before merge. Deployment host and live tracker unavailable.
+Delivery status: Source published through PR #670; its GitHub state records normal merge progress. Production deployment is unverified because the service host is unavailable. Live tracker reconciliation remains pending.
 
-Verification: 1. Select Sterling Control in Account Appearance. 2. Open Trading, Data, Backtest and account settings in both themes. 3. Check denied routes, drafts and nested Back behavior using synthetic fixtures.
+Verification: 1. Build and run the isolated preview on localhost:5186/hub; select Sterling Control in Account Appearance. 2. Open Trading, Data, Backtest and account settings in both themes. 3. Check denied routes, drafts and nested Back behavior using synthetic fixtures; expect HTTP 423 for preview business mutations.
 
-Validation: See docs/design/sterling-control/validation.md for actual completed checks and environment limitations.
+Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend cases and 10 parser cases passed. Broad media plus corrective/new selections verify 115 unique cases; the final affected media unit selection passed 22 cases. Build, guidelines, SDL/budget, deterministic exports and PR diff checks passed. See docs/design/sterling-control/validation.md for precise run boundaries and real-service limits.
