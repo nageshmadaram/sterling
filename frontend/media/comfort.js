@@ -13,7 +13,7 @@
     connection.innerHTML = '<span>You’re offline · Your saved channels are still here</span><button type="button" aria-label="Dismiss offline notice">✕</button>';
     connection.querySelector('button').addEventListener('click',()=>{connection.hidden=true;});
     let connectionDrag = null;
-    connection.addEventListener('pointerdown',event=>{if(event.target.closest('button'))return;connectionDrag={id:event.pointerId,x:event.clientX,y:event.clientY};connection.setPointerCapture(event.pointerId);});
+    connection.addEventListener('pointerdown',event=>{const handle=event.target.closest('button');if(!handle)return;connectionDrag={id:event.pointerId,x:event.clientX,y:event.clientY};handle.setPointerCapture(event.pointerId);});
     connection.addEventListener('pointerup',event=>{
       if(connectionDrag?.id!==event.pointerId)return;
       if(Math.abs(event.clientX-connectionDrag.x)>64||connectionDrag.y-event.clientY>48)connection.hidden=true;

@@ -6,9 +6,9 @@ Source is published in [PR #670](https://github.com/nageshmadaram/sterling/pull/
 |---|---|---|
 | Production build and TypeScript | Passed | Current main contracts, mandatory MFA, Meridian and Control compilation; media generation. Existing chunk/plugin warnings remain. |
 | Backend authentication/configuration/release selection | 48 passed | Mandatory TOTP, configuration authority and release-control semantics; offline guard, no real account mutation. |
-| Frontend broad run | 398 of 414 suites passed initially; remaining suites rerun after fixes | Initial failures included Classic-default fixture assumptions, added theme choices and resource contention. No test disabled. Final full run is in progress. |
-| Frontend regression rerun | 308 of 309 passed; the remaining theme-menu case subsequently passed in its complete 8-case suite | Includes media runtime, ledgers, account/profile, layout, notifications, owner migration, SDL and Control contracts. |
-| Control browser matrix | 40 passed, 2 startup-timing failures; both corrected cases passed separately | 42 unique cases cover Light/Dark, 390/1440px, all primary destinations, MFA enrollment/recovery, expired OTP, nested Back/focus, direct grants, opt-in research, uncertain data, drafts and canonical aliases. Final complete run will replace this intermediate result. |
+| Complete frontend unit run | 3,610 passed across 414 files | Normal isolated fork workers; includes owner preference migration, auth, all retained feature suites, SDL, modal, trading/reconciliation and release-state assertions. No test disabled. |
+| Earlier frontend regression rerun | 308 of 309 passed; remaining complete 8-case theme-menu suite subsequently passed | Superseded by the complete green frontend run above. |
+| Complete Control browser matrix | 42 passed | Exact committed-source build `24432d362`; Light/Dark, 390/1440px, all primary destinations, MFA enrollment/recovery, expired OTP, nested Back/focus, direct grants, opt-in research, uncertain data, drafts and canonical aliases. |
 | Map/player clearance | 9 passed | Radio phone plus TV phone/tablet/desktop/landscape in Light/Dark. Fixed scene sizing to measure its actual top edge rather than assume a header height. |
 | Full media suite | Final revalidation pending | Initial expanded run caught the map sizing issue; interrupted to fix it. No interrupted run is counted as passing. |
 | Audit parser selection | 10 passed | JSX inventory, TypeScript assertions and guideline rule regressions. |
@@ -20,7 +20,7 @@ Source is published in [PR #670](https://github.com/nageshmadaram/sterling/pull/
 | GitHub CI | Workflows report failure before job steps | No steps/logs available for the inspected regression job. Remote CI is not claimed to pass; branch protections remain unchanged. |
 | Deployment access | Blocked by environment | No running Sterling backend/web services or authenticated service host; public build metadata returned HTTP 403. The existing compatibility gate must authorize any deployment. |
 
-The final broad unit run uses isolated VM workers and a 15-second default timeout for this constrained cloud environment; assertions and explicit per-test limits are unchanged. Earlier run output is retained locally, including failures and interrupted runs. Browser assertions wait for the startup-ready signal before interacting with the authenticated app; the static startup placeholder is not treated as an active form.
+The complete green unit run uses two isolated fork workers and a 15-second default timeout for this constrained cloud environment; assertions and explicit per-test limits are unchanged. An earlier VM-worker run passed 3,609 cases but timed out on the 50,000-station catalog test; that case passed with its original limit in normal forks, and the complete fork run then passed all 3,610. Earlier run output is retained locally, including failures and interrupted runs. Browser assertions wait for the startup-ready signal before interacting with the authenticated app; the static startup placeholder is not treated as an active form.
 
 ## Preserved and newly verified behavior
 
@@ -32,7 +32,7 @@ Trading state, permissions, broker handoffs and order/reconciliation owners are 
 
 ## Rendered evidence and review
 
-Screenshots under `screenshots/` show synthetic review data. `source-inventory.csv` records current production source paths and hashes. `browser-validation.txt` and `media-validation.txt` are replaced with final complete outputs when those runs finish. Full local logs and traces remain under `work/` and ignored `frontend/test-results/`.
+Screenshots under `screenshots/` show synthetic review data. `source-inventory.csv` records current production source paths and hashes. `browser-validation.txt` retains the complete 42-case output. `media-validation.txt` records the broad media run and its final focused revalidation. Full local logs and traces remain under `work/` and ignored `frontend/test-results/`.
 
 Start the isolated preview with `npm --prefix frontend run preview:control` and open `http://localhost:5186/hub`. It binds loopback, labels synthetic data and blocks business mutations with HTTP 423. Preference changes are in-memory only; no live proxy exists.
 

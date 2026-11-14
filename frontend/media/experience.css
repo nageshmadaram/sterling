@@ -220,7 +220,7 @@ html[data-radio-view=library] #sp-cards-grid button.btn-circle {display:none!imp
    player controls. Only the explicit dismiss button is hit-testable. */
 .media-connection {pointer-events:none;display:flex;align-items:center;gap:12px;}
 .media-connection[hidden] {display:none;}
-.media-connection button {pointer-events:auto;touch-action:manipulation;flex:0 0 44px;width:44px;height:44px;border:0;border-radius:50%;color:inherit;background:#ffffff12;font-size:18px;}
+.media-connection button {pointer-events:auto;touch-action:none;flex:0 0 44px;width:44px;height:44px;border:0;border-radius:50%;color:inherit;background:#ffffff12;font-size:18px;}
 .media-connection button:focus-visible {outline:2px solid currentColor;outline-offset:2px;}
 /* Library browse tiles use broadcaster artwork, quiet surfaces, and clear counts. */
 .media-browse-grid {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
