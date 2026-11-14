@@ -16,6 +16,10 @@ it('navigates built-in themes by keyboard and restores trigger focus',()=>{
  const trigger=screen.getByRole('button',{name:'Choose theme'});
  fireEvent.click(trigger);
  fireEvent.keyDown(document,{key:'Home'});
+ expect(screen.getByRole('menuitemradio',{name:/^Sterling Control$/})).toHaveFocus();
+ fireEvent.keyDown(document,{key:'ArrowDown'});
+ expect(screen.getByRole('menuitemradio',{name:/^Sterling Control Dark$/})).toHaveFocus();
+ fireEvent.keyDown(document,{key:'ArrowDown'});
  expect(screen.getByRole('menuitemradio',{name:/^☀ Light/})).toHaveFocus();
  fireEvent.keyDown(document,{key:'ArrowDown'});
  expect(screen.getByRole('menuitemradio',{name:/^☾ Dark/})).toHaveFocus();

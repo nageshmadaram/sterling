@@ -158,7 +158,7 @@
   "branch": "feat/sterling-control",
   "goal": "Close the remaining Sterling Control implementation and validation gaps, then merge, publish source, and deploy through existing compatibility gates.",
   "scope": "Control frontend and preservation gaps; current main synchronization; supported authentication flows; overlay, responsive and workflow validation; authorized PR merge, source publication and frontend-only deployment.",
-  "blocker": "No configured operator runtime or authenticated live tracking database is attached. The checkout-local tracker list returned an empty list; it is not evidence of access to the operator's live tracker. No substitute item will be created.",
+  "blocker": "The live KITE operator runtime/database and the Sterling deployment service host are unavailable. Public build metadata returns HTTP 403 here. GitHub source access works; do not invent a tracker item or deployment.",
   "plan": [
     "Inspect current main, actual authentication contracts and the remaining ledger",
     "Fix implementation gaps and verify supported routes/states in both themes",
@@ -171,25 +171,22 @@
     "Check phone navigation, account settings and existing broker safety messages without sending orders"
   ],
   "validation": [
-    "Follow-up active: user explicitly requested fixing all gaps and authorized merge, deploy and publication. Existing source commits: 28f2b80e1 and 961b0a7d1. No new source publication or deployment yet.",
-    "Implementation committed locally as 28f2b80e1 on feat/sterling-control. No PR, push, merge or deployment.",
-    "Local review implementation prepared on feat/sterling-control; no PR, publication or deployment.",
-    "Production build passed; 272 targeted unit tests passed across 32 files.",
-    "26 Control browser cases passed; 6 final repeated browser cases passed; 2 real-template media continuity cases passed.",
-    "9 audit parser tests passed; guidelines incremental pass; SDL generation/literal budget and git diff checks passed.",
-    "Actual screenshots, navigation/token specification, source inventory and preservation/acceptance gaps saved in docs/design/sterling-control/.",
-    "Full all-screen/all-state completion remains incomplete: confirmed MFA/recovery UI, exhaustive workflow/state/device verification, native implementation and real-service acceptance remain pending."
+    "Source published in PR #670: https://github.com/nageshmadaram/sterling/pull/670; draft while final validation completes. Main through 86ebbaa56 preserved.",
+    "Current production build and TypeScript passed; 48 backend authentication/configuration/release tests passed; 10 audit parser cases passed; guidelines incremental pass against current main.",
+    "Expanded browser cases cover MFA/recovery, nested overlays, narrow panes, reflow and denied opt-in routes. Legacy tests now select Classic explicitly. Full final suite results are being collected.",
+    "A wider media run exposed Explore map/player overlap; scene sizing now measures the actual map position. Generated exports and clearance checks are being revalidated.",
+    "No merge, production deployment or live trading action has occurred. Native adaptation remains the requested documented plan; physical devices and live broker/provider acceptance require their actual environments."
   ],
   "reconciliation": "When the operator runtime is available, find/create the real KITE To-do, save the goal, branch, release explanation, verification and actual results, read it back, then mark this record reconciled with its real todo_id."
 }
 ```
 
-User summary: Introduce Sterling Control with coordinated neutral Light/Dark surfaces and a shared navigation contract.
-User detail: Preserve existing permissions, trading handlers, media state and saved appearance choices.
-Why it matters: Make the application easier to navigate and read across workspaces.
+User summary: Add Sterling Control Light and Dark with consistent workspace navigation and readable data surfaces.
+User detail: Preserve current main features, scoped permissions, domain handlers, saved choices and media ownership.
+Why it matters: Make navigation and account setup consistent across screen sizes.
 
-Delivery status: Local review candidate; full all-screen/all-state acceptance incomplete. No PR, push, merge, publication or deployment. See docs/design/sterling-control/validation.md for actual results and remaining scope.
+Delivery status: Source published in PR #670; final validation in progress before merge. Deployment host and live tracker unavailable.
 
-Verification: 1. Build the frontend and run the isolated Control review on localhost:5186/hub. 2. Open Trading, Data/Backtest, account settings and phone navigation; switch Light/Dark. 3. Expect retained permissions, drafts and safety labels; business actions are blocked in the synthetic preview.
+Verification: 1. Select Sterling Control in Account Appearance. 2. Open Trading, Data, Backtest and account settings in both themes. 3. Check denied routes, drafts and nested Back behavior using synthetic fixtures.
 
-Validation: 272 unit cases, 26 Control browser cases, 6 final repeated browser cases, 2 real-template media cases and 9 parser cases passed; build, guidelines incremental audit, SDL/literal budget and diff checks passed. Remaining real-service/native/MFA and exhaustive acceptance gaps are documented.
+Validation: See docs/design/sterling-control/validation.md for actual completed checks and environment limitations.

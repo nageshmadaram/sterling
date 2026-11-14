@@ -17,7 +17,7 @@ for(const theme of themes){
   await page.setViewportSize({width:1440,height:960});await mockStellarApp(page,theme);await page.goto('/kite');await expect(page.locator('html')).toHaveAttribute('data-startup','ready',{timeout:20000});
   await page.locator('.st-stage').evaluate(el=>{el.style.width='620px';el.style.maxWidth='100%';});
   await expect.poll(()=>page.locator('.st-workbench').evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length)).toBe(1);
-  await page.goto('/kite?page=positions');const search=page.getByRole('textbox',{name:'Search positions'});await search.fill('ALPHA');
+  await page.goto('/kite?page=positions');await expect(page.locator('html')).toHaveAttribute('data-startup','ready',{timeout:20000});const search=page.getByRole('textbox',{name:'Search positions'});await search.fill('ALPHA');await expect(search).toHaveValue('ALPHA');
   const selected=page.getByRole('checkbox',{name:'Select ALPHA MIS',exact:true});await selected.check();
   await page.getByRole('button',{name:'More actions for ALPHA',exact:true}).click();await page.getByRole('menuitem',{name:'Info',exact:true}).click();
   await expect(page.getByRole('dialog',{name:'ALPHA',exact:true})).toBeVisible();await page.getByRole('button',{name:'Close position details',exact:true}).click();await expect(selected).toBeChecked();await expect(search).toHaveValue('ALPHA');
