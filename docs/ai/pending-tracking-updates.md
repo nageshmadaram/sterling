@@ -1,3 +1,41 @@
+## Release evidence tracker and CI diagnosis — 14 November 2026
+
+- Status: pending; draft review. Source and local validation only; not deployed.
+- Branch: `feat/release-evidence-tools-20261114`.
+- Production and broker release authorization: NO-GO.
+
+```sterling-work-record
+{
+  "id": "pending:release-evidence-tracker-20261114",
+  "status": "pending",
+  "title": "Read-only release evidence tracker and CI failure classification for Sterling tools",
+  "branch": "feat/release-evidence-tools-20261114",
+  "goal": "Track source, CI, frontend/backend compatibility, Cloudflare and independent safety evidence for Sterling and Sterling V2 without authorizing any merge, deploy or trade.",
+  "scope": "Authenticated read-only /ops release-tracker and cross-repository exact-head evidence, frontend Tools navigation, CI classification, tests, and release documentation only. No trading, broker, position, GTT, approval or deployment mutation.",
+  "blocker": "The live operator To-do tracker cannot be reconciled from this isolated cloud worktree. GitHub Actions jobs have not started because GitHub reports failed account payments or an insufficient spending limit; independent PR review, provider CI, and host deployment evidence remain outstanding.",
+  "plan": [
+    "Resolve the latest current main and PR heads using read-only allowlisted GitHub App access.",
+    "Classify provider-failed jobs only from diagnostic evidence, including explicit payment-or-spending ambiguity, and never infer a runner failure from job-not-started alone.",
+    "Display immutable source identifiers, conservative release gates, runtime observations, acceptance checklist and historical observation limits.",
+    "Run isolated frontend/backend regression checks; keep the PR draft and production safety protections unchanged until independent approval."
+  ],
+  "verification": [
+    "Use the Tools Release Tracker page with an authorized GitHub viewer; current head SHA must be resolved for Sterling and Sterling V2 or marked unverified on access failure.",
+    "Inspect GitHub checks for a billing-or-spending ambiguous annotation; expected combined classification and no claim that application tests ran.",
+    "Inspect frontend, backend and Cloudflare identity fields. An unknown value must remain unverified; no UI checkbox can approve deployment or broker live execution.",
+    "On exact PR head, run the documented release work-record gate and relevant regression checks."
+  ],
+  "validation": [
+    "Previous exact-head review: 34 targeted frontend tests, 19 backend tests and a frontend production build passed in the isolated Box worktree.",
+    "New focused classification tests prove job-not-started without cause is unclassified and combined payment/spending wording remains ambiguous.",
+    "GitHub Actions is blocked before test execution by GitHub account payment or spending-limit restriction; remote CI is not certified.",
+    "No merge, Cloudflare publication, host restart, broker interaction, or live trading was performed.",
+    "Extended GitHub-viewer, release, route authorization and tracker regression: 121 backend tests passed; 38 frontend tracker/navigation tests passed; TypeScript passed."
+  ],
+  "reconciliation": "Create or locate the authentic KITE To-do item for the release evidence tracker; save the full record, read back its 12-character ID, and update this pending record to reconciled. Do not fabricate tracker IDs."
+}
+```
+
 ## One administrator switch for a Sterling user's Kite credentials — 14 November 2026
 
 - Status: pending; local implementation and validation complete. Live tracking

@@ -5,6 +5,7 @@ export const FAILURE_LABELS: Record<FailureClass,string> = {
  'infrastructure/billing':'Infrastructure: billing',
  'infrastructure/payment':'Infrastructure: payment',
  'infrastructure/spending-limit':'Infrastructure: spending limit',
+ 'infrastructure/billing-or-spending':'Infrastructure: payment or spending limit (ambiguous)',
  'infrastructure/no-runner':'Infrastructure: no runner',
  'environment':'Environment / dependency',
  'application-test':'Application test assertion',

@@ -20,6 +20,7 @@ describe('read-only tracker classifications',()=>{
   expect(rows).toHaveLength(2);
   expect(rows.find(r=>r.provider==='Travis / commit status')?.classification).toBe('infrastructure/spending-limit');
   expect(rows.find(r=>r.provider==='GitHub Actions')?.classification).toBe('test-step-failed');
+  expect(sourceStamp(fixture()).sha).toHaveLength(40);
  });
  it('identifies HEAD transitions separately from CI transitions',()=>{
   const one=sourceStamp(fixture());

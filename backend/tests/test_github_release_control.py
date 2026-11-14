@@ -71,7 +71,7 @@ def test_classification_does_not_assume_all_provider_failures_are_tests():
     assert release._classification("failure", [], []) == "unclassified"
     assert release._classification("failure", [{"name": "Run tests", "conclusion": "failure"}], []) == "test-step-failed"
     assert release._classification("failure", [], [{"message": "AssertionError: expected 1 == 2"}]) == "application-test"
-    assert release._classification("failure", [], [{"message": "Job was not started"}]) == "infrastructure/no-runner"
+    assert release._classification("failure", [], [{"message": "Job was not started"}]) == "unclassified"
 
 
 def test_main_and_draft_pr_resolve_fresh_head_and_steps(monkeypatch):
@@ -200,6 +200,8 @@ def test_draft_transition_is_fresh_even_if_job_evidence_is_cached(monkeypatch):
 def test_explicit_infrastructure_diagnostics_are_not_application_failures():
     cases = {
         "Your spending limit has been reached": "infrastructure/spending-limit",
+        "The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the Billing & plans section": "infrastructure/billing-or-spending",
+        "Job was not started": "unclassified",
         "Billing account suspended": "infrastructure/billing",
         "Payment method was rejected": "infrastructure/payment",
         "No runner available": "infrastructure/no-runner",

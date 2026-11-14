@@ -23,7 +23,7 @@ The manual validation checklist is volatile, in-memory UI state. It never certif
 
 ## CI classification policy
 Provider failures are partitioned into:
-- Infrastructure: **billing**, **payment**, **spending-limit**, **no-runner** (requires explicit provider description or annotation).
+- Infrastructure: **billing**, **payment**, **spending-limit**, **payment-or-spending (explicitly ambiguous)**, **no-runner** (requires explicit provider description or annotation).
 - **Environment**: explicit external/disk/package/network failure diagnostic.
 - **Application-test**: explicit assertion/failing-test diagnostic in a provider annotation.
 - **Test-step-failed**: an executed step named like a test failed, but underlying cause is unknown.
@@ -42,3 +42,5 @@ This feature must never:
 4. Treat a dashboard checkbox, passing UI test, source merge, matching SHA or cache as a production release receipt.
 
 A separately authorized operational workflow and independent reviewer remain responsible for any eventual merge, deployment, live-broker approval and release certification.
+
+The GitHub message 'payments have failed or your spending limit needs to be increased' is classified **payment-or-spending (ambiguous)**; 'job was not started' alone is not evidence of a no-runner incident. Resolving this account restriction requires GitHub account administration; no CI protection is bypassed.

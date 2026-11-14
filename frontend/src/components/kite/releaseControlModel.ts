@@ -2,7 +2,7 @@
 import type {DeliverySnapshot} from './DeliveryFlowView';
 
 export type ReleaseState='verified'|'stale'|'unverified'|'blocked';
-export type FailureClass='infrastructure/no-runner'|'infrastructure/billing'|'infrastructure/payment'|'infrastructure/spending-limit'|'environment'|'test-step-failed'|'application-test'|'unclassified';
+export type FailureClass='infrastructure/no-runner'|'infrastructure/billing'|'infrastructure/payment'|'infrastructure/spending-limit'|'infrastructure/billing-or-spending'|'environment'|'test-step-failed'|'application-test'|'unclassified';
 export type ReleaseStep={name:string;status:string;conclusion:string|null};
 export type ReleaseJob={name:string;status:string;conclusion:string|null;runner_name:string;
   steps:ReleaseStep[];classification:FailureClass;url:string|null;started_at:string|null;completed_at:string|null};
@@ -30,7 +30,7 @@ const iso=(value:unknown):value is string=>str(value)&&Number.isFinite(Date.pars
 const optionalIso=(value:unknown):value is string|null=>value===null||iso(value);
 const num=(value:unknown):value is number=>Number.isSafeInteger(value)&&Number(value)>=0;
 const failureClass=(value:unknown):value is FailureClass=>
- value==='infrastructure/no-runner'||value==='infrastructure/billing'||value==='infrastructure/payment'||value==='infrastructure/spending-limit'||value==='environment'||value==='test-step-failed'||value==='application-test'||value==='unclassified';
+ value==='infrastructure/no-runner'||value==='infrastructure/billing'||value==='infrastructure/payment'||value==='infrastructure/spending-limit'||value==='infrastructure/billing-or-spending'||value==='environment'||value==='test-step-failed'||value==='application-test'||value==='unclassified';
 const link=(value:unknown):value is string|null=>optionalStr(value); // Link rendering applies a separate allowlist.
 const step=(value:unknown):value is ReleaseStep=>obj(value)&&str(value.name)&&str(value.status)&&optionalStr(value.conclusion);
 const job=(value:unknown):value is ReleaseJob=>obj(value)&&str(value.name)&&str(value.status)&&optionalStr(value.conclusion)&&

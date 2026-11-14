@@ -48,13 +48,24 @@ def _classification(conclusion, steps, annotations, diagnostic=""):
                     + " " + _safe_text(diagnostic, 600).lower())
     # Only direct, provider-supplied diagnostics justify infrastructure subtypes.
     # Failed tests/steps and GitHub workflow conclusions alone do not.
-    if re.search(r"\b(spending[- ]limit|spending[- ]cap|budget limit exceeded)\b", descriptions):
-        return "infrastructure/spending-limit"
-    if re.search(r"\b(payment required|payment method|card declined|payment failed)\b", descriptions):
+    spending = bool(re.search(
+        r"\b(spending[- ]limit|spending[- ]cap|budget limit exceeded)\b", descriptions))
+    payment = bool(re.search(
+        r"\b(payment(?:s)? (?:have )?failed|payment required|payment method|card declined)\b",
+        descriptions))
+    if spending and payment:
+        # A standard GitHub Actions message lists two *alternative* account
+        # causes. Do not select one as if the provider confirmed it.
+        return "infrastructure/billing-or-spending"
+    if payment:
         return "infrastructure/payment"
+    if spending:
+        return "infrastructure/spending-limit"
     if re.search(r"\b(billing issue|billing account|billing disabled|billing suspended)\b", descriptions):
         return "infrastructure/billing"
-    if re.search(r"\b(no runner|runner unavailable|waiting for a runner|could not assign a runner|job was not started)\b", descriptions):
+    if re.search(
+        r"\b(no runner|runner unavailable|waiting for a runner|could not assign a runner)\b",
+        descriptions):
         return "infrastructure/no-runner"
     if re.search(r"\b(no space left on device|disk quota exceeded|out of disk space|package registry unavailable|network outage)\b", descriptions):
         return "environment"
