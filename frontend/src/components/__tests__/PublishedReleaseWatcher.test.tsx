@@ -40,7 +40,7 @@ vi.mock('../../utils/api',()=>({hasPendingApiWrites:()=>pending.writes}));
 beforeEach(()=>{
  vi.useFakeTimers();vi.stubEnv('DEV',false);vi.stubEnv('VITE_BUILD_SHA',old);pending.writes=false;sessionStorage.clear();resetDraftGuard();window.history.replaceState({},'','/kite');
  Object.defineProperty(document,'hidden',{configurable:true,value:false});
- vi.stubGlobal('fetch',vi.fn().mockResolvedValue({ok:true,json:async()=>({service:'sterling-web',ready:true,release_commit:next})}));
+ vi.stubGlobal('fetch',vi.fn().mockResolvedValue({ok:true,json:async()=>({sha:next})}));
 });
 afterEach(()=>{cleanup();resetDraftGuard();vi.useRealTimers();vi.unstubAllGlobals();vi.unstubAllEnvs();});
 it('automatically loads a promoted build once the visible application is idle',async()=>{

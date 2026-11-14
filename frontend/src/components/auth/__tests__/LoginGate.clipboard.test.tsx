@@ -6,7 +6,7 @@ import { loginSterling, verifySterlingTotp } from '../../../utils/auth';
 
 vi.mock('../../../utils/api', () => ({ api: { get: vi.fn() } }));
 vi.mock('../../../utils/auth', () => ({
-  clearAuthTokens: vi.fn(), loginSterling: vi.fn(),
+  clearAuthTokens: vi.fn(), clearBrowserNavigationSession: vi.fn(async()=>{}), loginSterling: vi.fn(),
   telegramInitData: () => '', loginWithTelegram: vi.fn(),
   beginSterlingEnrollment: vi.fn(), confirmSterlingEnrollment: vi.fn(),
   verifySterlingTotp: vi.fn(),

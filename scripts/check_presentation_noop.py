@@ -29,8 +29,13 @@ def git(*args: str) -> str:
 
 
 def get_json(url: str) -> dict:
+    try:
+        from release_probe import probe_headers  # invoked as scripts/*.py
+    except ModuleNotFoundError:
+        from scripts.release_probe import probe_headers  # imported as module in tests
     req = urllib.request.Request(url, headers={
-        'User-Agent':'Sterling-Already-Deployed-Proof/1','Accept':'application/json'})
+        'User-Agent':'Sterling-Already-Deployed-Proof/1','Accept':'application/json',
+        **probe_headers(url)})
     with urllib.request.urlopen(req, timeout=8) as response:
         if response.status != 200 or int(response.headers.get('Content-Length') or 0) > 2_000_000:
             raise ValueError('untrusted response status or content length')

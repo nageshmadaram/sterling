@@ -1,7 +1,7 @@
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {signOutThisBrowser} from '../signOut';
-import {clearAuthTokens} from '../auth';
-vi.mock('../auth',()=>({clearAuthTokens:vi.fn()}));
+import {clearAuthTokens,clearBrowserNavigationSession} from '../auth';
+vi.mock('../auth',()=>({clearAuthTokens:vi.fn(),clearBrowserNavigationSession:vi.fn(async()=>{})}));
 beforeEach(()=>vi.clearAllMocks());
 afterEach(()=>vi.useRealTimers());
 it('cleans up the device before clearing credentials and does not revoke other sessions',async()=>{
@@ -9,6 +9,7 @@ it('cleans up the device before clearing credentials and does not revoke other s
  vi.mocked(clearAuthTokens).mockImplementation(()=>{order.push('credentials');});
  await signOutThisBrowser(async()=>{order.push('device');});
  expect(order).toEqual(['device','credentials']);
+ expect(clearBrowserNavigationSession).toHaveBeenCalledOnce();
 });
 it('still signs out locally when device cleanup fails',async()=>{
  await signOutThisBrowser(async()=>{throw new Error('Network unavailable');});

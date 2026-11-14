@@ -77,6 +77,18 @@ export function setAuthTokens(tokens: SterlingTokens): void {
   } else { ls?.removeItem(ACCESS_KEY); ls?.removeItem(REFRESH_KEY); }
 }
 
+/** Delete only the server-side navigation gate cookie; no broker state changes. */
+export async function clearBrowserNavigationSession(): Promise<void> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1500);
+    try {
+      await fetch('/__sterling_nav_logout', { method:'POST', credentials:'same-origin',
+        cache:'no-store', signal: controller.signal });
+    } finally { clearTimeout(timer); }
+  } catch { /* Local access tokens are cleared independently. */ }
+}
+
 export function clearAuthTokens(): void {
   const s = sessionStore();
   if (s) {
