@@ -2,7 +2,7 @@
 import type {DeliverySnapshot} from './DeliveryFlowView';
 
 export type ReleaseState='verified'|'stale'|'unverified'|'blocked';
-export type FailureClass='infrastructure/no-runner'|'test-step-failed'|'application-test'|'unclassified';
+export type FailureClass='infrastructure/no-runner'|'infrastructure/billing'|'infrastructure/payment'|'infrastructure/spending-limit'|'environment'|'test-step-failed'|'application-test'|'unclassified';
 export type ReleaseStep={name:string;status:string;conclusion:string|null};
 export type ReleaseJob={name:string;status:string;conclusion:string|null;runner_name:string;
   steps:ReleaseStep[];classification:FailureClass;url:string|null;started_at:string|null;completed_at:string|null};
@@ -12,13 +12,13 @@ export type ReleaseWorkflow={id:number;name:string;status:string;conclusion:stri
 export type ReleaseCheck={name:string;status:string;conclusion:string|null;url:string|null;
   title:string;summary:string;classification:FailureClass;
   annotations:{path:string;line:number|null;message:string}[]};
-export type ReleaseEvidence={repository:'nageshmadaram/sterling';fetched_at:string;stale:boolean;
+export type ReleaseEvidence={repository:'nageshmadaram/sterling'|'nageshmadaram/sterling-v2';fetched_at:string;stale:boolean;
   main_sha:string;target:string;head_sha:string;complete:boolean;required_checks:string[]|null;
   rulesets_checked:boolean;ruleset_requires_review:boolean;merge_queue_required:boolean;
   pr:null|{number:number;draft:boolean;state:string;merged:boolean;mergeable:boolean|null;mergeable_state:string;
   updated_at:string|null;merged_at:string|null;merge_sha:string|null};
   workflows:ReleaseWorkflow[];check_runs:ReleaseCheck[];
-  commit_statuses:{name:string;status:string;description:string;url:string|null}[]};
+  commit_statuses:{name:string;status:string;description:string;url:string|null;classification?:FailureClass}[]};
 export type Gate={id:string;title:string;state:ReleaseState;reason:string;source:string};
 const SHA=/^[a-f0-9]{40}$/i;
 const terminal=(status:string,conclusion:string|null)=>status==='completed'&&conclusion==='success';
@@ -30,7 +30,7 @@ const iso=(value:unknown):value is string=>str(value)&&Number.isFinite(Date.pars
 const optionalIso=(value:unknown):value is string|null=>value===null||iso(value);
 const num=(value:unknown):value is number=>Number.isSafeInteger(value)&&Number(value)>=0;
 const failureClass=(value:unknown):value is FailureClass=>
- value==='infrastructure/no-runner'||value==='test-step-failed'||value==='application-test'||value==='unclassified';
+ value==='infrastructure/no-runner'||value==='infrastructure/billing'||value==='infrastructure/payment'||value==='infrastructure/spending-limit'||value==='environment'||value==='test-step-failed'||value==='application-test'||value==='unclassified';
 const link=(value:unknown):value is string|null=>optionalStr(value); // Link rendering applies a separate allowlist.
 const step=(value:unknown):value is ReleaseStep=>obj(value)&&str(value.name)&&str(value.status)&&optionalStr(value.conclusion);
 const job=(value:unknown):value is ReleaseJob=>obj(value)&&str(value.name)&&str(value.status)&&optionalStr(value.conclusion)&&
@@ -46,7 +46,7 @@ const check=(value:unknown):value is ReleaseCheck=>obj(value)&&str(value.name)&&
  optionalStr(value.conclusion)&&link(value.url)&&str(value.title)&&str(value.summary)&&
  failureClass(value.classification)&&Array.isArray(value.annotations)&&value.annotations.length<=20&&value.annotations.every(annotation);
 const commitStatus=(value:unknown)=>obj(value)&&str(value.name)&&str(value.status)&&
- str(value.description)&&link(value.url);
+ str(value.description)&&link(value.url)&&(value.classification===undefined||failureClass(value.classification));
 const prInfo=(value:unknown):value is NonNullable<ReleaseEvidence['pr']>=>obj(value)&&num(value.number)&&Number(value.number)>0&&
  typeof value.draft==='boolean'&&str(value.state)&&typeof value.merged==='boolean'&&
  (value.mergeable===null||typeof value.mergeable==='boolean')&&str(value.mergeable_state)&&
@@ -54,7 +54,7 @@ const prInfo=(value:unknown):value is NonNullable<ReleaseEvidence['pr']>=>obj(va
  (value.merge_sha===null||str(value.merge_sha)&&SHA.test(value.merge_sha));
 export function releaseEvidenceValid(value:unknown):value is ReleaseEvidence {
  if(!obj(value))return false;
- if(value.repository!=='nageshmadaram/sterling'||!str(value.main_sha)||!SHA.test(value.main_sha)||
+ if(!['nageshmadaram/sterling','nageshmadaram/sterling-v2'].includes(String(value.repository))||!str(value.main_sha)||!SHA.test(value.main_sha)||
   !str(value.head_sha)||!SHA.test(value.head_sha)||!iso(value.fetched_at)||
   typeof value.stale!=='boolean'||typeof value.complete!=='boolean'||
   typeof value.rulesets_checked!=='boolean'||typeof value.ruleset_requires_review!=='boolean'||

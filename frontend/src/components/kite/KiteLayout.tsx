@@ -59,7 +59,7 @@ import { RefreshScope } from '../../refresh/RefreshScope';
 import { PaneFreshness, PullToRefresh, usePaneRefreshKey } from '../../refresh/PaneFreshness';
 import { useExperienceOptions, type MobileBarId } from '../../store/useExperienceOptions';
 
-export type NavItem = 'dashboard' | 'astro' | 'pcr' | 'orders' | 'holdings' | 'positions' | 'more' | 'data' | 'backtest' | 'options-intelligence' | 'connect' | 'help' | 'changelog' | 'todo' | 'pr-report';
+export type NavItem = 'dashboard' | 'astro' | 'pcr' | 'orders' | 'holdings' | 'positions' | 'more' | 'data' | 'backtest' | 'options-intelligence' | 'connect' | 'help' | 'changelog' | 'todo' | 'pr-report' | 'release-tracker';
 export type MoreTab = 'bids' | 'funds' | 'mf' | 'alerts' | 'backtest' | 'data' | 'operations' | 'price-rules';
 
 export interface KiteLayoutProps {
@@ -168,6 +168,7 @@ function titleCase(value: string): string {
   if (value === 'changelog') return 'Release notes';
   if (value === 'todo') return 'To-do';
   if (value === 'pr-report') return 'Pull Requests';
+  if (value === 'release-tracker') return 'Release Tracker';
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
@@ -305,7 +306,7 @@ function PresetDiagram({ preset }: { preset: WorkspacePresetId }) {
 }
 
 export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar, rightSidebar, bottomBar, centerTopBar, content, onBasketClick, basketCount = 0 }: KiteLayoutProps) {
-  const deliveryPage = activeNav === 'pr-report';
+  const deliveryPage = activeNav === 'pr-report' || activeNav === 'release-tracker';
   const enhanced=useInterfaceGuidelines();
   const stellarPreset=useAppearance(state=>state.settings.preset);
   const stellarBase=useStore(state=>state.theme);

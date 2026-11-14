@@ -15,6 +15,7 @@ export const STELLAR_MODULES: Array<{id: NavItem; label: string; icon: string; g
   {id:'more',label:'Markets',icon:'layers',group:'Research',description:'Funds, alerts, operations and price rules'},
   {id:'data',label:'Data',icon:'data',group:'System',description:'Market data and historical storage'},
   {id:'pr-report',label:'Pull requests',icon:'pr-report',group:'System',description:'Repository checks and delivery'},
+  {id:'release-tracker',label:'Release Tracker',icon:'pr-report',group:'System',description:'Current heads, CI diagnostics and fail-closed release evidence'},
   {id:'todo',label:'To-do',icon:'check',group:'System',description:'Planned, active and completed work'},
   {id:'changelog',label:'Release notes',icon:'release-notes',group:'System',description:'Current build and published history'},
   {id:'connect',label:'Settings',icon:'settings',group:'System',description:'Account, connections and configuration'},

@@ -10,6 +10,7 @@ const GROUPS: {id: string; label: string; pages: readonly NavItem[]}[] = [
   {id: 'trading', label: 'Trading', pages: ['dashboard', 'positions', 'orders', 'holdings', 'more']},
   {id: 'research', label: 'Research', pages: ['pcr', 'options-intelligence', 'backtest', 'data', 'astro']},
   {id: 'workspace', label: 'Workspace', pages: ['connect', 'help', 'changelog', 'todo', 'pr-report']},
+  {id: 'tools', label: 'Tools', pages: ['release-tracker']},
 ];
 
 function WorkflowGroup({label, active, current, initialOpen, children}: {
