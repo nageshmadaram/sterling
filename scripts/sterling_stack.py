@@ -63,7 +63,18 @@ OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
 def fetch(url, timeout=8):
-    request=urllib.request.Request(url,headers={'User-Agent':'Sterling-Launcher/1','x-sterling-launcher':'1'})
+    try:
+        from release_probe import probe_headers  # invoked as scripts/*.py
+    except ModuleNotFoundError:
+        from scripts.release_probe import probe_headers  # imported as module in tests
+    headers={'User-Agent':'Sterling-Launcher/1','x-sterling-launcher':'1'}
+    try:
+        headers.update(probe_headers(url))
+    except (OSError, ValueError):
+        # Missing signing proof cannot reveal the public SHA. Release parity
+        # remains unknown and is therefore blocked; plain readiness still works.
+        pass
+    request=urllib.request.Request(url,headers=headers)
     with OPENER.open(request,timeout=timeout) as response:
         return response.status,response.read(2_000_000).decode('utf-8',errors='replace')
 
@@ -588,8 +599,8 @@ def publisher_config_loaded(state):
 def _served_frontend_revision(origin, *, timeout=1.5):
     """Read the exact SHA served by this origin; never trust a saved manifest.
 
-    Local aliases and public tunnels all expose the same anonymous, read-only
-    gateway health route. A stale page, dev Vite or unreachable host returns ''.
+    The public gateway exposes a release SHA only to a short-lived, locally
+    signed read-only proof. Stale aliases and missing proof return ''.
     """
     try:
         status,raw=fetch(origin.rstrip('/')+'/__sterling_web_health',timeout)

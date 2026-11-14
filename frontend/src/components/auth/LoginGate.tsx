@@ -126,7 +126,9 @@ export function LoginGate({ children }: { children: ReactNode }) {
         if (!alive || manualMode.current) return;
         if (err.status === 401) {
           clearAuthTokens();
-          void clearBrowserNavigationSession();
+          // The backend has already rejected this bearer; a stale navigation
+          // cookie cannot admit private content. An asynchronous cookie-clear
+          // here could race a new MFA completion and erase its fresh cookie.
           moveToLoginRoute();
           // Opened from the Telegram bot: sign in with Telegram once before asking for a password.
           const initData = telegramInitData();

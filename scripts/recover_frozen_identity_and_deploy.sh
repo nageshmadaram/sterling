@@ -275,9 +275,11 @@ printf '== 8/8: Publish compatible UI and verify public exact identity ==\n'
 bash scripts/deploy_presentation.sh || fail 'UI publication failed; do not switch broker live entries on'
 python3 - "$TARGET" <<'PY'
 import json,sys,urllib.request
+from scripts.release_probe import probe_headers
 expected=sys.argv[1]
 for url,key in [('http://127.0.0.1:8000/api/v1/health/live','backend_sha'),('http://127.0.0.1:5180/sterling-build.json','sha'),('https://www.sterlinghq.me/sterling-build.json','sha')]:
-    with urllib.request.urlopen(url,timeout=12) as r: j=json.load(r)
+    request=urllib.request.Request(url,headers=probe_headers(url))
+    with urllib.request.urlopen(request,timeout=12) as r: j=json.load(r)
     if j.get(key)!=expected:raise SystemExit('RELEASE IDENTITY MISMATCH: '+url)
     print('VERIFIED',url,j[key][:12])
 print('DEPLOYED: compatible backend/frontend; NO LIVE TRADING AUTHORIZATION')

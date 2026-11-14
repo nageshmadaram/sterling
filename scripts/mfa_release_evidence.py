@@ -43,8 +43,14 @@ def runtime_status() -> dict:
 
 def probe_json(origin: str, path: str) -> dict:
     try:
-        request = urllib.request.Request(origin + path,
-                                         headers={'User-Agent': 'Sterling-MFA-Release-Evidence/1'})
+        try:
+            from release_probe import probe_headers
+        except ModuleNotFoundError:
+            from scripts.release_probe import probe_headers
+        url = origin + path
+        request = urllib.request.Request(url,
+                                         headers={'User-Agent': 'Sterling-MFA-Release-Evidence/1',
+                                                  **probe_headers(url)})
         with OPENER.open(request, timeout=6) as response:
             if response.status != 200:
                 return {}

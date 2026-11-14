@@ -7,6 +7,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {publicStaticFile} from './public_static_asset.mjs';
 import {verifiedNavigation, newNavigationCookie, clearedNavigationCookie} from './navigation_session.mjs';
+import {initializeReleaseProbeKey, authorizedReleaseProbe} from './release_probe_auth.mjs';
+const releaseProbeKey = initializeReleaseProbeKey();
 
 // All public origins and localhost:5180 read this ONE atomic committed build.
  // The symlink target may change without restarting the Node gateway/tunnels.
@@ -65,6 +67,7 @@ function proxyHeaders(req) {
     if(kept.length)headers.cookie=kept.join('; ');
     else delete headers.cookie;
   }
+  delete headers['x-sterling-release-probe'];
   delete headers['x-user-id'];
   delete headers['x-sterling-client-ip'];
   delete headers['x-sterling-client-country'];
@@ -123,10 +126,12 @@ const server = http.createServer((req,res) => {
     });
     // Loopback supervisor retains exact release identity for publication gates.
     // A public health request receives only minimal liveness/readiness data.
-    const localHost = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(req.headers.host || '');
+    const localHost = /^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(req.headers.host || '') &&
+      ['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
+    const proven = authorizedReleaseProbe(req,pathname,releaseProbeKey);
     const value=servedReleaseHealth();
     res.end(JSON.stringify({service:'sterling-web',ready:value.ready,
-      ...(localHost ? {release_commit:value.release_commit} : {})})); return;
+      ...(localHost || proven ? {release_commit:value.release_commit} : {})})); return;
   }
   if (['/tma/','/api/v1/tma/'].includes(pathname)) { res.writeHead(302, {Location:pathname.slice(0,-1), 'Cache-Control':'no-store'}); res.end(); return; }
   // The Telegram shell and operator page are app documents, not public login
@@ -308,7 +313,11 @@ const server = http.createServer((req,res) => {
   if (file.endsWith('.html')) {res.end(fs.readFileSync(file,'utf8').replace(/<script\b/g,`<script nonce="${nonce}"`));return;}
   fs.createReadStream(file).on('error',()=>res.destroy()).pipe(res);
   };
-  if (publicLogin || publicFile) { serveStatic();return; }
+  // A short-lived HMAC proof unlocks ONLY release identity, never app code,
+  // private APIs, media, authenticated UI, or trading data.
+  const signedBuild = pathname === '/sterling-build.json' &&
+    authorizedReleaseProbe(req,pathname,releaseProbeKey);
+  if (publicLogin || publicFile || signedBuild) { serveStatic();return; }
   void verifiedNavigation(req,backend).then(allowed=>{
     if (!allowed) {
       // No source-map, asset name or build metadata distinction for anonymous

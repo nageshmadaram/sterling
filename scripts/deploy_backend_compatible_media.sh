@@ -227,6 +227,7 @@ systemctl --user restart sterling-web.service || abort 'web service restart fail
 for ((i=1;i<=40;i++)); do
   if APPROVED_SHA="$APPROVED_SHA" RELEASE_REF="$RELEASE_REF" python3 - <<'PY'
 import json,os,subprocess,sys,urllib.request
+from scripts.release_probe import probe_headers
 sha=os.environ['APPROVED_SHA'];ref=os.environ['RELEASE_REF']
 try:
     status=json.loads(subprocess.check_output(['./sterling.sh','status'],timeout=5))
@@ -234,7 +235,7 @@ try:
         or status.get('backend_runtime_sha')!=sha or not status.get('manager_running')):sys.exit(1)
     for url in ('http://127.0.0.1:5180/__sterling_web_health',
                 'https://www.sterlinghq.me/__sterling_web_health'):
-        request=urllib.request.Request(url,headers={'User-Agent':'Sterling-Approved-UI/1','Accept':'application/json'})
+        request=urllib.request.Request(url,headers={'User-Agent':'Sterling-Approved-UI/1','Accept':'application/json', **probe_headers(url)})
         with urllib.request.urlopen(request,timeout=5) as response:
             if json.load(response).get('release_commit')!=sha:sys.exit(1)
 except (OSError,ValueError,subprocess.SubprocessError):sys.exit(1)

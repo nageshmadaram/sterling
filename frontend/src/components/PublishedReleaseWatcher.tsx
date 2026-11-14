@@ -37,10 +37,10 @@ export function PublishedReleaseWatcher({reload=()=>window.location.reload()}:{r
    if(cancelled||checking||document.hidden)return;checking=true;
    const controller=new AbortController();active=controller;const timeout=setTimeout(()=>controller.abort(),5000);
    try{
-    const response=await fetch('/__sterling_web_health',{cache:'no-store',credentials:'same-origin',signal:controller.signal});if(!response.ok)return;
+    const response=await fetch('/sterling-build.json',{cache:'no-store',credentials:'same-origin',signal:controller.signal});if(!response.ok)return;
     const value=await response.json();
-    if(cancelled||value?.service!=='sterling-web'||value.ready!==true||!isNewPublishedRelease(built,value.release_commit))return;
-    availableRef.current=value.release_commit;if(dismissedRef.current!==value.release_commit)setAvailable(value.release_commit);refresh();
+    if(cancelled||!isNewPublishedRelease(built,value?.sha))return;
+    availableRef.current=value.sha;if(dismissedRef.current!==value.sha)setAvailable(value.sha);refresh();
    }catch{/* An outage is not a new release; the next interval reconnects. */}
    finally{clearTimeout(timeout);checking=false;}
   }

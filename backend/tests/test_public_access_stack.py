@@ -1315,7 +1315,7 @@ def test_public_probe_transport_diagnostics_never_echo_error_text(monkeypatch,fa
  def fetch(url):
   if url.endswith('/health'):raise failure
   if url.endswith('/data'):raise urllib.error.HTTPError(url,401,'',{},None)
-  return 200,'id="root" Telegram Mini App'
+  return 200,'<html><form id="password-form"></form></html>'
  monkeypatch.setattr(stack,'fetch',fetch)
  assert stack.probe_public_endpoint('https://probe.example.test')==(False,expected)
 
@@ -1325,7 +1325,7 @@ def test_public_probe_names_http_failure_route_without_echoing_page(monkeypatch)
   if url.endswith('/health'):
    raise urllib.error.HTTPError(url,503,'private message',{},io.BytesIO(b'private URL token=secret'))
   if url.endswith('/data'):raise urllib.error.HTTPError(url,401,'',{},None)
-  return 200,'id="root" Telegram Mini App'
+  return 200,'<html><form id="password-form"></form></html>'
  monkeypatch.setattr(stack,'fetch',fetch)
  assert stack.probe_public_endpoint('https://probe.example.test')==(False,'HEALTH_HTTP_503')
 

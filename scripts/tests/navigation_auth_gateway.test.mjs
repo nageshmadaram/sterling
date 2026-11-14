@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
-import {mkdtemp,mkdir,rm,writeFile} from 'node:fs/promises';
+import {mkdtemp,mkdir,rm,writeFile,readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import net from 'node:net';
 import http from 'node:http';
 import {fileURLToPath} from 'node:url';
+import {createHmac} from 'node:crypto';
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
 const script=path.join(root,'scripts/serve_frontend.mjs');
@@ -47,14 +48,15 @@ async function harness(run){
   const gatewayPort=await openPort(),origin=`http://127.0.0.1:${gatewayPort}`;
   child=spawn(process.execPath,[script],{cwd:root,env:{...process.env,
     STERLING_STATIC_ROOT:directory,STERLING_WEB_PORT:String(gatewayPort),
-    STERLING_API_TARGET:`http://127.0.0.1:${backendPort}`,STERLING_CALLBACK_PORT:'0'},stdio:'ignore'});
+    STERLING_API_TARGET:`http://127.0.0.1:${backendPort}`,STERLING_CALLBACK_PORT:'0',
+    STERLING_RELEASE_PROBE_KEY:path.join(directory,'probe.key')},stdio:'ignore'});
   let ready=false;
   for(let i=0;i<80;i++){
    try{if((await fetch(origin+'/__sterling_web_health')).ok){ready=true;break;}}catch{}
    await new Promise(resolve=>setTimeout(resolve,50));
   }
   assert.ok(ready,'gateway must start');
-  await run({origin,setValid:value=>{valid=value;}});
+  await run({origin,setValid:value=>{valid=value;},probeFile:path.join(directory,'probe.key')});
  }finally{
   if(child && child.exitCode===null){child.kill('SIGTERM');await new Promise(resolve=>child.once('exit',resolve));}
   await new Promise(resolve=>backend.close(resolve));await rm(directory,{recursive:true,force:true});
@@ -148,4 +150,37 @@ test('WebSocket upgrade requires an authenticated, unrevoked Sterling session',{
  assert.match(await websocketResponse(origin,'/api/v1/stream/ws',{cookie}),/^HTTP\/1\.1 401/);
  setValid(true);
  assert.match(await websocketResponse(origin,'/api/v1/stream/ws',{'Authorization':`Bearer ${access}`}),/^HTTP\/1\.1 101/);
+}));
+
+
+test('release SHA requires a scoped, fresh HMAC proof at the public host',{timeout:20000},async()=>harness(async({origin,probeFile})=>{
+ const key=Buffer.from((await readFile(probeFile,'utf8')).trim(),'hex');
+ const signed=(path,seconds=Math.floor(Date.now()/1000))=>{
+   const sig=createHmac('sha256',key).update(`${seconds}\nGET\n${path}`).digest('hex');
+   return `${seconds}.${sig}`;
+ };
+ const publicHost={host:'www.sterlinghq.me'};
+ const remote=async(route,probe='')=>new Promise((resolve,reject)=>{
+   const url=new URL(origin+route);
+   const req=http.get({hostname:url.hostname,port:url.port,path:url.pathname,
+     headers:{...publicHost,...(probe?{'x-sterling-release-probe':probe}:{})}},res=>{
+     let data='';res.on('data',part=>data+=part);res.on('end',()=>resolve({status:res.statusCode,json:()=>JSON.parse(data),text:()=>data}));
+   });req.on('error',reject);
+ });
+ const openHealth=await remote('/__sterling_web_health');
+ assert.equal(openHealth.status,200);
+ assert.equal((await openHealth.json()).release_commit,undefined);
+ const anonymousBuild=await remote('/sterling-build.json');
+ assert.equal(anonymousBuild.status,404);
+ const authorized=await remote('/__sterling_web_health',signed('/__sterling_web_health'));
+ assert.equal((await authorized.json()).release_commit,'a'.repeat(40));
+ const buildHeader=signed('/sterling-build.json');
+ const built=await remote('/sterling-build.json',buildHeader);
+ assert.equal(built.status,200);assert.equal((await built.json()).sha,'a'.repeat(40));
+ assert.equal((await remote('/assets/app.js',buildHeader)).status,404);
+ assert.equal((await remote('/api/v1/kite/positions',buildHeader)).status,401);
+ const bad=await remote('/sterling-build.json',signed('/__sterling_web_health'));
+ assert.equal(bad.status,404,'path-bound proof cannot retrieve other metadata');
+ const stale=await remote('/__sterling_web_health',signed('/__sterling_web_health',Math.floor(Date.now()/1000)-120));
+ assert.equal((await stale.json()).release_commit,undefined);
 }));
