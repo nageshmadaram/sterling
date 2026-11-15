@@ -180,6 +180,12 @@ def _validate_strict_security(scope: str) -> None:
     try:
         configs = db.get_all_configs()
         for k, v in configs.items():
+            if k == "telegram_user_bot_token_sha256" and v:
+                # Token-bound username metadata, written as a SHA-256 digest
+                # by the Telegram setup flow; the token itself stays encrypted.
+                if len(v) != 64 or any(c not in "0123456789abcdef" for c in v):
+                    raise RuntimeError(f"{error}: Invalid Telegram bot token fingerprint")
+                continue
             if k.startswith("kite_tg_targets:") and v:
                 import json
                 try:
