@@ -134,6 +134,13 @@ async def _message(token: str, chat_id: str, text: str, buttons: list[tuple[str,
     await _call(token, 'sendMessage', payload, timeout=8)
 
 
+def _still_authorized(original: policy.Access, chat_id: str, feature: str) -> bool:
+    """Do not send financial data if permissions changed during an awaited broker read."""
+    current = policy.for_chat(original.telegram_id,chat_id)
+    return bool(current is not None and current.user_id == original.user_id
+                and current.revision == original.revision and feature in current.features)
+
+
 def _menu(access: policy.Access) -> list[tuple[str,str]]:
     """Only display the commands explicitly granted to this Telegram sender."""
     actions: list[tuple[str,str]] = [('🏠 My dashboard', 'user:home')]
@@ -165,15 +172,21 @@ async def _dispatch(token: str, user: policy.Access, chat_id: str, action: str) 
         await _message(token,chat_id,intro.replace('\\n','\n'),_menu(user))
     elif action == 'user:accounts' and 'account_health' in user.features:
         from app.services.notifications import telegram_user_desk as desk
-        await _message(token,chat_id,desk.connection_summary(user.user_id),_menu(user))
+        value = desk.connection_summary(user.user_id)
+        if _still_authorized(user,chat_id,'account_health'):
+            await _message(token,chat_id,value,_menu(user))
     elif action in ('user:funds','user:positions','user:orders') and 'broker_read' in user.features:
         from app.services.notifications import telegram_user_desk as desk
         view = {'user:funds':desk.funds,'user:positions':desk.positions,
                 'user:orders':desk.orders}[action]
-        await _message(token,chat_id,await view(user.user_id),_menu(user))
+        value = await view(user.user_id)
+        if _still_authorized(user,chat_id,'broker_read'):
+            await _message(token,chat_id,value,_menu(user))
     elif action == 'user:signals' and 'signals_read' in user.features:
         from app.services.notifications import telegram_user_desk as desk
-        await _message(token,chat_id,await desk.signals(user.user_id),_menu(user))
+        value = await desk.signals(user.user_id)
+        if _still_authorized(user,chat_id,'signals_read'):
+            await _message(token,chat_id,value,_menu(user))
     elif action == 'user:alerts' and 'alerts' in user.features:
         route = policy.alert_route_status(user.user_id)
         if route['mode'] == 'user_bot':
@@ -234,7 +247,7 @@ async def handle_update(token: str, update: dict) -> None:
             # New one-tap links bind the real Telegram sender automatically;
             # old manually entered ID links remain backwards compatible.
             try:
-                policy.verify_quick_start(sender_id,nonce)
+                policy.verify_quick_start(sender_id,nonce,hashlib.sha256(token.encode()).hexdigest())
             except policy.InvalidBinding:
                 policy.verify_start(sender_id,nonce)
         except (policy.InvalidBinding, PermissionError):
