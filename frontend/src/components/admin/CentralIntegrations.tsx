@@ -29,7 +29,7 @@ export function BotLink() {
   if (!link) return null;
   return <p className="admin-bot-link"><strong>Administrator bot only.</strong> The link <a href={link} target="_blank" rel="noreferrer">{link}</a>{' '}
     <button className="bac-btn" type="button" onClick={() => { void navigator.clipboard?.writeText(link); setCopied(true); }}>{copied ? 'Copied' : 'Copy link'}</button>{' '}
-    is for the administrator. Do not enroll customers through the administrator bot. Configure a separate Sterling-user bot under the user's destinations instead.</p>;
+    is for the administrator. Do not enroll customers through the administrator bot. Configure the shared Sterling-user bot under Administration → Telegram → Bot connections instead.</p>;
 }
 
 /** Replace a saved destination's token or chat in place (after a BotFather /revoke), then test it. */
