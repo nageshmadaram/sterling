@@ -5,20 +5,45 @@
 <meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <style>
-:root{color-scheme:dark;font:15px system-ui,-apple-system,Segoe UI,sans-serif;background:#10161f;color:#f2f6fa}
-*{box-sizing:border-box}body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:28px}
-main{width:min(100%,430px)}.brand{letter-spacing:.25em;color:#b6d6ef;font-size:15px;font-weight:750;text-align:center;margin-bottom:28px}
-section{background:#182330;border:1px solid #334254;border-radius:18px;padding:clamp(22px,5vw,34px);box-shadow:0 15px 45px #0005}
-h1{font-size:25px;margin:0 0 9px}p{line-height:1.5;color:#bccad8}label{display:block;font-weight:600;margin:19px 0 7px}
-input{width:100%;padding:13px 14px;border:1px solid #5b6e82;border-radius:9px;background:#101923;color:white;font:inherit}
-input:focus{outline:2px solid #6bb6ff;outline-offset:1px}button{font:inherit;cursor:pointer}
-button.primary{display:block;width:100%;padding:13px;border:0;background:#6bb6ff;color:#061a2c;border-radius:9px;font-weight:750;margin-top:22px}
-button.primary:disabled{opacity:.6;cursor:wait}.secondary{border:0;background:transparent;color:#91d0ff;margin-top:18px;padding:6px 0;font-weight:600}
-.status{margin-top:18px;color:#f3c5c5;min-height:1.4em}.help{font-size:13px;color:#bfcad5}
-pre{white-space:pre-wrap;overflow-wrap:anywhere;user-select:all;font-size:12px;line-height:1.6;padding:12px;background:#0e1925;border:1px solid #334254;border-radius:9px}
-#qr{background:white;border-radius:8px;width:fit-content;margin:12px auto;padding:7px}canvas{display:block;max-width:100%}[hidden]{display:none!important}.action-row{display:flex;flex-wrap:wrap;align-items:center;gap:12px}.action-row .secondary{margin-top:7px}.secondary:focus-visible{outline:2px solid #6bb6ff;border-radius:5px}.status{overflow-wrap:anywhere}
+/* Self-contained Sterling Control login surface: no private app bundles before MFA. */
+:root{color-scheme:dark;--canvas:#0d141d;--surface:#15212c;--field:#0f1924;--ink:#f3f7fb;--muted:#b0c0cd;--line:#344859;--action:#78baff;--focus:#9ed0ff;--action-ink:#071c30;font:400 14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--canvas);color:var(--ink)}
+*{box-sizing:border-box}html{min-height:100%;background:var(--canvas)}
+body{margin:0;min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:clamp(20px,5vw,48px) 18px;overflow-wrap:anywhere;background:radial-gradient(ellipse at 50% -40%,#20394d 0%,transparent 57%),var(--canvas)}
+main{width:min(100%,440px);min-width:0}
+.brand{display:flex;align-items:center;gap:12px;margin:0 0 22px;text-align:left;color:var(--ink)}
+.brand-mark{display:grid;place-items:center;flex:none;width:42px;height:42px;border:1px solid #476783;border-radius:10px;background:#1b3042;color:#dceeff;font:700 20px/1 system-ui,sans-serif;letter-spacing:-.08em}
+.brand-wordmark{display:flex;flex-direction:column;gap:1px;min-width:0}
+.brand-name{font-size:15px;font-weight:750;letter-spacing:.15em}
+.brand-caption{color:var(--muted);font-size:12px;letter-spacing:0}
+section{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:clamp(20px,5vw,30px);box-shadow:0 14px 46px #0003}
+.section-eyebrow{color:var(--action);font-size:11px;font-weight:700;letter-spacing:.11em;margin-bottom:13px}
+h1{font-size:clamp(24px,6vw,29px);line-height:1.2;letter-spacing:-.035em;font-weight:700;margin:0 0 9px}
+p{line-height:1.55;color:var(--muted)}#explanation{font-size:14px;margin:0 0 20px;max-width:35ch}
+label{display:block;font-size:13px;font-weight:650;color:var(--ink);margin:17px 0 7px}
+input{width:100%;min-width:0;min-height:46px;padding:11px 13px;border:1px solid #56697c;border-radius:6px;background:var(--field);color:var(--ink);font:inherit;font-size:16px}
+input:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
+input[type=checkbox]{width:18px;min-height:18px;accent-color:var(--action)}
+button{font:inherit;cursor:pointer}
+button.primary{display:block;width:100%;min-height:46px;padding:11px 15px;border:1px solid var(--action);background:var(--action);color:var(--action-ink);border-radius:6px;font-weight:750;margin-top:20px;box-shadow:none}
+button.primary:hover:not(:disabled){background:#9ccbff}
+button.primary:disabled{opacity:.6;cursor:wait}
+.secondary{display:inline-flex;align-items:center;justify-content:flex-start;min-height:36px;border:0;background:transparent;color:var(--action);margin-top:10px;padding:6px 0;font-weight:650;text-align:left;text-decoration:none}
+.secondary:hover{text-decoration:underline}
+.status{margin:12px 0 0;color:#ffb6b6;min-height:1.2em;overflow-wrap:anywhere}
+.help{font-size:12px;color:var(--muted);line-height:1.55}
+.security-note{text-align:center;margin:17px auto 0;max-width:44ch;font-size:12px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;user-select:all;font-size:12px;line-height:1.6;padding:12px;background:var(--field);border:1px solid var(--line);border-radius:6px}
+#qr{background:white;border-radius:6px;width:fit-content;margin:12px auto;padding:7px}
+canvas{display:block;max-width:100%}[hidden]{display:none!important}
+.action-row{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.action-row .secondary{margin-top:5px}
+#start-over{margin-top:8px}
+@media(max-width:540px){body{align-items:flex-start;padding:clamp(24px,8vh,60px) 16px max(24px,env(safe-area-inset-bottom))}main{width:100%}.brand{margin-bottom:18px}.brand-mark{width:40px;height:40px}section{padding:22px 20px}h1{font-size:25px}#explanation{margin-bottom:16px}}
+@media(max-height:640px){body{align-items:flex-start;padding-top:18px;padding-bottom:18px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition-duration:0ms!important}}
+@media(prefers-color-scheme:light){:root{color-scheme:light;--canvas:#f3f6fa;--surface:#fff;--field:#f8fbff;--ink:#152333;--muted:#4d6275;--line:#cbd6e0;--action:#176fb8;--focus:#2175be;--action-ink:#fff}body{background:radial-gradient(ellipse at 50% -50%,#dce9f7 0%,transparent 58%),var(--canvas)}.brand-mark{background:#e5f1ff;border-color:#b2d3ef;color:#164d7a}input{border-color:#91a6ba}button.primary:hover:not(:disabled){background:#125b99}}
 </style></head>
-<body><main><div class="brand">STERLING</div><section aria-label="Sterling authentication">
+<body><main><div class="brand"><span class="brand-mark" aria-hidden="true">S</span><span class="brand-wordmark"><span class="brand-name">STERLING</span><span class="brand-caption">Secure workspace access</span></span></div><section aria-label="Sterling authentication"><div class="section-eyebrow">IDENTITY &amp; ACCESS</div>
 <h1 id="heading">Sign in</h1><p id="explanation">Your workspaces are available after password and authenticator verification.</p>
 <form id="password-form" autocomplete="on">
 <label for="username">Username</label><input id="username" name="username" autocomplete="username" required maxlength="160">
@@ -41,7 +66,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;user-select:all;font-size:12px;l
 <button class="secondary" type="button" id="copy-recovery">Copy recovery codes</button><button class="primary" id="finish" type="button">I saved my recovery codes — Continue</button></div>
 <p class="status" role="alert" id="status" aria-live="polite"></p>
 <button class="secondary" id="start-over" type="button" hidden>Start over</button>
-</section><p class="help" style="text-align:center">Authenticated Sterling accounts only. No trading data is exposed before sign-in.</p></main>
+</section><p class="help security-note">Authenticated Sterling accounts only. No trading data is exposed before sign-in.</p></main>
 <script src="/login-qr.js" defer></script>
 <script>
 (() => {

@@ -829,6 +829,17 @@ _REVIEWED_LOGIN_ONLY_GATEWAY_BLOBS = {
 }
 
 
+# Independent reviewed Echo/Space gateway hotfix (#674). This alternate
+# pairing is accepted ONLY when both the gateway and its exact media helper
+# are installed from the same immutable candidate, with login-only proof.
+# It does not approve any other script, gateway revision, or backend change.
+_REVIEWED_ECHO_SPACE_BLOBS = {
+    **_REVIEWED_LOGIN_ONLY_GATEWAY_BLOBS,
+    'scripts/serve_frontend.mjs': '9b7c941250f6d5ea65283cc00dd6a86d69266755',
+    'scripts/media_document_assets.mjs': '9728a59e7888d2e2fcc4c232266e2ebe039127df',
+}
+
+
 def _verified_running_login_only_gateway():
     """Prove an actual local gateway denies anonymous application bytes.
 
@@ -1090,19 +1101,31 @@ def frontend_only_release_compatible(ui_sha, backend_sha):
     for path in paths:
         if not path:
             return reject('EMPTY_CHANGED_PATH')
-        if path in _REVIEWED_LOGIN_ONLY_GATEWAY_BLOBS and (
-            path != 'scripts/serve_frontend.mjs' or
-            (git('rev-parse','--verify',f'{ui_sha}:scripts/serve_frontend.mjs') or b'').decode().strip()==
-                _REVIEWED_LOGIN_ONLY_GATEWAY_BLOBS['scripts/serve_frontend.mjs']):
-            # The installed source and target Git blob must be identical and
-            # the live gateway must demonstrate a denied anonymous boundary.
-            # All four modules are required, never permit a partial upgrade.
+        if path in _REVIEWED_ECHO_SPACE_BLOBS and (
+            (git('rev-parse','--verify',f'{ui_sha}:scripts/serve_frontend.mjs') or b'').decode().strip()
+            in (_REVIEWED_LOGIN_ONLY_GATEWAY_BLOBS['scripts/serve_frontend.mjs'],
+                _REVIEWED_ECHO_SPACE_BLOBS['scripts/serve_frontend.mjs'])
+        ):
+            # The target must pin the entire reviewed security+media bundle.
+            # Old security-only builds remain admissible only with the exact
+            # old gateway. A new media gateway needs its complete helper.
+            target_gateway=git('rev-parse','--verify',
+                               f'{ui_sha}:scripts/serve_frontend.mjs')
+            target_gateway=(target_gateway or b'').decode().strip()
+            if target_gateway==_REVIEWED_ECHO_SPACE_BLOBS['scripts/serve_frontend.mjs']:
+                approved=_REVIEWED_ECHO_SPACE_BLOBS
+            elif target_gateway==_REVIEWED_LOGIN_ONLY_GATEWAY_BLOBS['scripts/serve_frontend.mjs']:
+                approved=_REVIEWED_LOGIN_ONLY_GATEWAY_BLOBS
+            else:
+                return reject('UNREVIEWED_LOGIN_OR_MEDIA_GATEWAY')
+            if path not in approved:
+                return reject('UNREVIEWED_GATEWAY_MODULE')
             if any(git('rev-parse','--verify',f'{ui_sha}:{entry}') is None or
                    git('rev-parse','--verify',f'{ui_sha}:{entry}').decode().strip()!=blob or
                    not (ROOT/entry).is_file() or (ROOT/entry).is_symlink() or
                    hashlib.sha1(b'blob '+str((ROOT/entry).stat().st_size).encode()+b'\0'+(ROOT/entry).read_bytes()).hexdigest()!=blob
-                   for entry,blob in _REVIEWED_LOGIN_ONLY_GATEWAY_BLOBS.items()):
-                return reject('LOGIN_ONLY_GATEWAY_BLOB_MISMATCH')
+                   for entry,blob in approved.items()):
+                return reject('LOGIN_MEDIA_GATEWAY_BUNDLE_MISMATCH')
             if not _verified_running_login_only_gateway():
                 return reject('LOGIN_ONLY_GATEWAY_RUNTIME_UNVERIFIED')
             continue
