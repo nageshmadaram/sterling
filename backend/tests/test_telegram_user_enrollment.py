@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import re
+import hashlib
+
+_FINGERPRINT = hashlib.sha256(b'mock-user-bot').hexdigest()
 from unittest.mock import AsyncMock
 
 import pytest
@@ -26,6 +29,7 @@ def people(tmp_path, monkeypatch):
     user_store.add('customer','Synthetic-password-123',user_id='customer')
     monkeypatch.setattr(bot, 'public_status', lambda: {'configured':True,
         'username':'SterlingUserBot','bot_link':'https://t.me/SterlingUserBot'})
+    monkeypatch.setattr(bot,'config',lambda:('mock-user-bot','SterlingUserBot','database'))
     return UserContext(user_id='default',role='admin'), UserContext(user_id='owner',role='user')
 
 
@@ -212,33 +216,33 @@ async def test_one_tap_link_learns_telegram_sender_but_never_self_approves(peopl
     assert verified.features==()
     assert policy.for_chat('1234567890','1234567890') is None
     with pytest.raises(policy.InvalidBinding,match='already used|invalid'):
-        policy.verify_quick_start('1234567890',nonce)
+        policy.verify_quick_start('1234567890',nonce,_FINGERPRINT)
     assert policy.for_chat('1234567890','1234567890') is None
 
 
 def test_quick_link_rejects_group_replay_cross_owner_and_expiry(people,monkeypatch):
-    nonce=policy.request_quick_link('owner')
+    nonce=policy.request_quick_link('owner',_FINGERPRINT)
     with pytest.raises(policy.InvalidBinding):
-        policy.verify_quick_start('-1001234567890',nonce)
-    policy.verify_quick_start('1234567890',nonce)
-    second=policy.request_quick_link('customer')
+        policy.verify_quick_start('-1001234567890',nonce,_FINGERPRINT)
+    policy.verify_quick_start('1234567890',nonce,_FINGERPRINT)
+    second=policy.request_quick_link('customer',_FINGERPRINT)
     with pytest.raises(policy.InvalidBinding,match='another Sterling user'):
-        policy.verify_quick_start('1234567890',second)
+        policy.verify_quick_start('1234567890',second,_FINGERPRINT)
     assert policy.for_user('customer') is None
     with pytest.raises(policy.InvalidBinding):
-        policy.verify_quick_start('1234567890',nonce)
+        policy.verify_quick_start('1234567890',nonce,_FINGERPRINT)
     now=1_800_000_000_000
     monkeypatch.setattr(policy,'_now',lambda:now)
-    fresh=policy.request_quick_link('customer')
+    fresh=policy.request_quick_link('customer',_FINGERPRINT)
     monkeypatch.setattr(policy,'_now',lambda:now+policy.LINK_TTL_MS+1)
     with pytest.raises(policy.InvalidBinding,match='expired'):
-        policy.verify_quick_start('2222222222',fresh)
+        policy.verify_quick_start('2222222222',fresh,_FINGERPRINT)
 
 
 @pytest.mark.asyncio
 async def test_explicit_broker_and_signal_grants_never_inherit_alerts(people,monkeypatch):
-    nonce=policy.request_quick_link('owner')
-    policy.verify_quick_start('1234567890',nonce)
+    nonce=policy.request_quick_link('owner',_FINGERPRINT)
+    policy.verify_quick_start('1234567890',nonce,_FINGERPRINT)
     policy.approve('default','owner',{'alerts':True,'account_health':True,
         'mfa_help':False,'broker_read':False,'signals_read':False})
     from app.services.notifications import telegram_user_desk as desk
@@ -278,3 +282,23 @@ async def test_one_tap_endpoint_cannot_be_invoked_in_simulation(people):
     with pytest.raises(HTTPException) as denied:
         await api.quick_enrollment(Response(),forbidden)
     assert denied.value.status_code==403
+
+
+@pytest.mark.asyncio
+async def test_revocation_during_broker_query_prevents_private_data_delivery(people,monkeypatch):
+    nonce=policy.request_quick_link('owner',_FINGERPRINT)
+    policy.verify_quick_start('1234567890',nonce,_FINGERPRINT)
+    policy.approve('default','owner',{'alerts':False,'account_health':False,'mfa_help':False,
+                                      'broker_read':True,'signals_read':False})
+    from app.services.notifications import telegram_user_desk as desk
+    async def read_then_revoke(uid):
+        policy.revoke('default',uid)
+        return 'DO NOT DISCLOSE FUNDS'
+    monkeypatch.setattr(desk,'funds',read_then_revoke)
+    send=AsyncMock()
+    monkeypatch.setattr(bot,'_message',send)
+    monkeypatch.setattr(bot,'_call',AsyncMock(return_value={'ok':True}))
+    await bot.handle_update('mock-user-bot',{'callback_query':{
+        'id':'cb','from':{'id':1234567890},
+        'message':{'chat':{'id':1234567890,'type':'private'}},'data':'user:funds'}})
+    send.assert_not_awaited()
