@@ -35,6 +35,14 @@ describe('Sterling user Telegram enrollment',()=>{
     expect(screen.getByText('Authenticator recovery guidance')).toBeVisible();
     expect(screen.queryByText('Linked Kite account summary')).toBeNull();
   });
+  it('explains who configures an unavailable user bot and blocks enrollment',async()=>{
+    api.get.mockResolvedValue({...empty,bot:{configured:false,username:'',bot_link:''}});
+    show();
+    expect(await screen.findByText(/Telegram enrollment is not available yet/)).toBeVisible();
+    expect(screen.getByText(/Administration → Telegram → Bot connections/)).toBeVisible();
+    expect(screen.queryByRole('button',{name:'Request Telegram access'})).toBeNull();
+    expect(api.post).not.toHaveBeenCalled();
+  });
   it('does not accept a Telegram group ID as enrollment input',async()=>{
     show();
     const field=await screen.findByRole('textbox',{name:'Your numeric Telegram user ID'});
