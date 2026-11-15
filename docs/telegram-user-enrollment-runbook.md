@@ -1,0 +1,60 @@
+# Sterling-user Telegram enrollment — administrator runbook
+
+**Scope:** Shared, read-only Sterling-user bot. This is not the platform administrator control bot, an authentication factor, a broker login, or an order-execution surface. This guide does not authorize a production release.
+
+## Who configures what
+
+| Actor | Location | Responsibility |
+| --- | --- | --- |
+| Sterling designated administrator | Administration → Telegram → Bot connections | Create a distinct user bot with @BotFather, securely configure/verify its credential, inspect worker and bot identity |
+| Sterling individual user | Notifications → Telegram workspace | Obtain their **numeric personal Telegram user ID**, request a short-lived invitation, open the private bot and press Start |
+| Sterling administrator | Administration → Telegram → User access (or Users → selected user → Telegram) | Review only verified identities, approve scoped features, set expiry, revoke, and separately activate alert cutover |
+| Telegram bot worker | Server backend | Receive private /start proof and allowlisted commands; no user secrets or broker controls |
+
+## Administrator: provision the user bot
+
+1. In Telegram, open [@BotFather](https://t.me/BotFather) and use `/newbot`. Create a different bot from the administrator control bot.
+2. In Sterling, open **Administration → Telegram → Bot connections → Sterling User Bot**. Paste the new token in the administrator-only form and select **Verify and connect user bot**. The backend checks Telegram `getMe`, enforces separate bot identity, encrypts the token before saving, and binds a verified username to its fingerprint.
+3. Alternatively, provision `STERLING_USER_TELEGRAM_BOT_TOKEN` only in the protected **backend environment**. Restart the appropriate backend service under an approved maintenance procedure, then select **Verify server-configured bot** in the admin UI. An environment-managed secret takes precedence over the database token, so normal UI token replacement is intentionally disabled.
+4. Confirm the admin page reports the expected `@username`, configuration source, and worker state. The reported worker state comes from the responding backend process: it is a diagnostic signal, **not** independent proof of a healthy singleton long-poll consumer. Verify actual polling, lease owner, absence of a competing Telegram webhook, and a live private `/start` response before declaring readiness.
+5. Never place tokens in frontend code, user profiles, URLs, messages, screenshots, logs, CI artifacts, or an issue/PR. Never reuse the administrator control bot token.
+
+## User: verify and request access
+
+1. Sign in to Sterling (not Simulation) and open **Notifications → Telegram workspace**.
+2. If the screen says setup required, the administrator must finish the previous section. The user cannot configure a bot credential. The page refetches its state at 10-second intervals.
+3. Open the displayed Sterling-user bot and press **Start** to learn the numeric Telegram user ID. Do not submit a group, channel, username, or someone else's ID.
+4. Enter the ID into Sterling and press **Request Telegram access**. Open the private invitation link with the **same Telegram account** and press Start. The server challenge expires in 15 minutes and is consumed once; it is not sent to an unverified chat.
+5. The UI changes to **Verified — awaiting administrator approval**. The user does not acquire any capabilities merely by proving sender identity.
+
+## Administrator: approve and separately enable delivery
+
+1. Open **Administration → Telegram → User access** (or selected user's Telegram tab).
+2. Confirm the binding status is `verified`. The permission checkboxes are intentionally disabled for `unlinked` or `pending`; do not bypass identity proof.
+3. Grant only the required features: `alerts` (eligibility), `account_health` (stored linked-Kite count only), `mfa_help` (secret-free guidance). Consider an expiry. Approval requires the current binding revision and records an audit entry.
+4. For live user-bot alert delivery, the user must select **Confirm private alert delivery** inside the verified bot. The admin then checks a fresh two-way receipt, any in-flight legacy sends, and the current binding and route revisions before selecting **Activate user-bot alerts**.
+5. Revocation must fail closed. Never silently revert a migrated user's alerts to the administrator bot, clear historical messages/leases, or route account-specific data across tenants.
+
+## Troubleshooting and release checks
+
+| Symptom | What it means | Minimum safe next action |
+| --- | --- | --- |
+| `Not submitted`, `Unlinked`, checkboxes disabled | No verified identity is available for approval | Check bot setup; user submits numeric ID and completes private /start |
+| `token_set: true` but `configured: false` | Credential exists but the token fingerprint has not been bound to a verified username, or configuration is incomplete | Admin selects Verify server-configured bot or reviews failed verification; never auto-approve |
+| `configured: true`, worker not `polling` in the responding process | Worker readiness is not demonstrated by that API response | Inspect actual runtime worker, long-poll ownership, webhook conflict, and /start delivery |
+| User shows `pending` | Invitation was created but private sender proof has not completed | Open same-account private link or request a fresh link after cooldown |
+| User shows `verified` | Proof passed, no administrator grant yet | Admin reviews and approves required features |
+| Approved but alert mode `legacy` | Grant alone does not change delivery routing | User confirms private delivery; admin verifies empty queue / zero in-flight sends before cutover |
+| Bot token rotated | Old fingerprint and identity verification cannot be inherited | Reverify the new token, then independently verify affected bindings and delivery |
+| Admin sees the system bot but not user bot setup | Wrong administration surface | Use Administration → Telegram → Bot connections, not the old legacy recipient editor |
+
+## Acceptance evidence
+
+- Exact main/branch commit SHA, backend API compatibility and frontend build.
+- Authorized administrator can configure; regular users receive 403 on admin endpoints.
+- Admin control bot and user bot are different Telegram bot identities.
+- Real Telegram private `/start` establishes sender ID ownership; replay, duplicate IDs, cross-tenant requests, expiration, and rate limits fail closed.
+- No approval or bot commands are available until verification; granted commands are filtered by user and current revision.
+- Single-owner poll/offset recovery and webhook conflict handling verified with the real runtime.
+- Feature tests, production safety checks, real-device responsiveness, secret redaction, recovery/rollback, and independent approval recorded.
+- No Telegram bot integration by itself authorizes broker activity. Preserve SHADOW/SAFE_MODE and live-execution restrictions.
