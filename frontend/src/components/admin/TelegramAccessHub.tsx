@@ -47,7 +47,7 @@ function BotSetup() {
     {query.isLoading && <p role="status">Checking user bot configuration…</p>}
     {query.isError && <p role="alert">Cannot verify the user bot: {query.error.message}</p>}
     {current && <div className="tg-console-metadata"><span>Bot</span><strong>{current.username ? '@' + current.username : 'Not connected'}</strong>
-      <span>Worker</span><strong>{current.worker_state.replaceAll('_', ' ')}</strong>
+      <span>Worker</span><strong>{(current.worker_state || 'unknown').replaceAll('_', ' ')}</strong>
       <span>Credential source</span><strong>{current.source}</strong></div>}
     {current?.configured && current.worker_state !== 'polling' && <p className="tg-console-hint" role="status">
       The bot identity is verified, but this backend process does not report active polling ({current.worker_state.replaceAll('_', ' ')}). Check the actual Telegram worker and any webhook conflict before expecting /start verification.
