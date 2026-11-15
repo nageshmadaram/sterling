@@ -7,6 +7,39 @@ from app.services import db
 VALID_SECRET_1 = "test-" + ("a" * 40)
 VALID_SECRET_2 = "test-" + ("b" * 40)
 
+@pytest.fixture
+def strict_store(monkeypatch, tmp_path):
+    monkeypatch.setenv("ENVIRONMENT", "production")
+    monkeypatch.setenv("STERLING_SECRET_KEY", VALID_SECRET_1)
+    monkeypatch.setenv("STERLING_JWT_SECRET", VALID_SECRET_2)
+    monkeypatch.setattr(db, "_DB_PATH", str(tmp_path / "strict.db"))
+    monkeypatch.setattr(db, "_available", True)
+    assert db.init()
+
+
+@pytest.mark.parametrize("validate", [validate_production_security, security.validate_live_security])
+def test_security_gate_accepts_telegram_token_digest_metadata(strict_store, validate):
+    import hashlib
+    db.set_config("telegram_user_bot_token", encrypt("synthetic-bot-token"))
+    db.set_config("telegram_user_bot_token_sha256", hashlib.sha256(b"synthetic-bot-token").hexdigest())
+    validate()
+
+
+@pytest.mark.parametrize("value", ["plaintext-token", "g" * 64, "a" * 63, "a" * 65])
+def test_security_gate_rejects_malformed_token_digest(strict_store, value):
+    db.set_config("telegram_user_bot_token_sha256", value)
+    with pytest.raises(RuntimeError, match="Invalid Telegram bot token fingerprint"):
+        validate_production_security()
+
+
+@pytest.mark.parametrize("key", ["telegram_user_bot_token", "telegram_user_bot_token_sha256_extra", "other_token_sha256"])
+def test_digest_metadata_never_exempts_plaintext_credentials(strict_store, key):
+    db.set_config("telegram_user_bot_token_sha256", "a" * 64)
+    db.set_config(key, "a" * 64)
+    with pytest.raises(RuntimeError, match="not Fernet-encrypted"):
+        validate_production_security()
+
+
 def test_security_gate_dev_mode():
     os.environ["ENVIRONMENT"] = "development"
     validate_production_security()
