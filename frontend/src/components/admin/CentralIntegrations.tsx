@@ -69,7 +69,7 @@ export function SystemTelegramBot() {
   const bot = query.data;
   const locked = bot?.env_overrides.bot_token;
   return <article className="admin-connection" aria-label="System Telegram bot"><h3>System bot</h3>
-    <p>Administrator control and platform diagnostics only. Customer account details must never flow to this bot. Use a separate Sterling-user bot for each approved recipient.</p>
+    <p>Administrator control and platform diagnostics only. Customer account details must never flow to this bot. Use one separate Sterling-user bot for all users, with individually verified identities and administrator-approved features.</p>
     {query.isLoading && <p role="status">Loading…</p>}{query.isError && <p role="alert">{query.error.message}</p>}
     {bot && <p>{bot.configured ? `Token •••${bot.token_hint} · chat ${bot.chat_id}${bot.verified ? ' · last test accepted' : ''}` : 'Not configured'}{bot.bot_username ? ` · @${bot.bot_username}` : ''}{bot.source === 'environment' ? ' · set in backend/.env' : ''}</p>}
     <p>Previous delivery verification does not prove /menu polling works now. Check the live bot connection independently from sending a test message.</p>
