@@ -14,9 +14,9 @@ const base = {
     delivery:{mode:'legacy',confirmed_ms:now-10000,activated_ms:null,revision:1} }],
   features:[]
 };
-function show() {
+function show(onOpenBotSetup?: () => void) {
   const q=new QueryClient({defaultOptions:{queries:{retry:false}}});
-  render(<QueryClientProvider client={q}><TelegramUserAccessCard userId="owner" /></QueryClientProvider>);
+  render(<QueryClientProvider client={q}><TelegramUserAccessCard userId="owner" onOpenBotSetup={onOpenBotSetup} /></QueryClientProvider>);
 }
 beforeEach(() => { vi.resetAllMocks(); api.get.mockResolvedValue(base); });
 afterEach(() => cleanup());
@@ -61,4 +61,15 @@ it('blocks cutover while a legacy send holds a durable lease',async()=>{
   expect(activate).toBeDisabled();
   expect(screen.getByText(/2 legacy send\(s\) still in flight/)).toBeVisible();
   expect(api.post).not.toHaveBeenCalled();
+});
+
+it('routes the administrator to user-bot setup when enrollment is blocked',async()=>{
+  const onOpenBotSetup=vi.fn();
+  api.get.mockImplementation((path: string)=>Promise.resolve(path.endsWith('/settings')
+    ? {configured:false,token_set:false,username:'',bot_link:'',source:'unconfigured',worker_state:'unconfigured'}
+    : {...base,users:[{...base.users[0],binding:{status:'unlinked',telegram_id:'',features:[],verified:false,revision:0,expires_ms:null}}]}));
+  show(onOpenBotSetup);
+  expect(await screen.findByText(/Enrollment blocked: an administrator must connect/)).toBeVisible();
+  fireEvent.click(screen.getByRole('button',{name:'Open Sterling-user bot setup'}));
+  expect(onOpenBotSetup).toHaveBeenCalledTimes(1);
 });
