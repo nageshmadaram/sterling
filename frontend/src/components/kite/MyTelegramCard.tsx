@@ -10,8 +10,10 @@ type Profile = { binding: { status: State; telegram_id: string; features: string
 type Enrollment = { status: State; bot_link: string; expires_in_seconds: number; instructions: string };
 const NAME: Record<string, string> = {
   alerts: 'Telegram alerts',
-  account_health: 'Linked Kite account summary',
+  account_health: 'Kite connection status',
   mfa_help: 'Authenticator recovery guidance',
+  broker_read: 'Kite funds, positions and orders (read only)',
+  signals_read: 'Sterling signal snapshots (read only)',
 };
 
 /** Verified, two-party user enrollment. Never uses the administrator controller bot. */
@@ -23,6 +25,8 @@ export function MyTelegramCard() {
     retry: false, refetchInterval: 10_000});
   const request = useMutation({mutationFn: () => api.post<Enrollment>('/api/v1/telegram-user/enrollment', {telegram_id:telegramId.trim()}),
     onSuccess: response => {setInvite(response.bot_link);setTelegramId('');void qc.invalidateQueries({queryKey: ['telegram-user-me']});}});
+  const connect = useMutation({mutationFn: () => api.post<Enrollment>('/api/v1/telegram-user/enrollment/quick', {}),
+    onSuccess: response => {setInvite(response.bot_link);void qc.invalidateQueries({queryKey:['telegram-user-me']});}});
   const state = query.data?.binding;
   const bot = query.data?.bot;
   const ready = /^[1-9][0-9]{4,19}$/.test(telegramId.trim());
@@ -41,19 +45,30 @@ export function MyTelegramCard() {
         <div className="tg-enrollment-features"><strong>Enabled features</strong><ul>{state.features.length
           ? state.features.map(feature=><li key={feature}>{NAME[feature] || feature}</li>)
           : <li>No features granted yet. Contact your administrator.</li>}</ul></div>
-        {bot?.bot_link && <a target="_blank" rel="noreferrer" href={bot.bot_link}>Open @{bot.username} in Telegram</a>}
+        {bot?.bot_link && <a className="bac-btn bac-btn-primary" target="_blank" rel="noreferrer" href={bot.bot_link}>Open my Telegram dashboard</a>}
+        <p>Use /menu in the private bot. If Kite funds, positions, orders or signals are missing, ask your Sterling administrator to approve the corresponding read-only access.</p>
       </div> : <>
-        <div className="tg-enrollment-steps"><div><strong>01</strong><span>Share Telegram ID</span></div>
-          <div><strong>02</strong><span>Verify with user bot</span></div><div><strong>03</strong><span>Admin approves features</span></div></div>
+        <div className="tg-enrollment-steps tg-enrollment-steps--simple"><div><strong>01</strong><span>Connect with Telegram and tap Start</span></div>
+          <div><strong>02</strong><span>Administrator approves read-only access</span></div></div>
         {state?.status==='verified' && <p className="tg-enrollment-message" role="status">Identity verified. Waiting for your Sterling administrator to approve your permissions.</p>}
         {state?.status==='pending' && !invite && <p className="tg-enrollment-message">Your request is pending. If your private invitation expired, you can request another after the cooldown.</p>}
         {state?.status==='revoked' && <p className="tg-enrollment-message">Your previous Telegram access was revoked. Request a fresh, verified link to enroll again.</p>}
         {!bot?.configured ? <div className="tg-enrollment-message" role="status">
           <strong>Telegram enrollment is not available yet.</strong>
           <p>Your Sterling administrator must create and verify the separate user bot under Administration → Telegram → Bot connections. Only an administrator can supply the bot credential.</p>
-          <p>You cannot complete this step from your account. This page automatically checks for setup changes every 10 seconds; once the bot is ready, you can submit your Telegram ID here.</p>
+          <p>You cannot complete this step from your account. This page automatically checks for setup changes every 10 seconds; once the bot is ready, connect without typing your Telegram ID.</p>
           <p>Do not use the administrator control bot or share any bot token or Sterling authentication secret.</p>
         </div> : <>
+          <div className="tg-enrollment-primary">
+            <strong>Connect your Telegram account</strong>
+            <p>No Telegram ID, bot token or separate registration form. Sterling creates a secure, one-time link associated with your signed-in account.</p>
+            {state?.status !== 'verified' && <button type="button" className="bac-btn bac-btn-primary"
+              disabled={connect.isPending} onClick={()=>connect.mutate()}>
+              {connect.isPending ? 'Preparing connection…' : state?.status === 'pending' ? 'Get a new Telegram link' : 'Connect with Telegram'}
+            </button>}
+            {connect.error && <p role="alert">{connect.error.message}</p>}
+          </div>
+          <details className="tg-enrollment-manual"><summary>Advanced: connect using a numeric Telegram ID</summary>
           <form className="tg-enrollment-form" onSubmit={e=>{e.preventDefault();if(ready)request.mutate();}}>
             <label htmlFor="sterling-own-telegram-id">Your numeric Telegram user ID</label>
             <input id="sterling-own-telegram-id" inputMode="numeric" type="text" pattern="[1-9][0-9]{4,19}" maxLength={20}
@@ -62,10 +77,11 @@ export function MyTelegramCard() {
             <button className="bac-btn bac-btn-primary" disabled={!ready || request.isPending}>{request.isPending ? 'Creating secure invitation…' : 'Request Telegram access'}</button>
           </form>
           {request.error && <p role="alert">{request.error.message}</p>}
+          </details>
           {invite && <div className="tg-enrollment-message" role="status"><strong>Your private invitation is ready</strong>
-            <p>Open this link with the Telegram account you submitted, then press Start. This link expires in {Math.ceil((request.data?.expires_in_seconds || 900) / 60)} minutes. If it expires, request a new one after the cooldown. Your administrator will review only a verified request.</p>
+            <p>Open with your own Telegram account and tap Start. No numeric Telegram ID is needed for one-tap connections. This link expires in {Math.ceil(((connect.data || request.data)?.expires_in_seconds || 900) / 60)} minutes. If it expires, request a new one after the cooldown. Your administrator reviews the verified request.</p>
             <a href={invite} target="_blank" rel="noreferrer">Open secure Telegram invitation</a></div>}
-          {!invite && bot.bot_link && <a target="_blank" rel="noreferrer" href={bot.bot_link}>Find your ID with @{bot.username}</a>}
+          {!invite && <p className="tg-enrollment-message">If you already started @{bot.username} before, use Connect with Telegram above to bind that Telegram account to your Sterling login.</p>}
         </>}
       </>}
     </>}
