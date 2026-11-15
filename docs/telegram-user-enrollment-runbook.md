@@ -24,15 +24,16 @@
 1. Sign in to Sterling (not Simulation) and open **Notifications → Telegram workspace**.
 2. If the screen says setup required, the administrator must finish the previous section. The user cannot configure a bot credential. The page refetches its state at 10-second intervals.
 3. Select **Connect with Telegram** to obtain a 15-minute one-use link generated only for the authenticated Sterling account. Open the link on **your own Telegram account**, tap Start. The bot reads the genuine private sender ID; no manual ID is needed. Do not forward the link to anyone.
-4. The UI changes to **Verified — awaiting administrator approval**. Merely proving sender identity never grants account data or trading permissions.
-5. For users with a legacy process, the **Advanced** section retains manual numeric ID registration. A user cannot override an approved binding: the administrator must revoke it before relinking.
+4. The UI changes to **Verified — awaiting administrator approval**. A standard read-only Kite/Signals dashboard request is queued automatically for newly verified one-tap links. This **does not grant** any account data or trading permissions.
+5. Already-approved users who previously had alert-only access can select **Request my dashboard access** in Sterling **or use /requestdashboard in the private user bot** without relinking. Repeated requests are idempotent; both user and administrator see pending status. Bot `/menu` also shows **Dashboard approval pending** while the request is open.
+6. For users with a legacy process, the **Advanced** section retains manual numeric ID registration. After verifying, they can request the same dashboard access. A user cannot override an approved binding: the administrator must revoke it before relinking.
 
 ## Administrator: approve and separately enable delivery
 
-1. Open **Administration → Telegram → User access** (or selected user's Telegram tab).
-2. Confirm the binding status is `verified`. The permission checkboxes are intentionally disabled for `unlinked` or `pending`; do not bypass identity proof.
+1. Open **Administration → Telegram → User access → Access state: Dashboard requests**, or select the user's Telegram tab. Dashboard requests sort above ordinary users and are counted in the pending review metrics.
+2. Confirm the binding status is `verified` or previously `approved`. The permission checkboxes are intentionally disabled for `unlinked` or `pending`; do not bypass identity proof. Select **Standard read-only dashboard access** to prefill `account_health`, `broker_read` and `signals_read`; review then explicitly approve/save. This preset never enables trading or activates alert delivery.
 3. Grant only the required features: `alerts` (eligibility), `account_health` (owner's stored connection status), `mfa_help` (secret-free guidance), `broker_read` (live read-only funds, positions and orders), and `signals_read` (user-scoped timestamped signal snapshots). New sensitive views require **explicit** opt-in grants and do not inherit prior `alerts` permissions. Consider an expiry. Approval requires the current binding revision and records an audit entry.
-4. For live user-bot alert delivery, the user must select **Confirm private alert delivery** inside the verified bot. The admin then checks a fresh two-way receipt, any in-flight legacy sends, and the current binding and route revisions before selecting **Activate user-bot alerts**.
+4. For live user-bot alert delivery, the user must select **Confirm alert delivery** inside the verified bot. The admin then checks a fresh two-way receipt, any in-flight legacy sends, and the current binding and route revisions before selecting **Activate user-bot alerts**.
 5. Revocation must fail closed. Never silently revert a migrated user's alerts to the administrator bot, clear historical messages/leases, or route account-specific data across tenants.
 
 ## Troubleshooting and release checks
@@ -43,9 +44,10 @@
 | `token_set: true` but `configured: false` | Credential exists but the token fingerprint has not been bound to a verified username, or configuration is incomplete | Admin selects Verify server-configured bot or reviews failed verification; never auto-approve |
 | `configured: true`, worker not `polling` in the responding process | Worker readiness is not demonstrated by that API response | Inspect actual runtime worker, long-poll ownership, webhook conflict, and /start delivery |
 | User shows `pending` | Invitation was created but private sender proof has not completed | Open same-account private link or request a fresh link after cooldown |
-| User shows `verified` | Proof passed, no administrator grant yet | Admin reviews and approves required features |
+| User shows `verified` | Proof passed, no administrator grant yet | Admin reviews the queued dashboard request and approves required features |
+| Existing user shows `Approved` but only `My alerts` | Earlier grant has no financial or signal permissions | Select Request my dashboard access; the admin sees the pending request in Dashboard requests filter |
 | Approved but alert mode `legacy` | Grant alone does not change delivery routing | User confirms private delivery; admin verifies empty queue / zero in-flight sends before cutover |
-| Bot token rotated | Old fingerprint and identity verification cannot be inherited | Reverify the new token, then independently verify affected bindings and delivery |
+| Bot token rotated | Token fingerprint changes; user-bot identity and prior alert delivery receipts must not be inferred from the new credential | Reverify the bot identity; if changing to a different bot, revoke/migrate existing bindings before switching, and require fresh private alert confirmation |
 | Admin sees the system bot but not user bot setup | Wrong administration surface | Use Administration → Telegram → Bot connections, not the old legacy recipient editor |
 
 ## Acceptance evidence

@@ -302,3 +302,88 @@ async def test_revocation_during_broker_query_prevents_private_data_delivery(peo
         'id':'cb','from':{'id':1234567890},
         'message':{'chat':{'id':1234567890,'type':'private'}},'data':'user:funds'}})
     send.assert_not_awaited()
+
+@pytest.mark.asyncio
+async def test_one_tap_enrollment_requests_dashboard_without_granting_data(people, monkeypatch):
+    admin, owner = people
+    invite = await api.quick_enrollment(Response(), owner)
+    nonce = invite['bot_link'].split('start=', 1)[1]
+    verified = policy.verify_quick_start('1234567890', nonce, _FINGERPRINT)
+    assert verified.status == 'verified'
+    assert verified.features == ()
+    assert policy.for_chat('1234567890', '1234567890') is None
+    status = (await api.my_telegram(Response(), owner))['dashboard_request']
+    assert status['status'] == 'pending'
+    assert status['requested_ms'] is not None
+    directory = await api.admin_enrollments(Response(), admin)
+    member = next(row for row in directory['users'] if row['user_id'] == 'owner')
+    assert member['dashboard_requested_ms'] == status['requested_ms']
+    approved = await api.approve_enrollment('owner', api.GrantRequest(
+        account_health=True, broker_read=True, signals_read=True,
+        expected_revision=verified.revision), Response(), admin)
+    assert set(approved['binding']['features']) == {'account_health', 'broker_read', 'signals_read'}
+    assert (await api.my_telegram(Response(), owner))['dashboard_request']['status'] == 'enabled'
+    directory = await api.admin_enrollments(Response(), admin)
+    assert next(row for row in directory['users'] if row['user_id'] == 'owner')['dashboard_requested_ms'] is None
+
+
+@pytest.mark.asyncio
+async def test_approved_alerts_user_can_request_dashboard_idempotently(people):
+    admin, owner = people
+    nonce=policy.request('owner','1234567890')
+    policy.verify_start('1234567890', nonce)
+    policy.approve('default', 'owner', {
+        'alerts':True, 'account_health':False, 'mfa_help':False})
+    assert policy.dashboard_request_status('owner')['status'] == 'not_requested'
+    initial=await api.request_my_dashboard(Response(), owner)
+    duplicate=await api.request_my_dashboard(Response(), owner)
+    assert initial == duplicate and initial['status'] == 'pending'
+    assert policy.for_user('owner').features == ('alerts',)
+    granted = policy.approve('default','owner',{
+        'alerts':True,'account_health':True,'mfa_help':False,
+        'broker_read':True,'signals_read':True})
+    assert policy.dashboard_request_status('owner')['status'] == 'enabled'
+    policy.revoke('default','owner',expected_revision=granted.revision)
+    assert policy.dashboard_request_status('owner')['status'] == 'link_required'
+
+
+@pytest.mark.asyncio
+async def test_dashboard_request_requires_verified_owner_not_simulation(people):
+    _, owner = people
+    with pytest.raises(HTTPException) as not_linked:
+        await api.request_my_dashboard(Response(), owner)
+    assert not_linked.value.status_code == 409
+    virtual=UserContext(user_id='owner', role='user', view='simulation')
+    with pytest.raises(HTTPException) as simulated:
+        await api.request_my_dashboard(Response(), virtual)
+    assert simulated.value.status_code == 403
+    nonce=policy.request('owner','1234567890')
+    assert policy.for_user('owner').status == 'pending'
+    with pytest.raises(HTTPException) as unverified:
+        await api.request_my_dashboard(Response(), owner)
+    assert unverified.value.status_code == 409
+
+@pytest.mark.asyncio
+async def test_approved_alert_only_user_requests_dashboard_from_private_bot(people, monkeypatch):
+    nonce=policy.request('owner','1234567890')
+    policy.verify_start('1234567890',nonce)
+    policy.approve('default','owner',{'alerts':True,'account_health':False,'mfa_help':False})
+    send=AsyncMock()
+    monkeypatch.setattr(bot,'_message',send)
+    monkeypatch.setattr(bot,'_call',AsyncMock(return_value={'ok':True}))
+    await bot.handle_update('mock-user-bot',{'callback_query':{
+        'id':'cb','from':{'id':1234567890},
+        'message':{'chat':{'id':1234567890,'type':'private'}},
+        'data':'user:requestdashboard'}})
+    assert policy.dashboard_request_status('owner')['status']=='pending'
+    assert set(policy.for_user('owner').features)=={'alerts'}
+    assert 'awaiting Sterling administrator approval' in send.await_args.args[2]
+    assert any('Dashboard approval pending' in label for label,_ in bot._menu(policy.for_user('owner')))
+    send.reset_mock()
+    await bot.handle_update('mock-user-bot',{'callback_query':{
+        'id':'forged','from':{'id':9876543210},
+        'message':{'chat':{'id':9876543210,'type':'private'}},
+        'data':'user:requestdashboard'}})
+    assert send.await_count==1
+    assert 'pending approval or has been revoked' in send.await_args.args[2]
+    assert policy.dashboard_request_status('owner')['status']=='pending'

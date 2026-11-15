@@ -74,6 +74,7 @@ async def my_telegram(response: Response, user: UserContext=Depends(get_current_
     if user.view or user.owner_uid:
         raise HTTPException(403, 'Telegram linking is unavailable in simulation.')
     return {'binding':_public(policy.for_user(user.user_id),admin=False),
+            'dashboard_request':policy.dashboard_request_status(user.user_id),
             'delivery':policy.alert_route_status(user.user_id),
             'bot': {key: value for key, value in bot.public_status().items()
                     if key in ('configured','username','bot_link')}}
@@ -99,6 +100,21 @@ async def request_enrollment(body: EnrollmentRequest, response: Response,
     return {'status':'pending', 'expires_in_seconds':policy.LINK_TTL_MS//1000,
             'bot_link':state['bot_link'] + '?start=' + nonce,
             'instructions':'Open this private link with the Telegram account you submitted, press Start, and await administrator approval.'}
+
+
+@user_router.post('/dashboard-request')
+async def request_my_dashboard(response: Response,
+                               user: UserContext=Depends(get_current_user)):
+    """Idempotent self-service request: never auto-approves financial data."""
+    response.headers['Cache-Control']='no-store, private'
+    if user.view or user.owner_uid:
+        raise HTTPException(403,'Telegram account access is unavailable in simulation.')
+    try:
+        return policy.request_dashboard_access(user.user_id)
+    except policy.InvalidBinding as exc:
+        raise HTTPException(409,str(exc)) from None
+    except PermissionError as exc:
+        raise HTTPException(403,str(exc)) from None
 
 
 @user_router.post('/enrollment/quick')
@@ -214,7 +230,8 @@ async def admin_enrollments(response: Response, user: UserContext=Depends(get_cu
         raise HTTPException(403,str(exc)) from None
     return {'users':[{'user_id':row['user_id'],'username':row['username'],
                       'active':row['active'],'binding':_public(row['binding'],admin=True),
-                      'delivery':policy.alert_route_status(row['user_id'])} for row in rows],
+                      'delivery':policy.alert_route_status(row['user_id']),
+                      'dashboard_requested_ms':row['dashboard_requested_ms']} for row in rows],
             'features':[{'id':'alerts','label':'Telegram alerts'},
                         {'id':'account_health','label':'Linked account summary'},
                         {'id':'mfa_help','label':'Authenticator recovery guidance'},

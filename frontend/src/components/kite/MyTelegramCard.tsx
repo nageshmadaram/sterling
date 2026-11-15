@@ -6,6 +6,7 @@ import './myTelegramEnrollment.css';
 type State = 'unlinked' | 'pending' | 'verified' | 'approved' | 'revoked';
 type Profile = { binding: { status: State; telegram_id: string; features: string[]; verified: boolean };
   bot: { configured: boolean; username: string; bot_link: string };
+  dashboard_request?: {status:'link_required'|'not_requested'|'pending'|'enabled';requested_ms:number|null};
   delivery?: { mode:'legacy'|'user_bot'; confirmed_ms:number|null; activated_ms:number|null } };
 type Enrollment = { status: State; bot_link: string; expires_in_seconds: number; instructions: string };
 const NAME: Record<string, string> = {
@@ -27,7 +28,21 @@ export function MyTelegramCard() {
     onSuccess: response => {setInvite(response.bot_link);setTelegramId('');void qc.invalidateQueries({queryKey: ['telegram-user-me']});}});
   const connect = useMutation({mutationFn: () => api.post<Enrollment>('/api/v1/telegram-user/enrollment/quick', {}),
     onSuccess: response => {setInvite(response.bot_link);void qc.invalidateQueries({queryKey:['telegram-user-me']});}});
+  const requestDashboard = useMutation({mutationFn: () => api.post<{status:string;requested_ms:number|null}>('/api/v1/telegram-user/dashboard-request',{}),
+    onSuccess: () => void qc.invalidateQueries({queryKey:['telegram-user-me']})});
   const state = query.data?.binding;
+  const dashboardRequest = query.data?.dashboard_request;
+  const hasDashboard = !!state && ['account_health','broker_read','signals_read'].every(feature => state.features.includes(feature));
+  const dashboardActions = !hasDashboard && (state?.status === 'approved' || state?.status === 'verified') ?
+    <div className="tg-enrollment-primary" aria-label="My read-only dashboard access">
+      <strong>Kite &amp; signals dashboard</strong>
+      {dashboardRequest?.status === 'pending' || requestDashboard.isSuccess
+        ? <p role="status">Dashboard access requested. Your administrator can review and approve it; no financial information is shared until approval.</p>
+        : <><p>Request read-only access to your own Kite connection, funds, positions, orders and Sterling signals. No trading or broker login permissions.</p>
+          <button type="button" className="bac-btn bac-btn-primary" disabled={requestDashboard.isPending}
+            onClick={()=>requestDashboard.mutate()}>{requestDashboard.isPending ? 'Sending request…' : 'Request my dashboard access'}</button></>}
+      {requestDashboard.error && <p role="alert">{requestDashboard.error.message}</p>}
+    </div> : null;
   const bot = query.data?.bot;
   const ready = /^[1-9][0-9]{4,19}$/.test(telegramId.trim());
   return <section className="tg-enrollment" aria-label="My Telegram access">
@@ -46,11 +61,13 @@ export function MyTelegramCard() {
           ? state.features.map(feature=><li key={feature}>{NAME[feature] || feature}</li>)
           : <li>No features granted yet. Contact your administrator.</li>}</ul></div>
         {bot?.bot_link && <a className="bac-btn bac-btn-primary" target="_blank" rel="noreferrer" href={bot.bot_link}>Open my Telegram dashboard</a>}
-        <p>Use /menu in the private bot. If Kite funds, positions, orders or signals are missing, ask your Sterling administrator to approve the corresponding read-only access.</p>
+        {dashboardActions}
+        <p>Use /menu in the private bot. Only features approved for your Sterling account are shown.</p>
       </div> : <>
         <div className="tg-enrollment-steps tg-enrollment-steps--simple"><div><strong>01</strong><span>Connect with Telegram and tap Start</span></div>
           <div><strong>02</strong><span>Administrator approves read-only access</span></div></div>
         {state?.status==='verified' && <p className="tg-enrollment-message" role="status">Identity verified. Waiting for your Sterling administrator to approve your permissions.</p>}
+        {state?.status==='verified' && dashboardActions}
         {state?.status==='pending' && !invite && <p className="tg-enrollment-message">Your request is pending. If your private invitation expired, you can request another after the cooldown.</p>}
         {state?.status==='revoked' && <p className="tg-enrollment-message">Your previous Telegram access was revoked. Request a fresh, verified link to enroll again.</p>}
         {!bot?.configured ? <div className="tg-enrollment-message" role="status">

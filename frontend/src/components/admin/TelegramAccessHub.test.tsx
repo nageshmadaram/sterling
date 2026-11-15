@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn() }));
 vi.mock('../../utils/api', () => ({ api }));
 vi.mock('./CentralIntegrations', () => ({ SystemTelegramBot: () => <div>Platform bot</div> }));
-import { TelegramUserAccessCard } from './TelegramAccessHub';
+import { TelegramAccessHub, TelegramUserAccessCard } from './TelegramAccessHub';
 
 const now = Date.now();
 const base = {
@@ -83,11 +83,34 @@ it('offers an explicit read-only dashboard preset without saving it automaticall
   fireEvent.click(await screen.findByRole('button',{name:'Select standard read-only dashboard access'}));
   expect(screen.getByRole('checkbox',{name:/Kite funds, positions & orders/})).toBeChecked();
   expect(screen.getByRole('checkbox',{name:/Sterling signals/})).toBeChecked();
-  expect(screen.getByRole('checkbox',{name:/Account summary/})).toBeChecked();
+  expect(screen.getByRole('checkbox',{name:/Kite connection/})).toBeChecked();
   expect(api.put).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button',{name:'Approve Telegram access'}));
   await waitFor(()=>expect(api.put).toHaveBeenCalledWith(
     '/api/v1/admin/telegram-user/users/owner/approval',
     {alerts:false,account_health:true,mfa_help:false,broker_read:true,
      signals_read:true,expires_ms:null,expected_revision:2}));
+});
+
+it('identifies a verified member requesting the standard dashboard without granting access',async()=>{
+  api.get.mockResolvedValue({...base,users:[{...base.users[0],
+    dashboard_requested_ms:1800000000000,
+    binding:{status:'verified',telegram_id:'1234567890',features:[],verified:true,
+      requested_ms:now,approved_ms:null,revision:2,expires_ms:null}}]});
+  show();
+  expect(await screen.findByText(/This Sterling user requested Kite and signals dashboard access/)).toBeVisible();
+  expect(screen.getByRole('button',{name:'Select standard read-only dashboard access'})).toBeVisible();
+  expect(api.put).not.toHaveBeenCalled();
+});
+
+it('surfaces approved alert-only members in dashboard request review filter',async()=>{
+  api.get.mockResolvedValue({...base,users:[{...base.users[0],
+    dashboard_requested_ms:1800000000000}]});
+  const q = new QueryClient({defaultOptions:{queries:{retry:false}}});
+  render(<QueryClientProvider client={q}><TelegramAccessHub /></QueryClientProvider>);
+  fireEvent.click(screen.getByRole('button',{name:/User access/}));
+  fireEvent.change(screen.getByRole('combobox',{name:'Access state'}),{target:{value:'requests'}});
+  expect(await screen.findByText(/This Sterling user requested Kite and signals dashboard access/)).toBeVisible();
+  expect(screen.getByRole('button',{name:'Select standard read-only dashboard access'})).toBeVisible();
+  expect(api.put).not.toHaveBeenCalled();
 });

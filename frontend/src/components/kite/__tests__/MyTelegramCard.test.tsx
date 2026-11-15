@@ -53,6 +53,24 @@ describe('Sterling user Telegram enrollment',()=>{
       .toHaveAttribute('href','https://t.me/SterlingUserBot?start=private-one-tap');
     expect(screen.getByText(/No numeric Telegram ID is needed for one-tap connections/)).toBeVisible();
   });
+  it('lets an already-approved alerts user request read-only dashboard access without re-enrollment',async()=>{
+    api.get.mockResolvedValue({...empty, binding:{status:'approved',telegram_id:'••••7890',features:['alerts'],verified:true},
+      dashboard_request:{status:'not_requested',requested_ms:null}});
+    api.post.mockResolvedValue({status:'pending',requested_ms:1800000000000});
+    show();
+    fireEvent.click(await screen.findByRole('button',{name:'Request my dashboard access'}));
+    await waitFor(()=>expect(api.post).toHaveBeenCalledWith('/api/v1/telegram-user/dashboard-request',{}));
+    expect(await screen.findByText(/Dashboard access requested/)).toBeVisible();
+    expect(screen.getByText('Telegram alerts')).toBeVisible();
+  });
+  it('shows automatic one-tap dashboard request pending and never grants client-side',async()=>{
+    api.get.mockResolvedValue({...empty,binding:{status:'verified',telegram_id:'••••7890',features:[],verified:true},
+      dashboard_request:{status:'pending',requested_ms:1800000000000}});
+    show();
+    expect(await screen.findByText(/Dashboard access requested/)).toBeVisible();
+    expect(screen.queryByRole('button',{name:'Request my dashboard access'})).toBeNull();
+    expect(api.post).not.toHaveBeenCalled();
+  });
   it('does not accept a Telegram group ID as enrollment input',async()=>{
     show();
     fireEvent.click(await screen.findByText('Advanced: connect using a numeric Telegram ID'));

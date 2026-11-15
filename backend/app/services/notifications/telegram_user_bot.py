@@ -144,6 +144,10 @@ def _still_authorized(original: policy.Access, chat_id: str, feature: str) -> bo
 def _menu(access: policy.Access) -> list[tuple[str,str]]:
     """Only display the commands explicitly granted to this Telegram sender."""
     actions: list[tuple[str,str]] = [('🏠 My dashboard', 'user:home')]
+    if not {'account_health','broker_read','signals_read'}.issubset(access.features):
+        request = policy.dashboard_request_status(access.user_id)
+        actions.append(('⏳ Dashboard approval pending' if request['status']=='pending'
+                        else '🔓 Request read-only dashboard', 'user:requestdashboard'))
     if 'account_health' in access.features:
         actions.append(('🔌 Kite connection', 'user:accounts'))
     if 'broker_read' in access.features:
@@ -168,6 +172,9 @@ async def _dispatch(token: str, user: policy.Access, chat_id: str, action: str) 
                   if 'broker_read' not in enabled else 'Kite data: request a fresh broker read using the buttons below.\\n')
         intro += ('Signals: available below.\\n' if 'signals_read' in enabled
                   else 'Signals: ask your Sterling administrator to enable read access.\\n')
+        status = policy.dashboard_request_status(user.user_id)
+        if status['status']=='pending':
+            intro += 'Dashboard access request pending administrator approval.\\n'
         intro += 'Telegram never signs in to Kite or executes orders.'
         await _message(token,chat_id,intro.replace('\\n','\n'),_menu(user))
     elif action == 'user:accounts' and 'account_health' in user.features:
@@ -187,6 +194,17 @@ async def _dispatch(token: str, user: policy.Access, chat_id: str, action: str) 
         value = await desk.signals(user.user_id)
         if _still_authorized(user,chat_id,'signals_read'):
             await _message(token,chat_id,value,_menu(user))
+    elif action == 'user:requestdashboard':
+        # Only an already-approved private Telegram sender can get here.
+        # A request never authorizes a broker or strategy read by itself.
+        try:
+            result = policy.request_dashboard_access(user.user_id)
+            label = ('Already approved. Use /menu to see your available commands.'
+                     if result['status']=='enabled' else
+                     'Your read-only dashboard request is awaiting Sterling administrator approval. No brokerage information is shared until then.')
+        except (policy.InvalidBinding, PermissionError):
+            label = 'Telegram access has changed. Sign in to Sterling and check your connection.'
+        await _message(token,chat_id,label)
     elif action == 'user:alerts' and 'alerts' in user.features:
         route = policy.alert_route_status(user.user_id)
         if route['mode'] == 'user_bot':
@@ -253,7 +271,7 @@ async def handle_update(token: str, update: dict) -> None:
         except (policy.InvalidBinding, PermissionError):
             await _message(token,chat_id,'This link is invalid or expired. Connect again from Sterling → Notifications → Telegram workspace.')
         else:
-            await _message(token,chat_id,'✅ Your Telegram account is verified. Your Sterling administrator can now approve read-only capabilities. No trading permission is granted.')
+            await _message(token,chat_id,'✅ Your Telegram account is verified. Your read-only dashboard request has been sent to your Sterling administrator for approval. No trading permission is granted.')
         return
     user = policy.for_chat(sender_id,chat_id)
     if user is None:
@@ -267,6 +285,7 @@ async def handle_update(token: str, update: dict) -> None:
         '/funds':'user:funds','/positions':'user:positions',
         '/orders':'user:orders','/signals':'user:signals',
         '/alerts':'user:alerts','/confirmalerts':'user:confirmalerts',
+        '/requestdashboard':'user:requestdashboard',
     }
     await _dispatch(token, user, chat_id, commands.get(command,''))
 

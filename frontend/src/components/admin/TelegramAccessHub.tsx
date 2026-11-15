@@ -8,14 +8,14 @@ type Feature = 'alerts' | 'account_health' | 'mfa_help' | 'broker_read' | 'signa
 type LinkStatus = 'unlinked' | 'pending' | 'verified' | 'approved' | 'revoked';
 type Binding = { status: LinkStatus; telegram_id: string; features: Feature[]; verified: boolean; requested_ms?: number; approved_ms?: number; revision: number; expires_ms: number | null };
 type Delivery = { mode:'legacy'|'user_bot'; confirmed_ms:number|null; activated_ms:number|null; revision:number; in_flight_legacy?:number };
-type Member = { user_id: string; username: string; active: boolean; binding: Binding; delivery: Delivery };
+type Member = { user_id: string; username: string; active: boolean; binding: Binding; delivery: Delivery; dashboard_requested_ms?: number | null };
 type BotSettings = { configured: boolean; token_set: boolean; username: string; bot_link: string; source: string; worker_state: string };
 type Directory = { users: Member[]; features: { id: Feature; label: string }[] };
 
 const ROOT = '/api/v1/admin/telegram-user';
 const FEATURES: { key: Feature; title: string; description: string }[] = [
   { key: 'alerts', title: 'Notifications', description: 'Allow account-specific Telegram alerts when delivery is enabled.' },
-  { key: 'account_health', title: 'Account summary', description: 'Read-only, stored Kite integration count. No trading actions.' },
+  { key: 'account_health', title: 'Kite connection', description: 'Read-only stored Kite account and session-validation status. No broker login or trading actions.' },
   { key: 'mfa_help', title: 'Security assistance', description: 'Send secure authenticator invitations. Never send MFA secrets.' },
   { key: 'broker_read', title: 'Kite funds, positions & orders (read only)', description: 'Allow this verified private Telegram user to view their own live broker data. Never place orders or reveal tokens.' },
   { key: 'signals_read', title: 'Sterling signals (read only)', description: 'Allow this verified user to view their own timestamped strategy snapshots. No scans or execution.' },
@@ -42,7 +42,7 @@ function BotSetup() {
         <li>Open <a href="https://t.me/BotFather" target="_blank" rel="noreferrer">@BotFather</a> and create a new bot with /newbot. It must be different from the administrator control bot.</li>
         <li>Paste its token below in this administrator-only form, or set STERLING_USER_TELEGRAM_BOT_TOKEN on the backend and use Verify server-configured bot.</li>
         <li>Check the verified username and worker state. A verified token does not prove that private messages are being processed; confirm polling and a real /start response.</li>
-        <li>Have each user open Notifications → Telegram workspace, obtain their numeric Telegram ID from the new bot, request enrollment, and press Start on the private invitation. Approve only verified requests under User access.</li>
+        <li>Have each user open Notifications → Telegram workspace, select Connect with Telegram, and press Start on the private invitation. Sterling learns their Telegram ID automatically. Approve only verified requests under User access.</li>
       </ol>
       <p>Do not paste bot tokens into user profiles, Telegram messages, support chats, or GitHub issues.</p>
     </div>
@@ -69,7 +69,7 @@ function BotSetup() {
         {save.isPending ? 'Verifying with Telegram…' : current?.token_set ? 'Verify and rotate user bot' : 'Verify and connect user bot'}
       </button>
       {save.error && <p role="alert">{save.error.message}</p>}
-      {save.isSuccess && <p role="status">User bot verified. Ask users to submit their Telegram ID for approval.</p>}
+      {save.isSuccess && <p role="status">User bot verified. Users can select Connect with Telegram; no Telegram ID entry is needed.</p>}
     </form>
     {current?.bot_link && <a className="tg-console-link" target="_blank" rel="noreferrer" href={current.bot_link}>Open @{current.username} in Telegram</a>}
   </article>;
@@ -121,6 +121,8 @@ export function TelegramUserAccessCard({ userId, name, onOpenBotSetup }: { userI
     {botSettings.data?.configured && !eligible && <p className="tg-console-hint">
       User bot @{botSettings.data.username} is configured. The user must sign in to Sterling → Notifications → Telegram workspace, choose Connect with Telegram, and press Start in the private verification link.
     </p>}
+    {item.dashboard_requested_ms && eligible && !(['account_health','broker_read','signals_read'] as Feature[]).every(feature => binding.features.includes(feature)) &&
+      <p className="tg-console-hint" role="status">This Sterling user requested Kite and signals dashboard access. Review the read-only preset and approve explicitly.</p>}
     {onOpenBotSetup && <button type="button" className="bac-btn" onClick={onOpenBotSetup}>Open Sterling-user bot setup</button>}
     {!eligible && <p className="tg-console-hint">{binding.status === 'pending'
       ? 'Waiting for the user to press Start from the private Telegram link.'
@@ -170,17 +172,22 @@ export function TelegramUserAccessCard({ userId, name, onOpenBotSetup }: { userI
 export function TelegramAccessHub() {
   const [tab, setTab] = useState<'bots' | 'users'>('bots');
   const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<'all'|'verified'|'approved'>('all');
+  const [filter, setFilter] = useState<'all'|'verified'|'approved'|'requests'>('all');
   const query = useQuery({queryKey:['admin-user-telegram'],queryFn:()=>api.get<Directory>(ROOT+'/users'),refetchInterval:10_000,retry:false});
+  const dashboardNeedsGrant = (u: Member) => !!u.dashboard_requested_ms &&
+    !(['account_health','broker_read','signals_read'] as Feature[]).every(feature => u.binding.features.includes(feature));
   const list = useMemo(()=>(query.data?.users||[]).filter(u=>u.active &&
-    (filter==='all' || u.binding.status===filter) &&
-    (u.username+' '+u.binding.telegram_id).toLowerCase().includes(search.trim().toLowerCase())),[query.data,filter,search]);
-  const pending = (query.data?.users || []).filter(u=>u.binding.status==='verified').length;
+    (filter==='all' || (filter==='requests' ? dashboardNeedsGrant(u) : u.binding.status===filter)) &&
+    (u.username+' '+u.binding.telegram_id).toLowerCase().includes(search.trim().toLowerCase()))
+    .sort((a,b)=>Number(dashboardNeedsGrant(b))-Number(dashboardNeedsGrant(a))),[query.data,filter,search]);
+  const pending = (query.data?.users || []).filter(u => u.active &&
+    (u.binding.status==='verified' || dashboardNeedsGrant(u))).length;
+  const requested = (query.data?.users || []).filter(u => u.active && dashboardNeedsGrant(u)).length;
   const approved = (query.data?.users || []).filter(u=>u.binding.status==='approved').length;
   return <section className="tg-console" aria-label="Telegram administration">
     <header className="tg-console-hero"><div><span className="tg-console-eyebrow">STERLING / INTEGRATIONS</span><h2>Telegram Control</h2>
       <p>Two independent bots. Explicit identity verification. Every feature approved by the administrator.</p></div>
-      <div className="tg-console-metrics"><div><strong>{approved}</strong><span>Approved users</span></div><div><strong>{pending}</strong><span>Awaiting review</span></div></div></header>
+      <div className="tg-console-metrics"><div><strong>{approved}</strong><span>Approved users</span></div><div><strong>{pending}</strong><span>Awaiting review</span></div><div><strong>{requested}</strong><span>Dashboard requests</span></div></div></header>
     <nav className="tg-console-tabs" aria-label="Telegram settings sections">
       <button type="button" aria-current={tab==='bots'?'page':undefined} onClick={()=>setTab('bots')}>Bot connections</button>
       <button type="button" aria-current={tab==='users'?'page':undefined} onClick={()=>setTab('users')}>User access {pending>0?'('+pending+')':''}</button>
@@ -191,7 +198,7 @@ export function TelegramAccessHub() {
         <SystemTelegramBot />
       </article><BotSetup /></div> : <>
       <div className="tg-console-toolbar"><label>Search users<input type="search" placeholder="Name or Telegram ID" value={search} onChange={e=>setSearch(e.target.value)} /></label>
-        <label>Access state<select value={filter} onChange={e=>setFilter(e.target.value as typeof filter)}><option value="all">All users</option><option value="verified">Awaiting approval</option><option value="approved">Approved</option></select></label></div>
+        <label>Access state<select value={filter} onChange={e=>setFilter(e.target.value as typeof filter)}><option value="all">All users</option><option value="requests">Dashboard requests</option><option value="verified">Awaiting approval</option><option value="approved">Approved</option></select></label></div>
       {query.isLoading && <p role="status">Loading enrollment approvals…</p>}
       {query.isError && <p role="alert">{query.error.message}</p>}
       {!query.isLoading && !list.length && <p className="tg-console-empty">No users match the selected filters.</p>}

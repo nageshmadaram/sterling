@@ -89,6 +89,11 @@ def migrate(c: sqlite3.Connection) -> None:
         expires_ms INTEGER NOT NULL,
         requested_ms INTEGER NOT NULL
     )""")
+    c.execute('''CREATE TABLE IF NOT EXISTS telegram_user_dashboard_requests(
+        user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE RESTRICT,
+        requested_ms INTEGER NOT NULL,
+        updated_ms INTEGER NOT NULL
+    )''')
     c.execute('CREATE INDEX IF NOT EXISTS idx_telegram_binding_nonce ON telegram_user_bindings(nonce_hash)')
     c.execute('''CREATE TABLE IF NOT EXISTS telegram_user_alert_routes(
         user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE RESTRICT,
@@ -121,6 +126,7 @@ def migrate(c: sqlite3.Connection) -> None:
         next_offset INTEGER NOT NULL CHECK(next_offset>=0),
         updated_ms INTEGER NOT NULL
     )''')
+    c.execute("INSERT OR IGNORE INTO account_schema_versions VALUES(12,'self-service Telegram dashboard access requests')")
     c.execute("INSERT OR IGNORE INTO account_schema_versions VALUES(11,'fenced single-owner Telegram polling')")
     c.execute("INSERT OR IGNORE INTO account_schema_versions VALUES(10,'durable in-flight legacy Telegram delivery guard')")
     c.execute("INSERT OR IGNORE INTO account_schema_versions VALUES(9,'user Telegram alert delivery cutover')")
@@ -277,9 +283,54 @@ def verify_quick_start(telegram_sender: str, nonce: str, bot_fingerprint: str) -
         c.execute('DELETE FROM telegram_user_quick_links WHERE user_id=?',(user_id,))
         c.execute('DELETE FROM telegram_user_grants WHERE user_id=?',(user_id,))
         c.execute('DELETE FROM telegram_user_desk_grants WHERE user_id=?',(user_id,))
+        # One-tap onboarding creates the request, never the permission grant.
+        c.execute('''INSERT INTO telegram_user_dashboard_requests(user_id,requested_ms,updated_ms)
+            VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET
+            requested_ms=excluded.requested_ms,updated_ms=excluded.updated_ms''',
+                  (user_id,now,now))
         account_policy.audit(c,user_id,user_id,'telegram.quick_identity_verified',{},
-                             {'telegram_id_last4':ident[-4:]},now)
+                             {'telegram_id_last4':ident[-4:], 'dashboard_requested':True},now)
         return _read(c,user_id,now)
+
+
+def dashboard_request_status(user_id: str) -> dict:
+    """Read the current user's pending dashboard access request, no side effects."""
+    with db._conn() as c:
+        binding = _read(c,user_id,_now())
+        if binding is None or binding.status not in ('verified','approved'):
+            return {'status':'link_required','requested_ms':None}
+        if {'account_health','broker_read','signals_read'}.issubset(binding.features):
+            return {'status':'enabled','requested_ms':None}
+        row = c.execute('SELECT requested_ms FROM telegram_user_dashboard_requests WHERE user_id=?',
+                        (user_id,)).fetchone()
+        return {'status':'pending' if row else 'not_requested',
+                'requested_ms':int(row['requested_ms']) if row else None}
+
+
+def request_dashboard_access(user_id: str) -> dict:
+    """A verified Sterling user may request, but never self-grant, dashboard reads.
+
+    Repeated requests are idempotent. No bot/API credential, broker state,
+    strategy switch or order is touched. Administrators approve separately.
+    """
+    now=_now()
+    with db._conn() as c:
+        c.execute('BEGIN IMMEDIATE')
+        _owner(c,user_id)
+        binding = _read(c,user_id,now)
+        if binding is None or binding.status not in ('verified','approved') or not binding.verified_ms:
+            raise InvalidBinding('Verify your personal Telegram account before requesting access.')
+        if {'account_health','broker_read','signals_read'}.issubset(binding.features):
+            return {'status':'enabled','requested_ms':None}
+        existing=c.execute('SELECT requested_ms FROM telegram_user_dashboard_requests WHERE user_id=?',
+                           (user_id,)).fetchone()
+        if existing:
+            return {'status':'pending','requested_ms':int(existing['requested_ms'])}
+        c.execute('INSERT INTO telegram_user_dashboard_requests VALUES(?,?,?)',
+                  (user_id,now,now))
+        account_policy.audit(c,user_id,user_id,'telegram.dashboard_requested',{},
+                             {'requested':True},now)
+        return {'status':'pending','requested_ms':now}
 
 
 def verify_start(telegram_sender: str, nonce: str) -> Access:
@@ -337,6 +388,8 @@ def approve(actor_id: str, user_id: str, features: dict[str, bool], expires_ms: 
                          else 'telegram_user_grants')
                 c.execute('INSERT INTO '+table+' VALUES(?,?,?,?,?)',
                           (user_id, feature, expires_ms, actor_id, now))
+        if all(features.get(key) is True for key in ('account_health','broker_read','signals_read')):
+            c.execute('DELETE FROM telegram_user_dashboard_requests WHERE user_id=?',(user_id,))
         account_policy.audit(c, actor_id, user_id, 'telegram.grants_updated',
                              {'features': list(before.features)},
                              {'features': [k for k,v in features.items() if v], 'expires_ms': expires_ms}, now)
@@ -359,6 +412,7 @@ def revoke(actor_id: str, user_id: str, *, expected_revision: int | None = None)
         c.execute('DELETE FROM telegram_user_grants WHERE user_id=?', (user_id,))
         c.execute('DELETE FROM telegram_user_desk_grants WHERE user_id=?', (user_id,))
         c.execute('DELETE FROM telegram_user_quick_links WHERE user_id=?', (user_id,))
+        c.execute('DELETE FROM telegram_user_dashboard_requests WHERE user_id=?',(user_id,))
         account_policy.audit(c, actor_id, user_id, 'telegram.binding_revoked',
                              {'status': row['status']}, {'status':'revoked'}, now)
 
@@ -380,8 +434,12 @@ def list_for_admin(actor_id: str) -> list[dict]:
         _authorize_admin(c, actor_id)
         rows = c.execute('''SELECT u.id,u.username,u.is_active FROM users u
             WHERE u.role='user' ORDER BY LOWER(u.username)''').fetchall()
+        requested = {str(row['user_id']):int(row['requested_ms']) for row in
+                     c.execute('SELECT user_id,requested_ms FROM telegram_user_dashboard_requests')}
+        now = _now()
         return [{ 'user_id': str(r['id']), 'username': str(r['username']),
-                  'active': bool(r['is_active']), 'binding': _read(c, str(r['id']), _now())}
+                  'active': bool(r['is_active']), 'binding': _read(c, str(r['id']), now),
+                  'dashboard_requested_ms': requested.get(str(r['id']))}
                 for r in rows]
 
 
