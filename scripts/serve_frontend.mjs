@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {publicStaticFile} from './public_static_asset.mjs';
+import {inlineMediaDocumentAssets} from './media_document_assets.mjs';
 import {verifiedNavigation, newNavigationCookie, clearedNavigationCookie} from './navigation_session.mjs';
 import {initializeReleaseProbeKey, authorizedReleaseProbe} from './release_probe_auth.mjs';
 const releaseProbeKey = initializeReleaseProbeKey();
@@ -237,6 +238,50 @@ const server = http.createServer((req,res) => {
           res.writeHead(response.statusCode, {...response.headers,
             'cache-control':'no-store',...(cookie?{'set-cookie':cookie}:{})});
           res.end(body);
+        });
+        return;
+      }
+      if (mediaDocument && response.statusCode === 200 && req.method === 'GET') {
+        // The backend has already validated the finite, feature-bound media
+        // cookie and rendered a nonce-protected opaque-origin player document.
+        // Static assets from that same immutable frontend release are embedded
+        // here, so the sandbox never needs the parent's navigation cookie.
+        const contentType = String(response.headers['content-type'] || '');
+        const csp = String(response.headers['content-security-policy'] || '');
+        const nonce = csp.match(/script-src[^;]*'nonce-([^']+)'/)?.[1];
+        const chunks=[];let length=0;let failed=false;
+        response.on('data',chunk=>{
+          length+=chunk.length;
+          if(length>3*1024*1024){failed=true;response.destroy();}
+          else chunks.push(chunk);
+        });
+        response.on('error',()=>{if(!res.headersSent){
+          res.writeHead(502,{'Cache-Control':'no-store'});res.end();
+        }});
+        response.on('end',()=>{
+          if(failed || !contentType.includes('text/html') ||
+             !nonce || (response.headers['content-encoding'] &&
+                         response.headers['content-encoding']!=='identity')) {
+            res.writeHead(502,{'Cache-Control':'no-store'});res.end();return;
+          }
+          try {
+            const served=servedReleaseHealth();
+            if(!served.ready || !served.release_commit)
+              throw new Error('Unavailable release identity');
+            const doc=inlineMediaDocumentAssets(
+              Buffer.concat(chunks).toString('utf8'),root,served.release_commit,nonce);
+            const headers={...response.headers,'cache-control':'private, no-store',
+              'x-content-type-options':'nosniff'};
+            delete headers['content-length'];delete headers['content-encoding'];
+            delete headers['etag'];
+            res.writeHead(200,headers);res.end(doc);
+          } catch {
+            // Do not fall back to a partly rendered, unauthenticated player.
+            res.writeHead(503,{'Cache-Control':'no-store',
+              'Content-Type':'text/plain; charset=utf-8',
+              'X-Content-Type-Options':'nosniff'});
+            res.end('Media assets unavailable. Reopen this workspace.');
+          }
         });
         return;
       }
