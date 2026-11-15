@@ -6,7 +6,6 @@ export SYSTEMD_PAGER=cat GIT_PAGER=cat
 cd "$(git rev-parse --show-toplevel)" || exit 2
 ROOT="$PWD"
 BASE_SHA='5cdf049880c823cb8eab7d6405edf3c3b5e7a8e4'
-TARGET_SHA='bba3888d64068909de12a5fdb5c8f0af6fcf73ed'
 printf '=== STERLING READ-ONLY LOGIN-ONLY RELEASE DIAGNOSTIC ===\n'
 printf 'checkout_branch=%s\n' "$(git branch --show-current 2>/dev/null || echo unknown)"
 printf 'checkout_sha=%s\n' "$(git rev-parse HEAD 2>/dev/null || echo unknown)"
@@ -29,7 +28,7 @@ print('web_pid_is_numeric='+str(pid.isdecimal()))
 if pid.isdecimal() and int(pid)>1:
  try:
   args=pathlib.Path('/proc')/pid/'cmdline'
-  values=[v.decode('utf-8','replace') for v in args.read_bytes().split(b'\\x00') if v]
+  values=[v.decode('utf-8','replace') for v in args.read_bytes().split(bytes([0])) if v]
   scripts=[]
   for token in values:
    candidate=pathlib.Path(token)
