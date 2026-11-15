@@ -35,6 +35,15 @@ for(const width of [320,375,768,960,1440])for(const theme of ['light','dark']){
     await page.getByRole('button',{name:'Fixture switch account'}).click();
     await expect(page.getByRole('button',{name:'Load All F&O',exact:true})).toBeVisible();
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    const beforePayoff=reads.length;
+    await page.getByRole('button',{name:'Expiry payoff',exact:true}).click();
+    await expect(page.getByRole('heading',{name:'Expiry payoff laboratory'})).toBeVisible();
+    await page.getByLabel('Strategy underlying').fill('NIFTY');
+    await page.getByRole('button',{name:'All F&O',exact:true}).click();
+    await page.getByRole('button',{name:'Expiry payoff',exact:true}).click();
+    await expect(page.getByLabel('Strategy underlying')).toHaveValue('NIFTY');
+    expect(reads).toHaveLength(beforePayoff);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
     expect(writes).toEqual([]);
     await test.info().attach('viewport',{body:await page.screenshot({fullPage:true}),contentType:'image/png'});
   });
