@@ -5,7 +5,11 @@
 set -Eeuo pipefail
 umask 077
 export GIT_PAGER=cat SYSTEMD_PAGER=cat PAGER=cat
-abort(){ printf 'BLOCKED: %s\n' "$*" >&2; exit 2; }
+abort(){
+  printf 'BLOCKED: %s\n' "$*" >&2
+  if [[ "${changed:-0}" == 1 ]] && declare -F rollback >/dev/null;then rollback;fi
+  exit 2
+}
 ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
 HOTFIX=937f1e6dc6f0f27decfc7bceeb0da44cdc00d762
@@ -85,6 +89,7 @@ rollback(){
     cp -p "$backup/serve_frontend.mjs" scripts/serve_frontend.mjs
     if (( had_helper ));then cp -p "$backup/media_document_assets.mjs" scripts/media_document_assets.mjs
     else rm -f scripts/media_document_assets.mjs;fi
+    changed=0
     systemctl --user restart sterling-web.service || true
   fi
 }
