@@ -14,7 +14,9 @@ describe('Sterling user Telegram enrollment',()=>{
   it('requests an identity-verified bot link, never the admin bot',async()=>{
     api.post.mockResolvedValue({status:'pending',bot_link:'https://t.me/SterlingUserBot?start=private',expires_in_seconds:900});
     show();
-    const field = await screen.findByRole('textbox',{name:'Your numeric Telegram user ID'});
+    await screen.findByText('Telegram workspace');
+    fireEvent.click(screen.getByText('Advanced: connect using a numeric Telegram ID'));
+    const field = screen.getByRole('textbox',{name:'Your numeric Telegram user ID'});
     fireEvent.change(field,{target:{value:'1234567890'}});
     fireEvent.click(screen.getByRole('button',{name:'Request Telegram access'}));
     await waitFor(()=>expect(api.post).toHaveBeenCalledWith('/api/v1/telegram-user/enrollment',{telegram_id:'1234567890'}));
@@ -43,9 +45,20 @@ describe('Sterling user Telegram enrollment',()=>{
     expect(screen.queryByRole('button',{name:'Request Telegram access'})).toBeNull();
     expect(api.post).not.toHaveBeenCalled();
   });
+  it('offers one-tap binding without asking for a numeric Telegram ID',async()=>{
+    api.post.mockResolvedValue({status:'pending',bot_link:'https://t.me/SterlingUserBot?start=private-one-tap',expires_in_seconds:900});
+    show();
+    fireEvent.click(await screen.findByRole('button',{name:'Connect with Telegram'}));
+    await waitFor(()=>expect(api.post).toHaveBeenCalledWith('/api/v1/telegram-user/enrollment/quick',{}));
+    expect(await screen.findByRole('link',{name:'Open secure Telegram invitation'}))
+      .toHaveAttribute('href','https://t.me/SterlingUserBot?start=private-one-tap');
+    expect(screen.getByText(/No numeric Telegram ID is needed for one-tap connections/)).toBeVisible();
+  });
   it('does not accept a Telegram group ID as enrollment input',async()=>{
     show();
-    const field=await screen.findByRole('textbox',{name:'Your numeric Telegram user ID'});
+    await screen.findByText('Telegram workspace');
+    fireEvent.click(screen.getByText('Advanced: connect using a numeric Telegram ID'));
+    const field=screen.getByRole('textbox',{name:'Your numeric Telegram user ID'});
     fireEvent.change(field,{target:{value:'-1001234567890'}});
     expect(screen.getByRole('button',{name:'Request Telegram access'})).toBeDisabled();
     expect(api.post).not.toHaveBeenCalled();
