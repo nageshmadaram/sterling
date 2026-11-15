@@ -15,6 +15,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import os
+import re
 
 from app.core.logging import get_logger
 
@@ -180,6 +181,13 @@ def _validate_strict_security(scope: str) -> None:
     try:
         configs = db.get_all_configs()
         for k, v in configs.items():
+            # The user bot stores a one-way identity marker, not a credential.
+            # Recognize only its exact schema; other token/hash-looking keys
+            # still require encryption, and malformed markers fail closed.
+            if k == "telegram_user_bot_token_sha256" and v:
+                if not re.fullmatch(r"[0-9a-f]{64}", v):
+                    raise RuntimeError(f"{error}: Invalid Telegram bot token fingerprint")
+                continue
             if k.startswith("kite_tg_targets:") and v:
                 import json
                 try:

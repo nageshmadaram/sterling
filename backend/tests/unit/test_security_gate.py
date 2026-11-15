@@ -86,6 +86,42 @@ def test_security_gate_prod_plaintext_system_config(monkeypatch, tmp_path):
     with pytest.raises(RuntimeError, match="Secret in system_config for key 'telegram_bot_token' is not Fernet-encrypted"):
         validate_production_security()
 
+
+@pytest.fixture
+def fingerprint_security_store(monkeypatch, tmp_path):
+    monkeypatch.setenv("ENVIRONMENT", "production")
+    monkeypatch.setenv("STERLING_SECRET_KEY", VALID_SECRET_1)
+    monkeypatch.setenv("STERLING_JWT_SECRET", VALID_SECRET_2)
+    monkeypatch.setattr(db, "_DB_PATH", str(tmp_path / "fingerprint.db"))
+    monkeypatch.setattr(db, "_available", True)
+    db.init()
+
+
+def test_user_bot_fingerprint_allows_encrypted_credentials(fingerprint_security_store):
+    import hashlib
+    from app.services.notifications import telegram_user_bot
+
+    db.set_config(telegram_user_bot._FINGERPRINT,
+                  hashlib.sha256(b"synthetic-user-bot-token").hexdigest())
+    db.set_config("telegram_bot_token", encrypt("synthetic-admin-bot-token"))
+    validate_production_security()
+
+
+@pytest.mark.parametrize("value", ["plaintext-token", "a" * 63, "A" * 64, "a" * 64 + "\n"])
+def test_malformed_user_bot_fingerprint_fails_closed(fingerprint_security_store, value):
+    db.set_config("telegram_user_bot_token_sha256", value)
+    with pytest.raises(RuntimeError, match="Invalid Telegram bot token fingerprint"):
+        validate_production_security()
+
+
+@pytest.mark.parametrize("key", ["telegram_bot_token", "broker_token_sha256",
+                                "telegram_user_bot_token_sha256:other"])
+def test_fingerprint_does_not_exempt_other_credentials(fingerprint_security_store, key):
+    db.set_config("telegram_user_bot_token_sha256", "a" * 64)
+    db.set_config(key, "b" * 64)
+    with pytest.raises(RuntimeError, match="is not Fernet-encrypted"):
+        validate_production_security()
+
 def test_security_gate_prod_b64_kite_account(monkeypatch, tmp_path):
     monkeypatch.setenv("ENVIRONMENT", "production")
     monkeypatch.setenv("STERLING_SECRET_KEY", VALID_SECRET_1)
