@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe,it,expect,beforeEach } from 'vitest';
-import { render,screen,fireEvent,cleanup } from '@testing-library/react';
+import { render,screen,fireEvent,cleanup,within } from '@testing-library/react';
 import { THEME_PRESETS } from './catalog';
 import { applyAppearance,validateAppearance,DEFAULT_APPEARANCE,useAppearance,APPEARANCE_KEY } from './store';
 import { AppearanceSettings } from '../components/kite/AppearanceSettings';
@@ -169,3 +169,12 @@ it('keeps enhanced interface opt-in, validates it and persists both toggle state
   fireEvent.click(screen.getByRole('radio',{name:/Workspace chooser/}));
   expect(JSON.parse(localStorage.getItem(APPEARANCE_KEY)!).startScreen).toBe('chooser');
  });
+
+it('isolates starting-screen controls when account Appearance opens over existing settings',()=>{
+ render(<><AppearanceSettings/><AppearanceSettings embedded/></>);
+ const panels=screen.getAllByRole('group',{name:'After sign-in'});
+ for(const panel of panels)expect(within(panel).getByRole('radio',{name:'Workspace chooser'})).toBeChecked();
+ fireEvent.click(within(panels[1]).getByRole('radio',{name:'Workspace overview'}));
+ for(const panel of panels)expect(within(panel).getByRole('radio',{name:'Workspace overview'})).toBeChecked();
+ expect(useAppearance.getState().settings.startScreen).toBe('overview');
+});

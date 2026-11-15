@@ -15,6 +15,7 @@ const MERIDIAN_TRADING = [['classic','Classic'],['contrast','Higher contrast']] 
 const MERIDIAN_HOME_LAYOUTS = [['list','List'],['cards','Cards']] as const;
 export function AppearanceSettings({embedded = false}: {embedded?: boolean} = {}) {
   const { settings, update, replace } = useAppearance();
+  const startScreenGroup = React.useId();
   const base = useStore(s => s.theme);
   const setTheme = useStore(s => s.setTheme);
   const [transfer, setTransfer] = useState('');
@@ -38,7 +39,7 @@ export function AppearanceSettings({embedded = false}: {embedded?: boolean} = {}
           {id:'chooser',name:'Workspace chooser',badge:'Default',detail:'A simple list: Kite, Echo and Space.',icon:'workspace-switch'},
           {id:'overview',name:'Workspace overview',badge:'New',detail:'Graphical cards, illustrations and workspace guides.',icon:'home'},
         ] as const).map(option => <label key={option.id} className={`appearance-start-option${settings.startScreen === option.id ? ' is-selected' : ''}`}>
-          <input type="radio" name="workspace-start-screen" value={option.id} aria-label={option.name}
+          <input type="radio" name={`workspace-start-screen-${startScreenGroup}`} value={option.id} aria-label={option.name}
             checked={settings.startScreen === option.id} onChange={() => update({startScreen:option.id})}/>
           <Glyph name={option.icon} size={24}/>
           <span><strong>{option.name}</strong><small>{option.detail}</small></span>
