@@ -191,3 +191,90 @@ async def test_unauthorized_user_cannot_modify_bot_configuration(people):
     with pytest.raises(HTTPException) as denied:
         await api.save_bot(api.BotCredentials(bot_token='123456789:'+('Y'*35)),Response(),member)
     assert denied.value.status_code==403
+
+
+@pytest.mark.asyncio
+async def test_one_tap_link_learns_telegram_sender_but_never_self_approves(people,monkeypatch):
+    admin,member=people
+    invite=await api.quick_enrollment(Response(),member)
+    assert invite['bot_link'].startswith('https://t.me/SterlingUserBot?start=')
+    assert policy.for_user('owner') is None
+    assert 'start=' not in str(await api.my_telegram(Response(),member))
+    sent=AsyncMock()
+    monkeypatch.setattr(bot,'_message',sent)
+    nonce=invite['bot_link'].split('start=',1)[1]
+    await bot.handle_update('mock-user-bot',{'message':{
+        'chat':{'id':1234567890,'type':'private'},
+        'from':{'id':1234567890},'text':'/start '+nonce}})
+    verified=policy.for_user('owner')
+    assert verified.status=='verified'
+    assert verified.telegram_id=='1234567890'
+    assert verified.features==()
+    assert policy.for_chat('1234567890','1234567890') is None
+    with pytest.raises(policy.InvalidBinding,match='already used|invalid'):
+        policy.verify_quick_start('1234567890',nonce)
+    assert policy.for_chat('1234567890','1234567890') is None
+
+
+def test_quick_link_rejects_group_replay_cross_owner_and_expiry(people,monkeypatch):
+    nonce=policy.request_quick_link('owner')
+    with pytest.raises(policy.InvalidBinding):
+        policy.verify_quick_start('-1001234567890',nonce)
+    policy.verify_quick_start('1234567890',nonce)
+    second=policy.request_quick_link('customer')
+    with pytest.raises(policy.InvalidBinding,match='another Sterling user'):
+        policy.verify_quick_start('1234567890',second)
+    assert policy.for_user('customer') is None
+    with pytest.raises(policy.InvalidBinding):
+        policy.verify_quick_start('1234567890',nonce)
+    now=1_800_000_000_000
+    monkeypatch.setattr(policy,'_now',lambda:now)
+    fresh=policy.request_quick_link('customer')
+    monkeypatch.setattr(policy,'_now',lambda:now+policy.LINK_TTL_MS+1)
+    with pytest.raises(policy.InvalidBinding,match='expired'):
+        policy.verify_quick_start('2222222222',fresh)
+
+
+@pytest.mark.asyncio
+async def test_explicit_broker_and_signal_grants_never_inherit_alerts(people,monkeypatch):
+    nonce=policy.request_quick_link('owner')
+    policy.verify_quick_start('1234567890',nonce)
+    policy.approve('default','owner',{'alerts':True,'account_health':True,
+        'mfa_help':False,'broker_read':False,'signals_read':False})
+    from app.services.notifications import telegram_user_desk as desk
+    funds=AsyncMock(return_value='Private funds for owner')
+    signals=AsyncMock(return_value='Private signals for owner')
+    send=AsyncMock()
+    monkeypatch.setattr(desk,'funds',funds)
+    monkeypatch.setattr(desk,'signals',signals)
+    monkeypatch.setattr(bot,'_message',send)
+    for callback in ('user:funds','user:signals'):
+        await bot.handle_update('mock-user-bot',{'callback_query':{
+            'id':'cb','from':{'id':1234567890},
+            'message':{'chat':{'id':1234567890,'type':'private'}},'data':callback}})
+    funds.assert_not_awaited()
+    signals.assert_not_awaited()
+    policy.approve('default','owner',{'alerts':True,'account_health':True,
+        'mfa_help':False,'broker_read':True,'signals_read':True})
+    for callback in ('user:funds','user:signals'):
+        await bot.handle_update('mock-user-bot',{'callback_query':{
+            'id':'cb','from':{'id':1234567890},
+            'message':{'chat':{'id':1234567890,'type':'private'}},'data':callback}})
+    funds.assert_awaited_once_with('owner')
+    signals.assert_awaited_once_with('owner')
+    # A different Telegram sender cannot read the owner's data.
+    await bot.handle_update('mock-user-bot',{'callback_query':{
+        'id':'bad','from':{'id':9876543210},
+        'message':{'chat':{'id':9876543210,'type':'private'}},'data':'user:funds'}})
+    assert funds.await_count==1
+    policy.revoke('default','owner')
+    assert policy.for_chat('1234567890','1234567890') is None
+
+
+@pytest.mark.asyncio
+async def test_one_tap_endpoint_cannot_be_invoked_in_simulation(people):
+    _,member=people
+    forbidden=UserContext(user_id=member.user_id,role='user',view='simulation')
+    with pytest.raises(HTTPException) as denied:
+        await api.quick_enrollment(Response(),forbidden)
+    assert denied.value.status_code==403
