@@ -113,7 +113,10 @@ async def quick_enrollment(response: Response,
     if not state['configured']:
         raise HTTPException(503,'The administrator must configure the Sterling-user bot.')
     try:
-        nonce = policy.request_quick_link(user.user_id)
+        token, username, _ = bot.config()
+        if not token or not username:
+            raise HTTPException(503,'The dedicated Telegram user bot is not verified.')
+        nonce = policy.request_quick_link(user.user_id,hashlib.sha256(token.encode()).hexdigest())
     except policy.InvalidBinding as exc:
         raise HTTPException(409,str(exc)) from None
     except PermissionError as exc:
