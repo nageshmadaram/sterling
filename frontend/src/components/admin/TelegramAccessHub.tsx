@@ -4,7 +4,7 @@ import { api } from '../../utils/api';
 import { SystemTelegramBot } from './CentralIntegrations';
 import './telegramAccessHub.css';
 
-type Feature = 'alerts' | 'account_health' | 'mfa_help';
+type Feature = 'alerts' | 'account_health' | 'mfa_help' | 'broker_read' | 'signals_read';
 type LinkStatus = 'unlinked' | 'pending' | 'verified' | 'approved' | 'revoked';
 type Binding = { status: LinkStatus; telegram_id: string; features: Feature[]; verified: boolean; requested_ms?: number; approved_ms?: number; revision: number; expires_ms: number | null };
 type Delivery = { mode:'legacy'|'user_bot'; confirmed_ms:number|null; activated_ms:number|null; revision:number; in_flight_legacy?:number };
@@ -17,6 +17,8 @@ const FEATURES: { key: Feature; title: string; description: string }[] = [
   { key: 'alerts', title: 'Notifications', description: 'Allow account-specific Telegram alerts when delivery is enabled.' },
   { key: 'account_health', title: 'Account summary', description: 'Read-only, stored Kite integration count. No trading actions.' },
   { key: 'mfa_help', title: 'Security assistance', description: 'Send secure authenticator invitations. Never send MFA secrets.' },
+  { key: 'broker_read', title: 'Kite funds, positions & orders (read only)', description: 'Allow this verified private Telegram user to view their own live broker data. Never place orders or reveal tokens.' },
+  { key: 'signals_read', title: 'Sterling signals (read only)', description: 'Allow this verified user to view their own timestamped strategy snapshots. No scans or execution.' },
 ];
 
 function BotSetup() {
@@ -84,6 +86,8 @@ export function TelegramUserAccessCard({ userId, name, onOpenBotSetup }: { userI
     alerts: selected?.alerts ?? item?.binding.features.includes('alerts') ?? false,
     account_health: selected?.account_health ?? item?.binding.features.includes('account_health') ?? false,
     mfa_help: selected?.mfa_help ?? item?.binding.features.includes('mfa_help') ?? false,
+    broker_read: selected?.broker_read ?? item?.binding.features.includes('broker_read') ?? false,
+    signals_read: selected?.signals_read ?? item?.binding.features.includes('signals_read') ?? false,
   };
   const actionUrl = ROOT + '/users/' + encodeURIComponent(userId);
   const approve = useMutation({mutationFn: () => api.put(actionUrl + '/approval', {
@@ -115,10 +119,12 @@ export function TelegramUserAccessCard({ userId, name, onOpenBotSetup }: { userI
       Enrollment blocked: an administrator must connect and verify the shared Sterling-user bot before this user can submit their Telegram ID.
     </p>}
     {botSettings.data?.configured && !eligible && <p className="tg-console-hint">
-      User bot @{botSettings.data.username} is configured. The user must sign in to Sterling → Notifications → Telegram workspace, submit their numeric Telegram ID, and press Start in the private verification link.
+      User bot @{botSettings.data.username} is configured. The user must sign in to Sterling → Notifications → Telegram workspace, choose Connect with Telegram, and press Start in the private verification link.
     </p>}
     {onOpenBotSetup && <button type="button" className="bac-btn" onClick={onOpenBotSetup}>Open Sterling-user bot setup</button>}
-    {!eligible && <p className="tg-console-hint">{binding.status === 'pending' ? 'Waiting for the user to press Start using their private enrollment link.' : 'The user submits their ID in Sterling, proves it in Telegram, then awaits administrator approval.'}</p>}
+    {!eligible && <p className="tg-console-hint">{binding.status === 'pending'
+      ? 'Waiting for the user to press Start from the private Telegram link.'
+      : 'Have this user sign in to Sterling → Notifications → Telegram workspace and choose Connect with Telegram. The bot learns their Telegram ID automatically after Start; no manual ID is required.'}</p>
     <fieldset className="tg-console-grants" disabled={!eligible || approve.isPending}><legend>Approved bot features</legend>
       {FEATURES.map(feature => <label key={feature.key} className="tg-console-grant">
         <input type="checkbox" aria-label={`${feature.title} for ${item.username}`} checked={active[feature.key]}
@@ -141,7 +147,7 @@ export function TelegramUserAccessCard({ userId, name, onOpenBotSetup }: { userI
           ? `${item.delivery.in_flight_legacy} legacy send(s) still in flight or awaiting supervised recovery. Cutover is blocked; no record is automatically cleared.`
           : confirmed
           ? 'Private Telegram delivery confirmed. Activation requires an empty trade-lifecycle queue and zero in-flight legacy sends.'
-          : 'The user must open their user bot and choose “Confirm private alert delivery” before migration.'}</p>}
+          : 'The user must open the private user bot and choose “Confirm alert delivery” before migration. Information views work independently of alert routing.'}</p>}
         {item.delivery.mode === 'legacy' && <button type="button" className="bac-btn" disabled={!canCutover || cutover.isPending || explicit}
           onClick={()=>cutover.mutate()}>{cutover.isPending ? 'Checking alert queue…' : 'Activate user-bot alerts'}</button>}
         {item.delivery.mode === 'user_bot' && <p>Legacy recipients are preserved for audit, but not selected. Revocation queues undelivered lifecycle alerts without reverting to the old bot.</p>}
