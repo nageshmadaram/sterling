@@ -72,6 +72,8 @@ Operational verification (not a deployment claim):
 Validation: 147 Python checks passed, including actual-format service fixtures,
 Git blob/process identity negatives, exact current-release retention, publisher
 compatibility/staging/probe coverage and executed rollback scenarios. The host
-identity validator passed read-only. Frontend build checks are recorded in the
-release commit/tracker after completion. Source publication is distinct from
+identity validator passed read-only. The full frontend build (including TypeScript),
+7 Node gateway/login-boundary tests and 19 workspace-settings tests passed in
+the isolated Box checkout of candidate 3df5701d8. The host dependency cache was
+missing qrcode and Tailwind CLI; no host dependencies were installed or changed. Source publication is distinct from
 production deployment; this repair has not restarted any live service.
