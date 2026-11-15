@@ -22,3 +22,13 @@
 .tg-enrollment-features ul{margin:9px 0 0;padding-left:18px;line-height:1.8;font-size:var(--sdl-type-body-size)}
 .tg-enrollment footer{border-top:1px solid var(--k-border);margin-top:20px;padding-top:15px}
 @media(max-width:480px){.tg-enrollment-steps{gap:5px}.tg-enrollment-steps>div{padding:10px 7px;font-size:var(--sdl-type-caption-size)}}
+
+.tg-enrollment-steps--simple{grid-template-columns:repeat(2,minmax(0,1fr))}
+.tg-enrollment-primary{display:grid;gap:10px;max-width:560px;margin:16px 0;padding:18px;border-radius:13px;border:1px solid var(--k-border-strong);background:var(--k-surface-sunken)}
+.tg-enrollment-primary strong{font-size:17px;color:var(--k-ink-1)}
+.tg-enrollment-primary p{margin:0;font-size:var(--sdl-type-body-size);line-height:1.5;color:var(--k-dim)}
+.tg-enrollment-primary button{min-height:48px;justify-self:start}
+.tg-enrollment-manual{max-width:580px;margin:16px 0;color:var(--k-text)}
+.tg-enrollment-manual summary{cursor:pointer;min-height:44px;padding:12px 0;font-size:var(--sdl-type-body-size);font-weight:600;color:var(--k-dim)}
+.tg-enrollment-manual[open]{border-top:1px solid var(--k-border);border-bottom:1px solid var(--k-border)}
+@media(max-width:480px){.tg-enrollment-steps--simple{grid-template-columns:1fr}.tg-enrollment-primary button{justify-self:stretch;width:100%}}
