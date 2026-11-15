@@ -23,7 +23,8 @@ def _field(item: Any, key: str, default: Any = None) -> Any:
 
 def _text(value: Any, limit: int = 35) -> str:
     """Untrusted broker/signal fields are rendered as plain Telegram text."""
-    return ''.join(c for c in str(value or '') if c.isprintable() and c not in '\r\n')[:limit]
+    raw = '' if value is None else str(value)
+    return ''.join(c for c in raw if c.isprintable() and c not in '\r\n')[:limit]
 
 
 def _money(value: Any) -> str:
@@ -162,16 +163,21 @@ async def signals(uid: str) -> str:
     except Exception:
         return '📡 Sterling signals\nSnapshot unavailable. Check the signal board in Sterling.'
     now = int(datetime.now(timezone.utc).timestamp()*1000)
+    def timestamp_ms(row):
+        try:
+            return int(_field(row,'timestamp_ms',0) or 0)
+        except (TypeError,ValueError,OverflowError):
+            return 0
     recent = [r for r in rows if
-              0 < int(getattr(r,'timestamp_ms',0) or 0) <= now+60_000
-              and now-int(getattr(r,'timestamp_ms',0) or 0) <= 24*60*60_000]
-    recent.sort(key=lambda r: int(getattr(r,'timestamp_ms',0) or 0),reverse=True)
+              0 < timestamp_ms(r) <= now+60_000
+              and now-timestamp_ms(r) <= 24*60*60_000]
+    recent.sort(key=timestamp_ms,reverse=True)
     lines = [f'📡 Sterling signals: {len(recent)} in last 24h',
              'Source: saved user-scoped strategy snapshots', 'Viewed: ' + _as_of()]
     for row in recent[:6]:
-        when = datetime.fromtimestamp(row.timestamp_ms/1000,_IST).strftime('%H:%M')
-        lines.append(f'{_text(row.strategy_label,20)} | {_text(row.underlying,24)} | '
-                     f'{_text(row.direction,12)} | {when} IST')
+        when = datetime.fromtimestamp(timestamp_ms(row)/1000,_IST).strftime('%H:%M')
+        lines.append(f'{_text(_field(row,"strategy_label"),20)} | {_text(_field(row,"underlying"),24)} | '
+                     f'{_text(_field(row,"direction"),12)} | {when} IST')
     if not recent:
         lines.append('No timestamped recent signals. This does not initiate a scan.')
     if len(recent)>6:
