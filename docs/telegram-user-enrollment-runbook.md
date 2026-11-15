@@ -7,7 +7,7 @@
 | Actor | Location | Responsibility |
 | --- | --- | --- |
 | Sterling designated administrator | Administration → Telegram → Bot connections | Create a distinct user bot with @BotFather, securely configure/verify its credential, inspect worker and bot identity |
-| Sterling individual user | Notifications → Telegram workspace | Obtain their **numeric personal Telegram user ID**, request a short-lived invitation, open the private bot and press Start |
+| Sterling individual user | Notifications → Telegram workspace | Select **Connect with Telegram**, open the single-use private link, and press Start; no numeric ID entry required |
 | Sterling administrator | Administration → Telegram → User access (or Users → selected user → Telegram) | Review only verified identities, approve scoped features, set expiry, revoke, and separately activate alert cutover |
 | Telegram bot worker | Server backend | Receive private /start proof and allowlisted commands; no user secrets or broker controls |
 
@@ -23,15 +23,15 @@
 
 1. Sign in to Sterling (not Simulation) and open **Notifications → Telegram workspace**.
 2. If the screen says setup required, the administrator must finish the previous section. The user cannot configure a bot credential. The page refetches its state at 10-second intervals.
-3. Open the displayed Sterling-user bot and press **Start** to learn the numeric Telegram user ID. Do not submit a group, channel, username, or someone else's ID.
-4. Enter the ID into Sterling and press **Request Telegram access**. Open the private invitation link with the **same Telegram account** and press Start. The server challenge expires in 15 minutes and is consumed once; it is not sent to an unverified chat.
-5. The UI changes to **Verified — awaiting administrator approval**. The user does not acquire any capabilities merely by proving sender identity.
+3. Select **Connect with Telegram** to obtain a 15-minute one-use link generated only for the authenticated Sterling account. Open the link on **your own Telegram account**, tap Start. The bot reads the genuine private sender ID; no manual ID is needed. Do not forward the link to anyone.
+4. The UI changes to **Verified — awaiting administrator approval**. Merely proving sender identity never grants account data or trading permissions.
+5. For users with a legacy process, the **Advanced** section retains manual numeric ID registration. A user cannot override an approved binding: the administrator must revoke it before relinking.
 
 ## Administrator: approve and separately enable delivery
 
 1. Open **Administration → Telegram → User access** (or selected user's Telegram tab).
 2. Confirm the binding status is `verified`. The permission checkboxes are intentionally disabled for `unlinked` or `pending`; do not bypass identity proof.
-3. Grant only the required features: `alerts` (eligibility), `account_health` (stored linked-Kite count only), `mfa_help` (secret-free guidance). Consider an expiry. Approval requires the current binding revision and records an audit entry.
+3. Grant only the required features: `alerts` (eligibility), `account_health` (owner's stored connection status), `mfa_help` (secret-free guidance), `broker_read` (live read-only funds, positions and orders), and `signals_read` (user-scoped timestamped signal snapshots). New sensitive views require **explicit** opt-in grants and do not inherit prior `alerts` permissions. Consider an expiry. Approval requires the current binding revision and records an audit entry.
 4. For live user-bot alert delivery, the user must select **Confirm private alert delivery** inside the verified bot. The admin then checks a fresh two-way receipt, any in-flight legacy sends, and the current binding and route revisions before selecting **Activate user-bot alerts**.
 5. Revocation must fail closed. Never silently revert a migrated user's alerts to the administrator bot, clear historical messages/leases, or route account-specific data across tenants.
 
@@ -39,7 +39,7 @@
 
 | Symptom | What it means | Minimum safe next action |
 | --- | --- | --- |
-| `Not submitted`, `Unlinked`, checkboxes disabled | No verified identity is available for approval | Check bot setup; user submits numeric ID and completes private /start |
+| `Not submitted`, `Unlinked`, checkboxes disabled | No verified identity is available for approval | Check bot setup; user selects Connect with Telegram and completes private /start |
 | `token_set: true` but `configured: false` | Credential exists but the token fingerprint has not been bound to a verified username, or configuration is incomplete | Admin selects Verify server-configured bot or reviews failed verification; never auto-approve |
 | `configured: true`, worker not `polling` in the responding process | Worker readiness is not demonstrated by that API response | Inspect actual runtime worker, long-poll ownership, webhook conflict, and /start delivery |
 | User shows `pending` | Invitation was created but private sender proof has not completed | Open same-account private link or request a fresh link after cooldown |
@@ -55,6 +55,10 @@
 - Admin control bot and user bot are different Telegram bot identities.
 - Real Telegram private `/start` establishes sender ID ownership; replay, duplicate IDs, cross-tenant requests, expiration, and rate limits fail closed.
 - No approval or bot commands are available until verification; granted commands are filtered by user and current revision.
+- One-tap link is bound to the verified current user-bot token fingerprint; expiration, replay, mismatched bot and duplicate Telegram IDs are denied.
+- Bot `/menu`, `/kite`, `/funds`, `/positions`, `/orders`, `/signals`, `/alerts` are read-only and show only explicitly granted features. Kite connection is recorded status, not an authentication action. Funds, positions and orders require a successful **live** Kite read; unavailable sessions are never reported as flat or zero. Signals use current per-user snapshots with timestamps, and never trigger a scan or broker action.
+- New read-only grants are stored separately from legacy grants to preserve the existing immutable SQLite CHECK constraint and do not bypass revoked or expired permissions.
+- A broker read rechecks current grant state after awaiting Kite and before sending data to Telegram. No bot token, MFA seed, broker token or credentials are returned.
 - Single-owner poll/offset recovery and webhook conflict handling verified with the real runtime.
 - Feature tests, production safety checks, real-device responsiveness, secret redaction, recovery/rollback, and independent approval recorded.
 - No Telegram bot integration by itself authorizes broker activity. Preserve SHADOW/SAFE_MODE and live-execution restrictions.
