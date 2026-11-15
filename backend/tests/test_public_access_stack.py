@@ -567,6 +567,7 @@ def test_up_preserves_bound_backend_during_reconnect(monkeypatch,tmp_path):
 
 
 def test_status_reports_backend_health_separately_from_gateway(monkeypatch):
+ monkeypatch.setattr(stack,'_served_frontend_revision',lambda *a,**k:'')
  monkeypatch.setattr(stack,'_managed_web_owns_port',lambda state:True)
  monkeypatch.setattr(stack,'_backend_listener_present',lambda:False)
  monkeypatch.setattr(stack,'_backend_http_ready',lambda:False)
@@ -1799,3 +1800,24 @@ def test_unrecognized_health_response_does_not_claim_release(monkeypatch):
  monkeypatch.setattr(stack,'fetch',fake_fetch)
  assert stack._served_frontend_revision('http://127.0.0.1:5174')==''
  assert stack._served_frontend_revision('http://127.0.0.1:5180')=='a'*40
+
+
+def test_probe_companion_does_not_depend_on_scripts_package_resolution(monkeypatch,tmp_path):
+ import sys
+ key=tmp_path/'probe.key';key.write_text('a'*64);key.chmod(0o600)
+ monkeypatch.setenv('STERLING_RELEASE_PROBE_KEY',str(key))
+ monkeypatch.setitem(sys.modules,'release_probe',None)
+ monkeypatch.setitem(sys.modules,'scripts.release_probe',None)
+ requests=[]
+ class Response:
+  status=200
+  def __enter__(self):return self
+  def __exit__(self,*args):return False
+  def read(self,*args):return b'{"ok":true}'
+ def open_request(request,timeout):
+  requests.append(request);return Response()
+ monkeypatch.setattr(stack.OPENER,'open',open_request)
+ assert stack.fetch('https://example.test/sterling-build.json')==(200,'{"ok":true}')
+ assert 'x-sterling-release-probe' in {k.lower() for k in requests[0].headers}
+ stack.fetch('https://example.test/health')
+ assert 'x-sterling-release-probe' not in {k.lower() for k in requests[1].headers}
