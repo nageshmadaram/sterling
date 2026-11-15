@@ -22,7 +22,7 @@ const FEATURES: { key: Feature; title: string; description: string }[] = [
 function BotSetup() {
   const qc = useQueryClient();
   const key = ['admin-user-bot'];
-  const query = useQuery({ queryKey: key, queryFn: () => api.get<BotSettings>(ROOT + '/settings'), retry: false });
+  const query = useQuery({ queryKey: key, queryFn: () => api.get<BotSettings>(ROOT + '/settings'), retry: false, refetchInterval: 10_000 });
   const [token, setToken] = useState('');
   const save = useMutation({ mutationFn: () => api.put<BotSettings>(ROOT + '/settings', { bot_token: token.trim() }),
     onSuccess: value => { setToken(''); qc.setQueryData(key, value); void qc.invalidateQueries({ queryKey: ['admin-user-telegram'] }); },
@@ -32,7 +32,7 @@ function BotSetup() {
   const current = query.data;
   return <article className="tg-console-card tg-console-bot" aria-label="Sterling user bot settings">
     <div className="tg-console-card-head"><div><span className="tg-console-eyebrow">02 / USER WORKSPACE</span><h3>Sterling User Bot</h3></div>
-      <span className="tg-console-status" data-status={current?.configured ? 'ready' : 'pending'}>{current?.configured ? 'Configured' : 'Setup required'}</span></div>
+      <span className="tg-console-status" data-status={current?.configured ? 'ready' : 'pending'}>{current?.configured ? 'Identity verified' : 'Setup required'}</span></div>
     <p>One shared Telegram bot for all Sterling users. Every user has an individually verified identity and administrator-approved capabilities.</p>
     <div className="tg-console-hint" aria-label="User bot setup instructions">
       <strong>Administrator setup</strong>
@@ -78,7 +78,7 @@ export function TelegramUserAccessCard({ userId, name, onOpenBotSetup }: { userI
   const [selected, setSelected] = useState<Record<Feature, boolean> | null>(null);
   const [expiry, setExpiry] = useState<string | null>(null);
   const query = useQuery({queryKey: ['admin-user-telegram'], queryFn: () => api.get<Directory>(ROOT + '/users'), refetchInterval: 10_000, retry: false});
-  const botSettings = useQuery({ queryKey: ['admin-user-bot'], queryFn: () => api.get<BotSettings>(ROOT + '/settings'), retry: false });
+  const botSettings = useQuery({ queryKey: ['admin-user-bot'], queryFn: () => api.get<BotSettings>(ROOT + '/settings'), retry: false, refetchInterval: 10_000 });
   const item = query.data?.users.find(u => u.user_id === userId);
   const active: Record<Feature, boolean> = {
     alerts: selected?.alerts ?? item?.binding.features.includes('alerts') ?? false,
