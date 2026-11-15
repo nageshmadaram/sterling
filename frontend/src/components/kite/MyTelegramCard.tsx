@@ -48,7 +48,12 @@ export function MyTelegramCard() {
         {state?.status==='verified' && <p className="tg-enrollment-message" role="status">Identity verified. Waiting for your Sterling administrator to approve your permissions.</p>}
         {state?.status==='pending' && !invite && <p className="tg-enrollment-message">Your request is pending. If your private invitation expired, you can request another after the cooldown.</p>}
         {state?.status==='revoked' && <p className="tg-enrollment-message">Your previous Telegram access was revoked. Request a fresh, verified link to enroll again.</p>}
-        {!bot?.configured ? <p className="tg-enrollment-message">Your administrator must configure a separate Sterling-user bot before enrollment is available.</p> : <>
+        {!bot?.configured ? <div className="tg-enrollment-message" role="status">
+          <strong>Telegram enrollment is not available yet.</strong>
+          <p>Your Sterling administrator must create and verify the separate user bot under Administration → Telegram → Bot connections. Only an administrator can supply the bot credential.</p>
+          <p>You cannot complete this step from your account. This page automatically checks for setup changes every 10 seconds; once the bot is ready, you can submit your Telegram ID here.</p>
+          <p>Do not use the administrator control bot or share any bot token or Sterling authentication secret.</p>
+        </div> : <>
           <form className="tg-enrollment-form" onSubmit={e=>{e.preventDefault();if(ready)request.mutate();}}>
             <label htmlFor="sterling-own-telegram-id">Your numeric Telegram user ID</label>
             <input id="sterling-own-telegram-id" inputMode="numeric" type="text" pattern="[1-9][0-9]{4,19}" maxLength={20}
@@ -58,7 +63,7 @@ export function MyTelegramCard() {
           </form>
           {request.error && <p role="alert">{request.error.message}</p>}
           {invite && <div className="tg-enrollment-message" role="status"><strong>Your private invitation is ready</strong>
-            <p>Open this link with the Telegram ID you supplied, then press Start. Your administrator will review the verified request.</p>
+            <p>Open this link with the Telegram account you submitted, then press Start. This link expires in {Math.ceil((request.data?.expires_in_seconds || 900) / 60)} minutes. If it expires, request a new one after the cooldown. Your administrator will review only a verified request.</p>
             <a href={invite} target="_blank" rel="noreferrer">Open secure Telegram invitation</a></div>}
           {!invite && bot.bot_link && <a target="_blank" rel="noreferrer" href={bot.bot_link}>Find your ID with @{bot.username}</a>}
         </>}
