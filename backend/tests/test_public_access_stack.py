@@ -7,12 +7,26 @@ ROOT=Path(__file__).resolve().parents[2]
 spec=importlib.util.spec_from_file_location('stack_test',ROOT/'scripts/sterling_stack.py')
 stack=importlib.util.module_from_spec(spec);spec.loader.exec_module(stack)
 
+@pytest.fixture(scope='module')
+def isolated_upstream():
+ # Node subprocesses do not inherit Python's socket guard. Give standalone
+ # asset fixtures a private unavailable upstream instead of the operator API.
+ class Unavailable(BaseHTTPRequestHandler):
+  def do_GET(self):self.send_response(503);self.end_headers()
+  def log_message(self,*args):pass
+ server=ThreadingHTTPServer(('127.0.0.1',0),Unavailable)
+ worker=threading.Thread(target=lambda:server.serve_forever(poll_interval=.01),daemon=True)
+ worker.start()
+ try:yield f'http://127.0.0.1:{server.server_port}'
+ finally:server.shutdown();server.server_close();worker.join(2)
+
 @pytest.fixture(autouse=True)
-def _restore_environ():
+def _restore_environ(monkeypatch, isolated_upstream):
  # stack.main() copies STERLING_* keys from the real backend/.env into
  # os.environ; without this, live settings leak into later test files.
  import os
  saved=dict(os.environ)
+ monkeypatch.setenv('STERLING_API_TARGET',isolated_upstream)
  yield
  os.environ.clear();os.environ.update(saved)
 
@@ -888,6 +902,7 @@ def test_gateway_serves_new_committed_release_without_restart(tmp_path):
 def test_release_update_worker_reports_committed_version_without_restarting_services(monkeypatch,tmp_path):
  from types import SimpleNamespace
  monkeypatch.setattr(stack,'STATE',tmp_path)
+ monkeypatch.setattr(stack,'backend_runtime_sha',lambda:'')
  monkeypatch.setattr(stack,'_verified_backend_listener_pids',lambda: [])
  manager=stack.Stack(SimpleNamespace(provider='cloudflare',hostname='',
                                      port=5180,dev=True,dev_port=5174))
@@ -904,6 +919,8 @@ def test_release_update_worker_reports_committed_version_without_restarting_serv
 def test_release_update_worker_fails_closed_and_retains_prior_release(monkeypatch,tmp_path):
  from types import SimpleNamespace
  monkeypatch.setattr(stack,'STATE',tmp_path)
+ monkeypatch.setattr(stack,'backend_runtime_sha',lambda:'')
+ monkeypatch.setattr(stack,'_verified_backend_listener_pids',lambda: [])
  manager=stack.Stack(SimpleNamespace(provider='cloudflare',hostname='',
                                      port=5180,dev=True,dev_port=5174))
  def fail_compile():
@@ -930,6 +947,8 @@ def test_public_source_defaults_to_local_main_and_rejects_invalid_ref(monkeypatc
 
 def test_stopped_manager_never_reports_cached_tunnels_as_verified(monkeypatch,tmp_path,capsys):
  monkeypatch.setattr(stack,'STATE',tmp_path)
+ monkeypatch.setattr(stack,'_backend_listener_present',lambda:False)
+ monkeypatch.setattr(stack,'_backend_http_ready',lambda:False)
  old={
   'manager_pid':3386654, 'phase':'stopped','local_url':'http://127.0.0.1:5180',
   'dev_url':'http://127.0.0.1:5174','mode':'quick',
@@ -961,7 +980,9 @@ def test_live_manager_with_dead_gateway_does_not_claim_public_readiness():
  cached={'phase':'ready','mode':'quick','public_ready':{'cloudflare':True,'ngrok':True},
          'urls':{'cloudflare':'https://cf.example.test'}}
  from unittest.mock import patch
- with patch.object(stack,'_managed_web_owns_port',return_value=False):
+ with patch.object(stack,'_managed_web_owns_port',return_value=False), \
+      patch.object(stack,'_backend_listener_present',return_value=False), \
+      patch.object(stack,'_backend_http_ready',return_value=False):
   reported=stack.live_presentation_status(cached,True)
  assert reported['manager_running'] is True
  assert reported['gateway_running'] is False
@@ -1653,6 +1674,7 @@ def test_existing_runtime_needs_no_install_before_publisher_headroom_check(monke
 def test_remote_main_fetch_refuses_low_disk_and_retains_release(monkeypatch,tmp_path):
  from types import SimpleNamespace
  monkeypatch.setattr(stack,'STATE',tmp_path)
+ monkeypatch.setattr(stack,'backend_runtime_sha',lambda:'')
  monkeypatch.setattr(stack,'_verified_backend_listener_pids',lambda: [])
  args=SimpleNamespace(provider='cloudflare',hostname='',port=5180,dev=False,dev_port=5174)
  manager=stack.Stack(args)
