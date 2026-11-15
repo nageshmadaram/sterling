@@ -5,13 +5,13 @@
 <meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <style>
-/* Self-contained Sterling Control login surface: no private app bundles before MFA. */
-:root{color-scheme:dark;--canvas:#0d141d;--surface:#15212c;--field:#0f1924;--ink:#f3f7fb;--muted:#b0c0cd;--line:#344859;--action:#78baff;--focus:#9ed0ff;--action-ink:#071c30;font:400 14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--canvas);color:var(--ink)}
+/* Self-contained Sterling Control login; palette mirrors SDL_CONTROL_COLOR in frontend/src/sdl/tokens.ts. No private app bundles before MFA. */
+:root{color-scheme:dark;--canvas:#111318;--surface:#191d24;--field:#242a34;--ink:#f2f4f8;--muted:#c0c8d4;--line:#3b4554;--action:#c4b5fd;--action-hover:#ddd6fe;--focus:#67e8f9;--action-ink:#211331;font:400 14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--canvas);color:var(--ink)}
 *{box-sizing:border-box}html{min-height:100%;background:var(--canvas)}
-body{margin:0;min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:clamp(20px,5vw,48px) 18px;overflow-wrap:anywhere;background:radial-gradient(ellipse at 50% -40%,#20394d 0%,transparent 57%),var(--canvas)}
+body{margin:0;min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:clamp(20px,5vw,48px) 18px;overflow-wrap:anywhere;background:var(--canvas)}
 main{width:min(100%,440px);min-width:0}
 .brand{display:flex;align-items:center;gap:12px;margin:0 0 22px;text-align:left;color:var(--ink)}
-.brand-mark{display:grid;place-items:center;flex:none;width:42px;height:42px;border:1px solid #476783;border-radius:10px;background:#1b3042;color:#dceeff;font:700 20px/1 system-ui,sans-serif;letter-spacing:-.08em}
+.brand-mark{display:grid;place-items:center;flex:none;width:42px;height:42px;border:1px solid var(--line);border-radius:10px;background:#302445;color:var(--action);font:700 20px/1 system-ui,sans-serif;letter-spacing:-.08em}
 .brand-wordmark{display:flex;flex-direction:column;gap:1px;min-width:0}
 .brand-name{font-size:15px;font-weight:750;letter-spacing:.15em}
 .brand-caption{color:var(--muted);font-size:12px;letter-spacing:0}
@@ -20,12 +20,12 @@ section{background:var(--surface);border:1px solid var(--line);border-radius:12p
 h1{font-size:clamp(24px,6vw,29px);line-height:1.2;letter-spacing:-.035em;font-weight:700;margin:0 0 9px}
 p{line-height:1.55;color:var(--muted)}#explanation{font-size:14px;margin:0 0 20px;max-width:35ch}
 label{display:block;font-size:13px;font-weight:650;color:var(--ink);margin:17px 0 7px}
-input{width:100%;min-width:0;min-height:46px;padding:11px 13px;border:1px solid #56697c;border-radius:6px;background:var(--field);color:var(--ink);font:inherit;font-size:16px}
+input{width:100%;min-width:0;min-height:46px;padding:11px 13px;border:1px solid #7b8796;border-radius:6px;background:var(--field);color:var(--ink);font:inherit;font-size:16px}
 input:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
 input[type=checkbox]{width:18px;min-height:18px;accent-color:var(--action)}
 button{font:inherit;cursor:pointer}
 button.primary{display:block;width:100%;min-height:46px;padding:11px 15px;border:1px solid var(--action);background:var(--action);color:var(--action-ink);border-radius:6px;font-weight:750;margin-top:20px;box-shadow:none}
-button.primary:hover:not(:disabled){background:#9ccbff}
+button.primary:hover:not(:disabled){background:var(--action-hover)}
 button.primary:disabled{opacity:.6;cursor:wait}
 .secondary{display:inline-flex;align-items:center;justify-content:flex-start;min-height:36px;border:0;background:transparent;color:var(--action);margin-top:10px;padding:6px 0;font-weight:650;text-align:left;text-decoration:none}
 .secondary:hover{text-decoration:underline}
@@ -38,20 +38,20 @@ canvas{display:block;max-width:100%}[hidden]{display:none!important}
 .action-row{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
 .action-row .secondary{margin-top:5px}
 /* Pre-auth controls must match the in-app LoginGate affordances without loading private UI bundles. */
-.auth-launch{display:inline-flex;gap:10px;align-items:center;justify-content:center;min-height:44px;padding:10px 14px;background:#253e54;border:1px solid #6684a0;border-radius:6px;color:var(--ink);font-weight:700;text-align:center;text-decoration:none}
-.auth-launch:hover{background:#304e66;text-decoration:none}
+.auth-launch{display:inline-flex;gap:10px;align-items:center;justify-content:center;min-height:44px;padding:10px 14px;background:var(--action);border:1px solid var(--action);border-radius:6px;color:var(--action-ink);font-weight:700;text-align:center;text-decoration:none}
+.auth-launch:hover{background:var(--action-hover);text-decoration:none}
 .auth-launch svg{width:18px;height:18px;flex:none}
 .verification-entry{position:relative;display:flex;align-items:center;min-width:0}
 .verification-entry input{padding-right:60px}
 .verification-paste{position:absolute;right:3px;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:44px;height:44px;padding:0;margin:0;background:transparent;color:var(--action);border:0;border-left:1px solid var(--line);border-radius:0 6px 6px 0}
 .verification-paste:hover{background:var(--surface)}
 .verification-paste svg{width:19px;height:19px}
-@media(prefers-color-scheme:light){.auth-launch{background:#e5f1fc;border-color:#b0cadf}.auth-launch:hover{background:#d8eaf9}}
+
 #start-over{margin-top:8px}
 @media(max-width:540px){body{align-items:flex-start;padding:clamp(24px,8vh,60px) 16px max(24px,env(safe-area-inset-bottom))}main{width:100%}.brand{margin-bottom:18px}.brand-mark{width:40px;height:40px}section{padding:22px 20px}h1{font-size:25px}#explanation{margin-bottom:16px}}
 @media(max-height:640px){body{align-items:flex-start;padding-top:18px;padding-bottom:18px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition-duration:0ms!important}}
-@media(prefers-color-scheme:light){:root{color-scheme:light;--canvas:#f3f6fa;--surface:#fff;--field:#f8fbff;--ink:#152333;--muted:#4d6275;--line:#cbd6e0;--action:#176fb8;--focus:#2175be;--action-ink:#fff}body{background:radial-gradient(ellipse at 50% -50%,#dce9f7 0%,transparent 58%),var(--canvas)}.brand-mark{background:#e5f1ff;border-color:#b2d3ef;color:#164d7a}input{border-color:#91a6ba}button.primary:hover:not(:disabled){background:#125b99}}
+@media(prefers-color-scheme:light){:root{color-scheme:light;--canvas:#f5f6f8;--surface:#fff;--field:#edf0f4;--ink:#18202b;--muted:#4b5563;--line:#d5dae2;--action:#6d28d9;--action-hover:#5b21b6;--focus:#0e7490;--action-ink:#fff}body{background:var(--canvas)}.brand-mark{background:#f2eeff;border-color:#d5dae2;color:#6d28d9}input{border-color:#7b8796}}
 </style></head>
 <body><main><div class="brand"><span class="brand-mark" aria-hidden="true">S</span><span class="brand-wordmark"><span class="brand-name">STERLING</span><span class="brand-caption">Secure workspace access</span></span></div><section aria-label="Sterling authentication"><div class="section-eyebrow">IDENTITY &amp; ACCESS</div>
 <h1 id="heading">Sign in</h1><p id="explanation">Your workspaces are available after password and authenticator verification.</p>
