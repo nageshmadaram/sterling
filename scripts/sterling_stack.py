@@ -63,13 +63,19 @@ OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
 def fetch(url, timeout=8):
-    try:
-        from release_probe import probe_headers  # invoked as scripts/*.py
-    except ModuleNotFoundError:
-        from scripts.release_probe import probe_headers  # imported as module in tests
+    # Resolve the companion beside this supervisor. A backend process may
+    # already own a different ``scripts`` package, so package-name imports can
+    # select backend/scripts or fail even though the reviewed helper exists.
+    import importlib.util
+    spec=importlib.util.spec_from_file_location(
+        '_sterling_release_probe',Path(__file__).with_name('release_probe.py'))
+    if spec is None or spec.loader is None:
+        raise OSError('Release probe helper unavailable')
     headers={'User-Agent':'Sterling-Launcher/1','x-sterling-launcher':'1'}
     try:
-        headers.update(probe_headers(url))
+        probe=importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(probe)
+        headers.update(probe.probe_headers(url))
     except (OSError, ValueError):
         # Missing signing proof cannot reveal the public SHA. Release parity
         # remains unknown and is therefore blocked; plain readiness still works.
