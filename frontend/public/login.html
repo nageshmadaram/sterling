@@ -37,6 +37,16 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;user-select:all;font-size:12px;l
 canvas{display:block;max-width:100%}[hidden]{display:none!important}
 .action-row{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
 .action-row .secondary{margin-top:5px}
+/* Pre-auth controls must match the in-app LoginGate affordances without loading private UI bundles. */
+.auth-launch{display:inline-flex;gap:10px;align-items:center;justify-content:center;min-height:44px;padding:10px 14px;background:#253e54;border:1px solid #6684a0;border-radius:6px;color:var(--ink);font-weight:700;text-align:center;text-decoration:none}
+.auth-launch:hover{background:#304e66;text-decoration:none}
+.auth-launch svg{width:18px;height:18px;flex:none}
+.verification-entry{position:relative;display:flex;align-items:center;min-width:0}
+.verification-entry input{padding-right:60px}
+.verification-paste{position:absolute;right:3px;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:44px;height:44px;padding:0;margin:0;background:transparent;color:var(--action);border:0;border-left:1px solid var(--line);border-radius:0 6px 6px 0}
+.verification-paste:hover{background:var(--surface)}
+.verification-paste svg{width:19px;height:19px}
+@media(prefers-color-scheme:light){.auth-launch{background:#e5f1fc;border-color:#b0cadf}.auth-launch:hover{background:#d8eaf9}}
 #start-over{margin-top:8px}
 @media(max-width:540px){body{align-items:flex-start;padding:clamp(24px,8vh,60px) 16px max(24px,env(safe-area-inset-bottom))}main{width:100%}.brand{margin-bottom:18px}.brand-mark{width:40px;height:40px}section{padding:22px 20px}h1{font-size:25px}#explanation{margin-bottom:16px}}
 @media(max-height:640px){body{align-items:flex-start;padding-top:18px;padding-bottom:18px}}
@@ -54,11 +64,11 @@ canvas{display:block;max-width:100%}[hidden]{display:none!important}
 <form id="mfa-form" hidden><div id="setup" hidden>
 <p class="help">Set up an authenticator using this QR code or the manual setup key.</p>
 <div id="qr"></div><label for="setup-key">Manual setup key</label>
-<input id="setup-key" readonly aria-label="Authenticator setup key"><div class="action-row"><a id="setup-link" href="#" class="secondary">Open authenticator</a><button class="secondary" type="button" id="copy-setup">Copy setup key</button></div>
+<input id="setup-key" readonly aria-label="Authenticator setup key"><div class="action-row"><a id="setup-link" href="#" class="auth-launch" role="button" aria-label="Open authenticator app"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3h7v7M21 3l-10 10"/><path d="M19 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h6"/></svg>Open authenticator app</a><button class="secondary" type="button" id="copy-setup">Copy setup key</button></div>
 </div>
+<div class="action-row"><a id="open-existing" class="auth-launch" role="button" aria-label="Open authenticator app" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14 3h7v7M21 3l-10 10"/><path d="M19 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h6"/></svg>Open authenticator app</a></div>
 <label for="code" id="code-label">6-digit authenticator code</label>
-<input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required>
-<div class="action-row"><a id="open-existing" class="secondary" hidden>Open authenticator app</a><button class="secondary" type="button" id="paste-code">Paste code</button></div>
+<div class="verification-entry"><input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required><button class="verification-paste" type="button" id="paste-code" aria-label="Paste verification code" title="Paste from clipboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="5" y="5" width="14" height="17" rx="2"/><rect x="9" y="2" width="6" height="5" rx="1"/><path d="M9 12h6M9 16h6"/></svg></button></div>
 <button class="primary" type="submit">Verify and sign in</button>
 <button class="secondary" type="button" id="recovery-toggle">Use a recovery code</button><p class="help" id="mfa-help">Lost your authenticator? Use a saved recovery code or ask a verified Sterling administrator to reset enrollment. A broker or Telegram code is not a Sterling authenticator code.</p>
 </form>
@@ -99,7 +109,7 @@ byId('paste-code').addEventListener('click',async()=>{
   const value=(await navigator.clipboard.readText()).replace(/\s/g,'');
   if(!(state.backup?/^[a-f0-9]{24}$/i.test(value):/^\d{6}$/.test(value)))
    throw Error('Clipboard does not contain a valid verification code.');
-  byId('code').value=value;byId('code').focus();status('');
+  byId('code').value=value;byId('code').focus();status('');byId('code').dispatchEvent(new Event('input',{bubbles:true}));
  }catch(error){status(error.message==='Unavailable'?'Clipboard unavailable. Long-press the code field and choose Paste.':error.message||'Clipboard permission denied.');}
 });
 function saveSession(tokens){
