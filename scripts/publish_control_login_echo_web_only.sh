@@ -18,7 +18,7 @@ be_sha(){ curl -fsS --max-time 8 http://127.0.0.1:8000/api/v1/health/live | pyth
 probe(){ EXPECTED="$1" python3 - <<'PY'
 import json,os,urllib.request
 from scripts.release_probe import probe_headers
-sha=os.environ['EXPECTED'];opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+sha=os.environ['EXPECTED'];opener=urllib.request.build_opener()
 for origin in ('http://127.0.0.1:5180','https://www.sterlinghq.me'):
  url=origin+'/__sterling_web_health'
  with opener.open(urllib.request.Request(url,headers=probe_headers(url)),timeout=10) as r:data=json.load(r)
