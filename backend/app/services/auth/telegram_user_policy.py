@@ -85,6 +85,7 @@ def migrate(c: sqlite3.Connection) -> None:
     c.execute("""CREATE TABLE IF NOT EXISTS telegram_user_quick_links(
         user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE RESTRICT,
         nonce_hash TEXT NOT NULL UNIQUE,
+        bot_fingerprint TEXT NOT NULL,
         expires_ms INTEGER NOT NULL,
         requested_ms INTEGER NOT NULL
     )""")
@@ -208,12 +209,14 @@ def request(user_id: str, telegram_id: str) -> str:
     return nonce
 
 
-def request_quick_link(user_id: str) -> str:
+def request_quick_link(user_id: str, bot_fingerprint: str) -> str:
     """A signed-in Sterling user gets a single-use deep link without typing an ID.
 
     The Telegram sender ID is learned only after the private /start proof. This
     does not approve any account data access or bypass administrator grants.
     """
+    if not isinstance(bot_fingerprint, str) or not re.fullmatch(r'[a-f0-9]{64}',bot_fingerprint):
+        raise InvalidBinding('Verified user bot identity is required.')
     now = _now()
     nonce = secrets.token_urlsafe(32)
     with db._conn() as c:
@@ -229,16 +232,16 @@ def request_quick_link(user_id: str) -> str:
         ).fetchone()
         if recent and now - int(recent['requested_ms']) < REQUEST_COOLDOWN_MS:
             raise InvalidBinding('A recent connection link is pending. Try again shortly.')
-        c.execute("""INSERT INTO telegram_user_quick_links(user_id,nonce_hash,expires_ms,requested_ms)
-            VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET
-            nonce_hash=excluded.nonce_hash,expires_ms=excluded.expires_ms,
-            requested_ms=excluded.requested_ms""",
-            (user_id, hashlib.sha256(nonce.encode()).hexdigest(), now+LINK_TTL_MS, now))
+        c.execute("""INSERT INTO telegram_user_quick_links(user_id,nonce_hash,bot_fingerprint,expires_ms,requested_ms)
+            VALUES(?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET
+            nonce_hash=excluded.nonce_hash,bot_fingerprint=excluded.bot_fingerprint,
+            expires_ms=excluded.expires_ms,requested_ms=excluded.requested_ms""",
+            (user_id, hashlib.sha256(nonce.encode()).hexdigest(), bot_fingerprint, now+LINK_TTL_MS, now))
         account_policy.audit(c,user_id,user_id,'telegram.quick_link_requested',{}, {},now)
     return nonce
 
 
-def verify_quick_start(telegram_sender: str, nonce: str) -> Access:
+def verify_quick_start(telegram_sender: str, nonce: str, bot_fingerprint: str) -> Access:
     """Bind the authenticated Sterling requester to the actual Telegram sender."""
     ident = _valid_id(telegram_sender)
     if not isinstance(nonce, str) or not _NONCE.fullmatch(nonce):
@@ -247,8 +250,8 @@ def verify_quick_start(telegram_sender: str, nonce: str) -> Access:
     with db._conn() as c:
         c.execute('BEGIN IMMEDIATE')
         row = c.execute("""SELECT user_id FROM telegram_user_quick_links
-            WHERE nonce_hash=? AND expires_ms>?""",
-            (hashlib.sha256(nonce.encode()).hexdigest(),now)).fetchone()
+            WHERE nonce_hash=? AND expires_ms>? AND bot_fingerprint=?""",
+            (hashlib.sha256(nonce.encode()).hexdigest(),now,bot_fingerprint)).fetchone()
         if row is None:
             raise InvalidBinding('The Telegram connection link is invalid, expired or already used.')
         user_id = str(row['user_id'])
