@@ -21,7 +21,7 @@ from scripts.release_probe import probe_headers
 sha=os.environ['EXPECTED'];opener=urllib.request.build_opener()
 for origin in ('http://127.0.0.1:5180','https://www.sterlinghq.me'):
  url=origin+'/__sterling_web_health'
- with opener.open(urllib.request.Request(url,headers=probe_headers(url)),timeout=10) as r:data=json.load(r)
+ with opener.open(urllib.request.Request(url,headers={**probe_headers(url),'User-Agent':'Sterling-Release-Verification/1'}),timeout=10) as r:data=json.load(r)
  assert data.get('ready') is True and data.get('release_commit')==sha,(origin,data)
  print('SIGNED_RELEASE_VERIFIED',origin,sha)
 PY
@@ -187,7 +187,7 @@ for attempt in $(seq 1 32);do
 import json,os,urllib.request
 from scripts.release_probe import probe_headers
 base='http://127.0.0.1:5180';url=base+'/__sterling_web_health'
-with urllib.request.urlopen(urllib.request.Request(url,headers=probe_headers(url)),timeout=3) as r:d=json.load(r)
+with urllib.request.urlopen(urllib.request.Request(url,headers={**probe_headers(url),'User-Agent':'Sterling-Release-Verification/1'}),timeout=3) as r:d=json.load(r)
 assert d.get('ready') is True and d.get('release_commit')==os.environ['EXPECTED']
 with urllib.request.urlopen(base+'/login',timeout=3) as r:assert 'Self-contained Sterling Control login surface' in r.read().decode()
 PY
