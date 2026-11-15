@@ -155,32 +155,102 @@ async def orders(uid: str) -> str:
     return '\n'.join(lines)
 
 
-async def signals(uid: str) -> str:
-    """Per-user strategy snapshots only. No scanning, signal admission or orders."""
-    try:
-        from app.services.notifications import telegram_kite
-        rows = await telegram_kite._all_strategy_signals(uid)
-    except Exception:
-        return '📡 Sterling signals\nSnapshot unavailable. Check the signal board in Sterling.'
-    now = int(datetime.now(timezone.utc).timestamp()*1000)
-    def timestamp_ms(row):
+def _stored_signal_rows(uid: str) -> list[tuple[int, str, str, str]]:
+    """Read bounded owner-scoped evidence without initializing strategy runtimes.
+
+    Do not call telegram_kite._all_strategy_signals(), scanner.snapshot(),
+    gamma_move_runner.session_for() or any signal-admission/execution path.
+    Those functions may hydrate or mutate strategy state as a side effect.
+    """
+    import json
+    import sqlite3
+    from app.services import db
+
+    found: list[tuple[int, str, str, str]] = []
+
+    def append(label: str, record: dict, at_key: str, symbol_key: str,
+               direction_key: str = 'direction') -> None:
+        if not isinstance(record, dict):
+            return
         try:
-            return int(_field(row,'timestamp_ms',0) or 0)
-        except (TypeError,ValueError,OverflowError):
-            return 0
-    recent = [r for r in rows if
-              0 < timestamp_ms(r) <= now+60_000
-              and now-timestamp_ms(r) <= 24*60*60_000]
-    recent.sort(key=timestamp_ms,reverse=True)
+            at_ms = int(record.get(at_key) or 0)
+        except (TypeError, ValueError, OverflowError):
+            return
+        if at_ms <= 0:
+            return
+        symbol = _text(record.get(symbol_key), 35)
+        direction = _text(record.get(direction_key) or 'SIGNAL', 20)
+        if symbol:
+            found.append((at_ms, label, symbol, direction))
+
+    # Scoped stored records only. Never initialize, run or hydrate a strategy.
+    try:
+        raw = db.get_config('kite_engine_signals_' + uid, '')
+        payload = json.loads(raw) if raw else {}
+        for row in payload.get('rows', [])[:250]:
+            if (isinstance(row, dict) and row.get('is_active', True)
+                    and not row.get('is_replay')):
+                append('SuperTrend', row, 'timestamp_ms', 'underlying')
+    except (ValueError, TypeError, AttributeError):
+        pass
+    try:
+        raw = db.get_config('snapback.last_rows.v1:' + uid, '')
+        payload = json.loads(raw) if raw else {}
+        for row in payload.get('rows', [])[:250]:
+            if isinstance(row, dict) and row.get('state') in ('armed','watching'):
+                append('Snapback', row, 'timestamp_ms', 'symbol')
+    except (ValueError, TypeError, AttributeError):
+        pass
+    try:
+        raw = db.get_config('gamma_move_signals:' + uid, '')
+        payload = json.loads(raw) if raw else []
+        for row in payload[:250]:
+            if isinstance(row, dict):
+                option = (row.get('instrument') or {}).get('option_type')
+                append('Gamma Unwind', {**row,
+                    'direction': 'BULLISH' if option=='CE' else
+                                 'BEARISH' if option=='PE' else 'SIGNAL'},
+                    'at_ms', 'underlying')
+    except (ValueError, TypeError, AttributeError):
+        pass
+    # Indexed EMA owner column; do not create optional tables during a read.
+    try:
+        with db._conn() as conn:
+            rows = conn.execute("SELECT data_json FROM ema_trend_documents "
+                                "WHERE owner_uid=? AND kind='signal' "
+                                "ORDER BY updated_ms DESC LIMIT 250", (uid,)).fetchall()
+        for record in rows:
+            row = json.loads(record[0])
+            if isinstance(row,dict):
+                append('EMA Trend', row, 'close_ms', 'symbol')
+    except (sqlite3.Error, ValueError, TypeError, AttributeError):
+        pass
+    return found
+
+
+async def signals(uid: str) -> str:
+    """Stored owner-scoped signals, no strategy initialization or trade effects."""
+    import asyncio
+    try:
+        # SQLite reads may encounter a busy writer. Never block Telegram's
+        # event loop or poll-lease heartbeats while checking saved signals.
+        rows = await asyncio.wait_for(asyncio.to_thread(_stored_signal_rows, uid), 5)
+    except Exception:
+        return '📡 Sterling signals\nStored evidence unavailable. Check Sterling.'
+    now = int(datetime.now(timezone.utc).timestamp()*1000)
+    recent = [r for r in rows if 0 < r[0] <= now+60_000
+              and now-r[0] <= 24*60*60_000]
+    recent.sort(key=lambda r:r[0],reverse=True)
     lines = [f'📡 Sterling signals: {len(recent)} in last 24h',
-             'Source: saved user-scoped strategy snapshots', 'Viewed: ' + _as_of()]
-    for row in recent[:6]:
-        when = datetime.fromtimestamp(timestamp_ms(row)/1000,_IST).strftime('%H:%M')
-        lines.append(f'{_text(_field(row,"strategy_label"),20)} | {_text(_field(row,"underlying"),24)} | '
-                     f'{_text(_field(row,"direction"),12)} | {when} IST')
+             'Source: stored per-user records (may be incomplete)',
+             'Viewed: ' + _as_of()]
+    for at_ms,label,symbol,direction in recent[:6]:
+        when = datetime.fromtimestamp(at_ms/1000,_IST).strftime('%H:%M')
+        lines.append(f'{_text(label,20)} | {_text(symbol,35)} | '
+                     f'{_text(direction,20)} | {when} IST')
     if not recent:
-        lines.append('No timestamped recent signals. This does not initiate a scan.')
+        lines.append('No recent stored signals. This is not a fresh scan.')
     if len(recent)>6:
         lines.append(f'Showing 6 of {len(recent)}; open Sterling for the full board.')
-    lines.append('Information only. No order action is available here.')
+    lines.append('Information only. No strategy execution or scan is triggered.')
     return '\n'.join(lines)

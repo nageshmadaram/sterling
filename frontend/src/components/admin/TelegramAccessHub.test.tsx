@@ -39,7 +39,7 @@ it('does not allow cutover without a Telegram two-way receipt',async()=>{
   show();
   const activate=await screen.findByRole('button',{name:'Activate user-bot alerts'});
   expect(activate).toBeDisabled();
-  expect(screen.getByText(/Confirm private alert delivery/)).toBeVisible();
+  expect(screen.getByText(/Confirm alert delivery/)).toBeVisible();
   expect(api.post).not.toHaveBeenCalled();
 });
 
@@ -72,4 +72,22 @@ it('routes the administrator to user-bot setup when enrollment is blocked',async
   expect(await screen.findByText(/Enrollment blocked: an administrator must connect/)).toBeVisible();
   fireEvent.click(screen.getByRole('button',{name:'Open Sterling-user bot setup'}));
   expect(onOpenBotSetup).toHaveBeenCalledTimes(1);
+});
+
+it('offers an explicit read-only dashboard preset without saving it automatically',async()=>{
+  api.get.mockResolvedValue({...base,users:[{...base.users[0],
+    binding:{status:'verified',telegram_id:'1234567890',features:[],verified:true,
+      requested_ms:now,approved_ms:null,revision:2,expires_ms:null}}]});
+  api.put.mockResolvedValue({binding:{status:'approved'}});
+  show();
+  fireEvent.click(await screen.findByRole('button',{name:'Select standard read-only dashboard access'}));
+  expect(screen.getByRole('checkbox',{name:/Kite funds, positions & orders/})).toBeChecked();
+  expect(screen.getByRole('checkbox',{name:/Sterling signals/})).toBeChecked();
+  expect(screen.getByRole('checkbox',{name:/Account summary/})).toBeChecked();
+  expect(api.put).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button',{name:'Approve Telegram access'}));
+  await waitFor(()=>expect(api.put).toHaveBeenCalledWith(
+    '/api/v1/admin/telegram-user/users/owner/approval',
+    {alerts:false,account_health:true,mfa_help:false,broker_read:true,
+     signals_read:true,expires_ms:null,expected_revision:2}));
 });

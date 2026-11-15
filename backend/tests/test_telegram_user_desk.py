@@ -63,15 +63,36 @@ async def test_kite_read_failure_does_not_claim_zero_orders_or_positions(monkeyp
 
 
 @pytest.mark.asyncio
-async def test_signal_reader_uses_explicit_user_id_and_timestamp(monkeypatch):
-    from app.services.notifications import telegram_kite
+async def test_signal_reader_uses_exact_owner_id_and_recent_stored_rows(monkeypatch):
     now=int(datetime.now(timezone.utc).timestamp()*1000)
-    getter=AsyncMock(return_value=[SimpleNamespace(
-        timestamp_ms=now-60_000,underlying='NIFTY',direction='long',
-        strategy_label='SuperTrend')])
-    monkeypatch.setattr(telegram_kite,'_all_strategy_signals',getter)
+    called=[]
+    def stored(uid):
+        called.append(uid)
+        return [(now-60_000,'SuperTrend','NIFTY','LONG')]
+    monkeypatch.setattr(desk,'_stored_signal_rows',stored)
     result=await desk.signals('owner')
     assert 'NIFTY' in result
     assert 'SuperTrend' in result
-    assert 'No order action' in result
-    getter.assert_awaited_once_with('owner')
+    assert 'No strategy execution' in result
+    assert called==['owner']
+
+
+def test_persisted_signal_sources_are_owner_scoped_and_do_not_start_engines(monkeypatch):
+    from app.services import db
+    import json
+    now=int(datetime.now(timezone.utc).timestamp()*1000)
+    values={'kite_engine_signals_owner':json.dumps({'rows':[
+        {'underlying':'NIFTY','direction':'LONG','timestamp_ms':now,'is_active':True}]}),
+        'kite_engine_signals_other':json.dumps({'rows':[
+        {'underlying':'SECRET','direction':'SHORT','timestamp_ms':now,'is_active':True}]})}
+    monkeypatch.setattr(db,'get_config',lambda key, default='':values.get(key,default))
+    from contextlib import contextmanager
+    @contextmanager
+    def empty_ema():
+        class Conn:
+            def execute(self,*args,**kwargs):
+                return []
+        yield Conn()
+    monkeypatch.setattr(db,'_conn',empty_ema)
+    assert any('NIFTY' in row for row in desk._stored_signal_rows('owner'))
+    assert all('SECRET' not in row for row in desk._stored_signal_rows('owner'))

@@ -124,13 +124,18 @@ export function TelegramUserAccessCard({ userId, name, onOpenBotSetup }: { userI
     {onOpenBotSetup && <button type="button" className="bac-btn" onClick={onOpenBotSetup}>Open Sterling-user bot setup</button>}
     {!eligible && <p className="tg-console-hint">{binding.status === 'pending'
       ? 'Waiting for the user to press Start from the private Telegram link.'
-      : 'Have this user sign in to Sterling → Notifications → Telegram workspace and choose Connect with Telegram. The bot learns their Telegram ID automatically after Start; no manual ID is required.'}</p>
+      : 'Have this user sign in to Sterling → Notifications → Telegram workspace and choose Connect with Telegram. The bot learns their Telegram ID automatically after Start; no manual ID is required.'}</p>}
     <fieldset className="tg-console-grants" disabled={!eligible || approve.isPending}><legend>Approved bot features</legend>
       {FEATURES.map(feature => <label key={feature.key} className="tg-console-grant">
         <input type="checkbox" aria-label={`${feature.title} for ${item.username}`} checked={active[feature.key]}
           onChange={event => setSelected({...active, [feature.key]:event.target.checked})} />
         <span><strong>{feature.title}</strong><small>{feature.description}</small></span></label>)}
     </fieldset>
+    {eligible && <button className="bac-btn" type="button" disabled={approve.isPending}
+      onClick={() => setSelected({...active, account_health:true, broker_read:true, signals_read:true})}>
+      Select standard read-only dashboard access
+    </button>}
+    {eligible && <p className="tg-console-hint">This preset selects Kite connection, funds, positions, orders and signals only. Review the choices and press Approve/Save to grant access; it never enables trading or changes bot alert routing.</p>}
     {eligible && <div className="tg-console-actions">
       <label className="tg-console-expiry">Permission expiration (optional)
         <input type="datetime-local" value={expiry ?? originalExpiry} onChange={e=>setExpiry(e.target.value)} />

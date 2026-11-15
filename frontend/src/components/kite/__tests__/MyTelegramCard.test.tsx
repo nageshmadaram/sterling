@@ -14,8 +14,7 @@ describe('Sterling user Telegram enrollment',()=>{
   it('requests an identity-verified bot link, never the admin bot',async()=>{
     api.post.mockResolvedValue({status:'pending',bot_link:'https://t.me/SterlingUserBot?start=private',expires_in_seconds:900});
     show();
-    await screen.findByText('Telegram workspace');
-    fireEvent.click(screen.getByText('Advanced: connect using a numeric Telegram ID'));
+    fireEvent.click(await screen.findByText('Advanced: connect using a numeric Telegram ID'));
     const field = screen.getByRole('textbox',{name:'Your numeric Telegram user ID'});
     fireEvent.change(field,{target:{value:'1234567890'}});
     fireEvent.click(screen.getByRole('button',{name:'Request Telegram access'}));
@@ -56,8 +55,7 @@ describe('Sterling user Telegram enrollment',()=>{
   });
   it('does not accept a Telegram group ID as enrollment input',async()=>{
     show();
-    await screen.findByText('Telegram workspace');
-    fireEvent.click(screen.getByText('Advanced: connect using a numeric Telegram ID'));
+    fireEvent.click(await screen.findByText('Advanced: connect using a numeric Telegram ID'));
     const field=screen.getByRole('textbox',{name:'Your numeric Telegram user ID'});
     fireEvent.change(field,{target:{value:'-1001234567890'}});
     expect(screen.getByRole('button',{name:'Request Telegram access'})).toBeDisabled();
