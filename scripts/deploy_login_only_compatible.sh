@@ -40,7 +40,11 @@ try:
   for line in (pathlib.Path(os.environ['ROOT'])/'backend/.env').read_text().splitlines():
     key,sep,value=line.partition('=')
     if sep:config[key.strip()]=value.strip().strip('"\'')
-  if urlsplit(config.get('STERLING_CLOUDFLARE_HOSTNAME','')).hostname!=domain:sys.exit(2)
+  raw_hostname=config.get('STERLING_CLOUDFLARE_HOSTNAME','').strip()
+  canonical='https://'+raw_hostname if '://' not in raw_hostname else raw_hostname
+  parsed=urlsplit(canonical)
+  if parsed.scheme!='https' or parsed.hostname!=domain or parsed.username or parsed.password or parsed.path not in ('','/') or parsed.query or parsed.fragment:
+    sys.exit(2)
 except (OSError,ValueError,TypeError):sys.exit(2)
 PYHOST_IDENTITY
 DISK_KIB="$(df -Pk "$ROOT" | awk 'NR==2{print $4}')"
