@@ -14,13 +14,14 @@ import {effectiveResearchVersion, type ResearchSurface} from './versionRouting';
 import {analyzeVisibleChain, expectedResearchOptionExchange, freshResearchSourceTime, futuresUniverseForEnabledExchanges, type DerivativesExchange} from './model';
 import './optionsIntelligence.css';
 
+const ExpiryPayoff=lazy(()=>import('../independent-research/IndependentExpiryPayoffWorkbench').then(m=>({default:m.IndependentExpiryPayoffWorkbench})));
 const KiteMarketData=lazy(()=>import('../../components/kite/MarketDataPane').then(m=>({default:m.MarketDataPane})));
 const KiteOiView=lazy(()=>import('../../components/kite/OIView').then(m=>({default:m.OIView})));
 const AllFuturesBoard=lazy(()=>import('./AllFuturesBoard').then(m=>({default:m.AllFuturesBoard})));
 const VolatilitySmilePane=lazy(()=>import('./VolatilitySmilePane').then(m=>({default:m.VolatilitySmilePane})));
 type InstrumentReply = {instruments?: unknown; count?: number;exchange?:string;
   source?:string;listing_scope?:string;master_rows?:number};
-type Screen = 'all' | 'chain' | 'flow';
+type Screen = 'all' | 'chain' | 'flow' | 'payoff';
 const fmt = (value: number) => new Intl.NumberFormat('en-IN', {maximumFractionDigits: 2}).format(value);
 const validSymbol = (name: string) => /^[A-Z0-9 .&_/-]{1,50}$/.test(name);
 
@@ -37,7 +38,7 @@ export function OptionsIntelligencePane(props:PaneProps={}) {
   return <AccountResearchPane key={book+':'+(broker.data?.account_id??'')} {...props}/>;
 }
 
-function AccountResearchPane({initialScreen='all',researchSurface='chain-oi',initialSymbol='NIFTY 50'}:{initialScreen?:'all'|'chain'|'flow';researchSurface?:ResearchSurface;initialSymbol?:string}={}) {
+function AccountResearchPane({initialScreen='all',researchSurface='chain-oi',initialSymbol='NIFTY 50'}:{initialScreen?:Screen;researchSurface?:ResearchSurface;initialSymbol?:string}={}) {
   const versions=useExperienceOptions(s=>s.options.featureVersions);
   const commercialUseEnabled=useExperienceOptions(s=>s.options.commercialUseEnabled);
   const extendedVersionEnabled=useExperienceOptions(s=>s.options.extendedVersionEnabled);
@@ -49,6 +50,8 @@ function AccountResearchPane({initialScreen='all',researchSurface='chain-oi',ini
   const brokerAccountId=broker.data?.account_id??'';
   const brokerVerified = brokerResearch && broker.data?.connected === true && Boolean(brokerAccountId);
   const [screen, setScreen] = useState<Screen>(initialScreen);
+  const [payoffOpened,setPayoffOpened]=useState(initialScreen==='payoff');
+  const payoffAllowed=capabilityAllowed('sterling-payoff',commercialUseEnabled);
   const [loadUniverse, setLoadUniverse] = useState(false);
   const [symbol, setSymbol] = useState(initialSymbol);
   const [symbolInput, setSymbolInput] = useState(initialSymbol);
@@ -70,10 +73,10 @@ function AccountResearchPane({initialScreen='all',researchSurface='chain-oi',ini
   const nfoEnabled = enabledExchanges.includes('NFO');
   const bfoEnabled = enabledExchanges.includes('BFO');
   const nfo = useQuery({queryKey:['kite-options-intelligence',brokerAccountId,'instruments','NFO'],
-    queryFn:()=>getContracts('NFO',brokerAccountId),enabled:extendedVersionEnabled && loadUniverse && brokerVerified && nfoEnabled && effectiveFnoVersion==='enhanced',staleTime:300_000,
+    queryFn:()=>getContracts('NFO',brokerAccountId),enabled:extendedVersionEnabled && screen!=='payoff' && loadUniverse && brokerVerified && nfoEnabled && effectiveFnoVersion==='enhanced',staleTime:300_000,
     retry:false,refetchOnWindowFocus:false});
   const bfo = useQuery({queryKey:['kite-options-intelligence',brokerAccountId,'instruments','BFO'],
-    queryFn:()=>getContracts('BFO',brokerAccountId),enabled:extendedVersionEnabled && loadUniverse && brokerVerified && bfoEnabled && effectiveFnoVersion==='enhanced',staleTime:300_000,
+    queryFn:()=>getContracts('BFO',brokerAccountId),enabled:extendedVersionEnabled && screen!=='payoff' && loadUniverse && brokerVerified && bfoEnabled && effectiveFnoVersion==='enhanced',staleTime:300_000,
     retry:false,refetchOnWindowFocus:false});
   const universe = useMemo(() => futuresUniverseForEnabledExchanges(
     {NFO:nfo.data,BFO:bfo.data}, {NFO:nfoEnabled,BFO:bfoEnabled},
@@ -136,10 +139,12 @@ function AccountResearchPane({initialScreen='all',researchSurface='chain-oi',ini
       <button type="button" aria-current={screen==='chain'?'page':undefined} onClick={()=>setScreen('chain')}>
         <Glyph name="chart" size={16}/> Chain &amp; OI</button>
       <button type="button" aria-current={screen==='flow'?'page':undefined} onClick={()=>setScreen('flow')}><Glyph name="trend-up" size={16}/> Futures Flow</button>
+      {payoffAllowed && <button type="button" aria-current={screen==='payoff'?'page':undefined} onClick={()=>{setPayoffOpened(true);setScreen('payoff');}}>Expiry payoff</button>}
       <button type="button" className="options-lab-version-link" onClick={()=>openSettingsSection('featureVersions')}><Glyph name="settings" size={16}/> Feature Versions</button>
       <label className="options-lab-depth"><input type="checkbox" checked={depth} onChange={event=>setDepth(event.target.checked)}/> Dimensional view</label>
     </nav>
-    {screen==='all' && effectiveFnoVersion===null ? <p role="alert" className="options-lab-empty">No licensed All F&amp;O implementation is available in this usage mode. Change your licence eligibility or choose an allowed feature.</p> : screen==='all' && effectiveFnoVersion==='kite' ? <section className="options-lab-workspace" aria-label="KITE instrument-search version"><p className="options-lab-note">KITE version selected in Settings → Feature Versions. This is the existing instrument-search and quote workflow; it does not certify full exchange-wide All F&amp;O coverage.</p><Suspense fallback={<p role="status">Loading KITE market-data tools…</p>}><KiteMarketData /></Suspense></section> : screen==='all' ? <div className="options-lab-workspace">
+    {payoffOpened && payoffAllowed && <div hidden={screen!=='payoff'}><Suspense fallback={<p role="status">Loading manual payoff research…</p>}><ExpiryPayoff/></Suspense></div>}
+    {screen==='payoff' ? (payoffAllowed?null:<p role="alert">Manual payoff research is unavailable in this usage mode.</p>) : screen==='all' && effectiveFnoVersion===null ? <p role="alert" className="options-lab-empty">No licensed All F&amp;O implementation is available in this usage mode. Change your licence eligibility or choose an allowed feature.</p> : screen==='all' && effectiveFnoVersion==='kite' ? <section className="options-lab-workspace" aria-label="KITE instrument-search version"><p className="options-lab-note">KITE version selected in Settings → Feature Versions. This is the existing instrument-search and quote workflow; it does not certify full exchange-wide All F&amp;O coverage.</p><Suspense fallback={<p role="status">Loading KITE market-data tools…</p>}><KiteMarketData /></Suspense></section> : screen==='all' ? <div className="options-lab-workspace">
       <div className="options-lab-overview">
         <div><h3>All F&amp;O underlyings</h3><p>Deduplicated active futures from authenticated NFO and BFO broker instrument masters. Coverage is relative to each returned master, not certified exchange completeness.</p></div>
         <button type="button" onClick={()=>{setLoadUniverse(true);if(loadUniverse){if(nfoEnabled)void nfo.refetch();if(bfoEnabled)void bfo.refetch();}}}

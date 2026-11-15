@@ -2,12 +2,12 @@ import {act,cleanup,fireEvent,render,screen,waitFor} from '@testing-library/reac
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {writeKiteExchanges} from '../../utils/kiteExchanges';
-const state=vi.hoisted(()=>({account:'broker-a',get:vi.fn(),options:{
+const state=vi.hoisted(()=>({account:'broker-a',connected:true,get:vi.fn(),options:{
   featureVersions:{fno:'enhanced',pcr:'enhanced',chain:'enhanced'},
   commercialUseEnabled:false,extendedVersionEnabled:true,
 }}));
 vi.mock('../../utils/api',()=>({api:{get:state.get}}));
-vi.mock('../../hooks/useKite',()=>({useKiteStatus:()=>({data:{account_id:state.account,connected:true}})}));
+vi.mock('../../hooks/useKite',()=>({useKiteStatus:()=>({data:{account_id:state.account,connected:state.connected}})}));
 vi.mock('../../store/useViewStore',()=>({useView:()=> 'live'}));
 vi.mock('../../store/useExperienceOptions',()=>({useExperienceOptions:(select:(s:unknown)=>unknown)=>select({options:state.options})}));
 import {OptionsIntelligencePane} from './OptionsIntelligencePane';
@@ -17,7 +17,7 @@ const master=(exchange:string)=>({account_id:'broker-a',exchange,
   count:1,master_rows:1,instruments:[{exchange,segment:exchange+'-FUT',instrument_type:'FUT',
     name:exchange==='NFO'?'NIFTY':'SENSEX',tradingsymbol:exchange==='NFO'?'NIFTYNOV':'SENSEXNOV',expiry:'2099-11-26'}]});
 beforeEach(()=>{
-  state.account='broker-a';state.get.mockReset();
+  state.account='broker-a';state.connected=true;state.get.mockReset();
   state.options.extendedVersionEnabled=true;
   client=new QueryClient({defaultOptions:{queries:{retry:false,gcTime:0}}});
   for(const exchange of ['NFO','BFO'])client.setQueryData(['kite-options-intelligence','broker-a','instruments',exchange],master(exchange));
@@ -93,4 +93,37 @@ it('expires cached observations immediately when returning after the research cl
   fireEvent.click(screen.getByRole('button',{name:'Chain & OI'}));
   expect(screen.queryByText('2.000')).toBeNull();
   expect(screen.getByText(/oldest returned quote timestamp is absent or expired/)).toBeTruthy();
+});
+
+
+it('opens the manual payoff workbench without fetching broker data and resets it on account switch',async()=>{
+  const view=renderPane();
+  fireEvent.click(screen.getByRole('button',{name:'Expiry payoff'}));
+  expect(await screen.findByRole('heading',{name:'Expiry payoff laboratory'})).toBeTruthy();
+  expect(state.get).not.toHaveBeenCalled();
+  expect(screen.getByRole('button',{name:'Expiry payoff'})).toHaveAttribute('aria-current','page');
+  const underlying=screen.getByLabelText('Strategy underlying');
+  fireEvent.change(underlying,{target:{value:'NIFTY'}});
+  fireEvent.click(screen.getByRole('button',{name:'All F&O'}));
+  fireEvent.click(screen.getByRole('button',{name:'Expiry payoff'}));
+  expect(screen.getByLabelText('Strategy underlying')).toHaveValue('NIFTY');
+  state.account='broker-b';
+  view.rerender(<QueryClientProvider client={client}><OptionsIntelligencePane/></QueryClientProvider>);
+  expect(screen.queryByRole('heading',{name:'Expiry payoff laboratory'})).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Expiry payoff'}));
+  expect(await screen.findByLabelText('Strategy underlying')).toHaveValue('');
+  expect(state.get).not.toHaveBeenCalled();
+});
+it('keeps the payoff entry hidden when Extended is disabled',()=>{
+  state.options.extendedVersionEnabled=false;renderPane();
+  expect(screen.queryByRole('button',{name:'Expiry payoff'})).toBeNull();
+  expect(screen.queryByRole('heading',{name:'Expiry payoff laboratory'})).toBeNull();
+  expect(state.get).not.toHaveBeenCalled();
+});
+
+it('requires the existing verified account gate before admitting manual payoff',()=>{
+  state.connected=false;render(<QueryClientProvider client={client}><OptionsIntelligencePane initialScreen="payoff"/></QueryClientProvider>);
+  expect(screen.getByRole('heading',{name:'Broker connection not verified'})).toBeTruthy();
+  expect(screen.queryByRole('heading',{name:'Expiry payoff laboratory'})).toBeNull();
+  expect(state.get).not.toHaveBeenCalled();
 });

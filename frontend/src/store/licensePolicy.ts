@@ -25,6 +25,7 @@ export const LICENSE_CAPABILITIES={
   'sterling-oi':{title:'Sterling Enhanced OI',origin:'sterling-original',distribution:'implemented'},
   'kite-search':{title:'KITE instrument search',origin:'sterling-original',distribution:'implemented'},
   'sterling-fno':{title:'Sterling Enhanced All F&O',origin:'sterling-original',distribution:'implemented'},
+  'sterling-payoff':{title:'Sterling manual expiry payoff',origin:'sterling-original',distribution:'implemented'},
   'sterling-flow':{title:'Sterling futures positioning',origin:'sterling-original',distribution:'implemented'},
   // These are catalogue references, NOT installed features. No rights are presumed.
   'reference-option-hub':{title:'MrChartist Option Hub source bundle',origin:'third-party',distribution:'reference-only'},

@@ -39,8 +39,8 @@ const inr=(number:number)=>new Intl.NumberFormat('en-IN',{
 const plain=(number:number)=>new Intl.NumberFormat('en-IN',{maximumFractionDigits:4}).format(number);
 
 /** Original Sterling Phase 2 research surface.
- * This is deliberately standalone: no broker reads/writes, order-ticket
- * mounting, route integration or dependence on the incomplete Phase 1 code.
+ * The model stays independent: no broker reads/writes or order-ticket mounting.
+ * The authenticated Extended research shell may host it without supplying market data.
  */
 export function IndependentExpiryPayoffWorkbench(){
   const [drafts,setDrafts]=useState<Draft[]>(()=>[newDraft(1)]);
