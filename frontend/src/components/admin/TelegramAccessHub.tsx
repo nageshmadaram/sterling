@@ -34,11 +34,24 @@ function BotSetup() {
     <div className="tg-console-card-head"><div><span className="tg-console-eyebrow">02 / USER WORKSPACE</span><h3>Sterling User Bot</h3></div>
       <span className="tg-console-status" data-status={current?.configured ? 'ready' : 'pending'}>{current?.configured ? 'Configured' : 'Setup required'}</span></div>
     <p>One shared Telegram bot for all Sterling users. Every user has an individually verified identity and administrator-approved capabilities.</p>
+    <div className="tg-console-hint" aria-label="User bot setup instructions">
+      <strong>Administrator setup</strong>
+      <ol>
+        <li>Open <a href="https://t.me/BotFather" target="_blank" rel="noreferrer">@BotFather</a> and create a new bot with /newbot. It must be different from the administrator control bot.</li>
+        <li>Paste its token below in this administrator-only form, or set STERLING_USER_TELEGRAM_BOT_TOKEN on the backend and use Verify server-configured bot.</li>
+        <li>Check the verified username and worker state. A verified token does not prove that private messages are being processed; confirm polling and a real /start response.</li>
+        <li>Have each user open Notifications → Telegram workspace, obtain their numeric Telegram ID from the new bot, request enrollment, and press Start on the private invitation. Approve only verified requests under User access.</li>
+      </ol>
+      <p>Do not paste bot tokens into user profiles, Telegram messages, support chats, or GitHub issues.</p>
+    </div>
     {query.isLoading && <p role="status">Checking user bot configuration…</p>}
     {query.isError && <p role="alert">Cannot verify the user bot: {query.error.message}</p>}
     {current && <div className="tg-console-metadata"><span>Bot</span><strong>{current.username ? '@' + current.username : 'Not connected'}</strong>
       <span>Worker</span><strong>{current.worker_state.replaceAll('_', ' ')}</strong>
       <span>Credential source</span><strong>{current.source}</strong></div>}
+    {current?.configured && current.worker_state !== 'polling' && <p className="tg-console-hint" role="status">
+      The bot identity is verified, but this backend process does not report active polling ({current.worker_state.replaceAll('_', ' ')}). Check the actual Telegram worker and any webhook conflict before expecting /start verification.
+    </p>}
     <form className="tg-console-form" onSubmit={event => {event.preventDefault();if (token.trim()) save.mutate();}}>
       <label htmlFor="sterling-user-bot-token">BotFather API token</label>
       <input id="sterling-user-bot-token" type="password" value={token} maxLength={256} autoComplete="new-password"
@@ -60,11 +73,12 @@ function BotSetup() {
   </article>;
 }
 
-export function TelegramUserAccessCard({ userId, name }: { userId: string; name?: string }) {
+export function TelegramUserAccessCard({ userId, name, onOpenBotSetup }: { userId: string; name?: string; onOpenBotSetup?: () => void }) {
   const qc = useQueryClient();
   const [selected, setSelected] = useState<Record<Feature, boolean> | null>(null);
   const [expiry, setExpiry] = useState<string | null>(null);
   const query = useQuery({queryKey: ['admin-user-telegram'], queryFn: () => api.get<Directory>(ROOT + '/users'), refetchInterval: 10_000, retry: false});
+  const botSettings = useQuery({ queryKey: ['admin-user-bot'], queryFn: () => api.get<BotSettings>(ROOT + '/settings'), retry: false });
   const item = query.data?.users.find(u => u.user_id === userId);
   const active: Record<Feature, boolean> = {
     alerts: selected?.alerts ?? item?.binding.features.includes('alerts') ?? false,
@@ -96,6 +110,14 @@ export function TelegramUserAccessCard({ userId, name }: { userId: string; name?
   return <article className="tg-console-card tg-console-member" aria-label={`Telegram permissions for ${name || item.username}`}>
     <div className="tg-console-card-head"><div><strong>{name || item.username}</strong><p className="tg-console-subtle">Telegram ID: {binding.telegram_id || 'Not submitted'}</p></div>
       <span className="tg-console-status" data-status={binding.status === 'approved' ? 'ready' : binding.status === 'verified' ? 'pending' : 'neutral'}>{binding.status.replace('_', ' ')}</span></div>
+    {botSettings.isError && <p role="alert">Cannot check user bot setup: {botSettings.error.message}</p>}
+    {botSettings.data && !botSettings.data.configured && <p className="tg-console-hint" role="status">
+      Enrollment blocked: an administrator must connect and verify the shared Sterling-user bot before this user can submit their Telegram ID.
+    </p>}
+    {botSettings.data?.configured && !eligible && <p className="tg-console-hint">
+      User bot @{botSettings.data.username} is configured. The user must sign in to Sterling → Notifications → Telegram workspace, submit their numeric Telegram ID, and press Start in the private verification link.
+    </p>}
+    {onOpenBotSetup && <button type="button" className="bac-btn" onClick={onOpenBotSetup}>Open Sterling-user bot setup</button>}
     {!eligible && <p className="tg-console-hint">{binding.status === 'pending' ? 'Waiting for the user to press Start using their private enrollment link.' : 'The user submits their ID in Sterling, proves it in Telegram, then awaits administrator approval.'}</p>}
     <fieldset className="tg-console-grants" disabled={!eligible || approve.isPending}><legend>Approved bot features</legend>
       {FEATURES.map(feature => <label key={feature.key} className="tg-console-grant">
@@ -162,7 +184,7 @@ export function TelegramAccessHub() {
       {query.isLoading && <p role="status">Loading enrollment approvals…</p>}
       {query.isError && <p role="alert">{query.error.message}</p>}
       {!query.isLoading && !list.length && <p className="tg-console-empty">No users match the selected filters.</p>}
-      <div className="tg-console-users">{list.map(u=><TelegramUserAccessCard key={u.user_id} userId={u.user_id} name={u.username}/>)}</div>
+      <div className="tg-console-users">{list.map(u=><TelegramUserAccessCard key={u.user_id} userId={u.user_id} name={u.username} onOpenBotSetup={() => setTab('bots')}/>)}</div>
     </>}
     <footer className="tg-console-note">A verified Telegram ID does not authorize Sterling sign-in, Kite login, MFA reset, or live trading. Only independently granted, implemented bot features are available.</footer>
   </section>;
