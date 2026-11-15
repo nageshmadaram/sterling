@@ -23,3 +23,55 @@ Status: **review candidate; NOT production-certified or deployed**.
 - The public backend version remains as-is; browser clients can inspect any JS legitimately delivered *after* authentication. Server-side authorization, not JavaScript obfuscation, enforces user permissions.
 - GitHub-hosted CI may not run because of account billing; local tests are evidence, not substitutes for required independent production review.
 - Public tunnel connectivity and active broker exposure cannot be established from an isolated engineering workspace. Production verification must occur on the Sterling Ubuntu host.
+
+## 15 November: strict systemd identity repair
+
+The Ubuntu host reports a structured `ExecStart` record whose command is
+`backend/.venv/bin/python scripts/.sterling-web-91dad760b7c22e70ea8bf7b15589b8df9ae6baad.py run --all --skip-build`
+(with absolute checkout paths). The former substring required adjacent
+`run --skip-build`, so it rejected the reviewed `--all` form. The file's Git
+blob was independently checked as `63b2bac5d4ebbd1614574bda3cde49883744697e`.
+
+The replacement validator accepts only the exact canonical baseline source or
+that exact pinned manager source, the checkout's interpreter and working
+directory, one structured systemd command and two exact argument sequences.
+It also compares the running process command, executable and working directory.
+Wrappers, additional arguments, unknown manager commits, changed blobs and
+symlinked manager files are rejected. The target override and restarted process
+must match the exact target commit blob and preserve the original arguments.
+The named-tunnel status must belong to the same systemd manager PID.
+
+During inspection, another release published workspace-settings commit
+`c507af929cb5f1374a7264ab7232dc8ef82ac190`. This candidate merges that history
+and retains its exact two changed frontend files. The installer recognizes
+only that explicit published baseline or the original `5cdf0498` baseline;
+it requires ancestry and exact retention of the workspace fix. The backend
+baseline remains `5cdf049880c823cb8eab7d6405edf3c3b5e7a8e4` in all cases.
+No unknown newer UI is replaced. No backend source exemption was added.
+
+The new release ref is
+`release/security-login-only-service-identity-20261115`. Fetch it, compare the
+full 40-character commit to the supplied pinned SHA, then execute the installer
+from that same Git object with that SHA as its sole argument. Do not reset or
+merge the live main checkout. The installer stages before activation, preserves
+old publisher enrollment and gateway/drop-in files for rollback, and reconnects
+only the web supervisor's existing named tunnel. Rollback reverts only its own
+published pointer; once the local protected boundary is proven it remains active
+if public-edge verification fails. Public success still requires signed exact
+release proof. Backend supervisor PID and health SHA are checked again.
+
+Operational verification (not a deployment claim):
+1. Run the pinned command on the Ubuntu host; expect a refusal before activation
+   for unknown service identities, backend SHAs, published releases or insufficient
+   disk reserve. Never bypass a refusal.
+2. On success expect the exact release SHA verified locally and publicly, login
+   document 200, private document redirect and private assets/metadata denied.
+3. Confirm backend SHA/PID unchanged and inspect the saved rollback evidence.
+   Release-log UI verification remains pending until deployment.
+
+Validation: 147 Python checks passed, including actual-format service fixtures,
+Git blob/process identity negatives, exact current-release retention, publisher
+compatibility/staging/probe coverage and executed rollback scenarios. The host
+identity validator passed read-only. Frontend build checks are recorded in the
+release commit/tracker after completion. Source publication is distinct from
+production deployment; this repair has not restarted any live service.

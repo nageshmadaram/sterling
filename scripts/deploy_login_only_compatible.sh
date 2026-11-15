@@ -8,10 +8,15 @@ export GIT_PAGER=cat SYSTEMD_PAGER=cat PAGER=cat
 cd "$(git rev-parse --show-toplevel)"
 ROOT="$PWD"
 BASE_SHA='5cdf049880c823cb8eab7d6405edf3c3b5e7a8e4'
-REF='refs/remotes/origin/release/security-login-only-backend5cdf-20261114'
+WORKSPACE_SHA='c507af929cb5f1374a7264ab7232dc8ef82ac190'
+REF='refs/remotes/origin/release/security-login-only-service-identity-20261115'
 TARGET="${1:-}"
 fail(){ printf 'BLOCKED: %s\n' "$*" >&2; exit 2; }
 [[ "$TARGET" =~ ^[0-9a-f]{40}$ ]] || fail 'usage: reviewed installer <40-character target SHA>'
+# Fetch only the compatible release ref; no local main merge or checkout.
+git fetch --no-tags origin \
+  'refs/heads/release/security-login-only-service-identity-20261115:refs/remotes/origin/release/security-login-only-service-identity-20261115'
+[[ "$(git rev-parse --verify "$REF^{commit}")" == "$TARGET" ]] || fail 'compatible release branch changed or target SHA mismatched'
 [[ "$(git branch --show-current)" == main ]] || fail 'local checkout is not on main'
 git diff --quiet HEAD -- || fail 'tracked working tree is already modified'
 git diff --cached --quiet || fail 'index is already modified'
@@ -22,18 +27,21 @@ git diff --cached --quiet || fail 'index is already modified'
 BACKEND_PID="$(systemctl --user show sterling-backend.service -p MainPID --value)"
 WEB_PID="$(systemctl --user show sterling-web.service -p MainPID --value)"
 [[ "$BACKEND_PID" =~ ^[1-9][0-9]*$ && "$WEB_PID" =~ ^[1-9][0-9]*$ ]] || fail 'service PID unknown'
-SERVICE_ENTRY="$(systemctl --user show sterling-web.service -p ExecStart --value)"
-[[ "$SERVICE_ENTRY" == *"$ROOT/scripts/"* && "$SERVICE_ENTRY" == *' run --skip-build'* ]] || fail 'unrecognized reviewed web manager service entrypoint'
+# Execute the validator from the verified immutable ref, not the host checkout.
+SERVICE_VALIDATOR="$(git show "$TARGET:scripts/validate_web_service_identity.py")" || fail 'reviewed service validator missing'
+validate_service(){ python3 -c "$SERVICE_VALIDATOR" "$ROOT" "$@"; }
+WEB_ARGS="$(validate_service)" || fail 'unrecognized reviewed web manager service identity'
 # Prove the named host belongs to this same local supervisor before touching
 # its release routing. No Cloudflare access tokens are printed or modified.
 STATUS="$(./sterling.sh status)" || fail 'web supervisor status unavailable'
-STATUS_JSON="$STATUS" ROOT="$ROOT" python3 - <<'PYHOST_IDENTITY' || fail 'unverified Cloudflare tunnel/service ownership'
+STATUS_JSON="$STATUS" ROOT="$ROOT" WEB_PID="$WEB_PID" python3 - <<'PYHOST_IDENTITY' || fail 'unverified Cloudflare tunnel/service ownership'
 import json,os,pathlib,sys
 from urllib.parse import urlsplit
 try:
   status=json.loads(os.environ['STATUS_JSON'])
   if status.get('mode')!='named' or not status.get('manager_running') or not status.get('gateway_running'):
     sys.exit(2)
+  if status.get('manager_pid')!=int(os.environ['WEB_PID']):sys.exit(2)
   domain=urlsplit(status.get('cloudflare_url','')).hostname
   if domain!='www.sterlinghq.me':sys.exit(2)
   config={}
@@ -65,13 +73,18 @@ done < <(git diff --name-only "$BASE_SHA" HEAD -- backend)
 # Active public release must be a known older immutable baseline. This is an
 # upgrade, never an implicit downgrade of a newer UI.
 PUBLISHED="$(readlink -f .runtime/stack/published 2>/dev/null)" || fail 'published pointer unavailable'
-[[ "$PUBLISHED" == "$ROOT/.runtime/stack/releases/$BASE_SHA" ]] || fail 'published release is not the certified baseline'
+case "$PUBLISHED" in
+  "$ROOT/.runtime/stack/releases/$BASE_SHA") PUBLISHED_SHA="$BASE_SHA";;
+  "$ROOT/.runtime/stack/releases/$WORKSPACE_SHA") PUBLISHED_SHA="$WORKSPACE_SHA";;
+  *) fail 'published release is not an explicitly reviewed baseline';;
+esac
+git merge-base --is-ancestor "$PUBLISHED_SHA" "$TARGET" || fail 'release does not retain current published history'
+# Retain the exact two-file workspace-settings fix already published on this
+# host. These are presentation-only blobs; no transport or backend exemptions.
+git diff --quiet "$WORKSPACE_SHA" "$TARGET" -- frontend/src/components/kite/AppearanceSettings.tsx \
+  frontend/src/appearance/appearance.test.tsx || fail 'target does not preserve reviewed workspace settings fix'
 [[ -f "$PUBLISHED/index.html" ]] || fail 'existing published release invalid'
 
-# Fetch only the compatible release ref; no local main merge or checkout.
-git fetch --no-tags origin \
-  'refs/heads/release/security-login-only-backend5cdf-20261114:refs/remotes/origin/release/security-login-only-backend5cdf-20261114'
-[[ "$(git rev-parse --verify "$REF^{commit}")" == "$TARGET" ]] || fail 'compatible release branch changed or target SHA mismatched'
 git merge-base --is-ancestor "$BASE_SHA" "$TARGET" || fail 'release does not descend from certified backend'
 # Everything under backend/app and the critical browser API contract stays
 # identical to the running baseline. Only reviewed offline tests may change.
@@ -171,6 +184,11 @@ rollback(){
 }
 trap rollback EXIT
 
+[[ "$(validate_service)" == "$WEB_ARGS" ]] || fail 'web service changed during staging'
+[[ "$(systemctl --user show sterling-web.service -p MainPID --value)" == "$WEB_PID" ]] || fail 'web manager changed during staging'
+[[ "$(systemctl --user show sterling-backend.service -p MainPID --value)" == "$BACKEND_PID" ]] || fail 'backend changed during staging'
+[[ "$(read_backend_sha)" == "$BACKEND_SHA" ]] || fail 'backend revision changed during staging'
+
 # Install exact audited Git-blobs; never write or reload backend Python.
 CHANGED=1
 for entry in serve_frontend.mjs navigation_session.mjs release_probe_auth.mjs release_probe.py; do
@@ -219,15 +237,16 @@ DROP_TMP="$(mktemp "$DROP_DIR/.reviewed-login-XXXXXXXX.conf")"
   echo '# Sterling reviewed login-only web release'
   echo '[Service]'
   echo 'ExecStart='
-  printf 'ExecStart=%s/backend/.venv/bin/python %s run --skip-build\n' "$ROOT" "$MANAGER"
+  printf 'ExecStart=%s/backend/.venv/bin/python %s %s\n' "$ROOT" "$MANAGER" "$WEB_ARGS"
 } > "$DROP_TMP"
 chmod 600 "$DROP_TMP"
 mv -f "$DROP_TMP" "$DROP"
 systemctl --user daemon-reload
-[[ "$(systemctl --user show sterling-web.service -p ExecStart --value)" == *"$MANAGER run --skip-build"* ]] || fail 'reviewed web-only ExecStart not active'
+validate_service --target "$TARGET" --expected-args "$WEB_ARGS" --loaded-only >/dev/null || fail 'reviewed web-only ExecStart not active'
 
 WEB_RESTARTED=1
 systemctl --user restart sterling-web.service || fail 'reviewed web gateway restart failed'
+validate_service --target "$TARGET" --expected-args "$WEB_ARGS" >/dev/null || fail 'running reviewed web service identity differs'
 [[ "$(systemctl --user show sterling-backend.service -p MainPID --value)" == "$BACKEND_PID" ]] || fail 'backend PID changed during web-only rollout'
 
 # The supervisor first starts the guarded gateway, then asynchronously proves
@@ -265,6 +284,7 @@ for ((i=1;i<=45;i++)); do
   if verify_url 'http://127.0.0.1:5180'; then
     LOCAL_PROTECTED=1
     if verify_url 'https://www.sterlinghq.me'; then
+      [[ "$(read_backend_sha)" == "$BACKEND_SHA" ]] || fail 'backend revision changed during rollout'
       SUCCESS=1
       echo "VERIFIED: public and local login-only security release $TARGET"
       echo 'VERIFIED: private document redirects and anonymous build metadata denied'
@@ -274,4 +294,4 @@ for ((i=1;i<=45;i++)); do
   fi
   sleep 2
 done
-fail 'public or local login-only release not verified; restoring old presentation'
+fail 'public or local login-only release not verified; see recovery status in installer output'
