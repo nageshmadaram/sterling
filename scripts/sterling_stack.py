@@ -914,6 +914,7 @@ _NONRUNTIME_RELEASE_FILES = frozenset({
     'scripts/tests/test_frontend_only_promotion.py',
     'scripts/tests/mfa_gateway.test.mjs',  # PR #615's isolated Node gateway regression only.
     'scripts/deploy_login_only_compatible.sh',  # Exact reviewed web-only compatibility release installer.
+    'scripts/diagnose_login_only_host.sh',  # Read-only host identity diagnostic; never imported at runtime.
     # Exact offline tests and operator-only scripts from login-only backport.
     'scripts/audit_authenticated_route_inventory.py',
     'scripts/release_probe_client.mjs',
