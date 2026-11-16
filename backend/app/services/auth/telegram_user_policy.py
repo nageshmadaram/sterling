@@ -210,6 +210,9 @@ def request(user_id: str, telegram_id: str) -> str:
         except sqlite3.IntegrityError as exc:
             raise InvalidBinding('This Telegram ID is already registered to a different Sterling user.') from exc
         c.execute('DELETE FROM telegram_user_grants WHERE user_id=?', (user_id,))
+        c.execute('DELETE FROM telegram_user_desk_grants WHERE user_id=?', (user_id,))
+        c.execute('DELETE FROM telegram_user_quick_links WHERE user_id=?', (user_id,))
+        c.execute('DELETE FROM telegram_user_dashboard_requests WHERE user_id=?', (user_id,))
         account_policy.audit(c, user_id, user_id, 'telegram.enrollment_requested', {},
                              {'telegram_id_last4': ident[-4:]}, now)
     return nonce
@@ -243,6 +246,9 @@ def request_quick_link(user_id: str, bot_fingerprint: str) -> str:
             nonce_hash=excluded.nonce_hash,bot_fingerprint=excluded.bot_fingerprint,
             expires_ms=excluded.expires_ms,requested_ms=excluded.requested_ms""",
             (user_id, hashlib.sha256(nonce.encode()).hexdigest(), bot_fingerprint, now+LINK_TTL_MS, now))
+        # A replacement invitation supersedes any outstanding manual proof.
+        c.execute('UPDATE telegram_user_bindings SET nonce_hash=NULL,nonce_expires_ms=NULL '
+                  'WHERE user_id=?', (user_id,))
         account_policy.audit(c,user_id,user_id,'telegram.quick_link_requested',{}, {},now)
     return nonce
 
@@ -356,7 +362,12 @@ def verify_start(telegram_sender: str, nonce: str) -> Access:
             (now, now, user_id, digest))
         if updated.rowcount != 1:
             raise InvalidBinding('Invitation already used.')
-        account_policy.audit(c, user_id, user_id, 'telegram.identity_verified', {}, {}, now)
+        c.execute('''INSERT INTO telegram_user_dashboard_requests(user_id,requested_ms,updated_ms)
+            VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET
+            requested_ms=excluded.requested_ms,updated_ms=excluded.updated_ms''',
+                  (user_id,now,now))
+        account_policy.audit(c, user_id, user_id, 'telegram.identity_verified', {},
+                             {'dashboard_requested':True}, now)
         return _read(c, user_id, now)
 
 

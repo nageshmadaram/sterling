@@ -334,6 +334,9 @@ async def test_approved_alerts_user_can_request_dashboard_idempotently(people):
     policy.verify_start('1234567890', nonce)
     policy.approve('default', 'owner', {
         'alerts':True, 'account_health':False, 'mfa_help':False})
+    # Simulate an alert-only member enrolled before dashboard requests existed.
+    with db._conn() as c:
+        c.execute('DELETE FROM telegram_user_dashboard_requests WHERE user_id=?', ('owner',))
     assert policy.dashboard_request_status('owner')['status'] == 'not_requested'
     initial=await api.request_my_dashboard(Response(), owner)
     duplicate=await api.request_my_dashboard(Response(), owner)
@@ -387,3 +390,53 @@ async def test_approved_alert_only_user_requests_dashboard_from_private_bot(peop
     assert send.await_count==1
     assert 'pending approval or has been revoked' in send.await_args.args[2]
     assert policy.dashboard_request_status('owner')['status']=='pending'
+
+
+def test_manual_start_requests_dashboard_without_granting_access(people):
+    nonce = policy.request('owner', '1234567890')
+    verified = policy.verify_start('1234567890', nonce)
+    assert verified.status == 'verified'
+    assert verified.features == ()
+    assert policy.dashboard_request_status('owner')['status'] == 'pending'
+    assert policy.for_chat('1234567890', '1234567890') is None
+    item = next(row for row in policy.list_for_admin('default') if row['user_id'] == 'owner')
+    assert item['dashboard_requested_ms'] is not None
+
+
+@pytest.mark.parametrize('first', ['manual', 'quick'])
+def test_switching_invitation_methods_invalidates_old_proof(people, first):
+    if first == 'manual':
+        old = policy.request('owner', '1234567890')
+        fresh = policy.request_quick_link('owner', _FINGERPRINT)
+        with pytest.raises(policy.InvalidBinding):
+            policy.verify_start('1234567890', old)
+        policy.verify_quick_start('1234567890', fresh, _FINGERPRINT)
+    else:
+        old = policy.request_quick_link('owner', _FINGERPRINT)
+        fresh = policy.request('owner', '1234567890')
+        with pytest.raises(policy.InvalidBinding):
+            policy.verify_quick_start('2222222222', old, _FINGERPRINT)
+        policy.verify_start('1234567890', fresh)
+    assert policy.for_user('owner').telegram_id == '1234567890'
+    assert policy.for_user('owner').features == ()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('view', ['funds', 'positions', 'orders', 'signals'])
+async def test_bot_change_during_read_prevents_private_disclosure(people, monkeypatch, view):
+    nonce = policy.request_quick_link('owner', _FINGERPRINT)
+    policy.verify_quick_start('1234567890', nonce, _FINGERPRINT)
+    policy.approve('default', 'owner', {'alerts':False, 'account_health':False,
+        'mfa_help':False, 'broker_read':True, 'signals_read':True})
+    from app.services.notifications import telegram_user_desk as desk
+    async def read_then_rotate(uid):
+        monkeypatch.setattr(bot, 'config', lambda: ('replacement-bot', 'ReplacementBot', 'database'))
+        return 'DO NOT DISCLOSE PRIVATE DATA'
+    monkeypatch.setattr(desk, view, read_then_rotate)
+    send = AsyncMock()
+    monkeypatch.setattr(bot, '_message', send)
+    monkeypatch.setattr(bot, '_call', AsyncMock(return_value={'ok':True}))
+    await bot.handle_update('mock-user-bot', {'callback_query':{
+        'id':'cb', 'from':{'id':1234567890},
+        'message':{'chat':{'id':1234567890, 'type':'private'}}, 'data':'user:' + view}})
+    send.assert_not_awaited()

@@ -1,5 +1,5 @@
 import { beforeEach, afterEach, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, cleanup } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, cleanup, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn() }));
 vi.mock('../../utils/api', () => ({ api }));
@@ -17,6 +17,7 @@ const base = {
 function show(onOpenBotSetup?: () => void) {
   const q=new QueryClient({defaultOptions:{queries:{retry:false}}});
   render(<QueryClientProvider client={q}><TelegramUserAccessCard userId="owner" onOpenBotSetup={onOpenBotSetup} /></QueryClientProvider>);
+  return q;
 }
 beforeEach(() => { vi.resetAllMocks(); api.get.mockResolvedValue(base); });
 afterEach(() => cleanup());
@@ -113,4 +114,28 @@ it('surfaces approved alert-only members in dashboard request review filter',asy
   expect(await screen.findByText(/This Sterling user requested Kite and signals dashboard access/)).toBeVisible();
   expect(screen.getByRole('button',{name:'Select standard read-only dashboard access'})).toBeVisible();
   expect(api.put).not.toHaveBeenCalled();
+});
+
+
+it.each(['preset', 'checkbox', 'expiry'])('blocks stale %s permission edits after a background refresh', async (edit) => {
+  const q = show();
+  const preset = await screen.findByRole('button', {name:'Select standard read-only dashboard access'});
+  if (edit === 'preset') fireEvent.click(preset);
+  if (edit === 'checkbox') fireEvent.click(screen.getByRole('checkbox', {name:/Sterling signals/}));
+  if (edit === 'expiry') fireEvent.change(screen.getByLabelText('Permission expiration (optional)'),
+    {target:{value:'2099-01-01T12:00'}});
+  await act(async () => {q.setQueryData(['admin-user-telegram'], {...base, users:[{...base.users[0],
+    binding:{...base.users[0].binding, revision:4, features:['account_health']}}]});});
+  expect(await screen.findByRole('alert')).toHaveTextContent('Telegram access changed while you were editing');
+  const save = screen.getByRole('button', {name:'Save feature permissions'});
+  expect(save).toBeDisabled();
+  fireEvent.click(save);
+  expect(api.put).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', {name:'Discard stale permission edits'}));
+  expect(save).toBeEnabled();
+  expect(screen.getByRole('checkbox', {name:/Sterling signals/})).not.toBeChecked();
+  expect(screen.getByRole('checkbox', {name:/Kite connection/})).toBeChecked();
+  fireEvent.click(save);
+  await waitFor(() => expect(api.put).toHaveBeenCalledWith(
+    '/api/v1/admin/telegram-user/users/owner/approval', expect.objectContaining({expected_revision:4})));
 });

@@ -79,6 +79,8 @@ export function TelegramUserAccessCard({ userId, name, onOpenBotSetup }: { userI
   const qc = useQueryClient();
   const [selected, setSelected] = useState<Record<Feature, boolean> | null>(null);
   const [expiry, setExpiry] = useState<string | null>(null);
+  // Polling must not refresh the revision attached to unsaved choices.
+  const [draftRevision, setDraftRevision] = useState<number | null>(null);
   const query = useQuery({queryKey: ['admin-user-telegram'], queryFn: () => api.get<Directory>(ROOT + '/users'), refetchInterval: 10_000, retry: false});
   const botSettings = useQuery({ queryKey: ['admin-user-bot'], queryFn: () => api.get<BotSettings>(ROOT + '/settings'), retry: false, refetchInterval: 10_000 });
   const item = query.data?.users.find(u => u.user_id === userId);
@@ -92,10 +94,10 @@ export function TelegramUserAccessCard({ userId, name, onOpenBotSetup }: { userI
   const actionUrl = ROOT + '/users/' + encodeURIComponent(userId);
   const approve = useMutation({mutationFn: () => api.put(actionUrl + '/approval', {
     ...active, expires_ms: (expiry ?? originalExpiry) ? new Date(expiry ?? originalExpiry).getTime() : null,
-    expected_revision: binding.revision,
-  }), onSuccess: () => {setSelected(null);setExpiry(null);void qc.invalidateQueries({queryKey: ['admin-user-telegram']});}});
+    expected_revision: draftRevision ?? binding.revision,
+  }), onSuccess: () => {setSelected(null);setExpiry(null);setDraftRevision(null);void qc.invalidateQueries({queryKey: ['admin-user-telegram']});}});
   const revoke = useMutation({mutationFn: () => api.post(actionUrl + '/revoke', {expected_revision: binding.revision}),
-    onSuccess: () => {setSelected(null);setExpiry(null);void qc.invalidateQueries({queryKey: ['admin-user-telegram']});}});
+    onSuccess: () => {setSelected(null);setExpiry(null);setDraftRevision(null);void qc.invalidateQueries({queryKey: ['admin-user-telegram']});}});
   const cutover = useMutation({mutationFn: () => api.post(actionUrl + '/alerts/cutover', {
     expected_binding_revision: binding.revision,
     expected_route_revision: item?.delivery.revision,
@@ -109,7 +111,8 @@ export function TelegramUserAccessCard({ userId, name, onOpenBotSetup }: { userI
   const confirmed = !!item.delivery?.confirmed_ms && Date.now() - item.delivery.confirmed_ms < 86_400_000;
   const canCutover = item.active && binding.status === 'approved' && binding.features.includes('alerts') &&
     item.delivery.mode === 'legacy' && confirmed && (item.delivery.in_flight_legacy ?? 0) === 0;
-  const explicit = selected !== null;
+  const explicit = draftRevision !== null;
+  const staleDraft = draftRevision !== null && draftRevision !== binding.revision;
   const originalExpiry = binding.expires_ms ? new Date(binding.expires_ms - new Date(binding.expires_ms).getTimezoneOffset()*60_000).toISOString().slice(0,16) : '';
   return <article className="tg-console-card tg-console-member" aria-label={`Telegram permissions for ${name || item.username}`}>
     <div className="tg-console-card-head"><div><strong>{name || item.username}</strong><p className="tg-console-subtle">Telegram ID: {binding.telegram_id || 'Not submitted'}</p></div>
@@ -127,22 +130,24 @@ export function TelegramUserAccessCard({ userId, name, onOpenBotSetup }: { userI
     {!eligible && <p className="tg-console-hint">{binding.status === 'pending'
       ? 'Waiting for the user to press Start from the private Telegram link.'
       : 'Have this user sign in to Sterling → Notifications → Telegram workspace and choose Connect with Telegram. The bot learns their Telegram ID automatically after Start; no manual ID is required.'}</p>}
+    {staleDraft && <p className="tg-console-hint" role="alert">Telegram access changed while you were editing. Discard your edits and review the current permissions before saving.</p>}
+    {staleDraft && <button type="button" className="bac-btn" onClick={()=>{setSelected(null);setExpiry(null);setDraftRevision(null);}}>Discard stale permission edits</button>}
     <fieldset className="tg-console-grants" disabled={!eligible || approve.isPending}><legend>Approved bot features</legend>
       {FEATURES.map(feature => <label key={feature.key} className="tg-console-grant">
         <input type="checkbox" aria-label={`${feature.title} for ${item.username}`} checked={active[feature.key]}
-          onChange={event => setSelected({...active, [feature.key]:event.target.checked})} />
+          onChange={event => {setDraftRevision(draftRevision ?? binding.revision);setSelected({...active, [feature.key]:event.target.checked});}} />
         <span><strong>{feature.title}</strong><small>{feature.description}</small></span></label>)}
     </fieldset>
     {eligible && <button className="bac-btn" type="button" disabled={approve.isPending}
-      onClick={() => setSelected({...active, account_health:true, broker_read:true, signals_read:true})}>
+      onClick={() => {setDraftRevision(draftRevision ?? binding.revision);setSelected({...active, account_health:true, broker_read:true, signals_read:true});}}>
       Select standard read-only dashboard access
     </button>}
     {eligible && <p className="tg-console-hint">This preset selects Kite connection, funds, positions, orders and signals only. Review the choices and press Approve/Save to grant access; it never enables trading or changes bot alert routing.</p>}
     {eligible && <div className="tg-console-actions">
       <label className="tg-console-expiry">Permission expiration (optional)
-        <input type="datetime-local" value={expiry ?? originalExpiry} onChange={e=>setExpiry(e.target.value)} />
+        <input type="datetime-local" value={expiry ?? originalExpiry} onChange={e=>{setDraftRevision(draftRevision ?? binding.revision);setExpiry(e.target.value);}} />
       </label>
-      <button className="bac-btn bac-btn-primary" type="button" disabled={approve.isPending || ((expiry ?? originalExpiry) !== '' && new Date(expiry ?? originalExpiry).getTime() <= Date.now())}
+      <button className="bac-btn bac-btn-primary" type="button" disabled={approve.isPending || staleDraft || ((expiry ?? originalExpiry) !== '' && new Date(expiry ?? originalExpiry).getTime() <= Date.now())}
         onClick={()=>approve.mutate()}>{binding.status === 'approved' ? 'Save feature permissions' : 'Approve Telegram access'}</button>
       {binding.status === 'approved' && <button className="bac-btn" type="button" disabled={revoke.isPending}
         onClick={()=>{if(window.confirm('Revoke Telegram access for this user?')) revoke.mutate();}}>Revoke access</button>}

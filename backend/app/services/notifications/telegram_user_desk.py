@@ -110,17 +110,27 @@ async def positions(uid: str) -> str:
     if error:
         return '📊 Open positions\n' + error
     try:
-        records = await client.get_positions()
+        # The mapped client silently drops malformed rows. Use raw positions
+        # so an invalid broker response cannot become a false flatness claim.
+        response = await client.get_positions_raw(strict=True)
+        records = response.get('net') if isinstance(response, dict) else None
         if not isinstance(records, list):
             raise ValueError('Unexpected position response')
-        opened = [p for p in records if int(_field(p, 'size', 0) or 0) != 0]
+        opened = []
+        for item in records:
+            if not isinstance(item, dict) or type(item.get('quantity')) is not int:
+                raise ValueError('Invalid position quantity')
+            if item['quantity'] != 0:
+                if not item.get('tradingsymbol'):
+                    raise ValueError('Missing position instrument')
+                opened.append(item)
     except Exception:
         return '📊 Open positions\nKite position data unavailable; no flatness claim can be made.'
     lines = [f'📊 Open positions: {len(opened)}', 'Source: live Kite read', 'Fetched: ' + _as_of()]
     for item in opened[:6]:
-        symbol = _text(_field(item, 'symbol'), 28) or 'Unknown instrument'
-        size = int(_field(item, 'size', 0) or 0)
-        pnl = _money(_field(item, 'unrealized_pnl'))
+        symbol = _text(_field(item, 'tradingsymbol'), 28) or 'Unknown instrument'
+        size = item['quantity']
+        pnl = _money(_field(item, 'unrealised'))
         lines.append(f'{symbol} | Qty {size:+d} | Unrealized P&L {pnl}')
     if not opened:
         lines.append('No open positions reported by this Kite response.')
@@ -134,8 +144,10 @@ async def orders(uid: str) -> str:
     if error:
         return '📋 Orders today\n' + error
     try:
-        records = await client.get_orders()
-        if not isinstance(records, list):
+        records = await client.get_orders(strict=True)
+        if (not isinstance(records, list) or any(
+                not isinstance(row, dict) or not row.get('tradingsymbol')
+                or not row.get('status') for row in records)):
             raise ValueError('Unexpected order response')
     except Exception:
         return '📋 Orders today\nKite order data unavailable; no order-state claim can be made.'
@@ -206,7 +218,10 @@ def _stored_signal_rows(uid: str) -> list[tuple[int, str, str, str]]:
         payload = json.loads(raw) if raw else []
         for row in payload[:250]:
             if isinstance(row, dict):
-                option = (row.get('instrument') or {}).get('option_type')
+                instrument = row.get('instrument')
+                if not isinstance(instrument, dict):
+                    continue
+                option = instrument.get('option_type')
                 append('Gamma Unwind', {**row,
                     'direction': 'BULLISH' if option=='CE' else
                                  'BEARISH' if option=='PE' else 'SIGNAL'},

@@ -134,8 +134,11 @@ async def _message(token: str, chat_id: str, text: str, buttons: list[tuple[str,
     await _call(token, 'sendMessage', payload, timeout=8)
 
 
-def _still_authorized(original: policy.Access, chat_id: str, feature: str) -> bool:
+def _still_authorized(original: policy.Access, chat_id: str, feature: str, token: str) -> bool:
     """Do not send financial data if permissions changed during an awaited broker read."""
+    selected, username, _ = config()
+    if selected != token or not username:
+        return False
     current = policy.for_chat(original.telegram_id,chat_id)
     return bool(current is not None and current.user_id == original.user_id
                 and current.revision == original.revision and feature in current.features)
@@ -180,19 +183,19 @@ async def _dispatch(token: str, user: policy.Access, chat_id: str, action: str) 
     elif action == 'user:accounts' and 'account_health' in user.features:
         from app.services.notifications import telegram_user_desk as desk
         value = desk.connection_summary(user.user_id)
-        if _still_authorized(user,chat_id,'account_health'):
+        if _still_authorized(user,chat_id,'account_health',token):
             await _message(token,chat_id,value,_menu(user))
     elif action in ('user:funds','user:positions','user:orders') and 'broker_read' in user.features:
         from app.services.notifications import telegram_user_desk as desk
         view = {'user:funds':desk.funds,'user:positions':desk.positions,
                 'user:orders':desk.orders}[action]
         value = await view(user.user_id)
-        if _still_authorized(user,chat_id,'broker_read'):
+        if _still_authorized(user,chat_id,'broker_read',token):
             await _message(token,chat_id,value,_menu(user))
     elif action == 'user:signals' and 'signals_read' in user.features:
         from app.services.notifications import telegram_user_desk as desk
         value = await desk.signals(user.user_id)
-        if _still_authorized(user,chat_id,'signals_read'):
+        if _still_authorized(user,chat_id,'signals_read',token):
             await _message(token,chat_id,value,_menu(user))
     elif action == 'user:requestdashboard':
         # Only an already-approved private Telegram sender can get here.
