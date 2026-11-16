@@ -11,12 +11,14 @@ try {
  const stored=localStorage.getItem('sterling_theme');
  const dark=(stored||saved?.base)==='dark'||(stored||saved?.base)==='grey';
  const root=document.documentElement;
- const colors=dark?['#0f1115','#161920','#e6e8ee','#aeb6c3','#262b36','#ed7644','#0f1115']:['#ffffff','#fafafa','#444444','#646464','#e0e0e0','#c2410c','#ffffff'];
+ const colors=dark?['#0f1115','#161920','#e6e8ee','#aeb6c3','#262b36','#ff7a45','#0f1115']:['#ffffff','#fafafa','#444444','#646464','#e0e0e0','#b94714','#ffffff'];
  // Preset surfaces mirror the appearance catalogue. No authentication information is loaded.
  const presets=/* LOGIN_PALETTES_START */{"sterling-control":["#F5F6F8","#FFFFFF","#18202B","#6D28D9",false],"sterling-control-dark":["#111318","#191D24","#F2F4F8","#C4B5FD",true],"magic":["#f6f3fc","#ffffff","#1f1638","#6a3dc4",false],"magic-dark":["#0e0b1a","#17132d","#f1ecff","#b9a0ff",true],"stellar":["#f6f7f6","#ffffff","#1b2329","#92502b",false],"stellar-dark":["#0b1018","#141d29","#edf2f7","#dea073",true],"meridian":["#f2f4f4","#ffffff","#14201f","#0b6670",false],"meridian-dark":["#0c1413","#131e1d","#eaf2f1","#5cc7cf",true]}/* LOGIN_PALETTES_END */;
  const preset=presets[saved?.preset ?? (dark?'sterling-control-dark':'sterling-control')];
- if(preset&&saved?.preset!=='europe'&&preset[4]===dark){[colors[0],colors[1],colors[2]]=preset;colors[5]=preset[3];}
+ if(preset&&saved?.preset!=='europe'&&preset[4]===dark){[colors[0],colors[1],colors[2]]=preset;}
  if(saved?.preset!=='europe'&&/^#[0-9a-f]{6}$/i.test(saved?.accent||''))colors[5]=saved.accent;
+ // Login retains Sterling orange; preset accents style workspace chrome only.
+ // An explicitly saved custom accent remains an intentional user preference.
  // Choose a readable foreground for the selected button colour.
  const rgb=colors[5].slice(1).match(/../g).map(v=>{const x=parseInt(v,16)/255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4;});
  const luminance=rgb[0]*.2126+rgb[1]*.7152+rgb[2]*.0722;
@@ -26,7 +28,7 @@ try {
 }catch{/* Storage restrictions must never block sign-in. */}
 </script>
 <style>
-:root{color-scheme:light;--login-bg:#fff;--login-surface:#fafafa;--login-text:#444;--login-muted:#646464;--login-border:#e0e0e0;--login-accent:#c2410c;--login-on-accent:#fff;font:14px Inter,system-ui,-apple-system,Segoe UI,sans-serif;background:var(--login-bg);color:var(--login-text)}
+:root{color-scheme:light;--login-bg:#fff;--login-surface:#fafafa;--login-text:#444;--login-muted:#646464;--login-border:#e0e0e0;--login-accent:#b94714;--login-on-accent:#fff;font:14px Inter,system-ui,-apple-system,Segoe UI,sans-serif;background:var(--login-bg);color:var(--login-text)}
 *{box-sizing:border-box}body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:clamp(20px,4vw,48px) 16px}main{width:min(100%,472px);min-width:0}.brand{letter-spacing:.19em;color:var(--login-accent);font-size:13px;font-weight:800;margin-bottom:18px}
 section{background:var(--login-bg);border:1px solid var(--login-border);border-radius:16px;padding:clamp(22px,4vw,36px);box-shadow:0 10px 38px #10223814;overflow-wrap:anywhere}h1{font-size:clamp(22px,3vw,27px);letter-spacing:-.035em;line-height:1.25;margin:0 0 16px}p{line-height:1.65;color:var(--login-muted);margin:0 0 18px}label{display:block;font-size:13px;font-weight:650;margin:18px 0 8px}
 input{width:100%;min-width:0;min-height:48px;padding:11px 12px;border:1px solid var(--login-border);border-radius:9px;background:var(--login-bg);color:inherit;font:inherit;font-size:16px}input[type=checkbox]{min-height:auto;accent-color:var(--login-accent)}:focus-visible{outline:2px solid var(--login-accent);outline-offset:2px}input:focus{outline:2px solid var(--login-accent);outline-offset:1px}button,a{touch-action:manipulation}button{font:inherit;cursor:pointer}button:disabled{opacity:.6;cursor:default}button.primary{display:block;width:100%;min-height:48px;padding:11px 18px;border:0;background:var(--login-accent);color:var(--login-on-accent);border-radius:9px;font-size:14px;font-weight:700;margin-top:20px}.secondary{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;border:0;background:transparent;color:var(--login-text);padding:10px 12px;font:inherit;font-weight:650;text-decoration:none;border-radius:9px}

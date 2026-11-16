@@ -23,7 +23,7 @@ function fixture({appearance,theme,clipboard='123456',setup=false}={}) {
 const tick=()=>new Promise(r=>setTimeout(r,0));
 async function signIn(f){f.d.querySelector('#username').value='test-user';f.d.querySelector('#password').value='test-password';f.d.querySelector('#password-form').dispatchEvent(new f.w.Event('submit',{cancelable:true}));await tick();}
 test('public login restores saved light/dark, preset and validated custom accent',()=>{
- for(const config of [{theme:'dark',bg:'#111318'}, {theme:'light',bg:'#F5F6F8'}, {appearance:{base:'dark',preset:''},bg:'#0f1115'}, {appearance:{base:'dark',preset:'magic-dark'},bg:'#0e0b1a'}, {appearance:{base:'light',preset:'magic',accent:'#123456'},bg:'#f6f3fc',accent:'#123456'}]){
+ for(const config of [{theme:'dark',bg:'#111318',accent:'#ff7a45'}, {theme:'light',bg:'#F5F6F8',accent:'#b94714'}, {appearance:{base:'dark',preset:''},bg:'#0f1115'}, {appearance:{base:'dark',preset:'magic-dark'},bg:'#0e0b1a',accent:'#ff7a45'}, {appearance:{base:'light',preset:'magic',accent:'#123456'},bg:'#f6f3fc',accent:'#123456'}]){
   const f=fixture(config);try{assert.equal(f.d.documentElement.style.getPropertyValue('--login-bg'),config.bg);if(config.accent)assert.equal(f.d.documentElement.style.getPropertyValue('--login-accent'),config.accent);}finally{f.close();}
  }
 });
