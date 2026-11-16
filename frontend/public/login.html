@@ -4,38 +4,55 @@
 <title>Sign in | Sterling</title>
 <meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<script>
+// Public presentation only. Keep the login-only security boundary independent of workspace JS.
+try {
+ const saved=JSON.parse(localStorage.getItem('sterling_appearance_v1')||'null');
+ const stored=localStorage.getItem('sterling_theme');
+ const dark=(stored||saved?.base)==='dark'||(stored||saved?.base)==='grey';
+ const root=document.documentElement;
+ const colors=dark?['#0f1115','#161920','#e6e8ee','#aeb6c3','#262b36','#ff5722','#0f1115']:['#ffffff','#fafafa','#444444','#646464','#e0e0e0','#ff5722','#ffffff'];
+ // Preset surfaces mirror the appearance catalogue. No authentication information is loaded.
+ const presets=/* LOGIN_PALETTES_START */{"sterling-control":["#F5F6F8","#FFFFFF","#18202B","#6D28D9",false],"sterling-control-dark":["#111318","#191D24","#F2F4F8","#C4B5FD",true],"magic":["#f6f3fc","#ffffff","#1f1638","#6a3dc4",false],"magic-dark":["#0e0b1a","#17132d","#f1ecff","#b9a0ff",true],"stellar":["#f6f7f6","#ffffff","#1b2329","#92502b",false],"stellar-dark":["#0b1018","#141d29","#edf2f7","#dea073",true],"meridian":["#f2f4f4","#ffffff","#14201f","#0b6670",false],"meridian-dark":["#0c1413","#131e1d","#eaf2f1","#5cc7cf",true]}/* LOGIN_PALETTES_END */;
+ const preset=presets[saved?.preset ?? (dark?'sterling-control-dark':'sterling-control')];
+ if(preset&&saved?.preset!=='europe'&&preset[4]===dark){[colors[0],colors[1],colors[2]]=preset;}
+ if(saved?.preset!=='europe'&&/^#[0-9a-f]{6}$/i.test(saved?.accent||''))colors[5]=saved.accent;
+ // Login retains Sterling orange; preset accents style workspace chrome only.
+ // An explicitly saved custom accent remains an intentional user preference.
+ // Choose a readable foreground for the selected button colour.
+ const rgb=colors[5].slice(1).match(/../g).map(v=>{const x=parseInt(v,16)/255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4;});
+ const luminance=rgb[0]*.2126+rgb[1]*.7152+rgb[2]*.0722;
+ colors[6]=luminance>.179?'#0f1115':'#ffffff';
+ ['bg','surface','text','muted','border','accent','on-accent'].forEach((key,i)=>root.style.setProperty('--login-'+key,colors[i]));
+ root.style.setProperty('--login-error',dark?'#ffb4ab':'#b42318');root.style.colorScheme=dark?'dark':'light';
+}catch{/* Storage restrictions must never block sign-in. */}
+</script>
 <style>
-:root{color-scheme:dark;font:15px system-ui,-apple-system,Segoe UI,sans-serif;background:#10161f;color:#f2f6fa}
-*{box-sizing:border-box}body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:28px}
-main{width:min(100%,430px)}.brand{letter-spacing:.25em;color:#b6d6ef;font-size:15px;font-weight:750;text-align:center;margin-bottom:28px}
-section{background:#182330;border:1px solid #334254;border-radius:18px;padding:clamp(22px,5vw,34px);box-shadow:0 15px 45px #0005}
-h1{font-size:25px;margin:0 0 9px}p{line-height:1.5;color:#bccad8}label{display:block;font-weight:600;margin:19px 0 7px}
-input{width:100%;padding:13px 14px;border:1px solid #5b6e82;border-radius:9px;background:#101923;color:white;font:inherit}
-input:focus{outline:2px solid #6bb6ff;outline-offset:1px}button{font:inherit;cursor:pointer}
-button.primary{display:block;width:100%;padding:13px;border:0;background:#6bb6ff;color:#061a2c;border-radius:9px;font-weight:750;margin-top:22px}
-button.primary:disabled{opacity:.6;cursor:wait}.secondary{border:0;background:transparent;color:#91d0ff;margin-top:18px;padding:6px 0;font-weight:600}
-.status{margin-top:18px;color:#f3c5c5;min-height:1.4em}.help{font-size:13px;color:#bfcad5}
-pre{white-space:pre-wrap;overflow-wrap:anywhere;user-select:all;font-size:12px;line-height:1.6;padding:12px;background:#0e1925;border:1px solid #334254;border-radius:9px}
-#qr{background:white;border-radius:8px;width:fit-content;margin:12px auto;padding:7px}canvas{display:block;max-width:100%}[hidden]{display:none!important}.action-row{display:flex;flex-wrap:wrap;align-items:center;gap:12px}.action-row .secondary{margin-top:7px}.secondary:focus-visible{outline:2px solid #6bb6ff;border-radius:5px}.status{overflow-wrap:anywhere}
+:root{color-scheme:light;--login-bg:#fff;--login-surface:#fafafa;--login-text:#444;--login-muted:#646464;--login-border:#e0e0e0;--login-accent:#ff5722;--login-on-accent:#fff;font:14px Inter,system-ui,-apple-system,Segoe UI,sans-serif;background:var(--login-bg);color:var(--login-text)}
+*{box-sizing:border-box}body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:clamp(20px,4vw,48px) 16px}main{width:min(100%,472px);min-width:0}.brand{letter-spacing:.19em;color:var(--login-accent);font-size:13px;font-weight:800;margin-bottom:18px}
+section{background:var(--login-bg);border:1px solid var(--login-border);border-radius:16px;padding:clamp(22px,4vw,36px);box-shadow:0 10px 38px #10223814;overflow-wrap:anywhere}h1{font-size:clamp(22px,3vw,27px);letter-spacing:-.035em;line-height:1.25;margin:0 0 16px}p{line-height:1.65;color:var(--login-muted);margin:0 0 18px}label{display:block;font-size:13px;font-weight:650;margin:18px 0 8px}
+input{width:100%;min-width:0;min-height:48px;padding:11px 12px;border:1px solid var(--login-border);border-radius:9px;background:var(--login-bg);color:inherit;font:inherit;font-size:16px}input[type=checkbox]{min-height:auto;accent-color:var(--login-accent)}:focus-visible{outline:2px solid var(--login-accent);outline-offset:2px}input:focus{outline:2px solid var(--login-accent);outline-offset:1px}button,a{touch-action:manipulation}button{font:inherit;cursor:pointer}button:disabled{opacity:.6;cursor:default}button.primary{display:block;width:100%;min-height:48px;padding:11px 18px;border:0;background:var(--login-accent);color:var(--login-on-accent);border-radius:9px;font-size:14px;font-weight:700;margin-top:20px}.secondary{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;border:0;background:transparent;color:var(--login-text);padding:10px 12px;font:inherit;font-weight:650;text-decoration:none;border-radius:9px}
+.status{margin:16px 0 0;color:var(--login-error,#b42318);min-height:1.4em;overflow-wrap:anywhere}.help{font-size:13px;color:var(--login-muted)}pre{white-space:pre-wrap;overflow-wrap:anywhere;user-select:all;font-size:12px;line-height:1.6;padding:12px;background:var(--login-surface);border:1px solid var(--login-border);border-radius:9px}#qr{background:white;border-radius:8px;width:fit-content;margin:12px auto;padding:7px}canvas{display:block;max-width:100%}[hidden]{display:none!important}.action-row{display:flex;flex-wrap:wrap;align-items:center;gap:9px}.action-row>*{flex:1}.action-row a{background:var(--login-accent);color:var(--login-on-accent);border:1px solid transparent}.action-row button{border:1px solid var(--login-border)}
+.input-action{position:relative}.input-action input{padding-right:58px}.input-action button{position:absolute;right:3px;top:50%;transform:translateY(-50%);width:44px;height:44px;display:grid;place-items:center;padding:0;border:0;border-radius:8px;background:transparent;color:var(--login-muted)}.input-action button:hover{background:var(--login-surface);color:var(--login-accent)}svg{flex-shrink:0}.method-toggle{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;margin:14px 0 18px;border:1px solid var(--login-border);border-radius:10px;background:var(--login-surface)}.method-toggle button{display:flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:8px 5px;border:0;border-radius:7px;font:inherit;color:inherit;background:transparent}.method-toggle button[aria-pressed=true]{background:var(--login-bg);color:var(--login-accent);box-shadow:0 1px 4px #0001}.progress{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:20px;font-size:12px;color:var(--login-muted)}.progress span{padding:6px 10px;border:1px solid var(--login-border);border-radius:999px}.progress span:last-child{border-color:var(--login-accent);color:var(--login-accent)}#start-over{width:100%;margin-top:10px;color:var(--login-muted)}
+@media(max-width:360px){.action-row{flex-direction:column;align-items:stretch}.method-toggle button{font-size:12px}}@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
 </style></head>
 <body><main><div class="brand">STERLING</div><section aria-label="Sterling authentication">
 <h1 id="heading">Sign in</h1><p id="explanation">Your workspaces are available after password and authenticator verification.</p>
 <form id="password-form" autocomplete="on">
 <label for="username">Username</label><input id="username" name="username" autocomplete="username" required maxlength="160">
-<label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required>
-<button class="secondary" type="button" id="show-password" aria-label="Show password">Show password</button>
+<label for="password">Password</label><div class="input-action"><input id="password" name="password" type="password" autocomplete="current-password" required><button type="button" id="show-password" aria-label="Show password">Show</button></div>
 <label class="help" style="display:flex;gap:9px;align-items:center;font-weight:400"><input id="remember" type="checkbox" style="width:auto" checked>Remember this device</label>
 <button class="primary" type="submit">Continue</button></form>
-<form id="mfa-form" hidden><div id="setup" hidden>
+<form id="mfa-form" aria-label="Sterling authenticator verification" hidden><div class="progress" aria-label="Sign-in progress"><span>1. Password</span><span>2. Verification</span></div><div id="setup" hidden>
 <p class="help">Set up an authenticator using this QR code or the manual setup key.</p>
 <div id="qr"></div><label for="setup-key">Manual setup key</label>
-<input id="setup-key" readonly aria-label="Authenticator setup key"><div class="action-row"><a id="setup-link" href="#" class="secondary">Open authenticator</a><button class="secondary" type="button" id="copy-setup">Copy setup key</button></div>
+<input id="setup-key" readonly aria-label="Authenticator setup key"><div class="action-row"><a id="setup-link" href="#" class="secondary" role="button"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M14 3h7v7M21 3l-10 10M19 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h6"/></svg>Open authenticator app</a><button class="secondary" type="button" id="copy-setup">Copy setup key</button></div>
 </div>
+<div class="method-toggle" id="verification-method" role="group" aria-label="Verification method"><button type="button" id="authenticator-method" aria-pressed="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M14 3h7v7M21 3l-10 10M19 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h6"/></svg>Authenticator code</button><button type="button" id="recovery-toggle" aria-pressed="false"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="14" height="17" rx="2"/><rect x="9" y="2" width="6" height="5" rx="1"/><path d="M9 12h6M9 16h6"/></svg>Recovery code</button></div><div class="action-row"><a id="open-existing" class="secondary" role="button" hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M14 3h7v7M21 3l-10 10M19 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h6"/></svg>Open authenticator app</a></div>
 <label for="code" id="code-label">6-digit authenticator code</label>
-<input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required>
-<div class="action-row"><a id="open-existing" class="secondary" hidden>Open authenticator app</a><button class="secondary" type="button" id="paste-code">Paste code</button></div>
+<div class="input-action"><input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" placeholder="000000" pattern="[0-9]{6}" required><button type="button" id="paste-code" aria-label="Paste verification code" title="Paste from clipboard"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="14" height="17" rx="2"/><rect x="9" y="2" width="6" height="5" rx="1"/><path d="M9 12h6M9 16h6"/></svg></button></div><p class="help" id="auto-verify-hint">Verification starts automatically after six digits.</p>
 <button class="primary" type="submit">Verify and sign in</button>
-<button class="secondary" type="button" id="recovery-toggle">Use a recovery code</button><p class="help" id="mfa-help">Lost your authenticator? Use a saved recovery code or ask a verified Sterling administrator to reset enrollment. A broker or Telegram code is not a Sterling authenticator code.</p>
+<p class="help" id="mfa-help">Lost your authenticator? Use a saved recovery code or ask a verified Sterling administrator to reset enrollment. A broker or Telegram code is not a Sterling authenticator code.</p>
 </form>
 <div id="recovery" hidden><p><strong>Save these recovery codes offline.</strong> They will not be shown again.</p><pre id="recovery-codes"></pre>
 <button class="secondary" type="button" id="copy-recovery">Copy recovery codes</button><button class="primary" id="finish" type="button">I saved my recovery codes — Continue</button></div>
@@ -64,8 +81,8 @@ const launcher=android?'intent://#Intent;action=android.intent.action.MAIN;categ
 if(launcher){byId('open-existing').href=launcher;byId('open-existing').hidden=false;}
 byId('show-password').addEventListener('click',()=>{
  const input=byId('password');input.type=input.type==='password'?'text':'password';
- byId('show-password').textContent=input.type==='password'?'Show password':'Hide password';
- byId('show-password').setAttribute('aria-label',byId('show-password').textContent);
+ byId('show-password').textContent=input.type==='password'?'Show':'Hide';
+ byId('show-password').setAttribute('aria-label',input.type==='password'?'Show password':'Hide password');
 });
 byId('copy-setup').addEventListener('click',()=>void copyText(byId('setup-key').value,'Setup key'));
 byId('copy-recovery').addEventListener('click',()=>void copyText(state.codes.join('\n'),'Recovery codes'));
@@ -74,7 +91,7 @@ byId('paste-code').addEventListener('click',async()=>{
   const value=(await navigator.clipboard.readText()).replace(/\s/g,'');
   if(!(state.backup?/^[a-f0-9]{24}$/i.test(value):/^\d{6}$/.test(value)))
    throw Error('Clipboard does not contain a valid verification code.');
-  byId('code').value=value;byId('code').focus();status('');
+  byId('code').value=value;byId('code').focus();status('');byId('code').dispatchEvent(new Event('input',{bubbles:true}));
  }catch(error){status(error.message==='Unavailable'?'Clipboard unavailable. Long-press the code field and choose Paste.':error.message||'Clipboard permission denied.');}
 });
 function saveSession(tokens){
@@ -125,7 +142,10 @@ async function challengeLogin(challenge,epoch=state.epoch){
  if(!challenge?.requires_totp||typeof challenge.challenge_token!=='string')throw Error('Authenticator verification required.');
  state.challenge=challenge.challenge_token;state.enroll=!!challenge.setup_required;state.backup=false;autoAttempt='';
  byId('setup').hidden=!state.enroll;byId('code').value='';byId('code').pattern='[0-9]{6}';byId('code').maxLength=6;
- byId('recovery-toggle').hidden=state.enroll;
+ byId('verification-method').hidden=state.enroll;
+ byId('authenticator-method').setAttribute('aria-pressed','true');byId('recovery-toggle').setAttribute('aria-pressed','false');
+ byId('code-label').textContent='6-digit authenticator code';byId('code').inputMode='numeric';byId('code').autocomplete='one-time-code';byId('code').placeholder='000000';
+ byId('auto-verify-hint').hidden=false;byId('open-existing').hidden=state.enroll||!launcher;
  phase('mfa');
  if(state.enroll){
   const enrollment=await post('/api/v1/auth/mfa/enroll/start',{challenge_token:state.challenge});
@@ -177,12 +197,16 @@ byId('code').addEventListener('input',()=>{
  autoTimer=setTimeout(()=>{autoTimer=null;if(current(epoch)&&!state.busy&&autoAttempt!==key){
    autoAttempt=key;byId('mfa-form').requestSubmit();}},280);
 });
-byId('recovery-toggle').addEventListener('click',()=>{
- cancelAuto();autoAttempt='';state.backup=!state.backup;byId('code-label').textContent=state.backup?'24-character recovery code':'6-digit authenticator code';
+function selectVerificationMethod(backup){
+ cancelAuto();autoAttempt='';state.backup=backup;byId('code-label').textContent=state.backup?'24-character recovery code':'6-digit authenticator code';
  byId('code').value='';byId('code').inputMode=state.backup?'text':'numeric';
  byId('code').pattern=state.backup?'[a-fA-F0-9]{24}':'[0-9]{6}';byId('code').maxLength=state.backup?24:6;
- byId('recovery-toggle').textContent=state.backup?'Use authenticator code':'Use a recovery code';
-});
+ byId('code').autocomplete=state.backup?'off':'one-time-code';byId('code').placeholder=state.backup?'Enter recovery code':'000000';
+ byId('authenticator-method').setAttribute('aria-pressed',String(!state.backup));byId('recovery-toggle').setAttribute('aria-pressed',String(state.backup));
+ byId('open-existing').hidden=state.backup||!launcher;byId('auto-verify-hint').hidden=state.backup;status('');byId('code').focus();
+}
+byId('recovery-toggle').addEventListener('click',()=>selectVerificationMethod(true));
+byId('authenticator-method').addEventListener('click',()=>selectVerificationMethod(false));
 byId('start-over').addEventListener('click',async()=>{
  ++state.epoch;cancelAuto();autoAttempt='';for(const ctrl of pending)ctrl.abort();state.busy=true;state.telegramTried=true;
  state.codes=[];byId('recovery-codes').textContent='';byId('setup-key').value='';byId('qr').replaceChildren();

@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../utils/api';
 import './myTelegramEnrollment.css';
+import { TelegramJourney } from '../telegram/TelegramJourney';
 
 type State = 'unlinked' | 'pending' | 'verified' | 'approved' | 'revoked';
 type Profile = { binding: { status: State; telegram_id: string; features: string[]; verified: boolean };
@@ -21,13 +22,19 @@ const NAME: Record<string, string> = {
 export function MyTelegramCard() {
   const qc = useQueryClient();
   const [telegramId, setTelegramId] = useState('');
-  const [invite, setInvite] = useState('');
+  const [invitation, setInvitation] = useState<{url:string;expiresAt:number;replaceAt:number;bot:string} | null>(null);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {if (!invitation) return; const timer=setInterval(()=>setNow(Date.now()),1000);return ()=>clearInterval(timer);},[invitation]);
+  const acceptInvitation = (response: Enrollment) => {
+    const created=Date.now();setNow(created);
+    setInvitation({url:response.bot_link,expiresAt:created+response.expires_in_seconds*1000,replaceAt:created+60_000,bot:query.data?.bot.username || ''});
+  };
   const query = useQuery({queryKey: ['telegram-user-me'], queryFn: () => api.get<Profile>('/api/v1/telegram-user/me'),
     retry: false, refetchInterval: 10_000});
   const request = useMutation({mutationFn: () => api.post<Enrollment>('/api/v1/telegram-user/enrollment', {telegram_id:telegramId.trim()}),
-    onSuccess: response => {setInvite(response.bot_link);setTelegramId('');void qc.invalidateQueries({queryKey: ['telegram-user-me']});}});
+    onSuccess: response => {acceptInvitation(response);setTelegramId('');void qc.invalidateQueries({queryKey: ['telegram-user-me']});}});
   const connect = useMutation({mutationFn: () => api.post<Enrollment>('/api/v1/telegram-user/enrollment/quick', {}),
-    onSuccess: response => {setInvite(response.bot_link);void qc.invalidateQueries({queryKey:['telegram-user-me']});}});
+    onSuccess: response => {acceptInvitation(response);void qc.invalidateQueries({queryKey:['telegram-user-me']});}});
   const requestDashboard = useMutation({mutationFn: () => api.post<{status:string;requested_ms:number|null}>('/api/v1/telegram-user/dashboard-request',{}),
     onSuccess: () => void qc.invalidateQueries({queryKey:['telegram-user-me']})});
   const state = query.data?.binding;
@@ -44,14 +51,22 @@ export function MyTelegramCard() {
       {requestDashboard.error && <p role="alert">{requestDashboard.error.message}</p>}
     </div> : null;
   const bot = query.data?.bot;
+  const verified = state?.status === 'verified' || state?.status === 'approved';
+  const sameBot = !!bot?.configured && invitation?.bot === bot.username;
+  const invite = !verified && sameBot && invitation && now < invitation.expiresAt ? invitation.url : '';
+  const coolingDown = !!invitation && sameBot && now < invitation.replaceAt;
+  const enrollmentBusy = connect.isPending || request.isPending;
+  useEffect(() => {if(verified || (bot && invitation && !sameBot))setInvitation(null);},[verified,bot?.configured,bot?.username,invitation,sameBot]);
+  useEffect(() => {if(state?.status === 'revoked')setInvitation(null);},[state?.status]);
   const ready = /^[1-9][0-9]{4,19}$/.test(telegramId.trim());
   return <section className="tg-enrollment" aria-label="My Telegram access">
     <header className="tg-enrollment-head"><div><span className="tg-enrollment-eyebrow">MY INTEGRATIONS</span><h3>Telegram workspace</h3>
       <p>Private, account-specific updates controlled by your Sterling administrator.</p></div>
-      <span className="tg-enrollment-state" data-state={state?.status || 'unlinked'}>{state?.status || 'Not linked'}</span></header>
+      <span className="tg-enrollment-state" data-state={state?.status || 'unlinked'}>{state?.status === 'approved' ? 'Connected' : state?.status === 'verified' ? 'Awaiting approval' : state?.status === 'pending' ? 'Tap Start in Telegram' : state?.status === 'revoked' ? 'Access revoked' : 'Not connected'}</span></header>
     {query.isLoading && <p role="status">Checking Telegram account…</p>}
     {query.isError && <p role="alert">Cannot load your Telegram access: {query.error.message}</p>}
     {query.data && <>
+      <TelegramJourney stage={hasDashboard && state?.status === 'approved' ? 2 : verified ? 1 : 0} />
       {state?.status === 'approved' ? <div className="tg-enrollment-approved">
         <strong>Your Telegram identity is approved</strong><p>Telegram ID: {state.telegram_id}. Open the user bot to see your available commands.</p>
         {state.features.includes('alerts') && <p role="status">{query.data?.delivery?.mode === 'user_bot'
@@ -64,8 +79,6 @@ export function MyTelegramCard() {
         {dashboardActions}
         <p>Use /menu in the private bot. Only features approved for your Sterling account are shown.</p>
       </div> : <>
-        <div className="tg-enrollment-steps tg-enrollment-steps--simple"><div><strong>01</strong><span>Connect with Telegram and tap Start</span></div>
-          <div><strong>02</strong><span>Administrator approves read-only access</span></div></div>
         {state?.status==='verified' && <p className="tg-enrollment-message" role="status">Identity verified. Waiting for your Sterling administrator to approve your permissions.</p>}
         {state?.status==='verified' && dashboardActions}
         {state?.status==='pending' && !invite && <p className="tg-enrollment-message">Your request is pending. If your private invitation expired, you can request another after the cooldown.</p>}
@@ -76,29 +89,36 @@ export function MyTelegramCard() {
           <p>You cannot complete this step from your account. This page automatically checks for setup changes every 10 seconds; once the bot is ready, connect without typing your Telegram ID.</p>
           <p>Do not use the administrator control bot or share any bot token or Sterling authentication secret.</p>
         </div> : <>
-          <div className="tg-enrollment-primary">
+          {!verified && !invite && <div className="tg-enrollment-primary">
             <strong>Connect your Telegram account</strong>
             <p>No Telegram ID, bot token or separate registration form. Sterling creates a secure, one-time link associated with your signed-in account.</p>
-            {state?.status !== 'verified' && <button type="button" className="bac-btn bac-btn-primary"
-              disabled={connect.isPending} onClick={()=>connect.mutate()}>
+            {!verified && !invite && <button type="button" className="bac-btn bac-btn-primary"
+              disabled={enrollmentBusy || coolingDown} onClick={()=>connect.mutate()}>
               {connect.isPending ? 'Preparing connection…' : state?.status === 'pending' ? 'Get a new Telegram link' : 'Connect with Telegram'}
             </button>}
+            {!invite && connect.error && <p role="alert">{connect.error.message}</p>}
+          </div>}
+          {invite && invitation && <div className="tg-enrollment-primary tg-enrollment-invitation" role="status"><strong>Your private invitation is ready</strong>
+            <p>Open with your own Telegram account and tap Start. No numeric Telegram ID is needed for one-tap connections. Your administrator reviews the verified request.</p>
+            <a className="bac-btn bac-btn-primary" href={invite} target="_blank" rel="noreferrer">Open secure Telegram invitation</a>
+            <small>Link expires in {Math.ceil((invitation.expiresAt-now)/60_000)} minutes. Keep it private.</small>
+            <button type="button" className="bac-btn" disabled={enrollmentBusy || coolingDown} onClick={()=>connect.mutate()}>
+              {coolingDown ? `New link available in ${Math.ceil((invitation.replaceAt-now)/1000)}s` : 'Replace invitation link'}</button>
             {connect.error && <p role="alert">{connect.error.message}</p>}
-          </div>
-          <details className="tg-enrollment-manual"><summary>Advanced: connect using a numeric Telegram ID</summary>
-          <form className="tg-enrollment-form" onSubmit={e=>{e.preventDefault();if(ready)request.mutate();}}>
+          </div>}
+          {!invite && invitation && sameBot && !verified && <p className="tg-enrollment-message" role="status">Your invitation expired. Create a new link to continue.</p>}
+          {!verified && <details className="tg-enrollment-manual"><summary>Advanced: connect using a numeric Telegram ID</summary>
+          <form className="tg-enrollment-form" onSubmit={e=>{e.preventDefault();if(ready && !enrollmentBusy && !coolingDown)request.mutate();}}>
             <label htmlFor="sterling-own-telegram-id">Your numeric Telegram user ID</label>
             <input id="sterling-own-telegram-id" inputMode="numeric" type="text" pattern="[1-9][0-9]{4,19}" maxLength={20}
               placeholder="e.g. 123456789" autoComplete="off" value={telegramId} onChange={e=>setTelegramId(e.target.value)} />
             <small>Only your personal Telegram account ID, never a channel, group ID or username. Open the user bot and press Start to learn your ID.</small>
-            <button className="bac-btn bac-btn-primary" disabled={!ready || request.isPending}>{request.isPending ? 'Creating secure invitation…' : 'Request Telegram access'}</button>
+            <button className="bac-btn bac-btn-primary" disabled={!ready || enrollmentBusy || coolingDown}>{request.isPending ? 'Creating secure invitation…' : 'Request Telegram access'}</button>
           </form>
           {request.error && <p role="alert">{request.error.message}</p>}
-          </details>
-          {invite && <div className="tg-enrollment-message" role="status"><strong>Your private invitation is ready</strong>
-            <p>Open with your own Telegram account and tap Start. No numeric Telegram ID is needed for one-tap connections. This link expires in {Math.ceil(((connect.data || request.data)?.expires_in_seconds || 900) / 60)} minutes. If it expires, request a new one after the cooldown. Your administrator reviews the verified request.</p>
-            <a href={invite} target="_blank" rel="noreferrer">Open secure Telegram invitation</a></div>}
-          {!invite && <p className="tg-enrollment-message">If you already started @{bot.username} before, use Connect with Telegram above to bind that Telegram account to your Sterling login.</p>}
+          {!invite && !verified && <p className="tg-enrollment-message">If you already started @{bot.username} before, use Connect with Telegram above to bind that Telegram account to your Sterling login.</p>}
+          </details>}
+
         </>}
       </>}
     </>}

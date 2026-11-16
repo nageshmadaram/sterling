@@ -150,6 +150,8 @@ export function applyAppearance(settings: Appearance, base: string, workspace = 
       // update the WHOLE palette family, including accessible inverse fills.
       // A partial override made borders one hue and primary buttons another.
       const fill = accentFill(settings.accent, base);
+      put('k-on-brand','var(--k-on-accent)');
+      put('k-on-orange','var(--k-on-accent)');
       if (isStellarPreset(p?.id)) put('st-custom-accent', fill);
       for (const name of [
         'k-brand', 'k-brand-deep', 'k-orange', 'k-kite-orange',

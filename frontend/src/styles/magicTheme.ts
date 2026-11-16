@@ -244,6 +244,7 @@ export const MAGIC_DARK_ALIASES = magicAliases('dark');
  * with Europe.
  */
 export const MAGIC_CHROME_ACCENT = {
+  '--k-on-brand': 'var(--text-inverse)',
   '--k-brand': 'var(--accent-primary)',
   '--k-brand-fill': 'var(--accent-primary)',
   '--brand': 'var(--accent-primary)',

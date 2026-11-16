@@ -222,6 +222,7 @@ export const MERIDIAN_DARK_ALIASES = aliases(true);
  * render a solid, never a purple-to-blue wash. Inside KITE the Kite identity stays.
  */
 export const MERIDIAN_CHROME_ACCENT = {
+  '--k-on-brand': 'var(--text-inverse)',
   '--k-brand': 'var(--accent-primary)',
   '--k-brand-fill': 'var(--accent-primary)',
   '--brand': 'var(--accent-primary)',
@@ -290,7 +291,7 @@ export const MERIDIAN_TRADING_CONTRAST = {
     '--k-orange': DEEP_ORANGE,
     // The Kite brand orange is used as TEXT for selected tabs (PCR's OI, Volume, ΔOI) at 3.2:1. Same
     // deeper orange as above; outside KITE the theme's own accent still wins (it is more specific).
-    '--k-brand': DEEP_ORANGE, '--k-kite-orange': DEEP_ORANGE,
+    // Brand stays exact Kite orange; contrast mode changes trading/status ink only.
     '--k-blue': '#2a64b8', '--k-blue-kite': '#2a64b8', '--k-kite-blue': '#2a64b8',
     '--k-green': '#1f7a33',
   },

@@ -88,7 +88,7 @@ export function QuoteDetail({ sym, q, expiry, spotName, spotPx, instrumentName, 
           <div style={{ marginBottom: 16, display: 'flex', gap: 8 }}>
              {onBuy && <button onClick={onBuy} style={{ flex: 1, background: 'var(--k-blue-kite-fill)', color: 'var(--k-on-accent)', border: 'none', borderRadius: 3, height: 32, fontSize: 13, fontWeight: 500, cursor: 'pointer' }}>BUY</button>}
              {onSell && (
-               <button onClick={onSell} style={{ flex: 1, background: 'var(--k-orange)', color: 'var(--k-on-accent)', border: 'none', borderRadius: 3, height: 32, fontSize: 13, fontWeight: 500, cursor: 'pointer' }}>SELL</button>
+               <button onClick={onSell} style={{ flex: 1, background: 'var(--k-orange-fill)', color: 'var(--k-on-orange)', border: 'none', borderRadius: 3, height: 32, fontSize: 13, fontWeight: 500, cursor: 'pointer' }}>SELL</button>
              )}
           </div>
         </>

@@ -113,11 +113,11 @@
 }
 .sterling-signin .signin-code-paste:hover,
 .sterling-signin .signin-code-paste:focus-visible {
-  color: var(--k-kite-orange, #f06428);
+  color: var(--k-kite-orange, #ff5722);
   background: var(--k-surface-2, #f6f7f8);
 }
 .sterling-signin .signin-code-paste:focus-visible {
-  outline: 2px solid var(--k-kite-orange, #f06428);
+  outline: 2px solid var(--k-kite-orange, #ff5722);
   outline-offset: 0;
 }
 
@@ -177,9 +177,9 @@
 }
 .sterling-signin .signin-card input:not([type=checkbox]):focus,
 .sterling-signin .signin-card input:not([type=checkbox]):focus-visible {
-  outline:2px solid var(--k-kite-orange,#ed7644) !important;
+  outline:2px solid var(--k-kite-orange,#ff5722) !important;
   outline-offset:1px !important;
-  border-color:var(--k-kite-orange,#ed7644) !important;
+  border-color:var(--k-kite-orange,#ff5722) !important;
   box-shadow:none !important;
 }
 .sterling-signin .signin-submit {
@@ -190,7 +190,7 @@
   padding:11px 18px;
   border-radius:9px;
   font-size:14px;
-  background:var(--k-brand-fill,var(--k-kite-orange,#ed7644));
+  background:var(--k-brand-fill,var(--k-kite-orange,#ff5722));
 }
 .sterling-signin :is(.signin-submit,.signin-open-app,.signin-start-over,.signin-key-copy,.signin-method-toggle button) {
   touch-action:manipulation;
@@ -204,8 +204,8 @@
   padding:6px 10px; border:1px solid var(--k-border,#dbe1e8); border-radius:999px;
 }
 .sterling-signin .signin-progress .is-current {
-  color:var(--k-brand-fill,var(--k-kite-orange,#ed7644));
-  border-color:var(--k-brand-fill,var(--k-kite-orange,#ed7644));
+  color:var(--k-brand-fill,var(--k-kite-orange,#ff5722));
+  border-color:var(--k-brand-fill,var(--k-kite-orange,#ff5722));
 }
 .sterling-signin .signin-qr-panel {
   display:flex; flex-direction:column; align-items:center; gap:10px;
@@ -226,7 +226,7 @@
   text-decoration:none; cursor:pointer;
 }
 .sterling-signin .signin-open-app {
-  color:var(--k-on-accent,#fff); background:var(--k-brand-fill,var(--k-kite-orange,#ed7644));
+  color:var(--k-on-brand,#0f1115); background:var(--k-brand-fill,var(--k-kite-orange,#ff5722));
   border-color:transparent;
 }
 .sterling-signin .signin-start-over {
@@ -239,7 +239,7 @@
   border-color:var(--k-border,#dbe1e8);
 }
 .sterling-signin :is(.signin-open-app,.signin-key-copy,.signin-start-over,.signin-code-paste,.signin-help button):focus-visible {
-  outline:2px solid var(--k-kite-orange,#ed7644); outline-offset:2px;
+  outline:2px solid var(--k-kite-orange,#ff5722); outline-offset:2px;
 }
 .sterling-signin :is(.signin-copy-status,.signin-helper,.signin-wait) {
   font-size:var(--sdl-type-footnote-size); line-height:1.55; color:var(--k-ink-5,#596574); margin:12px 0;
@@ -262,7 +262,7 @@
 .sterling-signin .signin-help { margin-top:12px; }
 .sterling-signin .signin-help button {
   min-height:44px; padding:9px 0; background:transparent; border:0;
-  color:var(--k-brand-fill,var(--k-kite-orange,#ed7644));
+  color:var(--k-brand-fill,var(--k-kite-orange,#ff5722));
   text-decoration:underline; text-underline-offset:3px;
   font-size:var(--sdl-type-footnote-size); font-weight:650; cursor:pointer;
 }
@@ -305,3 +305,10 @@
 }
 .sterling-signin .signin-mobile-app-launch .signin-helper { margin:0; }
 .sterling-signin .signin-auto-verify-hint { margin:8px 0 0; font-size:var(--sdl-type-footnote-size); line-height:1.4; color:var(--k-ink-5,#596574); }
+
+/* Sign-in retains the requested Kite brand across presentation presets. */
+.sterling-signin {
+  --k-brand:var(--k-kite-orange);
+  --k-brand-fill:var(--k-kite-orange-fill);
+  --k-on-brand:var(--k-on-orange);
+}

@@ -219,7 +219,7 @@ export function SignalEngineOrderSettings() {
                 background: 'var(--k-brand, #ff5722)',
                 border: 'none',
                 borderRadius: 5,
-                color: '#fff',
+                color: 'var(--k-on-brand)',
                 cursor: 'pointer',
               }}
             >

@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, cleanup, fireEvent, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, cleanup, fireEvent, waitFor, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 const api = vi.hoisted(() => ({get:vi.fn(),post:vi.fn()}));
@@ -8,6 +8,7 @@ import { MyTelegramCard } from '../MyTelegramCard';
 
 const show = () => render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><MyTelegramCard /></QueryClientProvider>);
 const empty = {binding:{status:'unlinked',telegram_id:'',features:[],verified:false},bot:{configured:true,username:'SterlingUserBot',bot_link:'https://t.me/SterlingUserBot'}};
+afterEach(()=>{cleanup();vi.useRealTimers();});
 beforeEach(()=>{cleanup();vi.resetAllMocks();api.get.mockResolvedValue(empty);});
 
 describe('Sterling user Telegram enrollment',()=>{
@@ -79,4 +80,37 @@ describe('Sterling user Telegram enrollment',()=>{
     expect(screen.getByRole('button',{name:'Request Telegram access'})).toBeDisabled();
     expect(api.post).not.toHaveBeenCalled();
   });
+});
+
+
+it('reuses a valid invitation and blocks duplicate requests during cooldown',async()=>{
+  api.post.mockResolvedValue({status:'pending',bot_link:'https://t.me/SterlingUserBot?start=test',expires_in_seconds:900});
+  show();fireEvent.click(await screen.findByRole('button',{name:'Connect with Telegram'}));
+  expect(await screen.findByRole('link',{name:'Open secure Telegram invitation'})).toBeVisible();
+  expect(screen.queryByRole('button',{name:'Connect with Telegram'})).toBeNull();
+  expect(screen.getByRole('button',{name:/New link available in/})).toBeDisabled();
+  expect(screen.getByRole('button',{name:'Request Telegram access'})).toBeDisabled();
+  expect(api.post).toHaveBeenCalledTimes(1);
+});
+
+it('removes expired invitations and allows a fresh connection',async()=>{
+  api.post.mockResolvedValue({status:'pending',bot_link:'https://t.me/SterlingUserBot?start=test',expires_in_seconds:1});
+  show();fireEvent.click(await screen.findByRole('button',{name:'Connect with Telegram'}));
+  await screen.findByRole('link',{name:'Open secure Telegram invitation'});
+  expect(await screen.findByText(/Your invitation expired/,{},{timeout:2500})).toBeVisible();
+  expect(screen.queryByRole('link',{name:'Open secure Telegram invitation'})).toBeNull();
+  expect(screen.getByRole('button',{name:'Connect with Telegram'})).toBeDisabled(); // 60s replacement limit remains in force.
+});
+
+it.each(['verified','revoked'])('removes invitation on server-confirmed %s state',async(status)=>{
+  api.post.mockResolvedValue({status:'pending',bot_link:'https://t.me/SterlingUserBot?start=test',expires_in_seconds:900});
+  const q=new QueryClient({defaultOptions:{queries:{retry:false}}});
+  render(<QueryClientProvider client={q}><MyTelegramCard /></QueryClientProvider>);
+  fireEvent.click(await screen.findByRole('button',{name:'Connect with Telegram'}));
+  await screen.findByRole('link',{name:'Open secure Telegram invitation'});
+  const updated={...empty,binding:{...empty.binding,status,verified:status==='verified'}};
+  api.get.mockResolvedValue(updated);
+  await act(async()=>{await q.cancelQueries({queryKey:['telegram-user-me']});q.setQueryData(['telegram-user-me'],updated);});
+  await waitFor(()=>expect(screen.queryByRole('link',{name:'Open secure Telegram invitation'})).toBeNull());
+  expect(api.post).toHaveBeenCalledTimes(1);
 });

@@ -43,7 +43,7 @@
 .i8lp-glyph i{display:block;height:4px;width:22px;border-radius:2px;background:var(--k-dim);opacity:.5}
 .i8lp-variety{display:inline-flex;padding:3px;border-radius:999px;background:var(--k-bg,transparent);border:1px solid var(--k-border);gap:2px;justify-self:start}
 .i8lp-variety button{padding:5px 12px;border-radius:999px;border:0;background:transparent;color:var(--k-dim);font-size:11.5px;font-weight:600;cursor:pointer}
-.i8lp-variety button[aria-checked=true]{background:var(--profile-selection-fill,var(--k-brand-fill,var(--k-brand)));color:#fff}
+.i8lp-variety button[aria-checked=true]{background:var(--profile-selection-fill,var(--k-brand-fill,var(--k-brand)));color:var(--k-on-brand)}
 .i8lp-tabs{display:flex;gap:4px}
 .i8lp-tabs button{padding:4px 10px;border-radius:6px;border:1px solid var(--k-border);background:transparent;color:var(--k-text);font-size:11.5px;cursor:pointer}
 .i8lp-tabs button[aria-selected=true]{border-color:var(--profile-selection-accent,var(--k-brand));color:var(--profile-selection-accent,var(--k-brand));font-weight:600}

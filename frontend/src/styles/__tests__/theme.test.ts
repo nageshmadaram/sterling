@@ -54,8 +54,9 @@ describe('theme tokens', () => {
     expect(split.map(([l, d]) => `${l} -> ${[...d].join(', ')}`)).toEqual([]);
   });
 
-  it('actually changes colour in dark — no token is a no-op', () => {
-    const unchanged = THEME_TOKENS.filter(([, l, d]) => l.toLowerCase() === d.toLowerCase());
+  it('retains exact brand identity while adapting other tokens in dark', () => {
+    const stable = new Set(['brand','orange','kite-orange','brand-fill','orange-fill','kite-orange-fill','brand-deep','on-brand','on-orange']);
+    const unchanged = THEME_TOKENS.filter(([name, l, d]) => !stable.has(name) && l.toLowerCase() === d.toLowerCase());
     expect(unchanged.map(([n]) => n)).toEqual([]);
   });
 
@@ -65,7 +66,7 @@ describe('theme tokens', () => {
     const surface = THEME_TOKENS.find((t) => t[0] === 'surface')![2];
     // Fills and hairlines are not text and are exempt; on-accent is measured
     // against its accent, not against the page.
-    const exempt = /^(bg|surface|border|hairline|tint|on-accent)/;
+    const exempt = /^(bg|surface|border|hairline|tint|on-accent|on-brand|on-orange)/;
     const failures: string[] = [];
     for (const [name, , dark] of THEME_TOKENS) {
       if (exempt.test(name)) continue;
@@ -77,13 +78,12 @@ describe('theme tokens', () => {
 
   it('preserves the original Kite orange rather than recoloring its active borders', () => {
     const token = (name: string) => THEME_TOKENS.find((entry) => entry[0] === name)!;
-    expect(token('brand')[1]).toBe('#f06428');
+    expect(token('brand')[1]).toBe('#ff5722');
     expect(token('orange')[1]).toBe('#ff5722');
-    expect(token('brand')[2]).toBe('#ff7a45');
-    // White text uses its own accessible background rather than a
-    // brand-destructive global recolor.
-    expect(contrast(token('brand-fill')[1], token('on-accent')[1])).toBeGreaterThanOrEqual(4.5);
-    expect(contrast(token('orange-fill')[1], token('on-accent')[1])).toBeGreaterThanOrEqual(4.5);
+    expect(token('brand')[2]).toBe('#ff5722');
+    // Dark text retains contrast on the exact requested orange fill.
+    expect(contrast(token('brand-fill')[1], token('on-brand')[1])).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(token('orange-fill')[1], token('on-orange')[1])).toBeGreaterThanOrEqual(4.5);
   });
 
   it('preserves the pre-audit light-mode blues rather than darkening borders and labels', () => {
@@ -115,12 +115,12 @@ describe('theme tokens', () => {
     }
   });
 
-  it('keeps light-mode primary accent fills readable with on-accent text', () => {
+  it('keeps light-mode accent fills readable with their paired text', () => {
     // No known-deficit allowlist: newly introduced contrast failures must fail CI.
     const foreground = THEME_TOKENS.find((t) => t[0] === 'on-accent')![1];
     for (const filled of ['blue-kite-fill', 'blue-fill', 'blue-deep', 'brand-fill', 'orange-fill', 'green', 'violet', 'warn', 'amber-3']) {
       const background = THEME_TOKENS.find((t) => t[0] === filled)![1];
-      expect(contrast(background, foreground), `${filled} light`).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(background, /orange|brand/.test(filled) ? THEME_TOKENS.find(t=>t[0]==='on-orange')![1] : foreground), `${filled} light`).toBeGreaterThanOrEqual(4.5);
     }
   });
 
