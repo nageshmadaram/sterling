@@ -238,3 +238,40 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
   "todo_id": "890ab2ea3553"
 }
 ```
+
+## Home-style warm primary button restoration — 17 November 2026
+
+- Status: pending live tracker reconciliation, CI execution, approval and publication.
+- Pull request: https://github.com/nageshmadaram/sterling/pull/691
+
+```sterling-work-record
+{
+  "id": "pending:home-style-orange-actions-20261117",
+  "status": "pending",
+  "title": "Restore selected Home-style warm colors on Sterling primary actions",
+  "branch": "fix/home-style-primary-actions-20261117",
+  "goal": "Replace oversaturated solid-orange primary button backgrounds with the user-approved Home-tab warm surface while preserving brand identity and application behavior.",
+  "scope": "frontend/public/login.html, frontend/src/styles/theme.ts, stellar.css, product.css, globals.css, frontend/src/appearance/store.ts, broker/account/connection/layout action presentation, isolated login, theme and browser regression tests. No backend, database, trading or order changes.",
+  "blocker": "The Sterling operator tracking runtime is unavailable through the connected tools, the connected desktop Box cannot start because credits are exhausted, and GitHub Actions jobs ended without executing steps. The live host and Android screenshots are not available for review.",
+  "plan": [
+    "Apply the Home warm palette to orange primary actions with accessible foregrounds and preserve #FF5722 as the identity/border/focus color.",
+    "Keep explicit custom accents and AA-safe colors in light, dark, Stellar, Sterling Control, Magic, Meridian and Europe variants; leave semantic trading/status actions untouched.",
+    "Run node login tests, frontend Vitest, TypeScript, production build and browser computed-style tests on a provisioned runner.",
+    "After required independent review and repository protections, publish via the reviewed frontend-only path and validate exact SHA plus real Android mobile login/MFA screens."
+  ],
+  "verification": [
+    "1. On /login at 360 px Android viewport, expect Continue, Verify and sign in, authenticator openers and recovery completion to have warm peach background, orange text, visible border and no horizontal overflow.",
+    "2. In light and dark workspace themes, expect primary actions to use the Home warm style with normal, hover, pressed, focus and disabled states readable.",
+    "3. Verify password visibility, MFA auto-verification, recovery and workspace navigation are unchanged; no broker or trading state changes.",
+    "4. Compare published HTTPS build SHA with approved merged commit; inspect actual Android screenshots before marking complete."
+  ],
+  "validation": [
+    "Source patch committed on branch, originating from main 1e180f872b7521d4939e246512326b19d0892c08; PR #691 is open and unmerged.",
+    "Static check confirms public login authentication JavaScript below /login-qr.js was unchanged; only frontend and this release record are in scope.",
+    "Warm action token contrast light is at least 4.6:1 across resting, hover and pressed; dark action ink is above 8:1 across those states, based on token arithmetic.",
+    "Regression test source committed, but no tests or build are represented as executed; GitHub Actions failed without job steps/logs and Travis CI had not delivered a passing result.",
+    "Local and public runtime identities, independent approval and Android visual acceptance remain unverified."
+  ],
+  "reconciliation": "When the real Sterling To-do operator is available, find or create the corresponding To-do entry, save the exact user request, PR, acceptance checks and actual validation results, read it back, and only then replace this pending reference with a genuine saved ID."
+}
+```
