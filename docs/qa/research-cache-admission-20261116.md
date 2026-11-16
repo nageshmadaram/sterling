@@ -62,3 +62,14 @@ the established danger-text ink with the SDL status-danger fallback. Dedicated
 browser audits check the actual rendered alert contrast in both themes; this
 changes warning text only, preserving chart/trade colours. The separate Settings
 Card dark preset issue remains in draft #686 and is not duplicated here.
+
+
+Integrated upstream fixture correction: the first complete candidate frontend
+run reported 3,668 passes and one failure in an unchanged Administration test.
+Its source matches current main exactly. The test still expected the old
+Telegram Control title and bot setup as the initial section, despite the
+approved Telegram workspace/review-first UI. The fixture now verifies that
+review opens first, then explicitly opens Bot connections; administrator-only
+system-bot assertions remain, with no configuration writes. This test-only
+repair changes no production authentication, bot permissions or Telegram sends.
+The original failure and final rerun results are retained separately.
