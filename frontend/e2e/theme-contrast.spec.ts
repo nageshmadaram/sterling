@@ -17,10 +17,13 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
         const admin = route === '/administration';
         await page.setViewportSize({width,height:900});
         const base = PRESET_BASE[mode] ?? mode;
-        const appearance = PRESET_BASE[mode] ? JSON.stringify({
-          base, preset: mode, font: 'preset', motion: 'system',
+        // Audit the overview and its theme controls. The default entry chooser
+        // is covered separately by workspace-start-screen.spec.ts.
+        const appearance = JSON.stringify({
+          base, preset: PRESET_BASE[mode] ? mode : '', startScreen: 'overview',
+          font: 'preset', motion: 'system',
           background: 'plain', corners: 'preset', accent: '', favorites: []
-        }) : null;
+        });
         await page.addInitScript(([theme, saved]) => {
           if (window.top !== window) return; // Opaque media frames cannot access localStorage.
           // Seed only once. Reseeding on page.reload() hides persistence

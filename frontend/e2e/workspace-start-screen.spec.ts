@@ -12,7 +12,8 @@ function appearance(theme: GuidelineTheme, startScreen?: 'chooser' | 'overview')
 }
 async function openAppearance(page: Page) {
   await page.getByRole('button',{name:'Menu',exact:true}).click();
-  await page.getByRole('button',{name:'Appearance',exact:true}).click();
+  await page.getByRole('dialog',{name:'Account and navigation'})
+    .getByRole('button',{name:/^Appearance(?:\s|$)/}).click();
   await expect(page.getByRole('group',{name:'After sign-in'})).toBeVisible();
 }
 async function selectStart(page: Page, name: string, value: string) {
@@ -68,15 +69,26 @@ for (const startScreen of ['chooser','overview'] as const) test(`@flow:workspace
   await mockGuidelinesApp(page,'light',false,false,true,{sterling_appearance_v1:JSON.stringify({...JSON.parse(appearance('light',startScreen)),interfaceGuidelines:false})});
   let signedIn=false;
   await page.route('**/api/v1/auth/me',route=>route.fulfill(signedIn?{json:{user_id:'guidelines',username:'Viewer',role:'user',administrator:false,features:{kite:false,radio:true,tv:true},visibility:{kite:false,radio:true,tv:true},policy_revision:1}}:{status:401,json:{detail:'Sign in'}}));
-  await page.route('**/api/v1/auth/login',route=>{signedIn=true;return route.fulfill({json:{access_token:'synthetic-access',refresh_token:'synthetic-refresh',token_type:'bearer'}});});
+  const challenge='synthetic-start-screen-challenge';
+  await page.route('**/api/v1/auth/login',route=>route.fulfill({json:{challenge_token:challenge,requires_totp:true,setup_required:false}}));
+  await page.route('**/api/v1/auth/mfa/verify',route=>{
+    const body=route.request().postDataJSON();
+    if(body.challenge_token!==challenge||body.code!=='123456')return route.fulfill({status:401,json:{detail:'Synthetic verification refused'}});
+    signedIn=true;
+    return route.fulfill({json:{access_token:'synthetic-access',refresh_token:'synthetic-refresh',token_type:'bearer'}});
+  });
   let release!:()=>void;const hold=new Promise<void>(resolve=>{release=resolve;});
   await page.route('**/api/v1/auth/preferences',async route=>{if(route.request().method()==='GET')await hold;return route.fallback();});
-  await page.goto('/?sterling_login=1');await expect(page.locator('html')).toHaveAttribute('data-startup','ready',{timeout:15000});
-  await page.getByLabel('Username',{exact:true}).fill('viewer');await page.getByLabel('Password',{exact:true}).fill('Synthetic-password-123');await page.getByRole('button',{name:'Sign in',exact:true}).click();
-  await expect(page.locator('html')).toHaveAttribute('data-startup','loading');
-  await expect(page.getByRole('status',{name:'Loading Sterling',exact:true})).toBeVisible();
-  await expect(page.getByRole('dialog',{name:'Choose your workspace'})).toBeHidden();
-  release();
+  try{
+    await page.goto('/?sterling_login=1');await expect(page.locator('html')).toHaveAttribute('data-startup','ready',{timeout:15000});
+    await page.getByLabel('Username',{exact:true}).fill('viewer');await page.getByLabel('Password',{exact:true}).fill('Synthetic-password-123');await page.getByRole('button',{name:'Sign in',exact:true}).click();
+    await expect(page.getByRole('form',{name:'Sterling authenticator verification'})).toBeVisible();
+    await expect(page.getByRole('dialog',{name:'Choose your workspace'})).toBeHidden();
+    await page.getByLabel('6-digit authenticator code').fill('123456');
+    await expect(page.locator('html')).toHaveAttribute('data-startup','loading');
+    await expect(page.getByRole('status',{name:'Loading Sterling',exact:true})).toBeVisible();
+    await expect(page.getByRole('dialog',{name:'Choose your workspace'})).toBeHidden();
+  }finally{release();}
   if(startScreen==='chooser'){
     const dialog=page.getByRole('dialog',{name:'Choose your workspace'});await expect(dialog).toBeVisible();await expect(dialog.getByRole('button',{name:'Open Kite',exact:true})).toHaveCount(0);await dialog.getByRole('button',{name:'Open Space',exact:true}).click();await expect(page).toHaveURL(/\/tv$/);
   }else{
