@@ -68,7 +68,7 @@ for(const [width,theme] of [[320,'light'],[320,'dark'],[1440,'light']] as const)
     await page.getByRole('button',{name:'Inspect',exact:true}).click();await expect(page.getByText('2.000',{exact:true})).toBeVisible();
     await page.getByRole('button',{name:'Fixture change cached chain account',exact:true}).click();
     await expect(page.getByText('2.000',{exact:true})).toHaveCount(0);
-    await expect(page.getByRole('alert')).toContainText('different account or options exchange');
+    await expect(page.getByRole('alert').filter({hasText:'different account or options exchange'})).toBeVisible();
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);expect(writes).toEqual([]);
     await test.info().attach('rejected-chain-account',{body:await page.screenshot({fullPage:true}),contentType:'image/png'});
   });
