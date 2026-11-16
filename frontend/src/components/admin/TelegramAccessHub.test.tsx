@@ -139,3 +139,14 @@ it.each(['preset', 'checkbox', 'expiry'])('blocks stale %s permission edits afte
   await waitFor(() => expect(api.put).toHaveBeenCalledWith(
     '/api/v1/admin/telegram-user/users/owner/approval', expect.objectContaining({expected_revision:4})));
 });
+
+
+it('opens the review queue first and keeps bot setup separate',async()=>{
+  api.get.mockResolvedValue({...base,users:[{...base.users[0],dashboard_requested_ms:Date.now()}]});
+  const q=new QueryClient({defaultOptions:{queries:{retry:false}}});
+  render(<QueryClientProvider client={q}><TelegramAccessHub /></QueryClientProvider>);
+  expect(await screen.findByText('1 user needs your review')).toBeVisible();
+  expect(screen.getByRole('combobox',{name:'Access state'})).toHaveValue('review');
+  expect(screen.queryByText('Platform bot')).toBeNull();
+  expect(api.put).not.toHaveBeenCalled();expect(api.post).not.toHaveBeenCalled();
+});
