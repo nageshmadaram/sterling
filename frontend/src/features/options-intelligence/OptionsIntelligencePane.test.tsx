@@ -1,7 +1,7 @@
 import {act,cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
-import {writeKiteExchanges} from '../../utils/kiteExchanges';
+import {DEFAULT_KITE_EXCHANGES,writeKiteExchanges} from '../../utils/kiteExchanges';
 const state=vi.hoisted(()=>({account:'broker-a',connected:true,get:vi.fn(),options:{
   featureVersions:{fno:'enhanced',pcr:'enhanced',chain:'enhanced'},
   commercialUseEnabled:false,extendedVersionEnabled:true,
@@ -27,7 +27,7 @@ beforeEach(()=>{
     return {account_id:url.searchParams.get('account_id'),quotes:{}};
   });
 });
-afterEach(()=>{cleanup();client.clear();vi.restoreAllMocks();});
+afterEach(()=>{cleanup();client.clear();vi.restoreAllMocks();writeKiteExchanges(DEFAULT_KITE_EXCHANGES);});
 const renderPane=()=>render(<QueryClientProvider client={client}><OptionsIntelligencePane/></QueryClientProvider>);
 it('reacts while mounted, excludes disabled cached exchanges, and refreshes only enabled requests',async()=>{
   renderPane();
@@ -126,4 +126,20 @@ it('requires the existing verified account gate before admitting manual payoff',
   expect(screen.getByRole('heading',{name:'Broker connection not verified'})).toBeTruthy();
   expect(screen.queryByRole('heading',{name:'Expiry payoff laboratory'})).toBeNull();
   expect(state.get).not.toHaveBeenCalled();
+});
+
+it('excludes cached and late BFO results under quota failure and preserves account isolation',async()=>{
+  const view=renderPane();fireEvent.click(screen.getByRole('button',{name:'Load All F&O'}));
+  expect(await screen.findByRole('button',{name:/SENSEX/})).toBeTruthy();
+  vi.spyOn(Storage.prototype,'setItem').mockImplementation(()=>{throw new DOMException('Quota','QuotaExceededError');});
+  act(()=>{writeKiteExchanges(['NSE','NFO']);});
+  expect(screen.queryByRole('button',{name:/SENSEX/})).toBeNull();
+  act(()=>{client.setQueryData(['kite-options-intelligence','broker-a','instruments','BFO'],master('BFO'));});
+  expect(screen.queryByRole('button',{name:/SENSEX/})).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Refresh universe'}));
+  await waitFor(()=>expect(state.get).toHaveBeenCalledTimes(1));
+  expect(state.get.mock.calls[0][0]).toContain('exchange=NFO');
+  state.account='broker-b';view.rerender(<QueryClientProvider client={client}><OptionsIntelligencePane/></QueryClientProvider>);
+  expect(screen.queryByRole('button',{name:/NIFTY|SENSEX/})).toBeNull();
+  expect(screen.getByRole('button',{name:'Load All F&O'})).toBeTruthy();expect(state.get).toHaveBeenCalledTimes(1);
 });
