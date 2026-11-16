@@ -59,7 +59,7 @@
 .options-lab-boundary{border:1px solid var(--lab-border);border-radius:var(--sdl-radius-lg);padding:14px;margin-top:16px;color:var(--lab-muted);font-size:var(--sdl-type-footnote-size)}
 .options-lab-boundary summary{cursor:pointer;font-weight:700;color:var(--lab-text)}
 .options-lab-boundary p{line-height:1.5}
-.options-lab [role=alert]{color:var(--k-red,var(--sdl-chart-19))}
+.options-lab [role=alert]{color:var(--k-danger-ink,var(--sdl-status-danger))}
 @media(max-width:650px){.options-lab{padding:12px}.options-lab-hero{min-height:175px}.options-lab-orbit{display:none}.options-lab-depth{width:100%;margin-left:0}.options-lab-bars{height:220px;gap:2px}.options-lab-strike{flex:0 0 30px}}
 @media(prefers-reduced-motion:reduce){.options-lab-orbit,.options-lab-orbit-core,.options-lab-orbit i{transform:none}}
 

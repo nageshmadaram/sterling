@@ -54,3 +54,11 @@ browsers. Fault-injection controls exist only in the e2e mount.
 Initial focused validation: 60 tests PASS before the final disabled-venue note
 case. Final immutable-head results are recorded in the PR and live To-do after
 execution. Keep draft until independent review and release acceptance.
+
+
+Warning readability: the existing trading/chart-red alert foreground failed the
+browser colour-contrast audit on the light research surface. Research alerts use
+the established danger-text ink with the SDL status-danger fallback. Dedicated
+browser audits check the actual rendered alert contrast in both themes; this
+changes warning text only, preserving chart/trade colours. The separate Settings
+Card dark preset issue remains in draft #686 and is not duplicated here.

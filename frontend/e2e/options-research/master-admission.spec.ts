@@ -1,4 +1,5 @@
 import {expect,test} from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
 const master=(exchange:string,account:string)=>({account_id:account,exchange,
   source:'authenticated_broker_instrument_master',listing_scope:'all_rows_in_returned_broker_master',count:1,master_rows:1,
   instruments:[{exchange,segment:exchange+'-FUT',instrument_type:'FUT',name:exchange==='NFO'?'NIFTY':'SENSEX',
@@ -37,6 +38,7 @@ for(const width of [320,375,768,960,1440])for(const theme of ['light','dark']){
     await page.getByRole('button',{name:'Fixture change cached master account',exact:true}).click();
     await expect(page.getByRole('button',{name:/NIFTY NFO · nearest/})).toHaveCount(0);
     await expect(page.getByRole('alert')).toContainText('could not be verified');expect(reads).toHaveLength(6);
+    const contrast=await new AxeBuilder({page}).include('.options-lab [role="alert"]').withRules(['color-contrast']).analyze();expect(contrast.violations).toEqual([]);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
     await test.info().attach('rejected-master-scope',{body:await page.screenshot({fullPage:true}),contentType:'image/png'});
     activeAccount='broker-b';await page.getByRole('button',{name:'Fixture switch account',exact:true}).click();
@@ -69,6 +71,7 @@ for(const [width,theme] of [[320,'light'],[320,'dark'],[1440,'light']] as const)
     await page.getByRole('button',{name:'Fixture change cached chain account',exact:true}).click();
     await expect(page.getByText('2.000',{exact:true})).toHaveCount(0);
     await expect(page.getByRole('alert').filter({hasText:'different account or options exchange'})).toBeVisible();
+    const contrast=await new AxeBuilder({page}).include('.options-lab [role="alert"]').withRules(['color-contrast']).analyze();expect(contrast.violations).toEqual([]);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);expect(writes).toEqual([]);
     await test.info().attach('rejected-chain-account',{body:await page.screenshot({fullPage:true}),contentType:'image/png'});
   });
