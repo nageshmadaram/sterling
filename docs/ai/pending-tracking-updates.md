@@ -198,12 +198,12 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
 ```sterling-work-record
 {
   "id": "pending:telegram-flow-audit-20261116",
-  "status": "pending",
+  "status": "reconciled",
   "title": "Audit Telegram onboarding and read-only dashboard continuation PR 679",
   "branch": "fix/telegram-enrollment-flow-guidance-20261115",
   "goal": "Fix concrete onboarding, approval and read-only disclosure defects from 784d41048e5210421647ca9af04e875edcac8f98 without live trading or release changes.",
   "scope": "Telegram user policy, bot, read-only desk, administrator approval UI and regression tests; PR https://github.com/nageshmadaram/sterling/pull/679.",
-  "blocker": "Live tracker access requires production environment/credential loading via scripts/sterling_todo.py; no credential-free authenticated tracker session is available within the user prohibition on handling credentials. No substitute database initialized.",
+  "blocker": "Initial deferred tracking was reconciled using the configured operator runtime without disclosing or editing credential fields.",
   "plan": [
     "Trace enrollment, administrator grants, scoped Kite reads and persisted signals.",
     "Fix confirmed gaps, add regressions, run isolated backend/frontend/build validation.",
@@ -218,9 +218,12 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
     "Final candidate: Python 3.12, pytest tests/test_telegram_*.py plus test_account_policy.py, test_configuration_policy.py, test_kite_auth_persistence.py, test_kite_router.py and test_kite_orders.py: 535 passed, 5 deprecation warnings in 128.78s. Clean environment, disposable state and mock integrations.",
     "Five Telegram frontend Vitest files: 34 passed. TypeScript and Vite production build passed; existing large-chunk advisory.",
     "Negative control on original 784d41048e5210421647ca9af04e875edcac8f98: targeted pre-strict regression selection exposed 12 backend failures and 3 stale-edit UI failures; 5 defensive malformed-position checks already passed.",
-    "GitHub CI run 43728110890 job 132854375689 annotation confirms no start due to failed payments/spending limit; no independent submitted review. Source only, not merged/deployed; real bot/Kite/device and migration/restore acceptance pending."
+    "GitHub CI run 43728110890 job 132854375689 annotation confirms no start due to failed payments/spending limit; no independent submitted review. Source only, not merged/deployed; real bot/Kite/device and migration/restore acceptance pending.",
+    "Final combined source including main security fix: 594 backend tests, 34 frontend tests, TypeScript and production build passed. Fresh rollback restore passed for two databases with no coverage gaps.",
+    "Deployed backend and frontend dbf6b8f289091b10c3a66a890d9e537f70825cea. Four signed local/public health/build identity checks passed. Browser verified signed-in Notifications > Telegram workspace. Both broker REST inventories readable and two Telegram poll owners active.",
+    "SAFE_MODE, frozen strategy manifest hashes and operator controls unchanged; live execution remains false. Known external holding untouched; no broker orders, credential changes, manual lease clearing or re-freeze. Existing live-feed WebSocket 403 warning remains."
   ],
-  "reconciliation": "When credential-free tracker access is available, find/create the real KITE item, save all details and PR/commit references, read back, then mark this record reconciled with the real todo_id.",
+  "reconciliation": "Completed: real KITE item 890ab2ea3553 is done and was read back; follow-up 8b9105ea246b is next for private Telegram/device acceptance. Preserve this historical record and use the real saved KITE ID for future work.",
   "release_explanation": {
     "User summary": "Close Telegram enrollment, approval and read-only data gaps.",
     "User detail": [
@@ -231,6 +234,7 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
     ],
     "Why it matters": "Consistent onboarding and explicit approval preserve scoped private data access."
   },
-  "delivery_status": "Local implementation and validation complete for draft PR #679; publication pending at record creation. No merge/deploy or live state changes. Reconcile final commit reference from PR #679."
+  "delivery_status": "PR #679 merged and deployed as dbf6b8f289091b10c3a66a890d9e537f70825cea, verified locally and publicly. User explicitly waived independent review and skipped CI/CD for this manual release; GitHub protections unchanged. This reconciliation is documentation only and does not change the pinned deployed runtime.",
+  "todo_id": "890ab2ea3553"
 }
 ```
