@@ -1,9 +1,11 @@
 import {useMemo,useState} from 'react';
 import {
   analyzeExpiryPayoff,expiryPayoffAt,expiryPayoffSamples,
+  formatExpiryScenarioPrice,parseManualInrAmount,
   type PayoffLeg,type OptionRight,type PositionSide,
 } from './expiryPayoff';
 import {evaluateExpiryScenarioGrid,parseScenarioPrices} from './scenarioGrid';
+import {buildPercentageStress} from './percentageStress';
 import {PAYOFF_TEMPLATES,payoffTemplateLegs,type PayoffTemplateId} from './payoffTemplates';
 import {exportResearchConfiguration,parseResearchConfiguration} from './researchConfiguration';
 import './expiryPayoff.css';
@@ -21,7 +23,7 @@ const FIELD_NAMES:readonly (keyof Pick<Draft,'strike'|'premiumPerUnit'|'contract
   'strike','premiumPerUnit','contracts','unitsPerContract','entryFeeInr',
 ];
 function numeric(input:string):number{
-  return input.trim()?Number(input):Number.NaN;
+  return parseManualInrAmount(input)??Number.NaN;
 }
 const toLeg=(draft:Draft):PayoffLeg=>({
   id:draft.id,right:draft.right,side:draft.side,
@@ -51,6 +53,10 @@ export function IndependentExpiryPayoffWorkbench(){
   const [expiryDate,setExpiryDate]=useState('');
   const [scenarioPrice,setScenarioPrice]=useState('');
   const [scenarioPrices,setScenarioPrices]=useState('');
+  const [stressReference,setStressReference]=useState('');
+  const [stressChanges,setStressChanges]=useState('');
+  const [confirmStress,setConfirmStress]=useState(false);
+  const [stressStatus,setStressStatus]=useState('');
   const [rangeMax,setRangeMax]=useState('');
   const [showMethod,setShowMethod]=useState(false);
   const [configurationText,setConfigurationText]=useState('');
@@ -68,6 +74,16 @@ export function IndependentExpiryPayoffWorkbench(){
   const maxPrice=numeric(rangeMax),spot=numeric(scenarioPrice);
   const scenario=result&&Number.isFinite(spot)?expiryPayoffAt(legs,spot):null;
   const enteredScenarioPrices=useMemo(()=>parseScenarioPrices(scenarioPrices),[scenarioPrices]);
+  const stress=useMemo(()=>buildPercentageStress(stressReference,stressChanges),
+    [stressReference,stressChanges]);
+  const clearStress=()=>{
+    setStressReference('');setStressChanges('');setConfirmStress(false);setStressStatus('');
+  };
+  const useStress=()=>{
+    if(!stress.ok)return;
+    setScenarioPrices(stress.pricesText);setConfirmStress(false);
+    setStressStatus('Manual stress prices applied. Verify these assumptions before using the results.');
+  };
   const scenarioGrid=useMemo(()=>result&&enteredScenarioPrices?
     evaluateExpiryScenarioGrid(legs,enteredScenarioPrices):null,[result,enteredScenarioPrices,legs]);
   const points=useMemo(()=>result?expiryPayoffSamples(legs,maxPrice,160):[],
@@ -96,6 +112,7 @@ export function IndependentExpiryPayoffWorkbench(){
     setConfirmReplace(false);
     setScenarioPrice('');
     setScenarioPrices('');
+    clearStress();
     setRangeMax('');
   };
   const configuration=useMemo(()=>parseResearchConfiguration(configurationText),[configurationText]);
@@ -115,7 +132,8 @@ export function IndependentExpiryPayoffWorkbench(){
       strike:String(leg.strike),premiumPerUnit:String(leg.premiumPerUnit),
       contracts:String(leg.contracts),unitsPerContract:String(leg.unitsPerContract),entryFeeInr:String(leg.entryFeeInr)})));
     setNextId(nextId+saved.legs.length);setUnderlying(saved.underlying);setExpiryDate(saved.expiry);
-    setScenarioPrices(saved.scenarioPrices.join(','));setScenarioPrice('');setRangeMax('');
+    setScenarioPrices(saved.scenarioPrices.map(price=>formatExpiryScenarioPrice(price)!).join(','));
+    setScenarioPrice('');setRangeMax('');clearStress();
     setConfirmReplace(false);setConfirmImport(false);
     setConfigurationStatus('Imported manual assumptions. Verify contract identity, premiums, units and fees independently.');
   };
@@ -295,10 +313,44 @@ export function IndependentExpiryPayoffWorkbench(){
         </div>
         <section className="independent-payoff-scenario-grid" aria-label="Explicit scenario stress table">
           <h4>Manual scenario matrix</h4>
+          <details className="independent-payoff-stress">
+            <summary>Build a manual percentage stress grid</summary>
+            <p>Enter a reference price and the percentage changes you want to compare.
+              Each expiry price is reference × (1 + change / 100). Nothing is filled automatically.</p>
+            <label>Reference underlying price (₹)
+              <input aria-label="Stress reference price" inputMode="decimal" maxLength={64}
+                value={stressReference} onChange={event=>{
+                  setStressReference(event.target.value);setConfirmStress(false);setStressStatus('');
+                }}/>
+            </label>
+            <label>Percentage changes, separated by commas
+              <input aria-label="Stress percentage changes" maxLength={1024}
+                value={stressChanges} onChange={event=>{
+                  setStressChanges(event.target.value);setConfirmStress(false);setStressStatus('');
+                }}/>
+            </label>
+            <p>Up to 24 distinct changes from −100% to +1000%, with at most four decimal places.
+              Generated prices must fit the eight-decimal research limit; no rounding is applied.</p>
+            {stress.ok?<p aria-live="polite">Preview expiry prices (₹): {stress.pricesText}</p>
+              :(stressReference.trim()||stressChanges.trim())&&<p role="alert">{stress.error}</p>}
+            <button type="button" disabled={!stress.ok} onClick={()=>{
+              if(scenarioPrices.trim())setConfirmStress(true);else useStress();
+            }}>Use stress prices</button>
+            {confirmStress&&<div role="group" aria-label="Confirm scenario replacement">
+              <p>Replace the current scenario prices with this preview? Legs and the single-price scenario stay unchanged.</p>
+              <button type="button" disabled={!stress.ok} onClick={useStress}>Confirm replace scenarios</button>
+              <button type="button" onClick={()=>setConfirmStress(false)}>Cancel scenario replacement</button>
+            </div>}
+            {stressStatus&&<p role="status">{stressStatus}</p>}
+            <p>These are manual stress assumptions, not market observations or predicted moves.
+              Configuration export saves the resulting expiry prices.</p>
+          </details>
           <label>Expiry prices to compare (₹), separated by commas
             <input aria-label="Scenario matrix expiry prices"
               value={scenarioPrices}
-              onChange={e=>setScenarioPrices(e.target.value)}
+              onChange={e=>{
+                setScenarioPrices(e.target.value);setConfirmStress(false);setStressStatus('');
+              }}
               placeholder="Enter prices, comma separated"/>
           </label>
           {scenarioPrices.trim()&&enteredScenarioPrices===null&&
@@ -317,7 +369,7 @@ export function IndependentExpiryPayoffWorkbench(){
               </tr>)}</tbody>
             </table>
           </div>}
-          <p>The matrix contains only user-entered expiry prices. It is not a probability model,
+          <p>The matrix contains manually entered prices or explicitly applied manual stress prices. It is not a probability model,
             projected market move, stop-loss simulation or broker quote feed.</p>
         </section>
         <div className="independent-payoff-scenario">

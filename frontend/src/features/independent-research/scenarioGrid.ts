@@ -1,4 +1,4 @@
-import {analyzeExpiryPayoff,expiryPayoffAt,validExpiryScenarioPrice,type PayoffLeg} from './expiryPayoff';
+import {analyzeExpiryPayoff,expiryPayoffAt,parseManualInrAmount,validExpiryScenarioPrice,type PayoffLeg} from './expiryPayoff';
 
 export type ScenarioItem={
   expiryPrice:number;
@@ -10,7 +10,8 @@ export type ScenarioGridResult=
   |{ok:false;error:string};
 
 /** Scenario prices are always explicit user inputs, not distributions,
- * forecasts, inferred markets or auto-generated percent shocks.
+ * forecasts or inferred markets. An explicit manual stress builder may supply
+ * derived prices only after the user chooses to use them.
  */
 export function evaluateExpiryScenarioGrid(
   legs:readonly PayoffLeg[],prices:readonly number[],
@@ -44,8 +45,8 @@ export function parseScenarioPrices(raw:string):number[]|null{
   for(const token of tokens){
     const trimmed=token.trim();
     if(!/^(?:\d+)(?:\.\d+)?$/.test(trimmed))return null;
-    const price=Number(trimmed);
-    if(!validExpiryScenarioPrice(price))return null;
+    const price=parseManualInrAmount(trimmed);
+    if(price===null||!validExpiryScenarioPrice(price))return null;
     result.push(price);
   }
   return result;

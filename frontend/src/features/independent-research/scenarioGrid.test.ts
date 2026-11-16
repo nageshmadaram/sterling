@@ -30,6 +30,8 @@ describe('Sterling independent, explicitly entered expiry stress scenarios',()=>
     expect(parseScenarioPrices('100.000000001')).toBeNull();
     expect(parseScenarioPrices('0.00000001,100.00000001')).toEqual([0.00000001,100.00000001]);
     expect(evaluateExpiryScenarioGrid(vertical,[0.000000001]).ok).toBe(false);
+    expect(parseScenarioPrices('100.000000000000001')).toBeNull();
+    expect(parseScenarioPrices('99999999.99999998')).toBeNull();
   });
   it('rejects repeated, missing, nonnumeric and out-of-range prices',()=>{
     for(const prices of [[],[100,100],[NaN],[Infinity],[-1],[1e9],

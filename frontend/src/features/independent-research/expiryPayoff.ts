@@ -58,12 +58,10 @@ function validAmount(value:number,min:number,max:number):boolean{
  * Values requiring >8 fractional digits fail closed instead of being silently
  * rounded to an assumed tick size. No BigInt escapes into JSON/API objects.
  */
-const INR_SCALE=100_000_000n;
+export const INR_SCALE=100_000_000n;
 const MAX_SAFE_INR_SCALED=BigInt(Number.MAX_SAFE_INTEGER)*INR_SCALE;
-function toScaledInr(value:number):bigint|null{
-  if(typeof value!=='number'||!Number.isFinite(value))return null;
-  if(value===0)return 0n;
-  const parts=value.toString().match(/^(-?)(\d+)(?:\.(\d+))?(?:e([+-]?\d+))?$/i);
+function decimalToScaledInr(text:string):bigint|null{
+  const parts=text.match(/^(-?)(\d+)(?:\.(\d+))?(?:e([+-]?\d+))?$/i);
   if(!parts)return null;
   const digits=BigInt(parts[2]+(parts[3]??''));
   const exponent=Number(parts[4]??'0');
@@ -73,6 +71,27 @@ function toScaledInr(value:number):bigint|null{
   if(shift>=0)return sign*digits*(10n**BigInt(shift));
   const divisor=10n**BigInt(-shift);
   return digits%divisor===0n?sign*(digits/divisor):null;
+}
+export function toScaledInr(value:number):bigint|null{
+  if(typeof value!=='number'||!Number.isFinite(value))return null;
+  return decimalToScaledInr(value.toString());
+}
+/** Reject precision loss BEFORE accepting a manually entered decimal as a number.
+ * The payoff model interprets a number's decimal spelling, so that spelling must
+ * describe exactly the entered fixed-point amount. No assumed tick rounding.
+ */
+export function parseManualInrAmount(raw:string):number|null{
+  if(typeof raw!=='string'||raw.length>64||!raw.trim())return null;
+  const exact=decimalToScaledInr(raw.trim());
+  const value=Number(raw);
+  return exact!==null&&toScaledInr(value)===exact?value:null;
+}
+/** Plain decimal text for the existing editable scenario field (no exponent). */
+export function formatExpiryScenarioPrice(price:number):string|null{
+  if(!validExpiryScenarioPrice(price))return null;
+  const scaled=toScaledInr(price)!;
+  const fraction=(scaled%INR_SCALE).toString().padStart(8,'0').replace(/0+$/,'');
+  return (scaled/INR_SCALE).toString()+(fraction?'.'+fraction:'');
 }
 function signedMagnitude(value:bigint):bigint{return value<0n?-value:value;}
 /** Permitted manually specified underlying expiry price; no rounding. */

@@ -109,3 +109,11 @@
 .independent-payoff :is(textarea,a):focus-visible{outline:2px solid var(--ind-payoff-line);outline-offset:3px}
 
 .independent-payoff-table-wrap:focus-visible{outline:2px solid var(--ind-payoff-line);outline-offset:3px}
+
+.independent-payoff-stress{min-width:0;margin:12px 0;padding:12px;border:1px solid var(--ind-payoff-border);border-radius:var(--sdl-radius-md);overflow-wrap:anywhere}
+.independent-payoff-stress summary{cursor:pointer;font-size:var(--sdl-type-footnote-size);font-weight:700;min-height:32px}
+.independent-payoff-stress label{display:flex;flex-direction:column;gap:7px;margin:12px 0;font-size:var(--sdl-type-caption-size);color:var(--ind-payoff-muted)}
+.independent-payoff-stress p{font-size:var(--sdl-type-caption-size);line-height:1.6;color:var(--ind-payoff-muted)}
+.independent-payoff-stress button{min-height:44px;padding:10px;margin:4px 8px 4px 0;border:1px solid var(--ind-payoff-border);border-radius:var(--sdl-radius-md);background:var(--ind-payoff-bg);color:var(--ind-payoff-text);font-size:var(--sdl-type-caption-size)}
+.independent-payoff-stress [role=group]{padding:10px;border:1px solid var(--ind-payoff-line);border-radius:var(--sdl-radius-md)}
+.independent-payoff-stress [role=alert]{color:var(--sdl-status-critical,var(--ind-payoff-text))}
