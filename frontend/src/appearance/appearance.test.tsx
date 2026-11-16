@@ -98,6 +98,23 @@ describe('Appearance packages',()=>{
   }
   applyAppearance(DEFAULT_APPEARANCE,'light','kite');
  });
+ it('keeps explicit custom action accents contrast-safe through hover and press',()=>{
+  const lum=(hex:string)=>{
+    const v=hex.slice(1).match(/.{2}/g)!.map(s=>{const x=parseInt(s,16)/255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4;});
+    return v[0]*.2126+v[1]*.7152+v[2]*.0722;
+  };
+  const contrast=(a:string,b:string)=>{const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);};
+  for(const [base,accent] of [['light','#ffffff'],['light','#ff5722'],['dark','#000000'],['dark','#123456']] as const){
+    applyAppearance({...DEFAULT_APPEARANCE,accent},base,'kite');
+    const get=(name:string)=>document.documentElement.style.getPropertyValue('--k-action-'+name);
+    expect(get('ink')).toMatch(/^#[0-9a-f]{6}$/i);
+    for(const state of ['bg','hover','pressed'])
+      expect(contrast(get('ink'),get(state)),base+'/'+accent+'/'+state).toBeGreaterThanOrEqual(4.5);
+    expect(get('border')).toBe(get('ink'));
+  }
+  applyAppearance(DEFAULT_APPEARANCE,'light','kite');
+  expect(document.documentElement.style.getPropertyValue('--k-action-bg')).toBe('');
+ });
  it('preview does not apply; Apply persists',()=>{render(<AppearanceSettings/>);fireEvent.click(screen.getByRole('button',{name:'Preview Magic Dark'}));expect(screen.getByRole('dialog',{name:'Magic Dark preview'})).toBeInTheDocument();expect(useAppearance.getState().settings.preset).toBe('sterling-control');fireEvent.click(screen.getByRole('button',{name:'Cancel'}));fireEvent.click(screen.getByRole('button',{name:'Apply Magic Dark'}));expect(useStore.getState().theme).toBe('dark');expect(JSON.parse(localStorage.getItem(APPEARANCE_KEY)!).preset).toBe('magic-dark');});
  it('imports a valid package and restores defaults',()=>{render(<AppearanceSettings/>);fireEvent.click(screen.getByText('Save, share & restore appearance'));fireEvent.change(screen.getByRole('textbox',{name:'Appearance package'}),{target:{value:JSON.stringify({...DEFAULT_APPEARANCE,preset:'magic-dark',base:'dark',motion:'off'})}});fireEvent.click(screen.getByRole('button',{name:'Import package'}));expect(useAppearance.getState().settings.motion).toBe('off');fireEvent.click(screen.getByRole('button',{name:'Restore defaults'}));expect(useStore.getState().theme).toBe('light');expect(useAppearance.getState().settings.preset).toBe('sterling-control');});
 });

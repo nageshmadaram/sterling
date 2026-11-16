@@ -66,8 +66,9 @@
 .st-index{color:var(--text-muted);font-size:var(--st-type-caption);letter-spacing:.06em;flex:none}
 .st-button,.st-icon-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:34px;border:1px solid var(--border-default);border-radius:var(--st-control-radius);background:var(--bg-card);color:var(--text-primary);padding:7px 11px;font:600 var(--st-type-body)/1.4 var(--st-font);text-decoration:none;white-space:nowrap}
 .st-button:hover,.st-icon-button:hover{border-color:var(--border-strong);background:var(--bg-subtle)}
-.st-button-primary{background:var(--st-accent);border-color:var(--st-accent);color:var(--text-inverse)}
-.st-button-primary:hover{background:var(--accent-hover);border-color:var(--accent-hover)}
+.st-button-primary{background:var(--k-action-bg,#fff5f0);border-color:var(--k-action-border,#ff5722);color:var(--k-action-ink,#b94714)}
+.st-button-primary:hover:not(:disabled){background:var(--k-action-hover,#fff0e8)}
+.st-button-primary:active:not(:disabled){background:var(--k-action-pressed,#ffece6)}
 .st-icon-button{width:34px;padding:0;flex:none;background:transparent;border-color:transparent}
 .st-badge{display:inline-flex;align-items:center;gap:5px;max-width:100%;padding:3px 7px;min-height:21px;border:1px solid var(--border-subtle);border-radius:var(--st-radius-xs);color:var(--text-secondary);background:var(--bg-subtle);font-size:var(--st-type-caption);font-weight:600;line-height:1.35;white-space:nowrap;vertical-align:middle}
 .st-badge i,.st-status-dot{display:inline-block;width:5px;height:5px;flex:none;border-radius:var(--st-radius-round);background:var(--text-muted)}
