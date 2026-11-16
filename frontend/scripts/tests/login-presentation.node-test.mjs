@@ -3,9 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
-const require=createRequire(new URL('../../frontend/package.json',import.meta.url));
+const require=createRequire(new URL('../../package.json',import.meta.url));
 const {JSDOM}=require('jsdom');
-const html=readFileSync(new URL('../../frontend/public/login.html',import.meta.url),'utf8');
+const html=readFileSync(new URL('../../public/login.html',import.meta.url),'utf8');
 function fixture({appearance,theme,clipboard='123456',setup=false}={}) {
  const calls=[];
  const dom=new JSDOM(html,{url:'https://sterling.example/login?sterling_login=1',runScripts:'outside-only'});
