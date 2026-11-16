@@ -74,7 +74,7 @@ for(const width of [320,375,768,960,1440])for(const theme of ['light','dark']){
     await page.getByRole('button',{name:'Fixture block exchange saving',exact:true}).click();
     await page.getByRole('checkbox',{name:'BFO',exact:true}).uncheck();
     await expect(page.getByRole('button',{name:/SENSEX BFO · nearest/})).toHaveCount(0);
-    await expect(page.getByRole('status')).toContainText('Saving could not be confirmed');
+    await expect(page.getByRole('group',{name:'Exchange filters'}).getByRole('status')).toContainText('Saving could not be confirmed');
     expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('sterling:kite:exchange-filter:v1')!))).toContain('BFO');
     await page.getByRole('button',{name:'Refresh universe',exact:true}).click();
     await expect.poll(()=>reads.length).toBe(3);expect(reads).toEqual(['NFO','BFO','NFO']);
@@ -82,7 +82,7 @@ for(const width of [320,375,768,960,1440])for(const theme of ['light','dark']){
     await test.info().attach('session-warning',{body:await page.screenshot({fullPage:true}),contentType:'image/png'});
     await page.getByRole('button',{name:'Fixture restore saving',exact:true}).click();
     await page.getByRole('button',{name:'Retry saving exchange filters',exact:true}).click();
-    await expect(page.getByRole('status')).toHaveCount(0);
+    await expect(page.getByRole('group',{name:'Exchange filters'}).getByRole('status')).toHaveCount(0);
     expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('sterling:kite:exchange-filter:v1')!))).not.toContain('BFO');
     await page.reload();await page.getByRole('button',{name:'Load All F&O',exact:true}).click();
     await expect(page.getByRole('button',{name:/NIFTY NFO · nearest/})).toBeVisible();
@@ -103,13 +103,13 @@ test('a native cross-tab change resolves a session choice whose original storage
     };
   });
   await page.getByRole('checkbox',{name:'BFO',exact:true}).uncheck();
-  await expect(page.getByRole('status')).toContainText('Saving could not be confirmed');
+  await expect(page.getByRole('group',{name:'Exchange filters'}).getByRole('status')).toContainText('Saving could not be confirmed');
   await page.evaluate(()=>(window as any).restoreExchangeRead());
   const other=await context.newPage();
   await other.goto('/e2e/options-research/index.html');
   await other.evaluate(()=>localStorage.setItem('sterling:kite:exchange-filter:v1',JSON.stringify(['BFO'])));
   await expect(page.getByRole('checkbox',{name:'BFO',exact:true})).toBeChecked();
   await expect(page.getByRole('checkbox',{name:'NFO',exact:true})).not.toBeChecked();
-  await expect(page.getByRole('status')).toHaveCount(0);
+  await expect(page.getByRole('group',{name:'Exchange filters'}).getByRole('status')).toHaveCount(0);
   await other.close();
 });

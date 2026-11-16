@@ -63,7 +63,7 @@ export function KiteExchangeSettingsCard() {
         Controls instruments shown in search, synced watchlists, ticker tiles and Sterling signals.
       </div>
 
-      <div style={{ display: 'inline-flex', maxWidth: '100%', gap: 2, padding: 3, marginBottom: 14, border: '1px solid var(--k-border)', borderRadius: 8, background: '#f6f6f7', flexWrap: 'wrap' }}>
+      <div style={{ display: 'inline-flex', maxWidth: '100%', gap: 2, padding: 3, marginBottom: 14, border: '1px solid var(--k-border)', borderRadius: 8, background: 'var(--k-surface-warm)', flexWrap: 'wrap' }}>
         <button
           type="button"
           onClick={() => apply(DEFAULT_KITE_EXCHANGES)}
