@@ -192,3 +192,45 @@ Delivery status: Source published through PR #670; its GitHub state records norm
 Verification: 1. Build and run the isolated preview on localhost:5186/hub; select Sterling Control in Account Appearance. 2. Open Trading, Data, Backtest and account settings in both themes. 3. Check denied routes, drafts and nested Back behavior using synthetic fixtures; expect HTTP 423 for preview business mutations.
 
 Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend cases and 10 parser cases passed. Broad media plus corrective/new selections verify 115 unique cases; the final affected media unit selection passed 22 cases. Build, guidelines, SDL/budget, deterministic exports and PR diff checks passed. See docs/design/sterling-control/validation.md for precise run boundaries and real-service limits.
+
+## Telegram flow audit — 16 November 2026
+
+```sterling-work-record
+{
+  "id": "pending:telegram-flow-audit-20261116",
+  "status": "pending",
+  "title": "Audit Telegram onboarding and read-only dashboard continuation PR 679",
+  "branch": "fix/telegram-enrollment-flow-guidance-20261115",
+  "goal": "Fix concrete onboarding, approval and read-only disclosure defects from 784d41048e5210421647ca9af04e875edcac8f98 without live trading or release changes.",
+  "scope": "Telegram user policy, bot, read-only desk, administrator approval UI and regression tests; PR https://github.com/nageshmadaram/sterling/pull/679.",
+  "blocker": "Live tracker access requires production environment/credential loading via scripts/sterling_todo.py; no credential-free authenticated tracker session is available within the user prohibition on handling credentials. No substitute database initialized.",
+  "plan": [
+    "Trace enrollment, administrator grants, scoped Kite reads and persisted signals.",
+    "Fix confirmed gaps, add regressions, run isolated backend/frontend/build validation.",
+    "Publish tested source to the draft PR and record exact evidence and release blockers."
+  ],
+  "verification": [
+    "1. In an isolated reviewed build, connect using one-tap and manual enrollment; each Start creates a pending dashboard request with no grants.",
+    "2. Switch invitation methods; the previous invitation must fail. Administrator explicitly approves read-only features.",
+    "3. Change grants during an administrator edit or rotate the bot during an awaited read; stale permissions or private data must not be published."
+  ],
+  "validation": [
+    "Final candidate: Python 3.12, pytest tests/test_telegram_*.py plus test_account_policy.py, test_configuration_policy.py, test_kite_auth_persistence.py, test_kite_router.py and test_kite_orders.py: 535 passed, 5 deprecation warnings in 128.78s. Clean environment, disposable state and mock integrations.",
+    "Five Telegram frontend Vitest files: 34 passed. TypeScript and Vite production build passed; existing large-chunk advisory.",
+    "Negative control on original 784d41048e5210421647ca9af04e875edcac8f98: targeted pre-strict regression selection exposed 12 backend failures and 3 stale-edit UI failures; 5 defensive malformed-position checks already passed.",
+    "GitHub CI run 43728110890 job 132854375689 annotation confirms no start due to failed payments/spending limit; no independent submitted review. Source only, not merged/deployed; real bot/Kite/device and migration/restore acceptance pending."
+  ],
+  "reconciliation": "When credential-free tracker access is available, find/create the real KITE item, save all details and PR/commit references, read back, then mark this record reconciled with the real todo_id.",
+  "release_explanation": {
+    "User summary": "Close Telegram enrollment, approval and read-only data gaps.",
+    "User detail": [
+      "Manual and quick proofs queue requests without grants; invitation replacement invalidates old proofs.",
+      "Administrator edits retain the reviewed revision; bot changes suppress awaited private reads.",
+      "Strict Kite reads keep unavailable data distinct from empty accounts and show actual unrealized P&L.",
+      "Malformed Gamma instruments no longer hide subsequent stored signals."
+    ],
+    "Why it matters": "Consistent onboarding and explicit approval preserve scoped private data access."
+  },
+  "delivery_status": "Local implementation and validation complete for draft PR #679; publication pending at record creation. No merge/deploy or live state changes. Reconcile final commit reference from PR #679."
+}
+```
