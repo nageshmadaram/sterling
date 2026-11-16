@@ -11,7 +11,7 @@ import {useKiteExchanges} from '../../hooks/useKiteExchanges';
 import {FuturesFlowPane} from './FuturesFlowPane';
 import {openSettingsSection} from '../../components/kite/config/registry';
 import {effectiveResearchVersion, type ResearchSurface} from './versionRouting';
-import {analyzeVisibleChain, expectedResearchOptionExchange, freshResearchSourceTime, futuresUniverseForEnabledExchanges, type DerivativesExchange} from './model';
+import {isResearchFuturesMaster, type ResearchFuturesMaster, analyzeVisibleChain, expectedResearchOptionExchange, freshResearchSourceTime, futuresUniverseForEnabledExchanges, type DerivativesExchange} from './model';
 import './optionsIntelligence.css';
 
 const ExpiryPayoff=lazy(()=>import('../independent-research/IndependentExpiryPayoffWorkbench').then(m=>({default:m.IndependentExpiryPayoffWorkbench})));
@@ -19,15 +19,13 @@ const KiteMarketData=lazy(()=>import('../../components/kite/MarketDataPane').the
 const KiteOiView=lazy(()=>import('../../components/kite/OIView').then(m=>({default:m.OIView})));
 const AllFuturesBoard=lazy(()=>import('./AllFuturesBoard').then(m=>({default:m.AllFuturesBoard})));
 const VolatilitySmilePane=lazy(()=>import('./VolatilitySmilePane').then(m=>({default:m.VolatilitySmilePane})));
-type InstrumentReply = {instruments?: unknown; count?: number;exchange?:string;
-  source?:string;listing_scope?:string;master_rows?:number};
 type Screen = 'all' | 'chain' | 'flow' | 'payoff';
 const fmt = (value: number) => new Intl.NumberFormat('en-IN', {maximumFractionDigits: 2}).format(value);
 const validSymbol = (name: string) => /^[A-Z0-9 .&_/-]{1,50}$/.test(name);
 
-async function getContracts(exchange: DerivativesExchange,accountId:string): Promise<InstrumentReply> {
-  const data=await api.get<InstrumentReply & {account_id?:string}>('/api/v1/kite/research-futures?exchange=' + exchange+'&account_id='+encodeURIComponent(accountId));
-  if(data.account_id!==accountId)throw new Error('Research account identity was not confirmed by this backend.');
+async function getContracts(exchange: DerivativesExchange,accountId:string): Promise<ResearchFuturesMaster> {
+  const data=await api.get<unknown>('/api/v1/kite/research-futures?exchange=' + exchange+'&account_id='+encodeURIComponent(accountId));
+  if(!isResearchFuturesMaster(data,exchange,accountId))throw new Error('Research master account, exchange or source metadata was not confirmed.');
   return data;
 }
 
@@ -78,9 +76,17 @@ function AccountResearchPane({initialScreen='all',researchSurface='chain-oi',ini
   const bfo = useQuery({queryKey:['kite-options-intelligence',brokerAccountId,'instruments','BFO'],
     queryFn:()=>getContracts('BFO',brokerAccountId),enabled:extendedVersionEnabled && screen!=='payoff' && loadUniverse && brokerVerified && bfoEnabled && effectiveFnoVersion==='enhanced',staleTime:300_000,
     retry:false,refetchOnWindowFocus:false});
+  // React Query retains data after a rejected refetch. That cache cannot
+  // certify the current scope, especially after an identity/source rejection.
+  const nfoMaster=!nfo.isError&&isResearchFuturesMaster(nfo.data,'NFO',brokerAccountId)?nfo.data:undefined;
+  const bfoMaster=!bfo.isError&&isResearchFuturesMaster(bfo.data,'BFO',brokerAccountId)?bfo.data:undefined;
+  const mastersFetching=(nfoEnabled&&nfo.isFetching)||(bfoEnabled&&bfo.isFetching);
+  const mastersUnavailable=(nfoEnabled&&(nfo.isError||(nfo.data!==undefined&&!nfoMaster)))||
+    (bfoEnabled&&(bfo.isError||(bfo.data!==undefined&&!bfoMaster)));
+  const masterAdmissionScope=String(Boolean(nfoMaster))+':'+String(Boolean(bfoMaster));
   const universe = useMemo(() => futuresUniverseForEnabledExchanges(
-    {NFO:nfo.data,BFO:bfo.data}, {NFO:nfoEnabled,BFO:bfoEnabled},
-  ),[nfo.data,bfo.data,nfoEnabled,bfoEnabled]);
+    {NFO:nfoMaster,BFO:bfoMaster}, {NFO:nfoEnabled,BFO:bfoEnabled},
+  ),[nfoMaster,bfoMaster,nfoEnabled,bfoEnabled]);
   const coverageComplete = universe.complete && nfoEnabled && bfoEnabled;
   const names = useMemo(() => {
     const term = search.trim().toUpperCase();
@@ -97,7 +103,8 @@ function AccountResearchPane({initialScreen='all',researchSurface='chain-oi',ini
       effectiveChainVersion==='enhanced' && chainExchangeEnabled && validSymbol(symbol),
     brokerAccountId,
   );
-  const chainVenueValid=chainQuery.data?.research_adapter_version===1 &&
+  const chainVenueValid=chainQuery.data?.account_id===brokerAccountId &&
+    chainQuery.data?.research_adapter_version===1 &&
     chainQuery.data?.option_exchange===expectedVenue;
   const chainSourceFresh=freshResearchSourceTime(
     chainQuery.data?.oldest_quote_timestamp_ms,
@@ -148,17 +155,17 @@ function AccountResearchPane({initialScreen='all',researchSurface='chain-oi',ini
       <div className="options-lab-overview">
         <div><h3>All F&amp;O underlyings</h3><p>Deduplicated active futures from authenticated NFO and BFO broker instrument masters. Coverage is relative to each returned master, not certified exchange completeness.</p></div>
         <button type="button" onClick={()=>{setLoadUniverse(true);if(loadUniverse){if(nfoEnabled)void nfo.refetch();if(bfoEnabled)void bfo.refetch();}}}
-          disabled={nfo.isFetching||bfo.isFetching} className="options-lab-primary">
-          <Glyph name="refresh" size={15}/>{nfo.isFetching||bfo.isFetching?'Loading instruments…':loadUniverse?'Refresh universe':'Load All F&O'}
+          disabled={mastersFetching} className="options-lab-primary">
+          <Glyph name="refresh" size={15}/>{mastersFetching?'Loading instruments…':loadUniverse?'Refresh universe':'Load All F&O'}
         </button>
       </div>
       {loadUniverse && <div role="status" className="options-lab-provenance">
-        {nfo.isFetching||bfo.isFetching?'Broker instrument master is loading.':nfo.isError||bfo.isError
+        {mastersFetching?'Broker instrument master is loading.':mastersUnavailable
           ? 'Partial data: at least one exchange request failed.'
           : coverageComplete?'Both returned broker instrument masters enumerated without search-result truncation.':'Broker-master enumeration unverified. Check source integrity and enabled NFO/BFO exchange filters.'}
-        {nfo.dataUpdatedAt>0 && bfo.dataUpdatedAt>0 && <span> Fetched {new Date(Math.min(nfo.dataUpdatedAt,bfo.dataUpdatedAt)).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST</span>}
+        {nfoEnabled && bfoEnabled && nfoMaster && bfoMaster && !mastersUnavailable && nfo.dataUpdatedAt>0 && bfo.dataUpdatedAt>0 && <span> Fetched {new Date(Math.min(nfo.dataUpdatedAt,bfo.dataUpdatedAt)).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST</span>}
       </div>}
-      {(nfo.isError||bfo.isError) && <p role="alert">Broker instrument listings unavailable. Reconnect KITE and retry; no sample instruments are substituted.</p>}
+      {(mastersUnavailable) && <p role="alert">At least one enabled exchange master could not be verified. Its cached instruments are hidden. Retry the master refresh; no sample instruments are substituted.</p>}
       {!loadUniverse && <div className="options-lab-empty">Load the authenticated instrument master to discover F&amp;O symbols. No market data is fetched automatically.</div>}
       {loadUniverse && <>
         <div className="options-lab-filters">
@@ -166,7 +173,7 @@ function AccountResearchPane({initialScreen='all',researchSurface='chain-oi',ini
           <label>Exchange<select value={exchange} onChange={event=>{setExchange(event.target.value as typeof exchange);setShown(80);}}><option value="ALL">NFO + BFO</option><option value="NFO">NFO</option><option value="BFO">BFO</option></select></label>
         </div>
         <div className="options-lab-count">{names.length.toLocaleString('en-IN')} matching futures underlyings {coverageComplete?'(broker-master listings enumerated)':'(coverage unverified)'}</div>
-        {universe.items.length>0&&<Suspense fallback={<p role="status">Loading the futures breadth inspector…</p>}><AllFuturesBoard key={brokerAccountId+':'+exchangeScope+':'+nfo.dataUpdatedAt+':'+bfo.dataUpdatedAt} accountId={brokerAccountId} universe={names} complete={coverageComplete&&names.length===universe.items.length} onInspect={select}/></Suspense>}
+        {universe.items.length>0&&<Suspense fallback={<p role="status">Loading the futures breadth inspector…</p>}><AllFuturesBoard key={brokerAccountId+':'+exchangeScope+':'+masterAdmissionScope+':'+nfo.dataUpdatedAt+':'+bfo.dataUpdatedAt} accountId={brokerAccountId} universe={names} complete={coverageComplete&&names.length===universe.items.length} onInspect={select}/></Suspense>}
         <div className="options-lab-universe">
           {names.slice(0,shown).map(item=><button key={item.key} type="button" onClick={()=>select(item.underlying)}
             className="options-lab-symbol" title={'Inspect '+item.underlying+' option chain'}>
@@ -175,7 +182,7 @@ function AccountResearchPane({initialScreen='all',researchSurface='chain-oi',ini
         {shown<names.length && <button type="button" className="options-lab-secondary" onClick={()=>setShown(value=>value+80)}>Show more ({names.length-shown} remaining)</button>}
         {universe.notes.map(note=><p className="options-lab-note" key={note}>{note}</p>)}
       </>}
-    </div> : screen==='flow' && capabilityAllowed('sterling-flow',commercialUseEnabled) ? <FuturesFlowPane key={brokerAccountId+':'+exchangeScope+':'+nfo.dataUpdatedAt+':'+bfo.dataUpdatedAt} accountId={brokerAccountId} universe={universe.items} loaded={loadUniverse} complete={coverageComplete} onLoad={()=>setLoadUniverse(true)}/> : screen==='flow' ? <p role="alert" className="options-lab-empty">Futures positioning is disabled in the selected usage mode because no authorized implementation is available.</p> : <div className="options-lab-workspace">
+    </div> : screen==='flow' && capabilityAllowed('sterling-flow',commercialUseEnabled) ? <FuturesFlowPane key={brokerAccountId+':'+exchangeScope+':'+masterAdmissionScope+':'+nfo.dataUpdatedAt+':'+bfo.dataUpdatedAt} accountId={brokerAccountId} universe={universe.items} loaded={loadUniverse} complete={coverageComplete} onLoad={()=>setLoadUniverse(true)}/> : screen==='flow' ? <p role="alert" className="options-lab-empty">Futures positioning is disabled in the selected usage mode because no authorized implementation is available.</p> : <div className="options-lab-workspace">
       <div className="options-lab-overview">
         <div><h3>Option chain and open interest</h3><p>Selected-expiry analytics. Positioning is descriptive, not an order recommendation.</p></div>
         <form className="options-lab-symbol-search" onSubmit={event=>{event.preventDefault();if(validSymbol(symbolInput)){setSymbol(symbolInput);setExpiryChoice('');}}}>
@@ -190,7 +197,7 @@ function AccountResearchPane({initialScreen='all',researchSurface='chain-oi',ini
         disabled={!brokerVerified||!chainExchangeEnabled||!validSymbol(symbol)||chainQuery.isFetching}>
         Refresh source-timestamped research
       </button>}
-      {effectiveChainVersion==='enhanced'&&chainQuery.isSuccess&&!chainVenueValid&&<p role="alert" className="options-lab-note">The research response is missing supported adapter metadata or reports a different options exchange. No cross-venue metrics are shown.</p>}
+      {effectiveChainVersion==='enhanced'&&chainQuery.isSuccess&&!chainVenueValid&&<p role="alert" className="options-lab-note">The research response is missing supported adapter metadata or reports a different account or options exchange. No unverified metrics are shown.</p>}
       {effectiveChainVersion==='enhanced'&&chainQuery.data&&chainVenueValid&&!chainSourceFresh&&<p role="alert" className="options-lab-note">The broker's oldest returned quote timestamp is absent or expired. Previously displayed metrics are hidden; refresh the research snapshot to check for current data.</p>}
       {bfoResearchExpected&&chainQuery.isFetching&&<p role="status" className="options-lab-note">Verifying BFO option-chain source and exchange identity…</p>}
       {chainQuery.isFetching && <p role="status">Fetching strikes from the connected KITE account…</p>}
