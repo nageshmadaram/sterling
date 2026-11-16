@@ -350,3 +350,11 @@
  .sterling-signin .signin-card{padding:24px 22px!important}
 }
 @media(max-width:360px){.sterling-signin .signin-card{padding:22px 18px!important}}
+
+
+/* Enrollment is an infrequent branch: QR remains primary information; link and
+   manual-copy alternatives must not look like competing confirmation buttons. */
+.sterling-signin .signin-actions{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:6px;margin:8px 0 0}
+.sterling-signin .signin-actions :is(.signin-key-copy,.signin-open-app){display:inline-flex;width:auto;flex:0 1 auto;min-height:40px;padding:7px 10px;border:0;background:transparent;color:var(--k-action-ink,#b94714);font-size:12px;font-weight:650}
+.sterling-signin .signin-actions :is(.signin-key-copy,.signin-open-app):hover{background:var(--k-surface-2)}
+.sterling-signin .signin-card>.bac-btn{margin:3px 0 10px;min-height:40px;background:transparent;border-color:transparent;color:var(--k-action-ink,#b94714)}
