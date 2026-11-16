@@ -65,8 +65,10 @@ for (const [mode, bg, ink, hover] of [
     expect(measured.foregrounds).toEqual([ink,ink,ink,ink]);
     expect(measured.pageWidth).toBeLessThanOrEqual(measured.viewportWidth+1);
     // The inactive method is kept for accessible switching, but not displayed.
-    expect(await page.locator('#authenticator-method').isHidden()).toBe(true);
-    expect(await page.locator('#recovery-toggle').isHidden()).toBe(false);
+    // The parent MFA form is still hidden before sign-in; inspect each option's
+    // own hidden state rather than visibility inherited from its ancestor.
+    await expect(page.locator('#authenticator-method')).toHaveAttribute('hidden', '');
+    await expect(page.locator('#recovery-toggle')).not.toHaveAttribute('hidden', '');
   });
 }
 
