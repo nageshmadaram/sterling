@@ -11,9 +11,13 @@ const loginURL = 'https://sterling-colors.test/login';
 
 async function mountLogin(page: Page, theme: 'light'|'dark') {
   await page.route('https://sterling-colors.test/**', route => {
-    if (new URL(route.request().url()).pathname === '/login') {
+    const pathname = new URL(route.request().url()).pathname;
+    if (pathname === '/login')
       return route.fulfill({ status: 200, contentType: 'text/html', body: login });
-    }
+    if (pathname === '/api/v1/auth/login')
+      return route.fulfill({ status: 200, json: { requires_totp: true, setup_required: false, challenge_token: 'synthetic-test-only' } });
+    if (pathname === '/__sterling_nav_logout')
+      return route.fulfill({ status: 200, json: {} });
     return route.fulfill({ status: 200, contentType: 'application/javascript', body: '' });
   });
   await page.addInitScript(value => localStorage.setItem('sterling_theme', value), theme);
@@ -93,3 +97,30 @@ for (const [mode, bg, ink] of [
     }
   });
 }
+
+test('mobile login exposes only one action per stage and preserves recovery switching', async ({ page }) => {
+  await mountLogin(page, 'light');
+  await page.locator('#username').fill('synthetic-user');
+  await page.locator('#password').fill('synthetic-password');
+  await page.locator('#password-form button.primary').click();
+  await expect(page.locator('#mfa-form')).toBeVisible();
+  await expect(page.locator('#password-form')).toBeHidden();
+  await expect(page.locator('#heading')).toHaveText('Enter your code');
+  await expect(page.locator('#step-caption')).toHaveText('STEP 2 OF 2');
+  await expect(page.locator('#verification-method')).toBeVisible();
+  await expect(page.locator('#recovery-toggle')).toBeVisible();
+  await expect(page.locator('#authenticator-method')).toBeHidden();
+  await expect(page.locator('#mfa-help')).not.toHaveAttribute('open', '');
+  await expect(page.locator('#mfa-form button.primary')).toHaveCount(1);
+  await page.locator('#recovery-toggle').click();
+  await expect(page.locator('#authenticator-method')).toBeVisible();
+  await expect(page.locator('#recovery-toggle')).toBeHidden();
+  await expect(page.locator('#code')).toHaveAttribute('maxlength', '24');
+  await page.locator('#authenticator-method').click();
+  await expect(page.locator('#code')).toHaveAttribute('maxlength', '6');
+  await page.locator('#start-over').click();
+  await expect(page.locator('#password-form')).toBeVisible();
+  await expect(page.locator('#mfa-form')).toBeHidden();
+  const width = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(width).toBeLessThanOrEqual(361);
+});
