@@ -168,8 +168,8 @@ export function CustomizeLayoutModal({
                       padding: '4px 12px',
                       borderRadius: 6,
                       border: 'none',
-                      background: isPaneVisible('watchlist') ? 'var(--k-brand-fill)' : 'var(--k-border-strong-3)',
-                      color: isPaneVisible('watchlist') ? 'var(--k-on-brand)' : 'var(--k-dim)',
+                      background: isPaneVisible('watchlist') ? 'var(--k-action-bg)' : 'var(--k-border-strong-3)',
+                      color: isPaneVisible('watchlist') ? 'var(--k-action-ink)' : 'var(--k-dim)',
                       cursor: 'pointer',
                     }}
                   >
@@ -196,8 +196,8 @@ export function CustomizeLayoutModal({
                     padding: '4px 12px',
                     borderRadius: 6,
                     border: 'none',
-                    background: isPaneVisible('dashboard') ? 'var(--k-brand-fill)' : 'var(--k-border-strong-3)',
-                    color: isPaneVisible('dashboard') ? 'var(--k-on-brand)' : 'var(--k-dim)',
+                    background: isPaneVisible('dashboard') ? 'var(--k-action-bg)' : 'var(--k-border-strong-3)',
+                    color: isPaneVisible('dashboard') ? 'var(--k-action-ink)' : 'var(--k-dim)',
                     cursor: 'pointer',
                   }}
                 >
@@ -231,8 +231,8 @@ export function CustomizeLayoutModal({
                       padding: '4px 12px',
                       borderRadius: 6,
                       border: 'none',
-                      background: isPaneVisible('signals') ? 'var(--k-brand-fill)' : 'var(--k-border-strong-3)',
-                      color: isPaneVisible('signals') ? 'var(--k-on-brand)' : 'var(--k-dim)',
+                      background: isPaneVisible('signals') ? 'var(--k-action-bg)' : 'var(--k-border-strong-3)',
+                      color: isPaneVisible('signals') ? 'var(--k-action-ink)' : 'var(--k-dim)',
                       cursor: 'pointer',
                     }}
                   >
@@ -259,8 +259,8 @@ export function CustomizeLayoutModal({
                     padding: '4px 12px',
                     borderRadius: 6,
                     border: 'none',
-                    background: isPaneVisible('terminal') ? 'var(--k-brand-fill)' : 'var(--k-border-strong-3)',
-                    color: isPaneVisible('terminal') ? 'var(--k-on-brand)' : 'var(--k-dim)',
+                    background: isPaneVisible('terminal') ? 'var(--k-action-bg)' : 'var(--k-border-strong-3)',
+                    color: isPaneVisible('terminal') ? 'var(--k-action-ink)' : 'var(--k-dim)',
                     cursor: 'pointer',
                   }}
                 >
@@ -291,8 +291,8 @@ export function CustomizeLayoutModal({
                     padding: '4px 10px',
                     borderRadius: 5,
                     border: 'none',
-                    background: activityRailVisible ? 'var(--k-brand-fill)' : 'var(--k-border-strong-3)',
-                    color: activityRailVisible ? 'var(--k-on-brand)' : 'var(--k-dim)',
+                    background: activityRailVisible ? 'var(--k-action-bg)' : 'var(--k-border-strong-3)',
+                    color: activityRailVisible ? 'var(--k-action-ink)' : 'var(--k-dim)',
                     cursor: 'pointer',
                   }}
                 >
@@ -315,8 +315,8 @@ export function CustomizeLayoutModal({
                     padding: '4px 10px',
                     borderRadius: 5,
                     border: 'none',
-                    background: commandBarVisible ? 'var(--k-brand-fill)' : 'var(--k-border-strong-3)',
-                    color: commandBarVisible ? 'var(--k-on-brand)' : 'var(--k-dim)',
+                    background: commandBarVisible ? 'var(--k-action-bg)' : 'var(--k-border-strong-3)',
+                    color: commandBarVisible ? 'var(--k-action-ink)' : 'var(--k-dim)',
                     cursor: 'pointer',
                   }}
                 >
@@ -395,8 +395,8 @@ export function CustomizeLayoutModal({
               padding: '6px 16px',
               borderRadius: 6,
               border: 'none',
-              background: 'var(--k-brand-fill)',
-              color: 'var(--k-on-brand)',
+              background: 'var(--k-action-bg)',
+              color: 'var(--k-action-ink)',
               fontSize: 11.5,
               fontWeight: 700,
               cursor: 'pointer',

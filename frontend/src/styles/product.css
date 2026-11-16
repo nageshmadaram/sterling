@@ -190,7 +190,9 @@
   padding:11px 18px;
   border-radius:9px;
   font-size:14px;
-  background:var(--k-brand-fill,var(--k-kite-orange,#ff5722));
+  background:var(--k-action-bg,#fff5f0);
+  color:var(--k-action-ink,#b94714);
+  border:1px solid var(--k-action-border,#ff5722);
 }
 .sterling-signin :is(.signin-submit,.signin-open-app,.signin-start-over,.signin-key-copy,.signin-method-toggle button) {
   touch-action:manipulation;
@@ -226,9 +228,11 @@
   text-decoration:none; cursor:pointer;
 }
 .sterling-signin .signin-open-app {
-  color:var(--k-on-brand,#0f1115); background:var(--k-brand-fill,var(--k-kite-orange,#ff5722));
-  border-color:transparent;
+  color:var(--k-action-ink,#b94714); background:var(--k-action-bg,#fff5f0);
+  border-color:var(--k-action-border,#ff5722);
 }
+.sterling-signin :is(.signin-submit,.signin-open-app):hover:not(:disabled){background:var(--k-action-hover,#fff0e8)}
+.sterling-signin :is(.signin-submit,.signin-open-app):active:not(:disabled){background:var(--k-action-pressed,#ffece6)}
 .sterling-signin .signin-start-over {
   width:100%; min-height:48px; margin-top:10px;
   background:transparent; border-color:transparent;

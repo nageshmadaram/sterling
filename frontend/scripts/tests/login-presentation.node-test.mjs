@@ -27,6 +27,28 @@ test('public login restores saved light/dark, preset and validated custom accent
   const f=fixture(config);try{assert.equal(f.d.documentElement.style.getPropertyValue('--login-bg'),config.bg);if(config.accent)assert.equal(f.d.documentElement.style.getPropertyValue('--login-accent'),config.accent);}finally{f.close();}
  }
 });
+test('public login primary actions use the Home warm palette in both themes and custom accents',()=>{
+ const lum=hex=>{
+  const c=hex.slice(1).match(/../g).map(v=>{const n=parseInt(v,16)/255;return n<=.04045?n/12.92:((n+.055)/1.055)**2.4;});
+  return c[0]*.2126+c[1]*.7152+c[2]*.0722;
+ };
+ const contrast=(a,b)=>{const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);};
+ for(const config of [{theme:'light',bg:'#fff5f0',ink:'#b94714'},{theme:'dark',bg:'#241a14',ink:'#ffb399'},{appearance:{base:'light',accent:'#ffffff'}},{appearance:{base:'dark',accent:'#000000'}}]){
+  const f=fixture(config);
+  try{
+   const action=name=>f.d.documentElement.style.getPropertyValue('--login-action-'+name);
+   if(config.bg)assert.equal(action('bg'),config.bg);
+   if(config.ink)assert.equal(action('ink'),config.ink);
+   for(const state of ['bg','hover','pressed'])assert.ok(contrast(action('ink'),action(state))>=4.5,state);
+   for(const name of ['Continue','Verify and sign in','I saved my recovery codes — Continue'])
+    assert.ok([...f.d.querySelectorAll('button.primary')].some(b=>b.textContent===name),name);
+   assert.ok(f.d.querySelector('#setup-link').matches('.action-row a'));
+   assert.ok(f.d.querySelector('#open-existing').matches('.action-row a'));
+  }finally{f.close();}
+ }
+ assert.ok(html.includes('button.primary:disabled{opacity:1'));
+ assert.ok(html.includes('button.primary:hover:not(:disabled)'));
+});
 test('public login keeps inline accessible paste icon, mobile opener and explicit verification methods',async()=>{
  const f=fixture();try{
   await signIn(f);

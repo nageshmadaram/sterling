@@ -96,6 +96,31 @@ function accentFill(accent: string, base: string): string {
   }
   return destination;
 }
+/** Presentation-only: retain any explicitly chosen accent and maintain AA
+ * normal-text contrast against all warm-action interaction states. */
+function actionPalette(accent: string, base: string): Record<string,string> {
+  const dark=base!=='light', surface=dark?'#171a21':'#ffffff';
+  const bg=blend(surface,accent,dark?.10:.06);
+  const hover=blend(surface,accent,dark?.15:.10);
+  const pressed=blend(surface,accent,dark?.20:.14);
+  const luminance=(hex:string):number=>{
+    const rgb=hex.slice(1).match(/.{2}/g)!.map(part=>{
+      const n=parseInt(part,16)/255;return n<=.04045?n/12.92:((n+.055)/1.055)**2.4;
+    });
+    return rgb[0]*.2126+rgb[1]*.7152+rgb[2]*.0722;
+  };
+  const contrast=(a:string,b:string):number=>{
+    const x=luminance(a),y=luminance(b);
+    return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);
+  };
+  const target=dark?'#ffffff':'#000000';
+  let ink=target;
+  for(let step=0;step<=100;step++){
+    const candidate=blend(accent,target,step/100);
+    if([bg,hover,pressed].every(background=>contrast(candidate,background)>=4.5)){ink=candidate;break;}
+  }
+  return {bg,ink,border:ink,hover,pressed};
+}
 /** Applies only visual tokens. Trading semantics and execution state are untouched. */
 export function applyAppearance(settings: Appearance, base: string, workspace = 'kite'): void {
   if (typeof document === 'undefined') return;
@@ -150,6 +175,9 @@ export function applyAppearance(settings: Appearance, base: string, workspace = 
       // update the WHOLE palette family, including accessible inverse fills.
       // A partial override made borders one hue and primary buttons another.
       const fill = accentFill(settings.accent, base);
+      // Appearance-only overrides; cleared by THEME_TOKENS on preference reset.
+      for(const [name,value] of Object.entries(actionPalette(settings.accent,base)))
+        put(`k-action-${name}`,value);
       put('k-on-brand','var(--k-on-accent)');
       put('k-on-orange','var(--k-on-accent)');
       if (isStellarPreset(p?.id)) put('st-custom-accent', fill);

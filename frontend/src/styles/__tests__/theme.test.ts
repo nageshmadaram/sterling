@@ -28,6 +28,16 @@ const contrast = (a: string, b: string) => {
 };
 
 describe('theme tokens', () => {
+  it('uses the Home-selected palette with accessible primary-action ink', () => {
+    const token=(key:string)=>THEME_TOKENS.find(([name])=>name===key)!;
+    expect(token('action-bg').slice(1)).toEqual(token('surface-warm').slice(1));
+    expect(token('action-border').slice(1)).toEqual(['#ff5722','#ff5722']);
+    expect(token('brand').slice(1)).toEqual(['#ff5722','#ff5722']);
+    for(const mode of [1,2] as const)
+      for(const state of ['action-bg','action-hover','action-pressed'])
+        expect(contrast(token('action-ink')[mode],token(state)[mode]),state+' '+mode).toBeGreaterThanOrEqual(4.5);
+  });
+
   it('names every token once', () => {
     const names = THEME_TOKENS.map((t) => t[0]);
     expect(new Set(names).size).toBe(names.length);
