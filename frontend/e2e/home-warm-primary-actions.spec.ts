@@ -33,7 +33,11 @@ for (const [mode, bg, ink, hover] of [
     await expect(continueButton).toHaveCSS('border-top-color', 'rgb(255, 87, 34)');
     await continueButton.hover();
     await expect(continueButton).toHaveCSS('background-color', hover);
+    // Keyboard navigation, not pointer/programmatic focus, must activate :focus-visible.
     await continueButton.focus();
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Tab');
+    await expect(continueButton).toBeFocused();
     await expect(continueButton).toHaveCSS('outline-style', 'solid');
     await continueButton.evaluate((button: HTMLButtonElement) => { button.disabled = true; });
     await expect(continueButton).toBeDisabled();
