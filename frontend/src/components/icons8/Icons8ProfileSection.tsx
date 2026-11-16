@@ -381,7 +381,7 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
                       borderRadius: 6,
                       border: '1px solid var(--k-border)',
                       background: isPlayingAmbient ? 'var(--profile-selection-fill, var(--k-brand-fill))' : 'transparent',
-                      color: isPlayingAmbient ? 'var(--k-on-accent, #ffffff)' : 'var(--k-text)',
+                      color: isPlayingAmbient ? 'var(--k-on-brand, #0f1115)' : 'var(--k-text)',
                       cursor: 'pointer',
                     }}
                   >

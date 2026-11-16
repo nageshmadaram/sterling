@@ -85,7 +85,7 @@ describe('Europe theme isolation and semantic tokens', () => {
     const light = new Map(THEME_TOKENS.map(([id, hex]) => [id, hex]));
     expect(EUROPE_ALIASES['--k-blue']).toBe(light.get('blue'));
     expect(EUROPE_ALIASES['--k-blue-fill']).toBe(light.get('blue-fill'));
-    expect(EUROPE_ALIASES['--k-brand-deep']).toBe(light.get('brand-deep'));
+    expect(EUROPE_ALIASES['--k-brand-deep']).toBe('var(--k-kite-orange)');
     expect(EUROPE_ALIASES['--k-warn']).toBe(light.get('warn'));
     expect(EUROPE_ALIASES['--k-warn-ink']).toBe(light.get('warn-ink'));
     expect(EUROPE_ALIASES['--k-border-brand']).toBe(light.get('border-brand'));

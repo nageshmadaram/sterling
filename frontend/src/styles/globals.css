@@ -1444,9 +1444,9 @@ body[data-mobile-style=app] .st-leg-row [data-mobile-cell] { font-family:inherit
 .assisted-login>.account-section-heading{margin-bottom:0}.assisted-login label{display:grid;gap:7px;font-size:var(--sdl-type-caption-size);color:var(--k-dim)}
 .assisted-login select,.assisted-login input{box-sizing:border-box;width:100%;min-width:0;padding:10px 12px;min-height:38px;border:1px solid var(--k-border);border-radius:7px;background:var(--k-bg);color:var(--k-text);font:inherit}
 .assisted-login button{padding:8px 12px;min-height:34px;border:1px solid var(--k-border);border-radius:7px;background:var(--k-bg);color:var(--k-text);font:inherit;cursor:pointer}
-.assisted-login button.account-primary{background:var(--k-brand-fill,#b94714);border-color:var(--k-brand-fill,#b94714);color:var(--k-on-accent);font-weight:650}
+.assisted-login button.account-primary{background:var(--k-brand-fill,#ff5722);border-color:var(--k-brand-fill,#ff5722);color:var(--k-on-brand);font-weight:650}
 .assisted-login button:disabled{opacity:.45;cursor:default}.assisted-login button.account-secondary{color:var(--k-dim);border-color:transparent}
-.assisted-login input:focus-visible,.assisted-login select:focus-visible,.account-hub button:focus-visible,.account-hub summary:focus-visible{outline:2px solid var(--k-brand,#f15a24);outline-offset:2px}
+.assisted-login input:focus-visible,.assisted-login select:focus-visible,.account-hub button:focus-visible,.account-hub summary:focus-visible{outline:2px solid var(--k-brand,#ff5722);outline-offset:2px}
 .assisted-login form input{font-size:var(--sdl-type-headline-size);letter-spacing:.3em;color:var(--k-text)}
 .assisted-progress [role=status]{font-size:var(--sdl-type-footnote-size);line-height:1.5}.assisted-progress>.account-recovery{margin:0 12px}
 .broker-account-card{margin-bottom:0!important;box-shadow:none!important}.account-hub>div:empty{display:none}
@@ -1461,7 +1461,7 @@ body[data-mobile-style=app] .st-leg-row [data-mobile-cell] { font-family:inherit
 .bac-avatar{width:36px;height:36px;border-radius:50%;flex-shrink:0;display:grid;place-items:center;background:var(--k-surface-2);color:var(--k-ink-4);font-weight:700;font-size:var(--sdl-type-body-size);letter-spacing:.3px}
 .bac-header-text{flex:1;min-width:0}
 .bac-header-name{font-weight:700;font-size:var(--sdl-type-body-size);color:var(--k-text);line-height:1.3;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
-.bac-badge-active{font-size:9px;font-weight:750;letter-spacing:.06em;padding:2px 6px;background:var(--k-brand-fill,#b94714);color:var(--k-on-accent);border-radius:var(--sdl-radius-sm);text-transform:uppercase}
+.bac-badge-active{font-size:9px;font-weight:750;letter-spacing:.06em;padding:2px 6px;background:var(--k-brand-fill,#ff5722);color:var(--k-on-brand);border-radius:var(--sdl-radius-sm);text-transform:uppercase}
 .bac-header-meta{display:flex;align-items:center;gap:6px;margin-top:3px;color:var(--k-dim);font-size:var(--sdl-type-caption-size);flex-wrap:wrap}
 .bac-header-meta>span+span::before{content:'·';margin-right:2px}
 .bac-status-pill{display:inline-flex;align-items:center;gap:5px}
@@ -1486,7 +1486,7 @@ body[data-mobile-style=app] .st-leg-row [data-mobile-cell] { font-family:inherit
 .bac-form{display:grid;gap:10px}
 .bac-label{display:grid;gap:5px;font-size:var(--sdl-type-caption-size);color:var(--k-dim);font-weight:600}
 .bac-input{padding:8px 10px;border:1px solid var(--k-border);border-radius:7px;background:var(--k-bg);color:var(--k-text);font:inherit;font-size:var(--sdl-type-footnote-size);width:100%;box-sizing:border-box;min-height:34px;transition:border-color .12s}
-.bac-input:focus-visible{outline:2px solid var(--k-brand,#f15a24);outline-offset:1px;border-color:var(--k-brand-fill,#b94714)}
+.bac-input:focus-visible{outline:2px solid var(--k-brand,#ff5722);outline-offset:1px;border-color:var(--k-brand-fill,#ff5722)}
 .bac-input-mono{font-family:var(--k-mono,'JetBrains Mono',monospace);font-size:var(--sdl-type-caption-size);letter-spacing:.02em}
 .bac-input-row{display:flex;gap:6px}.bac-input-row .bac-input{flex:1;min-width:0;width:auto}
 .bac-key-grid{display:grid;gap:7px}
@@ -1496,8 +1496,8 @@ body[data-mobile-style=app] .st-leg-row [data-mobile-cell] { font-family:inherit
 .bac-btn:hover:not(:disabled){background:var(--k-surface-2)}
 .bac-btn:disabled{opacity:.45;cursor:default}
 .bac-btn:active:not(:disabled){transform:translateY(1px)}
-.bac-btn-primary{background:var(--k-brand-fill,#b94714);border-color:var(--k-brand-fill,#b94714);color:var(--k-on-accent)}
-.bac-btn-primary:hover:not(:disabled){filter:brightness(1.07);background:var(--k-brand-fill,#b94714)}
+.bac-btn-primary{background:var(--k-brand-fill,#ff5722);border-color:var(--k-brand-fill,#ff5722);color:var(--k-on-brand)}
+.bac-btn-primary:hover:not(:disabled){filter:brightness(1.07);background:var(--k-brand-fill,#ff5722)}
 .bac-btn-danger{color:var(--k-red-brick,#dc2626)}
 .bac-btn-icon{width:32px;height:32px;padding:0;border-radius:6px}
 .bac-btn-ghost{border-color:transparent;background:transparent;color:var(--k-dim)}
@@ -1545,15 +1545,15 @@ body[data-mobile-style=app] .st-leg-row [data-mobile-cell] { font-family:inherit
 .sup-avatar-lg{width:56px;height:56px;border-radius:50%;flex-shrink:0;overflow:hidden;display:grid;place-items:center;background:var(--k-surface-2);color:var(--k-ink-4);font-weight:700;font-size:18px}
 .sup-avatar-lg img{width:100%;height:100%;object-fit:cover;border-radius:50%}
 .sup-avatar-row{display:flex;gap:14px;align-items:center}
-.sup-badge-admin{font-size:9px;font-weight:750;letter-spacing:.06em;padding:2px 5px;background:var(--k-brand-fill,#b94714);color:var(--k-on-accent);border-radius:var(--sdl-radius-sm);text-transform:uppercase;display:inline-flex;align-items:center;gap:3px}
+.sup-badge-admin{font-size:9px;font-weight:750;letter-spacing:.06em;padding:2px 5px;background:var(--k-brand-fill,#ff5722);color:var(--k-on-brand);border-radius:var(--sdl-radius-sm);text-transform:uppercase;display:inline-flex;align-items:center;gap:3px}
 .sup-badge-you{font-size:9px;font-weight:700;letter-spacing:.04em;padding:2px 6px;background:var(--k-surface-2);color:var(--k-dim);border-radius:var(--sdl-radius-sm);border:1px solid var(--k-border)}
 .sup-detail-grid{display:grid;grid-template-columns:80px 1fr;gap:6px 10px;font-size:var(--sdl-type-footnote-size)}
 .sup-detail-grid .bac-key-label{color:var(--k-dim);font-size:var(--sdl-type-caption-size);align-self:center}
 .sup-form-card{margin-top:14px;padding:18px;border:1px solid var(--k-border);border-radius:11px;background:var(--k-surface-2)}
 .sup-form-title{font-size:var(--sdl-type-body-size);font-weight:700;color:var(--k-text);margin-bottom:14px}
 .sup-checkbox-label{display:flex;align-items:center;flex-direction:row;gap:8px;font-size:var(--sdl-type-footnote-size);font-weight:500;color:var(--k-text);cursor:pointer}
-.sup-checkbox-label input[type=checkbox]{width:15px;height:15px;accent-color:var(--k-brand-fill,#b94714)}
-.sup-link{color:var(--k-brand-fill,#b94714);text-decoration:none;font-weight:600}
+.sup-checkbox-label input[type=checkbox]{width:15px;height:15px;accent-color:var(--k-brand-fill,#ff5722)}
+.sup-link{color:var(--k-brand-fill,#ff5722);text-decoration:none;font-weight:600}
 .sup-link:hover{text-decoration:underline}
 
 /* ─── AccountCard disclosure summary with inline action button ─────────── */
@@ -1571,11 +1571,11 @@ body[data-mobile-style=app] .st-leg-row [data-mobile-cell] { font-family:inherit
 .cdlg-body{margin:0;font-size:var(--sdl-type-footnote-size);color:var(--k-dim);line-height:1.6}
 .cdlg-actions{display:grid;grid-template-columns:1fr 1fr;gap:0;border-top:1px solid var(--k-border)}
 .cdlg-btn{height:46px;border:none;background:transparent;font:inherit;font-size:var(--sdl-type-body-size);font-weight:600;cursor:pointer;transition:background .12s,color .12s,transform .08s;outline:none}
-.cdlg-btn:focus-visible{outline:2px solid var(--k-brand,#f15a24);outline-offset:-2px}
+.cdlg-btn:focus-visible{outline:2px solid var(--k-brand,#ff5722);outline-offset:-2px}
 .cdlg-btn:active:not(:disabled){transform:scale(.97)}
 .cdlg-btn-cancel{color:var(--k-dim);border-right:1px solid var(--k-border)}
 .cdlg-btn-cancel:hover{background:var(--k-surface-2);color:var(--k-text)}
-.cdlg-btn-confirm{color:var(--k-brand-fill,#b94714);font-weight:750}
+.cdlg-btn-confirm{color:var(--k-brand-fill,#ff5722);font-weight:750}
 .cdlg-btn-confirm:hover{background:var(--k-surface-2)}
 .cdlg-btn-confirm--danger{color:#dc2626}
 .cdlg-btn-confirm--danger:hover{background:rgb(220 38 38 / .08)}

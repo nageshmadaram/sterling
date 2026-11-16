@@ -2748,7 +2748,7 @@ export function TradingViewKiteChart({
               top: selectBox.y,
               width: selectBox.w,
               height: selectBox.h,
-              border: '1px dashed #f06428',
+              border: '1px dashed var(--k-kite-orange)',
               background: 'rgba(240,100,40,0.08)',
               pointerEvents: 'none',
               zIndex: 4,

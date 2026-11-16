@@ -25,9 +25,9 @@ const contrast = (a: string, b: string) => {
 };
 
 describe('Kite palette identity and semantic consistency', () => {
-  it('pins the original brand and trading blues without affecting dark variants', () => {
-    expect(token('brand').slice(1)).toEqual(['#f06428', '#ff7a45']);
-    expect(token('orange').slice(1)).toEqual(['#ff5722', '#ff7a45']);
+  it('pins exact Kite orange and preserves the trading blues', () => {
+    expect(token('brand').slice(1)).toEqual(['#ff5722', '#ff5722']);
+    expect(token('orange').slice(1)).toEqual(['#ff5722', '#ff5722']);
     expect(token('blue').slice(1)).toEqual(['#4184f3', '#5f9bff']);
     expect(token('blue-kite').slice(1)).toEqual(['#387ed1', '#5b9ee8']);
     expect(EUROPE_ALIASES['--k-brand']).toBe('var(--k-kite-orange)');
@@ -38,12 +38,12 @@ describe('Kite palette identity and semantic consistency', () => {
   it('uses contrast-safe fills instead of turning decorative colors into button colors', () => {
     for (const fill of ['brand-fill', 'blue-kite-fill']) {
       for (const index of [1, 2] as const) {
-        expect(contrast(token(fill)[index], token('on-accent')[index]), fill).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(token(fill)[index], token(fill === 'brand-fill' ? 'on-brand' : 'on-accent')[index]), fill).toBeGreaterThanOrEqual(4.5);
       }
     }
     expect(globalsCss).toContain('.bac-btn-primary{background:var(--k-brand-fill');
     expect(globalsCss).toContain('.bac-badge-active{');
-    expect(globalsCss).toContain('background:var(--k-brand-fill,#b94714);color:var(--k-on-accent)');
+    expect(globalsCss).toContain('background:var(--k-brand-fill,#ff5722);color:var(--k-on-brand)');
     expect(globalsCss).not.toContain('background:var(--k-brand,#f15a24);color:#fff');
     expect(globalsCss).not.toContain('background:var(--k-brand,#f15a24);border-color:var(--k-brand,#f15a24);color:#fff');
   });

@@ -131,17 +131,17 @@ const ACCENTS: readonly Token[] = [
   // Preserve the original Kite orange for visual identity (tabs, outlines,
   // progress and decorative accents). Do not darken the brand just to make
   // white text on an orange-filled button pass WCAG.
-  ['orange', '#ff5722', '#ff7a45'],
-  ['brand', '#f06428', '#ff7a45'],
+  ['orange', '#ff5722', '#ff5722'],
+  ['brand', '#ff5722', '#ff5722'],
   // Dedicated identity tokens: alternate appearance presets must not convert
   // the Zerodha/Kite orange accent into the preset's generic blue/navy.
-  ['kite-orange', '#f06428', '#ff7a45'],
-  // On solid controls use these separately contrast-tested fills alongside
-  // --k-on-accent. The canonical Kite orange remains unchanged.
-  ['orange-fill', '#b83a13', '#ff7a45'],
-  ['brand-fill', '#b94714', '#ff7a45'],
-  ['kite-orange-fill', '#b94714', '#ff7a45'],
-  ['brand-deep', '#d35400', '#ff8544'],
+  ['kite-orange', '#ff5722', '#ff5722'],
+  // Exact Kite orange on solid controls uses --k-on-brand / --k-on-orange.
+  // Dark foregrounds retain contrast without darkening the requested hue.
+  ['orange-fill', '#ff5722', '#ff5722'],
+  ['brand-fill', '#ff5722', '#ff5722'],
+  ['kite-orange-fill', '#ff5722', '#ff5722'],
+  ['brand-deep', '#ff5722', '#ff5722'],
   ['purple', '#9c27b0', '#c07ad4'],
   ['violet', '#7c3aed', '#a78bfa'],
   ['violet-2', '#a371f7', '#b48bff'],
@@ -150,6 +150,8 @@ const ACCENTS: readonly Token[] = [
   // accents are lightened for dark, and white text on a lightened blue drops
   // to 2.8:1. This is the one token whose dark value is DARKER than its light.
   ['on-accent', '#ffffff', '#0f1115'],
+  ['on-orange', '#0f1115', '#0f1115'],
+  ['on-brand', '#0f1115', '#0f1115'],
   ['red-soft', '#ef6c63', '#f07b74'],
   ['red-500', '#ef4444', '#f2615c'],
   ['red-crimson', '#c62828', '#e0524e'],

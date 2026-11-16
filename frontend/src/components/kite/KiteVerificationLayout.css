@@ -49,7 +49,7 @@
 }
 .kite-verification-app-button:active { transform: scale(.985); }
 .kite-verification-app-button:focus-visible {
-  outline: 2px solid var(--k-brand, #f15a24);
+  outline: 2px solid var(--k-brand, #ff5722);
   outline-offset: 2px;
 }
 .kite-verification-app-button__icon {
@@ -163,8 +163,8 @@
   letter-spacing: .15em !important;
 }
 .kite-session-overlay .kite-session-panel .kite-verification-form > label input:focus-visible {
-  border-color: var(--k-brand, #f15a24);
-  outline: 2px solid color-mix(in srgb, var(--k-brand, #f15a24) 33%, transparent);
+  border-color: var(--k-brand, #ff5722);
+  outline: 2px solid color-mix(in srgb, var(--k-brand, #ff5722) 33%, transparent);
   outline-offset: 0;
 }
 .kite-session-overlay .kite-session-panel .kite-verification-form > .account-caption {

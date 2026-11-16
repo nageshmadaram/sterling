@@ -126,7 +126,7 @@ export const EUROPE_ALIASES = {
   // Preserve the original KITE orange alongside buy/sell and status colours.
   '--k-brand': 'var(--k-kite-orange)',
   '--k-brand-fill': 'var(--k-kite-orange-fill)',
-  '--k-brand-deep': '#d35400',
+  '--k-brand-deep': 'var(--k-kite-orange)',
   '--k-on-accent': 'var(--text-inverse)',
   '--k-warn': lightKiteColor('warn'),
   '--k-warn-ink': lightKiteColor('warn-ink'),

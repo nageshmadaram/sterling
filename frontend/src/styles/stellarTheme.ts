@@ -172,16 +172,16 @@ function aliases(isDark: boolean): Record<string, string> {
 
 /** Action chrome for non-Kite workspaces. Kite retains canonical identity. */
 export const STELLAR_CHROME_ACTION = {
-  '--k-brand': 'var(--accent-primary)',
-  '--k-brand-fill': 'var(--accent-primary)',
-  '--brand': 'var(--accent-primary)',
-  '--brand-1': 'var(--accent-primary)',
+  '--k-on-brand': 'var(--k-on-orange)',
+  '--k-brand': 'var(--k-kite-orange)',
+  '--k-brand-fill': 'var(--k-kite-orange-fill)',
+  '--brand': 'var(--k-kite-orange)',
+  '--brand-1': 'var(--k-kite-orange)',
   '--brand-2': 'var(--accent-secondary)',
-  '--brand-3': 'var(--accent-primary)',
-  '--brand-grad': 'linear-gradient(95deg, var(--accent-primary), var(--accent-secondary))',
-  // Only Home/Administration use Stellar's bronze action fill, so they need
-  // the paired high-contrast inverse text. Other workspace accents are intact.
-  '--sdl-text-on-accent': 'var(--k-on-accent)',
+  '--brand-3': 'var(--k-kite-orange)',
+  '--brand-grad': 'linear-gradient(var(--k-kite-orange), var(--k-kite-orange))',
+  // Home/Administration brand controls use the exact Kite orange and its paired text.
+  '--sdl-text-on-accent': 'var(--k-on-brand)',
 } as const;
 
 export const STELLAR_CHART_NEUTRALS = {
