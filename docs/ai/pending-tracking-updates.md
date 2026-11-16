@@ -248,29 +248,29 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
 {
   "id": "pending:home-style-orange-actions-20261117",
   "status": "pending",
-  "title": "Restore selected Home-style warm colors on Sterling primary actions",
+  "title": "Streamline mobile Sterling login and MFA with warm Home-style actions",
   "branch": "fix/home-style-primary-actions-20261117",
-  "goal": "Replace oversaturated solid-orange primary button backgrounds with the user-approved Home-tab warm surface while preserving brand identity and application behavior.",
-  "scope": "frontend/public/login.html, frontend/src/styles/theme.ts, stellar.css, product.css, globals.css, frontend/src/appearance/store.ts, broker/account/connection/layout action presentation, isolated login, theme and browser regression tests. No backend, database, trading or order changes.",
-  "blocker": "The Sterling operator tracking runtime is unavailable through the connected tools, the connected desktop Box cannot start because credits are exhausted, and GitHub Actions jobs ended without executing steps. The live host and Android screenshots are not available for review.",
+  "goal": "Replace oversized and competing login/MFA controls with one compact mobile-first sign-in flow, then apply accessible Home-tab warm styling while retaining password+TOTP security and recovery behavior.",
+  "scope": "Public frontend/public/login.html and React LoginGate.tsx; frontend/src/styles/product.css, shared semantic orange-action tokens/styles, related account controls and synthetic accessibility/flow regression tests. No backend, database, broker, trading or order-routing changes.",
+  "blocker": "Connected Box machine cannot start because its wallet is empty; there is no accessible Sterling host for build, mobile visual QA, deployment or public runtime identity checks. GitHub Actions report failures without usable executed test logs, and independent review is not established.",
   "plan": [
-    "Apply the Home warm palette to orange primary actions with accessible foregrounds and preserve #FF5722 as the identity/border/focus color.",
-    "Keep explicit custom accents and AA-safe colors in light, dark, Stellar, Sterling Control, Magic, Meridian and Europe variants; leave semantic trading/status actions untouched.",
-    "Run node login tests, frontend Vitest, TypeScript, production build and browser computed-style tests on a provisioned runner.",
-    "After required independent review and repository protections, publish via the reviewed frontend-only path and validate exact SHA plus real Android mobile login/MFA screens."
+    "Make password and authenticator verification compact: one primary submit each, concise headings, stable field labels, visible focus, large touch targets, reduced vertical margins.",
+    "Keep authenticator launch as an unobtrusive link; present one fallback recovery-switch action, with detailed help collapsed until requested.",
+    "Preserve existing MFA auto-verification, setup QR/manual key, explicit recovery, reset/logout, clipboard permissions, session storage and Telegram challenge handling.",
+    "Run targeted Node/Vitest/TypeScript/Playwright plus production frontend build, then complete required review and only the compatible frontend-only publication with exact SHA and Android evidence."
   ],
   "verification": [
-    "1. On /login at 360 px Android viewport, expect Continue, Verify and sign in, authenticator openers and recovery completion to have warm peach background, orange text, visible border and no horizontal overflow.",
-    "2. In light and dark workspace themes, expect primary actions to use the Home warm style with normal, hover, pressed, focus and disabled states readable.",
-    "3. Verify password visibility, MFA auto-verification, recovery and workspace navigation are unchanged; no broker or trading state changes.",
-    "4. Compare published HTTPS build SHA with approved merged commit; inspect actual Android screenshots before marking complete."
+    "1. On a 320–430px phone, password sign-in appears near the top without excessive blank space or horizontal scrolling and has one primary Continue button.",
+    "2. Enter password with synthetic challenge: show only the relevant recovery method link; changing modes swaps 6-digit and 24-character requirements without automatic recovery submission.",
+    "3. Verify in-app authenticator launcher is a quiet keyboard-accessible link; verify auto-submits six digits, explicit recovery submission, visible errors, and Start over clears the challenge.",
+    "4. Check theme, contrast, focus, setup QR and recovery-code completion; compare reviewed exact SHA locally/publicly and inspect real Android screenshots before completion."
   ],
   "validation": [
-    "Source patch committed on branch, originating from main 1e180f872b7521d4939e246512326b19d0892c08; PR #691 is open and unmerged.",
-    "Static check confirms public login authentication JavaScript below /login-qr.js was unchanged; only frontend and this release record are in scope.",
-    "Warm action token contrast light is at least 4.6:1 across resting, hover and pressed; dark action ink is above 8:1 across those states, based on token arithmetic.",
-    "Regression test source committed, but no tests or build are represented as executed; GitHub Actions failed without job steps/logs and Travis CI had not delivered a passing result.",
-    "Local and public runtime identities, independent approval and Android visual acceptance remain unverified."
+    "GitHub branch source contains the standalone /login redesign, React fallback MFA redesign, shared warm-action styles, and focused synthetic Node/Playwright regressions.",
+    "Static source audit found all 17 required control IDs, all five expected endpoint references and no missing login/MFA handler names in the scoped source.",
+    "Static WCAG contrast ratios: light rest 4.925, hover 4.751, pressed 4.628; dark rest 9.863, hover 8.783, pressed 8.403.",
+    "The connected Box host cannot start due to an empty wallet. GitHub Actions check failures have no runnable test evidence and Travis is not confirmed green; do not claim TypeScript, build or browser test pass.",
+    "Public deployment identity, independent review, merge status, mobile screenshot acceptance and Sterling To-do reconciliation remain unverified."
   ],
   "reconciliation": "When the real Sterling To-do operator is available, find or create the corresponding To-do entry, save the exact user request, PR, acceptance checks and actual validation results, read it back, and only then replace this pending reference with a genuine saved ID."
 }
