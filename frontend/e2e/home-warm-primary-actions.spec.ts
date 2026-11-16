@@ -28,6 +28,9 @@ for (const [mode, bg, ink, hover] of [
   test(`public login/MFA actions use Home-warm colors — ${mode}`, async ({ page }) => {
     await mountLogin(page, mode);
     const continueButton = page.locator('#password-form button.primary');
+    await expect(page.locator('#heading')).toHaveText('Sign in');
+    await expect(page.locator('#verification-method')).toBeHidden();
+    await expect(page.locator('#password-form')).toBeVisible();
     await expect(continueButton).toHaveCSS('background-color', bg);
     await expect(continueButton).toHaveCSS('color', ink);
     await expect(continueButton).toHaveCSS('border-top-color', 'rgb(255, 87, 34)');
@@ -57,9 +60,13 @@ for (const [mode, bg, ink, hover] of [
         viewportWidth: window.innerWidth,
       };
     });
-    expect(measured.backgrounds).toEqual([bg,bg,bg,bg]);
+    // Authenticator launcher is a subdued link, not a competing filled action.
+    expect(measured.backgrounds.slice(2)).toEqual([bg,bg]);
     expect(measured.foregrounds).toEqual([ink,ink,ink,ink]);
     expect(measured.pageWidth).toBeLessThanOrEqual(measured.viewportWidth+1);
+    // The inactive method is kept for accessible switching, but not displayed.
+    expect(await page.locator('#authenticator-method').isHidden()).toBe(true);
+    expect(await page.locator('#recovery-toggle').isHidden()).toBe(false);
   });
 }
 
