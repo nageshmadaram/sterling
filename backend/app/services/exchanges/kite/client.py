@@ -772,11 +772,16 @@ class KiteClient(TradingExchangeAdapter):
         return await self._auth_put(f"/orders/{variety}/{order_id}", body)
 
     # ─── Orders / trades (reads) ──────────────────────────────────────────────
-    async def get_orders(self) -> list:
+    async def get_orders(self, *, strict: bool = False) -> list:
         if not self._access_token:
+            if strict:
+                raise ValueError("A current Kite session is required")
             self._allow_sessionless_read()
             return []
-        return await self._auth_get("/orders") or []
+        data = await self._auth_get("/orders")
+        if strict and not isinstance(data, list):
+            raise ValueError("Unexpected Kite order response")
+        return data or []
 
     async def get_trades(self) -> list:
         """Full tradebook for the day (raw)."""
@@ -1027,13 +1032,18 @@ class KiteClient(TradingExchangeAdapter):
             return []
         return await self._auth_get("/portfolio/holdings") or []
 
-    async def get_positions_raw(self) -> dict:
+    async def get_positions_raw(self, *, strict: bool = False) -> dict:
         """Raw {net, day} positions (keeps exchange + instrument_token, unlike the
-        mapped get_positions)."""
+        mapped get_positions). Strict reads preserve unavailable vs empty."""
         if not self._access_token:
+            if strict:
+                raise ValueError("A current Kite session is required")
             self._allow_sessionless_read()
             return {"net": [], "day": []}
-        return await self._auth_get("/portfolio/positions") or {"net": [], "day": []}
+        data = await self._auth_get("/portfolio/positions")
+        if strict and (not isinstance(data, dict) or not isinstance(data.get("net"), list)):
+            raise ValueError("Unexpected Kite position response")
+        return data or {"net": [], "day": []}
 
     async def convert_position(self, **fields) -> dict:
         if not self._is_paper:

@@ -134,23 +134,80 @@ async def _message(token: str, chat_id: str, text: str, buttons: list[tuple[str,
     await _call(token, 'sendMessage', payload, timeout=8)
 
 
+def _still_authorized(original: policy.Access, chat_id: str, feature: str, token: str) -> bool:
+    """Do not send financial data if permissions changed during an awaited broker read."""
+    selected, username, _ = config()
+    if selected != token or not username:
+        return False
+    current = policy.for_chat(original.telegram_id,chat_id)
+    return bool(current is not None and current.user_id == original.user_id
+                and current.revision == original.revision and feature in current.features)
+
+
 def _menu(access: policy.Access) -> list[tuple[str,str]]:
-    actions: list[tuple[str,str]] = []
-    if 'alerts' in access.features:
-        actions.append(('My alert access', 'user:alerts'))
-        actions.append(('Confirm private alert delivery', 'user:confirmalerts'))
+    """Only display the commands explicitly granted to this Telegram sender."""
+    actions: list[tuple[str,str]] = [('🏠 My dashboard', 'user:home')]
+    if not {'account_health','broker_read','signals_read'}.issubset(access.features):
+        request = policy.dashboard_request_status(access.user_id)
+        actions.append(('⏳ Dashboard approval pending' if request['status']=='pending'
+                        else '🔓 Request read-only dashboard', 'user:requestdashboard'))
     if 'account_health' in access.features:
-        actions.append(('My connected account summary', 'user:accounts'))
+        actions.append(('🔌 Kite connection', 'user:accounts'))
+    if 'broker_read' in access.features:
+        actions.extend([('💰 Funds & margins', 'user:funds'),
+                        ('📊 Positions', 'user:positions'),
+                        ('📋 Orders', 'user:orders')])
+    if 'signals_read' in access.features:
+        actions.append(('📡 Sterling signals', 'user:signals'))
+    if 'alerts' in access.features:
+        actions.append(('🔔 My alerts', 'user:alerts'))
+        actions.append(('✅ Confirm alert delivery', 'user:confirmalerts'))
     if 'mfa_help' in access.features:
-        actions.append(('Authenticator recovery help', 'user:recovery'))
+        actions.append(('🔐 Security assistance', 'user:recovery'))
     return actions
 
 
 async def _dispatch(token: str, user: policy.Access, chat_id: str, action: str) -> None:
-    if action == 'user:menu':
-        await _message(token, chat_id,
-                       'Your Sterling Telegram workspace. Only administrator-approved features appear here.',
-                       _menu(user))
+    if action in ('user:menu', 'user:home'):
+        enabled = set(user.features)
+        intro = '🏠 My Sterling dashboard\\nPrivate, read-only account workspace.\\n'
+        intro += ('Kite, funds, positions and orders require explicit administrator permission.\\n'
+                  if 'broker_read' not in enabled else 'Kite data: request a fresh broker read using the buttons below.\\n')
+        intro += ('Signals: available below.\\n' if 'signals_read' in enabled
+                  else 'Signals: ask your Sterling administrator to enable read access.\\n')
+        status = policy.dashboard_request_status(user.user_id)
+        if status['status']=='pending':
+            intro += 'Dashboard access request pending administrator approval.\\n'
+        intro += 'Telegram never signs in to Kite or executes orders.'
+        await _message(token,chat_id,intro.replace('\\n','\n'),_menu(user))
+    elif action == 'user:accounts' and 'account_health' in user.features:
+        from app.services.notifications import telegram_user_desk as desk
+        value = desk.connection_summary(user.user_id)
+        if _still_authorized(user,chat_id,'account_health',token):
+            await _message(token,chat_id,value,_menu(user))
+    elif action in ('user:funds','user:positions','user:orders') and 'broker_read' in user.features:
+        from app.services.notifications import telegram_user_desk as desk
+        view = {'user:funds':desk.funds,'user:positions':desk.positions,
+                'user:orders':desk.orders}[action]
+        value = await view(user.user_id)
+        if _still_authorized(user,chat_id,'broker_read',token):
+            await _message(token,chat_id,value,_menu(user))
+    elif action == 'user:signals' and 'signals_read' in user.features:
+        from app.services.notifications import telegram_user_desk as desk
+        value = await desk.signals(user.user_id)
+        if _still_authorized(user,chat_id,'signals_read',token):
+            await _message(token,chat_id,value,_menu(user))
+    elif action == 'user:requestdashboard':
+        # Only an already-approved private Telegram sender can get here.
+        # A request never authorizes a broker or strategy read by itself.
+        try:
+            result = policy.request_dashboard_access(user.user_id)
+            label = ('Already approved. Use /menu to see your available commands.'
+                     if result['status']=='enabled' else
+                     'Your read-only dashboard request is awaiting Sterling administrator approval. No brokerage information is shared until then.')
+        except (policy.InvalidBinding, PermissionError):
+            label = 'Telegram access has changed. Sign in to Sterling and check your connection.'
+        await _message(token,chat_id,label)
     elif action == 'user:alerts' and 'alerts' in user.features:
         route = policy.alert_route_status(user.user_id)
         if route['mode'] == 'user_bot':
@@ -168,10 +225,7 @@ async def _dispatch(token: str, user: policy.Access, chat_id: str, action: str) 
                                               hashlib.sha256(token.encode()).hexdigest())
             except (policy.InvalidBinding, PermissionError):
                 pass
-    elif action == 'user:accounts' and 'account_health' in user.features:
-        from app.services.exchanges.kite import accounts
-        linked = [a for a in accounts.list_accounts(user.user_id) if a.user_id == user.user_id and not a.is_paper]
-        await _message(token, chat_id, f'Your Sterling profile has {len(linked)} linked live Kite account(s). This is a stored-account summary, not a live broker-session verification.')
+
     elif action == 'user:recovery' and 'mfa_help' in user.features:
         await _message(token, chat_id, 'Authenticator unavailable? Open Sterling in your trusted browser and use an unused recovery code. If you have none, request a verified administrator MFA reset. Sterling never sends your authenticator QR, seed or recovery code in Telegram. For Kite MFA, use Zerodha account recovery.')
     else:
@@ -211,20 +265,32 @@ async def handle_update(token: str, update: dict) -> None:
     if text.startswith('/start '):
         nonce = text[7:].split(' ',1)[0]
         try:
-            policy.verify_start(sender_id,nonce)
+            # New one-tap links bind the real Telegram sender automatically;
+            # old manually entered ID links remain backwards compatible.
+            try:
+                policy.verify_quick_start(sender_id,nonce,hashlib.sha256(token.encode()).hexdigest())
+            except policy.InvalidBinding:
+                policy.verify_start(sender_id,nonce)
         except (policy.InvalidBinding, PermissionError):
-            await _message(token,chat_id,'This link is invalid or expired. Request a fresh invitation inside Sterling.')
+            await _message(token,chat_id,'This link is invalid or expired. Connect again from Sterling → Notifications → Telegram workspace.')
         else:
-            await _message(token,chat_id,'Telegram identity verified. Your Sterling administrator must approve access before any account features are available.')
+            await _message(token,chat_id,'✅ Your Telegram account is verified. Your read-only dashboard request has been sent to your Sterling administrator for approval. No trading permission is granted.')
         return
     user = policy.for_chat(sender_id,chat_id)
     if user is None:
         await _message(token,chat_id,
-            'Your Telegram user ID is ' + sender_id + '. Copy it into Sterling → Telegram workspace, request access, then open the private enrollment link. The administrator will approve your features.')
+            'Welcome to the Sterling user bot. Open Sterling → Notifications → Telegram workspace, tap Connect with Telegram, then press Start on your private link. No numeric ID is required. Your Telegram ID is ' + sender_id + ' if you need the advanced/manual path.')
         return
-    action = 'user:confirmalerts' if text.split(' ',1)[0].lower() == '/confirmalerts' else (
-        'user:menu' if text.startswith(('/start','/menu','/help')) else '')
-    await _dispatch(token, user, chat_id, action)
+    command = text.split(' ',1)[0].split('@',1)[0].lower()
+    commands = {
+        '/start':'user:menu','/menu':'user:menu','/help':'user:menu',
+        '/home':'user:home','/kite':'user:accounts',
+        '/funds':'user:funds','/positions':'user:positions',
+        '/orders':'user:orders','/signals':'user:signals',
+        '/alerts':'user:alerts','/confirmalerts':'user:confirmalerts',
+        '/requestdashboard':'user:requestdashboard',
+    }
+    await _dispatch(token, user, chat_id, commands.get(command,''))
 
 
 async def poll_loop() -> None:

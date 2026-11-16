@@ -34,6 +34,8 @@ class GrantRequest(BaseModel):
     alerts: StrictBool = False
     account_health: StrictBool = False
     mfa_help: StrictBool = False
+    broker_read: StrictBool = False
+    signals_read: StrictBool = False
     expires_ms: int | None = Field(default=None, strict=True, ge=1)
     expected_revision: int = Field(strict=True, ge=1)
 
@@ -72,6 +74,7 @@ async def my_telegram(response: Response, user: UserContext=Depends(get_current_
     if user.view or user.owner_uid:
         raise HTTPException(403, 'Telegram linking is unavailable in simulation.')
     return {'binding':_public(policy.for_user(user.user_id),admin=False),
+            'dashboard_request':policy.dashboard_request_status(user.user_id),
             'delivery':policy.alert_route_status(user.user_id),
             'bot': {key: value for key, value in bot.public_status().items()
                     if key in ('configured','username','bot_link')}}
@@ -97,6 +100,46 @@ async def request_enrollment(body: EnrollmentRequest, response: Response,
     return {'status':'pending', 'expires_in_seconds':policy.LINK_TTL_MS//1000,
             'bot_link':state['bot_link'] + '?start=' + nonce,
             'instructions':'Open this private link with the Telegram account you submitted, press Start, and await administrator approval.'}
+
+
+@user_router.post('/dashboard-request')
+async def request_my_dashboard(response: Response,
+                               user: UserContext=Depends(get_current_user)):
+    """Idempotent self-service request: never auto-approves financial data."""
+    response.headers['Cache-Control']='no-store, private'
+    if user.view or user.owner_uid:
+        raise HTTPException(403,'Telegram account access is unavailable in simulation.')
+    try:
+        return policy.request_dashboard_access(user.user_id)
+    except policy.InvalidBinding as exc:
+        raise HTTPException(409,str(exc)) from None
+    except PermissionError as exc:
+        raise HTTPException(403,str(exc)) from None
+
+
+@user_router.post('/enrollment/quick')
+async def quick_enrollment(response: Response,
+                           user: UserContext=Depends(get_current_user)):
+    """A signed-in Sterling user opens one private bot link; no numeric ID input."""
+    response.headers['Cache-Control']='no-store, private'
+    response.headers['Referrer-Policy']='no-referrer'
+    if user.view or user.owner_uid:
+        raise HTTPException(403,'Telegram linking is unavailable in simulation.')
+    state = bot.public_status()
+    if not state['configured']:
+        raise HTTPException(503,'The administrator must configure the Sterling-user bot.')
+    try:
+        token, username, _ = bot.config()
+        if not token or not username:
+            raise HTTPException(503,'The dedicated Telegram user bot is not verified.')
+        nonce = policy.request_quick_link(user.user_id,hashlib.sha256(token.encode()).hexdigest())
+    except policy.InvalidBinding as exc:
+        raise HTTPException(409,str(exc)) from None
+    except PermissionError as exc:
+        raise HTTPException(403,str(exc)) from None
+    return {'status':'pending','expires_in_seconds':policy.LINK_TTL_MS//1000,
+            'bot_link':state['bot_link']+'?start='+nonce,
+            'instructions':'Open Telegram with your own account and tap Start. No Telegram ID or bot token is needed.'}
 
 
 @admin_router.get('/settings')
@@ -187,10 +230,13 @@ async def admin_enrollments(response: Response, user: UserContext=Depends(get_cu
         raise HTTPException(403,str(exc)) from None
     return {'users':[{'user_id':row['user_id'],'username':row['username'],
                       'active':row['active'],'binding':_public(row['binding'],admin=True),
-                      'delivery':policy.alert_route_status(row['user_id'])} for row in rows],
+                      'delivery':policy.alert_route_status(row['user_id']),
+                      'dashboard_requested_ms':row['dashboard_requested_ms']} for row in rows],
             'features':[{'id':'alerts','label':'Telegram alerts'},
                         {'id':'account_health','label':'Linked account summary'},
-                        {'id':'mfa_help','label':'Authenticator recovery guidance'}]}
+                        {'id':'mfa_help','label':'Authenticator recovery guidance'},
+                        {'id':'broker_read','label':'Read-only Kite funds, positions and orders'},
+                        {'id':'signals_read','label':'Read-only Sterling signals'}]}
 
 
 @admin_router.put('/users/{user_id}/approval')
@@ -200,7 +246,8 @@ async def approve_enrollment(user_id: str, body: GrantRequest,response: Response
     response.headers['Cache-Control']='no-store, private'
     try:
         grant=policy.approve(user.user_id,user_id,
-            {'alerts':body.alerts,'account_health':body.account_health,'mfa_help':body.mfa_help},
+            {'alerts':body.alerts,'account_health':body.account_health,'mfa_help':body.mfa_help,
+             'broker_read':body.broker_read,'signals_read':body.signals_read},
             body.expires_ms, expected_revision=body.expected_revision)
     except policy.InvalidBinding as exc:
         raise HTTPException(409,str(exc)) from None

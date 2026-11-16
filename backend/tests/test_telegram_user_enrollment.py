@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import re
+import hashlib
+
+_FINGERPRINT = hashlib.sha256(b'mock-user-bot').hexdigest()
 from unittest.mock import AsyncMock
 
 import pytest
@@ -26,6 +29,7 @@ def people(tmp_path, monkeypatch):
     user_store.add('customer','Synthetic-password-123',user_id='customer')
     monkeypatch.setattr(bot, 'public_status', lambda: {'configured':True,
         'username':'SterlingUserBot','bot_link':'https://t.me/SterlingUserBot'})
+    monkeypatch.setattr(bot,'config',lambda:('mock-user-bot','SterlingUserBot','database'))
     return UserContext(user_id='default',role='admin'), UserContext(user_id='owner',role='user')
 
 
@@ -191,3 +195,248 @@ async def test_unauthorized_user_cannot_modify_bot_configuration(people):
     with pytest.raises(HTTPException) as denied:
         await api.save_bot(api.BotCredentials(bot_token='123456789:'+('Y'*35)),Response(),member)
     assert denied.value.status_code==403
+
+
+@pytest.mark.asyncio
+async def test_one_tap_link_learns_telegram_sender_but_never_self_approves(people,monkeypatch):
+    admin,member=people
+    invite=await api.quick_enrollment(Response(),member)
+    assert invite['bot_link'].startswith('https://t.me/SterlingUserBot?start=')
+    assert policy.for_user('owner') is None
+    assert 'start=' not in str(await api.my_telegram(Response(),member))
+    sent=AsyncMock()
+    monkeypatch.setattr(bot,'_message',sent)
+    nonce=invite['bot_link'].split('start=',1)[1]
+    await bot.handle_update('mock-user-bot',{'message':{
+        'chat':{'id':1234567890,'type':'private'},
+        'from':{'id':1234567890},'text':'/start '+nonce}})
+    verified=policy.for_user('owner')
+    assert verified.status=='verified'
+    assert verified.telegram_id=='1234567890'
+    assert verified.features==()
+    assert policy.for_chat('1234567890','1234567890') is None
+    with pytest.raises(policy.InvalidBinding,match='already used|invalid'):
+        policy.verify_quick_start('1234567890',nonce,_FINGERPRINT)
+    assert policy.for_chat('1234567890','1234567890') is None
+
+
+def test_quick_link_rejects_group_replay_cross_owner_and_expiry(people,monkeypatch):
+    nonce=policy.request_quick_link('owner',_FINGERPRINT)
+    with pytest.raises(policy.InvalidBinding):
+        policy.verify_quick_start('-1001234567890',nonce,_FINGERPRINT)
+    policy.verify_quick_start('1234567890',nonce,_FINGERPRINT)
+    second=policy.request_quick_link('customer',_FINGERPRINT)
+    with pytest.raises(policy.InvalidBinding,match='another Sterling user'):
+        policy.verify_quick_start('1234567890',second,_FINGERPRINT)
+    assert policy.for_user('customer') is None
+    with pytest.raises(policy.InvalidBinding):
+        policy.verify_quick_start('1234567890',nonce,_FINGERPRINT)
+    now=1_800_000_000_000
+    monkeypatch.setattr(policy,'_now',lambda:now)
+    fresh=policy.request_quick_link('customer',_FINGERPRINT)
+    monkeypatch.setattr(policy,'_now',lambda:now+policy.LINK_TTL_MS+1)
+    with pytest.raises(policy.InvalidBinding,match='expired'):
+        policy.verify_quick_start('2222222222',fresh,_FINGERPRINT)
+
+
+@pytest.mark.asyncio
+async def test_explicit_broker_and_signal_grants_never_inherit_alerts(people,monkeypatch):
+    nonce=policy.request_quick_link('owner',_FINGERPRINT)
+    policy.verify_quick_start('1234567890',nonce,_FINGERPRINT)
+    policy.approve('default','owner',{'alerts':True,'account_health':True,
+        'mfa_help':False,'broker_read':False,'signals_read':False})
+    from app.services.notifications import telegram_user_desk as desk
+    funds=AsyncMock(return_value='Private funds for owner')
+    signals=AsyncMock(return_value='Private signals for owner')
+    send=AsyncMock()
+    monkeypatch.setattr(desk,'funds',funds)
+    monkeypatch.setattr(desk,'signals',signals)
+    monkeypatch.setattr(bot,'_message',send)
+    for callback in ('user:funds','user:signals'):
+        await bot.handle_update('mock-user-bot',{'callback_query':{
+            'id':'cb','from':{'id':1234567890},
+            'message':{'chat':{'id':1234567890,'type':'private'}},'data':callback}})
+    funds.assert_not_awaited()
+    signals.assert_not_awaited()
+    policy.approve('default','owner',{'alerts':True,'account_health':True,
+        'mfa_help':False,'broker_read':True,'signals_read':True})
+    for callback in ('user:funds','user:signals'):
+        await bot.handle_update('mock-user-bot',{'callback_query':{
+            'id':'cb','from':{'id':1234567890},
+            'message':{'chat':{'id':1234567890,'type':'private'}},'data':callback}})
+    funds.assert_awaited_once_with('owner')
+    signals.assert_awaited_once_with('owner')
+    # A different Telegram sender cannot read the owner's data.
+    await bot.handle_update('mock-user-bot',{'callback_query':{
+        'id':'bad','from':{'id':9876543210},
+        'message':{'chat':{'id':9876543210,'type':'private'}},'data':'user:funds'}})
+    assert funds.await_count==1
+    policy.revoke('default','owner')
+    assert policy.for_chat('1234567890','1234567890') is None
+
+
+@pytest.mark.asyncio
+async def test_one_tap_endpoint_cannot_be_invoked_in_simulation(people):
+    _,member=people
+    forbidden=UserContext(user_id=member.user_id,role='user',view='simulation')
+    with pytest.raises(HTTPException) as denied:
+        await api.quick_enrollment(Response(),forbidden)
+    assert denied.value.status_code==403
+
+
+@pytest.mark.asyncio
+async def test_revocation_during_broker_query_prevents_private_data_delivery(people,monkeypatch):
+    nonce=policy.request_quick_link('owner',_FINGERPRINT)
+    policy.verify_quick_start('1234567890',nonce,_FINGERPRINT)
+    policy.approve('default','owner',{'alerts':False,'account_health':False,'mfa_help':False,
+                                      'broker_read':True,'signals_read':False})
+    from app.services.notifications import telegram_user_desk as desk
+    async def read_then_revoke(uid):
+        policy.revoke('default',uid)
+        return 'DO NOT DISCLOSE FUNDS'
+    monkeypatch.setattr(desk,'funds',read_then_revoke)
+    send=AsyncMock()
+    monkeypatch.setattr(bot,'_message',send)
+    monkeypatch.setattr(bot,'_call',AsyncMock(return_value={'ok':True}))
+    await bot.handle_update('mock-user-bot',{'callback_query':{
+        'id':'cb','from':{'id':1234567890},
+        'message':{'chat':{'id':1234567890,'type':'private'}},'data':'user:funds'}})
+    send.assert_not_awaited()
+
+@pytest.mark.asyncio
+async def test_one_tap_enrollment_requests_dashboard_without_granting_data(people, monkeypatch):
+    admin, owner = people
+    invite = await api.quick_enrollment(Response(), owner)
+    nonce = invite['bot_link'].split('start=', 1)[1]
+    verified = policy.verify_quick_start('1234567890', nonce, _FINGERPRINT)
+    assert verified.status == 'verified'
+    assert verified.features == ()
+    assert policy.for_chat('1234567890', '1234567890') is None
+    status = (await api.my_telegram(Response(), owner))['dashboard_request']
+    assert status['status'] == 'pending'
+    assert status['requested_ms'] is not None
+    directory = await api.admin_enrollments(Response(), admin)
+    member = next(row for row in directory['users'] if row['user_id'] == 'owner')
+    assert member['dashboard_requested_ms'] == status['requested_ms']
+    approved = await api.approve_enrollment('owner', api.GrantRequest(
+        account_health=True, broker_read=True, signals_read=True,
+        expected_revision=verified.revision), Response(), admin)
+    assert set(approved['binding']['features']) == {'account_health', 'broker_read', 'signals_read'}
+    assert (await api.my_telegram(Response(), owner))['dashboard_request']['status'] == 'enabled'
+    directory = await api.admin_enrollments(Response(), admin)
+    assert next(row for row in directory['users'] if row['user_id'] == 'owner')['dashboard_requested_ms'] is None
+
+
+@pytest.mark.asyncio
+async def test_approved_alerts_user_can_request_dashboard_idempotently(people):
+    admin, owner = people
+    nonce=policy.request('owner','1234567890')
+    policy.verify_start('1234567890', nonce)
+    policy.approve('default', 'owner', {
+        'alerts':True, 'account_health':False, 'mfa_help':False})
+    # Simulate an alert-only member enrolled before dashboard requests existed.
+    with db._conn() as c:
+        c.execute('DELETE FROM telegram_user_dashboard_requests WHERE user_id=?', ('owner',))
+    assert policy.dashboard_request_status('owner')['status'] == 'not_requested'
+    initial=await api.request_my_dashboard(Response(), owner)
+    duplicate=await api.request_my_dashboard(Response(), owner)
+    assert initial == duplicate and initial['status'] == 'pending'
+    assert policy.for_user('owner').features == ('alerts',)
+    granted = policy.approve('default','owner',{
+        'alerts':True,'account_health':True,'mfa_help':False,
+        'broker_read':True,'signals_read':True})
+    assert policy.dashboard_request_status('owner')['status'] == 'enabled'
+    policy.revoke('default','owner',expected_revision=granted.revision)
+    assert policy.dashboard_request_status('owner')['status'] == 'link_required'
+
+
+@pytest.mark.asyncio
+async def test_dashboard_request_requires_verified_owner_not_simulation(people):
+    _, owner = people
+    with pytest.raises(HTTPException) as not_linked:
+        await api.request_my_dashboard(Response(), owner)
+    assert not_linked.value.status_code == 409
+    virtual=UserContext(user_id='owner', role='user', view='simulation')
+    with pytest.raises(HTTPException) as simulated:
+        await api.request_my_dashboard(Response(), virtual)
+    assert simulated.value.status_code == 403
+    nonce=policy.request('owner','1234567890')
+    assert policy.for_user('owner').status == 'pending'
+    with pytest.raises(HTTPException) as unverified:
+        await api.request_my_dashboard(Response(), owner)
+    assert unverified.value.status_code == 409
+
+@pytest.mark.asyncio
+async def test_approved_alert_only_user_requests_dashboard_from_private_bot(people, monkeypatch):
+    nonce=policy.request('owner','1234567890')
+    policy.verify_start('1234567890',nonce)
+    policy.approve('default','owner',{'alerts':True,'account_health':False,'mfa_help':False})
+    send=AsyncMock()
+    monkeypatch.setattr(bot,'_message',send)
+    monkeypatch.setattr(bot,'_call',AsyncMock(return_value={'ok':True}))
+    await bot.handle_update('mock-user-bot',{'callback_query':{
+        'id':'cb','from':{'id':1234567890},
+        'message':{'chat':{'id':1234567890,'type':'private'}},
+        'data':'user:requestdashboard'}})
+    assert policy.dashboard_request_status('owner')['status']=='pending'
+    assert set(policy.for_user('owner').features)=={'alerts'}
+    assert 'awaiting Sterling administrator approval' in send.await_args.args[2]
+    assert any('Dashboard approval pending' in label for label,_ in bot._menu(policy.for_user('owner')))
+    send.reset_mock()
+    await bot.handle_update('mock-user-bot',{'callback_query':{
+        'id':'forged','from':{'id':9876543210},
+        'message':{'chat':{'id':9876543210,'type':'private'}},
+        'data':'user:requestdashboard'}})
+    assert send.await_count==1
+    assert 'pending approval or has been revoked' in send.await_args.args[2]
+    assert policy.dashboard_request_status('owner')['status']=='pending'
+
+
+def test_manual_start_requests_dashboard_without_granting_access(people):
+    nonce = policy.request('owner', '1234567890')
+    verified = policy.verify_start('1234567890', nonce)
+    assert verified.status == 'verified'
+    assert verified.features == ()
+    assert policy.dashboard_request_status('owner')['status'] == 'pending'
+    assert policy.for_chat('1234567890', '1234567890') is None
+    item = next(row for row in policy.list_for_admin('default') if row['user_id'] == 'owner')
+    assert item['dashboard_requested_ms'] is not None
+
+
+@pytest.mark.parametrize('first', ['manual', 'quick'])
+def test_switching_invitation_methods_invalidates_old_proof(people, first):
+    if first == 'manual':
+        old = policy.request('owner', '1234567890')
+        fresh = policy.request_quick_link('owner', _FINGERPRINT)
+        with pytest.raises(policy.InvalidBinding):
+            policy.verify_start('1234567890', old)
+        policy.verify_quick_start('1234567890', fresh, _FINGERPRINT)
+    else:
+        old = policy.request_quick_link('owner', _FINGERPRINT)
+        fresh = policy.request('owner', '1234567890')
+        with pytest.raises(policy.InvalidBinding):
+            policy.verify_quick_start('2222222222', old, _FINGERPRINT)
+        policy.verify_start('1234567890', fresh)
+    assert policy.for_user('owner').telegram_id == '1234567890'
+    assert policy.for_user('owner').features == ()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('view', ['funds', 'positions', 'orders', 'signals'])
+async def test_bot_change_during_read_prevents_private_disclosure(people, monkeypatch, view):
+    nonce = policy.request_quick_link('owner', _FINGERPRINT)
+    policy.verify_quick_start('1234567890', nonce, _FINGERPRINT)
+    policy.approve('default', 'owner', {'alerts':False, 'account_health':False,
+        'mfa_help':False, 'broker_read':True, 'signals_read':True})
+    from app.services.notifications import telegram_user_desk as desk
+    async def read_then_rotate(uid):
+        monkeypatch.setattr(bot, 'config', lambda: ('replacement-bot', 'ReplacementBot', 'database'))
+        return 'DO NOT DISCLOSE PRIVATE DATA'
+    monkeypatch.setattr(desk, view, read_then_rotate)
+    send = AsyncMock()
+    monkeypatch.setattr(bot, '_message', send)
+    monkeypatch.setattr(bot, '_call', AsyncMock(return_value={'ok':True}))
+    await bot.handle_update('mock-user-bot', {'callback_query':{
+        'id':'cb', 'from':{'id':1234567890},
+        'message':{'chat':{'id':1234567890, 'type':'private'}}, 'data':'user:' + view}})
+    send.assert_not_awaited()
