@@ -69,3 +69,30 @@ test('clipboard is read only on click, valid pasted OTP schedules verification a
 test('enrollment hides recovery methods and start-over clears setup data',async()=>{
  const f=fixture({setup:true});try{await signIn(f);assert.equal(f.d.querySelector('#verification-method').hidden,true);assert.equal(f.d.querySelector('#setup-key').value,'TESTONLY');f.d.querySelector('#start-over').click();await tick();assert.equal(f.d.querySelector('#setup-key').value,'');assert.equal(f.d.querySelector('#password-form').hidden,false);}finally{f.close();}
 });
+
+
+test('compact two-step flow has one primary action and retains explicit recovery',async()=>{
+ const f=fixture();try{
+  assert.equal(f.d.querySelector('#password-form button.primary').textContent,'Continue');
+  assert.equal(f.d.querySelectorAll('#password-form button.primary').length,1);
+  assert.equal(f.d.querySelector('#heading').textContent,'Sign in');
+  await signIn(f);
+  assert.equal(f.d.querySelector('#heading').textContent,'Enter your code');
+  assert.equal(f.d.querySelector('#step-caption').textContent,'STEP 2 OF 2');
+  assert.equal(f.d.querySelector('#authenticator-method').hidden,true);
+  assert.equal(f.d.querySelector('#recovery-toggle').hidden,false);
+  assert.equal(f.d.querySelector('#mfa-form button.primary').textContent,'Verify and sign in');
+  assert.equal(f.d.querySelector('#mfa-help').open,false);
+  f.d.querySelector('#recovery-toggle').click();
+  assert.equal(f.d.querySelector('#authenticator-method').hidden,false);
+  assert.equal(f.d.querySelector('#recovery-toggle').hidden,true);
+  assert.equal(f.d.querySelector('#code').maxLength,24);
+  f.d.querySelector('#authenticator-method').click();
+  assert.equal(f.d.querySelector('#code').maxLength,6);
+  assert.equal(f.d.querySelector('#authenticator-method').hidden,true);
+  f.d.querySelector('#start-over').click();
+  await tick();
+  assert.equal(f.d.querySelector('#password-form').hidden,false);
+  assert.equal(f.d.querySelector('#mfa-form').hidden,true);
+ }finally{f.close();}
+});
