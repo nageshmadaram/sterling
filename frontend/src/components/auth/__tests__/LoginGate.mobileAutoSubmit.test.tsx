@@ -137,9 +137,9 @@ it('offers a mobile app opener but does not expose enrollment secret during exis
   expect(screen.queryByLabelText('Authenticator setup secret')).not.toBeInTheDocument();
 });
 
-it('offers an explicit Android Google Authenticator launcher only for Android', async () => {
+it('offers an app-neutral Android launcher without a vendor package', async () => {
   Object.defineProperty(navigator, 'userAgent', {configurable: true, value: 'Mozilla/5.0 (Linux; Android 15; Pixel 8) Chrome/128'});
   await login();
-  const link = screen.getByRole('button', {name: 'Open Google Authenticator'});
-  expect(link).toHaveAttribute('href', expect.stringContaining('package=com.google.android.apps.authenticator2'));
+  const link = screen.getByRole('button', {name: 'Open authenticator'});
+  expect(link).toHaveAttribute('href', 'otpauth://');
 });

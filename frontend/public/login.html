@@ -88,31 +88,46 @@ button.primary{min-height:49px;margin-top:22px;border-radius:11px}
 @media(max-width:600px){body{padding:max(24px,env(safe-area-inset-top)) 16px max(22px,env(safe-area-inset-bottom))}section{padding:24px 22px;box-shadow:0 8px 28px #1022380a}}
 @media(max-width:360px){body{padding-inline:12px}section{padding:22px 18px}}
 @media(prefers-reduced-motion:reduce){button,a{transition:none}}
+
+/* One heading, one primary action, one compact row of accessible utilities. */
+#password-form>label:first-child{margin-top:22px}
+#explanation{margin:0 0 18px;font-size:13px}
+.icon-toolbar{display:flex;align-items:center;justify-content:center;gap:6px;margin-top:16px}
+.icon-toolbar #verification-method{display:contents}
+#signin-options .icon-action{display:inline-flex;align-items:center;justify-content:center;flex:1;flex-direction:column;gap:5px;min-width:44px;min-height:58px;margin:0;padding:5px 3px;border:0;border-radius:10px;background:transparent;color:var(--login-muted);text-decoration:none;cursor:pointer}
+#signin-options .icon-action:hover{background:var(--login-action-bg);color:var(--login-action-ink)}
+#signin-options .icon-action span{font-size:11px;font-weight:600;line-height:1.2;white-space:nowrap}
+#mfa-help{font-size:12px;line-height:1.5;margin:14px 0 0}
+.sr-only{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip-path:inset(50%)!important;white-space:nowrap!important;border:0!important}
+#show-password{display:flex;align-items:center;justify-content:center;min-width:44px}
 </style></head>
 <body><main><div class="brand">STERLING</div><section aria-label="Sterling authentication">
-<div class="step-caption" id="step-caption">SECURE SIGN IN</div><h1 id="heading">Sign in</h1><p id="explanation">Enter your Sterling account details to continue.</p>
+<div id="step-caption" hidden></div><h1 id="heading">Sign in</h1><p id="explanation" hidden></p>
 <form id="password-form" autocomplete="on">
 <label for="username">Username</label><input id="username" name="username" autocomplete="username" required maxlength="160">
-<label for="password">Password</label><div class="input-action"><input id="password" name="password" type="password" autocomplete="current-password" required><button type="button" id="show-password" aria-label="Show password">Show</button></div>
+<label for="password">Password</label><div class="input-action"><input id="password" name="password" type="password" autocomplete="current-password" required><button type="button" id="show-password" aria-label="Show password"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
 <label class="help" style="display:flex;gap:9px;align-items:center;font-weight:400"><input id="remember" type="checkbox" style="width:auto" checked>Remember this device</label>
 <button class="primary" type="submit">Continue</button></form>
 <form id="mfa-form" aria-label="Sterling authenticator verification" hidden><div id="setup" hidden>
-<p class="help">Set up an authenticator using this QR code or the manual setup key.</p>
+<p class="help">Scan this QR code or open your authenticator.</p>
 <div id="qr"></div><label for="setup-key">Manual setup key</label>
-<input id="setup-key" readonly aria-label="Authenticator setup key"><div class="action-row"><a id="setup-link" href="#" class="secondary" role="button"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M14 3h7v7M21 3l-10 10M19 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h6"/></svg>Open authenticator app</a><button class="secondary" type="button" id="copy-setup">Copy setup key</button></div>
+<input id="setup-key" readonly aria-label="Authenticator setup key">
 </div>
-<div class="action-row signin-external"><a id="open-existing" class="secondary" role="button" hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M14 3h7v7M21 3l-10 10M19 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h6"/></svg>Open authenticator app</a></div>
-<label for="code" id="code-label">6-digit authenticator code</label>
-<div class="input-action"><input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" placeholder="000000" pattern="[0-9]{6}" required><button type="button" id="paste-code" aria-label="Paste verification code" title="Paste from clipboard"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="14" height="17" rx="2"/><rect x="9" y="2" width="6" height="5" rx="1"/><path d="M9 12h6M9 16h6"/></svg></button></div><p class="help" id="auto-verify-hint">Verification starts automatically after six digits.</p>
-<button class="primary" type="submit">Verify and sign in</button>
-<div class="method-toggle" id="verification-method" role="group" aria-label="Verification method"><button type="button" id="authenticator-method" aria-pressed="true" hidden>Authenticator code</button><button type="button" id="recovery-toggle" aria-pressed="false">Recovery code</button></div>
-<details class="signin-help-details" id="mfa-help"><summary>Need help signing in?</summary><p class="help">Use a saved recovery code, or ask a verified Sterling administrator to reset your authenticator. A broker or Telegram code is not a Sterling authenticator code.</p></details>
+<label class="sr-only" for="code" id="code-label">6-digit authenticator code</label>
+<div class="input-action"><input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" placeholder="000000" pattern="[0-9]{6}" required><button type="button" id="paste-code" aria-label="Paste verification code" title="Paste from clipboard"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="14" height="17" rx="2"/><rect x="9" y="2" width="6" height="5" rx="1"/><path d="M9 12h6M9 16h6"/></svg></button></div><p class="sr-only" id="auto-verify-hint">Verification starts automatically after six digits.</p>
+<button class="primary" type="submit" aria-label="Verify and sign in">Verify</button>
 </form>
 <div id="recovery" hidden><p><strong>Save these recovery codes offline.</strong> They will not be shown again.</p><pre id="recovery-codes"></pre>
 <button class="secondary" type="button" id="copy-recovery">Copy recovery codes</button><button class="primary" id="finish" type="button">I saved my recovery codes — Continue</button></div>
 <p class="status" role="alert" id="status" aria-live="polite"></p>
-<button class="secondary" id="start-over" type="button" hidden>← Change account</button>
-</section><p class="help signin-footnote">Protected Sterling access · Password + authenticator</p></main>
+<div class="icon-toolbar" id="signin-options" role="group" aria-label="Sign-in options" hidden>
+<a id="setup-link" href="#" class="icon-action" role="button" aria-label="Open authenticator app" title="Open authenticator"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 6h4M10 18h4"/><circle cx="12" cy="12" r="2"/></svg><span>Open app</span></a><button class="icon-action" type="button" id="copy-setup" aria-label="Copy setup key" title="Copy setup key"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg><span>Copy key</span></button>
+<a id="open-existing" class="icon-action" role="button" aria-label="Open authenticator" title="Open authenticator" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 6h4M10 18h4"/><circle cx="12" cy="12" r="2"/></svg><span>Open app</span></a>
+<div id="verification-method" role="group" aria-label="Verification method"><button class="icon-action" type="button" id="authenticator-method" aria-label="Authenticator code" title="Use authenticator code" aria-pressed="true" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 6h4M10 18h4"/><circle cx="12" cy="12" r="2"/></svg><span>Use code</span></button><button class="icon-action" type="button" id="recovery-toggle" aria-label="Recovery code" title="Use recovery code" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="9" r="4"/><path d="m11 12 8 8 2-2-2-2 1-1-2-2-1 1"/></svg><span>Recovery</span></button></div>
+<button class="icon-action" type="button" id="help-toggle" aria-label="Help signing in" title="Help" aria-expanded="false" aria-controls="mfa-help"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 0c0 2-2.5 2-2.5 4M12 17h.01"/></svg><span>Help</span></button>
+<button class="icon-action" id="start-over" type="button" aria-label="Start over with username and password" title="Change account" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10 7-5 5 5 5M5 12h14"/></svg><span>Account</span></button>
+</div><p class="help" id="mfa-help" hidden>Open your authenticator manually if it does not open. Use a recovery code or ask your administrator if you have lost access.</p>
+</section></main>
 <script src="/login-qr.js" defer></script>
 <script>
 (() => {
@@ -131,11 +146,10 @@ async function copyText(value,label){
 }
 const android=/Android/i.test(navigator.userAgent),ios=/iPhone|iPad|iPod/i.test(navigator.userAgent) ||
  (/Macintosh/i.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
-const launcher=android?'intent://#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=com.google.android.apps.authenticator2;end':ios?'otpauth://':'';
+const launcher=android||ios?'otpauth://':'';
 if(launcher){byId('open-existing').href=launcher;byId('open-existing').hidden=false;}
 byId('show-password').addEventListener('click',()=>{
  const input=byId('password');input.type=input.type==='password'?'text':'password';
- byId('show-password').textContent=input.type==='password'?'Show':'Hide';
  byId('show-password').setAttribute('aria-label',input.type==='password'?'Show password':'Hide password');
 });
 byId('copy-setup').addEventListener('click',()=>void copyText(byId('setup-key').value,'Setup key'));
@@ -174,11 +188,14 @@ const next = (() => {
 function phase(name){
  cancelAuto();
  byId('password-form').hidden=name!=='password';byId('mfa-form').hidden=name!=='mfa';
- byId('recovery').hidden=name!=='recovery';byId('start-over').hidden=name==='password';
- byId('step-caption').textContent=name==='password'?'SECURE SIGN IN':name==='mfa'?'STEP 2 OF 2':'SAVE RECOVERY CODES';
+ byId('recovery').hidden=name!=='recovery';
+ if(name==='recovery'){byId('setup-link').hidden=true;byId('copy-setup').hidden=true;byId('verification-method').hidden=true;byId('open-existing').hidden=true;}byId('start-over').hidden=name==='password';
+ byId('signin-options').hidden=name==='password';byId('help-toggle').hidden=name!=='mfa';
+ byId('mfa-help').hidden=true;byId('help-toggle').setAttribute('aria-expanded','false');
  byId('heading').textContent=name==='password'?'Sign in':name==='mfa'?'Enter your code':'Recovery codes';
- byId('explanation').textContent=name==='password'?'Enter your Sterling account details to continue.'
-   :name==='mfa'?'Use the six-digit code from your authenticator.':'Keep these codes somewhere private before continuing.';
+ byId('explanation').hidden=name!=='mfa';
+ byId('explanation').textContent=state.enroll?'Scan this QR code or open your authenticator.':'6 digits from your authenticator.';
+ if(state.enroll)byId('explanation').hidden=true;
  status('');
 }
 async function post(path,payload){
@@ -196,6 +213,7 @@ async function challengeLogin(challenge,epoch=state.epoch){
  if(!current(epoch))return;
  if(!challenge?.requires_totp||typeof challenge.challenge_token!=='string')throw Error('Authenticator verification required.');
  state.challenge=challenge.challenge_token;state.enroll=!!challenge.setup_required;state.backup=false;autoAttempt='';
+ byId('setup-link').hidden=!state.enroll;byId('copy-setup').hidden=!state.enroll;
  byId('setup').hidden=!state.enroll;byId('code').value='';byId('code').pattern='[0-9]{6}';byId('code').maxLength=6;
  byId('verification-method').hidden=state.enroll;
  byId('authenticator-method').hidden=true;byId('recovery-toggle').hidden=false;
@@ -203,6 +221,8 @@ async function challengeLogin(challenge,epoch=state.epoch){
  byId('code-label').textContent='6-digit authenticator code';byId('code').inputMode='numeric';byId('code').autocomplete='one-time-code';byId('code').placeholder='000000';
  byId('auto-verify-hint').hidden=false;byId('open-existing').hidden=state.enroll||!launcher;
  phase('mfa');
+ const verify=byId('mfa-form').querySelector('button[type=submit]');verify.textContent=state.enroll?'Activate authenticator':'Verify';verify.setAttribute('aria-label',state.enroll?'Activate authenticator':'Verify and sign in');
+ byId('heading').textContent=state.enroll?'Set up your authenticator':'Enter your code';
  if(state.enroll){
   const enrollment=await post('/api/v1/auth/mfa/enroll/start',{challenge_token:state.challenge});
   if(!current(epoch))return;
@@ -254,7 +274,8 @@ byId('code').addEventListener('input',()=>{
    autoAttempt=key;byId('mfa-form').requestSubmit();}},280);
 });
 function selectVerificationMethod(backup){
- cancelAuto();autoAttempt='';state.backup=backup;byId('code-label').textContent=state.backup?'24-character recovery code':'6-digit authenticator code';
+ cancelAuto();autoAttempt='';state.backup=backup;
+ byId('explanation').textContent=backup?'Use a saved recovery code.':'6 digits from your authenticator.';byId('code-label').textContent=state.backup?'24-character recovery code':'6-digit authenticator code';
  byId('code').value='';byId('code').inputMode=state.backup?'text':'numeric';
  byId('code').pattern=state.backup?'[a-fA-F0-9]{24}':'[0-9]{6}';byId('code').maxLength=state.backup?24:6;
  byId('code').autocomplete=state.backup?'off':'one-time-code';byId('code').placeholder=state.backup?'Enter recovery code':'000000';
@@ -264,9 +285,10 @@ function selectVerificationMethod(backup){
 }
 byId('recovery-toggle').addEventListener('click',()=>selectVerificationMethod(true));
 byId('authenticator-method').addEventListener('click',()=>selectVerificationMethod(false));
+byId('help-toggle').addEventListener('click',()=>{const show=byId('mfa-help').hidden;byId('mfa-help').hidden=!show;byId('help-toggle').setAttribute('aria-expanded',String(show));byId('mfa-help').textContent=state.enroll?'Scan the QR code or copy the setup key if your app does not open.':'Open your authenticator manually if it does not open. Use a recovery code or ask your administrator if you have lost access.';});
 byId('start-over').addEventListener('click',async()=>{
  ++state.epoch;cancelAuto();autoAttempt='';for(const ctrl of pending)ctrl.abort();state.busy=true;state.telegramTried=true;
- state.codes=[];byId('recovery-codes').textContent='';byId('setup-key').value='';byId('qr').replaceChildren();
+ state.codes=[];byId('recovery-codes').textContent='';byId('setup-key').value='';byId('setup-link').removeAttribute('href');byId('qr').replaceChildren();
  state.challenge='';state.enroll=false;state.backup=false;byId('password').value='';
  removeSession();phase('password');
  // Complete the previous cookie deletion before enabling a new sign-in.

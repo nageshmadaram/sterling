@@ -73,7 +73,8 @@ it('uses a visually actionable app opener with the correct deep link and setup f
   expect(link).toHaveAttribute('href', demo.otpauth_uri);
   expect(link).toHaveClass('signin-open-app');
   expect(screen.getByRole('button', {name: 'Copy setup key'})).toBeInTheDocument();
-  expect(screen.getByText(/If your phone does not support opening the app directly/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', {name: 'Help signing in'}));
+  expect(screen.getByText(/Scan the QR code or copy the setup key if your app does not open/)).toBeInTheDocument();
   expect(screen.getByAltText('Private authenticator setup QR code')).toBeInTheDocument();
 });
 
