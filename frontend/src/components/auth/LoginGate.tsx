@@ -13,6 +13,7 @@ import { clearAuthTokens, clearBrowserNavigationSession, loginSterling, loginWit
 import '../../styles/workspace.css';
 import { syncBrowserChrome } from '../../utils/browserChrome';
 import { AUTH_EXPIRED_EVENT } from '../../utils/liveSync';
+import {readPendingMfa,savePendingMfa,clearPendingMfa,isInvalidMfaChallenge} from '../../utils/pendingMfa';
 import { verificationAppLauncher } from '../../utils/authenticatorLaunch';
 
 
@@ -65,8 +66,9 @@ function restoreLoginDestination() {
 
 export function LoginGate({ children }: { children: ReactNode }) {
   const enhanced=useInterfaceGuidelines();
-  const explicitSignIn = useRef(new URLSearchParams(window.location.search).get('sterling_login') === '1');
-  const [phase, setPhase] = useState<Phase>(() => explicitSignIn.current ? 'login' : 'checking');
+  const [resumeChallenge] = useState(readPendingMfa);
+  const explicitSignIn = useRef(!!resumeChallenge || new URLSearchParams(window.location.search).get('sterling_login') === '1');
+  const [phase, setPhase] = useState<Phase>(() => resumeChallenge ? 'checking' : explicitSignIn.current ? 'login' : 'checking');
   // The saved theme used to be applied only by WorkspaceRouter, which mounts after this gate lets the
   // user in, so the sign-in, authenticator and backup-code screens always showed the default Light or
   // Dark whatever theme was chosen. The choice is stored locally and needs no session, so apply it here
@@ -82,10 +84,10 @@ export function LoginGate({ children }: { children: ReactNode }) {
   const [password, setPassword] = useState('');
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [error, setError] = useState('');
-  const [challenge, setChallenge] = useState('');
+  const [challenge, setChallenge] = useState(resumeChallenge?.challenge_token || '');
   const [enrollment, setEnrollment] = useState<SterlingEnrollment | null>(null);
   const [enrollmentQr, setEnrollmentQr] = useState('');
-  const [setupRequired, setSetupRequired] = useState(false);
+  const [setupRequired, setSetupRequired] = useState(resumeChallenge?.setup_required || false);
   const [mfaCode, setMfaCode] = useState('');
   const [recoveryMode, setRecoveryMode] = useState(false);
   const [copyStatus, setCopyStatus] = useState('');
@@ -106,6 +108,20 @@ export function LoginGate({ children }: { children: ReactNode }) {
   const phaseRef = useRef<Phase>(phase);
   phaseRef.current = phase;
 
+  useEffect(() => {
+    const resume = (saved = readPendingMfa()) => {
+      if (!saved) return;
+      manualMode.current = true;
+      explicitSignIn.current = true;
+      telegramTried.current = true;
+      void acceptChallenge(saved);
+    };
+    if (resumeChallenge) resume(resumeChallenge);
+    const onPageShow = () => { if (phaseRef.current === 'login') resume(); };
+    window.addEventListener('pageshow', onPageShow);
+    return () => window.removeEventListener('pageshow', onPageShow);
+  }, []);
+
   // The session ended mid-use (refresh token rejected or revoked). Every poll
   // would keep failing with 401 while the screen kept painting its last data as
   // if it were live, so leave the dashboard and drop what it was showing.
@@ -114,6 +130,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
       if (phaseRef.current !== 'ready') return;
       challengeEpoch.current += 1;
       verificationAbort.current?.abort();
+      clearPendingMfa();
       clearAuthTokens();
       void clearBrowserNavigationSession();
       clearStartupPreparation();
@@ -163,6 +180,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
   }, [connectionAttempt]);
 
   async function acceptChallenge(value: SterlingChallenge) {
+    savePendingMfa(value);
     const epoch = ++challengeEpoch.current;
     lastAutoAttempt.current = '';
     setChallenge(value.challenge_token);
@@ -180,11 +198,12 @@ export function LoginGate({ children }: { children: ReactNode }) {
         setEnrollment(setup);
         setEnrollmentQr(qr);
       }
-      catch (err) { if (epoch === challengeEpoch.current) setError(err instanceof Error ? err.message : 'Unable to start enrollment'); }
+      catch (err) { if (epoch === challengeEpoch.current) { if (isInvalidMfaChallenge(err)) startOver(); setError(err instanceof Error ? err.message : 'Unable to start enrollment'); } }
     }
   }
 
   function startOver() {
+    clearPendingMfa();
     // A late session check, Telegram callback or QR creation must not reopen MFA.
     manualMode.current = true;
     explicitSignIn.current = true;
@@ -222,6 +241,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
   }
 
   async function finishSignIn() {
+    clearPendingMfa();
     const epoch = challengeEpoch.current;
     const session = await api.get<SessionPolicy>('/api/v1/auth/me');
     if (epoch !== challengeEpoch.current) return;
@@ -293,17 +313,21 @@ export function LoginGate({ children }: { children: ReactNode }) {
       if (setupRequired) {
         const result = await confirmSterlingEnrollment(challenge, code, controller.signal);
         if (controller.signal.aborted || epoch !== challengeEpoch.current) return;
+        clearPendingMfa();
         setRecoveryCodes(result.recovery_codes);setCopyStatus('');
         setChallenge(''); setMfaCode(''); setEnrollment(null);
         setPhase('backup');
       } else {
         await verifySterlingTotp(challenge, code, controller.signal);
         if (controller.signal.aborted || epoch !== challengeEpoch.current) return;
+        clearPendingMfa();
         await finishSignIn();
       }
     } catch (err) {
-      if (!controller.signal.aborted && epoch === challengeEpoch.current)
+      if (!controller.signal.aborted && epoch === challengeEpoch.current) {
+        if (isInvalidMfaChallenge(err)) startOver();
         setError(err instanceof Error ? err.message : 'Authenticator verification failed');
+      }
     } finally {
       if (verificationAbort.current === controller) {
         verificationInFlight.current = false;
