@@ -4,6 +4,8 @@ import {Glyph} from '../../art/glyphs/Glyph';
 import {useModalLayer} from '../../hooks/useModalLayer';
 import {useMobileBackLayer} from '../../hooks/useMobileBackLayer';
 import {useExperienceOptions, canOpenKiteNavigation} from '../../store/useExperienceOptions';
+import {useKiteSettings} from '../../store/useKiteSettings';
+import {readControlPage} from '../../control/navigation';
 import type {NavItem} from '../kite/KiteLayout';
 import {WORKSPACE_GLYPHS, WORKSPACE_NAMES, type Workspace} from '../WorkspaceChooser';
 import type {SessionPolicy} from '../../pages/WorkspaceRouter';
@@ -21,6 +23,14 @@ type Props = {
   onChoose: () => void;
 };
 const workspaces:Workspace[]=['kite','radio','tv'];
+function initialModule(): NavItem {
+  const page=readControlPage();
+  if(page&&canOpenKiteNavigation(page,useExperienceOptions.getState().options))return page;
+  try {const saved=JSON.parse(sessionStorage.getItem('sterling.page.workspace.nav')||'null');
+    if(canOpenKiteNavigation(saved,useExperienceOptions.getState().options))return saved;} catch {}
+  const fallback=useKiteSettings.getState().defaultSection||'dashboard';
+  return canOpenKiteNavigation(fallback,useExperienceOptions.getState().options)?fallback:'dashboard';
+}
 const currentLabel=(current:string)=>current==='home'?'Workspace overview':
   current==='administration'?'Administration':current==='github'?'GitHub':
   WORKSPACE_NAMES[current as Workspace]||'Sterling';
@@ -28,7 +38,7 @@ const currentLabel=(current:string)=>current==='home'?'Workspace overview':
 export function LightV2Navigation({current,session,githubAllowed,allowed,onNavigate,onChoose}:Props){
   const [open,setOpen]=useState(false);
   const [query,setQuery]=useState('');
-  const [activeModule,setActiveModule]=useState<NavItem>('dashboard');
+  const [activeModule,setActiveModule]=useState<NavItem>(initialModule);
   const panel=useRef<HTMLElement>(null);
   const id=useId();
   const preferences=useStellarPreferences();
