@@ -78,14 +78,37 @@ test('explicit clipboard button pastes synthetic OTP and starts one verification
 test('mobile verification app shortcut has expected platform URI without exposing a TOTP seed',async({page},testInfo)=>{
   await openMfa(page,()=>{});
   const project=testInfo.project.name;
-  const launch=page.locator('.signin-mobile-app-launch a');
-  if(project==='android-chromium-emulated') {
-    await expect(launch).toHaveAttribute('href', /package=com\.google\.android\.apps\.authenticator2/);
-  } else if (project==='iphone-webkit-emulated') {
+  const launch=page.getByRole('button',{name:'Open authenticator',exact:true});
+  if(project==='android-chromium-emulated' || project==='iphone-webkit-emulated') {
     await expect(launch).toHaveAttribute('href','otpauth://');
   } else {
     await expect(launch).toHaveCount(0);
   }
   // A previously enrolled user's seed is NEVER requested or included in launch URI.
   await expect(page.getByLabel('Authenticator setup secret')).toHaveCount(0);
+});
+
+test('public sign-in and verification have no repeated copy or overflowing icon rows',async({page})=>{
+  await page.route('**/api/v1/auth/login',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(fakeChallenge)}));
+  await page.goto('/login.html?sterling_login=1');
+  await expect(page.locator('.brand')).toHaveText('STERLING');
+  await expect(page.locator('.brand img')).toHaveCount(0);
+  await expect(page.getByText('SECURE SIGN IN',{exact:true})).toHaveCount(0);
+  await expect(page.locator('#explanation')).toBeHidden();
+  await page.getByLabel('Username',{exact:true}).fill('synthetic-user');
+  await page.getByLabel('Password',{exact:true}).fill('synthetic-password');
+  await page.getByRole('button',{name:'Continue',exact:true}).click();
+  await expect(page.getByRole('heading',{name:'Enter your code'})).toBeVisible();
+  const options=page.locator('#signin-options');
+  await expect(options).toBeVisible();
+  const dimensions=await options.locator('button:visible,a:visible').evaluateAll(elements=>elements.map(el=>{const r=el.getBoundingClientRect();return {top:r.top,width:r.width,height:r.height};}));
+  expect(dimensions.length).toBeGreaterThanOrEqual(3);
+  for(const r of dimensions){expect(r.width).toBeGreaterThanOrEqual(44);expect(r.height).toBeGreaterThanOrEqual(44);expect(Math.abs(r.top-dimensions[0].top)).toBeLessThan(1);}
+  expect(await page.locator('html').evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+  await page.getByRole('button',{name:'Help signing in'}).click();
+  await expect(page.locator('#mfa-help')).toBeVisible();
+  await page.getByRole('button',{name:'Recovery code',exact:true}).click();
+  await expect(page.getByLabel('24-character recovery code')).toBeVisible();
+  await page.getByRole('button',{name:'Start over with username and password'}).click();
+  await expect(options).toBeHidden();
 });

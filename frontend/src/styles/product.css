@@ -358,3 +358,15 @@
 .sterling-signin .signin-actions :is(.signin-key-copy,.signin-open-app){display:inline-flex;width:auto;flex:0 1 auto;min-height:40px;padding:7px 10px;border:0;background:transparent;color:var(--k-action-ink,#b94714);font-size:12px;font-weight:650}
 .sterling-signin .signin-actions :is(.signin-key-copy,.signin-open-app):hover{background:var(--k-surface-2)}
 .sterling-signin .signin-card>.bac-btn{margin:3px 0 10px;min-height:40px;background:transparent;border-color:transparent;color:var(--k-action-ink,#b94714)}
+
+/* Authentication: eliminate repeated copy and stack secondary actions once. */
+.sterling-signin .signin-card .signin-icon-toolbar{display:flex;align-items:center;justify-content:center;gap:6px;margin-top:16px}
+.sterling-signin .signin-card .signin-icon-toolbar .signin-icon-action{display:inline-flex;align-items:center;justify-content:center;flex:1;flex-direction:column;gap:5px;min-width:44px;min-height:58px;margin:0;padding:5px 3px;border:0;border-radius:10px;background:transparent;color:var(--k-text);text-decoration:none;cursor:pointer}
+.sterling-signin .signin-card .signin-icon-action:hover{background:var(--k-action-bg);color:var(--k-action-ink)}
+.sterling-signin .signin-icon-action:focus-visible{outline:2px solid var(--k-action-border);outline-offset:3px}
+.sterling-signin .signin-mfa .signin-lede{font-size:13px;line-height:1.5;margin:0 0 18px}
+.sterling-signin .signin-mfa .signin-helper{font-size:12px;line-height:1.5;margin:14px 0 0}
+.sterling-signin .signin-sr-only{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip-path:inset(50%)!important;white-space:nowrap!important;border:0!important}
+.sterling-signin .signin-password button{display:flex;align-items:center;justify-content:center;min-width:44px}
+
+.sterling-signin .signin-icon-action span{font-size:11px;font-weight:600;line-height:1.2;white-space:nowrap}

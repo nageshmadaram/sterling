@@ -40,10 +40,10 @@ test('public login primary actions use the Home warm palette in both themes and 
    if(config.bg)assert.equal(action('bg'),config.bg);
    if(config.ink)assert.equal(action('ink'),config.ink);
    for(const state of ['bg','hover','pressed'])assert.ok(contrast(action('ink'),action(state))>=4.5,state);
-   for(const name of ['Continue','Verify and sign in','I saved my recovery codes — Continue'])
+   for(const name of ['Continue','Verify','I saved my recovery codes — Continue'])
     assert.ok([...f.d.querySelectorAll('button.primary')].some(b=>b.textContent===name),name);
-   assert.ok(f.d.querySelector('#setup-link').matches('.action-row a'));
-   assert.ok(f.d.querySelector('#open-existing').matches('.action-row a'));
+   assert.ok(f.d.querySelector('#setup-link').matches('.icon-toolbar a'));
+   assert.ok(f.d.querySelector('#open-existing').matches('.icon-toolbar a'));
   }finally{f.close();}
  }
  assert.ok(html.includes('button.primary:disabled{opacity:1'));
@@ -54,7 +54,7 @@ test('public login keeps inline accessible paste icon, mobile opener and explici
   await signIn(f);
   const paste=f.d.querySelector('#paste-code');assert.equal(paste.getAttribute('aria-label'),'Paste verification code');assert.ok(paste.querySelector('svg'));
   assert.equal(paste.parentElement,f.d.querySelector('#code').parentElement);
-  assert.equal(f.d.querySelector('#open-existing').hidden,false);assert.match(f.d.querySelector('#open-existing').href,/^intent:/);
+  assert.equal(f.d.querySelector('#open-existing').hidden,false);assert.equal(f.d.querySelector('#open-existing').href,'otpauth://');
   f.d.querySelector('#recovery-toggle').click();assert.equal(f.d.querySelector('#recovery-toggle').getAttribute('aria-pressed'),'true');assert.equal(f.d.querySelector('#code').maxLength,24);assert.equal(f.d.querySelector('#code').autocomplete,'off');
   f.d.querySelector('#authenticator-method').click();assert.equal(f.d.querySelector('#code').maxLength,6);assert.equal(f.d.querySelector('#code').autocomplete,'one-time-code');assert.equal(f.d.querySelector('#authenticator-method').getAttribute('aria-pressed'),'true');
  }finally{f.close();}
@@ -67,7 +67,7 @@ test('clipboard is read only on click, valid pasted OTP schedules verification a
  }finally{f.close();}
 });
 test('enrollment hides recovery methods and start-over clears setup data',async()=>{
- const f=fixture({setup:true});try{await signIn(f);assert.equal(f.d.querySelector('#verification-method').hidden,true);assert.equal(f.d.querySelector('#setup-key').value,'TESTONLY');f.d.querySelector('#start-over').click();await tick();assert.equal(f.d.querySelector('#setup-key').value,'');assert.equal(f.d.querySelector('#password-form').hidden,false);}finally{f.close();}
+ const f=fixture({setup:true});try{await signIn(f);assert.equal(f.d.querySelector('#verification-method').hidden,true);assert.equal(f.d.querySelector('#setup-key').value,'TESTONLY');f.d.querySelector('#start-over').click();await tick();assert.equal(f.d.querySelector('#setup-key').value,'');assert.equal(f.d.querySelector('#setup-link').getAttribute('href'),null);assert.equal(f.d.querySelector('#password-form').hidden,false);}finally{f.close();}
 });
 
 
@@ -78,11 +78,11 @@ test('compact two-step flow has one primary action and retains explicit recovery
   assert.equal(f.d.querySelector('#heading').textContent,'Sign in');
   await signIn(f);
   assert.equal(f.d.querySelector('#heading').textContent,'Enter your code');
-  assert.equal(f.d.querySelector('#step-caption').textContent,'STEP 2 OF 2');
+  assert.equal(f.d.querySelector('#step-caption').hidden,true);
   assert.equal(f.d.querySelector('#authenticator-method').hidden,true);
   assert.equal(f.d.querySelector('#recovery-toggle').hidden,false);
-  assert.equal(f.d.querySelector('#mfa-form button.primary').textContent,'Verify and sign in');
-  assert.equal(f.d.querySelector('#mfa-help').open,false);
+  assert.equal(f.d.querySelector('#mfa-form button.primary').textContent,'Verify');
+  assert.equal(f.d.querySelector('#mfa-help').hidden,true);
   f.d.querySelector('#recovery-toggle').click();
   assert.equal(f.d.querySelector('#authenticator-method').hidden,false);
   assert.equal(f.d.querySelector('#recovery-toggle').hidden,true);
@@ -94,5 +94,38 @@ test('compact two-step flow has one primary action and retains explicit recovery
   await tick();
   assert.equal(f.d.querySelector('#password-form').hidden,false);
   assert.equal(f.d.querySelector('#mfa-form').hidden,true);
+ }finally{f.close();}
+});
+
+test('sign-in removes repeated captions and MFA utilities share one icon row',async()=>{
+ const f=fixture();try{
+  assert.equal(f.d.querySelector('#explanation').hidden,true);
+  assert.equal(f.d.querySelector('#step-caption').hidden,true);
+  assert.equal(f.d.querySelector('.brand img'),null);
+  assert.equal(f.d.querySelector('.brand').textContent,'STERLING');
+  assert.equal(f.d.querySelector('.signin-footnote'),null);
+  await signIn(f);
+  for(const id of ['open-existing','recovery-toggle','help-toggle','start-over']){
+   const el=f.d.getElementById(id);
+   assert.ok(el.closest('#signin-options'),id);
+   assert.ok(el.querySelector('svg'),id);
+   assert.ok(el.getAttribute('aria-label'),id);
+   assert.ok(el.querySelector('span').textContent.trim(),id);
+  }
+  f.d.querySelector('#help-toggle').click();
+  assert.equal(f.d.querySelector('#mfa-help').hidden,false);
+  assert.equal(f.d.querySelector('#help-toggle').getAttribute('aria-expanded'),'true');
+  f.d.querySelector('#start-over').click();await tick();
+  assert.equal(f.d.querySelector('#signin-options').hidden,true);
+  assert.equal(f.d.querySelector('#mfa-help').hidden,true);
+ }finally{f.close();}
+});
+test('enrollment uses provided standard URI without a vendor package',async()=>{
+ const f=fixture({setup:true});try{
+  await signIn(f);
+  assert.equal(f.d.querySelector('#setup-link').href,'otpauth://totp/Sterling:test?secret=TESTONLY');
+  assert.equal(f.d.querySelector('#open-existing').hidden,true);
+  assert.equal(f.d.querySelector('#setup-link').textContent.trim(),'Open app');
+  assert.ok(!html.includes('com.google.android.apps.authenticator2'));
  }finally{f.close();}
 });
