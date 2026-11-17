@@ -21,6 +21,8 @@ export type ThemePreset = { id: string; name: string; family: string; dark: bool
 const palettes: Array<[string, string, boolean, string, string, string, string, FontId, number]> = [
   ["Sterling Control", "Sterling", false, SDL_CONTROL_COLOR.light['bg-canvas'], SDL_CONTROL_COLOR.light['bg-surface'], SDL_CONTROL_COLOR.light['text-primary'], SDL_CONTROL_COLOR.light['action'], "system", 8],
   ["Sterling Control Dark", "Sterling", true, SDL_CONTROL_COLOR.dark['bg-canvas'], SDL_CONTROL_COLOR.dark['bg-surface'], SDL_CONTROL_COLOR.dark['text-primary'], SDL_CONTROL_COLOR.dark['action'], "system", 8],
+  // LightV2 shares Classic Light surfaces; it only changes navigation and account chrome.
+  ["LightV2", "Sterling", false, "#f8fafc", "#ffffff", "#17212b", "#b54b1e", "inter", 9],
   // KITE-only Europe token system; gallery values are for its preview tile.
   ["Europe", "Sterling", false, "#f4f6f8", "#ffffff", "#17212f", "#245a9b", "inter", 8],
   // App-wide Magic token system (magicTheme.ts), Light and Dark variants.
@@ -33,4 +35,4 @@ const palettes: Array<[string, string, boolean, string, string, string, string, 
   ["Meridian", "Sterling", false, "#f2f4f4", "#ffffff", "#14201f", "#0b6670", "meridian", 7],
   ["Meridian Dark", "Sterling", true, "#0c1413", "#131e1d", "#eaf2f1", "#5cc7cf", "meridian", 7],
 ];
-export const THEME_PRESETS: ThemePreset[] = palettes.map(([name, family, dark, bg, surface, text, accent, font, radius]) => ({ id: name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/-$/, ""), name, family, dark, bg, surface, text, accent, font, radius }));
+export const THEME_PRESETS: ThemePreset[] = palettes.map(([name, family, dark, bg, surface, text, accent, font, radius]) => ({ id: name === "LightV2" ? "light-v2" : name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/-$/, ""), name, family, dark, bg, surface, text, accent, font, radius }));
