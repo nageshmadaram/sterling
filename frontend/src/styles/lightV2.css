@@ -101,6 +101,10 @@
   animation:lightv2-drawer-enter 180ms ease-out both;
 }
 @keyframes lightv2-drawer-enter {from{transform:translateX(-12px);opacity:.88}to{transform:translateX(0);opacity:1}}
+:root[data-appearance="lightv2"] .st-drawer{
+  padding-top:max(20px,calc(env(safe-area-inset-top) + 12px));
+  padding-bottom:max(14px,calc(env(safe-area-inset-bottom) + 8px));
+}
 :root[data-appearance="lightv2"] .st-drawer .st-brand{min-height:50px;margin:0 0 19px;padding:0 4px;gap:11px}
 :root[data-appearance="lightv2"] .st-drawer .st-brand strong{font-size:22px;letter-spacing:-.045em}
 :root[data-appearance="lightv2"] .st-drawer .st-brand small{font-size:10px;letter-spacing:.12em}
@@ -164,6 +168,12 @@
   :root[data-appearance="lightv2"] .st-header-time{display:none}
 }
 @media (max-width:700px){
+  /* Safari zooms focused form controls below 16px; prevent account-window
+     viewport enlargement without changing desktop or the classic themes. */
+  :root[data-appearance="lightv2"] .sterling-profile-modal :is(input:not([type="checkbox"]):not([type="radio"]),textarea,select),
+  :root[data-appearance="lightv2"] dialog.sdl-account :is(input:not([type="checkbox"]):not([type="radio"]),textarea,select){
+    font-size:16px!important;
+  }
   :root[data-appearance="lightv2"] dialog.account-menu.sdl-account{
     width:100vw;max-width:100vw;max-height:min(86dvh,800px);
     margin:auto 0 0;border-radius:20px 20px 0 0!important;
