@@ -350,3 +350,14 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
   "reconciliation": "Use the existing KITE > To-do to create/find the tracked item; save the goal, branch, PR, evidence and blockers and read it back; mark this record reconciled with the actual saved todo_id."
 }
 ```
+
+
+### Sterling V3 draft PR review update — 18 November 2026
+- Draft PR: https://github.com/nageshmadaram/sterling/pull/720
+- Latest reviewed source commit: `595d2046cb3c1058c7ca8ceea106c83ae53f4f9c`.
+- Implemented on the feature branch: editorial authenticated overview, visible active workspace selector, permission-filtered footer navigation, compact account menu advanced themes, dialog state and mobile scroll safeguards.
+- GitHub Actions on this commit: frontend typecheck, Vitest, Work record and mobile checks show failure **without any recorded job steps** (0 steps in GitHub job details; each finished within seconds). They are not successful tests and they do not establish application-code failures. The reason the platform did not run these steps is unverified.
+- Travis pull request build: created/queued; no passing result established.
+- Local executable checkout: unavailable; Box cloud computer access refused due exhausted wallet. Build, browser and live-host acceptance not run.
+- Remaining: run local frontend build/tests, audit modified CSS against existing presets and iPhone Safari, test the new menu and selector, page-by-page migrate KITE/Echo/Space/Administration, and secure independent release approval.
+- Release: PR remains draft, unmerged, undeployed. Broker execution remains blocked.
