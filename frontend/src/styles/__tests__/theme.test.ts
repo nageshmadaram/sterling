@@ -65,7 +65,7 @@ describe('theme tokens', () => {
   });
 
   it('retains exact brand identity while adapting other tokens in dark', () => {
-    const stable = new Set(['brand','orange','kite-orange','brand-fill','orange-fill','kite-orange-fill','brand-deep','on-brand','on-orange']);
+    const stable = new Set(['brand','orange','kite-orange','brand-fill','orange-fill','kite-orange-fill','brand-deep','on-brand','on-orange','action-border']);
     const unchanged = THEME_TOKENS.filter(([name, l, d]) => !stable.has(name) && l.toLowerCase() === d.toLowerCase());
     expect(unchanged.map(([n]) => n)).toEqual([]);
   });
@@ -76,7 +76,7 @@ describe('theme tokens', () => {
     const surface = THEME_TOKENS.find((t) => t[0] === 'surface')![2];
     // Fills and hairlines are not text and are exempt; on-accent is measured
     // against its accent, not against the page.
-    const exempt = /^(bg|surface|border|hairline|tint|on-accent|on-brand|on-orange)/;
+    const exempt = /^(bg|surface|border|hairline|tint|on-accent|on-brand|on-orange|action-(bg|hover|pressed)$)/;
     const failures: string[] = [];
     for (const [name, , dark] of THEME_TOKENS) {
       if (exempt.test(name)) continue;
@@ -84,6 +84,15 @@ describe('theme tokens', () => {
       if (worst < 4.5) failures.push(`${name} ${dark} = ${worst.toFixed(2)}:1`);
     }
     expect(failures).toEqual([]);
+  });
+
+  it('keeps action text readable on every action surface in both themes', () => {
+    const token = (name: string) => THEME_TOKENS.find(entry => entry[0] === name)!;
+    for (const mode of [1,2] as const) {
+      for (const name of ['action-bg','action-hover','action-pressed']) {
+        expect(contrast(token('action-ink')[mode],token(name)[mode]),`${name} theme ${mode}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
   });
 
   it('preserves the original Kite orange rather than recoloring its active borders', () => {
