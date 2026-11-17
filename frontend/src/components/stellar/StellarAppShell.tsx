@@ -164,7 +164,7 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
       </nav>}
       {control ? <ControlNavigation items={destinations} preserveCustomOrder={customOrder} current={current} module={activeModule} onNavigate={navigateControl}/> : (current === 'kite' || lightV2) && canKite && allowed && <nav className="st-nav st-module-nav" aria-label="KITE modules">{STELLAR_NAV_GROUPS.map(group => {
       const items = modules.filter(module => module.group === group);
-      if (!items.length) return null;
+      if (!items.length && !(lightV2 && group === 'System' && current === 'kite' && allowed)) return null;
       const expanded = preferences.expandedGroups[group];
       const panelId = `${navId}-${group.toLowerCase()}`;
       return <div className="st-nav-group" key={group}>
