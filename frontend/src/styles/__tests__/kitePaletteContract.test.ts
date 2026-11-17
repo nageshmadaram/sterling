@@ -41,7 +41,7 @@ describe('Kite palette identity and semantic consistency', () => {
         expect(contrast(token(fill)[index], token(fill === 'brand-fill' ? 'on-brand' : 'on-accent')[index]), fill).toBeGreaterThanOrEqual(4.5);
       }
     }
-    expect(globalsCss).toContain('.bac-btn-primary{background:var(--k-brand-fill');
+    expect(globalsCss).toContain('.bac-btn-primary{background:var(--k-action-bg');
     expect(globalsCss).toContain('.bac-badge-active{');
     expect(globalsCss).toContain('background:var(--k-brand-fill,#ff5722);color:var(--k-on-brand)');
     expect(globalsCss).not.toContain('background:var(--k-brand,#f15a24);color:#fff');

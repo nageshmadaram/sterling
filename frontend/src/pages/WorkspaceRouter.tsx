@@ -70,6 +70,7 @@ export function WorkspaceRouter() {
   useMobileBackLayer(destination==='tv'&&tvNavDepth>0,mediaBack,`tv-nav-${tvNavDepth}`);
   const policy = useQuery({ queryKey: ['sterling-session-policy'], queryFn: () => api.get<SessionPolicy>('/api/v1/auth/me'), staleTime: 5000, refetchInterval: 10_000, refetchOnWindowFocus: true, retry: (count,error) => ![401,403].includes((error as Error & {status?:number}).status||0)&&count<2, retryDelay: count=>Math.min(500*2**count,2000) });
   const capabilities=useConfigurationCapabilities();
+  const accessInterrupted=(policy.error as Error & {code?:string}|null)?.code==='READ_TIMEOUT'||policy.error?.name==='AbortError';
   const denied=[401,403].includes((policy.error as Error & {status?:number}|null)?.status||0);
   const session = policy.data && !denied && (!policy.isError || Date.now()-policy.dataUpdatedAt<60_000) ? policy.data : undefined;
   const githubAllowed=!!session&&!capabilities.isError&&capabilities.data?.user_id===session.user_id&&configurationAllowed(capabilities.data,'integrations');
@@ -140,7 +141,7 @@ export function WorkspaceRouter() {
   const availableWorkspaces = FEATURES.filter(feature =>
     session?.features[feature] && session?.visibility?.[feature] !== false);
   const page = <>
-    {policy.isLoading || (current==='github'&&capabilities.isLoading) ? <StartupPending/> : !session ? <main className="workspace-state"><h1>Access could not be verified</h1><p role="alert">{policy.error?.message || 'Try the connection again.'}</p><button onClick={() => void policy.refetch()}>Retry</button></main> :
+    {policy.isLoading || (current==='github'&&capabilities.isLoading) ? <StartupPending/> : !session ? <main className="workspace-state"><h1>{accessInterrupted?'Reconnecting to Sterling':'Access could not be verified'}</h1><p role="alert">{accessInterrupted?'Sterling could not finish the access check. Retry to verify your connection.':policy.error?.message || 'Try the connection again.'}</p><button onClick={() => void policy.refetch()}>Retry</button></main> :
       <PreferenceGate key={session.user_id} userId={session.user_id}>
         <WorkbenchPreferenceOwner userId={session.user_id}/>
         <WorkspaceEntryChooser key={destination} startup={destination === 'home' && !session.administrator} open={chooserOpen}

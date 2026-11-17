@@ -24,7 +24,7 @@ const S: Record<string, React.CSSProperties> = {
   label: { display: 'block', fontSize: 11, color: 'var(--k-dim)', fontWeight: 700, letterSpacing: 0.6, marginBottom: 6, textTransform: 'uppercase' },
   input: { width: '100%', background: 'var(--k-bg)', color: 'var(--k-ink-1)', border: '1px solid var(--k-border)', borderRadius: 4, padding: '8px 10px', fontSize: 13, boxSizing: 'border-box', minWidth: 0 },
   grid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(160px, 1fr))', gap: 14 },
-  runBtn: { background: 'var(--k-brand-fill)', color: 'var(--k-on-brand)', border: 'none', borderRadius: 4, padding: '10px 22px', fontSize: 14, fontWeight: 700, cursor: 'pointer' },
+  runBtn: { background: 'var(--k-action-bg)', color: 'var(--k-action-ink)', border: '1px solid var(--k-action-border)', borderRadius: 4, padding: '10px 22px', fontSize: 14, fontWeight: 700, cursor: 'pointer' },
   statGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 12, marginTop: 14 },
   statBox: { border: '1px solid var(--k-hairline-3)', borderRadius: 4, padding: '10px 12px' },
   statVal: { fontSize: 16, fontWeight: 700, color: 'var(--k-ink-1)' },
@@ -34,8 +34,8 @@ const S: Record<string, React.CSSProperties> = {
 
 const modeBtn = (active: boolean): React.CSSProperties => ({
   flex: 1, padding: '8px 10px', fontSize: 12, fontWeight: 700, cursor: 'pointer',
-  border: `1px solid ${active ? 'var(--k-brand)' : 'var(--k-border)'}`,
-  color: active ? 'var(--k-on-brand)' : 'var(--k-ink-4)', background: active ? 'var(--k-brand-fill)' : 'var(--k-bg)',
+  border: `1px solid ${active ? 'var(--k-action-border)' : 'var(--k-border)'}`,
+  color: active ? 'var(--k-action-ink)' : 'var(--k-ink-4)', background: active ? 'var(--k-action-bg)' : 'var(--k-bg)',
   borderRadius: 4, textAlign: 'center',
 });
 

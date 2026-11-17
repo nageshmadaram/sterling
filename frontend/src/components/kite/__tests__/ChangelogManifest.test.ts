@@ -63,3 +63,11 @@ describe('Changelog navigation stays immediately after Help',()=>{
     expect(visible.some(item=>item.id==='astro')).toBe(false);
   });
 });
+
+
+it('uses the authored user summary instead of exposing a tracking field as a merge title',()=>{
+  const raw=latest+'\x1f2026-11-16T10:00:00+05:30\x1fMerge pull request #689 from nageshmadaram/release\x1fTodo ID: 138ac4765d08\nUser summary: Restore login controls and exact Kite orange.\nUser detail: Keep the paste icon in the code field.\x1e';
+  const note=parseReleaseLog(raw)[0];
+  expect(note.title).toBe('Restore login controls and exact Kite orange. (#689)');
+  expect(note.title).not.toContain('Todo ID');expect(note.userDetails).toHaveLength(1);
+});

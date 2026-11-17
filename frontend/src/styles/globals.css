@@ -1444,7 +1444,9 @@ body[data-mobile-style=app] .st-leg-row [data-mobile-cell] { font-family:inherit
 .assisted-login>.account-section-heading{margin-bottom:0}.assisted-login label{display:grid;gap:7px;font-size:var(--sdl-type-caption-size);color:var(--k-dim)}
 .assisted-login select,.assisted-login input{box-sizing:border-box;width:100%;min-width:0;padding:10px 12px;min-height:38px;border:1px solid var(--k-border);border-radius:7px;background:var(--k-bg);color:var(--k-text);font:inherit}
 .assisted-login button{padding:8px 12px;min-height:34px;border:1px solid var(--k-border);border-radius:7px;background:var(--k-bg);color:var(--k-text);font:inherit;cursor:pointer}
-.assisted-login button.account-primary{background:var(--k-brand-fill,#ff5722);border-color:var(--k-brand-fill,#ff5722);color:var(--k-on-brand);font-weight:650}
+.assisted-login button.account-primary{background:var(--k-action-bg,#fff5f0);border-color:var(--k-action-border,#ff5722);color:var(--k-action-ink,#b94714);font-weight:650}
+.assisted-login button.account-primary:hover:not(:disabled){background:var(--k-action-hover,#fff0e8)}
+.assisted-login button.account-primary:active:not(:disabled){background:var(--k-action-pressed,#ffece6)}
 .assisted-login button:disabled{opacity:.45;cursor:default}.assisted-login button.account-secondary{color:var(--k-dim);border-color:transparent}
 .assisted-login input:focus-visible,.assisted-login select:focus-visible,.account-hub button:focus-visible,.account-hub summary:focus-visible{outline:2px solid var(--k-brand,#ff5722);outline-offset:2px}
 .assisted-login form input{font-size:var(--sdl-type-headline-size);letter-spacing:.3em;color:var(--k-text)}
@@ -1496,8 +1498,9 @@ body[data-mobile-style=app] .st-leg-row [data-mobile-cell] { font-family:inherit
 .bac-btn:hover:not(:disabled){background:var(--k-surface-2)}
 .bac-btn:disabled{opacity:.45;cursor:default}
 .bac-btn:active:not(:disabled){transform:translateY(1px)}
-.bac-btn-primary{background:var(--k-brand-fill,#ff5722);border-color:var(--k-brand-fill,#ff5722);color:var(--k-on-brand)}
-.bac-btn-primary:hover:not(:disabled){filter:brightness(1.07);background:var(--k-brand-fill,#ff5722)}
+.bac-btn-primary{background:var(--k-action-bg,#fff5f0);border-color:var(--k-action-border,#ff5722);color:var(--k-action-ink,#b94714)}
+.bac-btn-primary:hover:not(:disabled){background:var(--k-action-hover,#fff0e8)}
+.bac-btn-primary:active:not(:disabled){background:var(--k-action-pressed,#ffece6)}
 .bac-btn-danger{color:var(--k-red-brick,#dc2626)}
 .bac-btn-icon{width:32px;height:32px;padding:0;border-radius:6px}
 .bac-btn-ghost{border-color:transparent;background:transparent;color:var(--k-dim)}
@@ -2975,17 +2978,17 @@ body > .sterling-profile-modal > .profile-panel {
   font-weight: 650;
   min-height: 40px;
   padding: 0 20px;
-  border: 0;
+  border: 1px solid var(--k-action-border,#ff5722);
   border-radius: var(--sdl-radius-md);
-  background: var(--k-brand);
-  color: #fff;
+  background: var(--k-action-bg,#fff5f0);
+  color: var(--k-action-ink,#b94714);
   cursor: pointer;
   margin: 16px 0 0;
-  transition: opacity .15s, transform .1s;
+  transition: background-color .15s, transform .1s;
   width: 100%;
 }
-.profile-primary-action:hover:not(:disabled) { opacity: .9; }
-.profile-primary-action:active:not(:disabled) { transform: scale(.98); }
+.profile-primary-action:hover:not(:disabled) { background: var(--k-action-hover,#fff0e8); }
+.profile-primary-action:active:not(:disabled) { background: var(--k-action-pressed,#ffece6); transform: scale(.98); }
 .profile-primary-action:disabled { opacity: .48; cursor: not-allowed; }
 
 /* Session action buttons */

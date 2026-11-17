@@ -76,7 +76,8 @@ export function parseReleaseLog(raw:string):ReleaseNote[] {
       .map(match=>Number(match[1])).filter(n=>Number.isSafeInteger(n)&&n>0&&n!==pr);
     const merge=/^Merge pull request #\d+ from [^/\s]+\/(\S+)/i.exec(originalTitle);
     const sourceBranch=merge?.[1]?.slice(0,160);
-    const mergeSummary=body.split(/\r?\n/).map(cleanLine).find(line=>line&&!line.startsWith('*')&&!line.startsWith('-'));
+    const authored=releaseFields(body);
+    const mergeSummary=authored.userSummary || body.split(/\r?\n/).map(cleanLine).find(line=>line&&!line.startsWith('*')&&!line.startsWith('-'));
     const title=merge&&mergeSummary?`${mergeSummary} (#${pr})`:originalTitle;
     const stripped=title.replace(/\s*\(#\d+\)\s*$/,'').trim();
     const lines=bulletItems(body).map(cleanLine).filter(line=>line&&!skip.test(line)).slice(0,12);
@@ -94,7 +95,7 @@ export function parseReleaseLog(raw:string):ReleaseNote[] {
     }
     entries.push({sha:sha.toLowerCase(),title,summary,date,branch:'main',
       ...(sourceBranch?{sourceBranch}:{}),pr,issues:[...new Set(issues)].slice(0,8),
-      changes,media,...releaseFields(body),...meta(title)});
+      changes,media,...authored,...meta(title)});
   }
   return entries;
 }
