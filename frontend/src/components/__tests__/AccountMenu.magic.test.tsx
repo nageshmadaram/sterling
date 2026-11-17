@@ -131,3 +131,15 @@ it('opens the full Appearance settings directly from the Classic account menu',a
   expect((listener.mock.calls[0][0] as CustomEvent).detail).toEqual({section:'appearance'});
   window.removeEventListener('sterling-open-profile',listener);
 });
+
+it('exposes the dialog open state to assistive technology and resets it when closed',()=>{
+ render(<AccountMenu/>);
+ const trigger=screen.getByRole('button',{name:'Menu'});
+ expect(trigger).toHaveAttribute('aria-expanded','false');
+ fireEvent.click(trigger);
+ expect(trigger).toHaveAttribute('aria-expanded','true');
+ const dialog=screen.getByRole('dialog',{name:'Account and navigation'});
+ expect(trigger.getAttribute('aria-controls')).toBe(dialog.id);
+ fireEvent.click(screen.getByRole('button',{name:'Close menu'}));
+ expect(trigger).toHaveAttribute('aria-expanded','false');
+});

@@ -17,7 +17,7 @@ export function StellarHub({session, onNavigate, githubAllowed=false}: {githubAl
       <div className="sx-hub-hero-content">
         <p className="st-eyebrow">YOUR STERLING EXPERIENCE</p>
         <h1>Welcome{name ? `, ${name}` : ' to Sterling'}.</h1>
-        <p>{available.includes('kite')?'Research, listening and viewing — only the workspaces assigned to you.':'Your listening and viewing, in one considered space.'}</p>
+        <p>{available.includes('kite')?'Market research and the services assigned to your account.':available.length?'Your listening and viewing, in one considered space.':'Your administrator controls which services are available to this account.'}</p>
         <span className="sx-hub-availability">{available.length} {available.length===1?'workspace':'workspaces'} available</span>
       </div>
       <StellarBadge dot tone="positive">Signed in</StellarBadge>

@@ -241,3 +241,10 @@
 @media(max-width:380px){
  .account-menu.sdl-account .sx-theme-list .am-chips{grid-template-columns:minmax(0,1fr)}
 }
+
+/* The workspace label wins horizontal space over repetitive branding on narrow
+   phones. Show a real selected control rather than a truncated breadcrumb. */
+@media(max-width:560px){
+ .stellar-app .st-breadcrumb>span{display:none}
+ .stellar-app .sx-workspace-active{max-width:min(46vw,240px)}
+}

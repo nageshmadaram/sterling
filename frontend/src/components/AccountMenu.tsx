@@ -1,5 +1,5 @@
 import {InterfaceGuidelinesToggle} from './InterfaceGuidelinesToggle';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useSterlingProfile } from './kite/ProfileMenu';
 import { useTheme, useSetTheme } from '../store/useStore';
 import { useAppearance } from '../appearance/store';
@@ -20,6 +20,8 @@ const AccountMenuRow=({icon,label,onClick,danger,disabled,trailing}:{icon:string
 
 export function AccountMenu({children,mediaKind,showEurope=false}:{children?:ReactNode;mediaKind?:'tv'|'radio';showEurope?:boolean}) {
   const dialog=useRef<HTMLDialogElement>(null);
+  const menuId=useId();
+  const [menuOpen,setMenuOpen]=useState(false);
   const profile=useSterlingProfile();
   const theme=useTheme(),setTheme=useSetTheme(),appearance=useAppearance();
   const stellar=isActiveWorkbenchAppearance(appearance.settings.preset,theme);
@@ -34,8 +36,17 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
     if(!current)return;
     if(typeof current.close==='function')current.close();
     else current.removeAttribute('open');
+    setMenuOpen(false);
   };
   useEffect(()=>{const events=['sterling-home','sterling-close-account-menu'];events.forEach(name=>window.addEventListener(name,close));return()=>events.forEach(name=>window.removeEventListener(name,close));},[]);
+  // Native showModal owns focus; this only prevents mobile document drift when
+  // Safari would otherwise scroll the page behind an open account sheet.
+  useEffect(()=>{
+    if(!menuOpen)return;
+    const prior=document.body.style.overflow;
+    document.body.style.overflow='hidden';
+    return()=>{document.body.style.overflow=prior;};
+  },[menuOpen]);
   const action=(name:string)=>{close();requestAnimationFrame(()=>window.dispatchEvent(new Event(name)));};
   const account=(section:AccountSection)=>{close();requestAnimationFrame(()=>window.dispatchEvent(new CustomEvent('sterling-open-profile',{detail:{section}})));};
   async function logout(){setBusy(true);try{await signOutThisBrowser(disconnectPushDevice);window.location.reload();}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
@@ -43,13 +54,15 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
   const initial=name.slice(0,1).toUpperCase();
   const identity=<><span className="am-avatar" aria-hidden="true" style={profile.data?.photo?{backgroundImage:`url("${profile.data.photo}")`}:undefined}>{profile.data?.photo?'':initial}</span><span className="am-identity__text"><strong>{name}</strong><small>{stellar?'Sterling account':'View profile'}</small></span></>;
   const isPreset=(id:string)=>appearance.settings.preset===id;
-  return <><button className="account-menu-trigger" aria-label="Menu" aria-haspopup="dialog" onClick={()=>{
+  return <><button className="account-menu-trigger" aria-label="Menu" aria-haspopup="dialog" aria-expanded={menuOpen} aria-controls={menuId} onClick={()=>{
       const current=dialog.current;
+      if(current?.open)return;
       if(current && typeof current.showModal==='function')current.showModal();
       else current?.setAttribute('open','');
+      setMenuOpen(true);
       if (mediaKind) window.dispatchEvent(new Event('sterling-media-menu-open'));
     }}>{profile.data?.photo?<img className="account-profile-photo" alt="" src={profile.data.photo}/>:<span aria-hidden="true">{initial}</span>}</button>
-    <dialog ref={dialog} className="account-menu sdl-account" aria-label="Account and navigation" onClick={e=>{if(e.target===e.currentTarget)close();}}>
+    <dialog id={menuId} ref={dialog} className="account-menu sdl-account" aria-label="Account and navigation" onClose={()=>setMenuOpen(false)} onClick={e=>{if(e.target===e.currentTarget)close();}}>
       <div className="account-menu-content">
         <span className="am-grab" aria-hidden="true" />
         <header className="am-head">
