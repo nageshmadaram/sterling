@@ -79,7 +79,10 @@ def reset():
     if not db.is_disposable_path(str(path)):raise RuntimeError('Refuse non-test DB')
     path.unlink(missing_ok=True)
     state.update(account='broker-a',count=0,base=int(time.time()*1000))
-    return {'fixture':True,'expiry':expiry(),'today':datetime.now(store.IST).date().isoformat()}
+    # Use completed historical dates even when this suite runs before market open.
+    today=datetime.now(store.IST).date()
+    return {'fixture':True,'expiry':expiry(),'today':today.isoformat(),
+            'history_day':(today-timedelta(days=1)).isoformat()}
 
 
 @app.post('/fixture/account-b')
