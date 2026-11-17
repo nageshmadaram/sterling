@@ -310,6 +310,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
   const stellarPreset=useAppearance(state=>state.settings.preset);
   const stellarBase=useStore(state=>state.theme);
   const stellarNavigation=isActiveWorkbenchAppearance(stellarPreset,stellarBase);
+  const lightV2Navigation=stellarPreset==='light-v2'&&stellarBase==='light';
   const applicationSidebar=useApplicationSidebarHost(stellarNavigation);
   const [phone, setPhone] = useState(() => window.innerWidth <= 900);
   const mobileStyle = useMobileExperience(s => s.style);
@@ -913,7 +914,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
         onNavigate={onNavClick} onOpenSearch={()=>setCommandPaletteOpen(true)}
         onOpenLayout={()=>setCustomizeLayoutOpen(true)}/>,applicationSidebar)}
       {/* Standalone and classic workspaces retain their compact navigation. */}
-      {!applicationSidebar && activityRailVisible && !mobile && (
+      {!applicationSidebar && !lightV2Navigation && activityRailVisible && !mobile && (
         <KiteActivityRail
           activeNav={activeNav}
           onNavClick={onNavClick}
