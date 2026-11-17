@@ -152,6 +152,21 @@ describe('Stellar account completion', () => {
   });
 });
 
+it('uses LightV2 account hierarchy, full sections, and unsaved-change protection',async()=>{
+  useAppearance.setState({settings:{...DEFAULT_APPEARANCE,preset:'lightv2',base:'light'}});
+  await mount();
+  expect(screen.getByRole('tablist')).toHaveAttribute('aria-orientation','vertical');
+  expect(screen.getByRole('heading',{name:'Your profile'})).toBeVisible();
+  fireEvent.click(screen.getByRole('tab',{name:'Appearance'}));
+  expect(await screen.findByRole('heading',{name:'Appearance'})).toBeVisible();
+  expect(screen.getByRole('button',{name:'Apply LightV2'})).toBeVisible();
+  fireEvent.click(screen.getByRole('tab',{name:'Profile'}));
+  fireEvent.change(screen.getByLabelText('Profile display name'),{target:{value:'Draft light V2'}});
+  fireEvent.click(screen.getByRole('button',{name:'Close profile'}));
+  expect(screen.getByRole('dialog',{name:'Unsaved account changes'})).toBeVisible();
+  expect(api.patch).not.toHaveBeenCalled();
+});
+
 it('uses horizontal mobile tabs and leaves unrelated arrow keys alone', async () => {
   vi.stubGlobal('matchMedia', vi.fn(() => ({matches:true, addEventListener:vi.fn(), removeEventListener:vi.fn()})));
   await mount();
