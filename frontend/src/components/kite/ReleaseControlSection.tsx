@@ -36,9 +36,11 @@ const checkItems=[
  ['publish','I independently checked each served build after authorized publication.'],
 ] as const;
 
-export function ReleaseControlSection({report,reportStale}:{report:PullRequestReport|null;reportStale:boolean}){
+export function ReleaseControlSection({report,reportStale,selectedTarget,onSelectTarget}:{report:PullRequestReport|null;reportStale:boolean;selectedTarget?:string;onSelectTarget?:(value:string)=>void}){
  const client=useQueryClient();
- const [selection,setSelection]=useState('main');
+ const [internalSelection,setInternalSelection]=useState('main');
+ const selection=selectedTarget===undefined?internalSelection:selectedTarget==='main'?'main':'pr:'+selectedTarget;
+ const setSelection=(value:string)=>{if(onSelectTarget)onSelectTarget(value==='main'?'main':value.slice(3));else setInternalSelection(value);};
  const [manualPr,setManualPr]=useState('');
  const [recorded,setRecorded]=useState<Record<string,boolean>>({});
  const [showAllChecks,setShowAllChecks]=useState(false);
