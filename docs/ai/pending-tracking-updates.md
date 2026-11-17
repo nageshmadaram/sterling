@@ -361,3 +361,18 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
 - Local executable checkout: unavailable; Box cloud computer access refused due exhausted wallet. Build, browser and live-host acceptance not run.
 - Remaining: run local frontend build/tests, audit modified CSS against existing presets and iPhone Safari, test the new menu and selector, page-by-page migrate KITE/Echo/Space/Administration, and secure independent release approval.
 - Release: PR remains draft, unmerged, undeployed. Broker execution remains blocked.
+
+
+### Sterling V3 phase-3 acceptance register — 18 November 2026
+
+- PR: https://github.com/nageshmadaram/sterling/pull/720 (draft; not merged/deployed).
+- Source implementation commit: `34cab8d1d75a6b1c86d8cdbf2e5aadfd8e5504f8` (documentation commits followed).
+- Workstream 1: Public login/MFA reused and new 320–1440px public-route Playwright cases authored; actual frontend build and MFA/device acceptance **NOT RUN**.
+- Workstream 2: Shared KITE module typography, cards, focus and responsive settings CSS added; new protection prevents unassigned direct KITE URLs applying the KITE skin, browser title or persisted workspace. Internal data-heavy modules have **NOT** received full physical-device acceptance.
+- Workstream 3: Echo/Space studio headers and mobile/landscape presentation upgraded without changing protected iframe lifecycle. WebKit/Chromium touch tests authored for one active player, drawer continuity and workspace transitions; real playback/fullscreen **UNVERIFIED**.
+- Workstream 4: Administration directory and GitHub PR layout upgraded. PR selector now preserves a validated ID in `?pr=...` and synchronizes delivery stages and Release Control, with unit and mobile browser tests authored; executed test evidence **MISSING**.
+- Workstream 5: Responsive acceptance specs added, including mobile device emulation and short public viewports. Native iPhone Safari/Android, zoom, screen-reader and axe acceptance **PENDING**.
+- GitHub check evidence for source SHA: 17 failure conclusions; Frontend Type Check, Vitest, Work record and mobile-checks each had **0 recorded job steps**. They do not establish executed tests; not releasable. Travis PR check was queued.
+- Local build blocked: current tool environment cannot resolve GitHub from the container; connected Box machine previously refused work due empty wallet. Do not report tests as passing or a successful deployment.
+- Verification must use an **isolated detached Git worktree** with a free-disk guard; do not switch the live production checkout or restart the running manager/backend.
+- Safety constraints unchanged: SHADOW/SAFE_MODE/HALT; no broker execution, order mutation, bypassed protections, or unsanctioned release.
