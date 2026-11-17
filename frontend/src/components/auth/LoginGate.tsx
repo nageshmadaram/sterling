@@ -15,6 +15,7 @@ import { syncBrowserChrome } from '../../utils/browserChrome';
 import { AUTH_EXPIRED_EVENT } from '../../utils/liveSync';
 import {readPendingMfa,savePendingMfa,clearPendingMfa,isInvalidMfaChallenge} from '../../utils/pendingMfa';
 import { verificationAppLauncher } from '../../utils/authenticatorLaunch';
+import {SterlingPublicFrame} from './SterlingPublicFrame';
 
 
 function AuthIcon({name}: {name: 'app' | 'key' | 'help' | 'back' | 'copy' | 'eye'}) {
@@ -411,7 +412,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
     lastAutoAttempt.current !== `${challenge}:${setupRequired ? 'enroll' : 'verify'}:${mfaCode.trim()}`;
   const verificationPending = submitting || autoVerificationQueued;
 
-  if (phase === 'mfa') return <main id="sterling-main" className="sterling-signin"><section className="signin-intro"><div className="signin-brand">STERLING</div></section>
+  if (phase === 'mfa') return <SterlingPublicFrame phase="mfa">
     <form className="signin-card signin-mfa" aria-busy={verificationPending} onSubmit={submitTotp} aria-label="Sterling authenticator verification">
       <h1>{setupRequired ? 'Set up your authenticator' : 'Enter your code'}</h1>
       {setupRequired ? <>
@@ -451,9 +452,9 @@ export function LoginGate({ children }: { children: ReactNode }) {
         <button type="button" className="signin-icon-action" onClick={startOver} aria-label="Start over with username and password" title="Change account"><AuthIcon name="back"/><span>Account</span></button>
       </div>
       {showHelp && <p className="signin-helper" id="signin-mfa-help" role="note">{setupRequired ? 'Scan the QR code or copy the setup key if your app does not open.' : 'Open your authenticator manually if it does not open. Use a recovery code or ask your administrator if you have lost access.'}</p>}
-    </form></main>;
+    </form></SterlingPublicFrame>;
 
-  if (phase === 'backup') return <main id="sterling-main" className="sterling-signin"><section className="signin-intro"><div className="signin-brand">STERLING</div></section>
+  if (phase === 'backup') return <SterlingPublicFrame phase="backup">
     <section className="signin-card" aria-label="Recovery codes"><h1>Save your recovery codes</h1>
       <p>Store these eight one-time codes offline in a secure location. They will not be shown again. An administrator can reset your authenticator if they are lost.</p>
       <pre tabIndex={0} aria-label="One-time recovery codes" style={{userSelect:'all',whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{recoveryCodes.join('\n')}</pre>
@@ -461,10 +462,9 @@ export function LoginGate({ children }: { children: ReactNode }) {
       {copyStatus && <p role="status" aria-live="polite">{copyStatus}</p>}
       <button className="signin-submit" type="button" disabled={submitting} onClick={() => void continueAfterRecovery()}>{submitting?'Finishing sign-in…':'I saved my recovery codes — Continue'}</button>
       {error && <p role="alert" className="signin-error">{error}</p>}
-    </section></main>;
+    </section></SterlingPublicFrame>;
 
-  return <main id="sterling-main" className="sterling-signin">
-    <section className="signin-intro"><div className="signin-brand">STERLING</div></section>
+  return <SterlingPublicFrame phase="login">
     <form onSubmit={submit} className="signin-card" aria-busy={enhanced ? submitting : undefined} aria-describedby={enhanced && error ? 'sterling-signin-error' : undefined} aria-label="Sterling login">
       <h1>Sign in</h1>
       <label htmlFor="sterling-username">Username</label>
@@ -475,5 +475,5 @@ export function LoginGate({ children }: { children: ReactNode }) {
       {error && <p id="sterling-signin-error" role="alert" className="signin-error">{error}</p>}
       <button aria-label={submitting ? 'Signing in…' : 'Sign in'} disabled={submitting || (!enhanced && (!username.trim() || !password))} type="submit" className="signin-submit">{submitting ? 'Signing in…' : 'Continue'}</button>
     </form>
-  </main>;
+  </SterlingPublicFrame>;
 }

@@ -103,6 +103,7 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
           {stellar && <p className="am-note">This browser only. Manage all devices in account settings.</p>}
           {error&&<p className="am-note am-note--error" role="alert">{error}</p>}
         </section>
+        <nav className="sx-account-info" aria-label="Information"><a href="/about">About Sterling</a><a href="/help">Help &amp; access</a></nav>
       </div>
     </dialog>
   </>;

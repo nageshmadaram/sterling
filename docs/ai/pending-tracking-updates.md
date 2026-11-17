@@ -275,3 +275,39 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
   "reconciliation": "When the real Sterling To-do operator is available, find or create the corresponding To-do entry, save the exact user request, PR, acceptance checks and actual validation results, read it back, and only then replace this pending reference with a genuine saved ID."
 }
 ```
+
+
+## Sterling V3 experience foundation — 18 November 2026
+
+- Status: pending review, not deployed.
+- Scope: login, shared chrome, information pages and permission-aware navigation only.
+
+```sterling-work-record
+{
+  "id": "pending:experience-v3-20261118",
+  "status": "pending",
+  "title": "Sterling V3 branded entry, permission-aware workspace selection, shared information footer",
+  "branch": "design/sterling-experience-v3-20261118",
+  "goal": "Establish an original premium responsive design for sign in, MFA and shared navigation without revealing trading UI to accounts lacking a KITE grant.",
+  "scope": "frontend auth presentation, shared footer/overlay styling, help/about routes, chooser Kite visibility and product documentation; no order/broker execution code.",
+  "blocker": "Live Sterling To-do tracker and local host not accessible in this session; Box reports no credits. GitHub source can be reviewed, but automated tests and live acceptance have not run.",
+  "plan": [
+    "Add entitlement-neutral login/MFA brand frame and scoped styling.",
+    "Add functional responsive information footer and About/Help pages.",
+    "Hide unassigned KITE entries in chooser and unauthorized shell headings.",
+    "Review source changes and run frontend checks on a working checkout before any release."
+  ],
+  "verification": [
+    "Open /login on mobile and desktop; form fields and MFA/recovery paths remain functional, brand and footer display without trade information.",
+    "Sign in as an account without KITE: chooser, header and footer do not expose trading or KITE; direct /kite is denied by policy.",
+    "Sign in with KITE granted: chooser and footer expose KITE; Echo and Space remain available only when granted.",
+    "Open the account menu on phone and desktop; check overlay focus, background scrolling, help/about links and 200% zoom.",
+    "Run npm run build, unit and Playwright tests in a checkout; manually verify the exact published commit before promotion."
+  ],
+  "validation": [
+    "Source-only review at branch creation; automated build, accessibility, browser acceptance, live host and deployment NOT RUN because no executable project checkout is available in this session.",
+    "Backend code and broker execution untouched; no production release or approval implied."
+  ],
+  "reconciliation": "Use the existing KITE > To-do to create/find the tracked item; save the goal, branch, PR, evidence and blockers and read it back; mark this record reconciled with the actual saved todo_id."
+}
+```

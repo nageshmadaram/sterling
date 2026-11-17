@@ -70,7 +70,7 @@ export function WorkspaceChooser({ features, visibility, administrator, onSelect
         <h1>Choose your workspace</h1>
       </div>}
       <div className="chooser-options">
-        {options.filter(option => visibility?.[option.id] !== false).map(option => {
+        {options.filter(option => (option.id !== 'kite' || !!features.kite) && visibility?.[option.id] !== false).map(option => {
           const isAllowed = !!features[option.id];
           if(!dialogMode) return <article key={option.id} className={`chooser-workspace-card chooser-${option.id} ${isAllowed?'is-available':'is-restricted'}`}>
             <header className="chooser-card-top"><span className={`chooser-icon chooser-icon-${option.id}`} aria-hidden="true"><Glyph name={WORKSPACE_GLYPHS[option.id]} size={24}/></span><strong>{WORKSPACE_NAMES[option.id]}</strong></header>
