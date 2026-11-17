@@ -40,10 +40,10 @@ test('fresh TV-only login opens the chooser, then protected TV, with no Kite run
   await page.goto('/?sterling_login=1&broker_login=1');
   await expect(page.getByRole('checkbox', { name: 'Remember this device' })).not.toBeChecked();
   await page.getByLabel('Username', { exact: true }).fill('viewer');
-  // Historical KITE sign-in selection/focus border is orange, never trading green.
+  // Public sign-in focus uses its own high-contrast warm accent.
   const loginFocus = await page.locator('#sterling-username').evaluate(input => {
     const probe = document.createElement('span');
-    probe.style.color = 'var(--k-kite-orange, #f06428)';
+    probe.style.color = '#efb28f';
     document.body.appendChild(probe);
     const expected = getComputedStyle(probe).color;
     probe.remove();
@@ -56,12 +56,9 @@ test('fresh TV-only login opens the chooser, then protected TV, with no Kite run
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Choose your workspace', exact: true })).toBeVisible();
   expect(await page.locator('iframe').count()).toBe(0);
-  await expect(page.getByRole('button', { name: 'Request access to Kite', exact: true })).toBeVisible();
+  await expect(page.locator('.chooser-kite')).toHaveCount(0);
   await expect(page.locator('.chooser-arrow')).toHaveCount(0);
   await expect(page.locator('.chooser-intro > p')).toHaveCount(0);
-  await expect(page.locator('.chooser-kite .chooser-detail')).toHaveClass(/chooser-detail--blurred/);
-  await expect(page.locator('.chooser-kite .chooser-detail')).toHaveCSS('filter', /blur\(3px\)/);
-  await expect(page.locator('.chooser-kite .chooser-icon svg')).toHaveAttribute('viewBox','0 0 24 24');
   await expect(page.locator('.chooser-radio .chooser-icon svg')).toHaveAttribute('viewBox','0 0 24 24');
   await page.screenshot({ path: testInfo.outputPath('launcher.png'), fullPage: true });
   await page.getByRole('button', { name: /Open Space/ }).click();

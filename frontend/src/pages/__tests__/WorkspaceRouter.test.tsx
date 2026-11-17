@@ -33,7 +33,11 @@ for (let mask = 0; mask < 8; mask++) it(`offers granted workspaces and access re
   const policy = { ...base, features: { kite: !!(mask & 1), tv: !!(mask & 2), radio: !!(mask & 4) } }; show(policy);
   await screen.findByRole('heading', { name: 'Choose your workspace' });
   for (const [feature, name] of [['kite', 'Kite'], ['tv', 'Space'], ['radio', 'Echo']] as const) {
-    expect(screen.getByRole(policy.features[feature] ? 'link' : 'button', { name: `${policy.features[feature] ? 'Open' : 'Request access to'} ${name}` })).toBeInTheDocument();
+    if(feature==='kite' && !policy.features.kite){
+      expect(screen.queryByRole('button',{name:'Request access to Kite'})).toBeNull();
+    }else{
+      expect(screen.getByRole(policy.features[feature] ? 'link' : 'button', { name: `${policy.features[feature] ? 'Open' : 'Request access to'} ${name}` })).toBeInTheDocument();
+    }
   }
   expect(screen.queryByText(/runtime mounted/)).toBeNull();
 });
@@ -50,14 +54,16 @@ it('revokes a mounted feature without sending a request until explicitly clicked
   expect(api.post).toHaveBeenCalledWith('/api/v1/settings/access-requests', { feature: 'tv' });
 });
 
-it('shows a back button above the access screen and never requests when navigating back', async () => {
+it('keeps KITE inaccessible and unnamed on direct navigation without an assignment', async () => {
   show({ ...base });
-  fireEvent.click(await screen.findByRole('button', { name: 'Request access to Kite' }));
-  expect(await screen.findByRole('heading', { name: 'Kite is not enabled for your account' })).toBeInTheDocument();
+  await screen.findByRole('heading',{name:'Choose your workspace'});
+  expect(screen.queryByText(/Markets, portfolios and trading/)).toBeNull();
+  act(()=>window.dispatchEvent(new CustomEvent('sterling-navigate',{detail:'kite'})));
+  expect(await screen.findByRole('heading', { name: 'Workspace unavailable' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Request access to Kite' })).toBeNull();
   expect(api.post).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: '← Back to workspaces' }));
   expect(await screen.findByRole('heading', { name: 'Choose your workspace' })).toBeInTheDocument();
-  expect(api.post).not.toHaveBeenCalled();
 });
 
 it('does not expose hidden Kite in the chooser, including direct URL requests', async () => {
@@ -376,7 +382,7 @@ it('collapses Stellar navigation for a zero-grant account without hiding access 
   expect(screen.queryByRole('navigation',{name:'KITE modules'})).toBeNull();
   expect(document.querySelector('.workspace-header.has-stellar-nav')).toBeNull();
   expect(document.querySelector('.st-hub-summary')).toBeNull();
-  expect(screen.getByRole('button',{name:'Request access to Kite'})).toBeInTheDocument();
+  expect(screen.queryByRole('button',{name:'Request access to Kite'})).toBeNull();
   expect(api.post).not.toHaveBeenCalled();
 });
 

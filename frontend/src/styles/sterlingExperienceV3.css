@@ -55,7 +55,7 @@
 .sx-auth .signin-password{background:rgba(2,6,10,.48)!important;border-radius:12px!important;min-width:0;overflow:hidden}
 .sx-auth .signin-password input{padding-right:54px!important}
 .sx-auth .signin-password button{color:#d1d7da;min-width:44px;min-height:44px}
-.sx-auth .signin-card input:not([type=checkbox]):is(:focus,:focus-visible){
+.sterling-signin.sx-auth .signin-card input:not([type=checkbox]):is(:focus,:focus-visible){
   border-color:#efb28f!important;outline:2px solid #efb28f!important;outline-offset:2px!important;
 }
 .sx-auth .signin-submit{

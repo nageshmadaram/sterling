@@ -26,7 +26,7 @@ beforeEach(()=>{
 });
 
 describe('Workspace chooser presentation and access cues',()=>{
-  it('removes introductory environment text and arrows without losing access actions',()=>{
+  it('hides unassigned trading completely, while retaining media and administration navigation',()=>{
     const actions=callbacks();
     const {container}=render(
       <WorkspaceChooser features={{...grants}} administrator={true}
@@ -36,12 +36,10 @@ describe('Workspace chooser presentation and access cues',()=>{
     expect(screen.queryByText(/Select an environment to start/i)).toBeNull();
     expect(container.querySelectorAll('.chooser-arrow')).toHaveLength(0);
     expect(container.querySelector('.chooser-management')).not.toBeNull();
-    const kite=container.querySelector('.chooser-kite') as HTMLElement;
-    expect(within(kite).getByText('Markets, portfolios and trading')).toHaveClass('chooser-detail--blurred');
-    expect(within(kite).getByText('Markets, portfolios and trading')).toHaveAttribute('aria-hidden','true');
-    expect(within(kite).getByText('Manage access')).toBeVisible();
-    fireEvent.click(within(kite).getByRole('button',{name:'Manage access to Kite'}));
-    expect(actions.onAdmin).toHaveBeenCalledTimes(1);
+    expect(container.querySelector('.chooser-kite')).toBeNull();
+    expect(screen.queryByText(/Markets, portfolios and trading/)).toBeNull();
+    expect(screen.getByRole('button',{name:/Open Echo/})).toBeVisible();
+    expect(screen.getByRole('button',{name:/Open Space/})).toBeVisible();
   });
 
   it('restores a clear Kite description as soon as the authoritative feature is granted',()=>{
@@ -50,17 +48,14 @@ describe('Workspace chooser presentation and access cues',()=>{
       <WorkspaceChooser features={{...grants}} administrator={false}
         onSelect={actions.onSelect} onAdmin={actions.onAdmin}/>
     );
-    const kite=container.querySelector('.chooser-kite') as HTMLElement;
-    expect(kite).toHaveClass('is-restricted');
-    expect(within(kite).getByText('Markets, portfolios and trading')).toHaveClass('chooser-detail--blurred');
-    expect(within(kite).getByText('Request access')).toBeVisible();
+    expect(container.querySelector('.chooser-kite')).toBeNull();
     rerender(
       <WorkspaceChooser features={{...grants,kite:true}} administrator={false}
         onSelect={actions.onSelect} onAdmin={actions.onAdmin}/>
     );
     const enabled=container.querySelector('.chooser-kite') as HTMLElement;
     expect(enabled).toHaveClass('is-available');
-    expect(within(enabled).getByText('Markets, portfolios and trading')).not.toHaveClass('chooser-detail--blurred');
+    expect(within(enabled).getByText('Markets, portfolios and trading')).toBeVisible();
     expect(within(enabled).queryByText('Request access')).toBeNull();
     fireEvent.click(within(enabled).getByRole('button',{name:'Open Kite'}));
     expect(actions.onSelect).toHaveBeenCalledWith('kite');
@@ -128,19 +123,17 @@ describe('Workspace chooser presentation and access cues',()=>{
       <WorkspaceChooser features={{kite:false,radio:true,tv:true}} administrator={false}
         onSelect={select} onAdmin={admin} dialogMode currentWorkspace="radio"/>
     );
-    expect(container.querySelectorAll('.chooser-arrow')).toHaveLength(3);
-    expect(container.querySelectorAll('.chooser-reference-svg')).toHaveLength(3);
-    const kite=container.querySelector('.chooser-kite') as HTMLButtonElement;
-    expect(within(kite).getByText('Request access')).toBeVisible();
-    fireEvent.click(kite);
-    expect(select).toHaveBeenCalledWith('kite');
+    expect(container.querySelectorAll('.chooser-arrow')).toHaveLength(2);
+    expect(container.querySelectorAll('.chooser-reference-svg')).toHaveLength(2);
+    expect(container.querySelector('.chooser-kite')).toBeNull();
+    expect(select).not.toHaveBeenCalled();
     expect(container.querySelector('.chooser-radio')).toHaveAttribute('aria-current','page');
   });
 
   it('retains the same workspace glyphs when enhanced icons are disabled',()=>{
     useIcons8Experience.setState({options:{...DEFAULT_ICONS8_OPTIONS,enabled:false}});
     const {container}=render(
-      <WorkspaceChooser features={{...grants}} administrator={true}
+      <WorkspaceChooser features={{...grants,kite:true}} administrator={true}
         onSelect={vi.fn()} onAdmin={vi.fn()}/>
     );
     for(const id of ['kite','radio','tv'] as const){

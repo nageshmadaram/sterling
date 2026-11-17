@@ -14,7 +14,7 @@ const descriptions: Record<Workspace,string> = {kite:'Portfolio, market research
 export function StellarHub({session, onNavigate, githubAllowed=false}: {githubAllowed?:boolean;session: SessionPolicy; onNavigate: (next: StellarDestination) => unknown}) {
   const profile = useSterlingProfile();
   const available = (['kite','radio','tv'] as Workspace[]).filter(workspace => session.features[workspace] && session.visibility?.[workspace] !== false);
-  const requestable = (['kite','radio','tv'] as Workspace[]).filter(workspace => !session.features[workspace] && session.visibility?.[workspace] !== false);
+  const requestable = (['kite','radio','tv'] as Workspace[]).filter(workspace => workspace !== 'kite' && !session.features[workspace] && session.visibility?.[workspace] !== false);
   const name = profile.data?.display_name || profile.data?.username || session.username;
   return <main id="sterling-main" className="st-hub" aria-label="Sterling workspace hub" tabIndex={-1}>
     <header className="st-page-heading"><div><p className="st-eyebrow">YOUR CONNECTED WORKSPACE</p><h1>Welcome{name ? `, ${name}` : ' to Sterling'}.</h1><p>Choose where you want to work.</p></div><StellarBadge dot tone="positive">Signed in</StellarBadge></header>
