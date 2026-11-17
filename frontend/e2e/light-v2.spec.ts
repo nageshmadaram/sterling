@@ -11,6 +11,7 @@ test.describe('LightV2 navigation and account',()=>{
     await expect(page.locator('html')).toHaveAttribute('data-appearance','light-v2');
     await expect(page.getByTestId('stellar-app-shell')).toHaveCount(0);
     await expect(page.locator('.kite-topnav')).toBeVisible();
+    await expect(page.getByRole('complementary',{name:'Kite navigation'})).toHaveCount(0);
     const trigger=page.getByRole('button',{name:'Open navigation',exact:true});
     await trigger.click();
     const drawer=page.getByRole('dialog',{name:'Sterling navigation'});
@@ -18,6 +19,8 @@ test.describe('LightV2 navigation and account',()=>{
     await expect(drawer.getByRole('button',{name:'KITE'}).or(drawer.getByRole('button',{name:'KITE workspace'}))).toHaveCount(1);
     await drawer.getByRole('button',{name:'System',exact:true}).click();
     await expect(drawer.getByRole('button',{name:'Pull requests',exact:true})).toBeVisible();
+    await drawer.getByRole('button',{name:'Tools',exact:true}).click();
+    await expect(drawer.getByRole('button',{name:'Search & commands'})).toBeVisible();
     await drawer.getByRole('searchbox',{name:'Filter navigation'}).fill('PCR');
     await expect(drawer.getByRole('button',{name:'PCR analytics'})).toBeVisible();
     await expect(drawer.getByRole('button',{name:'Positions'})).toHaveCount(0);
