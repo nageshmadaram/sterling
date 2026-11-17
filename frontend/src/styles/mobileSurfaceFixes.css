@@ -102,18 +102,22 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
   outline-offset: 3px;
 }
 
-/* Exactly one vertical scrolling owner for the GitHub route. Nested release
-   panes must not trap touches or leave the outer page fixed in place. */
-.github-workspace {
-  box-sizing: border-box;
-  flex: 1 1 auto;
-  min-width: 0;
-  min-height: 0;
-  max-height: 100%;
+/* The stage owns vertical scrolling. Neither a nested GitHub route nor its
+   report subtree may consume swipe gestures in a second full-height scroller. */
+.stellar-app .st-stage:has(> .github-workspace) {
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
+}
+.github-workspace {
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 100%;
+  height: auto;
+  max-height: none;
+  overflow: visible;
 }
 .github-workspace > .sterling-release-center {
   height: auto !important;
@@ -330,8 +334,10 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
   }
   .github-workspace {
     width: 100%;
-    height: 100%;
-    max-height: 100%;
+    min-height: 100%;
+    height: auto;
+    max-height: none;
+    overflow: visible;
     padding: 12px 10px max(28px,env(safe-area-inset-bottom));
   }
   .github-workspace > header {
@@ -392,4 +398,35 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
 @media (prefers-reduced-motion: reduce) {
   .workspace-dialog.workspace-dialog-reference .chooser-option.is-current,
   .profile-panel-redesign .profile-tab { transition: none !important; }
+}
+
+/* A GitHub connection is not the first step of viewing a PR. Admin setup
+   is disclosed on demand; ordinary readers see the stage trace first. */
+.sterling-pr-report .delivery-connection-details {
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--rc-border);
+  background: var(--rc-card);
+  border-radius: 12px;
+  padding: 11px 14px;
+}
+.sterling-pr-report .delivery-connection-details > summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  font-size: var(--sdl-type-footnote-size);
+  font-weight: 700;
+  cursor: pointer;
+}
+.sterling-pr-report .delivery-connection-details > .delivery-connection { margin-top: 10px; }
+.sterling-pr-report .delivery-connection-details summary:focus-visible { outline: 2px solid var(--rc-accent); outline-offset: 2px; }
+
+/* The same PR component also appears under the Kite Work & Delivery module.
+   Let the workbench's stage scroll instead of trapping the report in a
+   100%-height sub-pane. Its own narrow tables can still scroll horizontally. */
+.stellar-app [data-module="pr-report"] .sterling-release-center {
+  height: auto !important;
+  min-height: 0;
+  max-height: none !important;
+  overflow: visible !important;
 }
