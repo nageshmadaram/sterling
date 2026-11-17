@@ -42,7 +42,7 @@ test('mobile chooser and every account tab stay in the viewport and appearance s
 });
 
 test('mobile GitHub PR dropdown drives the delivery visualization and supports vertical scroll',async({page})=>{
-  await mockGuidelinesApp(page,'light',true,false,true);
+  await mockGuidelinesApp(page,'stellar',true,false,true);
   const main='a'.repeat(40),head='b'.repeat(40),checked=new Date().toISOString();
   await page.route('**/api/v1/ops/pull-request-report',route=>route.fulfill({json:{
     repository:'nageshmadaram/sterling',main_sha:main,fetched_at:checked,stale:false,
@@ -72,9 +72,11 @@ test('mobile GitHub PR dropdown drives the delivery visualization and supports v
   await expect(page.getByRole('combobox',{name:'Release control target'})).toHaveCount(0);
   await expect(page.getByRole('list',{name:'Delivery stages'}).getByRole('button')).toHaveCount(7);
   await expect(page.locator('.delivery-flow-viewport.vertical')).toBeVisible();
+  const stage=page.locator('.stellar-app .st-stage');
+  await expect(stage).toBeVisible();
+  await expect.poll(()=>stage.evaluate(el=>el.scrollHeight>el.clientHeight)).toBe(true);
+  await stage.evaluate(el=>{el.scrollTop=el.scrollHeight;});
+  await expect.poll(()=>stage.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
   const shell=page.locator('.github-workspace');
-  await expect.poll(()=>shell.evaluate(el=>el.scrollHeight>el.clientHeight)).toBe(true);
-  await shell.evaluate(el=>{el.scrollTop=el.scrollHeight;});
-  await expect.poll(()=>shell.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
   expect(await shell.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
 });
