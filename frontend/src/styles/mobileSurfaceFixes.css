@@ -1,0 +1,355 @@
+/* Mobile overlays, workspace state and release report interaction fixes.
+ * Keep layout fixes scoped; trading controls, permissions and status colors remain untouched.
+ */
+
+/* Profile is portalled to body; its panel owns scrolling, not the dimming layer. */
+body > .sterling-profile-modal {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+}
+body > .sterling-profile-modal > .profile-panel.profile-panel-redesign {
+  min-width: 0 !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.profile-panel-redesign :is(.profile-section-body,.appearance-settings,.appearance-heading,.appearance-start-screen,.appearance-start-options,.appearance-grid,.appearance-options) {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+}
+.profile-panel-redesign :is(.appearance-heading,.appearance-start-screen,.appearance-options,.appearance-start-option) {
+  overflow-wrap: anywhere;
+}
+.profile-panel-redesign :is(input,select,textarea) {
+  max-width: 100%;
+  min-width: 0;
+}
+.profile-panel-redesign .appearance-start-option.is-selected {
+  border-color: #f5683c !important;
+  background: #fff4ee !important;
+  box-shadow: inset 0 0 0 1px rgba(245,104,60,.16);
+  color: #343434;
+}
+.profile-panel-redesign .appearance-start-option.is-selected :is(svg,.appearance-start-badge) {
+  color: #ef5728;
+}
+
+/* The home tile's background conveys selection independently of icon color. */
+.workspace-dialog.workspace-dialog-reference .workspace-chooser-reference .chooser-option.is-current,
+:root[data-appearance] .workspace-dialog.workspace-dialog-reference .workspace-chooser-reference .chooser-option.is-current,
+.workspace-dialog.workspace-dialog-reference .chooser-management.is-current {
+  box-sizing: border-box;
+  background: #fff4ee !important;
+  border-color: #f5683c !important;
+  box-shadow: inset 0 0 0 1px rgba(245,104,60,.17);
+  color: #343434 !important;
+}
+.workspace-dialog.workspace-dialog-reference .chooser-option.is-current .chooser-icon {
+  color: #f15b2a !important;
+  background: #fff0e6 !important;
+}
+.workspace-dialog .chooser-current-label,
+.workspace-chooser .chooser-current-label {
+  display: inline-block;
+  width: fit-content;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #fff0e6;
+  color: #c54b20;
+  font-size: 11px;
+  font-weight: 750;
+  line-height: 1.4;
+  letter-spacing: .005em;
+  white-space: normal;
+}
+.workspace-chooser:not(.workspace-chooser-reference) .chooser-workspace-card.is-current {
+  background: #fff4ee;
+  border-color: #f5683c;
+}
+.workspace-chooser:not(.workspace-chooser-reference) .chooser-workspace-card.is-current .chooser-enter {
+  border-color: #f5683c;
+  color: #c54b20;
+}
+.workspace-dialog.workspace-dialog-reference .chooser-management.is-current .chooser-management-content > div {
+  min-width: 0;
+}
+.workspace-dialog.workspace-dialog-reference :is(.chooser-option,.chooser-management).is-current:focus-visible {
+  outline: 3px solid #f5683c;
+  outline-offset: 3px;
+}
+
+/* Exactly one vertical scrolling owner for the GitHub route. Nested release
+   panes must not trap touches or leave the outer page fixed in place. */
+.github-workspace {
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  max-height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.github-workspace > .sterling-release-center {
+  height: auto !important;
+  min-height: 100%;
+  max-height: none !important;
+  overflow: visible !important;
+  width: 100%;
+}
+.github-workspace .release-container,
+.github-workspace .delivery-view,
+.github-workspace .release-control,
+.github-workspace .release-control-grid,
+.github-workspace .release-control-panel {
+  min-width: 0;
+  max-width: 100%;
+}
+.github-workspace :is(pre,code,.release-control-identity,.release-hero-footer) {
+  overflow-wrap: anywhere;
+}
+.github-workspace .delivery-flow-viewport.horizontal {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.github-workspace .release-control-matrix-wrap,
+.github-workspace .pr-report-table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Primary target selection remains visible before the large delivery report. */
+.sterling-pr-report .pr-report-target {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+  min-width: 0;
+  padding: 15px 17px;
+  background: var(--rc-card);
+  color: var(--rc-text);
+  border: 1px solid var(--rc-border);
+  border-radius: var(--sdl-radius-lg,12px);
+}
+.sterling-pr-report .pr-report-target label {
+  display: grid;
+  gap: 8px;
+  flex: 1 1 270px;
+  min-width: 0;
+  font-weight: 700;
+  font-size: var(--sdl-type-footnote-size);
+}
+.sterling-pr-report .pr-report-target select {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  padding: 10px 12px;
+  border: 1px solid var(--rc-border);
+  border-radius: 10px;
+  background: var(--rc-inset);
+  color: var(--rc-text);
+  font: inherit;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+.sterling-pr-report .pr-report-target p {
+  flex: 1 1 230px;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--rc-muted);
+  line-height: 1.5;
+  font-size: var(--sdl-type-footnote-size);
+}
+@media (max-width: 760px) {
+  body > .sterling-profile-modal[role="dialog"] {
+    inset: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    margin: 0 !important;
+    padding: max(8px,env(safe-area-inset-top)) 8px max(8px,env(safe-area-inset-bottom)) !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    overflow: hidden !important;
+  }
+  body > .sterling-profile-modal > .profile-panel.profile-panel-redesign {
+    position: relative;
+    box-sizing: border-box !important;
+    flex: 0 1 100%;
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    max-height: 100% !important;
+    margin: 0 !important;
+    padding: 16px !important;
+    border-radius: 17px !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    touch-action: pan-y;
+    transform: none !important;
+  }
+  .profile-panel-redesign .profile-tabs {
+    display: grid !important;
+    grid-template-columns: repeat(2,minmax(0,1fr)) !important;
+    gap: 8px !important;
+    overflow: visible !important;
+    border-bottom: 0 !important;
+    margin: 12px 0 16px !important;
+  }
+  .profile-panel-redesign .profile-tab {
+    box-sizing: border-box;
+    width: 100%;
+    flex: none !important;
+    min-width: 0 !important;
+    min-height: 46px !important;
+    padding: 9px 7px !important;
+    margin: 0 !important;
+    justify-content: center;
+    white-space: normal !important;
+    border: 1px solid var(--k-border) !important;
+    border-radius: 10px !important;
+    background: var(--k-surface-2);
+  }
+  .profile-panel-redesign .profile-tab.is-active {
+    background: #fff4ee !important;
+    border-color: #f5683c !important;
+    color: #c54b20 !important;
+    box-shadow: inset 0 0 0 1px rgba(245,104,60,.12);
+  }
+  .profile-panel-redesign .appearance-heading {
+    display: grid !important;
+    grid-template-columns: minmax(0,1fr) !important;
+  }
+  .profile-panel-redesign .appearance-start-options {
+    display: grid !important;
+    grid-template-columns: minmax(0,1fr) !important;
+  }
+  .profile-panel-redesign .appearance-grid {
+    grid-template-columns: repeat(2,minmax(0,1fr)) !important;
+  }
+  .profile-panel-redesign .appearance-start-screen {
+    padding: 12px !important;
+  }
+  .profile-panel-redesign .appearance-start-option {
+    min-width: 0;
+    width: 100%;
+  }
+  .workspace-dialog.workspace-dialog-reference {
+    box-sizing: border-box !important;
+    width: calc(100% - 16px) !important;
+    max-width: 640px !important;
+    min-width: 0 !important;
+    max-height: calc(100dvh - 24px) !important;
+    padding: 17px 15px !important;
+    margin: auto !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+  .workspace-dialog.workspace-dialog-reference .workspace-chooser-reference {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .workspace-dialog.workspace-dialog-reference .chooser-options {
+    display: grid;
+    grid-template-columns: minmax(0,1fr);
+    gap: 9px;
+  }
+  .workspace-dialog.workspace-dialog-reference .chooser-option,
+  .workspace-dialog.workspace-dialog-reference .chooser-management {
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 72px;
+    padding: 12px !important;
+  }
+  .workspace-dialog.workspace-dialog-reference .chooser-option {
+    align-items: center;
+  }
+  .workspace-dialog.workspace-dialog-reference .chooser-copy {
+    min-width: 0;
+  }
+  .workspace-dialog.workspace-dialog-reference .chooser-copy strong {
+    white-space: normal;
+  }
+  .workspace-dialog.workspace-dialog-reference .chooser-current-label {
+    font-size: 10px;
+  }
+  .github-workspace {
+    width: 100%;
+    height: 100%;
+    max-height: 100%;
+    padding: 12px 10px max(28px,env(safe-area-inset-bottom));
+  }
+  .github-workspace > header {
+    margin-bottom: 12px;
+  }
+  .github-workspace > header h1 {
+    font-size: 28px;
+    margin: 4px 0;
+  }
+  .github-workspace > .sterling-release-center {
+    padding: 0 0 38px !important;
+    overflow: visible !important;
+  }
+  .sterling-pr-report .release-hero {
+    padding: 18px 16px !important;
+  }
+  .sterling-pr-report .release-hero h2 {
+    font-size: clamp(24px,7vw,30px);
+  }
+  .sterling-pr-report .release-hero-title p {
+    font-size: 13px;
+    line-height: 1.55;
+  }
+  .sterling-pr-report .pr-report-target {
+    padding: 12px;
+    align-items: stretch;
+  }
+  .sterling-pr-report .pr-report-target :is(label,p) {
+    flex-basis: 100%;
+  }
+  .sterling-pr-report .release-hero-footer > span {
+    max-width: 100%;
+  }
+  .sterling-pr-report .delivery-layout {
+    width: 100%;
+  }
+  .sterling-pr-report .delivery-layout button {
+    flex: 1 1 0;
+  }
+  .sterling-pr-report .delivery-follow {
+    min-width: 0;
+  }
+  .sterling-pr-report .delivery-flow-viewport.vertical {
+    overflow: visible;
+  }
+  .sterling-pr-report .pr-report-stats {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+    gap: 8px;
+  }
+  .sterling-pr-report .pr-report-stat {
+    padding: 12px;
+  }
+}
+@media (max-width: 360px) {
+  .profile-panel-redesign .appearance-grid { grid-template-columns: minmax(0,1fr) !important; }
+  .sterling-pr-report .pr-report-stats { grid-template-columns: minmax(0,1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .workspace-dialog.workspace-dialog-reference .chooser-option.is-current,
+  .profile-panel-redesign .profile-tab { transition: none !important; }
+}
