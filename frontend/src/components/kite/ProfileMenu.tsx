@@ -152,6 +152,13 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
     if (stellar) setAccountLocation(section);
   };
 
+  // Tab bodies vary greatly in length (Appearance can exceed several screens).
+  // Reusing a previous scroll offset hides the next tab's heading and inputs.
+  // The panel, not the dimming overlay or document, owns vertical scrolling.
+  useEffect(() => {
+    if (open && panelRef.current) panelRef.current.scrollTop = 0;
+  }, [open, activeSection]);
+
   const resetProfile = () => {
     if (!q.data || busy) return;
     setName(q.data.display_name); setPhoto(q.data.photo); setPendingAvatarId(null);
