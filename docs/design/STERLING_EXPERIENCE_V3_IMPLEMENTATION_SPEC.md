@@ -101,3 +101,36 @@ Release: verify exact commit and changelog, mobile and media regressions, Cloudf
 - **Then:** administration, GitHub PR/release tools, all deep settings, final WCAG and responsive audit.
 
 This specification is an acceptance contract, not evidence that every surface has already shipped.
+
+
+## 10. Phase 3 implementation and verification ledger — 18 November 2026
+
+**PR:** #720; code-review source SHA `34cab8d1d75a6b1c86d8cdbf2e5aadfd8e5504f8`.
+
+| Workstream | Source status | Execution/acceptance status |
+| --- | --- | --- |
+| Public login and MFA | Responsive editorial frame, typography, focus and information routes implemented | Real frontend build, enrollment, credential errors and phone acceptance not run |
+| KITE overview, research, positions and settings | Shared page title, card, form/focus and responsive layout styling; KITE-specific presentation now grant/visibility gated | Actual data-heavy pages, order lifecycle and mobile usability unverified; broker code untouched |
+| Echo and Space | Original studio header styling and mobile/landscape sizing without modifying the protected media iframe | iPhone fullscreen, Android audio continuation, TV guide and swipe/back interactions unverified |
+| Administration | Directory heading, section navigation, summary cards and responsive layout refinements | Real user/grant mutation and mobile panel acceptance unverified |
+| GitHub and PR report | One scroll owner preserved; responsive evidence cards; validated PR deep-link selection synchronized with stage/Release Control | PR selection code/tests authored; live server report and responsive test not run |
+| Permissions | Unassigned KITE route cannot select KITE-only appearance, document title, persisted workspace or protected modules; tests authored | Backend denial must still be tested against fresh real session evidence |
+| Responsive + accessibility | Added mobile WebKit/Chromium fixture tests and 320–1440px public-route tests; reduced-motion styling | Playwright, axe, physical Safari and Android tests not run |
+
+### Source-gate evidence
+
+GitHub Actions on the code-review SHA showed 17 failing check conclusions, including Frontend Type Check, Frontend Tests (Vitest), Work record and mobile-checks. The four inspected jobs had **zero recorded steps**, each completing within seconds; no executed application-test result was available. Travis pull-request check remained queued. This does not prove that UI tests failed, but it also does **not** satisfy required checks. Local executable checkout remained inaccessible because the connected computer's credit wallet was exhausted.
+
+### Minimum required verification commands
+
+```bash
+git fetch origin design/sterling-experience-v3-20261118
+git switch --detach origin/design/sterling-experience-v3-20261118
+cd frontend
+npm ci
+npm run build
+npm test -- --run
+npx playwright test e2e/sterling-v3-login-acceptance.spec.ts e2e/sterling-v3-mobile-acceptance.spec.ts e2e/mobile-overlays-pr-report.spec.ts --project=chromium --project=webkit
+```
+
+Use the installed Playwright browsers and exact tested commit in the evidence record; never infer pass from test source. Repeat with production-like routing and an independently authorized test environment, record device screenshots and video, validate no horizontal overflow, confirm all active overlays close and restore focus, and verify KITE API 401/403 behavior. Full native iPhone Safari and Android acceptance must supplement emulation. Preserve release protections, SHADOW/SAFE_MODE/HALT and independent security approval.
