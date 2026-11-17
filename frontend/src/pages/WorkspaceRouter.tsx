@@ -1,3 +1,4 @@
+import '../styles/mobileSurfaceFixes.css';
 import {WorkbenchPreferenceOwner} from '../components/stellar/WorkbenchPreferenceOwner';
 import {ControlHome} from '../control/ControlHome';
 import {isControlPreset} from '../styles/controlTheme';
