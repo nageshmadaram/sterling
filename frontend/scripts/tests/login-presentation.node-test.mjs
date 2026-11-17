@@ -6,16 +6,17 @@ import {createRequire} from 'node:module';
 const require=createRequire(new URL('../../package.json',import.meta.url));
 const {JSDOM}=require('jsdom');
 const html=readFileSync(new URL('../../public/login.html',import.meta.url),'utf8');
-function fixture({appearance,theme,clipboard='123456',setup=false,verifyResponse,continuation}={}) {
+function fixture({appearance,theme,clipboard='123456',setup=false,verifyResponse,continuation,url='https://sterling.example/login?sterling_login=1',refresh,refreshResponse}={}) {
  const calls=[];
- const dom=new JSDOM(html,{url:'https://sterling.example/login?sterling_login=1',runScripts:'outside-only'});
+ const dom=new JSDOM(html,{url,runScripts:'outside-only'});
  const w=dom.window;
+ if(refresh)w.sessionStorage.setItem('sterling.auth.refresh',refresh);
  if(continuation)w.sessionStorage.setItem('sterling.auth.pending-mfa.v1',JSON.stringify(continuation));
  if(appearance)w.localStorage.setItem('sterling_appearance_v1',JSON.stringify(appearance));
  if(theme)w.localStorage.setItem('sterling_theme',theme);
  Object.defineProperty(w.navigator,'userAgent',{value:'Android'});
  Object.defineProperty(w.navigator,'clipboard',{value:{readText:async()=>clipboard,writeText:async()=>{}}});
- w.fetch=async(url,options)=>{calls.push({url,payload:options?.body});if(verifyResponse&&url.endsWith('/mfa/verify'))return verifyResponse();return {ok:true,json:async()=>url.endsWith('/auth/login')?{requires_totp:true,setup_required:setup,challenge_token:'synthetic-challenge'}:url.endsWith('/enroll/start')?{secret:'TESTONLY',otpauth_uri:'otpauth://totp/Sterling:test?secret=TESTONLY'}:{}};};
+ w.fetch=async(url,options)=>{calls.push({url,payload:options?.body});if(refreshResponse&&url.endsWith('/auth/refresh'))return refreshResponse();if(verifyResponse&&url.endsWith('/mfa/verify'))return verifyResponse();return {ok:true,json:async()=>url.endsWith('/auth/login')?{requires_totp:true,setup_required:setup,challenge_token:'synthetic-challenge'}:url.endsWith('/enroll/start')?{secret:'TESTONLY',otpauth_uri:'otpauth://totp/Sterling:test?secret=TESTONLY'}:{}};};
  w.HTMLFormElement.prototype.requestSubmit=function(){this.dispatchEvent(new w.Event('submit',{cancelable:true}));};
  w.AbortController=AbortController;
  for(const script of w.document.querySelectorAll('script:not([src])'))w.eval(script.textContent);
@@ -167,4 +168,33 @@ test('expired public continuation starts at password; enrollment re-fetches the 
 test('server-rejected expired public challenge clears continuation and returns to password entry',async()=>{
  const f=fixture({verifyResponse:async()=>({ok:false,status:401,json:async()=>({detail:'Invalid or expired authentication challenge'})})});
  try{await signIn(f);f.d.querySelector('#code').value='123456';f.d.querySelector('#mfa-form').requestSubmit();await tick();await tick();assert.equal(f.d.querySelector('#password-form').hidden,false);assert.equal(f.w.sessionStorage.getItem(pendingKey),null);}finally{f.close();}
+});
+
+test('saved session shows only a neutral restoration screen during delayed successful refresh',async()=>{
+ let complete;const response=new Promise(resolve=>{complete=resolve;});
+ const f=fixture({url:'https://sterling.example/login',refresh:'synthetic-refresh',refreshResponse:()=>response});
+ try{assert.equal(f.d.title,'Opening Sterling');assert.equal(f.d.documentElement.dataset.sessionRestore,'pending');assert.equal(f.d.querySelector('#signin-content').hidden,true);assert.equal(f.d.querySelector('#restore-session').hidden,false);assert.equal(f.d.querySelector('#restore-actions').hidden,true);
+ complete({ok:true,json:async()=>({access_token:'synthetic-access',refresh_token:'synthetic-next'})});await tick();
+ assert.equal(f.d.querySelector('#signin-content').hidden,true);assert.equal(f.w.sessionStorage.getItem('sterling.auth.access'),'synthetic-access');
+ }finally{f.close();}
+});
+test('only confirmed expired refresh reveals password entry and clears rejected tokens',async()=>{
+ let complete;const response=new Promise(resolve=>{complete=resolve;});
+ const f=fixture({url:'https://sterling.example/login',refresh:'synthetic-refresh',refreshResponse:()=>response});
+ try{assert.equal(f.d.querySelector('#signin-content').hidden,true);complete({ok:false,status:401,json:async()=>({detail:'Expired session'})});await tick();
+ assert.equal(f.d.querySelector('#signin-content').hidden,false);assert.equal(f.d.querySelector('#password-form').hidden,false);assert.equal(f.d.querySelector('#restore-session').hidden,true);assert.equal(f.w.sessionStorage.getItem('sterling.auth.refresh'),null);
+ }finally{f.close();}
+});
+test('temporary refresh failure retains neutral screen and credentials, Retry is deduplicated',async()=>{
+ let complete;let count=0;const response=new Promise(resolve=>{complete=resolve;});
+ const f=fixture({url:'https://sterling.example/login',refresh:'synthetic-refresh',refreshResponse:()=>{count++;return count===1?Promise.resolve({ok:false,status:503,json:async()=>({detail:'Unavailable'})}):response;}});
+ try{await tick();assert.equal(f.d.querySelector('#signin-content').hidden,true);assert.equal(f.d.querySelector('#restore-actions').hidden,false);assert.equal(f.w.sessionStorage.getItem('sterling.auth.refresh'),'synthetic-refresh');
+ f.d.querySelector('#retry-session').click();f.d.querySelector('#retry-session').click();assert.equal(count,2);
+ complete({ok:false,status:401,json:async()=>({detail:'Expired'})});await tick();assert.equal(f.d.querySelector('#password-form').hidden,false);assert.equal(f.d.querySelector('#signin-content').hidden,false);
+ }finally{f.close();}
+});
+test('explicit sign-in never silently refreshes; pending MFA takes priority over remembered refresh',async()=>{
+ const explicit=fixture({refresh:'synthetic-refresh'});try{await tick();assert.equal(explicit.d.querySelector('#signin-content').hidden,false);assert.equal(explicit.calls.filter(x=>x.url.endsWith('/auth/refresh')).length,0);}finally{explicit.close();}
+ const pending=fixture({url:'https://sterling.example/login',refresh:'synthetic-refresh',continuation:{requires_totp:true,setup_required:false,challenge_token:'synthetic-pending',expires_at:Date.now()+60000}});
+ try{await tick();assert.equal(pending.d.querySelector('#mfa-form').hidden,false);assert.equal(pending.d.querySelector('#signin-content').hidden,false);assert.equal(pending.calls.filter(x=>x.url.endsWith('/auth/refresh')).length,0);}finally{pending.close();}
 });
