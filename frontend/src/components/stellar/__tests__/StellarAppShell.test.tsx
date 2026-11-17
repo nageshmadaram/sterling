@@ -125,7 +125,7 @@ it('LightV2 opens a desktop terminal drawer, preserves Light and filters workspa
   fireEvent.click(trigger);
   const drawer=screen.getByRole('dialog',{name:'Sterling navigation'});
   const workspaces=within(drawer).getByRole('navigation',{name:'Sterling workspaces'});
-  expect(within(workspaces).getByRole('button',{name:'KITE'})).toHaveAttribute('aria-current','page');
+  expect(within(workspaces).getByRole('button',{name:'Kite'})).toHaveAttribute('aria-current','page');
   expect(within(workspaces).getByRole('button',{name:'Echo'})).toBeVisible();
   expect(within(workspaces).queryByRole('button',{name:'Space'})).toBeNull();
   expect(within(workspaces).queryByRole('button',{name:'Administration'})).toBeNull();
