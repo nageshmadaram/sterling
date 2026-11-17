@@ -23,7 +23,7 @@ export function NativeResearchWorkspace({ownerId,connection,onManage}:{ownerId:s
     {query.isFetching&&<p role="status" className="broker-center__notice">Checking source capabilities…</p>}
     {query.isError&&<div role="alert" className="broker-center__notice"><strong>Source verification unavailable.</strong><p>{query.error.message}</p><button type="button" className="broker-button" onClick={()=>void query.refetch()}>Retry source check</button></div>}
     {capabilities&&<><aside className="native-research__source"><div><strong>{brokerName(connection.broker)} data coverage</strong><p>{capabilities.note}</p></div><button type="button" className="broker-button broker-button--quiet" onClick={()=>void query.refetch()}>Refresh source status</button></aside>
-      <ResearchWorkspace accountId={connection.id} apiBase="/api/v1/brokers/research" providerId={connection.broker} canAcquire={capabilities.can_acquire} capabilities={{chain:capabilities.capture_chain,curve:capabilities.capture_curve,history:capabilities.contract_history}}/>
+      <ResearchWorkspace ownerId={ownerId} accountId={connection.id} apiBase="/api/v1/brokers/research" providerId={connection.broker} canAcquire={capabilities.can_acquire} capabilities={{chain:capabilities.capture_chain,curve:capabilities.capture_curve,history:capabilities.contract_history}}/>
     </>}
   </section>;
 }

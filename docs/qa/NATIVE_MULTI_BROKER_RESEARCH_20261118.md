@@ -20,9 +20,9 @@ the licence inventory. A browser setting cannot approve third-party integration.
 | Broker | Login in this candidate | Research acquisition |
 |---|---|---|
 | Zerodha Kite | Existing first-party flow, reachable from the connection center | Existing admitted research remains |
-| Upstox | Native broker-hosted OAuth and profile/client-ID verification | Bounded source-time-checked chain, futures curve, contract OI history and screener captures |
+| Upstox | Native broker-hosted OAuth and profile/client-ID verification | Bounded source-time-checked chain, futures curve, contract OI history and screener captures; direct contract-history lookup needs no prior chain/curve |
 | FYERS | Native broker-hosted OAuth and profile/client-ID verification | Login only; new market-data acquisitions explicitly unavailable |
-| Dhan | Native profile-verified access-token connection/replacement | Login only; new market-data acquisitions explicitly unavailable |
+| Dhan | Native profile-verified access-token connection/replacement | Verified current-contract lookup and timestamped historical OI; live chain/curve unavailable |
 
 All owned native connections support saved research and official NSE participant
 reports. This is not a claim that OpenAlgo's39plugins are integrated or that all
@@ -114,6 +114,45 @@ deduplicating a capture; changed sessions cannot yield a successful saved result
 Existing quotas, source-time checks, keyset paging and no-purge policy remain.
 Participant CSV acquisition uses only the fixed official NSE source with date,
 category and total reconciliation. It is EOD market-wide OI, not symbol ownership.
+
+## Upstox and Dhan contract-history continuation
+
+Upstox and Dhan now support explicit current-contract discovery and historical
+OI acquisition without first capturing a live chain or curve. FYERS remains at
+its previous login-only stage, following the user priority for Upstox/Dhan.
+The selector binds Sterling owner, native account, provider, underlying, venue,
+kind and requested expiry. Changing those inputs clears a prior selection;
+responses arriving after a scope change are discarded. Options require an exact
+expiry. On save, the server refetches metadata and compares contract ID, expiry,
+strike and right; it does not trust browser-supplied security IDs or old masters.
+Both workflows use the existing guarded archive and historical replay.
+
+Dhan's fixed public /v2/instrument/NSE_FNO or BSE_FNO segment master supplies
+identity only; no token/client header is sent to that download. It is not a user
+session proof. The owned Dhan session/profile is checked before lookup/acquisition.
+Downloads have20seconds total,12second network timeouts,64MiB and250000row bounds,
+strict CSV/column/identity/venue/expiry checks, no persistent cache or redirects.
+Lookup returns at most12futures or1000options for an explicit expiry. Invalid or
+ambiguous selected rows fail rather than admitting a partial matching set.
+
+Dhan historical requests send the freshly resolved security/instrument/segment,
+verified broker client ID, owner token and oi=true. UI dates are inclusive; the
+provider's exclusive toDate receives the following day. Daily and5/15/60minute
+columns must have matching nonzero lengths, at most5000rows, integer source epoch
+seconds, valid OHLC/volume and actual nonnegative integer OI. Duplicate, future,
+missing, nonfinite or out-of-range candles are rejected by the shared normalizer.
+Provider reordering is sorted while preserving timestamps. No IV inference.
+
+Dhan live REST chain/depth lacks an OI observation timestamp; last_trade_time
+cannot establish when OI was observed. Chain/curve capture therefore remains
+explicitly unavailable until a source with suitable provenance is admitted.
+FYERS research acquisition is not expanded in this continuation. No provider
+SDK/source, WebSocket runtime, order router or background sampling is imported.
+
+Primary Dhan contracts: https://dhanhq.co/docs/v2/instruments/ ,
+https://dhanhq.co/docs/v2/historical-data/ ,
+https://dhanhq.co/docs/v2/market-quote/ . Public segment CSV headers/schema were
+inspected read-only on18November2026; no user credentials were involved.
 
 ## User experience and setup
 

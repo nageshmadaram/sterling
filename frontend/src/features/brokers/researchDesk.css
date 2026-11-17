@@ -56,3 +56,8 @@
 .native-research .research-workspace .research-controls{grid-template-columns:minmax(130px,1fr) 120px minmax(160px,.75fr) auto}
 @media(max-width:1000px){.native-research .research-workspace .research-controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.native-research .research-controls>button{grid-column:auto}}
 @media(max-width:650px){.native-research .research-workspace .research-controls{grid-template-columns:minmax(0,1fr)}}
+
+.native-research .native-contract-history form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sdl-space-5);margin-block:var(--sdl-space-6)}
+.native-research .native-contract-history form p{grid-column:1/-1}
+.native-research .native-contract-history select{width:100%;min-width:0;max-width:100%}
+@media(max-width:650px){.native-research .native-contract-history form{grid-template-columns:minmax(0,1fr)}}

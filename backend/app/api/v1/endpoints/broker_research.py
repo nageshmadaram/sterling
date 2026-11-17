@@ -10,7 +10,7 @@ from starlette.concurrency import run_in_threadpool
 from app.core.auth import UserContext, get_current_user
 from app.services.auth import account_policy
 from app.services import research_workspace as archive
-from app.services.brokers import store, providers, upstox_research
+from app.services.brokers import store, providers, upstox_research, dhan_research
 from .brokers import Input, BrokerRoute, errors, live
 
 router = APIRouter(prefix='/research', route_class=BrokerRoute)
@@ -66,7 +66,7 @@ async def acquisition_account(user, identity, feature):
     account = store.owned(user.user_id, identity, credentials=True)
     # Each native provider is admitted explicitly; a successful login alone
     # cannot imply implementation or market-data entitlement.
-    if account['broker'] != 'upstox':
+    if account['broker'] != 'upstox' and not (account['broker'] == 'dhan' and feature in ('contract lookup', 'contract OI history')):
         raise store.BrokerError('This broker’s ' + feature + ' acquisition adapter is not yet verified. Saved research remains available.')
     if account['status'] != 'connected' or not account['token'] or not account['valid_until'] or account['valid_until'] <= store.now_ms():
         raise store.BrokerError('Connect and verify this broker session before acquiring research.')
@@ -93,10 +93,80 @@ def capabilities(account_id: str, user: UserContext = Depends(get_current_user))
         status = store.public(account)['status']
         return {'account_id': account_id, 'owner_id': user.user_id, 'broker': account['broker'], 'status': status,
                 'can_acquire': store.permission(user.user_id)['enabled'] and status in ('connected', 'verification_due'),
-                'capture_chain': supported, 'capture_curve': supported, 'contract_history': supported,
+                'capture_chain': supported, 'capture_curve': supported, 'contract_history': account['broker'] in ('upstox', 'dhan'),
                 'reported_iv': False, 'participants': True,
                 'note': ('Chain and futures data use verified broker quotes. Reported IV has no individual source time, so observed IV history is unavailable. Models accept an explicit volatility assumption.'
-                         if supported else 'Broker sign-in is available. Chain and futures capture is not available for this broker yet. Saved research and NSE participant reports remain available.')}
+                         if supported else 'Dhan contract lookup and timestamped historical OI are available. Live chain and futures capture require OI observation timestamps that the REST responses do not establish. Saved research and NSE participant reports remain available.' if account['broker'] == 'dhan' else 'Broker sign-in is available. Chain and futures capture is not available for this broker yet. Saved research and NSE participant reports remain available.')}
+
+
+class ContractHistory(Scope):
+    kind: Literal['future', 'option']
+    contract: str = Field(min_length=1, max_length=100, pattern=r'^[A-Z0-9&._-]+$')
+    expiry: str = Field(pattern=r'^\d{4}-\d{2}-\d{2}$')
+    right: Literal['XX', 'CE', 'PE']
+    strike: float | None = Field(default=None, gt=0, allow_inf_nan=False)
+    interval: Literal['day', '5minute', '15minute', '60minute']
+    from_date: str = Field(min_length=10, max_length=10)
+    to_date: str = Field(min_length=10, max_length=10)
+
+
+async def listed_contracts(account, underlying, exchange, kind, expiry):
+    if kind == 'option' and not expiry:
+        raise store.BrokerError('Choose an explicit expiry before looking up option contracts.')
+    if expiry:
+        try:
+            date.fromisoformat(expiry)
+        except ValueError:
+            raise store.BrokerError('Choose a valid contract expiry.') from None
+    now = store.now_ms()
+    if account['broker'] == 'dhan':
+        return await dhan_research.contracts(underlying, exchange, kind, expiry, now)
+    token = account['token']['access_token']
+    if kind == 'future':
+        rows = await upstox_research.futures(underlying, exchange, token, now)
+        return [{**c, 'right': 'XX', 'strike': None, 'lot_size': None} for c in rows if not expiry or c['expiry'] == expiry]
+    _, rows = await upstox_research.option_contracts(underlying, exchange, token, expiry)
+    # Never report a requested expiry if the broker returns another one.
+    return [c for c in rows if c['expiry'] == expiry and c['expiry'] >= datetime.fromtimestamp(now / 1000, archive.IST).date().isoformat()]
+
+
+@router.get('/contracts')
+async def contracts(account_id: str = Query(pattern=r'^BRK-[a-f0-9]{24}$'),
+                    underlying: str = Query(min_length=1, max_length=50, pattern=r'^[A-Z0-9 .&_/-]+$'),
+                    exchange: Literal['NFO', 'BFO'] = 'NFO', kind: Literal['future', 'option'] = 'future',
+                    expiry: str | None = Query(default=None, pattern=r'^\d{4}-\d{2}-\d{2}$'),
+                    user: UserContext = Depends(get_current_user)):
+    with errors():
+        account = await acquisition_account(user, account_id, 'contract lookup')
+        rows = await listed_contracts(account, underlying, exchange, kind, expiry)
+        if not 1 <= len(rows) <= (12 if kind == 'future' else 1000):
+            raise store.BrokerError('No bounded, currently listed contracts match this selection.')
+        with store.transaction() as c:
+            store.archive_guard(c, user.user_id, account_id, account['revision'])
+        return {'owner_id': user.user_id, 'account_id': account_id, 'broker': account['broker'],
+                'underlying': underlying, 'exchange': exchange, 'kind': kind, 'expiry': expiry,
+                'contracts': [{k: row.get(k) for k in ('contract', 'expiry', 'right', 'strike', 'lot_size')} for row in rows],
+                'coverage': 'current_provider_contract_lookup_not_expired_contract_catalog'}
+
+
+@router.post('/contract-history')
+async def contract_history(body: ContractHistory, user: UserContext = Depends(get_current_user)):
+    with errors():
+        first, last = date_range(body.from_date, body.to_date)
+        account = await acquisition_account(user, body.account_id, 'contract OI history')
+        contracts = await listed_contracts(account, body.underlying, body.exchange, body.kind, body.expiry)
+        matches = [c for c in contracts if c['contract'] == body.contract and c['expiry'] == body.expiry
+                   and c['right'] == body.right and c['strike'] == body.strike]
+        if len(matches) != 1 or last > date.fromisoformat(body.expiry):
+            raise store.BrokerError('The selected contract metadata changed, or dates extend beyond expiry. Look up the contract again.')
+        token, now = account['token']['access_token'], store.now_ms()
+        if account['broker'] == 'dhan':
+            snapshot = await dhan_research.historical(matches[0], body.underlying, body.exchange,
+                body.interval, first, last, token, account['broker_user'], now)
+        else:
+            snapshot = await upstox_research.historical(matches[0]['provider_key'], body.contract,
+                body.underlying, body.exchange, body.interval, first, last, token, now)
+        return {'account_id': body.account_id, 'broker': account['broker'], 'snapshot': await save(user, account, snapshot)}
 
 
 @router.get('')

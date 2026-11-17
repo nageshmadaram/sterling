@@ -59,6 +59,7 @@ for(const width of [320,375,768,960,1440])for(const theme of ['light','dark']){
     await test.info().attach('research-chain',{body:await page.screenshot({fullPage:true}),contentType:'image/png'});
     await page.getByRole('button',{name:'Call 100 history',exact:true}).click();await page.getByLabel('Option history from',{exact:true}).fill(fixture.today);await page.getByLabel('Option history to',{exact:true}).fill(fixture.today);await page.getByRole('button',{name:'Fetch verified option history',exact:true}).click();await expect(page.getByRole('heading',{name:/Provider historical OI/})).toBeVisible();
     await page.getByRole('button',{name:'Capture futures curve',exact:true}).click();await expect(page.getByRole('table',{name:/Recorded futures curve/})).toContainText('UPSTOX-NFO-52000');
+    await page.getByText('Find a contract and save historical OI',{exact:true}).click();await page.getByRole('button',{name:'Find verified contracts',exact:true}).click();await expect(page.getByLabel('Verified research contract',{exact:true})).toBeVisible();await page.getByLabel('Verified research contract',{exact:true}).selectOption({index:1});await page.getByLabel('Contract OI from',{exact:true}).fill(fixture.today);await page.getByLabel('Contract OI to',{exact:true}).fill(fixture.today);await page.getByRole('button',{name:'Fetch and save contract OI',exact:true}).click();await expect(page.getByRole('heading',{name:/Provider historical OI · UPSTOX-NFO-/})).toBeVisible();
     await page.getByLabel('Participant report date',{exact:true}).fill(fixture.today);await page.getByRole('button',{name:'Fetch official NSE participant report',exact:true}).click();await expect(page.getByRole('table',{name:/Participant-wise open interest/})).toContainText('FII');
     const finalAudit=await new AxeBuilder({page}).include('[aria-label="Upstox research workspace"]').analyze();expect(finalAudit.violations.filter(v=>['serious','critical'].includes(v.impact??''))).toEqual([]);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
@@ -68,10 +69,16 @@ for(const width of [320,375,768,960,1440])for(const theme of ['light','dark']){
   });
 }
 
-test('Dhan token login and explicit unsupported acquisition stay separate',async({page,request})=>{
-  await request.post(backend+'/fixture/reset');await page.goto('/e2e/native-brokers/index.html');await page.getByRole('button',{name:'Brokers & sources',exact:true}).click();await add(page,'Dhan','Dhan research');
+for(const width of [320,1440])for(const theme of ['light','dark'])test(`Dhan historical contract research ${theme} ${width}`,async({page,request})=>{
+  const fixture=await (await request.post(backend+'/fixture/reset')).json();await page.setViewportSize({width,height:1000});await page.goto('/e2e/native-brokers/index.html');await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);await page.getByRole('button',{name:'Brokers & sources',exact:true}).click();await add(page,'Dhan','Dhan research');
   await page.getByLabel('Dhan access token',{exact:true}).fill('synthetic-dhan-token');await page.getByRole('button',{name:'Verify & connect',exact:true}).click();await expect(page.getByText('Verified session',{exact:true})).toBeVisible();
-  await page.getByRole('button',{name:'Use for research',exact:true}).click();await expect(page.getByRole('region',{name:'Dhan research workspace'})).toBeVisible();await expect(page.getByRole('button',{name:'Capture OI / IV observation',exact:true})).toBeDisabled();await expect(page.getByText(/Chain and futures capture is not available/)).toBeVisible();
+  await page.getByRole('button',{name:'Use for research',exact:true}).click();await expect(page.getByRole('region',{name:'Dhan research workspace'})).toBeVisible();await expect(page.getByRole('button',{name:'Capture OI / IV observation',exact:true})).toBeDisabled();await expect(page.getByText(/Live chain and futures capture require OI observation timestamps/)).toBeVisible();
+  await page.getByText('Find a contract and save historical OI',{exact:true}).click();
+  for(const kind of ['future','option']){
+    await page.getByLabel('Contract type',{exact:true}).selectOption(kind);if(kind==='option')await page.getByLabel('Contract lookup expiry (required)',{exact:true}).fill(fixture.expiry);
+    await page.getByRole('button',{name:'Find verified contracts',exact:true}).click();await page.getByLabel('Verified research contract',{exact:true}).selectOption({index:1});await page.getByLabel('Contract OI from',{exact:true}).fill(fixture.today);await page.getByLabel('Contract OI to',{exact:true}).fill(fixture.today);await page.getByRole('button',{name:'Fetch and save contract OI',exact:true}).click();await expect(page.getByRole('heading',{name:'Provider historical OI · DHAN-NFO-'+(kind==='future'?'51000':'52000'),exact:true})).toBeVisible();
+  }
+  const audit=await new AxeBuilder({page}).include('[aria-label="Dhan research workspace"]').analyze();expect(audit.violations.filter(v=>['serious','critical'].includes(v.impact??''))).toEqual([]);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await test.info().attach('dhan-contract-history',{body:await page.screenshot({fullPage:true}),contentType:'image/png'});
 });
 
 test('unowned broker callback hints do not select another research account',async({page,request})=>{

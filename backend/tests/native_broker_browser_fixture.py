@@ -158,8 +158,24 @@ def provider(request):
             return httpx.Response(200, json={'s': 'ok', 'access_token': 'synthetic-fyers-token'})
         if path.endswith('/profile'):
             return httpx.Response(200, json={'s': 'ok', 'data': {'fy_id': 'CLIENT1'}})
-    if host == 'api.dhan.co' and path == '/v2/profile':
-        return httpx.Response(200, json={'dhanClientId': 'CLIENT1'})
+    if host == 'api.dhan.co':
+        if path == '/v2/profile':
+            return httpx.Response(200, json={'dhanClientId': 'CLIENT1'})
+        if path.startswith('/v2/instrument/'):
+            day = datetime.fromtimestamp(state['clock'] / 1000, archive.IST).date()
+            expiry = (day + timedelta(days=9)).isoformat()
+            exchange = 'BSE' if path.endswith('BSE_FNO') else 'NSE'
+            symbol = 'SENSEX' if exchange == 'BSE' else 'NIFTY'
+            header = 'EXCH_ID,SEGMENT,SECURITY_ID,INSTRUMENT,UNDERLYING_SECURITY_ID,UNDERLYING_SYMBOL,SM_EXPIRY_DATE,STRIKE_PRICE,OPTION_TYPE,LOT_SIZE'
+            rows = [f'{exchange},D,51000,FUTIDX,13,{symbol},{expiry},0,XX,50.0',
+                    f'{exchange},D,52000,OPTIDX,13,{symbol},{expiry},100,CE,50.0',
+                    f'{exchange},D,52001,OPTIDX,13,{symbol},{expiry},100,PE,50.0']
+            return httpx.Response(200, text=header + '\n' + '\n'.join(rows))
+        if path.startswith('/v2/charts/'):
+            day = datetime.fromtimestamp(state['clock'] / 1000, archive.IST).replace(hour=9, minute=15)
+            return httpx.Response(200, json={'timestamp': [int(day.timestamp()), int(day.timestamp())+900],
+                'open': [100, 101], 'high': [102, 103], 'low': [99, 100], 'close': [101, 102],
+                'volume': [500, 800], 'open_interest': [2000, 2100]})
     raise RuntimeError('Fixture rejected unexpected provider network destination')
 
 

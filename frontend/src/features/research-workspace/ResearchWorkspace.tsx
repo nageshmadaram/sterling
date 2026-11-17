@@ -8,12 +8,13 @@ import {ChainStudies} from './ChainStudies';
 import {deferredOiShare} from './chainAnalytics';
 import {SavedScreener} from './SavedScreener';
 import {ParticipantPositioning} from './ParticipantPositioning';
+import {ContractHistory} from '../brokers/ContractHistory';
 
 const DEFAULT_BASE='/api/v1/kite/research-workspace';
-type WorkspaceProps={accountId:string;apiBase?:string;providerId?:string;canAcquire?:boolean;capabilities?:{chain:boolean;curve:boolean;history:boolean}};
+type WorkspaceProps={ownerId?:string;accountId:string;apiBase?:string;providerId?:string;canAcquire?:boolean;capabilities?:{chain:boolean;curve:boolean;history:boolean}};
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 export function ResearchWorkspace(props:WorkspaceProps){return <AccountWorkspace key={(props.apiBase??DEFAULT_BASE)+':'+props.accountId} {...props}/>;}
-function AccountWorkspace({accountId,apiBase:base=DEFAULT_BASE,providerId,canAcquire=true,capabilities={chain:true,curve:true,history:true}}:WorkspaceProps){
+function AccountWorkspace({ownerId,accountId,apiBase:base=DEFAULT_BASE,providerId,canAcquire=true,capabilities={chain:true,curve:true,history:true}}:WorkspaceProps){
   const validScope=(value:unknown,account:string,name:string,cursor=''):value is Workspace=>validWorkspace(value,account,name,cursor,providerId);
   const [underlying,setUnderlying]=useState('NIFTY');
   const [entry,setEntry]=useState('NIFTY');
@@ -87,7 +88,7 @@ function AccountWorkspace({accountId,apiBase:base=DEFAULT_BASE,providerId,canAcq
     <form className="research-controls" onSubmit={event=>{event.preventDefault();if(!/^[A-Z0-9 .&_/-]{1,50}$/.test(entry.trim())){setError('Enter a valid uppercase underlying.');return;}setUnderlying(entry.trim());setLoaded(true);setSelected('');setPlaying(false);}}>
       <label>Research underlying<input value={entry} maxLength={50} onChange={e=>setEntry(e.target.value.toUpperCase())}/></label>
       <label>Research venue<select value={exchange} onChange={e=>{setExchange(e.target.value as 'NFO'|'BFO');setSelected('');}}><option>NFO</option><option>BFO</option></select></label>
-      {providerId&&<label className="research-expiry-control">Capture expiry (optional)<input type="date" value={captureExpiry} onChange={e=>setCaptureExpiry(e.target.value)}/></label>}
+      {providerId&&capabilities.chain&&<label className="research-expiry-control">Capture expiry (optional)<input type="date" value={captureExpiry} onChange={e=>setCaptureExpiry(e.target.value)}/></label>}
       <button type="submit" disabled={busy}>Load saved research</button>
     </form>
     {!venueEnabled&&<p role="status">This venue is disabled in Exchange Filters. Stored history remains readable; new provider requests are disabled.</p>}
@@ -131,13 +132,14 @@ function AccountWorkspace({accountId,apiBase:base=DEFAULT_BASE,providerId,canAcq
         </>}
       </section>
     </>}
-    <details><summary>Fetch provider historical futures OI</summary><p>Capture a futures curve first, then choose its currently listed contract. Up to 31calendar days per request. No continuous-contract stitching or expired-token guessing.</p>
+    {ownerId&&providerId&&['upstox','dhan'].includes(providerId)&&capabilities.history&&<ContractHistory key={accountId+':'+underlying+':'+exchange} ownerId={ownerId} accountId={accountId} providerId={providerId} underlying={underlying} exchange={exchange} apiBase={base} allowed={canAcquire&&venueEnabled} blocked={busy} onSave={action}/>}
+    {capabilities.curve&&<details><summary>Fetch provider historical futures OI</summary><p>Capture a futures curve first, then choose its currently listed contract. Up to 31calendar days per request. No continuous-contract stitching or expired-token guessing.</p>
       <form onSubmit={e=>{e.preventDefault();void action(()=>api.post(base+'/historical',{account_id:accountId,underlying,exchange,contract:historyContract,from_date:from,to_date:to,interval}),'Verified historical OI saved.');}}>
         <label>Historical futures contract<select required value={historyContract} onChange={e=>setHistoryContract(e.target.value)}><option value="">Select listed contract</option>{activeContracts.map(r=><option key={r.contract}>{r.contract}</option>)}</select></label>
         <label>From date<input type="date" required value={from} max={today()} onChange={e=>setFrom(e.target.value)}/></label><label>To date<input type="date" required value={to} max={today()} onChange={e=>setTo(e.target.value)}/></label>
         <label>Candle interval<select value={interval} onChange={e=>setIntervalChoice(e.target.value)}>{['day','5minute','15minute','60minute'].map(i=><option key={i}>{i}</option>)}</select></label><button disabled={busy||!venueEnabled||!activeContracts.some(c=>c.contract===historyContract)}>Fetch and save historical OI</button>
       </form>
-    </details>
+    </details>}
     <SavedScreener apiBase={base} accountId={accountId} exchange={exchange} providerAllowed={venueEnabled&&canAcquire&&capabilities.chain} onSelect={(symbol,venue,identity)=>void inspect(symbol,venue,identity)}/>
     <ParticipantPositioning apiBase={base} providerId={providerId} accountId={accountId}/>
   </section>;
