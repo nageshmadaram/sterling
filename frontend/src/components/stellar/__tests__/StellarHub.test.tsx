@@ -46,3 +46,13 @@ it('derives hero copy only from visible grants, including empty and mixed policy
  expect(hubIntroduction(['radio'])).not.toMatch(/markets|trading|broker|KITE/i);
  expect(hubIntroduction(['tv'])).not.toMatch(/markets|trading|broker|KITE/i);
 });
+
+it('offers administration to an administrator with no assigned media or trading workspaces',()=>{
+ const go=vi.fn();
+ render(<StellarHub session={{...session,administrator:true,features:{kite:false,radio:false,tv:false}}} onNavigate={go}/>);
+ expect(screen.getByRole('heading',{name:'No workspaces assigned'})).toBeVisible();
+ expect(screen.getByText(/Use Administration to configure access/)).toBeInTheDocument();
+ expect(screen.queryByRole('button',{name:'Open Kite'})).toBeNull();
+ fireEvent.click(screen.getByRole('button',{name:/Open Administration/}));
+ expect(go).toHaveBeenCalledWith('administration');
+});
