@@ -528,3 +528,13 @@ it('hides financial document title when a formerly assigned KITE workspace is re
  expect(await screen.findByRole('heading',{name:'Workspace unavailable'})).toBeInTheDocument();
  expect(document.title).toBe('Sterling');
 });
+
+it('never persists an unassigned KITE deep link as the current workspace',async()=>{
+ localStorage.removeItem('sterling_current_workspace');
+ useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'stellar',base:'light',interfaceGuidelines:true,startScreen:'overview'});
+ useStore.getState().setTheme('light');
+ window.history.replaceState({},'','/kite');
+ show({...base,features:{kite:false,radio:true,tv:true}});
+ await screen.findByRole('heading',{name:'Workspace unavailable'});
+ expect(localStorage.getItem('sterling_current_workspace')).not.toBe('kite');
+});

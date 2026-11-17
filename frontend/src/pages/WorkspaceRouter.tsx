@@ -82,9 +82,14 @@ export function WorkspaceRouter() {
   const current = destination === 'hub' ? 'home' :
     destination === 'home' && session?.administrator ? 'administration' : destination;
   useLayoutEffect(() => {
-    applyAppearance(appearance, theme, current);
-    if (FEATURES.includes(current as Feature)) {
-      try { localStorage.setItem('sterling_current_workspace', current); } catch {}
+    // A requested route is not a permission. Do not apply/persist a KITE
+    // workspace skin until this session's grant and visibility are verified.
+    const visible=FEATURES.includes(current as Feature)
+      ? !!session?.features[current as Feature]&&session?.visibility?.[current as Feature]!==false
+      : true;
+    applyAppearance(appearance,theme,visible?current:'home');
+    if (FEATURES.includes(current as Feature)&&visible) {
+      try { localStorage.setItem('sterling_current_workspace',current); } catch {}
     }
     const kiteVisible=current==='kite'&&session?.features.kite&&session.visibility?.kite!==false;
     const title = kiteVisible ? 'KITE' : current === 'kite' ? '' : current === 'tv' ? 'Space TV' : current === 'radio' ? 'Echo Radio' : current === 'administration' ? 'Administration' : current === 'github' ? 'GitHub' : '';
@@ -92,7 +97,8 @@ export function WorkspaceRouter() {
     if (!appearance.interfaceGuidelines) return;
     const frame = window.requestAnimationFrame(syncBrowserChrome);
     return () => window.cancelAnimationFrame(frame);
-  }, [appearance, theme, current, session?.features.kite, session?.visibility?.kite]);
+  }, [appearance, theme, current, session?.features.kite, session?.features.radio, session?.features.tv,
+    session?.visibility?.kite, session?.visibility?.radio, session?.visibility?.tv]);
   const navigate = useCallback((next: Destination) => {
     if (!['home', 'hub', 'administration', 'github', ...FEATURES].includes(next)) return false;
     if (next !== destination && hasUnsavedDraft() && !window.confirm('You have unsaved settings changes. Switch workspace and discard them?')) return false;

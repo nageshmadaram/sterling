@@ -30,6 +30,12 @@ test('V3 media-only phone keeps trading hidden, one active player and a usable w
   await chooser.getByRole('link',{name:/Open Echo/}).click();
   await expect(page.locator('[data-testid="sterling-radio-frame"]')).toHaveCount(1);
   await expect(page.locator('[data-testid="sterling-tv-frame"]')).toHaveCount(0);
+  await page.getByRole('button',{name:'Open navigation'}).click();
+  const drawer=page.getByRole('dialog',{name:'Sterling navigation'});
+  await expect(drawer).toBeVisible();
+  await expect(page.locator('[data-testid="sterling-radio-frame"]')).toHaveCount(1);
+  await drawer.getByRole('button',{name:'Close navigation'}).click();
+  await expect(drawer).toHaveCount(0);
   const bounds=await page.locator('.workspace-media-deck[data-active="true"]').boundingBox();
   expect(bounds).not.toBeNull();
   expect(bounds!.width).toBeGreaterThan(0);

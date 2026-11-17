@@ -27,7 +27,7 @@ beforeEach(()=>{
  window.history.replaceState({},'', '/github');
  mock.get.mockReset();mock.get.mockResolvedValue(sample);
 });
-afterEach(()=>{cleanup();client.clear();});
+afterEach(()=>{cleanup();client.clear();window.history.replaceState({},'','/');});
 it('loads dynamic GitHub data and clearly distinguishes CI workflow conclusions',async()=>{
  view();
  expect(await screen.findByRole('heading',{name:'Pull Request Report'})).toBeInTheDocument();
