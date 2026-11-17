@@ -6,7 +6,7 @@ for(const width of [320,375,768,960,1440])for(const theme of ['light','dark']){
     await page.clock.install({time:new Date('2099-11-26T18:29:00Z')});
     // Hold time before mounting: real page startup must not consume the last
     // second before midnight and bypass the pre-rollover assertion.
-    await page.clock.pauseAt(new Date('2099-11-26T18:29:59Z'));
+    await page.clock.setFixedTime(new Date('2099-11-26T18:29:59Z'));
     await page.route('**/api/**',async route=>{
       const request=route.request(),url=new URL(request.url());
       if(request.method()!=='GET')writes.push(request.method());
@@ -33,6 +33,7 @@ for(const width of [320,375,768,960,1440])for(const theme of ['light','dark']){
     const near=page.getByRole('button',{name:/NIFTY NFO · nearest future 2099-11-26/});
     const far=page.getByRole('button',{name:/NIFTY NFO · nearest future 2099-12-31/});
     await expect(near).toBeVisible();
+    await page.clock.setFixedTime(new Date('2099-11-26T18:30:01Z'));
     await page.clock.runFor(30_000);
     await expect(near).toHaveCount(0);
     await expect(far).toBeVisible();
