@@ -2,7 +2,7 @@ import React from 'react';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {cleanup,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
-import {PullRequestReportPane,reportIsValid,WORKFLOWS_NOTE} from '../PullRequestReportPane';
+import {PullRequestReportPane,reportIsValid,WORKFLOWS_NOTE,safeReportTarget} from '../PullRequestReportPane';
 
 const mock=vi.hoisted(()=>({get:vi.fn()}));
 vi.mock('../../../utils/api',()=>({api:{get:mock.get}}));
@@ -24,6 +24,7 @@ let client:QueryClient;
 const view=()=>render(<QueryClientProvider client={client}><PullRequestReportPane /></QueryClientProvider>);
 beforeEach(()=>{
  client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+ window.history.replaceState({},'', '/github');
  mock.get.mockReset();mock.get.mockResolvedValue(sample);
 });
 afterEach(()=>{cleanup();client.clear();});
@@ -172,4 +173,28 @@ it('uses one PR selector for the delivery view and release-control target',async
  fireEvent.change(screen.getByRole('combobox',{name:'Release control target'}),{target:{value:'pr:408'}});
  expect(target).toHaveValue('408');
  expect(screen.getByText(/Tracing PR #408/)).toBeVisible();
+});
+
+it('preserves a PR stage selection as a validated read-only deep link',async()=>{
+ window.history.replaceState({},'','/github?pr=437');
+ view();
+ await screen.findByRole('link',{name:'Open PR #437 on GitHub'});
+ const selector=screen.getByRole('combobox',{name:'Select PR to visualize'});
+ expect(selector).toHaveValue('437');
+ expect(screen.getByText(/Tracing PR #437/)).toBeInTheDocument();
+ fireEvent.change(selector,{target:{value:'408'}});
+ expect(selector).toHaveValue('408');
+ expect(new URLSearchParams(window.location.search).get('pr')).toBe('408');
+ expect(screen.getByRole('combobox',{name:'Release control target'})).toHaveValue('pr:408');
+ fireEvent.change(selector,{target:{value:'main'}});
+ expect(new URLSearchParams(window.location.search).has('pr')).toBe(false);
+ expect(selector).toHaveValue('main');
+});
+
+it('rejects malformed and oversized PR selectors without trusting URL parameters',()=>{
+ for(const value of ['0','-1','01','abc','720<script>','1234567890','1%2F2']){
+  expect(safeReportTarget(value)).toBe('main');
+ }
+ expect(safeReportTarget('720')).toBe('720');
+ expect(safeReportTarget(null)).toBe('main');
 });

@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 
 export type GuidelineTheme = 'light' | 'dark' | 'europe' | 'magic' | 'magic-dark' | 'stellar' | 'stellar-dark' | 'sterling-control' | 'sterling-control-dark' | 'meridian' | 'meridian-dark';
-export async function mockGuidelinesApp(page: Page, theme: GuidelineTheme, admin = false, login = false, enhanced = true, extraPreferences: Record<string,string> = {}) {
+export async function mockGuidelinesApp(page: Page, theme: GuidelineTheme, admin = false, login = false, enhanced = true, extraPreferences: Record<string,string> = {}, grants: {kite:boolean;radio:boolean;tv:boolean} = {kite:true,radio:true,tv:true}) {
   const base = theme === 'dark' || theme.endsWith('-dark') ? 'dark' : 'light';
   const preferences: Record<string, string> = {
     sterling_theme: base, sterling_theme_default_migrated_v1: 'true',
@@ -21,7 +21,7 @@ export async function mockGuidelinesApp(page: Page, theme: GuidelineTheme, admin
       Object.assign(preferences, route.request().postDataJSON()?.values || {});
     const data = path === '/api/v1/auth/me'
       ? { user_id: 'guidelines', username: 'Guidelines', role: admin ? 'admin' : 'user', administrator: admin,
-          features: {kite:true,radio:true,tv:true}, policy_revision:1 }
+          features: grants, policy_revision:1 }
       : path === '/api/v1/auth/preferences' ? {initialized:true,values:preferences}
       : path === '/api/v1/auth/profile' ? {username:'Guidelines',display_name:'Guidelines'}
       : path === '/api/v1/settings/capabilities' ? {user_id:'guidelines',revision:1,administrator:admin,active:true,

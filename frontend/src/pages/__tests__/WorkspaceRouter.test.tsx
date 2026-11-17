@@ -503,3 +503,28 @@ it('makes the current workspace a visible, keyboard-operable selector and keeps 
  expect(screen.getByRole('contentinfo',{name:'Sterling information and navigation'})).toBeInTheDocument();
  expect(screen.queryByRole('button',{name:'KITE workspace'})).toBeNull();
 });
+
+it('does not expose a KITE browser title or KITE-only theme on a direct unassigned route', async()=>{
+ useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'stellar',base:'light',interfaceGuidelines:true,startScreen:'overview'});
+ useStore.getState().setTheme('light');
+ window.history.replaceState({},'','/kite');
+ show({...base,features:{kite:false,radio:true,tv:true}});
+ expect(await screen.findByRole('heading',{name:'Workspace unavailable'})).toBeInTheDocument();
+ expect(document.title).not.toMatch(/KITE/i);
+ expect(screen.queryByText('KITE workspace')).toBeNull();
+ fireEvent.click(screen.getByRole('button',{name:'Menu'}));
+ expect(screen.queryByRole('button',{name:'Europe'})).toBeNull();
+});
+
+it('hides financial document title when a formerly assigned KITE workspace is revoked',async()=>{
+ useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'stellar',base:'light',interfaceGuidelines:true,startScreen:'overview'});
+ useStore.getState().setTheme('light');
+ window.history.replaceState({},'','/kite');
+ const policy={...base,features:{kite:true,radio:true,tv:true}};
+ const client=show(policy);
+ await screen.findByText('Kite runtime mounted');
+ expect(document.title).toMatch(/KITE/i);
+ act(()=>client.setQueryData(['sterling-session-policy'],{...policy,features:{kite:false,radio:true,tv:true}}));
+ expect(await screen.findByRole('heading',{name:'Workspace unavailable'})).toBeInTheDocument();
+ expect(document.title).toBe('Sterling');
+});

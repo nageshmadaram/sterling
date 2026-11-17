@@ -86,12 +86,13 @@ export function WorkspaceRouter() {
     if (FEATURES.includes(current as Feature)) {
       try { localStorage.setItem('sterling_current_workspace', current); } catch {}
     }
-    const title = current === 'kite' ? 'KITE' : current === 'tv' ? 'Space TV' : current === 'radio' ? 'Echo Radio' : current === 'administration' ? 'Administration' : current === 'github' ? 'GitHub' : '';
+    const kiteVisible=current==='kite'&&session?.features.kite&&session.visibility?.kite!==false;
+    const title = kiteVisible ? 'KITE' : current === 'kite' ? '' : current === 'tv' ? 'Space TV' : current === 'radio' ? 'Echo Radio' : current === 'administration' ? 'Administration' : current === 'github' ? 'GitHub' : '';
     document.title = appearance.interfaceGuidelines && title ? `${title} | Sterling` : 'Sterling';
     if (!appearance.interfaceGuidelines) return;
     const frame = window.requestAnimationFrame(syncBrowserChrome);
     return () => window.cancelAnimationFrame(frame);
-  }, [appearance, theme, current]);
+  }, [appearance, theme, current, session?.features.kite, session?.visibility?.kite]);
   const navigate = useCallback((next: Destination) => {
     if (!['home', 'hub', 'administration', 'github', ...FEATURES].includes(next)) return false;
     if (next !== destination && hasUnsavedDraft() && !window.confirm('You have unsaved settings changes. Switch workspace and discard them?')) return false;
