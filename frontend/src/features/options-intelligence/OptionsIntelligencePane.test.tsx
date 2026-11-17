@@ -110,6 +110,16 @@ it('opens the manual payoff workbench without fetching broker data and resets it
   fireEvent.click(screen.getByRole('button',{name:'Expiry payoff'}));
   expect(screen.getByLabelText('Strategy underlying')).toHaveValue('NIFTY');
   expect(screen.getByLabelText('Stress reference price')).toHaveValue('100');
+  fireEvent.change(screen.getByLabelText('Model spot price (₹/unit)'),{target:{value:'100'}});
+  for(const [label,value]of [['Model option type','call'],['Model strike (₹)','100'],['Remaining calendar days','365'],['Annual continuously compounded rate (%)','0'],['Annual continuous yield (%)','0'],['Annual volatility (%)','20']])
+    fireEvent.change(screen.getByLabelText(label),{target:{value}});
+  fireEvent.click(screen.getByRole('button',{name:'Calculate manual model'}));
+  expect(screen.getByRole('region',{name:'Manual model results'})).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'All F&O'}));
+  fireEvent.click(screen.getByRole('button',{name:'Expiry payoff'}));
+  expect(screen.getByLabelText('Strategy underlying')).toHaveValue('NIFTY');
+  expect(screen.getByLabelText('Model spot price (₹/unit)')).toHaveValue('100');
+  expect(screen.getByRole('region',{name:'Manual model results'})).toBeTruthy();
   state.account='broker-b';
   view.rerender(<QueryClientProvider client={client}><OptionsIntelligencePane/></QueryClientProvider>);
   expect(screen.queryByRole('heading',{name:'Expiry payoff laboratory'})).toBeNull();
@@ -117,6 +127,8 @@ it('opens the manual payoff workbench without fetching broker data and resets it
   expect(await screen.findByLabelText('Strategy underlying')).toHaveValue('');
   expect(screen.getByLabelText('Stress reference price')).toHaveValue('');
   expect(screen.getByLabelText('Stress percentage changes')).toHaveValue('');
+  expect(screen.getByLabelText('Model spot price (₹/unit)')).toHaveValue('');
+  expect(screen.queryByRole('region',{name:'Manual model results'})).toBeNull();
   expect(state.get).not.toHaveBeenCalled();
 });
 it('keeps the payoff entry hidden when Extended is disabled',()=>{

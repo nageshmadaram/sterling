@@ -117,3 +117,14 @@
 .independent-payoff-stress button{min-height:44px;padding:10px;margin:4px 8px 4px 0;border:1px solid var(--ind-payoff-border);border-radius:var(--sdl-radius-md);background:var(--ind-payoff-bg);color:var(--ind-payoff-text);font-size:var(--sdl-type-caption-size)}
 .independent-payoff-stress [role=group]{padding:10px;border:1px solid var(--ind-payoff-line);border-radius:var(--sdl-radius-md)}
 .independent-payoff-stress [role=alert]{color:var(--sdl-status-critical,var(--ind-payoff-text))}
+.independent-payoff-model{margin-top:16px;padding:14px;border:1px solid var(--ind-payoff-border);border-radius:var(--sdl-radius-lg);background:var(--ind-payoff-surface);min-width:0;overflow-wrap:anywhere}
+.independent-payoff-model summary{cursor:pointer;font-size:var(--sdl-type-body-size);font-weight:700;min-height:32px}
+.independent-payoff-model p{font-size:var(--sdl-type-footnote-size);line-height:1.6;color:var(--ind-payoff-muted)}
+.independent-payoff-model-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px;margin:14px 0}
+.independent-payoff-model label{display:flex;flex-direction:column;gap:7px;min-width:0;font-size:var(--sdl-type-caption-size);color:var(--ind-payoff-muted)}
+.independent-payoff-model :is(input,select){width:100%;min-width:0;min-height:44px;padding:10px;border:1px solid var(--ind-payoff-border);border-radius:var(--sdl-radius-md);background:var(--ind-payoff-bg);color:var(--ind-payoff-text);font:inherit;font-size:var(--sdl-type-footnote-size)}
+.independent-payoff-model button{min-height:44px;padding:10px;border:1px solid var(--ind-payoff-border);border-radius:var(--sdl-radius-md);background:var(--ind-payoff-bg);color:var(--ind-payoff-text);font-size:var(--sdl-type-footnote-size)}
+.independent-payoff-model-results dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px}
+.independent-payoff-model-results dl>div{padding:12px;border:1px solid var(--ind-payoff-border);border-radius:var(--sdl-radius-md);min-width:0}
+.independent-payoff-model-results dt{font-size:var(--sdl-type-caption-size);color:var(--ind-payoff-muted);line-height:1.6}
+.independent-payoff-model-results dd{margin:6px 0 0;font-size:var(--sdl-type-callout-size);font-variant-numeric:tabular-nums}

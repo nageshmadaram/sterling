@@ -8,6 +8,7 @@ import {evaluateExpiryScenarioGrid,parseScenarioPrices} from './scenarioGrid';
 import {buildPercentageStress} from './percentageStress';
 import {PAYOFF_TEMPLATES,payoffTemplateLegs,type PayoffTemplateId} from './payoffTemplates';
 import {exportResearchConfiguration,parseResearchConfiguration} from './researchConfiguration';
+import {ManualEuropeanOptionModel} from './ManualEuropeanOptionModel';
 import './expiryPayoff.css';
 
 type Draft={
@@ -429,6 +430,7 @@ export function IndependentExpiryPayoffWorkbench(){
         </div>}
       </section>
     </div>
+    <ManualEuropeanOptionModel/>
     <p className="independent-payoff-disclaimer">
       Independent mathematical research. Not a broker order form, trading signal,
       profitability forecast, live position monitor or approval to execute.
