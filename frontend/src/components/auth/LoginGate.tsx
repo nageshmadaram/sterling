@@ -382,8 +382,13 @@ export function LoginGate({ children }: { children: ReactNode }) {
   </SessionRestoreCard>;
   if (phase === 'ready') return <>{children}</>;
 
+  const autoVerificationQueued = phase === 'mfa' && !recoveryMode && !!challenge &&
+    (!setupRequired || !!enrollment) && /^[0-9]{6}$/.test(mfaCode.trim()) &&
+    lastAutoAttempt.current !== `${challenge}:${setupRequired ? 'enroll' : 'verify'}:${mfaCode.trim()}`;
+  const verificationPending = submitting || autoVerificationQueued;
+
   if (phase === 'mfa') return <main id="sterling-main" className="sterling-signin"><section className="signin-intro"><div className="signin-brand">STERLING</div></section>
-    <form className="signin-card signin-mfa" onSubmit={submitTotp} aria-label="Sterling authenticator verification">
+    <form className="signin-card signin-mfa" aria-busy={verificationPending} onSubmit={submitTotp} aria-label="Sterling authenticator verification">
       <h1>{setupRequired ? 'Set up your authenticator' : 'Enter your code'}</h1>
       {setupRequired ? <>
         <p className="signin-lede">Scan this QR code or open your authenticator.</p>
@@ -407,7 +412,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
       </div>
       {!recoveryMode && <p className="signin-sr-only" aria-live="polite">{submitting ? 'Checking your code…' : 'Verification starts automatically after six digits.'}</p>}
       {error && <p role="alert" className="signin-error">{error}</p>}
-      <button className="signin-submit" type="submit" aria-label={submitting ? 'Verifying…' : setupRequired ? 'Activate authenticator' : 'Verify and sign in'} disabled={submitting || (setupRequired && !enrollment)}>{submitting ? 'Verifying…' : setupRequired ? 'Activate authenticator' : 'Verify'}</button>
+      <button className="signin-submit" type="submit" aria-label={verificationPending ? 'Verifying…' : setupRequired ? 'Activate authenticator' : 'Verify and sign in'} disabled={verificationPending || (setupRequired && !enrollment)}>{verificationPending ? 'Verifying…' : setupRequired ? 'Activate authenticator' : 'Verify'}</button>
       <div className="signin-icon-toolbar" role="group" aria-label="Sign-in options">
         {setupRequired && enrollment && <>
           <a className="signin-icon-action signin-open-app" role="button" href={enrollment.otpauth_uri} aria-label="Open authenticator app" title="Open authenticator"><AuthIcon name="app"/><span>Open app</span></a>

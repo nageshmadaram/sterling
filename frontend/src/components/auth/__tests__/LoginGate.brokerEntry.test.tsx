@@ -37,7 +37,7 @@ it('Telegram sign-in explicitly asks for username and password even when a sessi
   await screen.findByRole('form',{name:'Sterling authenticator verification'});
   expect(screen.queryByText('App')).toBeNull();
   fireEvent.change(screen.getByLabelText('6-digit authenticator code'),{target:{value:'123456'}});
-  fireEvent.click(screen.getByRole('button',{name:'Verify and sign in'}));
+  fireEvent.submit(screen.getByRole('form',{name:'Sterling authenticator verification'}));
   await screen.findByText('App');
   expect(screen.queryByText('Authenticated broker entry')).toBeNull();
   expect(loginSterling).toHaveBeenCalledWith('synthetic-owner','synthetic-password');

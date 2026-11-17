@@ -112,3 +112,26 @@ test('public sign-in and verification have no repeated copy or overflowing icon 
   await page.getByRole('button',{name:'Start over with username and password'}).click();
   await expect(options).toBeHidden();
 });
+
+for(const surface of ['react','public'])test(`${surface} disables Verify while paste is queued and during a slow request`,async({page})=>{
+ let release!:()=>void;let attempts=0;
+ await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{readText:async()=> '123456'}}));
+ await page.route('**/api/v1/auth/login',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(fakeChallenge)}));
+ await page.route('**/api/v1/auth/mfa/verify',async route=>{
+  attempts++;await new Promise<void>(resolve=>{release=resolve;});
+  await route.fulfill({status:401,contentType:'application/json',body:JSON.stringify({detail:'Synthetic verification refused'})});
+ });
+ await page.goto(surface==='public'?'/login.html?sterling_login=1':'/?sterling_login=1');
+ await expect(page.getByLabel('Username',{exact:true})).toBeVisible();
+ await page.getByRole('button',{name:'Show password'}).click();
+ await expect(page.getByRole('button',{name:'Hide password'})).toBeVisible();
+ await page.getByLabel('Username',{exact:true}).pressSequentially('synthetic-user');await page.getByLabel('Password',{exact:true}).pressSequentially('synthetic-password');
+ await page.getByRole('button',{name:surface==='public'?'Continue':'Sign in',exact:true}).click();
+ await page.getByRole('button',{name:'Paste verification code'}).click();
+ await expect(page.getByRole('button',{name:'Verifying…'})).toBeDisabled();
+ await expect.poll(()=>attempts).toBe(1);
+ await expect(page.getByRole('button',{name:'Verifying…'})).toBeDisabled();
+ await page.getByLabel('6-digit authenticator code').press('Enter');expect(attempts).toBe(1);
+ release();await expect(page.getByText('Synthetic verification refused')).toBeVisible();
+ await expect(page.getByRole('button',{name:'Verify and sign in'})).toBeEnabled();
+});

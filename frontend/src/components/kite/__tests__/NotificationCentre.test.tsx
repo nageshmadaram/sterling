@@ -107,8 +107,10 @@ describe('critical banner', () => {
     mocks.post.mockResolvedValue({ acknowledged: 1, unacknowledged: 0, critical_unacknowledged: 0 });
     mount(<CriticalAlertBanner />);
     const banner = await screen.findByTestId('critical-alert-banner');
-    expect(banner).toHaveTextContent('Critical · Kill Switch Engaged');
-    expect(banner).toHaveTextContent('not delivered to any phone or chat channel yet');
+    expect(banner).toHaveTextContent('Critical');
+    expect(banner).toHaveTextContent('Kill Switch Engaged');
+    expect(banner.parentElement).toBe(document.body);
+    expect(banner).toHaveTextContent('Not delivered to any phone or chat channel yet');
     fireEvent.click(screen.getByRole('button', { name: 'Alert channels' }));
     expect(mocks.openSection).toHaveBeenCalledWith('alertChannels');
     mocks.get.mockResolvedValue({ items: [alert({ acknowledged: true })], unacknowledged: 0, critical_unacknowledged: 0 });
@@ -169,4 +171,18 @@ describe('notification copy', () => {
     expect(withoutRepeatedTitle('Kill Switch Engaged', 'Operator pressed the kill switch')).toBe('Operator pressed the kill switch');
     expect(withoutRepeatedTitle('Broker Connected', 'Broker Connected')).toBe('Broker Connected');
   });
+});
+
+it('retains the bottom alert and offers retry when acknowledgement fails',async()=>{
+ mocks.get.mockResolvedValue({items:[alert()],unacknowledged:1,critical_unacknowledged:1});
+ let rejectRequest!: (error:Error)=>void;
+ mocks.post.mockImplementation(()=>new Promise((_,reject)=>{rejectRequest=reject;}));
+ mount(<CriticalAlertBanner/>);
+ fireEvent.click(await screen.findByRole('button',{name:'Acknowledge'}));
+ expect(await screen.findByRole('button',{name:'Acknowledging…'})).toBeDisabled();
+ await waitFor(()=>expect(mocks.post).toHaveBeenCalledTimes(1));
+ rejectRequest(new Error('Synthetic acknowledgement failure'));
+ expect(await screen.findByText('Could not acknowledge. Please try again.')).toBeInTheDocument();
+ expect(screen.getByTestId('critical-alert-banner')).toBeInTheDocument();
+ expect(screen.getByRole('button',{name:'Acknowledge'})).toBeEnabled();
 });
