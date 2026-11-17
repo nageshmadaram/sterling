@@ -54,3 +54,12 @@ it('rejects malformed or negative-IV cached observations without rendering deriv
   expect(validWorkspace(malformed,'a','NIFTY')).toBe(false);
   expect(validWorkspace({...data,snapshots:[null]},'a','NIFTY')).toBe(false);
 });
+it('inspects the exact owned screener record even when it is older than the displayed page',async()=>{
+  const archived=snapshot('archived',Date.now()-100000);
+  mocks.get.mockImplementation(async(path:string)=>path.includes('/screen?')?{account_id:'a',rows:[{...archived,expiries:archived.expiries}]}:path.includes('/observation/archived?')?{account_id:'a',snapshot:archived}:structuredClone(data));
+  mount();await load();fireEvent.click(screen.getByRole('button',{name:'Load saved F&O screener'}));
+  fireEvent.click(await screen.findByRole('button',{name:'Inspect NIFTY 2099-11-26'}));
+  await waitFor(()=>expect(screen.getByLabelText('Observation')).toHaveValue('archived'));
+  expect(screen.getByText(/selected recorded observation is shown alongside/)).toBeTruthy();
+  expect(mocks.post).not.toHaveBeenCalled();
+});

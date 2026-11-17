@@ -317,3 +317,13 @@ def test_invalid_provider_calendar_time_and_unavailable_storage_are_explicit(api
     client,_=api_client
     monkeypatch.setattr(db,'_available',False)
     assert client.get('/api/v1/kite/research-workspace?account_id=a&underlying=NIFTY').status_code==503
+
+
+def test_single_observation_read_is_owner_and_account_scoped(api_client):
+    client,_=api_client
+    recorded=store.archive('owner','a',snapshot())
+    assert client.get('/api/v1/kite/research-workspace/observation/'+recorded['id']+'?account_id=a').json()['snapshot']['id']==recorded['id']
+    store.archive('other','a',snapshot(NOW+1000))
+    other=store.archive('owner','b',snapshot(NOW+2000))
+    assert client.get('/api/v1/kite/research-workspace/observation/'+other['id']+'?account_id=a').status_code==422
+    assert client.get('/api/v1/kite/research-workspace/observation/'+recorded['id']+'?account_id=b').status_code==403

@@ -48,8 +48,14 @@ async def test_configured_live_account_without_kite_session_stays_up_and_serves_
     models = machine.m("app.services.exchanges.kite.models")
     assert db.init()
     accounts.bootstrap()
+    machine.m("app.services.auth.user_store").bootstrap()
+    # Interactive Kite login belongs to a regular, explicitly granted broker
+    # operator. The designated administrator must remain denied.
+    from tests.feature_grants import grant_kite_login
+    operator = "admission-kite-operator"
+    grant_kite_login(operator)
     account = accounts.add(
-        UID,
+        operator,
         models.KiteAccountCreate(
             label="Zerodha",
             api_key=ACCOUNT_API_KEY,
@@ -72,7 +78,9 @@ async def test_configured_live_account_without_kite_session_stays_up_and_serves_
     from starlette.testclient import TestClient
 
     http = TestClient(machine.m("main").app, raise_server_exceptions=False)
-    login = http.get("/api/v1/kite/login-url")
+    denied = http.get("/api/v1/kite/login-url")
+    assert denied.status_code == 403, denied.text
+    login = http.get("/api/v1/kite/login-url", headers={"X-User-Id": operator})
     assert login.status_code == 200, login.text
     payload = login.json()
     assert payload["state"]

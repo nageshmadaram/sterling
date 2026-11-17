@@ -21,10 +21,10 @@ for(const width of [320,375,768,960,1440])for(const theme of ['light','dark']){
     await page.getByRole('combobox',{name:'Exposure volatility input',exact:true}).selectOption('reported');await page.getByRole('button',{name:'Calculate model proxies',exact:true}).click();
     await expect(page.getByRole('alert')).toContainText('complete IV');
     await page.getByRole('combobox',{name:'Exposure volatility input',exact:true}).selectOption('manual');await page.getByLabel('Exposure manual volatility (%)',{exact:true}).fill('20');await page.getByRole('button',{name:'Calculate model proxies',exact:true}).click();
-    await expect(page.getByRole('region',{name:'Model exposure results'})).toBeVisible();
+    await expect(page.getByRole('region',{name:'Model exposure results'})).toBeVisible();const exposureAudit=await new AxeBuilder({page}).include('[aria-label="Model exposure results"]').analyze();expect(exposureAudit.violations.filter(v=>['serious','critical'].includes(v.impact??''))).toEqual([]);
     await page.getByLabel('Gamma-profile lower spot').fill('80');await page.getByLabel('Gamma-profile upper spot').fill('120');await page.getByRole('button',{name:'Calculate gamma profile and flips',exact:true}).click();await expect(page.getByText(/Sampled model gamma-flip estimates/)).toBeVisible();await test.info().attach('exposure-panel',{body:await page.getByRole('region',{name:'Model exposure results'}).screenshot(),contentType:'image/png'});
     await page.getByRole('button',{name:'Load saved F&O screener',exact:true}).click();await expect(page.getByRole('table',{name:'Captured F&O expiry observations'})).toContainText('NIFTY');
-    await page.getByRole('button',{name:'Call 100 history',exact:true}).click();await page.getByLabel('Option history from',{exact:true}).fill(fixture.today);await page.getByLabel('Option history to',{exact:true}).fill(fixture.today);await page.getByRole('button',{name:'Fetch verified option history',exact:true}).click();await expect(page.getByText(/4 stored observations for NIFTY/)).toBeVisible();
+    await page.getByRole('button',{name:'Call 100 history',exact:true}).click();await page.getByLabel('Option history from',{exact:true}).fill(fixture.today);await page.getByLabel('Option history to',{exact:true}).fill(fixture.today);await page.getByRole('button',{name:'Fetch verified option history',exact:true}).click();await expect(page.getByText(/4 stored observations for NIFTY/)).toBeVisible();await expect(page.getByRole('heading',{name:/Provider historical OI · OPT100CE/})).toBeVisible();
     await page.getByRole('button',{name:'Capture futures curve',exact:true}).click();await expect(page.getByText(/5 stored observations for NIFTY/)).toBeVisible();await expect(page.getByRole('table',{name:/Recorded futures curve/})).toContainText('NIFTYNEAR');
     await page.getByText('Fetch provider historical futures OI',{exact:true}).click();await page.getByRole('combobox',{name:'Historical futures contract',exact:true}).selectOption('NIFTYNEAR');await page.getByLabel('From date',{exact:true}).fill(fixture.today);await page.getByLabel('To date',{exact:true}).fill(fixture.today);await page.getByRole('button',{name:'Fetch and save historical OI',exact:true}).click();await expect(page.getByText(/6 stored observations for NIFTY/)).toBeVisible();
     await page.getByLabel('Participant report date',{exact:true}).fill(fixture.today);await page.getByRole('button',{name:'Fetch official NSE participant report',exact:true}).click();await expect(page.getByRole('table',{name:/Participant-wise open interest/})).toContainText('FII');
@@ -36,3 +36,12 @@ for(const width of [320,375,768,960,1440])for(const theme of ['light','dark']){
     expect(errors).toEqual([]);expect(badWrites).toEqual([]);
   });
 }
+
+test('BFO curve and partial F&O batch keep unavailable sources explicit',async({page,request})=>{
+  await request.post('http://127.0.0.1:8017/fixture/reset');
+  await page.goto('/e2e/options-research/index.html');await page.getByRole('button',{name:'Research history',exact:true}).click();
+  await page.getByLabel('Research underlying',{exact:true}).fill('SENSEX');await page.getByRole('combobox',{name:'Research venue',exact:true}).selectOption('BFO');await page.getByRole('button',{name:'Load saved research',exact:true}).click();
+  await expect(page.getByText(/0 stored observations for SENSEX/)).toBeVisible();await page.getByRole('button',{name:'Capture futures curve',exact:true}).click();await expect(page.getByRole('table',{name:/Recorded futures curve/})).toContainText('SENSEXNEAR');
+  await page.getByLabel('F&O underlyings to capture (maximum 3)',{exact:true}).fill('SENSEX,UNKNOWN');await page.getByRole('button',{name:'Capture selected F&O batch',exact:true}).click();
+  await expect(page.getByText(/SENSEX: saved · UNKNOWN: unavailable/)).toBeVisible();await expect(page.getByRole('table',{name:'Captured F&O expiry observations'})).toContainText('SENSEX');await page.getByRole('button',{name:/Inspect SENSEX/}).click();await expect(page.getByRole('region',{name:'Chain and OI studies'})).toBeVisible();
+});

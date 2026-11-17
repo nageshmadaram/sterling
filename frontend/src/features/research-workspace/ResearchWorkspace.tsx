@@ -18,6 +18,7 @@ function AccountWorkspace({accountId}:{accountId:string}){
   const [loaded,setLoaded]=useState(false);
   const [cursor,setCursor]=useState('');
   const [selected,setSelected]=useState('');
+  const [inspected,setInspected]=useState<Snapshot|null>(null);
   const [expiry,setExpiry]=useState('');
   const [playing,setPlaying]=useState(false);
   const [candleIndex,setCandleIndex]=useState(0);
@@ -35,8 +36,8 @@ function AccountWorkspace({accountId}:{accountId:string}){
       return result;
     },retry:false,staleTime:0,refetchOnWindowFocus:false});
   const data=!query.isError&&validWorkspace(query.data,accountId,underlying,cursor)?query.data:undefined;
-  const snapshots=useMemo(()=>data?.snapshots.filter(row=>row.exchange===exchange)??[],[data,exchange]);
-  const snapshot=snapshots.find(row=>row.id===selected)??snapshots.at(-1);
+  const snapshots=useMemo(()=>{const rows=data?.snapshots.filter(row=>row.exchange===exchange)??[];if(inspected&&inspected.underlying===underlying&&inspected.exchange===exchange&&!rows.some(r=>r.id===inspected.id))rows.push(inspected);return rows.sort((a,b)=>a.asof_ms-b.asof_ms||a.id.localeCompare(b.id));},[data,exchange,underlying,inspected]);
+  const snapshot=selected?snapshots.find(row=>row.id===selected):snapshots.at(-1);
   const position=snapshot?snapshots.indexOf(snapshot):0;
   useEffect(()=>{
     if(!playing)return;
@@ -51,12 +52,22 @@ function AccountWorkspace({accountId}:{accountId:string}){
     if(busy)return;
     const current=++generation.current;setBusy(true);setError('');setMessage('');
     try{
-      const response=await fn() as {account_id?:string};
+      const response=await fn() as {account_id?:string;snapshot?:Snapshot};
       if(current!==generation.current)return;
       if(response.account_id!==accountId)throw new Error('Response account identity was not confirmed.');
+      if(response.snapshot){if(!validWorkspace({account_id:accountId,underlying,snapshots:[response.snapshot],snapshot_count:1,returned_limit:200},accountId,underlying))throw new Error('Captured observation scope or shape was not confirmed.');setInspected(response.snapshot);setSelected(response.snapshot.id);}
       setLoaded(true);if(cursor)setCursor('');else await query.refetch();
       if(current===generation.current){setMessage(success);return true;}
     }catch(cause){if(current===generation.current)setError(cause instanceof Error?cause.message:'Research save failed.');}
+    finally{if(current===generation.current)setBusy(false);}
+  };
+  const inspect=async(symbol:string,venue:'NFO'|'BFO',identity:string)=>{
+    if(busy)return;const current=++generation.current;setBusy(true);setError('');setPlaying(false);
+    try{const result=await api.get<{account_id:string;snapshot:Snapshot}>(base+'/observation/'+encodeURIComponent(identity)+'?'+new URLSearchParams({account_id:accountId}));
+      if(current!==generation.current)return;
+      if(result.account_id!==accountId||result.snapshot?.id!==identity||result.snapshot?.exchange!==venue||!validWorkspace({account_id:accountId,underlying:symbol,snapshots:[result.snapshot],snapshot_count:1,returned_limit:200},accountId,symbol))throw new Error('Selected observation identity was not confirmed.');
+      setEntry(symbol);setUnderlying(symbol);setExchange(venue);setInspected(result.snapshot);setSelected(identity);setLoaded(true);setCursor('');if(symbol===underlying&&venue===exchange&&!cursor)void query.refetch();
+    }catch(error){if(current===generation.current)setError(error instanceof Error?error.message:'Selected observation could not be read.');}
     finally{if(current===generation.current)setBusy(false);}
   };
   const capture=(kind:'chain'|'curve')=>action(()=>api.post(base+'/capture',{account_id:accountId,underlying,exchange,kind}),'Verified observation saved.');
@@ -82,6 +93,7 @@ function AccountWorkspace({accountId}:{accountId:string}){
     <p>History contains actual captures and returned provider candles only. Missing intervals are not interpolated. Historical IV comes only from captured, valid reported IV; the historical candle endpoint does not supply IV.</p>
     {!data&&<p>No stored research loaded.</p>}
     {data&&<>
+      {inspected&&!data.snapshots.some(r=>r.id===inspected.id)&&<p>The selected recorded observation is shown alongside this page; other missing observations are not filled.</p>}
       <p>{data.snapshot_count} stored observations for {underlying}; up to {data.returned_limit} returned on this page. {snapshots.length} in selected venue.</p>
       <div className="research-actions"><button disabled={busy||query.isFetching} onClick={()=>void query.refetch()}>Reload saved research</button><a download={'sterling-research-'+underlying+'.json'} href={'data:application/json;charset=utf-8,'+encodeURIComponent(JSON.stringify(data,null,2))}>Export loaded research JSON</a></div>
       <div className="research-actions"><button disabled={!cursor||busy} onClick={()=>{setCursor('');setSelected('');setPlaying(false);}}>Newest observations</button><button disabled={!data.next_cursor||busy} onClick={()=>{setCursor(data.next_cursor!);setSelected('');setPlaying(false);}}>Older observations</button></div>
@@ -119,7 +131,7 @@ function AccountWorkspace({accountId}:{accountId:string}){
         <label>Candle interval<select value={interval} onChange={e=>setIntervalChoice(e.target.value)}>{['day','5minute','15minute','60minute'].map(i=><option key={i}>{i}</option>)}</select></label><button disabled={busy||!venueEnabled||!activeContracts.some(c=>c.contract===historyContract)}>Fetch and save historical OI</button>
       </form>
     </details>
-    <SavedScreener accountId={accountId} exchange={exchange} providerAllowed={venueEnabled} onSelect={(symbol,venue)=>{setEntry(symbol);setUnderlying(symbol);setExchange(venue);setLoaded(true);setSelected('');}}/>
+    <SavedScreener accountId={accountId} exchange={exchange} providerAllowed={venueEnabled} onSelect={(symbol,venue,identity)=>void inspect(symbol,venue,identity)}/>
     <ParticipantPositioning accountId={accountId}/>
   </section>;
 }

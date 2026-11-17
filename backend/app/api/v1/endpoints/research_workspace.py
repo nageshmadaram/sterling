@@ -220,3 +220,10 @@ async def capture_screen(body: ScreenCapture,user: UserContext = Depends(get_cur
         except HTTPException as error:
             results.append({'underlying':target.underlying,'exchange':target.exchange,'status':'unavailable','reason':str(error.detail)})
     return {'account_id':body.account_id,'results':results,'coverage':'requested_batch_only_not_market_wide'}
+
+
+@router.get('/observation/{identity}')
+def observation(identity: str,account_id: str = Query(min_length=1,max_length=128),user: UserContext = Depends(get_current_user)):
+    owned(user,account_id)
+    record=safe(lambda:store.find(user.user_id,account_id,identity))
+    return {'account_id':account_id,'snapshot':{'id':identity,**record}}

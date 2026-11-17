@@ -37,10 +37,11 @@ class Broker:
     async def get_research_contract_metadata(self,keys):
         return {key:{'expiry':expiry(),'strike':int(key.split('OPT')[1][:-2]),'lot_size':50,'instrument_token':1000+i,'instrument_type':key[-2:],'segment':key[:3]+'-OPT'} for i,key in enumerate(keys)}
     async def get_research_futures_universe(self,exchange):
-        rows=[{'name':'NIFTY','exchange':exchange,'segment':exchange+'-FUT','instrument_type':'FUT','tradingsymbol':'NIFTY'+suffix,'expiry':(datetime.now(store.IST).date()+timedelta(days=d)).isoformat()} for suffix,d in [('NEAR',9),('FAR',40)]]
+        name='NIFTY' if exchange=='NFO' else 'SENSEX'
+        rows=[{'name':name,'exchange':exchange,'segment':exchange+'-FUT','instrument_type':'FUT','tradingsymbol':name+suffix,'expiry':(datetime.now(store.IST).date()+timedelta(days=d)).isoformat()} for suffix,d in [('NEAR',9),('FAR',40)]]
         return {'exchange':exchange,'source':'authenticated_broker_instrument_master','listing_scope':'all_rows_in_returned_broker_master','count':2,'master_rows':2,'instruments':rows}
     async def get_quote(self,keys):
-        return {key:{'last_price':100 if key.startswith('NSE:') else 102 if 'NEAR' in key else 105,'oi':1000,'timestamp':datetime.now(store.IST).isoformat()} for key in keys}
+        return {key:{'last_price':100 if key.startswith(('NSE:','BSE:')) else 102 if 'NEAR' in key else 105,'oi':1000,'timestamp':datetime.now(store.IST).isoformat()} for key in keys}
     async def search_instruments(self,name,exchange,limit):
         return [r|{'instrument_token':123} for r in (await self.get_research_futures_universe(exchange))['instruments'] if r['tradingsymbol']==name]
     async def get_historical(self,token,interval,start,end,continuous=False,oi=True):
@@ -60,7 +61,7 @@ async def payload(underlying,user,*,research,account_id):
     rows=[]
     for strike in (90,100,110):
         rows.append({'strike':strike,'call':{'oi':100+count*10,'iv':20,'ltp':5+count,'volume':[100,200,500][count],'symbol':f'OPT{strike}CE','quote_timestamp_ms':stamp},'put':{'oi':200,'iv':None,'ltp':6,'volume':[100,200,400][count],'symbol':f'OPT{strike}PE','quote_timestamp_ms':stamp}})
-    return {'account_id':account_id,'research_adapter_version':1,'option_exchange':'NFO','spot':100,'oldest_quote_timestamp_ms':stamp,'chain':{expiry():rows}}
+    return {'account_id':account_id,'research_adapter_version':1,'option_exchange':'BFO' if underlying=='SENSEX' else 'NFO','spot':100,'oldest_quote_timestamp_ms':stamp,'chain':{expiry():rows}}
 kite._option_chain_payload=payload
 
 
