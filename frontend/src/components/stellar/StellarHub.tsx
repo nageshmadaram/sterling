@@ -7,6 +7,17 @@ import {StellarBadge, StellarCard, StellarEmpty} from './StellarUI';
 import type {StellarDestination} from './StellarAppShell';
 
 const descriptions: Record<Workspace,string> = {kite:'Portfolio, market research and strategy signals.',radio:'Stations, favourites and your listening queue.',tv:'Live channels, programmes and saved viewing.'};
+/** Never describe a service that is not in the current, visibility-filtered grant set. */
+export function hubIntroduction(available:readonly Workspace[]):string {
+ const kite=available.includes('kite'),radio=available.includes('radio'),tv=available.includes('tv');
+ if(kite)return radio||tv
+  ? 'Market research and the other services assigned to your account.'
+  : 'Your assigned market research workspace.';
+ if(radio&&tv)return 'Your listening and viewing, in one considered space.';
+ if(radio)return 'Your listening room and saved stations.';
+ if(tv)return 'Your channels, programmes and viewing library.';
+ return 'Your administrator controls which services are available to this account.';
+}
 export function StellarHub({session, onNavigate, githubAllowed=false}: {githubAllowed?:boolean;session: SessionPolicy; onNavigate: (next: StellarDestination) => unknown}) {
   const profile = useSterlingProfile();
   const available = (['kite','radio','tv'] as Workspace[]).filter(workspace => session.features[workspace] && session.visibility?.[workspace] !== false);
@@ -17,7 +28,7 @@ export function StellarHub({session, onNavigate, githubAllowed=false}: {githubAl
       <div className="sx-hub-hero-content">
         <p className="st-eyebrow">YOUR STERLING EXPERIENCE</p>
         <h1>Welcome{name ? `, ${name}` : ' to Sterling'}.</h1>
-        <p>{available.includes('kite')?'Market research and the services assigned to your account.':available.length?'Your listening and viewing, in one considered space.':'Your administrator controls which services are available to this account.'}</p>
+        <p>{hubIntroduction(available)}</p>
         <span className="sx-hub-availability">{available.length} {available.length===1?'workspace':'workspaces'} available</span>
       </div>
       <StellarBadge dot tone="positive">Signed in</StellarBadge>
