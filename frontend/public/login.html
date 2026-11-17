@@ -138,7 +138,14 @@ const state={challenge:'',enroll:false,backup:false,busy:false,codes:[],telegram
 const pending=new Set();
 const current=epoch=>epoch===state.epoch;
 let autoTimer=null,autoAttempt='';
-const cancelAuto=()=>{if(autoTimer!==null)clearTimeout(autoTimer);autoTimer=null;};
+function syncVerify(){
+ const button=byId('mfa-form').querySelector('button[type=submit]');
+ const waiting=state.busy||autoTimer!==null;
+ button.disabled=waiting;button.textContent=waiting?'Verifying…':state.enroll?'Activate authenticator':'Verify';
+ button.setAttribute('aria-label',waiting?'Verifying…':state.enroll?'Activate authenticator':'Verify and sign in');
+ byId('mfa-form').setAttribute('aria-busy',String(waiting));
+}
+const cancelAuto=()=>{if(autoTimer!==null)clearTimeout(autoTimer);autoTimer=null;syncVerify();};
 async function copyText(value,label){
  try{if(!navigator.clipboard?.writeText)throw Error('Unavailable');
   await navigator.clipboard.writeText(value);status(label+' copied. Store it securely.');}
@@ -246,10 +253,10 @@ byId('password-form').addEventListener('submit',async event=>{
   const result=await response.json();if(!current(epoch))return;
   byId('password').value='';await challengeLogin(result,epoch);
  }catch(error){if(current(epoch))status(error.message||'Sign-in unavailable.');}
- finally{if(current(epoch))state.busy=false;}
+ finally{if(current(epoch)){state.busy=false;syncVerify();}}
 });
 byId('mfa-form').addEventListener('submit',async event=>{
- event.preventDefault();if(state.busy)return;state.busy=true;status('');const epoch=state.epoch;
+ event.preventDefault();if(state.busy)return;state.busy=true;syncVerify();status('');const epoch=state.epoch;
  try{
   const code=byId('code').value.replace(/\s/g,'');
   cancelAuto();if(!state.backup&&/^\d{6}$/.test(code))autoAttempt=state.challenge+':'+state.enroll+':'+code;
@@ -261,7 +268,7 @@ byId('mfa-form').addEventListener('submit',async event=>{
   if(state.enroll){state.codes=result.recovery_codes||[];byId('recovery-codes').textContent=state.codes.join('\n');phase('recovery');}
   else location.replace(next);
  }catch(error){if(current(epoch))status(error.message||'Verification failed.');}
- finally{if(current(epoch))state.busy=false;}
+ finally{if(current(epoch)){state.busy=false;syncVerify();}}
 });
 byId('finish').addEventListener('click',()=>location.replace(next));
 byId('code').addEventListener('input',()=>{
@@ -272,6 +279,7 @@ byId('code').addEventListener('input',()=>{
  if(autoAttempt===key)return;
  autoTimer=setTimeout(()=>{autoTimer=null;if(current(epoch)&&!state.busy&&autoAttempt!==key){
    autoAttempt=key;byId('mfa-form').requestSubmit();}},280);
+ syncVerify();
 });
 function selectVerificationMethod(backup){
  cancelAuto();autoAttempt='';state.backup=backup;

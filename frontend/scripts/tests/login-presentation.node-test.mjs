@@ -6,7 +6,7 @@ import {createRequire} from 'node:module';
 const require=createRequire(new URL('../../package.json',import.meta.url));
 const {JSDOM}=require('jsdom');
 const html=readFileSync(new URL('../../public/login.html',import.meta.url),'utf8');
-function fixture({appearance,theme,clipboard='123456',setup=false}={}) {
+function fixture({appearance,theme,clipboard='123456',setup=false,verifyResponse}={}) {
  const calls=[];
  const dom=new JSDOM(html,{url:'https://sterling.example/login?sterling_login=1',runScripts:'outside-only'});
  const w=dom.window;
@@ -14,7 +14,7 @@ function fixture({appearance,theme,clipboard='123456',setup=false}={}) {
  if(theme)w.localStorage.setItem('sterling_theme',theme);
  Object.defineProperty(w.navigator,'userAgent',{value:'Android'});
  Object.defineProperty(w.navigator,'clipboard',{value:{readText:async()=>clipboard,writeText:async()=>{}}});
- w.fetch=async(url,options)=>{calls.push({url,payload:options?.body});return {ok:true,json:async()=>url.endsWith('/auth/login')?{requires_totp:true,setup_required:setup,challenge_token:'synthetic-challenge'}:url.endsWith('/enroll/start')?{secret:'TESTONLY',otpauth_uri:'otpauth://totp/Sterling:test?secret=TESTONLY'}:{}};};
+ w.fetch=async(url,options)=>{calls.push({url,payload:options?.body});if(verifyResponse&&url.endsWith('/mfa/verify'))return verifyResponse();return {ok:true,json:async()=>url.endsWith('/auth/login')?{requires_totp:true,setup_required:setup,challenge_token:'synthetic-challenge'}:url.endsWith('/enroll/start')?{secret:'TESTONLY',otpauth_uri:'otpauth://totp/Sterling:test?secret=TESTONLY'}:{}};};
  w.HTMLFormElement.prototype.requestSubmit=function(){this.dispatchEvent(new w.Event('submit',{cancelable:true}));};
  w.AbortController=AbortController;
  for(const script of w.document.querySelectorAll('script:not([src])'))w.eval(script.textContent);
@@ -127,5 +127,21 @@ test('enrollment uses provided standard URI without a vendor package',async()=>{
   assert.equal(f.d.querySelector('#open-existing').hidden,true);
   assert.equal(f.d.querySelector('#setup-link').textContent.trim(),'Open app');
   assert.ok(!html.includes('com.google.android.apps.authenticator2'));
+ }finally{f.close();}
+});
+
+test('Verify disables as soon as six digits are pasted and stays disabled until rejection',async()=>{
+ let rejectRequest;
+ const response=new Promise(resolve=>{rejectRequest=()=>resolve({ok:false,status:401,json:async()=>({detail:'Synthetic rejection'})});});
+ const f=fixture({verifyResponse:()=>response});try{
+  await signIn(f);const button=f.d.querySelector('#mfa-form button.primary');
+  f.d.querySelector('#paste-code').click();await tick();
+  assert.equal(button.disabled,true);assert.equal(button.textContent,'Verifying…');
+  assert.equal(f.d.querySelector('#mfa-form').getAttribute('aria-busy'),'true');
+  assert.equal(f.calls.filter(c=>c.url.endsWith('/mfa/verify')).length,0);
+  await new Promise(r=>setTimeout(r,320));assert.equal(button.disabled,true);
+  button.click();assert.equal(f.calls.filter(c=>c.url.endsWith('/mfa/verify')).length,1);
+  rejectRequest();await tick();assert.equal(button.disabled,false);assert.equal(button.textContent,'Verify');
+  assert.equal(f.d.querySelector('#status').textContent,'Synthetic rejection');
  }finally{f.close();}
 });

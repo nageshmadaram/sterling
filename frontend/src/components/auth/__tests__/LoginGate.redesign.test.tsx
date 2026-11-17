@@ -102,7 +102,7 @@ it('Start over cancels a pending authenticator verification and stays on passwor
   submitPassword();
   await screen.findByRole('button', {name: 'Verify and sign in'});
   fireEvent.change(screen.getByLabelText('6-digit authenticator code'), {target: {value: '123456'}});
-  fireEvent.click(screen.getByRole('button', {name: 'Verify and sign in'}));
+  fireEvent.submit(screen.getByRole('form', {name: 'Sterling authenticator verification'}));
   expect(verifySterlingTotp).toHaveBeenCalledOnce();
   const signal = vi.mocked(verifySterlingTotp).mock.calls[0][2];
   expect(signal).toBeDefined();
