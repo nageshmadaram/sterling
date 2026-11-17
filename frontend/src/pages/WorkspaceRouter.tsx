@@ -24,6 +24,7 @@ import { hasUnsavedDraft } from '../components/kite/config/unsavedDraftGuard';
 import { SterlingLogo } from '../components/SterlingLogo';
 import { WorkspaceChooser, WorkspaceDialog, WORKSPACE_NAMES, type Workspace } from '../components/WorkspaceChooser';
 import {StellarAppShell} from '../components/stellar/StellarAppShell';
+import {LightV2Navigation} from '../components/stellar/LightV2Navigation';
 import {StellarHub} from '../components/stellar/StellarHub';
 import { isActiveWorkbenchAppearance } from '../styles/workbenchTheme';
 import { WorkspaceAccessRequest } from '../components/WorkspaceAccessRequest';
@@ -123,6 +124,7 @@ export function WorkspaceRouter() {
   useEffect(()=>{window.addEventListener('sterling-cycle-workspace',cycleWorkspace);return()=>window.removeEventListener('sterling-cycle-workspace',cycleWorkspace);},[cycleWorkspace]);
 
   const stellarLayout = isActiveWorkbenchAppearance(appearance.preset, theme);
+  const lightV2 = appearance.preset === 'light-v2' && theme === 'light';
   const onWorkspaceHome = session ? () => navigate('hub') : undefined;
   const chooser = session && <WorkspaceChooser showHeading={!stellarLayout} features={session.features} visibility={session.visibility} administrator={session.administrator} onSelect={navigate} onAdmin={() => navigate('administration')} onHome={current==='home'?undefined:onWorkspaceHome} githubAllowed={githubAllowed} onGitHub={()=>navigate('github')} />;
   // Both the sign-in landing and the workspace switcher share the compact design.
@@ -163,10 +165,13 @@ export function WorkspaceRouter() {
   </>;
   return <StellarAppShell enabled={stellarLayout} current={current} session={session}
     allowed={allowed} githubAllowed={githubAllowed} verifiedAt={policy.dataUpdatedAt} onNavigate={navigate}
-    onChoose={() => setChooserOpen(true)} legacyHeader={(current !== 'kite' || !allowed) && <header className="workspace-header"><button type="button" className="workspace-wordmark" aria-label="Choose workspace" onClick={() => setChooserOpen(true)}><SterlingLogo size={26}/><span className="sterling-brand-text">STERLING</span></button>
+    onChoose={() => setChooserOpen(true)} legacyHeader={<>
+      {lightV2 && session && <LightV2Navigation current={current} session={session} githubAllowed={githubAllowed} allowed={allowed} onNavigate={navigate} onChoose={() => setChooserOpen(true)}/>}
+      {(current !== 'kite' || !allowed) && <header className="workspace-header"><button type="button" className="workspace-wordmark" aria-label="Choose workspace" onClick={() => setChooserOpen(true)}><SterlingLogo size={26}/><span className="sterling-brand-text">STERLING</span></button>
       <span className="workspace-current workspace-active-name" data-testid="workspace-active-name">{FEATURES.includes(current as Feature) ? WORKSPACE_NAMES[current as Feature] : current === 'administration' ? 'Administration' : current === 'github' ? 'GitHub' : ''}</span>
       <div id="workspace-toolbar" className="workspace-personal"/><AccountMenu mediaKind={current === 'tv' || current === 'radio' ? current : undefined}/>
-    </header>}>{page}</StellarAppShell>;
+    </header>}
+    </>}>{page}</StellarAppShell>;
 }
 
 /** Mount only after this user's preferences are restored. Direct workspace and
