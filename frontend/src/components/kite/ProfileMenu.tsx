@@ -52,7 +52,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
   const { options: icons8, setCuratedAvatar } = useIcons8Experience();
   const preset = useAppearance(state => state.settings.preset);
   const base = useStore(state => state.theme);
-  const stellar = isActiveWorkbenchAppearance(preset,base);
+  const stellar = isActiveWorkbenchAppearance(preset,base) || (preset === 'light-v2' && base === 'light');
 
   // ── Form state ──────────────────────────────────────────────────────────────
   const [open, setOpen] = useState(false);
