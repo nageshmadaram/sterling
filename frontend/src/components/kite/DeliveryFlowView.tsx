@@ -157,6 +157,7 @@ export function DeliveryFlowView({selectedTarget,onSelectTarget}:{selectedTarget
  const [internalSelection,setInternalSelection]=useState('main'),[selectedStage,setSelectedStage]=useState('pr');
  const selection=selectedTarget??internalSelection;
  const setSelection=onSelectTarget??setInternalSelection;
+ useEffect(()=>{setSelectedStage('pr');},[selection]);
  const query=useQuery({queryKey:flowKey,queryFn:async()=>{
   const result=await api.get<unknown>('/api/v1/ops/delivery-view');
   if(!validDelivery(result))throw new Error('Delivery observation unavailable');
@@ -177,7 +178,6 @@ export function DeliveryFlowView({selectedTarget,onSelectTarget}:{selectedTarget
   <div className="delivery-titlebar"><div><span className="delivery-eyebrow">CODE → YOUR RUNNING APP</span><h3>Delivery, in motion</h3><p>See the version, the evidence and the computer behind each step.</p></div>
    <div className="delivery-layout" role="group" aria-label="Diagram orientation"><button type="button" aria-pressed={layout==='horizontal'} onClick={()=>changeLayout('horizontal')}>↔ Horizontal</button><button type="button" aria-pressed={layout==='vertical'} onClick={()=>changeLayout('vertical')}>↕ Vertical</button></div>
   </div>
-  <GitHubConnection/>
   <div className="delivery-observation"><span className={'delivery-observation-dot'+(!data||observationsOld?' is-stale':'')}/>
    <span>{data?`Runtime checked ${new Date(data.runtime.observed_at).toLocaleTimeString()}${observationsOld?' · last snapshot, refresh unavailable':''}`:'Waiting for runtime observations'}</span>
    <span>Refresh every 15s · GitHub cached up to 60s</span><button type="button" disabled={query.isFetching} onClick={()=>void query.refetch()}>{query.isFetching?'Refreshing…':'Refresh view'}</button>
@@ -186,7 +186,7 @@ export function DeliveryFlowView({selectedTarget,onSelectTarget}:{selectedTarget
   {data&&<>
    {data.github_error&&<p className="delivery-error" role="status">{data.github_error}</p>}
    {data.github?.stale&&<p className="delivery-error" role="status">GitHub could not refresh. Showing its last snapshot from {new Date(data.github.fetched_at).toLocaleString()}; repository stages are not live.</p>}
-   <div className="delivery-follow"><label>Follow<select aria-label="Follow PR delivery" value={selection} onChange={e=>{setSelection(e.target.value);setSelectedStage('pr');}}><option value="main">Latest main release</option>{options.map(p=><option key={p.number} value={String(p.number)}>#{p.number} · {p.merged_at?'Merged':'Open'} · {p.title}</option>)}{selection!=='main'&&!chosen&&<option value={selection}>#{selection} · Not in current snapshot</option>}</select></label><span>GitHub {data.github?`checked ${new Date(data.github.fetched_at).toLocaleTimeString()}`:'not connected · repository stages unknown'}</span></div>
+   <div className="delivery-follow">{selectedTarget===undefined&&<label>Follow<select aria-label="Follow PR delivery" value={selection} onChange={e=>{setSelection(e.target.value);setSelectedStage('pr');}}><option value="main">Latest main release</option>{options.map(p=><option key={p.number} value={String(p.number)}>#{p.number} · {p.merged_at?'Merged':'Open'} · {p.title}</option>)}{selection!=='main'&&!chosen&&<option value={selection}>#{selection} · Not in current snapshot</option>}</select></label>}<span>GitHub {data.github?`checked ${new Date(data.github.fetched_at).toLocaleTimeString()}`:'not connected · repository stages unknown'}</span></div>
    <div className={'delivery-flow-viewport '+layout} tabIndex={layout==='horizontal'?0:undefined} aria-label={layout==='horizontal'?'Horizontal delivery diagram; scroll to see all stages':'Vertical delivery diagram'}>
     <ol className="delivery-flow" aria-label="Delivery stages">{stages.map((stage,i)=><li key={stage.id} className={`delivery-step ${stage.status}${observationsOld?' snapshot-only':''}${stage.id==='ci'&&chosen?' has-step-controls':''}`}>
      <button type="button" className="delivery-stage" aria-pressed={selectedStage===stage.id} onClick={()=>setSelectedStage(stage.id)}>
@@ -209,6 +209,7 @@ export function DeliveryFlowView({selectedTarget,onSelectTarget}:{selectedTarget
      <div className="delivery-site-version"><code>{short(site.sha)}</code><span>{site.verified&&!observationsOld?'Build ID verified':'Not currently verified'}</span></div>
     </div></article>)}</div>
    <div className="delivery-backend"><Glyph kind="host"/><div><strong>Backend stays separate</strong><p>Sterling host · port 8000 · runtime <code>{short(data.runtime.backend_sha)}</code>. A different frontend commit is not automatically an incompatibility. This view cannot restart the backend or change trading settings.</p></div></div>
+   <details className="delivery-connection-details"><summary>GitHub connection and administration</summary><GitHubConnection/></details>
    <details className="delivery-evidence"><summary>Checks, policy and what is not observed</summary>
     <p>{data.github?.required_checks===null||!data.github?'Branch-protection check requirements are unavailable; no waiver is inferred.':data.github.required_checks.length?'Required branch-protection checks: '+data.github.required_checks.join(', '):'GitHub reports no required branch-protection checks. CI is advisory for this rule; additional repository rulesets may still apply.'}</p>
     <p>Working-file edits and local test execution remain unknown. Compatibility needs a matching publisher record for the exact frontend and running backend; older releases without that record remain unknown. A separately authorized Merge PR action can merge after fresh checks and your confirmation. It never deploys or marks a skipped check as a pass.</p>
