@@ -159,3 +159,17 @@ it('rejects merged items with invalid GitHub merge timestamps',()=>{
   merged_at:'invalid',draft:false};
  expect(reportIsValid({...sample,recent_merged_count:1,pull_requests:[...sample.pull_requests,fake]})).toBe(false);
 });
+
+it('uses one PR selector for the delivery view and release-control target',async()=>{
+ view();
+ await screen.findByRole('link',{name:'Open PR #437 on GitHub'});
+ const target=screen.getByRole('combobox',{name:'Select PR to visualize'});
+ expect(target).toHaveValue('main');
+ fireEvent.change(target,{target:{value:'437'}});
+ expect(target).toHaveValue('437');
+ expect(screen.getByText(/Tracing PR #437/)).toBeVisible();
+ expect(screen.getByRole('combobox',{name:'Release control target'})).toHaveValue('pr:437');
+ fireEvent.change(screen.getByRole('combobox',{name:'Release control target'}),{target:{value:'pr:408'}});
+ expect(target).toHaveValue('408');
+ expect(screen.getByText(/Tracing PR #408/)).toBeVisible();
+});

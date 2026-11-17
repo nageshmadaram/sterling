@@ -277,9 +277,48 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
 ```
 
 
+## Mobile overlays, workspace state and PR delivery — 18 November 2026
+
+- Branch: `fix/mobile-overlays-pr-trace-20261118`
+- Pull request: https://github.com/nageshmadaram/sterling/pull/718
+- Status: source repaired on draft PR; running app, exact-commit test execution, review and publication are unverified.
+
+```sterling-work-record
+{
+  "id": "pending:mobile-overlays-pr-trace-20261118",
+  "status": "pending",
+  "title": "Repair Sterling mobile overlays, active workspace highlighting, and interactive PR delivery report",
+  "branch": "fix/mobile-overlays-pr-trace-20261118",
+  "goal": "Make phone account settings, workspace selection and GitHub PR reporting usable without horizontal clipping, duplicate scroll owners, lost selection or misleading release states.",
+  "scope": "Frontend WorkspaceChooser and WorkspaceRouter, profile/theme preview CSS, PullRequestReportPane, DeliveryFlowView, ReleaseControlSection, dedicated responsive stylesheet and synthetic unit/e2e tests. No backend runtime, broker order or risk gate change.",
+  "blocker": "Sterling's authenticated KITE To-do runtime and Ubuntu deployment host are inaccessible from this session; the assigned Box cannot be started because its balance is empty. GitHub Actions jobs did not start test steps, and Travis preflight rejected the missing work record.",
+  "plan": [
+    "Preserve the existing role/feature gates while giving the active workspace an accessible soft-orange selected state.",
+    "Constrain profile, preview and chooser overlays to the phone visual viewport; give GitHub reporting one vertical touch-scroll owner.",
+    "Bind the PR dropdown to both delivery stages and read-only exact-commit release evidence, retaining stale/unverified states.",
+    "Correct required PR metadata, test the changed UI and static contracts, then use protected merge and the frontend-only publisher after exact release checks."
+  ],
+  "verification": [
+    "1. On Android and iPhone at 320-430 CSS px, open account settings; scroll Appearance, Profile, Security and Sessions and verify no horizontal crop and every tab remains reachable.",
+    "2. Open workspace chooser from Kite, Echo, Space and GitHub; the active destination has a pale-orange fill and a Current workspace label, while denied Kite remains unavailable.",
+    "3. On GitHub, choose a PR number in the top dropdown; verify the seven-stage diagram and release evidence point to the same exact PR/SHA; try a stale/unavailable PR and expect unknown states.",
+    "4. Scroll to the release controls on a phone; verify refresh, PR filters, workflow rows and manual PR lookup remain reachable and that the page cannot scroll horizontally.",
+    "5. After any authorized merge and publication, compare the exact local/dev/public UI SHA to the merged main commit and confirm backend SAFE_MODE/HALT and broker state remain unchanged."
+  ],
+  "validation": [
+    "Source audit found mobile overlay clipping, nested GitHub scroll ownership, missing active-workspace styling and independent PR selections; frontend-only changes and synthetic tests are staged in PR #718.",
+    "GitHub Actions 7 workflows on initial candidate e5466d2982745c94380c4164375411791cf7b0eb recorded failures with zero available job steps; no passing tests can be inferred.",
+    "Travis build 279209510 ran preflight, rejected missing work-record metadata; frontend fallback and trading-safety stages were canceled, not passing.",
+    "Connected Box host is hibernated with no credits; local TypeScript, Vitest, Playwright, phone browser and release publisher have not run in this session.",
+    "GitHub PR source and metadata are accessible; main branch-protection reads return HTTP 403 via the connected integration; current production identity is unverified."
+  ],
+  "reconciliation": "When access to the real KITE To-do returns, find or create its item for PR #718, save these goals, status, validation and blocker details, read back the saved 12-character ID, mark this record reconciled and retain its history."
+}
+```
+
 ## Sterling V3 experience foundation — 18 November 2026
 
-- Status: pending review, not deployed.
+- Status: draft PR #720, pending review; not deployed.
 - Scope: login, shared chrome, information pages and permission-aware navigation only.
 
 ```sterling-work-record
