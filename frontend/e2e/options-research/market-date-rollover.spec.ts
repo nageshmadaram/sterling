@@ -3,7 +3,10 @@ import {expect,test} from '@playwright/test';
 for(const width of [320,375,768,960,1440])for(const theme of ['light','dark']){
   test(`India midnight universe rollover ${theme} ${width}`,async({page})=>{
     const reads:string[]=[];const writes:string[]=[];
-    await page.clock.install({time:new Date('2099-11-26T18:29:59Z')});
+    await page.clock.install({time:new Date('2099-11-26T18:29:00Z')});
+    // Hold time before mounting: real page startup must not consume the last
+    // second before midnight and bypass the pre-rollover assertion.
+    await page.clock.pauseAt(new Date('2099-11-26T18:29:59Z'));
     await page.route('**/api/**',async route=>{
       const request=route.request(),url=new URL(request.url());
       if(request.method()!=='GET')writes.push(request.method());
