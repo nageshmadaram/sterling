@@ -14,12 +14,12 @@ import {effectiveResearchVersion, type ResearchSurface} from './versionRouting';
 import {indiaMarketDate, isResearchFuturesMaster, type ResearchFuturesMaster, analyzeVisibleChain, expectedResearchOptionExchange, freshResearchSourceTime, futuresUniverseForEnabledExchanges, type DerivativesExchange} from './model';
 import './optionsIntelligence.css';
 
-const ExpiryPayoff=lazy(()=>import('../independent-research/IndependentExpiryPayoffWorkbench').then(m=>({default:m.IndependentExpiryPayoffWorkbench})));
+const ResearchHistory=lazy(()=>import('../research-workspace/ResearchWorkspace').then(m=>({default:m.ResearchWorkspace})));
 const KiteMarketData=lazy(()=>import('../../components/kite/MarketDataPane').then(m=>({default:m.MarketDataPane})));
 const KiteOiView=lazy(()=>import('../../components/kite/OIView').then(m=>({default:m.OIView})));
 const AllFuturesBoard=lazy(()=>import('./AllFuturesBoard').then(m=>({default:m.AllFuturesBoard})));
 const VolatilitySmilePane=lazy(()=>import('./VolatilitySmilePane').then(m=>({default:m.VolatilitySmilePane})));
-type Screen = 'all' | 'chain' | 'flow' | 'payoff';
+type Screen = 'all' | 'chain' | 'flow' | 'workspace';
 const fmt = (value: number) => new Intl.NumberFormat('en-IN', {maximumFractionDigits: 2}).format(value);
 const validSymbol = (name: string) => /^[A-Z0-9 .&_/-]{1,50}$/.test(name);
 
@@ -48,8 +48,7 @@ function AccountResearchPane({initialScreen='all',researchSurface='chain-oi',ini
   const brokerAccountId=broker.data?.account_id??'';
   const brokerVerified = brokerResearch && broker.data?.connected === true && Boolean(brokerAccountId);
   const [screen, setScreen] = useState<Screen>(initialScreen);
-  const [payoffOpened,setPayoffOpened]=useState(initialScreen==='payoff');
-  const payoffAllowed=capabilityAllowed('sterling-payoff',commercialUseEnabled);
+  const [historyOpened,setHistoryOpened]=useState(initialScreen==='workspace');
   const [loadUniverse, setLoadUniverse] = useState(false);
   const [symbol, setSymbol] = useState(initialSymbol);
   const [symbolInput, setSymbolInput] = useState(initialSymbol);
@@ -62,7 +61,7 @@ function AccountResearchPane({initialScreen='all',researchSurface='chain-oi',ini
   const [yaw, setYaw] = useState(-8);
   const [researchClock,setResearchClock]=useState(()=>Date.now());
   useEffect(()=>{
-    if(!extendedVersionEnabled || screen==='payoff')return;
+    if(!extendedVersionEnabled)return;
     const updateClock=()=>setResearchClock(Date.now());
     const timer=setInterval(updateClock,30_000);
     // Browser timers may pause while the device sleeps or the tab is hidden.
@@ -79,10 +78,10 @@ function AccountResearchPane({initialScreen='all',researchSurface='chain-oi',ini
   const nfoEnabled = enabledExchanges.includes('NFO');
   const bfoEnabled = enabledExchanges.includes('BFO');
   const nfo = useQuery({queryKey:['kite-options-intelligence',brokerAccountId,'instruments','NFO'],
-    queryFn:()=>getContracts('NFO',brokerAccountId),enabled:extendedVersionEnabled && screen!=='payoff' && loadUniverse && brokerVerified && nfoEnabled && effectiveFnoVersion==='enhanced',staleTime:300_000,
+    queryFn:()=>getContracts('NFO',brokerAccountId),enabled:extendedVersionEnabled && screen!=='workspace' && loadUniverse && brokerVerified && nfoEnabled && effectiveFnoVersion==='enhanced',staleTime:300_000,
     retry:false,refetchOnWindowFocus:false});
   const bfo = useQuery({queryKey:['kite-options-intelligence',brokerAccountId,'instruments','BFO'],
-    queryFn:()=>getContracts('BFO',brokerAccountId),enabled:extendedVersionEnabled && screen!=='payoff' && loadUniverse && brokerVerified && bfoEnabled && effectiveFnoVersion==='enhanced',staleTime:300_000,
+    queryFn:()=>getContracts('BFO',brokerAccountId),enabled:extendedVersionEnabled && screen!=='workspace' && loadUniverse && brokerVerified && bfoEnabled && effectiveFnoVersion==='enhanced',staleTime:300_000,
     retry:false,refetchOnWindowFocus:false});
   // React Query retains data after a rejected refetch. That cache cannot
   // certify the current scope, especially after an identity/source rejection.
@@ -155,12 +154,12 @@ function AccountResearchPane({initialScreen='all',researchSurface='chain-oi',ini
       <button type="button" aria-current={screen==='chain'?'page':undefined} onClick={()=>setScreen('chain')}>
         <Glyph name="chart" size={16}/> Chain &amp; OI</button>
       <button type="button" aria-current={screen==='flow'?'page':undefined} onClick={()=>setScreen('flow')}><Glyph name="trend-up" size={16}/> Futures Flow</button>
-      {payoffAllowed && <button type="button" aria-current={screen==='payoff'?'page':undefined} onClick={()=>{setPayoffOpened(true);setScreen('payoff');}}>Expiry payoff</button>}
+      <button type="button" aria-current={screen==='workspace'?'page':undefined} onClick={()=>{setHistoryOpened(true);setScreen('workspace');}}>Research history</button>
       <button type="button" className="options-lab-version-link" onClick={()=>openSettingsSection('featureVersions')}><Glyph name="settings" size={16}/> Feature Versions</button>
       <label className="options-lab-depth"><input type="checkbox" checked={depth} onChange={event=>setDepth(event.target.checked)}/> Dimensional view</label>
     </nav>
-    {payoffOpened && payoffAllowed && <div hidden={screen!=='payoff'}><Suspense fallback={<p role="status">Loading manual payoff research…</p>}><ExpiryPayoff/></Suspense></div>}
-    {screen==='payoff' ? (payoffAllowed?null:<p role="alert">Manual payoff research is unavailable in this usage mode.</p>) : screen==='all' && effectiveFnoVersion===null ? <p role="alert" className="options-lab-empty">No licensed All F&amp;O implementation is available in this usage mode. Change your licence eligibility or choose an allowed feature.</p> : screen==='all' && effectiveFnoVersion==='kite' ? <section className="options-lab-workspace" aria-label="KITE instrument-search version"><p className="options-lab-note">KITE version selected in Settings → Feature Versions. This is the existing instrument-search and quote workflow; it does not certify full exchange-wide All F&amp;O coverage.</p><Suspense fallback={<p role="status">Loading KITE market-data tools…</p>}><KiteMarketData /></Suspense></section> : screen==='all' ? <div className="options-lab-workspace">
+    {historyOpened&&<div hidden={screen!=='workspace'}><Suspense fallback={<p role="status">Loading research history…</p>}><ResearchHistory accountId={brokerAccountId}/></Suspense></div>}
+    {screen==='workspace'?null: screen==='all' && effectiveFnoVersion===null ? <p role="alert" className="options-lab-empty">No licensed All F&amp;O implementation is available in this usage mode. Change your licence eligibility or choose an allowed feature.</p> : screen==='all' && effectiveFnoVersion==='kite' ? <section className="options-lab-workspace" aria-label="KITE instrument-search version"><p className="options-lab-note">KITE version selected in Settings → Feature Versions. This is the existing instrument-search and quote workflow; it does not certify full exchange-wide All F&amp;O coverage.</p><Suspense fallback={<p role="status">Loading KITE market-data tools…</p>}><KiteMarketData /></Suspense></section> : screen==='all' ? <div className="options-lab-workspace">
       <div className="options-lab-overview">
         <div><h3>All F&amp;O underlyings</h3><p>Deduplicated active futures from authenticated NFO and BFO broker instrument masters. Coverage is relative to each returned master, not certified exchange completeness.</p></div>
         <button type="button" onClick={()=>{setLoadUniverse(true);if(loadUniverse){if(nfoEnabled)void nfo.refetch();if(bfoEnabled)void bfo.refetch();}}}
@@ -247,7 +246,7 @@ function AccountResearchPane({initialScreen='all',researchSurface='chain-oi',ini
     </div>}
     <details className="options-lab-boundary"><summary>Coverage and safety boundaries</summary>
       <p>Available: interactive All F&amp;O discovery, bounded manually sampled futures breadth, exchange/search filters, per-symbol expiry selection, observed IV-by-strike visualization, visible-strike OI, PCR, OI walls, limited max pain, and manual timestamp-verified futures positioning samples.</p>
-      <p>Not yet available: continuous market-wide order flow, historical replay, Greeks exposures, optimizer, paper execution, vendor-specific execution, or commercial-licensed upstream code.</p>
+      <p>The Research history workspace provides captured-history studies and explicit model exposure proxies. Continuous market-wide order flow, actual dealer ownership and unrestricted upstream code are not certified. Standalone strategy/payoff tools are removed from this research scope.</p>
       <p>The independently developed research views make GET requests only and never authorize an order or change trade settings. When you select the existing KITE market-data view, its original local watchlist interactions remain available. Neither mode bypasses backend access controls.</p>
     </details>
   </section>;

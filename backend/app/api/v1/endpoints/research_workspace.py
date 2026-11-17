@@ -1,0 +1,222 @@
+"""Extended research persistence and read-only provider acquisition."""
+from datetime import date, datetime
+from typing import Literal
+import time
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, ConfigDict, Field
+from app.core.auth import UserContext, get_current_user
+from app.services.exchanges.kite import accounts
+from app.services import research_workspace as store
+from starlette.concurrency import run_in_threadpool
+
+router = APIRouter(prefix="/research-workspace", tags=["kite-research"])
+
+
+class Scope(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    account_id: str = Field(min_length=1, max_length=128)
+    underlying: str = Field(min_length=1, max_length=50, pattern=r"^[A-Z0-9 .&_/-]+$")
+    exchange: Literal["NFO", "BFO"]
+
+
+class Capture(Scope):
+    kind: Literal["chain", "curve"]
+
+
+class History(Scope):
+    contract: str = Field(min_length=1, max_length=100, pattern=r"^[A-Z0-9&._-]+$")
+    interval: Literal["day", "5minute", "15minute", "60minute"]
+    from_date: str = Field(min_length=10,max_length=10)
+    to_date: str = Field(min_length=10,max_length=10)
+
+
+class OptionHistory(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    account_id: str = Field(min_length=1,max_length=128)
+    snapshot_id: str = Field(pattern=r"^[a-f0-9]{64}$")
+    expiry: str
+    strike: float = Field(gt=0,allow_inf_nan=False)
+    side: Literal["call", "put"]
+    interval: Literal["day", "5minute", "15minute", "60minute"]
+    from_date: str = Field(min_length=10,max_length=10)
+    to_date: str = Field(min_length=10,max_length=10)
+
+
+def owned(user, account):
+    if getattr(user, "view", "") == "simulation" or not accounts.get(user.user_id, account):
+        raise HTTPException(403, "This research account is unavailable to the current user")
+
+
+def safe(fn):
+    try:
+        return fn()
+    except store.ResearchUnavailable as error:
+        raise HTTPException(503,str(error)) from None
+    except store.ResearchError as error:
+        raise HTTPException(422, str(error)) from None
+
+
+@router.get("")
+def workspace(account_id: str = Query(min_length=1, max_length=128), underlying: str = Query(min_length=1, max_length=50), cursor: str = Query(default="",max_length=81), user: UserContext = Depends(get_current_user)):
+    owned(user, account_id)
+    safe(lambda: store.symbol(underlying))
+    return safe(lambda: store.read(user.user_id, account_id, underlying, cursor))
+
+
+@router.post("/capture")
+async def capture(body: Capture, user: UserContext = Depends(get_current_user)):
+    from app.api.v1.endpoints.kite import _run, _option_chain_payload, _resolve_chain_instrument
+    owned(user, body.account_id)
+    if body.kind == "chain":
+        raw = await _option_chain_payload(body.underlying, user, research=True, account_id=body.account_id)
+        if raw.get("option_exchange") != body.exchange:
+            raise HTTPException(422, "Selected exchange does not match the broker chain")
+        keys = sorted({body.exchange + ":" + leg["symbol"] for rows in raw.get("chain", {}).values() for row in rows for side in ("call", "put") if isinstance((leg := row.get(side)), dict) and isinstance(leg.get("symbol"), str)})
+        if keys:
+            async def metadata(client):
+                return await client.get_research_contract_metadata(keys)
+            raw["contract_metadata"] = await _run(user, metadata, expected_account_id=body.account_id)
+        snapshot = safe(lambda: store.chain_snapshot({**raw, "account_id": body.account_id}, body.underlying, body.account_id, int(time.time() * 1000)))
+    else:
+        async def read_curve(client):
+            master = await client.get_research_futures_universe(body.exchange)
+            contracts = safe(lambda: store.curve_contracts(master, body.underlying, body.exchange, int(time.time() * 1000)))
+            inst = _resolve_chain_instrument(body.underlying)
+            spot_key = inst.zerodha_index_symbol
+            expected_spot_venue = "BSE:" if body.exchange == "BFO" else "NSE:"
+            if not spot_key.startswith(expected_spot_venue):
+                spot_key = ""  # Do not join an unverified venue/spot mapping.
+            keys = [body.exchange + ":" + row["contract"] for row in contracts] + ([spot_key] if spot_key else [])
+            quotes = await client.get_quote(keys)
+            return safe(lambda: store.curve_snapshot(contracts, quotes, spot_key, body.underlying, body.exchange, int(time.time() * 1000)))
+        snapshot = await _run(user, read_curve, expected_account_id=body.account_id)
+    return {"account_id": body.account_id, "snapshot": await run_in_threadpool(lambda: safe(lambda: store.archive(user.user_id, body.account_id, snapshot)))}
+
+
+@router.post("/historical")
+async def historical(body: History, user: UserContext = Depends(get_current_user)):
+    from app.api.v1.endpoints.kite import _run
+    owned(user, body.account_id)
+    try:
+        start, end = date.fromisoformat(body.from_date), date.fromisoformat(body.to_date)
+        if not 0 <= (end - start).days <= 30 or end > datetime.now(store.IST).date():
+            raise ValueError()
+    except ValueError:
+        raise HTTPException(422, "Choose an ordered range of at most31 calendar days ending no later than today") from None
+
+    async def read_history(client):
+        # Token is resolved afresh from the authenticated master, never trusted from the browser.
+        master = await client.get_research_futures_universe(body.exchange)
+        contracts = safe(lambda: store.curve_contracts(master, body.underlying, body.exchange, int(time.time() * 1000)))
+        selected = next((row for row in contracts if row["contract"] == body.contract), None)
+        if selected is None:
+            raise HTTPException(422, "Select a currently listed futures contract for this underlying")
+        matches = await client.search_instruments(body.contract, body.exchange, 50)
+        matches = [row for row in matches if row.get("tradingsymbol") == body.contract and row.get("exchange") == body.exchange and row.get("segment") == body.exchange + "-FUT" and row.get("instrument_type") == "FUT" and str(row.get("expiry", ""))[:10] == selected["expiry"]]
+        if len(matches) != 1 or not str(matches[0].get("instrument_token", "")).isdigit() or int(matches[0]["instrument_token"]) <= 0:
+            raise HTTPException(422, "Historical instrument token could not be uniquely verified")
+        raw = await client.get_historical(int(matches[0]["instrument_token"]), body.interval, start.isoformat() + " 00:00:00", end.isoformat() + " 23:59:59", continuous=False, oi=True)
+        return safe(lambda: store.historical_snapshot(raw, body.contract, body.underlying, body.exchange, body.interval, start, end, int(time.time() * 1000)))
+    snapshot = await _run(user, read_history, expected_account_id=body.account_id)
+    return {"account_id": body.account_id, "snapshot": await run_in_threadpool(lambda: safe(lambda: store.archive(user.user_id, body.account_id, snapshot)))}
+
+
+
+@router.post("/option-history")
+async def option_history(body: OptionHistory, user: UserContext = Depends(get_current_user)):
+    from app.api.v1.endpoints.kite import _run
+    owned(user, body.account_id)
+    observation = safe(lambda: store.find(user.user_id, body.account_id, body.snapshot_id))
+    if observation["kind"] != "chain":
+        raise HTTPException(422, "Select a captured option-chain observation")
+    expiry = next((r for r in observation["expiries"] if r["expiry"] == body.expiry), None)
+    row = next((r for r in expiry["rows"] if r["strike"] == body.strike), None) if expiry else None
+    if not row or not row.get(body.side + "_token") or not row.get(body.side + "_symbol"):
+        raise HTTPException(422, "No authenticated contract metadata was recorded for this option")
+    try:
+        start, end = date.fromisoformat(body.from_date), date.fromisoformat(body.to_date)
+        if not 0 <= (end-start).days <= 30 or end > datetime.now(store.IST).date() or end > date.fromisoformat(body.expiry):
+            raise ValueError()
+    except ValueError:
+        raise HTTPException(422, "Choose at most31 calendar days ending no later than today or contract expiry") from None
+    async def read_option(client):
+        # Archived token is bound to the recorded contract; do not query after its expiry,
+        # when an exchange can reuse the number for another instrument.
+        raw = await client.get_historical(row[body.side + "_token"], body.interval, start.isoformat()+" 00:00:00",end.isoformat()+" 23:59:59",continuous=False,oi=True)
+        result = safe(lambda: store.historical_snapshot(raw,row[body.side+"_symbol"],observation["underlying"],observation["exchange"],body.interval,start,end,int(time.time()*1000)))
+        result.update(option_type=body.side,expiry=body.expiry,strike=body.strike,metadata_source_snapshot=body.snapshot_id)
+        return result
+    snapshot = await _run(user,read_option,expected_account_id=body.account_id)
+    return {"account_id":body.account_id,"snapshot":await run_in_threadpool(lambda:safe(lambda:store.archive(user.user_id,body.account_id,snapshot)))}
+
+
+class ParticipantDate(BaseModel):
+    model_config = ConfigDict(extra="forbid",strict=True)
+    account_id: str = Field(min_length=1,max_length=128)
+    report_date: str
+
+
+@router.post("/participants")
+async def participants(body: ParticipantDate,user: UserContext = Depends(get_current_user)):
+    import httpx
+    from app.services.research_participants import parse_report
+    owned(user,body.account_id)
+    try:
+        requested=date.fromisoformat(body.report_date)
+        if not date(2013,1,1)<=requested<=datetime.now(store.IST).date():raise ValueError()
+    except ValueError:
+        raise HTTPException(422,'Choose an existing report date from2013 through today') from None
+    # Fixed public origin/path, no caller-supplied URL, cookies, auth or redirects.
+    url='https://nsearchives.nseindia.com/content/nsccl/fao_participant_oi_'+requested.strftime('%d%m%Y')+'.csv'
+    try:
+        async with httpx.AsyncClient(timeout=12,follow_redirects=False,trust_env=False) as client:
+            async with client.stream('GET',url,headers={'Accept':'text/csv','User-Agent':'Sterling-Research/1'}) as response:
+                if response.status_code!=200:raise HTTPException(503,'NSE participant report is unavailable for this date; no substitute data was saved')
+                raw=bytearray()
+                async for chunk in response.aiter_bytes():
+                    raw.extend(chunk)
+                    if len(raw)>1000000:raise HTTPException(503,'Participant response exceeds the supported size')
+        text=raw.decode('utf-8-sig')
+    except (httpx.HTTPError,UnicodeError):
+        raise HTTPException(503,'NSE participant source could not be read; no substitute data was saved') from None
+    snapshot=safe(lambda:parse_report(text,requested));snapshot['source_url']=url
+    return {'account_id':body.account_id,'snapshot':await run_in_threadpool(lambda:safe(lambda:store.archive(user.user_id,body.account_id,snapshot)))}
+
+
+@router.get("/screen")
+def research_screen(account_id: str = Query(min_length=1,max_length=128),user: UserContext = Depends(get_current_user)):
+    owned(user,account_id)
+    return safe(lambda:store.screen(user.user_id,account_id))
+
+
+class ScreenTarget(BaseModel):
+    model_config = ConfigDict(extra='forbid',strict=True)
+    underlying: str = Field(min_length=1,max_length=50,pattern=r'^[A-Z0-9 .&_/-]+$')
+    exchange: Literal['NFO','BFO']
+
+
+class ScreenCapture(BaseModel):
+    model_config = ConfigDict(extra='forbid',strict=True)
+    account_id: str = Field(min_length=1,max_length=128)
+    targets: list[ScreenTarget] = Field(min_length=1,max_length=3)
+
+
+@router.post('/screen/capture')
+async def capture_screen(body: ScreenCapture,user: UserContext = Depends(get_current_user)):
+    from app.api.v1.endpoints.kite import _run
+    owned(user,body.account_id)
+    if len({(r.underlying,r.exchange) for r in body.targets})!=len(body.targets):
+        raise HTTPException(422,'Select distinct underlying/venue combinations')
+    results=[]
+    for target in body.targets:
+        try:
+            async def verify(client):
+                master=await client.get_research_futures_universe(target.exchange)
+                return safe(lambda:store.curve_contracts(master,target.underlying,target.exchange,int(time.time()*1000)))
+            await _run(user,verify,expected_account_id=body.account_id)
+            result=await capture(Capture(account_id=body.account_id,underlying=target.underlying,exchange=target.exchange,kind='chain'),user)
+            results.append({'underlying':target.underlying,'exchange':target.exchange,'snapshot_id':result['snapshot']['id'],'status':'saved'})
+        except HTTPException as error:
+            results.append({'underlying':target.underlying,'exchange':target.exchange,'status':'unavailable','reason':str(error.detail)})
+    return {'account_id':body.account_id,'results':results,'coverage':'requested_batch_only_not_market_wide'}

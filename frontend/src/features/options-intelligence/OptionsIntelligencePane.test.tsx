@@ -96,53 +96,9 @@ it('expires cached observations immediately when returning after the research cl
 });
 
 
-it('opens the manual payoff workbench without fetching broker data and resets it on account switch',async()=>{
-  const view=renderPane();
-  fireEvent.click(screen.getByRole('button',{name:'Expiry payoff'}));
-  expect(await screen.findByRole('heading',{name:'Expiry payoff laboratory'})).toBeTruthy();
-  expect(state.get).not.toHaveBeenCalled();
-  expect(screen.getByRole('button',{name:'Expiry payoff'})).toHaveAttribute('aria-current','page');
-  const underlying=screen.getByLabelText('Strategy underlying');
-  fireEvent.change(underlying,{target:{value:'NIFTY'}});
-  fireEvent.change(screen.getByLabelText('Stress reference price'),{target:{value:'100'}});
-  fireEvent.change(screen.getByLabelText('Stress percentage changes'),{target:{value:'-10,0,10'}});
-  fireEvent.click(screen.getByRole('button',{name:'All F&O'}));
-  fireEvent.click(screen.getByRole('button',{name:'Expiry payoff'}));
-  expect(screen.getByLabelText('Strategy underlying')).toHaveValue('NIFTY');
-  expect(screen.getByLabelText('Stress reference price')).toHaveValue('100');
-  fireEvent.change(screen.getByLabelText('Model spot price (₹/unit)'),{target:{value:'100'}});
-  for(const [label,value]of [['Model option type','call'],['Model strike (₹)','100'],['Remaining calendar days','365'],['Annual continuously compounded rate (%)','0'],['Annual continuous yield (%)','0'],['Annual volatility (%)','20']])
-    fireEvent.change(screen.getByLabelText(label),{target:{value}});
-  fireEvent.click(screen.getByRole('button',{name:'Calculate manual model'}));
-  expect(screen.getByRole('region',{name:'Manual model results'})).toBeTruthy();
-  fireEvent.click(screen.getByRole('button',{name:'All F&O'}));
-  fireEvent.click(screen.getByRole('button',{name:'Expiry payoff'}));
-  expect(screen.getByLabelText('Strategy underlying')).toHaveValue('NIFTY');
-  expect(screen.getByLabelText('Model spot price (₹/unit)')).toHaveValue('100');
-  expect(screen.getByRole('region',{name:'Manual model results'})).toBeTruthy();
-  state.account='broker-b';
-  view.rerender(<QueryClientProvider client={client}><OptionsIntelligencePane/></QueryClientProvider>);
-  expect(screen.queryByRole('heading',{name:'Expiry payoff laboratory'})).toBeNull();
-  fireEvent.click(screen.getByRole('button',{name:'Expiry payoff'}));
-  expect(await screen.findByLabelText('Strategy underlying')).toHaveValue('');
-  expect(screen.getByLabelText('Stress reference price')).toHaveValue('');
-  expect(screen.getByLabelText('Stress percentage changes')).toHaveValue('');
-  expect(screen.getByLabelText('Model spot price (₹/unit)')).toHaveValue('');
-  expect(screen.queryByRole('region',{name:'Manual model results'})).toBeNull();
-  expect(state.get).not.toHaveBeenCalled();
-});
-it('keeps the payoff entry hidden when Extended is disabled',()=>{
-  state.options.extendedVersionEnabled=false;renderPane();
-  expect(screen.queryByRole('button',{name:'Expiry payoff'})).toBeNull();
-  expect(screen.queryByRole('heading',{name:'Expiry payoff laboratory'})).toBeNull();
-  expect(state.get).not.toHaveBeenCalled();
-});
-
-it('requires the existing verified account gate before admitting manual payoff',()=>{
-  state.connected=false;render(<QueryClientProvider client={client}><OptionsIntelligencePane initialScreen="payoff"/></QueryClientProvider>);
-  expect(screen.getByRole('heading',{name:'Broker connection not verified'})).toBeTruthy();
-  expect(screen.queryByRole('heading',{name:'Expiry payoff laboratory'})).toBeNull();
-  expect(state.get).not.toHaveBeenCalled();
+it('keeps only Chain/OI and Positioning research areas, with no payoff entry',()=>{
+  renderPane();expect(screen.queryByRole('button',{name:'Expiry payoff'})).toBeNull();
+  expect(screen.getByRole('button',{name:'Research history'})).toBeTruthy();
 });
 
 it('excludes cached and late BFO results under quota failure and preserves account isolation',async()=>{
@@ -310,21 +266,6 @@ it('revokes an in-flight Flow baseline when the India market day changes',async(
   expect(request).toContain('NIFTYDEC');
   expect(request).not.toContain('NIFTYNOV');
 });
-
-it('updates eligibility when returning from the paused manual payoff view',async()=>{
-  vi.useFakeTimers({toFake:['Date']});
-  vi.setSystemTime(new Date('2099-11-26T18:29:59Z'));
-  seedRolloverMasters();renderPane();
-  fireEvent.click(screen.getByRole('button',{name:'Load All F&O'}));
-  expect(await screen.findByRole('button',{name:/NIFTY NFO · nearest future 2099-11-26/})).toBeTruthy();
-  fireEvent.click(screen.getByRole('button',{name:'Expiry payoff'}));
-  vi.setSystemTime(new Date('2099-11-26T18:30:01Z'));
-  fireEvent.click(screen.getByRole('button',{name:'All F&O'}));
-  expect(screen.queryByRole('button',{name:/NIFTY NFO · nearest future 2099-11-26/})).toBeNull();
-  expect(screen.getByRole('button',{name:/NIFTY NFO · nearest future 2099-12-31/})).toBeTruthy();
-  expect(state.get).not.toHaveBeenCalled();
-});
-
 
 it('discards a pending breadth batch on visibility resume into the next India day',async()=>{
   vi.useFakeTimers({toFake:['Date']});

@@ -1,0 +1,38 @@
+import {expect,test} from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+for(const width of [320,375,768,960,1440])for(const theme of ['light','dark']){
+  test(`actual research HTTP and SQLite workflows ${theme} ${width}`,async({page,request})=>{
+    const reset=await request.post('http://127.0.0.1:8017/fixture/reset');const fixture=await reset.json();
+    const badWrites:string[]=[],errors:string[]=[];
+    page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(r.method()!=='GET'&&r.url().includes('/api/')&&!r.url().includes('/research-workspace/'))badWrites.push(r.url());});
+    await page.setViewportSize({width,height:1000});await page.emulateMedia({reducedMotion:'reduce'});
+    await page.goto('/e2e/options-research/index.html');await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);
+    await expect(page.getByRole('button',{name:'Expiry payoff',exact:true})).toHaveCount(0);
+    await page.getByRole('button',{name:'Research history',exact:true}).click();
+    const capture=page.getByRole('button',{name:'Capture OI / IV observation',exact:true});
+    for(let i=1;i<=3;i++){await capture.click();await expect(page.getByText(new RegExp(i+' stored observations for NIFTY'))).toBeVisible();}
+    await page.getByText('OI build-up scanner and derived flow tape',{exact:true}).click();
+    await expect(page.getByRole('table',{name:/Derived observation changes/})).toContainText('LB');
+    await page.getByText('Volume spikes and unusual-activity screen',{exact:true}).click();await expect(page.getByText(/OPT100CE: interval volume 300 vs 100, 3×/)).toBeVisible();
+    await page.getByText('Straddles and strangles',{exact:true}).click();await expect(page.getByText('Straddle premium sum: 13',{exact:true})).toBeVisible();
+    await page.getByText('Greeks and GEX / DEX / VEX / CEX model proxies',{exact:true}).click();
+    await page.getByLabel('Exposure annual rate (%)',{exact:true}).fill('0');await page.getByLabel('Exposure continuous yield (%)',{exact:true}).fill('0');
+    await page.getByRole('combobox',{name:'Assumed provider OI units',exact:true}).selectOption('contracts');await page.getByRole('combobox',{name:'Assumed position direction',exact:true}).selectOption('calls-long-puts-short');
+    await page.getByRole('combobox',{name:'Exposure volatility input',exact:true}).selectOption('reported');await page.getByRole('button',{name:'Calculate model proxies',exact:true}).click();
+    await expect(page.getByRole('alert')).toContainText('complete IV');
+    await page.getByRole('combobox',{name:'Exposure volatility input',exact:true}).selectOption('manual');await page.getByLabel('Exposure manual volatility (%)',{exact:true}).fill('20');await page.getByRole('button',{name:'Calculate model proxies',exact:true}).click();
+    await expect(page.getByRole('region',{name:'Model exposure results'})).toBeVisible();
+    await page.getByLabel('Gamma-profile lower spot').fill('80');await page.getByLabel('Gamma-profile upper spot').fill('120');await page.getByRole('button',{name:'Calculate gamma profile and flips',exact:true}).click();await expect(page.getByText(/Sampled model gamma-flip estimates/)).toBeVisible();await test.info().attach('exposure-panel',{body:await page.getByRole('region',{name:'Model exposure results'}).screenshot(),contentType:'image/png'});
+    await page.getByRole('button',{name:'Load saved F&O screener',exact:true}).click();await expect(page.getByRole('table',{name:'Captured F&O expiry observations'})).toContainText('NIFTY');
+    await page.getByRole('button',{name:'Call 100 history',exact:true}).click();await page.getByLabel('Option history from',{exact:true}).fill(fixture.today);await page.getByLabel('Option history to',{exact:true}).fill(fixture.today);await page.getByRole('button',{name:'Fetch verified option history',exact:true}).click();await expect(page.getByText(/4 stored observations for NIFTY/)).toBeVisible();
+    await page.getByRole('button',{name:'Capture futures curve',exact:true}).click();await expect(page.getByText(/5 stored observations for NIFTY/)).toBeVisible();await expect(page.getByRole('table',{name:/Recorded futures curve/})).toContainText('NIFTYNEAR');
+    await page.getByText('Fetch provider historical futures OI',{exact:true}).click();await page.getByRole('combobox',{name:'Historical futures contract',exact:true}).selectOption('NIFTYNEAR');await page.getByLabel('From date',{exact:true}).fill(fixture.today);await page.getByLabel('To date',{exact:true}).fill(fixture.today);await page.getByRole('button',{name:'Fetch and save historical OI',exact:true}).click();await expect(page.getByText(/6 stored observations for NIFTY/)).toBeVisible();
+    await page.getByLabel('Participant report date',{exact:true}).fill(fixture.today);await page.getByRole('button',{name:'Fetch official NSE participant report',exact:true}).click();await expect(page.getByRole('table',{name:/Participant-wise open interest/})).toContainText('FII');
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    const audit=await new AxeBuilder({page}).include('[aria-label="Chain and positioning history"]').analyze();expect(audit.violations.filter(v=>['serious','critical'].includes(v.impact??''))).toEqual([]);
+    await test.info().attach('chain-positioning',{body:await page.screenshot({fullPage:true}),contentType:'image/png'});
+    const before=await page.getByRole('combobox',{name:'Observation',exact:true}).locator('option').count();await page.getByRole('button',{name:'Previous observation',exact:true}).click();expect(before).toBeGreaterThan(1);
+    await request.post('http://127.0.0.1:8017/fixture/account-b');await page.getByRole('button',{name:'Fixture switch account',exact:true}).click();await page.getByRole('button',{name:'Research history',exact:true}).click();await page.getByRole('button',{name:'Load saved research',exact:true}).click();await expect(page.getByText(/0 stored observations for NIFTY/)).toBeVisible();await expect(page.getByRole('table',{name:/Participant-wise open interest/})).toHaveCount(0);
+    expect(errors).toEqual([]);expect(badWrites).toEqual([]);
+  });
+}

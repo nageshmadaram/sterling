@@ -1,0 +1,20 @@
+.research-workspace{color:var(--k-text,var(--sdl-text-primary));min-width:0;overflow-wrap:anywhere}
+.research-workspace section,.research-workspace details,.research-workspace article{margin-block:var(--sdl-space-4,16px);padding:var(--sdl-space-3,12px);border:1px solid var(--k-border,var(--sdl-border-default));border-radius:var(--sdl-radius-md);min-width:0}
+.research-workspace p{font-size:var(--sdl-type-footnote-size);line-height:1.6}
+.research-workspace :is(h3,h4,h5){color:inherit}
+.research-workspace form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:var(--sdl-space-3,12px);align-items:end}
+.research-workspace label{display:flex;flex-direction:column;gap:var(--sdl-space-2,8px);font-size:var(--sdl-type-footnote-size);min-width:0}
+.research-workspace :is(input,select,textarea,button,a){font:inherit;min-width:0;max-width:100%;color:inherit;background:var(--k-surface-2,var(--sdl-bg-surface));border:1px solid var(--k-border,var(--sdl-border-default));border-radius:var(--sdl-radius-sm);padding:var(--sdl-space-2,8px);min-height:44px}
+.research-workspace :is(button,a){cursor:pointer}
+.research-workspace :is(input,select,textarea){width:100%}
+.research-workspace textarea{min-height:100px;resize:vertical}
+.research-workspace :disabled{opacity:.6;cursor:default}
+.research-workspace :focus-visible{outline:2px solid var(--k-brand,var(--sdl-accent));outline-offset:3px}
+.research-workspace [role=alert]{color:var(--k-danger-text,var(--sdl-status-critical))}
+.research-actions{display:flex;flex-wrap:wrap;gap:var(--sdl-space-2,8px);margin-block:var(--sdl-space-3,12px)}
+.research-table{overflow:auto;max-width:100%}
+.research-table table{border-collapse:collapse;width:100%;font-size:var(--sdl-type-footnote-size)}
+.research-table :is(th,td){text-align:left;border-bottom:1px solid var(--k-border,var(--sdl-border-default));padding:var(--sdl-space-2,8px);overflow-wrap:anywhere}
+.research-workspace figure{margin:0;min-width:0}
+.research-workspace svg{display:block;width:100%;height:auto;max-height:200px}
+.research-note{white-space:pre-wrap}

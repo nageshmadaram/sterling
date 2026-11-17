@@ -1,0 +1,319 @@
+"""Hermetic archive/numerical/authorization tests. All broker reads are doubles."""
+from copy import deepcopy
+from datetime import date, datetime
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
+import json
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from app.services import db, research_workspace as store
+from app.api.v1.endpoints import research_workspace as endpoint, kite
+
+NOW = int(datetime.fromisoformat('2026-11-17T10:00:00+05:30').timestamp()*1000)
+
+
+def chain(now=NOW, put=200, iv=20):
+    return {'account_id':'a','research_adapter_version':1,'option_exchange':'NFO','spot':100,
+            'oldest_quote_timestamp_ms':now,'chain':{'2026-11-26':[{'strike':100,'call':{'oi':100,'iv':iv},'put':{'oi':put,'iv':None}}]}}
+
+
+def snapshot(now=NOW, put=200):
+    return store.chain_snapshot(chain(now, put), 'NIFTY', 'a', now)
+
+
+@pytest.fixture
+def isolated(monkeypatch, tmp_path):
+    monkeypatch.setattr(db, '_DB_PATH', str(tmp_path/'research_test.db'))
+    monkeypatch.setattr(db, '_available', True)
+    return store
+
+
+@pytest.mark.parametrize('mutate',[
+    lambda r:r.update(account_id='b'),lambda r:r.update(research_adapter_version=0),
+    lambda r:r.update(oldest_quote_timestamp_ms=NOW-300001),lambda r:r.update(oldest_quote_timestamp_ms=NOW+30001),
+    lambda r:r.update(oldest_quote_timestamp_ms=True),lambda r:r.update(spot=float('nan')),
+    lambda r:r.update(chain={}),lambda r:r['chain']['2026-11-26'][0].update(put=None),
+    lambda r:r['chain']['2026-11-26'][0]['call'].update(oi=-1),lambda r:r['chain']['2026-11-26'][0]['call'].update(oi=1.5),
+    lambda r:r['chain']['2026-11-26'][0]['call'].update(iv=501),lambda r:r['chain']['2026-11-26'].append(deepcopy(r['chain']['2026-11-26'][0])),
+])
+def test_chain_fails_closed(mutate):
+    raw=chain();mutate(raw)
+    with pytest.raises(store.ResearchError):store.chain_snapshot(raw,'NIFTY','a',NOW)
+
+
+def test_chain_null_iv_zero_oi_and_no_imputation():
+    raw=chain(iv=0);raw['chain']['2026-11-26'][0]['call']['oi']=0
+    result=store.chain_snapshot(raw,'NIFTY','a',NOW)
+    exp=result['expiries'][0]
+    assert exp['pcr'] is None and exp['rows'][0]['call_iv'] is None
+    assert result['coverage']=='returned_strikes_only'
+
+
+def master():
+    return {'exchange':'NFO','source':'authenticated_broker_instrument_master','listing_scope':'all_rows_in_returned_broker_master','count':2,'master_rows':2,
+            'instruments':[{'name':'NIFTY','exchange':'NFO','segment':'NFO-FUT','instrument_type':'FUT','tradingsymbol':'NIFTYNOV','expiry':'2026-11-26'},
+                           {'name':'NIFTY','exchange':'NFO','segment':'NFO-FUT','instrument_type':'FUT','tradingsymbol':'NIFTYDEC','expiry':'2026-12-31'}]}
+
+
+def quotes():
+    return {key:{'last_price':price,'oi':100,'timestamp':'2026-11-17 10:00:00'} for key,price in [('NSE:NIFTY 50',100),('NFO:NIFTYNOV',102),('NFO:NIFTYDEC',105)]}
+
+
+def test_curve_basis_calendar_spread_units_and_missing_spot():
+    contracts=store.curve_contracts(master(),'NIFTY','NFO',NOW)
+    result=store.curve_snapshot(contracts,quotes(),'NSE:NIFTY 50','NIFTY','NFO',NOW)
+    assert result['contracts'][0]['basis']==2
+    assert result['contracts'][0]['basis_pct']==2
+    assert result['contracts'][0]['annualized_basis_pct']==pytest.approx(2*365/9)
+    assert result['spreads'][0]['roll_spread']==3
+    assert result['spreads'][0]['roll_pct']==pytest.approx((105/102-1)*100)
+    q=quotes();q.pop('NSE:NIFTY 50')
+    result=store.curve_snapshot(contracts,q,'NSE:NIFTY 50','NIFTY','NFO',NOW)
+    assert result['contracts'][0]['basis'] is None and result['spreads'][0]['roll_spread']==3
+
+
+def test_curve_refuses_temporal_join_or_missing_future():
+    contracts=store.curve_contracts(master(),'NIFTY','NFO',NOW)
+    q=quotes();q['NFO:NIFTYDEC']['timestamp']='2026-11-17 09:59:29'
+    with pytest.raises(store.ResearchError):store.curve_snapshot(contracts,q,'NSE:NIFTY 50','NIFTY','NFO',NOW)
+    q=quotes();q.pop('NFO:NIFTYDEC')
+    with pytest.raises(store.ResearchError):store.curve_snapshot(contracts,q,'NSE:NIFTY 50','NIFTY','NFO',NOW)
+    q=quotes();q['NSE:NIFTY 50']['timestamp']='2026-11-17 09:59:29'
+    result=store.curve_snapshot(contracts,q,'NSE:NIFTY 50','NIFTY','NFO',NOW)
+    assert result['contracts'][0]['basis'] is None
+
+
+def test_expiry_day_annualization_is_unavailable():
+    contracts=[{'contract':'NIFTYNOV','expiry':'2026-11-17'}]
+    row=store.curve_snapshot(contracts,quotes(),'NSE:NIFTY 50','NIFTY','NFO',NOW)['contracts'][0]
+    assert row['basis']==2 and row['annualized_basis_pct'] is None
+
+
+def test_master_cannot_join_other_underlying_venue_or_bad_counts():
+    for change in [{'source':'sample'},{'count':1},{'exchange':'BFO'}]:
+        m=master();m.update(change)
+        with pytest.raises(store.ResearchError):store.curve_contracts(m,'NIFTY','NFO',NOW)
+    with pytest.raises(store.ResearchError):store.curve_contracts(master(),'OTHER','NFO',NOW)
+
+
+def historical(rows):
+    return store.historical_snapshot({'candles':rows},'NIFTYNOV','NIFTY','NFO','day',date(2026,11,16),date(2026,11,17),NOW)
+
+
+def candles():return [['2026-11-16T09:15:00+0530',100,102,99,101,500,2000],['2026-11-17T09:15:00+0530',101,103,100,102,600,2100]]
+
+
+def test_historical_oi_keeps_times_gaps_and_no_iv():
+    r=historical(candles())
+    assert r['candles'][1]['oi']==2100 and r['iv'] is None
+    assert r['source']=='authenticated_broker_historical_oi'
+
+
+@pytest.mark.parametrize('rows',[[],[candles()[0][:-1]],[candles()[0],candles()[0]],list(reversed(candles())),[['2026-11-16T09:15:00+0530',100,99,99,101,500,2000]],[['2026-11-18T09:15:00+0530',100,102,99,101,500,2000]]])
+def test_historical_refuses_missing_oi_invalid_ranges_or_times(rows):
+    with pytest.raises(store.ResearchError):historical(rows)
+
+
+def test_durable_archive_dedup_owner_account_and_symbol_isolation(isolated):
+    one=store.archive('owner','a',snapshot())
+    assert store.archive('owner','a',snapshot())['id']==one['id']
+    assert store.read('owner','a','NIFTY')['snapshot_count']==1
+    for owner,account,symbol in [('other','a','NIFTY'),('owner','b','NIFTY'),('owner','a','SENSEX')]:
+        assert store.read(owner,account,symbol)['snapshots']==[]
+    with db.connection() as conn:
+        assert conn.execute('SELECT COUNT(*) FROM research_snapshots').fetchone()[0]==1
+
+
+def test_quota_and_unavailable_storage_do_not_claim_a_save(isolated,monkeypatch):
+    monkeypatch.setattr(store,'MAX_SNAPSHOTS',1)
+    store.archive('owner','a',snapshot())
+    with pytest.raises(store.ResearchError):store.archive('owner','a',snapshot(NOW+1000))
+    assert store.read('owner','a','NIFTY')['snapshot_count']==1
+    monkeypatch.setattr(db,'_available',False)
+    with pytest.raises(store.ResearchError):store.read('owner','a','NIFTY')
+
+
+@pytest.fixture
+def api_client(isolated,monkeypatch):
+    user=SimpleNamespace(user_id='owner',view='')
+    monkeypatch.setattr(endpoint.accounts,'get',lambda owner,account: object() if (owner,account)==('owner','a') else None)
+    app=FastAPI();app.include_router(endpoint.router,prefix='/api/v1/kite')
+    app.dependency_overrides[endpoint.get_current_user]=lambda:user
+    with TestClient(app) as client:yield client,user
+
+
+def test_endpoint_owner_scope_auth_dependency_and_untrusted_capture_rejected(api_client):
+    client,user=api_client
+    assert client.get('/api/v1/kite/research-workspace?account_id=b&underlying=NIFTY').status_code==403
+    user.view='simulation'
+    assert client.get('/api/v1/kite/research-workspace?account_id=a&underlying=NIFTY').status_code==403
+    user.view=''
+    assert client.post('/api/v1/kite/research-workspace/capture',json={'account_id':'a','underlying':'NIFTY','exchange':'NFO','kind':'chain','snapshot':snapshot()}).status_code==422
+    for route in endpoint.router.routes:assert any(d.call==endpoint.get_current_user for d in route.dependant.dependencies)
+
+
+def test_endpoint_capture_uses_account_bound_broker_not_browser_data(api_client,monkeypatch):
+    client,_=api_client
+    now=NOW
+    monkeypatch.setattr(endpoint.time,'time',lambda:now/1000)
+    async def payload(underlying,user,*,research,account_id):
+        assert research and account_id=='a' and underlying=='NIFTY'
+        return chain()
+    monkeypatch.setattr(kite,'_option_chain_payload',payload)
+    response=client.post('/api/v1/kite/research-workspace/capture',json={'account_id':'a','underlying':'NIFTY','exchange':'NFO','kind':'chain'})
+    assert response.status_code==200,response.text
+    assert response.json()['snapshot']['source']=='authenticated_broker_research_chain'
+    result=client.get('/api/v1/kite/research-workspace?account_id=a&underlying=NIFTY').json()
+    assert result['snapshot_count']==1
+
+
+def test_endpoint_historical_verifies_token_and_disables_continuous_stitching(api_client,monkeypatch):
+    client,_=api_client
+    monkeypatch.setattr(endpoint.time,'time',lambda:NOW/1000)
+    async def run(user,fn,*,expected_account_id):
+        assert expected_account_id=='a'
+        return await fn(broker)
+    hist=AsyncMock(return_value={'candles':candles()})
+    m=master()['instruments'][0]
+    broker=SimpleNamespace(get_research_futures_universe=AsyncMock(return_value=master()),search_instruments=AsyncMock(return_value=[{**m,'instrument_token':123}]),get_historical=hist)
+    monkeypatch.setattr(kite,'_run',run)
+    body={'account_id':'a','underlying':'NIFTY','exchange':'NFO','contract':'NIFTYNOV','interval':'day','from_date':'2026-11-16','to_date':'2026-11-17'}
+    response=client.post('/api/v1/kite/research-workspace/historical',json=body)
+    assert response.status_code==200,response.text
+    hist.assert_awaited_once_with(123,'day','2026-11-16 00:00:00','2026-11-17 23:59:59',continuous=False,oi=True)
+    body['contract']='UNKNOWN'
+    assert client.post('/api/v1/kite/research-workspace/historical',json=body).status_code==422
+    assert hist.await_count==1
+
+
+def test_new_chain_metadata_is_exact_and_absent_data_stays_unknown():
+    raw=chain();leg=raw['chain']['2026-11-26'][0]['call'];leg.update(symbol='NIFTY26NOV100CE',ltp=5,volume=0,quote_timestamp_ms=NOW)
+    raw['contract_metadata']={'NFO:NIFTY26NOV100CE':{'expiry':'2026-11-26','instrument_type':'CE','segment':'NFO-OPT','strike':100,'lot_size':50,'instrument_token':123}}
+    row=store.chain_snapshot(raw,'NIFTY','a',NOW)['expiries'][0]['rows'][0]
+    assert row['call_units']==50 and row['call_token']==123 and row['call_volume']==0
+    assert row['put_units'] is None and row['put_volume'] is None and row['put_price'] is None
+    raw['contract_metadata']['NFO:NIFTY26NOV100CE']['expiry']='2026-12-31'
+    row=store.chain_snapshot(raw,'NIFTY','a',NOW)['expiries'][0]['rows'][0]
+    assert row['call_token'] is None and row['call_symbol'] is None
+
+
+def test_blank_master_name_requires_exact_month_year_suffix():
+    m=master();m['instruments'][0].update(name='',tradingsymbol='NIFTY26NOVFUT')
+    assert store.curve_contracts(m,'NIFTY','NFO',NOW)[0]['contract']=='NIFTY26NOVFUT'
+    m['instruments'][0]['tradingsymbol']='NIFTY26DECFUT'
+    assert len(store.curve_contracts(m,'NIFTY','NFO',NOW))==1
+
+
+def test_pagination_orders_duplicate_source_times_without_cross_scope(isolated):
+    for i in range(202):
+        s=snapshot(NOW+i*1000);store.archive('owner','a',s)
+    page=store.read('owner','a','NIFTY');assert len(page['snapshots'])==200 and page['next_cursor']
+    older=store.read('owner','a','NIFTY',page['next_cursor']);assert len(older['snapshots'])==2
+    assert {r['id'] for r in page['snapshots']}.isdisjoint(r['id'] for r in older['snapshots'])
+    assert store.read('other','a','NIFTY',page['next_cursor'])['snapshots']==[]
+    with pytest.raises(store.ResearchError):store.read('owner','a','NIFTY',"1' OR 1=1")
+
+
+def test_saved_screener_is_owned_latest_per_symbol_venue(isolated):
+    store.archive('owner','a',snapshot())
+    newer=snapshot(NOW+1000,300);store.archive('owner','a',newer)
+    store.archive('other','a',snapshot())
+    rows=store.screen('owner','a')['rows'];assert len(rows)==1 and rows[0]['expiries'][0]['pcr']==3
+    assert store.screen('owner','b')['rows']==[]
+
+
+def test_official_participant_route_uses_fixed_origin_and_refuses_failed_download(api_client,monkeypatch):
+    from tests.test_research_participants import report
+    import httpx
+    client,_=api_client
+    calls=[]
+    response_status=[200]
+    class Response:
+        @property
+        def status_code(self):return response_status[0]
+        async def __aenter__(self):return self
+        async def __aexit__(self,*args):pass
+        async def aiter_bytes(self):yield report().encode()
+    class Transport:
+        def __init__(self,**kwargs):assert kwargs['follow_redirects'] is False and kwargs['trust_env'] is False
+        async def __aenter__(self):return self
+        async def __aexit__(self,*args):pass
+        def stream(self,method,url,**kwargs):calls.append((method,url,kwargs));return Response()
+    monkeypatch.setattr(httpx,'AsyncClient',Transport)
+    result=client.post('/api/v1/kite/research-workspace/participants',json={'account_id':'a','report_date':'2026-11-17'})
+    assert result.status_code==200,result.text
+    assert calls[0][0:2]==('GET','https://nsearchives.nseindia.com/content/nsccl/fao_participant_oi_17112026.csv')
+    assert 'Authorization' not in calls[0][2]['headers']
+    result=client.post('/api/v1/kite/research-workspace/participants',json={'account_id':'a','report_date':'2026-11-17','url':'http://127.0.0.1'})
+    assert result.status_code==422 and len(calls)==1
+    response_status[0]=404
+    assert client.post('/api/v1/kite/research-workspace/participants',json={'account_id':'a','report_date':'2026-11-16'}).status_code==503
+    assert store.read('owner','a','NSE-PARTICIPANTS')['snapshot_count']==1
+
+
+@pytest.mark.asyncio
+async def test_exact_metadata_reader_requires_session_and_rejects_ambiguous_contract(monkeypatch):
+    from app.services.exchanges.kite.client import KiteClient
+    client=KiteClient(api_key='fixture',access_token='fixture',is_paper=True)
+    row={'tradingsymbol':'NIFTY26NOV100CE','expiry':'2026-11-26','strike':100,'lot_size':50,'instrument_token':123,'instrument_type':'CE','segment':'NFO-OPT','exchange':'NFO'}
+    monkeypatch.setattr(client._instruments,'load',AsyncMock(return_value=[row]))
+    result=await client.get_research_contract_metadata(['NFO:NIFTY26NOV100CE'])
+    assert result['NFO:NIFTY26NOV100CE']['lot_size']==50
+    monkeypatch.setattr(client._instruments,'load',AsyncMock(return_value=[row,row]))
+    with pytest.raises(ValueError):await client.get_research_contract_metadata(['NFO:NIFTY26NOV100CE'])
+    await client.close()
+
+
+def test_archive_size_quota_refuses_new_writes_without_purging(isolated,monkeypatch):
+    first=store.archive('owner','a',snapshot())
+    monkeypatch.setattr(store,'MAX_ARCHIVE_BYTES',1)
+    assert store.archive('owner','a',snapshot())['id']==first['id']
+    with pytest.raises(store.ResearchError):store.archive('owner','a',snapshot(NOW+1000))
+    assert store.read('owner','a','NIFTY')['snapshot_count']==1
+
+
+def test_option_history_uses_owned_recorded_token_and_caps_at_expiry(api_client,monkeypatch):
+    client,_=api_client
+    raw=chain();raw['chain']['2026-11-26'][0]['call'].update(symbol='OPT100CE',ltp=5,quote_timestamp_ms=NOW)
+    raw['contract_metadata']={'NFO:OPT100CE':{'expiry':'2026-11-26','strike':100,'lot_size':50,'instrument_token':321,'instrument_type':'CE','segment':'NFO-OPT'}}
+    recorded=store.archive('owner','a',store.chain_snapshot(raw,'NIFTY','a',NOW))
+    monkeypatch.setattr(endpoint.time,'time',lambda:NOW/1000)
+    reader=AsyncMock(return_value={'candles':candles()})
+    async def run(user,fn,*,expected_account_id):
+        assert expected_account_id=='a'
+        return await fn(SimpleNamespace(get_historical=reader))
+    monkeypatch.setattr(kite,'_run',run)
+    body={'account_id':'a','snapshot_id':recorded['id'],'expiry':'2026-11-26','strike':100,'side':'call','interval':'day','from_date':'2026-11-16','to_date':'2026-11-17'}
+    result=client.post('/api/v1/kite/research-workspace/option-history',json=body)
+    assert result.status_code==200,result.text
+    assert result.json()['snapshot']['metadata_source_snapshot']==recorded['id']
+    reader.assert_awaited_once_with(321,'day','2026-11-16 00:00:00','2026-11-17 23:59:59',continuous=False,oi=True)
+    assert client.post('/api/v1/kite/research-workspace/option-history',json={**body,'snapshot_id':'0'*64}).status_code==422
+    assert client.post('/api/v1/kite/research-workspace/option-history',json={**body,'token':999}).status_code==422
+    assert reader.await_count==1
+
+
+def test_screen_capture_is_bounded_and_reports_partial_failures(api_client,monkeypatch):
+    client,_=api_client
+    monkeypatch.setattr(endpoint.time,'time',lambda:NOW/1000)
+    async def run(user,fn,*,expected_account_id):
+        assert expected_account_id=='a'
+        return await fn(SimpleNamespace(get_research_futures_universe=AsyncMock(return_value=master())))
+    async def read(underlying,user,*,research,account_id):return chain()
+    monkeypatch.setattr(kite,'_run',run);monkeypatch.setattr(kite,'_option_chain_payload',read)
+    response=client.post('/api/v1/kite/research-workspace/screen/capture',json={'account_id':'a','targets':[{'underlying':'NIFTY','exchange':'NFO'},{'underlying':'UNKNOWN','exchange':'NFO'}]})
+    assert response.status_code==200,response.text
+    assert [r['status'] for r in response.json()['results']]==['saved','unavailable']
+    body={'account_id':'a','targets':[{'underlying':'NIFTY','exchange':'NFO'}]*4}
+    assert client.post('/api/v1/kite/research-workspace/screen/capture',json=body).status_code==422
+    body['targets']=body['targets'][:2]
+    assert client.post('/api/v1/kite/research-workspace/screen/capture',json=body).status_code==422
+
+
+def test_invalid_provider_calendar_time_and_unavailable_storage_are_explicit(api_client,monkeypatch):
+    with pytest.raises(store.ResearchError):store.quote_ms('2026-02-31 10:00:00',NOW)
+    client,_=api_client
+    monkeypatch.setattr(db,'_available',False)
+    assert client.get('/api/v1/kite/research-workspace?account_id=a&underlying=NIFTY').status_code==503
