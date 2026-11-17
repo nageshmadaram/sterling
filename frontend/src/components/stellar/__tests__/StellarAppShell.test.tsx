@@ -138,3 +138,28 @@ it('LightV2 opens a desktop terminal drawer, preserves Light and filters workspa
   expect(navigate).toHaveBeenCalledWith('radio');
   expect(screen.queryByRole('dialog',{name:'Sterling navigation'})).toBeNull();
 });
+
+
+it('LightV2 keeps the drawer open when an unsaved draft rejects a workspace change',()=>{
+  vi.stubGlobal('matchMedia',(query:string)=>({matches:false,media:query,onchange:null,addEventListener:()=>{},removeEventListener:()=>{},addListener:()=>{},removeListener:()=>{},dispatchEvent:()=>true}));
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'lightv2',base:'light'});
+  const navigate=vi.fn(()=>false);
+  render(shell({onNavigate:navigate}));
+  fireEvent.click(screen.getByRole('button',{name:'Open navigation'}));
+  const drawer=screen.getByRole('dialog',{name:'Sterling navigation'});
+  fireEvent.click(within(drawer).getByRole('button',{name:'Echo'}));
+  expect(navigate).toHaveBeenCalledWith('radio');
+  expect(screen.getByRole('dialog',{name:'Sterling navigation'})).toBeInTheDocument();
+  expect(within(drawer).getByRole('button',{name:'Kite'})).toHaveAttribute('aria-current','page');
+});
+
+it('LightV2 highlights only the current workspace, not an inactive Kite module',()=>{
+  vi.stubGlobal('matchMedia',(query:string)=>({matches:false,media:query,onchange:null,addEventListener:()=>{},removeEventListener:()=>{},addListener:()=>{},removeListener:()=>{},dispatchEvent:()=>true}));
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'lightv2',base:'light'});
+  render(shell({current:'radio'}));
+  fireEvent.click(screen.getByRole('button',{name:'Open navigation'}));
+  const drawer=screen.getByRole('dialog',{name:'Sterling navigation'});
+  expect(within(drawer).getByRole('button',{name:'Echo'})).toHaveAttribute('aria-current','page');
+  const modules=within(drawer).getByRole('navigation',{name:'KITE modules'});
+  expect(modules.querySelector('[aria-current="page"]')).toBeNull();
+});
