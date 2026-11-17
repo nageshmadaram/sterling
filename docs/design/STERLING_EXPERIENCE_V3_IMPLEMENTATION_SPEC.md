@@ -124,13 +124,27 @@ GitHub Actions on the code-review SHA showed 17 failing check conclusions, inclu
 ### Minimum required verification commands
 
 ```bash
-git fetch origin design/sterling-experience-v3-20261118
-git switch --detach origin/design/sterling-experience-v3-20261118
-cd frontend
+# Run in an isolated worktree: do NOT switch the live Sterling checkout.
+set -Eeuo pipefail
+cd "$HOME/Sterling"
+free_kib=$(df -Pk "$HOME" | awk 'NR==2{print $4}')
+if [ "${free_kib:-0}" -lt 8388608 ]; then
+  echo 'BLOCKED: reserve at least 8 GiB before installing frontend dependencies'
+  exit 2
+fi
+git fetch --no-tags origin \
+  refs/heads/design/sterling-experience-v3-20261118:refs/remotes/origin/design/sterling-experience-v3-20261118
+if [ -e "$HOME/Sterling-v3-review" ]; then
+  echo 'BLOCKED: review worktree path already exists; inspect rather than overwrite'
+  exit 2
+fi
+git worktree add --detach "$HOME/Sterling-v3-review" origin/design/sterling-experience-v3-20261118
+cd "$HOME/Sterling-v3-review/frontend"
+git rev-parse HEAD
 npm ci
 npm run build
 npm test -- --run
 npx playwright test e2e/sterling-v3-login-acceptance.spec.ts e2e/sterling-v3-mobile-acceptance.spec.ts e2e/mobile-overlays-pr-report.spec.ts --project=chromium --project=webkit
 ```
 
-Use the installed Playwright browsers and exact tested commit in the evidence record; never infer pass from test source. Repeat with production-like routing and an independently authorized test environment, record device screenshots and video, validate no horizontal overflow, confirm all active overlays close and restore focus, and verify KITE API 401/403 behavior. Full native iPhone Safari and Android acceptance must supplement emulation. Preserve release protections, SHADOW/SAFE_MODE/HALT and independent security approval.
+Use the installed Playwright browsers and exact tested commit in the evidence record; never infer pass from test source. The 8 GiB guard is a precautionary operating threshold, not a measured dependency requirement. This workflow leaves the published/live worktree and running services unchanged. Repeat with production-like routing and an independently authorized test environment, record device screenshots and video, validate no horizontal overflow, confirm all active overlays close and restore focus, and verify KITE API 401/403 behavior. Full native iPhone Safari and Android acceptance must supplement emulation. Preserve release protections, SHADOW/SAFE_MODE/HALT and independent security approval.
