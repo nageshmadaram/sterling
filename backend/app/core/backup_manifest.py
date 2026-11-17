@@ -19,6 +19,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import shutil
 import sqlite3
 import tempfile
@@ -123,6 +124,11 @@ class BackupManifest:
 
     manifest_schema_version: str = MANIFEST_SCHEMA_VERSION
 
+    # A maintenance runtime can advance while the trading freeze is preserved.
+    # Record that captured contract separately; restoring bytes is not a new
+    # freeze, certification, or authorization to execute trades.
+    frozen_release_identity: Mapping[str, str] | None = None
+
     def as_dict(self) -> dict[str, Any]:
         return {
             "backup_id": self.backup_id,
@@ -133,6 +139,7 @@ class BackupManifest:
             "file_checksums": dict(self.file_checksums),
             "row_counts": {k: dict(v) for k, v in self.row_counts.items()},
             "schema_signatures": {k: dict(v) for k, v in self.schema_signatures.items()},
+            "frozen_release_identity": dict(self.frozen_release_identity) if self.frozen_release_identity is not None else None,
             "restore_test_status": str(self.restore_test_status),
             "restore_tested_at": self.restore_tested_at,
             "restore_failure": self.restore_failure,
@@ -150,6 +157,7 @@ class BackupManifest:
             file_checksums=payload.get("file_checksums", {}),
             row_counts=payload.get("row_counts", {}),
             schema_signatures=payload.get("schema_signatures", {}),
+            frozen_release_identity=payload.get("frozen_release_identity"),
             restore_test_status=RestoreStatus(
                 payload.get("restore_test_status", RestoreStatus.UNTESTED)
             ),
@@ -239,6 +247,16 @@ def build_backup_manifest(
 
     sha, tag, schema_versions = _release_facts()
     stamp = created_at or datetime.now(timezone.utc)
+    frozen_identity = None
+    frozen_path = directory / "state" / "release_manifest.json"
+    if frozen_path.is_file():
+        frozen = json.loads(frozen_path.read_text(encoding="utf-8"))
+        build = frozen.get("build") if isinstance(frozen, dict) else None
+        if not isinstance(build, dict) or not all(isinstance(build.get(key), str) and build[key].strip() for key in ("runtime_sha", "release_tag")):
+            raise BackupIntegrityError("frozen release manifest has no complete build identity")
+        if not re.fullmatch(r"[0-9a-f]{40,64}",build["runtime_sha"]):
+            raise BackupIntegrityError("frozen release manifest has an invalid runtime SHA")
+        frozen_identity = {key: build[key] for key in ("runtime_sha", "release_tag")}
 
     return BackupManifest(
         backup_id=backup_id or directory.name,
@@ -249,6 +267,7 @@ def build_backup_manifest(
         file_checksums=checksums,
         row_counts=counts,
         schema_signatures=schemas,
+        frozen_release_identity=frozen_identity,
     )
 
 
@@ -1045,6 +1064,8 @@ def prove_restore(
         # they cannot prove that an empty or stale lane directory was correct
         # when those checksums were recorded.
         frozen_copy = directory / ARTIFACT_SUBDIR / "release_manifest.json"
+        if stored.frozen_release_identity is not None and not frozen_copy.exists():
+            failures.append("frozen release_manifest: captured identity has no artifact")
         if frozen_copy.exists():
             try:
                 frozen = json.loads(frozen_copy.read_text(encoding="utf-8"))
@@ -1064,11 +1085,19 @@ def prove_restore(
                     raise ValueError(
                         "frozen lane_count does not match declared strategy lanes"
                     )
-                if str(frozen_build.get("runtime_sha") or "") != str(stored.release_sha or ""):
+                expected_frozen = stored.frozen_release_identity
+                if expected_frozen is None:
+                    # Old backups must retain their original identity rule.
+                    expected_frozen = {"runtime_sha":stored.release_sha,"release_tag":stored.release_tag}
+                if not isinstance(expected_frozen, dict) or set(expected_frozen)!={"runtime_sha","release_tag"} or not all(isinstance(value,str) and value.strip() for value in expected_frozen.values()):
+                    raise ValueError("invalid captured frozen build identity")
+                if stored.frozen_release_identity is not None and not re.fullmatch(r"[0-9a-f]{40,64}",expected_frozen["runtime_sha"]):
+                    raise ValueError("invalid captured frozen runtime SHA")
+                if str(frozen_build.get("runtime_sha") or "") != expected_frozen["runtime_sha"]:
                     failures.append(
                         "frozen release_manifest: runtime_sha differs from backup identity"
                     )
-                if str(frozen_build.get("release_tag") or "") != str(stored.release_tag or ""):
+                if str(frozen_build.get("release_tag") or "") != expected_frozen["release_tag"]:
                     failures.append(
                         "frozen release_manifest: release_tag differs from backup identity"
                     )
@@ -1319,6 +1348,7 @@ def record_restore_proof(
         file_checksums=manifest.file_checksums,
         row_counts=manifest.row_counts,
         schema_signatures=manifest.schema_signatures,
+        frozen_release_identity=manifest.frozen_release_identity,
         restore_test_status=RestoreStatus.PASSED if proof.passed else RestoreStatus.FAILED,
         restore_tested_at=proof.checked_at,
         restore_failure="; ".join(proof.failures) or None,
