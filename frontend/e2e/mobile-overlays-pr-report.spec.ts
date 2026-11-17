@@ -1,0 +1,77 @@
+import {expect,test} from '@playwright/test';
+import {serveStellarBuild} from './fixtures/serveStellarBuild';
+import {mockGuidelinesApp} from './fixtures/guidelinesApp';
+
+test.beforeEach(async({page})=>{
+  await serveStellarBuild(page);
+  await page.setViewportSize({width:390,height:740});
+  await page.emulateMedia({reducedMotion:'reduce'});
+});
+
+test('mobile chooser and every account tab stay in the viewport and appearance scrolls',async({page})=>{
+  await mockGuidelinesApp(page,'light',false,false,true,{
+    sterling_appearance_v1:JSON.stringify({base:'light',preset:'',interfaceGuidelines:true,startScreen:'chooser',motion:'off'}),
+  });
+  await page.goto('/');
+  const chooser=page.getByRole('dialog',{name:'Choose your workspace'});
+  await expect(chooser).toBeVisible();
+  const chooserBox=await chooser.boundingBox();
+  expect(chooserBox).not.toBeNull();
+  expect(chooserBox!.x).toBeGreaterThanOrEqual(0);
+  expect(chooserBox!.x+chooserBox!.width).toBeLessThanOrEqual(391);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button',{name:'Menu',exact:true}).click();
+  await page.getByRole('dialog',{name:'Account and navigation'})
+    .getByRole('button',{name:/^Appearance(?:\s|$)/}).click();
+  const profile=page.getByRole('dialog',{name:'Sterling profile'});
+  const panel=profile.locator('.profile-panel-redesign');
+  await expect(panel).toBeVisible();
+  const bounds=await panel.boundingBox();
+  expect(bounds).not.toBeNull();
+  expect(bounds!.x).toBeGreaterThanOrEqual(0);
+  expect(bounds!.x+bounds!.width).toBeLessThanOrEqual(391);
+  expect(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  await panel.evaluate(el=>{el.scrollTop=el.scrollHeight;});
+  await expect.poll(()=>panel.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
+  for(const name of ['Profile','Security','Sessions','Appearance']){
+    await profile.getByRole('tab',{name,exact:true}).click();
+    await expect(profile.getByRole('tab',{name,exact:true})).toHaveAttribute('aria-selected','true');
+    await expect(profile.getByRole('tabpanel',{name,exact:true})).toBeVisible();
+    expect(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  }
+});
+
+test('mobile GitHub PR dropdown drives the delivery visualization and supports vertical scroll',async({page})=>{
+  await mockGuidelinesApp(page,'light',true,false,true);
+  const main='a'.repeat(40),head='b'.repeat(40),checked=new Date().toISOString();
+  await page.route('**/api/v1/ops/pull-request-report',route=>route.fulfill({json:{
+    repository:'nageshmadaram/sterling',main_sha:main,fetched_at:checked,stale:false,
+    open_count:1,draft_count:1,ci_complete:false,failed_workflows:null,in_progress_workflows:null,
+    pull_requests:[{number:789,title:'Mobile scrolling repair',draft:true,head_sha:head,updated_at:checked,
+      mergeable:null,mergeable_state:'unknown',state:'open',url:'https://github.com/nageshmadaram/sterling/pull/789',
+      ci:{status:'unavailable',failed:null,in_progress:null,total:null}}],
+  }}));
+  await page.route('**/api/v1/ops/delivery-view',route=>route.fulfill({json:{
+    repository:'nageshmadaram/sterling',connection:{connected:false,configured:false,needs_reconnect:false,error:null},
+    github_error:'GitHub App unavailable',github:{inventory:{main_sha:main,pull_requests:[{
+      number:789,title:'Mobile scrolling repair',head_sha:head,url:'https://github.com/nageshmadaram/sterling/pull/789',
+    }]},recent:[],checks:{},fetched_at:checked,stale:false,required_checks:null,policy_scope:'unknown'},
+    runtime:{observed_at:checked,supervisor_fresh:false,target_sha:null,build_ready:null,
+      update_pending:null,blocker:null,backend_sha:null,dev_mode:null,
+      sites:[{id:'local',url:null,sha:null,verified:false},{id:'dev',url:null,sha:null,verified:false},
+        {id:'cloudflare',url:null,sha:null,verified:false}]},
+  }}));
+  await page.goto('/github');
+  const select=page.getByRole('combobox',{name:'Select PR to visualize'});
+  await expect(select).toBeVisible();
+  await select.selectOption('789');
+  await expect(page.getByText(/Tracing PR #789/)).toBeVisible();
+  await expect(page.getByRole('combobox',{name:'Follow PR delivery'})).toHaveValue('789');
+  await expect(page.getByRole('combobox',{name:'Release control target'})).toHaveValue('pr:789');
+  await expect(page.locator('.delivery-flow-viewport.vertical')).toBeVisible();
+  const shell=page.locator('.github-workspace');
+  await expect.poll(()=>shell.evaluate(el=>el.scrollHeight>el.clientHeight)).toBe(true);
+  await shell.evaluate(el=>{el.scrollTop=el.scrollHeight;});
+  await expect.poll(()=>shell.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
+  expect(await shell.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+});
