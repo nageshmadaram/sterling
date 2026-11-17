@@ -142,3 +142,13 @@ describe('Workspace chooser presentation and access cues',()=>{
     expectWorkspaceGlyph(container.querySelector('.chooser-management-icon svg'),'settings');
   });
 });
+
+it('renders compact dialog arrows only for the two visible media choices',()=>{
+ const {container}=render(<WorkspaceChooser features={{kite:false,radio:true,tv:true}}
+  administrator={false} dialogMode onSelect={vi.fn()} onAdmin={vi.fn()}/>);
+ expect(container.querySelector('.chooser-kite')).toBeNull();
+ expect(container.querySelectorAll('.chooser-arrow')).toHaveLength(2);
+ expect(container.querySelector('.chooser-radio .chooser-icon svg')).toHaveAttribute('viewBox','0 0 32 32');
+ expect(screen.getByText('Echo')).toBeInTheDocument();
+ expect(screen.getByText('Space')).toBeInTheDocument();
+});

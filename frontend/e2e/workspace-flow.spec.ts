@@ -57,9 +57,10 @@ test('fresh TV-only login opens the chooser, then protected TV, with no Kite run
   await expect(page.getByRole('heading', { name: 'Choose your workspace', exact: true })).toBeVisible();
   expect(await page.locator('iframe').count()).toBe(0);
   await expect(page.locator('.chooser-kite')).toHaveCount(0);
-  await expect(page.locator('.chooser-arrow')).toHaveCount(0);
+  // Unassigned KITE is hidden; the two media choices retain directional arrows.
+  await expect(page.getByRole('dialog',{name:'Choose your workspace'}).locator('.chooser-arrow')).toHaveCount(2);
   await expect(page.locator('.chooser-intro > p')).toHaveCount(0);
-  await expect(page.locator('.chooser-radio .chooser-icon svg')).toHaveAttribute('viewBox','0 0 24 24');
+  await expect(page.locator('.chooser-radio .chooser-icon svg')).toHaveAttribute('viewBox','0 0 32 32');
   await page.screenshot({ path: testInfo.outputPath('launcher.png'), fullPage: true });
   await page.getByRole('button', { name: /Open Space/ }).click();
   const frame = page.frameLocator('iframe[title="Sterling TV player"]');
@@ -192,11 +193,11 @@ for (const width of [390, 1440]) {
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Choose your workspace', exact: true })).toBeVisible();
     for (const name of ['Kite', 'Echo', 'Space']) await expect(page.getByRole('button', { name: new RegExp(`Open ${name}`) })).toBeVisible();
-    await expect(page.locator('.chooser-arrow')).toHaveCount(0);
+    await expect(page.getByRole('dialog',{name:'Choose your workspace'}).locator('.chooser-arrow')).toHaveCount(3);
     await expect(page.locator('.chooser-intro > p')).toHaveCount(0);
     await expect(page.locator('.chooser-kite .chooser-detail')).not.toHaveClass(/chooser-detail--blurred/);
-    await expect(page.locator('.chooser-kite .chooser-icon svg')).toHaveAttribute('viewBox','0 0 24 24');
-    await expect(page.locator('.chooser-radio .chooser-icon svg')).toHaveAttribute('viewBox','0 0 24 24');
+    await expect(page.locator('.chooser-kite .chooser-icon svg')).toHaveAttribute('viewBox','0 0 32 32');
+    await expect(page.locator('.chooser-radio .chooser-icon svg')).toHaveAttribute('viewBox','0 0 32 32');
     await expect(page.locator('iframe')).toHaveCount(0);
     await expect(page.getByRole('button', { name: /Open Space/ })).toBeInViewport();
     await page.screenshot({ path: testInfo.outputPath(`chooser-${width}.png`), fullPage: true });
