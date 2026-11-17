@@ -1,3 +1,4 @@
+import {deferredOiShare} from './chainAnalytics';
 import {describe,expect,it} from 'vitest';
 import {exposures,gammaProfile,maxPainCurve,comboPrice,optionChanges,volumeActivity,type ChainSnapshot,type ExposureAssumptions} from './chainAnalytics';
 import {valueEuropeanOption} from '../independent-research/europeanOptionModel';
@@ -62,4 +63,11 @@ it('VEX and CEX agree with closed-form delta derivatives and per-day/percentage-
   const d1dt=(-Math.log(1)+(.05-.02+.5*sigma*sigma)*years)/(2*sigma*Math.pow(years,1.5));
   const charm=(.02*model.value.delta-Math.exp(-.02*years)*pdf*d1dt)/365;
   expect(result.vex).toBeCloseTo(vanna*.01*100,5);expect(result.cex).toBeCloseTo(charm*100,5);
+});
+
+it('reports deferred-contract OI share only for a nonzero complete returned curve',()=>{
+  expect(deferredOiShare([{oi:1000},{oi:600},{oi:400}])).toBe(50);
+  expect(deferredOiShare([{oi:1000},{oi:0}])).toBe(0);
+  expect(deferredOiShare([{oi:0},{oi:1000}])).toBe(100);
+  for(const rows of [[],[{oi:10}],[{oi:0},{oi:0}],[{oi:10},{oi:-1}],[{oi:Number.MAX_SAFE_INTEGER},{oi:1}]])expect(deferredOiShare(rows)).toBeNull();
 });

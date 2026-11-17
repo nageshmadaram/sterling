@@ -6,6 +6,13 @@ export type ChainSnapshot=Extract<Snapshot,{kind:'chain'}>;
 export const expirationMs=(expiry:string)=>Date.parse(expiry+'T15:30:00+05:30');
 const finite=(v:unknown):v is number=>typeof v==='number'&&Number.isFinite(v);
 const validCount=(v:unknown):v is number=>finite(v)&&Number.isSafeInteger(v)&&v>=0;
+// The curve is already source-admitted and ordered by contract expiry. This is
+// the share in returned deferred contracts, not observed position migration.
+export function deferredOiShare(contracts:readonly {oi:number}[]):number|null{
+  if(contracts.length<2||contracts.some(c=>!validCount(c.oi)))return null;
+  const total=contracts.reduce((sum,c)=>sum+c.oi,0);
+  return Number.isSafeInteger(total)&&total>0?(total-contracts[0].oi)/total*100:null;
+}
 export function maxPainCurve(rows:Strike[]){
   if(!rows.length||rows.length>1000||rows.some(r=>!finite(r.strike)||r.strike<=0||!validCount(r.call_oi)||!validCount(r.put_oi)))return [];
   const curve=rows.map(settlement=>({strike:settlement.strike,weightedIntrinsic:rows.reduce((sum,r)=>sum+r.call_oi*Math.max(0,settlement.strike-r.strike)+r.put_oi*Math.max(0,r.strike-settlement.strike),0)}));

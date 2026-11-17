@@ -5,6 +5,7 @@ import {useKiteExchanges} from '../../hooks/useKiteExchanges';
 import {numberLabel as n,timeLabel as t,validWorkspace,type Workspace,type Snapshot} from './types';
 import './researchWorkspace.css';
 import {ChainStudies} from './ChainStudies';
+import {deferredOiShare} from './chainAnalytics';
 import {SavedScreener} from './SavedScreener';
 import {ParticipantPositioning} from './ParticipantPositioning';
 
@@ -113,6 +114,8 @@ function AccountWorkspace({accountId}:{accountId:string}){
           {snapshot.kind==='curve'&&<>
             <h4>Futures basis and roll</h4><p>Basis = futures minus verified spot. Simple annualization uses 365 / remaining calendar days; unavailable on expiry day. It is not a financing-cost estimate or forecast. Quote timestamps must agree within 30seconds.</p>
             <div className="research-table" role="region" aria-label="Recorded futures curve table scroll area" tabIndex={0}><table><caption>Recorded futures curve · spot {n(snapshot.spot?.price)}</caption><thead><tr><th>Contract / expiry</th><th>Price</th><th>OI</th><th>Basis ₹</th><th>Basis %</th><th>Annualized %</th></tr></thead><tbody>{snapshot.contracts.map(row=><tr key={row.contract}><td>{row.contract}<br/>{row.expiry}</td><td>{n(row.price)}</td><td>{n(row.oi)}</td><td>{n(row.basis)}</td><td>{n(row.basis_pct)}</td><td>{n(row.annualized_basis_pct)}</td></tr>)}</tbody></table></div>
+            <p>Deferred-contract OI share (research rollover proxy): {n(deferredOiShare(snapshot.contracts))}%. This is deferred OI / total OI across the returned curve, excluding its nearest expiry from the numerator. It does not measure contracts actually rolled or prove position migration; contract coverage can change.</p>
+            {deferredOiShare(snapshot.contracts)!==null&&<meter aria-label="Deferred-contract OI share" min={0} max={100} value={deferredOiShare(snapshot.contracts)!}>{n(deferredOiShare(snapshot.contracts))}%</meter>}
             <ul>{snapshot.spreads.map(row=><li key={row.near+row.far}>{row.near} → {row.far}: far minus near {n(row.roll_spread)} ₹ ({n(row.roll_pct)}%)</li>)}</ul>
           </>}
           {snapshot.kind==='historical_oi'&&candle&&<>
