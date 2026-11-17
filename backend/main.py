@@ -45,8 +45,9 @@ def _kite_env_live_credentials_present() -> bool:
 def _live_broker_authority_present() -> bool:
     """Virtual simulation accounts do not confer real broker authority."""
     from app.services.exchanges.kite import accounts
+    from app.core.native_broker_authority import native_broker_authority_present
 
-    return bool(accounts.live_accounts()) or _kite_env_live_credentials_present()
+    return bool(accounts.live_accounts()) or _kite_env_live_credentials_present() or native_broker_authority_present()
 
 
 async def _background_kite_alerts(interval: int = 60) -> None:
@@ -688,6 +689,10 @@ def create_app() -> FastAPI:
     # Zerodha Kite (Indian markets) — multi-tenant manual console
     from app.api.v1.endpoints.kite import router as kite_router
     app.include_router(kite_router, prefix="/api/v1")
+
+    # Native multi-broker sessions are research-only; execution remains unchanged.
+    from app.api.v1.endpoints.brokers import router as brokers_router
+    app.include_router(brokers_router, prefix="/api/v1")
 
     # TrueData market data provider endpoints
     from app.api.v1.endpoints.truedata import router as truedata_router

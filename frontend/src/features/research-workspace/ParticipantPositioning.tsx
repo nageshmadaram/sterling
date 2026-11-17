@@ -1,9 +1,8 @@
 import {useEffect,useRef,useState} from 'react';
 import {api} from '../../utils/api';
 import {numberLabel as n} from './types';
-type Report={id:string;kind:'participants';report_date:string;columns:string[];participants:Record<string,Record<string,number>>;source:string;source_url:string;source_sha256:string};
-const base='/api/v1/kite/research-workspace';
-export function ParticipantPositioning({accountId}:{accountId:string}){
+type Report={provider?:string;id:string;kind:'participants';report_date:string;columns:string[];participants:Record<string,Record<string,number>>;source:string;source_url:string;source_sha256:string};
+export function ParticipantPositioning({accountId,apiBase:base='/api/v1/kite/research-workspace',providerId}:{accountId:string;apiBase?:string;providerId?:string}){
   const [date,setDate]=useState(''),[reports,setReports]=useState<Report[]>([]),[selected,setSelected]=useState('');const [busy,setBusy]=useState(false),[error,setError]=useState('');
   const generation=useRef(0);useEffect(()=>()=>{generation.current++;},[]);
   const run=async(fetchReport:boolean)=>{
@@ -12,7 +11,7 @@ export function ParticipantPositioning({accountId}:{accountId:string}){
       if(fetchReport){const r=await api.post<{account_id:string}>(base+'/participants',{account_id:accountId,report_date:date});if(r.account_id!==accountId)throw new Error('Participant response account was not confirmed.');}
       const result=await api.get<{account_id:string;snapshots:Report[]}>(base+'?'+new URLSearchParams({account_id:accountId,underlying:'NSE-PARTICIPANTS'}));
       if(current!==generation.current)return;
-      if(result.account_id!==accountId||!Array.isArray(result.snapshots)||result.snapshots.some(r=>r.kind!=='participants'||!Array.isArray(r.columns)||(!r.participants||typeof r.participants!=='object')||r.source!=='nse_participant_oi_daily_csv'||!/^https:\/\/nsearchives\.nseindia\.com\/content\/nsccl\/fao_participant_oi_[0-9]{8}\.csv$/.test(r.source_url)))throw new Error('Saved participant provenance was not confirmed.');
+      if(result.account_id!==accountId||!Array.isArray(result.snapshots)||result.snapshots.some(r=>r.kind!=='participants'||(providerId&&r.provider!==providerId)||!Array.isArray(r.columns)||(!r.participants||typeof r.participants!=='object')||r.source!=='nse_participant_oi_daily_csv'||!/^https:\/\/nsearchives\.nseindia\.com\/content\/nsccl\/fao_participant_oi_[0-9]{8}\.csv$/.test(r.source_url)))throw new Error('Saved participant provenance was not confirmed.');
       setReports(result.snapshots);setSelected('');
     }catch(cause){if(current===generation.current){setReports([]);setError(cause instanceof Error?cause.message:'Participant source unavailable.');}}
     finally{if(current===generation.current)setBusy(false);}

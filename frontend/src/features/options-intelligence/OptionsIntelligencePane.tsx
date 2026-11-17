@@ -13,6 +13,7 @@ import {openSettingsSection} from '../../components/kite/config/registry';
 import {effectiveResearchVersion, type ResearchSurface} from './versionRouting';
 import {indiaMarketDate, isResearchFuturesMaster, type ResearchFuturesMaster, analyzeVisibleChain, expectedResearchOptionExchange, freshResearchSourceTime, futuresUniverseForEnabledExchanges, type DerivativesExchange} from './model';
 import './optionsIntelligence.css';
+import {ResearchSourceShell} from '../brokers/ResearchSourceShell';
 
 const ResearchHistory=lazy(()=>import('../research-workspace/ResearchWorkspace').then(m=>({default:m.ResearchWorkspace})));
 const KiteMarketData=lazy(()=>import('../../components/kite/MarketDataPane').then(m=>({default:m.MarketDataPane})));
@@ -30,7 +31,9 @@ async function getContracts(exchange: DerivativesExchange,accountId:string): Pro
 }
 
 type PaneProps={initialScreen?:Screen;researchSurface?:ResearchSurface;initialSymbol?:string};
-export function OptionsIntelligencePane(props:PaneProps={}) {
+export function OptionsIntelligencePane(props:PaneProps={}) {return <ResearchSourceShell><KiteResearchPane {...props}/></ResearchSourceShell>;}
+
+function KiteResearchPane(props:PaneProps={}) {
   const broker=useKiteStatus();
   const book=useView();
   return <AccountResearchPane key={book+':'+(broker.data?.account_id??'')} {...props}/>;
@@ -247,7 +250,7 @@ function AccountResearchPane({initialScreen='all',researchSurface='chain-oi',ini
     <details className="options-lab-boundary"><summary>Coverage and safety boundaries</summary>
       <p>Available: interactive All F&amp;O discovery, bounded manually sampled futures breadth, exchange/search filters, per-symbol expiry selection, observed IV-by-strike visualization, visible-strike OI, PCR, OI walls, limited max pain, and manual timestamp-verified futures positioning samples.</p>
       <p>The Research history workspace provides captured-history studies and explicit model exposure proxies. Continuous market-wide order flow, actual dealer ownership and unrestricted upstream code are not certified. Standalone strategy/payoff tools are removed from this research scope.</p>
-      <p>The independently developed research views make GET requests only and never authorize an order or change trade settings. When you select the existing KITE market-data view, its original local watchlist interactions remain available. Neither mode bypasses backend access controls.</p>
+      <p>The research views read broker data and save observations only when requested. They never authorize an order or change trade settings. When you select the existing KITE market-data view, its original local watchlist interactions remain available. Neither mode bypasses backend access controls.</p>
     </details>
   </section>;
 }

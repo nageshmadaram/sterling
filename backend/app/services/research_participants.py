@@ -3,12 +3,32 @@ import csv
 import hashlib
 import io
 from datetime import datetime, time as day_time
-from app.services.research_workspace import ResearchError, IST
+from app.services.research_workspace import ResearchError, ResearchUnavailable, IST
 
 COLUMNS = ['Client Type','Future Index Long','Future Index Short','Future Stock Long','Future Stock Short',
            'Option Index Call Long','Option Index Put Long','Option Index Call Short','Option Index Put Short',
            'Option Stock Call Long','Option Stock Put Long','Option Stock Call Short','Option Stock Put Short',
            'Total Long Contracts','Total Short Contracts']
+
+
+async def fetch_report(requested):
+    """Fixed-origin public acquisition; never accepts caller URLs or credentials."""
+    import httpx
+    url = 'https://nsearchives.nseindia.com/content/nsccl/fao_participant_oi_' + requested.strftime('%d%m%Y') + '.csv'
+    try:
+        async with httpx.AsyncClient(timeout=12, follow_redirects=False, trust_env=False) as client:
+            async with client.stream('GET', url, headers={'Accept': 'text/csv', 'User-Agent': 'Sterling-Research/1'}) as response:
+                if response.status_code != 200:
+                    raise ResearchUnavailable('NSE participant report is unavailable for this date; no substitute data was saved')
+                raw = bytearray()
+                async for chunk in response.aiter_bytes():
+                    raw.extend(chunk)
+                    if len(raw) > 1000000:
+                        raise ResearchUnavailable('Participant response exceeds the supported size')
+        text = raw.decode('utf-8-sig')
+    except (httpx.HTTPError, UnicodeError):
+        raise ResearchUnavailable('NSE participant source could not be read; no substitute data was saved') from None
+    return {**parse_report(text, requested), 'source_url': url}
 
 
 def parse_report(text, requested):

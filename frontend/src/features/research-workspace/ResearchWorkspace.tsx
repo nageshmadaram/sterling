@@ -9,10 +9,12 @@ import {deferredOiShare} from './chainAnalytics';
 import {SavedScreener} from './SavedScreener';
 import {ParticipantPositioning} from './ParticipantPositioning';
 
-const base='/api/v1/kite/research-workspace';
+const DEFAULT_BASE='/api/v1/kite/research-workspace';
+type WorkspaceProps={accountId:string;apiBase?:string;providerId?:string;canAcquire?:boolean;capabilities?:{chain:boolean;curve:boolean;history:boolean}};
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-export function ResearchWorkspace({accountId}:{accountId:string}){return <AccountWorkspace key={accountId} accountId={accountId}/>;}
-function AccountWorkspace({accountId}:{accountId:string}){
+export function ResearchWorkspace(props:WorkspaceProps){return <AccountWorkspace key={(props.apiBase??DEFAULT_BASE)+':'+props.accountId} {...props}/>;}
+function AccountWorkspace({accountId,apiBase:base=DEFAULT_BASE,providerId,canAcquire=true,capabilities={chain:true,curve:true,history:true}}:WorkspaceProps){
+  const validScope=(value:unknown,account:string,name:string,cursor=''):value is Workspace=>validWorkspace(value,account,name,cursor,providerId);
   const [underlying,setUnderlying]=useState('NIFTY');
   const [entry,setEntry]=useState('NIFTY');
   const [exchange,setExchange]=useState<'NFO'|'BFO'>('NFO');
@@ -21,6 +23,7 @@ function AccountWorkspace({accountId}:{accountId:string}){
   const [selected,setSelected]=useState('');
   const [inspected,setInspected]=useState<Snapshot|null>(null);
   const [expiry,setExpiry]=useState('');
+  const [captureExpiry,setCaptureExpiry]=useState('');
   const [playing,setPlaying]=useState(false);
   const [candleIndex,setCandleIndex]=useState(0);
   const [busy,setBusy]=useState(false);
@@ -30,13 +33,13 @@ function AccountWorkspace({accountId}:{accountId:string}){
   const enabled=useKiteExchanges();
   const venueEnabled=enabled.includes(exchange);
   useEffect(()=>{generation.current++;setBusy(false);setPlaying(false);setMessage('');setError('');setCursor('');return()=>{generation.current++;};},[accountId,underlying,exchange,venueEnabled]);
-  const query=useQuery({queryKey:['research-workspace',accountId,underlying,cursor],enabled:loaded,
+  const query=useQuery({queryKey:['research-workspace',base,accountId,underlying,cursor],enabled:loaded,
     queryFn:async()=>{
       const result=await api.get<Workspace>(base+'?'+new URLSearchParams({account_id:accountId,underlying,cursor}));
-      if(!validWorkspace(result,accountId,underlying,cursor))throw new Error('Stored research identity was not confirmed.');
+      if(!validScope(result,accountId,underlying,cursor))throw new Error('Stored research identity was not confirmed.');
       return result;
     },retry:false,staleTime:0,refetchOnWindowFocus:false});
-  const data=!query.isError&&validWorkspace(query.data,accountId,underlying,cursor)?query.data:undefined;
+  const data=!query.isError&&validScope(query.data,accountId,underlying,cursor)?query.data:undefined;
   const snapshots=useMemo(()=>{const rows=data?.snapshots.filter(row=>row.exchange===exchange)??[];if(inspected&&inspected.underlying===underlying&&inspected.exchange===exchange&&!rows.some(r=>r.id===inspected.id))rows.push(inspected);return rows.sort((a,b)=>a.asof_ms-b.asof_ms||a.id.localeCompare(b.id));},[data,exchange,underlying,inspected]);
   const snapshot=selected?snapshots.find(row=>row.id===selected):snapshots.at(-1);
   const position=snapshot?snapshots.indexOf(snapshot):0;
@@ -56,7 +59,7 @@ function AccountWorkspace({accountId}:{accountId:string}){
       const response=await fn() as {account_id?:string;snapshot?:Snapshot};
       if(current!==generation.current)return;
       if(response.account_id!==accountId)throw new Error('Response account identity was not confirmed.');
-      if(response.snapshot){if(!validWorkspace({account_id:accountId,underlying,snapshots:[response.snapshot],snapshot_count:1,returned_limit:200},accountId,underlying))throw new Error('Captured observation scope or shape was not confirmed.');setInspected(response.snapshot);setSelected(response.snapshot.id);}
+      if(response.snapshot){if(!validScope({account_id:accountId,underlying,snapshots:[response.snapshot],snapshot_count:1,returned_limit:200},accountId,underlying))throw new Error('Captured observation scope or shape was not confirmed.');setInspected(response.snapshot);setSelected(response.snapshot.id);}
       setLoaded(true);if(cursor)setCursor('');else await query.refetch();
       if(current===generation.current){setMessage(success);return true;}
     }catch(cause){if(current===generation.current)setError(cause instanceof Error?cause.message:'Research save failed.');}
@@ -66,12 +69,12 @@ function AccountWorkspace({accountId}:{accountId:string}){
     if(busy)return;const current=++generation.current;setBusy(true);setError('');setPlaying(false);
     try{const result=await api.get<{account_id:string;snapshot:Snapshot}>(base+'/observation/'+encodeURIComponent(identity)+'?'+new URLSearchParams({account_id:accountId}));
       if(current!==generation.current)return;
-      if(result.account_id!==accountId||result.snapshot?.id!==identity||result.snapshot?.exchange!==venue||!validWorkspace({account_id:accountId,underlying:symbol,snapshots:[result.snapshot],snapshot_count:1,returned_limit:200},accountId,symbol))throw new Error('Selected observation identity was not confirmed.');
+      if(result.account_id!==accountId||result.snapshot?.id!==identity||result.snapshot?.exchange!==venue||!validScope({account_id:accountId,underlying:symbol,snapshots:[result.snapshot],snapshot_count:1,returned_limit:200},accountId,symbol))throw new Error('Selected observation identity was not confirmed.');
       setEntry(symbol);setUnderlying(symbol);setExchange(venue);setInspected(result.snapshot);setSelected(identity);setLoaded(true);setCursor('');if(symbol===underlying&&venue===exchange&&!cursor)void query.refetch();
     }catch(error){if(current===generation.current)setError(error instanceof Error?error.message:'Selected observation could not be read.');}
     finally{if(current===generation.current)setBusy(false);}
   };
-  const capture=(kind:'chain'|'curve')=>action(()=>api.post(base+'/capture',{account_id:accountId,underlying,exchange,kind}),'Verified observation saved.');
+  const capture=(kind:'chain'|'curve')=>action(()=>api.post(base+'/capture',{account_id:accountId,underlying,exchange,kind,...(providerId&&captureExpiry&&kind==='chain'?{expiry:captureExpiry}:{})}),'Verified observation saved.');
   const [optionContract,setOptionContract]=useState<{side:'call'|'put';strike:number}|null>(null);
   const [historyContract,setHistoryContract]=useState('');const [from,setFrom]=useState('');const [to,setTo]=useState('');const [interval,setIntervalChoice]=useState('day');
   const curve=[...snapshots].reverse().find(s=>s.kind==='curve');
@@ -84,10 +87,11 @@ function AccountWorkspace({accountId}:{accountId:string}){
     <form className="research-controls" onSubmit={event=>{event.preventDefault();if(!/^[A-Z0-9 .&_/-]{1,50}$/.test(entry.trim())){setError('Enter a valid uppercase underlying.');return;}setUnderlying(entry.trim());setLoaded(true);setSelected('');setPlaying(false);}}>
       <label>Research underlying<input value={entry} maxLength={50} onChange={e=>setEntry(e.target.value.toUpperCase())}/></label>
       <label>Research venue<select value={exchange} onChange={e=>{setExchange(e.target.value as 'NFO'|'BFO');setSelected('');}}><option>NFO</option><option>BFO</option></select></label>
+      {providerId&&<label className="research-expiry-control">Capture expiry (optional)<input type="date" value={captureExpiry} onChange={e=>setCaptureExpiry(e.target.value)}/></label>}
       <button type="submit" disabled={busy}>Load saved research</button>
     </form>
     {!venueEnabled&&<p role="status">This venue is disabled in Exchange Filters. Stored history remains readable; new provider requests are disabled.</p>}
-    <div className="research-actions"><button disabled={busy||!venueEnabled} onClick={()=>void capture('chain')}>Capture OI / IV observation</button><button disabled={busy||!venueEnabled} onClick={()=>void capture('curve')}>Capture futures curve</button></div>
+    <div className="research-actions"><button disabled={busy||!venueEnabled||!canAcquire||!capabilities.chain} onClick={()=>void capture('chain')}>Capture OI / IV observation</button><button disabled={busy||!venueEnabled||!canAcquire||!capabilities.curve} onClick={()=>void capture('curve')}>Capture futures curve</button></div>
     {busy&&<p role="status">Saving research…</p>}{query.isFetching&&<p role="status">Loading saved research…</p>}
     {(error||query.isError)&&<p role="alert">{error||'Research storage could not be read. Reload to retry; retained results are hidden.'}</p>}
     {message&&<p role="status">{message}</p>}
@@ -107,7 +111,7 @@ function AccountWorkspace({accountId}:{accountId:string}){
             <label>Recorded expiry<select value={selectedExpiry.expiry} onChange={e=>setExpiry(e.target.value)}>{snapshot.expiries.map(row=><option key={row.expiry}>{row.expiry}</option>)}</select></label>
             <p>Spot {n(snapshot.spot)} · Call OI {n(selectedExpiry.call_oi)} · Put OI {n(selectedExpiry.put_oi)} · PCR {n(selectedExpiry.pcr)}</p>
             <ChainStudies snapshot={snapshot} expiry={selectedExpiry} previous={snapshots.slice(0,position).filter((r):r is Extract<Snapshot,{kind:'chain'}>=>r.kind==='chain').at(-1)} earlier={snapshots.slice(0,position).filter((r):r is Extract<Snapshot,{kind:'chain'}>=>r.kind==='chain').at(-2)} onHistory={(side,strike)=>setOptionContract({side,strike})}/>
-            {optionContract&&<form onSubmit={e=>{e.preventDefault();void action(()=>api.post(base+'/option-history',{account_id:accountId,snapshot_id:snapshot.id,expiry:selectedExpiry.expiry,strike:optionContract.strike,side:optionContract.side,from_date:from,to_date:to,interval}),'Verified contract history saved.');}}><h5>Option contract history: {optionContract.side} {n(optionContract.strike)}</h5><label>Option history from<input type="date" required value={from} onChange={e=>setFrom(e.target.value)}/></label><label>Option history to<input type="date" required value={to} onChange={e=>setTo(e.target.value)}/></label><label>Option history interval<select value={interval} onChange={e=>setIntervalChoice(e.target.value)}>{['day','5minute','15minute','60minute'].map(i=><option key={i}>{i}</option>)}</select></label><button disabled={busy||!venueEnabled}>Fetch verified option history</button><button type="button" onClick={()=>setOptionContract(null)}>Cancel contract selection</button></form>}
+            {optionContract&&<form onSubmit={e=>{e.preventDefault();void action(()=>api.post(base+'/option-history',{account_id:accountId,snapshot_id:snapshot.id,expiry:selectedExpiry.expiry,strike:optionContract.strike,side:optionContract.side,from_date:from,to_date:to,interval}),'Verified contract history saved.');}}><h5>Option contract history: {optionContract.side} {n(optionContract.strike)}</h5><label>Option history from<input type="date" required value={from} onChange={e=>setFrom(e.target.value)}/></label><label>Option history to<input type="date" required value={to} onChange={e=>setTo(e.target.value)}/></label><label>Option history interval<select value={interval} onChange={e=>setIntervalChoice(e.target.value)}>{['day','5minute','15minute','60minute'].map(i=><option key={i}>{i}</option>)}</select></label><button disabled={busy||!venueEnabled||!canAcquire||!capabilities.history}>Fetch verified option history</button><button type="button" onClick={()=>setOptionContract(null)}>Cancel contract selection</button></form>}
             <HistoryChart snapshots={snapshots} expiry={selectedExpiry.expiry}/>
             <div className="research-table" role="region" aria-label="Recorded strike OI and IV table scroll area" tabIndex={0}><table><caption>Recorded strike OI and reported annual IV (%)</caption><thead><tr><th>Strike</th><th>Call OI</th><th>Put OI</th><th>Call IV</th><th>Put IV</th></tr></thead><tbody>{selectedExpiry.rows.map(row=><tr key={row.strike}><td>{n(row.strike)}</td><td>{n(row.call_oi)}</td><td>{n(row.put_oi)}</td><td>{n(row.call_iv)}</td><td>{n(row.put_iv)}</td></tr>)}</tbody></table></div>
           </>}
@@ -134,8 +138,8 @@ function AccountWorkspace({accountId}:{accountId:string}){
         <label>Candle interval<select value={interval} onChange={e=>setIntervalChoice(e.target.value)}>{['day','5minute','15minute','60minute'].map(i=><option key={i}>{i}</option>)}</select></label><button disabled={busy||!venueEnabled||!activeContracts.some(c=>c.contract===historyContract)}>Fetch and save historical OI</button>
       </form>
     </details>
-    <SavedScreener accountId={accountId} exchange={exchange} providerAllowed={venueEnabled} onSelect={(symbol,venue,identity)=>void inspect(symbol,venue,identity)}/>
-    <ParticipantPositioning accountId={accountId}/>
+    <SavedScreener apiBase={base} accountId={accountId} exchange={exchange} providerAllowed={venueEnabled&&canAcquire&&capabilities.chain} onSelect={(symbol,venue,identity)=>void inspect(symbol,venue,identity)}/>
+    <ParticipantPositioning apiBase={base} providerId={providerId} accountId={accountId}/>
   </section>;
 }
 

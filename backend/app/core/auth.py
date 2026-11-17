@@ -73,8 +73,11 @@ def _live_account_exists() -> bool:
     """
     try:
         from app.services.exchanges.kite import accounts as kite_accounts
+        from app.services import db
+        from app.core.native_broker_authority import native_broker_authority_present
 
-        return any(getattr(a, "is_paper", True) is False for a in kite_accounts.all_accounts())
+        return (any(getattr(a, "is_paper", True) is False for a in kite_accounts.all_accounts())
+                or (db.is_available() and native_broker_authority_present()))
     except Exception:  # noqa: BLE001
         return True
 

@@ -224,12 +224,14 @@ def connection():
         raise ResearchUnavailable("Research storage unavailable; no save was performed") from None
 
 
-def archive(owner, account, snapshot):
+def archive(owner, account, snapshot, *, guard=None):
     raw = json.dumps(snapshot, sort_keys=True, allow_nan=False, separators=(",", ":"))
     if len(raw.encode()) > 500000:
         raise ResearchError("Research snapshot exceeds the supported storage size")
     identity = hashlib.sha256(raw.encode()).hexdigest()
     with connection() as conn:
+        if guard is not None:
+            guard(conn)
         if conn.execute("SELECT 1 FROM research_snapshots WHERE owner=? AND account=? AND id=?", (owner, account, identity)).fetchone():
             return {"id": identity, **snapshot}
         if conn.execute("SELECT COUNT(*) FROM research_snapshots WHERE owner=? AND account=?", (owner, account)).fetchone()[0] >= MAX_SNAPSHOTS:
