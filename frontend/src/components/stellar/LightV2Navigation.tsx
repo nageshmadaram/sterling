@@ -5,6 +5,7 @@ import {useModalLayer} from '../../hooks/useModalLayer';
 import {useMobileBackLayer} from '../../hooks/useMobileBackLayer';
 import {useExperienceOptions, canOpenKiteNavigation} from '../../store/useExperienceOptions';
 import {useKiteSettings} from '../../store/useKiteSettings';
+import {toggleKiteStatusCard} from '../../store/useKiteStatusCardStore';
 import {readControlPage} from '../../control/navigation';
 import type {NavItem} from '../kite/KiteLayout';
 import {WORKSPACE_GLYPHS, WORKSPACE_NAMES, type Workspace} from '../WorkspaceChooser';
@@ -38,6 +39,7 @@ const currentLabel=(current:string)=>current==='home'?'Workspace overview':
 export function LightV2Navigation({current,session,githubAllowed,allowed,onNavigate,onChoose}:Props){
   const [open,setOpen]=useState(false);
   const [query,setQuery]=useState('');
+  const [toolsOpen,setToolsOpen]=useState(false);
   const [activeModule,setActiveModule]=useState<NavItem>(initialModule);
   const panel=useRef<HTMLElement>(null);
   const id=useId();
@@ -75,6 +77,8 @@ export function LightV2Navigation({current,session,githubAllowed,allowed,onNavig
     window.dispatchEvent(new CustomEvent('kite-nav-click',{detail:module}));
   };
   const openProfile=()=>{close();requestAnimationFrame(()=>window.dispatchEvent(new CustomEvent('sterling-open-profile',{detail:{section:'profile'}})));};
+  const kiteAction=(name:string)=>{close();requestAnimationFrame(()=>window.dispatchEvent(new Event(name)));};
+  const brokerStatus=()=>{close();toggleKiteStatusCard();};
   const normalized=query.trim().toLocaleLowerCase();
   const matches=(label:string)=>!normalized||label.toLocaleLowerCase().includes(normalized);
   const available=workspaces.filter(workspace=>session.features[workspace]&&session.visibility?.[workspace]!==false);
@@ -121,6 +125,14 @@ export function LightV2Navigation({current,session,githubAllowed,allowed,onNavig
               </button>)}</div>
             </section>;
           })}
+          {current==='kite'&&allowed&&!normalized&&<section className="lightv2-nav-group">
+            <button className="lightv2-nav-group-trigger" type="button" aria-expanded={toolsOpen} aria-controls={id+'-tools'} onClick={()=>setToolsOpen(value=>!value)}><Glyph name="settings" size={17}/><span>Tools</span><Glyph name="chevron-down" size={16}/></button>
+            <div className="lightv2-nav-group-items" hidden={!toolsOpen} id={id+'-tools'}>
+              <button type="button" className="lightv2-nav-link" onClick={()=>kiteAction('kite-open-command-palette')}><Glyph name="search" size={18}/><span>Search &amp; commands</span></button>
+              <button type="button" className="lightv2-nav-link" onClick={()=>kiteAction('kite-open-customize-layout')}><Glyph name="layers" size={18}/><span>Customize layout</span></button>
+              <button type="button" className="lightv2-nav-link" onClick={brokerStatus}><Glyph name="shield" size={18}/><span>Broker status</span></button>
+            </div>
+          </section>}
           {noResults&&<p className="lightv2-nav-empty">No matching pages. Try another search.</p>}
           {current!=='kite'&&canKite&&!normalized&&<p className="lightv2-nav-hint">Choose KITE to browse its trading, research and system modules.</p>}
         </div>
