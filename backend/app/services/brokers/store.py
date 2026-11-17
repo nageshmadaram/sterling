@@ -145,6 +145,13 @@ def grant(actor, owner, enabled, expires, revision):
             raise Conflict('Broker permission changed; reload before saving.')
         c.execute('INSERT OR REPLACE INTO broker_login_grants VALUES(?,?,?,?,?)',
                   (owner, int(enabled), expires, revision + 1, actor))
+        if not enabled:
+            # Regranting authority must not resurrect an old callback or token.
+            # Increment every active source revision so in-flight saves fail CAS.
+            c.execute('DELETE FROM broker_login_attempts WHERE owner=?', (owner,))
+            c.execute("""UPDATE broker_connections SET token_enc='',broker_user='',
+                status='disconnected',verified=NULL,valid_until=NULL,revision=revision+1
+                WHERE owner=? AND status<>'archived'""", (owner,))
         account_policy.audit(c, actor, owner, 'brokers.login_grant',
                              {'enabled': bool(old and old['enabled'])}, {'enabled': enabled, 'expires': expires}, now_ms())
     return permission(owner)

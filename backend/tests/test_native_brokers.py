@@ -292,3 +292,26 @@ def test_native_credentials_participate_in_existing_authority_and_integrity_guar
     # Removing one's own credentials does not require decrypting a corrupt row.
     assert http.delete('/api/v1/brokers/' + account['id'], params={'revision': row['revision']}).status_code == 200
     assert native_broker_authority_present() is False
+
+
+def test_regrant_does_not_resurrect_revoked_sessions_or_callbacks(setup):
+    http, _, calls, _ = setup
+    dhan = create(http, 'dhan')
+    connected = http.post('/api/v1/brokers/' + dhan['id'] + '/token',
+        json={'revision': dhan['revision'], 'access_token': 'synthetic-dhan-token'}).json()
+    upstox = create(http)
+    pending, state = start(http, upstox)
+    store.grant('default', 'alice', False, None, 1)
+    store.grant('default', 'alice', True, None, 2)
+    listing = http.get('/api/v1/brokers').json()['connections']
+    assert all(c['status'] == 'disconnected' and c['credentials_saved'] for c in listing)
+    with db.connection() as c:
+        assert c.execute('SELECT COUNT(*) FROM broker_login_attempts').fetchone()[0] == 0
+        assert c.execute("SELECT COUNT(*) FROM broker_connections WHERE token_enc<>''").fetchone()[0] == 0
+    result = http.get('/api/v1/brokers/oauth/upstox/callback',
+        params={'state': state, 'code': 'pre-revocation-code'}, follow_redirects=False)
+    assert result.headers['location'].endswith('broker_result=failed')
+    assert len(calls) == 1  # Only the original Dhan profile; no stale exchange.
+    for account, revision in ((dhan, connected['revision']), (upstox, pending['revision'])):
+        with pytest.raises(store.Conflict):
+            store.save_session('alice', account['id'], revision, 'stale-provider-token', 'CLIENT1')

@@ -46,7 +46,9 @@ Argon2id administrator, irrespective of ENVIRONMENT. Native secret presence join
 startup and anonymous-development authority detection. The encrypted columns use
 the shared *_enc convention so startup inspects their integrity too. Responses
 never return saved keys or tokens. Credential rotation clears the session and
-pending callbacks. Broker/client identity cannot be reassigned through an edit.
+pending callbacks. Explicit native-grant revocation also clears active tokens and
+pending callbacks and increments source revisions; a later regrant cannot revive
+an old session or in-flight save. Broker/client identity cannot be reassigned through an edit.
 Connection removal clears credential material while preserving its immutable
 source identity and owned research; it is an archived connection, not a purge.
 Limits:20current saved connections and200current/archived identities per owner.
