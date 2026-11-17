@@ -430,3 +430,52 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
   max-height: none !important;
   overflow: visible !important;
 }
+
+/* Keep the pipeline useful when the GitHub observer is unavailable. Unknown
+   stages are informational, not disabled-looking controls that do nothing. */
+.delivery-unverified-stages {
+  min-width: 0;
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--rc-border);
+  border-radius: 12px;
+  background: var(--rc-card);
+}
+.delivery-unverified-stages > p {
+  margin: 0;
+  color: var(--rc-muted);
+  line-height: 1.6;
+  font-size: var(--sdl-type-footnote-size);
+}
+.delivery-unverified-stages > ol {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(165px,100%),1fr));
+  padding: 0;
+  margin: 0;
+  gap: 9px;
+  list-style: none;
+}
+.delivery-unverified-stages > ol > li {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px dashed var(--rc-border);
+  border-radius: 10px;
+  background: var(--rc-inset);
+}
+.delivery-unverified-stages > ol > li > span,
+.delivery-unverified-stages > ol > li > small {
+  color: var(--rc-muted);
+  font-size: var(--sdl-type-caption-size);
+}
+.delivery-unverified-stages > ol > li > strong {
+  overflow-wrap: anywhere;
+  font-size: var(--sdl-type-footnote-size);
+}
+.sterling-pr-report .delivery-connection-details > h4 {
+  margin: 4px 0 12px;
+  font-size: var(--sdl-type-footnote-size);
+  font-weight: 750;
+}
