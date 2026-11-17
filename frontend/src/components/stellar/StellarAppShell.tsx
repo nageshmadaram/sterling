@@ -10,6 +10,7 @@ import {useAppearance} from '../../appearance/store';
 import {useSetTheme} from '../../store/useStore';
 import {DEFAULT_EXPERIENCE_OPTIONS,useExperienceOptions,canOpenKiteNavigation} from '../../store/useExperienceOptions';
 import {useKiteSettings} from '../../store/useKiteSettings';
+import {openKiteStatusCard} from '../../store/useKiteStatusCardStore';
 import {AccountMenu} from '../AccountMenu';
 import {SterlingLogo} from '../SterlingLogo';
 import {WORKSPACE_GLYPHS, WORKSPACE_NAMES, type Workspace} from '../WorkspaceChooser';
@@ -170,7 +171,10 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
         <button type="button" className="st-nav-group-toggle" title={group} aria-label={group} aria-expanded={expanded} aria-controls={panelId} onClick={() => preferences.update({expandedGroups:{...preferences.expandedGroups,[group]:!expanded}})}>
           <Glyph name={group === 'Trading' ? 'activity' : group === 'Research' ? 'search' : 'settings'} size={15}/><span className="st-nav-label">{group}</span><span className="st-nav-group-chevron" aria-hidden="true"><Glyph name="chevron-down" size={13}/></span>
         </button>
-        <div id={panelId} className="st-nav-group-items" role="group" aria-label={`${group} modules`} hidden={!expanded}>{items.map(module => <button key={module.id} title={module.label} type="button" aria-current={current === 'kite' && activeModule === module.id ? 'page' : undefined} onClick={() => goModule(module.id)}><Glyph name={module.icon} size={17}/><span>{module.label}</span>{current === 'kite' && activeModule === module.id && <i/>}</button>)}</div>
+        <div id={panelId} className="st-nav-group-items" role="group" aria-label={`${group} modules`} hidden={!expanded}>{items.map(module => <button key={module.id} title={module.label} type="button" aria-current={current === 'kite' && activeModule === module.id ? 'page' : undefined} onClick={() => goModule(module.id)}><Glyph name={module.icon} size={17}/><span>{module.label}</span>{current === 'kite' && activeModule === module.id && <i/>}</button>)}
+          {lightV2 && group === 'System' && current === 'kite' && allowed && <button type="button" onClick={() => {setDrawer(false); window.dispatchEvent(new Event('sterling-kite-customize-layout'));}}><Glyph name="settings" size={17}/><span>Customize layout</span></button>}
+          {lightV2 && group === 'System' && current === 'kite' && allowed && <button type="button" onClick={() => {setDrawer(false); openKiteStatusCard();}}><Glyph name="shield" size={17}/><span>Broker account &amp; session</span></button>}
+        </div>
       </div>;
     })}</nav>}</div>
     <div className="st-sidebar-footer"><div className="st-sidebar-note"><span className="st-status-dot" data-tone={session ? 'positive' : 'warning'}/><span>{session ? 'Authenticated session' : 'Verifying access'}</span></div><button type="button" className="st-appearance-button" aria-label="Account & appearance" title="Account appearance" onClick={() => account('appearance')}><Glyph name="settings" size={17}/><span>Account & appearance</span><small>{dark ? 'DARK' : 'LIGHT'}</small></button><div className="st-sidebar-edition"><span>{control ? 'CONTROL' : lightV2 ? 'LIGHT V2' : 'STELLAR'}</span><span>STERLING WORKSPACE</span></div></div>
