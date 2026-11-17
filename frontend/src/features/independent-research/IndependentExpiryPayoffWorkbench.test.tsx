@@ -178,4 +178,66 @@ describe('Standalone Sterling independent expiry payoff workbench',()=>{
     expect(screen.getByRole('button',{name:'Prepare configuration JSON'})).toBeDisabled();
   });
 
+  it('starts stress inputs empty, previews explicit assumptions and confirms scenario replacement',()=>{
+    render(<IndependentExpiryPayoffWorkbench/>);configureOneCall();
+    const prices=screen.getByLabelText('Scenario matrix expiry prices');
+    expect(screen.getByLabelText('Stress reference price')).toHaveValue('');
+    expect(screen.getByRole('button',{name:'Use stress prices'})).toBeDisabled();
+    fireEvent.change(prices,{target:{value:'80,120'}});
+    fireEvent.change(screen.getByLabelText('Stress reference price'),{target:{value:'100'}});
+    fireEvent.change(screen.getByLabelText('Stress percentage changes'),{target:{value:'-10,0,+10'}});
+    expect(screen.getByText('Preview expiry prices (₹): 90,100,110')).toBeTruthy();
+    expect(prices).toHaveValue('80,120');
+    fireEvent.click(screen.getByRole('button',{name:'Use stress prices'}));
+    expect(screen.getByRole('group',{name:'Confirm scenario replacement'})).toBeTruthy();
+    fireEvent.click(screen.getByRole('button',{name:'Cancel scenario replacement'}));
+    expect(prices).toHaveValue('80,120');
+    fireEvent.click(screen.getByRole('button',{name:'Use stress prices'}));
+    fireEvent.click(screen.getByRole('button',{name:'Confirm replace scenarios'}));
+    expect(prices).toHaveValue('90,100,110');
+    expect(screen.getByRole('row',{name:/₹90.00/})).toBeTruthy();
+    fireEvent.click(screen.getByRole('button',{name:'Prepare configuration JSON'}));
+    const saved=JSON.parse((screen.getByLabelText('Research configuration JSON') as HTMLTextAreaElement).value);
+    expect(saved.scenarioPrices).toEqual([90,100,110]);
+    expect(saved.provenance).toBe('manual-unverified');
+  });
+  it('invalidates stress replacement confirmation after input or matrix edits and rejects partial results',()=>{
+    render(<IndependentExpiryPayoffWorkbench/>);configureOneCall();
+    fireEvent.change(screen.getByLabelText('Scenario matrix expiry prices'),{target:{value:'80'}});
+    fireEvent.change(screen.getByLabelText('Stress reference price'),{target:{value:'100'}});
+    fireEvent.change(screen.getByLabelText('Stress percentage changes'),{target:{value:'-10'}});
+    fireEvent.click(screen.getByRole('button',{name:'Use stress prices'}));
+    fireEvent.change(screen.getByLabelText('Stress percentage changes'),{target:{value:'0,0'}});
+    expect(screen.queryByRole('group',{name:'Confirm scenario replacement'})).toBeNull();
+    expect(screen.getByRole('button',{name:'Use stress prices'})).toBeDisabled();
+    expect(screen.getByLabelText('Scenario matrix expiry prices')).toHaveValue('80');
+    fireEvent.change(screen.getByLabelText('Stress percentage changes'),{target:{value:'10'}});
+    fireEvent.click(screen.getByRole('button',{name:'Use stress prices'}));
+    fireEvent.change(screen.getByLabelText('Scenario matrix expiry prices'),{target:{value:'90'}});
+    expect(screen.queryByRole('group',{name:'Confirm scenario replacement'})).toBeNull();
+  });
+  it('imports tiny scenarios without exponent text, clears stress drafts and permits re-export',()=>{
+    render(<IndependentExpiryPayoffWorkbench/>);configureOneCall();
+    fireEvent.change(screen.getByLabelText('Stress reference price'),{target:{value:'100'}});
+    fireEvent.change(screen.getByLabelText('Stress percentage changes'),{target:{value:'0'}});
+    fireEvent.click(screen.getByRole('button',{name:'Prepare configuration JSON'}));
+    const field=screen.getByLabelText('Research configuration JSON') as HTMLTextAreaElement;
+    const saved=JSON.parse(field.value);saved.scenarioPrices=[0.00000001,0];
+    fireEvent.change(field,{target:{value:JSON.stringify(saved)}});
+    fireEvent.click(screen.getByRole('button',{name:'Import manual configuration'}));
+    fireEvent.click(screen.getByRole('button',{name:'Confirm import replacement'}));
+    expect(screen.getByLabelText('Scenario matrix expiry prices')).toHaveValue('0.00000001,0');
+    expect(screen.getByLabelText('Stress reference price')).toHaveValue('');
+    expect(screen.getByLabelText('Stress percentage changes')).toHaveValue('');
+    expect(screen.getByRole('button',{name:'Prepare configuration JSON'})).toBeEnabled();
+    fireEvent.click(screen.getByRole('button',{name:'Prepare configuration JSON'}));
+    expect(JSON.parse(field.value).scenarioPrices).toEqual([0.00000001,0]);
+  });
+  it('does not accept manual precision already lost during numeric coercion',()=>{
+    render(<IndependentExpiryPayoffWorkbench/>);configureOneCall();
+    fireEvent.change(screen.getByLabelText('Leg 1 premium'),{target:{value:'10.000000000000001'}});
+    expect(screen.queryByText('Unbounded +∞')).toBeNull();
+    expect(screen.getByRole('alert')).toBeTruthy();
+  });
+
 });

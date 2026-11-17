@@ -1,4 +1,4 @@
-import {analyzeExpiryPayoff,validExpiryScenarioPrice,type PayoffLeg} from './expiryPayoff';
+import {analyzeExpiryPayoff,parseManualInrAmount,validExpiryScenarioPrice,type PayoffLeg} from './expiryPayoff';
 
 /** Portable user-owned assumptions. No browser persistence, account credentials,
  * broker observations, model outputs or executable fields are accepted. */
@@ -14,6 +14,13 @@ export function parseResearchConfiguration(text:string):Admission {
   if(text.length>65_536)return{ok:false,error:'Configuration exceeds the 64 KiB character limit.'};
   let raw:unknown;
   try{raw=JSON.parse(text);}catch{return{ok:false,error:'Configuration must be valid JSON.'};}
+  // JSON.parse has already checked syntax. Scan whole string literals OR
+  // numeric literals so digits inside escaped identifiers are never inspected.
+  // All numeric fields in this schema are integers or eight-decimal amounts.
+  // Inspect their source spelling before accepting JSON.parse's rounded number.
+  const literals=text.match(/"(?:[^"\\]|\\.)*"|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/g)??[];
+  if(literals.some(token=>!token.startsWith('"')&&parseManualInrAmount(token)===null))
+    return{ok:false,error:'Configuration numbers must preserve their exact entered value within eight decimal places.'};
   if(!record(raw)||!exactKeys(raw,['schema','version','provenance','underlying','expiry','legs','scenarioPrices'])||
     raw.schema!=='sterling-expiry-research'||raw.version!==1||raw.provenance!=='manual-unverified')
     return{ok:false,error:'Unsupported configuration schema or provenance. Only manual assumptions are accepted.'};
@@ -30,8 +37,9 @@ export function parseResearchConfiguration(text:string):Admission {
   const analysis=analyzeExpiryPayoff(legs);
   if(!analysis.ok)return{ok:false,error:analysis.errors.join(' ')};
   if(!Array.isArray(raw.scenarioPrices)||raw.scenarioPrices.length>24||
-    raw.scenarioPrices.some(price=>!validExpiryScenarioPrice(price)))
-    return{ok:false,error:'Enter at most 24 valid manual expiry prices.'};
+    raw.scenarioPrices.some(price=>!validExpiryScenarioPrice(price))||
+    new Set(raw.scenarioPrices).size!==raw.scenarioPrices.length)
+    return{ok:false,error:'Enter at most 24 distinct valid manual expiry prices.'};
   return {ok:true,value:{schema:'sterling-expiry-research',version:1,provenance:'manual-unverified',
     underlying:raw.underlying,expiry:raw.expiry,legs:legs.map(leg=>({...leg})),scenarioPrices:[...raw.scenarioPrices]}};
 }

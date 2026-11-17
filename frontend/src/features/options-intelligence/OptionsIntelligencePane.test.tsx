@@ -104,14 +104,19 @@ it('opens the manual payoff workbench without fetching broker data and resets it
   expect(screen.getByRole('button',{name:'Expiry payoff'})).toHaveAttribute('aria-current','page');
   const underlying=screen.getByLabelText('Strategy underlying');
   fireEvent.change(underlying,{target:{value:'NIFTY'}});
+  fireEvent.change(screen.getByLabelText('Stress reference price'),{target:{value:'100'}});
+  fireEvent.change(screen.getByLabelText('Stress percentage changes'),{target:{value:'-10,0,10'}});
   fireEvent.click(screen.getByRole('button',{name:'All F&O'}));
   fireEvent.click(screen.getByRole('button',{name:'Expiry payoff'}));
   expect(screen.getByLabelText('Strategy underlying')).toHaveValue('NIFTY');
+  expect(screen.getByLabelText('Stress reference price')).toHaveValue('100');
   state.account='broker-b';
   view.rerender(<QueryClientProvider client={client}><OptionsIntelligencePane/></QueryClientProvider>);
   expect(screen.queryByRole('heading',{name:'Expiry payoff laboratory'})).toBeNull();
   fireEvent.click(screen.getByRole('button',{name:'Expiry payoff'}));
   expect(await screen.findByLabelText('Strategy underlying')).toHaveValue('');
+  expect(screen.getByLabelText('Stress reference price')).toHaveValue('');
+  expect(screen.getByLabelText('Stress percentage changes')).toHaveValue('');
   expect(state.get).not.toHaveBeenCalled();
 });
 it('keeps the payoff entry hidden when Extended is disabled',()=>{

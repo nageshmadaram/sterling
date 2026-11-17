@@ -32,3 +32,18 @@ it('detaches admitted inputs from later editing',()=>{
   first.value.legs[0].strike=999;
   expect(sample.legs[0].strike).toBe(100);
 });
+it('rejects JSON numeric precision lost by JSON.parse, without scanning numbers inside strings',()=>{
+  const text=JSON.stringify(sample);
+  for(const raw of ['100.000000000000001','99999999.99999998','1e-999']){
+    expect(parseResearchConfiguration(text.replace('"strike":100','"strike":'+raw)).ok).toBe(false);
+  }
+  expect(parseResearchConfiguration(text.replace('"scenarioPrices":[0,100,110]',
+    '"scenarioPrices":[100.000000000000001]')).ok).toBe(false);
+  expect(parseResearchConfiguration(JSON.stringify({...sample,underlying:'100.000000000000001'})).ok).toBe(true);
+  expect(parseResearchConfiguration(text.replace('"underlying":"NIFTY"','"underlying":"\\u0031E999"')).ok).toBe(true);
+});
+it('refuses duplicate scenario prices while retaining tiny numeric export compatibility',()=>{
+  expect(parseResearchConfiguration(JSON.stringify({...sample,scenarioPrices:[100,100]})).ok).toBe(false);
+  const tiny={...sample,scenarioPrices:[0.00000001,0]};
+  expect(parseResearchConfiguration(exportResearchConfiguration(tiny)!)).toEqual({ok:true,value:tiny});
+});
