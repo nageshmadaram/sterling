@@ -72,6 +72,20 @@
 :root[data-appearance="lightv2"] .st-breadcrumb{flex:1;min-width:0;gap:8px}
 :root[data-appearance="lightv2"] .st-breadcrumb strong{font-size:14px;font-weight:650;color:#262b30}
 :root[data-appearance="lightv2"] .st-system-pulse{background:#fbfbfb;min-height:30px}
+:root[data-appearance="lightv2"] .st-system-pulse:empty{display:none}
+/* The media deck's classic 100dvh-minus-56px height is too tall beneath
+   LightV2's shell header. The stage, not the viewport, owns player height. */
+:root[data-appearance="lightv2"][data-workspace="radio"] .st-stage,
+:root[data-appearance="lightv2"][data-workspace="tv"] .st-stage{
+  overflow:hidden;scrollbar-gutter:auto;
+}
+:root[data-appearance="lightv2"] .st-stage .workspace-media-deck[data-active="true"]{
+  height:100%;max-height:100%;min-height:0;
+}
+:root[data-appearance="lightv2"] .st-stage .workspace-media-layer,
+:root[data-appearance="lightv2"] .st-stage .workspace-media-layer>.workspace-media{
+  min-height:0;max-height:100%;
+}
 :root[data-appearance="lightv2"] .st-drawer-backdrop{
   display:flex;align-items:stretch;justify-content:flex-start;
   padding:0;overscroll-behavior:contain;
