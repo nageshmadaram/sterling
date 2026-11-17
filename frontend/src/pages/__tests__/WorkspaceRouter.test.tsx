@@ -466,3 +466,19 @@ for(const path of ['/radio','/hub','/administration','/?account=appearance']) it
   expect(screen.queryByRole('dialog',{name:'Choose your workspace'})).toBeNull();
   expect(window.location.pathname + window.location.search).toBe(path);
 });
+
+it('recovers a timed-out access check without trusting unverified cached permissions',async()=>{
+  window.history.replaceState({},'','/kite');
+  let online=false;
+  api.get.mockImplementation((path:string)=>path==='/api/v1/auth/me'
+    ? online ? Promise.resolve({...base,features:{...base.features,kite:true}})
+      : Promise.reject(Object.assign(new Error('signal is aborted without reason'),{name:'AbortError',code:'READ_TIMEOUT',status:408}))
+    : Promise.resolve({user_id:'member',active:false,sections:{}}));
+  const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+  render(<QueryClientProvider client={client}><WorkspaceRouter/></QueryClientProvider>);
+  expect(await screen.findByRole('heading',{name:'Reconnecting to Sterling'},{timeout:4500})).toBeInTheDocument();
+  expect(screen.queryByText('Kite runtime mounted')).toBeNull();
+  expect(screen.queryByText('signal is aborted without reason')).toBeNull();
+  online=true;fireEvent.click(screen.getByRole('button',{name:'Retry'}));
+  expect(await screen.findByText('Kite runtime mounted')).toBeInTheDocument();
+});

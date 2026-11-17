@@ -71,17 +71,32 @@ async function perform<T>(path: string, options?: RequestInit): Promise<T> {
     if (scoped) headers.set(VIEW_HEADER, 'simulation');
     // A suspended mobile request can otherwise keep a query fetching forever.
     // Bound reads only; an order timeout must not imply the broker rejected it.
-    const controller = !options?.signal && (!options?.method || options.method.toUpperCase() === 'GET') ? new AbortController() : null;
+    const controller = (!options?.method || options.method.toUpperCase() === 'GET') ? new AbortController() : null;
+    let timedOut = false;
+    const cancel = () => controller?.abort(options?.signal?.reason);
+    if(controller && options?.signal){
+      if(options.signal.aborted)cancel();
+      else options.signal.addEventListener('abort',cancel,{once:true});
+    }
     // XMLTV may require a bounded remote feed download plus parsing (35s server fetch budget).
     // Only this read-only media route gets a longer deadline; all trading reads remain at 20s.
     // A stalled preferences read must not block the entire verified app for
     // 20 seconds; the preference gate can use same-owner cache and retry later.
     const timeoutMs = path.startsWith('/api/v1/media/tv/epg?') ? 50_000
       : path === '/api/v1/auth/preferences' ? 6_000 : 20_000;
-    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+    const timer = controller ? setTimeout(() => {timedOut=true;controller.abort();}, timeoutMs) : null;
     try {
       return await fetch(`${API_BASE_URL}${path}`, { ...options, headers, ...(controller ? { signal: controller.signal } : {}) });
-    } finally { if (timer != null) clearTimeout(timer); }
+    } catch (error) {
+      if(timedOut){
+        const failure=Object.assign(new Error('Sterling took too long to respond. Please retry the connection.'),{name:'RequestTimeoutError',status:408,code:'READ_TIMEOUT'});
+        throw failure;
+      }
+      throw error;
+    } finally {
+      if(timer!=null)clearTimeout(timer);
+      options?.signal?.removeEventListener('abort',cancel);
+    }
   };
 
   let resp = await send();
@@ -160,7 +175,7 @@ const json = (body: unknown) => ({
 });
 
 export const api = {
-  get: <T>(path: string) => request<T>(path),
+  get: <T>(path: string, options?: {signal?:AbortSignal}) => request<T>(path,options),
   // `keepalive: true` lets a POST outlive a page unload (tab close / refresh /
   // navigation) — a normal fetch is cancelled by the unload and the body never
   // leaves. Used by the chart-state unload flush. Routing it through the same

@@ -62,6 +62,9 @@ PUBLIC_RE = re.compile(r'https://[a-z0-9-]+\.trycloudflare\.com\b')
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
+_NOTIFICATION_DISPATCH_LOCK = threading.Lock()
+
+
 def fetch(url, timeout=8):
     # Resolve the companion beside this supervisor. A backend process may
     # already own a different ``scripts`` package, so package-name imports can
@@ -1547,15 +1550,64 @@ class Stack:
         return True
 
     def notify_deployment(self, sha, force=False):
-        if os.environ.get('STERLING_DEPLOY_NOTIFY','1')=='0':return
-        if not sha:return
-        try:
-            cmd = [str(self.python), str(ROOT/'scripts/notify_deployment.py'), sha]
-            if force:cmd.append('--force')
-            subprocess.Popen(cmd, cwd=ROOT/'backend', env=clean_env(),
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        except Exception as exc:
-            print(f'Deployment notification error: {exc}', flush=True)
+        """Start one observed delivery attempt, only for verified publication."""
+        if os.environ.get('STERLING_DEPLOY_NOTIFY','1')=='0':
+            self.status['deployment_notification']={'state':'disabled','sha':sha}
+            return
+        if not isinstance(sha,str) or not re.fullmatch('[a-f0-9]{40,64}',sha):return
+        with _NOTIFICATION_DISPATCH_LOCK:
+            child=getattr(self,'_notification_process',None)
+            if child is not None and child.poll() is None:return
+            checked=self.status.get('release_identity_checked_at_ms')
+            fresh=type(checked) is int and 0 <= int(time.time()*1000)-checked <= 30_000
+            if (not fresh or self.publisher.current()!=sha or self.status.get('local_release_commit')!=sha
+                    or self.status.get('cloudflare_release_commit')!=sha
+                    or not self.status.get('public_ready',{}).get('cloudflare')):
+                self.status['deployment_notification']={'state':'awaiting_verification','sha':sha}
+                return
+            self._notification_started=time.monotonic()
+            self._notification_next_attempt=self._notification_started+60
+            self._notification_sha=sha
+            self._notification_result=STATE/'deployment-notification-result.json'
+            try:
+                cmd=[str(self.python),str(ROOT/'scripts/notify_deployment.py'),sha]
+                if force:cmd.append('--force')
+                fd=os.open(self._notification_result,os.O_CREAT|os.O_WRONLY|os.O_TRUNC|getattr(os,'O_NOFOLLOW',0),0o600)
+                with os.fdopen(fd,'w') as output:
+                    self._notification_process=subprocess.Popen(cmd,cwd=ROOT/'backend',env=clean_env(),
+                        stdout=output,stderr=subprocess.DEVNULL)
+                self.status['deployment_notification']={'state':'pending','sha':sha,'attempted_ms':int(time.time()*1000)}
+            except Exception:
+                self._notification_process=None
+                self.status['deployment_notification']={'state':'retrying','sha':sha,'error_code':'PROCESS_START_FAILED'}
+
+    def poll_deployment_notification(self, now):
+        """Retry missing announcements, including after one-shot promotion/restart."""
+        child=getattr(self,'_notification_process',None)
+        if child is not None:
+            if child.poll() is None:
+                if now-getattr(self,'_notification_started',now)>90:
+                    child.terminate()  # this manager's own bounded notification worker only
+                    self.status['deployment_notification']={'state':'retrying','sha':self._notification_sha,'error_code':'DELIVERY_TIMEOUT'}
+                return
+            try:
+                value=json.loads(self._notification_result.read_text())
+                if not isinstance(value,dict) or value.get('sha')!=self._notification_sha:raise ValueError()
+            except (OSError,ValueError):value={}
+            ok=value.get('sent') is True or value.get('reason')=='ALREADY_NOTIFIED'
+            state=('sent' if value.get('sent') is True else 'already_notified') if ok else (
+                'unconfigured' if value.get('reason')=='TELEGRAM_NOT_CONFIGURED' else 'retrying')
+            self.status['deployment_notification']={'state':state,'sha':self._notification_sha,
+                'checked_ms':int(time.time()*1000)}
+            if ok:self._notification_ack_sha=self._notification_sha
+            else:
+                code=value.get('error_code')
+                if isinstance(code,str) and re.fullmatch('[A-Z][A-Z0-9_]{2,60}',code):
+                    self.status['deployment_notification']['error_code']=code
+            self._notification_process=None
+        sha=self.publisher.current()
+        if sha!=getattr(self,'_notification_ack_sha',None) and (sha!=getattr(self,'_notification_sha',None) or now>=getattr(self,'_notification_next_attempt',0)):
+            self.notify_deployment(sha)
 
     def refresh_committed_release(self, fetch_remote: bool):
         """Background build: do not block protection and tunnel checks."""
@@ -1809,6 +1861,7 @@ class Stack:
             if (self.args.rotate_hours and
                     time.time()-self.status['tunnel_started_at']>=self.args.rotate_hours*3600):
                 self.rotate=True
+            self.poll_deployment_notification(now)
             self.status['children']={name:proc.pid for name,proc in self.children.items()}
             save_state(self.status)
             time.sleep(1)
