@@ -80,6 +80,7 @@ function mergeStatus(p:ReportPR){
 export function PullRequestReportPane(){
  const [filter,setFilter]=useState<'all'|'open'|'merged'|'draft'|'failed'|'active'>('all');
  const [search,setSearch]=useState('');
+ const [selectedTarget,setSelectedTarget]=useState('main');
  const query=useQuery({
   queryKey:['sterling-pr-report'],
   queryFn:async()=>{
@@ -103,6 +104,7 @@ export function PullRequestReportPane(){
   if(filter==='active'&&!(p.ci.in_progress!==null&&p.ci.in_progress>0))return false;
   return (p.title+' #'+p.number+' '+(p.body||'')).toLocaleLowerCase().includes(search.trim().toLocaleLowerCase());
  })??[],[data,filter,search]);
+ const selectedPr=data?.pull_requests.find(pr=>String(pr.number)===selectedTarget);
  const fetchedAt=data?.fetched_at&&Number.isFinite(Date.parse(data.fetched_at))
   ?new Date(data.fetched_at).toLocaleString():null;
  return <section className="sterling-release-center sterling-pr-report kite-settings-hub" aria-label="Sterling Pull Request Report">
@@ -124,8 +126,18 @@ export function PullRequestReportPane(){
      <span><strong>Checked</strong> {fetchedAt||'Not yet available'}{data?.stale?' · stale snapshot':''}</span>
     </div>
    </header>
-   <DeliveryFlowView/>
-   <ReleaseControlSection report={data||null} reportStale={!!data?.stale||query.isError}/>
+   <div className="pr-report-target" aria-label="Choose a PR to visualize">
+    <label htmlFor="sterling-pr-visualization">Visualize a pull request
+     <select id="sterling-pr-visualization" aria-label="Select PR to visualize" value={selectedTarget} onChange={event=>setSelectedTarget(event.target.value)}>
+      <option value="main">main · Latest branch</option>
+      {(data?.pull_requests||[]).map(pr=><option key={pr.number} value={String(pr.number)}>#{pr.number} · {pr.state==='merged'?'Merged':pr.draft?'Draft':'Open'} · {pr.title}</option>)}
+      {selectedTarget!=='main'&&!selectedPr&&<option value={selectedTarget}>#{selectedTarget} · Not in current report</option>}
+     </select>
+    </label>
+    <p role="status">{selectedTarget==='main'?'Tracing the latest main commit; this is not production deployment evidence.':selectedPr?`Tracing PR #${selectedPr.number} · ${selectedPr.draft?'Draft':selectedPr.state==='merged'?'Merged':'Open'} · ${selectedPr.head_sha.slice(0,12)}`:'The selected PR is absent from the latest report; its stages remain unverified.'} {!data&&'PR inventory is unavailable until the server returns a valid report.'}</p>
+   </div>
+   <DeliveryFlowView selectedTarget={selectedTarget} onSelectTarget={setSelectedTarget}/>
+   <ReleaseControlSection report={data||null} reportStale={!!data?.stale||query.isError} selectedTarget={selectedTarget} onSelectTarget={setSelectedTarget}/>
    {query.isLoading&&!data&&<div role="status" className="release-message">Loading GitHub pull requests…</div>}
    {query.isError&&!data&&<div role="alert" className="release-message">
     Live PR report unavailable. No zero counts are inferred.
