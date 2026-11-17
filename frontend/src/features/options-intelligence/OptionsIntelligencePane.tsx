@@ -11,7 +11,7 @@ import {useKiteExchanges} from '../../hooks/useKiteExchanges';
 import {FuturesFlowPane} from './FuturesFlowPane';
 import {openSettingsSection} from '../../components/kite/config/registry';
 import {effectiveResearchVersion, type ResearchSurface} from './versionRouting';
-import {analyzeVisibleChain, expectedResearchOptionExchange, freshResearchSourceTime, futuresUniverseForEnabledExchanges, type DerivativesExchange} from './model';
+import {indiaMarketDate, analyzeVisibleChain, expectedResearchOptionExchange, freshResearchSourceTime, futuresUniverseForEnabledExchanges, type DerivativesExchange} from './model';
 import './optionsIntelligence.css';
 
 const ExpiryPayoff=lazy(()=>import('../independent-research/IndependentExpiryPayoffWorkbench').then(m=>({default:m.IndependentExpiryPayoffWorkbench})));
@@ -64,9 +64,17 @@ function AccountResearchPane({initialScreen='all',researchSurface='chain-oi',ini
   const [yaw, setYaw] = useState(-8);
   const [researchClock,setResearchClock]=useState(()=>Date.now());
   useEffect(()=>{
-    if(!extendedVersionEnabled || screen!=='chain')return;
-    const timer=setInterval(()=>setResearchClock(Date.now()),30_000);
-    return ()=>clearInterval(timer);
+    if(!extendedVersionEnabled || screen==='payoff')return;
+    const updateClock=()=>setResearchClock(Date.now());
+    const timer=setInterval(updateClock,30_000);
+    // Browser timers may pause while the device sleeps or the tab is hidden.
+    window.addEventListener('focus',updateClock);
+    document.addEventListener('visibilitychange',updateClock);
+    return ()=>{
+      clearInterval(timer);
+      window.removeEventListener('focus',updateClock);
+      document.removeEventListener('visibilitychange',updateClock);
+    };
   },[extendedVersionEnabled,screen]);
   // A disabled exchange must neither trigger broker requests nor expose cached rows.
   const enabledExchanges = useKiteExchanges();
@@ -78,9 +86,12 @@ function AccountResearchPane({initialScreen='all',researchSurface='chain-oi',ini
   const bfo = useQuery({queryKey:['kite-options-intelligence',brokerAccountId,'instruments','BFO'],
     queryFn:()=>getContracts('BFO',brokerAccountId),enabled:extendedVersionEnabled && screen!=='payoff' && loadUniverse && brokerVerified && bfoEnabled && effectiveFnoVersion==='enhanced',staleTime:300_000,
     retry:false,refetchOnWindowFocus:false});
+  // The master may be structurally shared across identical successful refreshes.
+  // Date eligibility must change independently of payload object identity.
+  const marketDate=indiaMarketDate(new Date());
   const universe = useMemo(() => futuresUniverseForEnabledExchanges(
-    {NFO:nfo.data,BFO:bfo.data}, {NFO:nfoEnabled,BFO:bfoEnabled},
-  ),[nfo.data,bfo.data,nfoEnabled,bfoEnabled]);
+    {NFO:nfo.data,BFO:bfo.data}, {NFO:nfoEnabled,BFO:bfoEnabled},marketDate,
+  ),[nfo.data,bfo.data,nfoEnabled,bfoEnabled,marketDate]);
   const coverageComplete = universe.complete && nfoEnabled && bfoEnabled;
   const names = useMemo(() => {
     const term = search.trim().toUpperCase();
@@ -166,7 +177,7 @@ function AccountResearchPane({initialScreen='all',researchSurface='chain-oi',ini
           <label>Exchange<select value={exchange} onChange={event=>{setExchange(event.target.value as typeof exchange);setShown(80);}}><option value="ALL">NFO + BFO</option><option value="NFO">NFO</option><option value="BFO">BFO</option></select></label>
         </div>
         <div className="options-lab-count">{names.length.toLocaleString('en-IN')} matching futures underlyings {coverageComplete?'(broker-master listings enumerated)':'(coverage unverified)'}</div>
-        {universe.items.length>0&&<Suspense fallback={<p role="status">Loading the futures breadth inspector…</p>}><AllFuturesBoard key={brokerAccountId+':'+exchangeScope+':'+nfo.dataUpdatedAt+':'+bfo.dataUpdatedAt} accountId={brokerAccountId} universe={names} complete={coverageComplete&&names.length===universe.items.length} onInspect={select}/></Suspense>}
+        {universe.items.length>0&&<Suspense fallback={<p role="status">Loading the futures breadth inspector…</p>}><AllFuturesBoard key={brokerAccountId+':'+exchangeScope+':'+marketDate+':'+nfo.dataUpdatedAt+':'+bfo.dataUpdatedAt} accountId={brokerAccountId} universe={names} complete={coverageComplete&&names.length===universe.items.length} onInspect={select}/></Suspense>}
         <div className="options-lab-universe">
           {names.slice(0,shown).map(item=><button key={item.key} type="button" onClick={()=>select(item.underlying)}
             className="options-lab-symbol" title={'Inspect '+item.underlying+' option chain'}>
@@ -175,7 +186,7 @@ function AccountResearchPane({initialScreen='all',researchSurface='chain-oi',ini
         {shown<names.length && <button type="button" className="options-lab-secondary" onClick={()=>setShown(value=>value+80)}>Show more ({names.length-shown} remaining)</button>}
         {universe.notes.map(note=><p className="options-lab-note" key={note}>{note}</p>)}
       </>}
-    </div> : screen==='flow' && capabilityAllowed('sterling-flow',commercialUseEnabled) ? <FuturesFlowPane key={brokerAccountId+':'+exchangeScope+':'+nfo.dataUpdatedAt+':'+bfo.dataUpdatedAt} accountId={brokerAccountId} universe={universe.items} loaded={loadUniverse} complete={coverageComplete} onLoad={()=>setLoadUniverse(true)}/> : screen==='flow' ? <p role="alert" className="options-lab-empty">Futures positioning is disabled in the selected usage mode because no authorized implementation is available.</p> : <div className="options-lab-workspace">
+    </div> : screen==='flow' && capabilityAllowed('sterling-flow',commercialUseEnabled) ? <FuturesFlowPane key={brokerAccountId+':'+exchangeScope+':'+marketDate+':'+nfo.dataUpdatedAt+':'+bfo.dataUpdatedAt} accountId={brokerAccountId} universe={universe.items} loaded={loadUniverse} complete={coverageComplete} onLoad={()=>setLoadUniverse(true)}/> : screen==='flow' ? <p role="alert" className="options-lab-empty">Futures positioning is disabled in the selected usage mode because no authorized implementation is available.</p> : <div className="options-lab-workspace">
       <div className="options-lab-overview">
         <div><h3>Option chain and open interest</h3><p>Selected-expiry analytics. Positioning is descriptive, not an order recommendation.</p></div>
         <form className="options-lab-symbol-search" onSubmit={event=>{event.preventDefault();if(validSymbol(symbolInput)){setSymbol(symbolInput);setExpiryChoice('');}}}>

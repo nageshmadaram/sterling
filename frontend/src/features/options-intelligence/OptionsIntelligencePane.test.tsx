@@ -27,7 +27,7 @@ beforeEach(()=>{
     return {account_id:url.searchParams.get('account_id'),quotes:{}};
   });
 });
-afterEach(()=>{cleanup();client.clear();vi.restoreAllMocks();});
+afterEach(()=>{cleanup();client.clear();vi.useRealTimers();vi.restoreAllMocks();});
 const renderPane=()=>render(<QueryClientProvider client={client}><OptionsIntelligencePane/></QueryClientProvider>);
 it('reacts while mounted, excludes disabled cached exchanges, and refreshes only enabled requests',async()=>{
   renderPane();
@@ -126,4 +126,111 @@ it('requires the existing verified account gate before admitting manual payoff',
   expect(screen.getByRole('heading',{name:'Broker connection not verified'})).toBeTruthy();
   expect(screen.queryByRole('heading',{name:'Expiry payoff laboratory'})).toBeNull();
   expect(state.get).not.toHaveBeenCalled();
+});
+
+
+// India midnight is 18:30 UTC, regardless of the browser machine timezone.
+function seedRolloverMasters() {
+  for(const exchange of ['NFO','BFO']) {
+    const source=master(exchange);
+    const near={...source.instruments[0],expiry:'2099-11-26'};
+    const far={...near,tradingsymbol:exchange==='NFO'?'NIFTYDEC':'SENSEXDEC',expiry:'2099-12-31'};
+    const data={...source,count:2,master_rows:2,instruments:[near,far]};
+    client.setQueryData(['kite-options-intelligence','broker-a','instruments',exchange],data);
+    state.get.mockImplementationOnce(async()=>structuredClone(data));
+  }
+}
+
+it('rolls nearest futures on a structurally shared refresh after India midnight',async()=>{
+  vi.useFakeTimers({toFake:['Date']});
+  vi.setSystemTime(new Date('2099-11-26T18:29:59Z'));
+  seedRolloverMasters();
+  renderPane();
+  fireEvent.click(screen.getByRole('button',{name:'Load All F&O'}));
+  expect(await screen.findByRole('button',{name:/NIFTY NFO · nearest future 2099-11-26/})).toBeTruthy();
+  const previous=client.getQueryData(['kite-options-intelligence','broker-a','instruments','NFO']);
+  vi.setSystemTime(new Date('2099-11-26T18:30:01Z'));
+  fireEvent.click(screen.getByRole('button',{name:'Refresh universe'}));
+  await waitFor(()=>expect(state.get).toHaveBeenCalledTimes(2));
+  await waitFor(()=>expect(screen.getByRole('button',{name:'Refresh universe'})).toBeEnabled());
+  expect(client.getQueryData(['kite-options-intelligence','broker-a','instruments','NFO'])).toBe(previous);
+  expect(screen.queryByRole('button',{name:/NIFTY NFO · nearest future 2099-11-26/})).toBeNull();
+  expect(screen.getByRole('button',{name:/NIFTY NFO · nearest future 2099-12-31/})).toBeTruthy();
+});
+
+it('rolls a mounted universe without requests and handles a sleeping browser on focus',async()=>{
+  vi.useFakeTimers({toFake:['Date','setInterval','clearInterval']});
+  vi.setSystemTime(new Date('2099-11-26T18:29:59Z'));
+  seedRolloverMasters();
+  renderPane();
+  fireEvent.click(screen.getByRole('button',{name:'Load All F&O'}));
+  expect(await screen.findByRole('button',{name:/NIFTY NFO · nearest future 2099-11-26/})).toBeTruthy();
+  act(()=>vi.advanceTimersByTime(30_000));
+  expect(screen.queryByRole('button',{name:/NIFTY NFO · nearest future 2099-11-26/})).toBeNull();
+  expect(screen.getByRole('button',{name:/NIFTY NFO · nearest future 2099-12-31/})).toBeTruthy();
+  // No interval can run while the browser is suspended; focus must catch up.
+  vi.setSystemTime(new Date('2100-01-01T04:30:00Z'));
+  fireEvent.focus(window);
+  expect(screen.queryByRole('button',{name:/NIFTY NFO · nearest future 2099-12-31/})).toBeNull();
+  expect(state.get).not.toHaveBeenCalled();
+});
+
+
+it('revokes an in-flight Flow baseline when the India market day changes',async()=>{
+  vi.useFakeTimers({toFake:['Date','setInterval','clearInterval']});
+  vi.setSystemTime(new Date('2099-11-26T18:29:59Z'));
+  seedRolloverMasters();
+  state.get.mockReset();
+  let resolve!:(reply:unknown)=>void;
+  state.get.mockImplementation(()=>new Promise(done=>{resolve=done;}));
+  renderPane();
+  fireEvent.click(screen.getByRole('button',{name:'Load All F&O'}));
+  fireEvent.click(screen.getByRole('button',{name:'Futures Flow'}));
+  fireEvent.click(screen.getByRole('button',{name:'Capture baseline'}));
+  expect(screen.getByRole('button',{name:'Capturing…'})).toBeTruthy();
+  act(()=>vi.advanceTimersByTime(30_000));
+  expect(screen.getByRole('button',{name:'Capture baseline'})).toBeEnabled();
+  await act(async()=>resolve({account_id:'broker-a',quotes:{
+    'NFO:NIFTYNOV':{last_price:100,oi:100,timestamp:new Date().toISOString()},
+    'BFO:SENSEXNOV':{last_price:100,oi:100,timestamp:new Date().toISOString()},
+  }}));
+  expect(screen.queryByRole('button',{name:'Capture next snapshot'})).toBeNull();
+  expect(screen.queryByText(/Last sample request/)).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Capture baseline'}));
+  const request=state.get.mock.calls.at(-1)![0];
+  expect(request).toContain('NIFTYDEC');
+  expect(request).not.toContain('NIFTYNOV');
+});
+
+it('updates eligibility when returning from the paused manual payoff view',async()=>{
+  vi.useFakeTimers({toFake:['Date']});
+  vi.setSystemTime(new Date('2099-11-26T18:29:59Z'));
+  seedRolloverMasters();renderPane();
+  fireEvent.click(screen.getByRole('button',{name:'Load All F&O'}));
+  expect(await screen.findByRole('button',{name:/NIFTY NFO · nearest future 2099-11-26/})).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'Expiry payoff'}));
+  vi.setSystemTime(new Date('2099-11-26T18:30:01Z'));
+  fireEvent.click(screen.getByRole('button',{name:'All F&O'}));
+  expect(screen.queryByRole('button',{name:/NIFTY NFO · nearest future 2099-11-26/})).toBeNull();
+  expect(screen.getByRole('button',{name:/NIFTY NFO · nearest future 2099-12-31/})).toBeTruthy();
+  expect(state.get).not.toHaveBeenCalled();
+});
+
+
+it('discards a pending breadth batch on visibility resume into the next India day',async()=>{
+  vi.useFakeTimers({toFake:['Date']});
+  vi.setSystemTime(new Date('2099-11-26T18:29:59Z'));
+  seedRolloverMasters();state.get.mockReset();
+  let resolve!:(reply:unknown)=>void;
+  state.get.mockImplementation(()=>new Promise(done=>{resolve=done;}));
+  renderPane();fireEvent.click(screen.getByRole('button',{name:'Load All F&O'}));
+  fireEvent.click(await screen.findByRole('button',{name:'Scan next 2'}));
+  expect(screen.getByRole('button',{name:'Reading KITE quotes…'})).toBeTruthy();
+  vi.setSystemTime(new Date('2099-11-26T18:30:01Z'));
+  fireEvent(document,new Event('visibilitychange'));
+  expect(screen.getByRole('button',{name:'Scan next 2'})).toBeEnabled();
+  await act(async()=>resolve({account_id:'broker-a',quotes:{}}));
+  expect(screen.queryByRole('button',{name:'All batches attempted'})).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Scan next 2'}));
+  expect(state.get.mock.calls.at(-1)![0]).toContain('NIFTYDEC');
 });

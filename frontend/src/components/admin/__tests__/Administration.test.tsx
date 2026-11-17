@@ -77,9 +77,14 @@ it('offers the system Telegram bot on the administrator\'s Telegram tab only',as
  expect(screen.getByRole('button',{name:'Test and save'})).toBeVisible();
  // The dedicated Telegram administration screen uses separate bot profiles.
  fireEvent.click(screen.getByRole('button',{name:'Telegram'}));
- expect(await screen.findByRole('heading',{name:'Telegram Control'})).toBeVisible();
- expect(screen.getByRole('heading',{name:'Administrator Bot'})).toBeVisible();
+ expect(await screen.findByRole('heading',{name:'Telegram workspace'})).toBeVisible();
+ const sections=within(screen.getByRole('navigation',{name:'Telegram settings sections'}));
+ expect(sections.getByRole('button',{name:/^User access/})).toHaveAttribute('aria-current','page');
+ expect(screen.queryByRole('heading',{name:'Administrator Bot'})).toBeNull();
+ fireEvent.click(sections.getByRole('button',{name:'Bot connections'}));
+ expect(await screen.findByRole('heading',{name:'Administrator Bot'})).toBeVisible();
  expect(screen.getByRole('heading',{name:'Sterling User Bot'})).toBeVisible();
+ expect(api.put).not.toHaveBeenCalled();expect(api.post).not.toHaveBeenCalled();
 });
 
 
