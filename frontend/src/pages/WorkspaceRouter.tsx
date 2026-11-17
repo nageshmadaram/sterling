@@ -124,12 +124,12 @@ export function WorkspaceRouter() {
 
   const stellarLayout = isActiveWorkbenchAppearance(appearance.preset, theme);
   const onWorkspaceHome = session ? () => navigate('hub') : undefined;
-  const chooser = session && <WorkspaceChooser showHeading={!stellarLayout} features={session.features} visibility={session.visibility} administrator={session.administrator} onSelect={navigate} onAdmin={() => navigate('administration')} onHome={current==='home'?undefined:onWorkspaceHome} githubAllowed={githubAllowed} onGitHub={()=>navigate('github')} />;
+  const chooser = session && <WorkspaceChooser showHeading={!stellarLayout} features={session.features} visibility={session.visibility} administrator={session.administrator} onSelect={navigate} onAdmin={() => navigate('administration')} onHome={current==='home'?undefined:onWorkspaceHome} githubAllowed={githubAllowed} onGitHub={()=>navigate('github')} currentDestination={current} currentWorkspace={FEATURES.includes(current as Feature)?current as Feature:undefined} />;
   // Both the sign-in landing and the workspace switcher share the compact design.
   const dialogChooser = session && <WorkspaceChooser
     features={session.features} visibility={session.visibility}
     administrator={session.administrator} onSelect={navigate}
-    onAdmin={() => navigate('administration')} onHome={current==='home'?undefined:onWorkspaceHome} githubAllowed={githubAllowed} onGitHub={()=>navigate('github')} dialogMode
+    onAdmin={() => navigate('administration')} onHome={current==='home'?undefined:onWorkspaceHome} githubAllowed={githubAllowed} onGitHub={()=>navigate('github')} dialogMode currentDestination={current}
     currentWorkspace={FEATURES.includes(current as Feature) ? current as Feature : undefined}
   />;
   // Both grants and visibility gate mounting a workspace. Visibility is
