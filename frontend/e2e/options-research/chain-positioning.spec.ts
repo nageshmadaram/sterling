@@ -31,7 +31,9 @@ for(const width of [320,375,768,960,1440])for(const theme of ['light','dark']){
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
     const audit=await new AxeBuilder({page}).include('[aria-label="Chain and positioning history"]').analyze();expect(audit.violations.filter(v=>['serious','critical'].includes(v.impact??''))).toEqual([]);
     await test.info().attach('chain-positioning',{body:await page.screenshot({fullPage:true}),contentType:'image/png'});
-    const before=await page.getByRole('combobox',{name:'Observation',exact:true}).locator('option').count();await page.getByRole('button',{name:'Previous observation',exact:true}).click();expect(before).toBeGreaterThan(1);
+    const observations=page.getByRole('combobox',{name:'Observation',exact:true});expect(await observations.locator('option').count()).toBeGreaterThan(1);
+    await observations.selectOption({index:0});const first=await observations.inputValue();await expect(page.getByRole('button',{name:'Previous observation',exact:true})).toBeDisabled();
+    await page.getByRole('button',{name:'Next observation',exact:true}).click();await expect(observations).not.toHaveValue(first);await page.getByRole('button',{name:'Previous observation',exact:true}).click();await expect(observations).toHaveValue(first);
     await request.post('http://127.0.0.1:8017/fixture/account-b');await page.getByRole('button',{name:'Fixture switch account',exact:true}).click();await page.getByRole('button',{name:'Research history',exact:true}).click();await page.getByRole('button',{name:'Load saved research',exact:true}).click();await expect(page.getByText(/0 stored observations for NIFTY/)).toBeVisible();await expect(page.getByRole('table',{name:/Participant-wise open interest/})).toHaveCount(0);
     expect(errors).toEqual([]);expect(badWrites).toEqual([]);
   });
