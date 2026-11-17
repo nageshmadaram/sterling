@@ -111,3 +111,30 @@ it('accepts command shortcuts only from the currently authorized media frame',()
   fireEvent(window,new MessageEvent('message',{source:frame.contentWindow,data:{type:'sterling.media.command-palette'}}));
   expect(screen.getByRole('dialog',{name:'Sterling command palette'})).toBeInTheDocument();
 });
+
+
+it('LightV2 opens a desktop terminal drawer, preserves Light and filters workspace access',()=>{
+  vi.stubGlobal('matchMedia',(query:string)=>({matches:false,media:query,onchange:null,addEventListener:()=>{},removeEventListener:()=>{},addListener:()=>{},removeListener:()=>{},dispatchEvent:()=>true}));
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'lightv2',base:'light'});
+  const navigate=vi.fn(()=>true);
+  render(shell({onNavigate:navigate}));
+  expect(screen.getByTestId('stellar-app-shell')).toHaveAttribute('data-light-v2','true');
+  expect(screen.queryByRole('complementary',{name:'Sterling navigation'})).toBeNull();
+  const trigger=screen.getByRole('button',{name:'Open navigation'});
+  expect(trigger.querySelector('.st-lightv2-terminal')).toHaveTextContent('›');
+  fireEvent.click(trigger);
+  const drawer=screen.getByRole('dialog',{name:'Sterling navigation'});
+  const workspaces=within(drawer).getByRole('navigation',{name:'Sterling workspaces'});
+  expect(within(workspaces).getByRole('button',{name:'KITE'})).toHaveAttribute('aria-current','page');
+  expect(within(workspaces).getByRole('button',{name:'Echo'})).toBeVisible();
+  expect(within(workspaces).queryByRole('button',{name:'Space'})).toBeNull();
+  expect(within(workspaces).queryByRole('button',{name:'Administration'})).toBeNull();
+  const group=within(workspaces).getByRole('button',{name:'Workspaces'});
+  fireEvent.click(group);
+  expect(group).toHaveAttribute('aria-expanded','false');
+  expect(within(workspaces).queryByRole('button',{name:'Echo'})).toBeNull();
+  fireEvent.click(group);
+  fireEvent.click(within(workspaces).getByRole('button',{name:'Echo'}));
+  expect(navigate).toHaveBeenCalledWith('radio');
+  expect(screen.queryByRole('dialog',{name:'Sterling navigation'})).toBeNull();
+});
