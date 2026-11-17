@@ -14,7 +14,7 @@ _IST = ZoneInfo('Asia/Kolkata')
 
 
 def _as_of() -> str:
-    return datetime.now(_IST).strftime('%d %b %Y, %H:%M IST')
+    return datetime.now(_IST).strftime('%d %b %Y, %H:%M:%S IST')
 
 
 def _field(item: Any, key: str, default: Any = None) -> Any:
@@ -167,7 +167,7 @@ async def orders(uid: str) -> str:
     return '\n'.join(lines)
 
 
-def _stored_signal_rows(uid: str) -> list[tuple[int, str, str, str]]:
+def _stored_signal_rows(uid: str, *, strict: bool = False) -> list[tuple[int, str, str, str]]:
     """Read bounded owner-scoped evidence without initializing strategy runtimes.
 
     Do not call telegram_kite._all_strategy_signals(), scanner.snapshot(),
@@ -179,6 +179,7 @@ def _stored_signal_rows(uid: str) -> list[tuple[int, str, str, str]]:
     from app.services import db
 
     found: list[tuple[int, str, str, str]] = []
+    read_config = db.get_config_strict if strict else db.get_config
 
     def append(label: str, record: dict, at_key: str, symbol_key: str,
                direction_key: str = 'direction') -> None:
@@ -197,7 +198,7 @@ def _stored_signal_rows(uid: str) -> list[tuple[int, str, str, str]]:
 
     # Scoped stored records only. Never initialize, run or hydrate a strategy.
     try:
-        raw = db.get_config('kite_engine_signals_' + uid, '')
+        raw = read_config('kite_engine_signals_' + uid, '')
         payload = json.loads(raw) if raw else {}
         for row in payload.get('rows', [])[:250]:
             if (isinstance(row, dict) and row.get('is_active', True)
@@ -206,7 +207,7 @@ def _stored_signal_rows(uid: str) -> list[tuple[int, str, str, str]]:
     except (ValueError, TypeError, AttributeError):
         pass
     try:
-        raw = db.get_config('snapback.last_rows.v1:' + uid, '')
+        raw = read_config('snapback.last_rows.v1:' + uid, '')
         payload = json.loads(raw) if raw else {}
         for row in payload.get('rows', [])[:250]:
             if isinstance(row, dict) and row.get('state') in ('armed','watching'):
@@ -214,7 +215,7 @@ def _stored_signal_rows(uid: str) -> list[tuple[int, str, str, str]]:
     except (ValueError, TypeError, AttributeError):
         pass
     try:
-        raw = db.get_config('gamma_move_signals:' + uid, '')
+        raw = read_config('gamma_move_signals:' + uid, '')
         payload = json.loads(raw) if raw else []
         for row in payload[:250]:
             if isinstance(row, dict):
@@ -267,5 +268,8 @@ async def signals(uid: str) -> str:
         lines.append('No recent stored signals. This is not a fresh scan.')
     if len(recent)>6:
         lines.append(f'Showing 6 of {len(recent)}; open Sterling for the full board.')
+    if recent:
+        age = max(0, (now-recent[0][0])//1000)
+        lines.append(f'Newest stored signal: {age//60}m {age%60}s old. Viewed time is not signal time.')
     lines.append('Information only. No strategy execution or scan is triggered.')
     return '\n'.join(lines)

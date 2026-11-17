@@ -121,7 +121,7 @@ async def test_every_admin_command_is_platform_only(monkeypatch, command):
 
 
 def test_admin_command_list_has_no_trading_operations():
-    assert {c['command'] for c in bot.COMMANDS} == {'menu','health','approvals','help'}
+    assert {c['command'] for c in bot.COMMANDS} == {'menu','health','approvals','deployments','help'}
 
 
 def test_a_rejected_token_backs_off_and_alerts_the_operator_once(monkeypatch):
