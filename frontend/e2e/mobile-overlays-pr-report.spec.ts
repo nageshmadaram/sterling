@@ -37,7 +37,9 @@ test('mobile chooser and every account tab stay in the viewport and appearance s
     await profile.getByRole('tab',{name,exact:true}).click();
     await expect(profile.getByRole('tab',{name,exact:true})).toHaveAttribute('aria-selected','true');
     await expect(profile.getByRole('tabpanel',{name,exact:true})).toBeVisible();
+    await expect.poll(()=>panel.evaluate(el=>el.scrollTop)).toBe(0);
     expect(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+    await panel.evaluate(el=>{el.scrollTop=el.scrollHeight;});
   }
 });
 
