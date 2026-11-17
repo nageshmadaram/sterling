@@ -61,7 +61,8 @@ identity, expired-contract availability and entitlement remain acceptance gates.
   captured observation, not independent settlement certification or live routing.
 - Straddle/strangle sums use available positive reported leg prices, with explicit
   strike ordering and asynchronous-quote/executability limitations. The chart is
-  a view of discrete returned strikes.
+  a view of discrete returned strikes. A separate strangle curve varies the call
+  strike above the explicitly selected fixed put strike; absent premiums are omitted.
 - Owned saved-observation screener plus bounded manual batches of up to3 distinct
   authenticated F&O underlyings. Each result reports saved/unavailable; no partial
   batch may imply complete-market enumeration.
@@ -76,6 +77,10 @@ Spot basis is withheld if spot is absent or temporally incompatible. Raw basis
 is futures minus spot; simple annualized basis is basis/spot *100 *365/calendar
 DTE, unavailable at zero DTE. Adjacent-expiry spread is far minus near. These are
 research comparisons, not financing costs, predictions or roll instructions.
+Deferred-contract OI share is (total returned curve OI minus nearest-expiry OI) /
+total returned OI *100. It is unavailable for a single contract, zero/invalid OI
+or unsafe aggregate. This snapshot share is not a measured migration/rollover rate;
+it does not prove the same positions moved between expiries.
 
 Exposure studies are explicit European BSM model proxies. Rate, continuous yield,
 OI unit convention, assumed position direction and volatility basis are required.
