@@ -488,3 +488,18 @@ it('recovers a timed-out access check without trusting unverified cached permiss
   online=true;fireEvent.click(screen.getByRole('button',{name:'Retry'}));
   expect(await screen.findByText('Kite runtime mounted')).toBeInTheDocument();
 });
+
+it('makes the current workspace a visible, keyboard-operable selector and keeps KITE absent for media-only members',async()=>{
+ useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'stellar',base:'light',startScreen:'overview',interfaceGuidelines:true});
+ useStore.getState().setTheme('light');
+ show({...base,features:{kite:false,radio:true,tv:true}});
+ const current=await screen.findByRole('button',{name:/Current workspace:.*Choose workspace/i});
+ expect(current).toBeVisible();
+ expect(current.querySelector('[data-testid="workspace-active-name"]')).not.toBeNull();
+ fireEvent.click(current);
+ const dialog=await screen.findByRole('dialog',{name:'Choose your workspace'});
+ expect(within(dialog).queryByText(/Kite|trading|market research/i)).toBeNull();
+ expect(within(dialog).getByRole('link',{name:/Open Echo/})).toBeVisible();
+ expect(screen.getByRole('contentinfo',{name:'Sterling information and navigation'})).toBeInTheDocument();
+ expect(screen.queryByRole('button',{name:'KITE workspace'})).toBeNull();
+});

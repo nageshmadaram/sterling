@@ -28,3 +28,27 @@ it('keeps information links separate from sensitive account operations',()=>{
  expect(screen.getByRole('link',{name:'About Sterling'})).toHaveAttribute('href','/about');
  expect(screen.getByRole('link',{name:'Help & access'})).toHaveAttribute('href','/help');
 });
+
+it('keeps administration and delivery tools in the footer only for authorized accounts',()=>{
+ const navigate=vi.fn();
+ const {rerender}=render(<SterlingFooter granted={['radio']} onNavigate={navigate} onChoose={vi.fn()}/>);
+ expect(screen.queryByRole('region',{name:'Management'})).toBeNull();
+ expect(screen.queryByRole('button',{name:'Administration'})).toBeNull();
+ expect(screen.queryByRole('button',{name:'GitHub delivery'})).toBeNull();
+ rerender(<SterlingFooter granted={['radio']} administrator githubAllowed onNavigate={navigate} onChoose={vi.fn()}/>);
+ fireEvent.click(screen.getByRole('button',{name:'Administration'}));
+ fireEvent.click(screen.getByRole('button',{name:'GitHub delivery'}));
+ expect(navigate).toHaveBeenNthCalledWith(1,'administration');
+ expect(navigate).toHaveBeenNthCalledWith(2,'github');
+});
+
+it('moves appearance into the account footer without opening a broker workspace',()=>{
+ const callback=vi.fn();
+ window.addEventListener('sterling-open-profile',callback);
+ try{
+  render(<SterlingFooter granted={['tv']} onNavigate={vi.fn()} onChoose={vi.fn()}/>);
+  fireEvent.click(screen.getByRole('button',{name:'Appearance'}));
+  expect((callback.mock.calls[0][0] as CustomEvent).detail).toEqual({section:'appearance'});
+  expect(screen.queryByRole('button',{name:'KITE workspace'})).toBeNull();
+ }finally{window.removeEventListener('sterling-open-profile',callback);}
+});

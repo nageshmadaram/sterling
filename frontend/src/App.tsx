@@ -11,6 +11,7 @@ import { ConfirmProvider } from './components/kite/ConfirmDialog';
 import './styles/product.css';
 import './styles/control.css';
 import './styles/sterlingExperienceV3.css';
+import './styles/sterlingExperienceV3Phase2.css';
 import {SterlingInformationPage} from './pages/SterlingInformationPage';
 import { WorkspaceRouter } from './pages/WorkspaceRouter';
 import { SkipToContent } from './components/SkipToContent';
