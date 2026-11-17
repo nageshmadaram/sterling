@@ -189,7 +189,7 @@ export function DeliveryFlowView({selectedTarget,onSelectTarget}:{selectedTarget
     {(['Source commit','Pull request','CI checks','Merge to main','Build','Compatibility','Publication'] as const).map((name,index)=>
      <li key={name}><span>{String(index+1).padStart(2,'0')}</span><strong>{name}</strong><small>Not verified</small></li>)}
    </ol>
-   <GitHubConnection/>
+   {!denied&&<GitHubConnection/>}
   </div>}
   {data&&<>
    {data.github_error&&<p className="delivery-error" role="status">{data.github_error}</p>}
