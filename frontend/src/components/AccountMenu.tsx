@@ -68,11 +68,13 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
                 {value==='light'?<Glyph name="sun" size={18}/>:<Glyph name="moon" size={18}/>}
                 {value==='light'?'Light':'Dark'}</button>)}
             </div>
+            <details className="sx-theme-list"><summary>More themes <Glyph name="chevron-down" size={15}/></summary>
             <div className="am-chips">
               {/* These semantic themes apply in every workspace; Europe remains KITE-only. */}
               {([['sterling-control','light','Sterling Control'],['sterling-control-dark','dark','Sterling Control Dark'],['magic','light','Magic'],['magic-dark','dark','Magic Dark'],['stellar','light','Stellar'],['stellar-dark','dark','Stellar Dark'],['meridian','light','Meridian'],['meridian-dark','dark','Meridian Dark']] as const).map(([preset,base,label])=><button key={preset} type="button" className="am-chip" aria-pressed={(base==='light'?theme==='light':theme!=='light')&&isPreset(preset)} onClick={()=>{appearance.update({preset,base,accent:''});setTheme(base);close();}}>{label}</button>)}
               {showEurope && <button type="button" className="am-chip" aria-pressed={theme==='light'&&isPreset('europe')} onClick={()=>{appearance.update({preset:'europe',base:'light',accent:''});setTheme('light');close();}}>Europe</button>}
             </div>
+            </details>
           </div>
           <InterfaceGuidelinesToggle/>
         </section>}

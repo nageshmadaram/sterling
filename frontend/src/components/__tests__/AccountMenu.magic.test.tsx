@@ -17,17 +17,24 @@ beforeEach(()=>{
 });
 afterEach(()=>{cleanup();vi.unstubAllGlobals();useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:''});useStore.getState().setTheme('light');});
 
+function expandThemes(){
+ const list=screen.getByText('More themes').closest('details') as HTMLDetailsElement;
+ if(!list.hasAttribute('open')) fireEvent.click(list.querySelector('summary')!);
+}
+
 // Home, Administration, TV and Radio render AccountMenu without showEurope.
 it.each([undefined,'tv','radio'] as const)('offers Magic outside KITE (mediaKind=%s) while Europe stays KITE-only',mediaKind=>{
   render(<AccountMenu mediaKind={mediaKind}/>);
   fireEvent.click(screen.getByRole('button',{name:'Menu'}));
   expect(screen.queryByRole('button',{name:/Europe/})).toBeNull();
+  expandThemes();
   const magic=screen.getByRole('button',{name:'Magic'});
   expect(magic).toHaveAttribute('aria-pressed','false');
   fireEvent.click(magic);
   expect(useAppearance.getState().settings).toMatchObject({preset:'magic',base:'light',accent:''});
   expect(useStore.getState().theme).toBe('light');
   fireEvent.click(screen.getByRole('button',{name:'Menu'}));
+  expandThemes();
   expect(screen.getByRole('button',{name:'Magic'})).toHaveAttribute('aria-pressed','true');
   expect(screen.getByRole('button',{name:'Light'})).toHaveAttribute('aria-pressed','false');
 });
@@ -35,11 +42,13 @@ it.each([undefined,'tv','radio'] as const)('offers Magic outside KITE (mediaKind
 it('returns from Magic Dark to classic Dark without leaving the preset selected',()=>{
   render(<AccountMenu/>);
   fireEvent.click(screen.getByRole('button',{name:'Menu'}));
+  expandThemes();
   fireEvent.click(screen.getByRole('button',{name:'Magic Dark'}));
   fireEvent.click(screen.getByRole('button',{name:'Menu'}));
   fireEvent.click(screen.getByRole('button',{name:'Dark'}));
   expect(useAppearance.getState().settings.preset).toBe('');
   expect(screen.getByRole('button',{name:'Dark'})).toHaveAttribute('aria-pressed','true');
+  expandThemes();
   expect(screen.getByRole('button',{name:'Magic Dark'})).toHaveAttribute('aria-pressed','false');
 });
 
