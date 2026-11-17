@@ -1,4 +1,3 @@
-import '../styles/mobileSurfaceFixes.css';
 import {WorkbenchPreferenceOwner} from '../components/stellar/WorkbenchPreferenceOwner';
 import {ControlHome} from '../control/ControlHome';
 import {isControlPreset} from '../styles/controlTheme';
@@ -30,6 +29,7 @@ import { isActiveWorkbenchAppearance } from '../styles/workbenchTheme';
 import { WorkspaceAccessRequest } from '../components/WorkspaceAccessRequest';
 import '../styles/workspace.css';
 import '../styles/copilotSystem.css';
+import '../styles/mobileSurfaceFixes.css';
 const KiteRuntime = lazy(() => import('./KiteRuntime'));
 const Administration = lazy(() => import('./Administration'));
 const GitHubWorkspace = lazy(() => import('./GitHubWorkspace'));
