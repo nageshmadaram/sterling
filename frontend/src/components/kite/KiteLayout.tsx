@@ -1180,7 +1180,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
         layout={layout}
         onUpdateLayout={setLayout}
         activityRailVisible={activityRailVisible}
-        activityRailAvailable={!applicationSidebar}
+        activityRailAvailable={!applicationSidebar && !lightV2Navigation}
         onToggleActivityRail={() => {
           setActivityRailVisible((v) => {
             const next = !v;
