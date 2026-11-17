@@ -2,7 +2,8 @@ import {afterEach, beforeEach, expect, it, vi} from 'vitest';
 import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {LoginGate} from '../LoginGate';
-import {beginSterlingEnrollment, loginSterling, verifySterlingTotp} from '../../../utils/auth';
+import {savePendingMfa,readPendingMfa,PENDING_MFA_KEY} from '../../../utils/pendingMfa';
+import {beginSterlingEnrollment, confirmSterlingEnrollment, loginSterling, verifySterlingTotp} from '../../../utils/auth';
 
 vi.mock('qrcode', () => ({toDataURL: vi.fn().mockResolvedValue('data:image/png;base64,synthetic-test-image')}));
 vi.mock('../../../utils/api', () => ({api: {get: vi.fn()}}));
@@ -112,4 +113,38 @@ it('Start over cancels a pending authenticator verification and stays on passwor
   await waitFor(() => expect(screen.getByRole('form', {name: 'Sterling login'})).toBeInTheDocument());
   expect(screen.queryByRole('form', {name: 'Sterling authenticator verification'})).not.toBeInTheDocument();
   expect(loginSterling).toHaveBeenCalledTimes(1);
+});
+
+it('resumes the existing MFA challenge after remount without another password login',async()=>{
+ vi.mocked(loginSterling).mockResolvedValue({challenge_token:'synthetic-resume-ticket',requires_totp:true,setup_required:false});
+ renderGate();submitPassword();await screen.findByRole('form',{name:'Sterling authenticator verification'});
+ const saved=readPendingMfa()!;expect(saved.challenge_token).toBe('synthetic-resume-ticket');
+ cleanup();renderGate();await screen.findByRole('form',{name:'Sterling authenticator verification'});
+ expect(loginSterling).toHaveBeenCalledTimes(1);expect(screen.queryByRole('form',{name:'Sterling login'})).not.toBeInTheDocument();
+ expect(screen.getByLabelText('6-digit authenticator code')).toHaveValue('');expect(readPendingMfa()!.expires_at).toBe(saved.expires_at);
+ fireEvent.click(screen.getByRole('button',{name:'Start over with username and password'}));expect(readPendingMfa()).toBeNull();
+});
+it('restores enrollment using the existing server secret, then clears continuation on success',async()=>{
+ savePendingMfa({challenge_token:'synthetic-setup-resume',requires_totp:true,setup_required:true});
+ vi.mocked(beginSterlingEnrollment).mockResolvedValue(demo);
+ vi.mocked(confirmSterlingEnrollment).mockResolvedValue({recovery_codes:['synthetic-recovery'],session:{access_token:'synthetic',refresh_token:'synthetic'}});
+ renderGate();await screen.findByRole('button',{name:'Open authenticator app'});
+ expect(beginSterlingEnrollment).toHaveBeenCalledWith('synthetic-setup-resume');expect(loginSterling).not.toHaveBeenCalled();
+ expect(sessionStorage.getItem(PENDING_MFA_KEY)).not.toContain(demo.secret);
+ fireEvent.change(screen.getByLabelText('6-digit authenticator code'),{target:{value:'123456'}});
+ fireEvent.submit(screen.getByRole('form',{name:'Sterling authenticator verification'}));
+ await screen.findByRole('heading',{name:'Save your recovery codes'});expect(readPendingMfa()).toBeNull();
+});
+it('does not resume an expired stored MFA challenge',()=>{
+ sessionStorage.setItem(PENDING_MFA_KEY,JSON.stringify({requires_totp:true,setup_required:false,challenge_token:'expired',expires_at:1}));
+ renderGate();expect(screen.getByRole('form',{name:'Sterling login'})).toBeInTheDocument();expect(readPendingMfa()).toBeNull();
+});
+
+it('clears a server-rejected expired challenge and returns to password entry',async()=>{
+ savePendingMfa({challenge_token:'synthetic-revoked',requires_totp:true,setup_required:false});
+ vi.mocked(verifySterlingTotp).mockRejectedValue(new Error('Invalid or expired authentication challenge'));
+ renderGate();await screen.findByRole('form',{name:'Sterling authenticator verification'});
+ fireEvent.change(screen.getByLabelText('6-digit authenticator code'),{target:{value:'123456'}});
+ fireEvent.submit(screen.getByRole('form',{name:'Sterling authenticator verification'}));
+ await screen.findByRole('form',{name:'Sterling login'});expect(readPendingMfa()).toBeNull();
 });
