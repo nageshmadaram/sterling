@@ -80,3 +80,27 @@ test('mobile GitHub PR dropdown drives the delivery visualization and supports v
   const shell=page.locator('.github-workspace');
   expect(await shell.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
 });
+
+test('active Echo workspace has a Home-style selected state in mobile chooser',async({page})=>{
+  await mockGuidelinesApp(page,'light',false,false,true);
+  await page.goto('/radio');
+  await page.getByRole('button',{name:'Choose workspace',exact:true}).click();
+  const chooser=page.getByRole('dialog',{name:'Choose your workspace'});
+  await expect(chooser).toBeVisible();
+  const active=chooser.getByRole('link',{name:'Open Echo',exact:true});
+  await expect(active).toHaveAttribute('aria-current','page');
+  await expect(active).toHaveClass(/is-current/);
+  await expect(active.getByText('Current workspace')).toBeVisible();
+  await expect(active).toHaveCSS('background-color','rgb(255, 244, 238)');
+  await expect(chooser.getByRole('link',{name:'Open Space',exact:true})).not.toHaveClass(/is-current/);
+});
+
+test('classic mobile GitHub page uses document scroll without horizontal clipping',async({page})=>{
+  await mockGuidelinesApp(page,'light',true,false,true);
+  await page.goto('/github');
+  await expect(page.getByRole('heading',{name:'Pull Request Report'})).toBeVisible();
+  await expect.poll(()=>page.evaluate(()=>document.scrollingElement!.scrollHeight>innerHeight)).toBe(true);
+  await page.evaluate(()=>window.scrollTo(0,document.scrollingElement!.scrollHeight));
+  await expect.poll(()=>page.evaluate(()=>window.scrollY)).toBeGreaterThan(0);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+});
