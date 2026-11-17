@@ -17,9 +17,9 @@ export function SterlingPublicFrame({children,phase}:{children:ReactNode;phase:'
       </div>
       <div className="sx-constellation" aria-hidden="true">
         <svg viewBox="0 0 620 258" role="presentation" focusable="false" preserveAspectRatio="xMidYMid meet">
-          <defs><linearGradient id="sx-signal-stroke" x1="0" x2="1"><stop stopColor="#ea7a5a"/><stop offset=".55" stopColor="#d9b7a5"/><stop offset="1" stopColor="#8cb3b0"/></linearGradient></defs>
+          <defs><linearGradient id="sx-signal-stroke" x1="0" x2="1"><stop stopColor="var(--sdl-v3-ea7a5a)"/><stop offset=".55" stopColor="var(--sdl-v3-d9b7a5)"/><stop offset="1" stopColor="var(--sdl-v3-8cb3b0)"/></linearGradient></defs>
           {Array.from({length:7},(_,index)=><path key={index} d={`M -20 ${140+index*13} C 80 ${8+index*17},145 ${235-index*11},242 ${110+index*3} S 384 ${14+index*15},462 ${98+index*13} S 556 ${232-index*8},640 ${72+index*13}`} fill="none" stroke="url(#sx-signal-stroke)" strokeWidth={index===2?2.2:1.1} strokeOpacity={.55-index*.045}/>)}
-          <circle cx="295" cy="94" r="5" fill="#f4b796"/><circle cx="295" cy="94" r="13" stroke="#f4b796" strokeOpacity=".45" fill="none"/>
+          <circle cx="295" cy="94" r="5" fill="var(--sdl-v3-f4b796)"/><circle cx="295" cy="94" r="13" stroke="var(--sdl-v3-f4b796)" strokeOpacity=".45" fill="none"/>
         </svg>
         <span className="sx-art-caption">A PERSONAL EXPERIENCE, CONNECTED BY DESIGN</span>
       </div>

@@ -92,6 +92,100 @@ export const SDL_ACCENT = {
   tv: { light: '#0B8CC7', dark: '#38AEE3' },
 };
 
+/** Immutable colours retained for legacy UI while deleting raw design literals.
+ * Each generated custom property preserves the exact original CSS value.
+ * These are intentionally fixed across themes; semantic dynamic colors remain
+ * in SDL_COLOR and SDL_ACCENT. */
+export const SDL_LEGACY_CSS_COLORS = {
+  '0000000a': '#0000000a',
+  '00000014': '#00000014',
+  '00000028': '#00000028',
+  '0002': '#0002',
+  '0008': '#0008',
+  '09111db3': '#09111db3',
+  '0f1115': '#0f1115',
+  '11141a': '#11141a',
+  '191e26': '#191e26',
+  '20242d': '#20242d',
+  '30343d': '#30343d',
+  '333333': '#333333',
+  '333841': '#333841',
+  '343434': '#343434',
+  '353535': '#353535',
+  '38bdf8': '#38bdf8',
+  '62666a': '#62666a',
+  '6a6460': '#6a6460',
+  '6b6b6b': '#6b6b6b',
+  '94a3b8': '#94a3b8',
+  '979797': '#979797',
+  '9ba3b3': '#9ba3b3',
+  'c084fc': '#c084fc',
+  'c8c8c8': '#c8c8c8',
+  'db705f': '#db705f',
+  'e0e0e0': '#e0e0e0',
+  'e0e2e4': '#e0e2e4',
+  'e1e1e1': '#e1e1e1',
+  'e1e3e5': '#e1e3e5',
+  'e8e9ef': '#e8e9ef',
+  'f59e0b': '#f59e0b',
+  'f6f6f6': '#f6f6f6',
+  'fafafa': '#fafafa',
+  'ff5722': '#ff5722',
+  'fff': '#fff',
+  'ffffff': '#ffffff',
+} as const;
+
+
+export const SDL_V3_CSS_COLORS = {
+  '0b0f13': '#0b0f13',
+  '15171a': '#15171a',
+  '1b1c20': '#1b1c20',
+  '202329': '#202329',
+  '505962': '#505962',
+  '5b636a': '#5b636a',
+  '647078': '#647078',
+  '667': '#667',
+  '687078': '#687078',
+  '73858b': '#73858b',
+  '77868d': '#77868d',
+  '829197': '#829197',
+  '849095': '#849095',
+  '8b969c': '#8b969c',
+  '8cb3b0': '#8cb3b0',
+  '9aabb0': '#9aabb0',
+  'a9b4b9': '#a9b4b9',
+  'aebac0': '#aebac0',
+  'b1bbc0': '#b1bbc0',
+  'b94714': '#b94714',
+  'bbc4c7': '#bbc4c7',
+  'ca5531': '#ca5531',
+  'd1a28c': '#d1a28c',
+  'd1d7da': '#d1d7da',
+  'd9b7a5': '#d9b7a5',
+  'ddd': '#ddd',
+  'dedede': '#dedede',
+  'e3e7e8': '#e3e7e8',
+  'e57a4e': '#e57a4e',
+  'e66038': '#e66038',
+  'e8aa8e': '#e8aa8e',
+  'ea7a5a': '#ea7a5a',
+  'ed986c': '#ed986c',
+  'ef9869': '#ef9869',
+  'efb28f': '#efb28f',
+  'f4b796': '#f4b796',
+  'f7f4ed': '#f7f4ed',
+  'fbfaf7': '#fbfaf7',
+  'ff5722': '#ff5722',
+  'ffb2aa': '#ffb2aa',
+  'ffe7d8': '#ffe7d8',
+  'ffefe2': '#ffefe2',
+  'fff': '#fff',
+  'fff0e8': '#fff0e8',
+  'fff5f0': '#fff5f0',
+  'fff8f2': '#fff8f2',
+} as const;
+
+
 /** [size px, line-height px, weight] */
 // Options-intelligence lab chart palette: fixed hues (not theme-switched) so the
 // 3D lab reads the same in every theme. Names are positional by design.
@@ -203,6 +297,8 @@ export function sdlCss(): string {
     ['font-mono', SDL_FONT.mono],
     ['scrim-blur', px(SDL_SCRIM_BLUR)],
     ['control-default', 'var(--sdl-control-regular)'],
+    ...Object.entries(SDL_LEGACY_CSS_COLORS).map(([name, value]): [string, string] => [`legacy-${name}`, value]),
+    ...Object.entries(SDL_V3_CSS_COLORS).map(([name, value]): [string, string] => [`v3-${name}`, value]),
   ];
   const dark = ':root[data-theme="dark"], :root[data-theme="grey"]';
   const blocks = [

@@ -109,14 +109,14 @@
   font-size:10px;letter-spacing:.11em
 }
 .stellar-app .sx-workspace-card .st-button-primary{
-  background:var(--k-action-bg,#fff5f0)!important;
-  border:1px solid var(--k-action-border,#ff5722)!important;
-  color:var(--k-action-ink,#b94714)!important;
+  background:var(--k-action-bg,var(--sdl-v3-fff5f0))!important;
+  border:1px solid var(--k-action-border,var(--sdl-v3-ff5722))!important;
+  color:var(--k-action-ink,var(--sdl-v3-b94714))!important;
   border-radius:var(--sx-radius-control)!important;
   box-shadow:none!important;min-height:44px
 }
 .stellar-app .sx-workspace-card .st-button-primary:hover{
-  background:var(--k-action-hover,#fff0e8)!important
+  background:var(--k-action-hover,var(--sdl-v3-fff0e8))!important
 }
 .stellar-app .sx-hub-account-note{
   color:var(--text-muted);font-size:12px;line-height:1.65;
@@ -146,7 +146,7 @@
 }
 .account-menu.sdl-account .am-identity__text{min-width:0;overflow-wrap:anywhere}
 .account-menu.sdl-account :is(.am-row,.am-chip,.am-close):focus-visible{
-  outline:2px solid var(--k-action-border,#ff5722);outline-offset:2px
+  outline:2px solid var(--k-action-border,var(--sdl-v3-ff5722));outline-offset:2px
 }
 .account-menu.sdl-account .sx-account-info{
   display:flex;flex-wrap:wrap;align-items:center;gap:14px;
@@ -154,7 +154,7 @@
 }
 .account-menu.sdl-account .sx-account-info a{min-height:36px;display:inline-flex;align-items:center}
 .account-menu.sdl-account .sx-account-info a:focus-visible{
-  outline:2px solid var(--k-action-border,#ff5722);outline-offset:2px
+  outline:2px solid var(--k-action-border,var(--sdl-v3-ff5722));outline-offset:2px
 }
 /* Main-space footer: a variable fourth column is reserved for authorized
    management actions; unauthorised accounts never see this column. */
@@ -163,11 +163,11 @@
 }
 .sx-site-footer .sx-footer-columns section{min-width:0}
 .sx-site-footer .sx-footer-columns :is(button,a):focus-visible{
-  outline:2px solid var(--k-action-border,#ff5722);outline-offset:3px
+  outline:2px solid var(--k-action-border,var(--sdl-v3-ff5722));outline-offset:3px
 }
 .workspace-dialog .workspace-chooser-reference .chooser-option.is-current{
-  border-color:var(--k-action-border,#ff5722)!important;
-  box-shadow:inset 3px 0 var(--k-action-border,#ff5722)!important
+  border-color:var(--k-action-border,var(--sdl-v3-ff5722))!important;
+  box-shadow:inset 3px 0 var(--k-action-border,var(--sdl-v3-ff5722))!important
 }
 @media(max-width:960px){
  .stellar-app .st-breadcrumb{gap:7px}
@@ -228,7 +228,7 @@
 .account-menu.sdl-account .sx-theme-list>summary svg{color:var(--k-dim);flex:none;transition:transform var(--sx-transition)}
 .account-menu.sdl-account .sx-theme-list[open]>summary svg{transform:rotate(180deg)}
 .account-menu.sdl-account .sx-theme-list>summary:focus-visible{
-  outline:2px solid var(--k-action-border,#ff5722);outline-offset:-3px
+  outline:2px solid var(--k-action-border,var(--sdl-v3-ff5722));outline-offset:-3px
 }
 .account-menu.sdl-account .sx-theme-list .am-chips{
   display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
