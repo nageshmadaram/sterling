@@ -163,3 +163,22 @@ it('LightV2 highlights only the current workspace, not an inactive Kite module',
   const modules=within(drawer).getByRole('navigation',{name:'KITE modules'});
   expect(modules.querySelector('[aria-current="page"]')).toBeNull();
 });
+
+
+it('LightV2 retains the Kite rail tools inside the collapsible System drawer',()=>{
+  vi.stubGlobal('matchMedia',(query:string)=>({matches:false,media:query,onchange:null,addEventListener:()=>{},removeEventListener:()=>{},addListener:()=>{},removeListener:()=>{},dispatchEvent:()=>true}));
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'lightv2',base:'light'});
+  render(shell());
+  fireEvent.click(screen.getByRole('button',{name:'Open navigation'}));
+  const drawer=screen.getByRole('dialog',{name:'Sterling navigation'});
+  const modules=within(drawer).getByRole('navigation',{name:'KITE modules'});
+  fireEvent.click(within(modules).getByRole('button',{name:'System'}));
+  const layout=within(modules).getByRole('button',{name:'Customize layout'});
+  expect(within(modules).getByRole('button',{name:'Broker account & session'})).toBeVisible();
+  const onCustomize=vi.fn();
+  window.addEventListener('sterling-kite-customize-layout',onCustomize);
+  fireEvent.click(layout);
+  expect(onCustomize).toHaveBeenCalledOnce();
+  expect(screen.queryByRole('dialog',{name:'Sterling navigation'})).toBeNull();
+  window.removeEventListener('sterling-kite-customize-layout',onCustomize);
+});
