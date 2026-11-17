@@ -190,7 +190,9 @@
   padding:11px 18px;
   border-radius:9px;
   font-size:14px;
-  background:var(--k-brand-fill,var(--k-kite-orange,#ff5722));
+  background:var(--k-action-bg,#fff5f0);
+  color:var(--k-action-ink,#b94714);
+  border:1px solid var(--k-action-border,#ff5722);
 }
 .sterling-signin :is(.signin-submit,.signin-open-app,.signin-start-over,.signin-key-copy,.signin-method-toggle button) {
   touch-action:manipulation;
@@ -226,9 +228,11 @@
   text-decoration:none; cursor:pointer;
 }
 .sterling-signin .signin-open-app {
-  color:var(--k-on-brand,#0f1115); background:var(--k-brand-fill,var(--k-kite-orange,#ff5722));
-  border-color:transparent;
+  color:var(--k-action-ink,#b94714); background:var(--k-action-bg,#fff5f0);
+  border-color:var(--k-action-border,#ff5722);
 }
+.sterling-signin :is(.signin-submit,.signin-open-app):hover:not(:disabled){background:var(--k-action-hover,#fff0e8)}
+.sterling-signin :is(.signin-submit,.signin-open-app):active:not(:disabled){background:var(--k-action-pressed,#ffece6)}
 .sterling-signin .signin-start-over {
   width:100%; min-height:48px; margin-top:10px;
   background:transparent; border-color:transparent;
@@ -312,3 +316,45 @@
   --k-brand-fill:var(--k-kite-orange-fill);
   --k-on-brand:var(--k-on-orange);
 }
+
+
+/* Single-action Sterling authentication layout. The same compact hierarchy is
+   used by public /login and the authenticated-shell's LoginGate fallback. */
+.sterling-signin{gap:15px!important;justify-content:flex-start!important;padding-top:clamp(26px,7vh,66px)!important}
+.sterling-signin .signin-intro,.sterling-signin .signin-card{width:min(420px,100%)!important}
+.sterling-signin .signin-card{padding:clamp(22px,4vw,32px)!important;border-radius:18px!important;box-shadow:0 12px 40px #1022380d!important}
+.sterling-signin .signin-brand{font-size:12px;letter-spacing:.23em}
+.sterling-signin .signin-step-caption{font-size:10px;letter-spacing:.17em;font-weight:750;color:var(--k-dim);margin-bottom:9px}
+.sterling-signin .signin-card h1{font-size:clamp(25px,5.5vw,29px);margin:0 0 8px;line-height:1.2}
+.sterling-signin .signin-card>.signin-lede{font-size:14px;line-height:1.5;margin:0 0 20px;color:var(--k-dim)}
+.sterling-signin .signin-card label:not(.signin-remember){margin:13px 0 6px;font-size:12px}
+.sterling-signin .signin-card input:not([type=checkbox]){min-height:48px;border-radius:11px}
+.sterling-signin #sterling-mfa-code{font-size:23px;letter-spacing:.16em;font-variant-numeric:tabular-nums}
+.sterling-signin .signin-submit{margin:21px 0 0;min-height:49px;border-radius:11px;font-size:14px}
+.sterling-signin .signin-progress{display:none}
+.sterling-signin .signin-method-toggle{display:flex;justify-content:center;margin:11px 0 0;padding:0;border:0;background:transparent}
+.sterling-signin .signin-method-toggle button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:7px 12px;background:transparent;color:var(--k-action-ink,#b94714);font-size:12px;font-weight:650;border:0;box-shadow:none}
+.sterling-signin .signin-method-toggle button[hidden]{display:none!important}
+.sterling-signin .signin-method-toggle button:hover{background:var(--k-surface-2)}
+.sterling-signin .signin-mobile-app-launch{margin:6px 0 13px;gap:3px}
+.sterling-signin .signin-mobile-app-launch .signin-open-app{display:inline-flex;justify-content:flex-start;width:auto;min-height:40px;padding:5px 3px;background:transparent;border:0;color:var(--k-action-ink,#b94714);font-size:12px;font-weight:650}
+.sterling-signin .signin-mobile-app-launch .signin-open-app:hover{background:var(--k-surface-2)}
+.sterling-signin .signin-mobile-app-launch .signin-helper{margin:0;font-size:11px;line-height:1.4}
+.sterling-signin .signin-start-over{min-height:40px;margin:6px 0 0;padding:7px 3px;background:transparent;border:0;width:auto;font-size:12px;justify-content:flex-start;color:var(--k-dim)}
+.sterling-signin .signin-help{margin:0;text-align:center}
+.sterling-signin .signin-help button{min-height:38px;padding:5px 8px;font-size:12px;font-weight:550;color:var(--k-dim);text-decoration:none}
+.sterling-signin .signin-help p{text-align:left;margin:3px 0 0;font-size:12px;line-height:1.5}
+.sterling-signin .signin-auto-verify-hint{font-size:12px;margin:7px 0 0}
+@media(max-width:600px){
+ .sterling-signin{padding:max(24px,env(safe-area-inset-top)) 16px max(22px,env(safe-area-inset-bottom))!important;gap:16px!important}
+ .sterling-signin .signin-card{padding:24px 22px!important}
+}
+@media(max-width:360px){.sterling-signin .signin-card{padding:22px 18px!important}}
+
+
+/* Enrollment is an infrequent branch: QR remains primary information; link and
+   manual-copy alternatives must not look like competing confirmation buttons. */
+.sterling-signin .signin-actions{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:6px;margin:8px 0 0}
+.sterling-signin .signin-actions :is(.signin-key-copy,.signin-open-app){display:inline-flex;width:auto;flex:0 1 auto;min-height:40px;padding:7px 10px;border:0;background:transparent;color:var(--k-action-ink,#b94714);font-size:12px;font-weight:650}
+.sterling-signin .signin-actions :is(.signin-key-copy,.signin-open-app):hover{background:var(--k-surface-2)}
+.sterling-signin .signin-card>.bac-btn{margin:3px 0 10px;min-height:40px;background:transparent;border-color:transparent;color:var(--k-action-ink,#b94714)}

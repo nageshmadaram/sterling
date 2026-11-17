@@ -89,9 +89,15 @@
   overflow-wrap: anywhere;
 }
 .bac-compact .bac-btn-primary {
-  border-color: transparent;
-  background: var(--k-brand-fill, #ff5722);
-  color: var(--k-on-brand, #0f1115);
+  border-color: var(--k-action-border, #ff5722);
+  background: var(--k-action-bg, #fff5f0);
+  color: var(--k-action-ink, #b94714);
+}
+.bac-compact .bac-btn-primary:hover:not(:disabled) {
+  background: var(--k-action-hover, #fff0e8);
+}
+.bac-compact .bac-btn-primary:active:not(:disabled) {
+  background: var(--k-action-pressed, #ffece6);
 }
 .bac-compact .bac-btn-ghost,
 .bac-compact .bac-btn:not(.bac-btn-primary):not(.bac-btn-secondary):not(.bac-btn-danger):not(.bac-btn-icon) {

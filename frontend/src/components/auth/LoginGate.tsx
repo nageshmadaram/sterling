@@ -371,8 +371,8 @@ export function LoginGate({ children }: { children: ReactNode }) {
 
   if (phase === 'mfa') return <main id="sterling-main" className="sterling-signin"><section className="signin-intro"><div className="signin-brand">STERLING</div></section>
     <form className="signin-card" onSubmit={submitTotp} aria-label="Sterling authenticator verification">
-      <h1>{setupRequired ? 'Set up your authenticator' : 'Verify your authenticator'}</h1>
-      <div className="signin-progress" aria-label="Sign-in progress"><span className="is-complete">1. Password</span><span className="is-current">2. {setupRequired ? 'Setup' : 'Verification'}</span></div>
+      <div className="signin-step-caption">{setupRequired ? 'SECURE YOUR ACCOUNT' : 'STEP 2 OF 2'}</div>
+      <h1>{setupRequired ? 'Set up your authenticator' : 'Enter your code'}</h1>
       {setupRequired ? <>
         <p>Use an authenticator app to add Sterling as a time-based account. Scan the QR code, or enter the private key manually.</p>
         {enrollment ? <>
@@ -390,11 +390,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
           <p className="signin-helper">If your phone does not support opening the app directly, scan the QR code or copy the setup key.</p>
         </> : <p className="signin-wait" role="status">Preparing your authenticator setup…</p>}
       </> : <>
-        <p>{recoveryMode ? 'Enter one unused recovery code saved when you enrolled.' : 'Enter the six-digit code from your previously enrolled authenticator app.'}</p>
-        <div className="signin-method-toggle" role="group" aria-label="Verification method">
-          <button type="button" aria-pressed={!recoveryMode} className={!recoveryMode ? 'is-selected' : ''} onClick={() => {setRecoveryMode(false);setMfaCode('');setError('');}}>Authenticator code</button>
-          <button type="button" aria-pressed={recoveryMode} className={recoveryMode ? 'is-selected' : ''} onClick={() => {setRecoveryMode(true);setMfaCode('');setError('');}}>Recovery code</button>
-        </div>
+        <p className="signin-lede">{recoveryMode ? 'Enter an unused recovery code.' : 'Enter the six-digit code from your authenticator.'}</p>
       </>}
       {!setupRequired && !recoveryMode && (() => {
         const launcher = verificationAppLauncher(navigator.userAgent, navigator.maxTouchPoints);
@@ -403,7 +399,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 3h7v7M21 3l-10 10"/><path d="M19 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h6"/></svg>
             {launcher.title}
           </a>
-          <p className="signin-helper">Return here to paste your code, or use your phone's code autofill. App opening depends on your device and installed authenticator.</p>
+          <p className="signin-helper">Return here to enter the code.</p>
         </div>;
       })()}
       <label htmlFor="sterling-mfa-code">{setupRequired || !recoveryMode ? '6-digit authenticator code' : '24-character recovery code'}</label>
@@ -418,10 +414,14 @@ export function LoginGate({ children }: { children: ReactNode }) {
         </button>
       </div>
       {!recoveryMode && <p className="signin-auto-verify-hint" aria-live="polite">{submitting ? 'Checking your code…' : 'Verification starts automatically after six digits.'}</p>}
-      {!setupRequired && <div className="signin-help"><button type="button" onClick={() => setShowHelp(value => !value)} aria-expanded={showHelp}>{showHelp ? 'Hide recovery help' : 'Lost your authenticator?'}</button>{showHelp && <p role="note">Use a saved recovery code or ask a verified Sterling administrator to reset enrollment. A Kite or Telegram code is not a Sterling authenticator code.</p>}</div>}
       {error && <p role="alert" className="signin-error">{error}</p>}
       <button className="signin-submit" type="submit" disabled={submitting || (setupRequired && !enrollment)}>{submitting ? 'Verifying…' : setupRequired ? 'Activate authenticator' : 'Verify and sign in'}</button>
-      <button type="button" className="signin-start-over" onClick={startOver} aria-label="Start over with username and password">Start over · change account</button>
+      {!setupRequired && <div className="signin-method-toggle" role="group" aria-label="Verification method">
+        <button type="button" hidden={!recoveryMode} aria-pressed={!recoveryMode} onClick={() => {setRecoveryMode(false);setMfaCode('');setError('');}}>Authenticator code</button>
+        <button type="button" hidden={recoveryMode} aria-pressed={recoveryMode} onClick={() => {setRecoveryMode(true);setMfaCode('');setError('');}}>Recovery code</button>
+      </div>}
+      {!setupRequired && <div className="signin-help"><button type="button" onClick={() => setShowHelp(value => !value)} aria-expanded={showHelp}>{showHelp ? 'Hide recovery help' : 'Need help signing in?'}</button>{showHelp && <p role="note">Use a saved recovery code or ask a verified Sterling administrator to reset enrollment. A Kite or Telegram code is not a Sterling authenticator code.</p>}</div>}
+      <button type="button" className="signin-start-over" onClick={startOver} aria-label="Start over with username and password">← Change account</button>
     </form></main>;
 
   if (phase === 'backup') return <main id="sterling-main" className="sterling-signin"><section className="signin-intro"><div className="signin-brand">STERLING</div></section>
@@ -437,7 +437,9 @@ export function LoginGate({ children }: { children: ReactNode }) {
   return <main id="sterling-main" className="sterling-signin">
     <section className="signin-intro"><div className="signin-brand">STERLING</div></section>
     <form onSubmit={submit} className="signin-card" aria-busy={enhanced ? submitting : undefined} aria-describedby={enhanced && error ? 'sterling-signin-error' : undefined} aria-label="Sterling login">
+      <div className="signin-step-caption">SECURE SIGN IN</div>
       <h1>Sign in</h1>
+      <p className="signin-lede">Enter your Sterling account details to continue.</p>
       <label htmlFor="sterling-username">Username</label>
       <input ref={usernameInput} aria-invalid={enhanced && usernameInvalid || undefined} aria-describedby={enhanced && error ? 'sterling-signin-error' : undefined} id="sterling-username" name={enhanced ? "username" : undefined} required autoFocus={!enhanced} autoComplete="username" spellCheck={enhanced ? false : undefined} maxLength={64} value={username} onChange={e => { setUsername(e.target.value); setUsernameInvalid(false); }} />
       <label htmlFor="sterling-password">Password</label>

@@ -152,6 +152,12 @@ const ACCENTS: readonly Token[] = [
   ['on-accent', '#ffffff', '#0f1115'],
   ['on-orange', '#0f1115', '#0f1115'],
   ['on-brand', '#0f1115', '#0f1115'],
+  // Home-selected warm surface for primary actions. Brand orange stays exact.
+  ['action-bg', '#fff5f0', '#241a14'],
+  ['action-ink', '#b94714', '#ffb399'],
+  ['action-border', '#ff5722', '#ff5722'],
+  ['action-hover', '#fff0e8', '#33221a'],
+  ['action-pressed', '#ffece6', '#3a241a'],
   ['red-soft', '#ef6c63', '#f07b74'],
   ['red-500', '#ef4444', '#f2615c'],
   ['red-crimson', '#c62828', '#e0524e'],

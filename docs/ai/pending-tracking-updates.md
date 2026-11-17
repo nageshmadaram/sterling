@@ -238,3 +238,40 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
   "todo_id": "890ab2ea3553"
 }
 ```
+
+## Home-style warm primary button restoration — 17 November 2026
+
+- Status: pending live tracker reconciliation, CI execution, approval and publication.
+- Pull request: https://github.com/nageshmadaram/sterling/pull/691
+
+```sterling-work-record
+{
+  "id": "pending:home-style-orange-actions-20261117",
+  "status": "pending",
+  "title": "Streamline mobile Sterling login and MFA with warm Home-style actions",
+  "branch": "fix/home-style-primary-actions-20261117",
+  "goal": "Replace oversized and competing login/MFA controls with one compact mobile-first sign-in flow, then apply accessible Home-tab warm styling while retaining password+TOTP security and recovery behavior.",
+  "scope": "Public frontend/public/login.html and React LoginGate.tsx; frontend/src/styles/product.css, shared semantic orange-action tokens/styles, related account controls and synthetic accessibility/flow regression tests. No backend, database, broker, trading or order-routing changes.",
+  "blocker": "Connected Box machine cannot start because its wallet is empty; there is no accessible Sterling host for build, mobile visual QA, deployment or public runtime identity checks. GitHub Actions report failures without usable executed test logs, and independent review is not established.",
+  "plan": [
+    "Make password and authenticator verification compact: one primary submit each, concise headings, stable field labels, visible focus, large touch targets, reduced vertical margins.",
+    "Keep authenticator launch as an unobtrusive link; present one fallback recovery-switch action, with detailed help collapsed until requested.",
+    "Preserve existing MFA auto-verification, setup QR/manual key, explicit recovery, reset/logout, clipboard permissions, session storage and Telegram challenge handling.",
+    "Run targeted Node/Vitest/TypeScript/Playwright plus production frontend build, then complete required review and only the compatible frontend-only publication with exact SHA and Android evidence."
+  ],
+  "verification": [
+    "1. On a 320–430px phone, password sign-in appears near the top without excessive blank space or horizontal scrolling and has one primary Continue button.",
+    "2. Enter password with synthetic challenge: show only the relevant recovery method link; changing modes swaps 6-digit and 24-character requirements without automatic recovery submission.",
+    "3. Verify in-app authenticator launcher is a quiet keyboard-accessible link; verify auto-submits six digits, explicit recovery submission, visible errors, and Start over clears the challenge.",
+    "4. Check theme, contrast, focus, setup QR and recovery-code completion; compare reviewed exact SHA locally/publicly and inspect real Android screenshots before completion."
+  ],
+  "validation": [
+    "GitHub branch source contains the standalone /login redesign, React fallback MFA redesign, shared warm-action styles, and focused synthetic Node/Playwright regressions.",
+    "Static source audit found all 17 required control IDs, all five expected endpoint references and no missing login/MFA handler names in the scoped source.",
+    "Static WCAG contrast ratios: light rest 4.925, hover 4.751, pressed 4.628; dark rest 9.863, hover 8.783, pressed 8.403.",
+    "The connected Box host cannot start due to an empty wallet. GitHub Actions check failures have no runnable test evidence and Travis is not confirmed green; do not claim TypeScript, build or browser test pass.",
+    "Public deployment identity, independent review, merge status, mobile screenshot acceptance and Sterling To-do reconciliation remain unverified."
+  ],
+  "reconciliation": "When the real Sterling To-do operator is available, find or create the corresponding To-do entry, save the exact user request, PR, acceptance checks and actual validation results, read it back, and only then replace this pending reference with a genuine saved ID."
+}
+```
