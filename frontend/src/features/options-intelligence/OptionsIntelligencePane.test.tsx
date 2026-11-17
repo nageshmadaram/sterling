@@ -160,3 +160,79 @@ it('excludes cached and late BFO results under quota failure and preserves accou
   expect(screen.queryByRole('button',{name:/NIFTY|SENSEX/})).toBeNull();
   expect(screen.getByRole('button',{name:'Load All F&O'})).toBeTruthy();expect(state.get).toHaveBeenCalledTimes(1);
 });
+
+it('rejects a cached futures master whose payload belongs to another account',async()=>{
+  client.setQueryData(['kite-options-intelligence','broker-a','instruments','NFO'],{...master('NFO'),account_id:'broker-b'});
+  renderPane();fireEvent.click(screen.getByRole('button',{name:'Load All F&O'}));
+  expect(await screen.findByRole('button',{name:/SENSEX/})).toBeTruthy();
+  expect(screen.queryByRole('button',{name:/NIFTY/})).toBeNull();
+  expect(screen.queryByText(/\(broker-master listings enumerated\)/)).toBeNull();
+});
+it('removes failed-refresh cached instruments and coverage from the active research scope',async()=>{
+  renderPane();fireEvent.click(screen.getByRole('button',{name:'Load All F&O'}));
+  expect(await screen.findByRole('button',{name:/NIFTY/})).toBeTruthy();
+  state.get.mockImplementation(async(path:string)=>{
+    if(path.includes('exchange=NFO'))throw new Error('Synthetic account validation failure');
+    return master('BFO');
+  });
+  fireEvent.click(screen.getByRole('button',{name:'Refresh universe'}));
+  await screen.findByRole('alert');
+  expect(screen.queryByRole('button',{name:/NIFTY/})).toBeNull();
+  expect(screen.queryByText(/\(broker-master listings enumerated\)/)).toBeNull();
+  expect(screen.getByRole('button',{name:/SENSEX/})).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'Futures Flow'}));
+  expect(screen.getByText(/Universe incomplete or not verified/)).toBeTruthy();
+});
+it('rejects cached chain metrics carrying another account identity',()=>{
+  const now=Date.now();
+  client.setQueryData(['kite-research-option-chain','broker-a','SENSEX'],{
+    account_id:'broker-b',underlying:'SENSEX',option_exchange:'BFO',research_adapter_version:1,
+    oldest_quote_timestamp_ms:now,spot:80000,atm_strike:80000,strike_step:100,
+    expiries:[{date:'2099-11-26',label:'26 Nov',dte:1}],
+    chain:{'2099-11-26':[{strike:80000,call:{oi:100},put:{oi:200}}]},
+  });
+  render(<QueryClientProvider client={client}><OptionsIntelligencePane initialScreen="chain" initialSymbol="SENSEX"/></QueryClientProvider>);
+  expect(screen.queryByText('2.000')).toBeNull();
+  expect(state.get).not.toHaveBeenCalled();
+});
+
+it('rejects invalid network source metadata and restores coverage only after a confirmed retry',async()=>{
+  renderPane();fireEvent.click(screen.getByRole('button',{name:'Load All F&O'}));
+  expect(await screen.findByRole('button',{name:/NIFTY/})).toBeTruthy();
+  state.get.mockImplementation(async(path:string)=>path.includes('exchange=NFO')?{...master('NFO'),source:'unverified'}:master('BFO'));
+  fireEvent.click(screen.getByRole('button',{name:'Refresh universe'}));
+  await screen.findByRole('alert');expect(screen.queryByRole('button',{name:/NIFTY/})).toBeNull();
+  state.get.mockImplementation(async(path:string)=>master(path.includes('exchange=NFO')?'NFO':'BFO'));
+  fireEvent.click(screen.getByRole('button',{name:'Refresh universe'}));
+  expect(await screen.findByRole('button',{name:/NIFTY/})).toBeTruthy();
+  await waitFor(()=>expect(screen.queryByRole('alert')).toBeNull());
+  expect(screen.getByText(/\(broker-master listings enumerated\)/)).toBeTruthy();
+});
+it('ignores the late successful master response after account A switches to B',async()=>{
+  let resolve!: (data:unknown)=>void;
+  state.get.mockImplementation(()=>new Promise(done=>{resolve=done;}));
+  const view=renderPane();fireEvent.click(screen.getByRole('button',{name:'Load All F&O'}));
+  await screen.findByRole('button',{name:/NIFTY/});
+  act(()=>{writeKiteExchanges(['NSE','NFO']);});
+  fireEvent.click(screen.getByRole('button',{name:'Refresh universe'}));
+  await waitFor(()=>expect(state.get).toHaveBeenCalledTimes(1));
+  state.account='broker-b';view.rerender(<QueryClientProvider client={client}><OptionsIntelligencePane/></QueryClientProvider>);
+  await act(async()=>{resolve(master('NFO'));});
+  expect(screen.queryByRole('button',{name:/NIFTY|SENSEX/})).toBeNull();
+  expect(screen.getByRole('button',{name:'Load All F&O'})).toBeTruthy();
+  expect(state.get).toHaveBeenCalledTimes(1);
+});
+it('discards an in-flight Flow capture when its master admission is revoked',async()=>{
+  let resolve!: (data:unknown)=>void;
+  state.get.mockImplementation(()=>new Promise(done=>{resolve=done;}));
+  renderPane();fireEvent.click(screen.getByRole('button',{name:'Load All F&O'}));
+  await screen.findByRole('button',{name:/NIFTY/});fireEvent.click(screen.getByRole('button',{name:'Futures Flow'}));
+  fireEvent.click(await screen.findByRole('button',{name:'Capture baseline'}));
+  await waitFor(()=>expect(state.get).toHaveBeenCalledTimes(1));
+  act(()=>{client.getQueryCache().find({queryKey:['kite-options-intelligence','broker-a','instruments','NFO']})!.setState({status:'error',error:new Error('Fixture source rejected')});});
+  await waitFor(()=>expect(screen.getByRole('button',{name:'Capture baseline'})).toBeEnabled());
+  await act(async()=>{resolve({account_id:'broker-a',quotes:{'NFO:NIFTYNOV':{last_price:100,oi:1000,timestamp:new Date().toISOString()}}});});
+  expect(screen.getByRole('button',{name:'Capture baseline'})).toBeTruthy();
+  expect(screen.queryByText(/Last sample request/)).toBeNull();
+  expect(screen.getByText(/Universe incomplete or not verified/)).toBeTruthy();
+});

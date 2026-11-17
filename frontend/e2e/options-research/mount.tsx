@@ -17,5 +17,7 @@ createRoot(document.getElementById('root')!).render(<QueryClientProvider client=
   <button onClick={()=>client.setQueryData(['kite-status'],{account_id:'broker-b',connected:true})}>Fixture switch account</button>
   <button onClick={blockExchangeSaving}>Fixture block exchange saving</button>
   <button onClick={()=>{Storage.prototype.setItem=originalSetItem;}}>Fixture restore saving</button>
+  <button onClick={()=>client.setQueryData(['kite-options-intelligence','broker-a','instruments','NFO'],(data:any)=>({...data,account_id:'broker-b'}))}>Fixture change cached master account</button>
+  <button onClick={()=>client.setQueryData(['kite-research-option-chain','broker-a','SENSEX'],(data:any)=>({...data,account_id:'broker-b'}))}>Fixture change cached chain account</button>
   <KiteExchangeSettingsCard/><OptionsIntelligencePane/>
 </QueryClientProvider>);
