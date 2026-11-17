@@ -29,9 +29,9 @@ body > .sterling-profile-modal > .profile-panel.profile-panel-redesign {
 }
 .profile-panel-redesign .appearance-start-option.is-selected {
   border-color: #f5683c !important;
-  background: #fff4ee !important;
+  background: color-mix(in srgb, var(--k-kite-orange,#ff5722) 8%, var(--k-bg,#fff)) !important;
   box-shadow: inset 0 0 0 1px rgba(245,104,60,.16);
-  color: #343434;
+  color: var(--k-text,#343434);
 }
 .profile-panel-redesign .appearance-start-option.is-selected :is(svg,.appearance-start-badge) {
   color: #ef5728;
@@ -65,8 +65,8 @@ body > .sterling-profile-modal > .profile-panel.profile-panel-redesign {
   letter-spacing: .005em;
   white-space: normal;
 }
-.workspace-chooser:not(.workspace-chooser-reference) .chooser-workspace-card.is-current {
-  background: #fff4ee;
+ .workspace-chooser:not(.workspace-chooser-reference) .chooser-workspace-card.is-current {
+  background: color-mix(in srgb, var(--k-brand,#ff5722) 8%, var(--k-bg,#fff));
   border-color: #f5683c;
 }
 .workspace-chooser:not(.workspace-chooser-reference) .chooser-workspace-card.is-current .chooser-enter {
@@ -223,7 +223,7 @@ body > .sterling-profile-modal > .profile-panel.profile-panel-redesign {
     background: var(--k-surface-2);
   }
   .profile-panel-redesign .profile-tab.is-active {
-    background: #fff4ee !important;
+    background: color-mix(in srgb, var(--k-kite-orange,#ff5722) 8%, var(--k-bg,#fff)) !important;
     border-color: #f5683c !important;
     color: #c54b20 !important;
     box-shadow: inset 0 0 0 1px rgba(245,104,60,.12);
