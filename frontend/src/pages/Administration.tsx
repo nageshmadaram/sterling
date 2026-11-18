@@ -69,8 +69,10 @@ export default function Administration(){
     users:selectedUsers.map(user=>({user_id:user.id,expected_revision:user.revision})),features:{[feature]:enabled},
   }),onSuccess:()=>{void qc.invalidateQueries({queryKey:['admin-directory']});void qc.invalidateQueries({queryKey:['admin-features']});}});
   const remove = useMutation({
-    mutationFn: async (id:string) => {
-      const result = await api.delete<{ok:boolean;archived?:boolean}>(`/api/v1/auth/users/${encodeURIComponent(id)}`);
+    mutationFn: async (target:Person) => {
+      const result = await api.post<{ok:boolean;archived?:boolean}>(
+        `/api/v1/auth/users/${encodeURIComponent(target.id)}/archive`,
+        {confirm_username:target.username});
       if(!result?.ok || result.archived !== true)
         throw new Error('Server only suspended this login. Deploy the matching backend to remove users from the directory.');
       return result;
@@ -90,7 +92,7 @@ export default function Administration(){
       body:'This revokes sign-in, MFA, user permissions and saved Telegram destinations. The account disappears from normal user lists, but immutable audit identity remains. Broker accounts must be safely reassigned or removed first. This cannot be undone.',
       confirmLabel:'Remove user',danger:true,
     }))return;
-    remove.mutate(target.id);
+    remove.mutate(target);
   }
   async function leave(){return !hasUnsavedDraft()||await confirm({title:'Discard unsaved changes?',confirmLabel:'Discard',danger:true});}
   async function chooseUser(id:string){if((id!==selected||detail!=='overview')&&!await leave())return;setSelected(id);setDetail('overview');setPersonOpen(true);}
