@@ -293,8 +293,18 @@ def verify_credentials(username: str, password: str) -> Optional["_User"]:
     if not verify_password(password, u.password_hash):
         return None
     # A different worker may have archived this identity after our cache load.
-    # The DB session fence is authoritative even before MFA is completed.
-    if not session_is_current(u.id, u.token_version, require_mfa=False):
+    # Consult the durable identity row without depending on MFA table bootstrap.
+    from app.services import db
+    if not db.is_available():
+        return None
+    try:
+        with db._conn() as c:
+            state = c.execute('SELECT is_active,token_version,archived_at_ms FROM users WHERE id=?',
+                              (u.id,)).fetchone()
+        if (not state or not state['is_active'] or state['archived_at_ms'] is not None
+                or int(state['token_version']) != u.token_version):
+            return None
+    except Exception:
         return None
     return u
 
