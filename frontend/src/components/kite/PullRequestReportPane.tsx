@@ -2,7 +2,7 @@
  * Never infer test results from a workflow conclusion or treat a draft as
  * approved for merging/deployment. All data is server-fetched and timestamped.
  */
-import {useMemo,useState} from 'react';
+import {useEffect,useMemo,useState} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {api} from '../../utils/api';
 import './ChangelogPane.css';
@@ -61,6 +61,12 @@ export function reportIsValid(value:unknown):value is PullRequestReport {
  (p.ci.in_progress===null||Number.isSafeInteger(p.ci.in_progress)));
 }
 const count=(number:number|null)=>number===null?'Unavailable':number.toLocaleString();
+/** Deep links never make a PR verified. They only select an ID from the
+ * server-validated inventory; the stage view independently establishes evidence. */
+export function safeReportTarget(value:string|null):string{
+ return value && /^[1-9][0-9]{0,8}$/.test(value) ? value : 'main';
+}
+const readReportTarget=()=>safeReportTarget(new URLSearchParams(window.location.search).get('pr'));
 function ciLabel(ci:ReportCi){
  if(ci.status==='unavailable'||ci.status==='incomplete'||ci.status==='not_checked')return 'CI unavailable';
  const parts:string[]=[];
@@ -80,7 +86,19 @@ function mergeStatus(p:ReportPR){
 export function PullRequestReportPane(){
  const [filter,setFilter]=useState<'all'|'open'|'merged'|'draft'|'failed'|'active'>('all');
  const [search,setSearch]=useState('');
- const [selectedTarget,setSelectedTarget]=useState('main');
+ const [selectedTarget,setSelectedTarget]=useState(readReportTarget);
+ const chooseTarget=(value:string)=>{
+  const next=value==='main'?'main':safeReportTarget(value);
+  setSelectedTarget(next);
+  const url=new URL(window.location.href);
+  if(next==='main')url.searchParams.delete('pr');else url.searchParams.set('pr',next);
+  window.history.replaceState(window.history.state,'',url);
+ };
+ useEffect(()=>{
+  const sync=()=>setSelectedTarget(readReportTarget());
+  window.addEventListener('popstate',sync);
+  return()=>window.removeEventListener('popstate',sync);
+ },[]);
  const query=useQuery({
   queryKey:['sterling-pr-report'],
   queryFn:async()=>{
@@ -128,7 +146,7 @@ export function PullRequestReportPane(){
    </header>
    <div className="pr-report-target" aria-label="Choose a PR to visualize">
     <label htmlFor="sterling-pr-visualization">Visualize a pull request
-     <select id="sterling-pr-visualization" aria-label="Select PR to visualize" value={selectedTarget} onChange={event=>setSelectedTarget(event.target.value)}>
+     <select id="sterling-pr-visualization" aria-label="Select PR to visualize" value={selectedTarget} onChange={event=>chooseTarget(event.target.value)}>
       <option value="main">main · Latest branch</option>
       {(data?.pull_requests||[]).map(pr=><option key={pr.number} value={String(pr.number)}>#{pr.number} · {pr.state==='merged'?'Merged':pr.draft?'Draft':'Open'} · {pr.title}</option>)}
       {selectedTarget!=='main'&&!selectedPr&&<option value={selectedTarget}>#{selectedTarget} · Not in current report</option>}
@@ -136,8 +154,8 @@ export function PullRequestReportPane(){
     </label>
     <p role="status">{selectedTarget==='main'?'Tracing the latest main commit; this is not production deployment evidence.':selectedPr?`Tracing PR #${selectedPr.number} · ${selectedPr.draft?'Draft':selectedPr.state==='merged'?'Merged':'Open'} · ${selectedPr.head_sha.slice(0,12)}`:'The selected PR is absent from the latest report; its stages remain unverified.'} {!data&&'PR inventory is unavailable until the server returns a valid report.'}</p>
    </div>
-   <DeliveryFlowView selectedTarget={selectedTarget} onSelectTarget={setSelectedTarget}/>
-   <ReleaseControlSection report={data||null} reportStale={!!data?.stale||query.isError} selectedTarget={selectedTarget} onSelectTarget={setSelectedTarget}/>
+   <DeliveryFlowView selectedTarget={selectedTarget} onSelectTarget={chooseTarget}/>
+   <ReleaseControlSection report={data||null} reportStale={!!data?.stale||query.isError} selectedTarget={selectedTarget} onSelectTarget={chooseTarget}/>
    {query.isLoading&&!data&&<div role="status" className="release-message">Loading GitHub pull requests…</div>}
    {query.isError&&!data&&<div role="alert" className="release-message">
     Live PR report unavailable. No zero counts are inferred.

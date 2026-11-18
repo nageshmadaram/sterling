@@ -387,3 +387,64 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
   "reconciliation": "When access to the real KITE To-do returns, find or create its item for PR #718, save these goals, status, validation and blocker details, read back the saved 12-character ID, mark this record reconciled and retain its history."
 }
 ```
+
+## Sterling V3 experience foundation — 18 November 2026
+
+- Status: draft PR #720, pending review; not deployed.
+- Scope: login, shared chrome, information pages and permission-aware navigation only.
+
+```sterling-work-record
+{
+  "id": "pending:experience-v3-20261118",
+  "status": "pending",
+  "title": "Sterling V3 branded entry, permission-aware workspace selection, shared information footer",
+  "branch": "design/sterling-experience-v3-20261118",
+  "goal": "Establish an original premium responsive design for sign in, MFA and shared navigation without revealing trading UI to accounts lacking a KITE grant.",
+  "scope": "frontend auth presentation, shared footer/overlay styling, help/about routes, chooser Kite visibility and product documentation; no order/broker execution code.",
+  "blocker": "Live Sterling To-do tracker and local host not accessible in this session; Box reports no credits. GitHub source can be reviewed, but automated tests and live acceptance have not run.",
+  "plan": [
+    "Add entitlement-neutral login/MFA brand frame and scoped styling.",
+    "Add functional responsive information footer and About/Help pages.",
+    "Hide unassigned KITE entries in chooser and unauthorized shell headings.",
+    "Review source changes and run frontend checks on a working checkout before any release."
+  ],
+  "verification": [
+    "Open /login on mobile and desktop; form fields and MFA/recovery paths remain functional, brand and footer display without trade information.",
+    "Sign in as an account without KITE: chooser, header and footer do not expose trading or KITE; direct /kite is denied by policy.",
+    "Sign in with KITE granted: chooser and footer expose KITE; Echo and Space remain available only when granted.",
+    "Open the account menu on phone and desktop; check overlay focus, background scrolling, help/about links and 200% zoom.",
+    "Run npm run build, unit and Playwright tests in a checkout; manually verify the exact published commit before promotion."
+  ],
+  "validation": [
+    "Source-only review at branch creation; automated build, accessibility, browser acceptance, live host and deployment NOT RUN because no executable project checkout is available in this session.",
+    "Backend code and broker execution untouched; no production release or approval implied."
+  ],
+  "reconciliation": "Use the existing KITE > To-do to create/find the tracked item; save the goal, branch, PR, evidence and blockers and read it back; mark this record reconciled with the actual saved todo_id."
+}
+```
+
+
+### Sterling V3 draft PR review update — 18 November 2026
+- Draft PR: https://github.com/nageshmadaram/sterling/pull/720
+- Latest reviewed source commit: `595d2046cb3c1058c7ca8ceea106c83ae53f4f9c`.
+- Implemented on the feature branch: editorial authenticated overview, visible active workspace selector, permission-filtered footer navigation, compact account menu advanced themes, dialog state and mobile scroll safeguards.
+- GitHub Actions on this commit: frontend typecheck, Vitest, Work record and mobile checks show failure **without any recorded job steps** (0 steps in GitHub job details; each finished within seconds). They are not successful tests and they do not establish application-code failures. The reason the platform did not run these steps is unverified.
+- Travis pull request build: created/queued; no passing result established.
+- Local executable checkout: unavailable; Box cloud computer access refused due exhausted wallet. Build, browser and live-host acceptance not run.
+- Remaining: run local frontend build/tests, audit modified CSS against existing presets and iPhone Safari, test the new menu and selector, page-by-page migrate KITE/Echo/Space/Administration, and secure independent release approval.
+- Release: PR remains draft, unmerged, undeployed. Broker execution remains blocked.
+
+
+### Sterling V3 phase-3 acceptance register — 18 November 2026
+
+- PR: https://github.com/nageshmadaram/sterling/pull/720 (draft; not merged/deployed).
+- Source implementation commit: `34cab8d1d75a6b1c86d8cdbf2e5aadfd8e5504f8` (documentation commits followed).
+- Workstream 1: Public login/MFA reused and new 320–1440px public-route Playwright cases authored; actual frontend build and MFA/device acceptance **NOT RUN**.
+- Workstream 2: Shared KITE module typography, cards, focus and responsive settings CSS added; new protection prevents unassigned direct KITE URLs applying the KITE skin, browser title or persisted workspace. Internal data-heavy modules have **NOT** received full physical-device acceptance.
+- Workstream 3: Echo/Space studio headers and mobile/landscape presentation upgraded without changing protected iframe lifecycle. WebKit/Chromium touch tests authored for one active player, drawer continuity and workspace transitions; real playback/fullscreen **UNVERIFIED**.
+- Workstream 4: Administration directory and GitHub PR layout upgraded. PR selector now preserves a validated ID in `?pr=...` and synchronizes delivery stages and Release Control, with unit and mobile browser tests authored; executed test evidence **MISSING**.
+- Workstream 5: Responsive acceptance specs added, including mobile device emulation and short public viewports. Native iPhone Safari/Android, zoom, screen-reader and axe acceptance **PENDING**.
+- GitHub check evidence for source SHA: 17 failure conclusions; Frontend Type Check, Vitest, Work record and mobile-checks each had **0 recorded job steps**. They do not establish executed tests; not releasable. Travis PR check was queued.
+- Local build blocked: current tool environment cannot resolve GitHub from the container; connected Box machine previously refused work due empty wallet. Do not report tests as passing or a successful deployment.
+- Verification must use an **isolated detached Git worktree** with a free-disk guard; do not switch the live production checkout or restart the running manager/backend.
+- Safety constraints unchanged: SHADOW/SAFE_MODE/HALT; no broker execution, order mutation, bypassed protections, or unsanctioned release.

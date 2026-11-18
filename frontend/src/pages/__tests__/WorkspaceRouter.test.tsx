@@ -33,7 +33,11 @@ for (let mask = 0; mask < 8; mask++) it(`offers granted workspaces and access re
   const policy = { ...base, features: { kite: !!(mask & 1), tv: !!(mask & 2), radio: !!(mask & 4) } }; show(policy);
   await screen.findByRole('heading', { name: 'Choose your workspace' });
   for (const [feature, name] of [['kite', 'Kite'], ['tv', 'Space'], ['radio', 'Echo']] as const) {
-    expect(screen.getByRole(policy.features[feature] ? 'link' : 'button', { name: `${policy.features[feature] ? 'Open' : 'Request access to'} ${name}` })).toBeInTheDocument();
+    if(feature==='kite' && !policy.features.kite){
+      expect(screen.queryByRole('button',{name:'Request access to Kite'})).toBeNull();
+    }else{
+      expect(screen.getByRole(policy.features[feature] ? 'link' : 'button', { name: `${policy.features[feature] ? 'Open' : 'Request access to'} ${name}` })).toBeInTheDocument();
+    }
   }
   expect(screen.queryByText(/runtime mounted/)).toBeNull();
 });
@@ -50,14 +54,16 @@ it('revokes a mounted feature without sending a request until explicitly clicked
   expect(api.post).toHaveBeenCalledWith('/api/v1/settings/access-requests', { feature: 'tv' });
 });
 
-it('shows a back button above the access screen and never requests when navigating back', async () => {
+it('keeps KITE inaccessible and unnamed on direct navigation without an assignment', async () => {
   show({ ...base });
-  fireEvent.click(await screen.findByRole('button', { name: 'Request access to Kite' }));
-  expect(await screen.findByRole('heading', { name: 'Kite is not enabled for your account' })).toBeInTheDocument();
+  await screen.findByRole('heading',{name:'Choose your workspace'});
+  expect(screen.queryByText(/Markets, portfolios and trading/)).toBeNull();
+  act(()=>window.dispatchEvent(new CustomEvent('sterling-navigate',{detail:'kite'})));
+  expect(await screen.findByRole('heading', { name: 'Workspace unavailable' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Request access to Kite' })).toBeNull();
   expect(api.post).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: '← Back to workspaces' }));
   expect(await screen.findByRole('heading', { name: 'Choose your workspace' })).toBeInTheDocument();
-  expect(api.post).not.toHaveBeenCalled();
 });
 
 it('does not expose hidden Kite in the chooser, including direct URL requests', async () => {
@@ -376,7 +382,7 @@ it('collapses Stellar navigation for a zero-grant account without hiding access 
   expect(screen.queryByRole('navigation',{name:'KITE modules'})).toBeNull();
   expect(document.querySelector('.workspace-header.has-stellar-nav')).toBeNull();
   expect(document.querySelector('.st-hub-summary')).toBeNull();
-  expect(screen.getByRole('button',{name:'Request access to Kite'})).toBeInTheDocument();
+  expect(screen.queryByRole('button',{name:'Request access to Kite'})).toBeNull();
   expect(api.post).not.toHaveBeenCalled();
 });
 
@@ -481,4 +487,54 @@ it('recovers a timed-out access check without trusting unverified cached permiss
   expect(screen.queryByText('signal is aborted without reason')).toBeNull();
   online=true;fireEvent.click(screen.getByRole('button',{name:'Retry'}));
   expect(await screen.findByText('Kite runtime mounted')).toBeInTheDocument();
+});
+
+it('makes the current workspace a visible, keyboard-operable selector and keeps KITE absent for media-only members',async()=>{
+ useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'stellar',base:'light',startScreen:'overview',interfaceGuidelines:true});
+ useStore.getState().setTheme('light');
+ show({...base,features:{kite:false,radio:true,tv:true}});
+ const current=await screen.findByRole('button',{name:/Current workspace:.*Choose workspace/i});
+ expect(current).toBeVisible();
+ expect(current.querySelector('[data-testid="workspace-active-name"]')).not.toBeNull();
+ fireEvent.click(current);
+ const dialog=await screen.findByRole('dialog',{name:'Choose your workspace'});
+ expect(within(dialog).queryByText(/Kite|trading|market research/i)).toBeNull();
+ expect(within(dialog).getByRole('link',{name:/Open Echo/})).toBeVisible();
+ expect(screen.getByRole('contentinfo',{name:'Sterling information and navigation'})).toBeInTheDocument();
+ expect(screen.queryByRole('button',{name:'KITE workspace'})).toBeNull();
+});
+
+it('does not expose a KITE browser title or KITE-only theme on a direct unassigned route', async()=>{
+ useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'stellar',base:'light',interfaceGuidelines:true,startScreen:'overview'});
+ useStore.getState().setTheme('light');
+ window.history.replaceState({},'','/kite');
+ show({...base,features:{kite:false,radio:true,tv:true}});
+ expect(await screen.findByRole('heading',{name:'Workspace unavailable'})).toBeInTheDocument();
+ expect(document.title).not.toMatch(/KITE/i);
+ expect(screen.queryByText('KITE workspace')).toBeNull();
+ fireEvent.click(screen.getByRole('button',{name:'Menu'}));
+ expect(screen.queryByRole('button',{name:'Europe'})).toBeNull();
+});
+
+it('hides financial document title when a formerly assigned KITE workspace is revoked',async()=>{
+ useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'stellar',base:'light',interfaceGuidelines:true,startScreen:'overview'});
+ useStore.getState().setTheme('light');
+ window.history.replaceState({},'','/kite');
+ const policy={...base,features:{kite:true,radio:true,tv:true}};
+ const client=show(policy);
+ await screen.findByText('Kite runtime mounted');
+ expect(document.title).toMatch(/KITE/i);
+ act(()=>client.setQueryData(['sterling-session-policy'],{...policy,features:{kite:false,radio:true,tv:true}}));
+ expect(await screen.findByRole('heading',{name:'Workspace unavailable'})).toBeInTheDocument();
+ expect(document.title).toBe('Sterling');
+});
+
+it('never persists an unassigned KITE deep link as the current workspace',async()=>{
+ localStorage.removeItem('sterling_current_workspace');
+ useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'stellar',base:'light',interfaceGuidelines:true,startScreen:'overview'});
+ useStore.getState().setTheme('light');
+ window.history.replaceState({},'','/kite');
+ show({...base,features:{kite:false,radio:true,tv:true}});
+ await screen.findByRole('heading',{name:'Workspace unavailable'});
+ expect(localStorage.getItem('sterling_current_workspace')).not.toBe('kite');
 });

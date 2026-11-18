@@ -65,6 +65,7 @@ test('mobile GitHub PR dropdown drives the delivery visualization and supports v
   const select=page.getByRole('combobox',{name:'Select PR to visualize'});
   await expect(select).toBeVisible();
   await select.selectOption('789');
+  await expect(page).toHaveURL(/(?:[?&])pr=789(?:&|$)/);
   await expect(page.getByText(/Tracing PR #789/)).toBeVisible();
   await expect(page.getByRole('combobox',{name:'Follow PR delivery'})).toHaveValue('789');
   await expect(page.getByRole('combobox',{name:'Release control target'})).toHaveValue('pr:789');
@@ -74,4 +75,7 @@ test('mobile GitHub PR dropdown drives the delivery visualization and supports v
   await shell.evaluate(el=>{el.scrollTop=el.scrollHeight;});
   await expect.poll(()=>shell.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
   expect(await shell.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  await page.reload();
+  await expect(page.getByRole('combobox',{name:'Select PR to visualize'})).toHaveValue('789');
+  await expect(page.getByText(/Tracing PR #789/)).toBeVisible();
 });
