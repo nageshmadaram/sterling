@@ -65,6 +65,11 @@ async def test_archive_revokes_credentials_and_mfa_but_preserves_audit_identity(
                   (uid,'synthetic-test-only',1,100))
         c.execute("INSERT INTO user_mfa_recovery(user_id,code_hash) VALUES(?,?)",(uid,'synthetic-test-only'))
         c.execute("INSERT INTO system_config(key,value) VALUES(?,?)",('kite_tg_targets:'+uid,'[{}]'))
+        from app.services.notifications import web_push
+        web_push.init(c)
+        c.execute("""INSERT INTO push_devices
+            (id,uid,label,subscription_enc,enabled,created_ms)
+            VALUES(?,?,?,?,1,?)""",('synthetic-device',uid,'Synthetic phone','synthetic-encrypted',100))
     result=await api.archive_user(uid,api.UserArchiveRequest(confirm_username='archivable'),admin)
     assert result['archived'] and result['ok']
     with db._conn() as c:
@@ -73,6 +78,8 @@ async def test_archive_revokes_credentials_and_mfa_but_preserves_audit_identity(
         assert not c.execute('SELECT 1 FROM user_totp WHERE user_id=?',(uid,)).fetchone()
         assert not c.execute('SELECT 1 FROM user_mfa_recovery WHERE user_id=?',(uid,)).fetchone()
         assert c.execute('SELECT value FROM system_config WHERE key=?',('kite_tg_targets:'+uid,)).fetchone()['value']=='[]'
+        push=c.execute('SELECT enabled,subscription_enc FROM push_devices WHERE uid=?',(uid,)).fetchone()
+        assert push['enabled']==0 and push['subscription_enc']==''
         assert c.execute("SELECT 1 FROM auth_audit_events WHERE target_id=? AND action='user.archive'",(uid,)).fetchone()
     assert user_store.get_by_id(uid) is not None  # stable journal ownership
     assert user_store.verify_credentials('archivable','Synthetic-member-password-123') is None
