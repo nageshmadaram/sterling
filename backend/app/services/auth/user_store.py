@@ -90,7 +90,7 @@ def _persist(u: "_User") -> None:
         raise RuntimeError("Credential storage unavailable; nothing changed.")
     try:
         with db._conn() as c:
-            c.execute("""
+            saved = c.execute("""
                 INSERT INTO users
                     (id, username, password_hash, role, is_active, token_version,
                      created_at_ms, updated_at_ms)
@@ -99,10 +99,13 @@ def _persist(u: "_User") -> None:
                     username=excluded.username, password_hash=excluded.password_hash,
                     role=excluded.role, is_active=excluded.is_active,
                     token_version=excluded.token_version, updated_at_ms=excluded.updated_at_ms
+                WHERE users.archived_at_ms IS NULL
             """, (
                 u.id, u.username, u.password_hash, u.role, int(u.is_active),
                 int(u.token_version), u.created_at_ms, u.updated_at_ms,
             ))
+            if saved.rowcount != 1:
+                raise RuntimeError("Archived identity cannot be rewritten.")
     except Exception as exc:
         raise RuntimeError("Identity could not be persisted; nothing changed.") from exc
 
@@ -288,6 +291,10 @@ def verify_credentials(username: str, password: str) -> Optional["_User"]:
     if u is None or not u.is_active or u.archived_at_ms is not None:
         return None
     if not verify_password(password, u.password_hash):
+        return None
+    # A different worker may have archived this identity after our cache load.
+    # The DB session fence is authoritative even before MFA is completed.
+    if not session_is_current(u.id, u.token_version, require_mfa=False):
         return None
     return u
 
