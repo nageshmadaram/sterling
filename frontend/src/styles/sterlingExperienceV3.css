@@ -216,3 +216,8 @@
  color:var(--sdl-v3-b1bbc0);font-size:13px!important;font-weight:500!important;letter-spacing:0!important;text-transform:none!important;cursor:pointer}
 .sx-auth .signin-remember input{width:17px;height:17px;flex:none;accent-color:var(--sdl-v3-ca5531)}
 .sx-auth--classic .signin-remember{color:var(--sdl-v3-505962)!important}
+
+/* Preserve the same visible focus signal in the classic surface. */
+.sterling-signin.sx-auth.sx-auth--classic .signin-card input:not([type=checkbox]):is(:focus,:focus-visible){
+  border-color:var(--sdl-v3-efb28f)!important;outline:2px solid var(--sdl-v3-efb28f)!important;outline-offset:2px!important;
+}
