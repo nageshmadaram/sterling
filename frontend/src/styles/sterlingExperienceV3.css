@@ -209,3 +209,10 @@
   .sx-public-header .sx-presentation-picker{width:100%;justify-content:center}
   .sx-public-header .sx-presentation-picker button{flex:1}
 }
+
+
+/* Keep device-persistence consent explicit in either presentation. */
+.sx-auth .signin-remember{display:flex;align-items:center;gap:10px;min-height:44px;margin:12px 0 0!important;
+ color:var(--sdl-v3-b1bbc0);font-size:13px!important;font-weight:500!important;letter-spacing:0!important;text-transform:none!important;cursor:pointer}
+.sx-auth .signin-remember input{width:17px;height:17px;flex:none;accent-color:var(--sdl-v3-ca5531)}
+.sx-auth--classic .signin-remember{color:var(--sdl-v3-505962)!important}
