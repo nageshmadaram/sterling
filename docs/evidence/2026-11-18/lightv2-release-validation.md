@@ -34,11 +34,22 @@ area. The same production-build acceptance passed after that correction.
 
 ## Known limits and comparison
 
-The full frontend suite is still running. So far two DeliveryFlowView failures
-and one Administration failure have been reproduced by running their unchanged
-suites on main a2a13cdb7d700ea11e7744e75eed008ca97e9824 with the same dependencies.
-The full run is not claimed as passing. Final counts belong in the PR and task
-record after completion.
+The full frontend suite was stopped to reduce resource pressure on the live
+host and did not produce a final pass count. It reported two DeliveryFlowView
+failures and one Administration failure, all reproduced on unchanged main.
+Those tests referenced old accessible names and the old default Telegram tab.
+The assertions now target the actual labeled selector, Telegram workspace title,
+and Bot connections tab. No behavior assertions were removed. The delivery
+suite subsequently passed all 21 tests, and the administration suite passed
+all 17 tests; the combined final changed-area run is recorded in the PR.
+
+While checks were running, backend readiness became unavailable: local backend
+/health and /api/v1/health/live timed out, and the publisher reported an unknown
+backend revision, backend_process_verified=false and public HEALTH_HTTP_503.
+The supervisor retained its original PID. No service was restarted and no
+broker, SHADOW, SAFE_MODE or trading controls were changed. The compatibility
+gate must recover before a presentation promotion; a previous passing proof is
+not a current authorization to publish.
 
 WebKit downloaded but required host libraries (libicu74, libxml2 and libmanette)
 are unavailable. Safari, physical Android/iOS, and real-device safe-area behavior
@@ -49,7 +60,7 @@ Remote GitHub Actions previously could not start due account payment/spending
 limits. Travis failed preflight and canceled all three test jobs. These are not
 passing CI evidence. Updated head checks must be inspected after publication.
 
-Delivery status: candidate only; not merged or deployed at this record's creation.
+Delivery status: candidate only; merge and deployment held while current backend readiness and immutable compatibility proof are unavailable.
 
 ## User verification after a successful release
 
