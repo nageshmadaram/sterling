@@ -166,6 +166,16 @@ def archive(actor_id: str, target_id: str):
                          (target_id,)).fetchone():
                 raise ValueError('Broker account assigned. Safely reassign or remove '
                                  'the broker connection first; user removal refused.')
+            # A detached broker row does not prove order recovery is complete.
+            # Refuse archival while canonical orders are unresolved or projection
+            # / reconciliation is still pending. Do not delete or mutate intents.
+            if c.execute("""SELECT 1 FROM kite_order_intents
+                WHERE uid=? AND (
+                    state NOT IN ('FILLED','REJECTED','CANCELLED')
+                    OR reconciliation_required<>0 OR projection_pending<>0
+                ) LIMIT 1""", (target_id,)).fetchone():
+                raise ValueError('Unresolved broker order or recovery projection exists. '
+                                 'Complete independent reconciliation before removing the user.')
             if c.execute('SELECT 1 FROM telegram_alert_legacy_leases WHERE user_id=? LIMIT 1',
                          (target_id,)).fetchone():
                 raise ValueError('Telegram deliveries are in flight. Retry only after '
