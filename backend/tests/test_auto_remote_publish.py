@@ -48,21 +48,29 @@ def test_fetch_is_fast_forward_only_and_publishes_isolated_frontend(monkeypatch,
     instance = manager(tmp_path, monkeypatch)
     calls = []
 
-    def fetch(cmd, **kwargs):
+    def fake_run(cmd, **kwargs):
         calls.append((cmd, kwargs))
-        return subprocess.CompletedProcess(cmd, 0)
+        # Probe calls (e.g. ss socket scan in observe_backend) must return
+        # stdout="" so _gateway_listener_pids does not crash on None.
+        return subprocess.CompletedProcess(cmd, 0, stdout="")
 
-    monkeypatch.setattr(stack.subprocess, "run", fetch)
+    monkeypatch.setattr(stack.subprocess, "run", fake_run)
     monkeypatch.setattr(instance.publisher, "publish", lambda: ("a" * 40, True))
     instance.refresh_committed_release(True)
     assert instance.release_results.get_nowait() == ("ready", "a" * 40, True)
-    assert len(calls) == 1
-    command, kwargs = calls[0]
+    # The git fetch must be the first (and primary) subprocess call.
+    # observe_backend() may also run ss to probe listener PIDs; filter to the
+    # git call to verify only the fetch contract without over-constraining the
+    # number of incidental probe calls.
+    git_calls = [c for c, _ in calls if c and c[0] == "git"]
+    assert len(git_calls) == 1
+    command = git_calls[0]
+    git_kwargs = next(kw for c, kw in calls if c == command)
     assert command == [
         "git", "-C", str(stack.ROOT), "fetch", "--no-tags", "origin",
         "refs/heads/main:refs/remotes/origin/main",
     ]
-    assert kwargs["check"] is True
+    assert git_kwargs["check"] is True
     assert "merge" not in command and "--force" not in command
     assert instance.backend_owned is False
     assert instance.children == {}
