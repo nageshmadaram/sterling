@@ -1667,7 +1667,7 @@ class TestDailyLossVisibility:
         lr.announce_boot(lr.live_status(), enqueue=lambda uid, **kw: sent.append(kw) or "id")
 
         assert "shipped default (-₹1,500)" in sent[0]["detail"]
-        assert "PUT /api/v1/kite/risk/daily-loss" in sent[0]["detail"]
+        assert "PUT /api/v1/auth/users/{user_id}/daily-loss" in sent[0]["detail"]
 
     def test_an_operator_set_limit_is_reported_as_theirs_and_not_nagged_about(self, wired):
         from app.services import live_safety
@@ -1687,9 +1687,7 @@ class TestDailyLossVisibility:
     def test_a_disabled_limit_is_called_out(self, wired):
         from app.services import live_safety
 
-        live_safety.configure_daily_loss(
-            live_safety.DailyLossConfig(enabled=False, soft_warn_inr=-1000.0, hard_halt_inr=-1500.0),
-            uid="dl-owner")
+        _admin_switches_daily_loss_off_today("dl-owner")
         sent = []
 
         lr.announce_boot(lr.live_status(), enqueue=lambda uid, **kw: sent.append(kw) or "id")
@@ -1736,3 +1734,12 @@ def test_summary_line_reports_entries_blocked_when_kill_switch_is_on():
     })
     assert "Live Execution: Killed" in line
     assert "Entries: Blocked (live_execution_off)" in line
+
+
+def _admin_switches_daily_loss_off_today(uid):
+    """Only the administrator can switch a user's breaker off, and only until the end of the day."""
+    import json as _json, time as _time
+    from app.services import db as _db
+    _db.set_config(f"daily_loss_ceiling_{uid}", _json.dumps({
+        "enabled": True, "soft_warn_inr": -1000.0, "hard_halt_inr": -1500.0, "flatten_on_breach": False,
+        "disabled_until_ms": int(_time.time() * 1000) + 3_600_000}))

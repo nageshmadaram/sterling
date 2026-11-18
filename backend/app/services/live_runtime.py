@@ -1054,7 +1054,7 @@ def _admission_summary(live: list[Any]) -> dict[str, Any]:
 
 
 #: The one place an operator is told what the daily-loss halt actually is.
-DAILY_LOSS_ROUTE = "PUT /api/v1/kite/risk/daily-loss"
+DAILY_LOSS_ROUTE = "Administration → Users → the user → Daily loss (PUT /api/v1/auth/users/{user_id}/daily-loss)"
 
 
 def _daily_loss_summary(live: list[Any]) -> list[dict[str, Any]]:
@@ -1076,7 +1076,7 @@ def _daily_loss_summary(live: list[Any]) -> list[dict[str, Any]]:
                 "enabled": bool(cfg.enabled),
                 "hard_halt_inr": float(cfg.hard_halt_inr),
                 "soft_warn_inr": float(cfg.soft_warn_inr),
-                "is_account_override": bool(live_safety.has_daily_loss_override(uid)),
+                "is_account_override": bool(live_safety.daily_loss_customised(uid)),
             })
         return out
     except Exception as exc:  # noqa: BLE001 - the status must still be produced
@@ -1268,7 +1268,7 @@ def announce_boot(status: Mapping[str, Any] | None = None,
             lines.append(
                 f"Daily-loss hard halt is the shipped default (-₹{abs(limit['hard_halt_inr']):,.0f}): "
                 f"one ordinary stop-out can exceed it and halt every strategy for the rest of "
-                f"the day. Set the loss you accept with {DAILY_LOSS_ROUTE}."
+                f"the day. The administrator sets the loss this user accepts in {DAILY_LOSS_ROUTE}."
             )
             break
         if not limit.get("enabled"):
