@@ -158,37 +158,72 @@ body[data-mobile-style="app"] .sterling-workspace-shell .mobile-pane-tabs .mobil
   .sdl-surface--drawer.kite-sheet-panel .sdl-surface__grab { display: none; }
 }
 
+/* Resolve portal colours from the same active appearance as the workspace. */
+.kite-critical-banner,.kite-sheet-panel[aria-label="Notification centre"] {
+ --alert-surface:var(--k-bg,var(--sdl-bg-surface));
+ --alert-inset:var(--k-surface-2,var(--sdl-bg-subtle));
+ --alert-ink:var(--k-text,var(--sdl-text-primary));
+ --alert-muted:var(--k-dim,var(--sdl-text-secondary));
+ --alert-border:var(--k-border,var(--sdl-border-default));
+ --alert-critical:var(--k-red-strong,var(--sdl-status-critical));
+}
+.kite-sheet-backdrop:has(>.kite-sheet-panel[aria-label="Notification centre"]){z-index:calc(var(--sdl-layer-banner) + 1)}
+.kite-sheet-panel[aria-label="Notification centre"]{background:var(--alert-surface);color:var(--alert-ink)}
+.kite-sheet-panel[aria-label="Notification centre"] .kite-sheet-header{background:var(--alert-surface);color:var(--alert-ink);border-color:var(--alert-border);flex-wrap:wrap;gap:12px}
+.kite-sheet-panel[aria-label="Notification centre"] .kite-sheet-header-actions{flex-wrap:wrap;min-width:0}
+.kite-sheet-panel[aria-label="Notification centre"] .sdl-btn{color:var(--alert-ink);background:var(--alert-inset);border-color:var(--alert-border);min-height:44px;white-space:normal}
+.kite-sheet-panel[aria-label="Notification centre"] .kite-alert__ack{color:var(--k-action-ink,var(--alert-ink));background:var(--k-action-bg,var(--alert-inset));border-color:var(--k-action-border,var(--alert-border))}
+.kite-alert__title{overflow-wrap:anywhere}
+.kite-alert[data-severity="CRITICAL"]{border-inline-start:3px solid var(--alert-critical)}
+.kite-critical-banner .sdl-btn:hover:not(:disabled){background:var(--alert-inset)}
+.kite-critical-banner .sdl-btn:focus-visible{outline:2px solid var(--k-action-border,var(--alert-ink));outline-offset:3px}
 /* ── Notifications ── */
 .kite-alert-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--sdl-space-4); }
-.kite-alert-list__state { padding: var(--sdl-space-5) 0; color: var(--sdl-text-secondary); font-size: var(--sdl-type-body-size); }
-.kite-alert-list__state[data-tone="critical"] { color: var(--sdl-status-critical); }
+.kite-alert-list__state { padding: var(--sdl-space-5) 0; color: var(--alert-muted); font-size: var(--sdl-type-body-size); }
+.kite-alert-list__state[data-tone="critical"] { color: var(--alert-critical); }
 .kite-alert {
-  display: flex; flex-direction: column; gap: var(--sdl-space-3); padding: var(--sdl-space-5);
-  border: 1px solid var(--sdl-border-default); border-radius: var(--sdl-radius-md); background: var(--sdl-bg-surface);
+  display: flex; flex-direction: column; gap:10px; padding:16px; min-width:0;
+  border: 1px solid var(--alert-border); border-radius: var(--sdl-radius-md); background: var(--alert-surface);
 }
-.kite-alert[data-acknowledged] { opacity: 0.6; }
+.kite-alert[data-acknowledged] { opacity: 1; border-style: dashed; }
 .kite-alert__head { display: flex; align-items: center; justify-content: space-between; gap: var(--sdl-space-3); }
-.kite-alert__head time { font-size: var(--sdl-type-footnote-size); color: var(--sdl-text-tertiary); font-variant-numeric: tabular-nums; }
-.kite-alert__title { font-size: var(--sdl-type-callout-size); line-height: var(--sdl-type-callout-line); font-weight: 600; color: var(--sdl-text-primary); }
-.kite-alert__facts { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: var(--sdl-space-2) var(--sdl-space-4); font-size: var(--sdl-type-body-size); line-height: var(--sdl-type-body-line); }
-.kite-alert__facts dt { color: var(--sdl-text-secondary); }
-.kite-alert__facts dd { margin: 0; color: var(--sdl-text-primary); min-width: 0; overflow-wrap: anywhere; }
+.kite-alert__head time { font-size: var(--sdl-type-footnote-size); color: var(--alert-muted); font-variant-numeric: tabular-nums; }
+.kite-alert__title { font-size: var(--sdl-type-callout-size); line-height: var(--sdl-type-callout-line); font-weight: 600; color: var(--alert-ink); }
+.kite-alert__facts { margin: 0; display: grid; grid-template-columns: minmax(48px,max-content) minmax(0,1fr); gap: var(--sdl-space-2) var(--sdl-space-4); font-size: var(--sdl-type-body-size); line-height: var(--sdl-type-body-line); }
+.kite-alert__facts dt { color: var(--alert-muted); }
+.kite-alert__facts dd { margin: 0; color: var(--alert-ink); min-width: 0; overflow-wrap: anywhere; }
 .kite-alert__action { font-weight: 600; }
-.kite-alert__note { margin: 0; font-size: var(--sdl-type-footnote-size); color: var(--sdl-text-secondary); }
+.kite-alert__note { margin: 0; font-size: var(--sdl-type-footnote-size); color: var(--alert-muted); }
 .kite-alert__note[data-tone="warn"] { color: var(--sdl-status-warn); }
-.kite-alert__note[data-tone="critical"] { color: var(--sdl-status-critical); }
+.kite-alert__note[data-tone="critical"] { color: var(--alert-critical); }
 .kite-alert__ack { align-self: flex-start; }
 
-/* Critical banner: the only full-width alert, on the banner layer. */
+/* Critical alerts stay above bottom navigation, outside transformed app shells. */
 .kite-critical-banner {
-  position: fixed; top: 0; left: 0; right: 0; z-index: var(--sdl-layer-banner);
-  display: flex; align-items: center; flex-wrap: wrap; gap: var(--sdl-space-4);
-  padding: var(--sdl-space-3) var(--sdl-space-5); background: var(--sdl-status-critical); color: var(--sdl-text-on-accent);
-  font-family: var(--sdl-font-sans); font-size: var(--sdl-type-body-size); box-shadow: var(--sdl-elevation-2);
+  position:fixed; top:auto; left:auto; right:max(12px,env(safe-area-inset-right,0px));
+  bottom:calc(max(var(--critical-bottom,0px),env(safe-area-inset-bottom,0px)) + 12px);
+  z-index:var(--sdl-layer-banner); box-sizing:border-box; width:min(440px,calc(100% - 24px));
+  max-height:calc(100dvh - var(--critical-bottom,0px) - 72px); overflow:auto;
+  padding:16px; border:1px solid var(--alert-border); border-top:3px solid var(--alert-critical);
+  border-radius:16px; background:var(--alert-surface); color:var(--alert-ink);
+  box-shadow:var(--sdl-elevation-3); font-family:var(--app-font,var(--sdl-font-sans)); font-size:var(--sdl-type-body-size); line-height:1.5;
 }
-.kite-critical-banner__text { flex: 1 1 260px; min-width: 0; }
-.kite-critical-banner__primary { background: var(--sdl-text-on-accent); color: var(--sdl-status-critical); }
-.kite-critical-banner__secondary { color: var(--sdl-text-on-accent); border-color: currentColor; }
+.kite-critical-banner__header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:7px}
+.kite-critical-banner__severity{display:inline-flex;align-items:center;gap:7px;color:var(--alert-critical);font-size:12px;font-weight:750}
+.kite-critical-banner__severity svg{width:18px;height:18px;flex:none}
+.kite-critical-banner__count{color:var(--alert-muted);font-size:12px}
+.kite-critical-banner__title{display:block;font-size:16px;line-height:1.35;overflow-wrap:anywhere}
+.kite-critical-banner__body{max-height:30dvh;overflow:auto;overscroll-behavior:contain;min-width:0;margin:10px 0 14px;scrollbar-width:thin}
+.kite-critical-banner__body p{margin:0;overflow-wrap:anywhere}
+.kite-critical-banner__status{font-weight:650;font-size:12px;color:var(--alert-muted)}
+.kite-critical-banner__text{padding-top:6px;color:var(--alert-ink)}
+.kite-critical-banner__body .kite-critical-banner__delivery{margin-top:9px;padding:8px 10px;border-radius:8px;background:color-mix(in srgb,var(--alert-critical) 8%,var(--alert-surface));color:var(--alert-critical);font-size:12px;font-weight:600}
+.kite-critical-banner__actions{display:flex;flex-wrap:wrap;gap:8px}
+.kite-critical-banner__actions .sdl-btn{flex:1 1 130px;min-width:0;min-height:44px;white-space:normal;line-height:1.3;justify-content:center}
+.kite-critical-banner__primary{background:var(--k-action-bg,var(--alert-inset));color:var(--k-action-ink,var(--alert-ink));border-color:var(--k-action-border,var(--alert-border))}
+.kite-critical-banner__secondary{background:transparent;color:var(--alert-ink);border-color:var(--alert-border)}
+.kite-critical-banner__error{margin:10px 0 0;color:var(--alert-critical);font-size:12px}
+@media(max-width:400px){.kite-critical-banner{padding:12px}.kite-critical-banner__actions .sdl-btn{flex-basis:110px}}
 
 /* Enhanced interface: one switch row wherever it appears (KITE config, account menu). */
 .interface-guidelines-setting { padding: var(--sdl-space-4) 0; }

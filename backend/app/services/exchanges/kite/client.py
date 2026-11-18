@@ -548,6 +548,25 @@ class KiteClient(TradingExchangeAdapter):
             "instruments": futures,
         }
 
+    async def get_research_contract_metadata(self, symbols: list[str]) -> dict:
+        """Authenticated exact contract metadata for research units/history only."""
+        import re
+        self._require_session()
+        if not 1 <= len(symbols) <= 5000 or len(set(symbols)) != len(symbols) or any(not re.fullmatch(r"(?:NFO|BFO):[A-Z0-9&._-]{1,100}", key) for key in symbols):
+            raise ValueError("Invalid bounded research contract set")
+        result = {}
+        wanted = set(symbols)
+        for exchange in sorted({key.split(":", 1)[0] for key in symbols}):
+            master = await self._instruments.load(exchange)
+            for row in master:
+                key = exchange + ":" + str(row.get("tradingsymbol", ""))
+                if key not in wanted or row.get("exchange") != exchange or row.get("instrument_type") not in ("CE", "PE", "FUT"):
+                    continue
+                if key in result:
+                    raise ValueError("Ambiguous research contract metadata")
+                result[key] = {name: row.get(name) for name in ("tradingsymbol", "expiry", "strike", "lot_size", "instrument_token", "instrument_type", "segment")}
+        return result
+
     async def instrument_lot_sizes(self, symbols: list) -> dict:
         """EXCHANGE:TRADINGSYMBOL → lot_size for a batch (found instruments only)."""
         return await self._instruments.lot_sizes(symbols)
@@ -772,11 +791,16 @@ class KiteClient(TradingExchangeAdapter):
         return await self._auth_put(f"/orders/{variety}/{order_id}", body)
 
     # ─── Orders / trades (reads) ──────────────────────────────────────────────
-    async def get_orders(self) -> list:
+    async def get_orders(self, *, strict: bool = False) -> list:
         if not self._access_token:
+            if strict:
+                raise ValueError("A current Kite session is required")
             self._allow_sessionless_read()
             return []
-        return await self._auth_get("/orders") or []
+        data = await self._auth_get("/orders")
+        if strict and not isinstance(data, list):
+            raise ValueError("Unexpected Kite order response")
+        return data or []
 
     async def get_trades(self) -> list:
         """Full tradebook for the day (raw)."""
@@ -1027,13 +1051,18 @@ class KiteClient(TradingExchangeAdapter):
             return []
         return await self._auth_get("/portfolio/holdings") or []
 
-    async def get_positions_raw(self) -> dict:
+    async def get_positions_raw(self, *, strict: bool = False) -> dict:
         """Raw {net, day} positions (keeps exchange + instrument_token, unlike the
-        mapped get_positions)."""
+        mapped get_positions). Strict reads preserve unavailable vs empty."""
         if not self._access_token:
+            if strict:
+                raise ValueError("A current Kite session is required")
             self._allow_sessionless_read()
             return {"net": [], "day": []}
-        return await self._auth_get("/portfolio/positions") or {"net": [], "day": []}
+        data = await self._auth_get("/portfolio/positions")
+        if strict and (not isinstance(data, dict) or not isinstance(data.get("net"), list)):
+            raise ValueError("Unexpected Kite position response")
+        return data or {"net": [], "day": []}
 
     async def convert_position(self, **fields) -> dict:
         if not self._is_paper:
@@ -1705,7 +1734,8 @@ class KiteClient(TradingExchangeAdapter):
                     strike=strike, expiry_date=row["expiry"], dte=row["_dte"],
                     option_type=opt_type, bid=bid, ask=ask, mark_price=ltp, mid_price=mid,
                     mark_iv=iv * 100, delta=0.0 if allow_bfo else delta,
-                    open_interest=float(q.get("oi") or 0.0), volume_24h=float(q.get("volume") or 0.0),
+                    open_interest=float(q.get("oi") or 0.0),
+                    volume_24h=(-1.0 if allow_bfo and (isinstance(q.get("volume"), bool) or not isinstance(q.get("volume"), (int, float)) or not isfinite(q["volume"]) or q["volume"] < 0 or int(q["volume"]) != q["volume"]) else float(q.get("volume") or 0.0)),
                     last_updated_ms=source_timestamp_ms,
                 ))
             except (ValueError, TypeError, KeyError):

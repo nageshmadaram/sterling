@@ -19,21 +19,24 @@ export type MagicPresetId = (typeof MAGIC_PRESET_IDS)[number];
 export const isMagicPreset = (id: string | undefined): id is MagicPresetId =>
   (MAGIC_PRESET_IDS as readonly string[]).includes(id ?? '');
 
+/** Pure white paper shared by every raised light surface and inverse text. */
+const PAPER = '#ffffff';
+
 /** Enchanted light: pale lavender canvas, white panels, amethyst accent, gold focus. */
 export const MAGIC_LIGHT_TOKENS = {
   'bg-base': '#f6f3fc',
-  'bg-elevated': '#ffffff',
+  'bg-elevated': PAPER,
   'bg-subtle': '#efe9f9',
-  'bg-card': '#ffffff',
+  'bg-card': PAPER,
   'bg-panel': '#fbf9ff',
   'bg-overlay': 'rgba(31, 22, 56, 0.48)',
-  'bg-floating': '#ffffff',
+  'bg-floating': PAPER,
   'text-primary': '#1f1638',
   'text-secondary': '#463c63',
   'text-tertiary': '#574c74',
   'text-muted': '#5a4f77',
   'text-disabled': '#6e6588',
-  'text-inverse': '#ffffff',
+  'text-inverse': PAPER,
   'border-subtle': '#e6def4',
   'border-default': '#d2c6ea',
   'border-strong': '#a897cc',
@@ -244,6 +247,7 @@ export const MAGIC_DARK_ALIASES = magicAliases('dark');
  * with Europe.
  */
 export const MAGIC_CHROME_ACCENT = {
+  '--k-on-brand': 'var(--text-inverse)',
   '--k-brand': 'var(--accent-primary)',
   '--k-brand-fill': 'var(--accent-primary)',
   '--brand': 'var(--accent-primary)',

@@ -13,7 +13,22 @@ import { clearAuthTokens, clearBrowserNavigationSession, loginSterling, loginWit
 import '../../styles/workspace.css';
 import { syncBrowserChrome } from '../../utils/browserChrome';
 import { AUTH_EXPIRED_EVENT } from '../../utils/liveSync';
+import {readPendingMfa,savePendingMfa,clearPendingMfa,isInvalidMfaChallenge} from '../../utils/pendingMfa';
 import { verificationAppLauncher } from '../../utils/authenticatorLaunch';
+import {SterlingPublicFrame} from './SterlingPublicFrame';
+
+
+function AuthIcon({name}: {name: 'app' | 'key' | 'help' | 'back' | 'copy' | 'eye'}) {
+  const paths = {
+    'app': <> <rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 6h4M10 18h4"/><circle cx="12" cy="12" r="2"/> </>,
+    'key': <> <circle cx="8" cy="9" r="4"/><path d="m11 12 8 8 2-2-2-2 1-1-2-2-1 1"/> </>,
+    'help': <> <circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 0c0 2-2.5 2-2.5 4M12 17h.01"/> </>,
+    'back': <> <path d="m10 7-5 5 5 5M5 12h14"/> </>,
+    'copy': <> <rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/> </>,
+    'eye': <> <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/> </>,
+  };
+  return <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
+}
 
 type Phase = 'checking' | 'login' | 'mfa' | 'backup' | 'ready';
 
@@ -52,8 +67,9 @@ function restoreLoginDestination() {
 
 export function LoginGate({ children }: { children: ReactNode }) {
   const enhanced=useInterfaceGuidelines();
-  const explicitSignIn = useRef(new URLSearchParams(window.location.search).get('sterling_login') === '1');
-  const [phase, setPhase] = useState<Phase>(() => explicitSignIn.current ? 'login' : 'checking');
+  const [resumeChallenge] = useState(readPendingMfa);
+  const explicitSignIn = useRef(!!resumeChallenge || new URLSearchParams(window.location.search).get('sterling_login') === '1');
+  const [phase, setPhase] = useState<Phase>(() => resumeChallenge ? 'checking' : explicitSignIn.current ? 'login' : 'checking');
   // The saved theme used to be applied only by WorkspaceRouter, which mounts after this gate lets the
   // user in, so the sign-in, authenticator and backup-code screens always showed the default Light or
   // Dark whatever theme was chosen. The choice is stored locally and needs no session, so apply it here
@@ -69,10 +85,10 @@ export function LoginGate({ children }: { children: ReactNode }) {
   const [password, setPassword] = useState('');
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [error, setError] = useState('');
-  const [challenge, setChallenge] = useState('');
+  const [challenge, setChallenge] = useState(resumeChallenge?.challenge_token || '');
   const [enrollment, setEnrollment] = useState<SterlingEnrollment | null>(null);
   const [enrollmentQr, setEnrollmentQr] = useState('');
-  const [setupRequired, setSetupRequired] = useState(false);
+  const [setupRequired, setSetupRequired] = useState(resumeChallenge?.setup_required || false);
   const [mfaCode, setMfaCode] = useState('');
   const [recoveryMode, setRecoveryMode] = useState(false);
   const [copyStatus, setCopyStatus] = useState('');
@@ -93,6 +109,20 @@ export function LoginGate({ children }: { children: ReactNode }) {
   const phaseRef = useRef<Phase>(phase);
   phaseRef.current = phase;
 
+  useEffect(() => {
+    const resume = (saved = readPendingMfa()) => {
+      if (!saved) return;
+      manualMode.current = true;
+      explicitSignIn.current = true;
+      telegramTried.current = true;
+      void acceptChallenge(saved);
+    };
+    if (resumeChallenge) resume(resumeChallenge);
+    const onPageShow = () => { if (phaseRef.current === 'login') resume(); };
+    window.addEventListener('pageshow', onPageShow);
+    return () => window.removeEventListener('pageshow', onPageShow);
+  }, []);
+
   // The session ended mid-use (refresh token rejected or revoked). Every poll
   // would keep failing with 401 while the screen kept painting its last data as
   // if it were live, so leave the dashboard and drop what it was showing.
@@ -101,6 +131,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
       if (phaseRef.current !== 'ready') return;
       challengeEpoch.current += 1;
       verificationAbort.current?.abort();
+      clearPendingMfa();
       clearAuthTokens();
       void clearBrowserNavigationSession();
       clearStartupPreparation();
@@ -150,6 +181,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
   }, [connectionAttempt]);
 
   async function acceptChallenge(value: SterlingChallenge) {
+    savePendingMfa(value);
     const epoch = ++challengeEpoch.current;
     lastAutoAttempt.current = '';
     setChallenge(value.challenge_token);
@@ -167,11 +199,12 @@ export function LoginGate({ children }: { children: ReactNode }) {
         setEnrollment(setup);
         setEnrollmentQr(qr);
       }
-      catch (err) { if (epoch === challengeEpoch.current) setError(err instanceof Error ? err.message : 'Unable to start enrollment'); }
+      catch (err) { if (epoch === challengeEpoch.current) { if (isInvalidMfaChallenge(err)) startOver(); setError(err instanceof Error ? err.message : 'Unable to start enrollment'); } }
     }
   }
 
   function startOver() {
+    clearPendingMfa();
     // A late session check, Telegram callback or QR creation must not reopen MFA.
     manualMode.current = true;
     explicitSignIn.current = true;
@@ -209,6 +242,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
   }
 
   async function finishSignIn() {
+    clearPendingMfa();
     const epoch = challengeEpoch.current;
     const session = await api.get<SessionPolicy>('/api/v1/auth/me');
     if (epoch !== challengeEpoch.current) return;
@@ -280,17 +314,21 @@ export function LoginGate({ children }: { children: ReactNode }) {
       if (setupRequired) {
         const result = await confirmSterlingEnrollment(challenge, code, controller.signal);
         if (controller.signal.aborted || epoch !== challengeEpoch.current) return;
+        clearPendingMfa();
         setRecoveryCodes(result.recovery_codes);setCopyStatus('');
         setChallenge(''); setMfaCode(''); setEnrollment(null);
         setPhase('backup');
       } else {
         await verifySterlingTotp(challenge, code, controller.signal);
         if (controller.signal.aborted || epoch !== challengeEpoch.current) return;
+        clearPendingMfa();
         await finishSignIn();
       }
     } catch (err) {
-      if (!controller.signal.aborted && epoch === challengeEpoch.current)
+      if (!controller.signal.aborted && epoch === challengeEpoch.current) {
+        if (isInvalidMfaChallenge(err)) startOver();
         setError(err instanceof Error ? err.message : 'Authenticator verification failed');
+      }
     } finally {
       if (verificationAbort.current === controller) {
         verificationInFlight.current = false;
@@ -369,44 +407,24 @@ export function LoginGate({ children }: { children: ReactNode }) {
   </SessionRestoreCard>;
   if (phase === 'ready') return <>{children}</>;
 
-  if (phase === 'mfa') return <main id="sterling-main" className="sterling-signin"><section className="signin-intro"><div className="signin-brand">STERLING</div></section>
-    <form className="signin-card" onSubmit={submitTotp} aria-label="Sterling authenticator verification">
-      <h1>{setupRequired ? 'Set up your authenticator' : 'Verify your authenticator'}</h1>
-      <div className="signin-progress" aria-label="Sign-in progress"><span className="is-complete">1. Password</span><span className="is-current">2. {setupRequired ? 'Setup' : 'Verification'}</span></div>
+  const autoVerificationQueued = phase === 'mfa' && !recoveryMode && !!challenge &&
+    (!setupRequired || !!enrollment) && /^[0-9]{6}$/.test(mfaCode.trim()) &&
+    lastAutoAttempt.current !== `${challenge}:${setupRequired ? 'enroll' : 'verify'}:${mfaCode.trim()}`;
+  const verificationPending = submitting || autoVerificationQueued;
+
+  if (phase === 'mfa') return <SterlingPublicFrame phase="mfa">
+    <form className="signin-card signin-mfa" aria-busy={verificationPending} onSubmit={submitTotp} aria-label="Sterling authenticator verification">
+      <h1>{setupRequired ? 'Set up your authenticator' : 'Enter your code'}</h1>
       {setupRequired ? <>
-        <p>Use an authenticator app to add Sterling as a time-based account. Scan the QR code, or enter the private key manually.</p>
+        <p className="signin-lede">Scan this QR code or open your authenticator.</p>
         {enrollment ? <>
-          {enrollmentQr && <div className="signin-qr-panel"><img src={enrollmentQr} width={192} height={192} alt="Private authenticator setup QR code" /><span>Scan with your authenticator app</span></div>}
-          <label htmlFor="sterling-mfa-secret">Your private setup key</label>
+          {enrollmentQr && <div className="signin-qr-panel"><img src={enrollmentQr} width={192} height={192} alt="Private authenticator setup QR code" /></div>}
+          <label htmlFor="sterling-mfa-secret">Setup key</label>
           <input id="sterling-mfa-secret" readOnly value={enrollment.secret} autoComplete="off" aria-label="Authenticator setup secret" onFocus={event => event.currentTarget.select()} />
-          <div className="signin-actions">
-            <button className="signin-key-copy" type="button" onClick={() => void copySetupKey()} aria-label="Copy setup key">Copy setup key</button>
-            <a className="signin-open-app" role="button" href={enrollment.otpauth_uri} aria-label="Open authenticator app">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 3h7v7M21 3l-10 10"/><path d="M19 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h6"/></svg>
-              Open authenticator app
-            </a>
-          </div>
           {copyStatus && <p className="signin-copy-status" role="status">{copyStatus}</p>}
-          <p className="signin-helper">If your phone does not support opening the app directly, scan the QR code or copy the setup key.</p>
         </> : <p className="signin-wait" role="status">Preparing your authenticator setup…</p>}
-      </> : <>
-        <p>{recoveryMode ? 'Enter one unused recovery code saved when you enrolled.' : 'Enter the six-digit code from your previously enrolled authenticator app.'}</p>
-        <div className="signin-method-toggle" role="group" aria-label="Verification method">
-          <button type="button" aria-pressed={!recoveryMode} className={!recoveryMode ? 'is-selected' : ''} onClick={() => {setRecoveryMode(false);setMfaCode('');setError('');}}>Authenticator code</button>
-          <button type="button" aria-pressed={recoveryMode} className={recoveryMode ? 'is-selected' : ''} onClick={() => {setRecoveryMode(true);setMfaCode('');setError('');}}>Recovery code</button>
-        </div>
-      </>}
-      {!setupRequired && !recoveryMode && (() => {
-        const launcher = verificationAppLauncher(navigator.userAgent, navigator.maxTouchPoints);
-        return launcher && <div className="signin-mobile-app-launch">
-          <a className="signin-open-app" role="button" href={launcher.href} aria-label={launcher.title}>
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 3h7v7M21 3l-10 10"/><path d="M19 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h6"/></svg>
-            {launcher.title}
-          </a>
-          <p className="signin-helper">Return here to paste your code, or use your phone's code autofill. App opening depends on your device and installed authenticator.</p>
-        </div>;
-      })()}
-      <label htmlFor="sterling-mfa-code">{setupRequired || !recoveryMode ? '6-digit authenticator code' : '24-character recovery code'}</label>
+      </> : <p className="signin-lede">{recoveryMode ? 'Use a saved recovery code.' : '6 digits from your authenticator.'}</p>}
+      <label className="signin-sr-only" htmlFor="sterling-mfa-code">{setupRequired || !recoveryMode ? '6-digit authenticator code' : '24-character recovery code'}</label>
       <div className="signin-code-entry">
         <input ref={verificationInput} id="sterling-mfa-code" type="text" inputMode={setupRequired || !recoveryMode ? 'numeric' : 'text'} autoComplete={setupRequired || !recoveryMode ? 'one-time-code' : 'off'} autoCapitalize="off" spellCheck={false} autoFocus={!setupRequired} required minLength={setupRequired || !recoveryMode ? 6 : 24} maxLength={setupRequired || !recoveryMode ? 6 : 24} pattern={setupRequired || !recoveryMode ? '[0-9]{6}' : '[0-9a-fA-F]{24}'} placeholder={setupRequired || !recoveryMode ? '000000' : 'Enter recovery code'} value={mfaCode} onChange={e => setMfaCode(e.target.value.replace(/\s/g, ''))} />
         <button className="signin-code-paste" type="button" aria-label="Paste verification code" title="Paste from clipboard" onClick={() => void pasteVerificationCode()}>
@@ -417,14 +435,26 @@ export function LoginGate({ children }: { children: ReactNode }) {
           </svg>
         </button>
       </div>
-      {!recoveryMode && <p className="signin-auto-verify-hint" aria-live="polite">{submitting ? 'Checking your code…' : 'Verification starts automatically after six digits.'}</p>}
-      {!setupRequired && <div className="signin-help"><button type="button" onClick={() => setShowHelp(value => !value)} aria-expanded={showHelp}>{showHelp ? 'Hide recovery help' : 'Lost your authenticator?'}</button>{showHelp && <p role="note">Use a saved recovery code or ask a verified Sterling administrator to reset enrollment. A Kite or Telegram code is not a Sterling authenticator code.</p>}</div>}
+      {!recoveryMode && <p className="signin-sr-only" aria-live="polite">{submitting ? 'Checking your code…' : 'Verification starts automatically after six digits.'}</p>}
       {error && <p role="alert" className="signin-error">{error}</p>}
-      <button className="signin-submit" type="submit" disabled={submitting || (setupRequired && !enrollment)}>{submitting ? 'Verifying…' : setupRequired ? 'Activate authenticator' : 'Verify and sign in'}</button>
-      <button type="button" className="signin-start-over" onClick={startOver} aria-label="Start over with username and password">Start over · change account</button>
-    </form></main>;
+      <button className="signin-submit" type="submit" aria-label={verificationPending ? 'Verifying…' : setupRequired ? 'Activate authenticator' : 'Verify and sign in'} disabled={verificationPending || (setupRequired && !enrollment)}>{verificationPending ? 'Verifying…' : setupRequired ? 'Activate authenticator' : 'Verify'}</button>
+      <div className="signin-icon-toolbar" role="group" aria-label="Sign-in options">
+        {setupRequired && enrollment && <>
+          <a className="signin-icon-action signin-open-app" role="button" href={enrollment.otpauth_uri} aria-label="Open authenticator app" title="Open authenticator"><AuthIcon name="app"/><span>Open app</span></a>
+          <button className="signin-icon-action" type="button" onClick={() => void copySetupKey()} aria-label="Copy setup key" title="Copy setup key"><AuthIcon name="copy"/><span>Copy key</span></button>
+        </>}
+        {!setupRequired && !recoveryMode && (() => {
+          const launcher = verificationAppLauncher(navigator.userAgent, navigator.maxTouchPoints);
+          return launcher && <a className="signin-icon-action signin-open-app" role="button" href={launcher.href} aria-label={launcher.title} title={launcher.title}><AuthIcon name="app"/><span>Open app</span></a>;
+        })()}
+        {!setupRequired && <button className="signin-icon-action" type="button" aria-label={recoveryMode ? 'Authenticator code' : 'Recovery code'} title={recoveryMode ? 'Use authenticator code' : 'Use recovery code'} onClick={() => {setRecoveryMode(value => !value);setMfaCode('');setError('');}}><AuthIcon name={recoveryMode ? 'app' : 'key'}/><span>{recoveryMode ? 'Use code' : 'Recovery'}</span></button>}
+        <button className="signin-icon-action" type="button" aria-label="Help signing in" title="Help" aria-expanded={showHelp} aria-controls="signin-mfa-help" onClick={() => setShowHelp(value => !value)}><AuthIcon name="help"/><span>Help</span></button>
+        <button type="button" className="signin-icon-action" onClick={startOver} aria-label="Start over with username and password" title="Change account"><AuthIcon name="back"/><span>Account</span></button>
+      </div>
+      {showHelp && <p className="signin-helper" id="signin-mfa-help" role="note">{setupRequired ? 'Scan the QR code or copy the setup key if your app does not open.' : 'Open your authenticator manually if it does not open. Use a recovery code or ask your administrator if you have lost access.'}</p>}
+    </form></SterlingPublicFrame>;
 
-  if (phase === 'backup') return <main id="sterling-main" className="sterling-signin"><section className="signin-intro"><div className="signin-brand">STERLING</div></section>
+  if (phase === 'backup') return <SterlingPublicFrame phase="backup">
     <section className="signin-card" aria-label="Recovery codes"><h1>Save your recovery codes</h1>
       <p>Store these eight one-time codes offline in a secure location. They will not be shown again. An administrator can reset your authenticator if they are lost.</p>
       <pre tabIndex={0} aria-label="One-time recovery codes" style={{userSelect:'all',whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{recoveryCodes.join('\n')}</pre>
@@ -432,19 +462,18 @@ export function LoginGate({ children }: { children: ReactNode }) {
       {copyStatus && <p role="status" aria-live="polite">{copyStatus}</p>}
       <button className="signin-submit" type="button" disabled={submitting} onClick={() => void continueAfterRecovery()}>{submitting?'Finishing sign-in…':'I saved my recovery codes — Continue'}</button>
       {error && <p role="alert" className="signin-error">{error}</p>}
-    </section></main>;
+    </section></SterlingPublicFrame>;
 
-  return <main id="sterling-main" className="sterling-signin">
-    <section className="signin-intro"><div className="signin-brand">STERLING</div></section>
+  return <SterlingPublicFrame phase="login">
     <form onSubmit={submit} className="signin-card" aria-busy={enhanced ? submitting : undefined} aria-describedby={enhanced && error ? 'sterling-signin-error' : undefined} aria-label="Sterling login">
       <h1>Sign in</h1>
       <label htmlFor="sterling-username">Username</label>
       <input ref={usernameInput} aria-invalid={enhanced && usernameInvalid || undefined} aria-describedby={enhanced && error ? 'sterling-signin-error' : undefined} id="sterling-username" name={enhanced ? "username" : undefined} required autoFocus={!enhanced} autoComplete="username" spellCheck={enhanced ? false : undefined} maxLength={64} value={username} onChange={e => { setUsername(e.target.value); setUsernameInvalid(false); }} />
       <label htmlFor="sterling-password">Password</label>
       <div className="signin-password"><input id="sterling-password" name={enhanced ? "password" : undefined} required type={passwordVisible ? 'text' : 'password'} autoComplete="current-password" spellCheck={enhanced ? false : undefined} value={password} onChange={e => setPassword(e.target.value)} />
-        <button type="button" aria-label={passwordVisible ? 'Hide password' : 'Show password'} onClick={() => setPasswordVisible(value => !value)}>{passwordVisible ? 'Hide' : 'Show'}</button></div>
+        <button type="button" aria-label={passwordVisible ? 'Hide password' : 'Show password'} onClick={() => setPasswordVisible(value => !value)}><AuthIcon name="eye"/></button></div>
       {error && <p id="sterling-signin-error" role="alert" className="signin-error">{error}</p>}
-      <button disabled={submitting || (!enhanced && (!username.trim() || !password))} type="submit" className="signin-submit">{submitting ? 'Signing in…' : 'Sign in'}</button>
+      <button aria-label={submitting ? 'Signing in…' : 'Sign in'} disabled={submitting || (!enhanced && (!username.trim() || !password))} type="submit" className="signin-submit">{submitting ? 'Signing in…' : 'Continue'}</button>
     </form>
-  </main>;
+  </SterlingPublicFrame>;
 }

@@ -22,7 +22,7 @@ from app.core.auth import UserContext, get_current_user
 router = APIRouter(prefix="/deployment", tags=["deployment"])
 log = logging.getLogger(__name__)
 
-ROOT = Path(__file__).resolve().parents[4]
+ROOT = Path(__file__).resolve().parents[5]
 STATE = ROOT / ".runtime" / "stack"
 TRIGGER_FILE = STATE / "trigger-fetch"
 

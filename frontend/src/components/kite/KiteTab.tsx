@@ -154,9 +154,12 @@ export function KiteTab() {
   const commercialUseEnabled=useExperienceOptions(s=>s.options.commercialUseEnabled);
   const extendedVersionEnabled=useExperienceOptions(s=>s.options.extendedVersionEnabled);
   const params = new URLSearchParams(window.location.search);
+  // An opaque native-broker callback hint selects only the research screen.
+  // ResearchSourceShell independently verifies the signed-in owner and account.
+  const brokerResearchHint = /^BRK-[a-f0-9]{24}$/.test(params.get('broker_connection')||'') ? 'options-intelligence' : null;
   const notificationNav = params.get('view') === 'live' ? notificationDestination(params.get('notification')) : null;
-  const userNavigatedRef = useRef(Boolean(notificationNav||routePage) || (()=>{try{return Boolean(sessionStorage.getItem('sterling.page.workspace.nav'));}catch{return false;}})());
-  const [nav, setNav] = useSavedSelection<NavItem>('workspace.nav', useKiteSettings.getState().defaultSection || 'dashboard', notificationNav||routePage);
+  const userNavigatedRef = useRef(Boolean(brokerResearchHint||notificationNav||routePage) || (()=>{try{return Boolean(sessionStorage.getItem('sterling.page.workspace.nav'));}catch{return false;}})());
+  const [nav, setNav] = useSavedSelection<NavItem>('workspace.nav', useKiteSettings.getState().defaultSection || 'dashboard', brokerResearchHint||notificationNav||routePage);
   const [moreTab, setMoreTab] = useSavedSelection<MoreTab>('workspace.moreTab', 'bids');
   // Retired destinations may still exist in a user's persisted workspace selection.
   // Resolve them before subsequent navigation instead of rendering an empty main pane.

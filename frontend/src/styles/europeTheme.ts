@@ -7,6 +7,9 @@ const lightKiteColor = (name: string): string => {
   return value;
 };
 
+/** Pure white paper shared by every raised light surface and inverse text. */
+const PAPER = '#ffffff';
+
 /**
  * KITE-only Europe theme tokens.
  *
@@ -15,18 +18,18 @@ const lightKiteColor = (name: string): string => {
  */
 export const EUROPE_TOKENS = {
   'bg-base': '#f4f6f8',
-  'bg-elevated': '#ffffff',
+  'bg-elevated': PAPER,
   'bg-subtle': '#edf1f5',
-  'bg-card': '#ffffff',
+  'bg-card': PAPER,
   'bg-panel': '#fbfcfe',
   'bg-overlay': 'rgba(23, 33, 47, 0.46)',
-  'bg-floating': '#ffffff',
+  'bg-floating': PAPER,
   'text-primary': '#17212f',
   'text-secondary': '#425064',
   'text-tertiary': '#596779',
   'text-muted': '#586579',
   'text-disabled': '#6b7785',
-  'text-inverse': '#ffffff',
+  'text-inverse': PAPER,
   'border-subtle': '#e2e8ef',
   'border-default': '#cbd5e1',
   'border-strong': '#9bacc1',
@@ -126,7 +129,7 @@ export const EUROPE_ALIASES = {
   // Preserve the original KITE orange alongside buy/sell and status colours.
   '--k-brand': 'var(--k-kite-orange)',
   '--k-brand-fill': 'var(--k-kite-orange-fill)',
-  '--k-brand-deep': '#d35400',
+  '--k-brand-deep': 'var(--k-kite-orange)',
   '--k-on-accent': 'var(--text-inverse)',
   '--k-warn': lightKiteColor('warn'),
   '--k-warn-ink': lightKiteColor('warn-ink'),

@@ -88,7 +88,7 @@ def test_add_account_redacts_secret_and_auto_activates(client):
     assert "topsecret" not in str(acc)
 
 
-def test_user_isolation_via_header(client):
+def test_user_isolation_via_header(client, kite_operator):
     _add_account(client, headers={"X-User-Id": "alice"})
     bob = client.get("/api/v1/kite/accounts", headers={"X-User-Id": "bob"}).json()
     assert bob["count"] == 0

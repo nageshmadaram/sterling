@@ -23,7 +23,7 @@ it("uses canonical orange, Kite blue and trading green for trading workspace onl
 
 it("retains exact original token colors across Light and Dark", () => {
   const token = (name: string) => THEME_TOKENS.find(entry => entry[0] === name);
-  expect(token("kite-orange")).toEqual(["kite-orange", "#f06428", "#ff7a45"]);
+  expect(token("kite-orange")).toEqual(["kite-orange", "#ff5722", "#ff5722"]);
   expect(token("blue-kite")).toEqual(["blue-kite", "#387ed1", "#5b9ee8"]);
   expect(token("green")).toEqual(["green", "#277d38", "#4ec96a"]);
 });

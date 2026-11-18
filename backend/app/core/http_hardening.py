@@ -30,7 +30,8 @@ from typing import Any, Optional
 log = logging.getLogger("sterling.audit")
 
 _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
-_AUDITED_SAFE_PATHS = frozenset({"/api/v1/kite/callback"})
+_AUDITED_SAFE_PATHS = frozenset({"/api/v1/kite/callback",
+    "/api/v1/brokers/oauth/upstox/callback", "/api/v1/brokers/oauth/fyers/callback"})
 _DEFAULT_MAX_BODY = 8 * 1024 * 1024
 _DEFAULT_AUDIT_MAX = 20 * 1024 * 1024
 

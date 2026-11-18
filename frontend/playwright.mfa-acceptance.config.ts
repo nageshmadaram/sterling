@@ -3,7 +3,7 @@ import {defineConfig, devices} from '@playwright/test';
 /** Synthetic MFA transport only. No stored session, setup fixture, or broker API. */
 export default defineConfig({
   testDir: './e2e',
-  testMatch: 'mfa-browser-acceptance.spec.ts',
+  testMatch: ['mfa-browser-acceptance.spec.ts','critical-alert-layout.spec.ts'],
   fullyParallel: false,
   workers: 1,
   retries: 0,

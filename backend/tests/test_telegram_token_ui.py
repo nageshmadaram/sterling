@@ -30,6 +30,10 @@ def configs(monkeypatch):
 
 @pytest.fixture
 def client():
+    # These route-only clients still need the durable Telegram route/lease
+    # tables normally initialized by the application's account startup.
+    from app.services.auth import user_store
+    user_store._init_table()
     app = FastAPI()
     app.include_router(api.router, prefix="/api/v1")
     app.include_router(admin_connections.router, prefix="/api/v1")

@@ -7,6 +7,7 @@ request account-scoped read-only data. The controller token is never reused.
 from __future__ import annotations
 
 import asyncio
+from contextvars import ContextVar
 import hashlib
 import logging
 import os
@@ -23,6 +24,12 @@ _FINGERPRINT = 'telegram_user_bot_token_sha256'
 _TOKEN = re.compile(r'^\d{5,}:[A-Za-z0-9_-]{30,}$')
 _USERNAME = re.compile(r'^[A-Za-z][A-Za-z0-9_]{4,31}$')
 _status = 'unconfigured'
+_reply_target: ContextVar[tuple[str,int] | None] = ContextVar('telegram_user_reply',default=None)
+_registered_commands: dict[str,tuple] = {}
+_chat_locks: dict[str,asyncio.Lock] = {}
+
+def _chat_lock(chat_id: str) -> asyncio.Lock:
+    return _chat_locks.setdefault(chat_id,asyncio.Lock())
 
 
 def config() -> tuple[str, str, str]:
@@ -104,7 +111,7 @@ async def send_private(user_id: str, content: str, feature: str,
     if not token or not username:
         return False
     if require_cutover:
-        if feature != 'alerts':
+        if feature not in {'alerts','signals_read'} or 'alerts' not in access.features:
             return False
         from app.services.notifications.telegram_user_alert_route import effective_targets
         target, active, _ = effective_targets(user_id, _NoLegacyStore())
@@ -125,57 +132,181 @@ class _NoLegacyStore:
         return []  # only used for verified user-bot cutover
 
 
-async def _message(token: str, chat_id: str, text: str, buttons: list[tuple[str,str]] | None = None) -> None:
-    payload: dict = {'chat_id': chat_id, 'text': text,
-                     'disable_web_page_preview': True}
+async def _message(token: str, chat_id: str, text: str, buttons: list[tuple[str,str]] | None = None) -> dict:
+    payload: dict = {'chat_id': chat_id, 'text': text, 'disable_web_page_preview': True}
     if buttons:
-        payload['reply_markup'] = {'inline_keyboard': [[{'text':label,'callback_data':data}]
-                                                      for label, data in buttons]}
-    await _call(token, 'sendMessage', payload, timeout=8)
+        rows=[]
+        for label,data in buttons:
+            if data=='web:user':
+                from app.services.notifications.telegram_navigation import web_url
+                url=web_url('user')
+                rows.append([{'text':label,'url':url}] if url else [{'text':'Connection help','callback_data':'user:help'}])
+            else:rows.append([{'text':label,'callback_data':data}])
+        payload['reply_markup']={'inline_keyboard':rows}
+    target = _reply_target.get()
+    if target and target[0] == chat_id:
+        payload['message_id'] = target[1]
+    async with _chat_lock(chat_id):
+        return await _call(token,'editMessageText' if target and target[0]==chat_id else 'sendMessage',payload,timeout=8)
+
+
+async def _register_commands(token: str, access: policy.Access) -> None:
+    fingerprint = (hashlib.sha256(token.encode()).hexdigest(),access.revision,tuple(sorted(access.features)))
+    if _registered_commands.get(access.telegram_id)==fingerprint:
+        return
+    commands = [('menu','My private Sterling dashboard'),('help','Connection, permissions and help')]
+    if 'account_health' in access.features:commands.append(('kite','My Kite connection'))
+    if 'broker_read' in access.features:commands.extend([('funds','My funds and margins'),('positions','My positions'),('orders','My orders')])
+    if 'signals_read' in access.features:commands.append(('signals','Signal board and live updates'))
+    if 'alerts' in access.features:commands.append(('alerts','My notification delivery'))
+    if 'mfa_help' in access.features:commands.append(('security','Recovery guidance, never secrets'))
+    if not {'account_health','broker_read','signals_read'}.issubset(access.features):commands.append(('requestdashboard','Ask for read-only dashboard access'))
+    result = await _call(token,'setMyCommands',{'scope':{'type':'chat','chat_id':access.telegram_id},
+        'commands':[{'command':key,'description':label} for key,label in commands]},timeout=8)
+    if result.get('ok'):_registered_commands[access.telegram_id]=fingerprint
+
+
+def _still_authorized(original: policy.Access, chat_id: str, feature: str, token: str) -> bool:
+    """Do not send financial data if permissions changed during an awaited broker read."""
+    selected, username, _ = config()
+    if selected != token or not username:
+        return False
+    current = policy.for_chat(original.telegram_id,chat_id)
+    return bool(current is not None and current.user_id == original.user_id
+                and current.revision == original.revision and feature in current.features)
 
 
 def _menu(access: policy.Access) -> list[tuple[str,str]]:
-    actions: list[tuple[str,str]] = []
-    if 'alerts' in access.features:
-        actions.append(('My alert access', 'user:alerts'))
-        actions.append(('Confirm private alert delivery', 'user:confirmalerts'))
-    if 'account_health' in access.features:
-        actions.append(('My connected account summary', 'user:accounts'))
-    if 'mfa_help' in access.features:
-        actions.append(('Authenticator recovery help', 'user:recovery'))
+    """Permission-scoped sections; old callbacks still reauthorize individually."""
+    actions: list[tuple[str,str]] = [('🏠 My dashboard', 'user:home')]
+    if not {'account_health','broker_read','signals_read'}.issubset(access.features):
+        request = policy.dashboard_request_status(access.user_id)
+        actions.append(('⏳ Dashboard approval pending' if request['status']=='pending'
+                        else '🔓 Request read-only dashboard', 'user:requestdashboard'))
+    if {'account_health','broker_read'}.intersection(access.features):
+        actions.append(('💼 My Kite account','user:kite'))
+    if 'signals_read' in access.features:actions.append(('📡 Signals & live updates','user:signals'))
+    if 'alerts' in access.features:actions.append(('🔔 My notifications','user:alerts'))
+    if 'mfa_help' in access.features:actions.append(('🔐 Security assistance','user:recovery'))
+    from app.services.notifications.telegram_navigation import web_url
+    if web_url('user'):actions.append(('🌐 Open Sterling','web:user'))
+    actions.append(('❓ Access & help','user:help'))
+    return actions
+
+
+def _kite_menu(access: policy.Access) -> list[tuple[str,str]]:
+    actions = []
+    if 'account_health' in access.features:actions.append(('🔌 Connection','user:accounts'))
+    if 'broker_read' in access.features:actions.extend([('💰 Funds & margins','user:funds'),('📊 Positions','user:positions'),('📋 Orders','user:orders')])
+    return [*actions,('🏠 Home','user:home')]
+
+
+def _view_buttons(access: policy.Access, action: str) -> list[tuple[str,str]]:
+    actions = [('↻ Refresh', action)]
+    if action in {'user:accounts','user:funds','user:positions','user:orders'}:
+        actions.append(('← My Kite account','user:kite'))
+    if action=='user:signals':
+        from app.services.notifications import telegram_user_signals as updates
+        actions.append(('⏸ Stop live board','user:signalstop') if updates.live(access) else ('▶ Live board · 10 minutes','user:signallive'))
+        if 'alerts' in access.features:
+            actions.append(('🔕 Stop new-signal alerts','user:signalunfollow') if updates.requested(access) else ('🔔 New-signal alerts','user:signalfollow'))
+    actions.append(('🏠 Home','user:home'))
     return actions
 
 
 async def _dispatch(token: str, user: policy.Access, chat_id: str, action: str) -> None:
-    if action == 'user:menu':
-        await _message(token, chat_id,
-                       'Your Sterling Telegram workspace. Only administrator-approved features appear here.',
-                       _menu(user))
+    from app.services.notifications import telegram_user_signals as updates
+    if action not in {'user:signals','user:signallive','user:signalstop','user:signalfollow','user:signalunfollow'} or (action=='user:signals' and _reply_target.get() is None):
+        updates.stop_board(user.user_id)
+    if action in ('user:menu', 'user:home'):
+        await _register_commands(token,user)
+        enabled = set(user.features)
+        intro = '🏠 My Sterling dashboard\\nPrivate, read-only account workspace.\\n'
+        intro += ('Kite, funds, positions and orders require explicit administrator permission.\\n'
+                  if 'broker_read' not in enabled else 'Kite data: request a fresh broker read using the buttons below.\\n')
+        intro += ('Signals: available below.\\n' if 'signals_read' in enabled
+                  else 'Signals: ask your Sterling administrator to enable read access.\\n')
+        status = policy.dashboard_request_status(user.user_id)
+        if status['status']=='pending':
+            intro += 'Dashboard access request pending administrator approval.\\n'
+        intro += 'Telegram never signs in to Kite or executes orders.'
+        await _message(token,chat_id,intro.replace('\\n','\n'),_menu(user))
+    elif action == 'user:kite' and {'account_health','broker_read'}.intersection(user.features):
+        await _message(token,chat_id,'💼 My Kite account\nChoose a read-only view. Each refresh checks your current permission and account ownership. No broker login or order changes are available.',_kite_menu(user))
+    elif action == 'user:help':
+        await _message(token,chat_id,'❓ Access & help\nYour administrator controls each Telegram feature. Connect from Sterling → Notifications → Telegram workspace.\nUse Refresh for a current read; live signal boards update stored evidence and pause after 10 minutes or a service restart. New-signal notifications are opt-in and require approved private delivery.\nNever share a password, token, authenticator secret or recovery code here.', [('🏠 Home','user:home')])
+    elif action == 'user:accounts' and 'account_health' in user.features:
+        from app.services.notifications import telegram_user_desk as desk
+        value = desk.connection_summary(user.user_id)
+        if _still_authorized(user,chat_id,'account_health',token):
+            await _message(token,chat_id,value,_view_buttons(user,action))
+    elif action in ('user:funds','user:positions','user:orders') and 'broker_read' in user.features:
+        from app.services.notifications import telegram_user_desk as desk
+        view = {'user:funds':desk.funds,'user:positions':desk.positions,
+                'user:orders':desk.orders}[action]
+        value = await view(user.user_id)
+        if _still_authorized(user,chat_id,'broker_read',token):
+            await _message(token,chat_id,value,_view_buttons(user,action))
+    elif action == 'user:signals' and 'signals_read' in user.features:
+        from app.services.notifications import telegram_user_desk as desk
+        value = await desk.signals(user.user_id)
+        if _still_authorized(user,chat_id,'signals_read',token):
+            await _message(token,chat_id,value,_view_buttons(user,action))
+    elif action in ('user:signallive','user:signalstop','user:signalfollow','user:signalunfollow') and 'signals_read' in user.features:
+        from app.services.notifications import telegram_user_signals as updates
+        if action == 'user:signalstop':
+            updates.stop_board(user.user_id)
+            text = 'Live board stopped. /signals still provides a read-only snapshot.'
+        elif action == 'user:signalfollow':
+            try:text = updates.subscribe(user,token)
+            except PermissionError as error:text = str(error)
+        elif action == 'user:signalunfollow':
+            updates.unsubscribe(user)
+            text = 'New-signal notifications stopped. Your other alerts and routing are unchanged.'
+        else:
+            from app.services.notifications import telegram_user_desk as desk
+            value = await desk.signals(user.user_id)
+            if not _still_authorized(user,chat_id,'signals_read',token):return
+            buttons=[('⏸ Stop live board','user:signalstop') if data=='user:signallive' else (label,data) for label,data in _view_buttons(user,'user:signals')]
+            result = await _message(token,chat_id,value+'\n\nLive board · pauses after 10 minutes. Refreshes saved evidence; no scan is started.',buttons)
+            info = (result or {}).get('result') or {}
+            if (result or {}).get('ok') and isinstance(info,dict) and _still_authorized(user,chat_id,'signals_read',token):
+                updates.start_board(user,token,info.get('message_id'))
+            return
+        await _message(token,chat_id,text,_view_buttons(user,'user:signals'))
+    elif action == 'user:requestdashboard':
+        # Only an already-approved private Telegram sender can get here.
+        # A request never authorizes a broker or strategy read by itself.
+        try:
+            result = policy.request_dashboard_access(user.user_id)
+            label = ('Already approved. Use /menu to see your available commands.'
+                     if result['status']=='enabled' else
+                     'Your read-only dashboard request is awaiting Sterling administrator approval. No brokerage information is shared until then.')
+        except (policy.InvalidBinding, PermissionError):
+            label = 'Telegram access has changed. Sign in to Sterling and check your connection.'
+        await _message(token,chat_id,label,[('🏠 Home','user:home')])
     elif action == 'user:alerts' and 'alerts' in user.features:
         route = policy.alert_route_status(user.user_id)
         if route['mode'] == 'user_bot':
-            await _message(token, chat_id, 'Sterling user-bot alert delivery is active for this Telegram account. Each alert is scoped to your Sterling account.')
+            await _message(token, chat_id, 'Sterling user-bot alert delivery is active for this Telegram account. New-signal notifications are a separate opt-in under Signals & live updates.', [('📡 Signal options','user:signals'),('🏠 Home','user:home')])
         else:
-            await _message(token, chat_id, 'Your alert feature is approved. Tap Confirm private alert delivery; the administrator can then activate your user-bot route when the existing alert queue is clear.')
+            await _message(token, chat_id, 'Your alert feature is approved. Confirm private alert delivery below; your administrator must then activate the user-bot route. New-signal notifications stay paused until that approval.', [('✅ Confirm private delivery','user:confirmalerts'),('🏠 Home','user:home')])
     elif action == 'user:confirmalerts' and 'alerts' in user.features:
         # Explicit sender initiated this and Telegram confirms the outbound
         # reply. Only after successful round-trip is route confirmation durable.
         result = await _call(token, 'sendMessage', {'chat_id': chat_id,
-            'text': 'Sterling private alert destination confirmed. If already activated, the current verified bot may receive alerts; otherwise your administrator must activate delivery.'},timeout=8)
+            'text': 'Sterling private alert destination confirmed. If already activated, the current verified bot may receive alerts; otherwise your administrator must activate delivery.', 'reply_markup':{'inline_keyboard':[[{'text':'🔔 Notification status','callback_data':'user:alerts'},{'text':'🏠 Home','callback_data':'user:home'}]]}},timeout=8)
         if result.get('ok'):
             try:
                 policy.confirm_alert_delivery(user.user_id, user.telegram_id,
                                               hashlib.sha256(token.encode()).hexdigest())
             except (policy.InvalidBinding, PermissionError):
                 pass
-    elif action == 'user:accounts' and 'account_health' in user.features:
-        from app.services.exchanges.kite import accounts
-        linked = [a for a in accounts.list_accounts(user.user_id) if a.user_id == user.user_id and not a.is_paper]
-        await _message(token, chat_id, f'Your Sterling profile has {len(linked)} linked live Kite account(s). This is a stored-account summary, not a live broker-session verification.')
+
     elif action == 'user:recovery' and 'mfa_help' in user.features:
-        await _message(token, chat_id, 'Authenticator unavailable? Open Sterling in your trusted browser and use an unused recovery code. If you have none, request a verified administrator MFA reset. Sterling never sends your authenticator QR, seed or recovery code in Telegram. For Kite MFA, use Zerodha account recovery.')
+        await _message(token, chat_id, 'Authenticator unavailable? Open Sterling in your trusted browser and use an unused recovery code. If you have none, request a verified administrator MFA reset. Sterling never sends your authenticator QR, seed or recovery code in Telegram. For Kite MFA, use Zerodha account recovery.', [('🏠 Home','user:home')])
     else:
-        await _message(token, chat_id, 'This action is unavailable or has been revoked. Use /menu to refresh your access.')
+        await _message(token, chat_id, 'This action is unavailable or has been revoked. Ask your Sterling administrator to review your access.', [('🏠 Home','user:home')])
 
 
 async def handle_update(token: str, update: dict) -> None:
@@ -205,29 +336,46 @@ async def handle_update(token: str, update: dict) -> None:
         if user is None:
             await _message(token,chat_id,'Telegram access is pending approval or has been revoked.')
             return
-        await _dispatch(token,user,chat_id,str(cb.get('data') or ''))
+        message_id = msg.get('message_id')
+        context = _reply_target.set((chat_id,message_id) if type(message_id) is int and message_id>0 else None)
+        try:
+            await _dispatch(token,user,chat_id,str(cb.get('data') or ''))
+        finally:
+            _reply_target.reset(context)
         return
     text = str(msg.get('text') or '').strip()
     if text.startswith('/start '):
         nonce = text[7:].split(' ',1)[0]
         try:
-            policy.verify_start(sender_id,nonce)
+            # New one-tap links bind the real Telegram sender automatically;
+            # old manually entered ID links remain backwards compatible.
+            try:
+                policy.verify_quick_start(sender_id,nonce,hashlib.sha256(token.encode()).hexdigest())
+            except policy.InvalidBinding:
+                policy.verify_start(sender_id,nonce)
         except (policy.InvalidBinding, PermissionError):
-            await _message(token,chat_id,'This link is invalid or expired. Request a fresh invitation inside Sterling.')
+            await _message(token,chat_id,'This link is invalid or expired. Connect again from Sterling → Notifications → Telegram workspace.')
         else:
-            await _message(token,chat_id,'Telegram identity verified. Your Sterling administrator must approve access before any account features are available.')
+            await _message(token,chat_id,'✅ Your Telegram account is verified. Your read-only dashboard request has been sent to your Sterling administrator for approval. No trading permission is granted.')
         return
     user = policy.for_chat(sender_id,chat_id)
     if user is None:
         await _message(token,chat_id,
-            'Your Telegram user ID is ' + sender_id + '. Copy it into Sterling → Telegram workspace, request access, then open the private enrollment link. The administrator will approve your features.')
+            'Welcome to the Sterling user bot. Open Sterling → Notifications → Telegram workspace, tap Connect with Telegram, then press Start on your private link. No numeric ID is required. Your Telegram ID is ' + sender_id + ' if you need the advanced/manual path.')
         return
-    action = 'user:confirmalerts' if text.split(' ',1)[0].lower() == '/confirmalerts' else (
-        'user:menu' if text.startswith(('/start','/menu','/help')) else '')
-    await _dispatch(token, user, chat_id, action)
+    command = text.split(' ',1)[0].split('@',1)[0].lower()
+    commands = {
+        '/start':'user:menu','/menu':'user:menu','/help':'user:help',
+        '/home':'user:home','/kite':'user:accounts',
+        '/funds':'user:funds','/positions':'user:positions',
+        '/orders':'user:orders','/signals':'user:signals',
+        '/alerts':'user:alerts','/confirmalerts':'user:confirmalerts','/security':'user:recovery',
+        '/requestdashboard':'user:requestdashboard',
+    }
+    await _dispatch(token, user, chat_id, commands.get(command,''))
 
 
-async def poll_loop() -> None:
+async def _poll_updates() -> None:
     """Dedicated long-poll queue. Never poll the @myalgo147bot token."""
     global _status
     offset = 0
@@ -241,6 +389,7 @@ async def poll_loop() -> None:
             await asyncio.sleep(15)
             continue
         if token != selected:
+            _status = 'checking_connection'
             selected = token
             offset = await _ownership.current_offset()  # monotonic across restarts
             await _ownership.require_current()
@@ -278,7 +427,8 @@ async def poll_loop() -> None:
         if token != config()[0]:
             raise _ownership.PollOwnershipLost('User bot token changed before polling')
         _status = 'polling'
-        batch = await _call(token,'getUpdates',{'offset':offset,'timeout':20,'allowed_updates':['message','callback_query']},timeout=25)
+        await _ownership.require_current()
+        batch = await _call(token,'getUpdates',{'offset':offset,'timeout':10,'allowed_updates':['message','callback_query']},timeout=25)
         await _ownership.require_current()
         if token != config()[0]:
             raise _ownership.PollOwnershipLost('User bot token changed during polling')
@@ -309,3 +459,33 @@ async def poll_loop() -> None:
             await _ownership.require_current()
             await _ownership.save_offset(ident+1)
             offset = max(offset,ident+1)
+
+
+async def _signal_updates_loop() -> None:
+    from app.services.notifications import telegram_user_signals as updates
+    from app.services.notifications import telegram_poll_ownership as ownership
+    while True:
+        if _status == 'polling':
+            token,username,_ = config()
+            from app.services.notifications import telegram as admin
+            if token and username and token!=str(admin.TELEGRAM_TOKEN or ''):
+                try:
+                    await ownership.require_current()
+                    await updates.tick(token)
+                except ownership.PollOwnershipLost:
+                    raise
+                except Exception:
+                    log.warning('User signal updates unavailable; no permission or route fallback')
+        await asyncio.sleep(10)
+
+
+async def poll_loop() -> None:
+    """Keep callbacks responsive while fenced read-only updates await I/O."""
+    tasks = [asyncio.create_task(_signal_updates_loop()),asyncio.create_task(_poll_updates())]
+    try:
+        done, _ = await asyncio.wait(tasks,return_when=asyncio.FIRST_COMPLETED)
+        for task in done:
+            await task
+    finally:
+        for task in tasks:task.cancel()
+        await asyncio.gather(*tasks,return_exceptions=True)

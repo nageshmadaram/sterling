@@ -17,10 +17,13 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
         const admin = route === '/administration';
         await page.setViewportSize({width,height:900});
         const base = PRESET_BASE[mode] ?? mode;
-        const appearance = PRESET_BASE[mode] ? JSON.stringify({
-          base, preset: mode, font: 'preset', motion: 'system',
+        // Audit the overview and its theme controls. The default entry chooser
+        // is covered separately by workspace-start-screen.spec.ts.
+        const appearance = JSON.stringify({
+          base, preset: PRESET_BASE[mode] ? mode : '', startScreen: 'overview',
+          font: 'preset', motion: 'system',
           background: 'plain', corners: 'preset', accent: '', favorites: []
-        }) : null;
+        });
         await page.addInitScript(([theme, saved]) => {
           if (window.top !== window) return; // Opaque media frames cannot access localStorage.
           // Seed only once. Reseeding on page.reload() hides persistence
@@ -241,7 +244,8 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
             await page.getByRole('menuitemradio',{name:/Europe/}).click();
           } else {
             await page.getByRole('button',{name:'Menu'}).click();
-            await expect(page.getByRole('button',{name:/Europe/})).toBeVisible();
+            await page.locator('details.sx-theme-list summary').click();
+             await expect(page.getByRole('button',{name:/Europe/})).toBeVisible();
             await page.getByRole('button',{name:/Europe/}).click();
           }
           await expect(page.locator('html')).toHaveAttribute('data-appearance','europe');
@@ -251,12 +255,14 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
         // Regression: Magic must be reachable from every workspace's account menu.
         if (route === '/' && mode === 'light') {
           await page.getByRole('button',{name:'Menu'}).click();
-          await page.getByRole('button',{name:'Magic Dark',exact:true}).click();
+          if ((await page.locator('details.sx-theme-list').getAttribute('open')) === null) await page.locator('details.sx-theme-list summary').click();
+           await page.getByRole('button',{name:'Magic Dark',exact:true}).click();
           await expect(page.locator('html')).toHaveAttribute('data-appearance','magic-dark');
           await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
           expect(pageErrors,'Theme selection must not cause runtime errors').toEqual([]);
           await page.getByRole('button',{name:'Menu'}).click();
-          await page.getByRole('button',{name:'Meridian',exact:true}).click();
+          if ((await page.locator('details.sx-theme-list').getAttribute('open')) === null) await page.locator('details.sx-theme-list summary').click();
+           await page.getByRole('button',{name:'Meridian',exact:true}).click();
           await expect(page.locator('html')).toHaveAttribute('data-appearance','meridian');
           await expect(page.locator('html')).toHaveAttribute('data-theme','light');
           expect(pageErrors,'Meridian selection must not cause runtime errors').toEqual([]);

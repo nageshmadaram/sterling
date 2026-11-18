@@ -17,6 +17,7 @@ COMMANDS = [
     for command, description in (
         ('menu', 'Sterling administration menu'),
         ('health', 'Platform health summary'),
+        ('deployments', 'Release versions and announcement status'),
         ('approvals', 'Telegram enrollment review count'),
         ('help', 'Administrator bot instructions'),
     )
@@ -171,36 +172,48 @@ def _authorized_controller(chat_id: str, sender_id: str) -> bool:
     )
 
 
+def _admin_navigation(section: str = 'menu') -> dict:
+    if section == 'menu':
+        rows = [[_btn('🚀 Deployments', 'admin:deployments'), _btn('🩺 Platform health', 'admin:health')],
+                [_btn('👥 Access reviews', 'admin:approvals'), _btn('❓ Help', 'admin:help')]]
+    else:
+        rows = [[_btn('↻ Refresh', 'admin:' + section), _btn('🏠 Main menu', 'admin:menu')]]
+    from app.services.notifications.telegram_navigation import web_url
+    url=web_url('admin')
+    if url:rows.append([{'text':'🌐 Open Administration','url':url}])
+    return {'inline_keyboard': rows}
+
+
 async def _admin_reply(chat_id: str, action: str) -> None:
     """No Kite broker, trading, credential or cross-tenant command path."""
-    if action in ('/start', '/menu', 'admin:menu'):
-        await _send('Sterling Administration\n\nPlatform diagnostics and Telegram approvals only. '
-                    'Use the Sterling web admin console for user changes and trading safeguards.',
-                    chat_id, {'inline_keyboard': [
-                        [_btn('Platform health', 'admin:health')],
-                        [_btn('Enrollment approvals', 'admin:approvals')],
-                        [_btn('Help', 'admin:help')],
-                    ]})
-    elif action in ('/health', 'admin:health'):
+    section = action.removeprefix('/').removeprefix('admin:').split('@', 1)[0]
+    if section in ('start', 'menu', 'home'):
+        text = ('🏠 Sterling administration\n\n'
+                'Deployments, platform health and Telegram access reviews. Choose a section below.\n'
+                'Manage users and approvals in the Sterling web console. No broker actions are available here.')
+        section = 'menu'
+    elif section == 'health':
         from app.services import db
-        ready = bool(db.is_available())
-        await _send('Sterling backend control-plane storage: ' + ('available' if ready else 'unavailable')
-                    + '. Broker positions, customer accounts and trading actions are not exposed through this bot.',
-                    chat_id)
-    elif action in ('/approvals', 'admin:approvals'):
+        text = ('🩺 Platform health\nControl-plane storage: ' + ('Available' if db.is_available() else 'Unavailable') +
+                '\nAdmin bot: ' + poll_status()['state'].replace('_', ' ') +
+                '\nThis is platform health, not evidence of broker connectivity or protected positions.')
+    elif section in ('deployments', 'approvals'):
         try:
-            from app.services.auth import telegram_user_policy
-            users = telegram_user_policy.list_for_admin('default')
-            waiting = sum(1 for record in users if record['binding'] is not None
-                          and record['binding'].status == 'verified')
+            from app.services.notifications import telegram_admin_desk as desk
+            text = desk.deployments() if section == 'deployments' else desk.approvals()
         except Exception:
-            await _send('Telegram approval status unavailable. Open Sterling Administration.', chat_id)
-            return
-        await _send(f'Sterling user Telegram enrollments awaiting approval: {waiting}. '
-                    'Review and approve in Sterling Administration. No customer broker state is read.', chat_id)
+            text = 'This status could not be verified. Open Sterling Administration and try Refresh later.'
     else:
-        await _send('This admin bot does not manage Kite trading or customer logins. '
-                    'Open Sterling Administration or use /menu.', chat_id)
+        section = 'help'
+        text = ('❓ Administrator help\n'
+                '/deployments — frontend/backend versions and announcement delivery\n'
+                '/approvals — verified enrollment and dashboard request counts\n'
+                '/health — platform storage and bot polling\n'
+                '/menu — return home\n\n'
+                'This admin bot does not manage Kite trading or customer logins. '
+                'Customer account data, credentials, orders and trading/risk controls are not exposed. '
+                'Approve users only in Administration → Telegram → User access.')
+    await _send(text, chat_id, _admin_navigation(section))
 
 
 async def _handle_update(update: dict) -> None:

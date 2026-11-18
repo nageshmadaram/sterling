@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe,it,expect,beforeEach } from 'vitest';
-import { render,screen,fireEvent,cleanup } from '@testing-library/react';
+import { render,screen,fireEvent,cleanup,within } from '@testing-library/react';
 import { THEME_PRESETS } from './catalog';
 import { applyAppearance,validateAppearance,DEFAULT_APPEARANCE,useAppearance,APPEARANCE_KEY } from './store';
 import { AppearanceSettings } from '../components/kite/AppearanceSettings';
@@ -39,7 +39,17 @@ describe('Meridian options',()=>{
  });
 });
 describe('Appearance packages',()=>{
- it('offers the supported Sterling themes including Control Light and Dark',()=>{expect(THEME_PRESETS.map(p=>p.id)).toEqual(['sterling-control','sterling-control-dark','europe','magic','magic-dark','stellar','stellar-dark','meridian','meridian-dark']);for(const p of THEME_PRESETS)for(const c of [p.bg,p.surface,p.text,p.accent])expect(c).toMatch(/^#[0-9a-f]{6}$/i);});
+ it('offers the supported Sterling themes including Control Light and Dark',()=>{expect(THEME_PRESETS.map(p=>p.id)).toEqual(['sterling-control','sterling-control-dark','lightv2','europe','magic','magic-dark','stellar','stellar-dark','meridian','meridian-dark']);for(const p of THEME_PRESETS)for(const c of [p.bg,p.surface,p.text,p.accent])expect(c).toMatch(/^#[0-9a-f]{6}$/i);});
+ it('keeps LightV2 distinct from Light without rewriting Kite trade colours',()=>{
+   const settings=validateAppearance({...DEFAULT_APPEARANCE,preset:'lightv2',base:'light'});
+   expect(settings.preset).toBe('lightv2');
+   applyAppearance(settings,'light','kite');
+   const root=document.documentElement;
+   expect(root.dataset.appearance).toBe('lightv2');
+   for(const key of ['--k-bg','--k-kite-orange','--k-blue-kite','--brand'])expect(root.style.getPropertyValue(key)).toBe('');
+   applyAppearance({...DEFAULT_APPEARANCE,preset:'',base:'light'},'light','kite');
+   expect(root.dataset.appearance).toBe('default');
+ });
  it('rejects injected import values',()=>{for(const v of [{accent:'url(https://example.com)'},{preset:'url(x)'},{preset:'Bad Id'},{motion:'spin'},null])expect(()=>validateAppearance(v)).toThrow();});
  it('restores stock tokens and preserves trading semantic colours',()=>{const root=document.documentElement;applyAppearance({...DEFAULT_APPEARANCE,preset:'magic-dark'},'dark');expect(root.style.getPropertyValue('--k-green')).toBe('');expect(root.style.getPropertyValue('--k-red')).toBe('');applyAppearance(DEFAULT_APPEARANCE,'light');expect(root.style.getPropertyValue('--k-bg')).toBe('');});
  it('does not silently recolor original Kite blue and orange when a preset is selected',()=>{
@@ -97,6 +107,23 @@ describe('Appearance packages',()=>{
     expect(root.style.getPropertyValue('--k-kite-orange-fill')).toBe(fill);
   }
   applyAppearance(DEFAULT_APPEARANCE,'light','kite');
+ });
+ it('keeps explicit custom action accents contrast-safe through hover and press',()=>{
+  const lum=(hex:string)=>{
+    const v=hex.slice(1).match(/.{2}/g)!.map(s=>{const x=parseInt(s,16)/255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4;});
+    return v[0]*.2126+v[1]*.7152+v[2]*.0722;
+  };
+  const contrast=(a:string,b:string)=>{const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);};
+  for(const [base,accent] of [['light','#ffffff'],['light','#ff5722'],['dark','#000000'],['dark','#123456']] as const){
+    applyAppearance({...DEFAULT_APPEARANCE,accent},base,'kite');
+    const get=(name:string)=>document.documentElement.style.getPropertyValue('--k-action-'+name);
+    expect(get('ink')).toMatch(/^#[0-9a-f]{6}$/i);
+    for(const state of ['bg','hover','pressed'])
+      expect(contrast(get('ink'),get(state)),base+'/'+accent+'/'+state).toBeGreaterThanOrEqual(4.5);
+    expect(get('border')).toBe(get('ink'));
+  }
+  applyAppearance(DEFAULT_APPEARANCE,'light','kite');
+  expect(document.documentElement.style.getPropertyValue('--k-action-bg')).toBe('');
  });
  it('preview does not apply; Apply persists',()=>{render(<AppearanceSettings/>);fireEvent.click(screen.getByRole('button',{name:'Preview Magic Dark'}));expect(screen.getByRole('dialog',{name:'Magic Dark preview'})).toBeInTheDocument();expect(useAppearance.getState().settings.preset).toBe('sterling-control');fireEvent.click(screen.getByRole('button',{name:'Cancel'}));fireEvent.click(screen.getByRole('button',{name:'Apply Magic Dark'}));expect(useStore.getState().theme).toBe('dark');expect(JSON.parse(localStorage.getItem(APPEARANCE_KEY)!).preset).toBe('magic-dark');});
  it('imports a valid package and restores defaults',()=>{render(<AppearanceSettings/>);fireEvent.click(screen.getByText('Save, share & restore appearance'));fireEvent.change(screen.getByRole('textbox',{name:'Appearance package'}),{target:{value:JSON.stringify({...DEFAULT_APPEARANCE,preset:'magic-dark',base:'dark',motion:'off'})}});fireEvent.click(screen.getByRole('button',{name:'Import package'}));expect(useAppearance.getState().settings.motion).toBe('off');fireEvent.click(screen.getByRole('button',{name:'Restore defaults'}));expect(useStore.getState().theme).toBe('light');expect(useAppearance.getState().settings.preset).toBe('sterling-control');});
@@ -169,3 +196,12 @@ it('keeps enhanced interface opt-in, validates it and persists both toggle state
   fireEvent.click(screen.getByRole('radio',{name:/Workspace chooser/}));
   expect(JSON.parse(localStorage.getItem(APPEARANCE_KEY)!).startScreen).toBe('chooser');
  });
+
+it('isolates starting-screen controls when account Appearance opens over existing settings',()=>{
+ render(<><AppearanceSettings/><AppearanceSettings embedded/></>);
+ const panels=screen.getAllByRole('group',{name:'After sign-in'});
+ for(const panel of panels)expect(within(panel).getByRole('radio',{name:'Workspace chooser'})).toBeChecked();
+ fireEvent.click(within(panels[1]).getByRole('radio',{name:'Workspace overview'}));
+ for(const panel of panels)expect(within(panel).getByRole('radio',{name:'Workspace overview'})).toBeChecked();
+ expect(useAppearance.getState().settings.startScreen).toBe('overview');
+});

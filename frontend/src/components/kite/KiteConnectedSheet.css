@@ -132,8 +132,8 @@
   overflow-wrap: anywhere;
 }
 .kite-session-overlay .kite-session-panel .kite-logout-recovery-actions a {
-  border-color: var(--k-brand-fill,#b94714);
-  color: var(--k-brand-fill,#b94714);
+  border-color: var(--k-brand-fill,#ff5722);
+  color: var(--k-brand-fill,#ff5722);
 }
 .kite-session-overlay .kite-session-panel .kite-logout-dismiss {
   display: inline-flex;
@@ -151,7 +151,7 @@
 .kite-session-overlay .kite-session-panel .kite-logout-recovery-actions :is(a,button):focus-visible,
 .kite-session-overlay .kite-session-panel .kite-session-tools > summary:focus-visible,
 .kite-session-overlay .kite-session-panel .kite-logout-dismiss:focus-visible {
-  outline: 2px solid var(--k-brand-fill,#b94714);
+  outline: 2px solid var(--k-brand-fill,#ff5722);
   outline-offset: 2px;
 }
 @media (max-width:900px) {
@@ -278,6 +278,6 @@
 .kite-session-overlay .kite-session-panel .kite-logout-acknowledge:focus-within,
 .kite-session-overlay .kite-session-panel .kite-logout-explicit-disconnect:focus-visible,
 .kite-session-overlay .kite-session-panel .kite-logout-local-signout:focus-visible {
-  outline: 2px solid var(--k-brand-fill,#b94714);
+  outline: 2px solid var(--k-brand-fill,#ff5722);
   outline-offset: 2px;
 }

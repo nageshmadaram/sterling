@@ -331,6 +331,16 @@
           "suite": "ui",
           "file": "frontend/src/components/kite/__tests__/DeliveryFlowView.test.tsx",
           "match": ""
+        },
+        {
+          "suite": "backend",
+          "file": "backend/tests/test_public_access_stack.py",
+          "match": ""
+        },
+        {
+          "suite": "backend",
+          "file": "backend/tests/test_offline_tcp_guard.py",
+          "match": ""
         }
       ],
       "steps": [

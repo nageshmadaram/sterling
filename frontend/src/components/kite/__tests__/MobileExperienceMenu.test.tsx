@@ -32,6 +32,7 @@ it('closes the menu when Home is activated',()=>{
 it('offers and applies Europe inside the actual KITE mobile menu',()=>{
   render(<><div id="sterling-mobile-header-actions"/><MobileExperienceMenu activeNav="dashboard" onNavClick={vi.fn()}/></>);
   fireEvent.click(screen.getByRole('button',{name:'Menu'}));
+  fireEvent.click(screen.getByText('More themes'));
   const europe=screen.getByRole('button',{name:/Europe/});
   expect(europe).toBeVisible();
   expect(europe).toHaveAttribute('aria-pressed','false');
@@ -41,12 +42,14 @@ it('offers and applies Europe inside the actual KITE mobile menu',()=>{
   expect(useStore.getState().theme).toBe('light');
   expect(screen.queryByRole('dialog')).toBeNull();
   fireEvent.click(screen.getByRole('button',{name:'Menu'}));
+  fireEvent.click(screen.getByText('More themes'));
   expect(screen.getByRole('button',{name:/Europe/})).toHaveAttribute('aria-pressed','true');
 });
 
 it('marks the selected Light, Dark or Europe appearance in the existing mobile menu',()=>{
   render(<><div id="sterling-mobile-header-actions"/><MobileExperienceMenu activeNav="dashboard" onNavClick={vi.fn()}/></>);
   fireEvent.click(screen.getByRole('button',{name:'Menu'}));
+  fireEvent.click(screen.getByText('More themes'));
   const light=screen.getByRole('button',{name:'Light'});
   expect(light).toHaveAttribute('aria-pressed','true');
   fireEvent.click(screen.getByRole('button',{name:'Dark'}));
@@ -64,6 +67,7 @@ it('marks the selected Light, Dark or Europe appearance in the existing mobile m
 it('offers Magic and Magic Dark beside Europe in the KITE mobile menu',()=>{
   render(<><div id="sterling-mobile-header-actions"/><MobileExperienceMenu activeNav="dashboard" onNavClick={vi.fn()}/></>);
   fireEvent.click(screen.getByRole('button',{name:'Menu'}));
+  fireEvent.click(screen.getByText('More themes'));
   fireEvent.click(screen.getByRole('button',{name:'Magic Dark'}));
   expect(useAppearance.getState().settings).toMatchObject({preset:'magic-dark',base:'dark'});
   expect(useStore.getState().theme).toBe('dark');

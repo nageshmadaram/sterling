@@ -54,7 +54,7 @@ export function SterlingIconBrowser() {
         borderRadius: 4,
         border: '1px solid var(--k-border)',
         background: group === id ? 'var(--profile-selection-fill, var(--k-brand-fill))' : 'transparent',
-        color: group === id ? 'var(--k-on-accent, #ffffff)' : 'var(--k-dim)',
+        color: group === id ? 'var(--k-on-brand, #0f1115)' : 'var(--k-dim)',
         fontSize: 10.5,
         fontWeight: 550,
         cursor: 'pointer',

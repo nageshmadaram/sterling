@@ -19,10 +19,14 @@ spec.loader.exec_module(stack)
 
 
 @pytest.mark.parametrize('setting,force,expected',[(None,False,True),('0',False,False),('0',True,False)])
-def test_deployment_notification_optout_prevents_dispatch(monkeypatch,setting,force,expected):
+def test_deployment_notification_optout_prevents_dispatch(tmp_path,monkeypatch,setting,force,expected):
     if setting is None:monkeypatch.delenv('STERLING_DEPLOY_NOTIFY',raising=False)
     else:monkeypatch.setenv('STERLING_DEPLOY_NOTIFY',setting)
     manager=object.__new__(stack.Stack);manager.python=Path('/runtime/python')
+    monkeypatch.setattr(stack,'STATE',tmp_path)
+    manager.publisher=type('Publisher',(),{'current':lambda self:'a'*40})()
+    manager.status={'local_release_commit':'a'*40,'cloudflare_release_commit':'a'*40,
+        'public_ready':{'cloudflare':True},'release_identity_checked_at_ms':int(stack.time.time()*1000)}
     calls=[]
     monkeypatch.setattr(stack.subprocess,'Popen',lambda command,**kwargs:calls.append(command))
     manager.notify_deployment('a'*40,force=force)

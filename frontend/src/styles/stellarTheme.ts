@@ -15,20 +15,25 @@ export const isStellarPreset = (id: string | undefined): id is StellarPreset =>
 export const isActiveStellarAppearance = (id: string | undefined, base: string): boolean =>
   id === 'stellar' ? base === 'light' : id === 'stellar-dark' && (base === 'dark' || base === 'grey');
 
+/** Pure white paper shared by every raised light surface and inverse text. */
+const PAPER = '#ffffff';
+/** One readable secondary ink for tertiary, muted and disabled light text. */
+const QUIET_INK = '#606d77';
+
 const light = {
   'bg-base': '#f6f7f6',
-  'bg-elevated': '#ffffff',
+  'bg-elevated': PAPER,
   'bg-subtle': '#eef1ef',
-  'bg-card': '#ffffff',
-  'bg-panel': '#ffffff',
-  'bg-floating': '#ffffff',
+  'bg-card': PAPER,
+  'bg-panel': PAPER,
+  'bg-floating': PAPER,
   'bg-overlay': 'rgba(15, 23, 32, 0.40)',
   'text-primary': '#1b2329',
   'text-secondary': '#52606a',
-  'text-tertiary': '#606d77',
-  'text-muted': '#606d77',
-  'text-disabled': '#606d77',
-  'text-inverse': '#ffffff',
+  'text-tertiary': QUIET_INK,
+  'text-muted': QUIET_INK,
+  'text-disabled': QUIET_INK,
+  'text-inverse': PAPER,
   'border-subtle': '#e2e7e4',
   'border-default': '#d6deda',
   'border-strong': '#a2b0a8',
@@ -172,16 +177,16 @@ function aliases(isDark: boolean): Record<string, string> {
 
 /** Action chrome for non-Kite workspaces. Kite retains canonical identity. */
 export const STELLAR_CHROME_ACTION = {
-  '--k-brand': 'var(--accent-primary)',
-  '--k-brand-fill': 'var(--accent-primary)',
-  '--brand': 'var(--accent-primary)',
-  '--brand-1': 'var(--accent-primary)',
+  '--k-on-brand': 'var(--k-on-orange)',
+  '--k-brand': 'var(--k-kite-orange)',
+  '--k-brand-fill': 'var(--k-kite-orange-fill)',
+  '--brand': 'var(--k-kite-orange)',
+  '--brand-1': 'var(--k-kite-orange)',
   '--brand-2': 'var(--accent-secondary)',
-  '--brand-3': 'var(--accent-primary)',
-  '--brand-grad': 'linear-gradient(95deg, var(--accent-primary), var(--accent-secondary))',
-  // Only Home/Administration use Stellar's bronze action fill, so they need
-  // the paired high-contrast inverse text. Other workspace accents are intact.
-  '--sdl-text-on-accent': 'var(--k-on-accent)',
+  '--brand-3': 'var(--k-kite-orange)',
+  '--brand-grad': 'linear-gradient(var(--k-kite-orange), var(--k-kite-orange))',
+  // Home/Administration brand controls use the exact Kite orange and its paired text.
+  '--sdl-text-on-accent': 'var(--k-on-brand)',
 } as const;
 
 export const STELLAR_CHART_NEUTRALS = {

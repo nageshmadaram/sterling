@@ -245,9 +245,7 @@ def test_effective_limits_strategy_binds_when_tighter(monkeypatch):
 
 def test_effective_limits_no_placeholder_without_capital(monkeypatch):
     monkeypatch.setattr(shared_risk, "selected", lambda uid, strategy: None)
-    live_safety.configure_daily_loss(
-        live_safety.DailyLossConfig(enabled=False, soft_warn_inr=-1_000.0, hard_halt_inr=-1_500.0),
-        uid=_EFF)
+    _admin_switches_daily_loss_off_today(_EFF)
     eff = service.effective_entry_limits(_EFF, _cfg(), 0.0, is_live=False)
     strat = eff["daily_loss_inr"]["candidates"][0]
     assert strat["value"] is None and "capital unreadable" in strat["source"]
@@ -264,3 +262,12 @@ def test_effective_limits_shared_rupee_limits(monkeypatch):
     assert eff["daily_loss_inr"]["binding"] == ["shared risk max daily loss"]
     assert eff["risk_per_trade_inr"]["value"] == pytest.approx(500.0)
     assert eff["risk_per_trade_inr"]["source"] == "shared risk per-trade limit"
+
+
+def _admin_switches_daily_loss_off_today(uid):
+    """Only the administrator can switch a user's breaker off, and only until the end of the day."""
+    import json as _json, time as _time
+    from app.services import db as _db
+    _db.set_config(f"daily_loss_ceiling_{uid}", _json.dumps({
+        "enabled": True, "soft_warn_inr": -1000.0, "hard_halt_inr": -1500.0, "flatten_on_breach": False,
+        "disabled_until_ms": int(_time.time() * 1000) + 3_600_000}))

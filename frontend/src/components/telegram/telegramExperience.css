@@ -1,0 +1,24 @@
+/* Shared Telegram language. Inherits the user's existing Sterling theme. */
+.tg-console,.tg-enrollment{--tg-radius:var(--sdl-radius-lg,14px);--tg-gap:var(--sdl-space-5,16px);--tg-action:var(--k-blue);--tg-muted:var(--k-ink-5);font-size:var(--sdl-type-body-size,13px);line-height:1.55}
+.tg-journey{list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:0;margin:22px 0}
+.tg-journey li{display:flex;align-items:center;gap:9px;padding:12px;border:1px solid var(--k-border);border-radius:var(--tg-radius,14px);color:var(--tg-muted,var(--k-dim));background:var(--k-surface-sunken);font-size:var(--sdl-type-footnote-size)}
+.tg-journey li[aria-current=step]{border-color:var(--tg-action,var(--k-blue));color:var(--k-ink-1);background:var(--k-tint-blue)}
+.tg-journey-number{display:grid;place-items:center;flex-shrink:0;width:26px;height:26px;border:1px solid currentColor;border-radius:50%;font-size:var(--sdl-type-footnote-size);font-weight:750}
+.tg-journey li[data-complete=true] .tg-journey-number{color:var(--k-green);background:var(--k-tint-green)}
+.tg-console :is(button,summary,select),.tg-enrollment :is(button,summary,a.bac-btn){min-height:44px;touch-action:manipulation}
+.tg-console :is(a,button,input,select,summary):focus-visible,.tg-enrollment :is(a,button,input,summary):focus-visible{outline:2px solid var(--tg-action);outline-offset:3px}
+.tg-review-intro{padding:18px 20px;border:1px solid var(--k-border);background:var(--k-surface-sunken);border-radius:var(--tg-radius);margin:0 0 20px}
+.tg-review-intro h3{margin:0 0 5px;color:var(--k-ink-1);font-size:18px}.tg-review-intro p{margin:0;color:var(--tg-muted)}
+.tg-review-summary{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0;color:var(--tg-muted)}.tg-review-summary span{padding:6px 9px;border:1px solid var(--k-border);border-radius:var(--sdl-radius-md);background:var(--k-surface-sunken)}
+.tg-console-advanced{margin:16px 0;border-top:1px solid var(--k-border);padding-top:12px}.tg-console-advanced>summary{cursor:pointer;color:var(--tg-muted);padding:10px 0;font-weight:650}
+.tg-console-privacy,.tg-enrollment-privacy{display:flex;gap:10px;align-items:flex-start;color:var(--tg-muted);font-size:var(--sdl-type-footnote-size)}
+@media(max-width:600px){.tg-journey{grid-template-columns:1fr;gap:6px;margin:16px 0}.tg-journey li{padding:10px 12px}.tg-review-intro{padding:15px}.tg-console-metrics>div{min-width:0;padding:10px}.tg-console-metrics{gap:6px}.tg-console-metrics span{overflow-wrap:anywhere}.tg-console-tabs button{padding:12px 8px}}
+@media(prefers-reduced-motion:reduce){.tg-console *,.tg-enrollment *{animation:none!important;transition:none!important}}
+.tg-console,.tg-enrollment{font-family:var(--app-font,system-ui,-apple-system,'Segoe UI',sans-serif)}
+.tg-console .bac-btn,.tg-enrollment .bac-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:10px 15px;border:1px solid var(--k-border-strong);border-radius:var(--sdl-radius-md,8px);background:var(--k-bg);color:var(--k-ink-1);font:inherit;font-weight:650;line-height:1.4;cursor:pointer;text-decoration:none}
+.tg-console .bac-btn-primary,.tg-enrollment .bac-btn-primary{background:var(--k-blue-fill,var(--k-blue));border-color:transparent;color:var(--k-on-accent,#fff)}
+.tg-console .bac-btn:disabled,.tg-enrollment .bac-btn:disabled{opacity:.55;cursor:default}
+.tg-console .bac-btn:not(:disabled):hover,.tg-enrollment .bac-btn:not(:disabled):hover{filter:brightness(.95)}
+.tg-enrollment .tg-enrollment-invitation{max-width:none;background:var(--k-tint-blue)}
+.tg-enrollment-invitation>a{justify-self:start}.tg-enrollment-invitation>button{font-weight:500}.tg-enrollment-invitation small{color:var(--tg-muted)}
+@media(max-width:480px){.tg-enrollment-invitation>a{width:100%;justify-self:stretch}}

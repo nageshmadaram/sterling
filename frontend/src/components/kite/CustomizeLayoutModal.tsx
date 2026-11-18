@@ -143,7 +143,7 @@ export function CustomizeLayoutModal({
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               {/* Watchlist Dock */}
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', background: 'var(--k-surface-2)', borderRadius: 8, border: '1px solid var(--k-border-2)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', background: 'var(--k-surface-2)', borderRadius: 'var(--sdl-radius-md)', border: '1px solid var(--k-border-2)' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   <span style={{ color: '#4f79ce', display: 'inline-flex', alignItems: 'center' }}><GIcon name="watchlist" size={16} /></span>
                   <div>
@@ -155,7 +155,7 @@ export function CustomizeLayoutModal({
                   <button
                     type="button"
                     onClick={() => setSlot('watchlist', layout.slots.left === 'watchlist' ? 'right' : 'left')}
-                    style={{ fontSize: 10, padding: '3px 8px', borderRadius: 4, border: '1px solid var(--k-border)', background: 'transparent', cursor: 'pointer', color: 'var(--k-text)' }}
+                    style={{ fontSize: 10, padding: '3px 8px', borderRadius: 'var(--sdl-radius-sm)', border: '1px solid var(--k-border)', background: 'transparent', cursor: 'pointer', color: 'var(--k-text)' }}
                   >
                     Slot: {layout.slots.left === 'watchlist' ? 'Left' : 'Right'}
                   </button>
@@ -168,8 +168,8 @@ export function CustomizeLayoutModal({
                       padding: '4px 12px',
                       borderRadius: 6,
                       border: 'none',
-                      background: isPaneVisible('watchlist') ? 'var(--k-brand-fill)' : 'var(--k-border-strong-3)',
-                      color: isPaneVisible('watchlist') ? 'var(--k-on-accent)' : 'var(--k-dim)',
+                      background: isPaneVisible('watchlist') ? 'var(--k-action-bg)' : 'var(--k-border-strong-3)',
+                      color: isPaneVisible('watchlist') ? 'var(--k-action-ink)' : 'var(--k-dim)',
                       cursor: 'pointer',
                     }}
                   >
@@ -179,7 +179,7 @@ export function CustomizeLayoutModal({
               </div>
 
               {/* Main Dashboard Dock */}
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', background: 'var(--k-surface-2)', borderRadius: 8, border: '1px solid var(--k-border-2)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', background: 'var(--k-surface-2)', borderRadius: 'var(--sdl-radius-md)', border: '1px solid var(--k-border-2)' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   <span style={{ color: 'var(--k-brand)', display: 'inline-flex', alignItems: 'center' }}><GIcon name="dashboard" size={16} /></span>
                   <div>
@@ -196,8 +196,8 @@ export function CustomizeLayoutModal({
                     padding: '4px 12px',
                     borderRadius: 6,
                     border: 'none',
-                    background: isPaneVisible('dashboard') ? 'var(--k-brand-fill)' : 'var(--k-border-strong-3)',
-                    color: isPaneVisible('dashboard') ? 'var(--k-on-accent)' : 'var(--k-dim)',
+                    background: isPaneVisible('dashboard') ? 'var(--k-action-bg)' : 'var(--k-border-strong-3)',
+                    color: isPaneVisible('dashboard') ? 'var(--k-action-ink)' : 'var(--k-dim)',
                     cursor: 'pointer',
                   }}
                 >
@@ -206,7 +206,7 @@ export function CustomizeLayoutModal({
               </div>
 
               {/* Signals Dock */}
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', background: 'var(--k-surface-2)', borderRadius: 8, border: '1px solid var(--k-border-2)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', background: 'var(--k-surface-2)', borderRadius: 'var(--sdl-radius-md)', border: '1px solid var(--k-border-2)' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   <span style={{ color: '#16a066', display: 'inline-flex', alignItems: 'center' }}><GIcon name="signals" size={16} /></span>
                   <div>
@@ -218,7 +218,7 @@ export function CustomizeLayoutModal({
                   <button
                     type="button"
                     onClick={() => setSlot('signals', layout.slots.right === 'signals' ? 'left' : 'right')}
-                    style={{ fontSize: 10, padding: '3px 8px', borderRadius: 4, border: '1px solid var(--k-border)', background: 'transparent', cursor: 'pointer', color: 'var(--k-text)' }}
+                    style={{ fontSize: 10, padding: '3px 8px', borderRadius: 'var(--sdl-radius-sm)', border: '1px solid var(--k-border)', background: 'transparent', cursor: 'pointer', color: 'var(--k-text)' }}
                   >
                     Slot: {layout.slots.right === 'signals' ? 'Right' : 'Left'}
                   </button>
@@ -231,8 +231,8 @@ export function CustomizeLayoutModal({
                       padding: '4px 12px',
                       borderRadius: 6,
                       border: 'none',
-                      background: isPaneVisible('signals') ? 'var(--k-brand-fill)' : 'var(--k-border-strong-3)',
-                      color: isPaneVisible('signals') ? 'var(--k-on-accent)' : 'var(--k-dim)',
+                      background: isPaneVisible('signals') ? 'var(--k-action-bg)' : 'var(--k-border-strong-3)',
+                      color: isPaneVisible('signals') ? 'var(--k-action-ink)' : 'var(--k-dim)',
                       cursor: 'pointer',
                     }}
                   >
@@ -242,7 +242,7 @@ export function CustomizeLayoutModal({
               </div>
 
               {/* Terminal Dock */}
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', background: 'var(--k-surface-2)', borderRadius: 8, border: '1px solid var(--k-border-2)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', background: 'var(--k-surface-2)', borderRadius: 'var(--sdl-radius-md)', border: '1px solid var(--k-border-2)' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   <span style={{ color: '#7d63c5', display: 'inline-flex', alignItems: 'center' }}><GIcon name="terminal" size={16} /></span>
                   <div>
@@ -259,8 +259,8 @@ export function CustomizeLayoutModal({
                     padding: '4px 12px',
                     borderRadius: 6,
                     border: 'none',
-                    background: isPaneVisible('terminal') ? 'var(--k-brand-fill)' : 'var(--k-border-strong-3)',
-                    color: isPaneVisible('terminal') ? 'var(--k-on-accent)' : 'var(--k-dim)',
+                    background: isPaneVisible('terminal') ? 'var(--k-action-bg)' : 'var(--k-border-strong-3)',
+                    color: isPaneVisible('terminal') ? 'var(--k-action-ink)' : 'var(--k-dim)',
                     cursor: 'pointer',
                   }}
                 >
@@ -277,7 +277,7 @@ export function CustomizeLayoutModal({
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
               {/* Compact navigation is replaced by the application sidebar. */}
-              {activityRailAvailable&&<div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', background: 'var(--k-surface-2)', borderRadius: 8, border: '1px solid var(--k-border-2)' }}>
+              {activityRailAvailable&&<div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', background: 'var(--k-surface-2)', borderRadius: 'var(--sdl-radius-md)', border: '1px solid var(--k-border-2)' }}>
                 <div>
                   <div style={{ fontSize: 11.5, fontWeight: 700 }}>Kite navigation</div>
                   <div style={{ fontSize: 9.5, color: 'var(--k-dim)' }}>Left vertical icon bar</div>
@@ -291,8 +291,8 @@ export function CustomizeLayoutModal({
                     padding: '4px 10px',
                     borderRadius: 5,
                     border: 'none',
-                    background: activityRailVisible ? 'var(--k-brand-fill)' : 'var(--k-border-strong-3)',
-                    color: activityRailVisible ? 'var(--k-on-accent)' : 'var(--k-dim)',
+                    background: activityRailVisible ? 'var(--k-action-bg)' : 'var(--k-border-strong-3)',
+                    color: activityRailVisible ? 'var(--k-action-ink)' : 'var(--k-dim)',
                     cursor: 'pointer',
                   }}
                 >
@@ -301,7 +301,7 @@ export function CustomizeLayoutModal({
               </div>}
 
               {/* Command Search Bar */}
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', background: 'var(--k-surface-2)', borderRadius: 8, border: '1px solid var(--k-border-2)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', background: 'var(--k-surface-2)', borderRadius: 'var(--sdl-radius-md)', border: '1px solid var(--k-border-2)' }}>
                 <div>
                   <div style={{ fontSize: 11.5, fontWeight: 700 }}>Command Search Bar</div>
                   <div style={{ fontSize: 9.5, color: 'var(--k-dim)' }}>Top search & Ctrl+K</div>
@@ -315,8 +315,8 @@ export function CustomizeLayoutModal({
                     padding: '4px 10px',
                     borderRadius: 5,
                     border: 'none',
-                    background: commandBarVisible ? 'var(--k-brand-fill)' : 'var(--k-border-strong-3)',
-                    color: commandBarVisible ? 'var(--k-on-accent)' : 'var(--k-dim)',
+                    background: commandBarVisible ? 'var(--k-action-bg)' : 'var(--k-border-strong-3)',
+                    color: commandBarVisible ? 'var(--k-action-ink)' : 'var(--k-dim)',
                     cursor: 'pointer',
                   }}
                 >
@@ -341,7 +341,7 @@ export function CustomizeLayoutModal({
                   }}
                   style={{
                     padding: 10,
-                    borderRadius: 8,
+                    borderRadius: 'var(--sdl-radius-md)',
                     border: '1px solid var(--k-border-2)',
                     background: 'var(--k-surface-2)',
                     textAlign: 'left',
@@ -395,8 +395,8 @@ export function CustomizeLayoutModal({
               padding: '6px 16px',
               borderRadius: 6,
               border: 'none',
-              background: 'var(--k-brand-fill)',
-              color: 'var(--k-on-accent)',
+              background: 'var(--k-action-bg)',
+              color: 'var(--k-action-ink)',
               fontSize: 11.5,
               fontWeight: 700,
               cursor: 'pointer',

@@ -137,9 +137,25 @@ it('offers a mobile app opener but does not expose enrollment secret during exis
   expect(screen.queryByLabelText('Authenticator setup secret')).not.toBeInTheDocument();
 });
 
-it('offers an explicit Android Google Authenticator launcher only for Android', async () => {
+it('offers an app-neutral Android launcher without a vendor package', async () => {
   Object.defineProperty(navigator, 'userAgent', {configurable: true, value: 'Mozilla/5.0 (Linux; Android 15; Pixel 8) Chrome/128'});
   await login();
-  const link = screen.getByRole('button', {name: 'Open Google Authenticator'});
-  expect(link).toHaveAttribute('href', expect.stringContaining('package=com.google.android.apps.authenticator2'));
+  const link = screen.getByRole('button', {name: 'Open authenticator'});
+  expect(link).toHaveAttribute('href', 'otpauth://');
+});
+
+it('disables Verify immediately while an automatic paste is queued, and allows retry after failure', async () => {
+  let rejectRequest!: (error: Error) => void;
+  vi.mocked(verifySterlingTotp).mockImplementation(() => new Promise((_,reject) => {rejectRequest=reject;}));
+  Object.defineProperty(navigator,'clipboard',{configurable:true,value:{readText:async()=> '123456'}});
+  await login();
+  fireEvent.click(screen.getByRole('button',{name:'Paste verification code'}));
+  const pending=await screen.findByRole('button',{name:'Verifying…'});
+  expect(pending).toBeDisabled();
+  expect(verifySterlingTotp).not.toHaveBeenCalled();
+  await waitFor(()=>expect(verifySterlingTotp).toHaveBeenCalledTimes(1));
+  expect(pending).toBeDisabled();
+  rejectRequest(new Error('Synthetic rejection'));
+  await screen.findByText('Synthetic rejection');
+  expect(screen.getByRole('button',{name:'Verify and sign in'})).toBeEnabled();
 });

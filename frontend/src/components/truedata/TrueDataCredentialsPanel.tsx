@@ -37,19 +37,19 @@ const S: Record<string, React.CSSProperties> = {
     borderRadius: 7,
     cursor: 'pointer',
     fontFamily: 'inherit',
-    fontSize: 11,
+    fontSize: "var(--sdl-type-caption-size)",
     fontWeight: 600,
   },
   btnGreen: {
     minHeight: 34,
     background: 'var(--k-brand-fill)',
-    color: 'var(--k-on-accent)',
+    color: 'var(--k-on-brand)',
     border: '1px solid var(--k-brand-fill)',
     padding: '0 13px',
     borderRadius: 7,
     cursor: 'pointer',
     fontFamily: 'inherit',
-    fontSize: 11,
+    fontSize: "var(--sdl-type-caption-size)",
     fontWeight: 700,
   },
   btnRed: {
@@ -61,7 +61,7 @@ const S: Record<string, React.CSSProperties> = {
     borderRadius: 7,
     cursor: 'pointer',
     fontFamily: 'inherit',
-    fontSize: 11,
+    fontSize: "var(--sdl-type-caption-size)",
     fontWeight: 600,
   },
   input: {
@@ -72,7 +72,7 @@ const S: Record<string, React.CSSProperties> = {
     borderRadius: 7,
     padding: '0 10px',
     fontFamily: 'inherit',
-    fontSize: 12,
+    fontSize: "var(--sdl-type-footnote-size)",
     width: '100%',
     boxSizing: 'border-box' as const,
   },
@@ -85,8 +85,8 @@ const S: Record<string, React.CSSProperties> = {
     fontWeight: 650,
   },
   hint: { color: 'var(--k-ink-6)', fontSize: 11.5 },
-  err: { color: 'var(--k-red-strong)', fontSize: 11, marginTop: 6 },
-  ok: { color: 'var(--k-green)', fontSize: 11, marginTop: 6 },
+  err: { color: 'var(--k-red-strong)', fontSize: "var(--sdl-type-caption-size)", marginTop: 6 },
+  ok: { color: 'var(--k-green)', fontSize: "var(--sdl-type-caption-size)", marginTop: 6 },
 };
 
 function initials(s: string): string {
@@ -189,13 +189,13 @@ function TrueDataCredentialCard({ cred }: { cred: TrueDataCredential }) {
         </div>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontWeight: 700, color: 'var(--k-text)', fontSize: 13 }}>{cred.label}</div>
-          <div style={{ color: 'var(--k-dim)', fontSize: 11, marginTop: 2 }}>{subText}</div>
+          <div style={{ color: 'var(--k-dim)', fontSize: "var(--sdl-type-caption-size)", marginTop: 2 }}>{subText}</div>
         </div>
         <span
           aria-hidden
           style={{
             color: 'var(--k-faint-2)',
-            fontSize: 11,
+            fontSize: "var(--sdl-type-caption-size)",
             transform: expanded ? 'rotate(180deg)' : 'none',
             transition: 'transform .15s',
           }}
@@ -262,7 +262,7 @@ function TrueDataCredentialCard({ cred }: { cred: TrueDataCredential }) {
           {testResult && (
             <div
               style={{
-                fontSize: 11,
+                fontSize: "var(--sdl-type-caption-size)",
                 padding: '6px 10px',
                 borderRadius: 6,
                 background: testResult.ok ? '#f0fdf4' : '#fef2f2',
@@ -363,7 +363,7 @@ function TrueDataCredentialCard({ cred }: { cred: TrueDataCredential }) {
               {update.error && <div style={S.err}>✗ {update.error.message}</div>}
             </div>
           ) : (
-            <div style={{ marginTop: 14, fontSize: 12, color: 'var(--k-ink-4)', lineHeight: 1.6 }}>
+            <div style={{ marginTop: 14, fontSize: "var(--sdl-type-footnote-size)", color: 'var(--k-ink-4)', lineHeight: 1.6 }}>
               <div><strong>Port:</strong> {cred.realtime_port || 8082}</div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <strong>Status:</strong>
@@ -456,7 +456,7 @@ export function DataSourceSelector() {
             fontWeight: 750,
             letterSpacing: '0.05em',
             padding: '2px 8px',
-            borderRadius: 4,
+            borderRadius: "var(--sdl-radius-sm)",
             background: `${meta.border}22`,
             color: meta.color,
             border: `1px solid ${meta.border}55`,
@@ -466,7 +466,7 @@ export function DataSourceSelector() {
         </span>
       </div>
 
-      <div style={{ fontSize: 12, color: 'var(--k-ink-4)', marginBottom: 14, lineHeight: 1.5 }}>
+      <div style={{ fontSize: "var(--sdl-type-footnote-size)", color: 'var(--k-ink-4)', marginBottom: 14, lineHeight: 1.5 }}>
         Data source for strategy scans (SuperTrend, Snapback, Gamma Unwind). Zerodha Kite is used first when a session is active.
       </div>
 
@@ -481,7 +481,7 @@ export function DataSourceSelector() {
               onClick={() => setSource(opt.value)}
               style={{
                 border: `1.5px solid ${isActive ? c.active : 'var(--k-border)'}`,
-                borderRadius: 8,
+                borderRadius: "var(--sdl-radius-md)",
                 padding: 14,
                 background: isActive ? c.bg : 'var(--k-bg)',
                 cursor: 'pointer',
@@ -521,7 +521,7 @@ export function DataSourceSelector() {
         })}
       </div>
       {update.isPending && (
-        <div style={{ fontSize: 11, color: 'var(--k-ink-6)', marginTop: 10, fontStyle: 'italic' }}>
+        <div style={{ fontSize: "var(--sdl-type-caption-size)", color: 'var(--k-ink-6)', marginTop: 10, fontStyle: 'italic' }}>
           Updating data source preference…
         </div>
       )}
@@ -635,7 +635,7 @@ export function TrueDataCredentialsPanel() {
             style={{
               width: 8,
               height: 8,
-              borderRadius: 4,
+              borderRadius: "var(--sdl-radius-sm)",
               background: status?.connected ? 'var(--k-green)' : 'var(--k-ink-5)',
             }}
           />

@@ -324,7 +324,7 @@ export function SettingsDraftBar({
               style={{
                 border: 'none',
                 background: ORANGE,
-                color: 'var(--k-bg)',
+                color: 'var(--k-on-brand)',
                 borderRadius: 8,
                 padding: '9px 20px',
                 fontSize: 12,

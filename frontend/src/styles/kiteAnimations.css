@@ -187,7 +187,7 @@ body.kite-motion-enabled .zk-tool:active {
 
 .workspace-shell.is-kite .zk-tool.is-active,
 body.kite-motion-enabled .zk-tool.is-active {
-  color: var(--k-brand, #e95420);
+  color: var(--k-brand, #ff5722);
 }
 
 /* ── 3. BARS & VOLUME HISTOGRAM ANIMATIONS ── */
@@ -265,7 +265,7 @@ body.kite-motion-enabled .kt-console-cursor,
   width: 7px;
   height: 13px;
   vertical-align: -2px;
-  background-color: var(--k-brand, #e95420);
+  background-color: var(--k-brand, #ff5722);
   animation: kite-term-cursor-blink 1s steps(2, start) infinite;
 }
 

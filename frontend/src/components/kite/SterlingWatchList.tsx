@@ -17,7 +17,7 @@ import './watchlistResponsive.css';
 
 const S = {
   container: { display: 'flex', flexDirection: 'column' as const, height: '100%', background: t.bg, fontFamily: t.fontFamily },
-  searchContainer: { padding: '12px 16px', borderBottom: `1px solid ${t.border}`, background: t.bg, display: 'flex', gap: 12, alignItems: 'center', position: 'sticky' as const, top: 0, zIndex: 10 },
+  searchContainer: { padding: '12px 16px', borderBottom: `1px solid ${t.border}`, background: t.bg, display: 'flex', gap: 12, alignItems: 'center', position: 'sticky' as const, top: 0, zIndex: "var(--sdl-layer-sticky)" },
   search: { flex: 1, background: t.bg, color: t.text, border: 'none', padding: '8px 32px 8px 12px', fontFamily: 'inherit', fontSize: 13, outline: 'none' },
   listContainer: { flex: 1, minWidth: 0, minHeight: 0, overflowX: 'hidden' as const, overflowY: 'auto' as const },
   hint: { color: t.dim, fontSize: 12 },
@@ -88,7 +88,7 @@ export function QuoteDetail({ sym, q, expiry, spotName, spotPx, instrumentName, 
           <div style={{ marginBottom: 16, display: 'flex', gap: 8 }}>
              {onBuy && <button onClick={onBuy} style={{ flex: 1, background: 'var(--k-blue-kite-fill)', color: 'var(--k-on-accent)', border: 'none', borderRadius: 3, height: 32, fontSize: 13, fontWeight: 500, cursor: 'pointer' }}>BUY</button>}
              {onSell && (
-               <button onClick={onSell} style={{ flex: 1, background: 'var(--k-orange)', color: 'var(--k-on-accent)', border: 'none', borderRadius: 3, height: 32, fontSize: 13, fontWeight: 500, cursor: 'pointer' }}>SELL</button>
+               <button onClick={onSell} style={{ flex: 1, background: 'var(--k-orange-fill)', color: 'var(--k-on-orange)', border: 'none', borderRadius: 3, height: 32, fontSize: 13, fontWeight: 500, cursor: 'pointer' }}>SELL</button>
              )}
           </div>
         </>
@@ -706,7 +706,7 @@ export function SterlingWatchList({ onOpenInstrument }: { onOpenInstrument?: (sy
 
   return (
     <div className="sterling-watchlist" style={S.container}>
-      <div style={{ position: 'sticky', top: 0, zIndex: 10 }}>
+      <div style={{ position: 'sticky', top: 0, zIndex: "var(--sdl-layer-sticky)" }}>
         <KiteSearchBar 
           query={query} 
           setQuery={setQuery} 

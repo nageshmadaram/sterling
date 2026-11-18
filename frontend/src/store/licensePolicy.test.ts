@@ -16,6 +16,8 @@ describe('Commercial Use licence eligibility (default deny)',()=>{
     for(const mode of [false,true]){
       expect(capabilityAllowed('reference-option-hub',mode)).toBe(false);
       expect(capabilityAllowed('reference-order-flow',mode)).toBe(false);
+      expect(capabilityAllowed('reference-openalgo',mode)).toBe(false);
+      expect(capabilityAllowed('sterling-native-brokers',mode)).toBe(true);
       expect(capabilityAllowed('unknown-new-feature',mode)).toBe(false);
       expect(capabilityAllowed('__proto__',mode)).toBe(false);
     }

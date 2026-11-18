@@ -432,7 +432,7 @@
 .rd-btn[data-variant="primary"] {
   background: var(--k-brand);
   border-color: var(--k-brand);
-  color: var(--k-on-accent);
+  color: var(--k-on-brand);
 }
 .rd-btn[data-variant="ghost"] { background: transparent; border-color: transparent; }
 .rd-btn[data-variant="danger"] { color: var(--k-red); border-color: color-mix(in srgb, var(--k-red) 28%, transparent); }
@@ -1353,7 +1353,7 @@ out,
 
 .rd-player-bar {
   position: relative;
-  z-index: 10;
+  z-index: var(--sdl-layer-sticky);
   display: flex;
   align-items: center;
   gap: 12px;

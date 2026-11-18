@@ -69,7 +69,7 @@ export function deliveryStages(data:DeliverySnapshot,selection:string):Stage[]{
  const repo=data.github;
  const chosen=selection==='main'?null:[...(repo?.inventory.pull_requests||[]),...(repo?.recent||[])].find(p=>String(p.number)===selection);
  const merged=!!chosen?.merged_at;
- const target=chosen?(merged?chosen.merge_sha:chosen.head_sha):repo?.inventory.main_sha;
+ const target=chosen?(merged?chosen.merge_sha:chosen.head_sha):selection==='main'?repo?.inventory.main_sha:undefined;
  const main=repo?.inventory.main_sha;
  const isMain=!!target&&target===main;
  const checks=target?repo?.checks[target]:null;
@@ -86,9 +86,9 @@ export function deliveryStages(data:DeliverySnapshot,selection:string):Stage[]{
  const proven=!!proof&&proof.status==='verified'&&proof.frontend_sha===target&&proof.backend_sha===live.backend_sha;
  return [
   {id:'source',title:'Source',where:'GitHub commit',status:target&&!stale?'verified':'unknown',label:short(target),detail:'Committed source reported by GitHub. Uncommitted edits on a developer computer are not observed.'},
-  {id:'pr',title:'Pull request',where:'GitHub',status:!repo||stale?'unknown':chosen&&!merged?'pending':'verified',label:chosen?'#'+chosen.number+(merged?' · merged':' · open'):'Main selected',detail:chosen?chosen.title:'Showing the latest main release. Select a PR to follow its own commit; another release is never attributed to it.'},
+  {id:'pr',title:'Pull request',where:'GitHub',status:!repo||stale||selection!=='main'&&!chosen?'unknown':chosen&&!merged?'pending':'verified',label:chosen?'#'+chosen.number+(merged?' · merged':' · open'):selection==='main'?'Main selected':'PR not in snapshot',detail:chosen?chosen.title:selection==='main'?'Showing the latest main release. Select a PR to follow its own commit; another release is never attributed to it.':'The selected PR is not in this verified inventory. No release stages can be attributed to it.'},
   {id:'ci',title:'CI checks',where:'GitHub / Travis',status:stale?'unknown':active?'active':failed?'blocked':queued?'pending':clean?'verified':'unknown',label:stale?'Stale snapshot':active?(failed?'Running · failures':'Running'):failed?'Failures recorded':queued?'Queued':clean?'Checks completed':'Not available',detail:'These are provider check results, not proof every test executed. Branch-protection requirements are shown separately below.'},
-  {id:'main',title:'Merge to main',where:'GitHub',status:!repo||stale?'unknown':!chosen||merged?'verified':'pending',label:chosen&&!merged?'Awaiting merge':short(main),detail:'A merge publishes source to main. It does not establish that a website was built or deployed.'},
+  {id:'main',title:'Merge to main',where:'GitHub',status:!repo||stale||selection!=='main'&&!chosen?'unknown':!chosen||merged?'verified':'pending',label:chosen&&!merged?'Awaiting merge':short(main),detail:'A merge publishes source to main. It does not establish that a website was built or deployed.'},
   {id:'build',title:'Build',where:'Sterling host',status:relevant&&live.build_ready?'verified':relevant&&live.update_pending?'pending':'unknown',label:relevant&&live.build_ready?'Build staged':relevant&&live.update_pending?'Update pending':isMain?'Not observed':'No matching build',detail:'Build evidence comes from the supervisor and staged build metadata. A merge or a timer cannot make this stage complete.'},
   {id:'gate',title:'Compatibility',where:'Sterling publisher',status:relevant&&live.blocker?'blocked':proven?'verified':'unknown',label:relevant&&live.blocker?'Publication blocked':proven?'Publisher verified':'Proof not exposed',detail:relevant&&live.blocker?live.blocker:proven?`The publisher recorded ${proof!.method==='immutable_source'?'unchanged runtime/API source':'verified Git ancestry'} at ${new Date(proof!.verified_at_ms).toLocaleString()} for this exact frontend and running backend. This is publication evidence, not a test-suite result.`:'The publisher enforces runtime/API compatibility and disk reserve. No matching proof is exposed yet; matching website versions do not replace it.'},
   {id:'publish',title:'Published',where:'Local · Dev · Tunnel',status:allPublished?'verified':anyPublished?'pending':'unknown',label:allPublished?'All 3 verified':anyPublished?'Partly published':'Not verified',detail:'Fresh requests read build IDs from each address. This view verifies exact commit matches only. A newer release may also include an older PR; that ancestry is not checked here. Backend identity is independent.'},
@@ -150,11 +150,14 @@ export function GitHubConnection(){
  </div>;
 }
 
-export function DeliveryFlowView(){
+export function DeliveryFlowView({selectedTarget,onSelectTarget}:{selectedTarget?:string;onSelectTarget?:(value:string)=>void}={}){
  const [layout,setLayout]=useState<'horizontal'|'vertical'>(()=>{
-  try{return localStorage.getItem('sterling.delivery-layout')==='vertical'?'vertical':'horizontal';}catch{return 'horizontal';}
+  try{const saved=localStorage.getItem('sterling.delivery-layout');return saved==='vertical'||(saved!=='horizontal'&&typeof window!=='undefined'&&window.innerWidth<=760)?'vertical':'horizontal';}catch{return 'vertical';}
  });
- const [selection,setSelection]=useState('main'),[selectedStage,setSelectedStage]=useState('publish');
+ const [internalSelection,setInternalSelection]=useState('main'),[selectedStage,setSelectedStage]=useState('pr');
+ const selection=selectedTarget??internalSelection;
+ const setSelection=onSelectTarget??setInternalSelection;
+ useEffect(()=>{setSelectedStage('pr');},[selection]);
  const query=useQuery({queryKey:flowKey,queryFn:async()=>{
   const result=await api.get<unknown>('/api/v1/ops/delivery-view');
   if(!validDelivery(result))throw new Error('Delivery observation unavailable');
@@ -169,22 +172,28 @@ export function DeliveryFlowView(){
  const selected=stages.find(s=>s.id===selectedStage);
  const options=data?.github?[...data.github.inventory.pull_requests,...data.github.recent]:[];
  const chosen=selection==='main'?null:options.find(p=>String(p.number)===selection);
- const target=chosen?(chosen.merged_at?chosen.merge_sha:chosen.head_sha):data?.github?.inventory.main_sha;
+ const target=chosen?(chosen.merged_at?chosen.merge_sha:chosen.head_sha):selection==='main'?data?.github?.inventory.main_sha:null;
  const checks=target?data?.github?.checks[target]:null;
  return <section className="delivery-view" aria-label="Live delivery view">
   <div className="delivery-titlebar"><div><span className="delivery-eyebrow">CODE → YOUR RUNNING APP</span><h3>Delivery, in motion</h3><p>See the version, the evidence and the computer behind each step.</p></div>
    <div className="delivery-layout" role="group" aria-label="Diagram orientation"><button type="button" aria-pressed={layout==='horizontal'} onClick={()=>changeLayout('horizontal')}>↔ Horizontal</button><button type="button" aria-pressed={layout==='vertical'} onClick={()=>changeLayout('vertical')}>↕ Vertical</button></div>
   </div>
-  <GitHubConnection/>
   <div className="delivery-observation"><span className={'delivery-observation-dot'+(!data||observationsOld?' is-stale':'')}/>
    <span>{data?`Runtime checked ${new Date(data.runtime.observed_at).toLocaleTimeString()}${observationsOld?' · last snapshot, refresh unavailable':''}`:'Waiting for runtime observations'}</span>
    <span>Refresh every 15s · GitHub cached up to 60s</span><button type="button" disabled={query.isFetching} onClick={()=>void query.refetch()}>{query.isFetching?'Refreshing…':'Refresh view'}</button>
   </div>
   {!data&&<p className="delivery-empty" role="status">{query.isError?(denied?'GitHub viewing access is not available for this account. Ask your administrator to review Access settings.':'Live delivery data is not available on this backend yet. Update the backend separately to enable this view; no progress is inferred.'):'Reading delivery evidence…'}</p>}
+  {!data&&<div className="delivery-unverified-stages">
+   <p>Until the release observer responds, each delivery stage is unverified. No source merge, CI success, build or publication is inferred.</p>
+   <ol aria-label="Unverified delivery stages">
+    {(['Source commit','Pull request','CI checks','Merge to main','Build','Compatibility','Publication'] as const).map((name,index)=>
+     <li key={name}><span>{String(index+1).padStart(2,'0')}</span><strong>{name}</strong><small>Not verified</small></li>)}
+   </ol>
+  </div>}
   {data&&<>
    {data.github_error&&<p className="delivery-error" role="status">{data.github_error}</p>}
    {data.github?.stale&&<p className="delivery-error" role="status">GitHub could not refresh. Showing its last snapshot from {new Date(data.github.fetched_at).toLocaleString()}; repository stages are not live.</p>}
-   <div className="delivery-follow"><label>Follow<select value={selection} onChange={e=>setSelection(e.target.value)}><option value="main">Latest main release</option>{options.map(p=><option key={p.number} value={String(p.number)}>#{p.number} · {p.merged_at?'Merged':'Open'} · {p.title}</option>)}</select></label><span>GitHub {data.github?`checked ${new Date(data.github.fetched_at).toLocaleTimeString()}`:'not connected · repository stages unknown'}</span></div>
+   <div className="delivery-follow">{selectedTarget===undefined&&<label>Follow<select aria-label="Follow PR delivery" value={selection} onChange={e=>{setSelection(e.target.value);setSelectedStage('pr');}}><option value="main">Latest main release</option>{options.map(p=><option key={p.number} value={String(p.number)}>#{p.number} · {p.merged_at?'Merged':'Open'} · {p.title}</option>)}{selection!=='main'&&!chosen&&<option value={selection}>#{selection} · Not in current snapshot</option>}</select></label>}<span>GitHub {data.github?`checked ${new Date(data.github.fetched_at).toLocaleTimeString()}`:'not connected · repository stages unknown'}</span></div>
    <div className={'delivery-flow-viewport '+layout} tabIndex={layout==='horizontal'?0:undefined} aria-label={layout==='horizontal'?'Horizontal delivery diagram; scroll to see all stages':'Vertical delivery diagram'}>
     <ol className="delivery-flow" aria-label="Delivery stages">{stages.map((stage,i)=><li key={stage.id} className={`delivery-step ${stage.status}${observationsOld?' snapshot-only':''}${stage.id==='ci'&&chosen?' has-step-controls':''}`}>
      <button type="button" className="delivery-stage" aria-pressed={selectedStage===stage.id} onClick={()=>setSelectedStage(stage.id)}>
@@ -214,5 +223,11 @@ export function DeliveryFlowView(){
    </details>
    <p className="delivery-caption">A moving stage means a provider reports work in progress. Queued, blocked and unknown stages do not animate as completed work. Tunnel links can change; all versions come from observed build IDs.</p>
   </>}
+  {/* One stable mount point: moving the form between the loading and loaded
+      layouts would remount it and discard a typed client ID or chosen key file. */}
+  {!(denied&&!data)&&<section className="delivery-connection-details" aria-label="GitHub connection and administration">
+   <h4>GitHub connection and administration</h4>
+   <GitHubConnection/>
+  </section>}
  </section>;
 }

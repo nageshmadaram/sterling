@@ -31,7 +31,7 @@ const S: Record<string, React.CSSProperties> = {
   meta: { color: 'var(--k-dim)', fontSize: 11 },
   actions: { display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8, alignItems: 'center' },
   btn: { minHeight: 34, background: 'var(--k-bg)', color: 'var(--k-text)', border: '1px solid var(--k-border-strong-2)', padding: '0 12px', borderRadius: 7, cursor: 'pointer', fontFamily: 'inherit', fontSize: 11, fontWeight: 600 },
-  btnOrange: { minHeight: 34, background: ORANGE, color: 'var(--k-bg)', border: `1px solid ${ORANGE}`, padding: '0 13px', borderRadius: 7, cursor: 'pointer', fontFamily: 'inherit', fontSize: 11, fontWeight: 700 },
+  btnOrange: { minHeight: 34, background: ORANGE, color: 'var(--k-on-brand)', border: `1px solid ${ORANGE}`, padding: '0 13px', borderRadius: 7, cursor: 'pointer', fontFamily: 'inherit', fontSize: 11, fontWeight: 700 },
   btnRed: { minHeight: 34, background: 'var(--k-bg)', color: 'var(--k-red-brick)', border: '1px solid var(--k-border-strong-2)', padding: '0 12px', borderRadius: 7, cursor: 'pointer', fontFamily: 'inherit', fontSize: 11, fontWeight: 600 },
   input: { minHeight: 36, background: 'var(--k-bg)', color: 'var(--k-text)', border: '1px solid var(--k-border-strong-2)', borderRadius: 7, padding: '0 10px', fontFamily: 'inherit', fontSize: 12, width: '100%', boxSizing: 'border-box' },
   label: { color: 'var(--k-ink-5)', fontSize: 10, letterSpacing: .7, marginBottom: 4, display: 'block', fontWeight: 650 },
@@ -40,7 +40,7 @@ const S: Record<string, React.CSSProperties> = {
   ok: { color: 'var(--k-green)', fontSize: 11, marginTop: 6 },
   guide: { background: '#fff8f4', border: '1px solid #ecd1c4', borderRadius: 8, padding: '12px 14px', marginBottom: 12 },
   step: { display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 12, color: 'var(--k-text)', lineHeight: 1.6, marginBottom: 8 },
-  stepNum: { flex: '0 0 18px', width: 18, height: 18, borderRadius: '50%', background: ORANGE, color: 'var(--k-bg)', fontSize: 11, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', marginTop: 1 },
+  stepNum: { flex: '0 0 18px', width: 18, height: 18, borderRadius: '50%', background: ORANGE, color: 'var(--k-on-brand)', fontSize: 11, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', marginTop: 1 },
   handle: { display: 'inline-flex', alignItems: 'center', gap: 4, background: 'var(--k-surface-hover)', border: '1px solid var(--k-border)', borderRadius: 3, padding: '0 4px 0 6px', fontFamily: 'monospace', fontSize: 12, color: ORANGE },
   copyBtn: { background: 'none', border: 'none', cursor: 'pointer', color: 'var(--k-dim)', fontSize: 11, padding: '1px 3px', fontFamily: 'inherit' },
 };

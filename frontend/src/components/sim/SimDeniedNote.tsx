@@ -19,7 +19,7 @@ export function SimDeniedNote({ what, why = 'It acts on the real Zerodha account
       role="note"
       data-testid="sim-denied-note"
       style={{
-        display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '9px 12px', borderRadius: 8,
+        display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', padding: '9px 12px', borderRadius: "var(--sdl-radius-md)",
         background: SIM.tint, border: `1px dashed ${SIM.accent}`, color: SIM.text, fontSize: 12, lineHeight: 1.5,
       }}
     >

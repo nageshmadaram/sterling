@@ -17,7 +17,9 @@ from dataclasses import dataclass
 from app.services import db
 from app.services.auth import account_policy
 
-FEATURES = ('alerts', 'account_health', 'mfa_help')
+FEATURES = ('alerts', 'account_health', 'mfa_help', 'broker_read', 'signals_read')
+_LEGACY_FEATURES = frozenset(('alerts', 'account_health', 'mfa_help'))
+_DESK_FEATURES = frozenset(('broker_read', 'signals_read'))
 _ID = re.compile(r'^[1-9][0-9]{4,19}$')
 _NONCE = re.compile(r'^[A-Za-z0-9_-]{30,80}$')
 LINK_TTL_MS = 15 * 60_000
@@ -70,6 +72,28 @@ def migrate(c: sqlite3.Connection) -> None:
         updated_ms INTEGER NOT NULL,
         PRIMARY KEY(user_id,feature)
     )''')
+    # Keep the legacy grants schema unchanged; new explicit sensitive read grants
+    # are stored separately to avoid an unsafe SQLite table rebuild.
+    c.execute("""CREATE TABLE IF NOT EXISTS telegram_user_desk_grants(
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+        feature TEXT NOT NULL CHECK(feature IN ('broker_read','signals_read')),
+        expires_ms INTEGER,
+        actor_id TEXT NOT NULL,
+        updated_ms INTEGER NOT NULL,
+        PRIMARY KEY(user_id,feature)
+    )""")
+    c.execute("""CREATE TABLE IF NOT EXISTS telegram_user_quick_links(
+        user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE RESTRICT,
+        nonce_hash TEXT NOT NULL UNIQUE,
+        bot_fingerprint TEXT NOT NULL,
+        expires_ms INTEGER NOT NULL,
+        requested_ms INTEGER NOT NULL
+    )""")
+    c.execute('''CREATE TABLE IF NOT EXISTS telegram_user_dashboard_requests(
+        user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE RESTRICT,
+        requested_ms INTEGER NOT NULL,
+        updated_ms INTEGER NOT NULL
+    )''')
     c.execute('CREATE INDEX IF NOT EXISTS idx_telegram_binding_nonce ON telegram_user_bindings(nonce_hash)')
     c.execute('''CREATE TABLE IF NOT EXISTS telegram_user_alert_routes(
         user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE RESTRICT,
@@ -102,6 +126,7 @@ def migrate(c: sqlite3.Connection) -> None:
         next_offset INTEGER NOT NULL CHECK(next_offset>=0),
         updated_ms INTEGER NOT NULL
     )''')
+    c.execute("INSERT OR IGNORE INTO account_schema_versions VALUES(12,'self-service Telegram dashboard access requests')")
     c.execute("INSERT OR IGNORE INTO account_schema_versions VALUES(11,'fenced single-owner Telegram polling')")
     c.execute("INSERT OR IGNORE INTO account_schema_versions VALUES(10,'durable in-flight legacy Telegram delivery guard')")
     c.execute("INSERT OR IGNORE INTO account_schema_versions VALUES(9,'user Telegram alert delivery cutover')")
@@ -137,6 +162,9 @@ def _read(c, user_id: str, now: int) -> Access | None:
     if row['status'] == 'approved' and row['verified_ms'] is not None:
         grants = c.execute('''SELECT feature,expires_ms FROM telegram_user_grants
             WHERE user_id=? AND (expires_ms IS NULL OR expires_ms>?) ORDER BY feature''', (user_id, now)).fetchall()
+        grants += c.execute("""SELECT feature,expires_ms FROM telegram_user_desk_grants
+            WHERE user_id=? AND (expires_ms IS NULL OR expires_ms>?) ORDER BY feature""",
+            (user_id, now)).fetchall()
         allowed = tuple(r['feature'] for r in grants)
         expiry = min((int(r['expires_ms']) for r in grants if r['expires_ms'] is not None), default=None)
     return Access(user_id, str(row['telegram_id']), str(row['status']), allowed,
@@ -182,9 +210,133 @@ def request(user_id: str, telegram_id: str) -> str:
         except sqlite3.IntegrityError as exc:
             raise InvalidBinding('This Telegram ID is already registered to a different Sterling user.') from exc
         c.execute('DELETE FROM telegram_user_grants WHERE user_id=?', (user_id,))
+        c.execute('DELETE FROM telegram_user_desk_grants WHERE user_id=?', (user_id,))
+        c.execute('DELETE FROM telegram_user_quick_links WHERE user_id=?', (user_id,))
+        c.execute('DELETE FROM telegram_user_dashboard_requests WHERE user_id=?', (user_id,))
         account_policy.audit(c, user_id, user_id, 'telegram.enrollment_requested', {},
                              {'telegram_id_last4': ident[-4:]}, now)
     return nonce
+
+
+def request_quick_link(user_id: str, bot_fingerprint: str) -> str:
+    """A signed-in Sterling user gets a single-use deep link without typing an ID.
+
+    The Telegram sender ID is learned only after the private /start proof. This
+    does not approve any account data access or bypass administrator grants.
+    """
+    if not isinstance(bot_fingerprint, str) or not re.fullmatch(r'[a-f0-9]{64}',bot_fingerprint):
+        raise InvalidBinding('Verified user bot identity is required.')
+    now = _now()
+    nonce = secrets.token_urlsafe(32)
+    with db._conn() as c:
+        c.execute('BEGIN IMMEDIATE')
+        _owner(c, user_id)
+        existing = c.execute(
+            'SELECT status FROM telegram_user_bindings WHERE user_id=?', (user_id,)
+        ).fetchone()
+        if existing and existing['status'] == 'approved':
+            raise InvalidBinding('Telegram already connected. Ask the administrator to revoke before relinking.')
+        recent = c.execute(
+            'SELECT requested_ms FROM telegram_user_quick_links WHERE user_id=?', (user_id,)
+        ).fetchone()
+        if recent and now - int(recent['requested_ms']) < REQUEST_COOLDOWN_MS:
+            raise InvalidBinding('A recent connection link is pending. Try again shortly.')
+        c.execute("""INSERT INTO telegram_user_quick_links(user_id,nonce_hash,bot_fingerprint,expires_ms,requested_ms)
+            VALUES(?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET
+            nonce_hash=excluded.nonce_hash,bot_fingerprint=excluded.bot_fingerprint,
+            expires_ms=excluded.expires_ms,requested_ms=excluded.requested_ms""",
+            (user_id, hashlib.sha256(nonce.encode()).hexdigest(), bot_fingerprint, now+LINK_TTL_MS, now))
+        # A replacement invitation supersedes any outstanding manual proof.
+        c.execute('UPDATE telegram_user_bindings SET nonce_hash=NULL,nonce_expires_ms=NULL '
+                  'WHERE user_id=?', (user_id,))
+        account_policy.audit(c,user_id,user_id,'telegram.quick_link_requested',{}, {},now)
+    return nonce
+
+
+def verify_quick_start(telegram_sender: str, nonce: str, bot_fingerprint: str) -> Access:
+    """Bind the authenticated Sterling requester to the actual Telegram sender."""
+    ident = _valid_id(telegram_sender)
+    if not isinstance(nonce, str) or not _NONCE.fullmatch(nonce):
+        raise InvalidBinding('The Telegram connection link is invalid or expired.')
+    now = _now()
+    with db._conn() as c:
+        c.execute('BEGIN IMMEDIATE')
+        row = c.execute("""SELECT user_id FROM telegram_user_quick_links
+            WHERE nonce_hash=? AND expires_ms>? AND bot_fingerprint=?""",
+            (hashlib.sha256(nonce.encode()).hexdigest(),now,bot_fingerprint)).fetchone()
+        if row is None:
+            raise InvalidBinding('The Telegram connection link is invalid, expired or already used.')
+        user_id = str(row['user_id'])
+        _owner(c,user_id)
+        existing = c.execute(
+            'SELECT status FROM telegram_user_bindings WHERE user_id=?', (user_id,)
+        ).fetchone()
+        if existing and existing['status'] == 'approved':
+            raise InvalidBinding('An approved Telegram account must be revoked before relinking.')
+        try:
+            c.execute("""INSERT INTO telegram_user_bindings(
+                user_id,telegram_id,status,nonce_hash,nonce_expires_ms,requested_ms,
+                verified_ms,approved_ms,approved_by,updated_ms,revision)
+                VALUES(?,?,'verified',NULL,NULL,?, ?,NULL,NULL,?,1)
+                ON CONFLICT(user_id) DO UPDATE SET telegram_id=excluded.telegram_id,
+                status='verified',nonce_hash=NULL,nonce_expires_ms=NULL,
+                requested_ms=excluded.requested_ms,verified_ms=excluded.verified_ms,
+                approved_ms=NULL,approved_by=NULL,updated_ms=excluded.updated_ms,
+                revision=telegram_user_bindings.revision+1""",
+                (user_id,ident,now,now,now))
+        except sqlite3.IntegrityError as exc:
+            raise InvalidBinding('This Telegram account is already bound to another Sterling user.') from exc
+        c.execute('DELETE FROM telegram_user_quick_links WHERE user_id=?',(user_id,))
+        c.execute('DELETE FROM telegram_user_grants WHERE user_id=?',(user_id,))
+        c.execute('DELETE FROM telegram_user_desk_grants WHERE user_id=?',(user_id,))
+        # One-tap onboarding creates the request, never the permission grant.
+        c.execute('''INSERT INTO telegram_user_dashboard_requests(user_id,requested_ms,updated_ms)
+            VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET
+            requested_ms=excluded.requested_ms,updated_ms=excluded.updated_ms''',
+                  (user_id,now,now))
+        account_policy.audit(c,user_id,user_id,'telegram.quick_identity_verified',{},
+                             {'telegram_id_last4':ident[-4:], 'dashboard_requested':True},now)
+        return _read(c,user_id,now)
+
+
+def dashboard_request_status(user_id: str) -> dict:
+    """Read the current user's pending dashboard access request, no side effects."""
+    with db._conn() as c:
+        binding = _read(c,user_id,_now())
+        if binding is None or binding.status not in ('verified','approved'):
+            return {'status':'link_required','requested_ms':None}
+        if {'account_health','broker_read','signals_read'}.issubset(binding.features):
+            return {'status':'enabled','requested_ms':None}
+        row = c.execute('SELECT requested_ms FROM telegram_user_dashboard_requests WHERE user_id=?',
+                        (user_id,)).fetchone()
+        return {'status':'pending' if row else 'not_requested',
+                'requested_ms':int(row['requested_ms']) if row else None}
+
+
+def request_dashboard_access(user_id: str) -> dict:
+    """A verified Sterling user may request, but never self-grant, dashboard reads.
+
+    Repeated requests are idempotent. No bot/API credential, broker state,
+    strategy switch or order is touched. Administrators approve separately.
+    """
+    now=_now()
+    with db._conn() as c:
+        c.execute('BEGIN IMMEDIATE')
+        _owner(c,user_id)
+        binding = _read(c,user_id,now)
+        if binding is None or binding.status not in ('verified','approved') or not binding.verified_ms:
+            raise InvalidBinding('Verify your personal Telegram account before requesting access.')
+        if {'account_health','broker_read','signals_read'}.issubset(binding.features):
+            return {'status':'enabled','requested_ms':None}
+        existing=c.execute('SELECT requested_ms FROM telegram_user_dashboard_requests WHERE user_id=?',
+                           (user_id,)).fetchone()
+        if existing:
+            return {'status':'pending','requested_ms':int(existing['requested_ms'])}
+        c.execute('INSERT INTO telegram_user_dashboard_requests VALUES(?,?,?)',
+                  (user_id,now,now))
+        account_policy.audit(c,user_id,user_id,'telegram.dashboard_requested',{},
+                             {'requested':True},now)
+        return {'status':'pending','requested_ms':now}
 
 
 def verify_start(telegram_sender: str, nonce: str) -> Access:
@@ -210,13 +362,20 @@ def verify_start(telegram_sender: str, nonce: str) -> Access:
             (now, now, user_id, digest))
         if updated.rowcount != 1:
             raise InvalidBinding('Invitation already used.')
-        account_policy.audit(c, user_id, user_id, 'telegram.identity_verified', {}, {}, now)
+        c.execute('''INSERT INTO telegram_user_dashboard_requests(user_id,requested_ms,updated_ms)
+            VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET
+            requested_ms=excluded.requested_ms,updated_ms=excluded.updated_ms''',
+                  (user_id,now,now))
+        account_policy.audit(c, user_id, user_id, 'telegram.identity_verified', {},
+                             {'dashboard_requested':True}, now)
         return _read(c, user_id, now)
 
 
 def approve(actor_id: str, user_id: str, features: dict[str, bool], expires_ms: int | None = None,
             *, expected_revision: int | None = None) -> Access:
-    if set(features) != set(FEATURES) or any(type(v) is not bool for v in features.values()):
+    if (not _LEGACY_FEATURES.issubset(features) or
+            not set(features).issubset(FEATURES) or
+            any(type(v) is not bool for v in features.values())):
         raise ValueError('Explicit feature selections are required.')
     now = _now()
     if expires_ms is not None and (type(expires_ms) is not int or not now < expires_ms <= 2**63-1):
@@ -233,10 +392,15 @@ def approve(actor_id: str, user_id: str, features: dict[str, bool], expires_ms: 
         c.execute("UPDATE telegram_user_bindings SET status='approved',approved_ms=?,approved_by=?,updated_ms=?,revision=revision+1 WHERE user_id=?",
                   (now, actor_id, now, user_id))
         c.execute('DELETE FROM telegram_user_grants WHERE user_id=?', (user_id,))
+        c.execute('DELETE FROM telegram_user_desk_grants WHERE user_id=?', (user_id,))
         for feature, enabled in features.items():
             if enabled:
-                c.execute('''INSERT INTO telegram_user_grants VALUES(?,?,?,?,?)''',
+                table = ('telegram_user_desk_grants' if feature in _DESK_FEATURES
+                         else 'telegram_user_grants')
+                c.execute('INSERT INTO '+table+' VALUES(?,?,?,?,?)',
                           (user_id, feature, expires_ms, actor_id, now))
+        if all(features.get(key) is True for key in ('account_health','broker_read','signals_read')):
+            c.execute('DELETE FROM telegram_user_dashboard_requests WHERE user_id=?',(user_id,))
         account_policy.audit(c, actor_id, user_id, 'telegram.grants_updated',
                              {'features': list(before.features)},
                              {'features': [k for k,v in features.items() if v], 'expires_ms': expires_ms}, now)
@@ -257,6 +421,9 @@ def revoke(actor_id: str, user_id: str, *, expected_revision: int | None = None)
                 raise InvalidBinding('Telegram access changed. Reload before revocation.')
         c.execute("UPDATE telegram_user_bindings SET status='revoked',nonce_hash=NULL,nonce_expires_ms=NULL,updated_ms=?,revision=revision+1 WHERE user_id=?", (now, user_id))
         c.execute('DELETE FROM telegram_user_grants WHERE user_id=?', (user_id,))
+        c.execute('DELETE FROM telegram_user_desk_grants WHERE user_id=?', (user_id,))
+        c.execute('DELETE FROM telegram_user_quick_links WHERE user_id=?', (user_id,))
+        c.execute('DELETE FROM telegram_user_dashboard_requests WHERE user_id=?',(user_id,))
         account_policy.audit(c, actor_id, user_id, 'telegram.binding_revoked',
                              {'status': row['status']}, {'status':'revoked'}, now)
 
@@ -278,8 +445,12 @@ def list_for_admin(actor_id: str) -> list[dict]:
         _authorize_admin(c, actor_id)
         rows = c.execute('''SELECT u.id,u.username,u.is_active FROM users u
             WHERE u.role='user' ORDER BY LOWER(u.username)''').fetchall()
+        requested = {str(row['user_id']):int(row['requested_ms']) for row in
+                     c.execute('SELECT user_id,requested_ms FROM telegram_user_dashboard_requests')}
+        now = _now()
         return [{ 'user_id': str(r['id']), 'username': str(r['username']),
-                  'active': bool(r['is_active']), 'binding': _read(c, str(r['id']), _now())}
+                  'active': bool(r['is_active']), 'binding': _read(c, str(r['id']), now),
+                  'dashboard_requested_ms': requested.get(str(r['id']))}
                 for r in rows]
 
 
