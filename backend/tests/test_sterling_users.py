@@ -89,6 +89,15 @@ async def test_archive_revokes_credentials_and_mfa_but_preserves_audit_identity(
         username='archivable',password='Synthetic-replacement-password-123'),admin)
     assert replacement['id']!=uid
     assert user_store.get_by_id(uid).archived_at_ms is not None
+    # A second worker may still cache the old pre-archive account. Login must
+    # resolve the newly created account from SQLite, not the stale old name.
+    from dataclasses import replace
+    former=user_store.get_by_id(uid)
+    user_store._users[uid]=replace(former,username='archivable',is_active=True,
+                                   archived_at_ms=None,password_hash='synthetic-old-hash')
+    recovered=user_store.verify_credentials('archivable','Synthetic-replacement-password-123')
+    assert recovered and recovered.id==replacement['id']
+    assert all(row.id!=uid for row in user_store.all_users())
 
 
 @pytest.mark.asyncio
