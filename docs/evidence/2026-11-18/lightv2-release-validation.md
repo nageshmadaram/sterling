@@ -72,3 +72,26 @@ Delivery status: candidate only; merge and deployment held while current backend
    unsaved-changes prompt; Keep editing preserves the draft.
 5. Compare both health/build identity endpoints locally and publicly with the
    actual merge SHA before reporting deployment.
+
+## Resumed verification — 18 November 2026, 10:45 IST
+
+Host readiness recovered without a restart. The backend again reports immutable
+revision a2a13cdb7d700ea11e7744e75eed008ca97e9824; listener 2476918 and supervisor
+2476895 retain their captured process start identities.
+
+The later ProfileMenu failure waited for a lazily imported AppearanceSettings
+module using Testing Library's default DOM polling deadline. The test now awaits
+Vitest's dynamic-import completion inside React act before checking the rendered
+region. Content, keyboard navigation and URL assertions are retained.
+
+All 95 tests across the six relevant suites passed in a single bounded-worker
+run after this change. No full-suite passing result is claimed. Production code
+is unchanged since the successful five-case browser acceptance run and the
+navigation containment fix. Previous Safari and physical-device limitations
+still apply.
+
+Optional independent review remains waived. No required branch protections or
+presentation/backend compatibility checks are waived. Current-head build,
+protection, CI and compatibility evidence must be inspected before merge; exact
+local/public identities and backend process continuity must be verified after
+publication. Delivery is still candidate-only at this record's creation.

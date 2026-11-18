@@ -1,6 +1,6 @@
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
+import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import {ProfileMenu} from '../ProfileMenu';
 import {api} from '../../../utils/api';
@@ -123,6 +123,9 @@ describe('Stellar account completion', () => {
     fireEvent.keyDown(screen.getByRole('tab', {name:'Profile'}), {key:'ArrowDown'});
     expect(screen.getByRole('tab', {name:'Appearance'})).toHaveAttribute('aria-selected', 'true');
     expect(window.location.search).toBe('?filter=open&account=appearance');
+    // Appearance is code-split; wait for its import rather than the default
+    // one-second DOM polling deadline on a busy validation host.
+    await act(async () => { await vi.dynamicImportSettled(); });
     expect(await screen.findByRole('region', {name:'Themes and appearance'})).toBeVisible();
     expect(screen.getByRole('button', {name:'Apply Stellar Dark'})).toBeVisible();
   });
