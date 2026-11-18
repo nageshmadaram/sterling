@@ -204,6 +204,13 @@ def archive(actor_id: str, target_id: str):
             c.execute('DELETE FROM telegram_user_grants WHERE user_id=?',(target_id,))
             c.execute('DELETE FROM telegram_user_desk_grants WHERE user_id=?',(target_id,))
             c.execute('DELETE FROM telegram_user_quick_links WHERE user_id=?',(target_id,))
+            # Push subscriptions are delivery credentials. Retire them so a
+            # removed user's saved browsers cannot receive future notifications.
+            # Older installations may have no web-push schema yet.
+            if c.execute("""SELECT 1 FROM sqlite_master
+                WHERE type='table' AND name='push_devices'""").fetchone():
+                c.execute("""UPDATE push_devices SET enabled=0,subscription_enc=''
+                    WHERE uid=?""",(target_id,))
             # Drop saved legacy chat destinations; do not change fenced cutover
             # routing/leases or shared operator-bot configuration.
             c.execute("UPDATE system_config SET value='[]' WHERE key=?", ('kite_tg_targets:'+target_id,))
