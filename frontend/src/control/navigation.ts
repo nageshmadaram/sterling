@@ -9,7 +9,7 @@ export type ControlDestination = {id:string;label:string;description:string;icon
 const moduleGroups: Record<NavItem,ControlGroup> = {
   dashboard:'Trading',positions:'Trading',orders:'Trading',holdings:'Trading',more:'Trading',
   'options-intelligence':'Research',pcr:'Research',astro:'Research',backtest:'Research',data:'Research',
-  'pr-report':'Work & Delivery',todo:'Work & Delivery',changelog:'Work & Delivery',connect:'Trading',help:'Trading',
+  'release-tracker':'Work & Delivery','pr-report':'Work & Delivery',todo:'Work & Delivery',changelog:'Work & Delivery',connect:'Trading',help:'Trading',
 };
 export const CONTROL_DESTINATIONS: readonly ControlDestination[] = [
   {id:'home',label:'Home',description:'Your workspaces and next actions',icon:'home',group:'Home',workspace:'home',href:'/hub'},

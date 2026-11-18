@@ -92,6 +92,7 @@ export function KiteCommandPalette({
     { id: 'nav-changelog', category: 'Navigation', title: 'Release notes', subtitle: 'Current build, new features and release history', icon: '📰', onSelect: () => onNavClick('changelog') },
     { id: 'nav-todo', category: 'Navigation', title: 'To-do', subtitle: 'Planned, running and finished work, with history', icon: '✅', onSelect: () => onNavClick('todo') },
     { id: 'nav-pr-report', category: 'Navigation', title: 'Pull Requests', subtitle: 'Pending PRs, CI workflows and release blockers', icon: '📋', onSelect: () => onNavClick('pr-report') },
+    { id: 'nav-release-tracker', category: 'Navigation', title: 'Release Tracker', subtitle: 'Current heads, failures and exact release evidence', icon: '🔎', onSelect: () => onNavClick('release-tracker') },
 
     // Docks Management
     { id: 'dock-watchlist', category: 'Docks', title: 'Toggle Watchlist Dock (Left)', subtitle: 'Show or hide the left watchlist dock', icon: '🗂', onSelect: () => onToggleDock?.('watchlist') },

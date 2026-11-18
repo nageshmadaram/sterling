@@ -44,7 +44,7 @@ def route_policy(path: str, method: str) -> str:
     # Configuration routes have independent scoped action checks in their adapters.
     if method in ('POST', 'PUT', 'DELETE') and re.fullmatch(r'/api/v1/kite/accounts(?:/[^/]+(?:/(?:credentials/reveal|login-credentials))?)?', path):
         return 'configuration'
-    if method == 'GET' and path in ('/api/v1/ops/pull-request-report', '/api/v1/ops/delivery-view'):
+    if method == 'GET' and path in ('/api/v1/ops/pull-request-report', '/api/v1/ops/delivery-view', '/api/v1/ops/release-control', '/api/v1/ops/release-tracker/index'):
         return 'configuration'  # Report adapters enforce Integration viewing independently of Kite.
     if re.fullmatch(r'/api/v1/ops/github-merge/[1-9][0-9]*', path):
         return 'configuration'  # explicit merge delegation in the adapter

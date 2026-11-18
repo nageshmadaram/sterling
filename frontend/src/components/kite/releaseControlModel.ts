@@ -2,7 +2,7 @@
 import type {DeliverySnapshot} from './DeliveryFlowView';
 
 export type ReleaseState='verified'|'stale'|'unverified'|'blocked';
-export type FailureClass='infrastructure/no-runner'|'test-step-failed'|'application-test'|'unclassified';
+export type FailureClass='infrastructure/no-runner'|'infrastructure/billing'|'infrastructure/payment'|'infrastructure/spending-limit'|'infrastructure/billing-or-spending'|'environment'|'test-step-failed'|'application-test'|'unclassified';
 export type ReleaseStep={name:string;status:string;conclusion:string|null};
 export type ReleaseJob={name:string;status:string;conclusion:string|null;runner_name:string;
   steps:ReleaseStep[];classification:FailureClass;url:string|null;started_at:string|null;completed_at:string|null};
@@ -12,13 +12,13 @@ export type ReleaseWorkflow={id:number;name:string;status:string;conclusion:stri
 export type ReleaseCheck={name:string;status:string;conclusion:string|null;url:string|null;
   title:string;summary:string;classification:FailureClass;
   annotations:{path:string;line:number|null;message:string}[]};
-export type ReleaseEvidence={repository:'nageshmadaram/sterling';fetched_at:string;stale:boolean;
+export type ReleaseEvidence={repository:'nageshmadaram/sterling'|'nageshmadaram/sterling-v2';fetched_at:string;stale:boolean;
   main_sha:string;target:string;head_sha:string;complete:boolean;required_checks:string[]|null;
   rulesets_checked:boolean;ruleset_requires_review:boolean;merge_queue_required:boolean;
   pr:null|{number:number;draft:boolean;state:string;merged:boolean;mergeable:boolean|null;mergeable_state:string;
   updated_at:string|null;merged_at:string|null;merge_sha:string|null};
   workflows:ReleaseWorkflow[];check_runs:ReleaseCheck[];
-  commit_statuses:{name:string;status:string;description:string;url:string|null}[]};
+  commit_statuses:{name:string;status:string;description:string;url:string|null;classification?:FailureClass}[]};
 export type Gate={id:string;title:string;state:ReleaseState;reason:string;source:string};
 const SHA=/^[a-f0-9]{40}$/i;
 const terminal=(status:string,conclusion:string|null)=>status==='completed'&&conclusion==='success';
@@ -30,7 +30,7 @@ const iso=(value:unknown):value is string=>str(value)&&Number.isFinite(Date.pars
 const optionalIso=(value:unknown):value is string|null=>value===null||iso(value);
 const num=(value:unknown):value is number=>Number.isSafeInteger(value)&&Number(value)>=0;
 const failureClass=(value:unknown):value is FailureClass=>
- value==='infrastructure/no-runner'||value==='test-step-failed'||value==='application-test'||value==='unclassified';
+ value==='infrastructure/no-runner'||value==='infrastructure/billing'||value==='infrastructure/payment'||value==='infrastructure/spending-limit'||value==='infrastructure/billing-or-spending'||value==='environment'||value==='test-step-failed'||value==='application-test'||value==='unclassified';
 const link=(value:unknown):value is string|null=>optionalStr(value); // Link rendering applies a separate allowlist.
 const step=(value:unknown):value is ReleaseStep=>obj(value)&&str(value.name)&&str(value.status)&&optionalStr(value.conclusion);
 const job=(value:unknown):value is ReleaseJob=>obj(value)&&str(value.name)&&str(value.status)&&optionalStr(value.conclusion)&&
@@ -46,7 +46,7 @@ const check=(value:unknown):value is ReleaseCheck=>obj(value)&&str(value.name)&&
  optionalStr(value.conclusion)&&link(value.url)&&str(value.title)&&str(value.summary)&&
  failureClass(value.classification)&&Array.isArray(value.annotations)&&value.annotations.length<=20&&value.annotations.every(annotation);
 const commitStatus=(value:unknown)=>obj(value)&&str(value.name)&&str(value.status)&&
- str(value.description)&&link(value.url);
+ str(value.description)&&link(value.url)&&(value.classification===undefined||failureClass(value.classification));
 const prInfo=(value:unknown):value is NonNullable<ReleaseEvidence['pr']>=>obj(value)&&num(value.number)&&Number(value.number)>0&&
  typeof value.draft==='boolean'&&str(value.state)&&typeof value.merged==='boolean'&&
  (value.mergeable===null||typeof value.mergeable==='boolean')&&str(value.mergeable_state)&&
@@ -54,7 +54,7 @@ const prInfo=(value:unknown):value is NonNullable<ReleaseEvidence['pr']>=>obj(va
  (value.merge_sha===null||str(value.merge_sha)&&SHA.test(value.merge_sha));
 export function releaseEvidenceValid(value:unknown):value is ReleaseEvidence {
  if(!obj(value))return false;
- if(value.repository!=='nageshmadaram/sterling'||!str(value.main_sha)||!SHA.test(value.main_sha)||
+ if(!['nageshmadaram/sterling','nageshmadaram/sterling-v2'].includes(String(value.repository))||!str(value.main_sha)||!SHA.test(value.main_sha)||
   !str(value.head_sha)||!SHA.test(value.head_sha)||!iso(value.fetched_at)||
   typeof value.stale!=='boolean'||typeof value.complete!=='boolean'||
   typeof value.rulesets_checked!=='boolean'||typeof value.ruleset_requires_review!=='boolean'||
@@ -94,6 +94,9 @@ export function releaseGates(
  ];
  const stale=releaseSnapshotStale(evidence,observedAt,expectedSha,reportStale);
  const unknown=stale?'stale':'unverified';
+ const billingOrSpending=evidence.check_runs.some(c=>
+   c.conclusion==='failure'&&c.classification==='infrastructure/billing-or-spending')||
+  evidence.commit_statuses.some(c=>c.status==='failure'&&c.classification==='infrastructure/billing-or-spending');
  const failed=evidence.workflows.some(w=>['failure','timed_out','startup_failure','action_required'].includes(w.conclusion||''))||
   evidence.check_runs.some(c=>['failure','timed_out','startup_failure','action_required'].includes(c.conclusion||''))||
   evidence.commit_statuses.some(c=>['failure','error'].includes(c.status));
@@ -132,7 +135,9 @@ export function releaseGates(
      'Open PR: review, policy rules and current mergeability still require the existing admin-only merge preview.',
     source:'GitHub PR / merge preview'},
   {id:'ci',title:'CI workflows / jobs',state:stale?'stale':failed?'blocked':ciSuccess?'verified':unknown,
-    reason:failed?'A provider recorded failure; inspect executed steps before classifying.':
+    reason:failed?(billingOrSpending?
+       'Provider reports payment failure or spending-limit exhaustion as alternatives; affected jobs did not run, and application-test results are unknown.':
+       'A provider recorded failure; jobs may not have started. Inspect annotations and logs before attributing the cause.'):
       ciSuccess?'All returned workflows and jobs succeeded with executed steps. Coverage is bounded.':
       'Workflow/job coverage or execution evidence is incomplete.',source:'Actions / statuses'},
   {id:'required',title:'Required checks / rulesets',state:stale?'stale':required===null?'unverified':
@@ -167,9 +172,18 @@ export function nextSafeActions(gates:Gate[],evidence:ReleaseEvidence|null){
  if(evidence?.pr?.mergeable===false&&!evidence.pr.draft)
   actions.push('Resolve GitHub merge conflicts or out-of-date branch state; recheck the current head.');
  const allJobs=evidence?.workflows.flatMap(w=>w.jobs)||[];
- if(allJobs.some(j=>j.classification==='infrastructure/no-runner')||
-    evidence?.workflows.some(w=>w.classification==='infrastructure/no-runner'))
-  actions.push('Restore CI runner/billing/capacity; obtain executed jobs before diagnosing application tests.');
+ const classifications=[
+  ...allJobs.map(j=>j.classification),
+  ...(evidence?.workflows.map(w=>w.classification)||[]),
+  ...(evidence?.check_runs.map(c=>c.classification)||[]),
+  ...(evidence?.commit_statuses.map(c=>c.classification)||[]),
+ ];
+ if(classifications.includes('infrastructure/billing-or-spending'))
+  actions.push('P0: In GitHub Billing & plans, determine whether failed account payments or the Actions spending limit stopped jobs; fix the confirmed account condition, then rerun exact-head CI.');
+ else if(classifications.some(c=>c!==undefined&&['infrastructure/payment','infrastructure/spending-limit','infrastructure/billing'].includes(c)))
+  actions.push('P0: Resolve the provider-diagnosed billing, payment or spending-limit restriction in the connected CI account; rerun exact-head jobs.');
+ if(classifications.includes('infrastructure/no-runner'))
+  actions.push('Check the provider runner pool / capacity; obtain started jobs before diagnosing application tests.');
  if(allJobs.some(j=>j.classification==='test-step-failed'))
   actions.push('Read the executed test-step log before attributing its failure to a test assertion or application code.');
  if(allJobs.some(j=>j.classification==='application-test')||

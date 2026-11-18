@@ -5,7 +5,7 @@ export const NAV_OPTIONS = [
   ['dashboard','Dashboard'], ['astro','Astrology'], ['pcr','PCR'],
   ['orders','Orders'], ['holdings','Holdings'], ['positions','Positions'],
   ['more','Markets'], ['data','Data'],
-  ['backtest','Backtest'], ['options-intelligence','Options Intelligence'], ['connect','Settings'], ['help','Help'], ['changelog','Release notes'], ['todo','To-do'], ['pr-report','Pull Requests'],
+  ['backtest','Backtest'], ['options-intelligence','Options Intelligence'], ['connect','Settings'], ['help','Help'], ['changelog','Release notes'], ['todo','To-do'], ['pr-report','Pull Requests'], ['release-tracker','Release Tracker'],
 ] as const;
 /** Mobile bottom-bar navigation, independent of the desktop Activity Rail. */
 export const MOBILE_BAR_ITEMS = [
@@ -123,9 +123,12 @@ export function normalizeExperienceOptions(input: unknown): ExperienceOptions {
   const reportIndex=navOrder.indexOf('pr-report');
   if(reportIndex>=0)navOrder.splice(reportIndex,1);
   navOrder.splice(navOrder.indexOf('todo')+1,0,'pr-report');
+  const trackerIndex=navOrder.indexOf('release-tracker');
+  if(trackerIndex>=0)navOrder.splice(trackerIndex,1);
+  navOrder.splice(navOrder.indexOf('pr-report')+1,0,'release-tracker');
   const navHidden: string[] = Array.isArray(raw.navHidden)
     ? [...new Set<string>(raw.navHidden.filter((x: unknown): x is string =>
-      has(x, ids) && !['connect','help','changelog','todo','pr-report'].includes(x)))]
+      has(x, ids) && !['connect','help','changelog','todo','pr-report','release-tracker'].includes(x)))]
     : [];
   const mobileIds=MOBILE_BAR_ITEMS.map(([id])=>id);
   const mobileBarOrder = [
@@ -223,6 +226,7 @@ export function orderedNavigation<T extends {id:string}>(items:T[],options:Exper
     .sort((a,b) => options.navOrder.indexOf(a.id)-options.navOrder.indexOf(b.id));
   const changelog=ordered.find(item=>item.id==='changelog');
   const report=ordered.find(item=>item.id==='pr-report');
+  const tracker=ordered.find(item=>item.id==='release-tracker');
   const help=ordered.findIndex(item=>item.id==='help');
   if(changelog&&help!==-1){
     ordered.splice(ordered.indexOf(changelog),1);
@@ -237,6 +241,10 @@ export function orderedNavigation<T extends {id:string}>(items:T[],options:Exper
     const after=ordered.some(item=>item.id==='todo')?'todo':'changelog';
     ordered.splice(ordered.indexOf(report),1);
     ordered.splice(ordered.findIndex(item=>item.id===after)+1,0,report);
+  }
+  if(tracker&&ordered.some(item=>item.id==='pr-report')){
+    ordered.splice(ordered.indexOf(tracker),1);
+    ordered.splice(ordered.findIndex(item=>item.id==='pr-report')+1,0,tracker);
   }
   return ordered;
 }

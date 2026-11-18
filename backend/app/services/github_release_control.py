@@ -43,15 +43,32 @@ def _url(value):
     return github._external_url(value)
 
 
-def _classification(conclusion, steps, annotations):
-    if conclusion == "startup_failure":
+def _classification(conclusion, steps, annotations, diagnostic=""):
+    descriptions = (" ".join(_safe_text(a.get("message"), 300).lower() for a in annotations)
+                    + " " + _safe_text(diagnostic, 600).lower())
+    # Only direct, provider-supplied diagnostics justify infrastructure subtypes.
+    # Failed tests/steps and GitHub workflow conclusions alone do not.
+    spending = bool(re.search(
+        r"\b(spending[- ]limit|spending[- ]cap|budget limit exceeded)\b", descriptions))
+    payment = bool(re.search(
+        r"\b(payment(?:s)? (?:have )?failed|payment required|payment method|card declined)\b",
+        descriptions))
+    if spending and payment:
+        # A standard GitHub Actions message lists two *alternative* account
+        # causes. Do not select one as if the provider confirmed it.
+        return "infrastructure/billing-or-spending"
+    if payment:
+        return "infrastructure/payment"
+    if spending:
+        return "infrastructure/spending-limit"
+    if re.search(r"\b(billing issue|billing account|billing disabled|billing suspended)\b", descriptions):
+        return "infrastructure/billing"
+    if re.search(
+        r"\b(no runner|runner unavailable|waiting for a runner|could not assign a runner)\b",
+        descriptions):
         return "infrastructure/no-runner"
-    descriptions = " ".join(_safe_text(a.get("message"), 300).lower() for a in annotations)
-    if any(marker in descriptions for marker in (
-        "job was not started", "no runner", "runner unavailable",
-        "waiting for a runner", "could not assign a runner",
-    )):
-        return "infrastructure/no-runner"
+    if re.search(r"\b(no space left on device|disk quota exceeded|out of disk space|package registry unavailable|network outage)\b", descriptions):
+        return "environment"
     # A failed step *named* tests may still be a package install, runner
     # outage, missing dependency, or environment error. Classify assertions
     # only when a bounded provider annotation explicitly describes them.
@@ -66,8 +83,8 @@ def _classification(conclusion, steps, annotations):
     return "unclassified"
 
 
-def _checks(sha, token):
-    value = github.repo_get(f"/commits/{sha}/check-runs?per_page=100", token)
+def _checks(sha, token, get=github.repo_get):
+    value = get(f"/commits/{sha}/check-runs?per_page=100", token)
     raw = value.get("check_runs")
     if not isinstance(raw, list):
         raise github.Unavailable("Check-run evidence is malformed")
@@ -81,7 +98,7 @@ def _checks(sha, token):
             identifier = check.get("id")
             if type(identifier) is int and identifier > 0:
                 try:
-                    items = github.repo_get(f"/check-runs/{identifier}/annotations?per_page={MAX_ANNOTATIONS}", token)
+                    items = get(f"/check-runs/{identifier}/annotations?per_page={MAX_ANNOTATIONS}", token)
                     if isinstance(items, list):
                         annotations = [{"path": _safe_text(item.get("path"), 180),
                                         "line": item.get("start_line") if type(item.get("start_line")) is int else None,
@@ -98,7 +115,7 @@ def _checks(sha, token):
             "title": _safe_text(output.get("title"), 300) if isinstance(output, dict) else "",
             "summary": _safe_text(output.get("summary"), 1800) if isinstance(output, dict) else "",
             "annotations": annotations,
-            "classification": _classification(check.get("conclusion"), [], annotations),
+            "classification": _classification(check.get("conclusion"), [], annotations, "\n".join((str(output.get("title") or ""), str(output.get("summary") or ""))) if isinstance(output, dict) else ""),
         })
     return results, complete
 
@@ -118,10 +135,22 @@ def _pr_snapshot(pr, pr_number):
     }
 
 
-def collect(pr_number: int | None, token: str):
+def collect(pr_number: int | None, token: str, repository: str = "sterling"):
+    if repository not in ("sterling", "sterling-v2"):
+        raise github.Unavailable("Repository is not in the read-only allowlist")
+    full_repo = "nageshmadaram/" + repository
+
+    def get(path: str, credential: str):
+        if repository == "sterling":
+            return github.repo_get(path, credential)
+        if not path.startswith("/") or any(part in path for part in ("://", "..", "\\", "#")):
+            raise github.Unavailable("Invalid upstream path")
+        return github._request("https://api.github.com/repos/" + full_repo + path,
+                               token=credential)
+
     if not token:
         raise github.Unavailable("Connect the shared GitHub App for release evidence")
-    main = github.repo_get("/branches/main", token)
+    main = get("/branches/main", token)
     main_sha = (main.get("commit") or {}).get("sha") if isinstance(main, dict) else None
     if not _SHA.fullmatch(str(main_sha or "")):
         raise github.Unavailable("Could not resolve current main commit")
@@ -130,14 +159,14 @@ def collect(pr_number: int | None, token: str):
     if pr_number is not None:
         if type(pr_number) is not int or not 1 <= pr_number <= 1000000000:
             raise github.Unavailable("Invalid PR number")
-        pr = github.repo_get(f"/pulls/{pr_number}", token)
+        pr = get(f"/pulls/{pr_number}", token)
         sha = (pr.get("head") or {}).get("sha") if isinstance(pr, dict) else None
         if (not isinstance(pr, dict) or pr.get("number") != pr_number
                 or (pr.get("base") or {}).get("ref") != "main"
-                or ((pr.get("base") or {}).get("repo") or {}).get("full_name") != github.REPOSITORY
+                or ((pr.get("base") or {}).get("repo") or {}).get("full_name") != full_repo
                 or not _SHA.fullmatch(str(sha or ""))):
             raise github.Unavailable("Could not resolve PR head targeting Sterling main")
-    cache_key = ("main" if pr_number is None else f"pr:{pr_number}", sha,
+    cache_key = (repository, "main" if pr_number is None else f"pr:{pr_number}", sha,
                  hashlib.sha256(token.encode()).hexdigest())
     # Each call *first* resolves the current GitHub head. Cache only the
     # expensive job/annotation snapshot, scoped by exact head and token.
@@ -150,7 +179,7 @@ def collect(pr_number: int | None, token: str):
             snapshot["pr"] = _pr_snapshot(pr, pr_number)
             snapshot["main_sha"] = main_sha
             return snapshot
-    runs_data = github.repo_get(f"/actions/runs?head_sha={sha}&per_page=100", token)
+    runs_data = get(f"/actions/runs?head_sha={sha}&per_page=100", token)
     raw_runs = runs_data.get("workflow_runs") if isinstance(runs_data, dict) else None
     if not isinstance(raw_runs, list):
         raise github.Unavailable("Workflow evidence is unavailable")
@@ -166,7 +195,7 @@ def collect(pr_number: int | None, token: str):
         jobs_complete = False
         if type(identifier) is int and identifier > 0:
             try:
-                payload = github.repo_get(f"/actions/runs/{identifier}/jobs?per_page=100", token)
+                payload = get(f"/actions/runs/{identifier}/jobs?per_page=100", token)
                 raw_jobs = payload.get("jobs") if isinstance(payload, dict) else None
                 if isinstance(raw_jobs, list):
                     jobs_complete = isinstance(payload.get("total_count"), int) and payload["total_count"] <= len(raw_jobs)
@@ -207,11 +236,11 @@ def collect(pr_number: int | None, token: str):
         })
     if len(raw_runs) > MAX_RUNS:
         complete = False
-    checks, checks_complete = _checks(sha, token)
+    checks, checks_complete = _checks(sha, token, get)
     if not checks_complete:
         complete = False
     try:
-        required = github.repo_get("/branches/main/protection/required_status_checks", token)
+        required = get("/branches/main/protection/required_status_checks", token)
         if not isinstance(required, dict):
             raise ValueError()
         required_names = sorted(set(
@@ -224,7 +253,7 @@ def collect(pr_number: int | None, token: str):
     ruleset_requires_review = False
     merge_queue_required = False
     try:
-        rules = github.repo_get("/rules/branches/main", token)
+        rules = get("/rules/branches/main", token)
         if not isinstance(rules, list):
             raise ValueError("Rule set response is not a list")
         rulesets_checked = True
@@ -260,7 +289,7 @@ def collect(pr_number: int | None, token: str):
             rulesets_checked = False
     except (github.Unavailable, ValueError, TypeError):
         rulesets_checked = False
-    status_data = github.repo_get(f"/commits/{sha}/status?per_page=100", token)
+    status_data = get(f"/commits/{sha}/status?per_page=100", token)
     raw_status = status_data.get("statuses") if isinstance(status_data, dict) else None
     if not isinstance(raw_status, list):
         raise github.Unavailable("Commit status evidence is unavailable")
@@ -274,9 +303,10 @@ def collect(pr_number: int | None, token: str):
                 "status": _safe_text(status.get("state"), 40),
                 "description": _safe_text(status.get("description"), 500),
                 "url": _url(status.get("target_url")),
+                "classification": _classification(status.get("state"), [], [], status.get("description") or ""),
             })
     evidence = {
-        "repository": github.REPOSITORY,
+        "repository": full_repo,
         "fetched_at": datetime.now(timezone.utc).isoformat(),
         "stale": False,
         "main_sha": main_sha,

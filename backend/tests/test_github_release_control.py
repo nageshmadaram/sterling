@@ -67,11 +67,11 @@ def fake_get(path, token):
 
 
 def test_classification_does_not_assume_all_provider_failures_are_tests():
-    assert release._classification("startup_failure", [], []) == "infrastructure/no-runner"
+    assert release._classification("startup_failure", [], []) == "unclassified"
     assert release._classification("failure", [], []) == "unclassified"
     assert release._classification("failure", [{"name": "Run tests", "conclusion": "failure"}], []) == "test-step-failed"
     assert release._classification("failure", [], [{"message": "AssertionError: expected 1 == 2"}]) == "application-test"
-    assert release._classification("failure", [], [{"message": "Job was not started"}]) == "infrastructure/no-runner"
+    assert release._classification("failure", [], [{"message": "Job was not started"}]) == "unclassified"
 
 
 def test_main_and_draft_pr_resolve_fresh_head_and_steps(monkeypatch):
@@ -195,3 +195,35 @@ def test_draft_transition_is_fresh_even_if_job_evidence_is_cached(monkeypatch):
     after = release.collect(555, "synthetic-token")
     assert after["pr"]["draft"] is False
     assert before["head_sha"] == after["head_sha"]
+
+
+def test_explicit_infrastructure_diagnostics_are_not_application_failures():
+    cases = {
+        "Your spending limit has been reached": "infrastructure/spending-limit",
+        "The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the Billing & plans section": "infrastructure/billing-or-spending",
+        "Job was not started": "unclassified",
+        "Billing account suspended": "infrastructure/billing",
+        "Payment method was rejected": "infrastructure/payment",
+        "No runner available": "infrastructure/no-runner",
+        "No space left on device": "environment",
+        "A workflow execution failed": "unclassified",
+    }
+    for diagnostic, expected in cases.items():
+        assert release._classification("failure", [], [], diagnostic) == expected
+
+
+def test_commit_status_carries_provider_diagnostic_classification(monkeypatch):
+    def source(path, token):
+        if path.startswith("/commits/") and "/status?" in path:
+            return {"total_count": 1, "statuses": [{"context": "Travis CI", "state": "failure",
+              "description": "Spending limit reached", "target_url": "https://app.travis-ci.com/github/nageshmadaram/sterling/builds/123"}]}
+        return fake_get(path, token)
+    monkeypatch.setattr(github, "repo_get", source)
+    result = release.collect(None, "synthetic-token")
+    assert result["commit_statuses"][0]["classification"] == "infrastructure/spending-limit"
+
+
+def test_invalid_repository_is_rejected_without_upstream_calls(monkeypatch):
+    monkeypatch.setattr(github, "repo_get", lambda *_: pytest.fail("network attempted"))
+    with pytest.raises(github.Unavailable):
+        release.collect(None, "synthetic-token", "evil")

@@ -9,7 +9,7 @@ import { GLYPHS, hasGlyph } from '../../art/glyphs';
 export type Icons8Glyph =
   | 'home' | 'dashboard' | 'signals' | 'watchlist' | 'terminal' | 'replay' | 'astro' | 'pcr'
   | 'orders' | 'holdings' | 'positions' | 'markets' | 'more' | 'data' | 'backtest' | 'settings'
-  | 'connect' | 'help' | 'changelog' | 'todo' | 'pr-report' | 'pull-requests'
+  | 'connect' | 'help' | 'changelog' | 'todo' | 'pr-report' | 'release-tracker' | 'pull-requests'
   | 'radio' | 'echo' | 'antenna' | 'tv' | 'space' | 'kite' | 'trading'
   | 'play' | 'pause' | 'forward' | 'backward' | 'shuffle' | 'surprise' | 'repeat'
   | 'volume' | 'volume-mute' | 'timer' | 'wind-down' | 'search' | 'heart' | 'basket' | 'bell'
@@ -33,6 +33,7 @@ const ALIASES: ReadonlyMap<string, string> = new Map([
   ['changelog', 'release-notes'],
   ['options-intelligence', 'chart'],
   ['pull-requests', 'pr-report'],
+  ['release-tracker', 'pr-report'],
   ['markets', 'trend-up'],
   ['echo', 'echo-mark'],
   ['antenna', 'radio-tower'],

@@ -90,4 +90,32 @@ describe('release-control fail-closed gates',()=>{
   expect(releaseGates(value,runtime(),HEAD,false,Date.parse(NOW)).find(g=>g.id==='merge')?.state).toBe('blocked');
  });
 
+ it('prioritizes the actual GitHub billing-or-spending blocker without claiming tests ran',()=>{
+  const value=fixture();
+  value.check_runs[0].conclusion='failure';
+  value.check_runs[0].classification='infrastructure/billing-or-spending';
+  value.check_runs[0].annotations=[{path:'.github',line:null,
+   message:'The job was not started because recent account payments have failed or your spending limit needs to be increased.'}];
+  value.workflows[0].conclusion='failure';
+  value.workflows[0].jobs[0].conclusion='failure';
+  value.workflows[0].jobs[0].steps=[];
+  const gates=releaseGates(value,runtime(),HEAD,false,Date.parse(NOW));
+  const ci=gates.find(g=>g.id==='ci');
+  expect(ci?.state).toBe('blocked');
+  expect(ci?.reason).toMatch(/jobs did not run/);
+  expect(ci?.reason).toMatch(/application-test results are unknown/);
+  const actions=nextSafeActions(gates,value);
+  expect(actions.some(a=>a.includes('GitHub Billing & plans'))).toBe(true);
+  expect(actions.some(a=>a.includes('runner pool'))).toBe(false);
+ });
+
+ it('does not treat no-runner and spending restrictions as interchangeable',()=>{
+  const value=fixture();
+  value.workflows[0].jobs[0].classification='infrastructure/no-runner';
+  const gates=releaseGates(value,runtime(),HEAD,false,Date.parse(NOW));
+  const actions=nextSafeActions(gates,value);
+  expect(actions.some(a=>a.includes('runner pool'))).toBe(true);
+  expect(actions.some(a=>a.includes('GitHub Billing & plans'))).toBe(false);
+ });
+
 });
