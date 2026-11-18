@@ -45,6 +45,7 @@ class _User:
     token_version: int = 1
     created_at_ms: int = field(default_factory=_now_ms)
     updated_at_ms: int = field(default_factory=_now_ms)
+    archived_at_ms: Optional[int] = None  # removal tombstone; historical ownership stays intact
 
 
 # ─── SQLite persistence ───────────────────────────────────────────────────────
@@ -68,6 +69,30 @@ def _init_table() -> None:
                         updated_at_ms INTEGER NOT NULL
                     )
                 """)
+                # Additive migration: audit and broker references require stable user ids.
+                columns = {r['name'] for r in c.execute("PRAGMA table_info(users)")}
+                if 'archived_at_ms' not in columns:
+                    c.execute("ALTER TABLE users ADD COLUMN archived_at_ms INTEGER")
+                # Preserve irreversible archival even if an older backend is
+                # temporarily restarted after a rolling deployment or rollback.
+                # These triggers reject stale resurrection / replacement writers.
+                c.execute("""CREATE TRIGGER IF NOT EXISTS users_archived_no_resurrection
+                    BEFORE UPDATE ON users
+                    WHEN OLD.archived_at_ms IS NOT NULL AND (
+                        NEW.archived_at_ms IS NULL OR NEW.is_active<>0
+                        OR NEW.password_hash<>'' OR NEW.role<>'user'
+                        OR NEW.username<>OLD.username
+                    )
+                    BEGIN SELECT RAISE(ABORT,'archived user is immutable'); END""")
+                c.execute("""CREATE TRIGGER IF NOT EXISTS users_archived_no_replace
+                    BEFORE INSERT ON users
+                    WHEN EXISTS(SELECT 1 FROM users
+                                WHERE id=NEW.id AND archived_at_ms IS NOT NULL)
+                    BEGIN SELECT RAISE(ABORT,'archived user cannot be replaced'); END""")
+                c.execute("""CREATE TRIGGER IF NOT EXISTS users_archived_no_delete
+                    BEFORE DELETE ON users
+                    WHEN OLD.archived_at_ms IS NOT NULL
+                    BEGIN SELECT RAISE(ABORT,'archived user audit identity cannot be deleted'); END""")
                 c.execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_users_username ON users(username)")
                 from app.services.auth.account_policy import migrate
                 migrate(c)
@@ -85,7 +110,7 @@ def _persist(u: "_User") -> None:
         raise RuntimeError("Credential storage unavailable; nothing changed.")
     try:
         with db._conn() as c:
-            c.execute("""
+            saved = c.execute("""
                 INSERT INTO users
                     (id, username, password_hash, role, is_active, token_version,
                      created_at_ms, updated_at_ms)
@@ -94,10 +119,13 @@ def _persist(u: "_User") -> None:
                     username=excluded.username, password_hash=excluded.password_hash,
                     role=excluded.role, is_active=excluded.is_active,
                     token_version=excluded.token_version, updated_at_ms=excluded.updated_at_ms
+                WHERE users.archived_at_ms IS NULL
             """, (
                 u.id, u.username, u.password_hash, u.role, int(u.is_active),
                 int(u.token_version), u.created_at_ms, u.updated_at_ms,
             ))
+            if saved.rowcount != 1:
+                raise RuntimeError("Archived identity cannot be rewritten.")
     except Exception as exc:
         raise RuntimeError("Identity could not be persisted; nothing changed.") from exc
 
@@ -115,6 +143,7 @@ def _load_from_db() -> List["_User"]:
                 role=r["role"], is_active=bool(r["is_active"]),
                 token_version=int(r["token_version"]),
                 created_at_ms=r["created_at_ms"], updated_at_ms=r["updated_at_ms"],
+                archived_at_ms=r["archived_at_ms"],
             )
             for r in rows
         ]
@@ -217,7 +246,28 @@ def get_by_username(username: str) -> Optional["_User"]:
     if not username:
         return None
     uname = username.strip()
-    return next((u for u in _users.values() if u.username == uname), None)
+    from app.services import db
+    if db.is_available():
+        # The durable row wins over a stale worker-local cache. In particular,
+        # after archival a newly provisioned identity may reuse the username.
+        try:
+            with db._conn() as c:
+                row = c.execute('SELECT * FROM users WHERE username=?', (uname,)).fetchone()
+        except Exception:
+            return None  # fail closed on storage errors
+        if row is None:
+            return None
+        current = _User(
+            id=row['id'], username=row['username'], password_hash=row['password_hash'],
+            role=row['role'], is_active=bool(row['is_active']),
+            token_version=int(row['token_version']),
+            created_at_ms=row['created_at_ms'], updated_at_ms=row['updated_at_ms'],
+            archived_at_ms=row['archived_at_ms'],
+        )
+        _users[current.id] = current
+        return current
+    return next((u for u in _users.values() if u.username == uname
+                 and u.archived_at_ms is None), None)
 
 
 def add(username: str, password: str, role: str = "user",
@@ -279,15 +329,45 @@ def verify_credentials(username: str, password: str) -> Optional["_User"]:
     Anti-enumeration: callers should still run a dummy verify on the miss path so
     a nonexistent username costs the same time as a wrong password."""
     u = get_by_username(username)
-    if u is None or not u.is_active:
+    if u is None or not u.is_active or u.archived_at_ms is not None:
         return None
     if not verify_password(password, u.password_hash):
+        return None
+    # A different worker may have archived this identity after our cache load.
+    # Consult the durable identity row without depending on MFA table bootstrap.
+    from app.services import db
+    if not db.is_available():
+        return None
+    try:
+        with db._conn() as c:
+            state = c.execute('SELECT is_active,token_version,archived_at_ms FROM users WHERE id=?',
+                              (u.id,)).fetchone()
+        if (not state or not state['is_active'] or state['archived_at_ms'] is not None
+                or int(state['token_version']) != u.token_version):
+            return None
+    except Exception:
         return None
     return u
 
 
-def all_users() -> List["_User"]:
-    return list(_users.values())
+def all_users(*, include_archived: bool = False) -> List["_User"]:
+    # The in-memory account cache is process-local. A removal committed by one
+    # worker must disappear from every worker's directory on its next request.
+    snapshot = list(_users.values())
+    if include_archived:
+        return snapshot
+    from app.services import db
+    if not db.is_available():
+        return [u for u in snapshot if u.archived_at_ms is None]
+    try:
+        with db._conn() as c:
+            visible_ids = {row['id'] for row in c.execute(
+                'SELECT id FROM users WHERE archived_at_ms IS NULL')}
+    except Exception as exc:
+        # On a damaged/unavailable directory, fail closed rather than expose a
+        # removed identity from a stale worker cache.
+        raise RuntimeError('User directory unavailable; reload denied.') from exc
+    return [u for u in snapshot if u.archived_at_ms is None and u.id in visible_ids]
 
 
 def has_active_admin_credential() -> bool:
@@ -299,6 +379,7 @@ def has_active_admin_credential() -> bool:
     """
     return any(
         u.is_active
+        and u.archived_at_ms is None
         and u.role == "admin"
         and str(u.password_hash or "").startswith("$argon2id$")
         for u in _users.values()

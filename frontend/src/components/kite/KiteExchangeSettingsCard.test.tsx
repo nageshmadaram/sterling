@@ -1,0 +1,30 @@
+import {act,cleanup,fireEvent,render,screen,within} from '@testing-library/react';
+import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
+import {afterEach,expect,it,vi} from 'vitest';
+import {KiteExchangeSettingsCard} from './KiteExchangeSettingsCard';
+import {KiteSettingsPopover} from './KiteSettingsPopover';
+import {DEFAULT_KITE_EXCHANGES,KITE_EXCHANGE_FILTER_KEY,readKiteExchanges,writeKiteExchanges} from '../../utils/kiteExchanges';
+vi.mock('../stellar/useStellarTheme',()=>({useStellarTheme:()=>false}));
+afterEach(()=>{cleanup();vi.restoreAllMocks();writeKiteExchanges(DEFAULT_KITE_EXCHANGES);localStorage.clear();});
+it('synchronizes real controls, survives global quota errors and confirms a retry',()=>{
+  const client=new QueryClient({defaultOptions:{queries:{retry:false}}});writeKiteExchanges(DEFAULT_KITE_EXCHANGES);
+  const view=render(<QueryClientProvider client={client}><KiteExchangeSettingsCard/><KiteSettingsPopover onClose={()=>{}}/></QueryClientProvider>);
+  const card=within(screen.getByRole('group',{name:'Exchange filters'}));
+  const popup=within(view.container.querySelector('.st-display-settings')! as HTMLElement);
+  const setter=vi.spyOn(Storage.prototype,'setItem').mockImplementation(()=>{throw new DOMException('Quota','QuotaExceededError');});
+  fireEvent.click(card.getByRole('checkbox',{name:'BFO'}));
+  expect(popup.getByRole('checkbox',{name:'BFO'})).not.toBeChecked();
+  fireEvent.click(popup.getByRole('checkbox',{name:'NFO'}));
+  expect(card.getByRole('checkbox',{name:'NFO'})).not.toBeChecked();expect(readKiteExchanges()).toEqual(['NSE','BSE']);
+  expect(screen.getAllByRole('status')).toHaveLength(2);setter.mockRestore();
+  fireEvent.click(card.getByRole('button',{name:'Retry saving exchange filters'}));
+  expect(screen.queryByRole('status')).toBeNull();expect(JSON.parse(localStorage.getItem(KITE_EXCHANGE_FILTER_KEY)!)).toEqual(['NSE','BSE']);
+  act(()=>{writeKiteExchanges(['BFO']);});
+  expect(card.getByRole('checkbox',{name:'BFO'})).toBeChecked();expect(popup.getByRole('checkbox',{name:'BFO'})).toBeChecked();client.clear();
+});
+it('retains rapid toggles from both surfaces within one React batch',()=>{
+  const client=new QueryClient();const view=render(<QueryClientProvider client={client}><KiteExchangeSettingsCard/><KiteSettingsPopover onClose={()=>{}}/></QueryClientProvider>);
+  const card=within(screen.getByRole('group',{name:'Exchange filters'}));const popup=within(view.container.querySelector('.st-display-settings')! as HTMLElement);
+  act(()=>{fireEvent.click(card.getByRole('checkbox',{name:'BFO'}));fireEvent.click(popup.getByRole('checkbox',{name:'NFO'}));});
+  expect(readKiteExchanges()).toEqual(['NSE','BSE']);client.clear();
+});

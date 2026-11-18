@@ -189,7 +189,6 @@ export function DeliveryFlowView({selectedTarget,onSelectTarget}:{selectedTarget
     {(['Source commit','Pull request','CI checks','Merge to main','Build','Compatibility','Publication'] as const).map((name,index)=>
      <li key={name}><span>{String(index+1).padStart(2,'0')}</span><strong>{name}</strong><small>Not verified</small></li>)}
    </ol>
-   {!denied&&<GitHubConnection/>}
   </div>}
   {data&&<>
    {data.github_error&&<p className="delivery-error" role="status">{data.github_error}</p>}
@@ -217,10 +216,6 @@ export function DeliveryFlowView({selectedTarget,onSelectTarget}:{selectedTarget
      <div className="delivery-site-version"><code>{short(site.sha)}</code><span>{site.verified&&!observationsOld?'Build ID verified':'Not currently verified'}</span></div>
     </div></article>)}</div>
    <div className="delivery-backend"><Glyph kind="host"/><div><strong>Backend stays separate</strong><p>Sterling host · port 8000 · runtime <code>{short(data.runtime.backend_sha)}</code>. A different frontend commit is not automatically an incompatibility. This view cannot restart the backend or change trading settings.</p></div></div>
-   <section className="delivery-connection-details" aria-label="GitHub connection and administration">
-    <h4>GitHub connection and administration</h4>
-    <GitHubConnection/>
-   </section>
    <details className="delivery-evidence"><summary>Checks, policy and what is not observed</summary>
     <p>{data.github?.required_checks===null||!data.github?'Branch-protection check requirements are unavailable; no waiver is inferred.':data.github.required_checks.length?'Required branch-protection checks: '+data.github.required_checks.join(', '):'GitHub reports no required branch-protection checks. CI is advisory for this rule; additional repository rulesets may still apply.'}</p>
     <p>Working-file edits and local test execution remain unknown. Compatibility needs a matching publisher record for the exact frontend and running backend; older releases without that record remain unknown. A separately authorized Merge PR action can merge after fresh checks and your confirmation. It never deploys or marks a skipped check as a pass.</p>
@@ -228,5 +223,11 @@ export function DeliveryFlowView({selectedTarget,onSelectTarget}:{selectedTarget
    </details>
    <p className="delivery-caption">A moving stage means a provider reports work in progress. Queued, blocked and unknown stages do not animate as completed work. Tunnel links can change; all versions come from observed build IDs.</p>
   </>}
+  {/* One stable mount point: moving the form between the loading and loaded
+      layouts would remount it and discard a typed client ID or chosen key file. */}
+  {!(denied&&!data)&&<section className="delivery-connection-details" aria-label="GitHub connection and administration">
+   <h4>GitHub connection and administration</h4>
+   <GitHubConnection/>
+  </section>}
  </section>;
 }

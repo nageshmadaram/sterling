@@ -1,5 +1,8 @@
 /* Mobile overlays, workspace state and release report interaction fixes.
  * Keep layout fixes scoped; trading controls, permissions and status colors remain untouched.
+ * Selected states use Kite orange and the warm action tokens from styles/theme.ts
+ * (installed before first render). The reference chooser dialog is always light,
+ * so its current tile and label use the fixed --chooser-current-* palette below.
  */
 
 /* Profile is portalled to body; its panel owns scrolling, not the dimming layer. */
@@ -28,13 +31,13 @@ body > .sterling-profile-modal > .profile-panel.profile-panel-redesign {
   min-width: 0;
 }
 .profile-panel-redesign .appearance-start-option.is-selected {
-  border-color: #f5683c !important;
+  border-color: var(--k-kite-orange) !important;
   background: color-mix(in srgb, var(--k-kite-orange,#ff5722) 8%, var(--k-bg,#fff)) !important;
-  box-shadow: inset 0 0 0 1px rgba(245,104,60,.16);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--k-kite-orange) 16%, transparent);
   color: var(--k-text,#343434);
 }
 .profile-panel-redesign .appearance-start-option.is-selected :is(svg,.appearance-start-badge) {
-  color: #ef5728;
+  color: var(--k-kite-orange);
 }
 
 
@@ -59,18 +62,26 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
 }
 
 /* The home tile's background conveys selection independently of icon color. */
+.workspace-dialog,
+.workspace-chooser {
+  /* Light-only by design (not theme tokens): the reference dialog never goes dark. */
+  --chooser-current-bg: #fff4ee;
+  --chooser-current-tint: #fff0e6;
+  --chooser-current-ink: #343434;
+  --chooser-current-accent-ink: #c54b20;
+}
 .workspace-dialog.workspace-dialog-reference .workspace-chooser-reference .chooser-option.is-current,
 :root[data-appearance] .workspace-dialog.workspace-dialog-reference .workspace-chooser-reference .chooser-option.is-current,
 .workspace-dialog.workspace-dialog-reference .chooser-management.is-current {
   box-sizing: border-box;
-  background: #fff4ee !important;
-  border-color: #f5683c !important;
-  box-shadow: inset 0 0 0 1px rgba(245,104,60,.17);
-  color: #343434 !important;
+  background: var(--chooser-current-bg) !important;
+  border-color: var(--k-kite-orange) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--k-kite-orange) 17%, transparent);
+  color: var(--chooser-current-ink) !important;
 }
 .workspace-dialog.workspace-dialog-reference .chooser-option.is-current .chooser-icon {
-  color: #f15b2a !important;
-  background: #fff0e6 !important;
+  color: var(--k-kite-orange) !important;
+  background: var(--chooser-current-tint) !important;
 }
 .workspace-dialog .chooser-current-label,
 .workspace-chooser .chooser-current-label {
@@ -78,9 +89,9 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
   width: fit-content;
   padding: 3px 8px;
   border-radius: 999px;
-  background: #fff0e6;
-  color: #c54b20;
-  font-size: 11px;
+  background: var(--chooser-current-tint);
+  color: var(--chooser-current-accent-ink);
+  font-size: var(--sdl-type-caption-size);
   font-weight: 750;
   line-height: 1.4;
   letter-spacing: .005em;
@@ -88,17 +99,17 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
 }
  .workspace-chooser:not(.workspace-chooser-reference) .chooser-workspace-card.is-current {
   background: color-mix(in srgb, var(--k-brand,#ff5722) 8%, var(--k-bg,#fff));
-  border-color: #f5683c;
+  border-color: var(--k-kite-orange);
 }
 .workspace-chooser:not(.workspace-chooser-reference) .chooser-workspace-card.is-current .chooser-enter {
-  border-color: #f5683c;
-  color: #c54b20;
+  border-color: var(--k-kite-orange);
+  color: var(--k-action-ink);
 }
 .workspace-dialog.workspace-dialog-reference .chooser-management.is-current .chooser-management-content > div {
   min-width: 0;
 }
 .workspace-dialog.workspace-dialog-reference :is(.chooser-option,.chooser-management).is-current:focus-visible {
-  outline: 3px solid #f5683c;
+  outline: 3px solid var(--k-kite-orange);
   outline-offset: 3px;
 }
 
@@ -268,9 +279,9 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
   }
   .profile-panel-redesign .profile-tab.is-active {
     background: color-mix(in srgb, var(--k-kite-orange,#ff5722) 8%, var(--k-bg,#fff)) !important;
-    border-color: #f5683c !important;
-    color: #c54b20 !important;
-    box-shadow: inset 0 0 0 1px rgba(245,104,60,.12);
+    border-color: var(--k-kite-orange) !important;
+    color: var(--k-action-ink) !important;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--k-kite-orange) 12%, transparent);
   }
   .profile-panel-redesign .appearance-heading {
     display: grid !important;
@@ -344,7 +355,7 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
     margin-bottom: 12px;
   }
   .github-workspace > header h1 {
-    font-size: 28px;
+    font-size: var(--sdl-type-display-size);
     margin: 4px 0;
   }
   .github-workspace > .sterling-release-center {
@@ -358,7 +369,7 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
     font-size: clamp(24px,7vw,30px);
   }
   .sterling-pr-report .release-hero-title p {
-    font-size: 13px;
+    font-size: var(--sdl-type-body-size);
     line-height: 1.55;
   }
   .sterling-pr-report .pr-report-target {

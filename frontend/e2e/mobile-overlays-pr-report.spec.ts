@@ -69,6 +69,7 @@ test('mobile GitHub PR dropdown drives the delivery visualization and supports v
   const inspected=page.waitForRequest(request=>request.url().includes('/api/v1/ops/release-control?pr_number=789'));
   await select.selectOption('789');
   await inspected;
+  await expect(page).toHaveURL(/(?:[?&])pr=789(?:&|$)/);
   await expect(page.getByText(/Tracing PR #789/)).toBeVisible();
   await expect(page.getByRole('combobox',{name:'Follow PR delivery'})).toHaveCount(0);
   await expect(page.getByRole('combobox',{name:'Release control target'})).toHaveCount(0);
@@ -81,6 +82,9 @@ test('mobile GitHub PR dropdown drives the delivery visualization and supports v
   await expect.poll(()=>stage.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
   const shell=page.locator('.github-workspace');
   expect(await shell.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  await page.reload();
+  await expect(page.getByRole('combobox',{name:'Select PR to visualize'})).toHaveValue('789');
+  await expect(page.getByText(/Tracing PR #789/)).toBeVisible();
 });
 
 test('active Echo workspace has a Home-style selected state in mobile chooser',async({page})=>{

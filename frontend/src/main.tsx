@@ -16,6 +16,7 @@ import './styles/stellar.css';
 import './styles/stellarLayout.css';
 import './styles/stellarProduct.css';
 import './styles/kiteAnimations.css';
+import './styles/lightV2.css';
 // SDL chrome last: it must win over legacy and theme stylesheets.
 import './sdl/chrome.css';
 import { App } from './App';

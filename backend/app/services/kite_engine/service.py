@@ -3304,7 +3304,9 @@ async def _daily_loss_watch(client, uid: str, now: float) -> None:
         return
     mtm = await live_safety.refresh_open_mtm(uid, client)
     loss = live_safety.daily_loss_state(uid=uid, unrealized_inr=mtm)
-    if loss["level"] == "halt":
+    # Flatten only on a breach that holds now; the day-long halt alone (after a
+    # recovery or an administrator's loosening) blocks entries, it never sells.
+    if loss.get("live_level", loss["level"]) == "halt":
         await _flatten_on_daily_loss(
             client, uid, f"loss ₹{-loss['pnl_inr']:.0f} ≥ limit ₹{-loss['hard_halt_inr']:.0f} (realized+unrealized)")
 
@@ -3836,7 +3838,7 @@ async def check_live_readiness(client, uid: str) -> dict:
     # the operator is told before the first trade rather than by the first halt.
     try:
         acct_loss = live_safety.daily_loss_config(uid)
-        has_override = live_safety.has_daily_loss_override(uid)
+        has_override = live_safety.daily_loss_customised(uid)
         acct_halt = abs(float(acct_loss.hard_halt_inr))
         risk_budget = (float(cfg.risk_pct) / 100.0) * cap if cap > 0 else 0.0
         data = {"enabled": bool(acct_loss.enabled), "hard_halt_inr": -acct_halt,
@@ -3860,8 +3862,8 @@ async def check_live_readiness(client, uid: str) -> dict:
                    f"{'' if has_override else ' (the shipped default)'}, below one trade's risk "
                    f"budget of ₹{risk_budget:,.0f} ({cfg.risk_pct:g}% of capital): the first "
                    f"stop-out larger than that halts ALL new entries, in every strategy, for the "
-                   f"rest of the day. Set the loss you accept with "
-                   f"PUT /api/v1/kite/risk/daily-loss (hard_halt_inr).")
+                   f"rest of the day. The administrator sets the loss this user accepts in "
+                   f"Administration → Users → Daily loss (PUT /api/v1/auth/users/{uid}/daily-loss).")
             warnings.append(msg)
             checks["account_daily_loss"] = {
                 "name": "Account Daily-Loss Limit", "status": "warning", "detail": msg, "data": data}

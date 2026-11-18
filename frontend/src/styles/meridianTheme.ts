@@ -21,6 +21,17 @@
  */
 import { MAGIC_NEUTRAL_ROLES } from './magicTheme';
 
+/** Pure white paper, shared by every raised light surface and inverse text. */
+const PAPER = '#ffffff';
+/** Teal-black (light) and black (dark) that every shadow is mixed from. */
+const LIGHT_SHADOW = '#0c201e';
+const DARK_SHADOW = '#000000';
+const shade = (color: string, pct: number) => `color-mix(in srgb, ${color} ${pct}%, transparent)`;
+/** One value for every red (or Kite blue) trading token in the contrast option. */
+const reds = (value: string) =>
+  ({ '--k-red': value, '--k-red-strong': value, '--k-red-deep': value, '--k-red-muted': value, '--k-red-brick': value }) as const;
+const blues = (value: string) => ({ '--k-blue': value, '--k-blue-kite': value, '--k-kite-blue': value }) as const;
+
 export const MERIDIAN_PRESETS = ['meridian', 'meridian-dark'] as const;
 export type MeridianPreset = (typeof MERIDIAN_PRESETS)[number];
 export const isMeridianPreset = (id: string | undefined): id is MeridianPreset =>
@@ -33,18 +44,18 @@ export const isActiveMeridianAppearance = (id: string | undefined, base: string)
 /** Paper tinted toward the teal accent; deep teal action; amber focus ring so focus never reads as "selected". */
 const light = {
   'bg-base': '#f2f4f4',
-  'bg-elevated': '#ffffff',
+  'bg-elevated': PAPER,
   'bg-subtle': '#e9eded',
-  'bg-card': '#ffffff',
+  'bg-card': PAPER,
   'bg-panel': '#fafbfb',
-  'bg-floating': '#ffffff',
+  'bg-floating': PAPER,
   'bg-overlay': 'color-mix(in srgb, #0c1817 46%, transparent)',
   'text-primary': '#14201f',
   'text-secondary': '#364443',
   'text-tertiary': '#43524f',
   'text-muted': '#4a5a57',
   'text-disabled': '#5b6b68',
-  'text-inverse': '#ffffff',
+  'text-inverse': PAPER,
   'border-subtle': '#dde3e2',
   'border-default': '#c9d2d0',
   'border-strong': '#798986',
@@ -59,11 +70,11 @@ const light = {
   'accent-active': '#07474e',
   'accent-soft': '#dff0f1',
   'accent-glow': 'color-mix(in srgb, #0b6670 18%, transparent)',
-  'shadow-xs': '0 1px 2px color-mix(in srgb, #0c201e 6%, transparent)',
-  'shadow-sm': '0 1px 3px color-mix(in srgb, #0c201e 8%, transparent)',
-  'shadow-md': '0 4px 12px color-mix(in srgb, #0c201e 10%, transparent)',
-  'shadow-lg': '0 10px 28px color-mix(in srgb, #0c201e 14%, transparent)',
-  'shadow-xl': '0 20px 48px color-mix(in srgb, #0c201e 20%, transparent)',
+  'shadow-xs': `0 1px 2px ${shade(LIGHT_SHADOW, 6)}`,
+  'shadow-sm': `0 1px 3px ${shade(LIGHT_SHADOW, 8)}`,
+  'shadow-md': `0 4px 12px ${shade(LIGHT_SHADOW, 10)}`,
+  'shadow-lg': `0 10px 28px ${shade(LIGHT_SHADOW, 14)}`,
+  'shadow-xl': `0 20px 48px ${shade(LIGHT_SHADOW, 20)}`,
   'duration-fast': '120ms',
   'duration-normal': '160ms',
   'duration-slow': '240ms',
@@ -104,11 +115,11 @@ const dark: MeridianTokens = {
   'accent-active': '#46b3bb',
   'accent-soft': '#16302f',
   'accent-glow': 'color-mix(in srgb, #5cc7cf 22%, transparent)',
-  'shadow-xs': '0 1px 2px color-mix(in srgb, #000000 36%, transparent)',
-  'shadow-sm': '0 1px 3px color-mix(in srgb, #000000 40%, transparent)',
-  'shadow-md': '0 4px 12px color-mix(in srgb, #000000 44%, transparent)',
-  'shadow-lg': '0 10px 28px color-mix(in srgb, #000000 52%, transparent)',
-  'shadow-xl': '0 20px 48px color-mix(in srgb, #000000 62%, transparent)',
+  'shadow-xs': `0 1px 2px ${shade(DARK_SHADOW, 36)}`,
+  'shadow-sm': `0 1px 3px ${shade(DARK_SHADOW, 40)}`,
+  'shadow-md': `0 4px 12px ${shade(DARK_SHADOW, 44)}`,
+  'shadow-lg': `0 10px 28px ${shade(DARK_SHADOW, 52)}`,
+  'shadow-xl': `0 20px 48px ${shade(DARK_SHADOW, 62)}`,
   'duration-fast': '120ms',
   'duration-normal': '160ms',
   'duration-slow': '240ms',
@@ -189,8 +200,8 @@ function aliases(isDark: boolean): Record<string, string> {
     '--kite-europe-shadow-md': 'var(--shadow-md)',
     '--kite-europe-shadow-lg': 'var(--shadow-lg)',
     '--kite-europe-shadow-xl': 'var(--shadow-xl)',
-    '--kite-europe-header-hover': isDark ? 'color-mix(in srgb, #ffffff 8%, transparent)' : 'color-mix(in srgb, #ffffff 28%, transparent)',
-    '--kite-europe-switch-track': isDark ? 'color-mix(in srgb, #ffffff 28%, transparent)' : 'color-mix(in srgb, #0c201e 22%, transparent)',
+    '--kite-europe-header-hover': shade(PAPER, isDark ? 8 : 28),
+    '--kite-europe-switch-track': isDark ? shade(PAPER, 28) : shade(LIGHT_SHADOW, 22),
     '--kite-europe-backdrop-soft': isDark ? 'color-mix(in srgb, #020808 42%, transparent)' : 'color-mix(in srgb, #0c1817 14%, transparent)',
     '--kite-europe-success-bg': status.success,
     '--kite-europe-warning-bg': status.warning,
@@ -287,16 +298,16 @@ export const MERIDIAN_ACCENTS: Record<Exclude<MeridianAccent, 'teal'>, { light: 
 const DEEP_ORANGE = '#b53c0a';
 export const MERIDIAN_TRADING_CONTRAST = {
   light: {
-    '--k-red': '#c62828', '--k-red-strong': '#c62828', '--k-red-deep': '#c62828', '--k-red-muted': '#c62828', '--k-red-brick': '#c62828',
+    ...reds('#c62828'),
     '--k-orange': DEEP_ORANGE,
     // The Kite brand orange is used as TEXT for selected tabs (PCR's OI, Volume, ΔOI) at 3.2:1. Same
     // deeper orange as above; outside KITE the theme's own accent still wins (it is more specific).
     // Brand stays exact Kite orange; contrast mode changes trading/status ink only.
-    '--k-blue': '#2a64b8', '--k-blue-kite': '#2a64b8', '--k-kite-blue': '#2a64b8',
+    ...blues('#2a64b8'),
     '--k-green': '#1f7a33',
   },
   dark: {
-    '--k-red': '#f26b67', '--k-red-strong': '#f26b67', '--k-red-deep': '#f26b67', '--k-red-muted': '#f26b67', '--k-red-brick': '#f26b67',
+    ...reds('#f26b67'),
   },
 } as const;
 export const isMeridianAccent = (id: unknown): id is MeridianAccent => (MERIDIAN_ACCENT_IDS as readonly unknown[]).includes(id);

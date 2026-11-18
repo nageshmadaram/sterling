@@ -94,3 +94,30 @@ it('keeps authenticator reset open after an invalid administrator code', async (
   expect(screen.getByRole('button',{name:'Confirm reset'})).toBeInTheDocument();
   expect(screen.getByLabelText('Your administrator TOTP code')).toHaveValue('111111');
 });
+
+it('uses PUT for suspension, and DELETE only for confirmed removal', async () => {
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+  api.put.mockResolvedValue({id:'member',active:false});
+  api.post.mockResolvedValue({ok:true,archived:true});
+  show();
+  fireEvent.click(await screen.findByRole('button',{name:'Manage Member'}));
+  fireEvent.click(screen.getByRole('button',{name:'Suspend login'}));
+  await waitFor(()=>expect(api.put).toHaveBeenCalledWith('/api/v1/auth/users/member',
+    {username:'Member',password:'',role:'user',active:false}));
+  expect(api.post).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button',{name:'Remove user'}));
+  await waitFor(()=>expect(api.post).toHaveBeenCalledWith('/api/v1/auth/users/member/archive',
+    {confirm_username:'Member'}));
+  expect(await screen.findByText('User removed from directory. Audit identity retained.')).toBeInTheDocument();
+  confirm.mockRestore();
+});
+
+it('rejects a legacy server acknowledgement that only suspended login', async () => {
+  const confirm=vi.spyOn(window,'confirm').mockReturnValue(true);
+  api.post.mockResolvedValue({ok:true,message:'Login suspended.'});
+  show();
+  fireEvent.click(await screen.findByRole('button',{name:'Manage Member'}));
+  fireEvent.click(screen.getByRole('button',{name:'Remove user'}));
+  expect(await screen.findByRole('alert')).toHaveTextContent('server only suspended this login');
+  confirm.mockRestore();
+});

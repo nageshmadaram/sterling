@@ -316,7 +316,7 @@ async def test_the_shipped_account_daily_loss_default_is_flagged_when_one_stop_o
     assert check["status"] == "warning"
     assert check["data"]["hard_halt_inr"] == -1500.0 and check["data"]["is_account_override"] is False
     assert check["data"]["risk_budget_per_trade_inr"] == 10_000.0
-    assert "/api/v1/kite/risk/daily-loss" in check["detail"] and "shipped default" in check["detail"]
+    assert "Administration → Users → Daily loss" in check["detail"] and "shipped default" in check["detail"]
     assert any("daily-loss hard halt" in w for w in report["warnings"])
     # A warning, not a refusal: the control is not weakened and not made stricter either.
     assert not any("daily-loss hard halt" in b for b in report["blockers"])
@@ -342,9 +342,7 @@ async def test_an_account_daily_loss_limit_that_covers_one_trade_reads_ok():
 @pytest.mark.asyncio
 async def test_a_disabled_account_daily_loss_limit_is_flagged():
     uid = "dl-off-user"
-    live_safety.configure_daily_loss(
-        live_safety.DailyLossConfig(enabled=False, soft_warn_inr=-1000.0, hard_halt_inr=-1500.0),
-        uid=uid)
+    _admin_switches_daily_loss_off_today(uid)
     try:
         report = await _readiness_with(uid, capital=1_000_000.0)
     finally:
@@ -352,3 +350,12 @@ async def test_a_disabled_account_daily_loss_limit_is_flagged():
 
     assert report["checks"]["account_daily_loss"]["status"] == "warning"
     assert any("DISABLED" in w for w in report["warnings"])
+
+
+def _admin_switches_daily_loss_off_today(uid):
+    """Only the administrator can switch a user's breaker off, and only until the end of the day."""
+    import json as _json, time as _time
+    from app.services import db as _db
+    _db.set_config(f"daily_loss_ceiling_{uid}", _json.dumps({
+        "enabled": True, "soft_warn_inr": -1000.0, "hard_halt_inr": -1500.0, "flatten_on_breach": False,
+        "disabled_until_ms": int(_time.time() * 1000) + 3_600_000}))

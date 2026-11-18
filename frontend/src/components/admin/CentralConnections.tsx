@@ -5,6 +5,7 @@ import { api } from '../../utils/api';
 import type { User } from '../kite/SterlingUsersPanel';
 import type { KiteAccount } from '../../types/kite';
 import './BrokerAccountsStudio.css';
+import {BrokerAccessPanel} from '../../features/brokers/BrokerAccessPanel';
 
 const BASE = '/api/v1/admin/brokers';
 type Preference = { user_id:string; account_id:string|null; revision:number };
@@ -104,7 +105,7 @@ export function CentralConnections({ users }: { users: User[] }) {
       void qc.invalidateQueries({ queryKey: ['admin-brokers'] });
     },
     onError: () => { setKey(''); setSecret(''); setCreationNotice(''); } });
-  return <section className="admin-wide broker-studio" aria-label="Broker accounts studio">
+  return <section className="admin-wide broker-studio" aria-label="Broker accounts studio"><BrokerAccessPanel/>
     <header className="broker-studio__hero"><div><span className="broker-studio__provider">STERLING / CONNECTIONS</span><h2>Broker Accounts Studio</h2><p>Register, assign and organize broker connections. Every Kite account belongs to exactly one Sterling user; no admin trading identity is created.</p></div></header>
     <div className="broker-studio__stats" role="group" aria-label="Broker connection summary">
       <div><strong>{all.length}</strong><span>Registered connections</span></div>

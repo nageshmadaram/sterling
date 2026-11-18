@@ -3,7 +3,7 @@ import {clearPendingMfa,PENDING_MFA_KEY,readPendingMfa,savePendingMfa} from '../
 const challenge={challenge_token:'synthetic-ticket',requires_totp:true as const,setup_required:false};
 afterEach(()=>{sessionStorage.clear();vi.restoreAllMocks();});
 it('stores only a bounded same-tab continuation and never extends its expiry',()=>{
- const now=Date.now();savePendingMfa(challenge);const first=readPendingMfa()!;
+ const now=Date.now();vi.spyOn(Date,'now').mockReturnValue(now);savePendingMfa(challenge);const first=readPendingMfa()!;
  expect(first.challenge_token).toBe(challenge.challenge_token);expect(first.expires_at).toBeLessThanOrEqual(now+600_001);
  vi.spyOn(Date,'now').mockReturnValue(now+60_000);savePendingMfa(challenge);
  expect(readPendingMfa()!.expires_at).toBe(first.expires_at);

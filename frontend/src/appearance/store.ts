@@ -149,7 +149,7 @@ export function applyAppearance(settings: Appearance, base: string, workspace = 
   // Europe (europeTheme.ts) and Magic (magicTheme.ts) carry complete semantic
   // dictionaries in the theme stylesheet. Avoid inline values that would
   // defeat their scoped cascade.
-  const semantic = p?.id === 'europe' || isMagicPreset(p?.id) || isStellarPreset(p?.id) || isMeridianPreset(p?.id) || isControlPreset(p?.id);
+  const semantic = p?.id === 'lightv2' || p?.id === 'europe' || isMagicPreset(p?.id) || isStellarPreset(p?.id) || isMeridianPreset(p?.id) || isControlPreset(p?.id);
   // Stellar shares its surfaces with the TV and Radio players through the
   // validated media material hand-off (useMediaMaterial).
   if (p && (isStellarPreset(p.id) || isControlPreset(p.id))) {
