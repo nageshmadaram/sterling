@@ -77,6 +77,6 @@ oauthlib==4.0.1
 requests-oauthlib==2.0.0
 
 # Optional assisted broker login is imported lazily by the API.
-playwright==1.64.1
+playwright==1.65.2
 pyee==16.0.2
 greenlet==3.5.6

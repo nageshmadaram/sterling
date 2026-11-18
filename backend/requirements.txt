@@ -39,4 +39,4 @@ pywebpush==2.5.0
 apprise==2.1.0
 
 # Isolated, user-initiated Kite login with a human-entered TOTP (Chrome required).
-playwright>=1.64.1,<2
+playwright>=1.65.2,<2
