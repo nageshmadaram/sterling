@@ -156,7 +156,7 @@ async def delete_user(user_id:str,user:UserContext=Depends(get_current_user)):
         raise HTTPException(409,str(exc)) from None
     except RuntimeError as exc:
         raise HTTPException(503,str(exc)) from None
-    return {'ok':True,'user':public(result),
+    return {'ok':True,'archived':True,'user':public(result),
             'message':'User removed from directory; login, access, MFA and saved '
                       'Telegram destinations revoked. Audit identity retained.'}
 
