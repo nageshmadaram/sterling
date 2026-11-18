@@ -154,6 +154,33 @@ https://dhanhq.co/docs/v2/historical-data/ ,
 https://dhanhq.co/docs/v2/market-quote/ . Public segment CSV headers/schema were
 inspected read-only on18November2026; no user credentials were involved.
 
+## Historical charts and futures comparisons
+
+Upstox/Dhan direct contract-history captures now retain explicit verified contract
+kind, expiry, right and strike. New Upstox curve-selected futures histories retain
+the same metadata. Older records without this proof are still readable but cannot
+enter the historical futures comparison; they must be fetched again.
+
+Close, OI and candle volume use separate source-time charts. Single candles have
+finite centered markers, and line segments break across absent intervals. Gaps
+are not interpolated. Candle timestamps describe the provider's candle period;
+they are not independent live OI-tick observation clocks.
+
+Futures comparisons require different contracts and distinct verified expiries,
+the same provider/underlying/venue/interval, explicit future/right metadata,
+ordered valid candles and exact timestamp intersections. They identify near/far
+by expiry and calculate far-minus-near close and its percent of near close.
+Unmatched candles are counted, not filled. No spot basis or annualized financing
+estimate is fabricated. Optional deferred OI share uses only the two raw reported
+OI counts; zero total is unavailable. It is not proof of migrated positions or
+independently certified unit comparability. Tables page100 matched rows.
+
+The Dhan streaming formats were checked again on18November2026:
+https://dhanhq.co/docs/v2/live-market-feed/ . Standalone OI packets have no clock;
+full packets supply LTT, not an OI observation timestamp. Full-depth packets also
+lack a qualifying OI clock. These formats do not close the live admission gap.
+No WebSocket runtime or credential-bearing connection was introduced.
+
 ## User experience and setup
 
 Research → Brokers & sources opens the connection center independently of Kite

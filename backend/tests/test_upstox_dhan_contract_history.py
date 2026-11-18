@@ -76,6 +76,8 @@ def test_dhan_contract_lookup_history_archive_and_owner_scope(dhan, kind):
     assert result.status_code == 200, result.text
     snapshot = result.json()['snapshot']
     assert snapshot['provider'] == 'dhan' and snapshot['candles'][0]['oi'] == 2000
+    assert snapshot['contract_kind'] == kind and snapshot['contract_expiry'] == '2026-11-26'
+    assert snapshot['contract_right'] == ('XX' if kind == 'future' else 'CE')
     assert snapshot['source'] == 'authenticated_broker_historical_oi' and snapshot['iv'] is None
     request = next(c for c in calls if '/charts/' in c.url.path)
     payload = json.loads(request.content)
@@ -161,6 +163,7 @@ def test_upstox_lookup_history_without_a_prior_chain_or_curve(research):
         saved = http.post(BASE + '/contract-history', json=payload)
         assert saved.status_code == 200, saved.text
         assert saved.json()['snapshot']['provider'] == 'upstox'
+        assert saved.json()['snapshot']['contract_kind'] == kind
     assert archive.read('alice', account['id'], 'NIFTY')['snapshot_count'] == 2
 
 

@@ -9,6 +9,7 @@ import {deferredOiShare} from './chainAnalytics';
 import {SavedScreener} from './SavedScreener';
 import {ParticipantPositioning} from './ParticipantPositioning';
 import {ContractHistory} from '../brokers/ContractHistory';
+import {HistoricalStudies} from './HistoricalStudies';
 
 const DEFAULT_BASE='/api/v1/kite/research-workspace';
 type WorkspaceProps={ownerId?:string;accountId:string;apiBase?:string;providerId?:string;canAcquire?:boolean;capabilities?:{chain:boolean;curve:boolean;history:boolean}};
@@ -124,6 +125,7 @@ function AccountWorkspace({ownerId,accountId,apiBase:base=DEFAULT_BASE,providerI
             <ul>{snapshot.spreads.map(row=><li key={row.near+row.far}>{row.near} → {row.far}: far minus near {n(row.roll_spread)} ₹ ({n(row.roll_pct)}%)</li>)}</ul>
           </>}
           {snapshot.kind==='historical_oi'&&candle&&<>
+            <HistoricalStudies key={snapshot.id} snapshot={snapshot} candidates={snapshots.filter((s):s is Extract<Snapshot,{kind:'historical_oi'}>=>s.kind==='historical_oi')} selectedTime={candle.asof_ms}/>
             <h4>Provider historical OI · {snapshot.contract}</h4><p>{snapshot.interval} · {snapshot.from_date} to {snapshot.to_date} · IV unavailable from this provider endpoint.</p>
             <label>Historical candle<input type="range" min="0" max={snapshot.candles.length-1} value={candleIndex} onChange={e=>setCandleIndex(Number(e.target.value))}/></label>
             <p role="status">{t(candle.asof_ms)} · Close {n(candle.close)} · Volume {n(candle.volume)} · OI {n(candle.oi)}</p>

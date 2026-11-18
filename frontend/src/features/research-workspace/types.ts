@@ -5,7 +5,7 @@ export type Spread={near:string;far:string;near_expiry:string;far_expiry:string;
 export type Candle={asof_ms:number;open:number;high:number;low:number;close:number;volume:number;oi:number};
 type Base={provider?:string;id:string;underlying:string;exchange:'NFO'|'BFO';source:string;asof_ms:number;coverage:string};
 export type Snapshot=Base&(
-  {kind:'chain';spot:number;expiries:Expiry[]}|{kind:'curve';spot:{price:number;asof_ms:number}|null;contracts:CurveContract[];spreads:Spread[]}|{kind:'historical_oi';contract:string;interval:string;from_date:string;to_date:string;iv:null;candles:Candle[]}
+  {kind:'chain';spot:number;expiries:Expiry[]}|{kind:'curve';spot:{price:number;asof_ms:number}|null;contracts:CurveContract[];spreads:Spread[]}|{kind:'historical_oi';contract:string;contract_kind?:'future'|'option';contract_expiry?:string;contract_right?:'XX'|'CE'|'PE';contract_strike?:number|null;interval:string;from_date:string;to_date:string;iv:null;candles:Candle[]}
 );
 export type Workspace={account_id:string;underlying:string;snapshots:Snapshot[];snapshot_count:number;returned_limit:number;coverage:string;cursor?:string;next_cursor?:string|null};
 // Identity is checked on cache admission as well as network responses.
@@ -29,3 +29,5 @@ export function validWorkspace(value:unknown,account:string,underlying:string,cu
 
 export const numberLabel=(value:number|null|undefined)=>typeof value==='number'&&Number.isFinite(value)?new Intl.NumberFormat('en-IN',{maximumFractionDigits:4}).format(value):'Unavailable';
 export const timeLabel=(ms:number)=>new Date(ms).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+' IST';
+
+export type HistoricalSnapshot=Extract<Snapshot,{kind:'historical_oi'}>;

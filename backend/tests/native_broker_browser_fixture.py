@@ -57,7 +57,7 @@ def reset_state():
     grant_kite('alice', 'bob')
     store.grant('default', 'alice', True, None, 0)
     store.grant('default', 'bob', True, None, 0)
-    return {'today': clock.date().isoformat(), 'expiry': (clock.date() + timedelta(days=9)).isoformat()}
+    return {'now_ms': state['clock'], 'today': clock.date().isoformat(), 'expiry': (clock.date() + timedelta(days=9)).isoformat()}
 
 
 @app.get('/health')
@@ -168,14 +168,17 @@ def provider(request):
             symbol = 'SENSEX' if exchange == 'BSE' else 'NIFTY'
             header = 'EXCH_ID,SEGMENT,SECURITY_ID,INSTRUMENT,UNDERLYING_SECURITY_ID,UNDERLYING_SYMBOL,SM_EXPIRY_DATE,STRIKE_PRICE,OPTION_TYPE,LOT_SIZE'
             rows = [f'{exchange},D,51000,FUTIDX,13,{symbol},{expiry},0,XX,50.0',
+                    f"{exchange},D,51001,FUTIDX,13,{symbol},{(day+timedelta(days=40)).isoformat()},0,XX,50.0",
                     f'{exchange},D,52000,OPTIDX,13,{symbol},{expiry},100,CE,50.0',
                     f'{exchange},D,52001,OPTIDX,13,{symbol},{expiry},100,PE,50.0']
             return httpx.Response(200, text=header + '\n' + '\n'.join(rows))
         if path.startswith('/v2/charts/'):
+            import json
+            far = json.loads(request.content)['securityId'] == '51001'
             day = datetime.fromtimestamp(state['clock'] / 1000, archive.IST).replace(hour=9, minute=15)
             return httpx.Response(200, json={'timestamp': [int(day.timestamp()), int(day.timestamp())+900],
-                'open': [100, 101], 'high': [102, 103], 'low': [99, 100], 'close': [101, 102],
-                'volume': [500, 800], 'open_interest': [2000, 2100]})
+                'open': [105, 106] if far else [100, 101], 'high': [107, 108] if far else [102, 103], 'low': [104, 105] if far else [99, 100], 'close': [106, 107] if far else [101, 102],
+                'volume': [500, 800], 'open_interest': [3000, 3100] if far else [2000, 2100]})
     raise RuntimeError('Fixture rejected unexpected provider network destination')
 
 

@@ -166,6 +166,8 @@ async def contract_history(body: ContractHistory, user: UserContext = Depends(ge
         else:
             snapshot = await upstox_research.historical(matches[0]['provider_key'], body.contract,
                 body.underlying, body.exchange, body.interval, first, last, token, now)
+        snapshot.update(contract_kind=body.kind, contract_expiry=body.expiry,
+                        contract_right=body.right, contract_strike=body.strike)
         return {'account_id': body.account_id, 'broker': account['broker'], 'snapshot': await save(user, account, snapshot)}
 
 
@@ -211,6 +213,7 @@ async def historical(body: History, user: UserContext = Depends(get_current_user
             raise store.BrokerError('Select a currently listed verified futures contract for this underlying.')
         snapshot = await upstox_research.historical(selected['provider_key'], body.contract, body.underlying,
             body.exchange, body.interval, first, last, token, now)
+        snapshot.update(contract_kind='future', contract_expiry=selected['expiry'], contract_right='XX', contract_strike=None)
         return {'account_id': body.account_id, 'broker': account['broker'], 'snapshot': await save(user, account, snapshot)}
 
 
