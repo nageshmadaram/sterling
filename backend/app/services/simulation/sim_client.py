@@ -290,8 +290,13 @@ class SimulatedKiteClient:
         return await self._exchange.modify_order(str(order_id), variety=variety, **allowed)
 
     # ── orders / trades (read) ────────────────────────────────────────────────────────
-    async def get_orders(self) -> list:
-        return self._exchange.orders()
+    async def get_orders(self, *, strict: bool = False) -> list:
+        # Same signature as the real client; a strict caller gets the same
+        # shape guarantee (the virtual book is always readable, never sessionless).
+        orders = self._exchange.orders()
+        if strict and not isinstance(orders, list):
+            raise ValueError("Unexpected virtual order response")
+        return orders
 
     async def get_trades(self) -> list:
         return self._exchange.trades()
@@ -326,8 +331,10 @@ class SimulatedKiteClient:
         return await self._exchange.delete_gtt(trigger_id)
 
     # ── positions, holdings, funds ────────────────────────────────────────────────────
-    async def get_positions_raw(self) -> dict:
-        """``{"net": [...], "day": [...]}`` marked at the latest real price (the last known one if none now)."""
+    async def get_positions_raw(self, *, strict: bool = False) -> dict:
+        """``{"net": [...], "day": [...]}`` marked at the latest real price (the last known one if none now).
+
+        ``strict`` mirrors the real client's signature; the virtual book is always readable."""
         held = self._ledger.positions(self._owner, open_only=True)
         keys = list(dict.fromkeys(f"{p['exchange']}:{p['tradingsymbol']}" for p in held))
         books = await self._quotes.books(keys, strict=False) if keys else {}
@@ -335,7 +342,10 @@ class SimulatedKiteClient:
             book = books.get(f"{p['exchange']}:{p['tradingsymbol']}")
             if book is not None:
                 self._ledger.set_mark(self._owner, p["exchange"], p["tradingsymbol"], p["product"], book.ltp)
-        return self._exchange.positions(books)
+        data = self._exchange.positions(books)
+        if strict and (not isinstance(data, dict) or not isinstance(data.get("net"), list)):
+            raise ValueError("Unexpected virtual position response")
+        return data
 
     async def get_positions(self) -> List[AccountPosition]:
         out = []

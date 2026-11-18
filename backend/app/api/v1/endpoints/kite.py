@@ -16,6 +16,7 @@ import hashlib
 import html
 import math
 import os
+import time
 from datetime import datetime
 from typing import List, Optional, Tuple
 
@@ -838,7 +839,7 @@ _TOKENS = (
     ("ink-1",         "#333333", "#f4f6fa"),
     ("ink-5",         "#646464", "#aeb6c3"),
     ("ink-6",         "#656565", "#a8b0be"),
-    ("brand",         "#f06428", "#ff7a45"),
+    ("brand",         "#ff5722", "#ff5722"),
     ("on-accent",     "#ffffff", "#0f1115"),
     ("tint-green",     "#e8f5e9", "#15291b"),
     ("tint-red",       "#ffebee", "#2c1719"),
@@ -1717,9 +1718,23 @@ def _daily_loss_payload(uid: str) -> dict:
     # The account's own realised P&L against the thresholds actually in force,
     # so the UI never has to recompute the comparison and get it subtly wrong.
     state = live_safety.daily_loss_state(uid=uid)
+    ceiling = live_safety.daily_loss_ceiling(uid)
+    record = live_safety.daily_loss_ceiling_record(uid) or {}
+    own = live_safety.own_daily_loss_config(uid)
     return {**cfg.as_dict(), "uid": uid, "is_account_override": stored,
             "pnl_inr": state["pnl_inr"], "level": state["level"],
-            "default": live_safety.daily_loss_config().as_dict()}
+            "halted_today": bool(state.get("halted_today")),
+            "default": live_safety.daily_loss_config().as_dict(),
+            # The administrator's limit for this user: the user may only be stricter.
+            "administrator_limit": {**ceiling.as_dict(), "is_default": not record or not record.get("hard_halt_inr"),
+                                    "disabled_until_ms": record.get("disabled_until_ms")
+                                    if isinstance(record.get("disabled_until_ms"), int)
+                                    and record["disabled_until_ms"] > int(time.time() * 1000) else None},
+            "own_limit": own.as_dict() if own else None}
+
+
+def _rupees(value: float) -> str:
+    return f"₹{abs(float(value)):,.0f}"
 
 
 @router.get("/risk/daily-loss")
@@ -1728,38 +1743,31 @@ async def get_daily_loss(user: UserContext = Depends(get_current_user)):
     return _daily_loss_payload(user.user_id)
 
 
-def _loosens_daily_loss(current, new) -> bool:
-    """Does ``new`` let an account lose more before the halt than ``current`` does?"""
-    if not new.enabled:
-        return bool(current.enabled)
-    if not current.enabled:
-        return False
-    return float(new.hard_halt_inr) < float(current.hard_halt_inr)
-
-
 @router.put("/risk/daily-loss")
 async def set_daily_loss(body: DailyLossRequest, user: UserContext = Depends(get_current_user)):
+    """Set this account's own limit: anything up to the administrator's limit for it.
+
+    Being stricter is always allowed, and so is relaxing your own earlier
+    tightening back up to the administrator's limit. Going past it is the
+    administrator's decision (Administration → Users → Daily loss).
+    """
     try:
         cfg = live_safety.DailyLossConfig(
             enabled=body.enabled, soft_warn_inr=body.soft_warn_inr, hard_halt_inr=body.hard_halt_inr)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    # Tightening the limit is open to the account; loosening or disabling the
-    # circuit breaker is an administrator decision.
-    if _loosens_daily_loss(live_safety.daily_loss_config(user.user_id), cfg):
-        _require_admin_role(user, "loosen or disable the daily-loss limit")
-        log.warning("Daily-loss limit loosened for %s by %s: enabled=%s hard_halt=%s",
-                    user.user_id, user.username, cfg.enabled, cfg.hard_halt_inr)
+    if live_safety.looser_than_ceiling(user.user_id, cfg):
+        limit = live_safety.daily_loss_ceiling(user.user_id)
+        raise HTTPException(status_code=403, detail=(
+            f"Your administrator's daily loss limit for you is {_rupees(limit.hard_halt_inr)}. "
+            "You can set a stricter limit; ask your administrator to change theirs."))
     live_safety.configure_daily_loss(cfg, uid=user.user_id)
     return _daily_loss_payload(user.user_id)
 
 
 @router.delete("/risk/daily-loss")
 async def clear_daily_loss(user: UserContext = Depends(get_current_user)):
-    """Drop this account's override so it falls back to the shipped default."""
-    if _loosens_daily_loss(live_safety.daily_loss_config(user.user_id),
-                           live_safety.daily_loss_config()):
-        _require_admin_role(user, "loosen the daily-loss limit")
+    """Drop this account's own limit; the administrator's limit for it still applies."""
     live_safety.clear_daily_loss(user.user_id)
     return _daily_loss_payload(user.user_id)
 

@@ -69,12 +69,12 @@ function KiteLoginGrantEditor({ userId }: { userId: string }) {
   useUnsavedDraftGuard('kite-login-access:'+userId, dirty);
   return <section className="admin-connection" aria-label="Kite login management permission">
     <h3>Kite login management</h3>
-    <p>Separately control who can start or manage their own Zerodha login. This is not trading permission or access to another user's account.</p>
+    <p>One switch for this user's Kite: when on, they can log in and add, edit or remove their own Kite credentials. When off, they can do none of these. It never gives access to another user's account.</p>
     {query.isLoading && <p role="status">Checking login permission…</p>}
     {query.isError && <p role="alert">Could not load the permission: {query.error.message}</p>}
     {current && <form onSubmit={event => {event.preventDefault();if (dirty) save.mutate();}}>
       <label><input type="checkbox" aria-label="Allow this user to manage Kite login" checked={selected} disabled={!current.active || save.isPending}
-        onChange={event => {setEnabled(event.target.checked);if (!event.target.checked) setExpiry('');}} /> Allow this user to manage their own Kite login</label>
+        onChange={event => {setEnabled(event.target.checked);if (!event.target.checked) setExpiry('');}} /> Allow this user to log in to Kite and manage their own Kite credentials</label>
       {selected && <label>Permission expires (optional)
         <input type="datetime-local" aria-label="Kite login grant expiration" value={expiry}
           disabled={save.isPending} onChange={event => setExpiry(event.target.value)} />
@@ -85,6 +85,77 @@ function KiteLoginGrantEditor({ userId }: { userId: string }) {
       </button>
       {save.isSuccess && <p role="status">Kite login access updated.</p>}
       {save.isError && <p role="alert">{save.error.message} <button type="button" onClick={() => {save.reset();void query.refetch();}}>Reload and retry</button></p>}
+    </form>}
+  </section>;
+}
+
+type DailyLossView = {
+  user_id: string;
+  administrator_limit: { enabled: boolean; soft_warn_inr: number; hard_halt_inr: number; is_default: boolean;
+    reason?: string | null; updated_at_ms?: number | null; disabled_until_ms: number | null; disabled_reason?: string | null };
+  own_limit: { enabled: boolean; soft_warn_inr: number; hard_halt_inr: number } | null;
+  in_force: { enabled: boolean; soft_warn_inr: number; hard_halt_inr: number };
+  default: { soft_warn_inr: number; hard_halt_inr: number };
+  today: { pnl_inr: number; level: 'clear' | 'warning' | 'halt'; halted_today: boolean };
+};
+const rupees = (n: number) => `₹${Math.abs(n).toLocaleString('en-IN')}`;
+
+/** The most this user may lose in a day. The user may only be stricter. */
+function DailyLossEditor({ userId }: { userId: string }) {
+  const qc = useQueryClient();
+  const key = ['admin-daily-loss', userId];
+  const path = `${BASE}/${encodeURIComponent(userId)}/daily-loss`;
+  const query = useQuery({ queryKey: key, queryFn: () => api.get<DailyLossView>(path), retry: false });
+  const [draft, setDraft] = useState<{ warn: string; halt: string } | null>(null);
+  const [reason, setReason] = useState('');
+  const view = query.data?.administrator_limit ? query.data : undefined;
+  const warn = draft ? draft.warn : view ? String(Math.abs(view.administrator_limit.soft_warn_inr)) : '';
+  const halt = draft ? draft.halt : view ? String(Math.abs(view.administrator_limit.hard_halt_inr)) : '';
+  const warnNum = Number(warn), haltNum = Number(halt);
+  const valid = Number.isFinite(warnNum) && Number.isFinite(haltNum) && warnNum > 0 && haltNum >= warnNum;
+  const dirty = !!view && draft != null && (warnNum !== Math.abs(view.administrator_limit.soft_warn_inr) || haltNum !== Math.abs(view.administrator_limit.hard_halt_inr));
+  const reasonOk = reason.trim().length >= 3;
+  useUnsavedDraftGuard('admin-daily-loss:' + userId, dirty);
+  const done = (data: DailyLossView) => { qc.setQueryData(key, data); setDraft(null); setReason(''); };
+  const save = useMutation({ mutationFn: () => api.put<DailyLossView>(path, { soft_warn_inr: -warnNum, hard_halt_inr: -haltNum, reason: reason.trim() }), onSuccess: done });
+  const offToday = useMutation({ mutationFn: () => api.post<DailyLossView>(`${path}/off-today`, { reason: reason.trim() }), onSuccess: done });
+  const resume = useMutation({ mutationFn: () => api.post<DailyLossView>(`${path}/resume-today`, { reason: reason.trim() }), onSuccess: done });
+  const reset = useMutation({ mutationFn: () => api.delete<DailyLossView>(path, { reason: reason.trim() }), onSuccess: done });
+  const busy = save.isPending || offToday.isPending || resume.isPending || reset.isPending;
+  const failed = [save, offToday, resume, reset].find(m => m.isError);
+  return <section className="admin-connection" aria-label="Daily loss limit">
+    <h3>Daily loss limit</h3>
+    <p>The most this user may lose in a day (realised plus open positions). Reaching it stops new trades for the rest of the day; exits are never blocked. The user can set a stricter limit for themselves, never a looser one.</p>
+    {query.isLoading && <p role="status">Loading daily loss limit…</p>}
+    {query.isError && <p role="alert">Could not load the daily loss limit: {query.error.message}</p>}
+    {view && <form onSubmit={event => { event.preventDefault(); if (dirty && valid && reasonOk) save.mutate(); }}>
+      <p role="status" data-testid="admin-daily-loss-today">
+        Today: {view.today.pnl_inr < 0 ? `−${rupees(view.today.pnl_inr)}` : rupees(view.today.pnl_inr)}
+        {view.today.halted_today ? ' · Halted for the rest of today' : view.today.level === 'warning' ? ' · Warning' : ''}
+        {' · In force: '}{view.in_force.enabled ? `halt at ${rupees(view.in_force.hard_halt_inr)}` : 'off'}
+        {view.own_limit ? ' (the user set a stricter limit)' : ''}
+      </p>
+      {!view.administrator_limit.enabled && view.administrator_limit.disabled_until_ms &&
+        <p role="note">Switched off until the end of today{view.administrator_limit.disabled_reason ? `: ${view.administrator_limit.disabled_reason}` : ''}.</p>}
+      <label>Warn at (₹)
+        <input type="number" min={1} step={100} aria-label="Warn at, rupees" value={warn} disabled={busy}
+          onChange={e => setDraft({ warn: e.target.value, halt })} /></label>
+      <label>Halt at (₹)
+        <input type="number" min={1} step={100} aria-label="Halt at, rupees" value={halt} disabled={busy}
+          onChange={e => setDraft({ warn, halt: e.target.value })} /></label>
+      {!valid && <p role="alert">Both are a loss above zero, and the halt cannot be smaller than the warning.</p>}
+      <label>Reason (recorded)
+        <input type="text" aria-label="Reason for this change" value={reason} maxLength={200} disabled={busy}
+          onChange={e => setReason(e.target.value)} /></label>
+      <p>{view.administrator_limit.is_default ? `On the shared default, ${rupees(view.default.hard_halt_inr)}.` : 'This user has your limit.'} Raising the limit does not reopen a day that already halted; use Resume today for that.</p>
+      <div className="admin-daily-loss-actions">
+        <button className="bac-btn bac-btn-primary" type="submit" disabled={!dirty || !valid || !reasonOk || busy}>Save limit</button>
+        {view.today.halted_today && <button className="bac-btn" type="button" disabled={!reasonOk || busy} onClick={() => resume.mutate()}>Resume today</button>}
+        {view.administrator_limit.enabled && <button className="bac-btn" type="button" disabled={!reasonOk || busy} onClick={() => offToday.mutate()}>Switch off until end of day</button>}
+        {!view.administrator_limit.is_default && <button className="bac-btn" type="button" disabled={!reasonOk || busy} onClick={() => reset.mutate()}>Use the shared default</button>}
+      </div>
+      {!reasonOk && <p className="bac-muted">Every change needs a short reason; it is kept in the audit log.</p>}
+      {failed && <p role="alert">{failed.error?.message} <button type="button" className="bac-btn" onClick={() => { [save, offToday, resume, reset].forEach(m => m.reset()); void query.refetch(); }}>Reload</button></p>}
     </form>}
   </section>;
 }
@@ -143,7 +214,7 @@ function SectionEditor({ userId, section, policy, focusGitHub=false }: { userId:
 
 export function AccessEditor({ userId,focusGitHub=false }: { userId: string;focusGitHub?:boolean }) {
   const query = useQuery({ queryKey: ['admin-configuration', userId], queryFn: () => api.get<ConfigurationCapabilities>(`${BASE}/${encodeURIComponent(userId)}/configuration-access`) });
-  return <div className="admin-access"><FeatureEditor userId={userId} />{!query.data?.administrator && <KiteLoginGrantEditor userId={userId} />}<h2>Settings permissions</h2>
+  return <div className="admin-access"><FeatureEditor userId={userId} />{!query.data?.administrator && <KiteLoginGrantEditor userId={userId} />}{query.data && !query.data.administrator && <DailyLossEditor userId={userId} />}<h2>Settings permissions</h2>
     {query.isLoading && <p role="status">Loading settings access…</p>}
     {query.isError && <p role="alert">{query.error.message}</p>}
     {query.data?.administrator ? <p>The designated administrator retains configuration authority.</p> : query.data && SECTIONS.map(section =>

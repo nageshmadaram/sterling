@@ -2,7 +2,7 @@
 broker-style stops, a virtual stop-out and a complete journal row, and no real order ever leaves.
 
 The fake Kite exchange plays the OWNER's live session: it supplies prices and the instrument master and
-nothing else. The Simulation tenant (``sim:default``) is booted the way ``tenant.boot_tenant`` does it and driven
+nothing else. The Simulation tenant (``sim:trader``) is booted the way ``tenant.boot_tenant`` does it and driven
 through the same production entry paths ``test_admission_dry_run`` drives for live: the Supertrend place
 callback, Gamma's ``_register_signals`` and Snapback's dispatcher cycle. Every order, GTT and fill below is a row
 in the SQLite virtual ledger; every test ends by reading the fake broker's audit log and asserting that no order,
@@ -18,7 +18,7 @@ from tests.e2e_live import scenarios as S
 from tests.e2e_live.machine import UID
 from tests.e2e_live.test_admission_dry_run import _fresh_live_machine
 
-SIM = "sim:default"
+SIM = f"sim:{UID}"
 
 
 # ───────────────────────────────────────────────────────────────────────────── harness

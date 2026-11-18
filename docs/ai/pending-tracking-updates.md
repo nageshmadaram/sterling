@@ -1,3 +1,75 @@
+## Main back to green — 18 November 2026
+
+- Status: pending; local implementation and validation complete. Live tracking
+  reconciliation remains pending.
+- Branch: `ccr-a3c0944b-vfrf8f-main-green`.
+- Goal: every backend and frontend test passes on `main`.
+- Scope: `backend/app/api/v1/endpoints/kite.py` (callback page brand colour), `backend/app/services/simulation/sim_client.py` (strict reads), `backend/tests/test_kite_auth_persistence.py` (reads #726's named theme colours), `frontend/src/sdl/literal-budget.json`, `docs/design/sdl-literal-debt-20261118.md`.
+
+```sterling-work-record
+{
+  "id": "pending:main-green-20261118",
+  "status": "pending",
+  "title": "Bring main back to green: callback brand colour, simulated strict reads, recorded colour debt",
+  "branch": "ccr-a3c0944b-vfrf8f-main-green",
+  "goal": "Three checks were red on main after other merges: the Kite callback page colours, the simulated client's signatures, and the design-literal budget.",
+  "scope": "backend/app/api/v1/endpoints/kite.py, backend/app/services/simulation/sim_client.py, frontend/src/sdl/literal-budget.json, docs/design/sdl-literal-debt-20261118.md. No trading, order or risk logic.",
+  "blocker": "The operator tracker runtime is not available in this cloud container.",
+  "plan": [
+    "Callback page: use the brand orange theme.ts now defines (#ff5722) so the page matches the app.",
+    "Simulated client: accept strict on get_orders and get_positions_raw like the real client, so strict callers such as the Telegram desk work for simulation tenants.",
+    "Literal budget: #726 was measured before #721 merged; record exactly what #721 added (lightV2.css, catalog.ts) and document it.",
+    "Dependencies: #697 bumped react to 19.3.1 but left react-dom at 19.2.6 (React refuses mismatched versions; 265 test files failed to load). #711 fixed it on main during this work; verified with both at 19.3.1."
+  ],
+  "verification": [
+    "Run the backend and frontend suites; expect no failures.",
+    "Complete a Kite login; the callback page uses the current Sterling orange."
+  ],
+  "validation": [
+    "Full frontend Vitest 3,671 passed in 418 files with react and react-dom both 19.3.1 (265 files failed to load before); tsc and the production build passed; the built app renders in Chromium with no React version error.",
+    "Full backend suite 13,709 passed, 0 failed with these backend fixes; the theme-token test was rewritten for #726's named colours and passes."
+  ],
+  "reconciliation": "Find or create the real KITE To-do item, save these details, read it back, set this record to reconciled and add the real todo_id."
+}
+```
+
+## Administrator daily-loss limit per Sterling user — 18 November 2026
+
+- Status: pending; local implementation and validation complete. Live tracking
+  reconciliation remains pending.
+- Branch: `ccr-a3c0944b-vfrf8f-daily-loss`.
+- Goal: the owner's chosen design — the administrator sets each Sterling user's daily-loss limit; users may only be stricter; a halt holds for the day until the administrator resumes; the administrator may switch it off only until the end of the day.
+- Scope: `backend/app/services/live_safety.py`, `backend/app/api/v1/endpoints/sterling_users.py`, `backend/app/api/v1/endpoints/kite.py`, wording in `live_runtime.py` and `kite_engine/service.py` (flatten acts only on a breach that holds now), `frontend` daily-loss panels, tests. No order, exit, drawdown or risk_pct code.
+
+```sterling-work-record
+{
+  "id": "pending:daily-loss-admin-limit-20261118",
+  "status": "pending",
+  "title": "Administrator daily-loss limit per Sterling user, stricter-of-two, day-long halt with Resume today",
+  "branch": "ccr-a3c0944b-vfrf8f-daily-loss",
+  "goal": "Regular users own the live accounts, but loosening the daily-loss limit was administrator-only on the caller's own account, so nobody could size a user's limit. Implement the owner's chosen design.",
+  "scope": "live_safety daily-loss configuration and state; administrator routes under /api/v1/auth/users/{id}/daily-loss; account route rules; Administration and Kite settings panels; tests and the e2e harness (operator is now a regular user). No order, exit, drawdown, risk_pct or correlation code.",
+  "blocker": "The operator tracker runtime is not available in this cloud container.",
+  "plan": [
+    "In force: the stricter of the administrator's limit (shipped default until set) and the user's own; simulation tenants unchanged.",
+    "Users may be stricter and undo their own tightening up to the administrator's limit; never past it and never off.",
+    "A halt holds for the rest of the IST day; loosening or a recovering mark does not reopen; Resume today does, and it re-engages on a new breach. Flatten-on-breach acts only on a breach that holds now.",
+    "The administrator can switch it off only until the end of the day; every administrator decision is audited with a reason.",
+    "Existing user limits looser than the default are carried over once as the administrator's limit, so no limit in force changes on deploy."
+  ],
+  "verification": [
+    "Administration > Users > a user > Daily loss: set a limit with a reason; the user's Kite settings show it and refuse a looser value.",
+    "As the user set a stricter limit; it binds at once. Reach the limit; new entries stop; raise the limit; entries stay stopped; Resume today reopens them.",
+    "Switch off until end of day; it is back on the next day. Exits are never blocked."
+  ],
+  "validation": [
+    "New backend tests (12) for every rule above, account-route tests updated, e2e harness now a regular user with administrator-set limit: all 33 e2e pass, including the two administrator-login tests that failed since the Kite login rule.",
+    "Frontend: user panel 9 tests and Administration panel 5 tests; tsc passed. Full suites recorded in the pull request."
+  ],
+  "reconciliation": "Find or create the real KITE To-do item, save these details, read it back, set this record to reconciled and add the real todo_id."
+}
+```
+
 ## One administrator switch for a Sterling user's Kite credentials — 14 November 2026
 
 - Status: pending; local implementation and validation complete. Live tracking
@@ -275,3 +347,104 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
   "reconciliation": "When the real Sterling To-do operator is available, find or create the corresponding To-do entry, save the exact user request, PR, acceptance checks and actual validation results, read it back, and only then replace this pending reference with a genuine saved ID."
 }
 ```
+
+
+## Mobile overlays, workspace state and PR delivery — 18 November 2026
+
+- Branch: `fix/mobile-overlays-pr-trace-20261118`
+- Pull request: https://github.com/nageshmadaram/sterling/pull/718
+- Status: source repaired on draft PR; running app, exact-commit test execution, review and publication are unverified.
+
+```sterling-work-record
+{
+  "id": "pending:mobile-overlays-pr-trace-20261118",
+  "status": "pending",
+  "title": "Repair Sterling mobile overlays, active workspace highlighting, and interactive PR delivery report",
+  "branch": "fix/mobile-overlays-pr-trace-20261118",
+  "goal": "Make phone account settings, workspace selection and GitHub PR reporting usable without horizontal clipping, duplicate scroll owners, lost selection or misleading release states.",
+  "scope": "Frontend WorkspaceChooser and WorkspaceRouter, profile/theme preview CSS, PullRequestReportPane, DeliveryFlowView, ReleaseControlSection, dedicated responsive stylesheet and synthetic unit/e2e tests. No backend runtime, broker order or risk gate change.",
+  "blocker": "Sterling's authenticated KITE To-do runtime and Ubuntu deployment host are inaccessible from this session; the assigned Box cannot be started because its balance is empty. GitHub Actions jobs did not start test steps, and Travis preflight rejected the missing work record.",
+  "plan": [
+    "Preserve the existing role/feature gates while giving the active workspace an accessible soft-orange selected state.",
+    "Constrain profile, preview and chooser overlays to the phone visual viewport; give GitHub reporting one vertical touch-scroll owner.",
+    "Bind the PR dropdown to both delivery stages and read-only exact-commit release evidence, retaining stale/unverified states.",
+    "Correct required PR metadata, test the changed UI and static contracts, then use protected merge and the frontend-only publisher after exact release checks."
+  ],
+  "verification": [
+    "1. On Android and iPhone at 320-430 CSS px, open account settings; scroll Appearance, Profile, Security and Sessions and verify no horizontal crop and every tab remains reachable.",
+    "2. Open workspace chooser from Kite, Echo, Space and GitHub; the active destination has a pale-orange fill and a Current workspace label, while denied Kite remains unavailable.",
+    "3. On GitHub, choose a PR number in the top dropdown; verify the seven-stage diagram and release evidence point to the same exact PR/SHA; try a stale/unavailable PR and expect unknown states.",
+    "4. Scroll to the release controls on a phone; verify refresh, PR filters, workflow rows and manual PR lookup remain reachable and that the page cannot scroll horizontally.",
+    "5. After any authorized merge and publication, compare the exact local/dev/public UI SHA to the merged main commit and confirm backend SAFE_MODE/HALT and broker state remain unchanged."
+  ],
+  "validation": [
+    "Source audit found mobile overlay clipping, nested GitHub scroll ownership, missing active-workspace styling and independent PR selections; frontend-only changes and synthetic tests are staged in PR #718.",
+    "GitHub Actions 7 workflows on initial candidate e5466d2982745c94380c4164375411791cf7b0eb recorded failures with zero available job steps; no passing tests can be inferred.",
+    "Travis build 279209510 ran preflight, rejected missing work-record metadata; frontend fallback and trading-safety stages were canceled, not passing.",
+    "Connected Box host is hibernated with no credits; local TypeScript, Vitest, Playwright, phone browser and release publisher have not run in this session.",
+    "GitHub PR source and metadata are accessible; main branch-protection reads return HTTP 403 via the connected integration; current production identity is unverified."
+  ],
+  "reconciliation": "When access to the real KITE To-do returns, find or create its item for PR #718, save these goals, status, validation and blocker details, read back the saved 12-character ID, mark this record reconciled and retain its history."
+}
+```
+
+## Sterling V3 experience foundation — 18 November 2026
+
+- Status: draft PR #720, pending review; not deployed.
+- Scope: login, shared chrome, information pages and permission-aware navigation only.
+
+```sterling-work-record
+{
+  "id": "pending:experience-v3-20261118",
+  "status": "pending",
+  "title": "Sterling V3 branded entry, permission-aware workspace selection, shared information footer",
+  "branch": "design/sterling-experience-v3-20261118",
+  "goal": "Establish an original premium responsive design for sign in, MFA and shared navigation without revealing trading UI to accounts lacking a KITE grant.",
+  "scope": "frontend auth presentation, shared footer/overlay styling, help/about routes, chooser Kite visibility and product documentation; no order/broker execution code.",
+  "blocker": "Live Sterling To-do tracker and local host not accessible in this session; Box reports no credits. GitHub source can be reviewed, but automated tests and live acceptance have not run.",
+  "plan": [
+    "Add entitlement-neutral login/MFA brand frame and scoped styling.",
+    "Add functional responsive information footer and About/Help pages.",
+    "Hide unassigned KITE entries in chooser and unauthorized shell headings.",
+    "Review source changes and run frontend checks on a working checkout before any release."
+  ],
+  "verification": [
+    "Open /login on mobile and desktop; form fields and MFA/recovery paths remain functional, brand and footer display without trade information.",
+    "Sign in as an account without KITE: chooser, header and footer do not expose trading or KITE; direct /kite is denied by policy.",
+    "Sign in with KITE granted: chooser and footer expose KITE; Echo and Space remain available only when granted.",
+    "Open the account menu on phone and desktop; check overlay focus, background scrolling, help/about links and 200% zoom.",
+    "Run npm run build, unit and Playwright tests in a checkout; manually verify the exact published commit before promotion."
+  ],
+  "validation": [
+    "Source-only review at branch creation; automated build, accessibility, browser acceptance, live host and deployment NOT RUN because no executable project checkout is available in this session.",
+    "Backend code and broker execution untouched; no production release or approval implied."
+  ],
+  "reconciliation": "Use the existing KITE > To-do to create/find the tracked item; save the goal, branch, PR, evidence and blockers and read it back; mark this record reconciled with the actual saved todo_id."
+}
+```
+
+
+### Sterling V3 draft PR review update — 18 November 2026
+- Draft PR: https://github.com/nageshmadaram/sterling/pull/720
+- Latest reviewed source commit: `595d2046cb3c1058c7ca8ceea106c83ae53f4f9c`.
+- Implemented on the feature branch: editorial authenticated overview, visible active workspace selector, permission-filtered footer navigation, compact account menu advanced themes, dialog state and mobile scroll safeguards.
+- GitHub Actions on this commit: frontend typecheck, Vitest, Work record and mobile checks show failure **without any recorded job steps** (0 steps in GitHub job details; each finished within seconds). They are not successful tests and they do not establish application-code failures. The reason the platform did not run these steps is unverified.
+- Travis pull request build: created/queued; no passing result established.
+- Local executable checkout: unavailable; Box cloud computer access refused due exhausted wallet. Build, browser and live-host acceptance not run.
+- Remaining: run local frontend build/tests, audit modified CSS against existing presets and iPhone Safari, test the new menu and selector, page-by-page migrate KITE/Echo/Space/Administration, and secure independent release approval.
+- Release: PR remains draft, unmerged, undeployed. Broker execution remains blocked.
+
+
+### Sterling V3 phase-3 acceptance register — 18 November 2026
+
+- PR: https://github.com/nageshmadaram/sterling/pull/720 (draft; not merged/deployed).
+- Source implementation commit: `34cab8d1d75a6b1c86d8cdbf2e5aadfd8e5504f8` (documentation commits followed).
+- Workstream 1: Public login/MFA reused and new 320–1440px public-route Playwright cases authored; actual frontend build and MFA/device acceptance **NOT RUN**.
+- Workstream 2: Shared KITE module typography, cards, focus and responsive settings CSS added; new protection prevents unassigned direct KITE URLs applying the KITE skin, browser title or persisted workspace. Internal data-heavy modules have **NOT** received full physical-device acceptance.
+- Workstream 3: Echo/Space studio headers and mobile/landscape presentation upgraded without changing protected iframe lifecycle. WebKit/Chromium touch tests authored for one active player, drawer continuity and workspace transitions; real playback/fullscreen **UNVERIFIED**.
+- Workstream 4: Administration directory and GitHub PR layout upgraded. PR selector now preserves a validated ID in `?pr=...` and synchronizes delivery stages and Release Control, with unit and mobile browser tests authored; executed test evidence **MISSING**.
+- Workstream 5: Responsive acceptance specs added, including mobile device emulation and short public viewports. Native iPhone Safari/Android, zoom, screen-reader and axe acceptance **PENDING**.
+- GitHub check evidence for source SHA: 17 failure conclusions; Frontend Type Check, Vitest, Work record and mobile-checks each had **0 recorded job steps**. They do not establish executed tests; not releasable. Travis PR check was queued.
+- Local build blocked: current tool environment cannot resolve GitHub from the container; connected Box machine previously refused work due empty wallet. Do not report tests as passing or a successful deployment.
+- Verification must use an **isolated detached Git worktree** with a free-disk guard; do not switch the live production checkout or restart the running manager/backend.
+- Safety constraints unchanged: SHADOW/SAFE_MODE/HALT; no broker execution, order mutation, bypassed protections, or unsanctioned release.

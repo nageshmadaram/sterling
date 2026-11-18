@@ -56,7 +56,7 @@
 }
 .workspace-shell .workspace-header nav button,
 .workspace-shell .sterling-header .unified-view-toggle {
-  border-radius: 8px !important;
+  border-radius: var(--sdl-radius-md) !important;
 }
 .workspace-shell :is(.workspace-header nav button, .unified-view-toggle)[aria-current="page"] {
   background: var(--polish-soft) !important;

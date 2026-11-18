@@ -244,7 +244,8 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
             await page.getByRole('menuitemradio',{name:/Europe/}).click();
           } else {
             await page.getByRole('button',{name:'Menu'}).click();
-            await expect(page.getByRole('button',{name:/Europe/})).toBeVisible();
+            await page.locator('details.sx-theme-list summary').click();
+             await expect(page.getByRole('button',{name:/Europe/})).toBeVisible();
             await page.getByRole('button',{name:/Europe/}).click();
           }
           await expect(page.locator('html')).toHaveAttribute('data-appearance','europe');
@@ -254,12 +255,14 @@ for (const route of ['/', '/kite', '/administration', '/tv', '/radio'] as const)
         // Regression: Magic must be reachable from every workspace's account menu.
         if (route === '/' && mode === 'light') {
           await page.getByRole('button',{name:'Menu'}).click();
-          await page.getByRole('button',{name:'Magic Dark',exact:true}).click();
+          if ((await page.locator('details.sx-theme-list').getAttribute('open')) === null) await page.locator('details.sx-theme-list summary').click();
+           await page.getByRole('button',{name:'Magic Dark',exact:true}).click();
           await expect(page.locator('html')).toHaveAttribute('data-appearance','magic-dark');
           await expect(page.locator('html')).toHaveAttribute('data-theme','dark');
           expect(pageErrors,'Theme selection must not cause runtime errors').toEqual([]);
           await page.getByRole('button',{name:'Menu'}).click();
-          await page.getByRole('button',{name:'Meridian',exact:true}).click();
+          if ((await page.locator('details.sx-theme-list').getAttribute('open')) === null) await page.locator('details.sx-theme-list summary').click();
+           await page.getByRole('button',{name:'Meridian',exact:true}).click();
           await expect(page.locator('html')).toHaveAttribute('data-appearance','meridian');
           await expect(page.locator('html')).toHaveAttribute('data-theme','light');
           expect(pageErrors,'Meridian selection must not cause runtime errors').toEqual([]);

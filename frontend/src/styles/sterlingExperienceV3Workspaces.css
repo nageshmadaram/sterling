@@ -1,0 +1,315 @@
+/* Sterling Experience V3 / domain migration.
+ * Protected player iframes, broker order widgets, status semantics and financial
+ * tables remain owned by their original components. Scope is shared presentation. */
+
+/* KITE — give every module a consistent editorial introduction without
+   touching order lifecycle controls, price/status colors or chart coordinates. */
+.stellar-app[data-workspace="kite"] .st-stage :is(.st-kite-runtime,.st-runtime-content,.st-module-body){
+  min-width:0;max-width:100%;
+}
+.stellar-app[data-workspace="kite"] .st-page-heading{
+  min-width:0;gap:14px;padding-top:clamp(16px,2.5vw,34px);
+  border-bottom:1px solid var(--border-subtle);margin-bottom:16px;
+}
+.stellar-app[data-workspace="kite"] .st-page-heading h1{
+  font-family:var(--sx-serif);font-size:clamp(30px,3.3vw,47px);
+  font-weight:400;line-height:1.12;letter-spacing:-.043em;
+  text-wrap:balance;overflow-wrap:anywhere;
+}
+.stellar-app[data-workspace="kite"] .st-page-heading .st-eyebrow{
+  letter-spacing:.14em;font-size:var(--sdl-type-caption-size);color:var(--text-muted);
+}
+.stellar-app[data-workspace="kite"] .st-workbench,
+.stellar-app[data-workspace="kite"] .st-dashboard-grid,
+.stellar-app[data-workspace="kite"] .st-region-content{
+  min-width:0;max-width:100%;
+}
+.stellar-app[data-workspace="kite"] :is(.st-card,.st-metric,.st-research-region){
+  border-color:var(--border-subtle);border-radius:var(--sx-radius-control);
+}
+.stellar-app[data-workspace="kite"] .st-card-head{
+  min-width:0;gap:12px;border-bottom:1px solid var(--border-subtle);
+}
+.stellar-app[data-workspace="kite"] .st-card-head h2{
+  font-size:clamp(15px,1.35vw,19px);letter-spacing:-.027em;
+  font-weight:650;line-height:1.25;
+}
+.stellar-app[data-workspace="kite"] .st-card-head p{
+  line-height:1.5;overflow-wrap:anywhere;
+}
+.stellar-app[data-workspace="kite"] .st-module-body :is(.pcr-pane,.sterling-signal-board,.kite-settings-hub,.kite-settings-layout){
+  min-width:0;max-width:100%;
+}
+.stellar-app[data-workspace="kite"] .st-module-body :is(.kite-settings-layout>main,.connect-pane){
+  min-width:0;max-width:100%;
+}
+.stellar-app[data-workspace="kite"] .st-module-body .kite-settings-layout>main{
+  padding:clamp(14px,2vw,28px)!important;
+}
+.stellar-app[data-workspace="kite"] .st-module-body .kite-settings-layout>nav{
+  min-width:0;max-width:235px;
+}
+.stellar-app[data-workspace="kite"] .st-module-body .settings-page-header{
+  min-width:0;overflow-wrap:anywhere;
+}
+.stellar-app[data-workspace="kite"] .st-module-body :is(.st-data-table,.sb-head,.sb-row){
+  font-variant-numeric:tabular-nums;
+}
+.stellar-app[data-workspace="kite"] .st-region-content :is(button,[role="tab"]):focus-visible,
+.stellar-app[data-workspace="kite"] .st-module-body :is(button,[role="tab"],input,select):focus-visible{
+  outline:2px solid var(--border-focus);outline-offset:2px;
+}
+/* No forced responsive stacking of the trading blotter. Existing bounded
+   horizontal table scrolling and risk labels must remain operable. */
+@media(max-width:760px){
+  .stellar-app[data-workspace="kite"] .st-page-heading{
+    padding-block:18px 15px;
+  }
+  .stellar-app[data-workspace="kite"] .st-page-heading h1{font-size:clamp(27px,7vw,36px)}
+  .stellar-app[data-workspace="kite"] .st-module-body .kite-settings-layout>main{
+    padding:14px 12px 28px!important;
+  }
+}
+
+/* Echo + Space — a deliberate, compact studio identity above existing
+   independently secured radio/TV players. Never overlay the playback viewport. */
+.stellar-app[data-workspace="radio"] .st-stage,
+.stellar-app[data-workspace="tv"] .st-stage{
+  overflow:hidden;min-height:0;
+}
+.stellar-app .st-stage .stellar-media-workspace{
+  min-width:0;min-height:0;max-height:100%;overflow:hidden;
+}
+.stellar-app .st-stage .stellar-media-studio{
+  position:relative;isolation:isolate;
+  display:flex;justify-content:space-between;align-items:center;
+  gap:clamp(12px,2vw,28px);
+  min-width:0;flex:0 0 auto;
+  min-height:76px;padding:13px clamp(18px,3vw,38px);
+  border-bottom:1px solid var(--border-subtle);
+  background:radial-gradient(ellipse 45% 110% at 95% 20%,var(--sdl-rgba-v3-023),transparent 100%),
+   var(--bg-card);
+  overflow:hidden;
+}
+.stellar-app[data-workspace="radio"] .st-stage .stellar-media-studio{
+  background:radial-gradient(ellipse 45% 100% at 94% 20%,var(--sdl-rgba-v3-019),transparent 100%),
+   var(--bg-card);
+}
+.stellar-app .st-stage .stellar-media-studio::after{
+  content:"";position:absolute;width:220px;aspect-ratio:1;
+  right:-72px;top:-147px;z-index:-1;pointer-events:none;
+  border:1px solid color-mix(in srgb,var(--st-accent) 20%,transparent);
+  border-radius:50%;box-shadow:0 0 0 20px color-mix(in srgb,var(--st-accent) 3%,transparent),
+   0 0 0 54px color-mix(in srgb,var(--st-accent) 2%,transparent);
+}
+.stellar-app .st-stage .stellar-media-studio>div{min-width:0;flex:0 1 auto}
+.stellar-app .st-stage .stellar-media-studio .st-eyebrow{
+  display:block;margin:0 0 5px;color:var(--text-muted);
+  font-size:10px;letter-spacing:.15em;text-transform:uppercase;
+}
+.stellar-app .st-stage .stellar-media-studio h1{
+  color:var(--text-primary);margin:0;
+  font:400 clamp(22px,2.5vw,34px)/1.12 var(--sx-serif);
+  letter-spacing:-.04em;text-wrap:balance;
+}
+.stellar-app .st-stage .stellar-media-studio>p{
+  min-width:0;max-width:310px;color:var(--text-secondary);
+  font-size:var(--sdl-type-footnote-size);line-height:1.5;margin:0;text-align:right;
+}
+.stellar-app .st-media-toolbar{
+  min-width:0;max-width:100%;overflow-x:auto;
+  overscroll-behavior-x:contain;
+  -webkit-overflow-scrolling:touch;
+}
+.stellar-app .st-stage .workspace-media-layer>.workspace-media{
+  min-height:0;max-height:100%;
+}
+@media(max-width:760px){
+  .stellar-app .st-stage .stellar-media-studio{
+    min-height:56px;padding:9px 14px;gap:7px;
+  }
+  .stellar-app .st-stage .stellar-media-studio h1{font-size:23px}
+  .stellar-app .st-stage .stellar-media-studio .st-eyebrow{font-size:9px;margin-bottom:3px}
+  .stellar-app .st-stage .stellar-media-studio>p{display:none}
+  .stellar-app .st-media-toolbar{min-height:44px;padding:4px 12px}
+}
+@media(max-height:600px) and (orientation:landscape){
+  .stellar-app .st-stage .stellar-media-studio{display:none}
+  .stellar-app .st-stage>.workspace-media-deck[data-active=true]{min-height:0}
+}
+
+/* Administration — scannable people and permission management, using the same
+   visual hierarchy while retaining its existing backend-confirmed mutations. */
+.stellar-app[data-workspace="administration"] .administration{
+  min-width:0;max-width:100%;overflow-x:clip;
+}
+.stellar-app[data-workspace="administration"] .directory-heading{
+  min-width:0;padding-bottom:22px;
+  border-bottom:1px solid var(--border-subtle);
+  margin-bottom:22px;
+}
+.stellar-app[data-workspace="administration"] .directory-heading h1{
+  font:400 clamp(32px,3.7vw,54px)/1.1 var(--sx-serif);
+  letter-spacing:-.047em;color:var(--text-primary);
+}
+.stellar-app[data-workspace="administration"] .directory-heading p{
+  max-width:70ch;line-height:1.65;
+}
+.stellar-app[data-workspace="administration"] .admin-sections{
+  min-width:0;max-width:100%;
+  scrollbar-width:thin;overscroll-behavior-x:contain;
+}
+.stellar-app[data-workspace="administration"] .admin-sections button{
+  min-height:44px;flex:none;white-space:nowrap;
+  border-radius:10px;transition:background-color var(--sx-transition);
+}
+.stellar-app[data-workspace="administration"] .admin-sections button[aria-current="page"]{
+  background:var(--accent-soft);color:var(--text-primary);
+  box-shadow:inset 3px 0 var(--st-accent);
+}
+.stellar-app[data-workspace="administration"] .admin-summary{
+  overflow:hidden;border-radius:var(--sx-radius-card);
+  background:var(--bg-card);
+}
+.stellar-app[data-workspace="administration"] :is(.directory-people,.directory-detail){
+  min-width:0;max-width:100%;border-radius:var(--sx-radius-card);
+}
+.stellar-app[data-workspace="administration"] .directory-person.selected{
+  border-left:3px solid var(--st-accent);
+}
+.stellar-app[data-workspace="administration"] .directory-person>button{
+  min-height:44px;min-width:0;
+}
+.stellar-app[data-workspace="administration"] .directory-user-heading{
+  min-width:0;flex-wrap:wrap;
+}
+.stellar-app[data-workspace="administration"] .directory-detail-tabs{
+  max-width:100%;overscroll-behavior-x:contain;
+}
+.stellar-app[data-workspace="administration"] .directory-section-heading{
+  gap:12px;flex-wrap:wrap;
+}
+.stellar-app[data-workspace="administration"] .directory-access-summary{
+  min-width:0;max-width:100%;
+}
+@media(max-width:700px){
+  .stellar-app[data-workspace="administration"] .directory-heading h1{font-size:36px}
+  .stellar-app[data-workspace="administration"] .directory-heading{gap:14px}
+  .stellar-app[data-workspace="administration"] .admin-summary{
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+  .stellar-app[data-workspace="administration"] .directory-layout{
+    display:block;min-width:0;
+  }
+  .stellar-app[data-workspace="administration"] .directory-access-summary{
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:8px;
+  }
+}
+@media(max-width:380px){
+  .stellar-app[data-workspace="administration"] .directory-access-summary{
+    grid-template-columns:minmax(0,1fr);
+  }
+}
+
+/* GitHub/PR — editorial release evidence, one vertical scroll owner, small
+   horizontal scroll regions for wide tables/stage diagrams, no simulated CI. */
+.stellar-app[data-workspace="github"] .st-stage{
+  overflow:hidden;min-height:0;
+}
+.stellar-app[data-workspace="github"] .st-stage>.github-workspace{
+  min-width:0;width:100%;height:100%;max-height:100%;
+  overflow-x:hidden;overflow-y:auto;
+  overscroll-behavior-y:contain;
+  -webkit-overflow-scrolling:touch;
+}
+.stellar-app[data-workspace="github"] .github-workspace>header{
+  border-bottom:1px solid var(--border-subtle);
+  padding-bottom:22px;margin-bottom:22px;
+}
+.stellar-app[data-workspace="github"] .github-workspace>header h1{
+  font:400 clamp(33px,4.2vw,58px)/1.1 var(--sx-serif);
+  letter-spacing:-.047em;
+}
+.stellar-app[data-workspace="github"] .github-workspace>header>span{
+  letter-spacing:.16em;
+}
+.github-workspace .sterling-pr-report{
+  min-width:0;max-width:100%;overflow:visible;
+}
+.github-workspace .sterling-pr-report .release-container{
+  min-width:0;max-width:100%;overflow:visible;
+}
+.github-workspace .sterling-pr-report .release-hero h2{
+  font:400 clamp(28px,3vw,44px)/1.15 var(--sx-serif);
+  letter-spacing:-.035em;
+}
+.github-workspace .sterling-pr-report .pr-report-target{
+  position:sticky;top:0;z-index:4;
+  min-width:0;max-width:100%;gap:12px;
+  border:1px solid var(--rc-border);
+  box-shadow:0 6px 22px var(--sdl-rgba-v3-001);
+  backdrop-filter:blur(12px);
+}
+.github-workspace .sterling-pr-report .pr-report-target label,
+.github-workspace .sterling-pr-report .pr-report-target select{
+  min-width:0;max-width:100%;
+}
+.github-workspace .sterling-pr-report .pr-report-target select{
+  font-size:16px;min-height:48px;
+}
+.github-workspace :is(.delivery-flow-viewport,.pr-report-table-wrap,.release-control-matrix-wrap){
+  min-width:0;max-width:100%;
+  overscroll-behavior-x:contain;
+  -webkit-overflow-scrolling:touch;
+}
+.github-workspace .sterling-pr-report .pr-report-stats{
+  gap:10px;
+}
+.github-workspace .sterling-pr-report .pr-report-stat{
+  min-width:0;min-height:90px;padding:15px;
+}
+.github-workspace .sterling-pr-report .pr-report-stat strong{
+  font-variant-numeric:tabular-nums;
+}
+.github-workspace .sterling-pr-report :is(button,select,input,summary):focus-visible{
+  outline:2px solid var(--border-focus);outline-offset:3px;
+}
+@media(max-width:760px){
+  .stellar-app[data-workspace="github"] .github-workspace{padding:16px 13px 26px}
+  .github-workspace .sterling-pr-report .pr-report-target{position:static}
+  .github-workspace .sterling-pr-report .pr-report-stats{
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+  .github-workspace .sterling-pr-report .pr-report-stat{min-height:75px;padding:11px}
+  .github-workspace .sterling-pr-report .pr-report-tools{
+    display:grid;grid-template-columns:minmax(0,1fr);gap:12px;
+  }
+  .github-workspace .sterling-pr-report .pr-report-tools :is(input,select){
+    min-height:44px;font-size:16px;
+  }
+  .github-workspace .sterling-pr-report .pr-report-table-wrap{overflow-x:auto}
+  .github-workspace .sterling-pr-report .release-hero-title{min-width:0}
+}
+@media(max-width:400px){
+  .github-workspace .sterling-pr-report .pr-report-stats{
+    grid-template-columns:minmax(0,1fr);
+  }
+}
+/* Ensure heavy overlays are their own internal scroll containers at 200% zoom
+   instead of expanding or scaling the document. */
+@media(max-width:760px){
+  body>.sterling-profile-modal .profile-panel.profile-panel-redesign,
+  .account-menu.sdl-account .account-menu-content{
+    overscroll-behavior:contain;
+    -webkit-overflow-scrolling:touch;
+  }
+  body>.sterling-profile-modal .profile-panel.profile-panel-redesign :is(input,select,textarea){
+    max-width:100%;min-width:0;font-size:16px;
+  }
+}
+@media(prefers-reduced-motion:reduce){
+  .stellar-app[data-workspace="administration"] .admin-sections button{
+    transition:none;
+  }
+}

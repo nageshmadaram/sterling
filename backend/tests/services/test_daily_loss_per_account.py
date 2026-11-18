@@ -108,12 +108,19 @@ def test_a_tightened_threshold_binds_without_a_restart(monkeypatch):
     assert decision.code == "daily_loss_halt"
 
 
-def test_disabling_the_breaker_for_one_account_leaves_the_others_armed(monkeypatch):
+def test_the_administrator_switching_one_account_off_leaves_the_others_armed(monkeypatch):
     from app.services.kite_engine import state
     monkeypatch.setattr(state, "daily_realized_pnl_strict", lambda uid, **kw: -50_000.0)
 
-    live_safety.configure_daily_loss(
-        live_safety.DailyLossConfig(enabled=False, soft_warn_inr=-1_000.0, hard_halt_inr=-1_500.0),
-        uid="off")
+    _admin_switches_daily_loss_off_today("off")
     assert live_safety.daily_loss_state(uid="off")["level"] == "clear"
     assert live_safety.daily_loss_state(uid="on")["level"] == "halt"
+
+
+def _admin_switches_daily_loss_off_today(uid):
+    """Only the administrator can switch a user's breaker off, and only until the end of the day."""
+    import json as _json, time as _time
+    from app.services import db as _db
+    _db.set_config(f"daily_loss_ceiling_{uid}", _json.dumps({
+        "enabled": True, "soft_warn_inr": -1000.0, "hard_halt_inr": -1500.0, "flatten_on_breach": False,
+        "disabled_until_ms": int(_time.time() * 1000) + 3_600_000}))

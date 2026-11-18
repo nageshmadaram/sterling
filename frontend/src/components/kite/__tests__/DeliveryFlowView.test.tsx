@@ -95,7 +95,7 @@ it('shows independently observed running locations and persists both layout choi
 
 it('never attributes the published main build to an open PR with a different head',async()=>{
  view();await screen.findByText('All 3 verified');
- fireEvent.change(screen.getByRole('combobox',{name:'Follow'}),{target:{value:'541'}});
+ fireEvent.change(screen.getByRole('combobox',{name:'Follow PR delivery'}),{target:{value:'541'}});
  expect(screen.getByText('Awaiting merge')).toBeVisible();
  expect(screen.queryByText('All 3 verified')).toBeNull();
  expect(screen.getByText('No matching build')).toBeVisible();
@@ -171,7 +171,7 @@ it('gives readers shared evidence without sign-in or configuration controls',asy
 
 it('places manual continuation inside the CI step in both flow orientations',async()=>{
  view();await screen.findByText('All 3 verified');
- fireEvent.change(screen.getByRole('combobox',{name:'Follow'}),{target:{value:'541'}});
+ fireEvent.change(screen.getByRole('combobox',{name:'Follow PR delivery'}),{target:{value:'541'}});
  const ci=screen.getByText('CI checks').closest('li')!;
  const continuation=within(ci).getByText('Continue manually');
  expect(continuation.closest('details')).toHaveClass('delivery-ci-action');

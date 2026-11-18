@@ -17,7 +17,7 @@ import './watchlistResponsive.css';
 
 const S = {
   container: { display: 'flex', flexDirection: 'column' as const, height: '100%', background: t.bg, fontFamily: t.fontFamily },
-  searchContainer: { padding: '12px 16px', borderBottom: `1px solid ${t.border}`, background: t.bg, display: 'flex', gap: 12, alignItems: 'center', position: 'sticky' as const, top: 0, zIndex: 10 },
+  searchContainer: { padding: '12px 16px', borderBottom: `1px solid ${t.border}`, background: t.bg, display: 'flex', gap: 12, alignItems: 'center', position: 'sticky' as const, top: 0, zIndex: "var(--sdl-layer-sticky)" },
   search: { flex: 1, background: t.bg, color: t.text, border: 'none', padding: '8px 32px 8px 12px', fontFamily: 'inherit', fontSize: 13, outline: 'none' },
   listContainer: { flex: 1, minWidth: 0, minHeight: 0, overflowX: 'hidden' as const, overflowY: 'auto' as const },
   hint: { color: t.dim, fontSize: 12 },
@@ -706,7 +706,7 @@ export function SterlingWatchList({ onOpenInstrument }: { onOpenInstrument?: (sy
 
   return (
     <div className="sterling-watchlist" style={S.container}>
-      <div style={{ position: 'sticky', top: 0, zIndex: 10 }}>
+      <div style={{ position: 'sticky', top: 0, zIndex: "var(--sdl-layer-sticky)" }}>
         <KiteSearchBar 
           query={query} 
           setQuery={setQuery} 

@@ -35,12 +35,12 @@ class Outcome:
                 f"first_refusal={self.first_refusal!r} detail={self.detail}")
 
 
-def http(machine, method: str, path: str, **kw):
-    """One request against the real FastAPI app, as the operator's browser would send it."""
+def http(machine, method: str, path: str, *, as_user: str = UID, **kw):
+    """One request against the real FastAPI app, as that user's browser would send it."""
     from starlette.testclient import TestClient
 
     main = machine.m("main")
-    client = TestClient(main.app, raise_server_exceptions=False)
+    client = TestClient(main.app, raise_server_exceptions=False, headers={"X-User-Id": as_user})
     return client.request(method, f"/api/v1{path}", **kw)
 
 
@@ -397,9 +397,19 @@ async def drive_supertrend_scan(machine) -> Outcome:
 
 def operator_sets_daily_loss(machine, hard_halt_inr: float = -200_000.0,
                              soft_warn_inr: float = -150_000.0) -> None:
-    """The operator's one required setting: the loss they accept in a day, through the API."""
-    resp = http(machine, "PUT", "/kite/risk/daily-loss", json={
-        "enabled": True, "soft_warn_inr": soft_warn_inr, "hard_halt_inr": hard_halt_inr})
+    """The one required setting: the administrator sets the loss this user may take in a day."""
+    from tests.e2e_live.machine import ADMIN_UID
+    resp = http(machine, "PUT", f"/auth/users/{UID}/daily-loss", as_user=ADMIN_UID, json={
+        "soft_warn_inr": soft_warn_inr, "hard_halt_inr": hard_halt_inr,
+        "reason": "sized for this account"})
+    assert resp.status_code == 200, resp.text
+
+
+def administrator_resumes_today(machine, reason: str = "limit raised after review") -> None:
+    """The administrator lifts today's daily-loss halt for this user."""
+    from tests.e2e_live.machine import ADMIN_UID
+    resp = http(machine, "POST", f"/auth/users/{UID}/daily-loss/resume-today", as_user=ADMIN_UID,
+                json={"reason": reason})
     assert resp.status_code == 200, resp.text
 
 
@@ -433,7 +443,7 @@ async def drive_snapback_manual(machine, *, ask: float = 300.0,
     st.rows = [snapback_row(machine, ask=ask, signal_id=signal_id)]
     st.last_scan_ms = snapback.ist_now_ms()
     await dispatcher.cycle(UID)                 # the loop's own pass: heartbeat, reconciliation
-    user = auth.UserContext(user_id=UID, username="admin", role="admin")
+    user = auth.UserContext(user_id=UID, username=UID, role="user")
     out = Outcome("snapback-manual")
     before = len(ex.order_posts)
     try:

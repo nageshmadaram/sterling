@@ -1,6 +1,6 @@
 import React from 'react';
 import {
-  BORDER, Field, MUTED, Section, Switch, TEXT, inputStyle,
+  BORDER, Field, MUTED, Section, TEXT, inputStyle,
 } from './kiteSettingsPrimitives';
 import { ConfigNote, PanelCard, SettingsDraftBar } from './config/ConfigPrimitives';
 import { useUnsavedDraftGuard } from './config/unsavedDraftGuard';
@@ -43,17 +43,21 @@ export function DailyLossLimitPanel() {
   const halt = draft ? draft.halt : String(Math.abs(data.hard_halt_inr));
   const warnNum = Number(warn);
   const haltNum = Number(halt);
+  // The administrator sets the most this user may lose in a day; the user may only be stricter.
+  const adminLimit = data.administrator_limit;
+  const adminMax = adminLimit && adminLimit.enabled ? Math.abs(adminLimit.hard_halt_inr) : null;
+  const withinAdmin = adminMax == null || haltNum <= adminMax;
   const valid = Number.isFinite(warnNum) && Number.isFinite(haltNum)
-    && warnNum > 0 && haltNum > 0 && haltNum >= warnNum;
+    && warnNum > 0 && haltNum > 0 && haltNum >= warnNum && withinAdmin;
   const dirty = draft != null
     && (warnNum !== Math.abs(data.soft_warn_inr) || haltNum !== Math.abs(data.hard_halt_inr));
 
   const levelColour = data.level === 'halt' ? 'var(--k-red)'
     : data.level === 'warning' ? 'var(--k-orange)' : MUTED;
 
-  const apply = (over: Partial<{ enabled: boolean }> = {}) => {
+  const apply = () => {
     save.mutate({
-      enabled: over.enabled ?? data.enabled,
+      enabled: true,
       soft_warn_inr: -Math.abs(warnNum),
       hard_halt_inr: -Math.abs(haltNum),
     });
@@ -69,14 +73,14 @@ export function DailyLossLimitPanel() {
         persistKey="daily-loss"
       >
         <Field
-          label="Breaker"
-          hint="Off: no daily loss limit. The kill switch still works."
+          label="Administrator's limit"
+          hint="The most your administrator allows you to lose in a day. You can set a stricter limit below."
         >
-          <Switch
-            checked={data.enabled}
-            label={data.enabled ? 'Armed' : 'Off'}
-            onChange={() => apply({ enabled: !data.enabled })}
-          />
+          <span data-testid="daily-loss-admin-limit" style={{ color: TEXT, fontSize: 'var(--sdl-type-footnote-size)', fontWeight: 600 }}>
+            {adminLimit && !adminLimit.enabled
+              ? 'Off for today, by your administrator'
+              : adminMax != null ? `Halt at ${inr(adminMax)}` : `Halt at ${inr(data.default.hard_halt_inr)}`}
+          </span>
         </Field>
 
         <Field label="Warn at" hint="Colours the readout. Places no order and blocks nothing.">
@@ -98,10 +102,22 @@ export function DailyLossLimitPanel() {
           />
         </Field>
 
-        {!valid && (
+        {!valid && withinAdmin && (
           <ConfigNote>
             Both figures are a loss, so both must be above zero, and the halt cannot be
             smaller than the warning — otherwise it would halt before it ever warned.
+          </ConfigNote>
+        )}
+        {!withinAdmin && adminMax != null && (
+          <ConfigNote>
+            Your administrator allows at most {inr(adminMax)} a day. Choose that or less, or ask
+            your administrator to change their limit.
+          </ConfigNote>
+        )}
+        {data.halted_today && (
+          <ConfigNote>
+            The daily loss limit was reached today. New trades stay blocked until tomorrow unless
+            your administrator resumes today. Exits are never blocked.
           </ConfigNote>
         )}
 
@@ -110,7 +126,7 @@ export function DailyLossLimitPanel() {
           padding: '10px 0', borderTop: `1px solid ${BORDER}`, marginTop: 4,
         }}>
 
-          {data.is_account_override && (
+          {(data.own_limit ?? data.is_account_override) && (
             <button
               type="button" onClick={() => clear.mutate()} disabled={clear.isPending}
               style={{
@@ -119,13 +135,15 @@ export function DailyLossLimitPanel() {
                 color: MUTED, cursor: 'pointer',
               }}
             >
-              Use the default
+              Use the administrator's limit
             </button>
           )}
           <span style={{ color: MUTED, fontSize: 10.5, marginLeft: 'auto' }}>
-            {data.is_account_override
-              ? 'This account has its own limit.'
-              : `On the shared default, ${inr(data.default.hard_halt_inr)}.`}
+            {data.own_limit
+              ? 'You set a stricter limit for yourself.'
+              : adminLimit && !adminLimit.is_default
+                ? "On your administrator's limit."
+                : `On the shared default, ${inr(data.default.hard_halt_inr)}.`}
           </span>
         </div>
 
@@ -141,7 +159,7 @@ export function DailyLossLimitPanel() {
           )}
         </div>
         <SettingsDraftBar dirty={dirty} saving={save.isPending} applyDisabled={!valid}
-          applyTitle={valid ? undefined : 'Halt must be at least the warning, and both above zero'}
+          applyTitle={valid ? undefined : withinAdmin ? 'Halt must be at least the warning, and both above zero' : "Halt cannot exceed your administrator's limit"}
           onApply={() => apply()} onDiscard={() => setDraft(null)} />
       </Section>
     </PanelCard>
