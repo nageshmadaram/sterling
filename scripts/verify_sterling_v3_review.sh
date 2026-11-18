@@ -45,19 +45,16 @@ cd "$WORKTREE/frontend"
 [[ ! -L node_modules ]] || fail 'review dependencies are symlinked; cannot isolate npm installation'
 printf 'Testing isolated Sterling V3 source: %s\n' "$review"
 
-# Complete previously installed dependencies are safe to reuse in this worktree.
-# A partial install fails closed; do not rm -rf or mutate the live checkout.
-if [[ -f node_modules/@tailwindcss/cli/dist/index.mjs &&
-      -f node_modules/hls.js/dist/hls.min.js &&
-      -x node_modules/.bin/vite &&
-      -x node_modules/.bin/vitest &&
-      -x node_modules/.bin/playwright ]]; then
-  echo 'Reusing existing isolated V3 dependencies'
-elif [[ -e node_modules ]]; then
-  fail 'review dependencies exist but are incomplete; inspect before npm ci'
-else
-  npm ci --include=dev --no-audit --no-fund --prefer-offline
-fi
+# Always install from this integrated commit's exact lockfile. A previously
+# installed, isolated node_modules directory may reflect an earlier commit.
+# npm ci only replaces REVIEW/frontend/node_modules, not live Sterling.
+[[ ! -e node_modules || -d node_modules ]] ||
+  fail 'review node_modules is not a regular directory'
+npm ci --include=dev --no-audit --no-fund --prefer-offline
+test -f node_modules/@tailwindcss/cli/dist/index.mjs ||
+  fail 'isolated Tailwind CLI missing after npm ci'
+test -x node_modules/.bin/playwright ||
+  fail 'isolated Playwright CLI missing after npm ci'
 space "$REPO"
 space "$WORKTREE"
 
