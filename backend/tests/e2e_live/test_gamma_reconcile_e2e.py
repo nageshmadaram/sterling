@@ -13,7 +13,7 @@ from tests.e2e_live import scenarios as S
 from tests.e2e_live.machine import UID
 from tests.e2e_live.test_admission_dry_run import _explain, _fresh_live_machine
 
-SIM = "sim:default"
+SIM = f"sim:{UID}"
 
 
 @pytest.mark.asyncio

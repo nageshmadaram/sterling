@@ -52,7 +52,8 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
   const { options: icons8, setCuratedAvatar } = useIcons8Experience();
   const preset = useAppearance(state => state.settings.preset);
   const base = useStore(state => state.theme);
-  const stellar = isActiveWorkbenchAppearance(preset,base);
+  // LightV2 opts into the accessible, draft-safe account hierarchy, not Stellar colours.
+  const stellar = isActiveWorkbenchAppearance(preset,base) || (preset === 'lightv2' && base === 'light');
 
   // ── Form state ──────────────────────────────────────────────────────────────
   const [open, setOpen] = useState(false);
@@ -151,6 +152,13 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
     setActiveSection(section);
     if (stellar) setAccountLocation(section);
   };
+
+  // Tab bodies vary greatly in length (Appearance can exceed several screens).
+  // Reusing a previous scroll offset hides the next tab's heading and inputs.
+  // The panel, not the dimming overlay or document, owns vertical scrolling.
+  useEffect(() => {
+    if (open && panelRef.current) panelRef.current.scrollTop = 0;
+  }, [open, activeSection]);
 
   const resetProfile = () => {
     if (!q.data || busy) return;

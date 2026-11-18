@@ -10,6 +10,10 @@ import { appQueryDefaults } from './utils/queryDefaults';
 import { ConfirmProvider } from './components/kite/ConfirmDialog';
 import './styles/product.css';
 import './styles/control.css';
+import './styles/sterlingExperienceV3.css';
+import './styles/sterlingExperienceV3Phase2.css';
+import './styles/sterlingExperienceV3Workspaces.css';
+import {SterlingInformationPage} from './pages/SterlingInformationPage';
 import { WorkspaceRouter } from './pages/WorkspaceRouter';
 import { SkipToContent } from './components/SkipToContent';
 import {useAppearance,applyAppearance,useInterfaceGuidelines} from './appearance/store';
@@ -36,7 +40,10 @@ function ThemedApp() {
     return () => window.cancelAnimationFrame(frame);
   }, [theme, enhanced]);
 
-  return <>{enhanced && <SkipToContent />}<LoginGate><WorkspaceRouter /></LoginGate></>;
+  const informationPath=window.location.pathname;
+  return <>{enhanced && <SkipToContent />}{informationPath === '/about' || informationPath === '/help'
+    ? <SterlingInformationPage page={informationPath === '/about' ? 'about' : 'help'}/>
+    : <LoginGate><WorkspaceRouter /></LoginGate>}</>;
 }
 
 export function App() {

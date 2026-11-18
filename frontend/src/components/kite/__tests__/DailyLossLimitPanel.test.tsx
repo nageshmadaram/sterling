@@ -70,11 +70,42 @@ it('says when the account is on the shared default rather than its own', async (
   vi.spyOn(api, 'get').mockResolvedValue({ ...LIMIT, is_account_override: false } as never);
   show();
   expect(await screen.findByText(/On the shared default/)).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Use the default' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: "Use the administrator's limit" })).not.toBeInTheDocument();
 });
 
-it('offers a way back to the default only when there is an override', async () => {
+it("offers a way back to the administrator's limit only when there is an override", async () => {
   show();
-  fireEvent.click(await screen.findByRole('button', { name: 'Use the default' }));
+  fireEvent.click(await screen.findByRole('button', { name: "Use the administrator's limit" }));
   await waitFor(() => expect(api.delete).toHaveBeenCalledWith('/api/v1/kite/risk/daily-loss'));
+});
+
+const ADMIN_LIMITED = {
+  ...LIMIT, is_account_override: false, own_limit: null,
+  administrator_limit: { enabled: true, soft_warn_inr: -20000, hard_halt_inr: -50000, is_default: false, disabled_until_ms: null },
+};
+
+it("shows the administrator's limit and offers no way to switch the breaker off", async () => {
+  vi.spyOn(api, 'get').mockResolvedValue(ADMIN_LIMITED as never);
+  show();
+  expect(await screen.findByTestId('daily-loss-admin-limit')).toHaveTextContent('Halt at ₹50,000');
+  expect(screen.getByText("On your administrator's limit.")).toBeInTheDocument();
+  expect(screen.queryByRole('switch')).toBeNull();
+});
+
+it("will not submit a halt larger than the administrator's limit", async () => {
+  vi.spyOn(api, 'get').mockResolvedValue(ADMIN_LIMITED as never);
+  show();
+  fireEvent.change(await screen.findByTestId('daily-loss-halt'), { target: { value: '60000' } });
+  expect(screen.getByRole('button', { name: 'Apply changes' })).toBeDisabled();
+  expect(screen.getByText(/Your administrator allows at most ₹50,000 a day/)).toBeInTheDocument();
+  fireEvent.change(screen.getByTestId('daily-loss-halt'), { target: { value: '40000' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Apply changes' }));
+  await waitFor(() => expect(api.put).toHaveBeenCalledWith(
+    '/api/v1/kite/risk/daily-loss', { enabled: true, soft_warn_inr: -8000, hard_halt_inr: -40000 }));
+});
+
+it('explains that a halt holds for the rest of the day', async () => {
+  vi.spyOn(api, 'get').mockResolvedValue({ ...ADMIN_LIMITED, level: 'halt', halted_today: true } as never);
+  show();
+  expect(await screen.findByText(/stay blocked until tomorrow unless\s+your administrator resumes today/)).toBeInTheDocument();
 });

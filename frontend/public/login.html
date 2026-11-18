@@ -5,6 +5,13 @@
 <meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <script>
+// Decide the public loading surface before the first paint; this grants no access.
+try {
+ const explicit=new URLSearchParams(location.search).get('sterling_login')==='1';
+ if(sessionStorage.getItem('sterling.auth.pending-mfa.v1')||(!explicit&&(sessionStorage.getItem('sterling.auth.refresh')||localStorage.getItem('sterling.auth.refresh')))){document.documentElement.dataset.sessionRestore='pending';document.title='Opening Sterling';}
+}catch{}
+</script>
+<script>
 // Public presentation only. Keep the login-only security boundary independent of workspace JS.
 try {
  const saved=JSON.parse(localStorage.getItem('sterling_appearance_v1')||'null');
@@ -100,9 +107,25 @@ button.primary{min-height:49px;margin-top:22px;border-radius:11px}
 #mfa-help{font-size:12px;line-height:1.5;margin:14px 0 0}
 .sr-only{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip-path:inset(50%)!important;white-space:nowrap!important;border:0!important}
 #show-password{display:flex;align-items:center;justify-content:center;min-width:44px}
+
+/* Saved sessions remain neutral until refresh confirms the next screen. */
+html[data-session-restore="pending"] #signin-content{display:none!important}
+html[data-session-restore="pending"] #restore-session{display:block!important}
+#restore-session{text-align:center;padding:18px 0}
+#restore-session h1{font-size:23px;margin:16px 0 8px}
+#restore-message{font-size:13px;margin:0;line-height:1.5}
+.restore-spinner{width:28px;height:28px;margin:0 auto;border:2px solid var(--login-border);border-top-color:var(--login-action-ink);border-radius:50%;animation:restore-spin 900ms linear infinite}
+.restore-actions{display:flex;flex-direction:column;align-items:stretch;gap:6px;margin-top:16px}
+.restore-actions button.primary{margin-top:0}
+@keyframes restore-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.restore-spinner{animation:none}}
 </style></head>
 <body><main><div class="brand">STERLING</div><section aria-label="Sterling authentication">
-<div id="step-caption" hidden></div><h1 id="heading">Sign in</h1><p id="explanation" hidden></p>
+<div id="restore-session" role="status" aria-live="polite" hidden>
+<div class="restore-spinner" aria-hidden="true"></div><h1>Opening Sterling</h1>
+<p id="restore-message">Restoring your session…</p>
+<div id="restore-actions" class="restore-actions" hidden><button type="button" class="primary" id="retry-session">Retry</button><button type="button" class="secondary" id="signin-instead">Sign in instead</button></div>
+</div><div id="signin-content"><div id="step-caption" hidden></div><h1 id="heading">Sign in</h1><p id="explanation" hidden></p>
 <form id="password-form" autocomplete="on">
 <label for="username">Username</label><input id="username" name="username" autocomplete="username" required maxlength="160">
 <label for="password">Password</label><div class="input-action"><input id="password" name="password" type="password" autocomplete="current-password" required><button type="button" id="show-password" aria-label="Show password"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
@@ -127,7 +150,7 @@ button.primary{min-height:49px;margin-top:22px;border-radius:11px}
 <button class="icon-action" type="button" id="help-toggle" aria-label="Help signing in" title="Help" aria-expanded="false" aria-controls="mfa-help"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 0c0 2-2.5 2-2.5 4M12 17h.01"/></svg><span>Help</span></button>
 <button class="icon-action" id="start-over" type="button" aria-label="Start over with username and password" title="Change account" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10 7-5 5 5 5M5 12h14"/></svg><span>Account</span></button>
 </div><p class="help" id="mfa-help" hidden>Open your authenticator manually if it does not open. Use a recovery code or ask your administrator if you have lost access.</p>
-</section></main>
+</div></section></main>
 <script src="/login-qr.js" defer></script>
 <script>
 (() => {
@@ -138,6 +161,28 @@ const state={challenge:'',enroll:false,backup:false,busy:false,codes:[],telegram
 const pending=new Set();
 const current=epoch=>epoch===state.epoch;
 let autoTimer=null,autoAttempt='';
+
+const PENDING_MFA_KEY='sterling.auth.pending-mfa.v1',MAX_MFA_AGE=10*60*1000;
+function clearPendingMfa(){try{sessionStorage.removeItem(PENDING_MFA_KEY);}catch{}}
+function readPendingMfa(){
+ try{const value=JSON.parse(sessionStorage.getItem(PENDING_MFA_KEY)||'null');
+  if(value&&value.requires_totp===true&&typeof value.setup_required==='boolean'&&
+   typeof value.challenge_token==='string'&&value.challenge_token.length>0&&value.challenge_token.length<=8192&&
+   Number.isFinite(value.expires_at)&&value.expires_at>Date.now()&&value.expires_at<=Date.now()+MAX_MFA_AGE&&
+   (value.remember===undefined||typeof value.remember==='boolean'))return value;
+ }catch{}clearPendingMfa();return null;
+}
+function savePendingMfa(challenge){
+ try{const previous=readPendingMfa();let expires=Date.now()+MAX_MFA_AGE;
+  try{const exp=JSON.parse(atob(challenge.challenge_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).exp;
+   if(Number.isFinite(exp))expires=Math.min(expires,exp*1000);}catch{}
+  if(previous?.challenge_token===challenge.challenge_token)expires=Math.min(expires,previous.expires_at);
+  sessionStorage.setItem(PENDING_MFA_KEY,JSON.stringify({requires_totp:true,challenge_token:challenge.challenge_token,
+   setup_required:challenge.setup_required,expires_at:expires,remember:byId('remember').checked}));
+ }catch{}
+}
+const invalidChallenge=error=>/invalid or expired authentication challenge|enrollment state changed|already enrolled/i.test(error?.message||'');
+
 function syncVerify(){
  const button=byId('mfa-form').querySelector('button[type=submit]');
  const waiting=state.busy||autoTimer!==null;
@@ -193,6 +238,8 @@ const next = (() => {
  }catch{return '/';}
 })();
 function phase(name){
+ const restoring=name==='restoring';document.title=restoring?'Opening Sterling':'Sign in | Sterling';byId('restore-session').hidden=!restoring;byId('signin-content').hidden=restoring;
+ if(restoring)document.documentElement.dataset.sessionRestore='pending';else delete document.documentElement.dataset.sessionRestore;
  cancelAuto();
  byId('password-form').hidden=name!=='password';byId('mfa-form').hidden=name!=='mfa';
  byId('recovery').hidden=name!=='recovery';
@@ -219,6 +266,7 @@ async function post(path,payload){
 async function challengeLogin(challenge,epoch=state.epoch){
  if(!current(epoch))return;
  if(!challenge?.requires_totp||typeof challenge.challenge_token!=='string')throw Error('Authenticator verification required.');
+ savePendingMfa(challenge);
  state.challenge=challenge.challenge_token;state.enroll=!!challenge.setup_required;state.backup=false;autoAttempt='';
  byId('setup-link').hidden=!state.enroll;byId('copy-setup').hidden=!state.enroll;
  byId('setup').hidden=!state.enroll;byId('code').value='';byId('code').pattern='[0-9]{6}';byId('code').maxLength=6;
@@ -264,10 +312,10 @@ byId('mfa-form').addEventListener('submit',async event=>{
   const endpoint=state.enroll?'/api/v1/auth/mfa/enroll/confirm':'/api/v1/auth/mfa/verify';
   const result=await post(endpoint,{challenge_token:state.challenge,code});
   if(!current(epoch))return;
-  saveSession(state.enroll?result.session:result);
+  saveSession(state.enroll?result.session:result);clearPendingMfa();
   if(state.enroll){state.codes=result.recovery_codes||[];byId('recovery-codes').textContent=state.codes.join('\n');phase('recovery');}
   else location.replace(next);
- }catch(error){if(current(epoch))status(error.message||'Verification failed.');}
+ }catch(error){if(current(epoch)){if(invalidChallenge(error))byId('start-over').click();status(error.message||'Verification failed.');}}
  finally{if(current(epoch)){state.busy=false;syncVerify();}}
 });
 byId('finish').addEventListener('click',()=>location.replace(next));
@@ -295,6 +343,7 @@ byId('recovery-toggle').addEventListener('click',()=>selectVerificationMethod(tr
 byId('authenticator-method').addEventListener('click',()=>selectVerificationMethod(false));
 byId('help-toggle').addEventListener('click',()=>{const show=byId('mfa-help').hidden;byId('mfa-help').hidden=!show;byId('help-toggle').setAttribute('aria-expanded',String(show));byId('mfa-help').textContent=state.enroll?'Scan the QR code or copy the setup key if your app does not open.':'Open your authenticator manually if it does not open. Use a recovery code or ask your administrator if you have lost access.';});
 byId('start-over').addEventListener('click',async()=>{
+ clearPendingMfa();
  ++state.epoch;cancelAuto();autoAttempt='';for(const ctrl of pending)ctrl.abort();state.busy=true;state.telegramTried=true;
  state.codes=[];byId('recovery-codes').textContent='';byId('setup-key').value='';byId('setup-link').removeAttribute('href');byId('qr').replaceChildren();
  state.challenge='';state.enroll=false;state.backup=false;byId('password').value='';
@@ -318,24 +367,37 @@ if(location.search.includes('telegram=1')){
  const telegram=document.createElement('script');telegram.src='https://telegram.org/js/telegram-web-app.js';
  telegram.onload=()=>void telegramLogin();document.head.appendChild(telegram);
 }
+let restoringSession=false;
 async function restoreRememberedSession(){
- if(new URLSearchParams(location.search).get('sterling_login')==='1')return;
+ if(restoringSession)return;
+ if(new URLSearchParams(location.search).get('sterling_login')==='1'){phase('password');return;}
  let refresh='';
  try{refresh=sessionStorage.getItem('sterling.auth.refresh')||localStorage.getItem('sterling.auth.refresh')||'';}
- catch{return;}
- if(!refresh)return;
+ catch{phase('password');return;}
+ if(!refresh){phase('password');return;}
+ restoringSession=true;phase('restoring');byId('restore-message').textContent='Restoring your session…';byId('restore-actions').hidden=true;
  const epoch=state.epoch;
  try{const result=await post('/api/v1/auth/refresh',{refresh_token:refresh});
   if(!current(epoch)||state.busy)return;
-  saveSession(result);location.replace(next);
+  saveSession(result);clearPendingMfa();location.replace(next);
  }catch(error){
    if(!current(epoch)||state.busy)return;
-   if(error.status===401||error.status===403)removeSession();
-   else status('Sterling is reconnecting. Your saved session is retained.');
- }
+   if(error.status===401||error.status===403){removeSession();phase('password');}
+   else{byId('restore-message').textContent='Connection interrupted. Your saved session is retained.';byId('restore-actions').hidden=false;}
+ }finally{restoringSession=false;}
 }
+byId('retry-session').addEventListener('click',()=>void restoreRememberedSession());
+byId('signin-instead').addEventListener('click',()=>byId('start-over').click());
 try{byId('remember').checked=localStorage.getItem('sterling.auth.remember')==='1';}catch{}
-phase('password');
-void restoreRememberedSession();
+function resumePendingMfa(){
+ if(state.challenge||state.busy)return false;
+ const saved=readPendingMfa();if(!saved)return false;
+ const epoch=++state.epoch;state.busy=true;state.telegramTried=true;byId('password').value='';
+ if(typeof saved.remember==='boolean')byId('remember').checked=saved.remember;
+ void challengeLogin(saved,epoch).catch(error=>{if(current(epoch)){if(invalidChallenge(error))byId('start-over').click();status(error.message||'Unable to resume verification.');}}).finally(()=>{if(current(epoch)){state.busy=false;syncVerify();}});
+ return true;
+}
+if(!resumePendingMfa())void restoreRememberedSession();
+window.addEventListener('pageshow',()=>{resumePendingMfa();});
 })();
 </script></body></html>

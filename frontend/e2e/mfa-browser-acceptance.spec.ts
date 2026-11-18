@@ -135,3 +135,44 @@ for(const surface of ['react','public'])test(`${surface} disables Verify while p
  release();await expect(page.getByText('Synthetic verification refused')).toBeVisible();
  await expect(page.getByRole('button',{name:'Verify and sign in'})).toBeEnabled();
 });
+
+for(const surface of ['react','public']) {
+ test(`${surface} resumes code entry after document reload without repeating password login`,async({page})=>{
+  let passwords=0;let verificationChallenge='';
+  await page.route('**/api/v1/auth/login',route=>{passwords++;return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(fakeChallenge)});});
+  await page.route('**/api/v1/auth/mfa/verify',async route=>{verificationChallenge=route.request().postDataJSON().challenge_token;await route.fulfill({status:401,contentType:'application/json',body:JSON.stringify({detail:'Synthetic code refused'})});});
+  await page.goto(surface==='public'?'/login.html?sterling_login=1':'/?sterling_login=1');
+  await page.getByRole('button',{name:'Show password'}).click();await expect(page.getByRole('button',{name:'Hide password'})).toBeVisible();
+  await page.getByLabel('Username',{exact:true}).pressSequentially('synthetic-user');await page.getByLabel('Password',{exact:true}).pressSequentially('synthetic-password');
+  await page.getByRole('button',{name:surface==='public'?'Continue':'Sign in',exact:true}).click();
+  await expect(page.getByRole('form',{name:'Sterling authenticator verification'})).toBeVisible();
+  const expiry=await page.evaluate(()=>JSON.parse(sessionStorage.getItem('sterling.auth.pending-mfa.v1')!).expires_at);
+  await page.reload();
+  await expect(page.getByRole('form',{name:'Sterling authenticator verification'})).toBeVisible();
+  expect(passwords).toBe(1);await expect(page.getByLabel('6-digit authenticator code')).toHaveValue('');
+  expect(await page.evaluate(()=>JSON.parse(sessionStorage.getItem('sterling.auth.pending-mfa.v1')!).expires_at)).toBe(expiry);
+  await page.getByLabel('6-digit authenticator code').click();
+  await page.getByLabel('6-digit authenticator code').pressSequentially('123456');
+  await expect(page.getByText('Synthetic code refused')).toBeVisible();expect(verificationChallenge).toBe(fakeChallenge.challenge_token);
+  await page.getByRole('button',{name:'Start over with username and password'}).click();
+  await expect(page.getByLabel('Username',{exact:true})).toBeVisible();
+  expect(await page.evaluate(()=>sessionStorage.getItem('sterling.auth.pending-mfa.v1'))).toBeNull();
+  await page.reload();await expect(page.getByLabel('Username',{exact:true})).toBeVisible();
+ });
+ test(`${surface} expires continuation instead of silently extending verification`,async({page})=>{
+  await page.addInitScript(()=>sessionStorage.setItem('sterling.auth.pending-mfa.v1',JSON.stringify({requires_totp:true,setup_required:false,challenge_token:'synthetic-expired',expires_at:1})));
+  await page.goto(surface==='public'?'/login.html?sterling_login=1':'/?sterling_login=1');
+  await expect(page.getByLabel('Username',{exact:true})).toBeVisible();
+  expect(await page.evaluate(()=>sessionStorage.getItem('sterling.auth.pending-mfa.v1'))).toBeNull();
+ });
+ test(`${surface} resumes enrollment without persisting or replacing setup secrets`,async({page})=>{
+  let enrollments=0;
+  await page.addInitScript(()=>{if(!sessionStorage.getItem('sterling.auth.pending-mfa.v1'))sessionStorage.setItem('sterling.auth.pending-mfa.v1',JSON.stringify({requires_totp:true,setup_required:true,challenge_token:'synthetic-setup-resume',expires_at:Date.now()+60000}));});
+  await page.route('**/api/v1/auth/mfa/enroll/start',route=>{enrollments++;expect(route.request().postDataJSON().challenge_token).toBe('synthetic-setup-resume');return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({secret:'TESTONLYSYNTHETIC',otpauth_uri:'otpauth://totp/Sterling:preview?secret=TESTONLYSYNTHETIC',issuer:'Sterling',account:'preview'})});});
+  await page.goto(surface==='public'?'/login.html?sterling_login=1':'/?sterling_login=1');
+  await expect(page.getByRole('button',{name:'Open authenticator app'})).toHaveAttribute('href',/secret=TESTONLYSYNTHETIC/);
+  await page.reload();await expect(page.getByRole('button',{name:'Open authenticator app'})).toHaveAttribute('href',/secret=TESTONLYSYNTHETIC/);
+  expect(enrollments).toBe(2);
+  expect(await page.evaluate(()=>sessionStorage.getItem('sterling.auth.pending-mfa.v1'))).not.toContain('TESTONLYSYNTHETIC');
+ });
+}

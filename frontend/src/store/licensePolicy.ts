@@ -25,11 +25,14 @@ export const LICENSE_CAPABILITIES={
   'sterling-oi':{title:'Sterling Enhanced OI',origin:'sterling-original',distribution:'implemented'},
   'kite-search':{title:'KITE instrument search',origin:'sterling-original',distribution:'implemented'},
   'sterling-fno':{title:'Sterling Enhanced All F&O',origin:'sterling-original',distribution:'implemented'},
-  'sterling-payoff':{title:'Sterling manual expiry payoff',origin:'sterling-original',distribution:'implemented'},
+  'sterling-chain-studies':{title:'Sterling Chain and OI studies',origin:'sterling-original',distribution:'implemented'},
+  'sterling-positioning':{title:'Sterling positioning research',origin:'sterling-original',distribution:'implemented'},
   'sterling-flow':{title:'Sterling futures positioning',origin:'sterling-original',distribution:'implemented'},
+  'sterling-native-brokers':{title:'Sterling native broker connections',origin:'sterling-original',distribution:'implemented'},
   // These are catalogue references, NOT installed features. No rights are presumed.
   'reference-option-hub':{title:'MrChartist Option Hub source bundle',origin:'third-party',distribution:'reference-only'},
   'reference-order-flow':{title:'MrChartist Order Flow source bundle',origin:'third-party',distribution:'reference-only'},
+  'reference-openalgo':{title:'OpenAlgo broker integration reference',origin:'third-party',distribution:'reference-only'},
 } as const satisfies Record<string,LicenseCapability>;
 
 export type LicenseCapabilityId=keyof typeof LICENSE_CAPABILITIES;

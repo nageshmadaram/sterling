@@ -55,6 +55,12 @@ import {
   upsertTemplate,
 } from './chartWorkspace';
 
+/** Fixed chart colours used in several places; canvases cannot read CSS variables. */
+const CHART_WHITE = '#fff';
+const TV_RED = '#f23645';
+const TV_AMBER = '#ff9800';
+const TV_PURPLE = '#a371f7';
+
 const COMPARISON_CANDLE_LIMIT = 360;
 
 interface TradingViewKiteChartProps {
@@ -560,9 +566,9 @@ export function TradingViewKiteChart({
     text: '#d1d4dc',
     dim: '#787b86',
     blue: '#2962ff',
-    red: '#f23645',
+    red: TV_RED,
     green: '#089981',
-    amber: '#ff9800',
+    amber: TV_AMBER,
     orange: '#ff6d00',
     cyan: '#00bcd4',
     purple: '#ab47bc',
@@ -575,7 +581,7 @@ export function TradingViewKiteChart({
     text: theme.text || '#131722',
     dim: theme.dim || '#787b86',
     green: theme.green || '#089981',
-    red: theme.red || '#f23645',
+    red: theme.red || TV_RED,
   }), [isDark, theme]);
 
   // Keep neutral appearance separate from the series palette. Stellar Dark
@@ -658,7 +664,7 @@ export function TradingViewKiteChart({
     const maxP = volumeProfile[volumeProfile.length - 1].price;
     const priceToY = (p: number) => h - ((p - minP) / Math.max(1e-6, (maxP - minP))) * (h - 4) - 2;
 
-    ctx.fillStyle = (tv.amber || '#ff9800') + '99';
+    ctx.fillStyle = (tv.amber || TV_AMBER) + '99';
     volumeProfile.forEach(({ price, vol }) => {
       const y = priceToY(price);
       const bw = Math.max(3, Math.floor((vol / maxVol) * (w - 8)));
@@ -700,7 +706,7 @@ export function TradingViewKiteChart({
       pts.push({ time: sel.time, price: sel.price });
     }
 
-    ctx.strokeStyle = '#fff';
+    ctx.strokeStyle = CHART_WHITE;
     ctx.fillStyle = sel.color || tv.blue || '#58a6ff';
     const ts: any = (chart as any).timeScale ? (chart as any).timeScale() : null;
     const ps: any = (chart as any).priceScale ? (chart as any).priceScale() : null;
@@ -759,8 +765,8 @@ export function TradingViewKiteChart({
       const y2 = Math.max(p1.price, p2.price);
       const t1 = Math.min(p1.time, p2.time);
       const t2 = Math.max(p1.time, p2.time);
-      addDashedSeries((tv.red || '#f23645') + 'aa', [{ time: t1, price: y1 }, { time: t2, price: y1 }]);
-      addDashedSeries((tv.red || '#f23645') + 'aa', [{ time: t1, price: y2 }, { time: t2, price: y2 }]);
+      addDashedSeries((tv.red || TV_RED) + 'aa', [{ time: t1, price: y1 }, { time: t2, price: y1 }]);
+      addDashedSeries((tv.red || TV_RED) + 'aa', [{ time: t1, price: y2 }, { time: t2, price: y2 }]);
     } else if ((mode === 'fib' || mode === 'fibext') && livePoints.length === 2 && candleS) {
       const [p1, p2] = livePoints;
       const minP = Math.min(p1.price, p2.price);
@@ -772,7 +778,7 @@ export function TradingViewKiteChart({
         const fibPrice = minP + (maxP - minP) * ratio;
         const line = candleS.createPriceLine({
           price: fibPrice,
-          color: (tv.purple || '#a371f7') + '99',
+          color: (tv.purple || TV_PURPLE) + '99',
           lineWidth: 1 as any,
           lineStyle: LineStyle.Dashed,
           axisLabelVisible: false,
@@ -785,10 +791,10 @@ export function TradingViewKiteChart({
       const fanRatios = [0.382, 0.5, 0.618];
       fanRatios.forEach(r => {
         const fanP = { time: p2.time, price: p1.price + (p2.price - p1.price) * r };
-        addDashedSeries((tv.purple || '#a371f7') + 'aa', [p1, fanP]);
+        addDashedSeries((tv.purple || TV_PURPLE) + 'aa', [p1, fanP]);
       });
     } else if (mode === 'pitchfork' && livePoints.length >= 2) {
-      addDashedSeries('#ff9800aa', livePoints);
+      addDashedSeries(TV_AMBER + 'aa', livePoints);
     }
   }, [clearPreview, tv]);
 
@@ -961,11 +967,11 @@ export function TradingViewKiteChart({
 
     // Bollinger
     if (activeIndicators.has('bb')) {
-      const style = indicatorStyle('bb', { color: tv.cyan, secondaryColor: tv.purple || '#a371f7', lineWidth: 1, visible: true });
+      const style = indicatorStyle('bb', { color: tv.cyan, secondaryColor: tv.purple || TV_PURPLE, lineWidth: 1, visible: true });
       const bb = bollingerBands(closes, params.bbPeriod || 20, params.bbStd || 2);
       const bbMid = chart.addSeries(LineSeries, { color: style.color, lineWidth: style.lineWidth as any, visible: style.visible, lineStyle: 2 as any, priceLineVisible: false, lastValueVisible: true, title: `BB(${params.bbPeriod || 20})` });
-      const bbUpper = chart.addSeries(LineSeries, { color: (style.secondaryColor || tv.purple || '#a371f7') + '99', lineWidth: style.lineWidth as any, visible: style.visible, priceLineVisible: false, lastValueVisible: true, title: `BB Upper` });
-      const bbLower = chart.addSeries(LineSeries, { color: (style.secondaryColor || tv.purple || '#a371f7') + '99', lineWidth: style.lineWidth as any, visible: style.visible, priceLineVisible: false, lastValueVisible: true, title: `BB Lower` });
+      const bbUpper = chart.addSeries(LineSeries, { color: (style.secondaryColor || tv.purple || TV_PURPLE) + '99', lineWidth: style.lineWidth as any, visible: style.visible, priceLineVisible: false, lastValueVisible: true, title: `BB Upper` });
+      const bbLower = chart.addSeries(LineSeries, { color: (style.secondaryColor || tv.purple || TV_PURPLE) + '99', lineWidth: style.lineWidth as any, visible: style.visible, priceLineVisible: false, lastValueVisible: true, title: `BB Lower` });
       seriesRefs.current.bbMid = bbMid; seriesRefs.current.bbUpper = bbUpper; seriesRefs.current.bbLower = bbLower;
       bbMid.setData(bb.flatMap((b, i) => (b.middle != null ? [{ time: times[i] as any, value: b.middle }] : [])));
       bbUpper.setData(bb.flatMap((b, i) => (b.upper != null ? [{ time: times[i] as any, value: b.upper }] : [])));
@@ -1218,7 +1224,7 @@ export function TradingViewKiteChart({
             const fid = `${idBase}_fib${i}`;
             const pl = candleS!.createPriceLine({
               price: fibPrice,
-              color: isSel ? '#fff' : (d.color || tv.purple),
+              color: isSel ? CHART_WHITE : (d.color || tv.purple),
               lineWidth: (isSel ? 1.5 : 1) as any,
               lineStyle: (ratio === 0 || ratio === 1) ? LineStyle.Solid : LineStyle.Dashed,
               axisLabelVisible: true,
@@ -1249,8 +1255,8 @@ export function TradingViewKiteChart({
           });
           seriesRefs.current[`${idBase}_h${i}`] = pl;
         });
-        const side1 = chart.addSeries(LineSeries, { color: isSel ? '#fff' : (d.color || tv.red), lineWidth: (isSel ? 2 : 1) as any, priceLineVisible: false, lastValueVisible: true });
-        const side2 = chart.addSeries(LineSeries, { color: isSel ? '#fff' : (d.color || tv.red), lineWidth: (isSel ? 2 : 1) as any, priceLineVisible: false, lastValueVisible: true });
+        const side1 = chart.addSeries(LineSeries, { color: isSel ? CHART_WHITE : (d.color || tv.red), lineWidth: (isSel ? 2 : 1) as any, priceLineVisible: false, lastValueVisible: true });
+        const side2 = chart.addSeries(LineSeries, { color: isSel ? CHART_WHITE : (d.color || tv.red), lineWidth: (isSel ? 2 : 1) as any, priceLineVisible: false, lastValueVisible: true });
         seriesRefs.current[`${idBase}_v1`] = side1;
         seriesRefs.current[`${idBase}_v2`] = side2;
         const delta = 2;
@@ -1274,7 +1280,7 @@ export function TradingViewKiteChart({
         ];
         lines.forEach((pts, li) => {
           const s = chart.addSeries(LineSeries, {
-            color: isSel ? '#fff' : (d.color || '#ff9800'), lineWidth: (li === 0 ? (isSel ? 2.5 : 2) : (isSel ? 1.5 : 1)) as any,
+            color: isSel ? CHART_WHITE : (d.color || TV_AMBER), lineWidth: (li === 0 ? (isSel ? 2.5 : 2) : (isSel ? 1.5 : 1)) as any,
             priceLineVisible: false, lastValueVisible: false,
           });
           seriesRefs.current[`${idBase}_pf${li}`] = s;
@@ -2578,7 +2584,7 @@ export function TradingViewKiteChart({
               if (onTfChange) onTfChange(t);
             }} style={{
               background: tf === t ? tv.blue : 'transparent',
-              color: tf === t ? '#fff' : chrome.dim,
+              color: tf === t ? CHART_WHITE : chrome.dim,
               border: 'none',
               padding: '1px 5px',
               fontSize: 10,
@@ -2624,7 +2630,7 @@ export function TradingViewKiteChart({
           {(['1','2','4'] as const).map(m => (
             <button key={m} className="tv-ctrl" onClick={() => setLayoutMode(m)} style={{
               fontSize: 8, padding: '1px 3px', background: layoutMode === m ? tv.blue : 'transparent',
-              color: layoutMode === m ? '#fff' : chrome.dim, border: 'none', cursor: 'pointer'
+              color: layoutMode === m ? CHART_WHITE : chrome.dim, border: 'none', cursor: 'pointer'
             }}>{m}</button>
           ))}
         </div>
@@ -2699,7 +2705,7 @@ export function TradingViewKiteChart({
           {vBtn('fibfan', drawMode === 'fibfan', tv.purple, 'Fib Fan', <IconFibFan />)}
           <div style={{ height: 3 }} />
           {vBtn('rect', drawMode === 'rect', tv.red, 'Rectangle', <IconRect />)}
-          {vBtn('pitchfork', drawMode === 'pitchfork', '#ff9800', "Andrew's Pitchfork", <IconPitchfork />)}
+          {vBtn('pitchfork', drawMode === 'pitchfork', TV_AMBER, "Andrew's Pitchfork", <IconPitchfork />)}
           {vBtn('text', drawMode === 'text', chrome.text, 'Text Annotation', <IconText />)}
         </div>
 
@@ -2859,7 +2865,7 @@ export function TradingViewKiteChart({
               }}
             >
               <div style={{ position: 'absolute', left: 0, right: 0, top: 4, borderTop: `1px dashed ${tv.orange}` }} />
-              <span style={{ position: 'absolute', right: 4, top: -8, padding: '1px 4px', borderRadius: 2, background: tv.orange, color: '#fff', fontSize: 9 }}>
+              <span style={{ position: 'absolute', right: 4, top: -8, padding: '1px 4px', borderRadius: 2, background: tv.orange, color: CHART_WHITE, fontSize: 9 }}>
                 Alert {alertDraft.price.toFixed(2)}
               </span>
             </div>
@@ -2920,7 +2926,7 @@ export function TradingViewKiteChart({
             >
               <div style={{ marginBottom: 6, fontWeight: 600 }}>Drawing Properties</div>
               <label style={{ display: 'block', fontSize: 9 }}>Color
-                <input type="text" value={drawingEditProps.color || '#fff'} onChange={e => setDrawingEditProps({...drawingEditProps, color: e.target.value})} style={{ width: '100%', background: chrome.bg, color: chrome.text, border: `1px solid ${chrome.border}` }} />
+                <input type="text" value={drawingEditProps.color || CHART_WHITE} onChange={e => setDrawingEditProps({...drawingEditProps, color: e.target.value})} style={{ width: '100%', background: chrome.bg, color: chrome.text, border: `1px solid ${chrome.border}` }} />
               </label>
               <label style={{ display: 'block', fontSize: 9, marginTop: 4 }}>Width
                 <input type="number" value={drawingEditProps.lineWidth || 1} onChange={e => setDrawingEditProps({...drawingEditProps, lineWidth: parseFloat(e.target.value)})} style={{ width: '100%', background: chrome.bg, color: chrome.text, border: `1px solid ${chrome.border}` }} />
@@ -3220,7 +3226,7 @@ export function TradingViewKiteChart({
                 <button
                   onClick={() => addComparison(compareSearch)}
                   disabled={!compareSearch.trim() || workspace.comparisons.length >= MAX_COMPARISONS}
-                  style={{ padding: '7px 12px', background: tv.blue, color: '#fff', border: 0, borderRadius: 3, cursor: 'pointer', opacity: compareSearch.trim() && workspace.comparisons.length < MAX_COMPARISONS ? 1 : 0.5 }}
+                  style={{ padding: '7px 12px', background: tv.blue, color: CHART_WHITE, border: 0, borderRadius: 3, cursor: 'pointer', opacity: compareSearch.trim() && workspace.comparisons.length < MAX_COMPARISONS ? 1 : 0.5 }}
                 >
                   Add
                 </button>
@@ -3255,7 +3261,7 @@ export function TradingViewKiteChart({
             </div>
             <div style={{ padding: 10, borderTop: `1px solid ${chrome.border}`, display: 'flex', gap: 8 }}>
               <button onClick={() => setWorkspace((current) => ({ ...current, ...setComparisons([]) }))} style={{ flex: 1, padding: 7, background: chrome.bg, color: tv.red, border: `1px solid ${chrome.border}`, borderRadius: 3, cursor: 'pointer' }}>Clear all</button>
-              <button onClick={() => setShowCompare(false)} style={{ flex: 1, padding: 7, background: tv.blue, color: '#fff', border: 0, borderRadius: 3, cursor: 'pointer' }}>Done</button>
+              <button onClick={() => setShowCompare(false)} style={{ flex: 1, padding: 7, background: tv.blue, color: CHART_WHITE, border: 0, borderRadius: 3, cursor: 'pointer' }}>Done</button>
             </div>
           </div>
         </div>
@@ -3282,7 +3288,7 @@ export function TradingViewKiteChart({
             <div style={{ padding: 12, borderBottom: `1px solid ${chrome.border}`, display: 'flex', justifyContent: 'space-between' }}><strong>Chart templates</strong><button onClick={() => setShowTemplates(false)} style={{ border: 0, background: 'none', color: chrome.dim, cursor: 'pointer' }}><IconClose /></button></div>
             <div style={{ padding: 10, display: 'flex', gap: 8 }}>
               <input value={templateName} onChange={(event) => setTemplateName(event.target.value)} placeholder="Template name" style={{ flex: 1, padding: 7, background: chrome.bg, color: chrome.text, border: `1px solid ${chrome.border}`, borderRadius: 3 }} />
-              <button onClick={saveCurrentTemplate} disabled={!templateName.trim()} style={{ padding: '7px 12px', background: tv.blue, color: '#fff', border: 0, borderRadius: 3, cursor: 'pointer', opacity: templateName.trim() ? 1 : 0.5 }}>Save current</button>
+              <button onClick={saveCurrentTemplate} disabled={!templateName.trim()} style={{ padding: '7px 12px', background: tv.blue, color: CHART_WHITE, border: 0, borderRadius: 3, cursor: 'pointer', opacity: templateName.trim() ? 1 : 0.5 }}>Save current</button>
             </div>
             <div style={{ padding: '0 10px 10px', display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 6 }}>
               <button onClick={exportTemplateJson} style={{ padding: 7, background: chrome.bg, color: chrome.text, border: `1px solid ${chrome.border}`, borderRadius: 3, cursor: 'pointer' }}>Export JSON</button>
@@ -3303,7 +3309,7 @@ export function TradingViewKiteChart({
               {templates.map((template) => (
                 <div key={template.id} style={{ padding: 10, display: 'flex', alignItems: 'center', gap: 8, borderBottom: `1px solid ${chrome.border}` }}>
                   <div style={{ flex: 1 }}><div style={{ fontSize: 12 }}>{template.name}</div><div style={{ fontSize: 9, color: chrome.dim }}>{template.snapshot.tf} / {template.snapshot.chartType} / {template.snapshot.activeIndicators.length} indicators</div></div>
-                  <button onClick={() => applyTemplate(template)} style={{ padding: '4px 9px', background: tv.blue, color: '#fff', border: 0, borderRadius: 3, cursor: 'pointer' }}>Apply</button>
+                  <button onClick={() => applyTemplate(template)} style={{ padding: '4px 9px', background: tv.blue, color: CHART_WHITE, border: 0, borderRadius: 3, cursor: 'pointer' }}>Apply</button>
                   <button onClick={() => deleteTemplate(template.id)} style={{ padding: '4px 9px', background: chrome.bg, color: tv.red, border: `1px solid ${chrome.border}`, borderRadius: 3, cursor: 'pointer' }}>Delete</button>
                 </div>
               ))}
@@ -3328,7 +3334,7 @@ export function TradingViewKiteChart({
             </div>
             <div style={{ padding: 12, borderTop: `1px solid ${chrome.border}`, display: 'flex', gap: 8 }}>
               <button onClick={jumpToDate} disabled={!goToDateValue} style={{ flex: 1, padding: 8, background: chrome.bg, color: chrome.text, border: `1px solid ${chrome.border}`, borderRadius: 3, cursor: 'pointer' }}>Go to date</button>
-              <button onClick={startReplay} disabled={!fullBaseCandles.length} style={{ flex: 1, padding: 8, background: tv.purple, color: '#fff', border: 0, borderRadius: 3, cursor: 'pointer' }}>Start replay</button>
+              <button onClick={startReplay} disabled={!fullBaseCandles.length} style={{ flex: 1, padding: 8, background: tv.purple, color: CHART_WHITE, border: 0, borderRadius: 3, cursor: 'pointer' }}>Start replay</button>
             </div>
           </div>
         </div>
@@ -3344,7 +3350,7 @@ export function TradingViewKiteChart({
               <input type="number" step="0.05" value={Number(alertDialog.price.toFixed(4))} onChange={(event) => setAlertDialog({ price: Number(event.target.value) })} style={{ padding: 8, background: chrome.bg, color: chrome.text, border: `1px solid ${chrome.border}` }} />
               {createAlert.isError && <div style={{ fontSize: 10, color: tv.red }}>{createAlert.error.message}</div>}
             </div>
-            <div style={{ padding: 12, borderTop: `1px solid ${chrome.border}`, display: 'flex', gap: 8 }}><button onClick={() => { setAlertDialog(null); setAlertDraft(null); }} style={{ flex: 1, padding: 8, background: chrome.bg, color: chrome.text, border: `1px solid ${chrome.border}`, borderRadius: 3 }}>Cancel</button><button onClick={submitAlert} disabled={createAlert.isPending || !(alertDialog.price > 0)} style={{ flex: 1, padding: 8, background: tv.orange, color: '#fff', border: 0, borderRadius: 3, opacity: createAlert.isPending ? 0.6 : 1 }}>{createAlert.isPending ? 'Creating...' : 'Create alert'}</button></div>
+            <div style={{ padding: 12, borderTop: `1px solid ${chrome.border}`, display: 'flex', gap: 8 }}><button onClick={() => { setAlertDialog(null); setAlertDraft(null); }} style={{ flex: 1, padding: 8, background: chrome.bg, color: chrome.text, border: `1px solid ${chrome.border}`, borderRadius: 3 }}>Cancel</button><button onClick={submitAlert} disabled={createAlert.isPending || !(alertDialog.price > 0)} style={{ flex: 1, padding: 8, background: tv.orange, color: CHART_WHITE, border: 0, borderRadius: 3, opacity: createAlert.isPending ? 0.6 : 1 }}>{createAlert.isPending ? 'Creating...' : 'Create alert'}</button></div>
           </div>
         </div>
       )}

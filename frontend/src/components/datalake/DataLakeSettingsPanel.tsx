@@ -20,7 +20,7 @@ const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace';
 const cardStyle: React.CSSProperties = {
   background: c.surface,
   border: `1px solid ${c.border}`,
-  borderRadius: 14,
+  borderRadius: "var(--sdl-radius-lg)",
   padding: 16,
   marginBottom: 14,
   fontFamily: c.fontFamily,
@@ -37,7 +37,7 @@ const label: React.CSSProperties = {
 const input: React.CSSProperties = {
   background: c.raised,
   border: `1px solid ${c.border}`,
-  borderRadius: 8,
+  borderRadius: "var(--sdl-radius-md)",
   color: c.bright,
   padding: '7px 10px',
   fontSize: 12.5,
@@ -79,7 +79,7 @@ function Command({ text }: { text: string }) {
   return (
     <div style={{ display: 'flex', gap: 8, alignItems: 'stretch', marginTop: 8 }}>
       <code style={{
-        flex: 1, background: c.raised, border: `1px solid ${c.border}`, borderRadius: 8,
+        flex: 1, background: c.raised, border: `1px solid ${c.border}`, borderRadius: "var(--sdl-radius-md)",
         color: c.cyan, padding: '8px 10px', fontSize: 11.5, fontFamily: MONO,
         overflowX: 'auto', whiteSpace: 'pre',
       }}>{text}</code>
@@ -162,7 +162,7 @@ export function DataLakeSettingsPanel() {
         {!loading && available && (
           <>
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-              <span style={{ width: 8, height: 8, borderRadius: 4, background: c.green }} />
+              <span style={{ width: 8, height: 8, borderRadius: "var(--sdl-radius-sm)", background: c.green }} />
               <code style={{ color: c.bright, fontSize: 12, fontFamily: MONO }}>{summary?.root}</code>
               {summary?.label && <span style={{ color: c.dim, fontSize: 11 }}>[{summary.label}]</span>}
             </div>

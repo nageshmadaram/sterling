@@ -58,10 +58,11 @@ for(const valid of [true,false])test(`@flow:identity ${valid?'sign in and local 
  await expect(page.getByRole('heading',{name:'Choose your workspace'})).toBeVisible();await page.getByRole('button',{name:'Menu',exact:true}).click();await page.getByRole('button',{name:'Sign out',exact:true}).click();await expect(page.getByRole('form',{name:'Sterling login'})).toBeVisible();
  expect(await page.evaluate(()=>sessionStorage.getItem('sterling.auth.access'))).toBeNull();
 });
-test('@flow:access-request navigation never submits until an explicit request',async({page})=>{
- await mockProductAccess(page,'magic',{github:false,kite:false});let count=0;await page.route('**/api/v1/settings/access-requests',route=>{expect(route.request().postDataJSON()).toEqual({feature:'kite'});count++;return route.fulfill({json:{status:'pending'}});});
- await page.goto('/hub');await page.getByRole('button',{name:'Request access to Kite',exact:true}).click();await expect(page.getByRole('heading',{name:'Kite is not enabled for your account'})).toBeVisible();expect(count).toBe(0);
- await page.getByRole('button',{name:'Request access to Kite',exact:true}).click();await expect(page.getByRole('status')).toContainText('Your request has been sent');expect(count).toBe(1);await expect(page.getByRole('button',{name:'Request access to Kite',exact:true})).toHaveCount(0);
+test('@flow:unassigned-kite is not advertised, even on direct navigation',async({page})=>{
+ await mockProductAccess(page,'magic',{github:false,kite:false});let count=0;await page.route('**/api/v1/settings/access-requests',route=>{count++;return route.fulfill({json:{status:'pending'}});});
+ await page.goto('/hub');await expect(page.getByRole('button',{name:'Request access to Kite',exact:true})).toHaveCount(0);
+ await expect(page.locator('.chooser-kite')).toHaveCount(0);
+ await page.goto('/kite');await expect(page.getByRole('heading',{name:'Workspace unavailable'})).toBeVisible();expect(count).toBe(0);
 });
 for(const theme of themes)test(`@flow:hub-return ${theme} phone returns from media to the overview`,async({page})=>{
  await page.setViewportSize({width:390,height:844});await page.emulateMedia({reducedMotion:'reduce'});await mockProductAccess(page,theme,{github:false,kite:false});await page.goto('/radio');await expect(page.locator('html')).toHaveAttribute('data-startup','ready');

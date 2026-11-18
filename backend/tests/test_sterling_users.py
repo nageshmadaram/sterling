@@ -1,4 +1,5 @@
 import pytest
+import sqlite3
 from fastapi import HTTPException,Response
 from app.core.auth import UserContext
 from app.services import db
@@ -25,11 +26,12 @@ async def test_crud_no_secret_leak_revokes_sessions_and_retains_audit_identity(a
     member=user_store.get_by_id(created['id']);version=member.token_version
     updated=await api.update_user(member.id,api.UserEdit(username='changed',password='Synthetic-changed-password-123'),admin)
     assert updated['username']=='changed' and user_store.get_by_id(member.id).token_version==version+1
-    result=await api.delete_user(member.id,admin)
-    assert result['ok'] and not user_store.get_by_id(member.id).is_active
+    result=await api.archive_user(member.id,api.UserArchiveRequest(confirm_username='changed'),admin)
+    assert result['ok'] and result['archived'] and not user_store.get_by_id(member.id).is_active
+    assert user_store.get_by_id(member.id).archived_at_ms is not None
     assert user_store.get_by_id(member.id).token_version==version+2
     response=Response();listing=await api.list_users(response,admin)
-    assert len(listing['users'])==2 and 'password_hash' not in str(listing)
+    assert len(listing['users'])==1 and 'password_hash' not in str(listing)
     assert response.headers['Cache-Control']=='no-store, private'
 
 @pytest.mark.asyncio
@@ -42,13 +44,75 @@ async def test_user_cannot_manage_users_and_primary_cannot_be_deleted(admin):
     assert user_store.get_by_id(admin.user_id).is_active
 
 @pytest.mark.asyncio
-async def test_broker_account_owner_is_suspended_without_detaching_protection(admin):
+async def test_broker_account_owner_can_be_suspended_but_cannot_be_removed(admin):
     created=await api.add_user(api.UserEdit(username='brokeruser',password='Synthetic-member-password-123'),admin)
     accounts.add(created['id'],KiteAccountCreate(label='Broker',api_key='synthetic',api_secret='synthetic-secret'))
-    result = await api.delete_user(created['id'],admin)
-    assert result['ok']
-    assert not user_store.get_by_id(created['id']).is_active
+    suspended=await api.update_user(created['id'],api.UserEdit(username='brokeruser',active=False),admin)
+    assert not suspended['active']
+    with pytest.raises(HTTPException) as blocked:
+        await api.archive_user(created['id'],api.UserArchiveRequest(confirm_username='brokeruser'),admin)
+    assert blocked.value.status_code==409 and 'Broker account' in blocked.value.detail
+    assert user_store.get_by_id(created['id']).archived_at_ms is None
     assert accounts.list_accounts(created['id'])
+
+
+@pytest.mark.asyncio
+async def test_archive_revokes_credentials_and_mfa_but_preserves_audit_identity(admin):
+    created=await api.add_user(api.UserEdit(username='archivable',password='Synthetic-member-password-123'),admin)
+    uid=created['id']
+    with db._conn() as c:
+        c.execute("INSERT INTO user_totp(user_id,secret_enc,active,updated_ms) VALUES(?,?,?,?)",
+                  (uid,'synthetic-test-only',1,100))
+        c.execute("INSERT INTO user_mfa_recovery(user_id,code_hash) VALUES(?,?)",(uid,'synthetic-test-only'))
+        c.execute("INSERT INTO system_config(key,value) VALUES(?,?)",('kite_tg_targets:'+uid,'[{}]'))
+        from app.services.notifications import web_push
+        web_push.init(c)
+        c.execute("""INSERT INTO push_devices
+            (id,uid,label,subscription_enc,enabled,created_ms)
+            VALUES(?,?,?,?,1,?)""",('synthetic-device',uid,'Synthetic phone','synthetic-encrypted',100))
+    result=await api.archive_user(uid,api.UserArchiveRequest(confirm_username='archivable'),admin)
+    assert result['archived'] and result['ok']
+    with db._conn() as c:
+        row=c.execute('SELECT is_active,password_hash,archived_at_ms,token_version FROM users WHERE id=?',(uid,)).fetchone()
+        assert row['is_active']==0 and row['password_hash']=='' and row['archived_at_ms'] is not None
+        assert not c.execute('SELECT 1 FROM user_totp WHERE user_id=?',(uid,)).fetchone()
+        assert not c.execute('SELECT 1 FROM user_mfa_recovery WHERE user_id=?',(uid,)).fetchone()
+        assert c.execute('SELECT value FROM system_config WHERE key=?',('kite_tg_targets:'+uid,)).fetchone()['value']=='[]'
+        push=c.execute('SELECT enabled,subscription_enc FROM push_devices WHERE uid=?',(uid,)).fetchone()
+        assert push['enabled']==0 and push['subscription_enc']==''
+        assert c.execute("SELECT 1 FROM auth_audit_events WHERE target_id=? AND action='user.archive'",(uid,)).fetchone()
+    assert user_store.get_by_id(uid) is not None  # stable journal ownership
+    assert user_store.verify_credentials('archivable','Synthetic-member-password-123') is None
+    assert all(u.id!=uid for u in user_store.all_users())
+    with pytest.raises(HTTPException) as missing:
+        await api.archive_user(uid,api.UserArchiveRequest(confirm_username='archivable'),admin)
+    assert missing.value.status_code==404
+    with pytest.raises(HTTPException) as restore:
+        await api.update_user(uid,api.UserEdit(username='archivable',active=True),admin)
+    assert restore.value.status_code==422
+    # The retired identity stays immutable, while a replacement account can
+    # reuse the old username without inheriting grants or audit ownership.
+    replacement=await api.add_user(api.UserEdit(
+        username='archivable',password='Synthetic-replacement-password-123'),admin)
+    assert replacement['id']!=uid
+    assert user_store.get_by_id(uid).archived_at_ms is not None
+    # A second worker may still cache the old pre-archive account. Login must
+    # resolve the newly created account from SQLite, not the stale old name.
+    from dataclasses import replace
+    former=user_store.get_by_id(uid)
+    user_store._users[uid]=replace(former,username='archivable',is_active=True,
+                                   archived_at_ms=None,password_hash='synthetic-old-hash')
+    recovered=user_store.verify_credentials('archivable','Synthetic-replacement-password-123')
+    assert recovered and recovered.id==replacement['id']
+    assert all(row.id!=uid for row in user_store.all_users())
+
+
+@pytest.mark.asyncio
+async def test_admin_cannot_remove_another_admin_or_self(admin):
+    with pytest.raises(HTTPException) as blocked:
+        await api.archive_user('default',api.UserArchiveRequest(confirm_username='primary'),admin)
+    assert blocked.value.status_code==409
+    assert user_store.get_by_id('default').is_active
 
 @pytest.mark.asyncio
 async def test_create_commits_identity_and_initial_access_together(admin):
@@ -129,3 +193,120 @@ async def test_admin_user_directory_returns_tiers_without_secrets(admin):
     assert by_id[plus['id']]['account_type']=='sterling_pro_plus'
     assert 'password_hash' not in str(users)
     assert response.headers['Cache-Control']=='no-store, private'
+
+
+@pytest.mark.asyncio
+async def test_archive_migration_blocks_legacy_resurrection_and_is_idempotent(admin):
+    created=await api.add_user(api.UserEdit(
+        username='legacy-guard',password='Synthetic-member-password-123'),admin)
+    uid=created['id']
+    assert (await api.archive_user(uid,api.UserArchiveRequest(confirm_username='legacy-guard'),admin))['archived']
+    # Re-running the additive migration must neither reset archived_at_ms nor
+    # drop the guards when a worker restarts.
+    user_store._init_table()
+    with db._conn() as c:
+        assert c.execute('SELECT archived_at_ms FROM users WHERE id=?',(uid,)).fetchone()['archived_at_ms'] is not None
+    writes=[
+        ('UPDATE users SET is_active=1 WHERE id=?',(uid,)),
+        ('UPDATE users SET password_hash=? WHERE id=?',('synthetic-hash',uid)),
+        ('DELETE FROM users WHERE id=?',(uid,)),
+        ('INSERT OR REPLACE INTO users(id,username,password_hash,role,is_active,token_version,created_at_ms,updated_at_ms) '
+         'VALUES(?,?,?,?,?,?,?,?)',(uid,'legacy-guard','synthetic-hash','user',1,1,1,1)),
+    ]
+    for statement,params in writes:
+        with pytest.raises(sqlite3.IntegrityError):
+            with db._conn() as c:
+                c.execute(statement,params)
+    with db._conn() as c:
+        row=c.execute('SELECT is_active,password_hash,archived_at_ms FROM users WHERE id=?',(uid,)).fetchone()
+        assert row and row['is_active']==0 and row['password_hash']==''
+        assert row['archived_at_ms'] is not None
+
+
+@pytest.mark.asyncio
+async def test_archive_blocks_unknown_order_without_mutating_journal(admin):
+    created=await api.add_user(api.UserEdit(
+        username='pending-intent',password='Synthetic-member-password-123'),admin)
+    uid=created['id']
+    with db._conn() as c:
+        c.execute("""INSERT INTO kite_order_intents (
+           intent_key,uid,account_id,strategy_id,generation_id,signal_id,
+           exchange,symbol,side,quantity,tag,state,created_ms,updated_ms)
+           VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+           ('synthetic-intent',uid,'removed-connection','test','g1','s1',
+            'NFO','SYNTHETIC','SELL',1,'synthetic-unique-tag','UNKNOWN',1,1))
+    with pytest.raises(HTTPException) as blocked:
+        await api.archive_user(uid,api.UserArchiveRequest(confirm_username='pending-intent'),admin)
+    assert blocked.value.status_code==409
+    assert 'Unresolved broker order' in blocked.value.detail
+    with db._conn() as c:
+        assert c.execute("SELECT state FROM kite_order_intents WHERE uid=?",(uid,)).fetchone()['state']=='UNKNOWN'
+        row=c.execute('SELECT is_active,archived_at_ms FROM users WHERE id=?',(uid,)).fetchone()
+        assert row['is_active']==1 and row['archived_at_ms'] is None
+
+
+@pytest.mark.asyncio
+async def test_archive_rolls_back_identity_when_grant_revocation_fails(admin):
+    created=await api.add_user(api.UserEdit(
+        username='rollback-archive',password='Synthetic-member-password-123'),admin)
+    uid=created['id']
+    with db._conn() as c:
+        c.execute("""CREATE TRIGGER injected_revoke_failure
+            BEFORE UPDATE ON user_feature_grants
+            BEGIN SELECT RAISE(ABORT,'synthetic grant storage error'); END""")
+    with pytest.raises(HTTPException) as failed:
+        await api.archive_user(uid,api.UserArchiveRequest(confirm_username='rollback-archive'),admin)
+    assert failed.value.status_code==503
+    with db._conn() as c:
+        row=c.execute('SELECT username,is_active,password_hash,archived_at_ms FROM users WHERE id=?',(uid,)).fetchone()
+        assert row['username']=='rollback-archive'
+        assert row['is_active']==1 and row['password_hash'] and row['archived_at_ms'] is None
+        assert not c.execute("SELECT 1 FROM auth_audit_events WHERE target_id=? AND action='user.archive'",(uid,)).fetchone()
+    assert user_store.get_by_id(uid).is_active
+
+
+@pytest.mark.asyncio
+async def test_legacy_delete_still_suspends_without_archiving(admin):
+    created=await api.add_user(api.UserEdit(
+        username='old-pwa-user',password='Synthetic-member-password-123'),admin)
+    uid=created['id']
+    result=await api.delete_user(uid,admin)
+    assert result['ok'] and not result['user']['active']
+    assert result.get('archived') is not True
+    with db._conn() as c:
+        row=c.execute('SELECT archived_at_ms,password_hash FROM users WHERE id=?',(uid,)).fetchone()
+        assert row['archived_at_ms'] is None
+        assert row['password_hash']
+    assert any(u.id==uid for u in user_store.all_users())
+    restored=await api.update_user(uid,api.UserEdit(username='old-pwa-user',active=True),admin)
+    assert restored['active']
+
+
+def test_http_legacy_delete_and_archive_have_distinct_semantics(admin):
+    from fastapi.testclient import TestClient
+    from app.core import tokens
+    from main import create_app
+    stored=user_store.get_by_id(admin.user_id)
+    token=tokens._mint(stored.id,stored.username,stored.role,stored.token_version,'access',900)
+    client=TestClient(create_app(),headers={'Authorization':'Bearer '+token})
+    created=client.post('/api/v1/auth/users',json={
+        'username':'http-removal','password':'Synthetic-member-password-123',
+        'role':'user','active':True})
+    assert created.status_code==200,created.text
+    uid=created.json()['id']
+    legacy=client.delete('/api/v1/auth/users/'+uid)
+    assert legacy.status_code==200 and legacy.json()['user']['active'] is False
+    assert legacy.json().get('archived') is not True
+    assert user_store.get_by_id(uid).archived_at_ms is None
+
+    # Exact username is a second server-side confirmation. A stale or
+    # malformed client cannot accidentally archive a different identity.
+    wrong=client.post('/api/v1/auth/users/'+uid+'/archive',
+                      json={'confirm_username':'wrong-account'})
+    assert wrong.status_code==409
+    assert user_store.get_by_id(uid).archived_at_ms is None
+    archived=client.post('/api/v1/auth/users/'+uid+'/archive',
+                         json={'confirm_username':'http-removal'})
+    assert archived.status_code==200,archived.text
+    assert archived.json()['archived'] is True
+    assert user_store.get_by_id(uid).archived_at_ms is not None

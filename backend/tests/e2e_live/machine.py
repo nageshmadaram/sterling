@@ -45,7 +45,11 @@ IST = timezone(timedelta(hours=5, minutes=30))
 #: (SuperTrend acts on a bar for ten minutes after it closes), the Snapback swing window runs
 #: 09:20-10:30, and Gamma's cutoff is 15:20.
 NOW = datetime(2026, 10, 12, 10, 16, 0, tzinfo=IST)
-UID = "default"
+# The live account belongs to a regular Sterling user. The designated
+# administrator ("default") never holds Kite logins or broker credentials; it
+# turns Kite login on for this user and sets the user's daily-loss limit.
+UID = "trader"
+ADMIN_UID = "default"
 ACCOUNT_API_KEY = "kfakeapikey001"
 ACCOUNT_API_SECRET = "kfakeapisecret001"
 ACCESS_TOKEN = "fake-access-token-0001"
@@ -402,7 +406,7 @@ class LiveMachine:
         from starlette.testclient import TestClient
 
         main = self.m("main")
-        http = TestClient(main.app, raise_server_exceptions=False)
+        http = TestClient(main.app, raise_server_exceptions=False, headers={"X-User-Id": UID})
         added = http.post("/api/v1/kite/accounts", json={
             "label": "Zerodha", "api_key": ACCOUNT_API_KEY, "api_secret": ACCOUNT_API_SECRET})
         assert added.status_code == 200, added.text
@@ -442,8 +446,14 @@ class LiveMachine:
             # The fixture's operator explicitly grants workspace access. New
             # production identities correctly start without feature grants.
             policy = self.m('app.services.auth.account_policy')
+            users = self.m('app.services.auth.user_store')
+            if users.get_by_id(UID) is None:
+                users.add(UID, 'Synthetic-trader-password-123', role='user', user_id=UID)
             current = policy.read(UID)
-            policy.set_features(UID, UID, dict.fromkeys(policy.FEATURES, True), current.revision)
+            policy.set_features(ADMIN_UID, UID, dict.fromkeys(policy.FEATURES, True), current.revision)
+            if not policy.kite_login_access(UID).enabled:
+                policy.set_kite_login_access(ADMIN_UID, UID, enabled=True, expires_at_ms=None,
+                                             expected_revision=policy.read(UID).revision)
         finally:
             asyncio.create_task = real_create_task
 

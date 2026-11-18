@@ -36,9 +36,11 @@ const checkItems=[
  ['publish','I independently checked each served build after authorized publication.'],
 ] as const;
 
-export function ReleaseControlSection({report,reportStale}:{report:PullRequestReport|null;reportStale:boolean}){
+export function ReleaseControlSection({report,reportStale,selectedTarget,onSelectTarget}:{report:PullRequestReport|null;reportStale:boolean;selectedTarget?:string;onSelectTarget?:(value:string)=>void}){
  const client=useQueryClient();
- const [selection,setSelection]=useState('main');
+ const [internalSelection,setInternalSelection]=useState('main');
+ const selection=selectedTarget===undefined?internalSelection:selectedTarget==='main'?'main':'pr:'+selectedTarget;
+ const setSelection=(value:string)=>{if(onSelectTarget)onSelectTarget(value==='main'?'main':value.slice(3));else setInternalSelection(value);};
  const [manualPr,setManualPr]=useState('');
  const [recorded,setRecorded]=useState<Record<string,boolean>>({});
  const [showAllChecks,setShowAllChecks]=useState(false);
@@ -103,11 +105,11 @@ export function ReleaseControlSection({report,reportStale}:{report:PullRequestRe
     <h3>CI checks and merge readiness</h3>
     <p>Reuse the PR report and delivery flow above. Validate each current source, job, safety gate and served origin before a separate release decision.</p></div>
    <div className="release-control-tools">
-    <label>Inspect target<select aria-label="Release control target" value={selection} onChange={e=>setSelection(e.target.value)}>
+    {selectedTarget===undefined&&<label>Inspect target<select aria-label="Release control target" value={selection} onChange={e=>setSelection(e.target.value)}>
      <option value="main">main · current HEAD</option>
      {options.map(([number,title])=><option key={number} value={'pr:'+number}>#{number} · {title.slice(0,50)}</option>)}
      {prNumber!==null&&!titles.has(prNumber)&&<option value={selection}>#{prNumber} · selected</option>}
-    </select></label>
+    </select></label>}
     <div className="release-control-manual"><label>PR number<input aria-label="PR number to inspect" inputMode="numeric" pattern="[0-9]*" value={manualPr} onChange={e=>setManualPr(e.target.value)} placeholder="e.g. 555"/></label>
      <button type="button" onClick={inspect} disabled={!/^[1-9]\d{0,9}$/.test(manualPr)||Number(manualPr)>1_000_000_000}>Inspect</button></div>
     <button type="button" onClick={refresh} disabled={result.isFetching||delivery.isFetching}>{result.isFetching?'Refreshing…':'Refresh evidence'}</button>
