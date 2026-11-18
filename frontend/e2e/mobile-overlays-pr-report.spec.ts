@@ -43,7 +43,35 @@ test('mobile chooser and every account tab stay in the viewport and appearance s
     await expect(profile.getByRole('tab',{name,exact:true})).toHaveAttribute('aria-selected','true');
     await expect(profile.getByRole('tabpanel',{name,exact:true})).toBeVisible();
     await expect.poll(()=>panel.evaluate(el=>el.scrollTop)).toBe(0);
-    expect(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+    // Preserve the strict horizontal-overflow contract. If a tab violates it,
+    // report the responsible tab and off-panel nodes without exposing any
+    // input values, credentials, user data, or production traffic.
+    try {
+      await expect.poll(()=>panel.evaluate(el=>el.scrollWidth-el.clientWidth),{
+        message:`No horizontal overflow inside the ${name} account tab`,
+      }).toBeLessThanOrEqual(1);
+    } catch(error) {
+      const geometry=await panel.evaluate(el=>{
+        const box=el.getBoundingClientRect();
+        const offenders=[...el.querySelectorAll('*')]
+          .filter(node=>node.getClientRects().length>0)
+          .map(node=>{
+            const rect=node.getBoundingClientRect();
+            return {tag:node.tagName.toLowerCase(),
+              className:(node.getAttribute('class')||'').slice(0,100),
+              overRight:Math.round((rect.right-box.right)*10)/10,
+              overLeft:Math.round((box.left-rect.left)*10)/10,
+              width:Math.round(rect.width)};
+          })
+          .filter(node=>node.overRight>1||node.overLeft>1)
+          .sort((a,b)=>Math.max(b.overRight,b.overLeft)-Math.max(a.overRight,a.overLeft))
+          .slice(0,16);
+        return {clientWidth:el.clientWidth,scrollWidth:el.scrollWidth,
+          boxWidth:Math.round(box.width),offenders};
+      });
+      console.error(`PROFILE_TAB_OVERFLOW ${name} ${JSON.stringify(geometry)}`);
+      throw error;
+    }
     await panel.evaluate(el=>{el.scrollTop=el.scrollHeight;});
   }
 });
