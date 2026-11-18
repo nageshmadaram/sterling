@@ -420,6 +420,10 @@ def test_the_callback_page_uses_sterlings_own_tokens():
     if not theme.exists():                      # backend-only checkout
         pytest.skip("frontend/src/styles/theme.ts not present")
     src = theme.read_text()
+    # The rows themselves may live in the SDL palette module theme.ts imports.
+    palette = theme.parents[1] / "sdl/kitePalette.ts"
+    if palette.exists():
+        src += "\n" + palette.read_text()
 
     def norm(hex_str: str) -> str:
         """#333 and #333333 are the same colour — theme.ts uses the shorthand."""
