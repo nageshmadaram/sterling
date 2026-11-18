@@ -198,9 +198,9 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
 
       {/* Feature Sub-controls when enabled */}
       {options.enabled && (
-        <div style={{ display: 'grid', gap: 10, padding: '4px 0' }}>
+        <div style={{ display: 'grid', gap: 10, padding: '4px 0', minWidth: 0, maxWidth: '100%', width: '100%', boxSizing: 'border-box' }}>
           {/* Feature toggles as styled rows */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 6 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 6, minWidth: 0 }}>
             {(([
               { key: 'icons'         as const, label: 'Vector Icons',   icon: 'grid'     },
               { key: 'illustrations' as const, label: 'Illustrations',  icon: 'sparkles' },

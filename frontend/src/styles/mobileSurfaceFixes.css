@@ -22,6 +22,24 @@ body > .sterling-profile-modal > .profile-panel.profile-panel-redesign {
   box-sizing: border-box;
   min-width: 0;
   max-width: 100%;
+  width: 100%;
+}
+/* The icons8 section is a flex-column child that must not widen past the
+   panel. overflow:hidden clips any descendant that still escapes, preventing
+   it from contributing to the panel's scrollWidth. */
+.profile-panel-redesign .profile-icons8-section {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  overflow: hidden;
+}
+/* Loader-preference card and its children must not escape the panel width. */
+.profile-panel-redesign :is(.i8lp,.i8lp-modes,.i8lp-preview,.i8lp-variety,.i8lp-grid,.i8lp-tabs) {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
 }
 .profile-panel-redesign :is(.appearance-heading,.appearance-start-screen,.appearance-options,.appearance-start-option) {
   overflow-wrap: anywhere;
@@ -300,6 +318,11 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
   .profile-panel-redesign .appearance-start-option {
     min-width: 0;
     width: 100%;
+  }
+  /* Loader-preference mode picker: collapse 4→2 columns so the card fits the
+     narrow profile panel (≈358px usable after panel padding). */
+  .profile-panel-redesign .i8lp-modes {
+    grid-template-columns: repeat(2,minmax(0,1fr)) !important;
   }
   .workspace-dialog.workspace-dialog-reference {
     box-sizing: border-box !important;
