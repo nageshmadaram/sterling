@@ -15,20 +15,25 @@ export const isStellarPreset = (id: string | undefined): id is StellarPreset =>
 export const isActiveStellarAppearance = (id: string | undefined, base: string): boolean =>
   id === 'stellar' ? base === 'light' : id === 'stellar-dark' && (base === 'dark' || base === 'grey');
 
+/** Pure white paper shared by every raised light surface and inverse text. */
+const PAPER = '#ffffff';
+/** One readable secondary ink for tertiary, muted and disabled light text. */
+const QUIET_INK = '#606d77';
+
 const light = {
   'bg-base': '#f6f7f6',
-  'bg-elevated': '#ffffff',
+  'bg-elevated': PAPER,
   'bg-subtle': '#eef1ef',
-  'bg-card': '#ffffff',
-  'bg-panel': '#ffffff',
-  'bg-floating': '#ffffff',
+  'bg-card': PAPER,
+  'bg-panel': PAPER,
+  'bg-floating': PAPER,
   'bg-overlay': 'rgba(15, 23, 32, 0.40)',
   'text-primary': '#1b2329',
   'text-secondary': '#52606a',
-  'text-tertiary': '#606d77',
-  'text-muted': '#606d77',
-  'text-disabled': '#606d77',
-  'text-inverse': '#ffffff',
+  'text-tertiary': QUIET_INK,
+  'text-muted': QUIET_INK,
+  'text-disabled': QUIET_INK,
+  'text-inverse': PAPER,
   'border-subtle': '#e2e7e4',
   'border-default': '#d6deda',
   'border-strong': '#a2b0a8',
