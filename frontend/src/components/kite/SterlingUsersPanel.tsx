@@ -37,9 +37,9 @@ function ShieldIcon() {
 }
 
 /** Single expandable user card — same pattern as AccountCard */
-function UserCard({ user, currentId, busy, onEdit, onDelete, onMfaReset }: {
+function UserCard({ user, currentId, busy, onEdit, onSuspend, onRemove, onMfaReset }: {
   user: User; currentId: string; busy: boolean;
-  onEdit: (u: User) => void; onDelete: (id: string) => void; onMfaReset: (id: string, code: string) => Promise<unknown>;
+  onEdit: (u: User) => void; onSuspend: (u: User) => void; onRemove: (id: string) => void; onMfaReset: (id: string, code: string) => Promise<unknown>;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
@@ -169,10 +169,19 @@ function UserCard({ user, currentId, busy, onEdit, onDelete, onMfaReset }: {
                 disabled={busy}
                 onClick={() => {
                   if (window.confirm(`Suspend ${user.username}'s login? Sessions and feature access will be revoked. Broker connections and position protection are retained.`))
-                    onDelete(user.id);
+                    onSuspend(user);
                 }}
               >
                 Suspend login
+              </button>
+            )}
+            {!isPrimary && !isYou && user.role === 'user' && (
+              <button type="button" className="bac-btn bac-btn-danger bac-btn-ghost"
+                disabled={busy} onClick={() => {
+                  if (window.confirm(`Remove ${user.username} from Sterling? This revokes sign-in, MFA, permissions and saved Telegram destinations. Historical audit records remain. Assigned broker accounts must be safely reassigned or removed first. This action cannot be undone.`))
+                    onRemove(user.id);
+                }}>
+                Remove user
               </button>
             )}
           </div>
@@ -216,11 +225,24 @@ export function SterlingUsersPanel({ standalone = false, initialCreate=false, on
     },
   });
 
+  const suspend = useMutation({
+    mutationFn: (user: User) => api.put<User>(`${BASE}/${encodeURIComponent(user.id)}`, {
+      username: user.username, password: '', role: user.role, active: false,
+    }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: KEY });
+      void qc.invalidateQueries({ queryKey: ['admin-directory'] });
+      setNotice('Login suspended. Existing sessions and access revoked; the account remains available for restoration.');
+    },
+    onError: (e: Error) => setError(e.message),
+  });
+
   const remove = useMutation({
     mutationFn: (id: string) => api.delete(`${BASE}/${encodeURIComponent(id)}`),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: KEY });
-      setNotice('Login suspended. Enable the login to restore the account, then explicitly review and re-enable its access.');
+      void qc.invalidateQueries({ queryKey: KEY });
+      void qc.invalidateQueries({ queryKey: ['admin-directory'] });
+      setNotice('User removed from directory. Audit identity retained.');
     },
     onError: (e: Error) => setError(e.message),
   });
@@ -244,7 +266,7 @@ export function SterlingUsersPanel({ standalone = false, initialCreate=false, on
 
   const patch = (v: Partial<Draft>) => setDraft(prev => prev ? { ...prev, ...v } : null);
   useUnsavedDraftGuard('admin-user-form',!!draft&&(!!draft.username||!!draft.password||!!draft.access&&JSON.stringify(draft.access)!==JSON.stringify(newAccess())));
-  const busy  = save.isPending || remove.isPending || resetMfa.isPending;
+  const busy  = save.isPending || suspend.isPending || remove.isPending || resetMfa.isPending;
   const locked = draft?.id === query.data?.current_user_id
               || query.data?.users.some(u => u.id === draft?.id && u.primary);
 
@@ -284,7 +306,8 @@ export function SterlingUsersPanel({ standalone = false, initialCreate=false, on
               currentId={query.data.current_user_id}
               busy={busy}
               onEdit={openEdit}
-              onDelete={id => remove.mutate(id)}
+              onSuspend={user => {setError('');setNotice('');suspend.mutate(user);}}
+              onRemove={id => {setError('');setNotice('');remove.mutate(id);}}
              onMfaReset={(id, code) => resetMfa.mutateAsync({id,code})} />
           ))}
         </div>
