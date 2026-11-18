@@ -409,10 +409,10 @@ export function LoginGate({ children }: { children: ReactNode }) {
     setError('');
     try {
       const result = await loginSterling(username.trim(), password);
-      await acceptChallenge(result);
       setPassword('');
+      await acceptChallenge(result);
     } catch (err) {
-      setError(err instanceof Error ? (enhanced ? `${err.message}. Check your credentials and try again.` : err.message) : 'Login failed');
+      setError(err instanceof Error ? err.message : 'Sign-in failed. Please retry.');
       if(enhanced) usernameInput.current?.focus();
     } finally {
       loginInFlight.current=false;
