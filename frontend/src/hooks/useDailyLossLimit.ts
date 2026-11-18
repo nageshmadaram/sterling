@@ -24,7 +24,15 @@ export interface DailyLossLimit {
   /** Today's realised P&L for this account, and where it sits. */
   pnl_inr: number;
   level: 'clear' | 'warning' | 'halt';
+  /** Once the halt engages it holds for the rest of the day unless the administrator resumes. */
+  halted_today?: boolean;
   default: { enabled: boolean; soft_warn_inr: number; hard_halt_inr: number };
+  /** The administrator's limit for this user: the user may only be stricter. */
+  administrator_limit?: {
+    enabled: boolean; soft_warn_inr: number; hard_halt_inr: number;
+    is_default: boolean; disabled_until_ms: number | null;
+  };
+  own_limit?: { enabled: boolean; soft_warn_inr: number; hard_halt_inr: number } | null;
 }
 
 export function useDailyLossLimit(enabled = true) {
@@ -71,7 +79,7 @@ export function useClearDailyLossLimit() {
       notifyOrder({
         kind: 'info',
         title: 'Daily loss limit reset',
-        message: 'Restored account defaults.',
+        message: "Your administrator's limit applies.",
       });
     },
     onError: (err: any) => {

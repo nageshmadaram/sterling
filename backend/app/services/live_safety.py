@@ -108,8 +108,165 @@ def clear_daily_loss(uid:str)->None:
     from app.services import db
     db.set_config(f"{_DAILY_LOSS_KEY}{uid}","")
 
+def _is_sim_uid(uid:str|None)->bool:
+    return isinstance(uid,str) and uid.startswith("sim:")
+
+def _parse_daily_loss(raw:str|None)->DailyLossConfig|None:
+    """A stored threshold row, or None when absent or unusable (never repaired)."""
+    if not raw:return None
+    try:
+        d=json.loads(raw)
+        return DailyLossConfig(enabled=bool(d["enabled"]),soft_warn_inr=float(d["soft_warn_inr"]),hard_halt_inr=float(d["hard_halt_inr"]),flatten_on_breach=bool(d.get("flatten_on_breach",False)))
+    except Exception as exc:                                       # noqa: BLE001
+        log.warning("stored daily-loss thresholds are unusable and are ignored: %s",exc)
+        return None
+
+def own_daily_loss_config(uid:str)->DailyLossConfig|None:
+    """The limit the account set for itself, if any (before the administrator's limit)."""
+    if not uid:return None
+    from app.services import db
+    return _parse_daily_loss(db.get_config(f"{_DAILY_LOSS_KEY}{uid}"))
+
+# ── Administrator limit per Sterling user ────────────────────────────────────
+# The designated administrator sets the most a user may lose in a day. The user
+# may set a stricter limit of their own, never a looser one; the stricter of the
+# two is in force. Simulation tenants size their limits from virtual capital and
+# are outside this scheme.
+_DAILY_LOSS_CEILING_KEY="daily_loss_ceiling_"
+_DAILY_LOSS_LATCH_KEY="daily_loss_latch_"
+_DAILY_LOSS_RESUME_KEY="daily_loss_resume_"
+
+def _now_ms()->int:return int(time.time()*1000)
+
+def _ist_day(ms:int|None=None)->str:
+    from datetime import datetime,timezone,timedelta
+    ist=timezone(timedelta(hours=5,minutes=30))
+    return datetime.fromtimestamp((ms if ms is not None else _now_ms())/1000,ist).strftime("%Y-%m-%d")
+
+def _ist_day_end_ms(ms:int|None=None)->int:
+    from datetime import datetime,timezone,timedelta
+    ist=timezone(timedelta(hours=5,minutes=30))
+    start=datetime.fromtimestamp((ms if ms is not None else _now_ms())/1000,ist).replace(hour=0,minute=0,second=0,microsecond=0)
+    return int((start+timedelta(days=1)).timestamp()*1000)
+
+def _json_config(key:str)->dict|None:
+    from app.services import db
+    raw=db.get_config(key)
+    if not raw:return None
+    try:
+        value=json.loads(raw)
+        return value if isinstance(value,dict) else None
+    except Exception:                                              # noqa: BLE001
+        return None
+
+def daily_loss_ceiling_record(uid:str)->dict|None:
+    """The administrator's stored limit for this user, or None (shipped default applies).
+
+    Before this scheme an account's own limit was the only one. A user limit
+    looser than the shipped default could only have been set with administrator
+    authority, so it is carried over once as the administrator's limit: nobody's
+    limit in force changes when this ships.
+    """
+    if not uid:return None
+    key=f"{_DAILY_LOSS_CEILING_KEY}{uid}"
+    record=_json_config(key)
+    if record is None and not _is_sim_uid(uid):
+        own=own_daily_loss_config(uid)
+        if own is not None and own.enabled and own.hard_halt_inr<_DAILY_LOSS_CFG.hard_halt_inr:
+            record={**own.as_dict(),"enabled":True,"reason":"carried over from the account's own limit","actor_id":"migration","updated_at_ms":_now_ms()}
+            from app.services import db
+            db.set_config(key,json.dumps(record))
+    return record
+
+def daily_loss_ceiling(uid:str)->DailyLossConfig:
+    """The administrator's limit in force now; disabled only until the end of the day it was switched off."""
+    record=daily_loss_ceiling_record(uid)
+    cfg=_parse_daily_loss(json.dumps(record)) if record else None
+    cfg=cfg or _DAILY_LOSS_CFG
+    until=(record or {}).get("disabled_until_ms")
+    if isinstance(until,int) and until>_now_ms():
+        return DailyLossConfig(enabled=False,soft_warn_inr=cfg.soft_warn_inr,hard_halt_inr=cfg.hard_halt_inr,flatten_on_breach=cfg.flatten_on_breach)
+    return DailyLossConfig(enabled=True,soft_warn_inr=cfg.soft_warn_inr,hard_halt_inr=cfg.hard_halt_inr,flatten_on_breach=cfg.flatten_on_breach)
+
+def stricter_daily_loss(a:DailyLossConfig,b:DailyLossConfig)->DailyLossConfig:
+    """The limit that stops trading first. Thresholds are negative: closer to zero is stricter."""
+    return DailyLossConfig(enabled=True,soft_warn_inr=max(a.soft_warn_inr,b.soft_warn_inr),hard_halt_inr=max(a.hard_halt_inr,b.hard_halt_inr),flatten_on_breach=bool(a.flatten_on_breach or b.flatten_on_breach))
+
+def looser_than_ceiling(uid:str,cfg:DailyLossConfig)->bool:
+    """Would ``cfg`` let the user lose more before the halt than the administrator allows?"""
+    ceiling=daily_loss_ceiling(uid)
+    if not ceiling.enabled:return False
+    return (not cfg.enabled) or float(cfg.hard_halt_inr)<float(ceiling.hard_halt_inr)
+
+def _write_audited(key:str,value:str,*,actor_id:str,target_id:str,action:str,before:dict,after:dict)->None:
+    """Persist one administrator risk decision and its audit event in one transaction."""
+    from app.services import db
+    from app.services.auth import account_policy
+    with db._conn() as c:
+        c.execute("BEGIN IMMEDIATE")
+        c.execute("INSERT OR REPLACE INTO system_config (key, value) VALUES (?, ?)",(key,value))
+        account_policy.audit(c,actor_id,target_id,action,before,after,_now_ms())
+
+def set_daily_loss_ceiling(uid:str,cfg:DailyLossConfig|None,*,actor_id:str,reason:str)->None:
+    """Set (or with ``cfg=None`` reset to the shipped default) the administrator's limit for one user."""
+    before=daily_loss_ceiling_record(uid) or {}
+    after={} if cfg is None else {**cfg.as_dict(),"enabled":True,"reason":reason,"actor_id":actor_id,"updated_at_ms":_now_ms()}
+    _write_audited(f"{_DAILY_LOSS_CEILING_KEY}{uid}",json.dumps(after) if after else "",actor_id=actor_id,target_id=uid,
+                   action="daily_loss.limit_reset" if cfg is None else "daily_loss.limit_set",before=before,after=after)
+
+def disable_daily_loss_today(uid:str,*,actor_id:str,reason:str)->int:
+    """Switch the administrator's limit off until the end of today (IST). Returns the expiry."""
+    record=daily_loss_ceiling_record(uid) or {}
+    until=_ist_day_end_ms()
+    after={**record,"disabled_until_ms":until,"disabled_reason":reason,"disabled_by":actor_id}
+    _write_audited(f"{_DAILY_LOSS_CEILING_KEY}{uid}",json.dumps(after),actor_id=actor_id,target_id=uid,
+                   action="daily_loss.disabled_today",before=record,after=after)
+    return until
+
+def _latch_active(uid:str,day:str)->bool:
+    latch=_json_config(f"{_DAILY_LOSS_LATCH_KEY}{uid}")
+    if not latch or latch.get("day")!=day:return False
+    resume=_json_config(f"{_DAILY_LOSS_RESUME_KEY}{uid}")
+    if resume and resume.get("day")==day and int(resume.get("at_ms") or 0)>=int(latch.get("at_ms") or 0):
+        return False
+    return True
+
+def _set_latch(uid:str,day:str)->None:
+    from app.services import db
+    db.set_config(f"{_DAILY_LOSS_LATCH_KEY}{uid}",json.dumps({"day":day,"at_ms":_now_ms()}))
+
+def resume_daily_loss_today(uid:str,*,actor_id:str,reason:str)->None:
+    """Administrator lifts today's daily-loss halt. It re-engages if the loss reaches the limit again."""
+    before=_json_config(f"{_DAILY_LOSS_RESUME_KEY}{uid}") or {}
+    after={"day":_ist_day(),"at_ms":_now_ms(),"actor_id":actor_id,"reason":reason}
+    _write_audited(f"{_DAILY_LOSS_RESUME_KEY}{uid}",json.dumps(after),actor_id=actor_id,target_id=uid,
+                   action="daily_loss.resumed_today",before=before,after=after)
+
+def daily_loss_customised(uid:str)->bool:
+    """Has anyone chosen this user's limit (the administrator, or the user being stricter)?"""
+    record=daily_loss_ceiling_record(uid) or {}
+    return bool(record.get("hard_halt_inr")) or has_daily_loss_override(uid)
+
+def daily_loss_halted_today(uid:str)->bool:
+    """Has this user's daily-loss halt engaged today and not been lifted by the administrator?"""
+    return bool(uid) and not _is_sim_uid(uid) and _latch_active(uid,_ist_day())
+
 def daily_loss_config(uid:str|None=None)->DailyLossConfig:
-    """The thresholds in force for one account.
+    """The thresholds in force for one account: the stricter of the administrator's
+    limit for the user and the user's own limit.
+
+    Simulation tenants keep their own capital-sized limits unchanged.
+    """
+    if not uid:return _DAILY_LOSS_CFG
+    if _is_sim_uid(uid):return _legacy_daily_loss_config(uid)
+    ceiling=daily_loss_ceiling(uid)
+    own=own_daily_loss_config(uid)
+    if own is None or not own.enabled:return ceiling
+    if not ceiling.enabled:return own
+    return stricter_daily_loss(ceiling,own)
+
+def _legacy_daily_loss_config(uid:str|None=None)->DailyLossConfig:
+    """The thresholds in force for one simulation tenant.
 
     A stored row that will not validate must never become a trading config, so a
     bad one falls back to the default rather than being repaired into something
@@ -302,7 +459,21 @@ def daily_loss_state(positions=None, *, uid:str|None=None, unrealized_inr:float|
     if cfg.enabled:
         if pnl<=cfg.hard_halt_inr:level="halt"
         elif pnl<=cfg.soft_warn_inr:level="warning"
-    return {"pnl_inr":pnl,"pnl_usd":pnl,"realized_pnl_inr":round(float(realized),2),"unrealized_pnl_inr":round(float(mtm or 0.0),2),"mtm_known":mtm_known,"level":level,"enabled":cfg.enabled,"soft_warn_inr":cfg.soft_warn_inr,"hard_halt_inr":cfg.hard_halt_inr,"soft_warn_usd":cfg.soft_warn_inr,"hard_halt_usd":cfg.hard_halt_inr,"flatten_on_breach":bool(cfg.flatten_on_breach)}
+    live_level=level
+    halted_today=False
+    # Once the halt engages it holds for the rest of the IST day: a recovering
+    # mark or a loosened limit does not reopen entries; only the administrator's
+    # "Resume today" does. Exits are never affected.
+    if uid and not _is_sim_uid(uid) and cfg.enabled:
+        day=_ist_day()
+        halted_today=_latch_active(uid,day)
+        if level=="halt" and not halted_today:
+            try:
+                _set_latch(uid,day);halted_today=True
+            except Exception as exc:                               # noqa: BLE001
+                log.warning("daily-loss halt for %s could not be recorded: %s",uid,exc)
+        if halted_today:level="halt"
+    return {"live_level":live_level,"halted_today":halted_today,"pnl_inr":pnl,"pnl_usd":pnl,"realized_pnl_inr":round(float(realized),2),"unrealized_pnl_inr":round(float(mtm or 0.0),2),"mtm_known":mtm_known,"level":level,"enabled":cfg.enabled,"soft_warn_inr":cfg.soft_warn_inr,"hard_halt_inr":cfg.hard_halt_inr,"soft_warn_usd":cfg.soft_warn_inr,"hard_halt_usd":cfg.hard_halt_inr,"flatten_on_breach":bool(cfg.flatten_on_breach)}
 
 def make_idempotency_key(*parts):return hashlib.sha256("|".join(str(p) for p in parts).encode()).hexdigest()[:32]
 # An in-flight marker is written BEFORE the broker call so a second identical click
@@ -441,6 +612,8 @@ def assert_safe_to_trade(positions, idempotency_key=None, *, check_daily_loss=Tr
                         system_alerts.daily_loss_halt(u, dl["pnl_inr"], dl["hard_halt_inr"])
                     except Exception:  # noqa: BLE001
                         pass
+                    if dl.get("live_level", "halt") != "halt":
+                        return SafetyDecision(False, "Daily loss limit was reached earlier today: new entries stay blocked until tomorrow unless the administrator resumes today", "daily_loss_halt")
                     return SafetyDecision(False, f"Daily loss circuit breaker: INR {dl['pnl_inr']:.2f} <= INR {dl['hard_halt_inr']:.2f}", "daily_loss_halt")
 
         if idempotency_key:
@@ -460,6 +633,10 @@ def reset_all_for_tests():
         if db._available:
             with db._conn() as c:
                 c.execute("DELETE FROM execution_control")
+                # A day-long halt, a resume or an administrator limit from one
+                # test must not carry into the next one sharing this database.
+                c.execute("DELETE FROM system_config WHERE key LIKE 'daily_loss_latch_%' "
+                          "OR key LIKE 'daily_loss_resume_%' OR key LIKE 'daily_loss_ceiling_%'")
             # An empty table is now RECOVERY_REQUIRED, which is the right answer
             # for a real machine and the wrong starting point for a test: every
             # order would refuse before reaching what the test asserts. Reset to
