@@ -31,6 +31,11 @@ test('mobile chooser and every account tab stay in the viewport and appearance s
   expect(bounds!.x).toBeGreaterThanOrEqual(0);
   expect(bounds!.x+bounds!.width).toBeLessThanOrEqual(391);
   expect(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  // The appearance body and icon gallery load through Suspense. The dialog
+  // shell can become visible before those lazy children create any overflow.
+  await expect(profile.getByRole('heading',{name:'Themes & appearance'})).toBeVisible();
+  await expect(profile.locator('.appearance-grid .appearance-tile').first()).toBeVisible();
+  await expect.poll(()=>panel.evaluate(el=>el.scrollHeight-el.clientHeight)).toBeGreaterThan(1);
   await panel.evaluate(el=>{el.scrollTop=el.scrollHeight;});
   await expect.poll(()=>panel.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
   for(const name of ['Profile','Security','Sessions','Appearance']){
@@ -38,7 +43,35 @@ test('mobile chooser and every account tab stay in the viewport and appearance s
     await expect(profile.getByRole('tab',{name,exact:true})).toHaveAttribute('aria-selected','true');
     await expect(profile.getByRole('tabpanel',{name,exact:true})).toBeVisible();
     await expect.poll(()=>panel.evaluate(el=>el.scrollTop)).toBe(0);
-    expect(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+    // Preserve the strict horizontal-overflow contract. If a tab violates it,
+    // report the responsible tab and off-panel nodes without exposing any
+    // input values, credentials, user data, or production traffic.
+    try {
+      await expect.poll(()=>panel.evaluate(el=>el.scrollWidth-el.clientWidth),{
+        message:`No horizontal overflow inside the ${name} account tab`,
+      }).toBeLessThanOrEqual(1);
+    } catch(error) {
+      const geometry=await panel.evaluate(el=>{
+        const box=el.getBoundingClientRect();
+        const offenders=[...el.querySelectorAll('*')]
+          .filter(node=>node.getClientRects().length>0)
+          .map(node=>{
+            const rect=node.getBoundingClientRect();
+            return {tag:node.tagName.toLowerCase(),
+              className:(node.getAttribute('class')||'').slice(0,100),
+              overRight:Math.round((rect.right-box.right)*10)/10,
+              overLeft:Math.round((box.left-rect.left)*10)/10,
+              width:Math.round(rect.width)};
+          })
+          .filter(node=>node.overRight>1||node.overLeft>1)
+          .sort((a,b)=>Math.max(b.overRight,b.overLeft)-Math.max(a.overRight,a.overLeft))
+          .slice(0,16);
+        return {clientWidth:el.clientWidth,scrollWidth:el.scrollWidth,
+          boxWidth:Math.round(box.width),offenders};
+      });
+      console.error(`PROFILE_TAB_OVERFLOW ${name} ${JSON.stringify(geometry)}`);
+      throw error;
+    }
     await panel.evaluate(el=>{el.scrollTop=el.scrollHeight;});
   }
 });
@@ -77,10 +110,13 @@ test('mobile GitHub PR dropdown drives the delivery visualization and supports v
   await expect(page.locator('.delivery-flow-viewport.vertical')).toBeVisible();
   const stage=page.locator('.stellar-app .st-stage');
   await expect(stage).toBeVisible();
-  await expect.poll(()=>stage.evaluate(el=>el.scrollHeight>el.clientHeight)).toBe(true);
-  await stage.evaluate(el=>{el.scrollTop=el.scrollHeight;});
-  await expect.poll(()=>stage.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
-  const shell=page.locator('.github-workspace');
+  // GitHub is intentionally the only vertical scroll owner, with the stage
+  // clipped to avoid nested mobile touch scrolling.
+  const shell=stage.locator(':scope > .github-workspace');
+  await expect(shell).toBeVisible();
+  await expect.poll(()=>shell.evaluate(el=>el.scrollHeight>el.clientHeight)).toBe(true);
+  await shell.evaluate(el=>{el.scrollTop=el.scrollHeight;});
+  await expect.poll(()=>shell.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
   expect(await shell.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
   await page.reload();
   await expect(page.getByRole('combobox',{name:'Select PR to visualize'})).toHaveValue('789');

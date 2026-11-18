@@ -337,7 +337,7 @@ export const useKiteSettings = create<KiteSettingsState>()(
 
         // v9 adds defaultSection setting.
         // v9/v10 ensures defaultSection setting.
-        const validSections: NavItem[] = ['dashboard', 'astro', 'pcr', 'options-intelligence', 'orders', 'holdings', 'positions', 'more', 'data', 'backtest', 'connect', 'help', 'changelog', 'todo', 'pr-report'];
+        const validSections: NavItem[] = ['dashboard', 'astro', 'pcr', 'options-intelligence', 'orders', 'holdings', 'positions', 'more', 'data', 'backtest', 'connect', 'help', 'changelog', 'todo', 'pr-report', 'release-tracker'];
         if (!next.defaultSection || !validSections.includes(next.defaultSection)) {
           next = { ...next, defaultSection: 'dashboard' };
         }

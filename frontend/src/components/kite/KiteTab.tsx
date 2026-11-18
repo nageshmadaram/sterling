@@ -68,6 +68,7 @@ const HelpPane = lazy(() => import('./HelpPane').then(m => ({ default: m.HelpPan
 const ChangelogPane = lazy(() => import('./ChangelogPane').then(m => ({ default: m.ChangelogPane })));
 const TodoPane = lazy(() => import('./TodoPane').then(m => ({ default: m.TodoPane })));
 const PullRequestReportPane = lazy(() => import('./PullRequestReportPane').then(m => ({ default: m.PullRequestReportPane })));
+const ReleaseTrackerPane = lazy(() => import('./ReleaseTrackerPane').then(m => ({ default: m.ReleaseTrackerPane })));
 const MutualFundsPane = lazy(() => import('./MutualFundsPane').then(m => ({ default: m.MutualFundsPane })));
 const PortfolioPane = lazy(() => import('./PortfolioPane').then(m => ({ default: m.PortfolioPane })));
 const PositionsPane = lazy(() => import('./PositionsPane').then(m => ({ default: m.PositionsPane })));
@@ -341,6 +342,7 @@ export function KiteTab() {
     else if (nav === 'changelog') content = <ChangelogPane />;
     else if (nav === 'todo') content = <TodoPane />;
     else if (nav === 'pr-report') content = <PullRequestReportPane />;
+    else if (nav === 'release-tracker') content = <ReleaseTrackerPane />;
   }
 
   return (
