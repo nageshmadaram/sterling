@@ -141,13 +141,24 @@ async def user_mfa_audit(user_id: str, response: Response,
 
 @router.delete('/{user_id}')
 async def delete_user(user_id:str,user:UserContext=Depends(get_current_user)):
+    """Remove an account from admin listings, preserving immutable audit ownership."""
     admin(user)
     target=user_store.get_by_id(user_id)
-    if not target:raise HTTPException(404,'User not found.')
-    # Retain identity for journal/audit ownership; disabling revokes every token.
-    result=save(user,UserEdit(username=target.username,role=target.role,active=False),'update',user_id)
-    return {'ok':True,'user':result,'message':'Login suspended. Identity and broker connections retained.'}
-
+    if not target or target.archived_at_ms is not None:
+        raise HTTPException(404,'User not found.')
+    try:
+        result=operator_credentials.archive(user.user_id,user_id)
+    except PermissionError:
+        raise HTTPException(403,'Sterling administrator access required.') from None
+    except ValueError as exc:
+        # Broker ownership, pending deliveries or stale account revisions
+        # require operator action; no partial revocation is performed.
+        raise HTTPException(409,str(exc)) from None
+    except RuntimeError as exc:
+        raise HTTPException(503,str(exc)) from None
+    return {'ok':True,'user':public(result),
+            'message':'User removed from directory; login, access, MFA and saved '
+                      'Telegram destinations revoked. Audit identity retained.'}
 
 
 
