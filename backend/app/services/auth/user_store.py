@@ -45,6 +45,7 @@ class _User:
     token_version: int = 1
     created_at_ms: int = field(default_factory=_now_ms)
     updated_at_ms: int = field(default_factory=_now_ms)
+    archived_at_ms: Optional[int] = None  # removal tombstone; historical ownership stays intact
 
 
 # ─── SQLite persistence ───────────────────────────────────────────────────────
@@ -68,6 +69,10 @@ def _init_table() -> None:
                         updated_at_ms INTEGER NOT NULL
                     )
                 """)
+                # Additive migration: audit and broker references require stable user ids.
+                columns = {r['name'] for r in c.execute("PRAGMA table_info(users)")}
+                if 'archived_at_ms' not in columns:
+                    c.execute("ALTER TABLE users ADD COLUMN archived_at_ms INTEGER")
                 c.execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_users_username ON users(username)")
                 from app.services.auth.account_policy import migrate
                 migrate(c)
@@ -115,6 +120,7 @@ def _load_from_db() -> List["_User"]:
                 role=r["role"], is_active=bool(r["is_active"]),
                 token_version=int(r["token_version"]),
                 created_at_ms=r["created_at_ms"], updated_at_ms=r["updated_at_ms"],
+                archived_at_ms=r["archived_at_ms"],
             )
             for r in rows
         ]
@@ -279,15 +285,15 @@ def verify_credentials(username: str, password: str) -> Optional["_User"]:
     Anti-enumeration: callers should still run a dummy verify on the miss path so
     a nonexistent username costs the same time as a wrong password."""
     u = get_by_username(username)
-    if u is None or not u.is_active:
+    if u is None or not u.is_active or u.archived_at_ms is not None:
         return None
     if not verify_password(password, u.password_hash):
         return None
     return u
 
 
-def all_users() -> List["_User"]:
-    return list(_users.values())
+def all_users(*, include_archived: bool = False) -> List["_User"]:
+    return [u for u in _users.values() if include_archived or u.archived_at_ms is None]
 
 
 def has_active_admin_credential() -> bool:
@@ -299,6 +305,7 @@ def has_active_admin_credential() -> bool:
     """
     return any(
         u.is_active
+        and u.archived_at_ms is None
         and u.role == "admin"
         and str(u.password_hash or "").startswith("$argon2id$")
         for u in _users.values()
