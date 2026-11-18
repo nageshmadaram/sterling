@@ -31,6 +31,11 @@ test('mobile chooser and every account tab stay in the viewport and appearance s
   expect(bounds!.x).toBeGreaterThanOrEqual(0);
   expect(bounds!.x+bounds!.width).toBeLessThanOrEqual(391);
   expect(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+  // The appearance body and icon gallery load through Suspense. The dialog
+  // shell can become visible before those lazy children create any overflow.
+  await expect(profile.getByRole('heading',{name:'Themes & appearance'})).toBeVisible();
+  await expect(profile.locator('.appearance-grid .appearance-tile').first()).toBeVisible();
+  await expect.poll(()=>panel.evaluate(el=>el.scrollHeight-el.clientHeight)).toBeGreaterThan(1);
   await panel.evaluate(el=>{el.scrollTop=el.scrollHeight;});
   await expect.poll(()=>panel.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
   for(const name of ['Profile','Security','Sessions','Appearance']){
@@ -77,10 +82,13 @@ test('mobile GitHub PR dropdown drives the delivery visualization and supports v
   await expect(page.locator('.delivery-flow-viewport.vertical')).toBeVisible();
   const stage=page.locator('.stellar-app .st-stage');
   await expect(stage).toBeVisible();
-  await expect.poll(()=>stage.evaluate(el=>el.scrollHeight>el.clientHeight)).toBe(true);
-  await stage.evaluate(el=>{el.scrollTop=el.scrollHeight;});
-  await expect.poll(()=>stage.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
-  const shell=page.locator('.github-workspace');
+  // GitHub is intentionally the only vertical scroll owner, with the stage
+  // clipped to avoid nested mobile touch scrolling.
+  const shell=stage.locator(':scope > .github-workspace');
+  await expect(shell).toBeVisible();
+  await expect.poll(()=>shell.evaluate(el=>el.scrollHeight>el.clientHeight)).toBe(true);
+  await shell.evaluate(el=>{el.scrollTop=el.scrollHeight;});
+  await expect.poll(()=>shell.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
   expect(await shell.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
   await page.reload();
   await expect(page.getByRole('combobox',{name:'Select PR to visualize'})).toHaveValue('789');
