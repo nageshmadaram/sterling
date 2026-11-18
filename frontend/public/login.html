@@ -5,6 +5,17 @@
 <meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <script>
+// Consistent with the React gate. Purely cosmetic and read before first paint.
+try {
+ const key='sterling.login.presentation.v1';
+ let choice='';
+ for(const store of [()=>localStorage,()=>sessionStorage]){
+  try{choice=store().getItem(key)||'';if(choice==='classic'||choice==='experience')break;}catch{}
+ }
+ document.documentElement.dataset.loginPresentation=choice==='experience'?'experience':'classic';
+}catch{document.documentElement.dataset.loginPresentation='classic';}
+</script>
+<script>
 // Decide the public loading surface before the first paint; this grants no access.
 try {
  const explicit=new URLSearchParams(location.search).get('sterling_login')==='1';
@@ -119,8 +130,66 @@ html[data-session-restore="pending"] #restore-session{display:block!important}
 .restore-actions button.primary{margin-top:0}
 @keyframes restore-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.restore-spinner{animation:none}}
+
+/* Choice is cosmetic. The same password/MFA/enrollment/recovery DOM and JS are used. */
+.login-top{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:15px}
+.login-top .brand{margin:0}
+.login-presentation-choice{display:inline-flex;align-items:center;gap:3px;padding:3px;border:1px solid var(--login-border);border-radius:11px;background:var(--login-surface)}
+.login-presentation-choice button{border:0;border-radius:8px;padding:7px 10px;min-height:36px;min-width:57px;background:transparent;color:var(--login-text);font-size:12px;font-weight:700}
+.login-presentation-choice button[aria-pressed=true]{background:var(--login-bg);color:var(--login-action-ink);box-shadow:0 1px 4px #0001}
+.login-presentation-choice button:focus-visible{outline:2px solid var(--login-accent);outline-offset:2px}
+.login-story{display:none}
+html:not([data-login-presentation="experience"]) body{display:block;padding:clamp(25px,5vw,45px) 16px}
+html:not([data-login-presentation="experience"]) main{margin:0 auto}
+html:not([data-login-presentation="experience"]) .login-top{margin-bottom:18px}
+html[data-login-presentation="experience"]{color-scheme:dark;background:#0b0f13;color:#f7f4ed}
+html[data-login-presentation="experience"] body{display:block;min-height:100dvh;padding:clamp(20px,4vw,45px) clamp(18px,4vw,58px);background:radial-gradient(ellipse 50% 60% at 10% 85%,#24191c,transparent),#0b0f13;color:#f7f4ed}
+html[data-login-presentation="experience"] main{width:min(100%,1100px);margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,5vw,66px);align-items:center}
+html[data-login-presentation="experience"] .login-top{grid-column:1/-1;margin:0;padding-bottom:15px;border-bottom:1px solid #333a41}
+html[data-login-presentation="experience"] .brand{color:#f7f4ed;font-size:19px;letter-spacing:0}
+html[data-login-presentation="experience"] .login-presentation-choice{background:#1a1e22;border-color:#363a42}
+html[data-login-presentation="experience"] .login-presentation-choice button{color:#e7e9ea}
+html[data-login-presentation="experience"] .login-presentation-choice button[aria-pressed=true]{background:#30343a;color:#ffe0cc}
+html[data-login-presentation="experience"] .login-story{display:block;grid-column:1;min-width:0}
+html[data-login-presentation="experience"] .login-story .eyebrow{display:block;font-size:11px;letter-spacing:.17em;color:#e6a389;font-weight:750}
+html[data-login-presentation="experience"] .login-story h2{font:400 clamp(44px,5.5vw,78px)/1.02 Georgia,serif;letter-spacing:-.055em;margin:19px 0 22px}
+html[data-login-presentation="experience"] .login-story h2 em{font-style:italic;color:#e8aa8e}
+html[data-login-presentation="experience"] .login-story p{color:#b4bac1;font-size:clamp(15px,1.3vw,18px);max-width:450px}
+html[data-login-presentation="experience"] section{grid-column:2;width:100%;min-width:0;padding:clamp(25px,4vw,45px);border:1px solid #3c4148;border-radius:23px;background:linear-gradient(125deg,#1a1d21,#11151a);box-shadow:0 22px 60px #0004}
+html[data-login-presentation="experience"] section h1{font:400 clamp(30px,3.2vw,43px)/1.14 Georgia,serif;color:#f7f4ed;margin-bottom:24px}
+html[data-login-presentation="experience"] section label{color:#c2cbd0}
+html[data-login-presentation="experience"] section input:not([type=checkbox]){background:#0d1015;color:#f7f4ed;border:1px solid #454950;min-height:51px}
+html[data-login-presentation="experience"] section p,html[data-login-presentation="experience"] section .help{color:#adb5bf}
+html[data-login-presentation="experience"] section .status{color:#ffb2aa}
+html[data-login-presentation="experience"] section button.primary{background:#fff5f0;color:#b94714;border-color:#ef9869}
+html[data-login-presentation="experience"] section button.primary:hover:not(:disabled){background:#ffece6}
+html[data-login-presentation="experience"] section .secondary,html[data-login-presentation="experience"] section .icon-action{color:#e2e5e8}
+html[data-login-presentation="experience"] section .icon-action:hover{background:#292d32;color:#fff}
+html[data-login-presentation="experience"] .login-presentation-choice button:focus-visible{outline-color:#efb28f}
+@media(max-width:760px){
+ html[data-login-presentation="experience"] body{padding:19px 17px 26px}
+ html[data-login-presentation="experience"] main{display:flex;flex-direction:column;align-items:stretch;gap:22px}
+ html[data-login-presentation="experience"] .login-top{width:100%}
+ html[data-login-presentation="experience"] .login-story h2{font-size:clamp(36px,9vw,51px);margin:10px 0}
+ html[data-login-presentation="experience"] .login-story p{font-size:14px;margin:0}
+ html[data-login-presentation="experience"] section{padding:23px 19px}
+}
+@media(max-width:350px){
+ .login-top{flex-wrap:wrap}
+ .login-presentation-choice{margin-left:auto}
+}
+
 </style></head>
-<body><main><div class="brand">STERLING</div><section aria-label="Sterling authentication">
+<body><main>
+<div class="login-top"><div class="brand">STERLING</div>
+<div class="login-presentation-choice" role="group" aria-label="Choose login design">
+<button type="button" data-login-choice="classic" aria-pressed="true">Classic</button>
+<button type="button" data-login-choice="experience" aria-pressed="false">New</button>
+</div></div>
+<div class="login-story" aria-label="Sterling introduction"><span class="eyebrow">YOUR DIGITAL SPACE</span>
+<h2>One place.<br><em>Entirely yours.</em></h2>
+<p>Listen, watch, and return to the workspaces made available to you. Every experience is shaped by your access.</p></div>
+<section aria-label="Sterling authentication">
 <div id="restore-session" role="status" aria-live="polite" hidden>
 <div class="restore-spinner" aria-hidden="true"></div><h1>Opening Sterling</h1>
 <p id="restore-message">Restoring your session…</p>
@@ -151,6 +220,31 @@ html[data-session-restore="pending"] #restore-session{display:block!important}
 <button class="icon-action" id="start-over" type="button" aria-label="Start over with username and password" title="Change account" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10 7-5 5 5 5M5 12h14"/></svg><span>Account</span></button>
 </div><p class="help" id="mfa-help" hidden>Open your authenticator manually if it does not open. Use a recovery code or ask your administrator if you have lost access.</p>
 </div></section></main>
+<script>
+// Apply preference to every authentication stage without resetting the session.
+(() => {
+ const key='sterling.login.presentation.v1';
+ const buttons=[...document.querySelectorAll('[data-login-choice]')];
+ const update=choice=>{
+  document.documentElement.dataset.loginPresentation=choice;
+  for(const button of buttons)button.setAttribute('aria-pressed',String(button.dataset.loginChoice===choice));
+ };
+ update(document.documentElement.dataset.loginPresentation==='experience'?'experience':'classic');
+ for(const button of buttons)button.addEventListener('click',()=>{
+  const choice=button.dataset.loginChoice==='experience'?'experience':'classic';
+  for(const store of [()=>localStorage,()=>sessionStorage]){
+   try{store().setItem(key,choice);}catch{}
+  }
+  update(choice);
+ });
+ window.addEventListener('storage',event=>{
+  if(event.key!==key)return;
+  let choice='classic';
+  try{choice=localStorage.getItem(key)==='experience'?'experience':'classic';}catch{}
+  update(choice);
+ });
+})();
+</script>
 <script src="/login-qr.js" defer></script>
 <script>
 (() => {
@@ -216,17 +310,21 @@ byId('paste-code').addEventListener('click',async()=>{
 });
 function saveSession(tokens){
  if(!tokens?.access_token||!tokens?.refresh_token)throw Error('Authentication server did not issue a complete session.');
+ // Session storage is required for this same-tab login. Persistence is optional:
+ // denied localStorage must not turn an accepted one-time MFA code into a failure.
  sessionStorage.setItem('sterling.auth.access',tokens.access_token);
  sessionStorage.setItem('sterling.auth.refresh',tokens.refresh_token);
  const remembered=byId('remember').checked;
- localStorage.setItem('sterling.auth.remember',remembered?'1':'0');
- if(remembered){localStorage.setItem('sterling.auth.access',tokens.access_token);
-  localStorage.setItem('sterling.auth.refresh',tokens.refresh_token);}
- else{localStorage.removeItem('sterling.auth.access');localStorage.removeItem('sterling.auth.refresh');}
+ try{
+  localStorage.setItem('sterling.auth.remember',remembered?'1':'0');
+  if(remembered){localStorage.setItem('sterling.auth.access',tokens.access_token);
+   localStorage.setItem('sterling.auth.refresh',tokens.refresh_token);}
+  else{localStorage.removeItem('sterling.auth.access');localStorage.removeItem('sterling.auth.refresh');}
+ }catch{/* Session remains valid in the current tab. */}
 }
 function removeSession(){
- for(const store of [sessionStorage,localStorage]){
-  store.removeItem('sterling.auth.access');store.removeItem('sterling.auth.refresh');
+ for(const getStore of [()=>sessionStorage,()=>localStorage]){
+  try{const store=getStore();store.removeItem('sterling.auth.access');store.removeItem('sterling.auth.refresh');}catch{}
  }
 }
 const next = (() => {
