@@ -1,0 +1,308 @@
+"""Account/owner-scoped research records. Never imports an execution engine.
+
+Only server-read broker observations and validated dated NSE reports enter the archive.
+No replay or capture can submit an order or send an external message.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import re
+import sqlite3
+import time
+from contextlib import contextmanager
+from datetime import date, datetime, timedelta, timezone
+
+from app.services import db
+
+IST = timezone(timedelta(hours=5, minutes=30))
+SYMBOL = re.compile(r"[A-Z0-9 .&_/-]{1,50}")
+FIELDS = {"spot", "pcr", "call_oi", "put_oi", "basis", "roll_spread"}
+MAX_SNAPSHOTS = 10000
+MAX_ARCHIVE_BYTES = 128 * 1024 * 1024
+MAX_ACCOUNT_ARCHIVE_BYTES = 32 * 1024 * 1024
+
+
+class ResearchError(ValueError):
+    pass
+
+
+class ResearchUnavailable(ResearchError):
+    pass
+
+
+def number(value, *, positive=False, integer=False):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise ResearchError("Missing or nonfinite source number")
+    if abs(value) > 9_007_199_254_740_991 or (positive and value <= 0) or (integer and (value < 0 or int(value) != value)):
+        raise ResearchError("Source number outside the supported domain")
+    return value
+
+
+def symbol(value):
+    if not isinstance(value, str) or not SYMBOL.fullmatch(value):
+        raise ResearchError("Use an uppercase research underlying")
+    return value
+
+
+def source_ms(value, now):
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 < value <= now + 30000 or now - value > 300000:
+        raise ResearchError("A current provider timestamp is required; no capture time substitution")
+    return value
+
+
+def timestamp_ms(value):
+    if isinstance(value, datetime):
+        parsed = value if value.tzinfo else value.replace(tzinfo=IST)
+    elif isinstance(value, str) and re.fullmatch(r"\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|[+-]\d\d:?\d\d)?", value):
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            raise ResearchError("Provider quote timestamp is invalid") from None
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=IST)
+    else:
+        raise ResearchError("Provider quote timestamp is missing or ambiguous")
+    return int(parsed.timestamp() * 1000)
+
+def quote_ms(value, now):
+    return source_ms(timestamp_ms(value), now)
+
+
+def chain_snapshot(raw, underlying, account, now):
+    """Normalize only reported OI/IV; never archive inferred Greeks or IV."""
+    if not isinstance(raw, dict) or raw.get("account_id") != account or (type(raw.get("research_adapter_version")) is not int or raw.get("research_adapter_version") != 1) or raw.get("option_exchange") not in ("NFO", "BFO"):
+        raise ResearchError("Chain account or adapter provenance was not confirmed")
+    asof = source_ms(raw.get("oldest_quote_timestamp_ms"), now)
+    spot = number(raw.get("spot"), positive=True)
+    raw_chain = raw.get("chain")
+    if not isinstance(raw_chain, dict) or not 1 <= len(raw_chain) <= 12:
+        raise ResearchError("No bounded expiry observations are available")
+    expiries = []
+    for expiry, rows in sorted(raw_chain.items()):
+        try:
+            expiry_day = date.fromisoformat(expiry)
+        except (ValueError, TypeError):
+            raise ResearchError("Invalid expiry identity") from None
+        if expiry_day < datetime.fromtimestamp(asof / 1000, IST).date() or not isinstance(rows, list) or not 1 <= len(rows) <= 1000:
+            raise ResearchError("Expired, empty or excessive chain slice")
+        normalized = []
+        strikes = set()
+        for row in rows:
+            if not isinstance(row, dict):
+                raise ResearchError("Malformed strike observation")
+            strike = number(row.get("strike"), positive=True)
+            if strike in strikes:
+                raise ResearchError("Duplicate strike observation")
+            strikes.add(strike)
+            item = {"strike": strike}
+            for side in ("call", "put"):
+                leg = row.get(side)
+                if not isinstance(leg, dict):
+                    raise ResearchError("Missing OI leg; partial totals are not zero-filled")
+                item[side + "_oi"] = number(leg.get("oi"), integer=True)
+                iv = leg.get("iv")
+                if isinstance(iv, bool):
+                    raise ResearchError("Boolean IV is not a source observation")
+                item[side + "_iv"] = number(iv, positive=True) if iv not in (None, 0) else None
+                if item[side + "_iv"] is not None and item[side + "_iv"] > 500:
+                    raise ResearchError("Reported annual IV exceeds the supported percentage domain")
+                name = leg.get("symbol")
+                meta = raw.get("contract_metadata", {}).get(raw["option_exchange"] + ":" + str(name), {})
+                verified = (isinstance(name, str) and re.fullmatch(r"[A-Z0-9&._-]{1,100}", name) and str(meta.get("expiry", ""))[:10] == expiry and meta.get("instrument_type") == ("CE" if side == "call" else "PE") and meta.get("segment") == raw["option_exchange"] + "-OPT" and meta.get("strike") == strike)
+                units = meta.get("lot_size") if verified else None
+                token = meta.get("instrument_token") if verified else None
+                item[side + "_symbol"] = name if verified else None
+                item[side + "_units"] = int(units) if isinstance(units, (int, float)) and not isinstance(units, bool) and 0 < units <= 1000000 and int(units) == units else None
+                item[side + "_token"] = int(token) if isinstance(token, (int, str)) and str(token).isdigit() and 0 < int(token) < 2**53 else None
+                price, volume = leg.get("ltp"), leg.get("volume")
+                item[side + "_price"] = number(price, positive=True) if isinstance(price, (int, float)) and not isinstance(price, bool) and math.isfinite(price) and price > 0 else None
+                item[side + "_volume"] = number(volume, integer=True) if isinstance(volume, (int, float)) and not isinstance(volume, bool) and math.isfinite(volume) and volume >= 0 and int(volume) == volume else None
+                item[side + "_asof_ms"] = source_ms(leg["quote_timestamp_ms"], now) if leg.get("quote_timestamp_ms") is not None else None
+            normalized.append(item)
+        normalized.sort(key=lambda row: row["strike"])
+        call_oi = number(sum(row["call_oi"] for row in normalized), integer=True)
+        put_oi = number(sum(row["put_oi"] for row in normalized), integer=True)
+        expiries.append({"expiry": expiry, "rows": normalized, "call_oi": call_oi, "put_oi": put_oi,
+                         "pcr": put_oi / call_oi if call_oi else None})
+    return {"kind": "chain", "underlying": symbol(underlying), "exchange": raw["option_exchange"],
+            "source": "authenticated_broker_research_chain", "asof_ms": asof, "spot": spot,
+            "coverage": "returned_strikes_only", "oi_unit": "provider_unspecified", "expiries": expiries}
+
+
+def curve_contracts(master, underlying, exchange, now):
+    if not isinstance(master, dict) or master.get("exchange") != exchange or master.get("source") != "authenticated_broker_instrument_master" or master.get("listing_scope") != "all_rows_in_returned_broker_master":
+        raise ResearchError("Futures master enumeration was not confirmed")
+    rows = master.get("instruments")
+    if not isinstance(rows, list) or type(master.get("count")) is not int or master.get("count") != len(rows) or type(master.get("master_rows")) is not int or master["master_rows"] < max(1, len(rows)):
+        raise ResearchError("Futures master counts were not confirmed")
+    today = datetime.fromtimestamp(now / 1000, IST).date()
+    matches = []
+    # Resolve only explicit master names; no inference from a requested ticker.
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        name = str(row.get("name", "")).strip().upper()
+        if not name:
+            match = re.fullmatch(r"([A-Z0-9.&_-]+)(\d{2})(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)FUT", str(row.get("tradingsymbol", "")))
+            months = ("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
+            try:
+                day = date.fromisoformat(str(row.get("expiry", ""))[:10])
+            except ValueError:
+                day = None
+            if match and day and match[2] == str(day.year)[-2:] and match[3] == months[day.month-1]:
+                name = match[1]
+        if name != underlying:
+            continue
+        try:
+            expiry = date.fromisoformat(str(row.get("expiry", ""))[:10])
+        except ValueError:
+            raise ResearchError("Invalid futures master expiry") from None
+        contract = row.get("tradingsymbol", "")
+        if row.get("exchange") != exchange or row.get("segment") != exchange + "-FUT" or row.get("instrument_type") != "FUT" or not re.fullmatch(r"[A-Z0-9&._-]{1,100}", contract):
+            raise ResearchError("Futures contract identity was not confirmed")
+        if expiry >= today:
+            matches.append({"contract": contract, "expiry": expiry.isoformat(), "token": row.get("instrument_token")})
+    if not matches or len(matches) > 12 or len({r["contract"] for r in matches}) != len(matches) or len({r["expiry"] for r in matches}) != len(matches):
+        raise ResearchError("Request an underlying with one to twelve distinct listed futures expiries")
+    return sorted(matches, key=lambda row: row["expiry"])
+
+
+def curve_snapshot(contracts, quotes, spot_key, underlying, exchange, now):
+    if not isinstance(quotes, dict):
+        raise ResearchError("Provider futures quotes are unavailable")
+    spot = None
+    if isinstance(quotes.get(spot_key), dict):
+        q = quotes[spot_key]
+        try:
+            spot = {"price": number(q.get("last_price"), positive=True), "asof_ms": quote_ms(q.get("timestamp"), now)}
+        except ResearchError:
+            pass  # Calendar spreads can be admitted without a valid spot observation.
+    rows = []
+    for contract in contracts:
+        q = quotes.get(exchange + ":" + contract["contract"])
+        if not isinstance(q, dict):
+            raise ResearchError("A selected futures quote is unavailable; no partial curve is substituted")
+        asof = quote_ms(q.get("timestamp"), now)
+        price = number(q.get("last_price"), positive=True)
+        oi = number(q.get("oi"), integer=True)
+        days = (date.fromisoformat(contract["expiry"]) - datetime.fromtimestamp(asof / 1000, IST).date()).days
+        compatible = spot is not None and abs(asof - spot["asof_ms"]) <= 30000
+        basis = price - spot["price"] if compatible else None
+        rows.append({"contract": contract["contract"], "expiry": contract["expiry"], "price": price, "oi": oi,
+                     "asof_ms": asof, "calendar_days": days, "basis": basis,
+                     "basis_pct": basis / spot["price"] * 100 if compatible else None,
+                     "annualized_basis_pct": basis / spot["price"] * 100 * 365 / days if compatible and days > 0 else None})
+    if max(r["asof_ms"] for r in rows) - min(r["asof_ms"] for r in rows) > 30000:
+        raise ResearchError("Futures timestamps differ by more than thirty seconds")
+    spreads = [{"near": a["contract"], "far": b["contract"], "near_expiry": a["expiry"], "far_expiry": b["expiry"],
+                "roll_spread": b["price"] - a["price"], "roll_pct": (b["price"] / a["price"] - 1) * 100}
+               for a, b in zip(rows, rows[1:])]
+    return {"kind": "curve", "underlying": symbol(underlying), "exchange": exchange,
+            "source": "authenticated_broker_master_and_quotes", "asof_ms": min(r["asof_ms"] for r in rows),
+            "spot": spot, "contracts": rows, "spreads": spreads,
+            "coverage": "listed_futures_for_selected_underlying"}
+
+
+@contextmanager
+def connection():
+    if not db.is_available():
+        raise ResearchUnavailable("Research storage unavailable; no save was performed")
+    try:
+        with db.connection() as conn:
+            conn.execute("PRAGMA busy_timeout=1500")
+            conn.execute("CREATE TABLE IF NOT EXISTS research_snapshots (owner TEXT, account TEXT, id TEXT, kind TEXT, symbol TEXT, exchange TEXT, asof INTEGER, payload TEXT, PRIMARY KEY(owner,account,id))")
+            if "exchange" not in {row[1] for row in conn.execute("PRAGMA table_info(research_snapshots)")}:
+                conn.execute("ALTER TABLE research_snapshots ADD COLUMN exchange TEXT")
+            conn.execute("CREATE INDEX IF NOT EXISTS research_snapshot_scope ON research_snapshots(owner,account,symbol,asof)")
+            # Schema changes precede the explicit write lock; all subsequent mutations are atomic.
+            conn.commit()
+            conn.execute("BEGIN IMMEDIATE")
+            yield conn
+    except sqlite3.Error:
+        raise ResearchUnavailable("Research storage unavailable; no save was performed") from None
+
+
+def archive(owner, account, snapshot, *, guard=None):
+    raw = json.dumps(snapshot, sort_keys=True, allow_nan=False, separators=(",", ":"))
+    if len(raw.encode()) > 500000:
+        raise ResearchError("Research snapshot exceeds the supported storage size")
+    identity = hashlib.sha256(raw.encode()).hexdigest()
+    with connection() as conn:
+        if guard is not None:
+            guard(conn)
+        if conn.execute("SELECT 1 FROM research_snapshots WHERE owner=? AND account=? AND id=?", (owner, account, identity)).fetchone():
+            return {"id": identity, **snapshot}
+        if conn.execute("SELECT COUNT(*) FROM research_snapshots WHERE owner=? AND account=?", (owner, account)).fetchone()[0] >= MAX_SNAPSHOTS:
+            raise ResearchError("Research archive quota reached; export and manage stored history before capturing more")
+        total_bytes = conn.execute("SELECT COALESCE(SUM(LENGTH(payload)),0) FROM research_snapshots").fetchone()[0]
+        account_bytes = conn.execute("SELECT COALESCE(SUM(LENGTH(payload)),0) FROM research_snapshots WHERE owner=? AND account=?", (owner, account)).fetchone()[0]
+        if total_bytes + len(raw) > MAX_ARCHIVE_BYTES or account_bytes + len(raw) > MAX_ACCOUNT_ARCHIVE_BYTES:
+            raise ResearchError("Research archive size limit reached; no existing observations were removed")
+        conn.execute("INSERT INTO research_snapshots (owner,account,id,kind,symbol,exchange,asof,payload) VALUES (?,?,?,?,?,?,?,?)", (owner, account, identity, snapshot["kind"], snapshot["underlying"], snapshot["exchange"], snapshot["asof_ms"], raw))
+    return {"id": identity, **snapshot}
+
+
+def read(owner, account, underlying, cursor=""):
+    params = [owner, account, underlying]
+    extra = ""
+    if cursor:
+        if not re.fullmatch(r"[0-9]{1,16}:[a-f0-9]{64}", cursor):
+            raise ResearchError("Invalid history cursor")
+        stamp, identity = cursor.split(":")
+        extra = " AND (asof < ? OR (asof = ? AND id < ?))"
+        params += [int(stamp), int(stamp), identity]
+    with connection() as conn:
+        snapshots = conn.execute("SELECT id,payload,asof FROM research_snapshots WHERE owner=? AND account=? AND symbol=?" + extra + " ORDER BY asof DESC,id DESC LIMIT 201", params).fetchall()
+        total = conn.execute("SELECT COUNT(*) FROM research_snapshots WHERE owner=? AND account=? AND symbol=?", (owner, account, underlying)).fetchone()[0]
+    more = len(snapshots) > 200
+    snapshots = snapshots[:200]
+    return {"account_id": account, "underlying": underlying, "snapshots": [{"id": r["id"], **json.loads(r["payload"])} for r in reversed(snapshots)],
+            "snapshot_count": total, "returned_limit": 200, "cursor": cursor,
+            "next_cursor": str(snapshots[-1]["asof"])+":"+snapshots[-1]["id"] if more else None,
+            "coverage": "captured_observations_only_no_backfill_or_interpolation"}
+
+
+
+def historical_snapshot(raw, contract, underlying, exchange, interval, start, end, now):
+    rows = raw.get("candles") if isinstance(raw, dict) else None
+    if not isinstance(rows, list) or not 1 <= len(rows) <= 5000:
+        raise ResearchError("No bounded historical OI candles were returned")
+    normalized = []
+    last = 0
+    for row in rows:
+        if not isinstance(row, list) or len(row) != 7:
+            raise ResearchError("Historical OI is missing; no zero-filled candles")
+        stamp = timestamp_ms(row[0])
+        day = datetime.fromtimestamp(stamp / 1000, IST).date()
+        if stamp <= last or stamp > now or not start <= day <= end:
+            raise ResearchError("Historical timestamps are unordered, future or outside the requested range")
+        open_, high, low, close = [number(value, positive=True) for value in row[1:5]]
+        if low > min(open_, close) or high < max(open_, close) or low > high:
+            raise ResearchError("Invalid historical OHLC range")
+        normalized.append({"asof_ms": stamp, "open": open_, "high": high, "low": low, "close": close,
+                           "volume": number(row[5], integer=True), "oi": number(row[6], integer=True)})
+        last = stamp
+    return {"kind": "historical_oi", "underlying": symbol(underlying), "exchange": exchange,
+            "source": "authenticated_broker_historical_oi", "asof_ms": last, "contract": contract,
+            "interval": interval, "from_date": start.isoformat(), "to_date": end.isoformat(),
+            "candles": normalized, "iv": None, "coverage": "returned_candles_only_no_interpolation"}
+
+
+def find(owner, account, identity):
+    with connection() as conn:
+        row = conn.execute("SELECT payload FROM research_snapshots WHERE owner=? AND account=? AND id=?", (owner, account, identity)).fetchone()
+    if not row:
+        raise ResearchError("Observation is unavailable to this research account")
+    return json.loads(row["payload"])
+
+
+def screen(owner,account):
+    with connection() as conn:
+        records=conn.execute("SELECT id,payload FROM (SELECT id,payload,ROW_NUMBER() OVER(PARTITION BY symbol,exchange ORDER BY asof DESC,id DESC) AS rank FROM research_snapshots WHERE owner=? AND account=? AND kind='chain') WHERE rank=1 LIMIT 201",(owner,account)).fetchall()
+    result=[]
+    for row in records[:200]:
+        s=json.loads(row['payload'])
+        result.append({'id':row['id'],'underlying':s['underlying'],'exchange':s['exchange'],'asof_ms':s['asof_ms'],'spot':s['spot'],'expiries':[{'expiry':e['expiry'],'call_oi':e['call_oi'],'put_oi':e['put_oi'],'pcr':e['pcr']} for e in s['expiries']]})
+    return {'account_id':account,'coverage':'latest_saved_chain_per_underlying_and_venue_only','limit':200,'truncated':len(records)>200,'rows':result}

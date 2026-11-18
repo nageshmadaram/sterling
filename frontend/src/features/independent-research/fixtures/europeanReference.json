@@ -1,0 +1,2156 @@
+{
+  "source": "Synthetic analytic BSM reference using scipy.stats.norm",
+  "scipyVersion": "1.18.1",
+  "normal": [
+    {
+      "x": -12,
+      "cdf": 1.776482112077653e-33
+    },
+    {
+      "x": -11,
+      "cdf": 1.910659574498663e-28
+    },
+    {
+      "x": -10,
+      "cdf": 7.61985302416047e-24
+    },
+    {
+      "x": -8,
+      "cdf": 6.22096057427174e-16
+    },
+    {
+      "x": -6,
+      "cdf": 9.865876450376946e-10
+    },
+    {
+      "x": -3,
+      "cdf": 0.0013498980316300933
+    },
+    {
+      "x": -1,
+      "cdf": 0.15865525393145707
+    },
+    {
+      "x": -0.1,
+      "cdf": 0.460172162722971
+    },
+    {
+      "x": 0,
+      "cdf": 0.5
+    },
+    {
+      "x": 0.1,
+      "cdf": 0.539827837277029
+    },
+    {
+      "x": 1,
+      "cdf": 0.8413447460685429
+    },
+    {
+      "x": 3,
+      "cdf": 0.9986501019683699
+    },
+    {
+      "x": 6,
+      "cdf": 0.9999999990134123
+    },
+    {
+      "x": 8,
+      "cdf": 0.9999999999999993
+    },
+    {
+      "x": 10,
+      "cdf": 1.0
+    },
+    {
+      "x": 11,
+      "cdf": 1.0
+    },
+    {
+      "x": 12,
+      "cdf": 1.0
+    }
+  ],
+  "fixtures": [
+    {
+      "input": {
+        "right": "call",
+        "spot": 100,
+        "strike": 100,
+        "days": 365,
+        "rate": 0.05,
+        "yieldRate": 0
+      },
+      "volatility": 0.2,
+      "expected": {
+        "priceInr": 10.450583572185565,
+        "delta": 0.6368306511756191,
+        "gamma": 0.018762017345846895,
+        "vegaInrPerVolPoint": 0.3752403469169379,
+        "thetaInrPerCalendarDay": -0.01757267820941972,
+        "rhoInrPerRatePoint": 0.5323248154537634
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 100,
+        "strike": 100,
+        "days": 365,
+        "rate": 0.05,
+        "yieldRate": 0
+      },
+      "volatility": 0.2,
+      "expected": {
+        "priceInr": 5.573526022256971,
+        "delta": -0.3631693488243809,
+        "gamma": 0.018762017345846895,
+        "vegaInrPerVolPoint": 0.3752403469169379,
+        "thetaInrPerCalendarDay": -0.004542138147766099,
+        "rhoInrPerRatePoint": -0.4189046090469506
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 100,
+        "strike": 100,
+        "days": 365,
+        "rate": 0.05,
+        "yieldRate": 0.02
+      },
+      "volatility": 0.2,
+      "expected": {
+        "priceInr": 9.227005508154036,
+        "delta": 0.586851146134764,
+        "gamma": 0.018950578755008718,
+        "vegaInrPerVolPoint": 0.37901157510017436,
+        "thetaInrPerCalendarDay": -0.013943339490406393,
+        "rhoInrPerRatePoint": 0.49458109105322356
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 100,
+        "strike": 100,
+        "days": 365,
+        "rate": 0.05,
+        "yieldRate": 0.02
+      },
+      "volatility": 0.2,
+      "expected": {
+        "priceInr": 6.330080627549918,
+        "delta": -0.3933475271719913,
+        "gamma": 0.018950578755008718,
+        "vegaInrPerVolPoint": 0.37901157510017436,
+        "thetaInrPerCalendarDay": -0.006283751063310339,
+        "rhoInrPerRatePoint": -0.4566483334474905
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 20000,
+        "strike": 21000,
+        "days": 30,
+        "rate": 0.065,
+        "yieldRate": 0.01
+      },
+      "volatility": 0.18,
+      "expected": {
+        "priceInr": 114.29244620872078,
+        "delta": 0.20252016520409427,
+        "gamma": 0.0002732115869423924,
+        "vegaInrPerVolPoint": 16.16813774782377,
+        "thetaInrPerCalendarDay": -5.440422619472985,
+        "rhoInrPerRatePoint": 3.235159609210821
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 20000,
+        "strike": 21000,
+        "days": 30,
+        "rate": 0.065,
+        "yieldRate": 0.01
+      },
+      "volatility": 0.18,
+      "expected": {
+        "priceInr": 1018.8314253030821,
+        "delta": -0.7966582546696064,
+        "gamma": 0.0002732115869423924,
+        "vegaInrPerVolPoint": 16.16813774782377,
+        "thetaInrPerCalendarDay": -2.268117700288864,
+        "rhoInrPerRatePoint": -13.933147823585104
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 50000,
+        "strike": 48000,
+        "days": 7,
+        "rate": 0.06,
+        "yieldRate": 0
+      },
+      "volatility": 0.35,
+      "expected": {
+        "priceInr": 2308.734821424092,
+        "delta": 0.8133184227517434,
+        "gamma": 0.0001107625983391713,
+        "vegaInrPerVolPoint": 18.58687437883354,
+        "thetaInrPerCalendarDay": -52.77247684837093,
+        "rhoInrPerRatePoint": 7.356172718168262
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 50000,
+        "strike": 48000,
+        "days": 7,
+        "rate": 0.06,
+        "yieldRate": 0
+      },
+      "volatility": 0.35,
+      "expected": {
+        "priceInr": 253.53371034599877,
+        "delta": -0.18668157724825662,
+        "gamma": 0.0001107625983391713,
+        "vegaInrPerVolPoint": 18.58687437883354,
+        "thetaInrPerCalendarDay": -44.89114004471253,
+        "rhoInrPerRatePoint": -1.8387202194332002
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 100,
+        "strike": 130,
+        "days": 90,
+        "rate": -0.01,
+        "yieldRate": 0.02
+      },
+      "volatility": 0.8,
+      "expected": {
+        "priceInr": 6.6222966406661925,
+        "delta": 0.31390344478257026,
+        "gamma": 0.008903891732067539,
+        "vegaInrPerVolPoint": 0.17563841224900353,
+        "thetaInrPerCalendarDay": -0.07566292102650708,
+        "rhoInrPerRatePoint": 0.06107189877762123
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 100,
+        "strike": 130,
+        "days": 90,
+        "rate": -0.01,
+        "yieldRate": 0.02
+      },
+      "volatility": 0.8,
+      "expected": {
+        "priceInr": 37.43517680035123,
+        "delta": -0.6811771882837929,
+        "gamma": 0.008903891732067539,
+        "vegaInrPerVolPoint": 0.17563841224900353,
+        "thetaInrPerCalendarDay": -0.08468585445334527,
+        "rhoInrPerRatePoint": -0.2602674138790615
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 0.01,
+        "strike": 0.02,
+        "days": 365,
+        "rate": -0.02,
+        "yieldRate": -0.03
+      },
+      "volatility": 0.2,
+      "expected": {
+        "priceInr": 2.3532849688681568e-07,
+        "delta": 0.00047092885760404606,
+        "gamma": 0.8424990677031436,
+        "vegaInrPerVolPoint": 1.6849981354062872e-07,
+        "thetaInrPerCalendarDay": -4.758349564669667e-09,
+        "rhoInrPerRatePoint": 4.473960079153645e-08
+      },
+      "ivIdentifiable": false
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 0.01,
+        "strike": 0.02,
+        "days": 365,
+        "rate": -0.02,
+        "yieldRate": -0.03
+      },
+      "volatility": 0.2,
+      "expected": {
+        "priceInr": 0.010099716789496834,
+        "delta": -1.0299836050959128,
+        "gamma": 0.8424990677031436,
+        "vegaInrPerVolPoint": 1.6849981354062872e-07,
+        "thetaInrPerCalendarDay": -2.758382833308265e-07,
+        "rhoInrPerRatePoint": -0.00020399552840455964
+      },
+      "ivIdentifiable": false
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 100000000.0,
+        "strike": 100000000.0,
+        "days": 365,
+        "rate": 0.02,
+        "yieldRate": 0.01
+      },
+      "volatility": 0.35,
+      "expected": {
+        "priceInr": 14183468.895280711,
+        "delta": 0.5748781672277984,
+        "gamma": 1.1053509960641825e-08,
+        "vegaInrPerVolPoint": 386872.8486224639,
+        "thetaInrPerCalendarDay": -19346.530521137815,
+        "rhoInrPerRatePoint": 433043.47827499127
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 100000000.0,
+        "strike": 100000000.0,
+        "days": 365,
+        "rate": 0.02,
+        "yieldRate": 0.01
+      },
+      "volatility": 0.35,
+      "expected": {
+        "priceInr": 13198352.851039432,
+        "delta": -0.4151716665213697,
+        "gamma": 1.1053509960641825e-08,
+        "vegaInrPerVolPoint": 386872.8486224639,
+        "thetaInrPerCalendarDay": -16688.044184523176,
+        "rhoInrPerRatePoint": -547155.195031764
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 100,
+        "strike": 100,
+        "days": 0.001,
+        "rate": 0,
+        "yieldRate": 0
+      },
+      "volatility": 0.2,
+      "expected": {
+        "priceInr": 0.013206679158599854,
+        "delta": 0.500066033395793,
+        "gamma": 12.051094622169432,
+        "vegaInrPerVolPoint": 0.000660333951899695,
+        "thetaInrPerCalendarDay": -6.6033395189969495,
+        "rhoInrPerRatePoint": 1.3696821002854987e-06
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 100,
+        "strike": 100,
+        "days": 0.001,
+        "rate": 0,
+        "yieldRate": 0
+      },
+      "volatility": 0.2,
+      "expected": {
+        "priceInr": 0.013206679158599854,
+        "delta": -0.49993396660420697,
+        "gamma": 12.051094622169432,
+        "vegaInrPerVolPoint": 0.000660333951899695,
+        "thetaInrPerCalendarDay": -6.6033395189969495,
+        "rhoInrPerRatePoint": -1.370043927111762e-06
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 100,
+        "strike": 100,
+        "days": 3650,
+        "rate": -0.1,
+        "yieldRate": 0.1
+      },
+      "volatility": 0.5,
+      "expected": {
+        "priceInr": 6.271072304959969,
+        "delta": 0.11684886558605403,
+        "gamma": 0.0008294447266193036,
+        "vegaInrPerVolPoint": 0.4147223633096519,
+        "thetaInrPerCalendarDay": 0.0018440114327423409,
+        "rhoInrPerRatePoint": 0.5413814253645435
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 100,
+        "strike": 100,
+        "days": 3650,
+        "rate": -0.1,
+        "yieldRate": 0.1
+      },
+      "volatility": 0.5,
+      "expected": {
+        "priceInr": 241.31131103372027,
+        "delta": -0.2510305755853883,
+        "gamma": 0.0008294447266193036,
+        "vegaInrPerVolPoint": 0.4147223633096519,
+        "thetaInrPerCalendarDay": -0.08270835211877788,
+        "rhoInrPerRatePoint": -26.641436859225905
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 100,
+        "strike": 100,
+        "days": 3650,
+        "rate": 0.1,
+        "yieldRate": -0.1
+      },
+      "volatility": 0.5,
+      "expected": {
+        "priceInr": 241.31131103372027,
+        "delta": 2.664143685922591,
+        "gamma": 0.0008294447266193036,
+        "vegaInrPerVolPoint": 0.4147223633096519,
+        "thetaInrPerCalendarDay": -0.08270835211877788,
+        "rhoInrPerRatePoint": 2.5103057558538833
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 100,
+        "strike": 100,
+        "days": 3650,
+        "rate": 0.1,
+        "yieldRate": -0.1
+      },
+      "volatility": 0.5,
+      "expected": {
+        "priceInr": 6.271072304959969,
+        "delta": -0.05413814253645436,
+        "gamma": 0.0008294447266193036,
+        "vegaInrPerVolPoint": 0.4147223633096519,
+        "thetaInrPerCalendarDay": 0.0018440114327423409,
+        "rhoInrPerRatePoint": -1.1684886558605405
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 100000000.0,
+        "strike": 100000000.0,
+        "days": 3650,
+        "rate": -1,
+        "yieldRate": -1
+      },
+      "volatility": 0.15,
+      "expected": {
+        "priceInr": 412942776928.14307,
+        "delta": 13077.946782044075,
+        "gamma": 0.0001801146728069213,
+        "vegaInrPerVolPoint": 27017200921.038204,
+        "thetaInrPerCalendarDay": -1186864870.1888268,
+        "rhoInrPerRatePoint": 89485190127.62645
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 100000000.0,
+        "strike": 100000000.0,
+        "days": 3650,
+        "rate": -1,
+        "yieldRate": -1
+      },
+      "volatility": 0.15,
+      "expected": {
+        "priceInr": 412942776928.14307,
+        "delta": -8948.519012762645,
+        "gamma": 0.0001801146728069213,
+        "vegaInrPerVolPoint": 27017200921.038204,
+        "thetaInrPerCalendarDay": -1186864870.1888263,
+        "rhoInrPerRatePoint": -130779467820.44077
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 100,
+        "strike": 100,
+        "days": 3650,
+        "rate": 1,
+        "yieldRate": 1
+      },
+      "volatility": 0.15,
+      "expected": {
+        "priceInr": 0.0008511385005252794,
+        "delta": 2.6955657383868826e-05,
+        "gamma": 3.7124401031032145e-07,
+        "vegaInrPerVolPoint": 5.5686601546548225e-05,
+        "thetaInrPerCalendarDay": 2.2174617790832006e-06,
+        "rhoInrPerRatePoint": 0.00018444272378616029
+      },
+      "ivIdentifiable": false
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 100,
+        "strike": 100,
+        "days": 3650,
+        "rate": 1,
+        "yieldRate": 1
+      },
+      "volatility": 0.15,
+      "expected": {
+        "priceInr": 0.0008511385005252794,
+        "delta": -1.8444272378616032e-05,
+        "gamma": 3.7124401031032145e-07,
+        "vegaInrPerVolPoint": 5.5686601546548225e-05,
+        "thetaInrPerCalendarDay": 2.2174617790832e-06,
+        "rhoInrPerRatePoint": -0.0002695565738386882
+      },
+      "ivIdentifiable": false
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 100,
+        "strike": 100,
+        "days": 1,
+        "rate": 0,
+        "yieldRate": 0
+      },
+      "volatility": 0.01,
+      "expected": {
+        "priceInr": 0.020881593091104378,
+        "delta": 0.5001044079654555,
+        "gamma": 7.6217813042403915,
+        "vegaInrPerVolPoint": 0.02088159261435724,
+        "thetaInrPerCalendarDay": -0.01044079630717862,
+        "rhoInrPerRatePoint": 0.001369576964478204
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 100,
+        "strike": 100,
+        "days": 1,
+        "rate": 0,
+        "yieldRate": 0
+      },
+      "volatility": 0.01,
+      "expected": {
+        "priceInr": 0.020881593091104378,
+        "delta": -0.4998955920345445,
+        "gamma": 7.6217813042403915,
+        "vegaInrPerVolPoint": 0.02088159261435724,
+        "thetaInrPerCalendarDay": -0.01044079630717862,
+        "rhoInrPerRatePoint": -0.001370149062919056
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 100,
+        "strike": 150,
+        "days": 365,
+        "rate": 0.02,
+        "yieldRate": 0.03
+      },
+      "volatility": 0.5,
+      "expected": {
+        "priceInr": 6.670759131111311,
+        "delta": 0.27234946719230985,
+        "gamma": 0.006540762718498617,
+        "vegaInrPerVolPoint": 0.32703813592493086,
+        "thetaInrPerCalendarDay": -0.02128818835153078,
+        "rhoInrPerRatePoint": 0.20564187588119676
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 100,
+        "strike": 150,
+        "days": 365,
+        "rate": 0.02,
+        "yieldRate": 0.03
+      },
+      "volatility": 0.5,
+      "expected": {
+        "priceInr": 56.656006772273784,
+        "delta": -0.6980960663561983,
+        "gamma": 0.006540762718498617,
+        "vegaInrPerVolPoint": 0.32703813592493086,
+        "thetaInrPerCalendarDay": -0.021208025558997243,
+        "rhoInrPerRatePoint": -1.2646561340789362
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 100,
+        "strike": 50,
+        "days": 730,
+        "rate": -0.05,
+        "yieldRate": 0
+      },
+      "volatility": 0.7,
+      "expected": {
+        "priceInr": 56.383320282379174,
+        "delta": 0.8630540600974117,
+        "gamma": 0.002214823015856417,
+        "vegaInrPerVolPoint": 0.31007522221989847,
+        "thetaInrPerCalendarDay": -0.010767704390356498,
+        "rhoInrPerRatePoint": 0.59844171454724
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 100,
+        "strike": 50,
+        "days": 730,
+        "rate": -0.05,
+        "yieldRate": 0
+      },
+      "volatility": 0.7,
+      "expected": {
+        "priceInr": 11.641866186161547,
+        "delta": -0.1369459399025883,
+        "gamma": 0.002214823015856417,
+        "vegaInrPerVolPoint": 0.31007522221989847,
+        "thetaInrPerCalendarDay": -0.01833736821279244,
+        "rhoInrPerRatePoint": -0.5067292035284076
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 100,
+        "strike": 100,
+        "days": 365,
+        "rate": 0,
+        "yieldRate": 0
+      },
+      "volatility": 5,
+      "expected": {
+        "priceInr": 98.75806693484478,
+        "delta": 0.9937903346742238,
+        "gamma": 3.505660098713708e-05,
+        "vegaInrPerVolPoint": 0.01752830049356854,
+        "thetaInrPerCalendarDay": -0.012005685269567494,
+        "rhoInrPerRatePoint": 0.006209665325776132
+      },
+      "ivIdentifiable": false
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 100,
+        "strike": 100,
+        "days": 365,
+        "rate": 0,
+        "yieldRate": 0
+      },
+      "volatility": 5,
+      "expected": {
+        "priceInr": 98.75806693484478,
+        "delta": -0.006209665325776132,
+        "gamma": 3.505660098713708e-05,
+        "vegaInrPerVolPoint": 0.01752830049356854,
+        "thetaInrPerCalendarDay": -0.012005685269567494,
+        "rhoInrPerRatePoint": -0.9937903346742238
+      },
+      "ivIdentifiable": false
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 100,
+        "strike": 100,
+        "days": 365,
+        "rate": 0,
+        "yieldRate": 0
+      },
+      "volatility": 0.0001,
+      "expected": {
+        "priceInr": 0.003989422802348486,
+        "delta": 0.5000199471140118,
+        "gamma": 39.89422799027549,
+        "vegaInrPerVolPoint": 0.3989422799027549,
+        "thetaInrPerCalendarDay": -5.464962738393903e-06,
+        "rhoInrPerRatePoint": 0.49998005288598824
+      },
+      "ivIdentifiable": false
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 100,
+        "strike": 100,
+        "days": 365,
+        "rate": 0,
+        "yieldRate": 0
+      },
+      "volatility": 0.0001,
+      "expected": {
+        "priceInr": 0.003989422802348486,
+        "delta": -0.49998005288598824,
+        "gamma": 39.89422799027549,
+        "vegaInrPerVolPoint": 0.3989422799027549,
+        "thetaInrPerCalendarDay": -5.464962738393903e-06,
+        "rhoInrPerRatePoint": -0.5000199471140118
+      },
+      "ivIdentifiable": false
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 100,
+        "strike": 1000,
+        "days": 1,
+        "rate": 0,
+        "yieldRate": 0
+      },
+      "volatility": 0.2,
+      "expected": {
+        "priceInr": 0.0,
+        "delta": 0.0,
+        "gamma": 0.0,
+        "vegaInrPerVolPoint": 0.0,
+        "thetaInrPerCalendarDay": 0.0,
+        "rhoInrPerRatePoint": 0.0
+      },
+      "ivIdentifiable": false
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 100,
+        "strike": 1000,
+        "days": 1,
+        "rate": 0,
+        "yieldRate": 0
+      },
+      "volatility": 0.2,
+      "expected": {
+        "priceInr": 900.0,
+        "delta": -1.0,
+        "gamma": 0.0,
+        "vegaInrPerVolPoint": 0.0,
+        "thetaInrPerCalendarDay": 0.0,
+        "rhoInrPerRatePoint": -0.0273972602739726
+      },
+      "ivIdentifiable": false
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 100000000.0,
+        "strike": 0.01,
+        "days": 3650,
+        "rate": -1,
+        "yieldRate": -1
+      },
+      "volatility": 0.2,
+      "expected": {
+        "priceInr": 2202646579260.407,
+        "delta": 22026.465794806718,
+        "gamma": 1.9859739192625388e-297,
+        "vegaInrPerVolPoint": 3.9719478385250785e-283,
+        "thetaInrPerCalendarDay": -6034648162.35728,
+        "rhoInrPerRatePoint": 22.026465794806718
+      },
+      "ivIdentifiable": false
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 100000000.0,
+        "strike": 0.01,
+        "days": 3650,
+        "rate": -1,
+        "yieldRate": -1
+      },
+      "volatility": 0.2,
+      "expected": {
+        "priceInr": 5.98018152985462e-285,
+        "delta": -3.417751315994334e-291,
+        "gamma": 1.9859739192625388e-297,
+        "vegaInrPerVolPoint": 3.9719478385250785e-283,
+        "thetaInrPerCalendarDay": -1.104588946253048e-285,
+        "rhoInrPerRatePoint": -3.47755313129288e-284
+      },
+      "ivIdentifiable": false
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 100,
+        "strike": 110,
+        "days": 180,
+        "rate": 0.03,
+        "yieldRate": 0.02
+      },
+      "volatility": 0.3,
+      "expected": {
+        "priceInr": 4.801581976917014,
+        "delta": 0.36943572734869257,
+        "gamma": 0.017793772082074975,
+        "vegaInrPerVolPoint": 0.26325032669371196,
+        "thetaInrPerCalendarDay": -0.02255502932869841,
+        "rhoInrPerRatePoint": 0.1585084475734631
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 100,
+        "strike": 110,
+        "days": 180,
+        "rate": 0.03,
+        "yieldRate": 0.02
+      },
+      "volatility": 0.3,
+      "expected": {
+        "priceInr": 14.167617219433296,
+        "delta": -0.6207497389550615,
+        "gamma": 0.017793772082074975,
+        "vegaInrPerVolPoint": 0.26325032669371196,
+        "thetaInrPerCalendarDay": -0.019072381318892266,
+        "rhoInrPerRatePoint": -0.37599086029285206
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 18.2896,
+        "strike": 15.0149,
+        "days": 444.7442,
+        "rate": 0.086085,
+        "yieldRate": 0.000848
+      },
+      "volatility": 0.516482,
+      "expected": {
+        "priceInr": 6.411298618172376,
+        "delta": 0.7911537687498722,
+        "gamma": 0.027457829163456772,
+        "vegaInrPerVolPoint": 0.05780258120281156,
+        "thetaInrPerCalendarDay": -0.005223305119578114,
+        "rhoInrPerRatePoint": 0.09819205436826793
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 18.2896,
+        "strike": 15.0149,
+        "days": 444.7442,
+        "rate": 0.086085,
+        "yieldRate": 0.000848
+      },
+      "volatility": 0.516482,
+      "expected": {
+        "priceInr": 1.6603213432406734,
+        "delta": -0.20781349617172287,
+        "gamma": 0.027457829163456772,
+        "vegaInrPerVolPoint": 0.05780258120281156,
+        "thetaInrPerCalendarDay": -0.0020771331374383013,
+        "rhoInrPerRatePoint": -0.06654283511061841
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 1.1993,
+        "strike": 0.9394,
+        "days": 10.1645,
+        "rate": 0.004279,
+        "yieldRate": 0.025629
+      },
+      "volatility": 1.487626,
+      "expected": {
+        "priceInr": 0.2817747088857512,
+        "delta": 0.8649375927176797,
+        "gamma": 0.7266757521692668,
+        "vegaInrPerVolPoint": 0.00043299536958938664,
+        "thetaInrPerCalendarDay": -0.0031045737282452282,
+        "rhoInrPerRatePoint": 0.00021040374258171464
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 1.1993,
+        "strike": 0.9394,
+        "days": 10.1645,
+        "rate": 0.004279,
+        "yieldRate": 0.025629
+      },
+      "volatility": 1.487626,
+      "expected": {
+        "priceInr": 0.022618428377896682,
+        "delta": -0.1343489469286087,
+        "gamma": 0.7266757521692668,
+        "vegaInrPerVolPoint": 0.00043299536958938664,
+        "thetaInrPerCalendarDay": -0.0031777126776498747,
+        "rhoInrPerRatePoint": -5.116868349601106e-05
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 1031.9975,
+        "strike": 895.2105,
+        "days": 571.9286,
+        "rate": 0.01227,
+        "yieldRate": 0.011533
+      },
+      "volatility": 1.256985,
+      "expected": {
+        "priceInr": 607.2443434916863,
+        "delta": 0.7954763910799184,
+        "gamma": 0.00016413358459787552,
+        "vegaInrPerVolPoint": 3.442974372119016,
+        "thetaInrPerCalendarDay": -0.3595927620599992,
+        "rhoInrPerRatePoint": 3.34829414851761
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 1031.9975,
+        "strike": 895.2105,
+        "days": 571.9286,
+        "rate": 0.01227,
+        "yieldRate": 0.011533
+      },
+      "volatility": 1.256985,
+      "expected": {
+        "priceInr": 471.892359814852,
+        "delta": -0.18661454023688076,
+        "gamma": 0.00016413358459787552,
+        "vegaInrPerVolPoint": 3.442974372119016,
+        "thetaInrPerCalendarDay": -0.3620963456224996,
+        "rhoInrPerRatePoint": -10.41189119942575
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 17338.1617,
+        "strike": 14499.1762,
+        "days": 477.6949,
+        "rate": -0.008501,
+        "yieldRate": -0.075485
+      },
+      "volatility": 0.725878,
+      "expected": {
+        "priceInr": 7940.76475602384,
+        "delta": 0.8490356970013557,
+        "gamma": 2.3326828492368158e-05,
+        "vegaInrPerVolPoint": 66.61670815954365,
+        "thetaInrPerCalendarDay": -7.947805651379125,
+        "rhoInrPerRatePoint": 88.732854361194
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 17338.1617,
+        "strike": 14499.1762,
+        "days": 477.6949,
+        "rate": -0.008501,
+        "yieldRate": -0.075485
+      },
+      "volatility": 0.725878,
+      "expected": {
+        "priceInr": 3463.6711939616507,
+        "delta": -0.2548001324382656,
+        "gamma": 2.3326828492368158e-05,
+        "vegaInrPerVolPoint": 66.61670815954365,
+        "thetaInrPerCalendarDay": -4.331279647549852,
+        "rhoInrPerRatePoint": -103.14855625239493
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 16.9466,
+        "strike": 14.2648,
+        "days": 635.5223,
+        "rate": -0.098675,
+        "yieldRate": -0.05739
+      },
+      "volatility": 0.754479,
+      "expected": {
+        "priceInr": 7.72695602220778,
+        "delta": 0.8015040042525462,
+        "gamma": 0.02184468018397799,
+        "vegaInrPerVolPoint": 0.08241303995590928,
+        "thetaInrPerCalendarDay": -0.005444536342481546,
+        "rhoInrPerRatePoint": 0.101958875150519
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 16.9466,
+        "strike": 14.2648,
+        "days": 635.5223,
+        "rate": -0.098675,
+        "yieldRate": -0.05739
+      },
+      "volatility": 0.754479,
+      "expected": {
+        "priceInr": 5.938216647247042,
+        "delta": -0.30358402849785077,
+        "gamma": 0.02184468018397799,
+        "vegaInrPerVolPoint": 0.08241303995590928,
+        "thetaInrPerCalendarDay": -0.007079222245078199,
+        "rhoInrPerRatePoint": -0.19297127518105853
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 8.8432,
+        "strike": 14.0369,
+        "days": 275.3301,
+        "rate": 0.006737,
+        "yieldRate": -0.052727
+      },
+      "volatility": 0.619532,
+      "expected": {
+        "priceInr": 0.7496853827629515,
+        "delta": 0.3187562558476626,
+        "gamma": 0.07674832688858302,
+        "vegaInrPerVolPoint": 0.02804867708499392,
+        "thetaInrPerCalendarDay": -0.0036010680017091947,
+        "rhoInrPerRatePoint": 0.015608123460406822
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 8.8432,
+        "strike": 14.0369,
+        "days": 275.3301,
+        "rate": 0.006737,
+        "yieldRate": -0.052727
+      },
+      "volatility": 0.619532,
+      "expected": {
+        "priceInr": 5.513418590556086,
+        "delta": -0.7218188090484068,
+        "gamma": 0.07674832688858302,
+        "vegaInrPerVolPoint": 0.02804867708499392,
+        "thetaInrPerCalendarDay": -0.0020139945872861996,
+        "rhoInrPerRatePoint": -0.08973955911280913
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 9.903,
+        "strike": 6.1569,
+        "days": 494.7657,
+        "rate": -0.000592,
+        "yieldRate": -0.099325
+      },
+      "volatility": 1.235357,
+      "expected": {
+        "priceInr": 7.53129272013383,
+        "delta": 0.9992810385076462,
+        "gamma": 0.016682457674294097,
+        "vegaInrPerVolPoint": 0.02739635530496476,
+        "thetaInrPerCalendarDay": -0.006109297248448941,
+        "rhoInrPerRatePoint": 0.0320525134864069
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 9.903,
+        "strike": 6.1569,
+        "days": 494.7657,
+        "rate": -0.000592,
+        "yieldRate": -0.099325
+      },
+      "volatility": 1.235357,
+      "expected": {
+        "priceInr": 2.3628982256044315,
+        "delta": -0.14484066205588148,
+        "gamma": 0.016682457674294097,
+        "vegaInrPerVolPoint": 0.02739635530496476,
+        "thetaInrPerCalendarDay": -0.003036069853721378,
+        "rhoInrPerRatePoint": -0.051472648699861595
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 326238.2749,
+        "strike": 470670.8046,
+        "days": 348.8043,
+        "rate": 0.025222,
+        "yieldRate": 0.067222
+      },
+      "volatility": 0.614433,
+      "expected": {
+        "priceInr": 32614.36304576161,
+        "delta": 0.3312134782103037,
+        "gamma": 1.7784404720669116e-06,
+        "vegaInrPerVolPoint": 1111.4057913275678,
+        "thetaInrPerCalendarDay": -83.20196419680683,
+        "rhoInrPerRatePoint": 720.9273687675573
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 326238.2749,
+        "strike": 470670.8046,
+        "days": 348.8043,
+        "rate": 0.025222,
+        "yieldRate": 0.067222
+      },
+      "volatility": 0.614433,
+      "expected": {
+        "priceInr": 186136.3521928869,
+        "delta": -0.6065671397056385,
+        "gamma": 1.7784404720669116e-06,
+        "vegaInrPerVolPoint": 1111.4057913275678,
+        "thetaInrPerCalendarDay": -107.79743130015048,
+        "rhoInrPerRatePoint": -3669.820396760918
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 36490.6811,
+        "strike": 43652.6429,
+        "days": 976.9954,
+        "rate": -0.077122,
+        "yieldRate": -0.022915
+      },
+      "volatility": 1.117055,
+      "expected": {
+        "priceInr": 22462.591314304562,
+        "delta": 0.8178961670670595,
+        "gamma": 4.850167570272312e-06,
+        "vegaInrPerVolPoint": 193.10561135356852,
+        "thetaInrPerCalendarDay": -11.353191156768947,
+        "rhoInrPerRatePoint": 197.62065755539564
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 36490.6811,
+        "strike": 43652.6429,
+        "days": 976.9954,
+        "rate": -0.077122,
+        "yieldRate": -0.022915
+      },
+      "volatility": 1.117055,
+      "expected": {
+        "priceInr": 37325.15446146469,
+        "delta": -0.2453605517056779,
+        "gamma": 4.850167570272312e-06,
+        "vegaInrPerVolPoint": 193.10561135356852,
+        "thetaInrPerCalendarDay": -20.25567312979846,
+        "rhoInrPerRatePoint": -1238.7372350837531
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 5424.7573,
+        "strike": 4594.5299,
+        "days": 1020.3664,
+        "rate": 0.099205,
+        "yieldRate": -0.088024
+      },
+      "volatility": 0.151202,
+      "expected": {
+        "priceInr": 3457.668767812094,
+        "delta": 1.2762308025774858,
+        "gamma": 6.340153833654275e-06,
+        "vegaInrPerVolPoint": 0.7886444325169546,
+        "thetaInrPerCalendarDay": -2.6173876478520044,
+        "rhoInrPerRatePoint": 96.8809548772403
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 5424.7573,
+        "strike": 4594.5299,
+        "days": 1020.3664,
+        "rate": 0.099205,
+        "yieldRate": -0.088024
+      },
+      "volatility": 0.151202,
+      "expected": {
+        "priceInr": 1.195740971734983,
+        "delta": -0.002762438874292584,
+        "gamma": 6.340153833654275e-06,
+        "vegaInrPerVolPoint": 0.7886444325169546,
+        "thetaInrPerCalendarDay": 0.0021687061429206105,
+        "rhoInrPerRatePoint": -0.4523522267976769
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 28674.6886,
+        "strike": 15666.8588,
+        "days": 29.5257,
+        "rate": 0.094274,
+        "yieldRate": -0.037211
+      },
+      "volatility": 1.063058,
+      "expected": {
+        "priceInr": 13262.332028683752,
+        "delta": 0.9885479826091004,
+        "gamma": 4.235915638059176e-06,
+        "vegaInrPerVolPoint": 2.9950840963771515,
+        "thetaInrPerCalendarDay": -12.177635613512326,
+        "rhoInrPerRatePoint": 12.201777466144227
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 28674.6886,
+        "strike": 15666.8588,
+        "days": 29.5257,
+        "rate": 0.094274,
+        "yieldRate": -0.037211
+      },
+      "volatility": 1.063058,
+      "expected": {
+        "priceInr": 49.037223141274126,
+        "delta": -0.014466636689793604,
+        "gamma": 4.235915638059176e-06,
+        "vegaInrPerVolPoint": 2.9950840963771515,
+        "thetaInrPerCalendarDay": -5.229725286437415,
+        "rhoInrPerRatePoint": -0.3752300079248897
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 25234.6859,
+        "strike": 26401.3522,
+        "days": 762.3901,
+        "rate": -0.088779,
+        "yieldRate": -0.020691
+      },
+      "volatility": 0.489552,
+      "expected": {
+        "priceInr": 5588.093932690397,
+        "delta": 0.5590559852511833,
+        "gamma": 2.3239423173052364e-05,
+        "vegaInrPerVolPoint": 151.32279830749022,
+        "thetaInrPerCalendarDay": -3.5859559471959312,
+        "rhoInrPerRatePoint": 177.95037673881822
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 25234.6859,
+        "strike": 26401.3522,
+        "days": 762.3901,
+        "rate": -0.088779,
+        "yieldRate": -0.020691
+      },
+      "volatility": 0.489552,
+      "expected": {
+        "priceInr": 11019.35737772289,
+        "delta": -0.48510963747907976,
+        "gamma": 2.3239423173052364e-05,
+        "vegaInrPerVolPoint": 151.32279830749022,
+        "thetaInrPerCalendarDay": -9.822246055163122,
+        "rhoInrPerRatePoint": -485.8606982388172
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 387.619,
+        "strike": 604.4529,
+        "days": 1051.0066,
+        "rate": -0.098161,
+        "yieldRate": 0.018941
+      },
+      "volatility": 0.060549,
+      "expected": {
+        "priceInr": 1.000873189539603e-13,
+        "delta": 1.9874149129612563e-14,
+        "gamma": 3.833895673904382e-15,
+        "vegaInrPerVolPoint": 1.0043150209788108e-12,
+        "thetaInrPerCalendarDay": -4.483454465995053e-16,
+        "rhoInrPerRatePoint": 2.1894081399465664e-13
+      },
+      "ivIdentifiable": false
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 387.619,
+        "strike": 604.4529,
+        "days": 1051.0066,
+        "rate": -0.098161,
+        "yieldRate": 0.018941
+      },
+      "volatility": 0.060549,
+      "expected": {
+        "priceInr": 434.84877797180394,
+        "delta": -0.9469205897386592,
+        "gamma": 3.833895673904382e-15,
+        "vegaInrPerVolPoint": 1.0043150209788108e-12,
+        "thetaInrPerCalendarDay": -0.23470363188265822,
+        "rhoInrPerRatePoint": -23.090274937893128
+      },
+      "ivIdentifiable": false
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 329481.9794,
+        "strike": 647634.9447,
+        "days": 82.876,
+        "rate": 0.003682,
+        "yieldRate": 0.02975
+      },
+      "volatility": 0.778649,
+      "expected": {
+        "priceInr": 2188.2356261659097,
+        "delta": 0.04894921060783804,
+        "gamma": 8.283504518857664e-07,
+        "vegaInrPerVolPoint": 158.98461288772052,
+        "thetaInrPerCalendarDay": -73.51188724789574,
+        "rhoInrPerRatePoint": 31.651019158163923
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 329481.9794,
+        "strike": 647634.9447,
+        "days": 82.876,
+        "rate": 0.003682,
+        "yieldRate": 0.02975
+      },
+      "volatility": 0.778649,
+      "expected": {
+        "priceInr": 322018.1256227892,
+        "delta": -0.9443185912174383,
+        "gamma": 8.283504518857664e-07,
+        "vegaInrPerVolPoint": 158.98461288772052,
+        "thetaInrPerCalendarDay": -93.6584630373769,
+        "rhoInrPerRatePoint": -1437.624051659849
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 2.9912,
+        "strike": 4.122,
+        "days": 614.4423,
+        "rate": -0.078863,
+        "yieldRate": 0.072678
+      },
+      "volatility": 0.996829,
+      "expected": {
+        "priceInr": 0.8876928140660824,
+        "delta": 0.5130706512645232,
+        "gamma": 0.08941269219814177,
+        "vegaInrPerVolPoint": 0.013424526659499905,
+        "thetaInrPerCalendarDay": -0.0006435723673124023,
+        "rhoInrPerRatePoint": 0.010891690366333003
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 2.9912,
+        "strike": 4.122,
+        "days": 614.4423,
+        "rate": -0.078863,
+        "yieldRate": 0.072678
+      },
+      "volatility": 0.996829,
+      "expected": {
+        "priceInr": 2.9481704239832034,
+        "delta": -0.3717711513565124,
+        "gamma": 0.08941269219814177,
+        "vegaInrPerVolPoint": 0.013424526659499905,
+        "thetaInrPerCalendarDay": -0.0021876405597554167,
+        "rhoInrPerRatePoint": -0.0683497583324956
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 29928.7636,
+        "strike": 36121.5959,
+        "days": 268.4946,
+        "rate": 0.039352,
+        "yieldRate": 0.09129
+      },
+      "volatility": 1.009888,
+      "expected": {
+        "priceInr": 7348.387224794866,
+        "delta": 0.5313112349027187,
+        "gamma": 1.4179172689707053e-05,
+        "vegaInrPerVolPoint": 94.35053050908516,
+        "thetaInrPerCalendarDay": -14.689046287173944,
+        "rhoInrPerRatePoint": 62.916752457008485
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 29928.7636,
+        "strike": 36121.5959,
+        "days": 268.4946,
+        "rate": 0.039352,
+        "yieldRate": 0.09129
+      },
+      "volatility": 1.009888,
+      "expected": {
+        "priceInr": 14454.394082639727,
+        "delta": -0.40374082325834953,
+        "gamma": 1.4179172689707053e-05,
+        "vegaInrPerVolPoint": 94.35053050908516,
+        "thetaInrPerCalendarDay": -17.905065068627465,
+        "rhoInrPerRatePoint": -195.21291775660364
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 123.3243,
+        "strike": 70.3645,
+        "days": 409.838,
+        "rate": -0.046699,
+        "yieldRate": -0.092819
+      },
+      "volatility": 1.455917,
+      "expected": {
+        "priceInr": 94.01014942779425,
+        "delta": 0.9752551311550662,
+        "gamma": 0.0011755855524780282,
+        "vegaInrPerVolPoint": 0.2922856772771925,
+        "thetaInrPerCalendarDay": -0.07914116656032946,
+        "rhoInrPerRatePoint": 0.29488694029132323
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 123.3243,
+        "strike": 70.3645,
+        "days": 409.838,
+        "rate": -0.046699,
+        "yieldRate": -0.092819
+      },
+      "volatility": 1.455917,
+      "expected": {
+        "priceInr": 31.29172929018726,
+        "delta": -0.13459084111841407,
+        "gamma": 0.0011755855524780282,
+        "vegaInrPerVolPoint": 0.2922856772771925,
+        "thetaInrPerCalendarDay": -0.053822325489942466,
+        "rhoInrPerRatePoint": -0.5377304805587866
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 116952.2526,
+        "strike": 180283.4977,
+        "days": 513.2569,
+        "rate": 0.033536,
+        "yieldRate": 0.083074
+      },
+      "volatility": 0.117272,
+      "expected": {
+        "priceInr": 0.6888645509463132,
+        "delta": 0.00017575103250094487,
+        "gamma": 4.098052881634999e-08,
+        "vegaInrPerVolPoint": 0.9243384191714594,
+        "thetaInrPerCalendarDay": -0.007706960286446718,
+        "rhoInrPerRatePoint": 0.2793469524535894
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 116952.2526,
+        "strike": 180283.4977,
+        "days": 513.2569,
+        "rate": 0.033536,
+        "yieldRate": 0.083074
+      },
+      "volatility": 0.117272,
+      "expected": {
+        "priceInr": 67921.76302699713,
+        "delta": -0.8895720104944101,
+        "gamma": 4.098052881634999e-08,
+        "vegaInrPerVolPoint": 0.9243384191714594,
+        "thetaInrPerCalendarDay": -7.8899653340326115,
+        "rhoInrPerRatePoint": -2418.0617219073647
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 1086.9693,
+        "strike": 1344.6874,
+        "days": 755.5535,
+        "rate": 0.043722,
+        "yieldRate": 0.012525
+      },
+      "volatility": 1.050954,
+      "expected": {
+        "priceInr": 547.3714572185273,
+        "delta": 0.7256787649989881,
+        "gamma": 0.00019047525609073915,
+        "vegaInrPerVolPoint": 4.895862219368206,
+        "thetaInrPerCalendarDay": -0.3423517374679745,
+        "rhoInrPerRatePoint": 4.997398147118832
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 1086.9693,
+        "strike": 1344.6874,
+        "days": 755.5535,
+        "rate": 0.043722,
+        "yieldRate": 0.012525
+      },
+      "volatility": 1.050954,
+      "expected": {
+        "priceInr": 716.553009618542,
+        "delta": -0.24872758024018812,
+        "gamma": 0.00019047525609073915,
+        "vegaInrPerVolPoint": 4.895862219368206,
+        "thetaInrPerCalendarDay": -0.23155926729183685,
+        "rhoInrPerRatePoint": -20.42917828086186
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 274.4801,
+        "strike": 507.0418,
+        "days": 720.3562,
+        "rate": -0.010073,
+        "yieldRate": 0.08101
+      },
+      "volatility": 0.765375,
+      "expected": {
+        "priceInr": 46.12316342961487,
+        "delta": 0.3584603361352343,
+        "gamma": 0.0011291385634187466,
+        "vegaInrPerVolPoint": 1.284983860896164,
+        "thetaInrPerCalendarDay": -0.04498479140470832,
+        "rhoInrPerRatePoint": 1.031531634889655
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 274.4801,
+        "strike": 507.0418,
+        "days": 720.3562,
+        "rate": -0.010073,
+        "yieldRate": 0.08101
+      },
+      "volatility": 0.765375,
+      "expected": {
+        "priceInr": 329.4210689977716,
+        "delta": -0.4937860530056909,
+        "gamma": 0.0011291385634187466,
+        "vegaInrPerVolPoint": 1.284983860896164,
+        "thetaInrPerCalendarDay": -0.111177177419227,
+        "rhoInrPerRatePoint": -9.176262668000897
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 2.4254,
+        "strike": 2.4256,
+        "days": 995.6345,
+        "rate": -0.098525,
+        "yieldRate": 0.022294
+      },
+      "volatility": 1.29856,
+      "expected": {
+        "priceInr": 1.5240779268180251,
+        "delta": 0.7724277587029791,
+        "gamma": 0.04732587460632844,
+        "vegaInrPerVolPoint": 0.009861307213554008,
+        "thetaInrPerCalendarDay": -0.00043434773044760303,
+        "rhoInrPerRatePoint": 0.009529950453927495
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 2.4254,
+        "strike": 2.4256,
+        "days": 995.6345,
+        "rate": -0.098525,
+        "yieldRate": 0.022294
+      },
+      "volatility": 1.29856,
+      "expected": {
+        "priceInr": 2.415268401491198,
+        "delta": -0.16857161053543587,
+        "gamma": 0.04732587460632844,
+        "vegaInrPerVolPoint": 0.009861307213554008,
+        "thetaInrPerCalendarDay": -0.0014303743866912466,
+        "rhoInrPerRatePoint": -0.07703543236042029
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 8.6918,
+        "strike": 8.251,
+        "days": 65.6704,
+        "rate": -0.069699,
+        "yieldRate": -0.041785
+      },
+      "volatility": 0.695414,
+      "expected": {
+        "priceInr": 1.2169978382880524,
+        "delta": 0.6252239334422229,
+        "gamma": 0.14956521418162688,
+        "vegaInrPerVolPoint": 0.014137423669423839,
+        "thetaInrPerCalendarDay": -0.007302177532186037,
+        "rhoInrPerRatePoint": 0.007587762307447643
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 8.6918,
+        "strike": 8.251,
+        "days": 65.6704,
+        "rate": -0.069699,
+        "yieldRate": -0.041785
+      },
+      "volatility": 0.695414,
+      "expected": {
+        "priceInr": 0.814727816203983,
+        "delta": -0.3823223084127299,
+        "gamma": 0.14956521418162688,
+        "vegaInrPerVolPoint": 0.014137423669423839,
+        "thetaInrPerCalendarDay": -0.007895098020002347,
+        "rhoInrPerRatePoint": -0.0074446787584342
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 218.8431,
+        "strike": 143.3938,
+        "days": 608.4717,
+        "rate": 0.040232,
+        "yieldRate": -0.022179
+      },
+      "volatility": 1.096686,
+      "expected": {
+        "priceInr": 145.8723177698286,
+        "delta": 0.8923254262464437,
+        "gamma": 0.0007455622159181065,
+        "vegaInrPerVolPoint": 0.6527989175760766,
+        "thetaInrPerCalendarDay": -0.07614087121113146,
+        "rhoInrPerRatePoint": 0.8236363738310317
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 218.8431,
+        "strike": 143.3938,
+        "days": 608.4717,
+        "rate": 0.040232,
+        "yieldRate": -0.022179
+      },
+      "volatility": 1.096686,
+      "expected": {
+        "priceInr": 52.87839572335793,
+        "delta": -0.14534000038215614,
+        "gamma": 0.0007455622159181065,
+        "vegaInrPerVolPoint": 0.6527989175760766,
+        "thetaInrPerCalendarDay": -0.04756189093209354,
+        "rhoInrPerRatePoint": -1.4117385625011514
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 27.9853,
+        "strike": 31.2482,
+        "days": 730.9123,
+        "rate": -0.06614,
+        "yieldRate": -0.055502
+      },
+      "volatility": 1.184456,
+      "expected": {
+        "priceInr": 17.866973464871435,
+        "delta": 0.8674898575557738,
+        "gamma": 0.007123057339154031,
+        "vegaInrPerVolPoint": 0.13231762963686727,
+        "thetaInrPerCalendarDay": -0.013251186543759466,
+        "rhoInrPerRatePoint": 0.12836002355359247
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 27.9853,
+        "strike": 31.2482,
+        "days": 730.9123,
+        "rate": -0.06614,
+        "yieldRate": -0.055502
+      },
+      "volatility": 1.184456,
+      "expected": {
+        "priceInr": 22.26534170114219,
+        "delta": -0.250064540407718,
+        "gamma": 0.007123057339154031,
+        "vegaInrPerVolPoint": 0.13231762963686727,
+        "thetaInrPerCalendarDay": -0.014959714041704038,
+        "rhoInrPerRatePoint": -0.5860008841505847
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 22194.4667,
+        "strike": 24232.4691,
+        "days": 1000.8686,
+        "rate": 0.030135,
+        "yieldRate": -0.029561
+      },
+      "volatility": 0.511706,
+      "expected": {
+        "priceInr": 8518.348157640983,
+        "delta": 0.7548616814649336,
+        "gamma": 2.0166002896595066e-05,
+        "vegaInrPerVolPoint": 139.3843334615234,
+        "thetaInrPerCalendarDay": -5.599893944625074,
+        "rhoInrPerRatePoint": 225.82349498380555
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 22194.4667,
+        "strike": 24232.4691,
+        "days": 1000.8686,
+        "rate": 0.030135,
+        "yieldRate": -0.029561
+      },
+      "volatility": 0.511706,
+      "expected": {
+        "priceInr": 6760.444313474467,
+        "delta": -0.3295736158248528,
+        "gamma": 2.0166002896595066e-05,
+        "vegaInrPerVolPoint": 139.3843334615234,
+        "thetaInrPerCalendarDay": -1.8086157514315648,
+        "rhoInrPerRatePoint": -385.9556338271713
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 13.8245,
+        "strike": 16.0827,
+        "days": 585.8035,
+        "rate": -0.043211,
+        "yieldRate": -0.040722
+      },
+      "volatility": 0.581363,
+      "expected": {
+        "priceInr": 3.453774781141287,
+        "delta": 0.6005277384818272,
+        "gamma": 0.04131311847464587,
+        "vegaInrPerVolPoint": 0.07367045125905214,
+        "thetaInrPerCalendarDay": -0.004007867608427079,
+        "rhoInrPerRatePoint": 0.07781109027761142
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 13.8245,
+        "strike": 16.0827,
+        "days": 585.8035,
+        "rate": -0.043211,
+        "yieldRate": -0.040722
+      },
+      "volatility": 0.581363,
+      "expected": {
+        "priceInr": 5.93321415722618,
+        "delta": -0.4670117012329979,
+        "gamma": 0.04131311847464587,
+        "vegaInrPerVolPoint": 0.07367045125905214,
+        "thetaInrPerCalendarDay": -0.00440203805267919,
+        "rhoInrPerRatePoint": -0.19884285172977914
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 351.3395,
+        "strike": 530.0804,
+        "days": 32.7985,
+        "rate": 0.060324,
+        "yieldRate": 0.084479
+      },
+      "volatility": 0.28457,
+      "expected": {
+        "priceInr": 4.3949495126446294e-06,
+        "delta": 7.714290234883615e-07,
+        "gamma": 1.286254072241514e-07,
+        "vegaInrPerVolPoint": 4.0600459819386175e-06,
+        "thetaInrPerCalendarDay": -1.7426483301369913e-06,
+        "rhoInrPerRatePoint": 2.395984680775121e-07
+      },
+      "ivIdentifiable": false
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 351.3395,
+        "strike": 530.0804,
+        "days": 32.7985,
+        "rate": 0.060324,
+        "yieldRate": 0.084479
+      },
+      "volatility": 0.28457,
+      "expected": {
+        "priceInr": 178.53228600845551,
+        "delta": -0.9924367785258622,
+        "gamma": 1.286254072241514e-07,
+        "vegaInrPerVolPoint": 4.0600459819386175e-06,
+        "thetaInrPerCalendarDay": 0.006429367665713359,
+        "rhoInrPerRatePoint": -0.47374919676957533
+      },
+      "ivIdentifiable": false
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 5327.2414,
+        "strike": 2866.1896,
+        "days": 70.3002,
+        "rate": -0.016663,
+        "yieldRate": -0.031428
+      },
+      "volatility": 0.81254,
+      "expected": {
+        "priceInr": 2506.764004746289,
+        "delta": 0.9787615953567972,
+        "gamma": 3.315887971970979e-05,
+        "vegaInrPerVolPoint": 1.4726958032149746,
+        "thetaInrPerCalendarDay": -1.1764416390396142,
+        "rhoInrPerRatePoint": 5.214416770599509
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 5327.2414,
+        "strike": 2866.1896,
+        "days": 70.3002,
+        "rate": -0.016663,
+        "yieldRate": -0.031428
+      },
+      "volatility": 0.81254,
+      "expected": {
+        "priceInr": 22.581271975303338,
+        "delta": -0.027309898017559696,
+        "gamma": 3.315887971970979e-05,
+        "vegaInrPerVolPoint": 1.4726958032149746,
+        "thetaInrPerCalendarDay": -0.8462273379517637,
+        "rhoInrPerRatePoint": -0.3237038990035973
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 68.3134,
+        "strike": 133.572,
+        "days": 149.2678,
+        "rate": -0.041865,
+        "yieldRate": 0.068669
+      },
+      "volatility": 0.37784,
+      "expected": {
+        "priceInr": 0.009957337399227245,
+        "delta": 0.0021839273526438256,
+        "gamma": 0.0004149266875882053,
+        "vegaInrPerVolPoint": 0.0029920191652925148,
+        "thetaInrPerCalendarDay": -0.00033464532096586956,
+        "rhoInrPerRatePoint": 0.0005694021248223402
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 68.3134,
+        "strike": 133.572,
+        "days": 149.2678,
+        "rate": -0.041865,
+        "yieldRate": 0.068669
+      },
+      "volatility": 0.37784,
+      "expected": {
+        "priceInr": 69.46682404893141,
+        "delta": -0.9701243324444134,
+        "gamma": 0.0004149266875882053,
+        "vegaInrPerVolPoint": 0.0029920191652925148,
+        "thetaInrPerCalendarDay": -0.028415922148008286,
+        "rhoInrPerRatePoint": -0.55510983606146
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 299.9857,
+        "strike": 358.7404,
+        "days": 1000.1856,
+        "rate": 0.032133,
+        "yieldRate": 0.094556
+      },
+      "volatility": 0.430139,
+      "expected": {
+        "priceInr": 38.12121726151403,
+        "delta": 0.3443067033889106,
+        "gamma": 0.001428225898840353,
+        "vegaInrPerVolPoint": 1.5149369699005046,
+        "thetaInrPerCalendarDay": -0.01155524699007281,
+        "rhoInrPerRatePoint": 1.7856976699946332
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 299.9857,
+        "strike": 358.7404,
+        "days": 1000.1856,
+        "rate": 0.032133,
+        "yieldRate": 0.094556
+      },
+      "volatility": 0.430139,
+      "expected": {
+        "priceInr": 135.113154968509,
+        "delta": -0.4274348076199603,
+        "gamma": 0.001428225898840353,
+        "vegaInrPerVolPoint": 1.5149369699005046,
+        "thetaInrPerCalendarDay": -0.042610028562572164,
+        "rhoInrPerRatePoint": -7.216064667779518
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 766090.0092,
+        "strike": 423360.4227,
+        "days": 921.6412,
+        "rate": -0.014256,
+        "yieldRate": -0.01923
+      },
+      "volatility": 0.49852,
+      "expected": {
+        "priceInr": 422851.4142661672,
+        "delta": 0.9207403081578793,
+        "gamma": 3.5188338097249333e-07,
+        "vegaInrPerVolPoint": 2599.620517415599,
+        "thetaInrPerCalendarDay": -96.43522992825858,
+        "rhoInrPerRatePoint": 7133.7184480421365
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 766090.0092,
+        "strike": 423360.4227,
+        "days": 921.6412,
+        "rate": -0.014256,
+        "yieldRate": -0.01923
+      },
+      "volatility": 0.49852,
+      "expected": {
+        "priceInr": 57522.51268624475,
+        "delta": -0.12901448177173144,
+        "gamma": 3.5188338097249333e-07,
+        "vegaInrPerVolPoint": 2599.620517415599,
+        "thetaInrPerCalendarDay": -71.20714025367113,
+        "rhoInrPerRatePoint": -3948.1396576855163
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "call",
+        "spot": 694.8276,
+        "strike": 1127.7057,
+        "days": 170.7532,
+        "rate": -0.087076,
+        "yieldRate": -0.025954
+      },
+      "volatility": 1.121274,
+      "expected": {
+        "priceInr": 100.77954232692642,
+        "delta": 0.392450452505058,
+        "gamma": 0.0007275849328430049,
+        "vegaInrPerVolPoint": 1.8425766279229807,
+        "thetaInrPerCalendarDay": -0.5833556250786981,
+        "rhoInrPerRatePoint": 0.8042048308651097
+      },
+      "ivIdentifiable": true
+    },
+    {
+      "input": {
+        "right": "put",
+        "spot": 694.8276,
+        "strike": 1127.7057,
+        "days": 170.7532,
+        "rate": -0.087076,
+        "yieldRate": -0.025954
+      },
+      "volatility": 1.121274,
+      "expected": {
+        "priceInr": 572.0561068537563,
+        "delta": -0.6197652794974507,
+        "gamma": 0.0007275849328430049,
+        "vegaInrPerVolPoint": 1.8425766279229807,
+        "thetaInrPerCalendarDay": -0.8135608955106052,
+        "rhoInrPerRatePoint": -4.690736028739453
+      },
+      "ivIdentifiable": true
+    }
+  ]
+}

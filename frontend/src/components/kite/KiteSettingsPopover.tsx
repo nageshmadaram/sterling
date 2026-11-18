@@ -6,6 +6,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { k } from '../../styles/kiteUI';
 import { useKiteSettings } from '../../store/useKiteSettings';
 import { useTickerPins } from '../../store/useTickerPins';
+import {useKiteExchangeSelection} from '../../hooks/useKiteExchanges';
 import {
   DEFAULT_KITE_EXCHANGES,
   KITE_EXCHANGES,
@@ -25,23 +26,30 @@ export function KiteSettingsPopover({ onClose }: { onClose: () => void }) {
   const stellar = useStellarTheme();
   const settings = useKiteSettings();
   const queryClient = useQueryClient();
-  const [exchanges, setExchanges] = React.useState<KiteExchange[]>(() => readKiteExchanges());
+  const {exchanges,sessionOnly}=useKiteExchangeSelection();
 
   const applyExchanges = (next: readonly string[]) => {
     const saved = writeKiteExchanges(next);
-    setExchanges(saved);
-    useTickerPins.setState((state) => ({
-      pins: state.pins.filter((symbol) => isKiteExchangeEnabled(exchangeFromSymbol(symbol), saved)),
-    }));
+    try{
+      useTickerPins.setState((state) => ({
+        pins: state.pins.filter((symbol) => isKiteExchangeEnabled(exchangeFromSymbol(symbol), saved)),
+      }));
+    }catch(error){
+      // Pin presentation updates in memory before Zustand attempts persistence.
+      // A known storage fault must not crash an already-applied view filter.
+      const name=typeof error==='object'&&error!==null&&'name' in error?String(error.name):'';
+      if(!['QuotaExceededError','SecurityError','NS_ERROR_DOM_QUOTA_REACHED'].includes(name))throw error;
+    }
     void queryClient.invalidateQueries({ queryKey: ['kite-instruments'] });
     void queryClient.invalidateQueries({ queryKey: ['kite-engine-signals'] });
     void queryClient.invalidateQueries({ queryKey: ['kite-engine-open-positions'] });
   };
 
   const toggleExchange = (exchange: KiteExchange) => {
-    const next = exchanges.includes(exchange)
-      ? exchanges.filter((item) => item !== exchange)
-      : [...exchanges, exchange];
+    const current=readKiteExchanges();
+    const next = current.includes(exchange)
+      ? current.filter((item) => item !== exchange)
+      : [...current, exchange];
     applyExchanges(next.length ? next : DEFAULT_KITE_EXCHANGES);
   };
 
@@ -62,7 +70,7 @@ export function KiteSettingsPopover({ onClose }: { onClose: () => void }) {
               <div style={{ fontSize: 10.5, color: k.dim, marginTop: 2 }}>Controls instrument searches, ticker tiles, and Sterling signals.</div>
             </div>
             <div style={{ display: 'flex', gap: 6 }}>
-              <button type="button" onClick={() => applyExchanges(DEFAULT_KITE_EXCHANGES)} style={{ border: `1px solid ${k.border}`, background: k.bg, color: 'var(--k-blue-fill)', borderRadius: 3, padding: '3px 6px', fontSize: 10, cursor: 'pointer' }}>NSE market</button>
+              <button type="button" onClick={() => applyExchanges(DEFAULT_KITE_EXCHANGES)} style={{ border: `1px solid ${k.border}`, background: k.bg, color: 'var(--k-blue-fill)', borderRadius: 3, padding: '3px 6px', fontSize: 10, cursor: 'pointer' }}>Core</button>
               <button type="button" onClick={() => applyExchanges(KITE_EXCHANGES)} style={{ border: `1px solid ${k.border}`, background: k.bg, color: 'var(--k-blue-fill)', borderRadius: 3, padding: '3px 6px', fontSize: 10, cursor: 'pointer' }}>All</button>
             </div>
           </div>
@@ -74,7 +82,11 @@ export function KiteSettingsPopover({ onClose }: { onClose: () => void }) {
               </label>
             ))}
           </div>
-          <div style={{ fontSize: 10, color: k.dim, marginTop: 5 }}>Default: NSE + NFO. BSE/BFO, currencies, and commodities are opt-in.</div>
+          {sessionOnly&&<div role="status" style={{fontSize:12,color:'var(--k-text)',lineHeight:1.6,marginTop:10}}>
+            <p>Filters are active in this page. Saving could not be confirmed; reopening may restore the previous selection.</p>
+            <button type="button" onClick={()=>applyExchanges(exchanges)} style={{minHeight:44,border:`1px solid ${k.border}`,background:k.bg,color:'var(--k-text)',padding:'8px'}}>Retry saving exchange filters</button>
+          </div>}
+          <div style={{ fontSize: 10, color: k.dim, marginTop: 5 }}>Default: NSE, NFO, BSE, BFO. Currency exchanges and MCX are opt-in.</div>
         </div>
 
         {TOGGLES.map(({ key, label }) => (

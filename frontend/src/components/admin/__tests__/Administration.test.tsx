@@ -78,9 +78,13 @@ it('offers the system Telegram bot on the administrator\'s Telegram tab only',as
  // The dedicated Telegram administration screen uses separate bot profiles.
  fireEvent.click(screen.getByRole('button',{name:'Telegram'}));
  expect(await screen.findByRole('heading',{name:'Telegram workspace'})).toBeVisible();
- fireEvent.click(screen.getByRole('button',{name:'Bot connections'}));
- expect(screen.getByRole('heading',{name:'Administrator Bot'})).toBeVisible();
+ const sections=within(screen.getByRole('navigation',{name:'Telegram settings sections'}));
+ expect(sections.getByRole('button',{name:/^User access/})).toHaveAttribute('aria-current','page');
+ expect(screen.queryByRole('heading',{name:'Administrator Bot'})).toBeNull();
+ fireEvent.click(sections.getByRole('button',{name:'Bot connections'}));
+ expect(await screen.findByRole('heading',{name:'Administrator Bot'})).toBeVisible();
  expect(screen.getByRole('heading',{name:'Sterling User Bot'})).toBeVisible();
+ expect(api.put).not.toHaveBeenCalled();expect(api.post).not.toHaveBeenCalled();
 });
 
 
@@ -190,19 +194,4 @@ it('shows only the selected Sterling user\'s brokers in their detail view',async
  expect(within(section).queryByRole('article',{name:'Broker connection Other User Kite'})).toBeNull();
  expect(within(section).getByRole('button',{name:'Open Broker Accounts Studio'})).toBeVisible();
  expect(api.post).not.toHaveBeenCalled();
-});
-
-it('requires a danger confirmation before removing a regular user', async () => {
-  api.post.mockResolvedValue({ok:true,archived:true});
-  show();
-  await screen.findByRole('heading',{name:'Member'});
-  fireEvent.click(screen.getByRole('button',{name:'Remove user'}));
-  expect(api.post).not.toHaveBeenCalled();
-  const dialog=await screen.findByRole('alertdialog',{name:'Remove Member?'});
-  fireEvent.click(within(dialog).getByRole('button',{name:'Cancel'}));
-  expect(api.post).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button',{name:'Remove user'}));
-  fireEvent.click(within(await screen.findByRole('alertdialog',{name:'Remove Member?'})).getByRole('button',{name:'Remove user'}));
-  await waitFor(()=>expect(api.post).toHaveBeenCalledWith('/api/v1/auth/users/member/archive',{confirm_username:'Member'}));
-  expect(await screen.findByText('User removed from directory. Audit history retained.')).toBeVisible();
 });

@@ -12,6 +12,30 @@ export type FutureUnderlying = {
   contract: string;
 };
 
+/** Envelope from the account-bound Extended endpoint. Validate again at cache
+ * admission: a query key alone does not attest the payload's account or source.
+ * Individual records are still checked separately by futuresUniverse().
+ */
+export type ResearchFuturesMaster = {
+  account_id:string;exchange:DerivativesExchange;
+  source:'authenticated_broker_instrument_master';
+  listing_scope:'all_rows_in_returned_broker_master';
+  count:number;master_rows:number;instruments:unknown[];
+};
+export function isResearchFuturesMaster(
+  value:unknown,exchange:DerivativesExchange,accountId:string,
+):value is ResearchFuturesMaster {
+  if(!value||typeof value!=='object'||Array.isArray(value)||typeof accountId!=='string'||!accountId.trim())return false;
+  const data=value as Record<string,unknown>;
+  return data.account_id===accountId&&data.exchange===exchange&&
+    data.source==='authenticated_broker_instrument_master'&&
+    data.listing_scope==='all_rows_in_returned_broker_master'&&
+    Array.isArray(data.instruments)&&typeof data.count==='number'&&
+    Number.isSafeInteger(data.count)&&data.count===data.instruments.length&&
+    typeof data.master_rows==='number'&&Number.isSafeInteger(data.master_rows)&&
+    data.master_rows>0&&data.master_rows>=data.instruments.length;
+}
+
 type InstrumentRecord = {
   exchange?: unknown;
   segment?: unknown;
@@ -139,10 +163,15 @@ export function futuresUniverseForEnabledExchanges(
   enabled:Readonly<Record<DerivativesExchange,boolean>>,
   today=indiaMarketDate(),
 ):ReturnType<typeof futuresUniverse> {
-  return futuresUniverse({
+  const result=futuresUniverse({
     NFO:enabled.NFO ? payloads.NFO : undefined,
     BFO:enabled.BFO ? payloads.BFO : undefined,
   },today);
+  return {...result,notes:result.notes.map(note=>{
+    for(const venue of ['NFO','BFO'] as const)if(!enabled[venue]&&note===venue+' instrument listing unavailable')
+      return venue+' disabled in Exchange Filters; cached instruments are hidden.';
+    return note;
+  })};
 }
 
 /** A BFO-only future requires BFO-specific chain provenance, not an

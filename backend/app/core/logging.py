@@ -12,6 +12,8 @@ from app.core.config import settings
 # in-memory ring buffer the UI can read, and the websocket log stream.  A bot token
 # or broker key must never be written to any of them.
 _SECRET_PATTERNS: "list[tuple[re.Pattern[str], str]]" = [
+    # Native OAuth redirects carry short-lived codes/state in query strings.
+    (re.compile(r"(?i)([?&](?:auth_code|code|state)=)[^&#\s\"']+"), r"\1[redacted]"),
     # Mask Bearer before the field matcher consumes the word and leaves the token.
     (re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]+"), "Bearer [redacted]"),
     (re.compile(r"(?i)([\"']?(?:password|authorization|cookie|set-cookie|api[_-]?key|api[_-]?secret|access[_-]?token|request[_-]?token|refresh[_-]?token|secret|enctoken|checksum)[\"']?\s*[:=]\s*)(?:\"[^\"\n]*\"|'[^'\n]*'|[^\s,\"'&}]+)"), r"\1[redacted]"),
@@ -242,4 +244,6 @@ def quiet_access_log() -> None:
     access = logging.getLogger("uvicorn.access")
     if _QUIET_ACCESS not in access.filters:
         access.addFilter(_QUIET_ACCESS)
+    if _REDACTOR not in access.filters:
+        access.addFilter(_REDACTOR)
 

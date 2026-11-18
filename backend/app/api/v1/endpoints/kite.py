@@ -1468,6 +1468,8 @@ async def _option_chain_payload(underlying: str, user: UserContext, *, research:
             "gamma": round(o.gamma, 4) if not research or o.greeks_enriched else None,
             "symbol": o.instrument_name,
         }
+        if research:
+            leg.update(volume=o.volume_24h if o.volume_24h >= 0 else None, quote_timestamp_ms=o.last_updated_ms)
         strikes = by_expiry.setdefault(o.expiry_date, {})
         row = strikes.setdefault(o.strike, {"strike": o.strike, "call": None, "put": None})
         row["call" if o.option_type == "call" else "put"] = leg
@@ -2674,3 +2676,7 @@ async def get_kite_diagnostics_summary(
 
 from .kite_login_credentials import router as login_credentials_router
 router.include_router(login_credentials_router)
+
+# Original Extended Chain/OI and Positioning archive; no broker write routes.
+from app.api.v1.endpoints.research_workspace import router as _research_workspace_router
+router.include_router(_research_workspace_router)

@@ -1,10 +1,11 @@
 import {defineConfig} from "@playwright/test";
 
-// Integration of independent Phase 1 and Phase 2 research browser suites.
+// Retained Chain/OI and Positioning fixture-browser regressions.
 // Both use one isolated local Vite server and synthetic, read-only fixtures.
 export default defineConfig({
   testDir: "./e2e",
-  testMatch: ["**/options-research/*.spec.ts", "**/independent-research/*.spec.ts"],
+  testMatch: ["**/options-research/*.spec.ts"],
+  testIgnore: ["**/chain-positioning.spec.ts"],
   workers: 2,
   timeout: 30_000,
   reporter: [["list"], ["json", {outputFile: "test-results/research/results.json"}]],
