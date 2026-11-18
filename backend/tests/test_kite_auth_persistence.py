@@ -428,14 +428,29 @@ def test_the_callback_page_uses_sterlings_own_tokens():
             h = "".join(c * 2 for c in h)
         return h
 
+    # theme.ts names repeated values once (``const KITE_ORANGE = '#ff5722';``) and
+    # writes rows as ['bg', '#ffffff', DARK_BASE] or both('brand', KITE_ORANGE).
+    consts = dict(re.findall(r"^const\s+([A-Z][A-Z0-9_]*)\s*=\s*'([^']+)';", src, re.M))
+
+    def value(token: str) -> str:
+        token = token.strip()
+        if token.startswith("'") and token.endswith("'"):
+            return token[1:-1]
+        assert token in consts, f"theme.ts value {token!r} is not a literal or a named colour"
+        return consts[token]
+
+    item = r"('[^']+'|[A-Z][A-Z0-9_]*)"
     for name, light, dark in kite_ep._TOKENS:
-        # theme.ts rows look like: ['brand', '#f06428', '#ff7a45'],
-        row = re.search(rf"\['{re.escape(name)}',\s*'([^']+)',\s*'([^']+)'\]", src)
+        row = re.search(rf"\['{re.escape(name)}',\s*{item},\s*{item}\]", src)
+        pair = (value(row.group(1)), value(row.group(2))) if row else None
+        if pair is None:
+            one = re.search(rf"both\('{re.escape(name)}',\s*{item}\)", src)
+            pair = (value(one.group(1)),) * 2 if one else None
         # Strict: an unmatched name means the copy invented a token, which is how
         # you end up shipping red-strong's value under the name "red".
-        assert row is not None, f"{name!r} is not a token in theme.ts"
-        assert norm(light) == norm(row.group(1)), f"{name} light drifted from theme.ts"
-        assert norm(dark) == norm(row.group(2)), f"{name} dark drifted from theme.ts"
+        assert pair is not None, f"{name!r} is not a token in theme.ts"
+        assert norm(light) == norm(pair[0]), f"{name} light drifted from theme.ts"
+        assert norm(dark) == norm(pair[1]), f"{name} dark drifted from theme.ts"
 
 
 def test_the_callback_page_follows_the_connect_pane_conventions():
