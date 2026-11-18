@@ -204,6 +204,8 @@ def _gateway_listener_pids(port):
                               capture_output=True,text=True,timeout=4,check=True)
     except (OSError,subprocess.SubprocessError,ValueError):
         return []
+    if not result.stdout:
+        return []
     return sorted({int(value) for value in re.findall(r'\bpid=(\d+),',result.stdout)})
 
 
