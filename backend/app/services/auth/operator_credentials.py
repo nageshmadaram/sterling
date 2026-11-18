@@ -22,6 +22,8 @@ def manage(actor_id: str, action: str, username: str, password: str, *, target_i
     if not db._available:
         raise RuntimeError('Credential storage unavailable; nothing changed.')
     target = user_store.get_by_id(target_id or actor_id) if action == 'update' else None
+    if target is not None and target.archived_at_ms is not None:
+        raise ValueError('Removed account cannot be edited or reactivated. Create a new account.')
     if action == 'update' and target is None:
         raise ValueError('User not found.')
     chosen_role = role or (target.role if target else 'user')
@@ -114,3 +116,97 @@ def manage(actor_id: str, action: str, username: str, password: str, *, target_i
         raise RuntimeError('Credential storage failed; nothing changed.') from exc
     user_store._users[candidate.id]=candidate
     return candidate
+
+
+def archive(actor_id: str, target_id: str):
+    """Remove a regular user from the directory without destroying audit identities.
+
+    Durable, atomic revocation. Broker ownership or in-flight Telegram deliveries
+    block removal: neither can safely be abandoned by account administration.
+    """
+    import sqlite3
+    from dataclasses import replace
+    from app.services.auth import account_policy
+
+    actor = user_store.get_by_id(actor_id)
+    target = user_store.get_by_id(target_id)
+    if not actor or not actor.is_active or actor.role != 'admin':
+        raise PermissionError('Administrator access required.')
+    if target is None:
+        raise ValueError('User not found.')
+    if target.id in ('default', actor_id) or target.role != 'user':
+        raise ValueError('The administrator account cannot be removed.')
+    if target.archived_at_ms is not None:
+        raise ValueError('This user has already been removed.')
+    if not db.is_available():
+        raise RuntimeError('Credential storage unavailable; nothing changed.')
+
+    now = user_store._now_ms()
+    try:
+        with db._conn() as c:
+            c.execute('BEGIN IMMEDIATE')
+            designated = c.execute("""SELECT 1 FROM users u JOIN platform_admin a
+                ON a.user_id=u.id WHERE u.id=? AND u.role='admin'
+                AND u.is_active=1""", (actor_id,)).fetchone()
+            if designated is None:
+                raise PermissionError('Designated administrator access required.')
+            row = c.execute('SELECT role,token_version,archived_at_ms FROM users WHERE id=?',
+                            (target_id,)).fetchone()
+            if not row or row['archived_at_ms'] is not None or row['role'] != 'user':
+                raise ValueError('Account changed; refresh before removing it.')
+            if int(row['token_version']) != target.token_version:
+                raise ValueError('Account changed; refresh before removing it.')
+            # No broker detachment here. A suspended user can still own live
+            # protection, pending orders, GTTs or an unknown recovery state.
+            if c.execute('SELECT 1 FROM kite_accounts WHERE user_id=? LIMIT 1',
+                         (target_id,)).fetchone():
+                raise ValueError('Broker account assigned. Safely reassign or remove '
+                                 'the broker connection first; user removal refused.')
+            if c.execute('SELECT 1 FROM telegram_alert_legacy_leases WHERE user_id=? LIMIT 1',
+                         (target_id,)).fetchone():
+                raise ValueError('Telegram deliveries are in flight. Retry only after '
+                                 'delivery workers finish and leases clear.')
+
+            changed = c.execute("""UPDATE users SET is_active=0,password_hash='',
+                token_version=token_version+1,archived_at_ms=?,updated_at_ms=?
+                WHERE id=? AND token_version=? AND archived_at_ms IS NULL AND role='user'""",
+                (now,now,target_id,target.token_version)).rowcount
+            if changed != 1:
+                raise ValueError('Account changed; refresh before removing it.')
+            # Revoke interactive features, grants and MFA material. Do not touch
+            # journal owners or historical audit events.
+            c.execute('UPDATE user_feature_grants SET enabled=0,actor_id=?,updated_at_ms=? WHERE user_id=?',
+                      (actor_id,now,target_id))
+            c.execute('UPDATE user_configuration_sections SET visible=0 WHERE user_id=?',(target_id,))
+            c.execute('DELETE FROM user_configuration_grants WHERE user_id=?',(target_id,))
+            c.execute('UPDATE user_kite_login_grants SET enabled=0,actor_id=?,updated_at_ms=? WHERE user_id=?',
+                      (actor_id,now,target_id))
+            c.execute('DELETE FROM user_mfa_challenges WHERE user_id=?',(target_id,))
+            c.execute('DELETE FROM user_mfa_recovery WHERE user_id=?',(target_id,))
+            c.execute('DELETE FROM user_mfa_attempts WHERE user_id=?',(target_id,))
+            c.execute('DELETE FROM user_totp WHERE user_id=?',(target_id,))
+            c.execute("UPDATE telegram_user_bindings SET status='revoked',nonce_hash=NULL,nonce_expires_ms=NULL,updated_ms=?,revision=revision+1 WHERE user_id=?",
+                      (now,target_id))
+            c.execute('DELETE FROM telegram_user_grants WHERE user_id=?',(target_id,))
+            c.execute('DELETE FROM telegram_user_desk_grants WHERE user_id=?',(target_id,))
+            c.execute('DELETE FROM telegram_user_quick_links WHERE user_id=?',(target_id,))
+            # Drop saved legacy chat destinations; do not change fenced cutover
+            # routing/leases or shared operator-bot configuration.
+            c.execute("UPDATE system_config SET value='[]' WHERE key=?", ('kite_tg_targets:'+target_id,))
+            prior = c.execute('SELECT revision FROM account_policy_revisions WHERE user_id=?',
+                              (target_id,)).fetchone()
+            revision = (int(prior['revision']) if prior else 0) + 1
+            c.execute('INSERT INTO account_policy_revisions VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET revision=excluded.revision',
+                      (target_id,revision))
+            event_id = account_policy.audit(c,actor_id,target_id,'user.archive',
+                          {'username':target.username,'active':target.is_active},
+                          {'archived':True,'active':False},now)
+            c.execute('INSERT INTO auth_event_outbox(event_id,user_id,revision) VALUES(?,?,?)',
+                      (event_id,target_id,revision))
+            c.commit()
+    except sqlite3.Error as exc:
+        raise RuntimeError('Account removal could not be committed; nothing changed.') from exc
+    result = replace(target, is_active=False, password_hash='',
+                     token_version=target.token_version+1,archived_at_ms=now,updated_at_ms=now)
+    user_store._users[target_id] = result
+    return result
