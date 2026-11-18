@@ -44,6 +44,7 @@ function AccountWorkspace({ownerId,accountId,apiBase:base=DEFAULT_BASE,providerI
   const data=!query.isError&&validScope(query.data,accountId,underlying,cursor)?query.data:undefined;
   const snapshots=useMemo(()=>{const rows=data?.snapshots.filter(row=>row.exchange===exchange)??[];if(inspected&&inspected.underlying===underlying&&inspected.exchange===exchange&&!rows.some(r=>r.id===inspected.id))rows.push(inspected);return rows.sort((a,b)=>a.asof_ms-b.asof_ms||a.id.localeCompare(b.id));},[data,exchange,underlying,inspected]);
   const snapshot=selected?snapshots.find(row=>row.id===selected):snapshots.at(-1);
+  const historicalSnapshots=useMemo(()=>snapshots.filter((s):s is Extract<Snapshot,{kind:'historical_oi'}>=>s.kind==='historical_oi'),[snapshots]);
   const position=snapshot?snapshots.indexOf(snapshot):0;
   useEffect(()=>{
     if(!playing)return;
@@ -125,7 +126,7 @@ function AccountWorkspace({ownerId,accountId,apiBase:base=DEFAULT_BASE,providerI
             <ul>{snapshot.spreads.map(row=><li key={row.near+row.far}>{row.near} → {row.far}: far minus near {n(row.roll_spread)} ₹ ({n(row.roll_pct)}%)</li>)}</ul>
           </>}
           {snapshot.kind==='historical_oi'&&candle&&<>
-            <HistoricalStudies key={snapshot.id} snapshot={snapshot} candidates={snapshots.filter((s):s is Extract<Snapshot,{kind:'historical_oi'}>=>s.kind==='historical_oi')} selectedTime={candle.asof_ms}/>
+            <HistoricalStudies key={snapshot.id} snapshot={snapshot} candidates={historicalSnapshots} selectedTime={candle.asof_ms}/>
             <h4>Provider historical OI · {snapshot.contract}</h4><p>{snapshot.interval} · {snapshot.from_date} to {snapshot.to_date} · IV unavailable from this provider endpoint.</p>
             <label>Historical candle<input type="range" min="0" max={snapshot.candles.length-1} value={candleIndex} onChange={e=>setCandleIndex(Number(e.target.value))}/></label>
             <p role="status">{t(candle.asof_ms)} · Close {n(candle.close)} · Volume {n(candle.volume)} · OI {n(candle.oi)}</p>
