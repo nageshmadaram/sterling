@@ -191,3 +191,18 @@ it('shows only the selected Sterling user\'s brokers in their detail view',async
  expect(within(section).getByRole('button',{name:'Open Broker Accounts Studio'})).toBeVisible();
  expect(api.post).not.toHaveBeenCalled();
 });
+
+it('requires a danger confirmation before removing a regular user', async () => {
+  api.post.mockResolvedValue({ok:true,archived:true});
+  show();
+  await screen.findByRole('heading',{name:'Member'});
+  fireEvent.click(screen.getByRole('button',{name:'Remove user'}));
+  expect(api.post).not.toHaveBeenCalled();
+  const dialog=await screen.findByRole('alertdialog',{name:'Remove Member?'});
+  fireEvent.click(within(dialog).getByRole('button',{name:'Cancel'}));
+  expect(api.post).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button',{name:'Remove user'}));
+  fireEvent.click(within(await screen.findByRole('alertdialog',{name:'Remove Member?'})).getByRole('button',{name:'Remove user'}));
+  await waitFor(()=>expect(api.post).toHaveBeenCalledWith('/api/v1/auth/users/member/archive',{confirm_username:'Member'}));
+  expect(await screen.findByText('User removed from directory. Audit history retained.')).toBeVisible();
+});
