@@ -131,6 +131,9 @@ export function WorkspaceRouter() {
   useEffect(()=>{window.addEventListener('sterling-cycle-workspace',cycleWorkspace);return()=>window.removeEventListener('sterling-cycle-workspace',cycleWorkspace);},[cycleWorkspace]);
 
   const stellarLayout = isActiveWorkbenchAppearance(appearance.preset, theme);
+  // LightV2 shares Light's page content but uses the accessible drawer shell.
+  const lightV2 = appearance.preset === 'lightv2' && theme === 'light';
+  const navigationShell = stellarLayout || lightV2;
   const onWorkspaceHome = session ? () => navigate('hub') : undefined;
   const chooser = session && <WorkspaceChooser showHeading={!stellarLayout} features={session.features} visibility={session.visibility} administrator={session.administrator} onSelect={navigate} onAdmin={() => navigate('administration')} onHome={current==='home'?undefined:onWorkspaceHome} githubAllowed={githubAllowed} onGitHub={()=>navigate('github')} currentDestination={current} currentWorkspace={FEATURES.includes(current as Feature)?current as Feature:undefined} />;
   // Both the sign-in landing and the workspace switcher share the compact design.
@@ -170,7 +173,7 @@ export function WorkspaceRouter() {
         still fail closed until the current policy can be verified. */}
     {policy.data && <ProfileMenu hiddenTrigger mediaKind={current==='tv'||current==='radio'?current:undefined} />}
   </>;
-  return <StellarAppShell enabled={stellarLayout} current={current} session={session}
+  return <StellarAppShell enabled={navigationShell} current={current} session={session}
     allowed={allowed} githubAllowed={githubAllowed} verifiedAt={policy.dataUpdatedAt} onNavigate={navigate}
     onChoose={() => setChooserOpen(true)} legacyHeader={(current !== 'kite' || !allowed) && <header className="workspace-header"><button type="button" className="workspace-wordmark" aria-label="Choose workspace" onClick={() => setChooserOpen(true)}><SterlingLogo size={26}/><span className="sterling-brand-text">STERLING</span></button>
       <span className="workspace-current workspace-active-name" data-testid="workspace-active-name">{(current==='kite'&&(!session?.features.kite||session.visibility?.kite===false) ? 'Workspace unavailable' : FEATURES.includes(current as Feature) ? WORKSPACE_NAMES[current as Feature] : current === 'administration' ? 'Administration' : current === 'github' ? 'GitHub' : '')}</span>

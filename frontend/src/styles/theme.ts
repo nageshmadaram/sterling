@@ -21,13 +21,20 @@ export type ThemeName = 'light' | 'dark';
 /** `[name, light, dark]`, grouped by role. */
 type Token = readonly [name: string, light: string, dark: string];
 
+/** Exact Kite orange; identical in both themes (see ACCENTS). */
+const KITE_ORANGE = '#ff5722';
+/** Dark base surface, reused as the dark foreground on accent fills. */
+const DARK_BASE = '#0f1115';
+/** A token whose value does not change between themes. */
+const both = (name: string, value: string): Token => [name, value, value];
+
 /**
  * Dark surfaces step up in lightness the way paper steps up in shadow, and the
  * base is a blue-black rather than #000 — pure black against bright numerals
  * haloes badly on the OLED panels these terminals tend to run on.
  */
 const SURFACES: readonly Token[] = [
-  ['bg', '#ffffff', '#0f1115'],
+  ['bg', '#ffffff', DARK_BASE],
   ['surface', '#f9f9f9', '#171a21'],
   ['surface-2', '#fafafa', '#161920'],
   ['surface-hover', '#f1f1f1', '#1e222b'],
@@ -131,17 +138,17 @@ const ACCENTS: readonly Token[] = [
   // Preserve the original Kite orange for visual identity (tabs, outlines,
   // progress and decorative accents). Do not darken the brand just to make
   // white text on an orange-filled button pass WCAG.
-  ['orange', '#ff5722', '#ff5722'],
-  ['brand', '#ff5722', '#ff5722'],
+  both('orange', KITE_ORANGE),
+  both('brand', KITE_ORANGE),
   // Dedicated identity tokens: alternate appearance presets must not convert
   // the Zerodha/Kite orange accent into the preset's generic blue/navy.
-  ['kite-orange', '#ff5722', '#ff5722'],
+  both('kite-orange', KITE_ORANGE),
   // Exact Kite orange on solid controls uses --k-on-brand / --k-on-orange.
   // Dark foregrounds retain contrast without darkening the requested hue.
-  ['orange-fill', '#ff5722', '#ff5722'],
-  ['brand-fill', '#ff5722', '#ff5722'],
-  ['kite-orange-fill', '#ff5722', '#ff5722'],
-  ['brand-deep', '#ff5722', '#ff5722'],
+  both('orange-fill', KITE_ORANGE),
+  both('brand-fill', KITE_ORANGE),
+  both('kite-orange-fill', KITE_ORANGE),
+  both('brand-deep', KITE_ORANGE),
   ['purple', '#9c27b0', '#c07ad4'],
   ['violet', '#7c3aed', '#a78bfa'],
   ['violet-2', '#a371f7', '#b48bff'],
@@ -149,13 +156,13 @@ const ACCENTS: readonly Token[] = [
   // Foreground for anything filled with an accent. It has to flip: the same
   // accents are lightened for dark, and white text on a lightened blue drops
   // to 2.8:1. This is the one token whose dark value is DARKER than its light.
-  ['on-accent', '#ffffff', '#0f1115'],
-  ['on-orange', '#0f1115', '#0f1115'],
-  ['on-brand', '#0f1115', '#0f1115'],
+  ['on-accent', '#ffffff', DARK_BASE],
+  both('on-orange', DARK_BASE),
+  both('on-brand', DARK_BASE),
   // Home-selected warm surface for primary actions. Brand orange stays exact.
   ['action-bg', '#fff5f0', '#241a14'],
   ['action-ink', '#b94714', '#ffb399'],
-  ['action-border', '#ff5722', '#ff5722'],
+  both('action-border', KITE_ORANGE),
   ['action-hover', '#fff0e8', '#33221a'],
   ['action-pressed', '#ffece6', '#3a241a'],
   ['red-soft', '#ef6c63', '#f07b74'],

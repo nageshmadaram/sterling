@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 
-export type GuidelineTheme = 'light' | 'dark' | 'europe' | 'magic' | 'magic-dark' | 'stellar' | 'stellar-dark' | 'sterling-control' | 'sterling-control-dark' | 'meridian' | 'meridian-dark';
+export type GuidelineTheme = 'light' | 'lightv2' | 'dark' | 'europe' | 'magic' | 'magic-dark' | 'stellar' | 'stellar-dark' | 'sterling-control' | 'sterling-control-dark' | 'meridian' | 'meridian-dark';
 export async function mockGuidelinesApp(page: Page, theme: GuidelineTheme, admin = false, login = false, enhanced = true, extraPreferences: Record<string,string> = {}, grants: {kite:boolean;radio:boolean;tv:boolean} = {kite:true,radio:true,tv:true}) {
   const base = theme === 'dark' || theme.endsWith('-dark') ? 'dark' : 'light';
   const preferences: Record<string, string> = {

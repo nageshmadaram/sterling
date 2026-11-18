@@ -119,26 +119,23 @@ async def test_a_non_admin_may_tighten_the_daily_loss_limit():
 
 
 @pytest.mark.asyncio
-async def test_clearing_a_tighter_override_back_to_a_looser_default_needs_an_admin():
+async def test_clearing_your_own_tighter_limit_falls_back_to_the_administrators_limit():
     await kite_ep.set_daily_loss(
         kite_ep.DailyLossRequest(enabled=True, soft_warn_inr=-400, hard_halt_inr=-800),
         user=VIEWER)
 
-    with pytest.raises(HTTPException) as exc:
-        await kite_ep.clear_daily_loss(user=VIEWER)
-    assert exc.value.status_code == 403
-    assert live_safety.has_daily_loss_override("viewer") is True
+    payload = await kite_ep.clear_daily_loss(user=VIEWER)
 
-    # An administrator acting on the same account may drop the override.
-    owner_admin = UserContext(user_id="viewer", username="boss", role="admin")
-    payload = await kite_ep.clear_daily_loss(user=owner_admin)
     assert payload["is_account_override"] is False
+    assert payload["hard_halt_inr"] == live_safety.daily_loss_ceiling("viewer").hard_halt_inr
 
 
 @pytest.mark.asyncio
-async def test_an_admin_may_loosen_the_daily_loss_limit():
+async def test_nobody_loosens_past_the_administrators_limit_on_the_account_route():
+    # Loosening is the administrator's decision, made per user in Administration.
     body = kite_ep.DailyLossRequest(enabled=True, soft_warn_inr=-3000, hard_halt_inr=-5000)
 
-    payload = await kite_ep.set_daily_loss(body, user=ADMIN)
+    with pytest.raises(HTTPException) as exc:
+        await kite_ep.set_daily_loss(body, user=ADMIN)
 
-    assert payload["hard_halt_inr"] == -5000
+    assert exc.value.status_code == 403

@@ -1,3 +1,40 @@
+## Administrator daily-loss limit per Sterling user — 18 November 2026
+
+- Status: pending; local implementation and validation complete. Live tracking
+  reconciliation remains pending.
+- Branch: `ccr-a3c0944b-vfrf8f-daily-loss`.
+- Goal: the owner's chosen design — the administrator sets each Sterling user's daily-loss limit; users may only be stricter; a halt holds for the day until the administrator resumes; the administrator may switch it off only until the end of the day.
+- Scope: `backend/app/services/live_safety.py`, `backend/app/api/v1/endpoints/sterling_users.py`, `backend/app/api/v1/endpoints/kite.py`, wording in `live_runtime.py` and `kite_engine/service.py` (flatten acts only on a breach that holds now), `frontend` daily-loss panels, tests. No order, exit, drawdown or risk_pct code.
+
+```sterling-work-record
+{
+  "id": "pending:daily-loss-admin-limit-20261118",
+  "status": "pending",
+  "title": "Administrator daily-loss limit per Sterling user, stricter-of-two, day-long halt with Resume today",
+  "branch": "ccr-a3c0944b-vfrf8f-daily-loss",
+  "goal": "Regular users own the live accounts, but loosening the daily-loss limit was administrator-only on the caller's own account, so nobody could size a user's limit. Implement the owner's chosen design.",
+  "scope": "live_safety daily-loss configuration and state; administrator routes under /api/v1/auth/users/{id}/daily-loss; account route rules; Administration and Kite settings panels; tests and the e2e harness (operator is now a regular user). No order, exit, drawdown, risk_pct or correlation code.",
+  "blocker": "The operator tracker runtime is not available in this cloud container.",
+  "plan": [
+    "In force: the stricter of the administrator's limit (shipped default until set) and the user's own; simulation tenants unchanged.",
+    "Users may be stricter and undo their own tightening up to the administrator's limit; never past it and never off.",
+    "A halt holds for the rest of the IST day; loosening or a recovering mark does not reopen; Resume today does, and it re-engages on a new breach. Flatten-on-breach acts only on a breach that holds now.",
+    "The administrator can switch it off only until the end of the day; every administrator decision is audited with a reason.",
+    "Existing user limits looser than the default are carried over once as the administrator's limit, so no limit in force changes on deploy."
+  ],
+  "verification": [
+    "Administration > Users > a user > Daily loss: set a limit with a reason; the user's Kite settings show it and refuse a looser value.",
+    "As the user set a stricter limit; it binds at once. Reach the limit; new entries stop; raise the limit; entries stay stopped; Resume today reopens them.",
+    "Switch off until end of day; it is back on the next day. Exits are never blocked."
+  ],
+  "validation": [
+    "New backend tests (12) for every rule above, account-route tests updated, e2e harness now a regular user with administrator-set limit: all 33 e2e pass, including the two administrator-login tests that failed since the Kite login rule.",
+    "Frontend: user panel 9 tests and Administration panel 5 tests; tsc passed. Full suites recorded in the pull request."
+  ],
+  "reconciliation": "Find or create the real KITE To-do item, save these details, read it back, set this record to reconciled and add the real todo_id."
+}
+```
+
 ## One administrator switch for a Sterling user's Kite credentials — 14 November 2026
 
 - Status: pending; local implementation and validation complete. Live tracking

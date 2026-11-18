@@ -24,7 +24,8 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
   const [menuOpen,setMenuOpen]=useState(false);
   const profile=useSterlingProfile();
   const theme=useTheme(),setTheme=useSetTheme(),appearance=useAppearance();
-  const stellar=isActiveWorkbenchAppearance(appearance.settings.preset,theme);
+  const lightV2=appearance.settings.preset==='lightv2' && theme==='light';
+  const stellar=isActiveWorkbenchAppearance(appearance.settings.preset,theme) || lightV2;
   const install=useAppInstall();
   const icons8=useIcons8Experience();
   const [installNote,setInstallNote]=useState('');
@@ -95,7 +96,7 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
           <h3 className="am-label">Account settings</h3>
           <AccountMenuRow icon="user" label="Profile" onClick={()=>account('profile')}/>
           <AccountMenuRow icon="shield" label="Security & sessions" onClick={()=>account('security')}/>
-          <AccountMenuRow icon="sparkles" label="Appearance" onClick={()=>account('appearance')} trailing={<small>{appearance.settings.preset.startsWith('sterling-control')?(theme==='light'?'Control Light':'Control Dark'):appearance.settings.preset==='stellar-dark'?'Stellar Dark':'Stellar'}</small>}/>
+          <AccountMenuRow icon="sparkles" label="Appearance" onClick={()=>account('appearance')} trailing={<small>{lightV2?'LightV2':appearance.settings.preset.startsWith('sterling-control')?(theme==='light'?'Control Light':'Control Dark'):appearance.settings.preset==='stellar-dark'?'Stellar Dark':'Stellar'}</small>}/>
         </section>}
         {children && <section className="am-section am-workspace" aria-label="Workspace" onClick={e=>{if((e.target as HTMLElement).closest('button'))close();}}>
           <h3 className="am-label">Workspace</h3>
