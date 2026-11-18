@@ -273,3 +273,33 @@ async def test_legacy_delete_still_suspends_without_archiving(admin):
     assert any(u.id==uid for u in user_store.all_users())
     restored=await api.update_user(uid,api.UserEdit(username='old-pwa-user',active=True),admin)
     assert restored['active']
+
+
+def test_http_legacy_delete_and_archive_have_distinct_semantics(admin):
+    from fastapi.testclient import TestClient
+    from app.core import tokens
+    from main import create_app
+    stored=user_store.get_by_id(admin.user_id)
+    token=tokens._mint(stored.id,stored.username,stored.role,stored.token_version,'access',900)
+    client=TestClient(create_app(),headers={'Authorization':'Bearer '+token})
+    created=client.post('/api/v1/auth/users',json={
+        'username':'http-removal','password':'Synthetic-member-password-123',
+        'role':'user','active':True})
+    assert created.status_code==200,created.text
+    uid=created.json()['id']
+    legacy=client.delete('/api/v1/auth/users/'+uid)
+    assert legacy.status_code==200 and legacy.json()['user']['active'] is False
+    assert legacy.json().get('archived') is not True
+    assert user_store.get_by_id(uid).archived_at_ms is None
+
+    # Exact username is a second server-side confirmation. A stale or
+    # malformed client cannot accidentally archive a different identity.
+    wrong=client.post('/api/v1/auth/users/'+uid+'/archive',
+                      json={'confirm_username':'wrong-account'})
+    assert wrong.status_code==409
+    assert user_store.get_by_id(uid).archived_at_ms is None
+    archived=client.post('/api/v1/auth/users/'+uid+'/archive',
+                         json={'confirm_username':'http-removal'})
+    assert archived.status_code==200,archived.text
+    assert archived.json()['archived'] is True
+    assert user_store.get_by_id(uid).archived_at_ms is not None
