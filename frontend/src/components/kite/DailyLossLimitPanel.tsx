@@ -76,7 +76,7 @@ export function DailyLossLimitPanel() {
           label="Administrator's limit"
           hint="The most your administrator allows you to lose in a day. You can set a stricter limit below."
         >
-          <span data-testid="daily-loss-admin-limit" style={{ color: TEXT, fontSize: 12, fontWeight: 600 }}>
+          <span data-testid="daily-loss-admin-limit" style={{ color: TEXT, fontSize: 'var(--sdl-type-footnote-size)', fontWeight: 600 }}>
             {adminLimit && !adminLimit.enabled
               ? 'Off for today, by your administrator'
               : adminMax != null ? `Halt at ${inr(adminMax)}` : `Halt at ${inr(data.default.hard_halt_inr)}`}
