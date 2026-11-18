@@ -110,3 +110,13 @@ it('uses PUT for suspension, and DELETE only for confirmed removal', async () =>
   expect(await screen.findByText('User removed from directory. Audit identity retained.')).toBeInTheDocument();
   confirm.mockRestore();
 });
+
+it('rejects a legacy server acknowledgement that only suspended login', async () => {
+  const confirm=vi.spyOn(window,'confirm').mockReturnValue(true);
+  api.delete.mockResolvedValue({ok:true,message:'Login suspended.'});
+  show();
+  fireEvent.click(await screen.findByRole('button',{name:'Manage Member'}));
+  fireEvent.click(screen.getByRole('button',{name:'Remove user'}));
+  expect(await screen.findByRole('alert')).toHaveTextContent('server only suspended this login');
+  confirm.mockRestore();
+});
