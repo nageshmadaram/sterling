@@ -238,7 +238,12 @@ export function SterlingUsersPanel({ standalone = false, initialCreate=false, on
   });
 
   const remove = useMutation({
-    mutationFn: (id: string) => api.delete(`${BASE}/${encodeURIComponent(id)}`),
+    mutationFn: async (id: string) => {
+      const result = await api.delete<{ok:boolean;archived?:boolean}>(`${BASE}/${encodeURIComponent(id)}`);
+      if (!result?.ok || result.archived !== true)
+        throw new Error('The server only suspended this login. Deploy the matching backend to remove users from the directory.');
+      return result;
+    },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: KEY });
       void qc.invalidateQueries({ queryKey: ['admin-directory'] });
