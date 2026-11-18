@@ -1,4 +1,5 @@
 import pytest
+import sqlite3
 from fastapi import HTTPException,Response
 from app.core.auth import UserContext
 from app.services import db
@@ -176,3 +177,53 @@ async def test_admin_user_directory_returns_tiers_without_secrets(admin):
     assert by_id[plus['id']]['account_type']=='sterling_pro_plus'
     assert 'password_hash' not in str(users)
     assert response.headers['Cache-Control']=='no-store, private'
+
+
+@pytest.mark.asyncio
+async def test_archive_migration_blocks_legacy_resurrection_and_is_idempotent(admin):
+    created=await api.add_user(api.UserEdit(
+        username='legacy-guard',password='Synthetic-member-password-123'),admin)
+    uid=created['id']
+    assert (await api.delete_user(uid,admin))['archived']
+    # Re-running the additive migration must neither reset archived_at_ms nor
+    # drop the guards when a worker restarts.
+    user_store._init_table()
+    with db._conn() as c:
+        assert c.execute('SELECT archived_at_ms FROM users WHERE id=?',(uid,)).fetchone()['archived_at_ms'] is not None
+    writes=[
+        ('UPDATE users SET is_active=1 WHERE id=?',(uid,)),
+        ('UPDATE users SET password_hash=? WHERE id=?',('synthetic-hash',uid)),
+        ('DELETE FROM users WHERE id=?',(uid,)),
+        ('INSERT OR REPLACE INTO users(id,username,password_hash,role,is_active,token_version,created_at_ms,updated_at_ms) '
+         'VALUES(?,?,?,?,?,?,?,?)',(uid,'legacy-guard','synthetic-hash','user',1,1,1,1)),
+    ]
+    for statement,params in writes:
+        with pytest.raises(sqlite3.IntegrityError):
+            with db._conn() as c:
+                c.execute(statement,params)
+    with db._conn() as c:
+        row=c.execute('SELECT is_active,password_hash,archived_at_ms FROM users WHERE id=?',(uid,)).fetchone()
+        assert row and row['is_active']==0 and row['password_hash']==''
+        assert row['archived_at_ms'] is not None
+
+
+@pytest.mark.asyncio
+async def test_archive_blocks_unknown_order_without_mutating_journal(admin):
+    created=await api.add_user(api.UserEdit(
+        username='pending-intent',password='Synthetic-member-password-123'),admin)
+    uid=created['id']
+    with db._conn() as c:
+        c.execute("""INSERT INTO kite_order_intents (
+           intent_key,uid,account_id,strategy_id,generation_id,signal_id,
+           exchange,symbol,side,quantity,tag,state,created_ms,updated_ms)
+           VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+           ('synthetic-intent',uid,'removed-connection','test','g1','s1',
+            'NFO','SYNTHETIC','SELL',1,'synthetic-unique-tag','UNKNOWN',1,1))
+    with pytest.raises(HTTPException) as blocked:
+        await api.delete_user(uid,admin)
+    assert blocked.value.status_code==409
+    assert 'Unresolved broker order' in blocked.value.detail
+    with db._conn() as c:
+        assert c.execute("SELECT state FROM kite_order_intents WHERE uid=?",(uid,)).fetchone()['state']=='UNKNOWN'
+        row=c.execute('SELECT is_active,archived_at_ms FROM users WHERE id=?',(uid,)).fetchone()
+        assert row['is_active']==1 and row['archived_at_ms'] is None
