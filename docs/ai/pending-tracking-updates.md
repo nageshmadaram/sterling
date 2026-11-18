@@ -1,3 +1,38 @@
+## Main back to green — 18 November 2026
+
+- Status: pending; local implementation and validation complete. Live tracking
+  reconciliation remains pending.
+- Branch: `ccr-a3c0944b-vfrf8f-main-green`.
+- Goal: every backend and frontend test passes on `main`.
+- Scope: `backend/app/api/v1/endpoints/kite.py` (callback page brand colour), `backend/app/services/simulation/sim_client.py` (strict reads), `backend/tests/test_kite_auth_persistence.py` (reads #726's named theme colours), `frontend/src/sdl/literal-budget.json`, `docs/design/sdl-literal-debt-20261118.md`.
+
+```sterling-work-record
+{
+  "id": "pending:main-green-20261118",
+  "status": "pending",
+  "title": "Bring main back to green: callback brand colour, simulated strict reads, recorded colour debt",
+  "branch": "ccr-a3c0944b-vfrf8f-main-green",
+  "goal": "Three checks were red on main after other merges: the Kite callback page colours, the simulated client's signatures, and the design-literal budget.",
+  "scope": "backend/app/api/v1/endpoints/kite.py, backend/app/services/simulation/sim_client.py, frontend/src/sdl/literal-budget.json, docs/design/sdl-literal-debt-20261118.md. No trading, order or risk logic.",
+  "blocker": "The operator tracker runtime is not available in this cloud container.",
+  "plan": [
+    "Callback page: use the brand orange theme.ts now defines (#ff5722) so the page matches the app.",
+    "Simulated client: accept strict on get_orders and get_positions_raw like the real client, so strict callers such as the Telegram desk work for simulation tenants.",
+    "Literal budget: #726 was measured before #721 merged; record exactly what #721 added (lightV2.css, catalog.ts) and document it.",
+    "Dependencies: #697 bumped react to 19.3.1 but left react-dom at 19.2.6 (React refuses mismatched versions; 265 test files failed to load). #711 fixed it on main during this work; verified with both at 19.3.1."
+  ],
+  "verification": [
+    "Run the backend and frontend suites; expect no failures.",
+    "Complete a Kite login; the callback page uses the current Sterling orange."
+  ],
+  "validation": [
+    "Full frontend Vitest 3,671 passed in 418 files with react and react-dom both 19.3.1 (265 files failed to load before); tsc and the production build passed; the built app renders in Chromium with no React version error.",
+    "Full backend suite 13,709 passed, 0 failed with these backend fixes; the theme-token test was rewritten for #726's named colours and passes."
+  ],
+  "reconciliation": "Find or create the real KITE To-do item, save these details, read it back, set this record to reconciled and add the real todo_id."
+}
+```
+
 ## Administrator daily-loss limit per Sterling user — 18 November 2026
 
 - Status: pending; local implementation and validation complete. Live tracking
