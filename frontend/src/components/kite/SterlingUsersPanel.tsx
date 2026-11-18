@@ -39,7 +39,7 @@ function ShieldIcon() {
 /** Single expandable user card — same pattern as AccountCard */
 function UserCard({ user, currentId, busy, onEdit, onSuspend, onRemove, onMfaReset }: {
   user: User; currentId: string; busy: boolean;
-  onEdit: (u: User) => void; onSuspend: (u: User) => void; onRemove: (id: string) => void; onMfaReset: (id: string, code: string) => Promise<unknown>;
+  onEdit: (u: User) => void; onSuspend: (u: User) => void; onRemove: (user: User) => void; onMfaReset: (id: string, code: string) => Promise<unknown>;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
@@ -179,7 +179,7 @@ function UserCard({ user, currentId, busy, onEdit, onSuspend, onRemove, onMfaRes
               <button type="button" className="bac-btn bac-btn-danger bac-btn-ghost"
                 disabled={busy} onClick={() => {
                   if (window.confirm(`Remove ${user.username} from Sterling? This revokes sign-in, MFA, permissions and saved Telegram destinations. Historical audit records remain. Assigned broker accounts must be safely reassigned or removed first. This action cannot be undone.`))
-                    onRemove(user.id);
+                    onRemove(user);
                 }}>
                 Remove user
               </button>
@@ -238,8 +238,8 @@ export function SterlingUsersPanel({ standalone = false, initialCreate=false, on
   });
 
   const remove = useMutation({
-    mutationFn: async (id: string) => {
-      const result = await api.delete<{ok:boolean;archived?:boolean}>(`${BASE}/${encodeURIComponent(id)}`);
+    mutationFn: async (user: User) => {
+      const result = await api.post<{ok:boolean;archived?:boolean}>(`${BASE}/${encodeURIComponent(user.id)}/archive`, {confirm_username:user.username});
       if (!result?.ok || result.archived !== true)
         throw new Error('The server only suspended this login. Deploy the matching backend to remove users from the directory.');
       return result;
@@ -312,7 +312,7 @@ export function SterlingUsersPanel({ standalone = false, initialCreate=false, on
               busy={busy}
               onEdit={openEdit}
               onSuspend={user => {setError('');setNotice('');suspend.mutate(user);}}
-              onRemove={id => {setError('');setNotice('');remove.mutate(id);}}
+              onRemove={user => {setError('');setNotice('');remove.mutate(user);}}
              onMfaReset={(id, code) => resetMfa.mutateAsync({id,code})} />
           ))}
         </div>
