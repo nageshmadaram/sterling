@@ -122,12 +122,27 @@ export function authenticatedFetch(input: RequestInfo | URL, init?: RequestInit)
 
 export async function loginSterling(username: string, password: string, _remember = false): Promise<SterlingChallenge> {
   const body = new URLSearchParams({ username, password });
-  const response = await fetch(`${API_BASE_URL}/api/v1/auth/login`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body,
-  });
-  if (!response.ok) throw new Error('Invalid username or password');
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), AUTH_REQUEST_TIMEOUT_MS);
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}/api/v1/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body,
+      cache: 'no-store',
+      credentials: 'same-origin',
+      signal: controller.signal,
+    });
+  } catch {
+    throw new Error(controller.signal.aborted
+      ? 'Sign-in timed out. Check the connection and try again.'
+      : 'Sterling sign-in is unavailable. Check the connection and try again.');
+  } finally { clearTimeout(timeout); }
+  if (response.status === 429) throw new Error('Too many attempts. Please try again later.');
+  if (response.status === 400 || response.status === 401 || response.status === 403)
+    throw new Error('Invalid username or password');
+  if (!response.ok) throw new Error('Sterling sign-in is temporarily unavailable. Please retry.');
   const challenge = await response.json() as SterlingChallenge;
   if (!challenge.requires_totp || !challenge.challenge_token) throw new Error('Sterling server did not enforce authenticator verification');
   // Never accept a legacy single-factor response, even if the server is outdated.
