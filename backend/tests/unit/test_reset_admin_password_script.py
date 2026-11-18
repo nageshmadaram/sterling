@@ -25,8 +25,12 @@ def _prepare(tmp_path, monkeypatch):
     db.init()
     user_store.clear()
     user_store.bootstrap()
-    user_store._users.clear()
-    user_store.add("admin", "old password value", role="admin", user_id="default")
+    # bootstrap() may already have seeded the designated administrator, and
+    # usernames are read from the database (#724), so reuse it if present.
+    if user_store.get_by_id("default") is None:
+        user_store.add("admin", "old password value", role="admin", user_id="default")
+    else:
+        user_store.set_password("default", "old password value")
 
 
 def test_resets_password_and_signs_everyone_out(tmp_path, monkeypatch):
