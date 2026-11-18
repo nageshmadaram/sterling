@@ -97,6 +97,16 @@ export function LoginGate({ children }: { children: ReactNode }) {
   const [connectionAttempt,setConnectionAttempt]=useState(0);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [rememberDevice,setRememberDevice] = useState(()=>{
+    try{return localStorage.getItem('sterling.auth.remember')==='1';}catch{return false;}
+  });
+  function chooseRememberDevice(checked:boolean) {
+    try{
+      localStorage.setItem('sterling.auth.remember',checked?'1':'0');
+      setRememberDevice(checked);
+      setError('');
+    }catch{setRememberDevice(false);setError('Browser storage is blocked. This device cannot retain sign-in.');}
+  }
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [error, setError] = useState('');
   const [challenge, setChallenge] = useState(resumeChallenge?.challenge_token || '');
@@ -506,6 +516,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
       <label htmlFor="sterling-password">Password</label>
       <div className="signin-password"><input id="sterling-password" name={enhanced ? "password" : undefined} required type={passwordVisible ? 'text' : 'password'} autoComplete="current-password" spellCheck={enhanced ? false : undefined} value={password} onChange={e => setPassword(e.target.value)} />
         <button type="button" aria-label={passwordVisible ? 'Hide password' : 'Show password'} onClick={() => setPasswordVisible(value => !value)}><AuthIcon name="eye"/></button></div>
+      <label className="signin-remember"><input type="checkbox" checked={rememberDevice} onChange={event=>chooseRememberDevice(event.target.checked)}/>Remember this device</label>
       {error && <p id="sterling-signin-error" role="alert" className="signin-error">{error}</p>}
       <button aria-label={submitting ? 'Signing in…' : 'Sign in'} disabled={submitting || (!enhanced && (!username.trim() || !password))} type="submit" className="signin-submit">{submitting ? 'Signing in…' : 'Continue'}</button>
     </form>
