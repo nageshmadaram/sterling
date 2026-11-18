@@ -246,7 +246,28 @@ def get_by_username(username: str) -> Optional["_User"]:
     if not username:
         return None
     uname = username.strip()
-    return next((u for u in _users.values() if u.username == uname), None)
+    from app.services import db
+    if db.is_available():
+        # The durable row wins over a stale worker-local cache. In particular,
+        # after archival a newly provisioned identity may reuse the username.
+        try:
+            with db._conn() as c:
+                row = c.execute('SELECT * FROM users WHERE username=?', (uname,)).fetchone()
+        except Exception:
+            return None  # fail closed on storage errors
+        if row is None:
+            return None
+        current = _User(
+            id=row['id'], username=row['username'], password_hash=row['password_hash'],
+            role=row['role'], is_active=bool(row['is_active']),
+            token_version=int(row['token_version']),
+            created_at_ms=row['created_at_ms'], updated_at_ms=row['updated_at_ms'],
+            archived_at_ms=row['archived_at_ms'],
+        )
+        _users[current.id] = current
+        return current
+    return next((u for u in _users.values() if u.username == uname
+                 and u.archived_at_ms is None), None)
 
 
 def add(username: str, password: str, role: str = "user",
