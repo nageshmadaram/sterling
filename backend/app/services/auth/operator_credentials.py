@@ -142,6 +142,10 @@ def archive(actor_id: str, target_id: str):
         raise RuntimeError('Credential storage unavailable; nothing changed.')
 
     now = user_store._now_ms()
+    # Release the former username for a new, independently provisioned identity.
+    # Preserve the original name only in the immutable audit trail.
+    import hashlib
+    tombstone_name = 'removed-' + hashlib.sha256(target_id.encode('utf-8')).hexdigest()[:24]
     try:
         with db._conn() as c:
             c.execute('BEGIN IMMEDIATE')
@@ -167,10 +171,10 @@ def archive(actor_id: str, target_id: str):
                 raise ValueError('Telegram deliveries are in flight. Retry only after '
                                  'delivery workers finish and leases clear.')
 
-            changed = c.execute("""UPDATE users SET is_active=0,password_hash='',
+            changed = c.execute("""UPDATE users SET is_active=0,password_hash='',username=?,
                 token_version=token_version+1,archived_at_ms=?,updated_at_ms=?
                 WHERE id=? AND token_version=? AND archived_at_ms IS NULL AND role='user'""",
-                (now,now,target_id,target.token_version)).rowcount
+                (tombstone_name,now,now,target_id,target.token_version)).rowcount
             if changed != 1:
                 raise ValueError('Account changed; refresh before removing it.')
             # Revoke interactive features, grants and MFA material. Do not touch
@@ -206,7 +210,7 @@ def archive(actor_id: str, target_id: str):
             c.commit()
     except sqlite3.Error as exc:
         raise RuntimeError('Account removal could not be committed; nothing changed.') from exc
-    result = replace(target, is_active=False, password_hash='',
+    result = replace(target, is_active=False, password_hash='',username=tombstone_name,
                      token_version=target.token_version+1,archived_at_ms=now,updated_at_ms=now)
     user_store._users[target_id] = result
     return result
