@@ -33,6 +33,7 @@ PUBLIC = {
     ("GET", "/snapback/prospective/health"): "supervisor health probe",
     ("GET", "/ops/runtime"): "start script probe; loopback-only inside the handler",
     ("GET", "/kite/callback"): "Kite OAuth redirect; signed state is mandatory",
+    ("GET", "/brokers/oauth/{broker}/callback"): "Upstox/Fyers OAuth redirect; one-time state plus HttpOnly cookie from an authenticated begin-login",
     ("POST", "/kite/postback"): "Kite server push; sha256 checksum verified per account",
     ("GET", "/backtest/unified/strategies"): "static catalogue",
     ("GET", "/backtest/unified/presets"): "static catalogue",

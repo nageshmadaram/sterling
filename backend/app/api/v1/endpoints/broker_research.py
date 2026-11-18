@@ -11,7 +11,7 @@ from app.core.auth import UserContext, get_current_user
 from app.services.auth import account_policy
 from app.services import research_workspace as archive
 from app.services.brokers import store, providers, upstox_research, dhan_research
-from .brokers import Input, BrokerRoute, errors, live
+from .broker_common import Input, BrokerRoute, errors, live
 
 router = APIRouter(prefix='/research', route_class=BrokerRoute)
 

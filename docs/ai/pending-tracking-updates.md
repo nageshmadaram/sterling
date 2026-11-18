@@ -1,3 +1,38 @@
+## Latest main back to green (broker research import cycle) — 18 November 2026
+
+- Status: pending; local implementation and validation complete. Live tracking
+  reconciliation remains pending.
+- Branch: `ccr-a3c0944b-vfrf8f-main-green3`.
+- Goal: every test passes on main after #720 to #728.
+- Scope: `backend/app/api/v1/endpoints/broker_common.py` (new), `brokers.py`, `broker_research.py`, `backend/app/services/simulation/sim_client.py`, and three test files. No trading, order or risk logic.
+
+```sterling-work-record
+{
+  "id": "pending:main-green-cycle-20261118",
+  "status": "pending",
+  "title": "Break the brokers/broker_research import cycle and repair three stale checks on main",
+  "branch": "ccr-a3c0944b-vfrf8f-main-green3",
+  "goal": "Four backend tests failed on main after #723 and #724; one exposed an import cycle between the native broker routers.",
+  "scope": "Shared broker router pieces moved to broker_common.py; get_research_contract_metadata classified as a simulation read; route-auth allow-list entry for the provider OAuth callback; password-reset test reuses the seeded administrator.",
+  "blocker": "The operator tracker runtime is not available in this cloud container.",
+  "plan": [
+    "Move BrokerRoute, Input, errors and live to broker_common.py so broker_research no longer imports brokers, which mounts it; brokers.py re-exports them.",
+    "Classify KiteClient.get_research_contract_metadata (instrument-master read) in the simulation READ_ALLOWLIST with a test argument set.",
+    "Allow-list GET /brokers/oauth/{broker}/callback in the route-auth check with its reason: one-time state plus HttpOnly cookie from an authenticated begin-login.",
+    "Password-reset test: reuse the administrator bootstrap() seeds, since usernames are read from the database since #724."
+  ],
+  "verification": [
+    "Import app.api.v1.endpoints.broker_research on its own; expect no ImportError.",
+    "Run the backend suite; expect no failures."
+  ],
+  "validation": [
+    "Targeted: 575 passed (simulation, route auth, password reset, native brokers). Frontend on this main: 3,972 passed in 424 files, tsc passed.",
+    "Full backend suite 13,842 passed, 30 skipped, 0 failed."
+  ],
+  "reconciliation": "Find or create the real KITE To-do item, save these details, read it back, set this record to reconciled and add the real todo_id."
+}
+```
+
 ## Main back to green — 18 November 2026
 
 - Status: pending; local implementation and validation complete. Live tracking
