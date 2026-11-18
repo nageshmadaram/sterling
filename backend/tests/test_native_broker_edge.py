@@ -20,3 +20,34 @@ def test_native_callbacks_are_audited_without_turning_ordinary_reads_into_writes
     for provider in ('upstox', 'fyers'):
         assert _should_audit('GET', '/api/v1/brokers/oauth/' + provider + '/callback')
     assert not _should_audit('GET', '/api/v1/brokers/research')
+
+
+def test_native_oauth_callback_is_a_provider_route_not_a_bearer_route(monkeypatch):
+    # The provider redirect carries no Sterling bearer token. Its authority is
+    # the one-use state + HttpOnly cookie, rechecked by the handler (store.consume
+    # -> require_permission). The global workspace gate must not 401 it first.
+    from fastapi import Depends, FastAPI
+    from fastapi.testclient import TestClient
+    from app.core.feature_access import enforce_feature_access, route_policy
+
+    for provider in ('upstox', 'fyers'):
+        assert route_policy('/api/v1/brokers/oauth/' + provider + '/callback', 'GET') == 'provider'
+        assert route_policy('/api/v1/brokers/oauth/' + provider + '/callback', 'POST') == 'kite'
+    for path in ('/api/v1/brokers/oauth/dhan/callback', '/api/v1/brokers/oauth/upstox/callback/x',
+                 '/api/v1/brokers', '/api/v1/brokers/research/capture', '/api/v1/brokers/access/users'):
+        assert route_policy(path, 'GET') == 'kite', path
+
+    monkeypatch.setenv('ENVIRONMENT', 'production')
+    app = FastAPI(dependencies=[Depends(enforce_feature_access)])
+
+    @app.get('/api/v1/brokers/oauth/{broker}/callback')
+    async def callback(broker: str):
+        return {'reached': broker}
+
+    @app.get('/api/v1/brokers')
+    async def inventory():
+        return {'private': True}
+
+    with TestClient(app) as client:
+        assert client.get('/api/v1/brokers/oauth/upstox/callback').status_code == 200
+        assert client.get('/api/v1/brokers').status_code == 401
