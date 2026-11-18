@@ -196,7 +196,10 @@ No third-party visual assets or new raw colour literals. No hidden automatic
 provider sampling, orders, journal/custom alerts or reintroduced payoff/stress UI.
 
 Before real OAuth use, configure STERLING_BROKER_PUBLIC_ORIGIN to the canonical
-same-origin Sterling frontend/API proxy origin. Non-loopback origins require HTTPS.
+same-origin Sterling frontend/API proxy origin, or use the already configured
+STERLING_CLOUDFLARE_HOSTNAME for a named deployment. The dedicated broker setting
+takes precedence. Request Host and forwarded headers are never trusted for this
+choice. Non-loopback origins require HTTPS.
 Register these exact callbacks in the corresponding broker developer apps:
 /api/v1/brokers/oauth/upstox/callback and /api/v1/brokers/oauth/fyers/callback.
 The provider authorization/token exchange uses this configured URI, never a
