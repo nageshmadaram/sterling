@@ -26,7 +26,7 @@ async def test_crud_no_secret_leak_revokes_sessions_and_retains_audit_identity(a
     member=user_store.get_by_id(created['id']);version=member.token_version
     updated=await api.update_user(member.id,api.UserEdit(username='changed',password='Synthetic-changed-password-123'),admin)
     assert updated['username']=='changed' and user_store.get_by_id(member.id).token_version==version+1
-    result=await api.delete_user(member.id,admin)
+    result=await api.archive_user(member.id,api.UserArchiveRequest(confirm_username='changed'),admin)
     assert result['ok'] and result['archived'] and not user_store.get_by_id(member.id).is_active
     assert user_store.get_by_id(member.id).archived_at_ms is not None
     assert user_store.get_by_id(member.id).token_version==version+2
@@ -50,7 +50,7 @@ async def test_broker_account_owner_can_be_suspended_but_cannot_be_removed(admin
     suspended=await api.update_user(created['id'],api.UserEdit(username='brokeruser',active=False),admin)
     assert not suspended['active']
     with pytest.raises(HTTPException) as blocked:
-        await api.delete_user(created['id'],admin)
+        await api.archive_user(created['id'],api.UserArchiveRequest(confirm_username='brokeruser'),admin)
     assert blocked.value.status_code==409 and 'Broker account' in blocked.value.detail
     assert user_store.get_by_id(created['id']).archived_at_ms is None
     assert accounts.list_accounts(created['id'])
@@ -65,7 +65,7 @@ async def test_archive_revokes_credentials_and_mfa_but_preserves_audit_identity(
                   (uid,'synthetic-test-only',1,100))
         c.execute("INSERT INTO user_mfa_recovery(user_id,code_hash) VALUES(?,?)",(uid,'synthetic-test-only'))
         c.execute("INSERT INTO system_config(key,value) VALUES(?,?)",('kite_tg_targets:'+uid,'[{}]'))
-    result=await api.delete_user(uid,admin)
+    result=await api.archive_user(uid,api.UserArchiveRequest(confirm_username='archivable'),admin)
     assert result['archived'] and result['ok']
     with db._conn() as c:
         row=c.execute('SELECT is_active,password_hash,archived_at_ms,token_version FROM users WHERE id=?',(uid,)).fetchone()
@@ -78,7 +78,7 @@ async def test_archive_revokes_credentials_and_mfa_but_preserves_audit_identity(
     assert user_store.verify_credentials('archivable','Synthetic-member-password-123') is None
     assert all(u.id!=uid for u in user_store.all_users())
     with pytest.raises(HTTPException) as missing:
-        await api.delete_user(uid,admin)
+        await api.archive_user(uid,api.UserArchiveRequest(confirm_username='archivable'),admin)
     assert missing.value.status_code==404
     with pytest.raises(HTTPException) as restore:
         await api.update_user(uid,api.UserEdit(username='archivable',active=True),admin)
@@ -103,7 +103,7 @@ async def test_archive_revokes_credentials_and_mfa_but_preserves_audit_identity(
 @pytest.mark.asyncio
 async def test_admin_cannot_remove_another_admin_or_self(admin):
     with pytest.raises(HTTPException) as blocked:
-        await api.delete_user('default',admin)
+        await api.archive_user('default',api.UserArchiveRequest(confirm_username='primary'),admin)
     assert blocked.value.status_code==409
     assert user_store.get_by_id('default').is_active
 
@@ -193,7 +193,7 @@ async def test_archive_migration_blocks_legacy_resurrection_and_is_idempotent(ad
     created=await api.add_user(api.UserEdit(
         username='legacy-guard',password='Synthetic-member-password-123'),admin)
     uid=created['id']
-    assert (await api.delete_user(uid,admin))['archived']
+    assert (await api.archive_user(uid,api.UserArchiveRequest(confirm_username='legacy-guard'),admin))['archived']
     # Re-running the additive migration must neither reset archived_at_ms nor
     # drop the guards when a worker restarts.
     user_store._init_table()
@@ -229,7 +229,7 @@ async def test_archive_blocks_unknown_order_without_mutating_journal(admin):
            ('synthetic-intent',uid,'removed-connection','test','g1','s1',
             'NFO','SYNTHETIC','SELL',1,'synthetic-unique-tag','UNKNOWN',1,1))
     with pytest.raises(HTTPException) as blocked:
-        await api.delete_user(uid,admin)
+        await api.archive_user(uid,api.UserArchiveRequest(confirm_username='pending-intent'),admin)
     assert blocked.value.status_code==409
     assert 'Unresolved broker order' in blocked.value.detail
     with db._conn() as c:
@@ -248,7 +248,7 @@ async def test_archive_rolls_back_identity_when_grant_revocation_fails(admin):
             BEFORE UPDATE ON user_feature_grants
             BEGIN SELECT RAISE(ABORT,'synthetic grant storage error'); END""")
     with pytest.raises(HTTPException) as failed:
-        await api.delete_user(uid,admin)
+        await api.archive_user(uid,api.UserArchiveRequest(confirm_username='rollback-archive'),admin)
     assert failed.value.status_code==503
     with db._conn() as c:
         row=c.execute('SELECT username,is_active,password_hash,archived_at_ms FROM users WHERE id=?',(uid,)).fetchone()
@@ -256,3 +256,20 @@ async def test_archive_rolls_back_identity_when_grant_revocation_fails(admin):
         assert row['is_active']==1 and row['password_hash'] and row['archived_at_ms'] is None
         assert not c.execute("SELECT 1 FROM auth_audit_events WHERE target_id=? AND action='user.archive'",(uid,)).fetchone()
     assert user_store.get_by_id(uid).is_active
+
+
+@pytest.mark.asyncio
+async def test_legacy_delete_still_suspends_without_archiving(admin):
+    created=await api.add_user(api.UserEdit(
+        username='old-pwa-user',password='Synthetic-member-password-123'),admin)
+    uid=created['id']
+    result=await api.delete_user(uid,admin)
+    assert result['ok'] and not result['user']['active']
+    assert result.get('archived') is not True
+    with db._conn() as c:
+        row=c.execute('SELECT archived_at_ms,password_hash FROM users WHERE id=?',(uid,)).fetchone()
+        assert row['archived_at_ms'] is None
+        assert row['password_hash']
+    assert any(u.id==uid for u in user_store.all_users())
+    restored=await api.update_user(uid,api.UserEdit(username='old-pwa-user',active=True),admin)
+    assert restored['active']
