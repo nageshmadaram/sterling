@@ -56,12 +56,12 @@ function readIndex(input:unknown):Index{
 function State({value}:{value:ReleaseState}){return <span className="rt-state" data-state={value}>{value}</span>;}
 const PINNED:{repo:Repo;target:string;label:string}[]=[
  {repo:'sterling',target:'main',label:'Sterling main'},
- {repo:'sterling',target:'pr:465',label:'Sterling #465'},
- {repo:'sterling',target:'pr:567',label:'Phase 1 #567'},
- {repo:'sterling',target:'pr:568',label:'Phase 2 #568'},
+ {repo:'sterling',target:'pr:465',label:'Sterling PR 465'},
+ {repo:'sterling',target:'pr:567',label:'Phase 1 PR 567'},
+ {repo:'sterling',target:'pr:568',label:'Phase 2 PR 568'},
  {repo:'sterling-v2',target:'main',label:'Sterling V2 main'},
- {repo:'sterling-v2',target:'pr:15',label:'V2 #15'},
- {repo:'sterling-v2',target:'pr:46',label:'V2 #46'},
+ {repo:'sterling-v2',target:'pr:15',label:'V2 PR 15'},
+ {repo:'sterling-v2',target:'pr:46',label:'V2 PR 46'},
 ];
 type Tracked={repo:Repo;target:string;label:string;item?:Target};
 type EventRow={at:string;description:string;key:string};
