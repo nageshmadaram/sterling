@@ -73,6 +73,26 @@ def _init_table() -> None:
                 columns = {r['name'] for r in c.execute("PRAGMA table_info(users)")}
                 if 'archived_at_ms' not in columns:
                     c.execute("ALTER TABLE users ADD COLUMN archived_at_ms INTEGER")
+                # Preserve irreversible archival even if an older backend is
+                # temporarily restarted after a rolling deployment or rollback.
+                # These triggers reject stale resurrection / replacement writers.
+                c.execute("""CREATE TRIGGER IF NOT EXISTS users_archived_no_resurrection
+                    BEFORE UPDATE ON users
+                    WHEN OLD.archived_at_ms IS NOT NULL AND (
+                        NEW.archived_at_ms IS NULL OR NEW.is_active<>0
+                        OR NEW.password_hash<>'' OR NEW.role<>'user'
+                        OR NEW.username<>OLD.username
+                    )
+                    BEGIN SELECT RAISE(ABORT,'archived user is immutable'); END""")
+                c.execute("""CREATE TRIGGER IF NOT EXISTS users_archived_no_replace
+                    BEFORE INSERT ON users
+                    WHEN EXISTS(SELECT 1 FROM users
+                                WHERE id=NEW.id AND archived_at_ms IS NOT NULL)
+                    BEGIN SELECT RAISE(ABORT,'archived user cannot be replaced'); END""")
+                c.execute("""CREATE TRIGGER IF NOT EXISTS users_archived_no_delete
+                    BEFORE DELETE ON users
+                    WHEN OLD.archived_at_ms IS NOT NULL
+                    BEGIN SELECT RAISE(ABORT,'archived user audit identity cannot be deleted'); END""")
                 c.execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_users_username ON users(username)")
                 from app.services.auth.account_policy import migrate
                 migrate(c)
