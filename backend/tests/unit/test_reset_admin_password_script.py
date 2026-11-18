@@ -25,8 +25,14 @@ def _prepare(tmp_path, monkeypatch):
     db.init()
     user_store.clear()
     user_store.bootstrap()
-    user_store._users.clear()
-    user_store.add("admin", "old password value", role="admin", user_id="default")
+    # Username lookups read the durable table (multi-worker safe), so reuse a
+    # seeded "admin" row instead of re-adding it behind a cleared cache.
+    seeded = user_store.get_by_username("admin")
+    if seeded is None:
+        user_store.add("admin", "old password value", role="admin", user_id="default")
+    else:
+        assert seeded.id == "default", seeded.id
+        user_store.set_password("default", "old password value")
 
 
 def test_resets_password_and_signs_everyone_out(tmp_path, monkeypatch):
