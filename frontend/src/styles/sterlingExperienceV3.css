@@ -160,3 +160,52 @@
 .sx-information>.sx-public-footer{border-top:1px solid var(--sx-line);padding:22px clamp(22px,6vw,90px);color:var(--sdl-v3-647078)}
 @media(max-width:700px){.sx-info-grid{grid-template-columns:1fr}.sx-info-content{padding-top:60px}.sx-info-content h1{font-size:48px}}
 @media(prefers-reduced-motion:reduce){.sx-auth *, .sx-information *, .sx-site-footer *, .account-menu.sdl-account *{animation-duration:.01ms!important;transition:none!important;scroll-behavior:auto!important}}
+
+
+/* Public login design preference. Both presentations wrap the same forms in all
+   phases; switching never changes challenges, sessions or server authorization. */
+.sx-presentation-picker{display:inline-flex;gap:3px;align-items:center;padding:3px;border:1px solid var(--sdl-rgba-v3-017);border-radius:11px;background:var(--sdl-rgba-v3-015);flex-shrink:0}
+.sx-presentation-picker button{appearance:none;min-width:64px;min-height:38px;padding:7px 11px;border:0;border-radius:8px;background:transparent;color:inherit;font-size:13px;font-weight:650;cursor:pointer;opacity:.75}
+.sx-presentation-picker button[aria-pressed=true]{opacity:1;background:var(--sdl-rgba-v3-016);color:var(--sdl-v3-f7f4ed);box-shadow:0 1px 5px var(--sdl-rgba-v3-006)}
+.sx-presentation-picker button:focus-visible{outline:2px solid var(--sdl-v3-efb28f);outline-offset:2px}
+.sterling-signin.sx-auth.sx-auth--classic{
+  display:flex!important;flex-direction:column!important;align-items:stretch!important;justify-content:flex-start!important;
+  gap:24px!important;min-height:100dvh;width:100%;margin:0!important;padding:clamp(23px,3vw,42px) clamp(16px,4vw,44px)!important;
+  background:var(--sdl-v3-fff)!important;color:var(--sdl-v3-202329)!important;
+}
+.sx-classic-header{width:min(100%,620px);margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:14px}
+.sx-classic-brand{color:var(--sdl-v3-ca5531)!important;font:800 13px/1.5 var(--sx-sans);letter-spacing:.20em;text-decoration:none!important}
+.sx-auth--classic .sx-presentation-picker{color:var(--sdl-v3-505962);border-color:var(--sdl-v3-dedede);background:var(--sdl-v3-fbfaf7)}
+.sx-auth--classic .sx-presentation-picker button[aria-pressed=true]{background:var(--sdl-v3-fff)!important;color:var(--sdl-v3-ca5531)!important}
+.sterling-signin.sx-auth.sx-auth--classic .sx-classic-panel{
+  display:block;width:min(100%,620px);max-width:620px;min-width:0;align-self:center;margin:0!important;
+  padding:clamp(24px,5vw,36px)!important;border:1px solid var(--sdl-v3-dedede)!important;border-radius:24px!important;
+  background:var(--sdl-v3-fff)!important;box-shadow:0 14px 40px var(--sdl-rgba-v3-006)!important;backdrop-filter:none;
+}
+.sterling-signin.sx-auth.sx-auth--classic .signin-card{color:var(--sdl-v3-202329)!important}
+.sterling-signin.sx-auth.sx-auth--classic .signin-card h1{font:750 clamp(26px,4vw,36px)/1.24 var(--sx-sans)!important;letter-spacing:-.04em;color:var(--sdl-v3-202329)!important;margin:0 0 22px}
+.sterling-signin.sx-auth.sx-auth--classic .signin-card label:not(.signin-remember){color:var(--sdl-v3-505962)!important;font-size:14px!important;text-transform:none!important;letter-spacing:0!important;margin:18px 0 8px}
+.sterling-signin.sx-auth.sx-auth--classic .signin-card input:not([type=checkbox]){
+  min-height:50px!important;padding:11px 12px!important;background:var(--sdl-v3-fff)!important;color:var(--sdl-v3-202329)!important;
+  border:1px solid var(--sdl-v3-dedede)!important;border-radius:12px!important;font-size:16px!important;
+}
+.sterling-signin.sx-auth.sx-auth--classic .signin-password{background:var(--sdl-v3-fff)!important;border-radius:12px!important}
+.sterling-signin.sx-auth.sx-auth--classic .signin-password button{color:var(--sdl-v3-647078)}
+.sterling-signin.sx-auth.sx-auth--classic .signin-submit{
+  min-height:50px!important;background:var(--sdl-v3-fff8f2)!important;color:var(--sdl-v3-ca5531)!important;
+  border:1px solid var(--sdl-v3-ef9869)!important;border-radius:12px!important;box-shadow:none!important;
+}
+.sterling-signin.sx-auth.sx-auth--classic .signin-submit:hover:not(:disabled){background:var(--sdl-v3-ffefe2)!important}
+.sterling-signin.sx-auth.sx-auth--classic :is(.signin-lede,.signin-helper,.signin-wait,.signin-copy-status){color:var(--sdl-v3-505962)!important}
+.sterling-signin.sx-auth.sx-auth--classic .signin-icon-action{color:var(--sdl-v3-505962)!important;border-color:var(--sdl-v3-dedede)!important;background:var(--sdl-v3-fff)!important}
+.sterling-signin.sx-auth.sx-auth--classic .signin-error{color:var(--sdl-v3-ca5531)!important}
+@media(max-width:760px){
+  .sx-public-header{flex-wrap:wrap;justify-content:space-between}
+  .sx-public-header .sx-presentation-picker{margin-left:auto}
+  .sx-auth--classic .sx-classic-panel{margin-bottom:0!important}
+  .sterling-signin.sx-auth.sx-auth--classic{gap:20px!important;padding:25px 16px!important}
+}
+@media(max-width:370px){
+  .sx-public-header .sx-presentation-picker{width:100%;justify-content:center}
+  .sx-public-header .sx-presentation-picker button{flex:1}
+}
