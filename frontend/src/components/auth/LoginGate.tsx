@@ -16,6 +16,7 @@ import { AUTH_EXPIRED_EVENT } from '../../utils/liveSync';
 import {readPendingMfa,savePendingMfa,clearPendingMfa,isInvalidMfaChallenge} from '../../utils/pendingMfa';
 import { verificationAppLauncher } from '../../utils/authenticatorLaunch';
 import {SterlingPublicFrame} from './SterlingPublicFrame';
+import {LOGIN_PRESENTATION_KEY,readLoginPresentation,saveLoginPresentation,type LoginPresentation} from './loginPresentation';
 
 
 function AuthIcon({name}: {name: 'app' | 'key' | 'help' | 'back' | 'copy' | 'eye'}) {
@@ -30,7 +31,7 @@ function AuthIcon({name}: {name: 'app' | 'key' | 'help' | 'back' | 'copy' | 'eye
   return <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[name]}</svg>;
 }
 
-type Phase = 'checking' | 'login' | 'mfa' | 'backup' | 'ready';
+type Phase = 'checking' | 'login' | 'mfa' | 'backup' | 'finalizing' | 'ready';
 
 /** Once authentication ends, the visible browser path must also be /login. */
 function moveToLoginRoute() {
@@ -67,6 +68,19 @@ function restoreLoginDestination() {
 
 export function LoginGate({ children }: { children: ReactNode }) {
   const enhanced=useInterfaceGuidelines();
+  const [loginPresentation,setLoginPresentation]=useState<LoginPresentation>(readLoginPresentation);
+  function chooseLoginPresentation(choice:LoginPresentation) {
+    saveLoginPresentation(choice);
+    setLoginPresentation(choice);
+  }
+  useEffect(()=>{
+    const onStorage=(event:StorageEvent)=>{
+      if(event.key===LOGIN_PRESENTATION_KEY)setLoginPresentation(readLoginPresentation());
+    };
+    window.addEventListener('storage',onStorage);
+    return ()=>window.removeEventListener('storage',onStorage);
+  },[]);
+  const presentationProps={presentation:loginPresentation,onPresentationChange:chooseLoginPresentation};
   const [resumeChallenge] = useState(readPendingMfa);
   const explicitSignIn = useRef(!!resumeChallenge || new URLSearchParams(window.location.search).get('sterling_login') === '1');
   const [phase, setPhase] = useState<Phase>(() => resumeChallenge ? 'checking' : explicitSignIn.current ? 'login' : 'checking');
@@ -98,6 +112,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
   const usernameInput = useRef<HTMLInputElement>(null);
   const verificationInput = useRef<HTMLInputElement>(null);
   const [submitting, setSubmitting] = useState(false);
+  const loginInFlight=useRef(false);
   const qc = useQueryClient();
   useStartupPending(phase==='checking'&&!error);
   const telegramTried = useRef(false);
@@ -321,7 +336,10 @@ export function LoginGate({ children }: { children: ReactNode }) {
       } else {
         await verifySterlingTotp(challenge, code, controller.signal);
         if (controller.signal.aborted || epoch !== challengeEpoch.current) return;
+        // The one-time challenge was consumed successfully. If /auth/me has a
+        // transient failure, retry session finalization, never resubmit the OTP.
         clearPendingMfa();
+        setPhase('finalizing');
         await finishSignIn();
       }
     } catch (err) {
@@ -366,7 +384,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (submitting) return;
+    if (submitting || loginInFlight.current) return;
     // Native required handles empty strings; whitespace-only usernames require
     // trimming and a field-focused recovery path before network submission.
     if (!username.trim()) {
@@ -376,15 +394,18 @@ export function LoginGate({ children }: { children: ReactNode }) {
       return;
     }
     setUsernameInvalid(false);
+    loginInFlight.current=true;
     setSubmitting(true);
     setError('');
     try {
       const result = await loginSterling(username.trim(), password);
       await acceptChallenge(result);
+      setPassword('');
     } catch (err) {
       setError(err instanceof Error ? (enhanced ? `${err.message}. Check your credentials and try again.` : err.message) : 'Login failed');
       if(enhanced) usernameInput.current?.focus();
     } finally {
+      loginInFlight.current=false;
       setSubmitting(false);
     }
   }
@@ -406,13 +427,26 @@ export function LoginGate({ children }: { children: ReactNode }) {
     {error && <button type="button" className="sterling-retry-button" onClick={() => setConnectionAttempt(a => a + 1)}>Retry connection</button>}
   </SessionRestoreCard>;
   if (phase === 'ready') return <>{children}</>;
+  if (phase === 'finalizing') return <SterlingPublicFrame phase="mfa" {...presentationProps}>
+    <section className="signin-card" aria-label="Completing sign in">
+      <h1>Completing sign in</h1>
+      <p className="signin-lede">Your code was accepted. Sterling is confirming your session; do not enter the code again.</p>
+      {error && <p role="alert" className="signin-error">{error}</p>}
+      <button className="signin-submit" type="button" disabled={submitting} onClick={async()=>{
+        setError('');setSubmitting(true);
+        try{await finishSignIn();}catch(err){setError(err instanceof Error?err.message:'Unable to confirm session.');}
+        finally{setSubmitting(false);}
+      }}>{submitting?'Checking session…':'Retry session check'}</button>
+      <button className="signin-icon-action" type="button" onClick={startOver}>Start over</button>
+    </section>
+  </SterlingPublicFrame>;
 
   const autoVerificationQueued = phase === 'mfa' && !recoveryMode && !!challenge &&
     (!setupRequired || !!enrollment) && /^[0-9]{6}$/.test(mfaCode.trim()) &&
     lastAutoAttempt.current !== `${challenge}:${setupRequired ? 'enroll' : 'verify'}:${mfaCode.trim()}`;
   const verificationPending = submitting || autoVerificationQueued;
 
-  if (phase === 'mfa') return <SterlingPublicFrame phase="mfa">
+  if (phase === 'mfa') return <SterlingPublicFrame phase="mfa" {...presentationProps}>
     <form className="signin-card signin-mfa" aria-busy={verificationPending} onSubmit={submitTotp} aria-label="Sterling authenticator verification">
       <h1>{setupRequired ? 'Set up your authenticator' : 'Enter your code'}</h1>
       {setupRequired ? <>
@@ -454,7 +488,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
       {showHelp && <p className="signin-helper" id="signin-mfa-help" role="note">{setupRequired ? 'Scan the QR code or copy the setup key if your app does not open.' : 'Open your authenticator manually if it does not open. Use a recovery code or ask your administrator if you have lost access.'}</p>}
     </form></SterlingPublicFrame>;
 
-  if (phase === 'backup') return <SterlingPublicFrame phase="backup">
+  if (phase === 'backup') return <SterlingPublicFrame phase="backup" {...presentationProps}>
     <section className="signin-card" aria-label="Recovery codes"><h1>Save your recovery codes</h1>
       <p>Store these eight one-time codes offline in a secure location. They will not be shown again. An administrator can reset your authenticator if they are lost.</p>
       <pre tabIndex={0} aria-label="One-time recovery codes" style={{userSelect:'all',whiteSpace:'pre-wrap',overflowWrap:'anywhere'}}>{recoveryCodes.join('\n')}</pre>
@@ -464,7 +498,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
       {error && <p role="alert" className="signin-error">{error}</p>}
     </section></SterlingPublicFrame>;
 
-  return <SterlingPublicFrame phase="login">
+  return <SterlingPublicFrame phase="login" {...presentationProps}>
     <form onSubmit={submit} className="signin-card" aria-busy={enhanced ? submitting : undefined} aria-describedby={enhanced && error ? 'sterling-signin-error' : undefined} aria-label="Sterling login">
       <h1>Sign in</h1>
       <label htmlFor="sterling-username">Username</label>
