@@ -405,7 +405,7 @@ async def test_the_shipped_daily_loss_default_is_flagged_up_front_and_halts_ever
     readiness = await service.check_live_readiness(client, UID)
     limit = readiness["checks"]["account_daily_loss"]
     assert limit["status"] == "warning" and limit["data"]["hard_halt_inr"] == -1500.0, limit
-    assert "PUT /api/v1/kite/risk/daily-loss" in limit["detail"], limit["detail"]
+    assert f"PUT /api/v1/auth/users/{UID}/daily-loss" in limit["detail"], limit["detail"]
     lr = machine.m("app.services.live_runtime")
     assert lr.live_status()["daily_loss"][0]["is_account_override"] is False
 
@@ -420,8 +420,12 @@ async def test_the_shipped_daily_loss_default_is_flagged_up_front_and_halts_ever
         assert machine.admission(strategy_id=strategy_id)["code"] == "daily_loss_halt"
     assert "daily_loss_halt" in lr.live_status()["summary"]
 
-    # The operator sets the loss they accept; entries are open again immediately.
+    # The administrator raises the limit; the halt that already engaged holds for
+    # the rest of the day until the administrator explicitly resumes today.
     S.operator_sets_daily_loss(machine)
+    held = machine.admission()
+    assert not held["allowed"] and held["code"] == "daily_loss_halt", held
+    S.administrator_resumes_today(machine)
     assert machine.admission()["allowed"], machine.admission()
 
 

@@ -193,7 +193,11 @@ async def callback(broker: str, request: Request, state: str = Query(default='',
         result = 'failed'
     destination = ('/kite?broker_connection=' + attempt['account'] + '&broker_result=' + result
                    if attempt else '/?broker_result=' + result)
-    response = RedirectResponse(providers.public_origin() + destination, status_code=303)
+    try:
+        origin = providers.public_origin()
+    except Exception:  # noqa: BLE001 - a misconfigured origin must not 500 the provider redirect
+        origin = ''  # same-origin relative redirect; the session outcome above is already recorded
+    response = RedirectResponse(origin + destination, status_code=303)
     response.delete_cookie('sterling_broker_' + state[:16], path='/api/v1/brokers/oauth')
     response.headers['Cache-Control'] = 'no-store, private'
     response.headers['Referrer-Policy'] = 'no-referrer'
