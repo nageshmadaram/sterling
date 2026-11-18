@@ -237,7 +237,6 @@ async def test_archive_rolls_back_identity_when_grant_revocation_fails(admin):
     with db._conn() as c:
         c.execute("""CREATE TRIGGER injected_revoke_failure
             BEFORE UPDATE ON user_feature_grants
-            WHEN NEW.user_id=OLD.user_id AND OLD.user_id='""" + uid + """'
             BEGIN SELECT RAISE(ABORT,'synthetic grant storage error'); END""")
     with pytest.raises(HTTPException) as failed:
         await api.delete_user(uid,admin)
