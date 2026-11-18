@@ -82,6 +82,12 @@ async def test_archive_revokes_credentials_and_mfa_but_preserves_audit_identity(
     with pytest.raises(HTTPException) as restore:
         await api.update_user(uid,api.UserEdit(username='archivable',active=True),admin)
     assert restore.value.status_code==422
+    # The retired identity stays immutable, while a replacement account can
+    # reuse the old username without inheriting grants or audit ownership.
+    replacement=await api.add_user(api.UserEdit(
+        username='archivable',password='Synthetic-replacement-password-123'),admin)
+    assert replacement['id']!=uid
+    assert user_store.get_by_id(uid).archived_at_ms is not None
 
 
 @pytest.mark.asyncio
