@@ -392,7 +392,7 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
               {toolsOpen && <div role="menu" aria-label="Additional sections"
                 style={{ position: 'absolute', right: 0, top: 'calc(100% + 6px)', minWidth: 190,
                   maxHeight: 'min(65vh, 420px)', overflowY: 'auto', padding: 6,
-                  border: '1px solid var(--t-border)', borderRadius: 8,
+                  border: '1px solid var(--t-border)', borderRadius: "var(--sdl-radius-md)",
                   background: 'var(--k-bg)', boxShadow: '0 8px 28px rgba(0,0,0,.22)', zIndex: 100 }}>
                 {overflow.map(item => <button key={item.id} type="button" role="menuitem"
                   aria-current={kiteNav === item.id ? 'page' : undefined}
@@ -421,7 +421,7 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
             {/* More options (three dots) */}
             <button onClick={() => setShowSettings(true)} title="More options" style={{
               background: 'none', border: '1px solid var(--t-border)', cursor: 'pointer',
-              width: 32, height: 32, borderRadius: 8,
+              width: 32, height: 32, borderRadius: "var(--sdl-radius-md)",
               display: 'flex', alignItems: 'center', justifyContent: 'center',
               color: 'var(--t-dim)', fontSize: 16, lineHeight: 1, transition: 'border-color .12s, color .12s',
             }}
@@ -443,7 +443,7 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
           {(spectrum === 'tv' || spectrum === 'radio') && !navOptions.spectrumVisible.kite && <button type="button" aria-label="Experience settings"
             title="Experience settings" onClick={() => setShowSettings(true)}
             style={{ background:'none', border:'1px solid var(--t-border)', cursor:'pointer',
-              width:32, height:32, borderRadius:8, color:'var(--t-dim)', marginLeft:8 }}>
+              width:32, height:32, borderRadius:"var(--sdl-radius-md)", color:'var(--t-dim)', marginLeft:8 }}>
             ⚙
           </button>}
           {!kiteOnly && !isConfiguredHome && (

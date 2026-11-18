@@ -17,7 +17,7 @@
   text-wrap:balance;overflow-wrap:anywhere;
 }
 .stellar-app[data-workspace="kite"] .st-page-heading .st-eyebrow{
-  letter-spacing:.14em;font-size:11px;color:var(--text-muted);
+  letter-spacing:.14em;font-size:var(--sdl-type-caption-size);color:var(--text-muted);
 }
 .stellar-app[data-workspace="kite"] .st-workbench,
 .stellar-app[data-workspace="kite"] .st-dashboard-grid,
@@ -114,7 +114,7 @@
 }
 .stellar-app .st-stage .stellar-media-studio>p{
   min-width:0;max-width:310px;color:var(--text-secondary);
-  font-size:12px;line-height:1.5;margin:0;text-align:right;
+  font-size:var(--sdl-type-footnote-size);line-height:1.5;margin:0;text-align:right;
 }
 .stellar-app .st-media-toolbar{
   min-width:0;max-width:100%;overflow-x:auto;

@@ -106,10 +106,10 @@
   padding-bottom:max(14px,calc(env(safe-area-inset-bottom) + 8px));
 }
 :root[data-appearance="lightv2"] .st-drawer .st-brand{min-height:50px;margin:0 0 19px;padding:0 4px;gap:11px}
-:root[data-appearance="lightv2"] .st-drawer .st-brand strong{font-size:22px;letter-spacing:-.045em}
+:root[data-appearance="lightv2"] .st-drawer .st-brand strong{font-size:var(--sdl-type-headline-size);letter-spacing:-.045em}
 :root[data-appearance="lightv2"] .st-drawer .st-brand small{font-size:10px;letter-spacing:.12em}
 :root[data-appearance="lightv2"] .st-drawer .st-collapse{margin-left:auto;width:42px;height:42px;min-height:42px}
-:root[data-appearance="lightv2"] .st-drawer :is(.st-workspace-switch,.st-sidebar-search){min-height:44px;border-radius:11px;font-size:13px}
+:root[data-appearance="lightv2"] .st-drawer :is(.st-workspace-switch,.st-sidebar-search){min-height:44px;border-radius:11px;font-size:var(--sdl-type-body-size)}
 :root[data-appearance="lightv2"] .st-drawer .st-workspace-switch{background:#fff;border:1px solid #d9dee1}
 :root[data-appearance="lightv2"] .st-drawer .st-sidebar-search{background:#f6f7f7;border:1px solid transparent;margin-bottom:12px}
 :root[data-appearance="lightv2"] .st-drawer .st-nav-scroll{padding:6px 0 12px;overscroll-behavior:contain}
@@ -124,7 +124,7 @@
 }
 :root[data-appearance="lightv2"] .st-drawer .st-nav button[aria-current="page"] > svg{color:#9e421d}
 :root[data-appearance="lightv2"] .st-drawer .st-nav .st-nav-group-toggle{font-weight:750;color:#657079}
-:root[data-appearance="lightv2"] .st-drawer .st-nav-label{font-size:11px;letter-spacing:.10em;font-weight:750}
+:root[data-appearance="lightv2"] .st-drawer .st-nav-label{font-size:var(--sdl-type-caption-size);letter-spacing:.10em;font-weight:750}
 :root[data-appearance="lightv2"] .st-drawer .st-lightv2-workspaces{padding-bottom:10px;border-bottom:1px solid #e7e8e9}
 :root[data-appearance="lightv2"] .st-drawer .st-nav-group-items{padding-left:4px}
 :root[data-appearance="lightv2"] .st-drawer .st-nav button:focus-visible,
@@ -132,7 +132,7 @@
   outline:2px solid var(--border-focus);outline-offset:2px;
 }
 :root[data-appearance="lightv2"] .st-drawer .st-sidebar-footer{padding-top:12px}
-:root[data-appearance="lightv2"] .st-drawer .st-appearance-button{min-height:44px;font-size:13px;border-radius:10px}
+:root[data-appearance="lightv2"] .st-drawer .st-appearance-button{min-height:44px;font-size:var(--sdl-type-body-size);border-radius:10px}
 :root[data-appearance="lightv2"] .st-drawer .st-sidebar-edition{font-size:10px;letter-spacing:.08em}
 :root[data-appearance="lightv2"] dialog.account-menu.sdl-account{
   border-radius:16px!important;box-shadow:0 24px 70px rgba(22,29,35,.15)!important;
