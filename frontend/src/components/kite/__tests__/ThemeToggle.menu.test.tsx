@@ -8,7 +8,7 @@ afterEach(()=>{cleanup();useAppearance.getState().replace(DEFAULT_APPEARANCE);})
 it('opens with exactly the Sterling themes',()=>{
  render(<ThemeToggle/>);
  fireEvent.click(screen.getByRole('button',{name:'Choose theme'}));
- expect(screen.getAllByRole('menuitemradio').map(el=>el.textContent?.replace('✓','').trim())).toEqual(['Sterling Control','Sterling Control Dark','☀ Light','☾ Dark','◈ Europe','✦ Magic','✦ Magic Dark','◈ Stellar','◈ Stellar Dark','◐ Meridian','◐ Meridian Dark']);
+ expect(screen.getAllByRole('menuitemradio').map(el=>el.textContent?.replace('✓','').trim())).toEqual(['Sterling Control','Sterling Control Dark','LightV2','☀ Light','☾ Dark','◈ Europe','✦ Magic','✦ Magic Dark','◈ Stellar','◈ Stellar Dark','◐ Meridian','◐ Meridian Dark']);
 });
 
 it('navigates built-in themes by keyboard and restores trigger focus',()=>{
@@ -19,6 +19,8 @@ it('navigates built-in themes by keyboard and restores trigger focus',()=>{
  expect(screen.getByRole('menuitemradio',{name:/^Sterling Control$/})).toHaveFocus();
  fireEvent.keyDown(document,{key:'ArrowDown'});
  expect(screen.getByRole('menuitemradio',{name:/^Sterling Control Dark$/})).toHaveFocus();
+ fireEvent.keyDown(document,{key:'ArrowDown'});
+ expect(screen.getByRole('menuitemradio',{name:/^LightV2$/})).toHaveFocus();
  fireEvent.keyDown(document,{key:'ArrowDown'});
  expect(screen.getByRole('menuitemradio',{name:/^☀ Light/})).toHaveFocus();
  fireEvent.keyDown(document,{key:'ArrowDown'});
@@ -42,6 +44,8 @@ it('navigates built-in themes by keyboard and restores trigger focus',()=>{
  fireEvent.keyDown(document,{key:'ArrowDown'});
  expect(screen.getByRole('menuitemradio',{name:/^Sterling Control Dark$/})).toHaveFocus();
  fireEvent.keyDown(document,{key:'ArrowDown'});
+ expect(screen.getByRole('menuitemradio',{name:/^LightV2$/})).toHaveFocus();
+ fireEvent.keyDown(document,{key:'ArrowDown'});
  expect(screen.getByRole('menuitemradio',{name:/^☀ Light/})).toHaveFocus();
  expect(screen.queryByRole('menuitemradio',{name:/GPT/})).toBeNull();
  fireEvent.click(screen.getByRole('menuitemradio',{name:/^☾ Dark/}));
@@ -50,6 +54,19 @@ it('navigates built-in themes by keyboard and restores trigger focus',()=>{
  expect(trigger).toHaveFocus();
 });
 
+
+it('selects and restores LightV2 independently of stock Light',()=>{
+ render(<ThemeToggle/>);
+ const trigger=screen.getByRole('button',{name:'Choose theme'});
+ fireEvent.click(trigger);
+ fireEvent.click(screen.getByRole('menuitemradio',{name:'LightV2'}));
+ expect(useAppearance.getState().settings.preset).toBe('lightv2');
+ expect(useStore.getState().theme).toBe('light');
+ fireEvent.click(trigger);
+ expect(screen.getByRole('menuitemradio',{name:'LightV2'})).toHaveAttribute('aria-checked','true');
+ fireEvent.click(screen.getByRole('menuitemradio',{name:/^☀ Light/}));
+ expect(useAppearance.getState().settings.preset).toBe('');
+});
 
 it('shows Europe as a built-in theme and applies it without a favourite',()=>{
  render(<ThemeToggle/>);
