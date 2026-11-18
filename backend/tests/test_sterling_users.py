@@ -26,10 +26,11 @@ async def test_crud_no_secret_leak_revokes_sessions_and_retains_audit_identity(a
     updated=await api.update_user(member.id,api.UserEdit(username='changed',password='Synthetic-changed-password-123'),admin)
     assert updated['username']=='changed' and user_store.get_by_id(member.id).token_version==version+1
     result=await api.delete_user(member.id,admin)
-    assert result['ok'] and not user_store.get_by_id(member.id).is_active
+    assert result['ok'] and result['archived'] and not user_store.get_by_id(member.id).is_active
+    assert user_store.get_by_id(member.id).archived_at_ms is not None
     assert user_store.get_by_id(member.id).token_version==version+2
     response=Response();listing=await api.list_users(response,admin)
-    assert len(listing['users'])==2 and 'password_hash' not in str(listing)
+    assert len(listing['users'])==1 and 'password_hash' not in str(listing)
     assert response.headers['Cache-Control']=='no-store, private'
 
 @pytest.mark.asyncio
@@ -42,13 +43,53 @@ async def test_user_cannot_manage_users_and_primary_cannot_be_deleted(admin):
     assert user_store.get_by_id(admin.user_id).is_active
 
 @pytest.mark.asyncio
-async def test_broker_account_owner_is_suspended_without_detaching_protection(admin):
+async def test_broker_account_owner_can_be_suspended_but_cannot_be_removed(admin):
     created=await api.add_user(api.UserEdit(username='brokeruser',password='Synthetic-member-password-123'),admin)
     accounts.add(created['id'],KiteAccountCreate(label='Broker',api_key='synthetic',api_secret='synthetic-secret'))
-    result = await api.delete_user(created['id'],admin)
-    assert result['ok']
-    assert not user_store.get_by_id(created['id']).is_active
+    suspended=await api.update_user(created['id'],api.UserEdit(username='brokeruser',active=False),admin)
+    assert not suspended['active']
+    with pytest.raises(HTTPException) as blocked:
+        await api.delete_user(created['id'],admin)
+    assert blocked.value.status_code==409 and 'Broker account' in blocked.value.detail
+    assert user_store.get_by_id(created['id']).archived_at_ms is None
     assert accounts.list_accounts(created['id'])
+
+
+@pytest.mark.asyncio
+async def test_archive_revokes_credentials_and_mfa_but_preserves_audit_identity(admin):
+    created=await api.add_user(api.UserEdit(username='archivable',password='Synthetic-member-password-123'),admin)
+    uid=created['id']
+    with db._conn() as c:
+        c.execute("INSERT INTO user_totp(user_id,secret_enc,active,updated_ms) VALUES(?,?,?,?)",
+                  (uid,'synthetic-test-only',1,100))
+        c.execute("INSERT INTO user_mfa_recovery(user_id,code_hash) VALUES(?,?)",(uid,'synthetic-test-only'))
+        c.execute("INSERT INTO system_config(key,value) VALUES(?,?)",('kite_tg_targets:'+uid,'[{}]'))
+    result=await api.delete_user(uid,admin)
+    assert result['archived'] and result['ok']
+    with db._conn() as c:
+        row=c.execute('SELECT is_active,password_hash,archived_at_ms,token_version FROM users WHERE id=?',(uid,)).fetchone()
+        assert row['is_active']==0 and row['password_hash']=='' and row['archived_at_ms'] is not None
+        assert not c.execute('SELECT 1 FROM user_totp WHERE user_id=?',(uid,)).fetchone()
+        assert not c.execute('SELECT 1 FROM user_mfa_recovery WHERE user_id=?',(uid,)).fetchone()
+        assert c.execute('SELECT value FROM system_config WHERE key=?',('kite_tg_targets:'+uid,)).fetchone()['value']=='[]'
+        assert c.execute("SELECT 1 FROM auth_audit_events WHERE target_id=? AND action='user.archive'",(uid,)).fetchone()
+    assert user_store.get_by_id(uid) is not None  # stable journal ownership
+    assert user_store.verify_credentials('archivable','Synthetic-member-password-123') is None
+    assert all(u.id!=uid for u in user_store.all_users())
+    with pytest.raises(HTTPException) as missing:
+        await api.delete_user(uid,admin)
+    assert missing.value.status_code==404
+    with pytest.raises(HTTPException) as restore:
+        await api.update_user(uid,api.UserEdit(username='archivable',active=True),admin)
+    assert restore.value.status_code==422
+
+
+@pytest.mark.asyncio
+async def test_admin_cannot_remove_another_admin_or_self(admin):
+    with pytest.raises(HTTPException) as blocked:
+        await api.delete_user('default',admin)
+    assert blocked.value.status_code==409
+    assert user_store.get_by_id('default').is_active
 
 @pytest.mark.asyncio
 async def test_create_commits_identity_and_initial_access_together(admin):
