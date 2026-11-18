@@ -227,3 +227,24 @@ async def test_archive_blocks_unknown_order_without_mutating_journal(admin):
         assert c.execute("SELECT state FROM kite_order_intents WHERE uid=?",(uid,)).fetchone()['state']=='UNKNOWN'
         row=c.execute('SELECT is_active,archived_at_ms FROM users WHERE id=?',(uid,)).fetchone()
         assert row['is_active']==1 and row['archived_at_ms'] is None
+
+
+@pytest.mark.asyncio
+async def test_archive_rolls_back_identity_when_grant_revocation_fails(admin):
+    created=await api.add_user(api.UserEdit(
+        username='rollback-archive',password='Synthetic-member-password-123'),admin)
+    uid=created['id']
+    with db._conn() as c:
+        c.execute("""CREATE TRIGGER injected_revoke_failure
+            BEFORE UPDATE ON user_feature_grants
+            WHEN NEW.user_id=OLD.user_id AND OLD.user_id='""" + uid + """'
+            BEGIN SELECT RAISE(ABORT,'synthetic grant storage error'); END""")
+    with pytest.raises(HTTPException) as failed:
+        await api.delete_user(uid,admin)
+    assert failed.value.status_code==503
+    with db._conn() as c:
+        row=c.execute('SELECT username,is_active,password_hash,archived_at_ms FROM users WHERE id=?',(uid,)).fetchone()
+        assert row['username']=='rollback-archive'
+        assert row['is_active']==1 and row['password_hash'] and row['archived_at_ms'] is None
+        assert not c.execute("SELECT 1 FROM auth_audit_events WHERE target_id=? AND action='user.archive'",(uid,)).fetchone()
+    assert user_store.get_by_id(uid).is_active
