@@ -71,10 +71,16 @@ export function setAuthTokens(tokens: SterlingTokens): void {
     s.setItem(REFRESH_KEY, tokens.refresh_token);
   }
   const ls = localStore();
-  if (ls?.getItem('sterling.auth.remember') === '1') {
-    ls.setItem(ACCESS_KEY, tokens.access_token);
-    ls.setItem(REFRESH_KEY, tokens.refresh_token);
-  } else { ls?.removeItem(ACCESS_KEY); ls?.removeItem(REFRESH_KEY); }
+  try {
+    if (ls?.getItem('sterling.auth.remember') === '1') {
+      ls.setItem(ACCESS_KEY, tokens.access_token);
+      ls.setItem(REFRESH_KEY, tokens.refresh_token);
+    } else { ls?.removeItem(ACCESS_KEY); ls?.removeItem(REFRESH_KEY); }
+  } catch {
+    // Optional persistence failure must not invalidate a completed MFA code
+    // when the mandatory same-tab session was already saved successfully.
+    if (!s) throw new Error('Browser storage is unavailable. Enable site storage to sign in.');
+  }
 }
 
 /** Delete only the server-side navigation gate cookie; no broker state changes. */
