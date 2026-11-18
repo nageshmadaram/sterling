@@ -1,3 +1,37 @@
+## Main back to green — 18 November 2026
+
+- Status: pending; local implementation and validation complete. Live tracking
+  reconciliation remains pending.
+- Branch: `ccr-a3c0944b-vfrf8f-main-green`.
+- Goal: every backend and frontend test passes on `main`.
+- Scope: `backend/app/api/v1/endpoints/kite.py` (callback page brand colour), `backend/app/services/simulation/sim_client.py` (strict reads), `frontend/src/sdl/literal-budget.json`, `docs/design/sdl-literal-debt-20261118.md`.
+
+```sterling-work-record
+{
+  "id": "pending:main-green-20261118",
+  "status": "pending",
+  "title": "Bring main back to green: callback brand colour, simulated strict reads, recorded colour debt",
+  "branch": "ccr-a3c0944b-vfrf8f-main-green",
+  "goal": "Three checks were red on main after other merges: the Kite callback page colours, the simulated client's signatures, and the design-literal budget.",
+  "scope": "backend/app/api/v1/endpoints/kite.py, backend/app/services/simulation/sim_client.py, frontend/src/sdl/literal-budget.json, docs/design/sdl-literal-debt-20261118.md. No trading, order or risk logic.",
+  "blocker": "The operator tracker runtime is not available in this cloud container.",
+  "plan": [
+    "Callback page: use the brand orange theme.ts now defines (#ff5722) so the page matches the app.",
+    "Simulated client: accept strict on get_orders and get_positions_raw like the real client, so strict callers such as the Telegram desk work for simulation tenants.",
+    "Literal budget: record the LightV2 colour debt, tighten the other three categories, document the per-file debt."
+  ],
+  "verification": [
+    "Run the backend and frontend suites; expect no failures.",
+    "Complete a Kite login; the callback page uses the current Sterling orange."
+  ],
+  "validation": [
+    "Full frontend Vitest 3,671 passed, tsc passed.",
+    "Full backend suite result is recorded in the pull request."
+  ],
+  "reconciliation": "Find or create the real KITE To-do item, save these details, read it back, set this record to reconciled and add the real todo_id."
+}
+```
+
 ## Administrator daily-loss limit per Sterling user — 18 November 2026
 
 - Status: pending; local implementation and validation complete. Live tracking

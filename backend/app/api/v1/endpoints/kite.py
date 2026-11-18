@@ -839,7 +839,7 @@ _TOKENS = (
     ("ink-1",         "#333333", "#f4f6fa"),
     ("ink-5",         "#646464", "#aeb6c3"),
     ("ink-6",         "#656565", "#a8b0be"),
-    ("brand",         "#f06428", "#ff7a45"),
+    ("brand",         "#ff5722", "#ff5722"),
     ("on-accent",     "#ffffff", "#0f1115"),
     ("tint-green",     "#e8f5e9", "#15291b"),
     ("tint-red",       "#ffebee", "#2c1719"),
