@@ -55,6 +55,7 @@ export default function Administration(){
   const [ascending,setAscending]=useState(true),[tierFilter,setTierFilter]=useState<string>('all'),[modelExpanded,setModelExpanded]=useState(false);
   const [search,setSearch]=useState(''),[status,setStatus]=useState('all'),[creating,setCreating]=useState(false),[createKey,setCreateKey]=useState(0);
   const [focusGitHub,setFocusGitHub]=useState(false);
+  const [removalNotice,setRemovalNotice]=useState('');
   const [section,setSection]=useState<Section>('people'),[detail,setDetail]=useState<Detail>('overview'),[personOpen,setPersonOpen]=useState(false);
   const users=directory.data?.users||[],person=users.find(user=>user.id===selected);
   const shown=users.filter(user=>(tierFilter==='all'||tierFor(user)===tierFilter)&&(status==='all'||(status==='active'?user.active:!user.active))&&[user.username,user.id,...user.brokers.map(b=>b.kite_user_id||b.label)].join(' ').toLowerCase().includes(search.trim().toLowerCase())).sort((a,b)=>(ascending?1:-1)*a.username.localeCompare(b.username));
@@ -67,6 +68,30 @@ export default function Administration(){
   const bulk=useMutation({mutationFn:({feature,enabled}:{feature:Feature;enabled:boolean})=>api.patch<{updated:number}>('/api/v1/admin/directory/access',{
     users:selectedUsers.map(user=>({user_id:user.id,expected_revision:user.revision})),features:{[feature]:enabled},
   }),onSuccess:()=>{void qc.invalidateQueries({queryKey:['admin-directory']});void qc.invalidateQueries({queryKey:['admin-features']});}});
+  const remove = useMutation({
+    mutationFn: async (id:string) => {
+      const result = await api.delete<{ok:boolean;archived?:boolean}>(`/api/v1/auth/users/${encodeURIComponent(id)}`);
+      if(!result?.ok || result.archived !== true)
+        throw new Error('Server only suspended this login. Deploy the matching backend to remove users from the directory.');
+      return result;
+    },
+    onSuccess: () => {
+      setPersonOpen(false);setSelected('');setChecked([]);
+      setRemovalNotice('User removed from directory. Audit history retained.');
+      void qc.invalidateQueries({queryKey:['admin-directory']});
+      void qc.invalidateQueries({queryKey:['sterling-users']});
+    },
+  });
+  async function removeUser(target:Person){
+    if(!await leave())return;
+    setRemovalNotice('');
+    if(!await confirm({
+      title:`Remove ${target.username}?`,
+      body:'This revokes sign-in, MFA, user permissions and saved Telegram destinations. The account disappears from normal user lists, but immutable audit identity remains. Broker accounts must be safely reassigned or removed first. This cannot be undone.',
+      confirmLabel:'Remove user',danger:true,
+    }))return;
+    remove.mutate(target.id);
+  }
   async function leave(){return !hasUnsavedDraft()||await confirm({title:'Discard unsaved changes?',confirmLabel:'Discard',danger:true});}
   async function chooseUser(id:string){if((id!==selected||detail!=='overview')&&!await leave())return;setSelected(id);setDetail('overview');setPersonOpen(true);}
   async function openCreate(){if(!await leave())return;setCreating(true);setCreateKey(key=>key+1);setSection('accounts');}
@@ -123,6 +148,8 @@ export default function Administration(){
       </button>)}
     </section>
 
+    {removalNotice&&<p role="status">{removalNotice}</p>}
+    {remove.error&&<p role="alert">Could not remove user: {remove.error.message}</p>}
     {directory.error&&<p role="alert">{directory.error.message} <button onClick={()=>void directory.refetch()}>Retry</button></p>}
     {section==='people'&&selectedUsers.length>0&&<section className="directory-bulk" aria-label="Bulk access"><header><h2>{selectedUsers.length} selected</h2><button type="button" onClick={()=>setChecked([])}>Clear</button></header>{features.map(feature=><div key={feature}><strong>{names[feature]}</strong><button disabled={bulk.isPending} onClick={()=>void changeBulk(feature,true)}>Enable</button><button disabled={bulk.isPending} onClick={()=>void changeBulk(feature,false)}>Revoke</button></div>)}{bulk.error&&<p role="alert">{bulk.error.message}</p>}{bulk.isSuccess&&<p role="status">Access updated for {bulk.data.updated} users.</p>}</section>}
     {section==='requests'?<AccessRequests requests={inbox.data?.requests||[]}/>:section==='github'?<GitHubConnections users={users} currentUserId={directory.data?.current_user_id}/>:section==='brokers'?<CentralConnections users={users}/>:section==='releases'?<ReleaseControlPanel inAdministration/>:section==='telegram'?<TelegramAccessHub />:section==='accounts'?<SterlingUsersPanel key={createKey} standalone initialCreate={creating} onCreated={async id=>{await directory.refetch();setSelected(id);setSection('people');setPersonOpen(true);setDetail('overview');setCreating(false);}}/>:
@@ -142,7 +169,9 @@ export default function Administration(){
 
         {!person&&!directory.isLoading&&<div className="admin-empty"><h2>Select a user</h2><p>Review workspace access, settings permissions, connections and activity.</p></div>}
         {person&&<>
-          <header className="directory-user-heading"><Avatar person={person}/><div><h2>{person.username}</h2><span>{tierFor(person)} · {person.active?'Active login':'Suspended login'}</span></div><span className="directory-presence" data-online={person.online}>{person.online?'Online':'Offline'}</span></header>
+          <header className="directory-user-heading"><Avatar person={person}/><div><h2>{person.username}</h2><span>{tierFor(person)} · {person.active?'Active login':'Suspended login'}</span></div><span className="directory-presence" data-online={person.online}>{person.online?'Online':'Offline'}</span>
+            {!person.primary&&person.role==='user'&&person.id!==directory.data?.current_user_id&&<button type="button" className="bac-btn bac-btn-danger" disabled={remove.isPending} onClick={()=>void removeUser(person)}>{remove.isPending?'Removing…':'Remove user'}</button>}
+          </header>
           <nav className="directory-detail-tabs" aria-label="User management">{([['overview','Overview'],['access','Access'],['brokers',`Brokers · ${person.brokers.length}`],['telegram',`Telegram · ${person.telegram.length}`],['github','GitHub'],['activity','Activity']] as const).map(([id,label])=><button type="button" key={id} aria-current={detail===id?'page':undefined} onClick={()=>void chooseDetail(id)}>{label}</button>)}</nav>
           {pending.some(request=>request.user_id===person.id)&&<AccessRequests requests={pending.filter(request=>request.user_id===person.id)}/>}
           {detail==='overview'&&<div className="directory-overview">
