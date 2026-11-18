@@ -47,12 +47,12 @@
   transition:transform .18s,background .18s;
 }
 .chooser-icon svg{display:block;width:26px;height:26px;}
-.chooser-icon-kite{ background:rgba(237,118,68,0.14); color:var(--sdl-legacy-ff5722); }
-.chooser-icon-radio{ background:rgba(56,189,248,0.14); color:var(--sdl-legacy-38bdf8); }
-.chooser-icon-tv{ background:rgba(168,85,247,0.14); color:var(--sdl-legacy-c084fc); }
-.chooser-option:hover .chooser-icon-kite{ background:rgba(237,118,68,0.22); transform:scale(1.06); }
-.chooser-option:hover .chooser-icon-radio{ background:rgba(56,189,248,0.22); transform:scale(1.06); }
-.chooser-option:hover .chooser-icon-tv{ background:rgba(168,85,247,0.22); transform:scale(1.06); }
+.chooser-icon-kite{ background:var(--sdl-rgba-legacy-007); color:var(--sdl-legacy-ff5722); }
+.chooser-icon-radio{ background:var(--sdl-rgba-legacy-010); color:var(--sdl-legacy-38bdf8); }
+.chooser-icon-tv{ background:var(--sdl-rgba-legacy-004); color:var(--sdl-legacy-c084fc); }
+.chooser-option:hover .chooser-icon-kite{ background:var(--sdl-rgba-legacy-008); transform:scale(1.06); }
+.chooser-option:hover .chooser-icon-radio{ background:var(--sdl-rgba-legacy-011); transform:scale(1.06); }
+.chooser-option:hover .chooser-icon-tv{ background:var(--sdl-rgba-legacy-005); transform:scale(1.06); }
 /* copy block — comfortable padding and 8px gap between title & detail */
 .chooser-copy{display:flex;flex-direction:column;gap:8px;width:100%;min-width:0;margin:0;padding:0}
 .chooser-copy strong{
@@ -72,10 +72,10 @@
 .chooser-management strong{display:block;font-size:14px;font-weight:650;color:var(--k-text);margin:0 0 3px}
 .chooser-management small{display:block;margin:0;color:var(--k-dim);font-size:var(--sdl-type-footnote-size)}
 /* dialog shell — generous 32px padding, centered modal overlay with max width */
-.workspace-dialog{width:min(840px,calc(100vw - 32px));padding:32px;border:1px solid var(--k-border);border-radius:20px;background:var(--k-bg);color:var(--k-text);box-shadow:0 32px 80px rgba(0,0,0,0.5);box-sizing:border-box;max-height:min(90dvh,720px);position:fixed;inset:0;margin:auto;height:fit-content;overflow:auto}
+.workspace-dialog{width:min(840px,calc(100vw - 32px));padding:32px;border:1px solid var(--k-border);border-radius:20px;background:var(--k-bg);color:var(--k-text);box-shadow:0 32px 80px var(--sdl-rgba-legacy-003);box-sizing:border-box;max-height:min(90dvh,720px);position:fixed;inset:0;margin:auto;height:fit-content;overflow:auto}
 .workspace-dialog::backdrop{background:var(--sdl-legacy-09111db3);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 .chooser-close{position:absolute;right:20px;top:20px;width:36px;height:36px;border-radius:10px;border:none;background:transparent;color:var(--k-dim,var(--sdl-legacy-94a3b8));display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:color .15s ease,background-color .15s ease,transform .15s ease;z-index:10;padding:0}
-.chooser-close:hover{color:var(--k-text,var(--sdl-legacy-fff));background:var(--k-surface-2,rgba(255,255,255,0.08))}
+.chooser-close:hover{color:var(--k-text,var(--sdl-legacy-fff));background:var(--k-surface-2,var(--sdl-rgba-legacy-009))}
 .chooser-close:active{transform:scale(0.92)}.workspace-access-state{max-width:580px;margin:60px auto;padding:32px}.workspace-access-state h1{font-size:var(--sdl-type-display-size);line-height:1.25;letter-spacing:-.03em}.workspace-access-state p{color:var(--k-dim);line-height:1.7}.workspace-access-state button{margin-top:18px}
 @media(max-width:760px){.workspace-header{gap:8px;min-height:60px;padding:10px 12px}.workspace-current{display:none}.workspace-personal{gap:2px}.workspace-header button{font-size:var(--sdl-type-caption-size);padding:6px 8px}.workspace-launcher{padding:32px 20px}.chooser-options{grid-template-columns:1fr;gap:9px}.chooser-option{flex-direction:row;align-items:center;padding:14px 16px;gap:12px;min-height:auto}.chooser-card-top{width:auto;flex-shrink:0;margin-bottom:0}.chooser-icon{width:42px;height:42px;flex-shrink:0;margin:0}.chooser-copy{flex:1 1 auto;min-width:0}.chooser-copy strong{font-size:16px}.chooser-detail{margin:2px 0;font-size:var(--sdl-type-caption-size)}.workspace-dialog{padding:20px 16px}.chooser-intro{margin:18px 0 14px}.workspace-dialog .chooser-brand{padding-right:40px}.workspace-media{height:calc(100dvh - 61px)}}
 @media(max-width:900px){body[data-mobile-style="app"] .workspace-shell .sterling-header-row>.sterling-home-button{display:inline-flex!important;min-height:44px;touch-action:manipulation}.workspace-shell .sterling-header-row .sterling-mobile-header-actions{display:flex!important}.workspace-shell.is-kite .sterling-header-row{flex-wrap:nowrap!important}.workspace-shell.is-kite .sterling-header-row .kite-header-actions{display:none!important}.workspace-shell.is-kite .sterling-home-button span{font-size:13px!important;letter-spacing:.1em!important}.workspace-shell.is-kite .sterling-header-row{min-height:56px!important}}
@@ -633,14 +633,14 @@ button,a{-webkit-tap-highlight-color:transparent}
   border-radius: 18px;
   background: var(--sdl-legacy-ffffff);
   color: var(--sdl-legacy-353535);
-  box-shadow: 0 22px 70px rgba(0, 0, 0, .24);
+  box-shadow: 0 22px 70px var(--sdl-rgba-legacy-002);
   overflow: auto;
   overscroll-behavior: contain;
   box-sizing: border-box;
   -webkit-overflow-scrolling: touch;
 }
 .workspace-dialog::backdrop {
-  background: rgba(22, 29, 40, .73);
+  background: var(--sdl-rgba-legacy-006);
   backdrop-filter: blur(7px);
   -webkit-backdrop-filter: blur(7px);
 }
@@ -709,7 +709,7 @@ button,a{-webkit-tap-highlight-color:transparent}
 .workspace-dialog .workspace-chooser-reference .chooser-option:hover {
   background: var(--sdl-legacy-ffffff);
   border-color: var(--sdl-legacy-c8c8c8);
-  box-shadow: 0 3px 12px rgba(0, 0, 0, .06);
+  box-shadow: 0 3px 12px var(--sdl-rgba-legacy-001);
   transform: none;
 }
 .workspace-dialog .workspace-chooser-reference .chooser-card-top {
@@ -852,10 +852,10 @@ button,a{-webkit-tap-highlight-color:transparent}
   background: var(--sdl-legacy-ffffff);
   color: var(--sdl-legacy-353535);
   border-color: var(--sdl-legacy-e1e3e5);
-  box-shadow: 0 22px 70px rgba(0, 0, 0, .24);
+  box-shadow: 0 22px 70px var(--sdl-rgba-legacy-002);
 }
 :root[data-appearance] .workspace-dialog.workspace-dialog-reference::backdrop {
-  background: rgba(22, 29, 40, .73);
+  background: var(--sdl-rgba-legacy-006);
   -webkit-backdrop-filter: blur(7px);
   backdrop-filter: blur(7px);
 }

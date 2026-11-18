@@ -186,6 +186,46 @@ export const SDL_V3_CSS_COLORS = {
 } as const;
 
 
+/** Fixed-alpha palette extracted from legacy and V3 CSS, preserving original rgba rendering. */
+export const SDL_RGBA_COLORS = {
+  'legacy-001': 'rgba(0, 0, 0, .06)',
+  'legacy-002': 'rgba(0, 0, 0, .24)',
+  'legacy-003': 'rgba(0,0,0,0.5)',
+  'legacy-004': 'rgba(168,85,247,0.14)',
+  'legacy-005': 'rgba(168,85,247,0.22)',
+  'legacy-006': 'rgba(22, 29, 40, .73)',
+  'legacy-007': 'rgba(237,118,68,0.14)',
+  'legacy-008': 'rgba(237,118,68,0.22)',
+  'legacy-009': 'rgba(255,255,255,0.08)',
+  'legacy-010': 'rgba(56,189,248,0.14)',
+  'legacy-011': 'rgba(56,189,248,0.22)',
+  'v3-001': 'rgba(0,0,0,.06)',
+  'v3-002': 'rgba(0,0,0,.16)',
+  'v3-003': 'rgba(0,0,0,.23)',
+  'v3-004': 'rgba(111,155,151,.10)',
+  'v3-005': 'rgba(185,195,197,.20)',
+  'v3-006': 'rgba(188,98,72,.08)',
+  'v3-007': 'rgba(196,79,49,.12)',
+  'v3-008': 'rgba(2,6,10,.48)',
+  'v3-009': 'rgba(20,20,20,.13)',
+  'v3-010': 'rgba(206,215,216,.24)',
+  'v3-011': 'rgba(213,115,79,.09)',
+  'v3-012': 'rgba(237,152,108,.12)',
+  'v3-013': 'rgba(247,244,237,.10)',
+  'v3-014': 'rgba(255,255,255,.018)',
+  'v3-015': 'rgba(255,255,255,.055)',
+  'v3-016': 'rgba(255,255,255,.11)',
+  'v3-017': 'rgba(255,255,255,.19)',
+  'v3-018': 'rgba(27,28,32,.12)',
+  'v3-019': 'rgba(70,161,127,.11)',
+  'v3-020': 'rgba(8,11,17,.54)',
+  'v3-021': 'rgba(8,12,18,.26)',
+  'v3-022': 'rgba(8,13,20,.10)',
+  'v3-023': 'rgba(80,135,156,.11)',
+  'v3-024': 'rgba(81,129,130,.10)',
+  'v3-025': 'rgba(90,143,163,.13)',
+} as const;
+
 /** [size px, line-height px, weight] */
 // Options-intelligence lab chart palette: fixed hues (not theme-switched) so the
 // 3D lab reads the same in every theme. Names are positional by design.
@@ -297,8 +337,9 @@ export function sdlCss(): string {
     ['font-mono', SDL_FONT.mono],
     ['scrim-blur', px(SDL_SCRIM_BLUR)],
     ['control-default', 'var(--sdl-control-regular)'],
-    ...Object.entries(SDL_LEGACY_CSS_COLORS).map(([name, value]): [string, string] => [`legacy-${name}`, value]),
-    ...Object.entries(SDL_V3_CSS_COLORS).map(([name, value]): [string, string] => [`v3-${name}`, value]),
+    ...Object.entries(SDL_LEGACY_CSS_COLORS).sort(([a],[b]) => a < b ? -1 : a > b ? 1 : 0).map(([name, value]): [string, string] => [`legacy-${name}`, value]),
+    ...Object.entries(SDL_V3_CSS_COLORS).sort(([a],[b]) => a < b ? -1 : a > b ? 1 : 0).map(([name, value]): [string, string] => [`v3-${name}`, value]),
+    ...Object.entries(SDL_RGBA_COLORS).map(([name, value]): [string, string] => [`rgba-${name}`, value]),
   ];
   const dark = ':root[data-theme="dark"], :root[data-theme="grey"]';
   const blocks = [

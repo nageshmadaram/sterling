@@ -87,12 +87,12 @@
   min-width:0;flex:0 0 auto;
   min-height:76px;padding:13px clamp(18px,3vw,38px);
   border-bottom:1px solid var(--border-subtle);
-  background:radial-gradient(ellipse 45% 110% at 95% 20%,rgba(80,135,156,.11),transparent 100%),
+  background:radial-gradient(ellipse 45% 110% at 95% 20%,var(--sdl-rgba-v3-023),transparent 100%),
    var(--bg-card);
   overflow:hidden;
 }
 .stellar-app[data-workspace="radio"] .st-stage .stellar-media-studio{
-  background:radial-gradient(ellipse 45% 100% at 94% 20%,rgba(70,161,127,.11),transparent 100%),
+  background:radial-gradient(ellipse 45% 100% at 94% 20%,var(--sdl-rgba-v3-019),transparent 100%),
    var(--bg-card);
 }
 .stellar-app .st-stage .stellar-media-studio::after{
@@ -248,7 +248,7 @@
   position:sticky;top:0;z-index:4;
   min-width:0;max-width:100%;gap:12px;
   border:1px solid var(--rc-border);
-  box-shadow:0 6px 22px rgba(0,0,0,.06);
+  box-shadow:0 6px 22px var(--sdl-rgba-v3-001);
   backdrop-filter:blur(12px);
 }
 .github-workspace .sterling-pr-report .pr-report-target label,

@@ -77,7 +77,7 @@ fi
 space "$REPO"
 space "$WORKTREE"
 
-if CI=1 npx --no-install playwright test \
+if CI=1 npx --no-install playwright test --config=playwright.sterling-v3.config.ts \
   e2e/sterling-v3-login-acceptance.spec.ts \
   e2e/sterling-v3-mobile-acceptance.spec.ts \
   e2e/mobile-overlays-pr-report.spec.ts \
