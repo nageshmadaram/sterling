@@ -12,7 +12,7 @@ Status: **implementation draft; NOT production approved**. This document is a ch
 
 1. `user_store._init_table()` runs `BEGIN IMMEDIATE` and adds nullable `users.archived_at_ms` if missing. Existing records remain active/inactive as before (`NULL` = not archived).
 2. Three idempotent triggers prevent legacy/rollback writers from reactivating, replacing, or deleting archived identities. The archived row, its ID, and audit/journal references remain.
-3. Archiving uses one `BEGIN IMMEDIATE` transaction. It revokes sign-in/password/MFA, feature and configuration grants, Telegram grants/links/destinations, and records `user.archive` + an outbox event.
+3. Archiving uses one `BEGIN IMMEDIATE` transaction. It revokes sign-in/password/MFA, feature and configuration grants, Telegram grants/links/destinations, and stored web-push subscriptions (where the table exists), and records `user.archive` + an outbox event.
 4. An account cannot be archived if it is the designated administrator, has any Kite broker account still assigned, has unresolved canonical order/reconciliation/projection state, or has a legacy Telegram delivery lease in flight. No position, GTT, order intent, or broker credential is detached by archival.
 5. The username is replaced with a non-identifying tombstone and may be assigned to a **new** account ID after archival. Authentication resolves identities from the persisted table, not a worker-local copy.
 
