@@ -1,6 +1,6 @@
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
+import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import {ProfileMenu} from '../ProfileMenu';
 import {api} from '../../../utils/api';
@@ -123,6 +123,9 @@ describe('Stellar account completion', () => {
     fireEvent.keyDown(screen.getByRole('tab', {name:'Profile'}), {key:'ArrowDown'});
     expect(screen.getByRole('tab', {name:'Appearance'})).toHaveAttribute('aria-selected', 'true');
     expect(window.location.search).toBe('?filter=open&account=appearance');
+    // Appearance is code-split; wait for its import rather than the default
+    // one-second DOM polling deadline on a busy validation host.
+    await act(async () => { await vi.dynamicImportSettled(); });
     expect(await screen.findByRole('region', {name:'Themes and appearance'})).toBeVisible();
     expect(screen.getByRole('button', {name:'Apply Stellar Dark'})).toBeVisible();
   });
@@ -150,6 +153,21 @@ describe('Stellar account completion', () => {
     // Closing clears the link this panel restored, so a reload does not reopen it.
     expect(window.location.search).toBe('');
   });
+});
+
+it('uses LightV2 account hierarchy, full sections, and unsaved-change protection',async()=>{
+  useAppearance.setState({settings:{...DEFAULT_APPEARANCE,preset:'lightv2',base:'light'}});
+  await mount();
+  expect(screen.getByRole('tablist')).toHaveAttribute('aria-orientation','vertical');
+  expect(screen.getByRole('heading',{name:'Your profile'})).toBeVisible();
+  fireEvent.click(screen.getByRole('tab',{name:'Appearance'}));
+  expect(await screen.findByRole('heading',{name:'Appearance'})).toBeVisible();
+  expect(screen.getByRole('button',{name:'Apply LightV2'})).toBeVisible();
+  fireEvent.click(screen.getByRole('tab',{name:'Profile'}));
+  fireEvent.change(screen.getByLabelText('Profile display name'),{target:{value:'Draft light V2'}});
+  fireEvent.click(screen.getByRole('button',{name:'Close profile'}));
+  expect(screen.getByRole('dialog',{name:'Unsaved account changes'})).toBeVisible();
+  expect(api.patch).not.toHaveBeenCalled();
 });
 
 it('uses horizontal mobile tabs and leaves unrelated arrow keys alone', async () => {

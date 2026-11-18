@@ -111,3 +111,74 @@ it('accepts command shortcuts only from the currently authorized media frame',()
   fireEvent(window,new MessageEvent('message',{source:frame.contentWindow,data:{type:'sterling.media.command-palette'}}));
   expect(screen.getByRole('dialog',{name:'Sterling command palette'})).toBeInTheDocument();
 });
+
+
+it('LightV2 opens a desktop terminal drawer, preserves Light and filters workspace access',()=>{
+  vi.stubGlobal('matchMedia',(query:string)=>({matches:false,media:query,onchange:null,addEventListener:()=>{},removeEventListener:()=>{},addListener:()=>{},removeListener:()=>{},dispatchEvent:()=>true}));
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'lightv2',base:'light'});
+  const navigate=vi.fn(()=>true);
+  render(shell({onNavigate:navigate}));
+  expect(screen.getByTestId('stellar-app-shell')).toHaveAttribute('data-light-v2','true');
+  expect(screen.queryByRole('complementary',{name:'Sterling navigation'})).toBeNull();
+  const trigger=screen.getByRole('button',{name:'Open navigation'});
+  expect(trigger.querySelector('.st-lightv2-terminal')).toHaveTextContent('›');
+  fireEvent.click(trigger);
+  const drawer=screen.getByRole('dialog',{name:'Sterling navigation'});
+  const workspaces=within(drawer).getByRole('navigation',{name:'Sterling workspaces'});
+  expect(within(workspaces).getByRole('button',{name:'Kite'})).toHaveAttribute('aria-current','page');
+  expect(within(workspaces).getByRole('button',{name:'Echo'})).toBeVisible();
+  expect(within(workspaces).queryByRole('button',{name:'Space'})).toBeNull();
+  expect(within(workspaces).queryByRole('button',{name:'Administration'})).toBeNull();
+  const group=within(workspaces).getByRole('button',{name:'Workspaces'});
+  fireEvent.click(group);
+  expect(group).toHaveAttribute('aria-expanded','false');
+  expect(within(workspaces).queryByRole('button',{name:'Echo'})).toBeNull();
+  fireEvent.click(group);
+  fireEvent.click(within(workspaces).getByRole('button',{name:'Echo'}));
+  expect(navigate).toHaveBeenCalledWith('radio');
+  expect(screen.queryByRole('dialog',{name:'Sterling navigation'})).toBeNull();
+});
+
+
+it('LightV2 keeps the drawer open when an unsaved draft rejects a workspace change',()=>{
+  vi.stubGlobal('matchMedia',(query:string)=>({matches:false,media:query,onchange:null,addEventListener:()=>{},removeEventListener:()=>{},addListener:()=>{},removeListener:()=>{},dispatchEvent:()=>true}));
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'lightv2',base:'light'});
+  const navigate=vi.fn(()=>false);
+  render(shell({onNavigate:navigate}));
+  fireEvent.click(screen.getByRole('button',{name:'Open navigation'}));
+  const drawer=screen.getByRole('dialog',{name:'Sterling navigation'});
+  fireEvent.click(within(drawer).getByRole('button',{name:'Echo'}));
+  expect(navigate).toHaveBeenCalledWith('radio');
+  expect(screen.getByRole('dialog',{name:'Sterling navigation'})).toBeInTheDocument();
+  expect(within(drawer).getByRole('button',{name:'Kite'})).toHaveAttribute('aria-current','page');
+});
+
+it('LightV2 highlights only the current workspace, not an inactive Kite module',()=>{
+  vi.stubGlobal('matchMedia',(query:string)=>({matches:false,media:query,onchange:null,addEventListener:()=>{},removeEventListener:()=>{},addListener:()=>{},removeListener:()=>{},dispatchEvent:()=>true}));
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'lightv2',base:'light'});
+  render(shell({current:'radio'}));
+  fireEvent.click(screen.getByRole('button',{name:'Open navigation'}));
+  const drawer=screen.getByRole('dialog',{name:'Sterling navigation'});
+  expect(within(drawer).getByRole('button',{name:'Echo'})).toHaveAttribute('aria-current','page');
+  const modules=within(drawer).getByRole('navigation',{name:'KITE modules'});
+  expect(modules.querySelector('[aria-current="page"]')).toBeNull();
+});
+
+
+it('LightV2 retains the Kite rail tools inside the collapsible System drawer',()=>{
+  vi.stubGlobal('matchMedia',(query:string)=>({matches:false,media:query,onchange:null,addEventListener:()=>{},removeEventListener:()=>{},addListener:()=>{},removeListener:()=>{},dispatchEvent:()=>true}));
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'lightv2',base:'light'});
+  render(shell());
+  fireEvent.click(screen.getByRole('button',{name:'Open navigation'}));
+  const drawer=screen.getByRole('dialog',{name:'Sterling navigation'});
+  const modules=within(drawer).getByRole('navigation',{name:'KITE modules'});
+  fireEvent.click(within(modules).getByRole('button',{name:'System'}));
+  const layout=within(modules).getByRole('button',{name:'Customize layout'});
+  expect(within(modules).getByRole('button',{name:'Broker account & session'})).toBeVisible();
+  const onCustomize=vi.fn();
+  window.addEventListener('sterling-kite-customize-layout',onCustomize);
+  fireEvent.click(layout);
+  expect(onCustomize).toHaveBeenCalledOnce();
+  expect(screen.queryByRole('dialog',{name:'Sterling navigation'})).toBeNull();
+  window.removeEventListener('sterling-kite-customize-layout',onCustomize);
+});
