@@ -29,6 +29,7 @@ import { isActiveWorkbenchAppearance } from '../styles/workbenchTheme';
 import { WorkspaceAccessRequest } from '../components/WorkspaceAccessRequest';
 import '../styles/workspace.css';
 import '../styles/copilotSystem.css';
+// Mobile corrections must load AFTER workspace and theme overrides.
 import '../styles/mobileSurfaceFixes.css';
 const KiteRuntime = lazy(() => import('./KiteRuntime'));
 const Administration = lazy(() => import('./Administration'));

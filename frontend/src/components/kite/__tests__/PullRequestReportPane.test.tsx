@@ -169,10 +169,14 @@ it('uses one PR selector for the delivery view and release-control target',async
  fireEvent.change(target,{target:{value:'437'}});
  expect(target).toHaveValue('437');
  expect(screen.getByText(/Tracing PR #437/)).toBeVisible();
- expect(screen.getByRole('combobox',{name:'Release control target'})).toHaveValue('pr:437');
- fireEvent.change(screen.getByRole('combobox',{name:'Release control target'}),{target:{value:'pr:408'}});
+ await waitFor(()=>expect(mock.get).toHaveBeenCalledWith('/api/v1/ops/release-control?pr_number=437'));
+ expect(screen.queryByRole('combobox',{name:'Follow PR delivery'})).toBeNull();
+ expect(screen.queryByRole('combobox',{name:'Release control target'})).toBeNull();
+ fireEvent.change(screen.getByRole('textbox',{name:'PR number to inspect'}),{target:{value:'408'}});
+ fireEvent.click(screen.getByRole('button',{name:'Inspect'}));
  expect(target).toHaveValue('408');
  expect(screen.getByText(/Tracing PR #408/)).toBeVisible();
+ await waitFor(()=>expect(mock.get).toHaveBeenCalledWith('/api/v1/ops/release-control?pr_number=408'));
 });
 
 it('preserves a PR stage selection as a validated read-only deep link',async()=>{
@@ -185,7 +189,9 @@ it('preserves a PR stage selection as a validated read-only deep link',async()=>
  fireEvent.change(selector,{target:{value:'408'}});
  expect(selector).toHaveValue('408');
  expect(new URLSearchParams(window.location.search).get('pr')).toBe('408');
- expect(screen.getByRole('combobox',{name:'Release control target'})).toHaveValue('pr:408');
+ // One shared selector drives release control too (no separate target dropdown).
+ await waitFor(()=>expect(mock.get).toHaveBeenCalledWith('/api/v1/ops/release-control?pr_number=408'));
+ expect(screen.queryByRole('combobox',{name:'Release control target'})).toBeNull();
  fireEvent.change(selector,{target:{value:'main'}});
  expect(new URLSearchParams(window.location.search).has('pr')).toBe(false);
  expect(selector).toHaveValue('main');

@@ -13,7 +13,7 @@ export const MAX_VIRTUAL_CAPITAL = 10_000_000_000;
 
 function Tile({ label, value, note, color }: { label: string; value: ReactNode; note: string; color?: string }) {
   return (
-    <div style={{ minWidth: 0, padding: '10px 12px', background: SIM.surface, border: `1px solid ${SIM.border}`, borderRadius: 8 }}>
+    <div style={{ minWidth: 0, padding: '10px 12px', background: SIM.surface, border: `1px solid ${SIM.border}`, borderRadius: "var(--sdl-radius-md)" }}>
       <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: 0.6, color: SIM.muted, textTransform: 'uppercase' }}>{label}</div>
       <div style={{ fontSize: 20, fontWeight: 800, lineHeight: 1.2, margin: '2px 0', color: color ?? SIM.text, fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }}>
         {value}

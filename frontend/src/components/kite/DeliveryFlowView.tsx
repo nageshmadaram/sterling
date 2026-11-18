@@ -157,6 +157,7 @@ export function DeliveryFlowView({selectedTarget,onSelectTarget}:{selectedTarget
  const [internalSelection,setInternalSelection]=useState('main'),[selectedStage,setSelectedStage]=useState('pr');
  const selection=selectedTarget??internalSelection;
  const setSelection=onSelectTarget??setInternalSelection;
+ useEffect(()=>{setSelectedStage('pr');},[selection]);
  const query=useQuery({queryKey:flowKey,queryFn:async()=>{
   const result=await api.get<unknown>('/api/v1/ops/delivery-view');
   if(!validDelivery(result))throw new Error('Delivery observation unavailable');
@@ -177,16 +178,22 @@ export function DeliveryFlowView({selectedTarget,onSelectTarget}:{selectedTarget
   <div className="delivery-titlebar"><div><span className="delivery-eyebrow">CODE → YOUR RUNNING APP</span><h3>Delivery, in motion</h3><p>See the version, the evidence and the computer behind each step.</p></div>
    <div className="delivery-layout" role="group" aria-label="Diagram orientation"><button type="button" aria-pressed={layout==='horizontal'} onClick={()=>changeLayout('horizontal')}>↔ Horizontal</button><button type="button" aria-pressed={layout==='vertical'} onClick={()=>changeLayout('vertical')}>↕ Vertical</button></div>
   </div>
-  <GitHubConnection/>
   <div className="delivery-observation"><span className={'delivery-observation-dot'+(!data||observationsOld?' is-stale':'')}/>
    <span>{data?`Runtime checked ${new Date(data.runtime.observed_at).toLocaleTimeString()}${observationsOld?' · last snapshot, refresh unavailable':''}`:'Waiting for runtime observations'}</span>
    <span>Refresh every 15s · GitHub cached up to 60s</span><button type="button" disabled={query.isFetching} onClick={()=>void query.refetch()}>{query.isFetching?'Refreshing…':'Refresh view'}</button>
   </div>
   {!data&&<p className="delivery-empty" role="status">{query.isError?(denied?'GitHub viewing access is not available for this account. Ask your administrator to review Access settings.':'Live delivery data is not available on this backend yet. Update the backend separately to enable this view; no progress is inferred.'):'Reading delivery evidence…'}</p>}
+  {!data&&<div className="delivery-unverified-stages">
+   <p>Until the release observer responds, each delivery stage is unverified. No source merge, CI success, build or publication is inferred.</p>
+   <ol aria-label="Unverified delivery stages">
+    {(['Source commit','Pull request','CI checks','Merge to main','Build','Compatibility','Publication'] as const).map((name,index)=>
+     <li key={name}><span>{String(index+1).padStart(2,'0')}</span><strong>{name}</strong><small>Not verified</small></li>)}
+   </ol>
+  </div>}
   {data&&<>
    {data.github_error&&<p className="delivery-error" role="status">{data.github_error}</p>}
    {data.github?.stale&&<p className="delivery-error" role="status">GitHub could not refresh. Showing its last snapshot from {new Date(data.github.fetched_at).toLocaleString()}; repository stages are not live.</p>}
-   <div className="delivery-follow"><label>Follow<select aria-label="Follow PR delivery" value={selection} onChange={e=>{setSelection(e.target.value);setSelectedStage('pr');}}><option value="main">Latest main release</option>{options.map(p=><option key={p.number} value={String(p.number)}>#{p.number} · {p.merged_at?'Merged':'Open'} · {p.title}</option>)}{selection!=='main'&&!chosen&&<option value={selection}>#{selection} · Not in current snapshot</option>}</select></label><span>GitHub {data.github?`checked ${new Date(data.github.fetched_at).toLocaleTimeString()}`:'not connected · repository stages unknown'}</span></div>
+   <div className="delivery-follow">{selectedTarget===undefined&&<label>Follow<select aria-label="Follow PR delivery" value={selection} onChange={e=>{setSelection(e.target.value);setSelectedStage('pr');}}><option value="main">Latest main release</option>{options.map(p=><option key={p.number} value={String(p.number)}>#{p.number} · {p.merged_at?'Merged':'Open'} · {p.title}</option>)}{selection!=='main'&&!chosen&&<option value={selection}>#{selection} · Not in current snapshot</option>}</select></label>}<span>GitHub {data.github?`checked ${new Date(data.github.fetched_at).toLocaleTimeString()}`:'not connected · repository stages unknown'}</span></div>
    <div className={'delivery-flow-viewport '+layout} tabIndex={layout==='horizontal'?0:undefined} aria-label={layout==='horizontal'?'Horizontal delivery diagram; scroll to see all stages':'Vertical delivery diagram'}>
     <ol className="delivery-flow" aria-label="Delivery stages">{stages.map((stage,i)=><li key={stage.id} className={`delivery-step ${stage.status}${observationsOld?' snapshot-only':''}${stage.id==='ci'&&chosen?' has-step-controls':''}`}>
      <button type="button" className="delivery-stage" aria-pressed={selectedStage===stage.id} onClick={()=>setSelectedStage(stage.id)}>
@@ -216,5 +223,11 @@ export function DeliveryFlowView({selectedTarget,onSelectTarget}:{selectedTarget
    </details>
    <p className="delivery-caption">A moving stage means a provider reports work in progress. Queued, blocked and unknown stages do not animate as completed work. Tunnel links can change; all versions come from observed build IDs.</p>
   </>}
+  {/* One stable mount point: moving the form between the loading and loaded
+      layouts would remount it and discard a typed client ID or chosen key file. */}
+  {!(denied&&!data)&&<section className="delivery-connection-details" aria-label="GitHub connection and administration">
+   <h4>GitHub connection and administration</h4>
+   <GitHubConnection/>
+  </section>}
  </section>;
 }
