@@ -5,6 +5,11 @@ import { PositionOverlay } from './overlays/PositionOverlay';
 import { ema, supertrend, supertrendRuns, heikinAshi } from '../../utils/indicators';
 import { useKiteDrawings, type Drawing } from '../../hooks/useKiteDrawings';
 
+/** Candle and marker colours shared by every series on this canvas. */
+const CANDLE_UP = '#44cc88';
+const CANDLE_DOWN = '#cc4444';
+const MARKER_INK = '#c9d1d9';
+
 export interface PositionOverlayData {
   entry: number;
   stop: number | null;
@@ -54,7 +59,7 @@ export function LiveChart({
     const chart = createChart(containerRef.current, {
       layout: {
         background: { type: ColorType.Solid, color: isDark ? '#0d1117' : 'transparent' },
-        textColor: isDark ? '#c9d1d9' : '#888',
+        textColor: isDark ? MARKER_INK : '#888',
       },
       grid: {
         vertLines: { color: isDark ? '#30363d' : '#1e1e1e' },
@@ -72,12 +77,12 @@ export function LiveChart({
     });
 
     const candleS = chart.addSeries(CandlestickSeries, {
-      upColor: '#44cc88',
-      downColor: '#cc4444',
-      borderUpColor: '#44cc88',
-      borderDownColor: '#cc4444',
-      wickUpColor: '#44cc88',
-      wickDownColor: '#cc4444',
+      upColor: CANDLE_UP,
+      downColor: CANDLE_DOWN,
+      borderUpColor: CANDLE_UP,
+      borderDownColor: CANDLE_DOWN,
+      wickUpColor: CANDLE_UP,
+      wickDownColor: CANDLE_DOWN,
     });
     seriesRefs.current.candle = candleS;
 
@@ -99,7 +104,7 @@ export function LiveChart({
         ? (Array.from(param.seriesPrices.values())[0] as number)
         : (candles[candles.length-1]?.close || 0);
       // call with adapted shape
-      handleChartClick({ time: param.time, seriesPrices: new Map([[seriesRefs.current.candle, price]]) }, candles as any, chart, { green: '#44cc88', red: '#cc4444', cyan: '#39c5cf', purple: '#a371f7', amber: '#d29922', text: '#c9d1d9' }, snap);
+      handleChartClick({ time: param.time, seriesPrices: new Map([[seriesRefs.current.candle, price]]) }, candles as any, chart, { green: CANDLE_UP, red: CANDLE_DOWN, cyan: '#39c5cf', purple: '#a371f7', amber: '#d29922', text: MARKER_INK }, snap);
     });
 
     return () => {
@@ -159,7 +164,7 @@ export function LiveChart({
       });
       const runSeries: any[] = [];
       supertrendRuns(st, times).forEach((run) => {
-        const s = ch.addSeries(LineSeries, { color: run.up ? '#44cc88' : '#cc4444', lineWidth: 1, priceLineVisible: false, lastValueVisible: false });
+        const s = ch.addSeries(LineSeries, { color: run.up ? CANDLE_UP : CANDLE_DOWN, lineWidth: 1, priceLineVisible: false, lastValueVisible: false });
         s.setData(run.points as any);
         runSeries.push(s);
       });
@@ -206,7 +211,7 @@ export function LiveChart({
           const slope = (pts[1].price - pts[0].price) / Math.max(1, pts[1].time - pts[0].time);
           pts = [pts[0], { time: visTo, price: pts[1].price + slope * (visTo - pts[1].time) }];
         }
-        const s = ch.addSeries(LineSeries, { color: d.color || (d.type === 'ray' ? '#39c5cf' : '#44cc88'), lineWidth: 2 as any, priceLineVisible: false, lastValueVisible: false });
+        const s = ch.addSeries(LineSeries, { color: d.color || (d.type === 'ray' ? '#39c5cf' : CANDLE_UP), lineWidth: 2 as any, priceLineVisible: false, lastValueVisible: false });
         seriesRefs.current[key] = s;
         s.setData(pts.map(p => ({ time: p.time as any, value: p.price })));
       } else if (d.type === 'fib' && d.points?.length === 2) {
@@ -219,7 +224,7 @@ export function LiveChart({
           seriesRefs.current[`${key}_f${j}`] = pl;
         });
       } else if (d.type === 'text' && d.time != null) {
-        createSeriesMarkers?.(cs, [{ time: d.time as any, position: 'aboveBar', color: d.color || '#c9d1d9', shape: 'square', text: (d.text || 'N').slice(0, 10) }]);
+        createSeriesMarkers?.(cs, [{ time: d.time as any, position: 'aboveBar', color: d.color || MARKER_INK, shape: 'square', text: (d.text || 'N').slice(0, 10) }]);
       }
     });
   }, [drawings]);

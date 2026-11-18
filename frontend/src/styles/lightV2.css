@@ -3,11 +3,20 @@
 :root[data-appearance="lightv2"] {
   color-scheme:light;
   --bg-base:var(--k-bg,#fff);
-  --bg-elevated:#fff;
-  --bg-card:#fff;
-  --bg-floating:#fff;
+  /* LightV2 palette: each value defined once and referenced below. */
+  --lv2-paper:#fff;
+  --lv2-hover:#f6f7f7;
+  --lv2-line:#e6e8ea;
+  --lv2-ink:#262b30;
+  --lv2-selected-bg:#f9eee7;
+  --lv2-selected-line:#ead7cb;
+  --lv2-selected-ink:#8a3e1d;
+  --lv2-shadow:#101822;
+  --bg-elevated:var(--lv2-paper);
+  --bg-card:var(--lv2-paper);
+  --bg-floating:var(--lv2-paper);
   --bg-subtle:var(--k-surface-2,#fafafa);
-  --bg-overlay:rgba(16,24,34,.43);
+  --bg-overlay:color-mix(in srgb, var(--lv2-shadow) 43%, transparent);
   --border-subtle:var(--k-border-2,#e8e8e8);
   --border-default:var(--k-border,#e0e0e0);
   --border-strong:#c5cbd1;
@@ -15,7 +24,7 @@
   --text-primary:var(--k-text,#363a40);
   --text-secondary:var(--k-dim,#60666d);
   --text-muted:#626b74;
-  --text-inverse:#fff;
+  --text-inverse:var(--lv2-paper);
   --accent-soft:#fff2e9;
   --st-accent:#9e421d;
   --st-font:var(--app-font,Inter,system-ui,sans-serif);
@@ -44,7 +53,7 @@
   --st-negative:var(--k-danger-ink,#ad1f27);
   --st-warning:var(--k-warn-ink,#875a0b);
   --st-motion:180ms;
-  --shadow-xl:0 28px 80px rgba(19,26,34,.17);
+  --shadow-xl:0 28px 80px color-mix(in srgb, var(--lv2-shadow) 17%, transparent);
 }
 :root[data-appearance="lightv2"] .stellar-app[data-light-v2="true"],
 :root[data-appearance="lightv2"] .stellar-app[data-light-v2="true"][data-collapsed="true"] {
@@ -53,7 +62,7 @@
 }
 :root[data-appearance="lightv2"] .stellar-app[data-light-v2="true"] .st-app-header,
 :root[data-appearance="lightv2"] .stellar-app[data-light-v2="true"] .st-stage {grid-column:1;min-width:0}
-:root[data-appearance="lightv2"] .stellar-app[data-light-v2="true"] .st-app-header{background:#fff}
+:root[data-appearance="lightv2"] .stellar-app[data-light-v2="true"] .st-app-header{background:var(--lv2-paper)}
 :root[data-appearance="lightv2"] .stellar-app[data-light-v2="true"] .st-command-header{height:62px;gap:12px}
 :root[data-appearance="lightv2"] .st-lightv2-trigger{
   width:44px;height:44px;min-width:44px;min-height:44px;
@@ -61,17 +70,17 @@
 }
 :root[data-appearance="lightv2"] .st-lightv2-terminal{
   display:grid;place-items:center;width:38px;height:38px;
-  border-radius:9px;background:#1c2229;color:#fff;
+  border-radius:9px;background:#1c2229;color:var(--lv2-paper);
   font:700 31px/1 var(--st-font);padding-bottom:4px;
-  box-shadow:0 1px 2px rgba(0,0,0,.18),inset 0 1px 0 rgba(255,255,255,.12);
+  box-shadow:0 1px 2px color-mix(in srgb, var(--lv2-shadow) 18%, transparent),inset 0 1px 0 color-mix(in srgb, var(--lv2-paper) 12%, transparent);
   transition:transform var(--st-motion),box-shadow var(--st-motion);
 }
-:root[data-appearance="lightv2"] .st-lightv2-trigger:hover .st-lightv2-terminal{transform:translateY(-1px);box-shadow:0 4px 13px rgba(0,0,0,.15)}
+:root[data-appearance="lightv2"] .st-lightv2-trigger:hover .st-lightv2-terminal{transform:translateY(-1px);box-shadow:0 4px 13px color-mix(in srgb, var(--lv2-shadow) 15%, transparent)}
 :root[data-appearance="lightv2"] .st-lightv2-trigger:active .st-lightv2-terminal{transform:translateY(0)}
 :root[data-appearance="lightv2"] .st-lightv2-trigger:focus-visible{outline:2px solid var(--border-focus);outline-offset:2px}
 :root[data-appearance="lightv2"] .st-breadcrumb{flex:1;min-width:0;gap:8px}
-:root[data-appearance="lightv2"] .st-breadcrumb strong{font-size:14px;font-weight:650;color:#262b30}
-:root[data-appearance="lightv2"] .st-system-pulse{background:#fbfbfb;min-height:30px}
+:root[data-appearance="lightv2"] .st-breadcrumb strong{font-size:var(--st-type-body);font-weight:650;color:var(--lv2-ink)}
+:root[data-appearance="lightv2"] .st-system-pulse{background:var(--bg-subtle);min-height:30px}
 :root[data-appearance="lightv2"] .st-system-pulse:empty{display:none}
 /* The media deck's classic 100dvh-minus-56px height is too tall beneath
    LightV2's shell header. The stage, not the viewport, owns player height. */
@@ -89,15 +98,15 @@
 :root[data-appearance="lightv2"] .st-drawer-backdrop{
   display:flex;align-items:stretch;justify-content:flex-start;
   padding:0;overscroll-behavior:contain;
-  background:rgba(16,24,34,.45);backdrop-filter:blur(5px);
+  background:color-mix(in srgb, var(--lv2-shadow) 45%, transparent);backdrop-filter:blur(5px);
 }
 :root[data-appearance="lightv2"] .st-drawer{
   width:min(340px,calc(100vw - 28px));height:100dvh;
   padding:20px 16px max(14px,env(safe-area-inset-bottom));
-  background:#fff;color:#292f35;
-  border:0;border-right:1px solid #e3e6e8;
+  background:var(--lv2-paper);color:var(--lv2-ink);
+  border:0;border-right:1px solid var(--lv2-line);
   border-radius:0 17px 17px 0;
-  box-shadow:14px 0 52px rgba(16,24,34,.13);
+  box-shadow:14px 0 52px color-mix(in srgb, var(--lv2-shadow) 13%, transparent);
   animation:lightv2-drawer-enter 180ms ease-out both;
 }
 @keyframes lightv2-drawer-enter {from{transform:translateX(-12px);opacity:.88}to{transform:translateX(0);opacity:1}}
@@ -106,60 +115,60 @@
   padding-bottom:max(14px,calc(env(safe-area-inset-bottom) + 8px));
 }
 :root[data-appearance="lightv2"] .st-drawer .st-brand{min-height:50px;margin:0 0 19px;padding:0 4px;gap:11px}
-:root[data-appearance="lightv2"] .st-drawer .st-brand strong{font-size:22px;letter-spacing:-.045em}
-:root[data-appearance="lightv2"] .st-drawer .st-brand small{font-size:10px;letter-spacing:.12em}
+:root[data-appearance="lightv2"] .st-drawer .st-brand strong{font-size:var(--sdl-type-headline-size);letter-spacing:-.045em}
+:root[data-appearance="lightv2"] .st-drawer .st-brand small{font-size:var(--st-type-micro);letter-spacing:.12em}
 :root[data-appearance="lightv2"] .st-drawer .st-collapse{margin-left:auto;width:42px;height:42px;min-height:42px}
-:root[data-appearance="lightv2"] .st-drawer :is(.st-workspace-switch,.st-sidebar-search){min-height:44px;border-radius:11px;font-size:13px}
-:root[data-appearance="lightv2"] .st-drawer .st-workspace-switch{background:#fff;border:1px solid #d9dee1}
-:root[data-appearance="lightv2"] .st-drawer .st-sidebar-search{background:#f6f7f7;border:1px solid transparent;margin-bottom:12px}
+:root[data-appearance="lightv2"] .st-drawer :is(.st-workspace-switch,.st-sidebar-search){min-height:44px;border-radius:11px;font-size:var(--sdl-type-body-size)}
+:root[data-appearance="lightv2"] .st-drawer .st-workspace-switch{background:var(--lv2-paper);border:1px solid #d9dee1}
+:root[data-appearance="lightv2"] .st-drawer .st-sidebar-search{background:var(--lv2-hover);border:1px solid transparent;margin-bottom:12px}
 :root[data-appearance="lightv2"] .st-drawer .st-nav-scroll{padding:6px 0 12px;overscroll-behavior:contain}
 :root[data-appearance="lightv2"] .st-drawer .st-nav{gap:5px;margin-bottom:18px}
 :root[data-appearance="lightv2"] .st-drawer .st-nav button{
   min-height:44px;padding:10px 12px;border-radius:11px;
   color:#414a52;font:550 14px/1.45 var(--st-font);
 }
-:root[data-appearance="lightv2"] .st-drawer .st-nav button:hover{color:#242b31;background:#f5f6f6}
+:root[data-appearance="lightv2"] .st-drawer .st-nav button:hover{color:var(--lv2-ink);background:var(--lv2-hover)}
 :root[data-appearance="lightv2"] .st-drawer .st-nav button[aria-current="page"]{
-  background:#f8eee7;color:#8a3e1d;border-color:#ead7cb;font-weight:700;
+  background:var(--lv2-selected-bg);color:var(--lv2-selected-ink);border-color:var(--lv2-selected-line);font-weight:700;
 }
-:root[data-appearance="lightv2"] .st-drawer .st-nav button[aria-current="page"] > svg{color:#9e421d}
-:root[data-appearance="lightv2"] .st-drawer .st-nav .st-nav-group-toggle{font-weight:750;color:#657079}
-:root[data-appearance="lightv2"] .st-drawer .st-nav-label{font-size:11px;letter-spacing:.10em;font-weight:750}
-:root[data-appearance="lightv2"] .st-drawer .st-lightv2-workspaces{padding-bottom:10px;border-bottom:1px solid #e7e8e9}
+:root[data-appearance="lightv2"] .st-drawer .st-nav button[aria-current="page"] > svg{color:var(--st-accent)}
+:root[data-appearance="lightv2"] .st-drawer .st-nav .st-nav-group-toggle{font-weight:750;color:var(--text-muted)}
+:root[data-appearance="lightv2"] .st-drawer .st-nav-label{font-size:var(--sdl-type-caption-size);letter-spacing:.10em;font-weight:750}
+:root[data-appearance="lightv2"] .st-drawer .st-lightv2-workspaces{padding-bottom:10px;border-bottom:1px solid var(--lv2-line)}
 :root[data-appearance="lightv2"] .st-drawer .st-nav-group-items{padding-left:4px}
 :root[data-appearance="lightv2"] .st-drawer .st-nav button:focus-visible,
 :root[data-appearance="lightv2"] .st-drawer :is(.st-workspace-switch,.st-sidebar-search,.st-collapse,.st-appearance-button):focus-visible{
   outline:2px solid var(--border-focus);outline-offset:2px;
 }
 :root[data-appearance="lightv2"] .st-drawer .st-sidebar-footer{padding-top:12px}
-:root[data-appearance="lightv2"] .st-drawer .st-appearance-button{min-height:44px;font-size:13px;border-radius:10px}
-:root[data-appearance="lightv2"] .st-drawer .st-sidebar-edition{font-size:10px;letter-spacing:.08em}
+:root[data-appearance="lightv2"] .st-drawer .st-appearance-button{min-height:44px;font-size:var(--sdl-type-body-size);border-radius:var(--st-radius-control)}
+:root[data-appearance="lightv2"] .st-drawer .st-sidebar-edition{font-size:var(--st-type-micro);letter-spacing:.08em}
 :root[data-appearance="lightv2"] dialog.account-menu.sdl-account{
-  border-radius:16px!important;box-shadow:0 24px 70px rgba(22,29,35,.15)!important;
+  border-radius:var(--st-radius-card)!important;box-shadow:0 24px 70px color-mix(in srgb, var(--lv2-shadow) 15%, transparent)!important;
 }
-:root[data-appearance="lightv2"] dialog.sdl-account .am-head{border-bottom:1px solid #e9ebed}
+:root[data-appearance="lightv2"] dialog.sdl-account .am-head{border-bottom:1px solid var(--lv2-line)}
 :root[data-appearance="lightv2"] dialog.sdl-account .am-identity__text strong{letter-spacing:-.03em}
 :root[data-appearance="lightv2"] dialog.sdl-account .am-row{min-height:48px}
-:root[data-appearance="lightv2"] dialog.sdl-account .am-row:hover{background:#f6f7f8}
+:root[data-appearance="lightv2"] dialog.sdl-account .am-row:hover{background:var(--lv2-hover)}
 :root[data-appearance="lightv2"] dialog.sdl-account .am-row:focus-visible{outline:2px solid var(--border-focus);outline-offset:-2px}
 :root[data-appearance="lightv2"] .sterling-profile-modal{background:var(--bg-overlay)!important;backdrop-filter:blur(5px)}
 :root[data-appearance="lightv2"] .sterling-profile-modal .profile-panel.profile-panel-redesign{
   width:min(1020px,100%)!important;max-width:100%!important;
-  background:#fafafa!important;color:#31363b;border-color:#e2e4e7!important;
-  box-shadow:0 30px 90px rgba(16,24,34,.2)!important;
+  background:var(--bg-subtle)!important;color:#31363b;border-color:var(--lv2-line)!important;
+  box-shadow:0 30px 90px color-mix(in srgb, var(--lv2-shadow) 20%, transparent)!important;
 }
-:root[data-appearance="lightv2"] .profile-panel-redesign .profile-hero{background:#fff;border-color:#e7e9eb}
-:root[data-appearance="lightv2"] .profile-panel-redesign .profile-tabs{background:#fff}
+:root[data-appearance="lightv2"] .profile-panel-redesign .profile-hero{background:var(--lv2-paper);border-color:var(--lv2-line)}
+:root[data-appearance="lightv2"] .profile-panel-redesign .profile-tabs{background:var(--lv2-paper)}
 :root[data-appearance="lightv2"] .profile-panel-redesign .profile-tab.is-active{
-  background:#faeee6!important;color:#8a3e1d!important;border-color:#ead6cb!important;
+  background:var(--lv2-selected-bg)!important;color:var(--lv2-selected-ink)!important;border-color:var(--lv2-selected-line)!important;
 }
 :root[data-appearance="lightv2"] .profile-panel-redesign .profile-section-body{
-  background:#fff;overscroll-behavior:contain;scrollbar-width:thin;
+  background:var(--lv2-paper);overscroll-behavior:contain;scrollbar-width:thin;
 }
 :root[data-appearance="lightv2"] .profile-panel-redesign .profile-primary-action{
-  background:#fff!important;border:1px solid #a14a22!important;color:#8a3e1d!important;
+  background:var(--lv2-paper)!important;border:1px solid var(--st-accent)!important;color:var(--lv2-selected-ink)!important;
 }
-:root[data-appearance="lightv2"] .profile-panel-redesign .profile-primary-action:hover{background:#fff1e8!important}
+:root[data-appearance="lightv2"] .profile-panel-redesign .profile-primary-action:hover{background:var(--accent-soft)!important}
 :root[data-appearance="lightv2"] .profile-panel-redesign :is(button,input,select):focus-visible{
   outline:2px solid var(--border-focus)!important;outline-offset:2px!important;
 }
