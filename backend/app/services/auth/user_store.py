@@ -293,7 +293,23 @@ def verify_credentials(username: str, password: str) -> Optional["_User"]:
 
 
 def all_users(*, include_archived: bool = False) -> List["_User"]:
-    return [u for u in _users.values() if include_archived or u.archived_at_ms is None]
+    # The in-memory account cache is process-local. A removal committed by one
+    # worker must disappear from every worker's directory on its next request.
+    snapshot = list(_users.values())
+    if include_archived:
+        return snapshot
+    from app.services import db
+    if not db.is_available():
+        return [u for u in snapshot if u.archived_at_ms is None]
+    try:
+        with db._conn() as c:
+            visible_ids = {row['id'] for row in c.execute(
+                'SELECT id FROM users WHERE archived_at_ms IS NULL')}
+    except Exception as exc:
+        # On a damaged/unavailable directory, fail closed rather than expose a
+        # removed identity from a stale worker cache.
+        raise RuntimeError('User directory unavailable; reload denied.') from exc
+    return [u for u in snapshot if u.archived_at_ms is None and u.id in visible_ids]
 
 
 def has_active_admin_credential() -> bool:
