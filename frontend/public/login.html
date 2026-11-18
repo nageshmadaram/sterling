@@ -402,15 +402,19 @@ async function challengeLogin(challenge,epoch=state.epoch){
 }
 byId('password-form').addEventListener('submit',async event=>{
  event.preventDefault();if(state.busy)return;state.busy=true;status('');const epoch=++state.epoch;
+ const button=byId('password-form').querySelector('button[type=submit]');button.disabled=true;
  try{
   const payload=new URLSearchParams({username:byId('username').value,password:byId('password').value});
   const ctrl=new AbortController(), timeout=setTimeout(()=>ctrl.abort(),20000);pending.add(ctrl);
   let response;try{response=await fetch('/api/v1/auth/login',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:payload,cache:'no-store',credentials:'same-origin',signal:ctrl.signal});}finally{clearTimeout(timeout);pending.delete(ctrl);}
-  if(!response.ok)throw Error(response.status===429?'Too many attempts. Please try again.':'Invalid username or password.');
+  if(!response.ok)throw Error(response.status===429?'Too many attempts. Please try again.':([400,401,403].includes(response.status)?'Invalid username or password.':'Sterling sign-in is temporarily unavailable. Please retry.'));
   const result=await response.json();if(!current(epoch))return;
   byId('password').value='';await challengeLogin(result,epoch);
- }catch(error){if(current(epoch))status(error.message||'Sign-in unavailable.');}
- finally{if(current(epoch)){state.busy=false;syncVerify();}}
+ }catch(error){if(current(epoch))status(error?.name==='AbortError'
+  ?'Sign-in timed out. Check your connection and retry.'
+  :error?.name==='TypeError'?'Unable to reach Sterling. Check your connection and retry.'
+  :error.message||'Sign-in unavailable.');}
+ finally{if(current(epoch)){state.busy=false;button.disabled=false;syncVerify();}}
 });
 byId('mfa-form').addEventListener('submit',async event=>{
  event.preventDefault();if(state.busy)return;state.busy=true;syncVerify();status('');const epoch=state.epoch;
