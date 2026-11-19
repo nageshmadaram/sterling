@@ -5,9 +5,9 @@ set -Eeuo pipefail
 export GIT_PAGER=cat SYSTEMD_PAGER=cat PAGER=cat
 
 FROM=9bf8094194224e9828ccd3c13a3407c83dc60ac0
-TARGET=669d91a24bae9925370151dba6bf0f71a34424f7
+TARGET=1fc9597e1996c7ddc257bef2c84b92360052f9ca
 BACKEND=da35478086d324173b2033c01e79681c234f8845
-PR_HEAD=5aa49eb639524d4c648a8a6c3bd4bb8e80491790
+PR_HEAD=8297ccaec7fcd638e5e844f8c342c730f0b69b2f
 STAGER_SOURCE=6f8f157edb1bf697f43766c8d3658ed0c5f94db9
 RELEASE=release/simple-deployment-ui-compatible-backend-da354780-20261119
 FEATURE=feat/fair-deployment-pr-console-20261119
@@ -88,9 +88,16 @@ done < <(git diff --name-only "$FROM" "$TARGET")
 
 STAGER="$(mktemp "$ROOT/scripts/.pr740-stage-XXXXXXXX.py")"
 RUNNER="$(mktemp "$ROOT/scripts/.pr740-release-XXXXXXXX.py")"
-cleanup(){ rm -f -- "$STAGER" "$RUNNER"; }
+VALIDATOR="$(mktemp "$ROOT/scripts/.pr740-validator-XXXXXXXX.sh")"
+cleanup(){ rm -f -- "$STAGER" "$RUNNER" "$VALIDATOR"; }
 trap cleanup EXIT
 
+git show "$PR_HEAD:scripts/validate_deployment_v2.sh" > "$VALIDATOR" ||
+  fail "Cannot load exact source-validation helper"
+[[ "$(git hash-object "$VALIDATOR")" == "$(git rev-parse "$PR_HEAD:scripts/validate_deployment_v2.sh")" ]] ||
+  fail "Validation helper failed SHA check"
+echo "=== VALIDATE CURRENT PR HEAD: Python, TypeScript, Vite, Vitest ==="
+bash "$VALIDATOR" "$PR_HEAD" || fail "Current release candidate tests failed; no publication"
 git show "$STAGER_SOURCE:scripts/stage_immutable_ui.py" > "$STAGER" ||
   fail "Cannot load immutable staging helper"
 [[ "$(git hash-object "$STAGER")" == "$(git rev-parse "$STAGER_SOURCE:scripts/stage_immutable_ui.py")" ]] ||
