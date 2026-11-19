@@ -12,7 +12,14 @@ for(const width of [320,390,768,1440]){
   await page.goto('http://stellar.test/?sterling_login=1');
   await expect(page.getByRole('form',{name:'Sterling login'})).toBeVisible();
   await expect(page.getByRole('heading',{name:'Sign in'})).toBeVisible();
+  await expect(page.getByRole('main')).toHaveAttribute('data-login-presentation','classic');
+  await expect(page.getByRole('heading',{name:/One place/})).toHaveCount(0);
+  await page.getByRole('button',{name:'New',exact:true}).click();
+  await expect(page.getByRole('main')).toHaveAttribute('data-login-presentation','experience');
   await expect(page.getByRole('heading',{name:/One place/})).toBeVisible();
+  // The preference must survive navigation without any account tokens.
+  await page.reload();
+  await expect(page.getByRole('main')).toHaveAttribute('data-login-presentation','experience');
   await expect(page.getByRole('link',{name:'About',exact:true})).toBeVisible();
   const current=await page.evaluate(()=>{
    const input=document.querySelector<HTMLInputElement>('#sterling-username');
