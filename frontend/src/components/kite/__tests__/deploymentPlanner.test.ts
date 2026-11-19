@@ -33,6 +33,7 @@ describe('release planner source and override boundaries',()=>{
   const deploy={...RELEASE_DEFAULTS,action:'deploy' as const};
   expect(canGenerateDeployment(deploy,OPEN)).toMatch(/not merged/);
   expect(releaseCommand(deploy,OPEN).command).toBe('');
+  expect(canGenerateDeployment({...deploy,source:'compatible',releaseBranch:'release/approved'},OPEN)).toMatch(/not merged/);
   expect(releaseCommand({...deploy,action:'plan'},OPEN).command).toContain('plan --ref origin/main');
  });
  it('treats CI, public identity and updates as user-configurable but prevents unsafe combinations',()=>{
