@@ -184,7 +184,12 @@ def stage(sha: str, ref: str) -> None:
             "DISK_RESERVE: need 2 GiB free before npm build")
     # Stager reads git archive from immutable ref, creates a private temporary
     # source checkout and verifies two embedded SHA records.
-    shell(sys.executable, "scripts/stage_immutable_ui.py", sha, ref, timeout=1100)
+    print("Staging and validating immutable frontend", sha[:12], flush=True)
+    try:
+        result = shell(sys.executable, "scripts/stage_immutable_ui.py", sha, ref, timeout=1100)
+        print(result)
+    except Blocked:
+        raise Blocked("STAGE_FAILED: inspect .runtime/stack/isolated-stage-build.log") from None
     require(staged_valid(sha), "Immutable build failed validation")
 
 
@@ -240,10 +245,11 @@ def verified_local(sha: str) -> bool:
         return False
 
 
-def save_env(ref: str, auto: bool, target: Path) -> None:
+def save_env(ref: str, auto: bool, notify: bool, target: Path) -> None:
     lines = ENV.read_text().splitlines(keepends=True)
     overrides = {"STERLING_PUBLISH_REF": ref,
-                 "STERLING_PUBLISH_FETCH": "1" if auto else "0"}
+                 "STERLING_PUBLISH_FETCH": "1" if auto else "0",
+                 "STERLING_DEPLOY_NOTIFY": "1" if notify else "0"}
     out: list[str] = []
     seen: set[str] = set()
     for line in lines:
@@ -275,7 +281,7 @@ def deploy(info: dict, public: str, auto: bool, notify: bool) -> int:
     try:
         temp_env = ENV.parent / (".release-v2-" + str(os.getpid()) + ".tmp")
         try:
-            save_env(ref, auto, temp_env)
+            save_env(ref, auto, notify, temp_env)
             os.replace(temp_env, ENV)
         finally:
             temp_env.unlink(missing_ok=True)
@@ -309,10 +315,10 @@ def deploy(info: dict, public: str, auto: bool, notify: bool) -> int:
             "public_origin": EXPECTED_HOST, "updates": "auto" if auto else "pinned",
             "broker_backend_restarted": False, "notify_requested": notify,
         }, indent=2))
-        # Existing supervisor notification policy is authoritative. Never
-        # manufacture a successful Telegram delivery from this command.
+        # The reviewed supervisor owns the actual notification attempt.
+        # This option only enables/disables attempts, never claims delivery.
         if notify:
-            print("Notification: publisher policy controls delivery; delivery not verified")
+            print("Notification enabled; delivery not independently verified")
         shutil.rmtree(backup)
         if not public_ok and public == "required":
             print("PUBLIC_VERIFICATION_REQUIRED: local release retained; public status unverified", file=sys.stderr)
