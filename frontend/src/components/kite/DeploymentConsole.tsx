@@ -56,9 +56,9 @@ export function DeploymentConsole({report,selectedTarget,selectedPr}:{
    <span className="deploy-v2-mode">Frontend-only release</span>
   </header>
   <div className="deploy-v2-facts" role="list" aria-label="Selected PR and release status">
-   <StatusCard label="1 · Source" value={targetLabel+' · '+prState} detail={'Source SHA '+short(sourceSha)} state={selectedTarget==='main'||selectedPr?'ok':'unknown'}/>
+   <StatusCard label="1 · Source" value={targetLabel+' · '+prState} detail={'Source SHA '+short(sourceSha)} state={report&&!report.stale&&(selectedTarget==='main'||selectedPr?.state==='merged')?'ok':'unknown'}/>
    <StatusCard label="2 · CI" value={selectedPr?prCi.replace(/_/g,' '):'See checks above'}
-    detail="Provider outcomes are evidence, not proof tests executed" state={selectedPr?.ci.status==='completed'?'ok':selectedPr?.ci.status==='failed'?'warn':'unknown'}/>
+    detail="Provider outcomes are evidence, not proof tests executed" state={selectedPr?.ci.status==='failed'?'warn':'unknown'}/>
    <StatusCard label="3 · Running site" value={published?short(published):'Unverified'}
     detail={published?'Three fresh site identities agree':'Publication must be checked independently'} state={published?'ok':'unknown'}/>
   </div>
