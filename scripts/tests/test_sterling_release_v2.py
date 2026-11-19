@@ -81,7 +81,7 @@ class ReleaseWorkflowTests(unittest.TestCase):
 
             def fake_git(*args,**kwargs):
                 if args[0]=="diff":
-                    return "backend/tests/test_only.py"
+                    return "backend/tests/test_pull_request_report.py"
                 return "c"*40
 
             with mock.patch.object(M, "ENV", root/"backend.env"), \
