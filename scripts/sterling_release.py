@@ -1,0 +1,375 @@
+#!/usr/bin/env python3
+"""Sterling release v2: one operator action; immutable frontend; fail-closed backend.
+
+Commands:
+  plan    Read-only comparison of running backend, published frontend and selected ref.
+  deploy  Stage if necessary, select a publisher ref and verify local + public identity.
+  status  Show observed state; no publication side effects.
+
+This runs on the self-hosted Ubuntu operator computer, never inside an API
+request, browser, GitHub CI runner or the broker execution engine.
+"""
+from __future__ import annotations
+
+import argparse
+import contextlib
+import fcntl
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+
+ROOT = Path(__file__).resolve().parents[1]
+STATE = ROOT / ".runtime/stack"
+ENV = ROOT / "backend/.env"
+EXPECTED_HOST = "https://www.sterlinghq.me"
+SHA = re.compile(r"^[a-f0-9]{40}$")
+RELEASE_REF = re.compile(r"^refs/remotes/origin/release/[A-Za-z0-9][A-Za-z0-9._/-]{0,150}$")
+CONTRACTS = (
+    "scripts/serve_frontend.mjs",
+    "frontend/vite.config.ts",
+    "frontend/buildBackendFingerprint.ts",
+    "frontend/src/utils/api.ts",
+    "frontend/src/appearance/preferences.ts",
+)
+
+
+class Blocked(RuntimeError):
+    pass
+
+
+def require(condition: bool, reason: str) -> None:
+    if not condition:
+        raise Blocked(reason)
+
+
+def shell(*argv: str, timeout: int = 20, check: bool = True) -> str:
+    p = subprocess.run(argv, cwd=ROOT, capture_output=True, text=True,
+                       timeout=timeout, check=False)
+    if check and p.returncode:
+        raise Blocked("Command unavailable or failed: " + Path(argv[0]).name)
+    return p.stdout.strip()
+
+
+def git(*args: str, check: bool = True) -> str:
+    return shell("git", *args, check=check)
+
+
+def ref_allowed(ref: str) -> bool:
+    if ref == "origin/main":
+        return True
+    return bool(RELEASE_REF.fullmatch(ref) and all(
+        x not in ("", ".", "..") for x in ref.split("/")))
+
+
+def status() -> dict:
+    value = json.loads(shell("./sterling.sh", "status", timeout=12))
+    require(isinstance(value, dict), "Runtime status invalid")
+    return value
+
+
+def backend_identity() -> str:
+    request = urllib.request.Request(
+        "http://127.0.0.1:8000/api/v1/health/live",
+        headers={"Accept": "application/json", "User-Agent": "Sterling-Release-V2/1"},
+    )
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    with opener.open(request, timeout=6) as response:
+        raw = json.load(response)
+    value = raw.get("backend_sha") if isinstance(raw, dict) else None
+    require(isinstance(value, str) and bool(SHA.fullmatch(value)),
+            "Cannot verify exact running backend identity")
+    return value
+
+
+def service_pid(name: str) -> int:
+    require(shell("systemctl", "--user", "show", name,
+                  "-p", "ActiveState", "--value") == "active", name + " inactive")
+    value = shell("systemctl", "--user", "show", name, "-p", "MainPID", "--value")
+    require(value.isdigit() and int(value) > 1, name + " PID unavailable")
+    return int(value)
+
+
+def target_commit(ref: str, update: bool) -> str:
+    require(ref_allowed(ref), "Only origin/main or origin/release/* is allowed")
+    if update:
+        branch = "main" if ref == "origin/main" else ref[len("refs/remotes/origin/"):]
+        shell("git", "fetch", "--no-tags", "origin",
+              f"refs/heads/{branch}:refs/remotes/origin/{branch}", timeout=60)
+    sha = git("rev-parse", "--verify", f"{ref}^{{commit}}")
+    require(bool(SHA.fullmatch(sha)), "Target commit invalid")
+    return sha
+
+
+def preflight(ref: str, expected: str | None, update: bool) -> dict:
+    require(ENV.is_file() and not ENV.is_symlink(),
+            "Existing backend environment missing or symlinked")
+    require(STATE.is_dir() and not STATE.is_symlink(),
+            "Running release state unavailable")
+    backend_pid = service_pid("sterling-backend.service")
+    service_pid("sterling-web.service")
+    s = status()
+    require(s.get("manager_running") is True and
+            s.get("gateway_running") is True and s.get("backend_ready") is True and
+            s.get("backend_process_verified") is True,
+            "Verified backend / presentation supervisor required")
+    require(s.get("mode") == "named" and
+            s.get("cloudflare_url") == EXPECTED_HOST,
+            "Unexpected public hostname or tunnel mode")
+    backend = backend_identity()
+    require(s.get("backend_runtime_sha") == backend,
+            "Status and live backend identities disagree")
+    target = target_commit(ref, update)
+    if expected:
+        require(bool(SHA.fullmatch(expected)) and expected == target,
+                "Selected ref moved; expected SHA mismatch")
+    # The backend, including dependencies/configuration, must be byte-for-byte
+    # the same exact Git tree as the running process's startup commit.
+    require(git("rev-parse", f"{backend}:backend") ==
+            git("rev-parse", f"{target}:backend"),
+            "BACKEND_CHANGE: requires a separate, reviewed backend rollout")
+    for path in CONTRACTS:
+        require(git("rev-parse", f"{backend}:{path}") ==
+                git("rev-parse", f"{target}:{path}"),
+                "GATEWAY_OR_API_CONTRACT_CHANGE: " + path)
+    current = STATE / "published"
+    require(current.is_symlink(), "Missing immutable published release pointer")
+    resolved = current.resolve(strict=True)
+    require(resolved.parent == (STATE / "releases").resolve() and
+            bool(SHA.fullmatch(resolved.name)),
+            "Current release symlink outside immutable release directory")
+    previous = resolved.name
+    # A compatible release branch may diverge from origin/main, but an actual
+    # downgrade relative to the currently serving frontend is never automatic.
+    ancestor = subprocess.run(
+        ["git", "merge-base", "--is-ancestor", previous, target],
+        cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        timeout=15, check=False,
+    ).returncode == 0
+    require(target == previous or ancestor,
+            "DIVERGENT_RELEASE: select a descendant; never force-rewind")
+    require(s.get("release_commit") == previous,
+            "Status disagrees with current immutable published pointer")
+    return {"target": target, "backend": backend, "backend_pid": backend_pid,
+            "previous": previous, "ref": ref, "manager_ref": s.get("release_ref")}
+
+
+def staged_valid(sha: str) -> bool:
+    release = STATE / "releases" / sha
+    if release.is_symlink() or not (release / "index.html").is_file():
+        return False
+    try:
+        return (
+            json.loads((release / "sterling-build.json").read_text()).get("sha") == sha
+            and json.loads((release / "sterling-changelog.json").read_text()).get("buildSha") == sha
+        )
+    except (ValueError, OSError, TypeError):
+        return False
+
+
+def stage(sha: str, ref: str) -> None:
+    if staged_valid(sha):
+        print("Build: already staged and identity-verified")
+        return
+    require(shutil.disk_usage(STATE).free >= 2 * 1024 ** 3,
+            "DISK_RESERVE: need 2 GiB free before npm build")
+    # Stager reads git archive from immutable ref, creates a private temporary
+    # source checkout and verifies two embedded SHA records.
+    shell(sys.executable, "scripts/stage_immutable_ui.py", sha, ref, timeout=1100)
+    require(staged_valid(sha), "Immutable build failed validation")
+
+
+def optional_ci(sha: str, policy: str) -> str:
+    if policy == "advisory":
+        return "CI advisory: no test pass is inferred"
+    # Offline/private GitHub? Strict mode must fail instead of inventing a pass.
+    require(shutil.which("gh") is not None, "CI_REQUIRED: GitHub CLI not installed")
+    p = subprocess.run(
+        ["gh", "api", f"repos/nageshmadaram/sterling/commits/{sha}/check-runs",
+         "--jq", "[.check_runs[] | {status,conclusion}]"],
+        cwd=ROOT, capture_output=True, text=True, timeout=25, check=False,
+    )
+    require(p.returncode == 0, "CI_REQUIRED: cannot read GitHub check runs")
+    try:
+        rows = json.loads(p.stdout)
+    except ValueError:
+        raise Blocked("CI_REQUIRED: malformed check-run evidence") from None
+    require(isinstance(rows, list) and len(rows) > 0 and all(
+        isinstance(row, dict) and row.get("status") == "completed" and
+        row.get("conclusion") in ("success", "neutral") for row in rows
+    ), "CI_REQUIRED: incomplete or failing GitHub check runs")
+    return f"{len(rows)} GitHub checks completed successfully (test execution separate)"
+
+
+def checked_public(sha: str) -> bool:
+    # Prefer the signed release probe. Inaccessible public signatures must
+    # remain unverified; never treat DNS or HTTP 200 as an identity match.
+    try:
+        from scripts.release_probe import probe_headers
+        url = EXPECTED_HOST + "/__sterling_web_health"
+        req = urllib.request.Request(url, headers={
+            "Accept": "application/json", **probe_headers(url)
+        })
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open(req, timeout=8) as response:
+            data = json.load(response)
+        return data.get("service") == "sterling-web" and data.get("ready") is True and data.get("release_commit") == sha
+    except (OSError, ValueError, TypeError, urllib.error.URLError):
+        return False
+
+
+def verified_local(sha: str) -> bool:
+    try:
+        from scripts.release_probe import probe_headers
+        url = "http://127.0.0.1:5180/__sterling_web_health"
+        req = urllib.request.Request(url, headers=probe_headers(url))
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open(req, timeout=4) as response:
+            data = json.load(response)
+        return data.get("service") == "sterling-web" and data.get("ready") is True and data.get("release_commit") == sha
+    except (OSError, ValueError, TypeError, urllib.error.URLError):
+        return False
+
+
+def save_env(ref: str, auto: bool, target: Path) -> None:
+    lines = ENV.read_text().splitlines(keepends=True)
+    overrides = {"STERLING_PUBLISH_REF": ref,
+                 "STERLING_PUBLISH_FETCH": "1" if auto else "0"}
+    out: list[str] = []
+    seen: set[str] = set()
+    for line in lines:
+        key, sep, _ = line.partition("=")
+        key = key.strip()
+        if sep and key in overrides:
+            if key not in seen:
+                out.append(f"{key}={overrides[key]}\n")
+                seen.add(key)
+        else:
+            out.append(line)
+    if out and not out[-1].endswith("\n"):
+        out.append("\n")
+    for key, value in overrides.items():
+        if key not in seen:
+            out.append(f"{key}={value}\n")
+    target.write_text("".join(out))
+    os.chmod(target, 0o600)
+
+
+def deploy(info: dict, public: str, auto: bool, notify: bool) -> int:
+    sha, ref = info["target"], info["ref"]
+    before_pid = info["backend_pid"]
+    backup = Path(tempfile.mkdtemp(prefix=".release-v2-", dir=STATE))
+    os.chmod(backup, 0o700)
+    backup_env = backup / "backend.env"
+    shutil.copy2(ENV, backup_env)
+    was_activated = False
+    try:
+        temp_env = ENV.parent / (".release-v2-" + str(os.getpid()) + ".tmp")
+        try:
+            save_env(ref, auto, temp_env)
+            os.replace(temp_env, ENV)
+        finally:
+            temp_env.unlink(missing_ok=True)
+        was_activated = True
+        shell("systemctl", "--user", "restart", "sterling-web.service", timeout=30)
+        local_ok = False
+        for _ in range(35):
+            require(service_pid("sterling-backend.service") == before_pid,
+                    "Backend PID changed; inspect broker recovery separately")
+            latest = status()
+            local_ok = (
+                latest.get("release_ref") == ref
+                and latest.get("release_commit") == sha
+                and latest.get("backend_runtime_sha") == info["backend"]
+                and latest.get("gateway_running") is True
+                and latest.get("backend_ready") is True
+                and verified_local(sha)
+            )
+            if local_ok:
+                break
+            time.sleep(2)
+        require(local_ok, "LOCAL_PUBLICATION_FAILED")
+        public_ok = checked_public(sha)
+        if public == "required":
+            require(public_ok, "PUBLIC_IDENTITY_UNVERIFIED")
+        print(json.dumps({
+            "result": "deployed" if public_ok else "local_deployed_public_unverified",
+            "source_sha": sha, "backend_sha": info["backend"],
+            "local_verified": True, "public_verified": public_ok,
+            "public_origin": EXPECTED_HOST, "updates": "auto" if auto else "pinned",
+            "broker_backend_restarted": False, "notify_requested": notify,
+        }, indent=2))
+        # Existing supervisor notification policy is authoritative. Never
+        # manufacture a successful Telegram delivery from this command.
+        if notify:
+            print("Notification: publisher policy controls delivery; delivery not verified")
+        shutil.rmtree(backup)
+        return 0 if public_ok else 3
+    except BaseException:
+        if was_activated:
+            print("Publication unsuccessful: restoring prior publisher settings", file=sys.stderr)
+            shutil.copy2(backup_env, ENV)
+            try:
+                shell("systemctl", "--user", "restart", "sterling-web.service", timeout=30)
+            except Exception:
+                print("Web-only config recovery needs inspection", file=sys.stderr)
+        print(f"Recovery evidence retained: {backup}", file=sys.stderr)
+        raise
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("command", choices=("status", "plan", "deploy"))
+    parser.add_argument("--ref", default="origin/main")
+    parser.add_argument("--sha", help="Expected immutable target SHA; refuses moved refs")
+    parser.add_argument("--ci", choices=("advisory", "required"), default="advisory")
+    parser.add_argument("--public", choices=("best-effort", "required"), default="best-effort")
+    parser.add_argument("--updates", choices=("pinned", "auto"), default="pinned")
+    parser.add_argument("--notify", choices=("on", "off"), default="on")
+    parser.add_argument("--yes", action="store_true", help="Acknowledge operator deploy intent")
+    args = parser.parse_args()
+    os.chdir(ROOT)
+    if args.command == "status":
+        s = status()
+        for k in ("release_ref", "release_commit", "release_target_commit",
+                  "release_stale", "release_error", "backend_runtime_sha",
+                  "local_release_commit", "cloudflare_release_commit"):
+            print(f"{k}: {s.get(k)}")
+        return 0
+    require(args.updates != "auto" or args.ref == "origin/main",
+            "Auto-follow is allowed only for origin/main")
+    require(args.command != "deploy" or args.yes,
+            "Explicit --yes is required to activate the presentation service")
+    if args.command == "plan":
+        info = preflight(args.ref, args.sha, update=False)
+        print(json.dumps({**info, "ci": args.ci, "public": args.public,
+            "updates": args.updates, "notify": args.notify,
+            "hard_gates": ["immutable source", "unchanged broker backend tree",
+                           "unchanged gateway/API contracts", "no release rewind",
+                           "local committed build", "backend PID preservation"],
+            "next": "deploy --yes (operator action; no backend service restart)",
+        }, indent=2))
+        return 0
+    require(STATE.is_dir(), "Host release manager is unavailable")
+    with (STATE / "release-v2.lock").open("a+b") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        info = preflight(args.ref, args.sha, update=True)
+        print("Target:", info["target"], "Running backend:", info["backend"])
+        print(optional_ci(info["target"], args.ci))
+        stage(info["target"], args.ref)
+        return deploy(info, args.public, args.updates == "auto", args.notify == "on")
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except (Blocked, OSError, ValueError, subprocess.TimeoutExpired) as error:
+        print("BLOCKED:", str(error).split("\n")[0][:260], file=sys.stderr)
+        raise SystemExit(2)
