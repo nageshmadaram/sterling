@@ -30,6 +30,24 @@ class ReleaseWorkflowTests(unittest.TestCase):
                       "refs/remotes/origin/release/$(touch /tmp/unsafe)"):
             self.assertFalse(M.ref_allowed(value))
 
+
+    def test_only_verified_named_or_quick_cloudflare_origin_is_allowed(self):
+        self.assertEqual(M.approved_origin({
+            "mode":"named","cloudflare_url":M.EXPECTED_HOST
+        }),M.EXPECTED_HOST)
+        self.assertEqual(M.approved_origin({
+            "mode":"quick","cloudflare_url":"https://safe-123.trycloudflare.com"
+        }),"https://safe-123.trycloudflare.com")
+        for mode,origin in [
+            ("named","https://evil.example"),
+            ("quick","https://www.sterlinghq.me"),
+            ("named","https://www.sterlinghq.me.evil.invalid"),
+            ("named","https://www.sterlinghq.me/path"),
+            ("named","https://www.sterlinghq.me?secret=1"),
+        ]:
+            with self.assertRaises(M.Blocked):
+                M.approved_origin({"mode":mode,"cloudflare_url":origin})
+
     def test_notification_and_tracking_are_atomic_explicit_overrides(self):
         with tempfile.TemporaryDirectory() as dirname:
             old = Path(dirname)/"backend.env"
@@ -114,7 +132,7 @@ class ReleaseWorkflowTests(unittest.TestCase):
                     "backend_listener_pids":[456],"backend_process_verified":True}
             info={"target":TARGET,"ref":"refs/remotes/origin/release/approved",
                   "backend":BACKEND,"backend_pid":123,"backend_listener_pids":[456],
-                  "previous":BACKEND}
+                  "previous":BACKEND,"origin":M.EXPECTED_HOST}
             with mock.patch.object(M,"STATE",state),mock.patch.object(M,"ENV",env), \
                  mock.patch.object(M,"shell",return_value=""), \
                  mock.patch.object(M,"status",return_value=report), \
