@@ -16,7 +16,7 @@ const validOrigin=(value:string|null|undefined)=>{
  try{
   const u=new URL(value);
   return !u.username&&!u.password&&!u.search&&!u.hash&&u.pathname==='/'&&(
-   u.protocol==='https:'&&/^[a-z0-9-]+\.trycloudflare\.com$/.test(u.hostname)&&!u.port||
+   u.protocol==='https:'&&(/^[a-z0-9-]+\.trycloudflare\.com$/.test(u.hostname)||u.hostname==='www.sterlinghq.me')&&!u.port||
    u.protocol==='http:'&&u.hostname==='127.0.0.1'&&['5174','5180'].includes(u.port));
  }catch{return false;}
 };
