@@ -1,0 +1,42 @@
+/* A concise, high-contrast operator planner. Source and evidence are separate. */
+.deploy-v2{display:grid;gap:16px;margin-top:24px;padding:20px;border:1px solid var(--rc-border);border-radius:var(--sdl-radius-lg,15px);background:var(--rc-card);color:var(--rc-text);min-width:0;max-width:100%;box-sizing:border-box}
+.deploy-v2 *{box-sizing:border-box}
+.deploy-v2-header{display:flex;justify-content:space-between;align-items:start;gap:12px;flex-wrap:wrap}
+.deploy-v2-header>div{flex:1 1 300px}
+.deploy-v2-eyebrow{font-size:var(--sdl-type-caption-size,11px);font-weight:800;letter-spacing:.12em;color:var(--rc-muted)}
+.deploy-v2 h3{font-size:clamp(20px,3vw,27px);margin:6px 0;letter-spacing:-.025em}
+.deploy-v2 h4{margin:0 0 12px;font-size:var(--sdl-type-callout-size,16px)}
+.deploy-v2 p{font-size:var(--sdl-type-footnote-size,13px);line-height:1.55;color:var(--rc-muted);margin:6px 0}
+.deploy-v2-mode{font-weight:700;font-size:var(--sdl-type-caption-size,11px);border:1px solid var(--rc-border);border-radius:999px;padding:7px 11px;white-space:nowrap}
+.deploy-v2-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.deploy-v2-fact{display:flex;flex-direction:column;gap:5px;padding:13px;min-width:0;background:var(--rc-inset);border:1px solid var(--rc-border);border-radius:var(--sdl-radius-md,10px)}
+.deploy-v2-fact[data-state=ok]{border-left:3px solid var(--dv-good,var(--rc-border))}
+.deploy-v2-fact[data-state=warn]{border-left:3px solid var(--dv-bad,var(--rc-accent))}
+.deploy-v2-fact[data-state=unknown]{border-left:3px dashed var(--rc-border)}
+.deploy-v2-fact>span,.deploy-v2-fact small{font-size:var(--sdl-type-caption-size,11px);color:var(--rc-muted);overflow-wrap:anywhere}
+.deploy-v2-fact strong{font-size:var(--sdl-type-footnote-size,13px);overflow-wrap:anywhere}
+.deploy-v2-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.deploy-v2-card{min-width:0;display:grid;align-content:start;gap:11px;border:1px solid var(--rc-border);border-radius:var(--sdl-radius-md,10px);padding:15px;background:var(--rc-inset)}
+.deploy-v2-card label{min-width:0;display:grid;gap:5px;font-size:var(--sdl-type-footnote-size,13px);font-weight:650}
+.deploy-v2-card :is(select,input){width:100%;min-width:0;max-width:100%;min-height:40px;padding:9px 10px;font:inherit;font-weight:400;color:var(--rc-text);background:var(--rc-card);border:1px solid var(--rc-border);border-radius:var(--sdl-radius-md,8px)}
+.deploy-v2-card label small{font-weight:400;font-size:var(--sdl-type-caption-size,11px);color:var(--rc-muted)}
+.deploy-v2 button{min-height:40px;padding:8px 13px;cursor:pointer;border:1px solid var(--rc-border);border-radius:var(--sdl-radius-md,8px);font:inherit;font-size:var(--sdl-type-footnote-size,13px);font-weight:650;color:var(--rc-text);background:var(--rc-card)}
+.deploy-v2 button:disabled{opacity:.5;cursor:not-allowed}
+.deploy-v2 :focus-visible{outline:2px solid var(--rc-accent);outline-offset:2px}
+.deploy-v2-expand{justify-self:start}
+.deploy-v2-invariants{padding:12px;border-radius:var(--sdl-radius-md,8px);border:1px solid var(--rc-border);background:var(--rc-card)}
+.deploy-v2-invariants strong{display:block;font-size:var(--sdl-type-footnote-size,13px)}
+.deploy-v2-invariants small{display:block;font-size:var(--sdl-type-caption-size,11px);line-height:1.5;color:var(--rc-muted)}
+.deploy-v2-hint,.deploy-v2-notice{padding:10px 12px;border-left:3px solid var(--rc-accent);background:var(--rc-inset);border-radius:var(--sdl-radius-sm,7px)}
+.deploy-v2-command{min-width:0;border:1px solid var(--rc-border);border-radius:var(--sdl-radius-md,10px);padding:14px}
+.deploy-v2-command>div:first-child{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+.deploy-v2-command>div:first-child strong{font-size:var(--sdl-type-footnote-size,13px)}
+.deploy-v2-command>div:first-child span{font-size:var(--sdl-type-caption-size,11px);color:var(--rc-muted)}
+.deploy-v2-command pre{white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%;max-height:260px;overflow:auto;background:var(--rc-inset);color:var(--rc-text);border-radius:var(--sdl-radius-sm,7px);padding:12px;font-size:12px;line-height:1.55}
+.deploy-v2-command pre code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+@media(max-width:780px){
+ .deploy-v2{padding:12px;gap:12px}
+ .deploy-v2-facts,.deploy-v2-grid{grid-template-columns:minmax(0,1fr)}
+ .deploy-v2-header{gap:7px}
+ .deploy-v2-mode{white-space:normal}
+}
