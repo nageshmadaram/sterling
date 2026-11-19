@@ -230,3 +230,16 @@ it('removes cached deployment locations after viewing permission is revoked',asy
  await waitFor(()=>expect(screen.queryByText('All 3 verified')).toBeNull());
  expect(screen.queryByText('current-tunnel.trycloudflare.com ↗')).toBeNull();
 });
+
+
+it('accepts only the exact Sterling named Cloudflare hostname as a verified public site',()=>{
+ const data=sampleDelivery();
+ data.runtime.sites[2].url='https://www.sterlinghq.me';
+ expect(validDelivery(data)).toBe(true);
+ data.runtime.sites[2].url='https://www.sterlinghq.me.evil.invalid';
+ expect(validDelivery(data)).toBe(false);
+ data.runtime.sites[2].url='https://www.sterlinghq.me/path';
+ expect(validDelivery(data)).toBe(false);
+ data.runtime.sites[2].url='https://www.sterlinghq.me?token=abc';
+ expect(validDelivery(data)).toBe(false);
+});
