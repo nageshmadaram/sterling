@@ -8,7 +8,7 @@
 3. Use **Release without the guesswork** to configure a deployment source.
    Selected PR and deployment ref are distinct: an open PR is never directly
    published to production, and a merged PR alone does not prove deployment.
-4. Choose **Inspect plan** (read-only) or **Publish on Ubuntu**.
+4. Choose **Inspect plan** (no service changes; fetches the selected Git ref) or **Publish on Ubuntu**.
    The UI generates a command, which the authorized operator runs locally.
 5. Verify the exact CLI result, service identities and local/Cloudflare builds.
 
@@ -39,7 +39,7 @@ backend's immutable SHA, not the local checkout HEAD.
 | Public verification | best-effort | required | Best effort retains verified local UI when public signed probe fails. Required mode returns incomplete but does not undo verified local UI |
 | Updates | pinned | auto | Auto-follow allowed only for main; never bypasses backend compatibility |
 | Notification | on | off | Presentation supervisor notification attempts only; no claim of actual delivery |
-| Action | plan | deploy --yes | Plan has no publication effects. Deploy requires operator action |
+| Action | plan | deploy --yes | Plan fetches the selected Git ref but has no publication effects. Deploy requires operator action |
 
 The user can modify operational preferences, not GitHub branch protection or
 live-trading approvals. Advisory CI never means tests passed. Production backend
