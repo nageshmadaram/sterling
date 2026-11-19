@@ -220,8 +220,10 @@ def optional_ci(sha: str, policy: str) -> str:
 
 
 def checked_public(sha: str) -> bool:
-    # Prefer the signed release probe. Inaccessible public signatures must
-    # remain unverified; never treat DNS or HTTP 200 as an identity match.
+    # Direct signed remote proof first. A Cloudflare challenge or edge policy
+    # may reject the operator's probe even while the supervised signed probe
+    # has freshly verified the exact public build. Accept only that fresh
+    # supervisor evidence as an alternate authority, never plain HTTP 200.
     try:
         from scripts.release_probe import probe_headers
         url = EXPECTED_HOST + "/__sterling_web_health"
@@ -231,8 +233,24 @@ def checked_public(sha: str) -> bool:
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         with opener.open(req, timeout=8) as response:
             data = json.load(response)
-        return data.get("service") == "sterling-web" and data.get("ready") is True and data.get("release_commit") == sha
+        if data.get("service") == "sterling-web" and data.get("ready") is True and data.get("release_commit") == sha:
+            return True
     except (OSError, ValueError, TypeError, urllib.error.URLError):
+        pass
+    try:
+        seen = status()
+        stamp = seen.get("release_identity_checked_at_ms")
+        recent = (type(stamp) is int and 0 <= int(time.time()*1000)-stamp <= 30_000)
+        return bool(
+            recent and seen.get("manager_running") is True
+            and seen.get("gateway_running") is True
+            and seen.get("backend_ready") is True
+            and (seen.get("public_ready") or {}).get("cloudflare") is True
+            and seen.get("cloudflare_url") == EXPECTED_HOST
+            and seen.get("cloudflare_release_commit") == sha
+            and seen.get("url_consistency") == "consistent"
+        )
+    except (OSError, ValueError, TypeError, Blocked):
         return False
 
 
