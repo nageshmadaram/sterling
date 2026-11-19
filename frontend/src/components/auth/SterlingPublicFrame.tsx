@@ -1,13 +1,31 @@
 import type {ReactNode} from 'react';
 import {SterlingLogo} from '../SterlingLogo';
+import type {LoginPresentation} from './loginPresentation';
 
-/** An intentionally entitlement-neutral entry point: no KITE or market data is
- * disclosed before the server has authenticated the account and resolved grants. */
-export function SterlingPublicFrame({children,phase}:{children:ReactNode;phase:'login'|'mfa'|'backup'}) {
-  return <main id="sterling-main" className="sterling-signin sx-auth" data-auth-phase={phase}>
+function PresentationPicker({value,onChange}:{value:LoginPresentation;onChange:(choice:LoginPresentation)=>void}) {
+  return <div className="sx-presentation-picker" role="group" aria-label="Choose login design">
+    <button type="button" aria-pressed={value==='classic'} onClick={()=>onChange('classic')}>Classic</button>
+    <button type="button" aria-pressed={value==='experience'} onClick={()=>onChange('experience')}>New</button>
+  </div>;
+}
+
+/** Both login presentations use the same authentication forms and server checks.
+ * Selection changes presentation only: no challenge, session or form reset. */
+export function SterlingPublicFrame({children,phase,presentation,onPresentationChange}:{children:ReactNode;phase:'login'|'mfa'|'backup';presentation:LoginPresentation;onPresentationChange:(choice:LoginPresentation)=>void}) {
+  if(presentation==='classic')return <main id="sterling-main" className="sterling-signin sx-auth sx-auth--classic" data-auth-phase={phase} data-login-presentation="classic">
+    <header className="sx-classic-header">
+      <a className="sx-classic-brand" href="/login" aria-label="Sterling sign in">STERLING</a>
+      <PresentationPicker value={presentation} onChange={onPresentationChange}/>
+    </header>
+    <section className="sx-auth-panel sx-classic-panel" aria-label="Account access">
+      {children}
+    </section>
+  </main>;
+  return <main id="sterling-main" className="sterling-signin sx-auth" data-auth-phase={phase} data-login-presentation="experience">
     <header className="sx-public-header">
       <a className="sx-public-brand" href="/login" aria-label="Sterling sign in"><SterlingLogo size={30}/><span>Sterling</span></a>
       <nav aria-label="Information"><a href="/about">About</a><a href="/help">Help</a></nav>
+      <PresentationPicker value={presentation} onChange={onPresentationChange}/>
     </header>
     <section className="sx-auth-story" aria-label="Sterling introduction">
       <div className="sx-auth-story-copy">
