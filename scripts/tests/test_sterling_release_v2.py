@@ -96,7 +96,8 @@ class ReleaseWorkflowTests(unittest.TestCase):
                       "backend_ready":True,"backend_process_verified":True,
                       "mode":"named","cloudflare_url":M.EXPECTED_HOST,
                       "backend_runtime_sha":BACKEND,"release_commit":BACKEND,
-                      "backend_listener_pids":[456]}
+                      "backend_listener_pids":[456],
+                      "manager_script_kind":"pinned","release_ref":"origin/main"}
 
             def fake_git(*args,**kwargs):
                 if args[0]=="diff":
