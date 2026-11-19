@@ -130,11 +130,15 @@ def preflight(ref: str, expected: str | None, update: bool) -> dict:
     if expected:
         require(bool(SHA.fullmatch(expected)) and expected == target,
                 "Selected ref moved; expected SHA mismatch")
-    # The backend, including dependencies/configuration, must be byte-for-byte
-    # the same exact Git tree as the running process's startup commit.
-    require(git("rev-parse", f"{backend}:backend") ==
-            git("rev-parse", f"{target}:backend"),
-            "BACKEND_CHANGE: requires a separate, reviewed backend rollout")
+    # Only the backend tests/ directory is nonruntime; they are not installed
+    # by this frontend publisher. All other backend deltas are blocked.
+    changed_backend = git("diff", "--name-only", "--no-renames", backend,
+                          target, "--", "backend").splitlines()
+    unsafe_backend = [path for path in changed_backend
+                      if not path.startswith("backend/tests/")]
+    require(not unsafe_backend,
+            "BACKEND_CHANGE: separate backend rollout required: " +
+            ", ".join(unsafe_backend[:3]))
     for path in CONTRACTS:
         require(git("rev-parse", f"{backend}:{path}") ==
                 git("rev-parse", f"{target}:{path}"),
@@ -365,10 +369,18 @@ def main() -> int:
     require(args.command != "deploy" or args.yes,
             "Explicit --yes is required to activate the presentation service")
     if args.command == "plan":
-        info = preflight(args.ref, args.sha, update=False)
+        try:
+            info = preflight(args.ref, args.sha, update=False)
+        except Blocked as error:
+            print(json.dumps({
+                "result": "blocked", "reason": str(error),
+                "next": "Choose a compatible frontend-only release, or use the coordinated backend rollout.",
+                "service_changes": False,
+            }, indent=2))
+            return 0  # A blocked PLAN is an observation, not an execution failure.
         print(json.dumps({**info, "ci": args.ci, "public": args.public,
             "updates": args.updates, "notify": args.notify,
-            "hard_gates": ["immutable source", "unchanged broker backend tree",
+            "hard_gates": ["immutable source", "unchanged broker runtime",
                            "unchanged gateway/API contracts", "no release rewind",
                            "local committed build", "backend PID preservation"],
             "next": "deploy --yes (operator action; no backend service restart)",
