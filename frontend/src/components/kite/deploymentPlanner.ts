@@ -34,8 +34,9 @@ export function canGenerateDeployment(settings:DeploymentSettings,selectedPr:PrS
   return 'This PR is not merged. Inspect it, or select a separately authorized compatible release.';
  return null;
 }
-/** The immutable main script is placed under scripts/ so its __file__ root
- * remains Sterling. Only an operator on the host can run the command. */
+/** Fetch the audited operator from its tested immutable PR commit; a
+ * frontend-only release can be deployed while newer main is incompatible.
+ * Only the authorized Ubuntu operator executes commands. */
 export function releaseCommand(settings:DeploymentSettings,selectedPr:PrSummary|null){
  const reason=canGenerateDeployment(settings,selectedPr);
  if(reason)return {command:'',reason};
@@ -47,10 +48,12 @@ export function releaseCommand(settings:DeploymentSettings,selectedPr:PrSummary|
  const command=[
   '(',
   'cd "$HOME/Sterling" &&',
-  'git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main &&',
+  'git fetch --no-tags origin refs/heads/feat/fair-deployment-pr-console-20261119:refs/remotes/origin/feat/fair-deployment-pr-console-20261119 &&',
+  'git merge-base --is-ancestor 5aa49eb639524d4c648a8a6c3bd4bb8e80491790 refs/remotes/origin/feat/fair-deployment-pr-console-20261119 &&',
   'RUNNER="$(mktemp "$HOME/Sterling/scripts/.release-v2-XXXXXXXX.py")" &&',
   "trap 'rm -f -- \"$RUNNER\"' EXIT &&",
-  'git show origin/main:scripts/sterling_release.py > "$RUNNER" &&',
+  'git show 5aa49eb639524d4c648a8a6c3bd4bb8e80491790:scripts/sterling_release.py > "$RUNNER" &&',
+  'test "$(git hash-object "$RUNNER")" = "$(git rev-parse 5aa49eb639524d4c648a8a6c3bd4bb8e80491790:scripts/sterling_release.py)" &&',
   'python3 "$RUNNER" '+args,
   ')',
  ].join('\n');
