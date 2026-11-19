@@ -12,7 +12,6 @@ request, browser, GitHub CI runner or the broker execution engine.
 from __future__ import annotations
 
 import argparse
-import contextlib
 import fcntl
 import json
 import os
@@ -27,6 +26,7 @@ import urllib.error
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 STATE = ROOT / ".runtime/stack"
 ENV = ROOT / "backend/.env"
 EXPECTED_HOST = "https://www.sterlinghq.me"
@@ -163,9 +163,11 @@ def preflight(ref: str, expected: str | None, update: bool) -> dict:
 
 def staged_valid(sha: str) -> bool:
     release = STATE / "releases" / sha
-    if release.is_symlink() or not (release / "index.html").is_file():
+    if release.is_symlink() or (release / "index.html").is_symlink() or not (release / "index.html").is_file():
         return False
     try:
+        if any((release / name).is_symlink() for name in ("sterling-build.json", "sterling-changelog.json")):
+            return False
         return (
             json.loads((release / "sterling-build.json").read_text()).get("sha") == sha
             and json.loads((release / "sterling-changelog.json").read_text()).get("buildSha") == sha
@@ -297,8 +299,9 @@ def deploy(info: dict, public: str, auto: bool, notify: bool) -> int:
             time.sleep(2)
         require(local_ok, "LOCAL_PUBLICATION_FAILED")
         public_ok = checked_public(sha)
-        if public == "required":
-            require(public_ok, "PUBLIC_IDENTITY_UNVERIFIED")
+        # After local publication is verified, a Cloudflare proxy error is a
+        # distinct partial outcome, never a reason to roll back a working UI.
+        # The operator can retry a read-only public check later.
         print(json.dumps({
             "result": "deployed" if public_ok else "local_deployed_public_unverified",
             "source_sha": sha, "backend_sha": info["backend"],
@@ -311,15 +314,23 @@ def deploy(info: dict, public: str, auto: bool, notify: bool) -> int:
         if notify:
             print("Notification: publisher policy controls delivery; delivery not verified")
         shutil.rmtree(backup)
-        return 0 if public_ok else 3
+        if not public_ok and public == "required":
+            print("PUBLIC_VERIFICATION_REQUIRED: local release retained; public status unverified", file=sys.stderr)
+            return 3
+        return 0
     except BaseException:
         if was_activated:
-            print("Publication unsuccessful: restoring prior publisher settings", file=sys.stderr)
-            shutil.copy2(backup_env, ENV)
-            try:
-                shell("systemctl", "--user", "restart", "sterling-web.service", timeout=30)
-            except Exception:
-                print("Web-only config recovery needs inspection", file=sys.stderr)
+            if verified_local(sha):
+                # An independently confirmed live UI must not be silently
+                # reverted just because a status field or tunnel failed.
+                print("LOCAL_RELEASE_ACTIVE: retaining pinned publisher; check status", file=sys.stderr)
+            else:
+                print("Local publication failed: restoring prior publisher configuration", file=sys.stderr)
+                shutil.copy2(backup_env, ENV)
+                try:
+                    shell("systemctl", "--user", "restart", "sterling-web.service", timeout=30)
+                except Exception:
+                    print("Web-only config recovery needs inspection", file=sys.stderr)
         print(f"Recovery evidence retained: {backup}", file=sys.stderr)
         raise
 
