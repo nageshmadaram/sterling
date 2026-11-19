@@ -70,8 +70,9 @@ rollouts still require their own approval, recovery and risk procedure.
 4. Historic scripts scattered their behavior across manual fetch, staging,
    publisher environment edits and service restarts: the new CLI consolidates
    the flow behind plan/deploy/status with explicit, auditable options.
-5. Sterling's named Cloudflare hostname is now accepted in delivery/status
-   link validation; arbitrary external hosts remain denied.
+5. Sterling's named Cloudflare hostname and verified quick-tunnel hostnames
+   are accepted in release/status link validation; arbitrary external hosts,
+   paths, ports and query parameters remain denied.
 
 ## Verification matrix
 
