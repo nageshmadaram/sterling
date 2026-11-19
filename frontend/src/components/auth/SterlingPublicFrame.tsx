@@ -31,7 +31,7 @@ export function SterlingPublicFrame({children,phase}:{children:ReactNode;phase:'
       <p className="sx-access-note">Workspace availability is determined by your account permissions.</p>
     </section>
     <footer className="sx-public-footer">
-      <span>© Sterling {new Date().getFullYear()}</span>
+      <span>Sterling {new Date().getFullYear()}</span>
       <nav aria-label="Footer information"><a href="/about">About Sterling</a><a href="/help">Support &amp; access</a></nav>
     </footer>
   </main>;
