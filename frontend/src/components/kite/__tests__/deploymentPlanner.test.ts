@@ -50,5 +50,7 @@ describe('release planner source and override boundaries',()=>{
   expect(p.command).toContain('--sha '+SHA);
   expect(p.command).not.toContain('--pr 738');
   expect(p.command).toMatch(/git fetch --no-tags origin/);
+  expect(p.command).toContain('git show 5aa49eb639524d4c648a8a6c3bd4bb8e80491790:scripts/sterling_release.py');
+  expect(p.command).not.toContain('origin/main:scripts/sterling_release.py');
  });
 });
