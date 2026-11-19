@@ -28,7 +28,7 @@ BACKEND_PID="$(systemctl --user show sterling-backend.service -p MainPID --value
 
 echo "=== PREFLIGHT: published login + untouched broker ==="
 PREFLIGHT="$(./sterling.sh status)" || fail "Manager status unavailable"
-PREFLIGHT="$PREFLIGHT" TARGET="$TARGET" FROM="$FROM" BACKEND="$BACKEND" WEB="$WEB" REF="$REF" BACKEND_PID="$BACKEND_PID" python3 - <<'PY' || exit 2
+PREFLIGHT="$PREFLIGHT" TARGET="$TARGET" FROM="$FROM" BACKEND="$BACKEND" WEB="$WEB" REF="$REF" BACKEND_PID="$BACKEND_PID" python3 - <<'PY' || PRECHECK=$?
 import json,os,sys
 s=json.loads(os.environ['PREFLIGHT'])
 checks={
@@ -56,7 +56,7 @@ if issues:
     print('BLOCKED: mismatch in '+', '.join(issues),file=sys.stderr);sys.exit(2)
 print('Preflight accepted. Published:',s.get('release_commit'))
 PY
-PRECHECK=$?
+PRECHECK="${PRECHECK:-0}"
 if [[ "$PRECHECK" == 10 ]]; then exit 0; fi
 [[ "$PRECHECK" == 0 ]] || fail "Preflight failed"
 
