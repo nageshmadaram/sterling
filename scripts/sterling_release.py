@@ -140,6 +140,10 @@ def preflight(ref: str, expected: str | None, update: bool) -> dict:
     backend = backend_identity()
     require(s.get("backend_runtime_sha") == backend,
             "Status and live backend identities disagree")
+    listeners = s.get("backend_listener_pids")
+    require(isinstance(listeners, list) and len(listeners) == 1 and
+            type(listeners[0]) is int and listeners[0] > 1,
+            "Active backend listener process identity unavailable")
     target = target_commit(ref, update)
     if expected:
         require(bool(SHA.fullmatch(expected)) and expected == target,
@@ -175,7 +179,8 @@ def preflight(ref: str, expected: str | None, update: bool) -> dict:
     require(s.get("release_commit") == previous,
             "Status disagrees with current immutable published pointer")
     return {"target": target, "backend": backend, "backend_pid": backend_pid,
-            "previous": previous, "ref": ref, "manager_ref": s.get("release_ref")}
+            "backend_listener_pids": listeners, "previous": previous,
+            "ref": ref, "manager_ref": s.get("release_ref")}
 
 
 def staged_valid(sha: str) -> bool:
@@ -349,6 +354,8 @@ def deploy(info: dict, public: str, auto: bool, notify: bool) -> int:
                 latest.get("release_ref") == ref
                 and latest.get("release_commit") == sha
                 and latest.get("backend_runtime_sha") == info["backend"]
+                and latest.get("backend_listener_pids") == info["backend_listener_pids"]
+                and latest.get("backend_process_verified") is True
                 and latest.get("gateway_running") is True
                 and latest.get("backend_ready") is True
                 and verified_local(sha)
