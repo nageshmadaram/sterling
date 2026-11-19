@@ -2,7 +2,7 @@
 """Sterling release v2: one operator action; immutable frontend; fail-closed backend.
 
 Commands:
-  plan    Read-only comparison of running backend, published frontend and selected ref.
+  plan    Fetch Git ref and compare source/runtime; no service or publication changes.
   deploy  Stage if necessary, select a publisher ref and verify local + public identity.
   status  Show observed state; no publication side effects.
 
