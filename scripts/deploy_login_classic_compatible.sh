@@ -24,7 +24,7 @@ WEB_PID="$(systemctl --user show sterling-web.service -p MainPID --value)"
 [[ "$BACKEND_PID" =~ ^[1-9][0-9]*$ && "$WEB_PID" =~ ^[1-9][0-9]*$ ]] || abort 'service PID unavailable'
 RUNNING_STATUS="$(./sterling.sh status)" || abort 'cannot query web manager'
 
-RUNNING_STATUS="$RUNNING_STATUS" BACKEND="$BACKEND" WEB_PID="$WEB_PID" WEB="$WEB" TARGET="$TARGET" python3 - <<'PY' ||
+if ! RUNNING_STATUS="$RUNNING_STATUS" BACKEND="$BACKEND" WEB_PID="$WEB_PID" WEB="$WEB" TARGET="$TARGET" python3 - <<'PY'
 import json,os,sys
 s=json.loads(os.environ['RUNNING_STATUS'])
 expected={
