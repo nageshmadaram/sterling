@@ -37,7 +37,11 @@ export function DeploymentConsole({report,selectedTarget,selectedPr}:{
  const prCi=selectedPr?.ci.status||'Unknown';
  const sourceSha=selectedTarget==='main'?report?.main_sha:selectedPr?.head_sha;
  const update=(part:Partial<DeploymentSettings>)=>{setSettings(old=>({...old,...part}));setCopied(false);setCopyError('');};
- const plan=useMemo(()=>releaseCommand(settings,selectedPr||null),[settings,selectedPr]);
+ const plan=useMemo(()=>{
+  if(settings.action==='deploy'&&(!report||report.stale||(selectedTarget!=='main'&&!selectedPr)))
+   return {command:'',reason:'Refresh the PR inventory before generating a production publication command.'};
+  return releaseCommand(settings,selectedPr||null);
+ },[settings,selectedPr,selectedTarget,report]);
  useEffect(()=>{setCopied(false);setCopyError('');},[selectedTarget]);
  const copy=async()=>{
   if(plan.reason||!plan.command)return;
