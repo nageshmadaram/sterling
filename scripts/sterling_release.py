@@ -192,11 +192,29 @@ def stage(sha: str, ref: str) -> None:
     # Stager reads git archive from immutable ref, creates a private temporary
     # source checkout and verifies two embedded SHA records.
     print("Staging and validating immutable frontend", sha[:12], flush=True)
+    # Never execute a dirty or outdated working-tree stager. Read the
+    # immutable helper blob from the already fetched main source.
+    blob = git("rev-parse", "origin/main:scripts/stage_immutable_ui.py")
+    require(bool(SHA.fullmatch(blob)), "Trusted staging helper missing")
+    p = subprocess.run(
+        ["git", "show", "origin/main:scripts/stage_immutable_ui.py"],
+        cwd=ROOT, capture_output=True, timeout=20, check=False,
+    )
+    require(p.returncode == 0 and p.stdout, "Cannot load immutable stager")
+    fd, filename = tempfile.mkstemp(prefix=".release-stage-", suffix=".py", dir=ROOT/"scripts")
+    script = Path(filename)
     try:
-        result = shell(sys.executable, "scripts/stage_immutable_ui.py", sha, ref, timeout=1100)
-        print(result)
-    except Blocked:
-        raise Blocked("STAGE_FAILED: inspect .runtime/stack/isolated-stage-build.log") from None
+        with os.fdopen(fd, "wb") as out:
+            out.write(p.stdout)
+        require(git("hash-object", str(script)) == blob,
+                "Staging helper blob failed identity verification")
+        try:
+            result = shell(sys.executable, str(script), sha, ref, timeout=1100)
+            print(result)
+        except Blocked:
+            raise Blocked("STAGE_FAILED: inspect .runtime/stack/isolated-stage-build.log") from None
+    finally:
+        script.unlink(missing_ok=True)
     require(staged_valid(sha), "Immutable build failed validation")
 
 
