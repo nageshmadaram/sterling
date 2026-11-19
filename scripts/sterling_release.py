@@ -39,6 +39,17 @@ CONTRACTS = (
     "frontend/src/utils/api.ts",
     "frontend/src/appearance/preferences.ts",
 )
+# Mirror only the exact known nonruntime-test exemptions in the pinned web
+# supervisor. Arbitrary backend/tests files are NOT automatically exempt.
+NONRUNTIME_TESTS = frozenset({
+    "backend/tests/e2e_live/machine.py",
+    "backend/tests/test_backend_ui_skew.py",
+    "backend/tests/test_pull_request_report.py",
+    "backend/tests/unit/simulation/test_tenancy_api.py",
+    "backend/tests/unit/test_route_auth_coverage.py",
+    "backend/tests/unit/test_snapback_ops_scheduler.py",
+    "backend/tests/test_telegram_login_upgrade.py",
+})
 
 
 class Blocked(RuntimeError):
@@ -133,12 +144,11 @@ def preflight(ref: str, expected: str | None, update: bool) -> dict:
     if expected:
         require(bool(SHA.fullmatch(expected)) and expected == target,
                 "Selected ref moved; expected SHA mismatch")
-    # Only the backend tests/ directory is nonruntime; they are not installed
-    # by this frontend publisher. All other backend deltas are blocked.
+    # The pinned publisher recognizes only these explicit test-only paths;
+    # any unknown backend source, dependencies or configuration stays blocked.
     changed_backend = git("diff", "--name-only", "--no-renames", backend,
                           target, "--", "backend").splitlines()
-    unsafe_backend = [path for path in changed_backend
-                      if not path.startswith("backend/tests/")]
+    unsafe_backend = [path for path in changed_backend if path not in NONRUNTIME_TESTS]
     require(not unsafe_backend,
             "BACKEND_CHANGE: separate backend rollout required: " +
             ", ".join(unsafe_backend[:3]))
