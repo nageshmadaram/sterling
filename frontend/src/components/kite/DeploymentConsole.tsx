@@ -82,7 +82,7 @@ export function DeploymentConsole({report,selectedTarget,selectedPr}:{
     </label>
     <label>Operator action
      <select aria-label="Deployment action" value={settings.action} onChange={e=>update({action:e.target.value as DeploymentSettings['action']})}>
-      <option value="plan">Inspect plan (no changes)</option>
+      <option value="plan">Inspect plan (no service changes)</option>
       <option value="deploy">Publish on Ubuntu (requires explicit command execution)</option>
      </select>
     </label>
@@ -136,7 +136,7 @@ export function DeploymentConsole({report,selectedTarget,selectedPr}:{
    PR #{selectedPr.number} is not merged. Its visual status is informational; publishing its head is not permitted. Select main for a plan or inspect a separately authorized release branch.
   </p>}
   <div className="deploy-v2-command">
-   <div><strong>{settings.action==='plan'?'Read-only plan command':'Host publication command'}</strong>
+   <div><strong>{settings.action==='plan'?'Preview release plan':'Host publication command'}</strong>
     <span>Run only on the Sterling Ubuntu host after reviewing its effect.</span></div>
    {plan.reason?<p role="alert">{plan.reason}</p>:
     <><pre aria-label="Generated deployment command"><code>{plan.command}</code></pre>
