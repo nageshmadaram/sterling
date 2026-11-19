@@ -77,7 +77,8 @@ class ReleaseWorkflowTests(unittest.TestCase):
             status = {"manager_running":True,"gateway_running":True,
                       "backend_ready":True,"backend_process_verified":True,
                       "mode":"named","cloudflare_url":M.EXPECTED_HOST,
-                      "backend_runtime_sha":BACKEND,"release_commit":BACKEND}
+                      "backend_runtime_sha":BACKEND,"release_commit":BACKEND,
+                      "backend_listener_pids":[456]}
 
             def fake_git(*args,**kwargs):
                 if args[0]=="diff":
@@ -109,9 +110,11 @@ class ReleaseWorkflowTests(unittest.TestCase):
             env.write_text("TOKEN=secret\nSTERLING_PUBLISH_REF=origin/main\n")
             report={"release_ref":"refs/remotes/origin/release/approved",
                     "release_commit":TARGET, "backend_runtime_sha":BACKEND,
-                    "gateway_running":True,"backend_ready":True}
+                    "gateway_running":True,"backend_ready":True,
+                    "backend_listener_pids":[456],"backend_process_verified":True}
             info={"target":TARGET,"ref":"refs/remotes/origin/release/approved",
-                  "backend":BACKEND,"backend_pid":123,"previous":BACKEND}
+                  "backend":BACKEND,"backend_pid":123,"backend_listener_pids":[456],
+                  "previous":BACKEND}
             with mock.patch.object(M,"STATE",state),mock.patch.object(M,"ENV",env), \
                  mock.patch.object(M,"shell",return_value=""), \
                  mock.patch.object(M,"status",return_value=report), \
