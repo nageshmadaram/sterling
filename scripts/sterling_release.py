@@ -24,6 +24,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -80,6 +81,25 @@ def ref_allowed(ref: str) -> bool:
         x not in ("", ".", "..") for x in ref.split("/")))
 
 
+def approved_origin(state: dict) -> str:
+    """Use only the supervisor-observed Cloudflare origin; no arbitrary URLs."""
+    raw = state.get("cloudflare_url")
+    if not isinstance(raw, str):
+        raise Blocked("Public origin missing from running supervisor")
+    try:
+        url = urlsplit(raw)
+        hostname = (url.hostname or "").lower()
+        named = hostname == "www.sterlinghq.me" and state.get("mode") == "named"
+        quick = bool(re.fullmatch(r"[a-z0-9-]+\.trycloudflare\.com", hostname)) and state.get("mode") == "quick"
+        require(url.scheme == "https" and (named or quick) and
+                url.path in ("", "/") and not url.query and not url.fragment
+                and not url.username and not url.password and url.port is None,
+                "Untrusted Cloudflare origin or tunnel mode")
+        return "https://" + hostname
+    except ValueError:
+        raise Blocked("Invalid Cloudflare origin") from None
+
+
 def status() -> dict:
     value = json.loads(shell("./sterling.sh", "status", timeout=12))
     require(isinstance(value, dict), "Runtime status invalid")
@@ -134,9 +154,7 @@ def preflight(ref: str, expected: str | None, update: bool) -> dict:
     require(s.get("manager_script_kind") in ("pinned", "canonical") and
             ref_allowed(str(s.get("release_ref") or "")),
             "Unrecognized publisher process or configured release ref")
-    require(s.get("mode") == "named" and
-            s.get("cloudflare_url") == EXPECTED_HOST,
-            "Unexpected public hostname or tunnel mode")
+    origin = approved_origin(s)
     backend = backend_identity()
     require(s.get("backend_runtime_sha") == backend,
             "Status and live backend identities disagree")
@@ -180,7 +198,7 @@ def preflight(ref: str, expected: str | None, update: bool) -> dict:
             "Status disagrees with current immutable published pointer")
     return {"target": target, "backend": backend, "backend_pid": backend_pid,
             "backend_listener_pids": listeners, "previous": previous,
-            "ref": ref, "manager_ref": s.get("release_ref")}
+            "ref": ref, "origin": origin, "manager_ref": s.get("release_ref")}
 
 
 def staged_valid(sha: str) -> bool:
@@ -255,14 +273,14 @@ def optional_ci(sha: str, policy: str) -> str:
     return f"{len(rows)} GitHub checks completed successfully (test execution separate)"
 
 
-def checked_public(sha: str) -> bool:
+def checked_public(sha: str, origin: str) -> bool:
     # Direct signed remote proof first. A Cloudflare challenge or edge policy
     # may reject the operator's probe even while the supervised signed probe
     # has freshly verified the exact public build. Accept only that fresh
     # supervisor evidence as an alternate authority, never plain HTTP 200.
     try:
         from scripts.release_probe import probe_headers
-        url = EXPECTED_HOST + "/__sterling_web_health"
+        url = origin + "/__sterling_web_health"
         req = urllib.request.Request(url, headers={
             "Accept": "application/json", **probe_headers(url)
         })
@@ -282,7 +300,7 @@ def checked_public(sha: str) -> bool:
             and seen.get("gateway_running") is True
             and seen.get("backend_ready") is True
             and (seen.get("public_ready") or {}).get("cloudflare") is True
-            and seen.get("cloudflare_url") == EXPECTED_HOST
+            and seen.get("cloudflare_url") == origin
             and seen.get("cloudflare_release_commit") == sha
             and seen.get("url_consistency") == "consistent"
         )
@@ -364,7 +382,7 @@ def deploy(info: dict, public: str, auto: bool, notify: bool) -> int:
                 break
             time.sleep(2)
         require(local_ok, "LOCAL_PUBLICATION_FAILED")
-        public_ok = checked_public(sha)
+        public_ok = checked_public(sha, info["origin"])
         # After local publication is verified, a Cloudflare proxy error is a
         # distinct partial outcome, never a reason to roll back a working UI.
         # The operator can retry a read-only public check later.
@@ -372,7 +390,7 @@ def deploy(info: dict, public: str, auto: bool, notify: bool) -> int:
             "result": "deployed" if public_ok else "local_deployed_public_unverified",
             "source_sha": sha, "backend_sha": info["backend"],
             "local_verified": True, "public_verified": public_ok,
-            "public_origin": EXPECTED_HOST, "updates": "auto" if auto else "pinned",
+            "public_origin": info["origin"], "updates": "auto" if auto else "pinned",
             "broker_backend_restarted": False, "notify_requested": notify,
         }, indent=2))
         # The reviewed supervisor owns the actual notification attempt.
