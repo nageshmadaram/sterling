@@ -30,7 +30,7 @@ export function canGenerateDeployment(settings:DeploymentSettings,selectedPr:PrS
  if(!ref)return 'Choose a valid release/... branch before generating a command.';
  if(settings.expectedSha&&!SHA.test(settings.expectedSha))return 'Expected commit must contain exactly 40 hexadecimal characters.';
  if(settings.updates==='auto'&&settings.source!=='main')return 'Automatic tracking is supported only for origin/main.';
- if(settings.action==='deploy'&&selectedPr&&selectedPr.state!=='merged'&&settings.source==='main')
+ if(settings.action==='deploy'&&selectedPr&&selectedPr.state!=='merged')
   return 'This PR is not merged. Inspect it, or select a separately authorized compatible release.';
  return null;
 }
