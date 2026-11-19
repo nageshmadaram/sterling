@@ -120,6 +120,9 @@ def preflight(ref: str, expected: str | None, update: bool) -> dict:
             s.get("gateway_running") is True and s.get("backend_ready") is True and
             s.get("backend_process_verified") is True,
             "Verified backend / presentation supervisor required")
+    require(s.get("manager_script_kind") in ("pinned", "canonical") and
+            ref_allowed(str(s.get("release_ref") or "")),
+            "Unrecognized publisher process or configured release ref")
     require(s.get("mode") == "named" and
             s.get("cloudflare_url") == EXPECTED_HOST,
             "Unexpected public hostname or tunnel mode")
@@ -348,10 +351,15 @@ def deploy(info: dict, public: str, auto: bool, notify: bool) -> int:
         return 0
     except BaseException:
         if was_activated:
-            if verified_local(sha):
-                # An independently confirmed live UI must not be silently
-                # reverted just because a status field or tunnel failed.
-                print("LOCAL_RELEASE_ACTIVE: retaining pinned publisher; check status", file=sys.stderr)
+            active = ""
+            try:
+                active = (STATE / "published").resolve(strict=True).name
+            except (OSError, RuntimeError, ValueError):
+                pass
+            if verified_local(sha) or (active == sha and staged_valid(sha)):
+                # An installed immutable UI must not be silently reverted
+                # merely because the independent local HTTP probe failed.
+                print("TARGET_UI_INSTALLED: retaining publisher for operator inspection", file=sys.stderr)
             else:
                 print("Local publication failed: restoring prior publisher configuration", file=sys.stderr)
                 shutil.copy2(backup_env, ENV)
@@ -388,7 +396,8 @@ def main() -> int:
             "Explicit --yes is required to activate the presentation service")
     if args.command == "plan":
         try:
-            info = preflight(args.ref, args.sha, update=False)
+            # Fetch only the requested Git ref: no frontend publication or service changes.
+            info = preflight(args.ref, args.sha, update=True)
         except Blocked as error:
             print(json.dumps({
                 "result": "blocked", "reason": str(error),
