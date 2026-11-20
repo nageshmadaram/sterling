@@ -41,6 +41,8 @@ def route_policy(path: str, method: str) -> str:
         return 'provider'  # signed callbacks recheck grants; signed postbacks preserve reconciliation
     if method == 'GET' and path in ('/api/v1/brokers/oauth/upstox/callback', '/api/v1/brokers/oauth/fyers/callback'):
         return 'provider'  # one-use state + HttpOnly cookie; handler rechecks the native grant
+    if method == 'GET' and path == '/api/v1/ops/github-connection/callback':
+        return 'provider'  # one-use state + callback cookie; rechecks the current Releases access grant
     # Configuration routes have independent scoped action checks in their adapters.
     if method in ('POST', 'PUT', 'DELETE') and re.fullmatch(r'/api/v1/kite/accounts(?:/[^/]+(?:/(?:credentials/reveal|login-credentials))?)?', path):
         return 'configuration'
