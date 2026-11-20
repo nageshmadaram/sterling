@@ -5,7 +5,7 @@ export const NAV_OPTIONS = [
   ['dashboard','Dashboard'], ['astro','Astrology'], ['pcr','PCR'],
   ['orders','Orders'], ['holdings','Holdings'], ['positions','Positions'],
   ['more','Markets'], ['data','Data'],
-  ['backtest','Backtest'], ['options-intelligence','Options Intelligence'], ['connect','Settings'], ['help','Help'], ['changelog','Release notes'], ['todo','To-do'], ['pr-report','Pull Requests'], ['release-tracker','Release Tracker'],
+  ['backtest','Backtest'], ['options-intelligence','Options Intelligence'], ['connect','Settings'], ['help','Help'], ['changelog','Release notes'], ['todo','To-do'], ['pr-report','Releases'], ['release-tracker','Release Tracker'],
 ] as const;
 /** Mobile bottom-bar navigation, independent of the desktop Activity Rail. */
 export const MOBILE_BAR_ITEMS = [
@@ -222,7 +222,7 @@ export function canOpenKiteNavigation(id:string,options:ExperienceOptions):boole
     (options.extendedVersionEnabled||!EXTENDED_NAV_DESTINATIONS.includes(id));
 }
 export function orderedNavigation<T extends {id:string}>(items:T[],options:ExperienceOptions):T[] {
-  const ordered=[...items].filter(i => canOpenKiteNavigation(i.id,options))
+  const ordered=[...items].filter(i => i.id!=='release-tracker' && canOpenKiteNavigation(i.id,options))
     .sort((a,b) => options.navOrder.indexOf(a.id)-options.navOrder.indexOf(b.id));
   const changelog=ordered.find(item=>item.id==='changelog');
   const report=ordered.find(item=>item.id==='pr-report');
