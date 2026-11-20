@@ -2,6 +2,8 @@ import {signOutThisBrowser} from '../../utils/signOut';
 import { useModalLayer } from '../../hooks/useModalLayer';
 import { useAppearance } from '../../appearance/store';
 import { useStore } from '../../store/useStore';
+import {useAppInstall} from '../../store/useAppInstall';
+import {Glyph} from '../../art/glyphs/Glyph';
 import { isActiveWorkbenchAppearance } from '../../styles/workbenchTheme';
 import { ACCOUNT_SECTIONS, StellarAccountHeading, accountSectionFromLocation, setAccountLocation, type AccountSection } from '../stellar/StellarAccountHeading';
 import { useMobileBackLayer } from '../../hooks/useMobileBackLayer';
@@ -54,6 +56,8 @@ function SectionHeader({ icon, label }: { icon: string; label: string }) {
 export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigger?: boolean; mediaKind?: 'tv' | 'radio' } = {}) {
   const q = useSterlingProfile();
   const qc = useQueryClient();
+  const install=useAppInstall();
+  const [installNote,setInstallNote]=useState('');
   const { options: icons8, setCuratedAvatar } = useIcons8Experience();
   const preset = useAppearance(state => state.settings.preset);
   const base = useStore(state => state.theme);
@@ -331,6 +335,9 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                 {/* ── Panel header ── */}
                 <div className="profile-panel-header">
                   <div className="profile-panel-title">
+                    {mobileSheet && sectionStack.current.length>0 && <button type="button"
+                      className="sterling-account-sheet-back" aria-label="Previous account section"
+                      onClick={handleMobileBack}><Glyph name="chevron-left" size={18}/></button>}
                     <PI name="user" size={16} />
                     <span>Account settings</span>
                   </div>
@@ -348,7 +355,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                   </button>
                 </div>
 
-                <p className="profile-panel-intro">Manage your identity, appearance, security and active sessions.</p>
+                {activeSection!=='overview' && <p className="profile-panel-intro">Manage your identity, appearance, security and active sessions.</p>}
 
                 {/* ── Hero: avatar + name + role ── */}
                 <div className="profile-hero">
@@ -377,7 +384,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                 )}
 
                 {/* ── Section tabs ── */}
-                <div className="profile-tabs" role="tablist" aria-label="Account settings sections"
+                {activeSection!=='overview' && <div className="profile-tabs" role="tablist" aria-label="Account settings sections"
                   aria-orientation={stellar && !narrowSettings ? 'vertical' : 'horizontal'}
                   onKeyDown={event => {
                     if ((stellar||mobileSheet) && busy) return;
@@ -410,7 +417,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                       {s.charAt(0).toUpperCase() + s.slice(1)}
                     </button>
                   ))}
-                </div>
+                </div>}
 
                 {/* Every tab keeps a live ARIA controls target. Inactive panels
                     are empty and hidden, so no expensive subtree remains mounted. */}
@@ -425,6 +432,36 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                       aria-labelledby={`sterling-profile-tab-${section}`}
                     />
                   ))}
+
+                {activeSection==='overview' && mobileSheet && <section className="sterling-account-overview"
+                  aria-label="SterlingHQ account overview">
+                  <h2>Account</h2>
+                  <p className="profile-section-description">Manage settings and account access without leaving the current workspace.</p>
+                  <div className="sterling-account-overview-links" role="group" aria-label="Account destinations">
+                    {([
+                      ['profile','My profile','user'],
+                      ['appearance','Appearance Studio','sparkles'],
+                      ['security','Security & MFA','shield'],
+                      ['sessions','Active sessions','lock'],
+                    ] as const).map(([section,label,icon])=><button key={section} type="button"
+                      onClick={()=>selectSection(section)}><Glyph name={icon} size={18}/><span>{label}</span><Glyph name="chevron-right" size={16}/></button>)}
+                  </div>
+                  <div className="sterling-account-overview-links" role="group" aria-label="Application actions">
+                    <button type="button" onClick={()=>{close();requestAnimationFrame(()=>window.dispatchEvent(new Event('sterling-select-workspace')));}}>
+                      <Glyph name="workspace-switch" size={18}/><span>Switch workspace</span><Glyph name="chevron-right" size={16}/>
+                    </button>
+                    <button type="button" onClick={()=>{close();requestAnimationFrame(()=>window.dispatchEvent(
+                      new CustomEvent('sterling-open-information',{detail:'help'})));}}>
+                      <Glyph name="help" size={18}/><span>Help & access</span><Glyph name="chevron-right" size={16}/>
+                    </button>
+                    {!install.installed && <button type="button" onClick={()=>{
+                      if(install.prompt)void install.prompt.prompt();
+                      else setInstallNote(/iPhone|iPad/.test(navigator.userAgent)
+                        ?'Safari → Share → Add to Home Screen':'Browser menu → Install app / Add to Home screen');
+                    }}><Glyph name="download" size={18}/><span>Install app</span><Glyph name="chevron-right" size={16}/></button>}
+                  </div>
+                  {installNote&&<p role="status" className="profile-section-description">{installNote}</p>}
+                </section>}
 
                 {/* ════════════════════════════════
                     TAB: Profile
