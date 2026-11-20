@@ -35,12 +35,12 @@ it('shows access and connection ownership beside a selectable user, without a us
 it('submits a bulk grant with the observed policy revision',async()=>{api.patch.mockResolvedValue({updated:1});show();fireEvent.click(await screen.findByLabelText('Select Member'));fireEvent.click(screen.getAllByRole('button',{name:'Enable'})[0]);await waitFor(()=>expect(api.patch).toHaveBeenCalledWith('/api/v1/admin/directory/access',{users:[{user_id:'member',expected_revision:3}],features:{kite:true}}));});
 it('denies ordinary users before fetching the directory',async()=>{api.get.mockResolvedValue({...capabilities,administrator:false});show();await screen.findByRole('alert');expect(api.get).not.toHaveBeenCalledWith('/api/v1/admin/directory');});
 
-it('shows actual GitHub viewing status and opens that user’s access editor',async()=>{
+it('shows Releases viewing status and opens that user’s access editor',async()=>{
  show();await screen.findByRole('heading',{name:'Member'});
  const summary=document.querySelector('.directory-github-access')! as HTMLElement;
  await waitFor(()=>expect(within(summary).getByText('Disabled')).toBeVisible());
- fireEvent.click(within(summary).getByRole('button',{name:'Edit GitHub access'}));
- expect(await screen.findByRole('checkbox',{name:'Allow GitHub viewing'})).not.toBeChecked();
+ fireEvent.click(within(summary).getByRole('button',{name:'Edit Releases access'}));
+ expect(await screen.findByRole('checkbox',{name:'Allow Releases GitHub viewing'})).not.toBeChecked();
  expect(api.put).not.toHaveBeenCalled();
 });
 it('reports an inactive GitHub account before administrator status',async()=>{
@@ -96,7 +96,7 @@ it('keeps GitHub setup and release controls on the single Releases page',async()
  expect(screen.queryByLabelText('GitHub App client ID')).toBeNull();
 });
 
-it('uses selected-user GitHub tab for viewing access, without per-user credentials',async()=>{
+it('uses selected-user GitHub tab for viewing access, with personal connections managed by users',async()=>{
  show();await screen.findByRole('heading',{name:'Member'});
  fireEvent.click(within(screen.getByRole('navigation',{name:'User management'})).getByRole('button',{name:'GitHub'}));
  expect(await screen.findByRole('heading',{name:'Member · GitHub viewing access'})).toBeVisible();
