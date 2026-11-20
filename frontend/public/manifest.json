@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Sterling",
-  "short_name": "Sterling",
+  "name": "SterlingHQ",
+  "short_name": "SterlingHQ",
   "description": "Live trading workspace, signals and account controls",
   "start_url": "/",
   "scope": "/",
