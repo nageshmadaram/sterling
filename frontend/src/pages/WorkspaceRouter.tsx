@@ -8,6 +8,7 @@ import {useAppearance, applyAppearance} from '../appearance/store';
 import {useTheme} from '../store/useStore';
 import '../styles/copilotPolish.css';
 import {MediaDeck} from './MediaDeck';
+import {SterlingInformationPage,type InformationPage} from './SterlingInformationPage';
 import {StartupPending,StartupOrLoader} from '../components/StartupCurtain';
 import {Icons8Loader} from '../components/icons8/Icons8Loader';
 import {useMediaBackBoundary} from '../hooks/useRadioBackBoundary';
@@ -40,8 +41,10 @@ type Destination = Feature | 'home' | 'hub' | 'administration' | 'github';
 export type SessionPolicy = { user_id: string; username: string; role: string; administrator: boolean; account_type?: string; features: Record<Feature, boolean>; visibility?: Record<Feature, boolean>; policy_revision: number };
 const FEATURES: Feature[] = ['kite', 'radio', 'tv'];
 function readDestination(): Destination { const path = window.location.pathname; return path === '/github' ? 'github' : path === '/administration' ? 'administration' : path === '/hub' ? 'hub' : path === '/kite' ? 'kite' : path === '/tv' ? 'tv' : path === '/radio' ? 'radio' : 'home'; }
+function readInformation():InformationPage|null {const view=new URLSearchParams(window.location.search).get('info');return window.location.pathname==='/hub'&&(view==='help'||view==='about')?view:null;}
 export function WorkspaceRouter() {
   const [destination, setDestination] = useState<Destination>(readDestination), [chooserOpen, setChooserOpen] = useState(false);
+  const [information,setInformation]=useState<InformationPage|null>(readInformation);
   const currentUrl=useRef(window.location.href);
   const [radioNavDepth,setRadioNavDepth]=useState(0);
   const [tvNavDepth,setTvNavDepth]=useState(0);
@@ -123,6 +126,7 @@ export function WorkspaceRouter() {
       url.searchParams.delete('view');
       url.searchParams.delete('pr');
     }
+    url.searchParams.delete('info');
     const previousKite=destination==='kite' && prior.pathname==='/kite';
     if(previousKite && ['pr-report','release-tracker'].includes(prior.searchParams.get('page')||''))
       prior.searchParams.set('page','dashboard');
@@ -136,17 +140,33 @@ export function WorkspaceRouter() {
       : {}, '', url);
     currentUrl.current=url.href;
     setDestination(next);
+    setInformation(null);
     setChooserOpen(false);
     window.scrollTo(0, 0);
     return true;
   }, [destination]);
+  const openInformation=useCallback((page:InformationPage)=>{
+    if(hasUnsavedDraft()&&!window.confirm('You have unsaved settings changes. Open information and discard them?'))return false;
+    window.dispatchEvent(new Event('sterling-home'));
+    const url=new URL(window.location.href);
+    url.pathname='/hub';
+    url.search='';
+    url.searchParams.set('info',page);
+    window.history.pushState({sterlingInfoReturn:destination},'',url);
+    currentUrl.current=url.href;
+    setDestination('hub');
+    setInformation(page);
+    setChooserOpen(false);
+    window.scrollTo(0,0);
+    return true;
+  },[destination]);
   useEffect(() => {
     const pop = () => {
       const next=readDestination();
       if(next!==destination&&hasUnsavedDraft()&&!window.confirm('You have unsaved settings changes. Switch workspace and discard them?')){
         window.history.pushState({},'',currentUrl.current);return;
       }
-      currentUrl.current=window.location.href;setDestination(next);
+      currentUrl.current=window.location.href;setDestination(next);setInformation(readInformation());
     };
     const open = () => { window.dispatchEvent(new Event('sterling-home')); setChooserOpen(true); };
     const change = (event: Event) => {
@@ -158,9 +178,13 @@ export function WorkspaceRouter() {
         ? {view:detail.view,pr:detail.pr}:undefined;
       navigate(next as Destination,extra);
     };
-    window.addEventListener('popstate', pop); window.addEventListener('sterling-navigate', change); window.addEventListener('sterling-select-workspace', open);
-    return () => { window.removeEventListener('popstate', pop); window.removeEventListener('sterling-navigate', change); window.removeEventListener('sterling-select-workspace', open); };
-  }, [navigate]);
+    const info=(event:Event)=>{
+      const page=(event as CustomEvent).detail;
+      if(page==='help'||page==='about')openInformation(page);
+    };
+    window.addEventListener('popstate', pop); window.addEventListener('sterling-navigate', change); window.addEventListener('sterling-select-workspace', open); window.addEventListener('sterling-open-information',info);
+    return () => { window.removeEventListener('popstate', pop); window.removeEventListener('sterling-navigate', change); window.removeEventListener('sterling-select-workspace', open); window.removeEventListener('sterling-open-information',info); };
+  }, [navigate,openInformation]);
 
   // Back from Releases is an in-app return, never an unbounded browser
   // history traversal. An external entry or chooser predecessor must not
@@ -184,6 +208,17 @@ export function WorkspaceRouter() {
       navigate(other||'hub');
     }
   },[navigate,session]);
+
+  const backFromInformation=useCallback(()=>{
+    const prior=window.history.state?.sterlingInfoReturn;
+    const granted=(feature:Feature)=>!!session?.features[feature]&&session.visibility?.[feature]!==false;
+    if(prior==='kite'&&granted('kite'))navigate('kite');
+    else if(prior==='radio'&&granted('radio'))navigate('radio');
+    else if(prior==='tv'&&granted('tv'))navigate('tv');
+    else if(prior==='github'&&githubAllowed)navigate('github');
+    else if(prior==='administration'&&session?.administrator)navigate('administration');
+    else navigate('hub');
+  },[navigate,session,githubAllowed]);
 
   // Cycle only explicitly granted workspaces; never bypass a per-user grant.
   const cycleWorkspace = useCallback(() => {
@@ -219,6 +254,7 @@ export function WorkspaceRouter() {
   // Root-page hardware Back is always an authenticated in-app transition.
   // Nested KITE sheets and utility pages register above these boundaries,
   // so Back dismisses details first and never falls through to a login page.
+  useMobileBackLayer(!!session&&allowed&&!!information,backFromInformation,'information-root-page');
   useMobileBackLayer(!!session&&allowed&&current==='kite',()=>navigate('hub'),'kite-root-page');
   useMobileBackLayer(!!session&&allowed&&current==='github',backFromReleases,'releases-root-page');
   useMobileBackLayer(!!session&&allowed&&current==='administration',
@@ -235,10 +271,12 @@ export function WorkspaceRouter() {
       !allowed && current==='kite' && !session.features.kite ? <main className="workspace-access-state"><button type="button" className="bac-btn workspace-access-back" onClick={()=>navigate('home')}>← Back to workspaces</button><p className="workspace-eyebrow">WORKSPACE ACCESS</p><h1>Workspace unavailable</h1><p>Your administrator manages access to additional services.</p></main> :
       !allowed && FEATURES.includes(current as Feature) ? <WorkspaceAccessRequest key={current} feature={current as Feature} onBack={() => navigate('home')} /> : !allowed ? <main className="workspace-state"><h1>{current==='github'?'Releases access required':'Administrator access required'}</h1>{current==='github'&&<p>Ask your Sterling administrator to enable Show Releases page. GitHub authorization is then managed by you.</p>}<button onClick={() => navigate('home')}>Return to your workspaces</button></main> :
       <>
+        {information ? <SterlingInformationPage page={information} embedded onBack={backFromInformation}/> : <>
         <MediaDeck current={current} session={session}/>
         {current === 'home' ? (stellarLayout
           ? (isControlPreset(appearance.preset) ? <ControlHome session={session} onNavigate={navigate} githubAllowed={githubAllowed}/> : <StellarHub session={session} onNavigate={navigate} githubAllowed={githubAllowed}/>)
           : <main className="workspace-launcher">{chooser}</main>) : current === 'administration' || current === 'kite' || current === 'github' ? <Suspense fallback={<StartupOrLoader><main className="workspace-state" role="status" aria-live="polite"><Icons8Loader workspace={current === 'kite' ? 'kite' : 'data'} random={true} text={`Loading ${current === 'kite' ? 'KITE workspace' : current==='github'?'Releases':'administration'}…`} size="large" /></main></StartupOrLoader>}>{current === 'github' ? <GitHubWorkspace onBack={backFromReleases}/> : current === 'administration' ? <Administration/> : <KiteRuntime/>}</Suspense> : null}
+        </>}
       </>}
       </PreferenceGate>}
     {/* Account editing has its own authenticated API. Preserve a crop/draft
@@ -247,7 +285,7 @@ export function WorkspaceRouter() {
     {policy.data && <ProfileMenu hiddenTrigger mediaKind={current==='tv'||current==='radio'?current:undefined} />}
   </>;
   return <StellarAppShell enabled={navigationShell} current={current} session={session}
-    allowed={allowed} githubAllowed={githubAllowed} verifiedAt={policy.dataUpdatedAt} onNavigate={navigate}
+    allowed={allowed} githubAllowed={githubAllowed} utilityInfo={!!information} verifiedAt={policy.dataUpdatedAt} onNavigate={navigate}
     onChoose={() => setChooserOpen(true)} legacyHeader={(current !== 'kite' || !allowed) && <header className="workspace-header"><button type="button" className="workspace-wordmark" aria-label="Choose workspace" onClick={() => setChooserOpen(true)}><SterlingLogo size={26}/><span className="sterling-brand-text">STERLING</span></button>
       <span className="workspace-current workspace-active-name" data-testid="workspace-active-name">{(current==='kite'&&(!session?.features.kite||session.visibility?.kite===false) ? 'Workspace unavailable' : FEATURES.includes(current as Feature) ? WORKSPACE_NAMES[current as Feature] : current === 'administration' ? 'Administration' : current === 'github' ? 'GitHub' : '')}</span>
       <div id="workspace-toolbar" className="workspace-personal"/><AccountMenu mediaKind={current === 'tv' || current === 'radio' ? current : undefined}/>
