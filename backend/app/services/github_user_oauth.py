@@ -59,7 +59,7 @@ def _read_pending(state: str) -> dict:
         import json
         parsed = json.loads(decrypt(raw))
         return parsed if isinstance(parsed, dict) else {}
-    except (ValueError, TypeError, RuntimeError):
+    except Exception:
         raise delivery.Unavailable("GitHub authorization state is invalid") from None
 
 
@@ -129,7 +129,7 @@ def _expiry(value: object) -> float | None:
 
 def _grant(data: dict) -> dict:
     token = data.get("access_token")
-    if not _valid_token(token) or data.get("token_type", "").lower() != "bearer":
+    if not _valid_token(token) or not isinstance(data.get("token_type"), str) or data["token_type"].lower() != "bearer":
         raise delivery.Unavailable("GitHub did not return a valid authorization")
     refresh = data.get("refresh_token")
     if refresh is not None and not _valid_token(refresh):
@@ -197,9 +197,9 @@ def token_for(uid: str) -> str:
         if expires_at > time.time() + 90:
             return token
         refresh = auth.get("refresh_token")
-        if (not _valid_token(refresh) or
-                (isinstance(auth.get("refresh_expires_at"), (float, int))
-                 and auth["refresh_expires_at"] <= time.time())):
+        refresh_exp = auth.get("refresh_expires_at")
+        if (not _valid_token(refresh) or (refresh_exp is not None and
+                (type(refresh_exp) not in (int, float) or refresh_exp <= time.time()))):
             raise delivery.Unavailable("GitHub authorization expired. Reconnect GitHub.")
         payload = delivery._request("https://github.com/login/oauth/access_token",
             form={"client_id": client_id, "client_secret": secret,
