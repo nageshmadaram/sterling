@@ -13,6 +13,12 @@ function availableHeight():number {
   if(typeof window==='undefined')return 700;
   return Math.max(260,window.visualViewport?.height||window.innerHeight||700);
 }
+/** Difference between the layout viewport and the visible keyboard-safe region.
+ * Never infer keyboard size from focus; embedded browsers also resize for UI chrome.
+ */
+export function obscuredViewportBottom(layoutHeight:number,visibleHeight:number,offsetTop:number):number {
+  return Math.max(0,Math.round(layoutHeight-visibleHeight-offsetTop));
+}
 export function snapHeight(snap:MobileSheetSnap,viewport:number):number {
   const usable=Math.max(260,viewport-EDGE_GAP);
   return Math.min(usable,Math.max(MIN_PX,Math.round(usable*RATIO[snap])));
@@ -52,6 +58,12 @@ export function MobileSheetPanel({
   const liveHeight=useRef(snapHeight(snap,viewport));
   const dismissRef=useRef(onDismiss);
   dismissRef.current=onDismiss;
+  const updateKeyboardOffset=useCallback(()=>{
+    if(!mobile||!panelRef.current)return;
+    const vv=window.visualViewport;
+    const offset=vv?obscuredViewportBottom(window.innerHeight,vv.height,vv.offsetTop):0;
+    panelRef.current.parentElement?.style.setProperty('--sterling-sheet-keyboard-offset',`${offset}px`);
+  },[mobile,panelRef]);
   const writeHeight=useCallback((height:number)=>{
     liveHeight.current=height;
     panelRef.current?.style.setProperty('--sterling-sheet-height',`${Math.round(height)}px`);
@@ -63,18 +75,21 @@ export function MobileSheetPanel({
   useEffect(()=>{
     if(!mobile)return;
     const recalculate=()=>{
+      updateKeyboardOffset();
       const height=availableHeight();
       viewportRef.current=height;
       setViewport(height);
       if(!drag.current)writeHeight(snapHeight(snap,height));
     };
+    recalculate();
     window.addEventListener('resize',recalculate,{passive:true});
     window.visualViewport?.addEventListener('resize',recalculate,{passive:true});
     return()=>{
       window.removeEventListener('resize',recalculate);
       window.visualViewport?.removeEventListener('resize',recalculate);
+      panelRef.current?.parentElement?.style.removeProperty('--sterling-sheet-keyboard-offset');
     };
-  },[mobile,snap,writeHeight]);
+  },[mobile,snap,writeHeight,updateKeyboardOffset,panelRef]);
   useEffect(()=>{
     if(mobile&&!drag.current)writeHeight(snapHeight(snap,viewport));
   },[mobile,snap,viewport,writeHeight]);
