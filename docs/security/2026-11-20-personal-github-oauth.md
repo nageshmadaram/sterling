@@ -73,7 +73,7 @@ At the existing Zenbook checkout, fetch the candidate's exact immutable SHA.
 Run the preflight from the checked-out Sterling root using `git show <SHA>:scripts/check_github_oauth_rollout.py | python3 - <SHA>`.
 It is a read-only local check: reports booleans for client ID, client secret and encrypted-storage key but **never logs their values**. It reads the conventional systemd `~/.config/sterling/sterling.env` and `backend/.env` sources as literal key-value pairs; no environment file is sourced/executed. Both files must be nonsymlink regular files and private (recommended mode `0600`; the script rejects any group/other permission bits).
 
-The preflight validates an exact candidate source, the fixed public GitHub callback, running backend PID and SHA, a four-file GitHub-auth-only backend delta, active backend health, protected prospective configuration and 2 GiB free disk. It **does not prove** the running process currently has new env vars, the registered GitHub App exists or has the required repository permission, or a safe restart. It cannot certify broker flatness, current protective orders, SAFE_MODE, HALT, backup/restore, independent approval, provider OAuth, or Cloudflare publication.
+The preflight validates an exact candidate source, the fixed public GitHub callback, running backend PID and SHA, an exact four-file runtime and six-file backend regression-test GitHub auth delta, active backend health, protected prospective configuration and 2 GiB free disk. It **does not prove** the running process currently has new env vars, the registered GitHub App exists or has the required repository permission, or a safe restart. It cannot certify broker flatness, current protective orders, SAFE_MODE, HALT, backup/restore, independent approval, provider OAuth, or Cloudflare publication.
 
 Use `CONFIGURATION_PREFLIGHT_PASS` only as **permission to proceed with the separately reviewed maintenance gates**; it is not a deploy approval. A blocked result means leave Sterling's backend untouched. Existing SAFE_MODE/kill-switch and live broker restrictions must remain.
 
@@ -83,3 +83,11 @@ Create/register the GitHub App once in the GitHub account settings, add the exac
 
 This affects the NEXT backend process start, not the currently running process, so configuration present on disk is not verification of running configuration. The official maintenance runbook `docs/operations/MAINTENANCE_RELEASE.md` requires flatness, broker inventory, backups, isolated restore, SAFE_MODE/HALT and protected monitoring before authorizing a backend restart. Do not circumvent it for this integration.
 
+
+### Preflight backend-delta false positive — resolved in source
+
+The 20 November Ubuntu preflight against candidate `2e0827e5446c065316cc9521802022c22fa02c4e` reported `BLOCKED change_scope_limited_to_github_auth`. Comparison from running backend `da35478086d324173b2033c01e79681c234f8845` to that candidate showed four reviewed OAuth runtime paths **plus six reviewed backend regression-test paths**, and no unrelated backend runtime path. The old preflight compared ALL `backend/` paths to the four runtime source paths, inadvertently rejecting its own tests.
+
+The revised `scripts/check_github_oauth_rollout.py` now requires the **exact** set of four runtime paths and six regression-test paths. It refuses any additional backend path, and also refuses a missing expected path. `scripts/tests/test_github_oauth_rollout.py` enforces these boundaries; `scripts/verify_github_personal_oauth.sh` executes it in the disposable source tree. Do not modify the expected allowlist just to get deployment approval: investigate any future source difference.
+
+The same Ubuntu preflight reported **missing/invalid Client ID and missing Client Secret**. The server operator must register/configure the GitHub App once, with the exact callback, using protected configuration, then rerun preflight. Presence-only local checks do not establish real provider authorization. No production promotion until backend maintenance and provider gates pass.
