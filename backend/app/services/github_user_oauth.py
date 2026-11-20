@@ -176,6 +176,8 @@ def complete(state: str, code: str, nonce: str, require_access) -> dict:
     require_access(uid)
     grant.update(login=account["login"], github_user_id=account["id"])
     with _LOCK:
+        # Retire legacy device tokens for this identity on the first new grant.
+        delivery._write(delivery._key(uid, "auth"), "")
         delivery._save(uid, "oauth_auth", grant)
         delivery._REPO_CACHE.pop(uid, None)
     return {"connected": True, "login": account["login"]}
@@ -237,7 +239,9 @@ def status(uid: str) -> dict:
 def disconnect(uid: str) -> dict:
     """Forget this account's GitHub credentials, never another user's token."""
     with _LOCK:
+        # Disconnect invalidates both current and retired credential formats.
         delivery._write(delivery._key(uid, "oauth_auth"), "")
+        delivery._write(delivery._key(uid, "auth"), "")
         pending = delivery._load(uid, "oauth_pending")
         if isinstance(pending.get("state"), str) and _STATE_RE.fullmatch(pending["state"]):
             delivery._write(_pending_key(pending["state"]), "")
