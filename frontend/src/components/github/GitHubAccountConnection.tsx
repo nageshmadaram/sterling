@@ -12,8 +12,11 @@ export function safeGitHubAuthorizationUrl(value:unknown):value is string{
  try{
   const url=new URL(value);
   return url.origin==='https://github.com'&&url.pathname==='/login/oauth/authorize'
-   &&url.searchParams.has('state')&&url.searchParams.has('code_challenge')
+   &&/^[A-Za-z0-9_-]{32,128}$/.test(url.searchParams.get('state')||'')
+   &&/^[A-Za-z0-9_-]{43}$/.test(url.searchParams.get('code_challenge')||'')
    &&url.searchParams.get('code_challenge_method')==='S256'
+   &&url.searchParams.get('redirect_uri')==='https://www.sterlinghq.me/api/v1/ops/github-connection/callback'
+   &&/^(?:Iv1\.|Iv23)[A-Za-z0-9]{6,100}$/.test(url.searchParams.get('client_id')||'')
    &&!url.username&&!url.password&&!url.hash;
  }catch{return false;}
 }
