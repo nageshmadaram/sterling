@@ -36,7 +36,7 @@ function readRadioPrefs() {
 
 /**
  * The Radio document executes inside an opaque-origin iframe, preventing
- * inherited access to Sterling's DOM, auth cookies, Kite API or storage.
+ * inherited access to SterlingHQ's DOM, auth cookies, Kite API or storage.
  * Only four isolated Radio keys are accepted through the message bridge.
  */
 export function RadioWorkspace({onState,onPlayerState,active=true}:{active?:boolean;onState?:(state:{theme:MediaTheme;query:string})=>void;onPlayerState?:(expanded:boolean)=>void}) {
@@ -64,7 +64,7 @@ export function RadioWorkspace({onState,onPlayerState,active=true}:{active?:bool
   const documentAccess = useProtectedMediaDocument('radio', version);
 
   // The authenticated host is interactive while this optional media iframe loads.
-  // A slow/broken player must never re-lock all Sterling touch controls.
+  // A slow/broken player must never re-lock all SterlingHQ touch controls.
   useStartupPending(false);
 
   const hydrate = useCallback(() => {
@@ -148,7 +148,7 @@ export function RadioWorkspace({onState,onPlayerState,active=true}:{active?:bool
 
   useEffect(()=>{if(!active||paintedRef.current)return;const timer=window.setTimeout(()=>{if(!paintedRef.current)setFailed(true);},15000);return()=>window.clearTimeout(timer);},[active,version]);
 
-  return <section aria-label="Sterling Radio workspace" data-testid="sterling-radio-workspace" aria-busy={!loaded&&!failed&&!documentAccess.error}
+  return <section aria-label="SterlingHQ Radio workspace" data-testid="sterling-radio-workspace" aria-busy={!loaded&&!failed&&!documentAccess.error}
     style={{position:'relative',display:'flex',flex:1,minWidth:0,minHeight:0,overflow:'hidden',background:lightPlayerShell ? '#f7f9fc' : '#101923'}}>
     {active&&!loaded&&!failed&&!documentAccess.error&&hasStartupCompleted()&&<div role="status" aria-label="Opening player" style={{position:'absolute',inset:0,zIndex:2,pointerEvents:'none',display:'grid',placeItems:'center',background:lightPlayerShell?'#f7f9fc':'#101923'}}><Icons8Loader workspace="radio" random={true} size="medium" text="Connecting to broadcast spectrum…" /></div>}
     {(failed || documentAccess.error) && <div role="alert" style={{position:'absolute',inset:0,display:'grid',placeItems:'center',zIndex:3,background:lightPlayerShell ? '#f7f9fc' : '#101923',color:lightPlayerShell ? '#151b26' : '#fff'}}>
@@ -157,7 +157,7 @@ export function RadioWorkspace({onState,onPlayerState,active=true}:{active?:bool
       </div>
     </div>}
     {documentAccess.url && <iframe key={version} ref={frameRef}
-      title="Sterling Radio player" data-testid="sterling-radio-frame"
+      title="SterlingHQ Radio player" data-testid="sterling-radio-frame"
       src={documentAccess.url}
       sandbox="allow-scripts allow-forms allow-downloads allow-presentation allow-popups allow-popups-to-escape-sandbox"
       referrerPolicy="no-referrer"

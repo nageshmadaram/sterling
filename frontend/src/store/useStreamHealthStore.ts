@@ -122,11 +122,11 @@ export function deriveFeedHealth(i: FeedHealthInput): FeedHealth {
     }
     if (i.offline) {
       return { level: 'down', label: "You're offline",
-        detail: 'Prices on screen are not live. Sterling reconnects when your connection is back.' };
+        detail: 'Prices on screen are not live. SterlingHQ reconnects when your connection is back.' };
     }
     return interruptionAge > PAUSED_AFTER_MS
       ? { level: 'down', label: 'Live data paused',
-        detail: "Can't reach Sterling. Prices on screen are not live; retrying automatically." }
+        detail: "Can't reach SterlingHQ. Prices on screen are not live; retrying automatically." }
       : { level: 'down', label: 'Reconnecting…',
         detail: 'Prices on screen are not live until the connection is back.' };
   }
