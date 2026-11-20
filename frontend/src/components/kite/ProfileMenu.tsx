@@ -163,7 +163,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
   };
 
   const requestClose = () => {
-    if (stellar) setAccountLocation(activeSection);
+    if (stellar||mobileSheet) setAccountLocation(activeSection);
     if (cropFile) { setCropFile(null); return stellar||mobileSheet ? false : undefined; }
     if (discardPrompt) { setDiscardPrompt(false); return false; }
     if ((stellar||mobileSheet) && busy) return false;
@@ -175,13 +175,13 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
     if (section===activeSection || ((stellar||mobileSheet) && busy))return;
     if (mobileSheet && open) sectionStack.current.push(activeSection);
     setActiveSection(section);
-    if (stellar) setAccountLocation(section);
+    if (stellar||mobileSheet) setAccountLocation(section);
   };
   const handleMobileBack = () => {
     if (mobileSheet && open && !cropFile && !discardPrompt && !busy && sectionStack.current.length) {
       const previous=sectionStack.current.pop()!;
       setActiveSection(previous);
-      if (stellar) setAccountLocation(previous);
+      if (stellar||mobileSheet) setAccountLocation(previous);
       // The mobile Back layer remains armed for the next nested Back press.
       return false;
     }
@@ -345,7 +345,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                   <button
                     type="button"
                     onClick={requestClose}
-                    disabled={stellar && busy}
+                    disabled={(stellar||mobileSheet) && busy}
                     aria-label="Close profile"
                     className="profile-close-btn"
                   >
@@ -394,7 +394,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                     if (![previous, next, 'Home', 'End'].includes(event.key)) return;
                     event.preventDefault();
                     const sections = ['profile', 'appearance', 'security', 'sessions'] as const;
-                    const currentIndex = sections.indexOf(activeSection);
+                    const currentIndex = activeSection==='overview' ? 0 : sections.indexOf(activeSection);
                     const nextIndex = event.key === 'Home' ? 0 : event.key === 'End' ? sections.length - 1
                       : (currentIndex + (event.key === next ? 1 : -1) + sections.length) % sections.length;
                     selectSection(sections[nextIndex]);
