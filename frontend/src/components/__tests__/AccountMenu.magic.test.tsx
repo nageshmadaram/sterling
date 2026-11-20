@@ -152,8 +152,11 @@ it('returns from a mobile profile detail to the originating account menu, unless
   const {unmount}=render(<AccountMenu/>);
   fireEvent.click(screen.getByRole('button',{name:'Menu'}));
   expect(screen.getByRole('slider',{name:'Resize account menu sheet'})).toBeInTheDocument();
+  const launched=vi.fn();window.addEventListener('sterling-open-profile',launched);
   fireEvent.click(screen.getByRole('button',{name:'Profile & security'}));
-  await waitFor(()=>expect(screen.getByRole('button',{name:'Menu'})).toHaveAttribute('aria-expanded','false'));
+  await waitFor(()=>expect(launched).toHaveBeenCalledOnce());
+  window.removeEventListener('sterling-open-profile',launched);
+  expect(screen.getByRole('button',{name:'Menu'})).toHaveAttribute('aria-expanded','false');
   fireEvent(window,new Event('sterling-profile-closed'));
   await waitFor(()=>expect(screen.getByRole('button',{name:'Menu'})).toHaveAttribute('aria-expanded','true'));
   unmount();
