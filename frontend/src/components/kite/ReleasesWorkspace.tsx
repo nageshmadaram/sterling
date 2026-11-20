@@ -16,7 +16,7 @@ export function safeReleasesView(value:string|null):ReleasesView {
 function readView(){return safeReleasesView(new URLSearchParams(window.location.search).get('view'));}
 type Connection={connected:boolean;configured:boolean;can_configure?:boolean;access_allowed?:boolean;needs_reconnect?:boolean;error?:string|null};
 
-export function ReleasesWorkspace({onBack}:{onBack?:()=>void}={}){
+export function ReleasesWorkspace({onBack,kiteAllowed=false}:{onBack?:()=>void;kiteAllowed?:boolean}={}){
  const [view,setView]=useState<ReleasesView>(readView);
  const permissions=useConfigurationCapabilities();
  const releaseControlAllowed=configurationAllowed(permissions.data,'releases');
@@ -44,7 +44,10 @@ export function ReleasesWorkspace({onBack}:{onBack?:()=>void}={}){
     <div><span className="releases-home__eyebrow">WORK & DELIVERY</span>
     <h1>Releases</h1>
     <p>One place for pull requests, release checks and publishing status.</p></div></div>
-   <a className="releases-home__notes" href="/kite?page=changelog">Release notes</a>
+   {kiteAllowed&&<button type="button" className="releases-home__notes" onClick={()=>{
+      try{sessionStorage.setItem('sterling.page.workspace.nav',JSON.stringify('changelog'));}catch{}
+      window.dispatchEvent(new CustomEvent('sterling-navigate',{detail:'kite'}));
+    }}>Release notes</button>}
   </header>
   <nav className="releases-home__tabs" aria-label="Release sections">
    {([['prs','Pull requests'],['tracker','Tracker'],['control','Release control']] as const).map(([id,label])=>

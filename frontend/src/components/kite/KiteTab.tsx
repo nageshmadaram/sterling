@@ -140,16 +140,17 @@ function MorePane({ activeTab: savedTab, onTabChange }: { activeTab: MoreTab; on
   );
 }
 
-/** Legacy KITE report links resolve to the canonical Releases workspace. */
+/** Legacy KITE report links resolve inside the authenticated SPA.
+ * A full location.replace() discarded the in-app return route and could
+ * strand browser Back on login or the first workspace chooser. */
 function LegacyReleaseRedirect({view}:{view:'prs'|'tracker'}){
  useEffect(()=>{
-  const target=new URL('/github',window.location.origin);
-  if(view==='tracker')target.searchParams.set('view','tracker');
-  if(view==='prs'){
-   const pr=new URLSearchParams(window.location.search).get('pr');
-   if(pr&&/^[1-9][0-9]{0,8}$/.test(pr))target.searchParams.set('pr',pr);
-  }
-  window.location.replace(target.pathname+target.search);
+  try{sessionStorage.setItem('sterling.page.workspace.nav',JSON.stringify('dashboard'));}catch{}
+  const pr=new URLSearchParams(window.location.search).get('pr');
+  window.dispatchEvent(new CustomEvent('sterling-navigate',{detail:{
+    destination:'github',view,
+    pr:view==='prs'&&pr&&/^[1-9][0-9]{0,8}$/.test(pr)?pr:undefined,
+  }}));
  },[view]);
  return <p role="status">Opening Releases…</p>;
 }
@@ -211,6 +212,16 @@ export function KiteTab() {
         return false;
       }
     }
+    // Releases is its own workspace. Never mount a legacy KITE report or
+    // perform a full-page redirect just because a menu item was clicked.
+    if(n==='pr-report'||n==='release-tracker'){
+      closeChartView();
+      setNav('dashboard');
+      window.dispatchEvent(new CustomEvent('sterling-navigate',{detail:{
+        destination:'github',view:n==='release-tracker'?'tracker':'prs',
+      }}));
+      return true;
+    }
     closeChartView();
     window.dispatchEvent(new CustomEvent('kite-focus-main-pane'));
     setNav(n);
@@ -219,6 +230,11 @@ export function KiteTab() {
     setBoardDetail(null);
     return true;
   };
+
+  // Mobile Back closes secondary KITE pages before it can pop out of the
+  // authenticated workspace. Control-theme URL history owns its own stack.
+  const utilityPage=!control && !['dashboard','pr-report','release-tracker'].includes(nav);
+  useMobileBackLayer(utilityPage,()=>handleNavClick('dashboard'),`kite-page-${nav}`);
 
   const historyReady=useRef(false);
   const historyPop=useRef(false);
@@ -355,6 +371,21 @@ export function KiteTab() {
     else if (nav === 'todo') content = <TodoPane />;
     else if (nav === 'pr-report') content = <LegacyReleaseRedirect view="prs" />;
     else if (nav === 'release-tracker') content = <LegacyReleaseRedirect view="tracker" />;
+  }
+
+  // Every secondary menu screen has a visible, keyboard-accessible exit.
+  // The mobile footer remains mounted by its owning layout while this content
+  // changes; closing never signs the user out or calls browser history.
+  if(!mainViewTitle && content && !['dashboard','pr-report','release-tracker'].includes(nav)){
+    const title=NAV_OPTIONS.find(([id])=>id===nav)?.[1]||'KITE page';
+    content=<>
+      <div className="kite-page-exit">
+        <span>{title}</span>
+        <button type="button" aria-label={`Close ${title} and return to KITE Home`}
+          onClick={()=>handleNavClick('dashboard')}>← Back to Home</button>
+      </div>
+      {content}
+    </>;
   }
 
   return (
