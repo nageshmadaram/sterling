@@ -42,7 +42,7 @@ export function MyTelegramCard() {
   const hasDashboard = !!state && ['account_health','broker_read','signals_read'].every(feature => state.features.includes(feature));
   const dashboardActions = !hasDashboard && (state?.status === 'approved' || state?.status === 'verified') ?
     <div className="tg-enrollment-primary" aria-label="My read-only dashboard access">
-      <strong>Kite &amp; signals dashboard</strong>
+      <strong>Arc signals dashboard</strong>
       {dashboardRequest?.status === 'pending' || requestDashboard.isSuccess
         ? <p role="status">Dashboard access requested. Your administrator can review and approve it; no financial information is shared until approval.</p>
         : <><p>Request read-only access to your own Kite connection, funds, positions, orders and SterlingHQ signals. No trading or broker login permissions.</p>

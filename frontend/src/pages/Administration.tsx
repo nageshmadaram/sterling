@@ -28,7 +28,7 @@ type Directory={users:Person[];brokers:KiteAccount[];current_user_id:string};
 type Section='github'|'people'|'requests'|'brokers'|'telegram'|'accounts'|'releases';
 type Detail='github'|'overview'|'access'|'brokers'|'telegram'|'activity';
 const features:Feature[]=['kite','radio','tv'];
-const names:Record<Feature,string>={kite:'Kite',radio:'Echo',tv:'Space'};
+const names:Record<Feature,string>={kite:'Arc',radio:'Echo',tv:'Space'};
 const time=(value:number|null)=>value?new Date(value).toLocaleString():'Not recorded';
 const accountLabels:Record<AccountType,string>={
  administrator:'Administrator',sterling_pro_plus:'SterlingHQ Pro+',sterling_pro:'SterlingHQ Pro',
