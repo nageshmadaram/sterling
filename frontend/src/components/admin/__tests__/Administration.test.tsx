@@ -99,15 +99,31 @@ it('keeps GitHub setup and release controls on the single Releases page',async()
 it('uses selected-user GitHub tab for viewing access, with personal connections managed by users',async()=>{
  show();await screen.findByRole('heading',{name:'Member'});
  fireEvent.click(within(screen.getByRole('navigation',{name:'User management'})).getByRole('button',{name:'GitHub'}));
- expect(await screen.findByRole('heading',{name:'Member · GitHub viewing access'})).toBeVisible();
- expect(screen.getByText(/No personal Client ID/)).toBeVisible();
+ expect(await screen.findByRole('heading',{name:'Member · Releases access'})).toBeVisible();
+ const toggle=await screen.findByRole('checkbox',{name:'Show Releases page for Member'});
+ expect(toggle).not.toBeChecked();
+ expect(screen.getByText(/connect their own GitHub account/)).toBeVisible();
  expect(screen.queryByLabelText('GitHub App client ID')).toBeNull();
- fireEvent.click(screen.getByRole('button',{name:'Open this user’s access settings'}));
- expect(await screen.findByRole('heading',{name:'Settings permissions'})).toBeVisible();
+ expect(screen.queryByLabelText('GitHub App private-key file')).toBeNull();
  expect(screen.queryByLabelText('Merge GitHub PRs')).toBeNull();
  expect(api.put).not.toHaveBeenCalled();
 });
 
+it('administrator changes only Releases visibility, not the user GitHub connection',async()=>{
+ const result={...capabilities,user_id:'member',administrator:false,revision:1,
+  sections:{...sections,releases:{visible:true,grants:[]}}};
+ api.put.mockResolvedValue(result);
+ show();await screen.findByRole('heading',{name:'Member'});
+ fireEvent.click(within(screen.getByRole('navigation',{name:'User management'})).getByRole('button',{name:'GitHub'}));
+ const toggle=await screen.findByRole('checkbox',{name:'Show Releases page for Member'});
+ fireEvent.click(toggle);
+ await waitFor(()=>expect(api.put).toHaveBeenCalledWith('/api/v1/auth/users/member/configuration-access',{
+  section:'releases',visible:true,grants:[],expected_revision:0,
+ }));
+ await waitFor(()=>expect(toggle).toBeChecked());
+ expect(api.post).not.toHaveBeenCalled();
+ expect(api.delete).not.toHaveBeenCalled();
+});
 it('does not offer GitHub access changes for an inactive selected user',async()=>{
  const base=api.get.getMockImplementation()!;
  api.get.mockImplementation(async(url:string)=>url==='/api/v1/admin/directory'?{users:[{...member,active:false}],brokers:[]}:base(url));
