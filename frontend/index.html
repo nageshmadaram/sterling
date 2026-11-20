@@ -6,21 +6,23 @@
 
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-title" content="Sterling" />
+    <meta name="apple-mobile-web-app-title" content="SterlingHQ" />
     <link rel="apple-touch-icon" href="/icons/sterling-180.png" />
     <link rel="manifest" href="/manifest.json" />
 
     <!-- Identity / favicon -->
-    <title>Sterling</title>
+    <title>SterlingHQ</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=6" />
     <link rel="shortcut icon" type="image/svg+xml" href="/favicon.svg?v=6" />
     <link rel="apple-touch-icon" href="/favicon.svg?v=6" />
     <meta name="theme-color" content="#ffffff" />
-    <meta name="description" content="Sterling — algorithmic trading terminal for signals, derivatives and live execution." />
+    <meta name="application-name" content="SterlingHQ" />
+    <meta name="description" content="SterlingHQ unifies your trading, radio and TV workspaces." />
 
     <!-- Open Graph -->
-    <meta property="og:title" content="Sterling" />
-    <meta property="og:description" content="Algorithmic trading terminal — signals, derivatives, live execution." />
+    <meta property="og:title" content="SterlingHQ" />
+    <meta property="og:site_name" content="SterlingHQ" />
+    <meta property="og:description" content="One home for trading, radio and TV workspaces." />
     <meta property="og:type" content="website" />
     <meta property="og:image" content="/favicon.svg?v=6" />
     <style>
@@ -194,7 +196,7 @@
     </script>
   </head>
   <body>
-    <div id="sterling-startup" role="status" aria-label="Loading Sterling">
+    <div id="sterling-startup" role="status" aria-label="Loading SterlingHQ">
       <div id="sterling-startup-default">
         <svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="11"/></svg>
       </div>
@@ -203,8 +205,8 @@
         <p class="boot-phrase" id="sterling-boot-phrase"></p>
       </div>
       <div id="sterling-startup-slow" hidden style="max-width:320px;padding:12px;text-align:center;font:12px/1.5 system-ui,sans-serif;color:var(--text-primary)">
-        <p>Sterling is taking longer than expected to start. The connection or frontend bundle may be unavailable.</p>
-        <button type="button" id="sterling-startup-retry" style="margin-top:12px;min-height:36px;padding:7px 16px;cursor:pointer;border:1px solid var(--border);border-radius:6px;background:var(--bg-card);color:var(--text-primary)">Reload Sterling</button>
+        <p>SterlingHQ is taking longer than expected to start. The connection or frontend bundle may be unavailable.</p>
+        <button type="button" id="sterling-startup-retry" style="margin-top:12px;min-height:36px;padding:7px 16px;cursor:pointer;border:1px solid var(--border);border-radius:6px;background:var(--bg-card);color:var(--text-primary)">Reload SterlingHQ</button>
       </div>
     </div>
     <script type="application/json" id="sterling-boot-loaders">{}</script>
@@ -249,7 +251,7 @@
               id = bag.shift();
               try { localStorage.setItem(key, JSON.stringify({ bag: bag, last: id })); } catch (e) {}
             }
-            // Sterling Clay (original art): the pre-rendered transparent loop where
+            // SterlingHQ Clay (original art): the pre-rendered transparent loop where
             // VP9 alpha plays (Chromium, Firefox); elsewhere the still frame, which
             // /src/art/clay/boot.ts upgrades to the live 3D render when WebGL2 exists.
             var reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
