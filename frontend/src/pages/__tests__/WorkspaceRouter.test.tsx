@@ -48,7 +48,7 @@ it('revokes a mounted feature without sending a request until explicitly clicked
   await screen.findByRole('heading', { name: 'Space is not enabled for your account' });
   expect(screen.queryByText('tv runtime mounted')).toBeNull();
   expect(api.post).not.toHaveBeenCalled();
-  expect(screen.getByRole('button', { name: '← Back to workspaces' })).toBeInTheDocument();
+  expect(screen.getByRole('navigation',{name:'Breadcrumb'}).querySelector('button')?.textContent).toBe('Home');
   fireEvent.click(screen.getByRole('button', { name: 'Request access to Space' }));
   await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
   expect(api.post).toHaveBeenCalledWith('/api/v1/settings/access-requests', { feature: 'tv' });
@@ -62,7 +62,7 @@ it('keeps KITE inaccessible and unnamed on direct navigation without an assignme
   expect(await screen.findByRole('heading', { name: 'Workspace unavailable' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Request access to Arc' })).toBeNull();
   expect(api.post).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: '← Back to workspaces' }));
+  fireEvent.click(screen.getByRole('navigation',{name:'Breadcrumb'}).querySelector('button')!);
   expect(await screen.findByRole('heading', { name: 'Choose your workspace' })).toBeInTheDocument();
 });
 

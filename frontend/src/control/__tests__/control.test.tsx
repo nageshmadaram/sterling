@@ -71,6 +71,9 @@ describe('Control navigation and migration',()=>{
  it('filters real links, exposes selection, and keeps account preferences out of workspace navigation',()=>{
   const choose=vi.fn();render(<ControlNavigation items={controlDestinations(policy,false)} current="kite" module="orders" onNavigate={choose}/>);
   const nav=screen.getByRole('navigation',{name:'Application navigation'});
+  const trading=within(nav).getByRole('button',{name:'Trading'});
+  expect(trading).toHaveAttribute('aria-expanded','false');
+  fireEvent.click(trading);
   expect(within(nav).getByRole('link',{name:'Orders'})).toHaveAttribute('aria-current','page');
   expect(within(nav).queryByRole('link',{name:'Space'})).toBeNull();
   fireEvent.change(screen.getByRole('searchbox',{name:'Filter navigation'}),{target:{value:'backtest'}});
@@ -92,7 +95,7 @@ it('accepts Control media material only from the validated parent and rejects ma
 
 it('keeps zero distinct from missing, invalid and nonfinite observations',()=>{expect(financialFigure(0)).toBe('0.00');for(const value of [null,undefined,'',NaN,Infinity,false,'invalid'])expect(financialFigure(value)).toBe('—');expect(financialFigure(12345.6)).toBe('12,345.60');});
 
-it('keeps an independently granted GitHub link visible when its former group was collapsed',()=>{useStellarPreferences.setState({controlGroups:{'Work & Delivery':false}});render(<ControlNavigation items={controlDestinations({...policy,features:{kite:false,radio:false,tv:false}},true)} current="home" module="dashboard" onNavigate={()=>{}}/>);expect(screen.getByRole('link',{name:'GitHub delivery'})).toBeVisible();});
+it('keeps an independently granted GitHub link reachable inside its collapsed group',()=>{useStellarPreferences.setState({controlGroups:{'Work & Delivery':false}});render(<ControlNavigation items={controlDestinations({...policy,features:{kite:false,radio:false,tv:false}},true)} current="home" module="dashboard" onNavigate={()=>{}}/>);const toggle=screen.getByRole('button',{name:'Work & Delivery'});expect(toggle).toHaveAttribute('aria-expanded','false');fireEvent.click(toggle);expect(screen.getByRole('link',{name:'GitHub delivery'})).toBeVisible();});
 it('keeps opt-in research absent from navigation until its existing feature switch is enabled',()=>{
  expect(controlDestinations(policy,false).map(d=>d.id)).not.toContain('options-intelligence');
  expect(controlDestinations(policy,false,[],[],true).map(d=>d.id)).toContain('options-intelligence');

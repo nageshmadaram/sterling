@@ -1,4 +1,6 @@
 import { NavigationIcon } from './NavigationIcon';
+import {DesktopBookmarksSettings} from './DesktopBookmarksSettings';
+import {PinnedNavigationSettings} from './PinnedNavigationSettings';
 import { useExperienceOptions, NAV_OPTIONS } from '../../store/useExperienceOptions';
 
 const ALWAYS_VISIBLE = new Set(['connect', 'help', 'changelog', 'todo', 'pr-report', 'release-tracker']);
@@ -23,7 +25,7 @@ export function NavigationSettings() {
   return (
     <section className="appearance-settings sterling-nav-settings" aria-label="Navigation options">
       <h3>Navigation &amp; shortcuts</h3>
-      <p>Choose which destinations appear and their order. Settings, Help, Release notes, To-do and Releases remain accessible. Releases combines pull requests, tracker and controls.</p>
+      <p>Choose the visible shortcuts and their order. Hidden shortcuts remain discoverable in the authorized left navigation; this setting never changes access. Settings, Help, Release notes, To-do and Releases stay accessible.</p>
       <div className="sterling-nav-settings-list" role="list" aria-label="Navigation destinations">
         {visibleOrder.map((id, index) => (
           <div className="sterling-nav-settings-row" role="listitem" key={id}>
@@ -61,6 +63,8 @@ export function NavigationSettings() {
         onClick={() => update({ navOrder: NAV_OPTIONS.map(option => option[0]), navHidden: [] })}>
         Restore navigation
       </button>
+      <DesktopBookmarksSettings/>
+      <PinnedNavigationSettings/>
     </section>
   );
 }
