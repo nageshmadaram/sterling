@@ -27,6 +27,13 @@ export function nearestSheetSnap(height:number,viewport:number):MobileSheetSnap 
   return ORDER.reduce((best,next)=>Math.abs(snapHeight(next,viewport)-height)<
     Math.abs(snapHeight(best,viewport)-height)?next:best,'medium');
 }
+/** Only a distinct, long downward drag from Peek can dismiss the sheet.
+ * Compare against the starting snap, not the clamped visual height: on
+ * short/keyboard-covered viewports Peek and the minimum may be identical.
+ */
+export function shouldDismissSheetFromPeek(originHeight:number,distance:number,viewport:number):boolean {
+  return originHeight<=snapHeight('peek',viewport)+16&&distance>115;
+}
 
 type Gesture={id:number;originY:number;originHeight:number;lastY:number;lastTime:number;velocity:number};
 type Props={
@@ -120,10 +127,9 @@ export function MobileSheetPanel({
       event.currentTarget.releasePointerCapture(event.pointerId);
     const distance=event.clientY-tracking.originY;
     ignoreClick.current=Math.abs(distance)>8;
-    const peek=snapHeight('peek',viewportRef.current);
     // Dismiss requires a deliberate second downward pull from the minimum.
     // The owner's unsaved-form guard may decline; in that case remain at Peek.
-    if(tracking.originHeight<=peek+16&&distance>115&&liveHeight.current<peek*0.72){
+    if(shouldDismissSheetFromPeek(tracking.originHeight,distance,viewportRef.current)){
       if(dismissRef.current()===false)settle('peek');
       return;
     }
