@@ -15,7 +15,7 @@ _API = "https://api.telegram.org"
 COMMANDS = [
     {'command': command, 'description': description}
     for command, description in (
-        ('menu', 'Sterling administration menu'),
+        ('menu', 'SterlingHQ administration menu'),
         ('health', 'Platform health summary'),
         ('deployments', 'Release versions and announcement status'),
         ('approvals', 'Telegram enrollment review count'),
@@ -188,9 +188,9 @@ async def _admin_reply(chat_id: str, action: str) -> None:
     """No Kite broker, trading, credential or cross-tenant command path."""
     section = action.removeprefix('/').removeprefix('admin:').split('@', 1)[0]
     if section in ('start', 'menu', 'home'):
-        text = ('🏠 Sterling administration\n\n'
+        text = ('🏠 SterlingHQ administration\n\n'
                 'Deployments, platform health and Telegram access reviews. Choose a section below.\n'
-                'Manage users and approvals in the Sterling web console. No broker actions are available here.')
+                'Manage users and approvals in the SterlingHQ web console. No broker actions are available here.')
         section = 'menu'
     elif section == 'health':
         from app.services import db
@@ -202,7 +202,7 @@ async def _admin_reply(chat_id: str, action: str) -> None:
             from app.services.notifications import telegram_admin_desk as desk
             text = desk.deployments() if section == 'deployments' else desk.approvals()
         except Exception:
-            text = 'This status could not be verified. Open Sterling Administration and try Refresh later.'
+            text = 'This status could not be verified. Open SterlingHQ Administration and try Refresh later.'
     else:
         section = 'help'
         text = ('❓ Administrator help\n'
@@ -289,7 +289,7 @@ def _alert_invalid_token(token: str) -> None:
             severity="CRITICAL",
             category="system",
             title="Telegram bot token rejected",
-            what_happened=("Telegram returned 401 Unauthorized for the Sterling bot token, usually because it "
+            what_happened=("Telegram returned 401 Unauthorized for the SterlingHQ bot token, usually because it "
                            "was revoked or regenerated in @BotFather. Telegram alerts and the /menu desk "
                            "are not working."),
             next_action=("Open Administration → Telegram → System bot, paste the current token from "
@@ -361,7 +361,7 @@ async def poll_loop() -> None:
             from app.services.notifications import telegram_kite
             current_menu_url = telegram_kite._get_tma_url()
             if (current_menu_url != menu_url or time.monotonic() >= next_menu_refresh) and time.monotonic() >= next_menu_registration:
-                button = ({"type":"web_app", "text":"Sterling desk", "web_app":{"url":current_menu_url}}
+                button = ({"type":"web_app", "text":"SterlingHQ desk", "web_app":{"url":current_menu_url}}
                           if current_menu_url else {"type":"commands"})
                 changed = await _api("setChatMenuButton", {"menu_button":button}, timeout=10)
                 if changed.get("ok"):

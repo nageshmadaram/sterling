@@ -214,7 +214,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
     setMessage('Security updated. Other sessions are signed out.'); setMessageKind('success');
   });
 
-  const label = q.data?.display_name || q.data?.username || 'Sterling account';
+  const label = q.data?.display_name || q.data?.username || 'SterlingHQ account';
   useMobileBackLayer(open, requestClose, 'profile');
   useModalLayer(open, panelRef, requestClose);
 
@@ -226,7 +226,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
     <button
       ref={trigger}
       className="sterling-profile"
-      aria-label="Sterling account profile"
+      aria-label="SterlingHQ account profile"
       aria-expanded={open}
       onClick={() => {
         if (open) { requestClose(); return; }
@@ -257,7 +257,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
           className="appearance-modal sterling-profile-modal"
           role="dialog"
           aria-modal="true"
-          aria-label={cropFile ? 'Crop profile picture' : discardPrompt ? 'Unsaved account changes' : 'Sterling profile'}
+          aria-label={cropFile ? 'Crop profile picture' : discardPrompt ? 'Unsaved account changes' : 'SterlingHQ profile'}
           style={{ position: 'fixed', inset: 0, zIndex: 'var(--sdl-layer-overlay)', pointerEvents: 'auto', display: 'grid', placeItems: 'center', background: 'rgba(0,0,0,.80)', overscrollBehavior: 'contain', touchAction: 'auto' }}
           onPointerDown={e => e.stopPropagation()}
           onTouchStart={e => e.stopPropagation()}
@@ -489,19 +489,19 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
 
                     <label className="profile-field-label">
                       Username
-                      <input aria-label="New Sterling username" value={username} disabled={stellar && (busy || !q.data)} onChange={e => setUsername(e.target.value)} autoComplete="username" className="profile-field-input" />
+                      <input aria-label="New SterlingHQ username" value={username} disabled={stellar && (busy || !q.data)} onChange={e => setUsername(e.target.value)} autoComplete="username" className="profile-field-input" />
                     </label>
                     <label className="profile-field-label">
                       Current password
-                      <input aria-label="Current Sterling password" type="password" autoComplete="current-password" disabled={stellar && (busy || !q.data)} value={current} onChange={e => setCurrent(e.target.value)} className="profile-field-input" />
+                      <input aria-label="Current SterlingHQ password" type="password" autoComplete="current-password" disabled={stellar && (busy || !q.data)} value={current} onChange={e => setCurrent(e.target.value)} className="profile-field-input" />
                     </label>
                     <label className="profile-field-label">
                       New password <small style={{ color: 'var(--k-dim)', fontWeight: 400 }}>(min 12 chars)</small>
-                      <input aria-label="New Sterling password" type="password" autoComplete="new-password" disabled={stellar && (busy || !q.data)} value={password} onChange={e => setPassword(e.target.value)} className="profile-field-input" />
+                      <input aria-label="New SterlingHQ password" type="password" autoComplete="new-password" disabled={stellar && (busy || !q.data)} value={password} onChange={e => setPassword(e.target.value)} className="profile-field-input" />
                     </label>
                     <label className="profile-field-label">
                       Confirm new password
-                      <input aria-label="Confirm Sterling password" type="password" autoComplete="new-password" disabled={stellar && (busy || !q.data)} aria-invalid={stellar && !!password && !!confirm && password !== confirm || undefined} aria-describedby={stellar && !!password && !!confirm && password !== confirm ? 'stellar-password-mismatch' : undefined} value={confirm} onChange={e => setConfirm(e.target.value)} className="profile-field-input" />
+                      <input aria-label="Confirm SterlingHQ password" type="password" autoComplete="new-password" disabled={stellar && (busy || !q.data)} aria-invalid={stellar && !!password && !!confirm && password !== confirm || undefined} aria-describedby={stellar && !!password && !!confirm && password !== confirm ? 'stellar-password-mismatch' : undefined} value={confirm} onChange={e => setConfirm(e.target.value)} className="profile-field-input" />
                     </label>
                     {password && confirm && password !== confirm && (
                       <p id="stellar-password-mismatch" role="alert" style={{ fontSize: 'var(--sdl-type-caption-size)', color: 'var(--k-red, #ef4444)', margin: '4px 0 8px' }}>Passwords do not match</p>
@@ -546,7 +546,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                         className="profile-session-btn profile-session-btn--danger"
                         disabled={busy}
                         onClick={() => {
-                          if (!window.confirm('Sign out every Sterling session on all devices? This action cannot be undone.')) return;
+                          if (!window.confirm('Sign out every SterlingHQ session on all devices? This action cannot be undone.')) return;
                           void run(async () => {
                             await api.post('/api/v1/auth/profile/revoke-sessions');
                             clearAuthTokens();

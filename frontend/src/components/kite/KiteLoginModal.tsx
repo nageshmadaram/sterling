@@ -51,12 +51,12 @@ export function KiteLoginModal({
     : 'Waiting for Kite';
 
   const body = done
-    ? 'Your Kite login succeeded. Sterling is connected to your broker account. You can continue using the desk.'
+    ? 'Your Kite login succeeded. SterlingHQ is connected to your broker account. You can continue using the desk.'
     : failed
       ? (error ?? 'The login did not complete.')
       : phase === 'opening'
         ? 'Fetching a fresh login link (valid about 15 minutes).'
-        : 'Finish signing in on the Kite window. Use your usual browser’s password manager to autofill your Kite credentials, then enter TOTP on Kite. Sterling cannot see those steps. After Kite redirects back, Sterling saves the session automatically and this page confirms success. If your phone stops at an unreachable localhost page, select Finish mobile login, then paste that page’s full address into Connect.';
+        : 'Finish signing in on the Kite window. Use your usual browser’s password manager to autofill your Kite credentials, then enter TOTP on Kite. SterlingHQ cannot see those steps. After Kite redirects back, SterlingHQ saves the session automatically and this page confirms success. If your phone stops at an unreachable localhost page, select Finish mobile login, then paste that page’s full address into Connect.';
 
   return (
     <div
