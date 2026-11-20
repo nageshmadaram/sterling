@@ -559,7 +559,7 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
   "title": "Release the frontend shell when required startup stages finish",
   "branch": "perf/frontend-startup-readiness",
   "goal": "Improve sign-in and workspace reload readiness",
-  "scope": "Frontend boot curtain and its regression suite",
+  "scope": "Frontend boot curtain, route and enrollment loading, public mobile tap targets and related regression tests",
   "blocker": "Configured KITE backend runtime and live tracker unavailable in the execution workspace.",
   "plan": [
     "Remove the global query quiet timer",
@@ -570,7 +570,7 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
     "Reload with a slow background query and check the shell becomes usable after authentication and required stages complete."
   ],
   "validation": [
-    "StartupCurtain suite passed all four tests with repository dependencies in jsdom. Browser and production performance budgets pending."
+    "Production build passed. Entry JavaScript gzip 137.68 to 84.42 kB and entry CSS gzip 87.88 to 80.87 kB in the route-splitting comparison. All 68 focused startup, auth and web guidelines tests passed. Broad regression suite has failures; authenticated end-to-end and six viewport checks remain pending."
   ],
   "reconciliation": "Find or create the live KITE item, save branch and verification details, and read the item back."
 }

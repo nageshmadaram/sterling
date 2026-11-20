@@ -1,7 +1,6 @@
 import {BRAND_NAME} from '../../config/brand';
 import {applyAppearance,useAppearance,useInterfaceGuidelines} from '../../appearance/store';
 import {useTheme} from '../../store/useStore';
-import * as QRCode from 'qrcode';
 import {consumeEarlyStartup} from '../../utils/earlyStartup';
 import {useStartupPending} from '../StartupCurtain';
 import {preloadDestination,prepareVerifiedStartup,clearStartupPreparation} from '../../utils/startupPreparation';
@@ -218,7 +217,10 @@ export function LoginGate({ children }: { children: ReactNode }) {
     setPhase('mfa');
     if (value.setup_required) {
       try {
-        const setup = await beginSterlingEnrollment(value.challenge_token);
+        const [setup, QRCode] = await Promise.all([
+          beginSterlingEnrollment(value.challenge_token),
+          import('qrcode'),
+        ]);
         if (epoch !== challengeEpoch.current) return;
         const qr = await QRCode.toDataURL(setup.otpauth_uri, {width: 192, margin: 2, errorCorrectionLevel: 'M'});
         if (epoch !== challengeEpoch.current) return;

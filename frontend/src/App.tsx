@@ -1,5 +1,5 @@
-import {StartupCurtain} from './components/StartupCurtain';
-import { useLayoutEffect } from 'react';
+import {StartupCurtain, StartupPending} from './components/StartupCurtain';
+import { lazy, Suspense, useLayoutEffect } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { PublishedReleaseWatcher } from './components/PublishedReleaseWatcher';
@@ -14,11 +14,15 @@ import './styles/sterlingExperienceV3.css';
 import './styles/sterlingExperienceV3Phase2.css';
 import './styles/sterlingExperienceV3Workspaces.css';
 import {SterlingInformationPage} from './pages/SterlingInformationPage';
-import { WorkspaceRouter } from './pages/WorkspaceRouter';
 import { SkipToContent } from './components/SkipToContent';
 import {useAppearance,applyAppearance,useInterfaceGuidelines} from './appearance/store';
 import { syncBrowserChrome } from './utils/browserChrome';
 const queryClient = new QueryClient({ defaultOptions: appQueryDefaults });
+
+const WorkspaceRouter = lazy(async () => {
+  const module = await import('./pages/WorkspaceRouter');
+  return { default: module.WorkspaceRouter };
+});
 
 function ThemedApp() {
   const theme = useTheme();
@@ -43,7 +47,11 @@ function ThemedApp() {
   const informationPath=window.location.pathname;
   return <>{enhanced && <SkipToContent />}{informationPath === '/about' || informationPath === '/help'
     ? <SterlingInformationPage page={informationPath === '/about' ? 'about' : 'help'}/>
-    : <LoginGate><WorkspaceRouter /></LoginGate>}</>;
+    : <LoginGate>
+        <Suspense fallback={<StartupPending />}>
+          <WorkspaceRouter />
+        </Suspense>
+      </LoginGate>}</>;
 }
 
 export function App() {
