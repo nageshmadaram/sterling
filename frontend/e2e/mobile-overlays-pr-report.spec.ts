@@ -361,3 +361,43 @@ test('Releases-only member never receives unauthorized trading footer destinatio
   await expect(nav.getByRole('button',{name:'Open Signals'})).toHaveCount(0);
   await expect(page.getByRole('button',{name:'Release notes',exact:true})).toHaveCount(0);
 });
+
+test('configured PCR is Home: breadcrumbs and mobile Home both return to PCR',async({page})=>{
+  await page.addInitScript(()=>{
+    localStorage.setItem('kite-settings',JSON.stringify({state:{defaultSection:'pcr'},version:15}));
+  });
+  await mockGuidelinesApp(page,'stellar',true,false,true);
+  await page.goto('/kite');
+  const trail=page.getByRole('navigation',{name:'Breadcrumb'});
+  await expect(trail.getByText('PCR',{exact:true})).toBeVisible();
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('kite-nav-click',{detail:'todo'})));
+  await expect(page).toHaveURL(/[?&]page=todo(?:&|$)/);
+  await expect(trail.getByText('To-do',{exact:true})).toBeVisible();
+  await trail.getByRole('button',{name:'Home'}).click();
+  await expect(page).toHaveURL(/[?&]page=pcr(?:&|$)/);
+  await expect(trail.getByText('PCR',{exact:true})).toBeVisible();
+  const footer=page.getByRole('navigation',{name:'Mobile workspace navigation'});
+  await expect(footer.getByRole('button',{name:'Open KITE Home'})).toHaveAttribute('aria-current','page');
+  await expect(page.getByRole('button',{name:/Back to Home/i})).toHaveCount(0);
+});
+
+test('breadcrumb ancestors navigate independently and browser Back revisits Releases sections',async({page})=>{
+  await mockGuidelinesApp(page,'stellar',true,false,true);
+  await page.route('**/api/v1/ops/github-connection',route=>route.fulfill({json:{
+    connected:false,configured:true,can_connect:true,access_allowed:true,
+  }}));
+  await page.goto('/github');
+  await page.getByRole('button',{name:'Tracker',exact:true}).click();
+  await expect(page).toHaveURL(/[?&]view=tracker(?:&|$)/);
+  const trail=page.getByRole('navigation',{name:'Breadcrumb'});
+  await expect(trail.getByRole('button',{name:'Home'})).toBeVisible();
+  await expect(trail.getByRole('button',{name:'Releases'})).toBeVisible();
+  await expect(trail.getByText('Tracker',{exact:true})).toBeVisible();
+  await trail.getByRole('button',{name:'Releases'}).click();
+  await expect(page).toHaveURL(/\/github$/);
+  await page.goBack();
+  await expect(page).toHaveURL(/[?&]view=tracker(?:&|$)/);
+  await trail.getByRole('button',{name:'Home'}).click();
+  await expect(page).toHaveURL(/\/kite(?:[?#]|$)/);
+  await expect(page.getByRole('button',{name:'Back from Releases'})).toHaveCount(0);
+});

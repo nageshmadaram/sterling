@@ -89,6 +89,7 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
     };
   },[]);
   useEffect(()=>{if(current!=='kite')setDetailTitle('');},[current]);
+  useEffect(()=>{if(current==='github')setReleasesView(new URLSearchParams(window.location.search).get('view')||'prs');},[current]);
   useEffect(() => {
     if (!enabled) return;
     const timer = window.setInterval(() => setNow(Date.now()), 1000);

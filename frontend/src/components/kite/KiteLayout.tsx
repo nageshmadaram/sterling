@@ -974,8 +974,8 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
                           return;
                         }
                         if(pane==='dashboard'){
+                          if(onNavClick(homeModule)===false)return;
                           setMobilePane('dashboard');
-                          onNavClick(homeModule);
                           window.dispatchEvent(new Event('sterling-open-kite'));
                         }else{
                           if(pane==='terminal')window.dispatchEvent(new CustomEvent('kite-terminal-mode',{detail:'normal'}));
