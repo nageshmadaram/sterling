@@ -569,12 +569,21 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
   /* Match the configured KITE footer order without reducing 10+ destinations
      to untappable columns. The bar remains inside the safe-area boundary. */
   .st-utility-mobile-nav{
-    justify-content:flex-start;overflow-x:auto;overflow-y:hidden;
-    overscroll-behavior-x:contain;scrollbar-width:none;
-    -webkit-overflow-scrolling:touch;
+    display:flex;align-items:stretch;justify-content:flex-start;
+    overflow:hidden;
   }
-  .st-utility-mobile-nav::-webkit-scrollbar{display:none}
+  .st-utility-mobile-nav-scroll{
+    display:flex;align-items:stretch;gap:2px;
+    min-width:0;flex:1 1 auto;
+    overflow-x:auto;overflow-y:hidden;scrollbar-width:none;
+    overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;
+  }
+  .st-utility-mobile-nav-scroll::-webkit-scrollbar{display:none}
   .st-utility-mobile-nav button{flex:0 0 72px;max-width:92px}
+  .st-utility-mobile-nav button.st-utility-mobile-nav-current{
+    flex:0 0 76px;max-width:76px;
+    border-left:1px solid var(--st-ui-line,var(--k-border,#d5dce5));
+  }
   .st-utility-mobile-nav button[aria-current=page]{font-weight:800}
   /* Stellar KITE pages have a scrollable workbench. Reserve dock space within
      the workbench; classic and LightV2 already own their native KITE footer. */
