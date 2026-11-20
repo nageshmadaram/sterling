@@ -653,7 +653,7 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
 
 /* Shared mobile sheet presentation. Desktop profile/modal geometry is untouched.
    Only the explicit handle captures vertical drag; forms retain native scrolling. */
-@media (max-width:700px) {
+@media (max-width:900px) {
   body > .sterling-profile-modal.sterling-mobile-sheet-modal[role="dialog"] {
     display:flex !important;
     align-items:flex-end !important;
