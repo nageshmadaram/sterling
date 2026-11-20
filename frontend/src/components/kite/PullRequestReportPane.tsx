@@ -87,6 +87,8 @@ function mergeStatus(p:ReportPR){
 export function PullRequestReportPane({compact=false}:{compact?:boolean}={}){
  const [filter,setFilter]=useState<'all'|'open'|'merged'|'draft'|'failed'|'active'>('all');
  const [search,setSearch]=useState('');
+ const [checksOpen,setChecksOpen]=useState(false);
+ const [operatorOpen,setOperatorOpen]=useState(false);
  const [selectedTarget,setSelectedTarget]=useState(readReportTarget);
  const chooseTarget=(value:string)=>{
   const next=value==='main'?'main':safeReportTarget(value);
@@ -155,11 +157,11 @@ export function PullRequestReportPane({compact=false}:{compact?:boolean}={}){
     </label>
     <p role="status">{selectedTarget==='main'?'Tracing the latest main commit; this is not production deployment evidence.':selectedPr?`Tracing PR #${selectedPr.number} · ${selectedPr.draft?'Draft':selectedPr.state==='merged'?'Merged':'Open'} · ${selectedPr.head_sha.slice(0,12)}`:'The selected PR is absent from the latest report; its stages remain unverified.'} {!data&&'PR inventory is unavailable until the server returns a valid report.'}</p>
    </div>
-   {compact?<><details className="releases-home__details"><summary>Detailed PR checks and evidence</summary>
-    <DeliveryFlowView selectedTarget={selectedTarget} onSelectTarget={chooseTarget} showConnection={false}/>
-    <ReleaseControlSection report={data||null} reportStale={!!data?.stale||query.isError} selectedTarget={selectedTarget} onSelectTarget={chooseTarget}/>
-   </details><details className="releases-home__details"><summary>Prepare a deployment command</summary>
-    <DeploymentConsole report={data||null} selectedTarget={selectedTarget} selectedPr={selectedPr}/>
+   {compact?<><details className="releases-home__details" onToggle={event=>setChecksOpen(event.currentTarget.open)}><summary>Detailed PR checks and evidence</summary>
+    {checksOpen&&<><DeliveryFlowView selectedTarget={selectedTarget} onSelectTarget={chooseTarget} showConnection={false}/>
+    <ReleaseControlSection report={data||null} reportStale={!!data?.stale||query.isError} selectedTarget={selectedTarget} onSelectTarget={chooseTarget}/></>}
+   </details><details className="releases-home__details" onToggle={event=>setOperatorOpen(event.currentTarget.open)}><summary>Prepare a deployment command</summary>
+    {operatorOpen&&<DeploymentConsole report={data||null} selectedTarget={selectedTarget} selectedPr={selectedPr}/>}
    </details></> : <>
     <DeliveryFlowView selectedTarget={selectedTarget} onSelectTarget={chooseTarget}/>
     <DeploymentConsole report={data||null} selectedTarget={selectedTarget} selectedPr={selectedPr}/>
