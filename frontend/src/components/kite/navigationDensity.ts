@@ -8,7 +8,7 @@ export function groupPrimaryNavigation<T extends {id: string}>(
   items: readonly T[],
   bookmarkIds: readonly string[]=DEFAULT_DESKTOP_BOOKMARKS,
 ): {primary:T[];overflow:T[]} {
-  const byId=new Map(items.map(item=>[item.id,item]));
+  const byId=new Map<string,T>(items.map(item=>[item.id,item] as const));
   const primary=bookmarkIds
     .map(id=>byId.get(id))
     .filter((item):item is T=>item!==undefined);
