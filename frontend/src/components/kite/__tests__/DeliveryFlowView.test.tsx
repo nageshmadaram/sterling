@@ -232,7 +232,7 @@ it('removes cached deployment locations after viewing permission is revoked',asy
 });
 
 
-it('accepts only the exact Sterling named Cloudflare hostname as a verified public site',()=>{
+it('accepts only the exact SterlingHQ named Cloudflare hostname as a verified public site',()=>{
  const data=sampleDelivery();
  data.runtime.sites[2].url='https://www.sterlinghq.me';
  expect(validDelivery(data)).toBe(true);
