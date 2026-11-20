@@ -345,10 +345,10 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
           display: 'flex', alignItems: 'center', gap: 16,
           height: 56, minHeight: 56, boxSizing: 'border-box', padding: '0 16px',
         }}>
-          {!applicationSidebar&&<button type="button" className="sterling-home-button workspace-wordmark" aria-label="Sterling Home" title="Choose workspace"
+          {!applicationSidebar&&<button type="button" className="sterling-home-button workspace-wordmark" aria-label="SterlingHQ Home" title="Choose workspace"
             onClick={openFromLogo}>
             <SterlingLogo size={26} />
-            <span className="sterling-brand-text">STERLING</span>
+            <span className="sterling-brand-text">SterlingHQ</span>
           </button>}
           {kiteOnly && <span className="workspace-current workspace-active-name" data-testid="kite-current-workspace" aria-current="page">Kite</span>}
           {!kiteOnly && (spectrum === 'kite' ? <SpectrumNavigation workspace={spectrum} onSelect={chooseSpectrum} /> : <div className="sterling-media-destinations"><SpectrumNavigation workspace={spectrum} onSelect={chooseSpectrum} /></div>)}

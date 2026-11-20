@@ -14,7 +14,7 @@ function PresentationPicker({value,onChange}:{value:LoginPresentation;onChange:(
 export function SterlingPublicFrame({children,phase,presentation,onPresentationChange}:{children:ReactNode;phase:'login'|'mfa'|'backup';presentation:LoginPresentation;onPresentationChange:(choice:LoginPresentation)=>void}) {
   if(presentation==='classic')return <main id="sterling-main" className="sterling-signin sx-auth sx-auth--classic" data-auth-phase={phase} data-login-presentation="classic">
     <header className="sx-classic-header">
-      <a className="sx-classic-brand" href="/login" aria-label="SterlingHQ sign in">STERLINGHQ</a>
+      <a className="sx-classic-brand" href="/login" aria-label="SterlingHQ sign in">SterlingHQ</a>
       <PresentationPicker value={presentation} onChange={onPresentationChange}/>
     </header>
     <section className="sx-auth-panel sx-classic-panel" aria-label="Account access">
