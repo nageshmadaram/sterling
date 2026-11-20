@@ -1,18 +1,19 @@
-export const ACCOUNT_SECTIONS = ['profile', 'appearance', 'security', 'sessions'] as const;
+export const ACCOUNT_SECTIONS = ['overview', 'profile', 'appearance', 'security', 'sessions'] as const;
 export type AccountSection = typeof ACCOUNT_SECTIONS[number];
 
 const CONTENT: Record<AccountSection, {title: string; description: string}> = {
-  profile: {title: 'Your profile', description: 'A familiar face across Kite, Echo and Space. Choose how you appear in Sterling.'},
+  overview: {title:'Account overview',description:'Manage your SterlingHQ profile, appearance, account protection and sessions.'},
+  profile: {title: 'Your profile', description: 'A familiar face across Kite, Echo and Space. Choose how you appear in SterlingHQ.'},
   appearance: {title: 'Appearance', description: 'Choose your theme, type and motion. Appearance changes save automatically; profile pictures save with your profile.'},
-  security: {title: 'Account security', description: 'Manage your Sterling sign-in. Broker credentials and trading permissions stay separate.'},
-  sessions: {title: 'Where you’re signed in', description: 'Manage access to your Sterling account on this browser and other devices.'},
+  security: {title: 'Account security', description: 'Manage your SterlingHQ sign-in. Broker credentials and trading permissions stay separate.'},
+  sessions: {title: 'Where you’re signed in', description: 'Manage access to your SterlingHQ account on this browser and other devices.'},
 };
 
-/** Original Sterling account copy; no external layout, assets or runtime data. */
+/** Original SterlingHQ account copy; no external layout, assets or runtime data. */
 export function StellarAccountHeading({section}: {section: AccountSection}) {
   const content = CONTENT[section];
   return <header className="stellar-account-heading">
-    <span className="stellar-eyebrow">Sterling / Account</span>
+    <span className="stellar-eyebrow" style={{textTransform:"none"}}>SterlingHQ / Account</span>
     <h2>{content.title}</h2>
     <p>{content.description}</p>
   </header>;

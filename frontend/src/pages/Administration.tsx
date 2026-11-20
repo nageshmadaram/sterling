@@ -6,20 +6,19 @@ import {useState,useEffect} from 'react';
 import {useQuery,useMutation,useQueryClient} from '@tanstack/react-query';
 import {api} from '../utils/api';
 import {useConfigurationCapabilities} from '../hooks/useConfigurationCapabilities';
-import {GitHubSetupHelp} from '../components/github/GitHubSetupHelp';
-import {GitHubConnections,AssignedGitHub,GitHubAccessSummary} from '../components/admin/GitHubConnections';
+import {AssignedGitHub,GitHubAccessSummary} from '../components/admin/GitHubConnections';
 import {AccessEditor} from '../components/admin/AccessEditor';
 import {AccessRequests,type AccessRequest} from '../components/admin/AccessRequests';
 import {CentralConnections,BrokerCard} from '../components/admin/CentralConnections';
 import {SystemTelegramBot, type Target} from '../components/admin/CentralIntegrations';
 import {TelegramAccessHub, TelegramUserAccessCard} from '../components/admin/TelegramAccessHub';
 import {SterlingUsersPanel,type User} from '../components/kite/SterlingUsersPanel';
-import {ReleaseControlPanel} from '../components/kite/ReleaseControlPanel';
 import {ReleaseAccessSummary} from '../components/admin/ReleaseAccessSummary';
 import {useConfirm} from '../components/kite/ConfirmDialog';
 import {hasUnsavedDraft} from '../components/kite/config/unsavedDraftGuard';
 import type {KiteAccount} from '../types/kite';
 import {NavigationIcon} from '../components/kite/NavigationIcon';
+import {RouteBreadcrumbs} from '../components/navigation/RouteBreadcrumbs';
 import '../styles/administration.css';
 
 type Feature='kite'|'radio'|'tv';
@@ -33,8 +32,8 @@ const features:Feature[]=['kite','radio','tv'];
 const names:Record<Feature,string>={kite:'Kite',radio:'Echo',tv:'Space'};
 const time=(value:number|null)=>value?new Date(value).toLocaleString():'Not recorded';
 const accountLabels:Record<AccountType,string>={
- administrator:'Administrator',sterling_pro_plus:'Sterling Pro+',sterling_pro:'Sterling Pro',
- sterling_basic:'Sterling Basic',custom:'Custom / restricted',suspended:'Suspended',
+ administrator:'Administrator',sterling_pro_plus:'SterlingHQ Pro+',sterling_pro:'SterlingHQ Pro',
+ sterling_basic:'SterlingHQ Basic',custom:'Custom / restricted',suspended:'Suspended',
 };
 function tierFor(person:Person){
  // An older backend cannot certify a tier: do not infer elevated access
@@ -43,7 +42,7 @@ function tierFor(person:Person){
 }
 function Avatar({person}:{person:Person}){return person.photo?<img className="directory-avatar" src={person.photo} alt=""/>:<span className="directory-avatar" aria-hidden="true">{person.username.slice(0,2).toUpperCase()}</span>;}
 
-export default function Administration(){
+export default function Administration({onHome,showBreadcrumb=false}:{onHome?:()=>void;showBreadcrumb?:boolean}={}){
   const control=useAppearance(s=>isControlPreset(s.settings.preset));
   const qc=useQueryClient(),confirm=useConfirm();
   const capabilities=useConfigurationCapabilities();
@@ -112,18 +111,19 @@ export default function Administration(){
   if(capabilities.isError)return <main className="administration"><p role="alert">Administration unavailable.</p><button className="bac-btn" onClick={()=>void capabilities.refetch()}>Retry</button></main>;
   if(!allowed)return <main className="administration"><p role="alert">Administrator access required.</p></main>;
   return <main id="sterling-main" tabIndex={-1} data-page-kind="directory" className="administration admin-directory" data-person-open={personOpen}>
-    {control ? <PageHeader title="People & access" description="Manage people, scoped permissions and service connections." context="Administration" actions={<button className="sdl-btn sdl-btn--primary sdl-btn--regular" onClick={()=>void openCreate()}>Add user</button>}/> : (<header className="directory-heading"><div><span className="admin-brand">STERLING · ADMINISTRATOR</span><h1>Administration</h1><p>Manage people, permissions and service connections.</p></div><button className="bac-btn bac-btn-primary" onClick={()=>void openCreate()}>Add user</button></header>)}
+    {showBreadcrumb&&<RouteBreadcrumbs items={[{label:'Home',onSelect:onHome||(()=>window.dispatchEvent(new Event('sterling-configured-home')))}, {label:'Administration'}]}/>}
+    {control ? <PageHeader title="People & access" description="Manage people, scoped permissions and service connections." context="Administration" actions={<button className="sdl-btn sdl-btn--primary sdl-btn--regular" onClick={()=>void openCreate()}>Add user</button>}/> : (<header className="directory-heading"><div><span className="admin-brand" style={{textTransform:"none"}}>SterlingHQ · Administrator</span><h1>Administration</h1><p>Manage people, permissions and service connections.</p></div><button className="bac-btn bac-btn-primary" onClick={()=>void openCreate()}>Add user</button></header>)}
     <div className="admin-workspace">
     <nav className="admin-tabs admin-sections" aria-label="Administration sections">
-      {([['people',`Users · ${users.length}`,'account'],['requests',`Requests${pending.length?' · '+pending.length:''}`,'orders'],['brokers','Brokers','connect'],['github','GitHub','connect'],['releases','Release Control','settings'],['telegram','Telegram','command'],['accounts','Login accounts','settings']] as const).map(([id,label,icon])=><button type="button" key={id} aria-current={section===id?'page':undefined} onClick={()=>void chooseSection(id)}><NavigationIcon id={icon} size={16}/><span>{label}</span></button>)}
+      {([['people',`Users · ${users.length}`,'account'],['requests',`Requests${pending.length?' · '+pending.length:''}`,'orders'],['brokers','Brokers','connect'],['telegram','Telegram','command'],['accounts','Login accounts','settings']] as const).map(([id,label,icon])=><button type="button" key={id} aria-current={section===id?'page':undefined} onClick={()=>void chooseSection(id)}><NavigationIcon id={icon} size={16}/><span>{label}</span></button>)}
     </nav>
     <div className="admin-content">
     <section className="admin-summary" aria-label="Administration overview"><div><strong>{users.length}</strong><span>Total users</span></div><div><strong>{users.filter(u=>u.active).length}</strong><span>Active logins</span></div><div><strong>{users.filter(u=>u.online).length}</strong><span>Online now</span></div><button onClick={()=>void chooseSection('requests')}><strong>{pending.length}</strong><span>Pending requests</span></button></section>
     <section className="admin-account-hero" aria-label="Account architecture">
       <div className="admin-account-hero-copy">
         <span className="admin-hero-eyebrow">ACCESS ARCHITECTURE · SINGLE OPERATOR</span>
-        <h2>One administrator. Three Sterling experiences.</h2>
-        <p>Account tiers represent observed grants, not standalone authority. All permission changes are verified and persisted by Sterling's server.</p>
+        <h2>One administrator. Three SterlingHQ experiences.</h2>
+        <p>Account tiers represent observed grants, not standalone authority. All permission changes are verified and persisted by SterlingHQ's server.</p>
         <div className="admin-tier-legend">
           <span>Administrator <b>1 designated identity</b></span>
           <span>Pro+ <b>Scoped configuration edits</b></span>
@@ -143,8 +143,8 @@ export default function Administration(){
           onClick={()=>setModelExpanded(value=>!value)}>{modelExpanded?'Collapse layers':'Explore access layers'}</button>
       </div>
     </section>
-    <section className="admin-tier-statistics" aria-label="Observed Sterling account tiers">
-     {(['Administrator','Sterling Pro+','Sterling Pro','Sterling Basic','Custom / restricted','Suspended','Tier unverified'] as const).map(tier=>
+    <section className="admin-tier-statistics" aria-label="Observed SterlingHQ account tiers">
+     {(['Administrator','SterlingHQ Pro+','SterlingHQ Pro','SterlingHQ Basic','Custom / restricted','Suspended','Tier unverified'] as const).map(tier=>
       <button type="button" key={tier} aria-pressed={tierFilter===tier} onClick={()=>void chooseTier(tier)}>
         <strong>{users.filter(u=>tierFor(u)===tier).length}</strong><span>{tier}</span>
       </button>)}
@@ -154,11 +154,11 @@ export default function Administration(){
     {remove.error&&<p role="alert">Could not remove user: {remove.error.message}</p>}
     {directory.error&&<p role="alert">{directory.error.message} <button onClick={()=>void directory.refetch()}>Retry</button></p>}
     {section==='people'&&selectedUsers.length>0&&<section className="directory-bulk" aria-label="Bulk access"><header><h2>{selectedUsers.length} selected</h2><button type="button" onClick={()=>setChecked([])}>Clear</button></header>{features.map(feature=><div key={feature}><strong>{names[feature]}</strong><button disabled={bulk.isPending} onClick={()=>void changeBulk(feature,true)}>Enable</button><button disabled={bulk.isPending} onClick={()=>void changeBulk(feature,false)}>Revoke</button></div>)}{bulk.error&&<p role="alert">{bulk.error.message}</p>}{bulk.isSuccess&&<p role="status">Access updated for {bulk.data.updated} users.</p>}</section>}
-    {section==='requests'?<AccessRequests requests={inbox.data?.requests||[]}/>:section==='github'?<GitHubConnections users={users} currentUserId={directory.data?.current_user_id}/>:section==='brokers'?<CentralConnections users={users}/>:section==='releases'?<ReleaseControlPanel inAdministration/>:section==='telegram'?<TelegramAccessHub />:section==='accounts'?<SterlingUsersPanel key={createKey} standalone initialCreate={creating} onCreated={async id=>{await directory.refetch();setSelected(id);setSection('people');setPersonOpen(true);setDetail('overview');setCreating(false);}}/>:
+    {section==='requests'?<AccessRequests requests={inbox.data?.requests||[]}/>:section==='github'?<section className="admin-wide"><h2>GitHub setup has moved</h2><p>Connect GitHub and manage releases from the single Releases workspace.</p><a className="bac-btn bac-btn-primary" href="/github?view=setup">Open Releases</a></section>:section==='brokers'?<CentralConnections users={users}/>:section==='releases'?<section className="admin-wide"><h2>Release control has moved</h2><p>View the live release, safe-fetch status and PR blockers in Releases.</p><a className="bac-btn bac-btn-primary" href="/github?view=control">Open Releases</a></section>:section==='telegram'?<TelegramAccessHub />:section==='accounts'?<SterlingUsersPanel key={createKey} standalone initialCreate={creating} onCreated={async id=>{await directory.refetch();setSelected(id);setSection('people');setPersonOpen(true);setDetail('overview');setCreating(false);}}/>:
     <div className="directory-layout">
       <section className="directory-people" aria-label="User directory">
         <div className="directory-list-heading"><div><h2>People</h2><span>{shown.length} {shown.length===1?'account':'accounts'}</span></div><button type="button" aria-label={ascending?'Sort names descending':'Sort names ascending'} onClick={()=>setAscending(value=>!value)}>Name {ascending?'↑':'↓'}</button></div>
-        <div className="directory-search"><label>Find a user<input type="search" placeholder="Name or broker identity" value={search} onChange={e=>setSearch(e.target.value)}/></label><label>Account status<select value={status} onChange={e=>setStatus(e.target.value)}><option value="all">All accounts</option><option value="active">Active logins</option><option value="suspended">Suspended logins</option></select></label><label>Account tier<select value={tierFilter} onChange={e=>setTierFilter(e.target.value)}><option value="all">All tiers</option>{(['Administrator','Sterling Pro+','Sterling Pro','Sterling Basic','Custom / restricted','Suspended','Tier unverified'] as const).map(tier=><option key={tier} value={tier}>{tier}</option>)}</select></label></div>
+        <div className="directory-search"><label>Find a user<input type="search" placeholder="Name or broker identity" value={search} onChange={e=>setSearch(e.target.value)}/></label><label>Account status<select value={status} onChange={e=>setStatus(e.target.value)}><option value="all">All accounts</option><option value="active">Active logins</option><option value="suspended">Suspended logins</option></select></label><label>Account tier<select value={tierFilter} onChange={e=>setTierFilter(e.target.value)}><option value="all">All tiers</option>{(['Administrator','SterlingHQ Pro+','SterlingHQ Pro','SterlingHQ Basic','Custom / restricted','Suspended','Tier unverified'] as const).map(tier=><option key={tier} value={tier}>{tier}</option>)}</select></label></div>
         <label className="directory-select-all"><input type="checkbox" disabled={bulk.isPending} checked={shown.some(user=>user.active)&&shown.filter(user=>user.active).every(user=>checked.includes(user.id))} onChange={event=>setChecked(event.target.checked?shown.filter(user=>user.active).map(user=>user.id):[])}/>Select all</label>
         {!shown.length&&<p className="admin-empty">{users.length?'No users match your search.':'No users to display.'}</p>}
         {shown.map(user=><div className={`directory-person ${selected===user.id?'selected':''}`} key={user.id}>
@@ -178,7 +178,7 @@ export default function Administration(){
           {pending.some(request=>request.user_id===person.id)&&<AccessRequests requests={pending.filter(request=>request.user_id===person.id)}/>}
           {detail==='overview'&&<div className="directory-overview">
             <dl className="directory-facts"><div><dt>Last login</dt><dd>{time(person.last_login_ms)}</dd></div><div><dt>Last active</dt><dd>{time(person.activity[0]?.last_seen_ms||null)}</dd></div><div><dt>Browser / device</dt><dd>{person.activity[0]?[person.activity[0].browser,person.activity[0].device].join(' · '):'Not recorded'}</dd></div><div><dt>IP / country</dt><dd>{person.activity[0]?[person.activity[0].ip,person.activity[0].country].filter(Boolean).join(' · '):'Not recorded'}</dd></div></dl>
-            <section><div className="directory-section-heading"><h3>Access</h3><button onClick={()=>void chooseDetail('access')}>Edit access</button></div><div className="directory-access-summary">{features.map(feature=><span key={feature} data-enabled={person.features[feature]}>{names[feature]}<strong>{person.features[feature]?'Enabled':'Disabled'}</strong></span>)}<GitHubAccessSummary userId={person.id} onEdit={()=>void chooseDetail('access',true)} onConfigure={()=>void chooseSection('github')}/></div></section>
+            <section><div className="directory-section-heading"><h3>Access</h3><button onClick={()=>void chooseDetail('access')}>Edit access</button></div><div className="directory-access-summary">{features.map(feature=><span key={feature} data-enabled={person.features[feature]}>{names[feature]}<strong>{person.features[feature]?'Enabled':'Disabled'}</strong></span>)}<GitHubAccessSummary userId={person.id} onEdit={()=>void chooseDetail('access',true)} onConfigure={()=>window.location.assign('/github?view=setup')}/></div></section>
             <section><div className="directory-section-heading"><h3>Broker connections</h3><button onClick={()=>void chooseDetail('brokers')}>Manage assignments</button></div>{person.brokers.length?person.brokers.map(broker=><article className="directory-broker-summary" key={broker.id}><strong>{broker.label}</strong><span>{broker.kite_user_id||'Identity not verified'}</span><span>{broker.connected?'Session stored':'Disconnected'}</span><span>Assigned to {person.username}</span></article>):<p>None assigned</p>}</section>
             <section><div className="directory-section-heading"><h3>Release Control</h3><button onClick={()=>void chooseDetail('access')}>Edit permissions</button></div><p>View and safe-fetch permissions can be configured independently for each user. Backend restarts, CI overrides and live trading are never delegated.</p><ReleaseAccessSummary userId={person.id} onEdit={()=>void chooseDetail('access')}/></section>
             <section><div className="directory-section-heading"><h3>Authenticator</h3><button onClick={()=>void chooseSection('accounts')}>Manage MFA</button></div>
@@ -195,10 +195,10 @@ export default function Administration(){
             {directory.data?.brokers.filter(broker=>broker.user_id===person.id).map(broker=>
               <BrokerCard key={`${person.id}:${broker.id}`} broker={broker} users={users} targetUser={person.id}/>)}
             {!directory.data?.brokers.some(broker=>broker.user_id===person.id)&&
-              <p>No broker profiles are assigned to this Sterling user. Open Broker Accounts Studio to create or reassign one.</p>}
+              <p>No broker profiles are assigned to this SterlingHQ user. Open Broker Accounts Studio to create or reassign one.</p>}
           </section>}
           {detail==='telegram'&&(person.id==='default'?<SystemTelegramBot/>:<TelegramUserAccessCard userId={person.id} name={person.username} onOpenBotSetup={() => void chooseSection('telegram')}/>)}
-          {detail==='github'&&(person.active?<AssignedGitHub key={person.id} person={person} currentUserId={directory.data?.current_user_id} onAccess={()=>void chooseDetail('access',true)}/>:<><p>This account is inactive. Activate the account before granting GitHub viewing access.</p><GitHubSetupHelp audience="admin"/></>)}
+          {detail==='github'&&(person.active?<AssignedGitHub key={person.id} person={person} currentUserId={directory.data?.current_user_id} onAccess={()=>void chooseDetail('access',true)}/>:<p>This account is inactive. Activate it before granting GitHub viewing access. GitHub setup is managed from Releases.</p>)}
           {detail==='activity'&&(person.activity.length?<div className="directory-activity">{person.activity.map((activity,index)=><article key={index}><strong>{activity.browser} · {activity.os} · {activity.device}</strong><span>{activity.online?'Online':'Last seen '+time(activity.last_seen_ms)}</span><span>{activity.ip}{activity.country?' · '+activity.country:''}</span><span>Login {time(activity.last_login_ms)}</span></article>)}</div>:<p>No activity recorded.</p>)}
         </>}
       </section>

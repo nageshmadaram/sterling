@@ -1,14 +1,20 @@
 import {BRAND_NAME} from '../config/brand';
 import {SterlingLogo} from '../components/SterlingLogo';
+import {RouteBreadcrumbs} from '../components/navigation/RouteBreadcrumbs';
 import '../styles/sterlingExperienceV3.css';
 
 export type InformationPage = 'about'|'help';
 
 /** Public, non-sensitive information; does not claim to be a legal privacy notice. */
-export function SterlingInformationPage({page}:{page:InformationPage}) {
+export function SterlingInformationPage({page,embedded=false,onBack,onHome,showBreadcrumb=false}:{page:InformationPage;embedded?:boolean;onBack?:()=>void;onHome?:()=>void;showBreadcrumb?:boolean}) {
   const about=page==='about';
   return <main id="sterling-main" className="sx-information">
-    <header className="sx-info-header"><a className="sx-public-brand" href="/" aria-label="SterlingHQ home"><SterlingLogo size={29}/><span>{BRAND_NAME}</span></a><a className="sx-info-signin" href="/login">Open SterlingHQ <span aria-hidden="true">↗</span></a></header>
+    <header className="sx-info-header">
+      {embedded
+        ? (showBreadcrumb?<RouteBreadcrumbs items={[{label:'Home',onSelect:onHome||onBack},{label:about?'About':'Help'}]}/>:
+          <span className="sx-public-brand"><SterlingLogo size={29}/><span>SterlingHQ</span></span>)
+        : <><a className="sx-public-brand" href="/" aria-label="SterlingHQ home"><SterlingLogo size={29}/><span>{BRAND_NAME}</span></a><a className="sx-info-signin" href="/login">Open SterlingHQ <span aria-hidden="true">↗</span></a></>}
+    </header>
     <article className="sx-info-content">
       <p className="sx-eyebrow">{about?'ABOUT THE EXPERIENCE':'HELP & ACCOUNT ACCESS'}</p>
       <h1>{about?'A space that adapts to you.':'Find your way back in.'}</h1>
@@ -24,8 +30,8 @@ export function SterlingInformationPage({page}:{page:InformationPage}) {
           <section><span>03</span><h2>Lost recovery codes?</h2><p>Ask your SterlingHQ administrator about account recovery. Never share your password or authentication codes in support messages.</p></section>
         </>}
       </div>
-      <a className="sx-info-cta" href="/login">{about?'Enter your workspace':'Return to sign in'} <span aria-hidden="true">↗</span></a>
+      {!embedded&&<a className="sx-info-cta" href="/login">{about?'Enter your workspace':'Return to sign in'} <span aria-hidden="true">↗</span></a>}
     </article>
-    <footer className="sx-public-footer"><span>© {BRAND_NAME} {new Date().getFullYear()}</span><nav><a href="/about" aria-current={about?'page':undefined}>About</a><a href="/help" aria-current={!about?'page':undefined}>Help</a></nav></footer>
+    {!embedded&&<footer className="sx-public-footer"><span>© {BRAND_NAME} {new Date().getFullYear()}</span><nav><a href="/about" aria-current={about?'page':undefined}>About</a><a href="/help" aria-current={!about?'page':undefined}>Help</a></nav></footer>}
   </main>;
 }

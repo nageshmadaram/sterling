@@ -13,6 +13,7 @@ import {StellarDashboard} from '../stellar/StellarDashboard';
 import {NAV_OPTIONS,canOpenKiteNavigation,useExperienceOptions} from '../../store/useExperienceOptions';
 import {effectiveLicensedResearchVersion} from '../../store/licensePolicy';
 import { useMobileBackLayer } from '../../hooks/useMobileBackLayer';
+import {RouteBreadcrumbs, type RouteCrumb} from '../navigation/RouteBreadcrumbs';
 import { useSavedSelection } from '../../hooks/useSavedSelection';
 import { notificationDestination } from '../../lib/notificationDestination';
 import React, { useState, useEffect, useRef, Suspense, lazy } from 'react';
@@ -67,8 +68,6 @@ const ConnectPane = lazy(() => import('./ConnectPane').then(m => ({ default: m.C
 const HelpPane = lazy(() => import('./HelpPane').then(m => ({ default: m.HelpPane })));
 const ChangelogPane = lazy(() => import('./ChangelogPane').then(m => ({ default: m.ChangelogPane })));
 const TodoPane = lazy(() => import('./TodoPane').then(m => ({ default: m.TodoPane })));
-const PullRequestReportPane = lazy(() => import('./PullRequestReportPane').then(m => ({ default: m.PullRequestReportPane })));
-const ReleaseTrackerPane = lazy(() => import('./ReleaseTrackerPane').then(m => ({ default: m.ReleaseTrackerPane })));
 const MutualFundsPane = lazy(() => import('./MutualFundsPane').then(m => ({ default: m.MutualFundsPane })));
 const PortfolioPane = lazy(() => import('./PortfolioPane').then(m => ({ default: m.PortfolioPane })));
 const PositionsPane = lazy(() => import('./PositionsPane').then(m => ({ default: m.PositionsPane })));
@@ -142,14 +141,38 @@ function MorePane({ activeTab: savedTab, onTabChange }: { activeTab: MoreTab; on
   );
 }
 
+/** Legacy KITE report links resolve inside the authenticated SPA.
+ * A full location.replace() discarded the in-app return route and could
+ * strand browser Back on login or the first workspace chooser. */
+function LegacyReleaseRedirect({view}:{view:'prs'|'tracker'}){
+ useEffect(()=>{
+  try{sessionStorage.setItem('sterling.page.workspace.nav',JSON.stringify('dashboard'));}catch{}
+  const pr=new URLSearchParams(window.location.search).get('pr');
+  window.dispatchEvent(new CustomEvent('sterling-navigate',{detail:{
+    destination:'github',view,
+    pr:view==='prs'&&pr&&/^[1-9][0-9]{0,8}$/.test(pr)?pr:undefined,
+  }}));
+ },[view]);
+ return <p role="status">Opening Releases…</p>;
+}
+
 export function KiteTab() {
   const preset = useAppearance(state => state.settings.preset);
   const theme = useTheme();
   const stellar = isActiveWorkbenchAppearance(preset, theme);
   const control=isControlPreset(preset);
-  const routePage=control?readControlPage():undefined;
+  // All themes accept URL-backed module pages; Control keeps its aliases.
+  const requestedPage=new URLSearchParams(window.location.search).get('page');
+  const routePage=control?readControlPage():
+    requestedPage&&NAV_OPTIONS.some(([id])=>id===requestedPage)&&
+    canOpenKiteNavigation(requestedPage,useExperienceOptions.getState().options)&&
+    !['pr-report','release-tracker'].includes(requestedPage)
+      ? requestedPage as NavItem:undefined;
   const Layout = stellar ? StellarKiteLayout : KiteLayout;
   const preferredSection = useKiteSettings((s) => s.defaultSection);
+  const homeNav:NavItem=preferredSection&&
+    canOpenKiteNavigation(preferredSection,useExperienceOptions.getState().options)&&
+    !['pr-report','release-tracker'].includes(preferredSection) ? preferredSection : 'dashboard';
   const featureVersions=useExperienceOptions(s=>s.options.featureVersions);
   const commercialUseEnabled=useExperienceOptions(s=>s.options.commercialUseEnabled);
   const extendedVersionEnabled=useExperienceOptions(s=>s.options.extendedVersionEnabled);
@@ -199,6 +222,16 @@ export function KiteTab() {
         return false;
       }
     }
+    // Releases is its own workspace. Never mount a legacy KITE report or
+    // perform a full-page redirect just because a menu item was clicked.
+    if(n==='pr-report'||n==='release-tracker'){
+      closeChartView();
+      setNav('dashboard');
+      window.dispatchEvent(new CustomEvent('sterling-navigate',{detail:{
+        destination:'github',view:n==='release-tracker'?'tracker':'prs',
+      }}));
+      return true;
+    }
     closeChartView();
     window.dispatchEvent(new CustomEvent('kite-focus-main-pane'));
     setNav(n);
@@ -208,36 +241,45 @@ export function KiteTab() {
     return true;
   };
 
+  // Primary pages are siblings; normal browser history navigates between
+  // them. Only modal/details layers intercept Android Back.
   const historyReady=useRef(false);
   const historyPop=useRef(false);
-  const currentControlUrl=useRef(window.location.href);
+  const currentModuleUrl=useRef(window.location.href);
   useEffect(()=>{
-    if(!control || location.pathname!=='/kite')return;
+    if(location.pathname!=='/kite')return;
     const url=new URL(location.href);
     if(url.searchParams.get('page')!==nav){
       url.searchParams.set('page',nav);
-      const alias=canonicalResearchDestination(new URLSearchParams(location.search).get('page')||nav,new URLSearchParams(location.search).get('tab'));
-      if(!historyReady.current&&alias.module===nav&&alias.tab)url.searchParams.set('tab',alias.tab);
-      else url.searchParams.delete('tab');
+      if(control){
+        const alias=canonicalResearchDestination(new URLSearchParams(location.search).get('page')||nav,new URLSearchParams(location.search).get('tab'));
+        if(!historyReady.current&&alias.module===nav&&alias.tab)url.searchParams.set('tab',alias.tab);
+        else url.searchParams.delete('tab');
+      }else url.searchParams.delete('tab');
       if(!historyReady.current||historyPop.current)history.replaceState(history.state,'',url);
       else history.pushState(history.state,'',url);
     }
-    historyReady.current=true;historyPop.current=false;currentControlUrl.current=location.href;
+    historyReady.current=true;historyPop.current=false;currentModuleUrl.current=location.href;
   },[control,nav]);
   useEffect(()=>{
-    if(!control)return;
     const pop=()=>{
       if(location.pathname!=='/kite')return;
-      const next=readControlPage()||'dashboard';
+      const requested=new URLSearchParams(location.search).get('page');
+      const next=control?(readControlPage()||homeNav):
+        requested&&NAV_OPTIONS.some(([id])=>id===requested)&&
+        !['pr-report','release-tracker'].includes(requested)?requested as NavItem:homeNav;
       if(next===nav)return;
       if(!canOpenKiteNavigation(next,useExperienceOptions.getState().options)){
-        history.replaceState(history.state,'',currentControlUrl.current);return;
+        history.replaceState(history.state,'',currentModuleUrl.current);return;
       }
       historyPop.current=true;
-      if(handleNavClick(next)===false){historyPop.current=false;history.replaceState(history.state,'',currentControlUrl.current);}
+      if(handleNavClick(next)===false){
+        historyPop.current=false;
+        history.replaceState(history.state,'',currentModuleUrl.current);
+      }
     };
     addEventListener('popstate',pop);return()=>removeEventListener('popstate',pop);
-  },[control,nav,handleNavClick]);
+  },[control,nav,homeNav,handleNavClick]);
   // Explicit migration of former More/Data and More/Backtest selections.
   useEffect(()=>{
     if(!control)return;
@@ -341,8 +383,23 @@ export function KiteTab() {
     else if (nav === 'help') content = <HelpPane />;
     else if (nav === 'changelog') content = <ChangelogPane />;
     else if (nav === 'todo') content = <TodoPane />;
-    else if (nav === 'pr-report') content = <PullRequestReportPane />;
-    else if (nav === 'release-tracker') content = <ReleaseTrackerPane />;
+    else if (nav === 'pr-report') content = <LegacyReleaseRedirect view="prs" />;
+    else if (nav === 'release-tracker') content = <LegacyReleaseRedirect view="tracker" />;
+  }
+
+  // Stellar and LightV2 render the breadcrumb in their persistent header.
+  // Classic renders it here. Primary pages never render a Back/Home control.
+  const shellBreadcrumb=stellar||(preset==='lightv2'&&theme==='light');
+  if(content&&!shellBreadcrumb&&!['pr-report','release-tracker'].includes(nav)){
+    const moduleTitle=NAV_OPTIONS.find(([id])=>id===nav)?.[1]||'KITE page';
+    const segments:RouteCrumb[]=[{label:'Home',onSelect:()=>{handleNavClick(homeNav);}}];
+    if(nav!==homeNav||mainViewTitle||homeNav!=='dashboard')
+      segments.push({label:moduleTitle,onSelect:mainViewTitle?()=>{handleNavClick(nav);}:undefined});
+    if(mainViewTitle)segments.push({label:mainViewTitle});
+    content=<>
+      <div className="kite-page-route"><RouteBreadcrumbs items={segments}/></div>
+      {content}
+    </>;
   }
 
   return (

@@ -47,12 +47,12 @@ it('supports Ctrl+K, filtering, arrow selection, Enter and Escape focus restorat
   act(()=>trigger.focus());fireEvent.keyDown(window,{key:'k',metaKey:true});await screen.findByRole('combobox');fireEvent.keyDown(document,{key:'Escape'});
   expect(screen.queryByRole('dialog',{name:'SterlingHQ command palette'})).toBeNull();expect(trigger).toHaveFocus();
 });
-it('respects hidden modules and user ordering within navigation groups',()=>{
+it('keeps user-hidden shortcuts discoverable in the left drawer with saved group order',()=>{
   useExperienceOptions.setState({options:{...DEFAULT_EXPERIENCE_OPTIONS,navHidden:['astro','holdings'],navOrder:['positions','orders','dashboard',...DEFAULT_EXPERIENCE_OPTIONS.navOrder.filter(id=>!['positions','orders','dashboard'].includes(id))]}});
   render(shell());const modules=screen.getByRole('navigation',{name:'KITE modules'});
   const trading=within(modules).getByRole('group',{name:'Trading modules'});
   expect(within(trading).getAllByRole('button').slice(0,3).map(button=>button.textContent)).toEqual(['Positions','Orders','Overview']);
-  expect(within(modules).queryByRole('button',{name:'Holdings'})).toBeNull();expect(within(modules).queryByRole('button',{name:'Astrology'})).toBeNull();
+  expect(within(modules).getByRole('button',{name:'Holdings'})).toBeInTheDocument();expect(within(modules).getByRole('button',{name:'Astrology'})).toBeInTheDocument();
 });
 
 it('keeps the selector and removes the duplicate workspace block from the sidebar',()=>{
@@ -60,7 +60,8 @@ it('keeps the selector and removes the duplicate workspace block from the sideba
   const sidebar=screen.getByRole('complementary',{name:'SterlingHQ navigation'});
   expect(within(sidebar).queryByRole('navigation',{name:'Accessible workspaces'})).toBeNull();
   for(const name of ['Kite','Echo','Space','Workspace overview'])expect(within(sidebar).queryByRole('button',{name})).toBeNull();
-  expect(within(sidebar).getAllByRole('button',{name:'Overview'})).toHaveLength(1);
+  expect(within(sidebar).getByRole('navigation',{name:'KITE modules'})).toContainElement(within(sidebar).getAllByRole('button',{name:'Overview'}).at(-1)!);
+  expect(within(sidebar).getByRole('navigation',{name:'Pinned navigation'})).toBeInTheDocument();
   fireEvent.click(within(sidebar).getByRole('button',{name:'Choose workspace'}));
   expect(choose).toHaveBeenCalledOnce();
 });
@@ -103,6 +104,23 @@ it('traps phone drawer focus, dismisses with Escape and restores its trigger',()
   expect(screen.getByTestId('stellar-app-shell')).not.toHaveAttribute('inert');
 });
 
+it('uses the mobile hierarchy trigger and SterlingHQ wordmark without replacing the accepted breadcrumbs',()=>{
+  vi.stubGlobal('matchMedia',(query:string)=>({
+    matches:query.includes('max-width: 960px'),media:query,
+    addEventListener:()=>{},removeEventListener:()=>{},
+    addListener:()=>{},removeListener:()=>{},dispatchEvent:()=>true,
+  }));
+  const choose=vi.fn();
+  render(shell({onChoose:choose}));
+  expect(screen.getByRole('navigation',{name:'Breadcrumb'})).toBeInTheDocument();
+  const trigger=screen.getByRole('button',{name:'Open navigation'});
+  expect(trigger.querySelector('.sg-glyph--nav-hierarchy')).not.toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'SterlingHQ choose workspace'}));
+  expect(choose).toHaveBeenCalledOnce();
+  fireEvent.click(trigger);
+  expect(screen.getByRole('button',{name:'Close navigation'})).toBeInTheDocument();
+});
+
 it('accepts command shortcuts only from the currently authorized media frame',()=>{
   render(<StellarAppShell current="radio" session={policy} allowed verifiedAt={Date.now()} onNavigate={()=>true} onChoose={()=>{}}><iframe data-testid="sterling-radio-frame" title="Media fixture"/></StellarAppShell>);
   fireEvent(window,new MessageEvent('message',{source:window,data:{type:'sterling.media.command-palette'}}));
@@ -113,7 +131,7 @@ it('accepts command shortcuts only from the currently authorized media frame',()
 });
 
 
-it('LightV2 opens a desktop terminal drawer, preserves Light and filters workspace access',()=>{
+it('LightV2 opens a hierarchy drawer, preserves Light and filters workspace access',()=>{
   vi.stubGlobal('matchMedia',(query:string)=>({matches:false,media:query,onchange:null,addEventListener:()=>{},removeEventListener:()=>{},addListener:()=>{},removeListener:()=>{},dispatchEvent:()=>true}));
   useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'lightv2',base:'light'});
   const navigate=vi.fn(()=>true);
@@ -121,15 +139,17 @@ it('LightV2 opens a desktop terminal drawer, preserves Light and filters workspa
   expect(screen.getByTestId('stellar-app-shell')).toHaveAttribute('data-light-v2','true');
   expect(screen.queryByRole('complementary',{name:'SterlingHQ navigation'})).toBeNull();
   const trigger=screen.getByRole('button',{name:'Open navigation'});
-  expect(trigger.querySelector('.st-lightv2-terminal')).toHaveTextContent('›');
+  expect(trigger.querySelector('.sg-glyph--nav-hierarchy')).not.toBeNull();
   fireEvent.click(trigger);
   const drawer=screen.getByRole('dialog',{name:'SterlingHQ navigation'});
   const workspaces=within(drawer).getByRole('navigation',{name:'SterlingHQ workspaces'});
+  const group=within(workspaces).getByRole('button',{name:'Workspaces'});
+  expect(group).toHaveAttribute('aria-expanded','false');
+  fireEvent.click(group);
   expect(within(workspaces).getByRole('button',{name:'Kite'})).toHaveAttribute('aria-current','page');
   expect(within(workspaces).getByRole('button',{name:'Echo'})).toBeVisible();
   expect(within(workspaces).queryByRole('button',{name:'Space'})).toBeNull();
   expect(within(workspaces).queryByRole('button',{name:'Administration'})).toBeNull();
-  const group=within(workspaces).getByRole('button',{name:'Workspaces'});
   fireEvent.click(group);
   expect(group).toHaveAttribute('aria-expanded','false');
   expect(within(workspaces).queryByRole('button',{name:'Echo'})).toBeNull();
@@ -147,6 +167,8 @@ it('LightV2 keeps the drawer open when an unsaved draft rejects a workspace chan
   render(shell({onNavigate:navigate}));
   fireEvent.click(screen.getByRole('button',{name:'Open navigation'}));
   const drawer=screen.getByRole('dialog',{name:'SterlingHQ navigation'});
+  const workspaceNav=within(drawer).getByRole('navigation',{name:'SterlingHQ workspaces'});
+  fireEvent.click(within(workspaceNav).getByRole('button',{name:'Workspaces'}));
   fireEvent.click(within(drawer).getByRole('button',{name:'Echo'}));
   expect(navigate).toHaveBeenCalledWith('radio');
   expect(screen.getByRole('dialog',{name:'SterlingHQ navigation'})).toBeInTheDocument();
@@ -159,6 +181,8 @@ it('LightV2 highlights only the current workspace, not an inactive Kite module',
   render(shell({current:'radio'}));
   fireEvent.click(screen.getByRole('button',{name:'Open navigation'}));
   const drawer=screen.getByRole('dialog',{name:'SterlingHQ navigation'});
+  const workspaceNav=within(drawer).getByRole('navigation',{name:'SterlingHQ workspaces'});
+  fireEvent.click(within(workspaceNav).getByRole('button',{name:'Workspaces'}));
   expect(within(drawer).getByRole('button',{name:'Echo'})).toHaveAttribute('aria-current','page');
   const modules=within(drawer).getByRole('navigation',{name:'KITE modules'});
   expect(modules.querySelector('[aria-current="page"]')).toBeNull();

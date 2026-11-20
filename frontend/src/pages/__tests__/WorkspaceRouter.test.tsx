@@ -48,7 +48,7 @@ it('revokes a mounted feature without sending a request until explicitly clicked
   await screen.findByRole('heading', { name: 'Space is not enabled for your account' });
   expect(screen.queryByText('tv runtime mounted')).toBeNull();
   expect(api.post).not.toHaveBeenCalled();
-  expect(screen.getByRole('button', { name: '← Back to workspaces' })).toBeInTheDocument();
+  expect(screen.getByRole('navigation',{name:'Breadcrumb'}).querySelector('button')?.textContent).toBe('Home');
   fireEvent.click(screen.getByRole('button', { name: 'Request access to Space' }));
   await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
   expect(api.post).toHaveBeenCalledWith('/api/v1/settings/access-requests', { feature: 'tv' });
@@ -62,7 +62,7 @@ it('keeps KITE inaccessible and unnamed on direct navigation without an assignme
   expect(await screen.findByRole('heading', { name: 'Workspace unavailable' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Request access to Kite' })).toBeNull();
   expect(api.post).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: '← Back to workspaces' }));
+  fireEvent.click(screen.getByRole('navigation',{name:'Breadcrumb'}).querySelector('button')!);
   expect(await screen.findByRole('heading', { name: 'Choose your workspace' })).toBeInTheDocument();
 });
 
@@ -106,7 +106,7 @@ it('makes Stellar Home reachable through the chooser even when mobile navigation
   expect(screen.getByRole('dialog',{name:'Choose your workspace'})).toBeInTheDocument();
   fireEvent.click(screen.getByRole('link',{name:/^Open workspace overview/}));
   expect(window.location.pathname).toBe('/hub');
-  expect(await screen.findByRole('main',{name:'Sterling workspace hub'})).toBeInTheDocument();
+  expect(await screen.findByRole('main',{name:'SterlingHQ workspace hub'})).toBeInTheDocument();
   expect(screen.queryByRole('dialog',{name:'Choose your workspace'})).toBeNull();
 });
 
@@ -115,7 +115,7 @@ it('reopens the Stellar admin hub from a direct URL after a browser refresh',asy
   useStore.getState().setTheme('light');
   window.history.replaceState({},'', '/hub');
   show({...base,role:'admin',administrator:true});
-  expect(await screen.findByRole('main',{name:'Sterling workspace hub'})).toBeInTheDocument();
+  expect(await screen.findByRole('main',{name:'SterlingHQ workspace hub'})).toBeInTheDocument();
   expect(screen.queryByText('Central administration mounted')).toBeNull();
   expect(screen.queryByRole('navigation',{name:'Accessible workspaces'})).toBeNull();
   fireEvent.click(screen.getByRole('button',{name:'Choose workspace'}));
@@ -343,7 +343,7 @@ it('mounts the independent Stellar shell and its one authorized KITE sidebar', a
   expect(document.querySelector('.workspace-header')).toBeNull();
   expect(document.querySelector('.stellar-app')).not.toBeNull();
   expect(document.querySelector('.workspace-shell')).toBeNull();
-  const sidebar=screen.getByRole('complementary',{name:'Sterling navigation'});
+  const sidebar=screen.getByRole('complementary',{name:'SterlingHQ navigation'});
   const navigation=screen.getByRole('navigation',{name:'KITE modules'});
   expect(sidebar).toContainElement(navigation);
   expect(screen.getByTestId('stellar-app-shell')).toHaveAttribute('data-workspace','kite');
@@ -482,7 +482,7 @@ it('recovers a timed-out access check without trusting unverified cached permiss
     : Promise.resolve({user_id:'member',active:false,sections:{}}));
   const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
   render(<QueryClientProvider client={client}><WorkspaceRouter/></QueryClientProvider>);
-  expect(await screen.findByRole('heading',{name:'Reconnecting to Sterling'},{timeout:4500})).toBeInTheDocument();
+  expect(await screen.findByRole('heading',{name:'Reconnecting to SterlingHQ'},{timeout:4500})).toBeInTheDocument();
   expect(screen.queryByText('Kite runtime mounted')).toBeNull();
   expect(screen.queryByText('signal is aborted without reason')).toBeNull();
   online=true;fireEvent.click(screen.getByRole('button',{name:'Retry'}));
@@ -500,7 +500,7 @@ it('makes the current workspace a visible, keyboard-operable selector and keeps 
  const dialog=await screen.findByRole('dialog',{name:'Choose your workspace'});
  expect(within(dialog).queryByText(/Kite|trading|market research/i)).toBeNull();
  expect(within(dialog).getByRole('link',{name:/Open Echo/})).toBeVisible();
- expect(screen.getByRole('contentinfo',{name:'Sterling information and navigation'})).toBeInTheDocument();
+ expect(screen.getByRole('contentinfo',{name:'SterlingHQ information and navigation'})).toBeInTheDocument();
  expect(screen.queryByRole('button',{name:'KITE workspace'})).toBeNull();
 });
 
@@ -526,7 +526,7 @@ it('hides financial document title when a formerly assigned KITE workspace is re
  expect(document.title).toMatch(/KITE/i);
  act(()=>client.setQueryData(['sterling-session-policy'],{...policy,features:{kite:false,radio:true,tv:true}}));
  expect(await screen.findByRole('heading',{name:'Workspace unavailable'})).toBeInTheDocument();
- expect(document.title).toBe('Sterling');
+ expect(document.title).toBe('SterlingHQ');
 });
 
 it('never persists an unassigned KITE deep link as the current workspace',async()=>{

@@ -5,7 +5,7 @@ export const NAV_OPTIONS = [
   ['dashboard','Dashboard'], ['astro','Astrology'], ['pcr','PCR'],
   ['orders','Orders'], ['holdings','Holdings'], ['positions','Positions'],
   ['more','Markets'], ['data','Data'],
-  ['backtest','Backtest'], ['options-intelligence','Options Intelligence'], ['connect','Settings'], ['help','Help'], ['changelog','Release notes'], ['todo','To-do'], ['pr-report','Pull Requests'], ['release-tracker','Release Tracker'],
+  ['backtest','Backtest'], ['options-intelligence','Options Intelligence'], ['connect','Settings'], ['help','Help'], ['changelog','Release notes'], ['todo','To-do'], ['pr-report','Releases'], ['release-tracker','Release Tracker'],
 ] as const;
 /** Mobile bottom-bar navigation, independent of the desktop Activity Rail. */
 export const MOBILE_BAR_ITEMS = [
@@ -16,6 +16,10 @@ export const MOBILE_BAR_ITEMS = [
   ['connect','Settings'],['help','Help'],
 ] as const;
 export type MobileBarId = typeof MOBILE_BAR_ITEMS[number][0];
+/** Independent of mobileBarOrder, navOrder and navHidden. */
+export const DEFAULT_DESKTOP_BOOKMARKS: readonly string[] = ['positions','dashboard','pcr','orders','holdings'];
+/** Left-drawer pinned shortcuts: separate from desktop bookmarks and mobile footer. */
+export const DEFAULT_PINNED_NAVIGATION: readonly string[] = ['positions','dashboard','pcr','orders','holdings'];
 export const DEFAULT_MOBILE_BAR_VISIBLE: readonly MobileBarId[] = ['dashboard','signals','watchlist'];
 
 /** Original Sterling-KITE and independently developed research implementations.
@@ -48,6 +52,9 @@ export const SPECTRUM_ORDER: readonly SpectrumProduct[] = ['kite','simulation','
 export type ExperienceOptions = {
   navOrder: string[];
   navHidden: string[];
+  /** Ordered shortcuts in the existing desktop horizontal icon-and-label row. */
+  desktopBookmarks: string[];
+  pinnedNavigation: string[];
   mobileBarOrder: MobileBarId[];
   mobileBarHidden: MobileBarId[];
   /** Right-anchored Live P&L readout, independent of navigation ordering. */
@@ -74,6 +81,8 @@ export type ExperienceOptions = {
 
 export const DEFAULT_EXPERIENCE_OPTIONS: ExperienceOptions = {
   navOrder: NAV_OPTIONS.map(n => n[0]), navHidden: [],
+  desktopBookmarks: [...DEFAULT_DESKTOP_BOOKMARKS],
+  pinnedNavigation: [...DEFAULT_PINNED_NAVIGATION],
   mobileBarOrder: MOBILE_BAR_ITEMS.map(([id])=>id),
   mobileBarHidden: MOBILE_BAR_ITEMS.map(([id])=>id).filter(id=>!DEFAULT_MOBILE_BAR_VISIBLE.includes(id)),
   mobilePnlVisible: false,
@@ -130,6 +139,14 @@ export function normalizeExperienceOptions(input: unknown): ExperienceOptions {
     ? [...new Set<string>(raw.navHidden.filter((x: unknown): x is string =>
       has(x, ids) && !['connect','help','changelog','todo','pr-report','release-tracker'].includes(x)))]
     : [];
+  // Preserve legacy users' desktop defaults and explicit empty/custom selections.
+  // Invalid and duplicate entries never reach rendered route controls.
+  const desktopBookmarks: string[]=Array.isArray(raw.desktopBookmarks)
+    ? [...new Set<string>(raw.desktopBookmarks.filter((id:unknown):id is string=>has(id,ids)))]
+    : [...DEFAULT_DESKTOP_BOOKMARKS];
+  const pinnedNavigation: string[]=Array.isArray(raw.pinnedNavigation)
+    ? [...new Set<string>(raw.pinnedNavigation.filter((id:unknown):id is string=>has(id,ids)))]
+    : [...DEFAULT_PINNED_NAVIGATION];
   const mobileIds=MOBILE_BAR_ITEMS.map(([id])=>id);
   const mobileBarOrder = [
     ...new Set<MobileBarId>([
@@ -172,7 +189,7 @@ export function normalizeExperienceOptions(input: unknown): ExperienceOptions {
     ? requestedHome
     : order.find(product => spectrumVisible[product]) ?? 'kite';
   return {
-    navOrder, navHidden, mobileBarOrder, mobileBarHidden,
+    navOrder, navHidden, desktopBookmarks, pinnedNavigation, mobileBarOrder, mobileBarHidden,
     mobilePnlVisible: raw.mobilePnlVisible === true,
     tickerLayout: raw.tickerLayout === 'mobile' ? 'mobile' : 'classic',
     tickerContent: has(raw.tickerContent, ['graph','pcr','both','badge','detail','price'])
@@ -216,13 +233,16 @@ export const useExperienceOptions = create<{
  * This is a UI gate, not a backend authorization boundary.
  */
 export const EXTENDED_NAV_DESTINATIONS:readonly string[]=['options-intelligence'];
+/** UI feature eligibility only, not backend authorization. A user-hidden shortcut
+ * must remain accessible through an authorized drawer, search or deep link.
+ * Presentation surfaces apply navHidden separately when displaying shortcuts.
+ */
 export function canOpenKiteNavigation(id:string,options:ExperienceOptions):boolean {
   return NAV_OPTIONS.some(([item])=>item===id) &&
-    !options.navHidden.includes(id) &&
     (options.extendedVersionEnabled||!EXTENDED_NAV_DESTINATIONS.includes(id));
 }
 export function orderedNavigation<T extends {id:string}>(items:T[],options:ExperienceOptions):T[] {
-  const ordered=[...items].filter(i => canOpenKiteNavigation(i.id,options))
+  const ordered=[...items].filter(i => i.id!=='release-tracker' && !options.navHidden.includes(i.id) && canOpenKiteNavigation(i.id,options))
     .sort((a,b) => options.navOrder.indexOf(a.id)-options.navOrder.indexOf(b.id));
   const changelog=ordered.find(item=>item.id==='changelog');
   const report=ordered.find(item=>item.id==='pr-report');
