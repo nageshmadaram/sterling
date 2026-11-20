@@ -1,4 +1,4 @@
-/** Live, read-only PR inventory for Sterling only.
+/** Live, read-only PR inventory for SterlingHQ only.
  * Never infer test results from a workflow conclusion or treat a draft as
  * approved for merging/deployment. All data is server-fetched and timestamped.
  */
@@ -128,10 +128,10 @@ export function PullRequestReportPane({compact=false}:{compact?:boolean}={}){
  const selectedPr=data?.pull_requests.find(pr=>String(pr.number)===selectedTarget);
  const fetchedAt=data?.fetched_at&&Number.isFinite(Date.parse(data.fetched_at))
   ?new Date(data.fetched_at).toLocaleString():null;
- return <section className="sterling-release-center sterling-pr-report kite-settings-hub" aria-label="Sterling Pull Request Report">
+ return <section className="sterling-release-center sterling-pr-report kite-settings-hub" aria-label="SterlingHQ Pull Request Report">
   <div className="release-container">
    <header className="release-hero">
-    <div className="release-eyebrow"><span className="release-live-dot" /> STERLING RELEASE CENTER</div>
+    <div className="release-eyebrow" style={{textTransform:"none"}}><span className="release-live-dot" /> SterlingHQ Release Center</div>
     <div className="release-hero-title">
      <div>
       <h2>{compact?'Pull requests':'Pull Request Report'}</h2>

@@ -58,7 +58,7 @@ export function KiteMobileAppCodeHandoff() {
       <small className="kite-verification-shortcuts__hint" role={attempted ? 'status' : undefined}>
         {attempted
           ? `If ${attempted} did not open, switch to its installed app manually using your phone's recent apps. Return here to enter the code.`
-          : 'Tap the app you use, then return to Sterling. Browser security may prevent direct app opening.'}
+          : 'Tap the app you use, then return to SterlingHQ. Browser security may prevent direct app opening.'}
       </small>
     </div>
   );

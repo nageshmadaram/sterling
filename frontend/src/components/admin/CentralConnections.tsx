@@ -36,7 +36,7 @@ export function BrokerCard({ broker, users, targetUser }: { broker: KiteAccount;
   const remove = useMutation({ mutationFn: () => api.delete(BASE + '/' + encodeURIComponent(broker.id)),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ['admin-brokers'] }) });
   return <article className="admin-connection broker-studio__card" aria-label={`Broker connection ${broker.label}`} data-preferred={isPreferred}><div className="admin-connection-heading"><div>
-    <span className="broker-studio__provider">Zerodha Kite · Sterling user connection</span>
+    <span className="broker-studio__provider">Zerodha Kite · SterlingHQ user connection</span>
     <h3>{broker.label}</h3>
     <p>Assigned to <strong>{users.find(user => user.id === broker.user_id)?.username || broker.user_id}</strong></p>
     </div><span className="broker-studio__connection-state" data-stored={broker.connected}>{broker.connected ? 'Session stored · verify with Kite' : 'Sign-in required'}</span></div>
@@ -52,12 +52,12 @@ export function BrokerCard({ broker, users, targetUser }: { broker: KiteAccount;
     </section>
     <div className="admin-checks"><button className="bac-btn" onClick={() => { setEditing(!editing); setKey(''); setSecret(''); }}> {editing ? 'Cancel edit' : 'Edit connection'}</button>
       <button className="bac-btn" disabled={remove.isPending} onClick={async() => { if (await confirm({title:`Remove ${broker.label}?`,body:"Removal requires verified clear exposure and pending broker activity.",confirmLabel:"Remove connection",danger:true})) remove.mutate(); }}>Remove connection</button></div>
-    <details className="admin-assign-panel"><summary>Change assigned Sterling user</summary><p>Map this Kite profile to another Sterling user. Reassignment requires a verified flat broker account with no pending activity. The broker session AND saved login password are cleared; the new user must authenticate independently.</p>
+    <details className="admin-assign-panel"><summary>Change assigned SterlingHQ user</summary><p>Map this Kite profile to another SterlingHQ user. Reassignment requires a verified flat broker account with no pending activity. The broker session AND saved login password are cleared; the new user must authenticate independently.</p>
       <div className="admin-assignees">{users.filter(user=>user.active && user.role==='user').map(user=><button type="button" key={user.id} disabled={user.id===broker.user_id||assign.isPending} aria-pressed={assignee===user.id} onClick={()=>setAssignee(user.id)}>{user.username}{user.id===broker.user_id?' · Assigned':''}</button>)}</div>
       <button type="button" className="bac-btn bac-btn-primary" disabled={!assignee || assign.isPending} onClick={async() => { if(await confirm({title:`Assign ${broker.label}?`,body:`${users.find(u=>u.id===broker.user_id)?.username||broker.user_id} → ${users.find(u=>u.id===assignee)?.username||assignee}. The broker session and saved login password will be removed. The new user signs in independently.`,confirmLabel:"Assign broker"})) assign.mutate(); }}>{assign.isPending ? 'Verifying assignment…' : 'Save assignment'}</button>
       {assign.error && <p role="alert">{assign.error.message}</p>}
     </details>
-    <details><summary>Advanced · Saved Kite login</summary><p className="broker-studio__hint">Use broker-hosted authentication whenever possible. Do not share passwords or TOTP setup keys between Sterling users.</p><form className="admin-secret-form" onSubmit={e=>{e.preventDefault();login.mutate();}}><label>Kite user ID<input required value={loginUser} onChange={e=>setLoginUser(e.target.value)} autoComplete="off"/></label><label>Kite password<input type="password" required value={loginPassword} onChange={e=>setLoginPassword(e.target.value)} autoComplete="new-password"/></label><button disabled={login.isPending}>Save login credentials</button>{login.error&&<p role="alert">{login.error.message}</p>}</form></details>
+    <details><summary>Advanced · Saved Kite login</summary><p className="broker-studio__hint">Use broker-hosted authentication whenever possible. Do not share passwords or TOTP setup keys between SterlingHQ users.</p><form className="admin-secret-form" onSubmit={e=>{e.preventDefault();login.mutate();}}><label>Kite user ID<input required value={loginUser} onChange={e=>setLoginUser(e.target.value)} autoComplete="off"/></label><label>Kite password<input type="password" required value={loginPassword} onChange={e=>setLoginPassword(e.target.value)} autoComplete="new-password"/></label><button disabled={login.isPending}>Save login credentials</button>{login.error&&<p role="alert">{login.error.message}</p>}</form></details>
     {editing && <form className="admin-secret-form" onSubmit={event => { event.preventDefault(); save.mutate(); }}>
       <label>Connection label<input className="bac-input" required maxLength={100} value={label} onChange={event => setLabel(event.target.value)} /></label>
       <label>Replacement API key<input className="bac-input" autoComplete="off" value={key} onChange={event => setKey(event.target.value)} placeholder="Blank keeps saved key" /></label>
@@ -106,22 +106,22 @@ export function CentralConnections({ users }: { users: User[] }) {
     },
     onError: () => { setKey(''); setSecret(''); setCreationNotice(''); } });
   return <section className="admin-wide broker-studio" aria-label="Broker accounts studio"><BrokerAccessPanel/>
-    <header className="broker-studio__hero"><div><span className="broker-studio__provider">STERLING / CONNECTIONS</span><h2>Broker Accounts Studio</h2><p>Register, assign and organize broker connections. Every Kite account belongs to exactly one Sterling user; no admin trading identity is created.</p></div></header>
+    <header className="broker-studio__hero"><div><span className="broker-studio__provider" style={{textTransform:"none"}}>SterlingHQ / Connections</span><h2>Broker Accounts Studio</h2><p>Register, assign and organize broker connections. Every Kite account belongs to exactly one SterlingHQ user; no admin trading identity is created.</p></div></header>
     <div className="broker-studio__stats" role="group" aria-label="Broker connection summary">
       <div><strong>{all.length}</strong><span>Registered connections</span></div>
-      <div><strong>{new Set(all.map(a=>a.user_id)).size}</strong><span>Sterling users assigned</span></div>
+      <div><strong>{new Set(all.map(a=>a.user_id)).size}</strong><span>SterlingHQ users assigned</span></div>
       <div><strong>{all.filter(a=>a.connected).length}</strong><span>Stored sessions · unverified</span></div>
     </div>
     <div className="broker-studio__filters" role="group" aria-label="Filter broker connections">
-      <label>Search connections<input type="search" placeholder="Account, broker ID or Sterling user" value={search} onChange={e=>setSearch(e.target.value)}/></label>
-      <label>Sterling user<select value={ownerFilter} onChange={e=>setOwnerFilter(e.target.value)}><option value="all">All Sterling users</option>{ownerOptions.map(u=><option key={u.id} value={u.id}>{u.username}</option>)}</select></label>
+      <label>Search connections<input type="search" placeholder="Account, broker ID or SterlingHQ user" value={search} onChange={e=>setSearch(e.target.value)}/></label>
+      <label>SterlingHQ user<select value={ownerFilter} onChange={e=>setOwnerFilter(e.target.value)}><option value="all">All SterlingHQ users</option>{ownerOptions.map(u=><option key={u.id} value={u.id}>{u.username}</option>)}</select></label>
       <label>Connection state<select value={connectionFilter} onChange={e=>setConnectionFilter(e.target.value)}><option value="all">All states</option><option value="stored">Session stored</option><option value="missing">Sign-in required</option></select></label>
     </div>
     <div className="admin-connections-layout"><div>{brokers.isLoading && <p role="status">Loading connections…</p>}{brokers.isError && <p role="alert">{brokers.error.message}</p>}
       {visible.map(broker => <BrokerCard key={broker.id} broker={broker} users={users} />)}
       {all.length===0&&!brokers.isLoading&&<p className="broker-studio__empty">No broker connections registered yet. Create one with the wizard.</p>}{all.length>0&&visible.length===0&&<p className="broker-studio__empty">No connections match these filters. Clear the search or choose another user.</p>}</div>
       <form className="admin-connection admin-secret-form" onSubmit={event => { event.preventDefault(); create.mutate(); }}><span className="broker-studio__provider">CREATE / KITE</span><h3>Add a broker connection</h3>
-        <p>Step 1 · Select the Sterling user. Step 2 · Save their broker API credentials. Step 3 · Let the authorized user sign in.</p>
+        <p>Step 1 · Select the SterlingHQ user. Step 2 · Save their broker API credentials. Step 3 · Let the authorized user sign in.</p>
         <fieldset className="admin-assignees"><legend>Assign to user</legend>{users.filter(user=>user.active && user.role==='user').map(user=><button type="button" key={user.id} aria-pressed={owner===user.id} onClick={()=>setOwner(user.id)}>{user.username}</button>)}</fieldset>
         <label>Connection label<input className="bac-input" required maxLength={100} value={label} onChange={event => setLabel(event.target.value)} /></label>
         <label>API key<input className="bac-input" required maxLength={512} autoComplete="off" value={key} onChange={event => setKey(event.target.value)} /></label>
