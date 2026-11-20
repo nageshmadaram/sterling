@@ -27,7 +27,9 @@ export function ControlNavigation({items,current,module,onNavigate,preserveCusto
       {sections.map(group=>{
         const destinations=matches.filter(d=>group==='Your shortcuts'?!!d.module:d.group===group&&(!preserveCustomOrder||!d.module));
         if(!destinations.length)return null;
-        const grouped=destinations.length>1;
+        // Ordinary groups begin collapsed even when they contain one item;
+        // Pinned is the sole initially expanded section in the outer shell.
+        const grouped=true;
         const open=!grouped || query.trim().length>0 || expanded[group]!==false;
         return <div className="control-nav-group" data-active={destinations.some(isActive)||undefined} key={group}>
           {grouped && <button type="button" className="control-nav-group-toggle" aria-expanded={open} aria-controls={`${prefix}-${group.replace(/\W/g,'')}`} title={group} onClick={()=>setExpanded(prev=>({...prev,[group]:!open}))}><span>{group}</span><Glyph name={open?'chevron-down':'chevron-right'} size={14}/></button>}
