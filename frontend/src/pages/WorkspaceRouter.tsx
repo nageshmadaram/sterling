@@ -106,7 +106,7 @@ export function WorkspaceRouter() {
     if (next !== destination && hasUnsavedDraft() && !window.confirm('You have unsaved settings changes. Switch workspace and discard them?')) return false;
     window.dispatchEvent(new Event('sterling-home'));
     const url = new URL(window.location.href); url.pathname = next === 'home' ? '/' : '/' + next; if(next !== 'kite'){url.searchParams.delete('page');url.searchParams.delete('tab');}
-    window.history.pushState({}, '', url); currentUrl.current=url.href; setDestination(next); setChooserOpen(false); window.scrollTo(0, 0); return true;
+    window.history.pushState(next==='github'?{sterlingReleasesEntry:true}:{}, '', url); currentUrl.current=url.href; setDestination(next); setChooserOpen(false); window.scrollTo(0, 0); return true;
   }, [destination]);
   useEffect(() => {
     const pop = () => {
@@ -121,6 +121,17 @@ export function WorkspaceRouter() {
     window.addEventListener('popstate', pop); window.addEventListener('sterling-navigate', change); window.addEventListener('sterling-select-workspace', open);
     return () => { window.removeEventListener('popstate', pop); window.removeEventListener('sterling-navigate', change); window.removeEventListener('sterling-select-workspace', open); };
   }, [navigate]);
+
+  // A Releases entry from in-app navigation has an authenticated, local history
+  // predecessor. Direct links have no such evidence: exit to the hub rather
+  // than sending the user out of Sterling or trapping them in a scroll area.
+  const backFromReleases = useCallback(() => {
+    if(window.history.state?.sterlingReleasesEntry===true){
+      window.history.back();
+    } else {
+      navigate('hub');
+    }
+  },[navigate]);
 
   // Cycle only explicitly granted workspaces; never bypass a per-user grant.
   const cycleWorkspace = useCallback(() => {
@@ -167,7 +178,7 @@ export function WorkspaceRouter() {
         <MediaDeck current={current} session={session}/>
         {current === 'home' ? (stellarLayout
           ? (isControlPreset(appearance.preset) ? <ControlHome session={session} onNavigate={navigate} githubAllowed={githubAllowed}/> : <StellarHub session={session} onNavigate={navigate} githubAllowed={githubAllowed}/>)
-          : <main className="workspace-launcher">{chooser}</main>) : current === 'administration' || current === 'kite' || current === 'github' ? <Suspense fallback={<StartupOrLoader><main className="workspace-state" role="status" aria-live="polite"><Icons8Loader workspace={current === 'kite' ? 'kite' : 'data'} random={true} text={`Loading ${current === 'kite' ? 'KITE workspace' : current==='github'?'Releases':'administration'}…`} size="large" /></main></StartupOrLoader>}>{current === 'github' ? <GitHubWorkspace/> : current === 'administration' ? <Administration/> : <KiteRuntime/>}</Suspense> : null}
+          : <main className="workspace-launcher">{chooser}</main>) : current === 'administration' || current === 'kite' || current === 'github' ? <Suspense fallback={<StartupOrLoader><main className="workspace-state" role="status" aria-live="polite"><Icons8Loader workspace={current === 'kite' ? 'kite' : 'data'} random={true} text={`Loading ${current === 'kite' ? 'KITE workspace' : current==='github'?'Releases':'administration'}…`} size="large" /></main></StartupOrLoader>}>{current === 'github' ? <GitHubWorkspace onBack={backFromReleases}/> : current === 'administration' ? <Administration/> : <KiteRuntime/>}</Suspense> : null}
       </>}
       </PreferenceGate>}
     {/* Account editing has its own authenticated API. Preserve a crop/draft
