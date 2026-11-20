@@ -1,0 +1,35 @@
+/* Single Releases home: one hierarchy, no competing release dashboards. */
+.releases-home{color:var(--rc-text,inherit);width:100%;min-width:0;max-width:1240px;margin:0 auto;padding:clamp(12px,2vw,28px);box-sizing:border-box}
+.releases-home *{box-sizing:border-box}
+.releases-home__header{display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:12px 22px;margin:0 0 20px}
+.releases-home__header h1{margin:3px 0 5px;font-size:clamp(23px,3vw,31px);line-height:1.18;letter-spacing:-.035em}
+.releases-home__eyebrow{font-size:11px;font-weight:750;letter-spacing:.1em;color:var(--rc-muted)}
+.releases-home__header p,.releases-home__section p,.releases-home__setup-heading p{margin:0;color:var(--rc-muted);line-height:1.55;font-size:13px;max-width:65ch}
+.releases-home__notes{display:inline-flex;min-height:44px;align-items:center;text-decoration:none;font-size:13px;font-weight:650;color:var(--rc-text);border:1px solid var(--rc-border);padding:0 15px;border-radius:9px}
+.releases-home__tabs{display:flex;gap:4px;overflow-x:auto;scrollbar-width:thin;padding:4px;margin:0 0 18px;background:var(--rc-inset);border-radius:12px}
+.releases-home__tabs button{flex:1 0 auto;min-height:44px;padding:10px 14px;border:0;background:transparent;color:var(--rc-muted);font:inherit;font-size:13px;font-weight:650;white-space:nowrap;cursor:pointer;border-radius:9px}
+.releases-home__tabs button[aria-current=page]{background:var(--rc-card);color:var(--rc-text);box-shadow:0 1px 4px rgba(0,0,0,.08)}
+.releases-home :is(button,a,input,select):focus-visible{outline:2px solid var(--rc-accent);outline-offset:2px}
+.releases-home__notice{padding:16px;background:var(--rc-inset);border:1px solid var(--rc-border);border-radius:12px;font-size:13px;line-height:1.55;margin:10px 0}
+.releases-home__notice p{margin:4px 0 12px}
+.releases-home__notice button,.releases-home__primary{padding:11px 16px;min-height:44px;border-radius:9px;border:1px solid var(--rc-border);background:var(--rc-card);color:var(--rc-text);font:inherit;font-weight:650;cursor:pointer}
+.releases-home__setup{max-width:760px;padding:clamp(12px,2.3vw,24px);border:1px solid var(--rc-border);background:var(--rc-card);border-radius:14px}
+.releases-home__setup-heading{margin-bottom:18px}
+.releases-home__setup-heading h2,.releases-home__section h2{font-size:20px;margin:5px 0 6px;letter-spacing:-.02em}
+.releases-home__step{font-size:11px;color:var(--rc-muted);font-weight:700}
+.releases-home__panel{min-width:0}
+.releases-home__section{margin-bottom:15px}
+.releases-home__panel .sterling-release-center.sterling-pr-report{margin:0;padding:0;border:0;background:none}
+.releases-home__panel .sterling-pr-report .release-container{min-width:0}
+.releases-home__panel .sterling-pr-report .release-version{display:none}
+.releases-home__panel .sterling-pr-report .release-hero-footer{margin-top:10px;padding-top:10px}
+.releases-home .delivery-connection{max-width:100%}
+@media(max-width:600px){
+ .releases-home{padding:12px}
+ .releases-home__header{margin-bottom:13px}
+ .releases-home__tabs{margin-bottom:14px}
+ .releases-home__tabs button{padding:10px 12px}
+ .releases-home__setup{padding:13px}
+ .releases-home__panel .sterling-pr-report .release-hero-title{gap:6px}
+ .releases-home__panel .sterling-pr-report .release-hero-title h2{font-size:21px}
+}
