@@ -17,7 +17,7 @@ function WorkflowGroup({label, active, current, initialOpen, children}: {
 }) {
   const [open, setOpen] = useState(initialOpen);
   const previousCurrent=useRef(current);
-  // Default collapsed (Pinned lives in the parent shell). Reveal an active
+  // Default collapsed except the explicit Pinned group. Reveal an active
   // destination when the owner changes the page after this panel mounted.
   useEffect(() => {
     const changed=previousCurrent.current!==current;
@@ -43,6 +43,8 @@ export function KiteSidebarNavigation({activeNav, onNavigate, onOpenSearch, onOp
   // Do not reapply navHidden here; module gates and the parent route owner still apply.
   const pages = orderedNavigation(NAV_OPTIONS.map(([id, label]) => ({id, label})), {...options, navHidden:[]});
   // A saved custom order is explicit user intent, including across workflow groups.
+  const pinned=options.pinnedNavigation
+    .map(id=>pages.find(page=>page.id===id)).filter((page):page is (typeof pages)[number]=>page!==undefined);
   const customOrder = options.navOrder.length !== DEFAULT_EXPERIENCE_OPTIONS.navOrder.length
     || options.navOrder.some((id, index) => id !== DEFAULT_EXPERIENCE_OPTIONS.navOrder[index]);
   const groups = customOrder
@@ -50,6 +52,15 @@ export function KiteSidebarNavigation({activeNav, onNavigate, onOpenSearch, onOp
   return <>
     <div className="stellar-kite-heading"><span>KITE</span><small>Trading workspace</small></div>
     <nav className="stellar-kite-navigation" aria-label="Kite tools">
+      {pinned.length>0 && <WorkflowGroup label="Pinned" active={pinned.some(page=>page.id===activeNav)}
+        current={activeNav} initialOpen>
+        {pinned.map(page=><button key={page.id} type="button"
+          aria-label={`Pinned ${page.label}`} aria-current={page.id===activeNav?'page':undefined}
+          onClick={()=>{onNavigate(page.id);applicationSidebarAction();}}>
+          <NavigationIcon id={page.id} size={18}/><span>{page.label}</span>
+          {page.id===activeNav&&<i className="stellar-nav-current" aria-hidden="true"/>}
+        </button>)}
+      </WorkflowGroup>}
       {groups.map(group => {
         const items = pages.filter(page => group.pages.includes(page.id));
         if (!items.length) return null;
