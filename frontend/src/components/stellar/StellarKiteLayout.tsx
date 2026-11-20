@@ -18,6 +18,9 @@ import {StellarKitePulse} from './StellarKitePulse';
 import {moduleLabel, stellarModule} from './stellarNavigation';
 import {useStellarPreferences, WORKBENCH_VIEWS, type WorkbenchView} from './stellarPreferences';
 import {StellarBadge, StellarSegmented} from './StellarUI';
+import {MOBILE_BAR_ITEMS,canOpenKiteNavigation,useExperienceOptions} from '../../store/useExperienceOptions';
+import {FOOTER_TARGET_EVENT,PENDING_FOOTER_TARGET} from './MobileWorkspaceNavigation';
+import type {NavItem} from '../kite/KiteLayout';
 
 
 const views = [
@@ -59,6 +62,34 @@ export function StellarKiteLayout({activeNav, mainViewTitle, onNavClick, sidebar
     return () => {window.removeEventListener('stellar-workbench-view', change);window.removeEventListener('stellar-refresh-workspace', refresh);window.removeEventListener('kite-focus-main-pane', focus);window.removeEventListener('kite-toggle-replay-dock', replay);};
   }, [queryClient]);
   useEffect(() => {if (!replayOpen && useStellarPreferences.getState().view === 'replay') preferences.update({view:'overview'});}, [replayOpen]);
+  // The shared footer is outside KITE's scroll surface. Route its intents
+  // into the already-mounted KITE owner; no full-page navigation or reload.
+  useEffect(()=>{
+    const supported=new Set<string>(MOBILE_BAR_ITEMS.map(([id])=>id));
+    const go=(event:Event)=>{
+      const target=(event as CustomEvent<string>).detail;
+      if(!supported.has(target))return;
+      if(target==='dashboard'){
+        onNavClick('dashboard');
+        useStellarPreferences.getState().update({view:'overview'});
+      }else if(WORKBENCH_VIEWS.includes(target as WorkbenchView)){
+        useStellarPreferences.getState().update({view:target as WorkbenchView});
+        if(target==='replay')useReplayStore.getState().setOpen(true);
+      }else if(canOpenKiteNavigation(target,useExperienceOptions.getState().options)){
+        onNavClick(target as NavItem);
+        useStellarPreferences.getState().update({view:'overview'});
+      }
+    };
+    window.addEventListener(FOOTER_TARGET_EVENT,go);
+    // A user arriving from Releases selected a footer destination before
+    // the KITE module was mounted. Consume once, after registration.
+    try{
+      const pending=sessionStorage.getItem(PENDING_FOOTER_TARGET);
+      sessionStorage.removeItem(PENDING_FOOTER_TARGET);
+      if(pending)go(new CustomEvent(FOOTER_TARGET_EVENT,{detail:pending}));
+    }catch{}
+    return()=>window.removeEventListener(FOOTER_TARGET_EVENT,go);
+  },[onNavClick]);
   const selectView = (next: WorkbenchView) => {preferences.update({view:next}); if (next === 'replay') useReplayStore.getState().setOpen(true);};
   const selectBook = (next: 'live' | 'simulation') => {
     if (next === book || (next === 'simulation' && !simulation.isSuccess)) return;
