@@ -636,3 +636,16 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
     padding-bottom:35px;
   }
 }
+
+/* Navigation breadcrumbs are text-only and preserve the mobile content width. */
+.sx-route-breadcrumb{display:flex;align-items:center;gap:3px;min-width:0;max-width:100%;overflow-x:auto;white-space:nowrap;scrollbar-width:none;overscroll-behavior-inline:contain}
+.sx-route-breadcrumb::-webkit-scrollbar{display:none}
+.sx-route-breadcrumb__item{display:inline-flex;align-items:center;flex:0 0 auto}
+.sx-route-breadcrumb__link{appearance:none;border:0;background:transparent;cursor:pointer;color:inherit;font:inherit;font-size:12px;font-weight:550;padding:8px 5px;text-underline-offset:4px}
+.sx-route-breadcrumb__link:hover{text-decoration:underline}
+.sx-route-breadcrumb__link:focus-visible{outline:2px solid currentColor;outline-offset:-2px;border-radius:3px}
+.sx-route-breadcrumb__separator{opacity:.45;font-size:12px;user-select:none}
+.sx-route-breadcrumb__current{font-size:12px;font-weight:750;color:inherit;padding:8px 5px}
+.kite-page-route{display:flex;align-items:center;padding:3px 11px;min-width:0;border-bottom:1px solid var(--k-border,rgba(127,127,127,.15))}
+.st-breadcrumb .sx-route-breadcrumb{flex:1;min-width:0}
+@media(max-width:700px){.st-breadcrumb{min-width:0;max-width:100%;overflow:hidden}.sx-route-breadcrumb__link,.sx-route-breadcrumb__current{font-size:11px;padding:9px 3px}}
