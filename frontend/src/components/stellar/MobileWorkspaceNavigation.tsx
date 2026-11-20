@@ -64,6 +64,7 @@ export function MobileWorkspaceNavigation({
   );
   return <nav className="st-releases-mobile-nav st-utility-mobile-nav"
     aria-label="Mobile workspace navigation">
+    <div className="st-utility-mobile-nav-scroll">
     <button type="button" onClick={()=>onNavigate('hub')}
       aria-label="Go to workspace overview"
       aria-current={current==='home'?'page':undefined}>
@@ -87,7 +88,8 @@ export function MobileWorkspaceNavigation({
         <Glyph name={WORKSPACE_GLYPHS[workspace]} size={19}/>
         <span>{workspace==='radio'?'Echo':'Space'}</span>
       </button>)}
-    {githubAllowed && <button type="button" onClick={()=>{
+    </div>
+    {githubAllowed && <button type="button" className="st-utility-mobile-nav-current" onClick={()=>{
       if(current!=='github')onNavigate('github');
     }} aria-current={current==='github'?'page':undefined}
       aria-label={current==='github'?'Releases, current page':'Go to Releases'}>
