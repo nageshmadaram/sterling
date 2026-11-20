@@ -78,7 +78,7 @@ test('mobile chooser and every account tab stay in the viewport and appearance s
 
 test('mobile GitHub PR dropdown drives the delivery visualization and supports vertical scroll',async({page})=>{
   await mockGuidelinesApp(page,'stellar',true,false,true);
-  await page.route('**/api/v1/ops/github-connection',route=>route.fulfill({json:{connected:true,configured:true,can_configure:true,access_allowed:true}}));
+  await page.route('**/api/v1/ops/github-connection',route=>route.fulfill({json:{connected:true,configured:true,can_connect:true,login:'sterling-user',access_allowed:true}}));
   const main='a'.repeat(40),head='b'.repeat(40),checked=new Date().toISOString();
   await page.route('**/api/v1/ops/pull-request-report',route=>route.fulfill({json:{
     repository:'nageshmadaram/sterling',main_sha:main,fetched_at:checked,stale:false,
@@ -141,10 +141,10 @@ test('active Echo workspace has a Home-style selected state in mobile chooser',a
 
 test('classic mobile disconnected Releases setup has no horizontal clipping',async({page})=>{
   await mockGuidelinesApp(page,'light',true,false,true);
-  await page.route('**/api/v1/ops/github-connection',route=>route.fulfill({json:{connected:false,configured:false,can_configure:true,access_allowed:true}}));
+  await page.route('**/api/v1/ops/github-connection',route=>route.fulfill({json:{connected:false,configured:true,can_connect:true,access_allowed:true}}));
   await page.goto('/github');
-  await expect(page.getByRole('heading',{name:'Connect GitHub once'})).toBeVisible();
-  await expect(page.getByLabel('GitHub App client ID')).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Connect GitHub'})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Continue with GitHub'})).toBeVisible();
   await expect(page.getByRole('combobox',{name:'Select PR to visualize'})).toHaveCount(0);
   await page.evaluate(()=>window.scrollTo(0,document.scrollingElement!.scrollHeight));
   expect(await page.evaluate(()=>document.scrollingElement!.scrollTop>=0)).toBe(true);
@@ -154,7 +154,7 @@ test('classic mobile disconnected Releases setup has no horizontal clipping',asy
 test('mobile release evidence tracker uses one vertical scroller across cards',async({page})=>{
   await mockGuidelinesApp(page,'stellar',true,false,true);
   await page.route('**/api/v1/ops/github-connection',route=>route.fulfill({json:{
-    connected:true,configured:true,can_configure:true,access_allowed:true,
+    connected:true,configured:true,can_connect:true,login:'sterling-user',access_allowed:true,
   }}));
   await page.goto('/github?view=tracker');
   await expect(page.getByRole('heading',{name:'Release Evidence Tracker'})).toBeVisible();
@@ -179,7 +179,7 @@ test('mobile release evidence tracker uses one vertical scroller across cards',a
 test('mobile Releases always has Back, Home and a persistent permission-aware bottom bar',async({page})=>{
   await mockGuidelinesApp(page,'stellar',true,false,true);
   await page.route('**/api/v1/ops/github-connection',route=>route.fulfill({json:{
-    connected:false,configured:false,can_configure:true,access_allowed:true,
+    connected:false,configured:true,can_connect:true,access_allowed:true,
   }}));
   await page.goto('/github?view=tracker');
   const nav=page.getByRole('navigation',{name:'Mobile workspace navigation'});
@@ -206,7 +206,7 @@ test('mobile Releases always has Back, Home and a persistent permission-aware bo
 test('Releases bottom bar can exit to Echo without a full reload',async({page})=>{
   await mockGuidelinesApp(page,'lightv2',true,false,true);
   await page.route('**/api/v1/ops/github-connection',route=>route.fulfill({json:{
-    connected:false,configured:false,can_configure:true,access_allowed:true,
+    connected:false,configured:true,can_connect:true,access_allowed:true,
   }}));
   await page.goto('/github');
   const nav=page.getByRole('navigation',{name:'Mobile workspace navigation'});
