@@ -91,7 +91,7 @@ test('mobile verification app shortcut has expected platform URI without exposin
 test('public sign-in and verification have no repeated copy or overflowing icon rows',async({page})=>{
   await page.route('**/api/v1/auth/login',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(fakeChallenge)}));
   await page.goto('/login.html?sterling_login=1');
-  await expect(page.locator('.brand')).toHaveText('STERLINGHQ');
+  await expect(page.locator('.brand')).toHaveText('SterlingHQ');
   await expect(page.locator('.brand img')).toHaveCount(0);
   await expect(page.getByText('SECURE SIGN IN',{exact:true})).toHaveCount(0);
   await expect(page.locator('#explanation')).toBeHidden();

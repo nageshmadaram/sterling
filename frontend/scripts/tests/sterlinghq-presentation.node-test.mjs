@@ -13,7 +13,7 @@ test('SterlingHQ web presentation retains installation and security identity', (
   assert.match(html, /<title>SterlingHQ<\/title>/);
   assert.match(html, /apple-mobile-web-app-title" content="SterlingHQ"/);
   assert.match(login, /<title>Sign in \| SterlingHQ<\/title>/);
-  assert.match(login, /class="brand">STERLINGHQ<\/div>/);
+  assert.match(login, /class="brand">SterlingHQ<\/div>/);
   assert.match(login, /sterling\.auth\.refresh/);
   assert.equal(manifest.name, 'SterlingHQ');
   assert.equal(manifest.short_name, 'SterlingHQ');
