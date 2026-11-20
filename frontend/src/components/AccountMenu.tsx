@@ -22,6 +22,7 @@ const AccountMenuRow=({icon,label,onClick,danger,disabled,trailing}:{icon:string
 export function AccountMenu({children,mediaKind,showEurope=false}:{children?:ReactNode;mediaKind?:'tv'|'radio';showEurope?:boolean}) {
   const dialog=useRef<HTMLDialogElement>(null);
   const sheetPanelRef=useRef<HTMLDivElement>(null);
+  const returnFromProfile=useRef(false);
   const [mobileSheet,setMobileSheet]=useState(()=>window.matchMedia?.('(max-width:900px)').matches ?? false);
   const menuId=useId();
   const [menuOpen,setMenuOpen]=useState(false);
@@ -48,7 +49,29 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
     else current.removeAttribute('open');
     setMenuOpen(false);
   };
-  useEffect(()=>{const events=['sterling-home','sterling-close-account-menu'];events.forEach(name=>window.addEventListener(name,close));return()=>events.forEach(name=>window.removeEventListener(name,close));},[]);
+  useEffect(()=>{
+    const dismiss=()=>{returnFromProfile.current=false;close();};
+    const events=['sterling-home','sterling-close-account-menu'];
+    events.forEach(name=>window.addEventListener(name,dismiss));
+    const profileClosed=()=>{
+      // Return to account overview only when this menu launched the detail
+      // sheet. Defer until the previous modal has released focus and inert.
+      requestAnimationFrame(()=>{
+        if(!returnFromProfile.current)return;
+        returnFromProfile.current=false;
+        const current=dialog.current;
+        if(!current||current.open||!(window.matchMedia?.('(max-width:900px)').matches??false))return;
+        if(typeof current.showModal==='function')current.showModal();
+        else current.setAttribute('open','');
+        setMenuOpen(true);
+      });
+    };
+    window.addEventListener('sterling-profile-closed',profileClosed);
+    return()=>{
+      events.forEach(name=>window.removeEventListener(name,dismiss));
+      window.removeEventListener('sterling-profile-closed',profileClosed);
+    };
+  },[]);
   // Native showModal owns focus; this only prevents mobile document drift when
   // Safari would otherwise scroll the page behind an open account sheet.
   useEffect(()=>{
@@ -59,7 +82,11 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
   },[menuOpen]);
   const action=(name:string)=>{close();requestAnimationFrame(()=>window.dispatchEvent(new Event(name)));};
   const information=(page:'about'|'help')=>{close();requestAnimationFrame(()=>window.dispatchEvent(new CustomEvent('sterling-open-information',{detail:page})));};
-  const account=(section:AccountSection)=>{close();requestAnimationFrame(()=>window.dispatchEvent(new CustomEvent('sterling-open-profile',{detail:{section}})));};
+  const account=(section:AccountSection)=>{
+    returnFromProfile.current=mobileSheet;
+    close();
+    requestAnimationFrame(()=>window.dispatchEvent(new CustomEvent('sterling-open-profile',{detail:{section}})));
+  };
   async function logout(){setBusy(true);try{await signOutThisBrowser(disconnectPushDevice);window.location.reload();}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
   const name=profile.data?.display_name||profile.data?.username||'Account';
   const initial=name.slice(0,1).toUpperCase();
