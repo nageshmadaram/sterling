@@ -442,7 +442,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                     {([
                       ['profile','My profile','user'],
                       ['appearance','Appearance Studio','sparkles'],
-                      ['security','Security & MFA','shield'],
+                      ['security','Account security','shield'],
                       ['sessions','Active sessions','lock'],
                     ] as const).map(([section,label,icon])=><button key={section} type="button"
                       onClick={()=>selectSection(section)}><Glyph name={icon} size={18}/><span>{label}</span><Glyph name="chevron-right" size={16}/></button>)}
@@ -530,6 +530,13 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                   <div className="profile-section-body" role="tabpanel" id="sterling-profile-panel-appearance" aria-labelledby="sterling-profile-tab-appearance">
                     {stellar && <StellarAccountHeading section="appearance"/>}
                     <Suspense fallback={<p role="status">Loading appearance settings…</p>}><AppearanceSettings embedded/></Suspense>
+                    {mobileSheet && <section aria-label="Appearance Studio navigation" className="sterling-appearance-navigation">
+                      <div className="profile-divider"/>
+                      <SectionHeader icon="settings" label="Navigation & Bookmarks"/>
+                      <p className="profile-section-description">Configure the mobile footer, desktop bookmarks and drawer pins independently without changing your access permissions.</p>
+                      <Suspense fallback={<p role="status">Loading navigation settings…</p>}><NavigationSettings/></Suspense>
+                      <Suspense fallback={<p role="status">Loading mobile footer preferences…</p>}><MobileBottomBarSettings/></Suspense>
+                    </section>}
                     <div className="profile-divider"/>
                     <SectionHeader icon="sparkles" label="Icons & Presentation" />
                     <p className="profile-section-description">
@@ -545,13 +552,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                       selectSection('profile');
                     }} />
                     </Suspense>
-                    {mobileSheet && <section aria-label="Appearance Studio navigation" className="sterling-appearance-navigation">
-                      <div className="profile-divider"/>
-                      <SectionHeader icon="settings" label="Navigation & Bookmarks"/>
-                      <p className="profile-section-description">Configure the mobile footer, desktop bookmarks and drawer pins independently without changing your access permissions.</p>
-                      <Suspense fallback={<p role="status">Loading navigation settings…</p>}><NavigationSettings/></Suspense>
-                      <Suspense fallback={<p role="status">Loading mobile footer preferences…</p>}><MobileBottomBarSettings/></Suspense>
-                    </section>}
+                    
                   </div>
                 )}
 
