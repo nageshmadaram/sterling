@@ -27,6 +27,7 @@ import { WorkspaceChooser, WorkspaceDialog, WORKSPACE_NAMES, type Workspace } fr
 import {StellarAppShell} from '../components/stellar/StellarAppShell';
 import {canOpenKiteNavigation,useExperienceOptions} from '../store/useExperienceOptions';
 import {useKiteSettings} from '../store/useKiteSettings';
+import {RouteBreadcrumbs} from '../components/navigation/RouteBreadcrumbs';
 import {StellarHub} from '../components/stellar/StellarHub';
 import { isActiveWorkbenchAppearance } from '../styles/workbenchTheme';
 import { WorkspaceAccessRequest } from '../components/WorkspaceAccessRequest';
@@ -282,9 +283,9 @@ export function WorkspaceRouter() {
         <WorkspaceEntryChooser key={destination} startup={destination === 'home' && !session.administrator} open={chooserOpen}
           onClose={() => setChooserOpen(false)}>{dialogChooser}</WorkspaceEntryChooser>
       {current==='github'&&capabilities.isError ? <main className="workspace-state"><h1>GitHub access unavailable</h1><p role="alert">Access could not be verified. Try again.</p><button type="button" onClick={()=>void capabilities.refetch()}>Retry GitHub access</button></main> :
-      !allowed && FEATURES.includes(current as Feature) && session.visibility?.[current as Feature] === false ? <main className="workspace-access-state"><button type="button" className="bac-btn workspace-access-back" onClick={() => navigate('home')}>← Back to workspaces</button><p className="workspace-eyebrow">WORKSPACE ACCESS</p><h1>Workspace unavailable</h1><p>This workspace is not shown for your account. Contact your administrator if you need assistance.</p></main> :
-      !allowed && current==='kite' && !session.features.kite ? <main className="workspace-access-state"><button type="button" className="bac-btn workspace-access-back" onClick={()=>navigate('home')}>← Back to workspaces</button><p className="workspace-eyebrow">WORKSPACE ACCESS</p><h1>Workspace unavailable</h1><p>Your administrator manages access to additional services.</p></main> :
-      !allowed && FEATURES.includes(current as Feature) ? <WorkspaceAccessRequest key={current} feature={current as Feature} onBack={() => navigate('home')} /> : !allowed ? <main className="workspace-state"><h1>{current==='github'?'Releases access required':'Administrator access required'}</h1>{current==='github'&&<p>Your administrator can enable GitHub viewing or Release Control access.</p>}<button onClick={() => navigate('home')}>Return to your workspaces</button></main> :
+      !allowed && FEATURES.includes(current as Feature) && session.visibility?.[current as Feature] === false ? <main className="workspace-access-state"><RouteBreadcrumbs items={[{label:'Home',onSelect:()=>navigate('hub')},{label:'Workspace unavailable'}]}/><p className="workspace-eyebrow">WORKSPACE ACCESS</p><h1>Workspace unavailable</h1><p>This workspace is not shown for your account. Contact your administrator if you need assistance.</p></main> :
+      !allowed && current==='kite' && !session.features.kite ? <main className="workspace-access-state"><RouteBreadcrumbs items={[{label:'Home',onSelect:()=>navigate('hub')},{label:'Workspace unavailable'}]}/><p className="workspace-eyebrow">WORKSPACE ACCESS</p><h1>Workspace unavailable</h1><p>Your administrator manages access to additional services.</p></main> :
+      !allowed && FEATURES.includes(current as Feature) ? <WorkspaceAccessRequest key={current} feature={current as Feature} onBack={() => navigate('home')} /> : !allowed ? <main className="workspace-state"><h1>{current==='github'?'Releases access required':'Administrator access required'}</h1>{current==='github'&&<p>Your administrator can enable GitHub viewing or Release Control access.</p>}<RouteBreadcrumbs items={[{label:'Home',onSelect:()=>navigate('hub')},{label:current==='github'?'Releases':'Administration'}]}/></main> :
       <>
         {information ? <SterlingInformationPage page={information} embedded onBack={backFromInformation} onHome={goConfiguredHome} showBreadcrumb={!navigationShell}/> : <>
         <MediaDeck current={current} session={session}/>
