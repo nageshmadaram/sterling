@@ -47,7 +47,7 @@ export function GitHubConnections(_props:{users:Person[];currentUserId?:string})
  return <section className="admin-wide"><h2>GitHub connection</h2><GitHubConnection/></section>;
 }
 
-export function GitHubAccessSummary({userId,onEdit,onConfigure}:{userId:string;onEdit:()=>void;onConfigure?:()=>void}){
+export function GitHubAccessSummary({userId,onEdit}:{userId:string;onEdit:()=>void;onConfigure?:()=>void}){
  const query=useQuery({queryKey:['admin-configuration',userId],queryFn:()=>api.get<ConfigurationCapabilities>(`/api/v1/auth/users/${encodeURIComponent(userId)}/configuration-access`),staleTime:5000,refetchInterval:10000,refetchOnWindowFocus:true,retry:false});
  const policy=query.data;
  const valid=policy?.user_id===userId&&typeof policy.active==='boolean'&&typeof policy.administrator==='boolean'&&typeof policy.sections?.releases?.visible==='boolean';
