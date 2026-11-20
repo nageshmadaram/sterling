@@ -58,8 +58,8 @@ export function ReleasesWorkspace({onBack}:{onBack?:()=>void}={}){
    <button type="button" onClick={()=>void connection.refetch()}>Retry connection</button>
   </div>}
   {!connection.isLoading&&!connection.isError&&refused&&view!=='control'&&<div className="releases-home__notice" role="status">
-   <strong>GitHub viewing access is disabled</strong>
-   <p>Ask the Sterling administrator to enable GitHub & integrations viewing for your account.</p>
+   <strong>Releases page access is disabled</strong>
+   <p>Ask the Sterling administrator to enable Show Releases page for your account.</p>
   </div>}
   {!connection.isLoading&&!connection.isError&&!refused&&showSetup&&<div className="releases-home__setup">
    <div className="releases-home__setup-heading">
