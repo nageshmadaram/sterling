@@ -35,7 +35,7 @@ export function ReleasesWorkspace(){
  const connected=connection.data?.connected===true;
  const refused=connection.data?.access_allowed===false;
  const disconnected=connection.isSuccess&&!connected;
- const showSetup=view==='setup'||(disconnected&&view!=='control');
+ const showSetup=view==='setup'||(disconnected&&view==='prs');
  const activeTab=showSetup&&!refused?'setup':view;
  return <section className="releases-home" aria-label="Releases workspace">
   <header className="releases-home__header">
@@ -74,7 +74,7 @@ export function ReleasesWorkspace(){
   {!connection.isLoading&&!connection.isError&&!refused&&connected&&view==='prs'&&<div className="releases-home__panel">
    <PullRequestReportPane compact/>
   </div>}
-  {!connection.isLoading&&!connection.isError&&!refused&&connected&&view==='tracker'&&<div className="releases-home__panel">
+  {!connection.isLoading&&!connection.isError&&!refused&&view==='tracker'&&<div className="releases-home__panel">
    <header className="releases-home__section"><h2>Release tracker</h2><p>Check current source, build failures and exact evidence for Sterling and Sterling V2.</p></header>
    <ReleaseTrackerPane/>
   </div>}
@@ -83,6 +83,7 @@ export function ReleasesWorkspace(){
    <ReleaseControlPanel/>
   </div>}
   {view==='control'&&!permissions.isLoading&&!releaseControlAllowed&&<div className="releases-home__notice" role="status">Release Control is not enabled for your account. Ask your administrator for viewing permission.</div>}
+  {view==='tracker'&&!connection.isLoading&&!connection.isError&&!refused&&!connected&&<div className="releases-home__notice" role="status">Private GitHub tracking is unavailable until the shared App is connected. Locally observed release facts may still be visible but must not be treated as complete.</div>}
   {view==='control'&&releaseControlAllowed&&!connected&&<div className="releases-home__notice" role="status">GitHub PR history will remain unavailable until the shared connection is configured. Release Control stays independent.</div>}
   </Suspense>
  </section>;
