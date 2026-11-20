@@ -181,10 +181,10 @@ function SectionEditor({ userId, section, policy, focusGitHub=false }: { userId:
     { section, visible, grants:visible?grants:[], expected_revision: expectedRevision }),
     onSuccess: data => { setOriginal(data.sections[section]);setVisible(data.sections[section].visible);setGrants(data.sections[section].grants.map(({action,resource_id,expires_at_ms})=>({action,resource_id,expires_at_ms})));setExpectedRevision(data.revision);qc.setQueryData(['admin-configuration', userId], data); void qc.invalidateQueries({ queryKey: ['admin-features', userId] }); void qc.invalidateQueries({ queryKey: ['sterling-configuration-capabilities'] }); } });
   return <form className="admin-section" onSubmit={e => { e.preventDefault(); save.mutate(); }}>
-    <h3>{section === 'brokers' ? 'Broker settings' : section === 'telegram' ? 'Telegram settings' : section === 'releases' ? 'Release Control' : 'GitHub & integrations'}</h3>
+    <h3>{section === 'brokers' ? 'Broker settings' : section === 'telegram' ? 'Telegram settings' : section === 'releases' ? 'Release Control' : 'Releases · GitHub access'}</h3>
     {section==='releases'&&<p>Grant read-only deployment diagnostics separately from the right to request a safe fetch. Refresh never restarts backend services, publishes incompatible builds, alters CI checks or enables live trading. Configuration remains administrator-only.</p>}
-    {section==='integrations'&&<p>GitHub setup and merging stay admin-only. Viewing uses shared integration access; turning it off also hides other integrations and removes their action grants.</p>}
-    <label><input ref={inputRef} type="checkbox" aria-label={section==='integrations'?'Allow GitHub viewing':section==='releases'?'Allow Release Control viewing':undefined} checked={visible} disabled={save.isPending} onChange={e => setVisible(e.target.checked)} /> {section==='integrations'?'Allow GitHub viewing':section==='releases'?'Allow Release Control viewing':'Visible'}</label>
+    {section==='integrations'&&<p>Enable Releases / GitHub viewing for this Sterling user. The user then connects their own GitHub account; the administrator cannot connect on their behalf or view their tokens. Other integration grants remain separate.</p>}
+    <label><input ref={inputRef} type="checkbox" aria-label={section==='integrations'?'Allow Releases GitHub viewing':section==='releases'?'Allow Release Control viewing':undefined} checked={visible} disabled={save.isPending} onChange={e => setVisible(e.target.checked)} /> {section==='integrations'?'Allow Releases GitHub viewing':section==='releases'?'Allow Release Control viewing':'Visible'}</label>
 
     {visible && <fieldset disabled={save.isPending}><legend>{section==='integrations'?'Other integration actions':'Allowed actions'}</legend>
       <div className="admin-action-options">{eligibleActions.map(value => <label key={value}><input type="checkbox" checked={grants.some(grant => grant.action === value && grant.resource_id === 'own')} onChange={event => setGrants(event.target.checked ? [...grants, { action: value, resource_id: 'own', expires_at_ms: null }] : grants.filter(grant => !(grant.action === value && grant.resource_id === 'own')))} />{value === 'refresh' ? 'Request safe release fetch' : value === 'merge' ? 'Merge GitHub PRs' : value === 'create' ? 'Add connections' : value === 'update' ? 'Edit assigned connections' : value === 'recipients' ? 'Manage alert recipients' : 'Test connections'}</label>)}</div>
@@ -207,7 +207,7 @@ function SectionEditor({ userId, section, policy, focusGitHub=false }: { userId:
       </li>)}</ul>
     </fieldset>}
     <button className="bac-btn bac-btn-primary" disabled={save.isPending||!dirty}>{section==='integrations'?'Save GitHub access':section==='releases'?'Save Release Control permissions':'Save permissions'}</button>
-    {save.isSuccess&&!dirty&&<p role="status">{section==='integrations'?'GitHub viewing access saved.':'Settings permissions saved.'}</p>}
+    {save.isSuccess&&!dirty&&<p role="status">{section==='integrations'?'Releases GitHub access saved.':'Settings permissions saved.'}</p>}
     {save.isError && <p role="alert">{save.error.message} <button type="button" className="bac-btn" onClick={() => {const incoming=policy.sections[section];setOriginal(incoming);setVisible(incoming.visible);setGrants(incoming.grants.map(({action,resource_id,expires_at_ms})=>({action,resource_id,expires_at_ms})));setExpectedRevision(policy.revision);void qc.invalidateQueries({queryKey:['admin-configuration',userId]});}}>Reload access</button></p>}
   </form>;
 }
