@@ -31,6 +31,7 @@ it('shows one obvious administrator setup instead of an empty PR list when disco
  mock.get.mockResolvedValue({connected:false,configured:false,can_configure:true,access_allowed:true});
  show();
  expect(await screen.findByRole('heading',{name:'Connect GitHub once'})).toBeVisible();
+ expect(screen.getByRole('button',{name:'Connection'})).toHaveAttribute('aria-current','page');
  expect(screen.getByTestId('single-github-setup')).toBeInTheDocument();
  expect(screen.queryByTestId('pr-list')).toBeNull();
  expect(screen.getByRole('link',{name:'Release notes'})).toHaveAttribute('href','/kite?page=changelog');
