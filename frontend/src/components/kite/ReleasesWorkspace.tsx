@@ -1,0 +1,86 @@
+/** One delivery workspace. Deep links select sections; they never authorize a deployment. */
+import {useEffect,useState} from 'react';
+import {useQuery} from '@tanstack/react-query';
+import {api} from '../../utils/api';
+import {GitHubConnection} from './DeliveryFlowView';
+import {PullRequestReportPane} from './PullRequestReportPane';
+import {ReleaseTrackerPane} from './ReleaseTrackerPane';
+import {ReleaseControlPanel} from './ReleaseControlPanel';
+import './ReleasesWorkspace.css';
+
+export type ReleasesView='prs'|'tracker'|'control'|'setup';
+export function safeReleasesView(value:string|null):ReleasesView {
+ return value==='tracker'||value==='control'||value==='setup'?value:'prs';
+}
+function readView(){return safeReleasesView(new URLSearchParams(window.location.search).get('view'));}
+type Connection={connected:boolean;configured:boolean;can_configure?:boolean;access_allowed?:boolean;needs_reconnect?:boolean;error?:string|null};
+
+export function ReleasesWorkspace(){
+ const [view,setView]=useState<ReleasesView>(readView);
+ const connection=useQuery({
+  queryKey:['sterling-github-connection'],
+  queryFn:()=>api.get<Connection>('/api/v1/ops/github-connection'),
+  retry:false,staleTime:30_000,refetchInterval:30_000,refetchIntervalInBackground:false,
+ });
+ useEffect(()=>{const sync=()=>setView(readView());window.addEventListener('popstate',sync);return()=>window.removeEventListener('popstate',sync);},[]);
+ const choose=(next:ReleasesView)=>{
+  setView(next);
+  const url=new URL(window.location.href);
+  if(next==='prs')url.searchParams.delete('view');else url.searchParams.set('view',next);
+  window.history.replaceState(window.history.state,'',url);
+ };
+ const connected=connection.data?.connected===true;
+ const refused=connection.data?.access_allowed===false;
+ const disconnected=connection.isSuccess&&!connected;
+ const showSetup=view==='setup'||(disconnected&&view!=='control');
+ return <section className="releases-home" aria-label="Releases workspace">
+  <header className="releases-home__header">
+   <div><span className="releases-home__eyebrow">WORK & DELIVERY</span>
+    <h1>Releases</h1>
+    <p>One place for pull requests, release checks and publishing status.</p></div>
+   <a className="releases-home__notes" href="/kite?page=changelog">Release notes</a>
+  </header>
+  <nav className="releases-home__tabs" aria-label="Release sections">
+   {([['prs','Pull requests'],['tracker','Tracker'],['control','Release control']] as const).map(([id,label])=>
+    <button type="button" key={id} aria-current={view===id?'page':undefined} onClick={()=>choose(id)}>{label}</button>)}
+   <button type="button" aria-current={view==='setup'?'page':undefined} onClick={()=>choose('setup')}>Connection</button>
+  </nav>
+  {connection.isLoading&&<p role="status" className="releases-home__notice">Checking GitHub connection…</p>}
+  {connection.isError&&<div className="releases-home__notice" role="alert">
+   <strong>Connection status unavailable</strong>
+   <p>Unable to verify GitHub access. No PR or deployment results are assumed.</p>
+   <button type="button" onClick={()=>void connection.refetch()}>Retry connection</button>
+  </div>}
+  {!connection.isLoading&&!connection.isError&&refused&&<div className="releases-home__notice" role="status">
+   <strong>GitHub viewing access is disabled</strong>
+   <p>Ask the Sterling administrator to enable GitHub & integrations viewing for your account.</p>
+  </div>}
+  {!connection.isLoading&&!connection.isError&&!refused&&showSetup&&<div className="releases-home__setup">
+   <div className="releases-home__setup-heading">
+    <span className="releases-home__step">1 of 3</span>
+    <h2>{connected?'GitHub connected':'Connect GitHub once'}</h2>
+    <p>{connected?'Your shared GitHub App is ready. All permitted users can view PRs.':
+     connection.data?.can_configure?'Connect the private Sterling repository here. Your users never need their own GitHub login.':
+     'The administrator needs to connect the private Sterling repository. You already have the viewing page; no separate GitHub account is needed.'}</p>
+   </div>
+   <GitHubConnection/>
+   {connected&&<button type="button" className="releases-home__primary" onClick={()=>choose('prs')}>View pull requests</button>}
+  </div>}
+  {!connection.isLoading&&!connection.isError&&!refused&&connected&&view==='prs'&&<div className="releases-home__panel">
+   <PullRequestReportPane compact/>
+  </div>}
+  {!connection.isLoading&&!connection.isError&&!refused&&connected&&view==='tracker'&&<div className="releases-home__panel">
+   <header className="releases-home__section"><h2>Release tracker</h2><p>Check current source, build failures and exact evidence for Sterling and Sterling V2.</p></header>
+   <ReleaseTrackerPane/>
+  </div>}
+  {!connection.isLoading&&!connection.isError&&!refused&&view==='control'&&<div className="releases-home__panel">
+   <header className="releases-home__section"><h2>Release control</h2><p>See the live version, blockers and safe-fetch permissions. A fetch is not a deployment.</p></header>
+   <ReleaseControlPanel/>
+  </div>}
+  {!connection.isLoading&&!connection.isError&&!refused&&disconnected&&view==='control'&&
+   <div className="releases-home__notice" role="status">
+    <p>GitHub PR information is unavailable until the shared App is connected.</p>
+    <button type="button" onClick={()=>choose('setup')}>Go to GitHub setup</button>
+   </div>}
+ </section>;
+}
