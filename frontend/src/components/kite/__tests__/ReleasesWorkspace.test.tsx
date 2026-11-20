@@ -95,13 +95,14 @@ it('separates connection errors from facts and supports retry',async()=>{
  fireEvent.click(screen.getByRole('button',{name:'Retry connection'}));
  await waitFor(()=>expect(screen.getByTestId('pr-list')).toBeVisible());
 });
-it('renders an accessible Back control and delegates exit without altering GitHub tokens',async()=>{
+it('renders clickable Home breadcrumb with no Back control and preserves GitHub token isolation',async()=>{
  mock.get.mockResolvedValue({connected:false,configured:false,can_configure:false,access_allowed:true});
- const onBack=vi.fn();
- render(<QueryClientProvider client={client}><ReleasesWorkspace onBack={onBack}/></QueryClientProvider>);
+ const onHome=vi.fn();
+ render(<QueryClientProvider client={client}><ReleasesWorkspace onHome={onHome} showBreadcrumb/></QueryClientProvider>);
  await screen.findByRole('heading',{name:'Connect GitHub once'});
- fireEvent.click(screen.getByRole('button',{name:'Back from Releases'}));
- expect(onBack).toHaveBeenCalledTimes(1);
+ fireEvent.click(screen.getByRole('navigation',{name:'Breadcrumb'}).querySelector('button')!);
+ expect(onHome).toHaveBeenCalledTimes(1);
+ expect(screen.queryByRole('button',{name:/Back from Releases/})).toBeNull();
  expect(mock.get).toHaveBeenCalledWith('/api/v1/ops/github-connection');
 });
 it('normalizes unknown or injected tab destinations',()=>{
