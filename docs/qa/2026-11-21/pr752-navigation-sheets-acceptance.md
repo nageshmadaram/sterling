@@ -44,6 +44,27 @@ npx --no-install vitest run \
 
 Also run Playwright at phone/tablet/desktop widths and an actual Android browser/PWA test before publication.
 
+## Continuation — account return, workspace chooser, short-viewports
+
+Source-only follow-ups:
+- Mobile account submenu now reopens its originating account overview after a guarded profile-detail close. A Home event cancels this return; native account dialog focus/permissions are otherwise unchanged.
+- Existing permission-filtered Choose Workspace component receives the shared resizable sheet only at mobile widths. Desktop dialog children remain direct and unchanged.
+- Bottom keyboard occlusion is calculated from visual viewport dimensions rather than input focus; parent sheet position adjusts to the visible region.
+- A deliberate second downward gesture from Peek dismisses even when a short viewport's Peek height equals the minimum clamp.
+- Existing standalone KITE left sidebar now has its own expanded Pinned group; other groups start collapsed.
+- Control singleton and Home groups now default collapsed.
+
+Additional source tests (NOT EXECUTED):
+```bash
+cd frontend
+npx --no-install vitest run \
+  src/components/__tests__/AccountMenu.magic.test.tsx \
+  src/components/__tests__/WorkspaceDialog.sheet.test.tsx \
+  src/components/navigation/MobileSheetPanel.test.tsx \
+  src/components/kite/__tests__/KiteSidebarNavigation.test.tsx
+```
+These tests cannot substitute for Android visual viewport, Back, permission and focus acceptance.
+
 ## Manual regression checklist — all PENDING
 
 - [ ] Profile sheet opens from mobile profile picture; account menu is independently resizable
