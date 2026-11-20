@@ -100,14 +100,14 @@ test('mobile GitHub PR dropdown drives the delivery visualization and supports v
   await page.goto('/github');
   const select=page.getByRole('combobox',{name:'Select PR to visualize'});
   await expect(select).toBeVisible();
-  const inspected=page.waitForRequest(request=>request.url().includes('/api/v1/ops/release-control?pr_number=789'));
   await select.selectOption('789');
+  const inspected=page.waitForRequest(request=>request.url().includes('/api/v1/ops/release-control?pr_number=789'));
+  await page.getByText('Detailed PR checks and evidence').click();
   await inspected;
   await expect(page).toHaveURL(/(?:[?&])pr=789(?:&|$)/);
   await expect(page.getByText(/Tracing PR #789/)).toBeVisible();
   await expect(page.getByRole('combobox',{name:'Follow PR delivery'})).toHaveCount(0);
   await expect(page.getByRole('combobox',{name:'Release control target'})).toHaveCount(0);
-  await page.getByText('Detailed PR checks and evidence').click();
   await expect(page.getByRole('list',{name:'Delivery stages'}).getByRole('button')).toHaveCount(7);
   await expect(page.locator('.delivery-flow-viewport.vertical')).toBeVisible();
   const stage=page.locator('.stellar-app .st-stage');
