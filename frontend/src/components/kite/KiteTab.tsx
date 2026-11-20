@@ -67,8 +67,6 @@ const ConnectPane = lazy(() => import('./ConnectPane').then(m => ({ default: m.C
 const HelpPane = lazy(() => import('./HelpPane').then(m => ({ default: m.HelpPane })));
 const ChangelogPane = lazy(() => import('./ChangelogPane').then(m => ({ default: m.ChangelogPane })));
 const TodoPane = lazy(() => import('./TodoPane').then(m => ({ default: m.TodoPane })));
-const PullRequestReportPane = lazy(() => import('./PullRequestReportPane').then(m => ({ default: m.PullRequestReportPane })));
-const ReleaseTrackerPane = lazy(() => import('./ReleaseTrackerPane').then(m => ({ default: m.ReleaseTrackerPane })));
 const MutualFundsPane = lazy(() => import('./MutualFundsPane').then(m => ({ default: m.MutualFundsPane })));
 const PortfolioPane = lazy(() => import('./PortfolioPane').then(m => ({ default: m.PortfolioPane })));
 const PositionsPane = lazy(() => import('./PositionsPane').then(m => ({ default: m.PositionsPane })));
@@ -140,6 +138,20 @@ function MorePane({ activeTab: savedTab, onTabChange }: { activeTab: MoreTab; on
       </div>
     </div>
   );
+}
+
+/** Legacy KITE report links resolve to the canonical Releases workspace. */
+function LegacyReleaseRedirect({view}:{view:'prs'|'tracker'}){
+ useEffect(()=>{
+  const target=new URL('/github',window.location.origin);
+  if(view==='tracker')target.searchParams.set('view','tracker');
+  if(view==='prs'){
+   const pr=new URLSearchParams(window.location.search).get('pr');
+   if(pr&&/^[1-9][0-9]{0,8}$/.test(pr))target.searchParams.set('pr',pr);
+  }
+  window.location.replace(target.pathname+target.search);
+ },[view]);
+ return <p role="status">Opening Releases…</p>;
 }
 
 export function KiteTab() {
@@ -341,8 +353,8 @@ export function KiteTab() {
     else if (nav === 'help') content = <HelpPane />;
     else if (nav === 'changelog') content = <ChangelogPane />;
     else if (nav === 'todo') content = <TodoPane />;
-    else if (nav === 'pr-report') content = <PullRequestReportPane />;
-    else if (nav === 'release-tracker') content = <ReleaseTrackerPane />;
+    else if (nav === 'pr-report') content = <LegacyReleaseRedirect view="prs" />;
+    else if (nav === 'release-tracker') content = <LegacyReleaseRedirect view="tracker" />;
   }
 
   return (
