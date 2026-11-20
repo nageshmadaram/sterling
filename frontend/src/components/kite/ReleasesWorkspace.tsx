@@ -4,6 +4,7 @@ import {useQuery} from '@tanstack/react-query';
 import {api} from '../../utils/api';
 import {configurationAllowed,useConfigurationCapabilities} from '../../hooks/useConfigurationCapabilities';
 import {GitHubConnection} from './DeliveryFlowView';
+import {RouteBreadcrumbs, type RouteCrumb} from '../navigation/RouteBreadcrumbs';
 const PullRequestReportPane=lazy(()=>import('./PullRequestReportPane').then(m=>({default:m.PullRequestReportPane})));
 const ReleaseTrackerPane=lazy(()=>import('./ReleaseTrackerPane').then(m=>({default:m.ReleaseTrackerPane})));
 const ReleaseControlPanel=lazy(()=>import('./ReleaseControlPanel').then(m=>({default:m.ReleaseControlPanel})));
@@ -16,7 +17,7 @@ export function safeReleasesView(value:string|null):ReleasesView {
 function readView(){return safeReleasesView(new URLSearchParams(window.location.search).get('view'));}
 type Connection={connected:boolean;configured:boolean;can_configure?:boolean;access_allowed?:boolean;needs_reconnect?:boolean;error?:string|null};
 
-export function ReleasesWorkspace({onBack,kiteAllowed=false}:{onBack?:()=>void;kiteAllowed?:boolean}={}){
+export function ReleasesWorkspace({onBack,onHome,showBreadcrumb=false,kiteAllowed=false}:{onBack?:()=>void;onHome?:()=>void;showBreadcrumb?:boolean;kiteAllowed?:boolean}={}){
  const [view,setView]=useState<ReleasesView>(readView);
  const permissions=useConfigurationCapabilities();
  const releaseControlAllowed=configurationAllowed(permissions.data,'releases');
@@ -27,11 +28,26 @@ export function ReleasesWorkspace({onBack,kiteAllowed=false}:{onBack?:()=>void;k
  });
  useEffect(()=>{const sync=()=>setView(readView());window.addEventListener('popstate',sync);return()=>window.removeEventListener('popstate',sync);},[]);
  const choose=(next:ReleasesView)=>{
+  if(next===view)return;
   setView(next);
   const url=new URL(window.location.href);
   if(next==='prs')url.searchParams.delete('view');else url.searchParams.set('view',next);
-  window.history.replaceState(window.history.state,'',url);
+  url.searchParams.delete('pr');
+  // Browser Back and Android Back must revisit the prior Releases section.
+  window.history.pushState(window.history.state,'',url);
+  window.dispatchEvent(new Event('sterling-releases-view-changed'));
  };
+ useEffect(()=>{
+  const go=(event:Event)=>{
+    const next=(event as CustomEvent<string>).detail;
+    if(next==='prs'||next==='tracker'||next==='control'||next==='setup')choose(next);
+  };
+  window.addEventListener('sterling-releases-view',go);
+  return()=>window.removeEventListener('sterling-releases-view',go);
+ },[view]);
+ const crumbs:RouteCrumb[]=[{label:'Home',onSelect:onHome||onBack||(()=>window.dispatchEvent(new Event('sterling-configured-home')))},
+   {label:'Releases',onSelect:view!=='prs'?()=>choose('prs'):undefined}];
+ if(view!=='prs')crumbs.push({label:({tracker:'Tracker',control:'Release control',setup:'Connection'} as const)[view]});
  const connected=connection.data?.connected===true;
  const refused=connection.data?.access_allowed===false;
  const disconnected=connection.isSuccess&&!connected;
@@ -40,8 +56,7 @@ export function ReleasesWorkspace({onBack,kiteAllowed=false}:{onBack?:()=>void;k
  return <section className="releases-home" aria-label="Releases workspace">
   <header className="releases-home__header">
    <div className="releases-home__heading">
-    <button type="button" className="releases-home__back" aria-label="Back from Releases" onClick={()=>onBack?onBack():window.dispatchEvent(new CustomEvent('sterling-navigate',{detail:'hub'}))}>← Back</button>
-    <div><span className="releases-home__eyebrow">WORK & DELIVERY</span>
+    <div>{showBreadcrumb&&<RouteBreadcrumbs items={crumbs}/>}<span className="releases-home__eyebrow">WORK & DELIVERY</span>
     <h1>Releases</h1>
     <p>One place for pull requests, release checks and publishing status.</p></div></div>
    {kiteAllowed&&<button type="button" className="releases-home__notes" onClick={()=>{
