@@ -1,4 +1,5 @@
 import { NavigationIcon } from './NavigationIcon';
+import {DesktopBookmarksSettings} from './DesktopBookmarksSettings';
 import { useExperienceOptions, NAV_OPTIONS } from '../../store/useExperienceOptions';
 
 const ALWAYS_VISIBLE = new Set(['connect', 'help', 'changelog', 'todo', 'pr-report', 'release-tracker']);
@@ -61,6 +62,7 @@ export function NavigationSettings() {
         onClick={() => update({ navOrder: NAV_OPTIONS.map(option => option[0]), navHidden: [] })}>
         Restore navigation
       </button>
+      <DesktopBookmarksSettings/>
     </section>
   );
 }
