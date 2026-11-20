@@ -14,6 +14,7 @@ import {openKiteStatusCard} from '../../store/useKiteStatusCardStore';
 import {AccountMenu} from '../AccountMenu';
 import {SterlingLogo} from '../SterlingLogo';
 import {SterlingFooter} from '../SterlingFooter';
+import {MobileWorkspaceNavigation} from './MobileWorkspaceNavigation';
 import {WORKSPACE_GLYPHS, WORKSPACE_NAMES, type Workspace} from '../WorkspaceChooser';
 import type {SessionPolicy} from '../../pages/WorkspaceRouter';
 import type {NavItem} from '../kite/KiteLayout';
@@ -189,13 +190,13 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
       <div id="workspace-toolbar" className="st-media-toolbar"/>
     </header> : legacyHeader}
     <div key="workspace-content" id={lightV2 ? 'sterling-lightv2-stage' : undefined} tabIndex={lightV2 ? -1 : undefined} className={enabled ? "st-stage" : "workspace-content-owner"}>{children}{session && (current==='home' || current==='hub') && <SterlingFooter granted={granted} administrator={session.administrator} githubAllowed={githubAllowed} onNavigate={onNavigate} onChoose={onChoose}/>}</div>
-    {current==='github'&&session&&allowed&&githubAllowed&&<nav className="st-releases-mobile-nav" aria-label="Mobile workspace navigation">
-      <button type="button" onClick={()=>navigate('hub')} aria-label="Go to workspace overview"><Glyph name="home" size={19}/><span>Home</span></button>
-      {granted.map(workspace=><button type="button" key={workspace} onClick={()=>navigate(workspace)} aria-label={`Go to ${WORKSPACE_NAMES[workspace]}`}>
-        <Glyph name={WORKSPACE_GLYPHS[workspace]} size={19}/><span>{workspace==='kite'?'KITE':workspace==='radio'?'Echo':'Space'}</span>
-      </button>)}
-      <button type="button" aria-current="page" aria-label="Releases, current page"><Glyph name="connect" size={19}/><span>Releases</span></button>
-    </nav>}
+    {/* One persistent footer for standalone protected pages and Stellar KITE.
+        Classic/LightV2 KITE keeps its native dock; denied pages get no nav. */}
+    {session&&allowed&&((current==='github'&&githubAllowed)||
+      current==='administration'||(current==='kite'&&enabled&&!lightV2))&&
+      <MobileWorkspaceNavigation current={current} canKite={canKite}
+        granted={granted} githubAllowed={githubAllowed}
+        activeModule={activeModule} onNavigate={navigate}/>}
     {enabled && <StellarCommandPalette open={palette} onClose={() => setPalette(false)} commands={activeCommands}/>}
   </div>;
 }
