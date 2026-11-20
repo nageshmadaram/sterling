@@ -84,7 +84,7 @@ function mergeStatus(p:ReportPR){
  if(p.mergeable===true&&p.mergeable_state==='behind')return 'Behind main';
  return 'Mergeability unknown';
 }
-export function PullRequestReportPane(){
+export function PullRequestReportPane({compact=false}:{compact?:boolean}={}){
  const [filter,setFilter]=useState<'all'|'open'|'merged'|'draft'|'failed'|'active'>('all');
  const [search,setSearch]=useState('');
  const [selectedTarget,setSelectedTarget]=useState(readReportTarget);
@@ -132,8 +132,8 @@ export function PullRequestReportPane(){
     <div className="release-eyebrow"><span className="release-live-dot" /> STERLING RELEASE CENTER</div>
     <div className="release-hero-title">
      <div>
-      <h2>Pull Request Report</h2>
-      <p>Select a PR, see its GitHub-to-site status, and configure a single operator deployment plan. The host still independently checks build identity and broker compatibility.</p>
+      <h2>{compact?'Pull requests':'Pull Request Report'}</h2>
+      <p>Select a PR to review its status. Release actions are available below when you need them.</p>
      </div>
      <div className="release-version"><small>REPOSITORY</small><strong>sterling</strong>
       <span><a href="https://github.com/nageshmadaram/sterling/pulls" target="_blank" rel="noopener noreferrer">View GitHub pull requests</a></span>
@@ -155,9 +155,16 @@ export function PullRequestReportPane(){
     </label>
     <p role="status">{selectedTarget==='main'?'Tracing the latest main commit; this is not production deployment evidence.':selectedPr?`Tracing PR #${selectedPr.number} · ${selectedPr.draft?'Draft':selectedPr.state==='merged'?'Merged':'Open'} · ${selectedPr.head_sha.slice(0,12)}`:'The selected PR is absent from the latest report; its stages remain unverified.'} {!data&&'PR inventory is unavailable until the server returns a valid report.'}</p>
    </div>
-   <DeliveryFlowView selectedTarget={selectedTarget} onSelectTarget={chooseTarget}/>
-   <DeploymentConsole report={data||null} selectedTarget={selectedTarget} selectedPr={selectedPr}/>
-   <ReleaseControlSection report={data||null} reportStale={!!data?.stale||query.isError} selectedTarget={selectedTarget} onSelectTarget={chooseTarget}/>
+   {compact?<><details className="releases-home__details"><summary>Detailed PR checks and evidence</summary>
+    <DeliveryFlowView selectedTarget={selectedTarget} onSelectTarget={chooseTarget} showConnection={false}/>
+    <ReleaseControlSection report={data||null} reportStale={!!data?.stale||query.isError} selectedTarget={selectedTarget} onSelectTarget={chooseTarget}/>
+   </details><details className="releases-home__details"><summary>Prepare a deployment command</summary>
+    <DeploymentConsole report={data||null} selectedTarget={selectedTarget} selectedPr={selectedPr}/>
+   </details></> : <>
+    <DeliveryFlowView selectedTarget={selectedTarget} onSelectTarget={chooseTarget}/>
+    <DeploymentConsole report={data||null} selectedTarget={selectedTarget} selectedPr={selectedPr}/>
+    <ReleaseControlSection report={data||null} reportStale={!!data?.stale||query.isError} selectedTarget={selectedTarget} onSelectTarget={chooseTarget}/>
+   </>}
    {query.isLoading&&!data&&<div role="status" className="release-message">Loading GitHub pull requests…</div>}
    {query.isError&&!data&&<div role="alert" className="release-message">
     Live PR report unavailable. No zero counts are inferred.
