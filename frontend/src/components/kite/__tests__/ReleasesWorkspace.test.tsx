@@ -47,15 +47,15 @@ it('keeps PRs, Tracker and Release Control in one workspace with stable tab deep
  mock.get.mockResolvedValue({connected:true,configured:true,can_configure:true,access_allowed:true});
  show();expect(await screen.findByTestId('pr-list')).toBeInTheDocument();
  fireEvent.click(screen.getByRole('button',{name:'Tracker'}));
- expect(screen.getByTestId('tracker')).toBeVisible();
+ expect(await screen.findByTestId('tracker')).toBeVisible();
  expect(new URLSearchParams(location.search).get('view')).toBe('tracker');
  expect(screen.queryByTestId('pr-list')).toBeNull();
  fireEvent.click(screen.getByRole('button',{name:'Release control'}));
- expect(screen.getByTestId('release-control')).toBeVisible();
+ expect(await screen.findByTestId('release-control')).toBeVisible();
  fireEvent.click(screen.getByRole('button',{name:'Connection'}));
  expect(screen.getByTestId('single-github-setup')).toBeInTheDocument();
  fireEvent.click(screen.getByRole('button',{name:'Pull requests'}));
- expect(screen.getByTestId('pr-list')).toBeVisible();
+ expect(await screen.findByTestId('pr-list')).toBeVisible();
  expect(new URLSearchParams(location.search).has('view')).toBe(false);
 });
 it('preserves release-control-only access without pretending GitHub viewing is permitted',async()=>{
