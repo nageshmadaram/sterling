@@ -143,3 +143,26 @@ it('exposes the dialog open state to assistive technology and resets it when clo
  fireEvent.click(screen.getByRole('button',{name:'Close menu'}));
  expect(trigger).toHaveAttribute('aria-expanded','false');
 });
+
+it('returns from a mobile profile detail to the originating account menu, unless Home was requested',async()=>{
+  vi.stubGlobal('matchMedia',vi.fn((query:string)=>({
+    matches:query.includes('max-width:900px'),
+    addEventListener:vi.fn(),removeEventListener:vi.fn(),
+  })));
+  const {unmount}=render(<AccountMenu/>);
+  fireEvent.click(screen.getByRole('button',{name:'Menu'}));
+  expect(screen.getByRole('slider',{name:'Resize account menu sheet'})).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:'Profile & security'}));
+  await waitFor(()=>expect(screen.getByRole('button',{name:'Menu'})).toHaveAttribute('aria-expanded','false'));
+  fireEvent(window,new Event('sterling-profile-closed'));
+  await waitFor(()=>expect(screen.getByRole('button',{name:'Menu'})).toHaveAttribute('aria-expanded','true'));
+  unmount();
+
+  render(<AccountMenu/>);
+  fireEvent.click(screen.getByRole('button',{name:'Menu'}));
+  fireEvent.click(screen.getByRole('button',{name:'Profile & security'}));
+  fireEvent(window,new Event('sterling-home'));
+  fireEvent(window,new Event('sterling-profile-closed'));
+  await new Promise(resolve=>setTimeout(resolve,40));
+  expect(screen.getByRole('button',{name:'Menu'})).toHaveAttribute('aria-expanded','false');
+});
