@@ -151,6 +151,9 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
     sectionStack.current=[];
     setCropFile(null); setOpen(false); setDiscardPrompt(false); setHasAccountLocation(false); setPendingAvatarId(null); setCurrent(''); setPassword(''); setConfirm('');
     if (hasAccountLocation) setAccountLocation();
+    // Notify the invoking account sheet only after all dirty/busy/crop guards
+    // have allowed an actual close; never publish account field values.
+    window.dispatchEvent(new Event('sterling-profile-closed'));
     // useModalLayer restores the actual opener, including the application
     // navigation trigger. Forcing the avatar here overrides that restoration.
   };
