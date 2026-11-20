@@ -34,7 +34,7 @@ it('shows personal GitHub authorization instead of an empty PR list when disconn
  expect(screen.getByRole('button',{name:'Connection'})).toHaveAttribute('aria-current','page');
  expect(screen.getByTestId('single-github-setup')).toBeInTheDocument();
  expect(screen.queryByTestId('pr-list')).toBeNull();
- const navigate=vi.fn();
+ const navigate=vi.fn((_event:Event)=>{});
  window.addEventListener('sterling-navigate',navigate,{once:true});
  fireEvent.click(screen.getByRole('button',{name:'Release notes'}));
  expect(sessionStorage.getItem('sterling.page.workspace.nav')).toBe(JSON.stringify('changelog'));
