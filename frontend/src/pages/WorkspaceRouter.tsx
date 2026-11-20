@@ -24,6 +24,7 @@ import { hasUnsavedDraft } from '../components/kite/config/unsavedDraftGuard';
 import { SterlingLogo } from '../components/SterlingLogo';
 import { WorkspaceChooser, WorkspaceDialog, WORKSPACE_NAMES, type Workspace } from '../components/WorkspaceChooser';
 import {StellarAppShell} from '../components/stellar/StellarAppShell';
+import {canOpenKiteNavigation,useExperienceOptions} from '../store/useExperienceOptions';
 import {StellarHub} from '../components/stellar/StellarHub';
 import { isActiveWorkbenchAppearance } from '../styles/workbenchTheme';
 import { WorkspaceAccessRequest } from '../components/WorkspaceAccessRequest';
@@ -167,10 +168,10 @@ export function WorkspaceRouter() {
   const backFromReleases = useCallback(() => {
     const kiteGranted=!!session?.features.kite && session.visibility?.kite!==false;
     const saved=window.history.state?.sterlingReleasesReturnTo;
-    if(kiteGranted && typeof saved==='string' && saved.startsWith('/kite')){
+    if(kiteGranted && typeof saved==='string' && (saved==='/kite'||saved.startsWith('/kite?'))){
       const restore=new URL(saved,window.location.origin);
       const page=restore.searchParams.get('page');
-      if(page && !['pr-report','release-tracker'].includes(page)){
+      if(page && canOpenKiteNavigation(page,useExperienceOptions.getState().options) && !['pr-report','release-tracker'].includes(page)){
         try{sessionStorage.setItem('sterling.page.workspace.nav',JSON.stringify(page));}catch{}
       }
       navigate('kite');
@@ -215,6 +216,14 @@ export function WorkspaceRouter() {
       !!session?.features[current] && session?.visibility?.[current] !== false);
   const availableWorkspaces = FEATURES.filter(feature =>
     session?.features[feature] && session?.visibility?.[feature] !== false);
+  // Root-page hardware Back is always an authenticated in-app transition.
+  // Nested KITE sheets and utility pages register above these boundaries,
+  // so Back dismisses details first and never falls through to a login page.
+  useMobileBackLayer(!!session&&allowed&&current==='kite',()=>navigate('hub'),'kite-root-page');
+  useMobileBackLayer(!!session&&allowed&&current==='github',backFromReleases,'releases-root-page');
+  useMobileBackLayer(!!session&&allowed&&current==='administration',
+    ()=>navigate(session.features.kite&&session.visibility?.kite!==false?'kite':'hub'),
+    'administration-root-page');
   const page = <>
     {policy.isLoading || (current==='github'&&capabilities.isLoading) ? <StartupPending/> : !session ? <main className="workspace-state"><h1>{accessInterrupted?'Reconnecting to Sterling':'Access could not be verified'}</h1><p role="alert">{accessInterrupted?'Sterling could not finish the access check. Retry to verify your connection.':policy.error?.message || 'Try the connection again.'}</p><button onClick={() => void policy.refetch()}>Retry</button></main> :
       <PreferenceGate key={session.user_id} userId={session.user_id}>
