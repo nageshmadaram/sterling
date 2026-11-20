@@ -36,10 +36,13 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
   const preferences = useStellarPreferences();
   const navId = useId();
   const order = useExperienceOptions(state => state.options.navOrder);
+  const pinnedIds=useExperienceOptions(state=>state.options.pinnedNavigation);
   const extendedVersionEnabled=useExperienceOptions(state => state.options.extendedVersionEnabled);
   // The left navigation is the discovery surface even for user-hidden shortcuts.
   // Actual workspace admission remains with the session policy and router.
   const modules = stellarModules([], order,extendedVersionEnabled);
+  const pinnedModules=pinnedIds.map(id=>modules.find(module=>module.id===id))
+    .filter((module):module is (typeof modules)[number]=>module!==undefined);
   const [activeModule, setActiveModule] = useState<NavItem>(initialModule);
   const homeSection=useKiteSettings(state=>state.defaultSection);
   const [detailTitle,setDetailTitle]=useState('');
@@ -48,6 +51,7 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
   const [drawer, setDrawer] = useState(false);
   const [palette, setPalette] = useState(false);
   const [workspaceNavOpen, setWorkspaceNavOpen] = useState(true);
+  const [pinnedOpen,setPinnedOpen]=useState(true);
   const [now, setNow] = useState(Date.now);
   const drawerRef = useRef<HTMLElement>(null);
   const appearance = useAppearance();
@@ -170,6 +174,20 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
     {!control && <button type="button" className="st-sidebar-search" aria-label="Search SterlingHQ commands" onClick={() => {setDrawer(false); requestAnimationFrame(() => setPalette(true));}}><Glyph name="search" size={17}/><span>Quick search</span><kbd>Ctrl / ⌘ K</kbd></button>}
     {!control&&!lightV2&&githubAllowed&&<button type="button" className="st-sidebar-search" onClick={()=>navigate('github')}><Glyph name="connect" size={17}/><span>GitHub</span></button>}
     <div className="st-nav-scroll">
+      {canKite && allowed && pinnedModules.length>0 && <nav className="st-nav st-pinned-nav" aria-label="Pinned navigation">
+        <div className="st-nav-group">
+          <button type="button" className="st-nav-group-toggle" aria-label="Pinned" aria-expanded={pinnedOpen}
+            aria-controls={`${navId}-pinned`} onClick={()=>setPinnedOpen(previous=>!previous)}>
+            <Glyph name="bookmark" size={15}/><span className="st-nav-label">Pinned</span>
+            <span className="st-nav-group-chevron" aria-hidden="true"><Glyph name="chevron-down" size={13}/></span>
+          </button>
+          <div id={`${navId}-pinned`} className="st-nav-group-items" role="group" aria-label="Pinned destinations" hidden={!pinnedOpen}>
+            {pinnedModules.map(module=><button key={module.id} type="button" title={module.label}
+              aria-current={current==='kite'&&activeModule===module.id?'page':undefined}
+              onClick={()=>goModule(module.id)}><Glyph name={module.icon} size={17}/><span>{module.label}</span></button>)}
+          </div>
+        </div>
+      </nav>}
       {lightV2 && <nav className="st-nav st-lightv2-workspaces" aria-label="SterlingHQ workspaces">
         <button type="button" className="st-nav-group-toggle" aria-expanded={workspaceNavOpen} aria-controls={`${navId}-workspaces`} onClick={() => setWorkspaceNavOpen(!workspaceNavOpen)}>
           <Glyph name="layers" size={16}/><span className="st-nav-label">Workspaces</span><span className="st-nav-group-chevron" aria-hidden="true"><Glyph name="chevron-down" size={14}/></span>
@@ -183,7 +201,7 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
           {session?.administrator && <button type="button" aria-current={current === 'administration' ? 'page' : undefined} onClick={() => navigate('administration')}><Glyph name="shield" size={18}/><span>Administration</span></button>}
         </div>
       </nav>}
-      {control ? <ControlNavigation items={destinations} preserveCustomOrder={customOrder} current={current} module={activeModule} onNavigate={navigateControl}/> : (current === 'kite' || lightV2) && canKite && allowed && <nav className="st-nav st-module-nav" aria-label="KITE modules">{STELLAR_NAV_GROUPS.map(group => {
+      {control ? <ControlNavigation items={destinations} preserveCustomOrder={customOrder} current={current} module={activeModule} onNavigate={navigateControl}/> : canKite && allowed && <nav className="st-nav st-module-nav" aria-label="KITE modules">{STELLAR_NAV_GROUPS.map(group => {
       const items = modules.filter(module => module.group === group);
       if (!items.length && !(lightV2 && group === 'System' && current === 'kite' && allowed)) return null;
       const expanded = preferences.expandedGroups[group];
