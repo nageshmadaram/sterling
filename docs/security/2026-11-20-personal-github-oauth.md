@@ -91,3 +91,23 @@ The 20 November Ubuntu preflight against candidate `2e0827e5446c065316cc95218020
 The revised `scripts/check_github_oauth_rollout.py` now requires the **exact** set of four runtime paths and six regression-test paths. It refuses any additional backend path, and also refuses a missing expected path. `scripts/tests/test_github_oauth_rollout.py` enforces these boundaries; `scripts/verify_github_personal_oauth.sh` executes it in the disposable source tree. Do not modify the expected allowlist just to get deployment approval: investigate any future source difference.
 
 The same Ubuntu preflight reported **missing/invalid Client ID and missing Client Secret**. The server operator must register/configure the GitHub App once, with the exact callback, using protected configuration, then rerun preflight. Presence-only local checks do not establish real provider authorization. No production promotion until backend maintenance and provider gates pass.
+
+## OAuth maintenance evidence observer (read-only, not a restart gate)
+
+The 20 November operator doctor reported local managed positions=0, unresolved intents=0, and external broker exposure=none. It also reported a previously recorded SAFE_MODE reason `OperationalError: disk I/O error` while the regular database check was `ok`, and `restore_check: never restore-checked`. The database implementation in `backend/app/services/db.py` intentionally keeps a durable `STORAGE_UNAVAILABLE` SAFE_MODE trigger after a later successful reopening. A historical reason alone cannot prove the disk is currently failing.
+
+To collect evidence without opening SQLite, querying the broker, restarting services, changing a safety switch or exposing credentials, run from the existing Sterling host:
+
+```bash
+cd "$HOME/Sterling"
+SHA="<exact-current-PR-head-SHA>"
+git fetch --no-tags origin refs/heads/feat/github-user-oauth-20261120:refs/remotes/origin/feat/github-user-oauth-20261120
+test "$(git rev-parse origin/feat/github-user-oauth-20261120)" = "$SHA"
+git show "$SHA:scripts/inspect_oauth_maintenance_evidence.py" | python3 -
+```
+
+The observer uses Sterling's existing read-only status command, reads SAFE_MODE JSON and the newest backup's stored manifest, samples at most 2,000 recent backend journal lines **without printing their contents**, and estimates disk reserve after one backup-sized restore. It neither opens the trading database nor performs an actual restore. Only stored `restore_test_status=PASSED` is reported, not independently reverified. A sample with zero journal errors does **not** prove storage integrity, and an estimate is not guaranteed restore headroom.
+
+**Do not clear SAFE_MODE to make `doctor` green.** The dedicated `maintenance_release.blockers` already treats authenticated token age, trading funds, market ticks and the registered broker-entry IP as nonconditions for OAuth maintenance. It still requires independently verified managed flatness, all-account readable broker inventory without active automation, initialized durable global HALT, active SAFE_MODE, successful isolated restore of backup matching the running backend SHA, and safe release/rollback evidence. A token expiry that prevents inventory verification yields **unknown inventory**, not an automatic waiver.
+
+If the observer reports unverified restore proof, the separately authorized operator should use `scripts/sterlingctl restore-check` only after confirming sufficient physical space for a full isolated restore and preserving the immutable backup. That command writes only isolated restore and proof-manifest evidence; it is **not a read-only observation**. `maintenance-check BACKUP_DIRECTORY RESTORE_DIRECTORY` independently verifies current broker inventory and the protected restart gates, and only explicit `maintenance_restart_allowed: true` can support subsequent reviewed deployment. A failed or inconclusive check means leave the trading backend unchanged.
