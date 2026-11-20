@@ -176,7 +176,7 @@ def complete(state: str, code: str, nonce: str, require_access) -> dict:
     require_access(uid)
     grant.update(login=account["login"], github_user_id=account["id"])
     with _LOCK:
-        delivery._save(uid, "auth", grant)
+        delivery._save(uid, "oauth_auth", grant)
         delivery._REPO_CACHE.pop(uid, None)
     return {"connected": True, "login": account["login"]}
 
@@ -185,7 +185,7 @@ def token_for(uid: str) -> str:
     """Return a user's own token or fail closed. Refresh in place as needed."""
     client_id, secret = _credentials()
     with _LOCK:
-        auth = delivery._load(uid, "auth")
+        auth = delivery._load(uid, "oauth_auth")
         token = auth.get("token")
         if not _valid_token(token):
             return ""
@@ -209,7 +209,7 @@ def token_for(uid: str) -> str:
             raise delivery.Unavailable("Could not renew GitHub authorization")
         fresh = _grant(payload)
         fresh.update(login=auth.get("login"), github_user_id=auth.get("github_user_id"))
-        delivery._save(uid, "auth", fresh)
+        delivery._save(uid, "oauth_auth", fresh)
         delivery._REPO_CACHE.pop(uid, None)
         return fresh["token"]
 
@@ -221,7 +221,7 @@ def status(uid: str) -> dict:
         return {"connected": False, "configured": False, "can_connect": False,
                 "needs_reconnect": False, "login": None, "error": "GitHub sign-in is not configured on this server"}
     try:
-        auth = delivery._load(uid, "auth")
+        auth = delivery._load(uid, "oauth_auth")
         if not auth.get("token"):
             return {"connected": False, "configured": True, "can_connect": True,
                     "needs_reconnect": False, "login": None, "error": None}
@@ -237,7 +237,7 @@ def status(uid: str) -> dict:
 def disconnect(uid: str) -> dict:
     """Forget this account's GitHub credentials, never another user's token."""
     with _LOCK:
-        delivery._write(delivery._key(uid, "auth"), "")
+        delivery._write(delivery._key(uid, "oauth_auth"), "")
         pending = delivery._load(uid, "oauth_pending")
         if isinstance(pending.get("state"), str) and _STATE_RE.fullmatch(pending["state"]):
             delivery._write(_pending_key(pending["state"]), "")
