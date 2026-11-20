@@ -6,7 +6,7 @@ Status: **source implementation only — NOT verified or deployed**.
 
 One visible action at `/github?view=setup`:
 
-1. Sterling administrator grants **Show Releases page** for an individual user; the user can also access the page under an explicitly granted Release Control viewing role.
+1. Sterling administrator grants **Show Releases page** under Users → GitHub for the individual user. The same permission is visible under Users → Access → Releases page. Broader Integrations grants do not unlock Releases.
 2. User selects **Continue with GitHub**. Sterling issues a 10-minute, one-use OAuth state, PKCE S256 verifier and a secure, HttpOnly, SameSite=Lax callback nonce cookie.
 3. GitHub authorizes the individual user's account. The browser returns to the fixed HTTPS callback at `https://www.sterlinghq.me/api/v1/ops/github-connection/callback`.
 4. Sterling verifies state, the same-browser nonce, current Sterling Releases permission and GitHub's user identity; it probes `nageshmadaram/sterling` using **that user's access token**, never the App installation token.
@@ -35,7 +35,7 @@ No `.pem` file is required for ordinary user authorization. An App private key m
 
 | Boundary | Safeguard |
 |---|---|
-| Page visibility | Current Sterling configuration policy, admin-controlled |
+| Page visibility | Dedicated `releases` section visibility, admin-controlled; `integrations` grants do not authorize GitHub OAuth |
 | GitHub authorization | Per-user PKCE S256, random state, encrypted pending record, 10-minute expiry |
 | Callback | Exact fixed HTTPS callback; one-time state and secure browser-bound nonce cookie |
 | Session changes | Re-check live Sterling role/grant during callback before token storage |
@@ -53,7 +53,7 @@ No `.pem` file is required for ordinary user authorization. An App private key m
 1. From the exact commit, run `python -m pytest -q backend/tests/test_github_user_oauth.py backend/tests/test_configuration_policy.py backend/tests/test_pull_request_report.py backend/tests/test_github_delivery.py backend/tests/test_github_app_connection.py backend/tests/test_github_release_control.py backend/tests/test_release_tracker_index.py` with the repository's configured test Python environment.
 2. Run `cd frontend && npm ci --no-audit --no-fund && npm run build && npx vitest run src/components/github/__tests__/GitHubAccountConnection.test.tsx src/components/kite/__tests__/ReleasesWorkspace.test.tsx src/components/admin/__tests__/Administration.test.tsx`.
 3. Run 390px Chromium Playwright for `e2e/mobile-overlays-pr-report.spec.ts` (in a dedicated test server with synthetic connection callbacks). Manually test Chrome Android, iPhone Safari and browser Back/Return on /github.
-4. Negative acceptance: member lacking Releases permission, disabled user, simulated tenant, expired/replayed/missing/wrong cookie, denied GitHub authorization, wrong Github repo membership, revoked grant during callback, revoked or stale user token, missing server Client Secret, concurrent start, and failed refresh. No token, identity or external error should leak through the browser.
+4. Negative acceptance: member lacking Releases permission (including one holding broad Integrations grants), disabled user, simulated tenant, expired/replayed/missing/wrong cookie, denied GitHub authorization, wrong GitHub repo membership, revoked grant during callback, revoked or stale user token, missing server Client Secret, concurrent start, and failed refresh. No token, identity or external error should leak through the browser.
 5. Confirm regular Sterling users cannot configure App secrets, merge a PR, request a deployment or read another user's connection or repository cache. Confirm existing admin merges still require separate explicit authorization.
 6. Deployment must be a separately approved, exact-commit frontend **and backend** compatible release. Backup and restore evidence, rollback, uptime and broker-flatness/protective-monitoring safeguards remain in force. Keep SHADOW/SAFE_MODE and live broker routing restrictions unchanged.
 
@@ -62,3 +62,7 @@ No `.pem` file is required for ordinary user authorization. An App private key m
 Feature branch `feat/github-user-oauth-20261120`, based on mobile Releases navigation fix `fix/releases-mobile-navigation-20261120`. No production config or backend service changed in this code review session. Any browser UI showing `Continue with GitHub` before the new backend code is deployed is NOT a functioning connection.
 
 Do not publish a frontend-only fragment of this feature against the old backend; old backend returns HTTP 410 for personal authorization start.
+
+## Screenshot regression — administrator/user UI
+
+The older production frontend at `3778f3e991d142a2a2fd47853c60fca9c35707d3` still shows `GitHub & integrations → Allow GitHub viewing`, `admin-managed connection`, and `Connect GitHub once`. That is **expected for the old deployment** and is not proof that this feature reached production. The new branch replaces all three surfaces: the administrator's selected-user GitHub tab has a dedicated **Show Releases page** switch (not for administrators themselves), the detailed Access editor labels `releases` as `Releases page`, and both the unified Releases connection and nested delivery details render the personal **Continue with GitHub** component. These changes must be released with the new OAuth backend; a frontend-only publish will not work against old HTTP 410 authorization routes.
