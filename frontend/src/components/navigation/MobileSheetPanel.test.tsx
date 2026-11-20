@@ -3,7 +3,7 @@ import {afterEach,describe,expect,it,vi} from 'vitest';
 import {cleanup,fireEvent,render,screen} from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import {useRef} from 'react';
-import {MobileSheetPanel,nearestSheetSnap,snapHeight} from './MobileSheetPanel';
+import {MobileSheetPanel,nearestSheetSnap,snapHeight,obscuredViewportBottom} from './MobileSheetPanel';
 
 afterEach(cleanup);
 
@@ -24,6 +24,13 @@ describe('shared mobile sheet geometry',()=>{
     expect(snapHeight('medium',viewport)).toBeLessThan(snapHeight('expanded',viewport));
     expect(nearestSheetSnap(snapHeight('expanded',viewport),viewport)).toBe('expanded');
     expect(nearestSheetSnap(snapHeight('peek',viewport),viewport)).toBe('peek');
+  });
+
+  it('computes bottom inset using visual viewport occlusion, not focused input state',()=>{
+    expect(obscuredViewportBottom(800,500,0)).toBe(300);
+    expect(obscuredViewportBottom(800,500,40)).toBe(260);
+    expect(obscuredViewportBottom(800,800,0)).toBe(0);
+    expect(obscuredViewportBottom(500,800,0)).toBe(0);
   });
 
   it('provides keyboard snapping without unmounting account form content',()=>{
