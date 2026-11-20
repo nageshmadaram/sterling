@@ -107,7 +107,7 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
           <h3 className="am-label">Account settings</h3>
           <AccountMenuRow icon="user" label="Profile" onClick={()=>account('profile')}/>
           <AccountMenuRow icon="shield" label="Security & sessions" onClick={()=>account('security')}/>
-          <AccountMenuRow icon="sparkles" label="Appearance" onClick={()=>account('appearance')} trailing={<small>{lightV2?'LightV2':appearance.settings.preset.startsWith('sterling-control')?(theme==='light'?'Control Light':'Control Dark'):appearance.settings.preset==='stellar-dark'?'Stellar Dark':'Stellar'}</small>}/>
+          <AccountMenuRow icon="sparkles" label={mobileSheet?"Appearance Studio":"Appearance"} onClick={()=>account('appearance')} trailing={<small>{lightV2?'LightV2':appearance.settings.preset.startsWith('sterling-control')?(theme==='light'?'Control Light':'Control Dark'):appearance.settings.preset==='stellar-dark'?'Stellar Dark':'Stellar'}</small>}/>
         </section>}
         {children && <section className="am-section am-workspace" aria-label="Workspace" onClick={e=>{if((e.target as HTMLElement).closest('button'))close();}}>
           <h3 className="am-label">Workspace</h3>
@@ -116,7 +116,7 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
         <section className="am-section am-rows" aria-label="App">
           <AccountMenuRow icon="workspace-switch" label="Switch workspace" onClick={()=>action('sterling-select-workspace')}/>
           {!stellar && <AccountMenuRow icon="user" label="Profile & security" onClick={()=>action('sterling-open-profile')}/>}
-          {!stellar && <AccountMenuRow icon="sparkles" label="Appearance" onClick={()=>account('appearance')}/>}
+          {!stellar && <AccountMenuRow icon="sparkles" label={mobileSheet?"Appearance Studio":"Appearance"} onClick={()=>account('appearance')}/>}
           {!install.installed&&<AccountMenuRow icon="download" label="Install app" onClick={()=>{if(install.prompt)void install.prompt.prompt();else setInstallNote(/iPhone|iPad/.test(navigator.userAgent)?'Safari → Share → Add to Home Screen':'Browser menu → Install app / Add to Home screen');}}/>}
           {installNote&&<p className="am-note" role="status">{installNote}</p>}
           {!stellar && !mobileSheet && <button type="button" className="am-row am-row--switch" role="switch" aria-checked={icons8.options.enabled} onClick={icons8.toggleMaster}>
