@@ -658,7 +658,7 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
     display:flex !important;
     align-items:flex-end !important;
     justify-content:center !important;
-    padding: max(8px,env(safe-area-inset-top)) 0 0 !important;
+    padding: max(8px,env(safe-area-inset-top)) 0 var(--sterling-sheet-keyboard-offset,0px) !important;
     overflow:hidden !important;
   }
   body > .sterling-profile-modal > .sterling-mobile-sheet-panel.profile-panel {
@@ -722,7 +722,7 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
 @media (max-width:900px) {
   :root dialog.account-menu.sdl-account.sterling-account-sheet-modal[open] {
     position:fixed !important;
-    inset:auto 0 0 0 !important;
+    inset:auto 0 var(--sterling-sheet-keyboard-offset,0px) 0 !important;
     margin:0 !important;
     padding:0 !important;
     width:100% !important;
@@ -800,7 +800,7 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
 @media (max-width:900px) {
   :root .workspace-dialog.workspace-dialog-reference.sterling-workspace-sheet-modal[open] {
     position:fixed !important;
-    inset:auto 0 0 0 !important;
+    inset:auto 0 var(--sterling-sheet-keyboard-offset,0px) 0 !important;
     width:100% !important;
     max-width:100% !important;
     height:auto !important;
