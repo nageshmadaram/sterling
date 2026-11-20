@@ -189,12 +189,12 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
       <div id="workspace-toolbar" className="st-media-toolbar"/>
     </header> : legacyHeader}
     <div key="workspace-content" id={lightV2 ? 'sterling-lightv2-stage' : undefined} tabIndex={lightV2 ? -1 : undefined} className={enabled ? "st-stage" : "workspace-content-owner"}>{children}{session && (current==='home' || current==='hub') && <SterlingFooter granted={granted} administrator={session.administrator} githubAllowed={githubAllowed} onNavigate={onNavigate} onChoose={onChoose}/>}</div>
-    {current==='github'&&session&&<nav className="st-releases-mobile-nav" aria-label="Mobile workspace navigation">
+    {current==='github'&&session&&allowed&&githubAllowed&&<nav className="st-releases-mobile-nav" aria-label="Mobile workspace navigation">
       <button type="button" onClick={()=>navigate('hub')} aria-label="Go to workspace overview"><Glyph name="home" size={19}/><span>Home</span></button>
       {granted.map(workspace=><button type="button" key={workspace} onClick={()=>navigate(workspace)} aria-label={`Go to ${WORKSPACE_NAMES[workspace]}`}>
         <Glyph name={WORKSPACE_GLYPHS[workspace]} size={19}/><span>{workspace==='kite'?'KITE':workspace==='radio'?'Echo':'Space'}</span>
       </button>)}
-      {githubAllowed&&<button type="button" aria-current="page" aria-label="Releases, current page"><Glyph name="connect" size={19}/><span>Releases</span></button>}
+      <button type="button" aria-current="page" aria-label="Releases, current page"><Glyph name="connect" size={19}/><span>Releases</span></button>
     </nav>}
     {enabled && <StellarCommandPalette open={palette} onClose={() => setPalette(false)} commands={activeCommands}/>}
   </div>;
