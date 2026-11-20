@@ -208,7 +208,7 @@ test('mobile Releases always has Back, Home and a persistent permission-aware bo
   page.on('pageerror',error=>errors.push(error.message));
   await page.getByRole('button',{name:'Back from Releases'}).click();
   await expect(page).toHaveURL(/\/kite(?:[?#]|$)/);
-  expect(errors).not.toContain(expect.stringMatching(/Maximum call stack size exceeded/));
+  expect(errors.filter(message=>/Maximum call stack|too much recursion|RangeError/.test(message))).toEqual([]);
   await expect(nav).toBeVisible();
   await expect(nav.getByRole('button',{name:'Open Signals'})).toBeVisible();
 });
