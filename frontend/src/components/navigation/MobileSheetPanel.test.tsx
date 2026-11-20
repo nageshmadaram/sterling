@@ -3,7 +3,7 @@ import {afterEach,describe,expect,it,vi} from 'vitest';
 import {cleanup,fireEvent,render,screen} from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import {useRef} from 'react';
-import {MobileSheetPanel,nearestSheetSnap,snapHeight,obscuredViewportBottom} from './MobileSheetPanel';
+import {MobileSheetPanel,nearestSheetSnap,snapHeight,obscuredViewportBottom,shouldDismissSheetFromPeek} from './MobileSheetPanel';
 
 afterEach(cleanup);
 
@@ -31,6 +31,13 @@ describe('shared mobile sheet geometry',()=>{
     expect(obscuredViewportBottom(800,500,40)).toBe(260);
     expect(obscuredViewportBottom(800,800,0)).toBe(0);
     expect(obscuredViewportBottom(500,800,0)).toBe(0);
+  });
+
+  it('allows deliberate Peek dismissal on short screens even at the height clamp',()=>{
+    expect(snapHeight('peek',320)).toBe(150);
+    expect(shouldDismissSheetFromPeek(150,125,320)).toBe(true);
+    expect(shouldDismissSheetFromPeek(150,95,320)).toBe(false);
+    expect(shouldDismissSheetFromPeek(snapHeight('medium',800),150,800)).toBe(false);
   });
 
   it('provides keyboard snapping without unmounting account form content',()=>{
