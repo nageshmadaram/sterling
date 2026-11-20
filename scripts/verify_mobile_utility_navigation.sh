@@ -24,6 +24,8 @@ cd "$TMP/source/frontend"
 echo '=== EXACT-SHA FRONTEND TYPESCRIPT + PRODUCTION BUILD ==='
 npm ci --no-audit --no-fund
 npm run build
+echo '=== RELEASES COMPONENT PERMISSION AND NAVIGATION TESTS ==='
+npx --no-install vitest run src/components/kite/__tests__/ReleasesWorkspace.test.tsx
 echo '=== SYNTHETIC MOBILE ROUTING, FOOTERS, CLOSE AND BACK ==='
 npx --no-install playwright test --config=playwright.sterling-v3.config.ts \
   --project=chromium e2e/mobile-overlays-pr-report.spec.ts
