@@ -554,3 +554,33 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
   "reconciliation": "After the Sterling live KITE To-do runtime is available, find/create this task, save exact scope/PR/build status, read back the real 12-character ID, and mark this pending record reconciled with that ID."
 }
 ```
+
+
+```sterling-work-record
+{
+  "id": "pending:mobile-release-tracker-scroll-20261120",
+  "status": "pending",
+  "title": "Fix mobile Release Evidence Tracker vertical scroll ownership",
+  "branch": "fix/releases-tracker-mobile-scroll-20261120",
+  "goal": "Eliminate nested full-height and max-height scroll containers so the unified Releases page scrolls smoothly on Android and iOS while evidence tables still pan horizontally.",
+  "scope": "Frontend ReleaseTrackerPane.css and mobile-overlays-pr-report.spec.ts only. Backend, broker, credentials and release approvals untouched.",
+  "blocker": "Live KITE To-do runtime is inaccessible in this connected GitHub-only session; real 12-character To-do ID not available.",
+  "plan": [
+    "Remove legacy 100%-height overflow:auto on ReleaseTrackerPane in unified Releases",
+    "Uncap nested PR/blocker/timeline vertical containers on mobile widths <=960px",
+    "Retain evidence matrix horizontal overflow without creating a vertical scroll trap",
+    "Run exact-head npm build, Chromium mobile Playwright and ensure public frontend SHA before publishing"
+  ],
+  "verification": [
+    "Open https://www.sterlinghq.me/github?view=tracker on a 390px mobile viewport",
+    "Swipe over the tracked PR cards and confirm the whole Releases page scrolls to the evidence matrix, timeline and final checklist",
+    "Swipe sideways inside the Evidence matrix only; other content fits width",
+    "Confirm Pull requests, Control and Connection tabs remain navigable without horizontal clipping"
+  ],
+  "validation": [
+    "Code inspection identified ReleaseTrackerPane.css legacy height:100%;overflow:auto nested inside github-workspace mobile scroll owner and max-height/overflow:auto on PR targets, blockers and timeline.",
+    "Regression browser test added; browser suite and frontend build not yet executed for this fix. User-host deployment not yet performed."
+  ],
+  "reconciliation": "Create/find and read back real KITE To-do ID when accessible, replace pending reference with real ID while retaining history."
+}
+```
