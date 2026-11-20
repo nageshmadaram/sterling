@@ -40,7 +40,7 @@ it('shows Releases viewing status and opens that user’s access editor',async()
  const summary=document.querySelector('.directory-github-access')! as HTMLElement;
  await waitFor(()=>expect(within(summary).getByText('Disabled')).toBeVisible());
  fireEvent.click(within(summary).getByRole('button',{name:'Edit Releases access'}));
- expect(await screen.findByRole('checkbox',{name:'Allow Releases GitHub viewing'})).not.toBeChecked();
+ expect(await screen.findByRole('checkbox',{name:'Show Releases page'})).not.toBeChecked();
  expect(api.put).not.toHaveBeenCalled();
 });
 it('reports an inactive GitHub account before administrator status',async()=>{
