@@ -289,6 +289,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
       {triggerBtn}
       {createPortal(
         <div
+          id="sterling-profile-dialog"
           className={`appearance-modal sterling-profile-modal${mobileSheet ? " sterling-mobile-sheet-modal" : ""}`}
           role="dialog"
           aria-modal="true"
