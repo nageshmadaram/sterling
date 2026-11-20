@@ -15,7 +15,7 @@ const NAME: Record<string, string> = {
   account_health: 'Kite connection status',
   mfa_help: 'Authenticator recovery guidance',
   broker_read: 'Kite funds, positions and orders (read only)',
-  signals_read: 'Sterling signal snapshots (read only)',
+  signals_read: 'SterlingHQ signal snapshots (read only)',
 };
 
 /** Verified, two-party user enrollment. Never uses the administrator controller bot. */
@@ -45,7 +45,7 @@ export function MyTelegramCard() {
       <strong>Kite &amp; signals dashboard</strong>
       {dashboardRequest?.status === 'pending' || requestDashboard.isSuccess
         ? <p role="status">Dashboard access requested. Your administrator can review and approve it; no financial information is shared until approval.</p>
-        : <><p>Request read-only access to your own Kite connection, funds, positions, orders and Sterling signals. No trading or broker login permissions.</p>
+        : <><p>Request read-only access to your own Kite connection, funds, positions, orders and SterlingHQ signals. No trading or broker login permissions.</p>
           <button type="button" className="bac-btn bac-btn-primary" disabled={requestDashboard.isPending}
             onClick={()=>requestDashboard.mutate()}>{requestDashboard.isPending ? 'Sending request…' : 'Request my dashboard access'}</button></>}
       {requestDashboard.error && <p role="alert">{requestDashboard.error.message}</p>}
@@ -61,7 +61,7 @@ export function MyTelegramCard() {
   const ready = /^[1-9][0-9]{4,19}$/.test(telegramId.trim());
   return <section className="tg-enrollment" aria-label="My Telegram access">
     <header className="tg-enrollment-head"><div><span className="tg-enrollment-eyebrow">MY INTEGRATIONS</span><h3>Telegram workspace</h3>
-      <p>Private, account-specific updates controlled by your Sterling administrator.</p></div>
+      <p>Private, account-specific updates controlled by your SterlingHQ administrator.</p></div>
       <span className="tg-enrollment-state" data-state={state?.status || 'unlinked'}>{state?.status === 'approved' ? 'Connected' : state?.status === 'verified' ? 'Awaiting approval' : state?.status === 'pending' ? 'Tap Start in Telegram' : state?.status === 'revoked' ? 'Access revoked' : 'Not connected'}</span></header>
     {query.isLoading && <p role="status">Checking Telegram account…</p>}
     {query.isError && <p role="alert">Cannot load your Telegram access: {query.error.message}</p>}
@@ -70,28 +70,28 @@ export function MyTelegramCard() {
       {state?.status === 'approved' ? <div className="tg-enrollment-approved">
         <strong>Your Telegram identity is approved</strong><p>Telegram ID: {state.telegram_id}. Open the user bot to see your available commands.</p>
         {state.features.includes('alerts') && <p role="status">{query.data?.delivery?.mode === 'user_bot'
-          ? 'Private Sterling-user bot alert delivery is active.'
+          ? 'Private SterlingHQ-user bot alert delivery is active.'
           : 'Your administrator can enable alert delivery after you select “Confirm private alert delivery” in the user bot.'}</p>}
         <div className="tg-enrollment-features"><strong>Enabled features</strong><ul>{state.features.length
           ? state.features.map(feature=><li key={feature}>{NAME[feature] || feature}</li>)
           : <li>No features granted yet. Contact your administrator.</li>}</ul></div>
         {bot?.bot_link && <a className="bac-btn bac-btn-primary" target="_blank" rel="noreferrer" href={bot.bot_link}>Open my Telegram dashboard</a>}
         {dashboardActions}
-        <p>Use /menu in the private bot. Only features approved for your Sterling account are shown.</p>
+        <p>Use /menu in the private bot. Only features approved for your SterlingHQ account are shown.</p>
       </div> : <>
-        {state?.status==='verified' && <p className="tg-enrollment-message" role="status">Identity verified. Waiting for your Sterling administrator to approve your permissions.</p>}
+        {state?.status==='verified' && <p className="tg-enrollment-message" role="status">Identity verified. Waiting for your SterlingHQ administrator to approve your permissions.</p>}
         {state?.status==='verified' && dashboardActions}
         {state?.status==='pending' && !invite && <p className="tg-enrollment-message">Your request is pending. If your private invitation expired, you can request another after the cooldown.</p>}
         {state?.status==='revoked' && <p className="tg-enrollment-message">Your previous Telegram access was revoked. Request a fresh, verified link to enroll again.</p>}
         {!bot?.configured ? <div className="tg-enrollment-message" role="status">
           <strong>Telegram enrollment is not available yet.</strong>
-          <p>Your Sterling administrator must create and verify the separate user bot under Administration → Telegram → Bot connections. Only an administrator can supply the bot credential.</p>
+          <p>Your SterlingHQ administrator must create and verify the separate user bot under Administration → Telegram → Bot connections. Only an administrator can supply the bot credential.</p>
           <p>You cannot complete this step from your account. This page automatically checks for setup changes every 10 seconds; once the bot is ready, connect without typing your Telegram ID.</p>
-          <p>Do not use the administrator control bot or share any bot token or Sterling authentication secret.</p>
+          <p>Do not use the administrator control bot or share any bot token or SterlingHQ authentication secret.</p>
         </div> : <>
           {!verified && !invite && <div className="tg-enrollment-primary">
             <strong>Connect your Telegram account</strong>
-            <p>No Telegram ID, bot token or separate registration form. Sterling creates a secure, one-time link associated with your signed-in account.</p>
+            <p>No Telegram ID, bot token or separate registration form. SterlingHQ creates a secure, one-time link associated with your signed-in account.</p>
             {!verified && !invite && <button type="button" className="bac-btn bac-btn-primary"
               disabled={enrollmentBusy || coolingDown} onClick={()=>connect.mutate()}>
               {connect.isPending ? 'Preparing connection…' : state?.status === 'pending' ? 'Get a new Telegram link' : 'Connect with Telegram'}
@@ -116,12 +116,12 @@ export function MyTelegramCard() {
             <button className="bac-btn bac-btn-primary" disabled={!ready || enrollmentBusy || coolingDown}>{request.isPending ? 'Creating secure invitation…' : 'Request Telegram access'}</button>
           </form>
           {request.error && <p role="alert">{request.error.message}</p>}
-          {!invite && !verified && <p className="tg-enrollment-message">If you already started @{bot.username} before, use Connect with Telegram above to bind that Telegram account to your Sterling login.</p>}
+          {!invite && !verified && <p className="tg-enrollment-message">If you already started @{bot.username} before, use Connect with Telegram above to bind that Telegram account to your SterlingHQ login.</p>}
           </details>}
 
         </>}
       </>}
     </>}
-    <footer>Telegram access never replaces Sterling sign-in or Kite's authenticator. Setup keys, QR codes, recovery codes and broker tokens are never sent through a bot.</footer>
+    <footer>Telegram access never replaces SterlingHQ sign-in or Kite's authenticator. Setup keys, QR codes, recovery codes and broker tokens are never sent through a bot.</footer>
   </section>;
 }
