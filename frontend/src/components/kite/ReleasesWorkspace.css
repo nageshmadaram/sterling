@@ -68,3 +68,18 @@
  .releases-home__setup .github-setup-links{display:grid;grid-template-columns:minmax(0,1fr)}
  .releases-home__setup .github-setup-links a{justify-content:center}
 }
+
+/* A single obvious exit from the independent Releases workspace. */
+.releases-home__heading{display:flex;align-items:flex-start;gap:12px;min-width:0}
+.releases-home__heading>div{min-width:0}
+.releases-home__back{
+  flex:none;display:inline-flex;align-items:center;justify-content:center;
+  min-width:72px;min-height:44px;padding:8px 12px;margin:0 0 2px;
+  border:1px solid var(--rc-border);border-radius:9px;
+  color:var(--rc-text);background:var(--rc-card);
+  font:inherit;font-size:13px;font-weight:700;cursor:pointer;
+}
+@media(max-width:600px){
+ .releases-home__heading{gap:9px;align-items:flex-start}
+ .releases-home__back{min-width:64px;min-height:44px;padding:8px}
+}
