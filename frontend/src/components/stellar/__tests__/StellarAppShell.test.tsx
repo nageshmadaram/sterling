@@ -104,6 +104,23 @@ it('traps phone drawer focus, dismisses with Escape and restores its trigger',()
   expect(screen.getByTestId('stellar-app-shell')).not.toHaveAttribute('inert');
 });
 
+it('uses the mobile hierarchy trigger and SterlingHQ wordmark without replacing the accepted breadcrumbs',()=>{
+  vi.stubGlobal('matchMedia',(query:string)=>({
+    matches:query.includes('max-width: 960px'),media:query,
+    addEventListener:()=>{},removeEventListener:()=>{},
+    addListener:()=>{},removeListener:()=>{},dispatchEvent:()=>true,
+  }));
+  const choose=vi.fn();
+  render(shell({onChoose:choose}));
+  expect(screen.getByRole('navigation',{name:'Breadcrumb'})).toBeInTheDocument();
+  const trigger=screen.getByRole('button',{name:'Open navigation'});
+  expect(trigger.querySelector('.sg-glyph--nav-hierarchy')).not.toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'SterlingHQ choose workspace'}));
+  expect(choose).toHaveBeenCalledOnce();
+  fireEvent.click(trigger);
+  expect(screen.getByRole('button',{name:'Close navigation'})).toBeInTheDocument();
+});
+
 it('accepts command shortcuts only from the currently authorized media frame',()=>{
   render(<StellarAppShell current="radio" session={policy} allowed verifiedAt={Date.now()} onNavigate={()=>true} onChoose={()=>{}}><iframe data-testid="sterling-radio-frame" title="Media fixture"/></StellarAppShell>);
   fireEvent(window,new MessageEvent('message',{source:window,data:{type:'sterling.media.command-palette'}}));
