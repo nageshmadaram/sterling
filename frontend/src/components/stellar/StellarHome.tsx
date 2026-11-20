@@ -5,7 +5,7 @@ type Props={children:ReactNode;availableCount:number;administration:boolean};
 
 /** First-party landing-page composition. Navigation/permissions remain owned by WorkspaceChooser. */
 export function StellarHome({children,availableCount,administration}:Props){
-  return <main className="workspace-launcher stellar-home-layout" aria-label="Sterling workspace hub">
+  return <main className="workspace-launcher stellar-home-layout" aria-label="SterlingHQ workspace hub">
     <section className="stellar-home-hero" aria-labelledby="stellar-hub-heading">
       <div className="stellar-home-hero-copy">
         <span className="stellar-eyebrow">STERLING / WORKSPACES</span>

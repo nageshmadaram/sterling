@@ -81,7 +81,7 @@ export default function Header() {
     <View style={styles.container}>
       <View style={styles.topRow}>
         <View style={styles.titleContainer}>
-          <Text style={styles.titleText}>STERLING</Text>
+          <Text style={styles.titleText}>STERLINGHQ</Text>
           <Text style={styles.subText}>MOBILE TERMINAL</Text>
         </View>
 
