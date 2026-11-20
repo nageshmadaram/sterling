@@ -130,6 +130,44 @@ def test_expired_token_rotates_per_user_refresh_and_disconnect(world):
     assert oauth.status("bob")["configured"]
 
 
+def test_legacy_device_tokens_are_not_personal_oauth_and_are_scrubbed(world):
+    # Historical device auth cannot silently authorize the newer OAuth UI.
+    delivery._save("alice", "auth", {"token": TOKEN_A, "expires_at": None})
+    assert not oauth.status("alice")["connected"]
+    assert oauth.token_for("alice") == ""
+    url, cookie = oauth.start("alice")
+    state = parse_qs(urlsplit(url).query)["state"][0]
+    oauth.complete(state, "github-code-123456", cookie, lambda uid: None)
+    assert delivery._load("alice", "auth") == {}
+    assert oauth.token_for("alice") == TOKEN_A
+    oauth.disconnect("alice")
+    assert delivery._load("alice", "auth") == {}
+    assert delivery._load("alice", "oauth_auth") == {}
+
+
+def test_callback_is_provider_only_and_does_not_grant_kite_access():
+    from app.core.feature_access import route_policy
+    assert route_policy("/api/v1/ops/github-connection/callback", "GET") == "provider"
+    assert route_policy("/api/v1/ops/github-connection/start", "POST") == "configuration"
+    assert route_policy("/api/v1/ops/github-connection", "DELETE") == "configuration"
+    assert route_policy("/api/v1/ops/github-connection/not-a-route", "POST") == "kite"
+
+
+def test_releases_only_grant_allows_linking_but_not_other_integrations(monkeypatch):
+    def require(user, section, *args, **kwargs):
+        if section == "integrations":
+            raise HTTPException(403, "Not granted")
+        assert section == "releases"
+        return {"visible": True}
+    monkeypatch.setattr(routes, "require_configuration", require)
+    assert routes._require_releases_page_access(UserContext(user_id="member")) == {"visible": True}
+    monkeypatch.setattr(routes, "require_configuration",
+                        lambda user, section, *a, **kw: (_ for _ in ()).throw(HTTPException(403)))
+    with pytest.raises(HTTPException) as exc:
+        routes._require_releases_page_access(UserContext(user_id="member"))
+    assert exc.value.status_code == 403
+
+
 def test_auth_routes_require_sterling_access_except_cookie_bound_callback(world, monkeypatch):
     monkeypatch.setattr(routes, "require_configuration", lambda user,*a,**kw: None)
     app=FastAPI()
