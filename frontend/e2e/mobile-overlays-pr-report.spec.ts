@@ -150,3 +150,28 @@ test('classic mobile disconnected Releases setup has no horizontal clipping',asy
   expect(await page.evaluate(()=>document.scrollingElement!.scrollTop>=0)).toBe(true);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
 });
+
+test('mobile release evidence tracker uses one vertical scroller across cards',async({page})=>{
+  await mockGuidelinesApp(page,'stellar',true,false,true);
+  await page.route('**/api/v1/ops/github-connection',route=>route.fulfill({json:{
+    connected:true,configured:true,can_configure:true,access_allowed:true,
+  }}));
+  await page.goto('/github?view=tracker');
+  await expect(page.getByRole('heading',{name:'Release Evidence Tracker'})).toBeVisible();
+
+  const host=page.locator('.stellar-app .st-stage > .github-workspace');
+  const tracker=page.getByRole('main',{name:'Release evidence tracker'});
+  await expect(tracker).toBeVisible();
+  await expect.poll(()=>host.evaluate(el=>el.scrollHeight>el.clientHeight)).toBe(true);
+
+  // The old standalone tracker height:100%/overflow:auto and nested lists
+  // intercepted swipes after consolidation into Releases.
+  for(const selector of ['.release-tracker','.rt-targets','.rt-list','.rt-timeline']){
+    await expect.poll(()=>page.locator(selector).evaluate(el=>getComputedStyle(el).overflowY)).toBe('visible');
+  }
+  await page.locator('.rt-targets').hover();
+  const before=await host.evaluate(el=>el.scrollTop);
+  await page.mouse.wheel(0,550);
+  await expect.poll(()=>host.evaluate(el=>el.scrollTop)).toBeGreaterThan(before);
+  expect(await host.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
+});
