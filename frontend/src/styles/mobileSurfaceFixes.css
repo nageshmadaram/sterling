@@ -793,3 +793,44 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
     white-space:nowrap;
   }
 }
+
+
+/* Workspace chooser retains its actual permission-filtered cards and desktop
+   markup. Only mobile dialog presentation uses the shared resizable panel. */
+@media (max-width:900px) {
+  :root .workspace-dialog.workspace-dialog-reference.sterling-workspace-sheet-modal[open] {
+    position:fixed !important;
+    inset:auto 0 0 0 !important;
+    width:100% !important;
+    max-width:100% !important;
+    height:auto !important;
+    max-height:100dvh !important;
+    margin:0 !important;
+    padding:0 !important;
+    overflow:hidden !important;
+    border-radius:20px 20px 0 0 !important;
+  }
+  :root .workspace-dialog.workspace-dialog-reference
+    > .workspace-dialog-sheet.sterling-mobile-sheet-panel {
+    position:relative;
+    width:100% !important;
+    height:var(--sterling-sheet-height,62dvh) !important;
+    min-height:0 !important;
+    max-height:calc(100dvh - env(safe-area-inset-top) - 8px) !important;
+    padding:0 16px max(16px,env(safe-area-inset-bottom)) !important;
+    box-sizing:border-box;
+    overflow-x:hidden !important;
+    overflow-y:auto !important;
+    overscroll-behavior:contain;
+    touch-action:pan-y;
+    -webkit-overflow-scrolling:touch;
+  }
+  .workspace-dialog-sheet .sterling-mobile-sheet-handle {
+    display:flex !important;
+    position:sticky;
+    top:0;
+    z-index:5;
+    background:var(--chooser-current-bg,#fff) !important;
+    touch-action:none !important;
+  }
+}
