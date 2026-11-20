@@ -13,7 +13,7 @@ export function normalizeWorkbenchPreferences(value:unknown):WorkbenchPreference
  const bool=(v:unknown,fallback:boolean)=>typeof v==='boolean'?v:fallback;
  return {
   collapsed:r.collapsed===true,
-  controlGroups:Object.fromEntries(['Home','Trading','Research','Echo','Space','Work & Delivery','Administration','Your shortcuts'].map(group=>[group,bool(control[group],group==='Work & Delivery'?bool(groups.System,false):bool(groups[group],true))])),
+  controlGroups:Object.fromEntries(['Home','Trading','Research','Echo','Space','Work & Delivery','Administration','Your shortcuts'].map(group=>[group,bool(control[group],group==='Home'?true:group==='Work & Delivery'?bool(groups.System,false):bool(groups[group],false))])),
   expandedGroups:{Trading:bool(groups.Trading,false),Research:bool(groups.Research,false),System:bool(groups.System,false)},
   density:r.density==='compact'?'compact':'comfortable',research:bool(r.research,true),
   researchTab:r.researchTab==='watchlist'?'watchlist':'signals',terminal:r.terminal===true,
