@@ -10,6 +10,7 @@ export function AssignedGitHub({person,onAccess}:{person:Person;currentUserId?:s
   queryFn:()=>api.get<ConfigurationCapabilities>(`/api/v1/auth/users/${encodeURIComponent(person.id)}/configuration-access`),
   staleTime:5000,refetchInterval:10000,refetchOnWindowFocus:true,retry:false});
  const permitted=policy.data?.user_id===person.id && policy.data.active===true;
+ const administrator=permitted && policy.data?.administrator===true;
  const visible=permitted && policy.data?.sections?.releases?.visible===true;
  const save=useMutation({mutationFn:(next:boolean)=>{
   if(!policy.data||!permitted)throw new Error('Releases access unavailable');
@@ -29,7 +30,8 @@ export function AssignedGitHub({person,onAccess}:{person:Person;currentUserId?:s
   <p>Allow this user to open Releases. They connect their own GitHub account through GitHub authorization; neither their identity nor private credentials are managed by administrators.</p>
   {policy.isLoading&&<p role="status">Checking Releases access…</p>}
   {policy.isError&&<p role="alert">Could not verify this user's access. <button type="button" onClick={()=>void policy.refetch()}>Retry</button></p>}
-  {permitted&&<label className="admin-connection-toggle">
+  {administrator&&<p role="status">Administrator access to Releases is already enabled. Connect your own GitHub account from the Releases page.</p>}
+  {permitted&&!administrator&&<label className="admin-connection-toggle">
    <input type="checkbox" aria-label={`Show Releases page for ${person.username}`}
     checked={!!visible} disabled={save.isPending}
     onChange={event=>save.mutate(event.target.checked)}/>
@@ -50,5 +52,5 @@ export function GitHubAccessSummary({userId,onEdit,onConfigure}:{userId:string;o
  const policy=query.data;
  const valid=policy?.user_id===userId&&typeof policy.active==='boolean'&&typeof policy.administrator==='boolean'&&typeof policy.sections?.releases?.visible==='boolean';
  const status=query.isError||(!query.isLoading&&!valid)?'Unavailable':query.isLoading?'Checking…':!policy?.active?'Inactive':policy?.administrator?'Administrator':policy?.sections?.releases?.visible?'Enabled':'Disabled';
- return <span className="directory-github-access" data-enabled={status==='Enabled'||status==='Administrator'}>Releases<strong>{status}</strong><button type="button" onClick={status==='Administrator'&&onConfigure?onConfigure:onEdit}>{status==='Administrator'?'Manage Releases access':'Edit Releases access'}</button>{status==='Unavailable'&&<button type="button" onClick={()=>void query.refetch()}>Retry GitHub access</button>}</span>;
+ return <span className="directory-github-access" data-enabled={status==='Enabled'||status==='Administrator'}>Releases<strong>{status}</strong><button type="button" onClick={onEdit}>{'Edit Releases access'}</button>{status==='Unavailable'&&<button type="button" onClick={()=>void query.refetch()}>Retry GitHub access</button>}</span>;
 }
