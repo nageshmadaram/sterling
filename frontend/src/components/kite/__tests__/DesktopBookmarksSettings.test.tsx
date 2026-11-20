@@ -26,7 +26,7 @@ describe('desktop horizontal bookmarks',()=>{
     expect(options.desktopBookmarks).toEqual(DEFAULT_DESKTOP_BOOKMARKS);
     expect(options.mobileBarOrder[0]).toBe('signals');
     expect(options.mobileBarOrder.filter(id=>!options.mobileBarHidden.includes(id))).toEqual(
-      DEFAULT_MOBILE_BAR_VISIBLE,
+      ['signals','dashboard','watchlist'],
     );
     expect(normalizeExperienceOptions({desktopBookmarks:['pcr','pcr','not-a-route']}))
       .toHaveProperty('desktopBookmarks',['pcr']);
