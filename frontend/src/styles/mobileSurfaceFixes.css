@@ -587,3 +587,43 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
     padding-bottom:calc(70px + env(safe-area-inset-bottom));
   }
 }
+
+/* An authenticated information view must never masquerade as the public login
+   entry. Its visible Back actions remain in the application router. */
+.sx-information .sx-info-inapp-back{
+  cursor:pointer;font-family:inherit;
+}
+.sx-information button.sx-public-brand{
+  border:0;background:transparent;padding:0;text-align:left;
+}
+.sx-information button.sx-info-signin{background:transparent}
+.sx-information button.sx-info-cta{border:0}
+.sx-information .sx-info-inapp-back:focus-visible{
+  outline:2px solid var(--k-brand,#db5c20);outline-offset:3px;
+}
+.account-menu.sdl-account .sx-account-info button{
+  display:inline-flex;align-items:center;min-height:44px;
+  background:none;border:0;padding:0;color:var(--k-dim);
+  font:inherit;font-size:var(--sdl-type-footnote-size);cursor:pointer;
+}
+.account-menu.sdl-account .sx-account-info button:hover{text-decoration:underline;text-underline-offset:4px}
+.account-menu.sdl-account .sx-account-info button:focus-visible{
+  outline:2px solid var(--k-brand,#db5c20);outline-offset:3px;
+}
+.releases-home button.releases-home__notes{
+  cursor:pointer;font-family:inherit;
+}
+@media(max-width:960px){
+  .stellar-app[data-workspace="home"] .st-stage:has(.sx-information),
+  .workspace-shell .workspace-content-owner:has(.sx-information){
+    box-sizing:border-box;
+    padding-bottom:calc(85px + env(safe-area-inset-bottom));
+  }
+  .sx-information:has(.sx-info-inapp-back){
+    min-height:0;
+  }
+  .sx-information .sx-info-content{
+    padding-top:clamp(20px,5vw,48px);
+    padding-bottom:35px;
+  }
+}
