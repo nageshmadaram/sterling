@@ -649,3 +649,231 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
 .kite-page-route{display:flex;align-items:center;padding:3px 11px;min-width:0;border-bottom:1px solid var(--k-border,rgba(127,127,127,.15))}
 .st-breadcrumb .sx-route-breadcrumb{flex:1;min-width:0}
 @media(max-width:700px){.st-breadcrumb{min-width:0;max-width:100%;overflow:hidden}.sx-route-breadcrumb__link,.sx-route-breadcrumb__current{font-size:11px;padding:9px 3px}}
+
+
+/* Shared mobile sheet presentation. Desktop profile/modal geometry is untouched.
+   Only the explicit handle captures vertical drag; forms retain native scrolling. */
+@media (max-width:900px) {
+  body > .sterling-profile-modal.sterling-mobile-sheet-modal[role="dialog"] {
+    display:flex !important;
+    align-items:flex-end !important;
+    justify-content:center !important;
+    padding: max(8px,env(safe-area-inset-top)) 0 var(--sterling-sheet-keyboard-offset,0px) !important;
+    overflow:hidden !important;
+  }
+  body > .sterling-profile-modal > .sterling-mobile-sheet-panel.profile-panel {
+    flex: 0 0 auto !important;
+    width:100% !important;
+    min-height: 0 !important;
+    height:var(--sterling-sheet-height,62dvh) !important;
+    max-height:calc(100dvh - env(safe-area-inset-top) - 8px) !important;
+    margin:0 !important;
+    padding:0 16px max(16px,env(safe-area-inset-bottom)) !important;
+    border-radius:20px 20px 0 0 !important;
+    transform:none !important;
+    overflow-x:hidden !important;
+    overflow-y:auto !important;
+    overscroll-behavior-y:contain;
+    -webkit-overflow-scrolling:touch;
+    touch-action:pan-y;
+  }
+  .sterling-mobile-sheet-handle {
+    position:sticky;
+    top:0;
+    z-index:3;
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    width:100%;
+    min-height:44px;
+    padding:9px;
+    margin:0;
+    border:0;
+    border-radius:0;
+    color:var(--k-dim);
+    background:var(--k-bg);
+    cursor:ns-resize;
+    touch-action:none;
+    user-select:none;
+    -webkit-user-select:none;
+  }
+  .sterling-mobile-sheet-grip {
+    display:block;
+    width:42px;
+    height:5px;
+    border-radius:999px;
+    background:currentColor;
+    opacity:.62;
+    pointer-events:none;
+  }
+  .sterling-mobile-sheet-handle:focus-visible {
+    outline:2px solid var(--k-brand);
+    outline-offset:-4px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sterling-mobile-sheet-panel,
+  .sterling-mobile-sheet-handle {transition:none !important;}
+}
+
+
+/* Native dialog keeps its existing accessible top-layer/focus behavior while
+   sharing the same resize surface as the mobile account detail sheet. */
+@media (max-width:900px) {
+  :root dialog.account-menu.sdl-account.sterling-account-sheet-modal[open] {
+    position:fixed !important;
+    inset:auto 0 var(--sterling-sheet-keyboard-offset,0px) 0 !important;
+    margin:0 !important;
+    padding:0 !important;
+    width:100% !important;
+    max-width:100% !important;
+    height:auto !important;
+    max-height:100dvh !important;
+    border-radius:20px 20px 0 0 !important;
+    overflow:hidden !important;
+  }
+  :root dialog.account-menu.sdl-account.sterling-account-sheet-modal
+    > .account-menu-content.sterling-mobile-sheet-panel {
+    width:100% !important;
+    min-height:0 !important;
+    height:var(--sterling-sheet-height,62dvh) !important;
+    max-height:calc(100dvh - env(safe-area-inset-top) - 8px) !important;
+    padding:0 16px max(16px,env(safe-area-inset-bottom)) !important;
+    overflow-x:hidden !important;
+    overflow-y:auto !important;
+    overscroll-behavior-y:contain;
+    -webkit-overflow-scrolling:touch;
+    touch-action:pan-y;
+  }
+  :root dialog.account-menu.sdl-account .sterling-mobile-sheet-handle {
+    display:flex !important;
+    justify-content:center !important;
+    align-items:center !important;
+    flex:0 0 44px !important;
+    min-height:44px !important;
+    width:100% !important;
+    margin:0 !important;
+    padding:9px !important;
+    border:0 !important;
+    background:var(--k-bg) !important;
+    text-align:center !important;
+    touch-action:none !important;
+  }
+}
+
+
+/* The phone header keeps the accepted text breadcrumbs but offers an explicit
+   SterlingHQ brand action without the desktop workspace chooser caret. */
+@media (max-width:960px) {
+  .stellar-app .st-mobile-wordmark {
+    appearance:none;
+    border:0;
+    background:transparent;
+    color:var(--k-text);
+    font:inherit;
+    font-size:14px;
+    font-weight:780;
+    letter-spacing:-.025em;
+    white-space:nowrap;
+    flex:0 0 auto;
+    min-height:40px;
+    padding:4px 6px;
+    cursor:pointer;
+  }
+  .stellar-app .st-mobile-wordmark:focus-visible {
+    outline:2px solid var(--k-brand);
+    outline-offset:2px;
+    border-radius:6px;
+  }
+  .stellar-app .st-breadcrumb .sx-route-breadcrumb {
+    flex:1 1 auto;
+    min-width:0;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+  }
+}
+
+
+/* Workspace chooser retains its actual permission-filtered cards and desktop
+   markup. Only mobile dialog presentation uses the shared resizable panel. */
+@media (max-width:900px) {
+  :root .workspace-dialog.workspace-dialog-reference.sterling-workspace-sheet-modal[open] {
+    position:fixed !important;
+    inset:auto 0 var(--sterling-sheet-keyboard-offset,0px) 0 !important;
+    width:100% !important;
+    max-width:100% !important;
+    height:auto !important;
+    max-height:100dvh !important;
+    margin:0 !important;
+    padding:0 !important;
+    overflow:hidden !important;
+    border-radius:20px 20px 0 0 !important;
+  }
+  :root .workspace-dialog.workspace-dialog-reference
+    > .workspace-dialog-sheet.sterling-mobile-sheet-panel {
+    position:relative;
+    width:100% !important;
+    height:var(--sterling-sheet-height,62dvh) !important;
+    min-height:0 !important;
+    max-height:calc(100dvh - env(safe-area-inset-top) - 8px) !important;
+    padding:0 16px max(16px,env(safe-area-inset-bottom)) !important;
+    box-sizing:border-box;
+    overflow-x:hidden !important;
+    overflow-y:auto !important;
+    overscroll-behavior:contain;
+    touch-action:pan-y;
+    -webkit-overflow-scrolling:touch;
+  }
+  .workspace-dialog-sheet .sterling-mobile-sheet-handle {
+    display:flex !important;
+    position:sticky;
+    top:0;
+    z-index:5;
+    background:var(--chooser-current-bg,#fff) !important;
+    touch-action:none !important;
+  }
+}
+
+
+/* One mobile Account overview and inner detail stack. The trading desktop
+   workspace and its existing account menu continue using their old chrome. */
+@media(max-width:900px){
+  .sterling-profile-modal .sterling-account-overview{
+    padding:8px 0 max(12px,env(safe-area-inset-bottom));
+    display:grid;gap:12px;min-width:0;
+  }
+  .sterling-account-overview h2{
+    margin:0;font-size:clamp(18px,4vw,23px);line-height:1.3;
+    color:var(--k-text);
+  }
+  .sterling-account-overview-links{
+    display:grid;gap:4px;min-width:0;
+    padding:6px;border-radius:12px;
+    background:var(--k-surface-2);
+  }
+  .sterling-account-overview-links button{
+    display:flex;align-items:center;gap:12px;
+    min-height:48px;width:100%;
+    padding:10px 11px;border:0;border-radius:8px;
+    background:transparent;color:var(--k-text);font:inherit;
+    font-size:14px;font-weight:570;text-align:left;
+    cursor:pointer;
+  }
+  .sterling-account-overview-links button span{flex:1;min-width:0}
+  .sterling-account-overview-links button:hover,
+  .sterling-account-overview-links button:focus-visible{
+    background:var(--k-bg);
+    outline-offset:-2px;
+  }
+  .sterling-account-sheet-back{
+    display:flex;align-items:center;justify-content:center;
+    width:40px;height:40px;flex:0 0 40px;
+    margin-right:4px;padding:0;border:0;border-radius:9px;
+    color:var(--k-text);background:var(--k-surface-2);
+    cursor:pointer;
+  }
+  .sterling-account-sheet-back:focus-visible{
+    outline:2px solid var(--k-brand);outline-offset:2px;
+  }
+}

@@ -1,4 +1,4 @@
-import {useEffect, useState, type ReactNode} from 'react';
+import {useEffect, useRef, useState, type ReactNode} from 'react';
 import {DEFAULT_EXPERIENCE_OPTIONS, NAV_OPTIONS, orderedNavigation, useExperienceOptions} from '../../store/useExperienceOptions';
 import {Glyph} from '../../art/glyphs/Glyph';
 import {applicationSidebarAction} from '../../hooks/useApplicationSidebarHost';
@@ -15,8 +15,15 @@ const GROUPS: {id: string; label: string; pages: readonly NavItem[]}[] = [
 function WorkflowGroup({label, active, current, initialOpen, children}: {
   label: string; active: boolean; current: NavItem; initialOpen: boolean; children: ReactNode;
 }) {
-  const [open, setOpen] = useState(initialOpen || active);
-  useEffect(() => {if (active) setOpen(true);}, [active, current]);
+  const [open, setOpen] = useState(initialOpen);
+  const previousCurrent=useRef(current);
+  // Default collapsed except the explicit Pinned group. Reveal an active
+  // destination when the owner changes the page after this panel mounted.
+  useEffect(() => {
+    const changed=previousCurrent.current!==current;
+    previousCurrent.current=current;
+    if(changed&&active)setOpen(true);
+  }, [active,current]);
   return <details className="stellar-workflow-group" data-active={active||undefined} open={open}
     onToggle={event => setOpen(event.currentTarget.open)}>
     <summary>{label}<span aria-hidden="true"><Glyph name="chevron-right" size={14}/></span></summary>
@@ -32,8 +39,12 @@ export function KiteSidebarNavigation({activeNav, onNavigate, onOpenSearch, onOp
   onOpenLayout: () => void;
 }) {
   const options = useExperienceOptions(state => state.options);
-  const pages = orderedNavigation(NAV_OPTIONS.map(([id, label]) => ({id, label})), options);
+  // A left navigation drawer is the recovery path for user-hidden shortcuts.
+  // Do not reapply navHidden here; module gates and the parent route owner still apply.
+  const pages = orderedNavigation(NAV_OPTIONS.map(([id, label]) => ({id, label})), {...options, navHidden:[]});
   // A saved custom order is explicit user intent, including across workflow groups.
+  const pinned=options.pinnedNavigation
+    .map(id=>pages.find(page=>page.id===id)).filter((page):page is (typeof pages)[number]=>page!==undefined);
   const customOrder = options.navOrder.length !== DEFAULT_EXPERIENCE_OPTIONS.navOrder.length
     || options.navOrder.some((id, index) => id !== DEFAULT_EXPERIENCE_OPTIONS.navOrder[index]);
   const groups = customOrder
@@ -41,11 +52,20 @@ export function KiteSidebarNavigation({activeNav, onNavigate, onOpenSearch, onOp
   return <>
     <div className="stellar-kite-heading"><span>KITE</span><small>Trading workspace</small></div>
     <nav className="stellar-kite-navigation" aria-label="Kite tools">
+      {pinned.length>0 && <WorkflowGroup label="Pinned" active={pinned.some(page=>page.id===activeNav)}
+        current={activeNav} initialOpen>
+        {pinned.map(page=><button key={page.id} type="button"
+          aria-label={`Pinned ${page.label}`} aria-current={page.id===activeNav?'page':undefined}
+          onClick={()=>{onNavigate(page.id);applicationSidebarAction();}}>
+          <NavigationIcon id={page.id} size={18}/><span>{page.label}</span>
+          {page.id===activeNav&&<i className="stellar-nav-current" aria-hidden="true"/>}
+        </button>)}
+      </WorkflowGroup>}
       {groups.map(group => {
         const items = pages.filter(page => group.pages.includes(page.id));
         if (!items.length) return null;
         return <WorkflowGroup key={group.id} label={group.label} current={activeNav}
-          active={group.pages.includes(activeNav)} initialOpen={customOrder || group.id === 'trading'}>
+          active={group.pages.includes(activeNav)} initialOpen={false}>
           {items.map(page => <button key={page.id} type="button"
             aria-current={page.id === activeNav ? 'page' : undefined}
             onClick={() => {onNavigate(page.id); applicationSidebarAction();}}>
