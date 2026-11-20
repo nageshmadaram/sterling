@@ -14,7 +14,7 @@ export const STELLAR_MODULES: Array<{id: NavItem; label: string; icon: string; g
   {id:'backtest',label:'Backtest',icon:'replay',group:'Research',description:'Historical strategy validation'},
   {id:'more',label:'Markets',icon:'layers',group:'Research',description:'Funds, alerts, operations and price rules'},
   {id:'data',label:'Data',icon:'data',group:'System',description:'Market data and historical storage'},
-  {id:'pr-report',label:'Pull requests',icon:'pr-report',group:'System',description:'Repository checks and delivery'},
+  {id:'pr-report',label:'Releases',icon:'pr-report',group:'System',description:'Repository checks and delivery'},
   {id:'release-tracker',label:'Release Tracker',icon:'pr-report',group:'System',description:'Current heads, CI diagnostics and fail-closed release evidence'},
   {id:'todo',label:'To-do',icon:'check',group:'System',description:'Planned, active and completed work'},
   {id:'changelog',label:'Release notes',icon:'release-notes',group:'System',description:'Current build and published history'},
@@ -22,7 +22,7 @@ export const STELLAR_MODULES: Array<{id: NavItem; label: string; icon: string; g
   {id:'help',label:'Help',icon:'help',group:'System',description:'Operator documentation'},
 ];
 export function stellarModules(hidden: readonly string[], order?: readonly string[],extendedVersionEnabled=false) {
-  const modules = STELLAR_MODULES.filter(module => !hidden.includes(module.id) && (extendedVersionEnabled||module.id!=='options-intelligence'));
+  const modules = STELLAR_MODULES.filter(module => module.id!=='release-tracker' && !hidden.includes(module.id) && (extendedVersionEnabled||module.id!=='options-intelligence'));
   return order ? modules.sort((a,b) => {
     const index = (id:string) => order.includes(id) ? order.indexOf(id) : order.length;
     return index(a.id) - index(b.id);
