@@ -63,7 +63,7 @@ export function ReleasesWorkspace({onBack}:{onBack?:()=>void}={}){
   </div>}
   {!connection.isLoading&&!connection.isError&&!refused&&showSetup&&<div className="releases-home__setup">
    <div className="releases-home__setup-heading">
-    <span className="releases-home__step">1 of 3</span>
+    <span className="releases-home__step">PERSONAL CONNECTION</span>
     <h2>{connected?'GitHub connected':'Connect GitHub'}</h2>
     <p>{connected?'Your authorized GitHub account is ready. The repository permissions are those granted by GitHub.':
      'Link your own GitHub account. Your Sterling administrator only controls who can open Releases; each user authorizes GitHub independently.'}</p>
