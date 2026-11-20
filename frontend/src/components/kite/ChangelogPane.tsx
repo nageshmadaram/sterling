@@ -3,7 +3,6 @@ import type {ReleaseHistory,ReleaseNote} from '../../../buildChangelog';
 import {explainRelease} from '../../../releaseExplanation';
 import type {ReleaseExplanation} from '../../../releaseExplanation';
 import './ChangelogPane.css';
-import {ReleaseControlPanel} from './ReleaseControlPanel';
 import {hasStartupCompleted,useStartupPending} from '../StartupCurtain';
 
 const BUILT_SHA=String(import.meta.env.VITE_BUILD_SHA||'UNKNOWN').toLowerCase();
@@ -121,7 +120,6 @@ export function ChangelogPane(){
       </p>
     </header>
 
-    <ReleaseControlPanel />
     {loading&&hasStartupCompleted()&&<p className="rn-state" role="status">Loading release notes…</p>}
     {error&&<div className="rn-state" role="alert">
       <p>{error}</p>
