@@ -11,7 +11,7 @@ vi.mock('../../../hooks/useConfigurationCapabilities',()=>({
  configurationAllowed:(value:{sections?:Record<string,{visible:boolean}>}|undefined,section:string)=>
   value?.sections?.[section]?.visible===true,
 }));
-vi.mock('../DeliveryFlowView',()=>({GitHubConnection:()=> <div data-testid="single-github-setup">GitHub connection form</div>}));
+vi.mock('../../github/GitHubAccountConnection',()=>({GitHubAccountConnection:()=> <div data-testid="single-github-setup">Personal GitHub authorization</div>}));
 vi.mock('../PullRequestReportPane',()=>({PullRequestReportPane:({compact}:{compact?:boolean})=><div data-testid="pr-list">Pull requests {compact?'compact':'full'}</div>}));
 vi.mock('../ReleaseTrackerPane',()=>({ReleaseTrackerPane:()=> <div data-testid="tracker">Tracker body</div>}));
 vi.mock('../ReleaseControlPanel',()=>({ReleaseControlPanel:()=> <div data-testid="release-control">Control body</div>}));
@@ -27,20 +27,20 @@ beforeEach(()=>{
 });
 afterEach(()=>{cleanup();client.clear();window.history.replaceState({},'','/');});
 
-it('shows one obvious administrator setup instead of an empty PR list when disconnected',async()=>{
- mock.get.mockResolvedValue({connected:false,configured:false,can_configure:true,access_allowed:true});
+it('shows personal GitHub authorization instead of an empty PR list when disconnected',async()=>{
+ mock.get.mockResolvedValue({connected:false,configured:true,can_connect:true,access_allowed:true});
  show();
- expect(await screen.findByRole('heading',{name:'Connect GitHub once'})).toBeVisible();
+ expect(await screen.findByRole('heading',{name:'Connect GitHub'})).toBeVisible();
  expect(screen.getByRole('button',{name:'Connection'})).toHaveAttribute('aria-current','page');
  expect(screen.getByTestId('single-github-setup')).toBeInTheDocument();
  expect(screen.queryByTestId('pr-list')).toBeNull();
  expect(screen.getByRole('link',{name:'Release notes'})).toHaveAttribute('href','/kite?page=changelog');
  expect(mock.get).toHaveBeenCalledWith('/api/v1/ops/github-connection');
 });
-it('explains the administrator dependency to viewers without exposing setup permission',async()=>{
+it('explains that each viewer authorizes their own account without shared administrator credentials',async()=>{
  mock.get.mockResolvedValue({connected:false,configured:false,can_configure:false,access_allowed:true});
  show();
- expect(await screen.findByText(/administrator needs to connect the private Sterling repository/)).toBeVisible();
+ expect(await screen.findByText(/Link your own GitHub account/)).toBeVisible();
  expect(screen.queryByTestId('pr-list')).toBeNull();
 });
 it('keeps partial tracker evidence available with explicit caveat when GitHub is disconnected',async()=>{
@@ -87,7 +87,7 @@ it('renders an accessible Back control and delegates exit without altering GitHu
  mock.get.mockResolvedValue({connected:false,configured:false,can_configure:false,access_allowed:true});
  const onBack=vi.fn();
  render(<QueryClientProvider client={client}><ReleasesWorkspace onBack={onBack}/></QueryClientProvider>);
- await screen.findByRole('heading',{name:'Connect GitHub once'});
+ await screen.findByRole('heading',{name:'Connect GitHub'});
  fireEvent.click(screen.getByRole('button',{name:'Back from Releases'}));
  expect(onBack).toHaveBeenCalledTimes(1);
  expect(mock.get).toHaveBeenCalledWith('/api/v1/ops/github-connection');
