@@ -9,7 +9,7 @@ afterEach(cleanup);
 it('does not advertise KITE to a media-only user',()=>{
  const onNavigate=vi.fn(),onChoose=vi.fn();
  render(<SterlingFooter granted={['radio','tv']} onNavigate={onNavigate} onChoose={onChoose}/>);
- expect(screen.queryByRole('button',{name:'KITE workspace'})).toBeNull();
+ expect(screen.queryByRole('button',{name:'Arc workspace'})).toBeNull();
  expect(screen.getByRole('button',{name:'Echo Radio'})).toBeVisible();
  fireEvent.click(screen.getByRole('button',{name:'Space TV'}));
  expect(onNavigate).toHaveBeenCalledWith('tv');
@@ -19,7 +19,7 @@ it('does not advertise KITE to a media-only user',()=>{
 
 it('shows KITE only when assigned',()=>{
  render(<SterlingFooter granted={['kite']} onNavigate={vi.fn()} onChoose={vi.fn()}/>);
- expect(screen.getByRole('button',{name:'KITE workspace'})).toBeVisible();
+ expect(screen.getByRole('button',{name:'Arc workspace'})).toBeVisible();
  expect(screen.queryByRole('button',{name:'Echo Radio'})).toBeNull();
 });
 
@@ -49,6 +49,6 @@ it('moves appearance into the account footer without opening a broker workspace'
   render(<SterlingFooter granted={['tv']} onNavigate={vi.fn()} onChoose={vi.fn()}/>);
   fireEvent.click(screen.getByRole('button',{name:'Appearance'}));
   expect((callback.mock.calls[0][0] as CustomEvent).detail).toEqual({section:'appearance'});
-  expect(screen.queryByRole('button',{name:'KITE workspace'})).toBeNull();
+  expect(screen.queryByRole('button',{name:'Arc workspace'})).toBeNull();
  }finally{window.removeEventListener('sterling-open-profile',callback);}
 });

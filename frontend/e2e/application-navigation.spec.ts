@@ -10,7 +10,7 @@ test.describe('Application navigation',()=>{
 // Theme, viewport, palette and density contracts live in stellar-architecture.spec.ts.
 test('classic retains its compact rail and top navigation',async({page})=>{
   await page.setViewportSize({width:1440,height:960});await mockGuidelinesApp(page,'light');await page.goto('/kite');
-  await expect(page.getByRole('complementary',{name:'Kite navigation'})).toBeVisible();
+  await expect(page.getByRole('complementary',{name:'Arc navigation'})).toBeVisible();
   await expect(page.getByTestId('stellar-app-shell')).toHaveCount(0);await expect(page.locator('.kite-topnav')).toBeVisible();
 });
 test('phone account settings restore focus to the sidebar trigger',async({page})=>{

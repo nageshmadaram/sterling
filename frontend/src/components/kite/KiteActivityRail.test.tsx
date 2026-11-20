@@ -19,8 +19,8 @@ describe('Classic KITE rail vs Extended collapsible navigation',()=>{
     expect(screen.getByRole('button',{name:'Main Dashboard'})).toBeTruthy();
     expect(screen.getByRole('button',{name:'More'})).toBeTruthy();
     expect(screen.queryByRole('button',{name:'Options Intelligence'})).toBeNull();
-    expect(screen.queryByRole('button',{name:'Expand Kite navigation'})).toBeNull();
-    expect(screen.queryByRole('button',{name:'Collapse Kite navigation'})).toBeNull();
+    expect(screen.queryByRole('button',{name:'Expand Arc navigation'})).toBeNull();
+    expect(screen.queryByRole('button',{name:'Collapse Arc navigation'})).toBeNull();
   });
 
   it('shows full navigation and its reversible expand control only in Extended',()=>{
@@ -30,14 +30,14 @@ describe('Classic KITE rail vs Extended collapsible navigation',()=>{
       onOpenCustomizeLayout={()=>{}}/>);
     act(()=>{useExperienceOptions.getState().update({extendedVersionEnabled:true});})
     expect(screen.getByRole('button',{name:'Options Intelligence'})).toBeTruthy();
-    fireEvent.click(screen.getByRole('button',{name:'Expand Kite navigation'}));
+    fireEvent.click(screen.getByRole('button',{name:'Expand Arc navigation'}));
     expect(view.container.querySelector('aside')?.style.width).toBe('230px');
     fireEvent.click(screen.getByRole('button',{name:'Options Intelligence'}));
     expect(onNav).toHaveBeenCalledWith('options-intelligence');
     act(()=>{useExperienceOptions.getState().update({extendedVersionEnabled:false});})
     expect(view.container.querySelector('aside')?.style.width).toBe('48px');
     expect(screen.queryByRole('button',{name:'Options Intelligence'})).toBeNull();
-    expect(screen.queryByRole('button',{name:'Collapse Kite navigation'})).toBeNull();
+    expect(screen.queryByRole('button',{name:'Collapse Arc navigation'})).toBeNull();
     act(()=>{useExperienceOptions.getState().update({extendedVersionEnabled:true});})
     expect(view.container.querySelector('aside')?.style.width).toBe('230px');
   });

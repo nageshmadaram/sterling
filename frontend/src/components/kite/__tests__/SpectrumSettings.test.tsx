@@ -20,7 +20,7 @@ describe('Spectrum settings in Settings → Experience', () => {
     expect(screen.getByRole('combobox', { name:'Default Spectrum home tab' })).toHaveValue('kite');
     expect(screen.getByRole('combobox', { name:'Spectrum navigation layout' })).toHaveValue('cycle');
     expect(screen.getByRole('combobox', { name:'Spectrum navigation layout' }).querySelectorAll('option')).toHaveLength(2);
-    for (const name of ['KITE', 'Simulation', 'TV', 'Radio']) {
+    for (const name of ['Arc', 'Simulation', 'TV', 'Radio']) {
       expect(screen.getByRole('checkbox', { name:`Show ${name}` })).toBeChecked();
     }
   });
@@ -41,7 +41,7 @@ describe('Spectrum settings in Settings → Experience', () => {
 
   it('changes Home when KITE is hidden and restores the choice after reload', () => {
     render(<SpectrumSettings />);
-    fireEvent.click(screen.getByRole('checkbox',{name:'Show KITE'}));
+    fireEvent.click(screen.getByRole('checkbox',{name:'Show Arc'}));
     fireEvent.click(screen.getByRole('checkbox',{name:'Show Simulation'}));
     expect(readExperienceOptions()).toMatchObject({
       spectrumHome:'tv',
@@ -64,7 +64,7 @@ describe('Spectrum settings in Settings → Experience', () => {
 
   it('allows only Simulation to be selected but never zero destinations', () => {
     render(<SpectrumSettings />);
-    fireEvent.click(screen.getByRole('checkbox',{name:'Show KITE'}));
+    fireEvent.click(screen.getByRole('checkbox',{name:'Show Arc'}));
     fireEvent.click(screen.getByRole('checkbox',{name:'Show TV'}));
     fireEvent.click(screen.getByRole('checkbox',{name:'Show Radio'}));
     expect(screen.getByRole('checkbox',{name:'Show Simulation'})).toBeDisabled();
