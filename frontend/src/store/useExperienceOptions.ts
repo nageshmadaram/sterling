@@ -216,13 +216,16 @@ export const useExperienceOptions = create<{
  * This is a UI gate, not a backend authorization boundary.
  */
 export const EXTENDED_NAV_DESTINATIONS:readonly string[]=['options-intelligence'];
+/** UI feature eligibility only, not backend authorization. A user-hidden shortcut
+ * must remain accessible through an authorized drawer, search or deep link.
+ * Presentation surfaces apply navHidden separately when displaying shortcuts.
+ */
 export function canOpenKiteNavigation(id:string,options:ExperienceOptions):boolean {
   return NAV_OPTIONS.some(([item])=>item===id) &&
-    !options.navHidden.includes(id) &&
     (options.extendedVersionEnabled||!EXTENDED_NAV_DESTINATIONS.includes(id));
 }
 export function orderedNavigation<T extends {id:string}>(items:T[],options:ExperienceOptions):T[] {
-  const ordered=[...items].filter(i => i.id!=='release-tracker' && canOpenKiteNavigation(i.id,options))
+  const ordered=[...items].filter(i => i.id!=='release-tracker' && !options.navHidden.includes(i.id) && canOpenKiteNavigation(i.id,options))
     .sort((a,b) => options.navOrder.indexOf(a.id)-options.navOrder.indexOf(b.id));
   const changelog=ordered.find(item=>item.id==='changelog');
   const report=ordered.find(item=>item.id==='pr-report');
