@@ -584,3 +584,33 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
   "reconciliation": "Create/find and read back real KITE To-do ID when accessible, replace pending reference with real ID while retaining history."
 }
 ```
+
+
+```sterling-work-record
+{
+  "id": "pending:mobile-releases-exit-navigation-20261120",
+  "status": "pending",
+  "title": "Restore mobile Releases exit and persistent workspace navigation",
+  "branch": "fix/releases-mobile-navigation-20261120",
+  "goal": "Any authorized user opening Releases can return to their prior Sterling page or workspace overview and see a persistent permission-scoped mobile bottom bar.",
+  "scope": "Frontend WorkspaceRouter, ReleasesWorkspace, GitHubWorkspace, StellarAppShell, responsive CSS, Vitest and Playwright only; stacked on Release Evidence Tracker scroll fix. Backend, trading and auth unchanged.",
+  "blocker": "KITE operator To-do runtime inaccessible in this GitHub-only session; real saved KITE ID unavailable.",
+  "plan": [
+    "Give Releases an explicit Back action using an in-app history marker with hub fallback for direct links",
+    "Show permission-scoped mobile workspace bottom navigation when on Releases",
+    "Keep fixed bar clear of page content and overlay layers, including phone safe area",
+    "Validate exact frontend TypeScript build and mobile navigation Playwright flows before promotion"
+  ],
+  "verification": [
+    "Open /github directly on Android; Back returns to /hub",
+    "Navigate from KITE to Releases then Back; previous KITE page is restored",
+    "Bottom bar on Releases shows Home, only authorized Kite/Echo/Space and current Releases; tap Echo or Home to exit",
+    "Swipe to final tracker checklist; bottom padding prevents bar covering content"
+  ],
+  "validation": [
+    "Source audit identified footer only mounted for Home/Hub and no Releases Back control; fixes plus unit and mobile regression tests authored.",
+    "Exact-commit npm build, Vitest and Playwright remain unexecuted; no deployment or CI evidence yet."
+  ],
+  "reconciliation": "Create/find real KITE task when connected and read saved ID back; reconcile pending work record."
+}
+```
