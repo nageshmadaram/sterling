@@ -33,3 +33,20 @@
  .releases-home__panel .sterling-pr-report .release-hero-title{gap:6px}
  .releases-home__panel .sterling-pr-report .release-hero-title h2{font-size:21px}
 }
+
+/* Hide complex evidence until explicitly requested; keep source and build checks mounted. */
+.releases-home__details{max-width:100%;min-width:0;border-top:1px solid var(--rc-border);margin:12px 0;padding:5px 0}
+.releases-home__details>summary{display:list-item;list-style-position:inside;cursor:pointer;font-size:14px;font-weight:680;min-height:44px;align-content:center;padding:8px 6px;color:var(--rc-text)}
+.releases-home__details[open]>summary{margin-bottom:12px}
+.releases-home__details>summary:focus-visible{outline:2px solid var(--rc-accent);outline-offset:2px}
+.releases-home__panel .sterling-pr-report .release-hero-title p{max-width:45ch}
+.releases-home__panel .sterling-pr-report .pr-report-stats{grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px}
+.releases-home__panel .sterling-pr-report .pr-report-stat{padding:11px 13px;gap:5px}
+.releases-home__panel .sterling-pr-report .pr-report-stat strong{font-size:22px}
+.releases-home__panel .sterling-pr-report .release-hero{padding:14px 0}
+.releases-home__panel .sterling-pr-report .release-hero-footer{font-size:11px}
+.releases-home__panel .sterling-pr-report .pr-report-target{padding:12px 0}
+@media(max-width:600px){
+ .releases-home__details>summary{font-size:13px}
+ .releases-home__panel .sterling-pr-report .pr-report-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
