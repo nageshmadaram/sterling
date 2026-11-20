@@ -74,6 +74,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
   // Clear only account links created or restored by this panel when closing.
   const [hasAccountLocation, setHasAccountLocation] = useState(false);
   const [narrowSettings, setNarrowSettings] = useState(() => window.matchMedia?.('(max-width:700px)').matches ?? false);
+  const [mobileSheet,setMobileSheet]=useState(()=>window.matchMedia?.('(max-width:900px)').matches ?? false);
 
   const trigger = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -95,6 +96,13 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
       setCurrent(''); setPassword(''); setConfirm(''); setMessage('');
     }
   }, [open, q.data]);
+
+  useEffect(() => {
+    const sheetMedia=window.matchMedia?.('(max-width:900px)');
+    const updateSheet=()=>setMobileSheet(sheetMedia?.matches??false);
+    sheetMedia?.addEventListener?.('change',updateSheet);
+    return()=>sheetMedia?.removeEventListener?.('change',updateSheet);
+  }, []);
 
   useEffect(() => {
     const media = window.matchMedia?.('(max-width:700px)');
@@ -128,11 +136,11 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
   const dirty = profileDirty || securityDirty;
 
   useEffect(() => {
-    if (!stellar || !open || !dirty) return;
+    if (!(stellar||mobileSheet) || !open || !dirty) return;
     const preventLoss = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
     window.addEventListener('beforeunload', preventLoss);
     return () => window.removeEventListener('beforeunload', preventLoss);
-  }, [stellar, open, dirty]);
+  }, [stellar, mobileSheet, open, dirty]);
 
   // ── Handlers ─────────────────────────────────────────────────────────────────
   const close = () => {
@@ -145,21 +153,21 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
 
   const requestClose = () => {
     if (stellar) setAccountLocation(activeSection);
-    if (cropFile) { setCropFile(null); return stellar ? false : undefined; }
+    if (cropFile) { setCropFile(null); return stellar||mobileSheet ? false : undefined; }
     if (discardPrompt) { setDiscardPrompt(false); return false; }
-    if (stellar && busy) return false;
-    if (stellar && dirty) { setDiscardPrompt(true); return false; }
+    if ((stellar||mobileSheet) && busy) return false;
+    if ((stellar||mobileSheet) && dirty) { setDiscardPrompt(true); return false; }
     close();
   };
 
   const selectSection = (section: AccountSection) => {
     if (section===activeSection)return;
-    if (narrowSettings && open) sectionStack.current.push(activeSection);
+    if (mobileSheet && open) sectionStack.current.push(activeSection);
     setActiveSection(section);
     if (stellar) setAccountLocation(section);
   };
   const handleMobileBack = () => {
-    if (narrowSettings && open && !cropFile && !discardPrompt && !busy && sectionStack.current.length) {
+    if (mobileSheet && open && !cropFile && !discardPrompt && !busy && sectionStack.current.length) {
       const previous=sectionStack.current.pop()!;
       setActiveSection(previous);
       if (stellar) setAccountLocation(previous);
@@ -235,7 +243,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
   useModalLayer(open, panelRef, requestClose);
 
   // ── Tab security validity ────────────────────────────────────────────────────
-  const secureDisabled = busy || (stellar && !q.data) || !current || (!password && username === q.data?.username) || password !== confirm || (!!password && password.length < 12);
+  const secureDisabled = busy || ((stellar||mobileSheet) && !q.data) || !current || (!password && username === q.data?.username) || password !== confirm || (!!password && password.length < 12);
 
   // ── Trigger button ───────────────────────────────────────────────────────────
   const triggerBtn = !hiddenTrigger && (
@@ -270,7 +278,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
       {triggerBtn}
       {createPortal(
         <div
-          className={`appearance-modal sterling-profile-modal${narrowSettings ? " sterling-mobile-sheet-modal" : ""}`}
+          className={`appearance-modal sterling-profile-modal${mobileSheet ? " sterling-mobile-sheet-modal" : ""}`}
           role="dialog"
           aria-modal="true"
           aria-label={cropFile ? 'Crop profile picture' : discardPrompt ? 'Unsaved account changes' : 'SterlingHQ profile'}
@@ -288,7 +296,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
             }
           }}
         >
-          <MobileSheetPanel panelRef={panelRef} mobile={narrowSettings}
+          <MobileSheetPanel panelRef={panelRef} mobile={mobileSheet}
             label="account" initialSnap="medium" onDismiss={requestClose}
             className="profile-panel profile-panel-redesign"
             style={{ background: 'var(--k-bg)', color: 'var(--k-text)' }}>
