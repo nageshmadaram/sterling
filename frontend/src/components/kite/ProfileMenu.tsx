@@ -5,6 +5,7 @@ import { useStore } from '../../store/useStore';
 import { isActiveWorkbenchAppearance } from '../../styles/workbenchTheme';
 import { ACCOUNT_SECTIONS, StellarAccountHeading, accountSectionFromLocation, setAccountLocation, type AccountSection } from '../stellar/StellarAccountHeading';
 import { useMobileBackLayer } from '../../hooks/useMobileBackLayer';
+import {MobileSheetPanel} from '../navigation/MobileSheetPanel';
 import { ProfilePhotoCropper } from './ProfilePhotoCropper';
 
 import { Icons8Icon } from '../icons8/Icons8Icon';
@@ -77,6 +78,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
   const trigger = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const initialized = useRef(false);
+  const sectionStack = useRef<AccountSection[]>([]);
 
   // ── Effects ─────────────────────────────────────────────────────────────────
 
@@ -104,6 +106,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
   useEffect(() => {
     const show = (event:Event) => {
       const requested=(event as CustomEvent<{section?:AccountSection}>).detail?.section;
+      sectionStack.current=[];
       setHasAccountLocation(stellar || !!requested);
       if (stellar || requested) {
         const section=requested && ACCOUNT_SECTIONS.includes(requested) ? requested : accountSectionFromLocation() ?? 'profile';
@@ -133,6 +136,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
 
   // ── Handlers ─────────────────────────────────────────────────────────────────
   const close = () => {
+    sectionStack.current=[];
     setCropFile(null); setOpen(false); setDiscardPrompt(false); setHasAccountLocation(false); setPendingAvatarId(null); setCurrent(''); setPassword(''); setConfirm('');
     if (hasAccountLocation) setAccountLocation();
     // useModalLayer restores the actual opener, including the application
@@ -149,8 +153,20 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
   };
 
   const selectSection = (section: AccountSection) => {
+    if (section===activeSection)return;
+    if (narrowSettings && open) sectionStack.current.push(activeSection);
     setActiveSection(section);
     if (stellar) setAccountLocation(section);
+  };
+  const handleMobileBack = () => {
+    if (narrowSettings && open && !cropFile && !discardPrompt && !busy && sectionStack.current.length) {
+      const previous=sectionStack.current.pop()!;
+      setActiveSection(previous);
+      if (stellar) setAccountLocation(previous);
+      // The mobile Back layer remains armed for the next nested Back press.
+      return false;
+    }
+    return requestClose();
   };
 
   // Tab bodies vary greatly in length (Appearance can exceed several screens).
@@ -215,7 +231,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
   });
 
   const label = q.data?.display_name || q.data?.username || 'SterlingHQ account';
-  useMobileBackLayer(open, requestClose, 'profile');
+  useMobileBackLayer(open, handleMobileBack, 'profile');
   useModalLayer(open, panelRef, requestClose);
 
   // ── Tab security validity ────────────────────────────────────────────────────
@@ -272,7 +288,10 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
             }
           }}
         >
-          <div ref={panelRef} tabIndex={-1} className="profile-panel profile-panel-redesign" style={{ background: 'var(--k-bg)', color: 'var(--k-text)' }}>
+          <MobileSheetPanel panelRef={panelRef} mobile={narrowSettings}
+            label="account" initialSnap="medium" onDismiss={requestClose}
+            className="profile-panel profile-panel-redesign"
+            style={{ background: 'var(--k-bg)', color: 'var(--k-text)' }}>
 
             {/* ── Crop screen ── */}
             {cropFile ? (
@@ -584,7 +603,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                 )}
               </>
             )}
-          </div>
+          </MobileSheetPanel>
         </div>,
         document.body
       )}
