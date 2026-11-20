@@ -1,5 +1,6 @@
 import { NavigationIcon } from './NavigationIcon';
 import {DesktopBookmarksSettings} from './DesktopBookmarksSettings';
+import {PinnedNavigationSettings} from './PinnedNavigationSettings';
 import { useExperienceOptions, NAV_OPTIONS } from '../../store/useExperienceOptions';
 
 const ALWAYS_VISIBLE = new Set(['connect', 'help', 'changelog', 'todo', 'pr-report', 'release-tracker']);
@@ -63,6 +64,7 @@ export function NavigationSettings() {
         Restore navigation
       </button>
       <DesktopBookmarksSettings/>
+      <PinnedNavigationSettings/>
     </section>
   );
 }
