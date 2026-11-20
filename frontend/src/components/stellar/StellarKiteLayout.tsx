@@ -1,7 +1,7 @@
 import {PageHeader} from '../../control/PageTemplate';
 import {isControlPreset} from '../../styles/controlTheme';
 import {useAppearance} from '../../appearance/store';
-import {useEffect} from 'react';
+import {useEffect,useRef} from 'react';
 import {useQueryClient} from '@tanstack/react-query';
 import {Glyph} from '../../art/glyphs/Glyph';
 import {useView, useViewStore} from '../../store/useViewStore';
@@ -53,7 +53,15 @@ export function StellarKiteLayout({activeNav, mainViewTitle, onNavClick, sidebar
   },`stellar-workbench-${view}`);
   const title = mainViewTitle || moduleLabel(activeNav);
   const module = stellarModule(activeNav);
-  useEffect(() => {preferences.update({view:'overview'});}, [activeNav]);
+  const pendingFooterView=useRef<WorkbenchView|null>(null);
+  useEffect(() => {
+    // A KITE module change normally selects Overview; a footer shortcut from
+    // a utility page explicitly asks for a different, named KITE workbench view.
+    const requested=pendingFooterView.current;
+    pendingFooterView.current=null;
+    preferences.update({view:requested&&activeNav==='dashboard'?requested:'overview'});
+    if(requested==='replay'&&activeNav==='dashboard')useReplayStore.getState().setOpen(true);
+  }, [activeNav]);
   useEffect(() => {
     const change = (event: Event) => {
       const next = (event as CustomEvent).detail;
@@ -80,8 +88,14 @@ export function StellarKiteLayout({activeNav, mainViewTitle, onNavClick, sidebar
         onNavClick('dashboard');
         useStellarPreferences.getState().update({view:'overview'});
       }else if(WORKBENCH_VIEWS.includes(target as WorkbenchView)){
-        useStellarPreferences.getState().update({view:target as WorkbenchView});
-        if(target==='replay')useReplayStore.getState().setOpen(true);
+        const next=target as WorkbenchView;
+        if(activeNav!=='dashboard'){
+          pendingFooterView.current=next;
+          if(onNavClick('dashboard')===false)pendingFooterView.current=null;
+        }else{
+          useStellarPreferences.getState().update({view:next});
+          if(next==='replay')useReplayStore.getState().setOpen(true);
+        }
       }else if(canOpenKiteNavigation(target,useExperienceOptions.getState().options)){
         onNavClick(target as NavItem);
         useStellarPreferences.getState().update({view:'overview'});
@@ -96,7 +110,7 @@ export function StellarKiteLayout({activeNav, mainViewTitle, onNavClick, sidebar
       if(pending)go(new CustomEvent(FOOTER_TARGET_EVENT,{detail:pending}));
     }catch{}
     return()=>window.removeEventListener(FOOTER_TARGET_EVENT,go);
-  },[onNavClick]);
+  },[onNavClick,activeNav]);
   const selectView = (next: WorkbenchView) => {preferences.update({view:next}); if (next === 'replay') useReplayStore.getState().setOpen(true);};
   const selectBook = (next: 'live' | 'simulation') => {
     if (next === book || (next === 'simulation' && !simulation.isSuccess)) return;
