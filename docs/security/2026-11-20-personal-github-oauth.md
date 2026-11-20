@@ -71,7 +71,7 @@ The older production frontend at `3778f3e991d142a2a2fd47853c60fca9c35707d3` stil
 
 At the existing Zenbook checkout, fetch the candidate's exact immutable SHA.
 Run the preflight from the checked-out Sterling root using `git show <SHA>:scripts/check_github_oauth_rollout.py | python3 - <SHA>`.
-It is a read-only local check: reports booleans for client ID, client secret and encrypted-storage key but **never logs their values**. It reads the conventional systemd `~/.config/sterling/sterling.env` and `backend/.env` sources as literal key-value pairs; no environment file is sourced/executed. Both files must be nonsymlink regular files and private (mode 600/700/640 with no group/other read; script enforces zero group/other bits).
+It is a read-only local check: reports booleans for client ID, client secret and encrypted-storage key but **never logs their values**. It reads the conventional systemd `~/.config/sterling/sterling.env` and `backend/.env` sources as literal key-value pairs; no environment file is sourced/executed. Both files must be nonsymlink regular files and private (recommended mode `0600`; the script rejects any group/other permission bits).
 
 The preflight validates an exact candidate source, the fixed public GitHub callback, running backend PID and SHA, a four-file GitHub-auth-only backend delta, active backend health, protected prospective configuration and 2 GiB free disk. It **does not prove** the running process currently has new env vars, the registered GitHub App exists or has the required repository permission, or a safe restart. It cannot certify broker flatness, current protective orders, SAFE_MODE, HALT, backup/restore, independent approval, provider OAuth, or Cloudflare publication.
 
