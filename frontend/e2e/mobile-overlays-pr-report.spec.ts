@@ -23,7 +23,7 @@ test('mobile chooser and every account tab stay in the viewport and appearance s
   await page.getByRole('button',{name:'Menu',exact:true}).click();
   await page.getByRole('dialog',{name:'Account and navigation'})
     .getByRole('button',{name:/^Appearance(?:\s|$)/}).click();
-  const profile=page.getByRole('dialog',{name:'Sterling profile'});
+  const profile=page.getByRole('dialog',{name:'SterlingHQ profile'});
   const panel=profile.locator('.profile-panel-redesign');
   await expect(panel).toBeVisible();
   const bounds=await panel.boundingBox();
@@ -337,7 +337,18 @@ test('Releases notes link stays within Sterling and restores the notes page',asy
 });
 
 test('Releases-only member never receives unauthorized trading footer destinations',async({page})=>{
-  await mockGuidelinesApp(page,'stellar',false,false,true,{},{kite:false,radio:true,tv:true},true);
+  await mockGuidelinesApp(page,'stellar',false,false,true,{},{kite:false,radio:true,tv:true});
+  // The general fixture grants no configuration sections to ordinary users.
+  // Verify a Releases-only grant explicitly: no integrations, no KITE access.
+  await page.route('**/api/v1/settings/capabilities',route=>route.fulfill({json:{
+    user_id:'guidelines',revision:1,administrator:false,active:true,
+    sections:{
+      brokers:{visible:false,grants:[]},
+      telegram:{visible:false,grants:[]},
+      integrations:{visible:false,grants:[]},
+      releases:{visible:true,grants:[]},
+    },
+  }}));
   await page.route('**/api/v1/ops/github-connection',route=>route.fulfill({json:{
     connected:false,configured:true,can_connect:true,access_allowed:true,
   }}));
