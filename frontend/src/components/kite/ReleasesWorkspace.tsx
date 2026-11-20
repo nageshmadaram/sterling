@@ -2,6 +2,7 @@
 import {useEffect,useState} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {api} from '../../utils/api';
+import {configurationAllowed,useConfigurationCapabilities} from '../../hooks/useConfigurationCapabilities';
 import {GitHubConnection} from './DeliveryFlowView';
 import {PullRequestReportPane} from './PullRequestReportPane';
 import {ReleaseTrackerPane} from './ReleaseTrackerPane';
@@ -17,6 +18,8 @@ type Connection={connected:boolean;configured:boolean;can_configure?:boolean;acc
 
 export function ReleasesWorkspace(){
  const [view,setView]=useState<ReleasesView>(readView);
+ const permissions=useConfigurationCapabilities();
+ const releaseControlAllowed=configurationAllowed(permissions.data,'releases');
  const connection=useQuery({
   queryKey:['sterling-github-connection'],
   queryFn:()=>api.get<Connection>('/api/v1/ops/github-connection'),
@@ -45,13 +48,13 @@ export function ReleasesWorkspace(){
     <button type="button" key={id} aria-current={view===id?'page':undefined} onClick={()=>choose(id)}>{label}</button>)}
    <button type="button" aria-current={view==='setup'?'page':undefined} onClick={()=>choose('setup')}>Connection</button>
   </nav>
-  {connection.isLoading&&<p role="status" className="releases-home__notice">Checking GitHub connection…</p>}
-  {connection.isError&&<div className="releases-home__notice" role="alert">
+  {connection.isLoading&&view!=='control'&&<p role="status" className="releases-home__notice">Checking GitHub connection…</p>}
+  {connection.isError&&view!=='control'&&<div className="releases-home__notice" role="alert">
    <strong>Connection status unavailable</strong>
    <p>Unable to verify GitHub access. No PR or deployment results are assumed.</p>
    <button type="button" onClick={()=>void connection.refetch()}>Retry connection</button>
   </div>}
-  {!connection.isLoading&&!connection.isError&&refused&&<div className="releases-home__notice" role="status">
+  {!connection.isLoading&&!connection.isError&&refused&&view!=='control'&&<div className="releases-home__notice" role="status">
    <strong>GitHub viewing access is disabled</strong>
    <p>Ask the Sterling administrator to enable GitHub & integrations viewing for your account.</p>
   </div>}
@@ -73,14 +76,11 @@ export function ReleasesWorkspace(){
    <header className="releases-home__section"><h2>Release tracker</h2><p>Check current source, build failures and exact evidence for Sterling and Sterling V2.</p></header>
    <ReleaseTrackerPane/>
   </div>}
-  {!connection.isLoading&&!connection.isError&&!refused&&view==='control'&&<div className="releases-home__panel">
+  {view==='control'&&releaseControlAllowed&&<div className="releases-home__panel">
    <header className="releases-home__section"><h2>Release control</h2><p>See the live version, blockers and safe-fetch permissions. A fetch is not a deployment.</p></header>
    <ReleaseControlPanel/>
   </div>}
-  {!connection.isLoading&&!connection.isError&&!refused&&disconnected&&view==='control'&&
-   <div className="releases-home__notice" role="status">
-    <p>GitHub PR information is unavailable until the shared App is connected.</p>
-    <button type="button" onClick={()=>choose('setup')}>Go to GitHub setup</button>
-   </div>}
+  {view==='control'&&!permissions.isLoading&&!releaseControlAllowed&&<div className="releases-home__notice" role="status">Release Control is not enabled for your account. Ask your administrator for viewing permission.</div>}
+  {view==='control'&&releaseControlAllowed&&!connected&&<div className="releases-home__notice" role="status">GitHub PR history will remain unavailable until the shared connection is configured. Release Control stays independent.</div>}
  </section>;
 }
