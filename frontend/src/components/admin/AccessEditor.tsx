@@ -176,6 +176,7 @@ function SectionEditor({ userId, section, policy, focusGitHub=false }: { userId:
     else if(JSON.stringify(incoming)===JSON.stringify(original))setExpectedRevision(policy.revision);
   },[policy]);
 
+  const adminReleases = section === 'releases' && policy.administrator === true;
   const eligibleActions: ConfigurationAction[] = section === 'telegram' ? ['recipients', 'test'] : section === 'brokers' ? ['create', 'update'] : section === 'releases' ? ['refresh'] : ['create', 'update', 'test'];
   const save = useMutation({ mutationFn: () => api.put<ConfigurationCapabilities>(`${BASE}/${encodeURIComponent(userId)}/configuration-access`,
     { section, visible, grants:visible?grants:[], expected_revision: expectedRevision }),
@@ -184,8 +185,9 @@ function SectionEditor({ userId, section, policy, focusGitHub=false }: { userId:
     <h3>{section === 'brokers' ? 'Broker settings' : section === 'telegram' ? 'Telegram settings' : section === 'releases' ? 'Releases page' : 'Other integrations'}</h3>
     {section==='releases'&&<p>Control whether this Sterling user can open Releases. They connect their own GitHub account with one authorization button; you never configure their GitHub credentials. Viewing does not grant permission to merge, publish or trade. The separate safe-fetch action remains optional.</p>}
     {section==='integrations'&&<p>Manage unrelated integration settings. This does not enable Releases and never grants personal GitHub access. Users connect GitHub themselves after you enable Releases page visibility below.</p>}
-    <label><input ref={inputRef} type="checkbox" aria-label={section==='releases'?'Show Releases page':section==='integrations'?'Allow other integrations':undefined} checked={visible} disabled={save.isPending} onChange={e => setVisible(e.target.checked)} /> {section==='releases'?'Show Releases page':section==='integrations'?'Allow other integrations':'Visible'}</label>
+    <label><input ref={inputRef} type="checkbox" aria-label={section==='releases'?'Show Releases page':section==='integrations'?'Allow other integrations':undefined} checked={adminReleases||visible} disabled={save.isPending||adminReleases} onChange={e => setVisible(e.target.checked)} /> {section==='releases'?'Show Releases page':section==='integrations'?'Allow other integrations':'Visible'}</label>
 
+    {adminReleases&&<p role="status">Administrators always have access to Releases. Use another user's GitHub tab to grant or revoke their visibility.</p>}
     {visible && <fieldset disabled={save.isPending}><legend>{section==='releases'?'Optional release actions':section==='integrations'?'Other integration actions':'Allowed actions'}</legend>
       <div className="admin-action-options">{eligibleActions.map(value => <label key={value}><input type="checkbox" checked={grants.some(grant => grant.action === value && grant.resource_id === 'own')} onChange={event => setGrants(event.target.checked ? [...grants, { action: value, resource_id: 'own', expires_at_ms: null }] : grants.filter(grant => !(grant.action === value && grant.resource_id === 'own')))} />{value === 'refresh' ? 'Request safe release fetch' : value === 'merge' ? 'Merge GitHub PRs' : value === 'create' ? 'Add connections' : value === 'update' ? 'Edit assigned connections' : value === 'recipients' ? 'Manage alert recipients' : 'Test connections'}</label>)}</div>
 
