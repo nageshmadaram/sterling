@@ -165,7 +165,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
   };
 
   const selectSection = (section: AccountSection) => {
-    if (section===activeSection)return;
+    if (section===activeSection || ((stellar||mobileSheet) && busy))return;
     if (mobileSheet && open) sectionStack.current.push(activeSection);
     setActiveSection(section);
     if (stellar) setAccountLocation(section);
@@ -377,7 +377,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                 <div className="profile-tabs" role="tablist" aria-label="Account settings sections"
                   aria-orientation={stellar && !narrowSettings ? 'vertical' : 'horizontal'}
                   onKeyDown={event => {
-                    if (stellar && busy) return;
+                    if ((stellar||mobileSheet) && busy) return;
                     const previous = stellar && !narrowSettings ? 'ArrowUp' : 'ArrowLeft';
                     const next = stellar && !narrowSettings ? 'ArrowDown' : 'ArrowRight';
                     if (![previous, next, 'Home', 'End'].includes(event.key)) return;
@@ -399,7 +399,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                       aria-controls={`sterling-profile-panel-${s}`}
                       tabIndex={activeSection === s ? 0 : -1}
                       type="button"
-                      disabled={stellar && busy}
+                      disabled={(stellar||mobileSheet) && busy}
                       className={`profile-tab${activeSection === s ? ' is-active' : ''}`}
                       onClick={() => selectSection(s)}
                     >
