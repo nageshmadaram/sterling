@@ -93,6 +93,14 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
   const identity=<><span className="am-avatar" aria-hidden="true" style={profile.data?.photo?{backgroundImage:`url("${profile.data.photo}")`}:undefined}>{profile.data?.photo?'':initial}</span><span className="am-identity__text"><strong>{name}</strong><small>{stellar?'SterlingHQ account':'View profile'}</small></span></>;
   const isPreset=(id:string)=>appearance.settings.preset===id;
   return <><button className="account-menu-trigger" aria-label="Menu" aria-haspopup="dialog" aria-expanded={menuOpen} aria-controls={menuId} onClick={()=>{
+      // A single mobile ProfileMenu portal owns Account -> Profile -> Security
+      // and browser Back. Do not mount a second native dialog over it.
+      // Media retains its legacy menu until its player-specific actions have
+      // been migrated to the shared overlay.
+      if(mobileSheet&&!mediaKind&&!children){
+        window.dispatchEvent(new CustomEvent('sterling-open-profile',{detail:{section:'overview'}}));
+        return;
+      }
       const current=dialog.current;
       if(current?.open)return;
       if(current && typeof current.showModal==='function')current.showModal();
