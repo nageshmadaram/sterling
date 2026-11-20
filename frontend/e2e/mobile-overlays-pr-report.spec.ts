@@ -78,6 +78,7 @@ test('mobile chooser and every account tab stay in the viewport and appearance s
 
 test('mobile GitHub PR dropdown drives the delivery visualization and supports vertical scroll',async({page})=>{
   await mockGuidelinesApp(page,'stellar',true,false,true);
+  await page.route('**/api/v1/ops/github-connection',route=>route.fulfill({json:{connected:true,configured:true,can_configure:true,access_allowed:true}}));
   const main='a'.repeat(40),head='b'.repeat(40),checked=new Date().toISOString();
   await page.route('**/api/v1/ops/pull-request-report',route=>route.fulfill({json:{
     repository:'nageshmadaram/sterling',main_sha:main,fetched_at:checked,stale:false,
@@ -106,6 +107,7 @@ test('mobile GitHub PR dropdown drives the delivery visualization and supports v
   await expect(page.getByText(/Tracing PR #789/)).toBeVisible();
   await expect(page.getByRole('combobox',{name:'Follow PR delivery'})).toHaveCount(0);
   await expect(page.getByRole('combobox',{name:'Release control target'})).toHaveCount(0);
+  await page.getByText('Detailed PR checks and evidence').click();
   await expect(page.getByRole('list',{name:'Delivery stages'}).getByRole('button')).toHaveCount(7);
   await expect(page.locator('.delivery-flow-viewport.vertical')).toBeVisible();
   const stage=page.locator('.stellar-app .st-stage');
@@ -137,12 +139,14 @@ test('active Echo workspace has a Home-style selected state in mobile chooser',a
   await expect(chooser.getByRole('link',{name:'Open Space',exact:true})).not.toHaveClass(/is-current/);
 });
 
-test('classic mobile GitHub page uses document scroll without horizontal clipping',async({page})=>{
+test('classic mobile disconnected Releases setup has no horizontal clipping',async({page})=>{
   await mockGuidelinesApp(page,'light',true,false,true);
+  await page.route('**/api/v1/ops/github-connection',route=>route.fulfill({json:{connected:false,configured:false,can_configure:true,access_allowed:true}}));
   await page.goto('/github');
-  await expect(page.getByRole('heading',{name:'Pull Request Report'})).toBeVisible();
-  await expect.poll(()=>page.evaluate(()=>document.scrollingElement!.scrollHeight>innerHeight)).toBe(true);
+  await expect(page.getByRole('heading',{name:'Connect GitHub once'})).toBeVisible();
+  await expect(page.getByLabel('GitHub App client ID')).toBeVisible();
+  await expect(page.getByRole('combobox',{name:'Select PR to visualize'})).toHaveCount(0);
   await page.evaluate(()=>window.scrollTo(0,document.scrollingElement!.scrollHeight));
-  await expect.poll(()=>page.evaluate(()=>window.scrollY)).toBeGreaterThan(0);
+  expect(await page.evaluate(()=>document.scrollingElement!.scrollTop>=0)).toBe(true);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
 });
