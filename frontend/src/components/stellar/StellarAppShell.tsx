@@ -51,7 +51,7 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
   const [mobile, setMobile] = useState(() => window.matchMedia?.('(max-width: 960px)').matches ?? false);
   const [drawer, setDrawer] = useState(false);
   const [palette, setPalette] = useState(false);
-  const [workspaceNavOpen, setWorkspaceNavOpen] = useState(true);
+  const [workspaceNavOpen, setWorkspaceNavOpen] = useState(false);
   const [pinnedOpen,setPinnedOpen]=useState(true);
   const [now, setNow] = useState(Date.now);
   const drawerRef = useRef<HTMLElement>(null);
