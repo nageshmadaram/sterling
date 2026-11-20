@@ -641,3 +641,11 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
   "reconciliation": "Create/find authenticated KITE To-do, retain actual PR/commit/output and replace pending ID."
 }
 ```
+
+## SterlingHQ exact wordmark casing — 20 November 2026
+
+- Work record: `pending:sterlinghq-casing-20261120` — release branch `release/sterlinghq-titlecase-brand-fix-20261120`.
+- Report: published SHA was correct, but user still saw old Sterling or uppercase STERLINGHQ branding. Source-level audit found unmigrated wordmarks in legacy terminal and other independent UI surfaces.
+- Fix: exact `SterlingHQ` in customer-facing web text with no new backend or transport changes; static casing regression test.
+- Validation: source consistency checked; runtime Node/Vite/browser tests and post-deployment publication proof remain pending.
+- No change to broker backend, execution admission, MFA issuer, PWA ID, theme IDs or stored auth.
