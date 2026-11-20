@@ -68,11 +68,11 @@ export function SterlingIconBrowser() {
   return (
     <div className="sterling-icon-browser" style={{ marginTop: 10, paddingTop: 8, borderTop: '1px solid var(--k-border)' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginBottom: 8 }}>
-        <div style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--k-text)' }}>Sterling icons</div>
+        <div style={{ fontSize: 11.5, fontWeight: 600, color: 'var(--k-text)' }}>SterlingHQ icons</div>
         <input
           type="search"
           placeholder={`Search ${GLYPH_NAMES.length} icon names…`}
-          aria-label="Search Sterling icon names"
+          aria-label="Search SterlingHQ icon names"
           value={query}
           onChange={e => { setQuery(e.target.value); setCopied(''); }}
           style={{

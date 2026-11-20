@@ -59,15 +59,15 @@ export function ReleasesWorkspace({onBack}:{onBack?:()=>void}={}){
   </div>}
   {!connection.isLoading&&!connection.isError&&refused&&view!=='control'&&<div className="releases-home__notice" role="status">
    <strong>GitHub viewing access is disabled</strong>
-   <p>Ask the Sterling administrator to enable GitHub & integrations viewing for your account.</p>
+   <p>Ask the SterlingHQ administrator to enable GitHub & integrations viewing for your account.</p>
   </div>}
   {!connection.isLoading&&!connection.isError&&!refused&&showSetup&&<div className="releases-home__setup">
    <div className="releases-home__setup-heading">
     <span className="releases-home__step">1 of 3</span>
     <h2>{connected?'GitHub connected':'Connect GitHub once'}</h2>
     <p>{connected?'Your shared GitHub App is ready. All permitted users can view PRs.':
-     connection.data?.can_configure?'Connect the private Sterling repository here. Your users never need their own GitHub login.':
-     'The administrator needs to connect the private Sterling repository. You already have the viewing page; no separate GitHub account is needed.'}</p>
+     connection.data?.can_configure?'Connect the private SterlingHQ repository here. Your users never need their own GitHub login.':
+     'The administrator needs to connect the private SterlingHQ repository. You already have the viewing page; no separate GitHub account is needed.'}</p>
    </div>
    <GitHubConnection/>
    {connected&&<button type="button" className="releases-home__primary" onClick={()=>choose('prs')}>View pull requests</button>}
@@ -77,7 +77,7 @@ export function ReleasesWorkspace({onBack}:{onBack?:()=>void}={}){
    <PullRequestReportPane compact/>
   </div>}
   {!connection.isLoading&&!connection.isError&&!refused&&view==='tracker'&&<div className="releases-home__panel">
-   <header className="releases-home__section"><h2>Release tracker</h2><p>Check current source, build failures and exact evidence for Sterling and Sterling V2.</p></header>
+   <header className="releases-home__section"><h2>Release tracker</h2><p>Check current source, build failures and exact evidence for SterlingHQ and Sterling V2.</p></header>
    <ReleaseTrackerPane/>
   </div>}
   {view==='control'&&releaseControlAllowed&&<div className="releases-home__panel">

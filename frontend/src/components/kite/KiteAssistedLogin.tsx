@@ -291,8 +291,8 @@ export function KiteAssistedLogin({ accountId, autoStart = false, hideSelectorHe
     </div>}
     {(loginAllowed===false || loginAccessLoading) && <div className="kite-login-journey__access" role="status">
       <strong>{loginAccessLoading?'Checking Kite login permission…':loginAccessError?'Kite login permission could not be verified':'Kite login needs administrator approval'}</strong>
-      <p>{loginAccessLoading?'Sterling is checking this user’s approved login permission.':loginAccessError?
-        'Sterling could not read the current access grant. Sign-in is blocked until permissions are verified; no broker session or credentials were changed.':
+      <p>{loginAccessLoading?'SterlingHQ is checking this user’s approved login permission.':loginAccessError?
+        'SterlingHQ could not read the current access grant. Sign-in is blocked until permissions are verified; no broker session or credentials were changed.':
         'You can view your saved broker information, but only an administrator can allow Kite login management. No broker credentials have been changed.'}</p>
       {loginAccessError && onRetryLoginAccess && <button type="button" className="account-secondary" onClick={onRetryLoginAccess}>Retry permission check</button>}
     </div>}
