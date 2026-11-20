@@ -75,7 +75,8 @@ export function WorkspaceRouter() {
   const accessInterrupted=(policy.error as Error & {code?:string}|null)?.code==='READ_TIMEOUT'||policy.error?.name==='AbortError';
   const denied=[401,403].includes((policy.error as Error & {status?:number}|null)?.status||0);
   const session = policy.data && !denied && (!policy.isError || Date.now()-policy.dataUpdatedAt<60_000) ? policy.data : undefined;
-  const githubAllowed=!!session&&!capabilities.isError&&capabilities.data?.user_id===session.user_id&&configurationAllowed(capabilities.data,'integrations');
+  const githubAllowed=!!session&&!capabilities.isError&&capabilities.data?.user_id===session.user_id&&
+    (configurationAllowed(capabilities.data,'integrations')||configurationAllowed(capabilities.data,'releases'));
   const appearance = useAppearance(s => s.settings);
   const theme = useTheme();
   // Administrators keep landing in management on '/'; the redesigned hub stays
@@ -93,7 +94,7 @@ export function WorkspaceRouter() {
       try { localStorage.setItem('sterling_current_workspace',current); } catch {}
     }
     const kiteVisible=current==='kite'&&session?.features.kite&&session.visibility?.kite!==false;
-    const title = kiteVisible ? 'KITE' : current === 'kite' ? '' : current === 'tv' ? 'Space TV' : current === 'radio' ? 'Echo Radio' : current === 'administration' ? 'Administration' : current === 'github' ? 'GitHub' : '';
+    const title = kiteVisible ? 'KITE' : current === 'kite' ? '' : current === 'tv' ? 'Space TV' : current === 'radio' ? 'Echo Radio' : current === 'administration' ? 'Administration' : current === 'github' ? 'Releases' : '';
     document.title = appearance.interfaceGuidelines && title ? `${title} | Sterling` : 'Sterling';
     if (!appearance.interfaceGuidelines) return;
     const frame = window.requestAnimationFrame(syncBrowserChrome);
@@ -161,12 +162,12 @@ export function WorkspaceRouter() {
       {current==='github'&&capabilities.isError ? <main className="workspace-state"><h1>GitHub access unavailable</h1><p role="alert">Access could not be verified. Try again.</p><button type="button" onClick={()=>void capabilities.refetch()}>Retry GitHub access</button></main> :
       !allowed && FEATURES.includes(current as Feature) && session.visibility?.[current as Feature] === false ? <main className="workspace-access-state"><button type="button" className="bac-btn workspace-access-back" onClick={() => navigate('home')}>← Back to workspaces</button><p className="workspace-eyebrow">WORKSPACE ACCESS</p><h1>Workspace unavailable</h1><p>This workspace is not shown for your account. Contact your administrator if you need assistance.</p></main> :
       !allowed && current==='kite' && !session.features.kite ? <main className="workspace-access-state"><button type="button" className="bac-btn workspace-access-back" onClick={()=>navigate('home')}>← Back to workspaces</button><p className="workspace-eyebrow">WORKSPACE ACCESS</p><h1>Workspace unavailable</h1><p>Your administrator manages access to additional services.</p></main> :
-      !allowed && FEATURES.includes(current as Feature) ? <WorkspaceAccessRequest key={current} feature={current as Feature} onBack={() => navigate('home')} /> : !allowed ? <main className="workspace-state"><h1>{current==='github'?'GitHub viewing access required':'Administrator access required'}</h1>{current==='github'&&<p>Your administrator can enable GitHub in Access settings.</p>}<button onClick={() => navigate('home')}>Return to your workspaces</button></main> :
+      !allowed && FEATURES.includes(current as Feature) ? <WorkspaceAccessRequest key={current} feature={current as Feature} onBack={() => navigate('home')} /> : !allowed ? <main className="workspace-state"><h1>{current==='github'?'Releases access required':'Administrator access required'}</h1>{current==='github'&&<p>Your administrator can enable GitHub viewing or Release Control access.</p>}<button onClick={() => navigate('home')}>Return to your workspaces</button></main> :
       <>
         <MediaDeck current={current} session={session}/>
         {current === 'home' ? (stellarLayout
           ? (isControlPreset(appearance.preset) ? <ControlHome session={session} onNavigate={navigate} githubAllowed={githubAllowed}/> : <StellarHub session={session} onNavigate={navigate} githubAllowed={githubAllowed}/>)
-          : <main className="workspace-launcher">{chooser}</main>) : current === 'administration' || current === 'kite' || current === 'github' ? <Suspense fallback={<StartupOrLoader><main className="workspace-state" role="status" aria-live="polite"><Icons8Loader workspace={current === 'kite' ? 'kite' : 'data'} random={true} text={`Loading ${current === 'kite' ? 'KITE workspace' : current==='github'?'GitHub':'administration'}…`} size="large" /></main></StartupOrLoader>}>{current === 'github' ? <GitHubWorkspace/> : current === 'administration' ? <Administration/> : <KiteRuntime/>}</Suspense> : null}
+          : <main className="workspace-launcher">{chooser}</main>) : current === 'administration' || current === 'kite' || current === 'github' ? <Suspense fallback={<StartupOrLoader><main className="workspace-state" role="status" aria-live="polite"><Icons8Loader workspace={current === 'kite' ? 'kite' : 'data'} random={true} text={`Loading ${current === 'kite' ? 'KITE workspace' : current==='github'?'Releases':'administration'}…`} size="large" /></main></StartupOrLoader>}>{current === 'github' ? <GitHubWorkspace/> : current === 'administration' ? <Administration/> : <KiteRuntime/>}</Suspense> : null}
       </>}
       </PreferenceGate>}
     {/* Account editing has its own authenticated API. Preserve a crop/draft
