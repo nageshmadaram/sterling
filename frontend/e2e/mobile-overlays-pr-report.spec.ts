@@ -175,3 +175,43 @@ test('mobile release evidence tracker uses one vertical scroller across cards',a
   await expect.poll(()=>host.evaluate(el=>el.scrollTop)).toBeGreaterThan(before);
   expect(await host.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
 });
+
+test('mobile Releases always has Back, Home and a persistent permission-aware bottom bar',async({page})=>{
+  await mockGuidelinesApp(page,'stellar',true,false,true);
+  await page.route('**/api/v1/ops/github-connection',route=>route.fulfill({json:{
+    connected:false,configured:false,can_configure:true,access_allowed:true,
+  }}));
+  await page.goto('/github?view=tracker');
+  const nav=page.getByRole('navigation',{name:'Mobile workspace navigation'});
+  await expect(nav).toBeVisible();
+  await expect(nav.getByRole('button',{name:'Releases, current page'})).toHaveAttribute('aria-current','page');
+  await expect(nav.getByRole('button',{name:'Go to workspace overview'})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Back from Releases'})).toBeVisible();
+  const box=await nav.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.y+box!.height).toBeLessThanOrEqual(741);
+  await page.getByRole('button',{name:'Back from Releases'}).click();
+  await expect(page).toHaveURL(/\/hub(?:[?#]|$)/);
+
+  // Enter from KITE, then Back must preserve the exact prior KITE URL.
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('sterling-navigate',{detail:'kite'})));
+  await expect(page).toHaveURL(/\/kite(?:[?#]|$)/);
+  await page.evaluate(()=>window.dispatchEvent(new CustomEvent('sterling-navigate',{detail:'github'})));
+  await expect(page.getByRole('button',{name:'Back from Releases'})).toBeVisible();
+  await page.getByRole('button',{name:'Back from Releases'}).click();
+  await expect(page).toHaveURL(/\/kite(?:[?#]|$)/);
+  await expect(nav).toHaveCount(0);
+});
+
+test('Releases bottom bar can exit to Echo without a full reload',async({page})=>{
+  await mockGuidelinesApp(page,'lightv2',true,false,true);
+  await page.route('**/api/v1/ops/github-connection',route=>route.fulfill({json:{
+    connected:false,configured:false,can_configure:true,access_allowed:true,
+  }}));
+  await page.goto('/github');
+  const nav=page.getByRole('navigation',{name:'Mobile workspace navigation'});
+  await expect(nav.getByRole('button',{name:'Go to Echo'})).toBeVisible();
+  await nav.getByRole('button',{name:'Go to Echo'}).click();
+  await expect(page).toHaveURL(/\/radio(?:[?#]|$)/);
+  await expect(nav).toHaveCount(0);
+});
