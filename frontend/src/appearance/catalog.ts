@@ -35,4 +35,4 @@ const palettes: Array<[string, string, boolean, string, string, string, string, 
   ["Meridian", "Sterling", false, "#f2f4f4", "#ffffff", "#14201f", "#0b6670", "meridian", 7],
   ["Meridian Dark", "Sterling", true, "#0c1413", "#131e1d", "#eaf2f1", "#5cc7cf", "meridian", 7],
 ];
-export const THEME_PRESETS: ThemePreset[] = palettes.map(([name, family, dark, bg, surface, text, accent, font, radius]) => ({ id: name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/-$/, ""), name, family, dark, bg, surface, text, accent, font, radius }));
+export const THEME_PRESETS: ThemePreset[] = palettes.map(([name, family, dark, bg, surface, text, accent, font, radius]) => ({ id: name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/-$/, ""), name: name.replace(/^Sterling\b/, 'SterlingHQ'), family, dark, bg, surface, text, accent, font, radius }));

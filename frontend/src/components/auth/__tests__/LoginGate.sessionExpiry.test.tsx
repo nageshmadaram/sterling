@@ -36,7 +36,7 @@ describe('LoginGate session expiry', () => {
     vi.mocked(api.get).mockRejectedValueOnce(new Error('reconnecting')).mockResolvedValueOnce({ id:'u1' });
     renderGate();
     await screen.findByText('Sterling is reconnecting. Your saved settings and session are retained.');
-    expect(screen.queryByRole('form',{name:'Sterling login'})).toBeNull();
+    expect(screen.queryByRole('form',{name:'SterlingHQ login'})).toBeNull();
     expect(getAccessToken()).toBe('a');
     fireEvent.click(screen.getByRole('button',{name:'Retry connection'}));
     await waitFor(()=>expect(screen.getByTestId('dashboard').parentElement).not.toHaveAttribute('inert'));

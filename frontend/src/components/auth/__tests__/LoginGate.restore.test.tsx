@@ -37,7 +37,7 @@ describe('mobile startup with a remembered session', () => {
     });
     openApp();
     await waitFor(() => expect(screen.getByTestId('dashboard')).toBeInTheDocument());
-    expect(screen.queryByRole('form', { name: 'Sterling login' })).toBeNull();
+    expect(screen.queryByRole('form', { name: 'SterlingHQ login' })).toBeNull();
     expect(getAccessToken()).toBe('renewed-access');
     expect(fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/auth/refresh'))).toHaveLength(1);
     expect(localStorage.getItem('kite-settings')).toBe('{"saved":"retained"}');
@@ -46,7 +46,7 @@ describe('mobile startup with a remembered session', () => {
   it('shows sign-in when the remembered refresh token is rejected instead of reconnecting forever', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(json(401, { detail: 'Session revoked' }));
     openApp();
-    await screen.findByRole('form', { name: 'Sterling login' });
+    await screen.findByRole('form', { name: 'SterlingHQ login' });
     expect(screen.queryByText(/Sterling is reconnecting/)).toBeNull();
     expect(getRefreshToken()).toBe('');
     expect(localStorage.getItem('kite-settings')).toBe('{"saved":"retained"}');
@@ -77,7 +77,7 @@ describe('mobile startup with a remembered session', () => {
       ? json(200, { access_token: 'rejected-access', refresh_token: 'replacement-refresh' })
       : json(401));
     openApp();
-    await screen.findByRole('form', { name: 'Sterling login' });
+    await screen.findByRole('form', { name: 'SterlingHQ login' });
     expect(screen.queryByText(/Sterling is reconnecting/)).toBeNull();
     expect(getRefreshToken()).toBe('');
   });
@@ -90,7 +90,7 @@ describe('mobile startup with a remembered session', () => {
     await screen.findByText('Sterling is reconnecting. Your saved settings and session are retained.');
     revoked = true;
     fireEvent.click(screen.getByRole('button', { name: 'Retry connection' }));
-    await screen.findByRole('form', { name: 'Sterling login' });
+    await screen.findByRole('form', { name: 'SterlingHQ login' });
     expect(screen.queryByText(/Sterling is reconnecting/)).toBeNull();
     expect(localStorage.getItem('kite-settings')).toBe('{"saved":"retained"}');
   });
@@ -120,7 +120,7 @@ describe('login-only document navigation', () => {
     window.history.replaceState({}, '', '/kite?page=orders');
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(json(401, { detail:'No active session' }));
     openApp();
-    await screen.findByRole('form', {name:'Sterling login'});
+    await screen.findByRole('form', {name:'SterlingHQ login'});
     expect(window.location.pathname).toBe('/login');
     expect(new URLSearchParams(window.location.search).get('next')).toBe('/kite?page=orders');
     expect(screen.queryByTestId('dashboard')).toBeNull();

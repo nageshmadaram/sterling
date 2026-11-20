@@ -75,7 +75,7 @@ test('fresh TV-only login opens the chooser, then protected TV, with no Kite run
   await expect(page.getByRole('dialog', { name: 'Choose your workspace' })).toBeVisible();
   await page.getByRole('button', { name: 'Close workspace selector', exact: true }).click();
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
-  await expect(page.getByRole('form', { name: 'Sterling login' })).toBeVisible();
+  await expect(page.getByRole('form', { name: 'SterlingHQ login' })).toBeVisible();
 });
 
 test('central administration creates a user, grants TV, and saves assigned broker and Telegram settings', async ({ page }, testInfo) => {
