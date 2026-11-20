@@ -66,3 +66,20 @@ Do not publish a frontend-only fragment of this feature against the old backend;
 ## Screenshot regression — administrator/user UI
 
 The older production frontend at `3778f3e991d142a2a2fd47853c60fca9c35707d3` still shows `GitHub & integrations → Allow GitHub viewing`, `admin-managed connection`, and `Connect GitHub once`. That is **expected for the old deployment** and is not proof that this feature reached production. The new branch replaces all three surfaces: the administrator's selected-user GitHub tab has a dedicated **Show Releases page** switch (not for administrators themselves), the detailed Access editor labels `releases` as `Releases page`, and both the unified Releases connection and nested delivery details render the personal **Continue with GitHub** component. These changes must be released with the new OAuth backend; a frontend-only publish will not work against old HTTP 410 authorization routes.
+
+## Read-only operational preflight (before any backend restart)
+
+At the existing Zenbook checkout, fetch the candidate's exact immutable SHA.
+Run the preflight from the checked-out Sterling root using `git show <SHA>:scripts/check_github_oauth_rollout.py | python3 - <SHA>`.
+It is a read-only local check: reports booleans for client ID, client secret and encrypted-storage key but **never logs their values**. It reads the conventional systemd `~/.config/sterling/sterling.env` and `backend/.env` sources as literal key-value pairs; no environment file is sourced/executed. Both files must be nonsymlink regular files and private (mode 600/700/640 with no group/other read; script enforces zero group/other bits).
+
+The preflight validates an exact candidate source, the fixed public GitHub callback, running backend PID and SHA, a four-file GitHub-auth-only backend delta, active backend health, protected prospective configuration and 2 GiB free disk. It **does not prove** the running process currently has new env vars, the registered GitHub App exists or has the required repository permission, or a safe restart. It cannot certify broker flatness, current protective orders, SAFE_MODE, HALT, backup/restore, independent approval, provider OAuth, or Cloudflare publication.
+
+Use `CONFIGURATION_PREFLIGHT_PASS` only as **permission to proceed with the separately reviewed maintenance gates**; it is not a deploy approval. A blocked result means leave Sterling's backend untouched. Existing SAFE_MODE/kill-switch and live broker restrictions must remain.
+
+### Safe setup for the server operator
+
+Create/register the GitHub App once in the GitHub account settings, add the exact HTTPS callback above and install the App into `nageshmadaram/sterling`. Securely write the **Client ID** and **Client Secret** to the protected backend service environment file (prefer `~/.config/sterling/sterling.env` mode `0600`) using a trusted local editor, not chat, terminal `echo`, CLI arguments, screenshots or source control. Preserve existing settings and permissions; do not overwrite the whole file.
+
+This affects the NEXT backend process start, not the currently running process, so configuration present on disk is not verification of running configuration. The official maintenance runbook `docs/operations/MAINTENANCE_RELEASE.md` requires flatness, broker inventory, backups, isolated restore, SAFE_MODE/HALT and protected monitoring before authorizing a backend restart. Do not circumvent it for this integration.
+
