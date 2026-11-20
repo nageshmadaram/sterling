@@ -1,12 +1,12 @@
 /** One delivery workspace. Deep links select sections; they never authorize a deployment. */
-import {useEffect,useState} from 'react';
+import {lazy,Suspense,useEffect,useState} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {api} from '../../utils/api';
 import {configurationAllowed,useConfigurationCapabilities} from '../../hooks/useConfigurationCapabilities';
 import {GitHubConnection} from './DeliveryFlowView';
-import {PullRequestReportPane} from './PullRequestReportPane';
-import {ReleaseTrackerPane} from './ReleaseTrackerPane';
-import {ReleaseControlPanel} from './ReleaseControlPanel';
+const PullRequestReportPane=lazy(()=>import('./PullRequestReportPane').then(m=>({default:m.PullRequestReportPane})));
+const ReleaseTrackerPane=lazy(()=>import('./ReleaseTrackerPane').then(m=>({default:m.ReleaseTrackerPane})));
+const ReleaseControlPanel=lazy(()=>import('./ReleaseControlPanel').then(m=>({default:m.ReleaseControlPanel})));
 import './ReleasesWorkspace.css';
 
 export type ReleasesView='prs'|'tracker'|'control'|'setup';
@@ -70,6 +70,7 @@ export function ReleasesWorkspace(){
    <GitHubConnection/>
    {connected&&<button type="button" className="releases-home__primary" onClick={()=>choose('prs')}>View pull requests</button>}
   </div>}
+  <Suspense fallback={<p role="status" className="releases-home__notice">Opening release details…</p>}>
   {!connection.isLoading&&!connection.isError&&!refused&&connected&&view==='prs'&&<div className="releases-home__panel">
    <PullRequestReportPane compact/>
   </div>}
@@ -83,5 +84,6 @@ export function ReleasesWorkspace(){
   </div>}
   {view==='control'&&!permissions.isLoading&&!releaseControlAllowed&&<div className="releases-home__notice" role="status">Release Control is not enabled for your account. Ask your administrator for viewing permission.</div>}
   {view==='control'&&releaseControlAllowed&&!connected&&<div className="releases-home__notice" role="status">GitHub PR history will remain unavailable until the shared connection is configured. Release Control stays independent.</div>}
+  </Suspense>
  </section>;
 }
