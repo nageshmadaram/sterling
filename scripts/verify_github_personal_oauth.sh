@@ -51,7 +51,8 @@ env \
     tests/test_github_delivery.py \
     tests/test_github_app_connection.py \
     tests/test_github_release_control.py \
-    tests/test_release_tracker_index.py
+    tests/test_release_tracker_index.py \
+    ../scripts/tests/test_github_oauth_rollout.py
 
 cd "$TMP/source/frontend"
 echo '=== ISOLATED FRONTEND PRODUCTION BUILD ==='
