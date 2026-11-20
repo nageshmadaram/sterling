@@ -36,6 +36,7 @@ export function ReleasesWorkspace(){
  const refused=connection.data?.access_allowed===false;
  const disconnected=connection.isSuccess&&!connected;
  const showSetup=view==='setup'||(disconnected&&view!=='control');
+ const activeTab=showSetup&&!refused?'setup':view;
  return <section className="releases-home" aria-label="Releases workspace">
   <header className="releases-home__header">
    <div><span className="releases-home__eyebrow">WORK & DELIVERY</span>
@@ -45,8 +46,8 @@ export function ReleasesWorkspace(){
   </header>
   <nav className="releases-home__tabs" aria-label="Release sections">
    {([['prs','Pull requests'],['tracker','Tracker'],['control','Release control']] as const).map(([id,label])=>
-    <button type="button" key={id} aria-current={view===id?'page':undefined} onClick={()=>choose(id)}>{label}</button>)}
-   <button type="button" aria-current={view==='setup'?'page':undefined} onClick={()=>choose('setup')}>Connection</button>
+    <button type="button" key={id} aria-current={activeTab===id?'page':undefined} onClick={()=>choose(id)}>{label}</button>)}
+   <button type="button" aria-current={activeTab==='setup'?'page':undefined} onClick={()=>choose('setup')}>Connection</button>
   </nav>
   {connection.isLoading&&view!=='control'&&<p role="status" className="releases-home__notice">Checking GitHub connection…</p>}
   {connection.isError&&view!=='control'&&<div className="releases-home__notice" role="alert">
