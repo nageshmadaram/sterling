@@ -513,3 +513,36 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
   font-size: var(--sdl-type-footnote-size);
   font-weight: 750;
 }
+
+/* Releases is a standalone workspace, not a KITE tab: provide root
+   navigation outside its scroll viewport, including mobile safe areas. */
+.st-releases-mobile-nav{display:none}
+@media(max-width:960px){
+  .st-releases-mobile-nav{
+    position:fixed;inset:auto 0 0;z-index:35;
+    display:flex;justify-content:space-around;align-items:stretch;
+    min-height:calc(60px + env(safe-area-inset-bottom));
+    padding:5px max(6px,env(safe-area-inset-right)) calc(5px + env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left));
+    background:var(--st-ui-surface,var(--k-bg,#fff));
+    border-top:1px solid var(--st-ui-line,var(--k-border,#d5dce5));
+    box-shadow:0 -2px 14px rgba(0,0,0,.09);
+    color:var(--k-text,var(--text-primary,#202b3a));
+  }
+  .st-releases-mobile-nav button{
+    flex:1 1 0;min-width:0;min-height:48px;border:0;border-radius:8px;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:2px;padding:4px 2px;background:transparent;color:inherit;
+    font:inherit;font-size:11px;font-weight:650;touch-action:manipulation;
+  }
+  .st-releases-mobile-nav button[aria-current=page]{
+    color:var(--k-brand,#db5c20);
+    background:var(--k-surface-2,rgba(117,126,140,.08));
+  }
+  .st-releases-mobile-nav button:focus-visible{
+    outline:2px solid var(--k-brand,#db5c20);outline-offset:-2px;
+  }
+  /* Last checklist and table rows must clear the fixed bar. */
+  .github-workspace .releases-home{
+    padding-bottom:calc(85px + env(safe-area-inset-bottom));
+  }
+}
