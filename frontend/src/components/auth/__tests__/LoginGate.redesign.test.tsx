@@ -54,14 +54,14 @@ it('Start over returns to a blank password form and ignores delayed enrollment',
   submitPassword();
   expect(await screen.findByText('Preparing your authenticator setup…')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', {name: 'Start over with username and password'}));
-  expect(screen.getByRole('form', {name: 'Sterling login'})).toBeInTheDocument();
+  expect(screen.getByRole('form', {name: 'SterlingHQ login'})).toBeInTheDocument();
   expect(screen.getByLabelText('Username')).toHaveValue('');
   expect(screen.getByLabelText('Password')).toHaveValue('');
   expect(window.location.search).toContain('sterling_login=1');
   expect(loginSterling).toHaveBeenCalledTimes(1);
   resolveEnrollment(demo);
   await waitFor(() => expect(screen.queryByText('Preparing your authenticator setup…')).not.toBeInTheDocument());
-  expect(screen.queryByRole('form', {name: 'Sterling authenticator verification'})).not.toBeInTheDocument();
+  expect(screen.queryByRole('form', {name: 'SterlingHQ authenticator verification'})).not.toBeInTheDocument();
   expect(loginSterling).toHaveBeenCalledTimes(1);
 });
 
@@ -103,24 +103,24 @@ it('Start over cancels a pending authenticator verification and stays on passwor
   submitPassword();
   await screen.findByRole('button', {name: 'Verify and sign in'});
   fireEvent.change(screen.getByLabelText('6-digit authenticator code'), {target: {value: '123456'}});
-  fireEvent.submit(screen.getByRole('form', {name: 'Sterling authenticator verification'}));
+  fireEvent.submit(screen.getByRole('form', {name: 'SterlingHQ authenticator verification'}));
   expect(verifySterlingTotp).toHaveBeenCalledOnce();
   const signal = vi.mocked(verifySterlingTotp).mock.calls[0][2];
   expect(signal).toBeDefined();
   fireEvent.click(screen.getByRole('button', {name: 'Start over with username and password'}));
   expect(signal?.aborted).toBe(true);
   resolveVerification();
-  await waitFor(() => expect(screen.getByRole('form', {name: 'Sterling login'})).toBeInTheDocument());
-  expect(screen.queryByRole('form', {name: 'Sterling authenticator verification'})).not.toBeInTheDocument();
+  await waitFor(() => expect(screen.getByRole('form', {name: 'SterlingHQ login'})).toBeInTheDocument());
+  expect(screen.queryByRole('form', {name: 'SterlingHQ authenticator verification'})).not.toBeInTheDocument();
   expect(loginSterling).toHaveBeenCalledTimes(1);
 });
 
 it('resumes the existing MFA challenge after remount without another password login',async()=>{
  vi.mocked(loginSterling).mockResolvedValue({challenge_token:'synthetic-resume-ticket',requires_totp:true,setup_required:false});
- renderGate();submitPassword();await screen.findByRole('form',{name:'Sterling authenticator verification'});
+ renderGate();submitPassword();await screen.findByRole('form',{name:'SterlingHQ authenticator verification'});
  const saved=readPendingMfa()!;expect(saved.challenge_token).toBe('synthetic-resume-ticket');
- cleanup();renderGate();await screen.findByRole('form',{name:'Sterling authenticator verification'});
- expect(loginSterling).toHaveBeenCalledTimes(1);expect(screen.queryByRole('form',{name:'Sterling login'})).not.toBeInTheDocument();
+ cleanup();renderGate();await screen.findByRole('form',{name:'SterlingHQ authenticator verification'});
+ expect(loginSterling).toHaveBeenCalledTimes(1);expect(screen.queryByRole('form',{name:'SterlingHQ login'})).not.toBeInTheDocument();
  expect(screen.getByLabelText('6-digit authenticator code')).toHaveValue('');expect(readPendingMfa()!.expires_at).toBe(saved.expires_at);
  fireEvent.click(screen.getByRole('button',{name:'Start over with username and password'}));expect(readPendingMfa()).toBeNull();
 });
@@ -132,19 +132,19 @@ it('restores enrollment using the existing server secret, then clears continuati
  expect(beginSterlingEnrollment).toHaveBeenCalledWith('synthetic-setup-resume');expect(loginSterling).not.toHaveBeenCalled();
  expect(sessionStorage.getItem(PENDING_MFA_KEY)).not.toContain(demo.secret);
  fireEvent.change(screen.getByLabelText('6-digit authenticator code'),{target:{value:'123456'}});
- fireEvent.submit(screen.getByRole('form',{name:'Sterling authenticator verification'}));
+ fireEvent.submit(screen.getByRole('form',{name:'SterlingHQ authenticator verification'}));
  await screen.findByRole('heading',{name:'Save your recovery codes'});expect(readPendingMfa()).toBeNull();
 });
 it('does not resume an expired stored MFA challenge',()=>{
  sessionStorage.setItem(PENDING_MFA_KEY,JSON.stringify({requires_totp:true,setup_required:false,challenge_token:'expired',expires_at:1}));
- renderGate();expect(screen.getByRole('form',{name:'Sterling login'})).toBeInTheDocument();expect(readPendingMfa()).toBeNull();
+ renderGate();expect(screen.getByRole('form',{name:'SterlingHQ login'})).toBeInTheDocument();expect(readPendingMfa()).toBeNull();
 });
 
 it('clears a server-rejected expired challenge and returns to password entry',async()=>{
  savePendingMfa({challenge_token:'synthetic-revoked',requires_totp:true,setup_required:false});
  vi.mocked(verifySterlingTotp).mockRejectedValue(new Error('Invalid or expired authentication challenge'));
- renderGate();await screen.findByRole('form',{name:'Sterling authenticator verification'});
+ renderGate();await screen.findByRole('form',{name:'SterlingHQ authenticator verification'});
  fireEvent.change(screen.getByLabelText('6-digit authenticator code'),{target:{value:'123456'}});
- fireEvent.submit(screen.getByRole('form',{name:'Sterling authenticator verification'}));
- await screen.findByRole('form',{name:'Sterling login'});expect(readPendingMfa()).toBeNull();
+ fireEvent.submit(screen.getByRole('form',{name:'SterlingHQ authenticator verification'}));
+ await screen.findByRole('form',{name:'SterlingHQ login'});expect(readPendingMfa()).toBeNull();
 });

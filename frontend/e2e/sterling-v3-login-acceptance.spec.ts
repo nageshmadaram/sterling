@@ -10,7 +10,7 @@ for(const width of [320,390,768,1440]){
   await page.emulateMedia({reducedMotion:'reduce'});
   await mockGuidelinesApp(page,'stellar',false,true,true);
   await page.goto('http://stellar.test/?sterling_login=1');
-  await expect(page.getByRole('form',{name:'Sterling login'})).toBeVisible();
+  await expect(page.getByRole('form',{name:'SterlingHQ login'})).toBeVisible();
   await expect(page.getByRole('heading',{name:'Sign in'})).toBeVisible();
   await expect(page.getByRole('main')).toHaveAttribute('data-login-presentation','classic');
   await expect(page.getByRole('heading',{name:/One place/})).toHaveCount(0);
