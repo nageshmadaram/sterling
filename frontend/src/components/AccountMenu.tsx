@@ -10,6 +10,7 @@ import {signOutThisBrowser} from '../utils/signOut';
 import {disconnectPushDevice} from './kite/PushSettings';
 import {isActiveWorkbenchAppearance} from '../styles/workbenchTheme';
 import type {AccountSection} from './stellar/StellarAccountHeading';
+import {MobileSheetPanel} from './navigation/MobileSheetPanel';
 
 const AccountMenuRow=({icon,label,onClick,danger,disabled,trailing}:{icon:string;label:string;onClick:()=>void;danger?:boolean;disabled?:boolean;trailing?:ReactNode})=>
     <button type="button" className={`am-row${danger?' am-row--danger':''}`} disabled={disabled} onClick={onClick}>
@@ -20,6 +21,8 @@ const AccountMenuRow=({icon,label,onClick,danger,disabled,trailing}:{icon:string
 
 export function AccountMenu({children,mediaKind,showEurope=false}:{children?:ReactNode;mediaKind?:'tv'|'radio';showEurope?:boolean}) {
   const dialog=useRef<HTMLDialogElement>(null);
+  const sheetPanelRef=useRef<HTMLDivElement>(null);
+  const [mobileSheet,setMobileSheet]=useState(()=>window.matchMedia?.('(max-width:900px)').matches ?? false);
   const menuId=useId();
   const [menuOpen,setMenuOpen]=useState(false);
   const profile=useSterlingProfile();
@@ -30,6 +33,12 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
   const icons8=useIcons8Experience();
   const [installNote,setInstallNote]=useState('');
   const [error,setError]=useState(''),[busy,setBusy]=useState(false);
+  useEffect(()=>{
+    const media=window.matchMedia?.('(max-width:900px)');
+    const sync=()=>setMobileSheet(media?.matches??false);
+    media?.addEventListener?.('change',sync);
+    return()=>media?.removeEventListener?.('change',sync);
+  },[]);
   // jsdom and older embedded browsers may not implement dialog.close().
   // A no-op is incorrect: clear the open state for that fallback as well.
   const close=()=>{
@@ -64,9 +73,10 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
       setMenuOpen(true);
       if (mediaKind) window.dispatchEvent(new Event('sterling-media-menu-open'));
     }}>{profile.data?.photo?<img className="account-profile-photo" alt="" src={profile.data.photo}/>:<span aria-hidden="true">{initial}</span>}</button>
-    <dialog id={menuId} ref={dialog} className="account-menu sdl-account" aria-label="Account and navigation" onClose={()=>setMenuOpen(false)} onClick={e=>{if(e.target===e.currentTarget)close();}}>
-      <div className="account-menu-content">
-        <span className="am-grab" aria-hidden="true" />
+    <dialog id={menuId} ref={dialog} className={`account-menu sdl-account${mobileSheet?' sterling-account-sheet-modal':''}`} aria-label="Account and navigation" onClose={()=>setMenuOpen(false)} onClick={e=>{if(e.target===e.currentTarget)close();}}>
+      <MobileSheetPanel panelRef={sheetPanelRef} mobile={mobileSheet} initialSnap="medium"
+        className="account-menu-content" label="account menu" onDismiss={close}>
+        {!mobileSheet&&<span className="am-grab" aria-hidden="true" />}
         <header className="am-head">
           {stellar?<div className="account-identity am-identity">{identity}</div>:<button type="button" className="account-identity am-identity" onClick={()=>action('sterling-open-profile')}>{identity}</button>}
           <button type="button" className="am-close" aria-label="Close menu" onClick={close}><Glyph name="close" size={18}/></button>
@@ -75,7 +85,7 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
           onClick={event=>{if((event.target as HTMLElement).closest('button'))close();}}>
           <div id="sterling-media-account-settings" />
         </section>}
-        {!stellar && <section className="am-section" aria-labelledby="am-appearance">
+        {!stellar && !mobileSheet && <section className="am-section" aria-labelledby="am-appearance">
           <h3 id="am-appearance" className="am-label">Appearance</h3>
           <div className="account-theme am-themes" role="group" aria-label="Appearance">
             <div className="am-seg">
@@ -109,7 +119,7 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
           {!stellar && <AccountMenuRow icon="sparkles" label="Appearance" onClick={()=>account('appearance')}/>}
           {!install.installed&&<AccountMenuRow icon="download" label="Install app" onClick={()=>{if(install.prompt)void install.prompt.prompt();else setInstallNote(/iPhone|iPad/.test(navigator.userAgent)?'Safari → Share → Add to Home Screen':'Browser menu → Install app / Add to Home screen');}}/>}
           {installNote&&<p className="am-note" role="status">{installNote}</p>}
-          {!stellar && <button type="button" className="am-row am-row--switch" role="switch" aria-checked={icons8.options.enabled} onClick={icons8.toggleMaster}>
+          {!stellar && !mobileSheet && <button type="button" className="am-row am-row--switch" role="switch" aria-checked={icons8.options.enabled} onClick={icons8.toggleMaster}>
             <Glyph name="sparkles" size={18}/>
             <span>Icons &amp; presentation</span><span className="am-switch" aria-hidden="true" />
           </button>}
@@ -124,7 +134,7 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
           <button type="button" onClick={()=>information('about')}>About SterlingHQ</button>
           <button type="button" onClick={()=>information('help')}>Help &amp; access</button>
         </nav>
-      </div>
+      </MobileSheetPanel>
     </dialog>
   </>;
 }
