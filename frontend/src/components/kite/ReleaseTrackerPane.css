@@ -34,5 +34,21 @@
 @media(max-width:880px){.rt-summary,.rt-classification{grid-template-columns:repeat(2,minmax(0,1fr))}.rt-two,.rt-checklist{grid-template-columns:1fr}}
 @media(max-width:520px){.release-tracker{padding:11px;gap:11px}.rt-hero{flex-direction:column}.rt-panel{padding:12px}.rt-identity{grid-template-columns:1fr}.rt-targets{grid-template-columns:1fr}.rt-summary>div{padding:10px}.rt-classification>div{padding:7px}.rt-hero>button{width:100%}}
 .rt-host{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px}.rt-host>div{display:grid;gap:6px;min-width:0;background:var(--k-surface-2,var(--sdl-bg-subtle));border:1px solid var(--k-border-2,var(--sdl-border-default));border-radius:var(--sdl-radius-md);padding:9px}.rt-host small{font-size:var(--sdl-type-caption-size);opacity:.7}.rt-host code{font-size:var(--sdl-type-caption-size);overflow-wrap:anywhere}
-/* The delivery host clips its children; the tracker owns its scroll viewport. */
-.release-tracker{height:100%;min-height:0;overflow:auto;overscroll-behavior:contain}
+/* Releases is the vertical scroll owner. A full-height/overflow-auto tracker
+   creates a competing scroller inside .github-workspace on mobile. */
+.release-tracker{width:100%;height:auto;min-height:0;overflow:visible;overscroll-behavior:auto}
+@media(max-width:960px){
+  /* No nested vertical scrollers in the PR list, blockers or timeline.
+     Finger swipes must continue the surrounding Releases page. */
+  .release-tracker :is(.rt-targets,.rt-list,.rt-timeline){
+    max-height:none;
+    overflow:visible;
+    overscroll-behavior:auto;
+  }
+  /* The evidence matrix is wider than a phone; keep horizontal pan only. */
+  .release-tracker .rt-table-wrap{
+    max-width:100%;
+    overflow-x:auto;
+    -webkit-overflow-scrolling:touch;
+  }
+}
