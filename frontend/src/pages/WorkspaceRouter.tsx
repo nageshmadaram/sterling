@@ -258,7 +258,7 @@ export function WorkspaceRouter() {
   useMobileBackLayer(!!session&&allowed&&current==='kite',()=>navigate('hub'),'kite-root-page');
   useMobileBackLayer(!!session&&allowed&&current==='github',backFromReleases,'releases-root-page');
   useMobileBackLayer(!!session&&allowed&&current==='administration',
-    ()=>navigate(session.features.kite&&session.visibility?.kite!==false?'kite':'hub'),
+    ()=>navigate(session?.features.kite&&session.visibility?.kite!==false?'kite':'hub'),
     'administration-root-page');
   const page = <>
     {policy.isLoading || (current==='github'&&capabilities.isLoading) ? <StartupPending/> : !session ? <main className="workspace-state"><h1>{accessInterrupted?'Reconnecting to Sterling':'Access could not be verified'}</h1><p role="alert">{accessInterrupted?'Sterling could not finish the access check. Retry to verify your connection.':policy.error?.message || 'Try the connection again.'}</p><button onClick={() => void policy.refetch()}>Retry</button></main> :
