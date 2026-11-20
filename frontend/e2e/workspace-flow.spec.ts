@@ -63,7 +63,7 @@ test('fresh TV-only login opens the chooser, then protected TV, with no Kite run
   await expect(page.locator('.chooser-radio .chooser-icon svg')).toHaveAttribute('viewBox','0 0 32 32');
   await page.screenshot({ path: testInfo.outputPath('launcher.png'), fullPage: true });
   await page.getByRole('button', { name: /Open Space/ }).click();
-  const frame = page.frameLocator('iframe[title="Sterling TV player"]');
+  const frame = page.frameLocator('iframe[title="SterlingHQ TV player"]');
   await expect(frame.locator('body')).toContainText('Protected TV document');
   expect(initialized).toBe(true);
   expect(requests.filter(path => path.startsWith('/api/v1/kite'))).toEqual([]);
@@ -75,7 +75,7 @@ test('fresh TV-only login opens the chooser, then protected TV, with no Kite run
   await expect(page.getByRole('dialog', { name: 'Choose your workspace' })).toBeVisible();
   await page.getByRole('button', { name: 'Close workspace selector', exact: true }).click();
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
-  await expect(page.getByRole('form', { name: 'Sterling login' })).toBeVisible();
+  await expect(page.getByRole('form', { name: 'SterlingHQ login' })).toBeVisible();
 });
 
 test('central administration creates a user, grants TV, and saves assigned broker and Telegram settings', async ({ page }, testInfo) => {
