@@ -291,6 +291,11 @@ def test_github_viewers_connect_their_own_accounts_but_cannot_edit_shared_merge_
         grant(section='integrations',action='create')
         grant(section='integrations',action='update',resource='github')
         grant(section='integrations',action='merge',resource='github')
+        # Even broad integration grants do not unlock Releases.
+        assert client.get('/api/v1/ops/github-connection').json()['access_allowed'] is False
+        assert client.post('/api/v1/ops/github-connection/start').status_code==403
+        policy.replace_section('default','member','releases',visible=True,grants=[],
+                               expected_revision=policy.read('member')['revision'])
         status=client.get('/api/v1/ops/github-connection')
         assert status.headers['cache-control']=='no-store, private'
         assert status.json()['connected'] and not status.json()['can_configure'] and not status.json()['can_merge']
@@ -315,7 +320,7 @@ def test_github_viewers_connect_their_own_accounts_but_cannot_edit_shared_merge_
         assert shared_calls==[('Iv1.sharedClient','synthetic-key')]
         assert own_calls==['member','default']
         actor[0]=member
-        policy.replace_section('default','member','integrations',visible=False,grants=[],
+        policy.replace_section('default','member','releases',visible=False,grants=[],
                                expected_revision=policy.read('member')['revision'])
         assert client.get('/api/v1/ops/delivery-view').status_code==403
         assert client.post('/api/v1/ops/github-connection/start').status_code==403
