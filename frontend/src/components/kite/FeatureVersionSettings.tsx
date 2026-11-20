@@ -9,13 +9,13 @@ const FEATURES: readonly {id:ResearchFeature;name:string;kite:string;enhanced:st
     enhanced:'Original per-expiry chain totals, visible-strike PCR, OI walls and max-pain analysis',
     difference:'These views use different coverage and time horizons; selecting the new view does not make them numerically equivalent.',recommended:'kite'},
   {id:'chain',name:'Open interest / chain view',
-    kite:'Existing KITE open-interest view and contract selection',
+    kite:'Existing Arc open-interest view and contract selection',
     enhanced:'Original research-only OI metrics and dimensional strike chart',
-    difference:'Switches the instrument Open Interest research tab and Options Intelligence OI view only. The original order-capable option-chain and OI Change tabs remain KITE. Enhanced OI requires a valid underlying, not an option contract.',recommended:'kite'},
+    difference:'Switches the instrument Open Interest research tab and Options Intelligence OI view only. The original order-capable option-chain and OI Change tabs remain Arc. Enhanced OI requires a valid underlying, not an option contract.',recommended:'kite'},
   {id:'fno',name:'F&O instrument discovery',
-    kite:'Existing KITE market-data search, quotes and watchlist tools',
+    kite:'Existing Arc market-data search, quotes and watchlist tools',
     enhanced:'All F&O active-futures discovery from validated NFO/BFO listings',
-    difference:'KITE searches individual instruments; Enhanced attempts a broader futures universe. These are not feature-equivalent.',recommended:'enhanced'},
+    difference:'Arc searches individual instruments; Enhanced attempts a broader futures universe. These are not feature-equivalent.',recommended:'enhanced'},
 ];
 
 export function FeatureVersionSettings(){
@@ -48,7 +48,7 @@ export function FeatureVersionSettings(){
         </label>
       </div>
       <p>{extendedVersionEnabled
-        ?'New research modules and independent KITE / SterlingHQ Enhanced choices are available below, subject to licence eligibility.'
+        ?'New research modules and independent Arc / SterlingHQ Enhanced choices are available below, subject to licence eligibility.'
         :'Classic SterlingHQ is active. Additional research modules and settings are hidden. Saved preferences will be restored if Extended Version is enabled again.'}</p>
     </section>
     <div role="status" className="feature-version-sync">{sync.state==='saved'?'Saved to your account database.':sync.state==='pending'?'Changes queued for account synchronization.':sync.state==='error'?sync.error:'Checking account preference synchronization…'}{sync.state==='error'&&<button type="button" onClick={()=>void flushPreferences()}>Retry save</button>}</div>
@@ -91,7 +91,7 @@ export function FeatureVersionSettings(){
         <div className="feature-version-choices">
           <label data-selected={effective==='kite'} aria-disabled={!kiteAllowed}>
             <input type="radio" name={'feature-version-'+feature.id} value="kite" checked={effective==='kite'} disabled={!kiteAllowed} onChange={()=>change(feature.id,'kite')}/>
-            <span><strong>KITE · existing</strong><small>{feature.kite}</small></span>
+            <span><strong>Arc · existing</strong><small>{feature.kite}</small></span>
           </label>
           <label data-selected={effective==='enhanced'} aria-disabled={!enhancedAllowed}>
             <input type="radio" name={'feature-version-'+feature.id} value="enhanced" checked={effective==='enhanced'} disabled={!enhancedAllowed} onChange={()=>change(feature.id,'enhanced')}/>
@@ -99,21 +99,21 @@ export function FeatureVersionSettings(){
           </label>
         </div>
         <p className="feature-version-description">{feature.difference}</p>
-        <p className="feature-version-recommendation">Active: {effective===null?'Blocked by licensing':effective==='kite'?'KITE':'SterlingHQ Enhanced'} · Preferred: {versions[feature.id]==='kite'?'KITE':'SterlingHQ Enhanced'} · Recommended: {feature.recommended==='kite'?'KITE':'SterlingHQ Enhanced'}</p>
+        <p className="feature-version-recommendation">Active: {effective===null?'Blocked by licensing':effective==='kite'?'Arc':'SterlingHQ Enhanced'} · Preferred: {versions[feature.id]==='kite'?'Arc':'SterlingHQ Enhanced'} · Recommended: {feature.recommended==='kite'?'Arc':'SterlingHQ Enhanced'}</p>
       </fieldset>})}
       <fieldset className="feature-version-card">
         <legend>Futures positioning / price + OI</legend>
         <div className="feature-version-choices">
           <label aria-disabled="true">
             <input type="radio" name="feature-version-flow" disabled/>
-            <span><strong>KITE · not available as an equivalent</strong><small>The existing market-data tools do not provide this comparable-timestamp positioning board.</small></span>
+            <span><strong>Arc · not available as an equivalent</strong><small>The existing market-data tools do not provide this comparable-timestamp positioning board.</small></span>
           </label>
           <label data-selected="true">
             <input type="radio" name="feature-version-flow" checked={capabilityAllowed('sterling-flow',commercialUseEnabled)} readOnly disabled={!capabilityAllowed('sterling-flow',commercialUseEnabled)}/>
             <span><strong>SterlingHQ Enhanced · only implementation</strong><small>Manual, bounded broker-timestamped futures comparisons and original quadrant plot.</small></span>
           </label>
         </div>
-        <p className="feature-version-description">The unavailable KITE choice cannot be selected. This is independently developed research, not actual trade-side order flow, a forecast, or an order signal.</p>
+        <p className="feature-version-description">The unavailable Arc choice cannot be selected. This is independently developed research, not actual trade-side order flow, a forecast, or an order signal.</p>
       </fieldset>
     </div>
     <p className="feature-version-legal">Licence inventory: the original Option Hub and Order Flow source bundles are marked reference-only and blocked in both modes. Any future implementation using protected source requires written integration permission and a recorded review before access. Legal boundary: “SterlingHQ Enhanced” means independently developed functionality informed by public capability descriptions, not third-party licensed software, branding, charts or datasets. Exchange market-data rights and broker authorizations require separate review. Settings are saved using SterlingHQ's existing owner-scoped experience preferences.</p>

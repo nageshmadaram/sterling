@@ -98,7 +98,7 @@ export function WorkspaceRouter() {
       try { localStorage.setItem('sterling_current_workspace',current); } catch {}
     }
     const kiteVisible=current==='kite'&&session?.features.kite&&session.visibility?.kite!==false;
-    const title = kiteVisible ? 'KITE' : current === 'kite' ? '' : current === 'tv' ? 'Space TV' : current === 'radio' ? 'Echo Radio' : current === 'administration' ? 'Administration' : current === 'github' ? 'Releases' : '';
+    const title = kiteVisible ? 'Arc' : current === 'kite' ? '' : current === 'tv' ? 'Space TV' : current === 'radio' ? 'Echo Radio' : current === 'administration' ? 'Administration' : current === 'github' ? 'Releases' : '';
     document.title = appearance.interfaceGuidelines && title ? `${title} | SterlingHQ` : 'SterlingHQ';
     if (!appearance.interfaceGuidelines) return;
     const frame = window.requestAnimationFrame(syncBrowserChrome);
@@ -275,7 +275,7 @@ export function WorkspaceRouter() {
         <MediaDeck current={current} session={session}/>
         {current === 'home' ? (stellarLayout
           ? (isControlPreset(appearance.preset) ? <ControlHome session={session} onNavigate={navigate} githubAllowed={githubAllowed}/> : <StellarHub session={session} onNavigate={navigate} githubAllowed={githubAllowed}/>)
-          : <main className="workspace-launcher">{chooser}</main>) : current === 'administration' || current === 'kite' || current === 'github' ? <Suspense fallback={<StartupOrLoader><main className="workspace-state" role="status" aria-live="polite"><Icons8Loader workspace={current === 'kite' ? 'kite' : 'data'} random={true} text={`Loading ${current === 'kite' ? 'KITE workspace' : current==='github'?'Releases':'administration'}…`} size="large" /></main></StartupOrLoader>}>{current === 'github' ? <GitHubWorkspace onBack={backFromReleases} kiteAllowed={!!session.features.kite&&session.visibility?.kite!==false}/> : current === 'administration' ? <Administration/> : <KiteRuntime/>}</Suspense> : null}
+          : <main className="workspace-launcher">{chooser}</main>) : current === 'administration' || current === 'kite' || current === 'github' ? <Suspense fallback={<StartupOrLoader><main className="workspace-state" role="status" aria-live="polite"><Icons8Loader workspace={current === 'kite' ? 'kite' : 'data'} random={true} text={`Loading ${current === 'kite' ? 'Arc workspace' : current==='github'?'Releases':'administration'}…`} size="large" /></main></StartupOrLoader>}>{current === 'github' ? <GitHubWorkspace onBack={backFromReleases} kiteAllowed={!!session.features.kite&&session.visibility?.kite!==false}/> : current === 'administration' ? <Administration/> : <KiteRuntime/>}</Suspense> : null}
         </>}
       </>}
       </PreferenceGate>}
