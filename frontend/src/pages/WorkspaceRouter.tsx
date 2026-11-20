@@ -1,3 +1,4 @@
+import {BRAND_NAME, BRAND_WORDMARK} from '../config/brand';
 import {WorkbenchPreferenceOwner} from '../components/stellar/WorkbenchPreferenceOwner';
 import {ControlHome} from '../control/ControlHome';
 import {isControlPreset} from '../styles/controlTheme';
@@ -94,7 +95,7 @@ export function WorkspaceRouter() {
     }
     const kiteVisible=current==='kite'&&session?.features.kite&&session.visibility?.kite!==false;
     const title = kiteVisible ? 'KITE' : current === 'kite' ? '' : current === 'tv' ? 'Space TV' : current === 'radio' ? 'Echo Radio' : current === 'administration' ? 'Administration' : current === 'github' ? 'GitHub' : '';
-    document.title = appearance.interfaceGuidelines && title ? `${title} | Sterling` : 'Sterling';
+    document.title = appearance.interfaceGuidelines && title ? `${title} | ${BRAND_NAME}` : BRAND_NAME;
     if (!appearance.interfaceGuidelines) return;
     const frame = window.requestAnimationFrame(syncBrowserChrome);
     return () => window.cancelAnimationFrame(frame);
@@ -153,7 +154,7 @@ export function WorkspaceRouter() {
   const availableWorkspaces = FEATURES.filter(feature =>
     session?.features[feature] && session?.visibility?.[feature] !== false);
   const page = <>
-    {policy.isLoading || (current==='github'&&capabilities.isLoading) ? <StartupPending/> : !session ? <main className="workspace-state"><h1>{accessInterrupted?'Reconnecting to Sterling':'Access could not be verified'}</h1><p role="alert">{accessInterrupted?'Sterling could not finish the access check. Retry to verify your connection.':policy.error?.message || 'Try the connection again.'}</p><button onClick={() => void policy.refetch()}>Retry</button></main> :
+    {policy.isLoading || (current==='github'&&capabilities.isLoading) ? <StartupPending/> : !session ? <main className="workspace-state"><h1>{accessInterrupted?'Reconnecting to SterlingHQ':'Access could not be verified'}</h1><p role="alert">{accessInterrupted?'SterlingHQ could not finish the access check. Retry to verify your connection.':policy.error?.message || 'Try the connection again.'}</p><button onClick={() => void policy.refetch()}>Retry</button></main> :
       <PreferenceGate key={session.user_id} userId={session.user_id}>
         <WorkbenchPreferenceOwner userId={session.user_id}/>
         <WorkspaceEntryChooser key={destination} startup={destination === 'home' && !session.administrator} open={chooserOpen}
@@ -176,7 +177,7 @@ export function WorkspaceRouter() {
   </>;
   return <StellarAppShell enabled={navigationShell} current={current} session={session}
     allowed={allowed} githubAllowed={githubAllowed} verifiedAt={policy.dataUpdatedAt} onNavigate={navigate}
-    onChoose={() => setChooserOpen(true)} legacyHeader={(current !== 'kite' || !allowed) && <header className="workspace-header"><button type="button" className="workspace-wordmark" aria-label="Choose workspace" onClick={() => setChooserOpen(true)}><SterlingLogo size={26}/><span className="sterling-brand-text">STERLING</span></button>
+    onChoose={() => setChooserOpen(true)} legacyHeader={(current !== 'kite' || !allowed) && <header className="workspace-header"><button type="button" className="workspace-wordmark" aria-label="Choose workspace" onClick={() => setChooserOpen(true)}><SterlingLogo size={26}/><span className="sterling-brand-text">{BRAND_WORDMARK}</span></button>
       <span className="workspace-current workspace-active-name" data-testid="workspace-active-name">{(current==='kite'&&(!session?.features.kite||session.visibility?.kite===false) ? 'Workspace unavailable' : FEATURES.includes(current as Feature) ? WORKSPACE_NAMES[current as Feature] : current === 'administration' ? 'Administration' : current === 'github' ? 'GitHub' : '')}</span>
       <div id="workspace-toolbar" className="workspace-personal"/><AccountMenu mediaKind={current === 'tv' || current === 'radio' ? current : undefined}/>
     </header>}>{page}</StellarAppShell>;
