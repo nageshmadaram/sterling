@@ -26,6 +26,7 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
   const [mobileSheet,setMobileSheet]=useState(()=>window.matchMedia?.('(max-width:900px)').matches ?? false);
   const menuId=useId();
   const [menuOpen,setMenuOpen]=useState(false);
+  const [delegatedOpen,setDelegatedOpen]=useState(false);
   const profile=useSterlingProfile();
   const theme=useTheme(),setTheme=useSetTheme(),appearance=useAppearance();
   const lightV2=appearance.settings.preset==='lightv2' && theme==='light';
@@ -50,10 +51,11 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
     setMenuOpen(false);
   };
   useEffect(()=>{
-    const dismiss=()=>{returnFromProfile.current=false;close();};
+    const dismiss=()=>{returnFromProfile.current=false;setDelegatedOpen(false);close();};
     const events=['sterling-home','sterling-close-account-menu'];
     events.forEach(name=>window.addEventListener(name,dismiss));
     const profileClosed=()=>{
+      setDelegatedOpen(false);
       // Return to account overview only when this menu launched the detail
       // sheet. Defer until the previous modal has released focus and inert.
       requestAnimationFrame(()=>{
@@ -92,12 +94,13 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
   const initial=name.slice(0,1).toUpperCase();
   const identity=<><span className="am-avatar" aria-hidden="true" style={profile.data?.photo?{backgroundImage:`url("${profile.data.photo}")`}:undefined}>{profile.data?.photo?'':initial}</span><span className="am-identity__text"><strong>{name}</strong><small>{stellar?'SterlingHQ account':'View profile'}</small></span></>;
   const isPreset=(id:string)=>appearance.settings.preset===id;
-  return <><button className="account-menu-trigger" aria-label="Menu" aria-haspopup="dialog" aria-expanded={menuOpen} aria-controls={menuId} onClick={()=>{
+  return <><button className="account-menu-trigger" aria-label="Menu" aria-haspopup="dialog" aria-expanded={menuOpen||delegatedOpen} aria-controls={mobileSheet&&!mediaKind&&!children?'sterling-profile-dialog':menuId} onClick={()=>{
       // A single mobile ProfileMenu portal owns Account -> Profile -> Security
       // and browser Back. Do not mount a second native dialog over it.
       // Media retains its legacy menu until its player-specific actions have
       // been migrated to the shared overlay.
       if(mobileSheet&&!mediaKind&&!children){
+        setDelegatedOpen(true);
         window.dispatchEvent(new CustomEvent('sterling-open-profile',{detail:{section:'overview'}}));
         return;
       }
