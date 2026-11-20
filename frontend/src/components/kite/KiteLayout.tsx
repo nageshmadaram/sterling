@@ -65,7 +65,7 @@ export type MoreTab = 'bids' | 'funds' | 'mf' | 'alerts' | 'backtest' | 'data' |
 export interface KiteLayoutProps {
   activeNav: NavItem;
   mainViewTitle?: string;
-  onNavClick: (nav: NavItem) => void;
+  onNavClick: (nav: NavItem) => boolean | void;
   sidebar?: React.ReactNode;
   rightSidebar?: React.ReactNode;
   bottomBar?: React.ReactNode;
