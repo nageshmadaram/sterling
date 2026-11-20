@@ -130,7 +130,7 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
     setDrawer(false);
     window.dispatchEvent(new CustomEvent('stellar-workbench-view', {detail:'overview'}));
     window.dispatchEvent(new CustomEvent('kite-nav-click', {detail:id}));
-  }, [canKite, current, hidden, onNavigate]);
+  }, [canKite, current, onNavigate]);
   const navigateControl = (item:ControlDestination) => {
     if(item.module) {
       if(!canKite||!canOpenKiteNavigation(item.module,useExperienceOptions.getState().options))return;
