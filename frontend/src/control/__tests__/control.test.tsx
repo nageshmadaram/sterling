@@ -71,6 +71,9 @@ describe('Control navigation and migration',()=>{
  it('filters real links, exposes selection, and keeps account preferences out of workspace navigation',()=>{
   const choose=vi.fn();render(<ControlNavigation items={controlDestinations(policy,false)} current="kite" module="orders" onNavigate={choose}/>);
   const nav=screen.getByRole('navigation',{name:'Application navigation'});
+  const trading=within(nav).getByRole('button',{name:'Trading'});
+  expect(trading).toHaveAttribute('aria-expanded','false');
+  fireEvent.click(trading);
   expect(within(nav).getByRole('link',{name:'Orders'})).toHaveAttribute('aria-current','page');
   expect(within(nav).queryByRole('link',{name:'Space'})).toBeNull();
   fireEvent.change(screen.getByRole('searchbox',{name:'Filter navigation'}),{target:{value:'backtest'}});
