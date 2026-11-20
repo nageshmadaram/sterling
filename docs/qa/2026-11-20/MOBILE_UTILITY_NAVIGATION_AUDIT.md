@@ -44,3 +44,14 @@ Before deploying, also check physical Android Back, 390px and 320px viewport geo
 ## Release decision
 
 Do **not** merge/publish a stacked navigation PR independently against the old OAuth backend, or claim current UI updated while GitHub OAuth PR remains draft. Public identities, broker risk settings, SAFE_MODE, kill switch, trade state, and service PIDs must remain unchanged until a separately authorized safe release.
+
+
+## Additional regression findings after source review
+
+- The shared `sterling-home` broadcast previously closed **every** registered `useMobileBackLayer` handler. Introducing a route-level handler whose callback performs `navigate()` creates an indirect recursive navigation path (`navigate → sterling-home → route Back callback → navigate`). Fixed by adding `dismissOnHome=false` only for authenticated route boundaries, while retaining default overlay dismissal and unsaved-draft safeguards. The mocked mobile browser test now checks for recursive page errors.
+- Shared-footer actions from a Help/To-do/KITE utility page originally changed the Stellar workbench pane while leaving the previous module selected underneath. Fixed by navigating back to `dashboard` first and then applying the requested view (Signals/Watchlist/Terminal/Replay); browser Back from a focused workbench view now returns to KITE Home.
+- A horizontal footer containing all optional configured destinations can make the active Releases button scroll out of view. Fixed by pinning its current-page button and allowing the remaining granted destinations to scroll independently.
+- Existing `ReleasesWorkspace.test.tsx` asserted an unconditional legacy `/kite?page=changelog` anchor. Updated it to require a KITE grant, verify the in-app navigation event, and reject the link for Releases-only users; included the component suite in the disposable source validator.
+- Authenticated Help/About opened from an administrator landing page now remembers the actual administration context rather than a route-name alias that could return to the chooser.
+
+**Current test inventory:** 16 mocked mobile Playwright tests + the updated targeted Releases Vitest suite + production TypeScript/Vite build, run from the same immutable SHA. These remain unverified until the operator reports the exact-head PASS marker. No backend files changed relative to the base OAuth PR.
