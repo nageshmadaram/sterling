@@ -1,5 +1,5 @@
 /* Single Releases home: one hierarchy, no competing release dashboards. */
-.releases-home{color:var(--rc-text,inherit);width:100%;min-width:0;max-width:1240px;margin:0 auto;padding:clamp(12px,2vw,28px);box-sizing:border-box}
+.releases-home{--rc-text:var(--k-ink-1,var(--k-text,#172334));--rc-muted:var(--k-ink-5,var(--k-dim,#67798d));--rc-bg:var(--st-ui-canvas,var(--k-bg,transparent));--rc-card:var(--st-ui-surface,var(--k-surface-1,var(--k-bg,#ffffff)));--rc-inset:var(--st-ui-surface-muted,var(--k-surface-2,#edf1f5));--rc-border:var(--st-ui-line,var(--k-border-2,#d5dce5));--rc-accent:var(--k-brand,#d8752b);color:var(--rc-text,inherit);width:100%;min-width:0;max-width:1240px;margin:0 auto;padding:clamp(12px,2vw,28px);box-sizing:border-box}
 .releases-home *{box-sizing:border-box}
 .releases-home__header{display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:12px 22px;margin:0 0 20px}
 .releases-home__header h1{margin:3px 0 5px;font-size:clamp(23px,3vw,31px);line-height:1.18;letter-spacing:-.035em}
