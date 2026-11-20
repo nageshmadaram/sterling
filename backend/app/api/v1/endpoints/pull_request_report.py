@@ -262,13 +262,10 @@ def _github_user_token(uid: str) -> str:
 
 
 def _require_releases_page_access(user):
-    """Either admin-granted Releases visibility path permits personal GitHub
-    connection. Separate action permissions still protect merge and fetch."""
-    try:
-        return require_configuration(user, "integrations")
-    except HTTPException as exc:
-        if exc.status_code != 403:
-            raise
+    """One administrator-controlled Releases visibility grant.
+    Integrations viewing never implicitly permits GitHub authorization;
+    merge and safe-fetch actions have their own stricter grants.
+    """
     return require_configuration(user, "releases")
 
 
