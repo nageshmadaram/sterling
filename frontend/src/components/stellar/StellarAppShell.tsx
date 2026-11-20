@@ -35,10 +35,11 @@ function initialModule(): NavItem {
 export function StellarAppShell({enabled = true, legacyHeader, current, session, allowed, githubAllowed=false, utilityInfo=false, utilityInfoPage=null, verifiedAt, onNavigate, onChoose, children}: Props) {
   const preferences = useStellarPreferences();
   const navId = useId();
-  const hidden = useExperienceOptions(state => state.options.navHidden);
   const order = useExperienceOptions(state => state.options.navOrder);
   const extendedVersionEnabled=useExperienceOptions(state => state.options.extendedVersionEnabled);
-  const modules = stellarModules(hidden, order,extendedVersionEnabled);
+  // The left navigation is the discovery surface even for user-hidden shortcuts.
+  // Actual workspace admission remains with the session policy and router.
+  const modules = stellarModules([], order,extendedVersionEnabled);
   const [activeModule, setActiveModule] = useState<NavItem>(initialModule);
   const homeSection=useKiteSettings(state=>state.defaultSection);
   const [detailTitle,setDetailTitle]=useState('');
@@ -60,7 +61,7 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
   const control = isControlPreset(appearance.settings.preset);
   const dark = appearance.settings.base !== 'light';
   const customOrder=order.length!==DEFAULT_EXPERIENCE_OPTIONS.navOrder.length||order.some((id,index)=>id!==DEFAULT_EXPERIENCE_OPTIONS.navOrder[index]);
-  const destinations = controlDestinations(session,githubAllowed,hidden,order,extendedVersionEnabled);
+  const destinations = controlDestinations(session,githubAllowed,[],order,extendedVersionEnabled);
   const granted = workspaceOrder.filter(workspace => session?.features[workspace] && session.visibility?.[workspace] !== false);
   const canKite = granted.includes('kite');
   const title = control && current === 'home' ? 'Home' : current === 'kite' ? (canKite ? moduleLabel(activeModule) : 'Workspace unavailable') : current === 'home' ? 'Workspace overview' : current === 'administration' ? 'Administration' : current==='github'?'Releases': WORKSPACE_NAMES[current as Workspace] || 'SterlingHQ';
