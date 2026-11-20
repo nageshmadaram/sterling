@@ -49,6 +49,7 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
     return()=>{document.body.style.overflow=prior;};
   },[menuOpen]);
   const action=(name:string)=>{close();requestAnimationFrame(()=>window.dispatchEvent(new Event(name)));};
+  const information=(page:'about'|'help')=>{close();requestAnimationFrame(()=>window.dispatchEvent(new CustomEvent('sterling-open-information',{detail:page})));};
   const account=(section:AccountSection)=>{close();requestAnimationFrame(()=>window.dispatchEvent(new CustomEvent('sterling-open-profile',{detail:{section}})));};
   async function logout(){setBusy(true);try{await signOutThisBrowser(disconnectPushDevice);window.location.reload();}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
   const name=profile.data?.display_name||profile.data?.username||'Account';
@@ -119,7 +120,10 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
           {stellar && <p className="am-note">This browser only. Manage all devices in account settings.</p>}
           {error&&<p className="am-note am-note--error" role="alert">{error}</p>}
         </section>
-        <nav className="sx-account-info" aria-label="Information"><a href="/about">About Sterling</a><a href="/help">Help &amp; access</a></nav>
+        <nav className="sx-account-info" aria-label="Information">
+          <button type="button" onClick={()=>information('about')}>About Sterling</button>
+          <button type="button" onClick={()=>information('help')}>Help &amp; access</button>
+        </nav>
       </div>
     </dialog>
   </>;
