@@ -6,6 +6,7 @@ import {createPortal} from 'react-dom';
 import {Glyph} from '../../art/glyphs/Glyph';
 import {useModalLayer} from '../../hooks/useModalLayer';
 import {useMobileBackLayer} from '../../hooks/useMobileBackLayer';
+import {useNavigationSwipe} from '../../hooks/useNavigationSwipe';
 import {useAppearance} from '../../appearance/store';
 import {useSetTheme} from '../../store/useStore';
 import {DEFAULT_EXPERIENCE_OPTIONS,useExperienceOptions,canOpenKiteNavigation} from '../../store/useExperienceOptions';
@@ -60,6 +61,7 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
   const overlayNavigation = mobile || lightV2;
   useModalLayer(enabled && overlayNavigation && drawer, drawerRef, () => setDrawer(false));
   useMobileBackLayer(enabled && overlayNavigation && drawer, () => setDrawer(false), 'stellar-navigation');
+  useNavigationSwipe(enabled && mobile,drawer,drawerRef,()=>setDrawer(true),()=>setDrawer(false));
   useMobileBackLayer(enabled && palette, () => setPalette(false), 'stellar-commands');
   const setTheme = useSetTheme();
   const control = isControlPreset(appearance.settings.preset);
