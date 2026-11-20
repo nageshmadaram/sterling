@@ -2,8 +2,8 @@ import {ReleasesWorkspace} from '../components/kite/ReleasesWorkspace';
 import '../styles/githubWorkspace.css';
 
 /** Canonical single destination for PRs, tracker, GitHub setup and release controls. */
-export default function GitHubWorkspace(){
+export default function GitHubWorkspace({onBack}:{onBack?:()=>void}={}){
  return <main id="sterling-main" className="github-workspace" tabIndex={-1} aria-label="Releases workspace">
-  <ReleasesWorkspace/>
+  <ReleasesWorkspace onBack={onBack}/>
  </main>;
 }
