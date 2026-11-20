@@ -394,7 +394,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                     if (![previous, next, 'Home', 'End'].includes(event.key)) return;
                     event.preventDefault();
                     const sections = ['profile', 'appearance', 'security', 'sessions'] as const;
-                    const currentIndex = activeSection==='overview' ? 0 : sections.indexOf(activeSection);
+                    const currentIndex = sections.indexOf(activeSection);
                     const nextIndex = event.key === 'Home' ? 0 : event.key === 'End' ? sections.length - 1
                       : (currentIndex + (event.key === next ? 1 : -1) + sections.length) % sections.length;
                     selectSection(sections[nextIndex]);
