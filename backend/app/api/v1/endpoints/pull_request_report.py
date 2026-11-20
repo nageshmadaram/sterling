@@ -239,25 +239,6 @@ def pull_request_report(response: Response, _user: UserContext = Depends(get_cur
         return {**snapshot["inventory"], "stale": snapshot["stale"]}
     except delivery.Unavailable as exc:
         raise HTTPException(503, str(exc)) from None
-    now = time.monotonic()
-    # The lock guards both the cache and upstream request budget across threads.
-    with _LOCK:
-        cached = _CACHE["report"]
-        if cached is not None and now - _CACHE["at"] < _TTL_SECONDS:
-            return dict(cached)
-        if now < _CACHE.get("failed_until", 0):
-            if cached is not None:
-                return {**cached, "stale": True}
-            raise HTTPException(503, "GitHub PR report unavailable; no verified snapshot")
-        try:
-            fresh = _collect()
-        except GitHubReportUnavailable:
-            _CACHE["failed_until"] = now + 60  # Bound repeated failed probes
-            if cached is not None:
-                return {**cached, "stale": True}
-            raise HTTPException(503, "GitHub PR report unavailable; no verified snapshot") from None
-        _CACHE.update({"at": now, "report": fresh, "failed_until": 0.0})
-        return dict(fresh)
 
 
 class GitHubClientConfig(BaseModel):
