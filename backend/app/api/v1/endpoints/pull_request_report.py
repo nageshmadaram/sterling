@@ -229,7 +229,7 @@ def pull_request_report(response: Response, _user: UserContext = Depends(get_cur
     response.headers["Cache-Control"] = "no-store, private"
     response.headers["X-Content-Type-Options"] = "nosniff"
     uid = _user.owner_uid or _user.user_id
-    require_configuration(_user, "integrations")
+    _require_releases_page_access(_user)
     if not user_oauth.status(uid)["connected"]:
         raise HTTPException(503, "Connect your GitHub account to view private pull requests")
     try:
@@ -280,9 +280,20 @@ def _github_user_token(uid: str) -> str:
     return token
 
 
+def _require_releases_page_access(user):
+    """Either admin-granted Releases visibility path permits personal GitHub
+    connection. Separate action permissions still protect merge and fetch."""
+    try:
+        return require_configuration(user, "integrations")
+    except HTTPException as exc:
+        if exc.status_code != 403:
+            raise
+    return require_configuration(user, "releases")
+
+
 def _github_visible(user):
     try:
-        require_configuration(user, "integrations")
+        _require_releases_page_access(user)
         return True
     except HTTPException as exc:
         if exc.status_code == 403:
@@ -321,7 +332,7 @@ def github_connection_config(body: GitHubClientConfig, response: Response, user:
 
 @router.post("/github-connection/start")
 def github_connection_start(response: Response, user: UserContext = Depends(get_current_user)):
-    require_configuration(user, "integrations")
+    _require_releases_page_access(user)
     response.headers["Cache-Control"] = "no-store, private"
     url, nonce = _delivery_call(lambda: user_oauth.start(user.user_id))
     response.set_cookie(user_oauth.COOKIE, nonce, max_age=user_oauth.LIFETIME_SECONDS,
@@ -340,7 +351,7 @@ def github_connection_callback(request: Request, state: str = "", code: str = ""
         result = "denied"
     else:
         def require_user_access(uid: str):
-            require_configuration(UserContext(user_id=uid), "integrations")
+            _require_releases_page_access(UserContext(user_id=uid))
         try:
             user_oauth.complete(state, code, request.cookies.get(user_oauth.COOKIE, ""),
                                 require_user_access)
@@ -367,7 +378,7 @@ def github_connection_poll(response: Response, user: UserContext = Depends(get_c
 
 @router.delete("/github-connection")
 def github_connection_disconnect(response: Response, user: UserContext = Depends(get_current_user)):
-    require_configuration(user, "integrations")
+    _require_releases_page_access(user)
     response.headers["Cache-Control"] = "no-store, private"
     return _delivery_call(lambda: user_oauth.disconnect(user.user_id))
 
@@ -376,7 +387,7 @@ def github_connection_disconnect(response: Response, user: UserContext = Depends
 def delivery_view(response: Response, user: UserContext = Depends(get_current_user)):
     response.headers["Cache-Control"] = "no-store, private"
     uid = user.owner_uid or user.user_id
-    require_configuration(user, "integrations")
+    _require_releases_page_access(user)
     connection = user_oauth.status(uid)
     repository, error = None, connection.get("error")
     if connection["connected"]:
