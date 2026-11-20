@@ -522,3 +522,35 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
 - Local build blocked: current tool environment cannot resolve GitHub from the container; connected Box machine previously refused work due empty wallet. Do not report tests as passing or a successful deployment.
 - Verification must use an **isolated detached Git worktree** with a free-disk guard; do not switch the live production checkout or restart the running manager/backend.
 - Safety constraints unchanged: SHADOW/SAFE_MODE/HALT; no broker execution, order mutation, bypassed protections, or unsanctioned release.
+
+
+```sterling-work-record
+{
+  "id": "pending:unified-releases-workspace-20261120",
+  "status": "pending",
+  "title": "Unify Sterling releases with mobile-first GitHub setup",
+  "branch": "feat/simple-github-releases-flow-20261120",
+  "goal": "One authenticated Releases page for GitHub setup, pull requests, Release Tracker and Release Control while keeping Release Notes independent.",
+  "scope": "Frontend GitHubWorkspace, ReleasesWorkspace, PullRequestReportPane, DeliveryFlowView, navigation menus, Administration entry points, Release Notes, responsive CSS, unit/browser tests and documentation. No broker/backend code or credentials changed.",
+  "blocker": "Authenticated KITE To-do/operator runtime is inaccessible from this connected GitHub-only session; the previously linked cloud computer reported insufficient credits. The new PR cannot honestly claim a saved live To-do ID.",
+  "plan": [
+    "Expose one Releases destination and route legacy PR/tracker links to it",
+    "Show administrator setup first when shared GitHub App is disconnected",
+    "Place PR inventory, tracker and release controls in local tabs with clear permission boundaries",
+    "Keep release notes independent and hide advanced PR evidence until requested",
+    "Validate React/TypeScript build, focused Vitest, mobile browser flows and real Cloudflare release identity before publication"
+  ],
+  "verification": [
+    "Admin: sign in, open /github, see setup when disconnected, use GitHub App Client ID+PEM to test and save (do not share keys)",
+    "Viewer with GitHub viewing: see connected PR dropdown and tab switches; no secret-upload controls",
+    "Release-control-only viewer: open /github?view=control and verify safe status without GitHub viewing access",
+    "On mobile 390px, switch PR/Tracker/Control and confirm no horizontal scrolling; Release Notes remains at /kite?page=changelog",
+    "On Ubuntu, run exact-commit npm ci, build, unit/e2e checks; confirm backend stays unchanged and local/dev/public builds agree"
+  ],
+  "validation": [
+    "Source inspection and GitHub connector edits performed; frontend production build, Vitest and Playwright not yet run in an authorized Sterling checkout.",
+    "Release not merged, staged or deployed; installed frontend remains 1fc9597e1996c7ddc257bef2c84b92360052f9ca until independently reverified."
+  ],
+  "reconciliation": "After the Sterling live KITE To-do runtime is available, find/create this task, save exact scope/PR/build status, read back the real 12-character ID, and mark this pending record reconciled with that ID."
+}
+```
