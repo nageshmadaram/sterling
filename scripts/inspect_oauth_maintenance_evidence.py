@@ -3,8 +3,9 @@
 
 This is NOT a maintenance gate. Never interpret its output as approval for
 backend restart, trading, broker logout, or merging/publishing an OAuth build.
-It does not import backend modules, open SQLite, make network requests,
-modify files, or call any Sterling state-mutating commands.
+It does not import backend modules, open SQLite, contact the broker or
+GitHub provider, modify files directly, or run Sterling mutation commands.
+It asks the existing local Sterling status CLI for release identity.
 """
 from __future__ import annotations
 
@@ -37,7 +38,7 @@ def _read_path_settings(path: Path) -> dict[str, str]:
         if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
             value = value[1:-1]
         # Never evaluate substitutions, variables, shell, or relative paths.
-        if value.startswith("/") and not any(c in value for c in "$`\\\n"):
+        if value.startswith("/") and all(c not in value for c in (chr(36), chr(96), chr(92), chr(10))):
             parsed[key.strip()] = value
     return parsed
 
@@ -182,6 +183,8 @@ def inspect(root: Path, home: Path) -> dict:
     sha = manifest.get("release_sha")
     sha_valid = isinstance(sha, str) and bool(SHA_RE.fullmatch(sha))
     restore = str(manifest.get("restore_test_status") or "UNKNOWN").upper()
+    if restore not in ("PASSED", "FAILED", "UNTESTED"):
+        restore = "UNKNOWN"
     return {
         "runtime": runtime,
         "safe_mode": safe,
