@@ -88,7 +88,7 @@ test('mobile GitHub PR dropdown drives the delivery visualization and supports v
       ci:{status:'unavailable',failed:null,in_progress:null,total:null}}],
   }}));
   await page.route('**/api/v1/ops/delivery-view',route=>route.fulfill({json:{
-    repository:'nageshmadaram/sterling',connection:{connected:false,configured:false,needs_reconnect:false,error:null},
+    repository:'nageshmadaram/sterling',connection:{connected:true,configured:true,needs_reconnect:false,error:null},
     github_error:'GitHub App unavailable',github:{inventory:{main_sha:main,pull_requests:[{
       number:789,title:'Mobile scrolling repair',head_sha:head,url:'https://github.com/nageshmadaram/sterling/pull/789',
     }]},recent:[],checks:{},fetched_at:checked,stale:false,required_checks:null,policy_scope:'unknown'},
