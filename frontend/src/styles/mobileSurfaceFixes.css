@@ -760,3 +760,36 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
     touch-action:none !important;
   }
 }
+
+
+/* The phone header keeps the accepted text breadcrumbs but offers an explicit
+   SterlingHQ brand action without the desktop workspace chooser caret. */
+@media (max-width:960px) {
+  .stellar-app .st-mobile-wordmark {
+    appearance:none;
+    border:0;
+    background:transparent;
+    color:var(--k-text);
+    font:inherit;
+    font-size:14px;
+    font-weight:780;
+    letter-spacing:-.025em;
+    white-space:nowrap;
+    flex:0 0 auto;
+    min-height:40px;
+    padding:4px 6px;
+    cursor:pointer;
+  }
+  .stellar-app .st-mobile-wordmark:focus-visible {
+    outline:2px solid var(--k-brand);
+    outline-offset:2px;
+    border-radius:6px;
+  }
+  .stellar-app .st-breadcrumb .sx-route-breadcrumb {
+    flex:1 1 auto;
+    min-width:0;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+  }
+}
