@@ -8,7 +8,7 @@ import {
 } from '../../store/useExperienceOptions';
 
 const labels: Record<SpectrumProduct, string> = {
-  kite: 'KITE', simulation: 'Simulation', tv: 'TV', radio: 'Radio',
+  kite: 'Arc', simulation: 'Simulation', tv: 'TV', radio: 'Radio',
 };
 
 export function SpectrumSettings() {

@@ -39,8 +39,8 @@ export function KiteSidebarNavigation({activeNav, onNavigate, onOpenSearch, onOp
   const groups = customOrder
     ? [{id: 'shortcuts', label: 'Your shortcuts', pages: pages.map(page => page.id)}] : GROUPS;
   return <>
-    <div className="stellar-kite-heading"><span>KITE</span><small>Trading workspace</small></div>
-    <nav className="stellar-kite-navigation" aria-label="Kite tools">
+    <div className="stellar-kite-heading"><span>Arc</span><small>Trading workspace</small></div>
+    <nav className="stellar-kite-navigation" aria-label="Arc tools">
       {groups.map(group => {
         const items = pages.filter(page => group.pages.includes(page.id));
         if (!items.length) return null;
@@ -56,7 +56,7 @@ export function KiteSidebarNavigation({activeNav, onNavigate, onOpenSearch, onOp
         </WorkflowGroup>;
       })}
     </nav>
-    <div className="stellar-sidebar-actions" role="group" aria-label="Kite workspace actions">
+    <div className="stellar-sidebar-actions" role="group" aria-label="Arc workspace actions">
       <button type="button" onClick={() => applicationSidebarAction(onOpenSearch)} aria-label="Search and commands">
         <NavigationIcon id="command" size={18}/><span>Search</span><kbd>Ctrl K</kbd>
       </button>

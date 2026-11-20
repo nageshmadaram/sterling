@@ -70,7 +70,7 @@ export function InitialAccessFields({value,onChange}:{value:InitialAccess;onChan
     <fieldset><legend>Workspaces</legend><p>Grant access independently from showing each workspace in the chooser. Hidden workspaces cannot be requested by this user.</p>
       <div className="admin-workspace-access-head"><strong>Workspace</strong><span>Allow access</span><span>Show in menu</span></div>
       <div className="admin-workspace-access-grid">{(['kite','radio','tv'] as const).map(feature=><div className="admin-workspace-access-row" key={feature}>
-        <strong>{feature==='kite'?'Kite · trading':feature==='tv'?'Space · TV':'Echo · radio'}</strong>
+        <strong>{feature==='kite'?'Arc · trading':feature==='tv'?'Space · TV':'Echo · radio'}</strong>
         <label><input type="checkbox" aria-label={`Allow ${feature} access`} checked={value.features[feature]} onChange={e=>onChange({...value,features:{...value.features,[feature]:e.target.checked}})}/><span className="admin-sr-only">Allow access</span></label>
         <label><input type="checkbox" aria-label={`Show ${feature} in workspace chooser`} checked={value.visibility[feature]} onChange={e=>onChange({...value,visibility:{...value.visibility,[feature]:e.target.checked}})}/><span className="admin-sr-only">Show in menu</span></label>
       </div>)}</div>

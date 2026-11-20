@@ -35,7 +35,7 @@ for (const theme of themes) for (const width of [390,1440]) test(`@flow:workspac
   await page.goto('/');await expect(page.locator('html')).toHaveAttribute('data-startup','ready',{timeout:15000});
   const dialog=page.getByRole('dialog',{name:'Choose your workspace'});
   await expect(dialog).toBeVisible();
-  for (const name of ['Kite','Echo','Space']) await expect(dialog.getByRole('link',{name:`Open ${name}`,exact:true})).toBeVisible();
+  for (const name of ['Arc','Echo','Space']) await expect(dialog.getByRole('link',{name:`Open ${name}`,exact:true})).toBeVisible();
   await expect(dialog.locator('.st-workspace-model')).toHaveCount(0);
   await expect(dialog.getByRole('button',{name:'Close workspace selector'})).toBeFocused();
   const bounds=await dialog.boundingBox();expect(bounds!.x).toBeGreaterThanOrEqual(0);expect(bounds!.x+bounds!.width).toBeLessThanOrEqual(width+1);
@@ -90,7 +90,7 @@ for (const startScreen of ['chooser','overview'] as const) test(`@flow:workspace
     await expect(page.getByRole('dialog',{name:'Choose your workspace'})).toBeHidden();
   }finally{release();}
   if(startScreen==='chooser'){
-    const dialog=page.getByRole('dialog',{name:'Choose your workspace'});await expect(dialog).toBeVisible();await expect(dialog.getByRole('button',{name:'Open Kite',exact:true})).toHaveCount(0);await dialog.getByRole('button',{name:'Open Space',exact:true}).click();await expect(page).toHaveURL(/\/tv$/);
+    const dialog=page.getByRole('dialog',{name:'Choose your workspace'});await expect(dialog).toBeVisible();await expect(dialog.getByRole('button',{name:'Open Arc',exact:true})).toHaveCount(0);await dialog.getByRole('button',{name:'Open Space',exact:true}).click();await expect(page).toHaveURL(/\/tv$/);
   }else{
     await expect(page.locator('.st-workspace-model')).toHaveCount(2);await expect(page.getByRole('dialog',{name:'Choose your workspace'})).toBeHidden();
   }

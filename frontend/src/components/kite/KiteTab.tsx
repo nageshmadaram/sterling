@@ -377,11 +377,11 @@ export function KiteTab() {
   // The mobile footer remains mounted by its owning layout while this content
   // changes; closing never signs the user out or calls browser history.
   if(!mainViewTitle && content && !['dashboard','pr-report','release-tracker'].includes(nav)){
-    const title=NAV_OPTIONS.find(([id])=>id===nav)?.[1]||'KITE page';
+    const title=NAV_OPTIONS.find(([id])=>id===nav)?.[1]||'Arc page';
     content=<>
       <div className="kite-page-exit">
         <span>{title}</span>
-        <button type="button" aria-label={`Close ${title} and return to KITE Home`}
+        <button type="button" aria-label={`Close ${title} and return to Arc Home`}
           onClick={()=>handleNavClick('dashboard')}>← Back to Home</button>
       </div>
       {content}
