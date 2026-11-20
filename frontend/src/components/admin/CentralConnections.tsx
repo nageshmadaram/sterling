@@ -31,7 +31,7 @@ export function BrokerCard({ broker, users, targetUser }: { broker: KiteAccount;
   const assign = useMutation({ mutationFn: () => api.post<KiteAccount>(BASE + '/' + encodeURIComponent(broker.id) + '/assignment', { user_id: assignee, expected_user_id: broker.user_id, expected_updated_at_ms: broker.updated_at_ms }), onSuccess: changed => { setNotice('Assigned to '+(users.find(u=>u.id===changed.user_id)?.username||changed.user_id)+'. Saved broker session and password cleared; fresh authorized sign-in required.'); setAssignee(''); void qc.invalidateQueries({ queryKey: ['admin-brokers'] }); }, });
   const save = useMutation({ mutationFn: () => api.patch(BASE + '/' + encodeURIComponent(broker.id), {
     label, expected_updated_at_ms: broker.updated_at_ms, ...(key.trim() ? { api_key: key.trim() } : {}), ...(secret.trim() ? { api_secret: secret.trim() } : {}),
-  }), onSuccess: () => { setKey(''); setSecret(''); setEditing(false); setNotice('Connection saved. Reconnect from the assigned Kite workspace if credentials changed.'); void qc.invalidateQueries({ queryKey: ['admin-brokers'] }); },
+  }), onSuccess: () => { setKey(''); setSecret(''); setEditing(false); setNotice('Connection saved. Reconnect from the assigned Arc workspace if credentials changed.'); void qc.invalidateQueries({ queryKey: ['admin-brokers'] }); },
   onError: () => { setKey(''); setSecret(''); } });
   const remove = useMutation({ mutationFn: () => api.delete(BASE + '/' + encodeURIComponent(broker.id)),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ['admin-brokers'] }) });

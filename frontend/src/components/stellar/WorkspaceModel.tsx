@@ -46,7 +46,7 @@ export function WorkspaceJourney({workspace}:{workspace:Workspace}){
  const items=journeys[workspace];
  return <details className="st-workspace-journey">
   <summary>How it works<Glyph name="chevron-down" size={14}/></summary>
-  <div className="st-journey-steps" role="group" aria-label={`${workspace==='kite'?'Kite':workspace==='radio'?'Echo':'Space'} workflow`}>
+  <div className="st-journey-steps" role="group" aria-label={`${workspace==='kite'?'Arc':workspace==='radio'?'Echo':'Space'} workflow`}>
    {items.map((item,i)=><button type="button" key={item.name} aria-pressed={step===i} onClick={()=>setStep(i)}>{item.name}</button>)}
   </div>
   <p className="st-journey-detail" role="status">{items[step].detail}</p>
