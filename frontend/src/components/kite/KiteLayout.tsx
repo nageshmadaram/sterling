@@ -167,7 +167,7 @@ function titleCase(value: string): string {
   if (value === 'pcr') return 'PCR';
   if (value === 'changelog') return 'Release notes';
   if (value === 'todo') return 'To-do';
-  if (value === 'pr-report') return 'Pull Requests';
+  if (value === 'pr-report') return 'Releases';
   if (value === 'release-tracker') return 'Release Tracker';
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
