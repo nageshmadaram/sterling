@@ -1,4 +1,4 @@
-import {useEffect, useState, type ReactNode} from 'react';
+import {useEffect, useRef, useState, type ReactNode} from 'react';
 import {DEFAULT_EXPERIENCE_OPTIONS, NAV_OPTIONS, orderedNavigation, useExperienceOptions} from '../../store/useExperienceOptions';
 import {Glyph} from '../../art/glyphs/Glyph';
 import {applicationSidebarAction} from '../../hooks/useApplicationSidebarHost';
@@ -15,8 +15,15 @@ const GROUPS: {id: string; label: string; pages: readonly NavItem[]}[] = [
 function WorkflowGroup({label, active, current, initialOpen, children}: {
   label: string; active: boolean; current: NavItem; initialOpen: boolean; children: ReactNode;
 }) {
-  const [open, setOpen] = useState(initialOpen || active);
-  useEffect(() => {if (active) setOpen(true);}, [active, current]);
+  const [open, setOpen] = useState(initialOpen);
+  const previousCurrent=useRef(current);
+  // Default collapsed (Pinned lives in the parent shell). Reveal an active
+  // destination when the owner changes the page after this panel mounted.
+  useEffect(() => {
+    const changed=previousCurrent.current!==current;
+    previousCurrent.current=current;
+    if(changed&&active)setOpen(true);
+  }, [active,current]);
   return <details className="stellar-workflow-group" data-active={active||undefined} open={open}
     onToggle={event => setOpen(event.currentTarget.open)}>
     <summary>{label}<span aria-hidden="true"><Glyph name="chevron-right" size={14}/></span></summary>
@@ -47,7 +54,7 @@ export function KiteSidebarNavigation({activeNav, onNavigate, onOpenSearch, onOp
         const items = pages.filter(page => group.pages.includes(page.id));
         if (!items.length) return null;
         return <WorkflowGroup key={group.id} label={group.label} current={activeNav}
-          active={group.pages.includes(activeNav)} initialOpen={customOrder || group.id === 'trading'}>
+          active={group.pages.includes(activeNav)} initialOpen={false}>
           {items.map(page => <button key={page.id} type="button"
             aria-current={page.id === activeNav ? 'page' : undefined}
             onClick={() => {onNavigate(page.id); applicationSidebarAction();}}>
