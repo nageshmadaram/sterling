@@ -273,6 +273,13 @@ def _delivery_call(action):
         raise HTTPException(503, str(exc)) from None
 
 
+def _github_user_token(uid: str) -> str:
+    token = user_oauth.token_for(uid)
+    if not token:
+        raise delivery.Unavailable("Connect your GitHub account to view private release evidence")
+    return token
+
+
 def _github_visible(user):
     try:
         require_configuration(user, "integrations")
@@ -465,7 +472,7 @@ def release_control_evidence(
     if pr_number is not None and not 1 <= pr_number <= 1000000000:
         raise HTTPException(422, "Invalid pull request number")
     from app.services import github_release_control
-    return _delivery_call(lambda: github_release_control.collect(pr_number, user_oauth.token_for(user.user_id), repository))
+    return _delivery_call(lambda: github_release_control.collect(pr_number, _github_user_token(user.user_id), repository))
 
 
 @router.get("/release-tracker/index")
@@ -476,4 +483,4 @@ def release_tracker_index(response: Response, user: UserContext = Depends(get_cu
     if not _github_visible(user):
         raise HTTPException(403, "GitHub viewing permission required")
     from app.services import release_tracker_index as index
-    return _delivery_call(lambda: index.collect(user_oauth.token_for(user.user_id)))
+    return _delivery_call(lambda: index.collect(_github_user_token(user.user_id)))
