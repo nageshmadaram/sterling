@@ -52,7 +52,7 @@ export function App() {
       <QueryClientProvider client={queryClient}>
         <ConfirmProvider>
           <ThemedApp />
-          <StartupCurtain queryClient={queryClient} />
+          <StartupCurtain />
           <PublishedReleaseWatcher />
         </ConfirmProvider>
       </QueryClientProvider>

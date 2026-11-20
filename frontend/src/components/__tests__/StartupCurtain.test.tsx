@@ -33,27 +33,29 @@ it('keeps the verified shell usable during media switches but still masks fresh 
  ui.rerender(tree(true,true));expect(document.documentElement.dataset.startup).toBe('loading');expect(document.getElementById('root')).toHaveAttribute('inert');
 });
 
-it('on first load also waits for the first data to settle, capped so a stream cannot hold it', async () => {
-  const { QueryClient } = await import('@tanstack/react-query');
+it('releases a ready shell while a background query is still fetching', async () => {
+  const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
   const client = new QueryClient();
-  document.documentElement.dataset.startup = 'loading'; // as index.html ships
-  let finish!: (v: number) => void;
-  void client.fetchQuery({ queryKey: ['pcr'], queryFn: () => new Promise<number>(r => { finish = r; }) });
-  render(<StartupCurtain queryClient={client} />, { container: document.getElementById('root')! });
-  await act(() => vi.advanceTimersByTimeAsync(1000));
-  expect(document.documentElement.dataset.startup).toBe('loading');
-  finish(1);
-  await act(() => vi.advanceTimersByTimeAsync(400));
-  expect(document.documentElement.dataset.startup).toBe('ready');
-});
-it('lifts after the cap even if a query never settles', async () => {
-  const { QueryClient } = await import('@tanstack/react-query');
-  const client = new QueryClient();
-  document.documentElement.dataset.startup = 'loading'; // as index.html ships
-  void client.fetchQuery({ queryKey: ['stream'], queryFn: () => new Promise(() => {}) });
-  render(<StartupCurtain queryClient={client} />, { container: document.getElementById('root')! });
-  await act(() => vi.advanceTimersByTimeAsync(5000));
-  expect(document.documentElement.dataset.startup).toBe('loading');
-  await act(() => vi.advanceTimersByTimeAsync(1200));
-  expect(document.documentElement.dataset.startup).toBe('ready');
+  let finish!: (value: number) => void;
+  const request = client.fetchQuery({
+    queryKey: ['background'],
+    queryFn: () => new Promise<number>(resolve => { finish = resolve; }),
+  });
+  const tree = (busy: boolean) => <QueryClientProvider client={client}>
+    <Stage busy={busy}/><StartupCurtain/>
+  </QueryClientProvider>;
+  const ui = render(tree(true), { container: document.getElementById('root')! });
+  try {
+    await act(() => vi.advanceTimersByTimeAsync(64));
+    expect(document.getElementById('root')).toHaveAttribute('inert');
+    ui.rerender(tree(false));
+    await act(() => vi.advanceTimersByTimeAsync(32));
+    expect(client.isFetching()).toBe(1);
+    expect(document.documentElement.dataset.startup).toBe('ready');
+    expect(document.getElementById('root')).not.toHaveAttribute('inert');
+  } finally {
+    finish(1);
+    await request;
+    client.clear();
+  }
 });

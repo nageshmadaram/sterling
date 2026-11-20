@@ -551,3 +551,27 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
   "reconciliation": "Create/find corresponding real KITE To-do, save actual PR and commit/evidence, read back 12-character ID and replace pending reference."
 }
 ```
+
+```sterling-work-record
+{
+  "id": "pending:frontend-startup-readiness",
+  "status": "pending",
+  "title": "Release the frontend shell when required startup stages finish",
+  "branch": "perf/frontend-startup-readiness",
+  "goal": "Improve sign-in and workspace reload readiness",
+  "scope": "Frontend boot curtain and its regression suite",
+  "blocker": "Configured KITE backend runtime and live tracker unavailable in the execution workspace.",
+  "plan": [
+    "Remove the global query quiet timer",
+    "Verify explicit readiness gates and background fetch independence",
+    "Continue the page and performance audit"
+  ],
+  "verification": [
+    "Reload with a slow background query and check the shell becomes usable after authentication and required stages complete."
+  ],
+  "validation": [
+    "StartupCurtain suite passed all four tests with repository dependencies in jsdom. Browser and production performance budgets pending."
+  ],
+  "reconciliation": "Find or create the live KITE item, save branch and verification details, and read the item back."
+}
+```
