@@ -11,7 +11,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 /**
  * IPTV runs in an opaque-origin sandbox. The TV application's inline player
- * scripts and third-party playlists MUST NOT share Sterling's origin/storage,
+ * scripts and third-party playlists MUST NOT share SterlingHQ's origin/storage,
  * auth cookies, bearer tokens, broker APIs, or DOM.
  *
  * Only the explicitly allowlisted TV preferences cross the boundary; messages are accepted
@@ -73,7 +73,7 @@ export function TvWorkspace({onState,onPlayerState,active=true}:{active?:boolean
   const documentAccess = useProtectedMediaDocument('tv', reloadKey);
 
   // The authenticated host is interactive while this optional media iframe loads.
-  // A slow/broken player must never re-lock all Sterling touch controls.
+  // A slow/broken player must never re-lock all SterlingHQ touch controls.
   useStartupPending(false);
 
   const onLoad = useCallback(() => {
@@ -167,7 +167,7 @@ export function TvWorkspace({onState,onPlayerState,active=true}:{active?:boolean
 
   return (
     <section
-      aria-label="Sterling TV workspace"
+      aria-label="SterlingHQ TV workspace"
       data-testid="sterling-tv-workspace" aria-busy={!loaded&&!failed&&!documentAccess.error}
       style={{ position: 'relative', flex: 1, minWidth: 0, minHeight: 0,
         display: 'flex', overflow: 'hidden', background: lightPlayerShell ? '#f7f9fc' : '#0f0f0f' }}
@@ -192,7 +192,7 @@ export function TvWorkspace({onState,onPlayerState,active=true}:{active?:boolean
       {documentAccess.url && <iframe
         key={reloadKey}
         ref={ref}
-        title="Sterling TV player"
+        title="SterlingHQ TV player"
         data-testid="sterling-tv-frame"
         src={documentAccess.url}
         loading="eager"
