@@ -115,7 +115,7 @@ export function ChangelogPane(){
     <header className="rn-head">
       <h2>Release notes</h2>
       <p aria-label="Installed application build">
-        {history?`Version ${history.version}`:'Sterling'} · build <code>{BUILT_SHA==='UNKNOWN'?'unknown':BUILT_SHA.slice(0,12)}</code>
+        {history?`Version ${history.version}`:'SterlingHQ'} · build <code>{BUILT_SHA==='UNKNOWN'?'unknown':BUILT_SHA.slice(0,12)}</code>
         {built&&<> · installed {built.toLocaleDateString(undefined,{day:'numeric',month:'short'})}</>}
       </p>
     </header>

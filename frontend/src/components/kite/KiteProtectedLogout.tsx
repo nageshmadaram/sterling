@@ -37,17 +37,17 @@ export function KiteProtectedLogout({
       {position && <p className="kite-logout-position">Broker-reported position: <code>{position}</code></p>}
       <p>
         Your broker position stays open when you sign out. You can sign out of
-        Sterling now, without disconnecting its Kite monitoring.
+        SterlingHQ now, without disconnecting its Kite monitoring.
       </p>
       <button type="button" className="kite-logout-local-signout" onClick={onSignOutSterling}>
-        Sign out of Sterling
+        Sign out of SterlingHQ
       </button>
       {position && <>
-        <p>You can also disconnect the Kite API while keeping your broker position. Sterling will stop monitoring this account. Existing positions, orders, GTTs and their protection must be managed directly in Kite.</p>
+        <p>You can also disconnect the Kite API while keeping your broker position. SterlingHQ will stop monitoring this account. Existing positions, orders, GTTs and their protection must be managed directly in Kite.</p>
         <label className="kite-logout-acknowledge">
           <input type="checkbox" checked={acknowledged}
             onChange={event => setAcknowledged(event.target.checked)}/>
-          <span>I understand Sterling will stop monitoring and managing this Kite account, even though positions remain open.</span>
+          <span>I understand SterlingHQ will stop monitoring and managing this Kite account, even though positions remain open.</span>
         </label>
         <button type="button" className="kite-logout-explicit-disconnect"
           disabled={!acknowledged || isPending} onClick={onDisconnect}>

@@ -13,7 +13,7 @@ export const newAccess=():InitialAccess=>({features:{kite:false,radio:false,tv:f
  */
 export type SterlingTier='basic'|'pro'|'pro-plus';
 export const TIER_LABELS:Record<SterlingTier,string>={
- basic:'Sterling Basic',pro:'Sterling Pro','pro-plus':'Sterling Pro+',
+ basic:'SterlingHQ Basic',pro:'SterlingHQ Pro','pro-plus':'SterlingHQ Pro+',
 };
 export const TIER_DETAILS:Record<SterlingTier,string>={
  basic:'Echo radio and Space television only. No Kite or configuration editing.',
@@ -42,7 +42,7 @@ export function presetForTier(tier:SterlingTier):InitialAccess {
   },
  };
 }
-export type TierObserved='Administrator'|'Sterling Basic'|'Sterling Pro'|'Sterling Pro+'|'Custom / restricted'|'Suspended';
+export type TierObserved='Administrator'|'SterlingHQ Basic'|'SterlingHQ Pro'|'SterlingHQ Pro+'|'Custom / restricted'|'Suspended';
 export function observedTier(
  account:{role:'admin'|'user';active:boolean;features:{kite:boolean;radio:boolean;tv:boolean}},
  canEdit:boolean,
@@ -50,9 +50,9 @@ export function observedTier(
  if(account.role==='admin')return 'Administrator';
  if(!account.active)return 'Suspended';
  const {kite,radio,tv}=account.features;
- if(!kite&&!canEdit&&radio&&tv)return 'Sterling Basic';
- if(kite&&radio&&tv&&canEdit)return 'Sterling Pro+';
- if(kite&&radio&&tv&&!canEdit)return 'Sterling Pro';
+ if(!kite&&!canEdit&&radio&&tv)return 'SterlingHQ Basic';
+ if(kite&&radio&&tv&&canEdit)return 'SterlingHQ Pro+';
+ if(kite&&radio&&tv&&!canEdit)return 'SterlingHQ Pro';
  return 'Custom / restricted';
 }
 export function hasDelegatedEditing(configuration:Record<string,{visible:boolean;grants:{action:string;resource_id:string;expires_at_ms:number|null}[]}>|undefined, now=Date.now()):boolean {

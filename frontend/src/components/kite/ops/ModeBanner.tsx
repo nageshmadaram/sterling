@@ -29,7 +29,7 @@ export function ModeBanner({
   unreachable?: boolean;
 }) {
   const banner = unreachable
-    ? { text: 'STERLING UNREACHABLE — STATE UNKNOWN, TREAT AS BLOCKED', tone: 'err' as const }
+    ? { text: 'SterlingHQ UNREACHABLE — STATE UNKNOWN, TREAT AS BLOCKED', tone: 'err' as const }
     : BANNERS[mode as ProductionMode] ?? BANNERS.UNKNOWN;
   const tone = TONES[banner.tone];
 

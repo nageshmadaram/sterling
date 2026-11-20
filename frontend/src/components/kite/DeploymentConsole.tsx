@@ -141,7 +141,7 @@ export function DeploymentConsole({report,selectedTarget,selectedPr}:{
   </p>}
   <div className="deploy-v2-command">
    <div><strong>{settings.action==='plan'?'Preview release plan':'Host publication command'}</strong>
-    <span>Run only on the Sterling Ubuntu host after reviewing its effect.</span></div>
+    <span>Run only on the SterlingHQ Ubuntu host after reviewing its effect.</span></div>
    {plan.reason?<p role="alert">{plan.reason}</p>:
     <><pre aria-label="Generated deployment command"><code>{plan.command}</code></pre>
      <button type="button" onClick={()=>void copy()}>{copied?'Copied command':'Copy command'}</button>

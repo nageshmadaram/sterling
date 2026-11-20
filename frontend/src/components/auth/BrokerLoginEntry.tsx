@@ -17,11 +17,11 @@ export function BrokerLoginEntry() {
       try {
         const me = await api.get<{ user_id: string }>('/api/v1/auth/me');
         if (!active) return;
-        if (!me.user_id) throw new Error('Sign in to Sterling before opening broker login.');
-        if (profile && me.user_id !== profile) throw new Error('Sign in with the Sterling profile that owns this broker login.');
+        if (!me.user_id) throw new Error('Sign in to SterlingHQ before opening broker login.');
+        if (profile && me.user_id !== profile) throw new Error('Sign in with the SterlingHQ profile that owns this broker login.');
         const owned = await api.get<{ accounts: { id: string }[] }>('/api/v1/kite/accounts');
         if (!active) return;
-        if (account && !owned.accounts.some(a => a.id === account)) throw new Error('This broker login is not linked to your Sterling profile.');
+        if (account && !owned.accounts.some(a => a.id === account)) throw new Error('This broker login is not linked to your SterlingHQ profile.');
         qc.setQueryData(['kite-accounts'], owned);
         for (const key of ['broker_login', 'broker_account', 'broker_profile']) url.searchParams.delete(key);
         window.history.replaceState(window.history.state, '', url.href);

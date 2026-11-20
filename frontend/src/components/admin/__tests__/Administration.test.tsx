@@ -60,7 +60,7 @@ it('refuses another user’s cached GitHub policy as the selected user’s statu
  expect(screen.getByRole('button',{name:'Retry GitHub access'})).toBeVisible();
 });
 
-it('opens creation with access controls directly from the directory',async()=>{show();fireEvent.click(await screen.findByRole('button',{name:'Add user'}));expect(await screen.findByRole('form',{name:'Create Sterling user'})).toBeVisible();expect(screen.getByLabelText('Allow tv access')).toBeVisible();expect(screen.getByLabelText('Telegram settings')).toBeVisible();});
+it('opens creation with access controls directly from the directory',async()=>{show();fireEvent.click(await screen.findByRole('button',{name:'Add user'}));expect(await screen.findByRole('form',{name:'Create SterlingHQ user'})).toBeVisible();expect(screen.getByLabelText('Allow tv access')).toBeVisible();expect(screen.getByLabelText('Telegram settings')).toBeVisible();});
 it('filters users by name and exposes an empty search state',async()=>{show();fireEvent.change(await screen.findByRole('searchbox',{name:'Find a user'}),{target:{value:'no-such-member'}});expect(screen.queryByLabelText('Select Member')).toBeNull();expect(screen.getByText('No users match your search.')).toBeVisible();});
 it('offers the system Telegram bot on the administrator\'s Telegram tab only',async()=>{
  const admin={...member,id:'default',username:'admin',role:'admin'};
@@ -83,7 +83,7 @@ it('offers the system Telegram bot on the administrator\'s Telegram tab only',as
  expect(screen.queryByRole('heading',{name:'Administrator Bot'})).toBeNull();
  fireEvent.click(sections.getByRole('button',{name:'Bot connections'}));
  expect(await screen.findByRole('heading',{name:'Administrator Bot'})).toBeVisible();
- expect(screen.getByRole('heading',{name:'Sterling User Bot'})).toBeVisible();
+ expect(screen.getByRole('heading',{name:'SterlingHQ User Bot'})).toBeVisible();
  expect(api.put).not.toHaveBeenCalled();expect(api.post).not.toHaveBeenCalled();
 });
 
@@ -120,7 +120,7 @@ it('does not offer GitHub access changes for an inactive selected user',async()=
 it('renders a semantic interactive authorization model without changing any grant',async()=>{
  show();
  await screen.findByRole('heading',{name:'Member'});
- expect(screen.getByRole('heading',{name:'One administrator. Three Sterling experiences.'})).toBeVisible();
+ expect(screen.getByRole('heading',{name:'One administrator. Three SterlingHQ experiences.'})).toBeVisible();
  const toggle=screen.getByRole('button',{name:'Explore access layers'});
  expect(toggle).toHaveAttribute('aria-pressed','false');
  fireEvent.click(toggle);
@@ -135,15 +135,15 @@ it('labels only server-certified tiers and filters by them',async()=>{
   :base(url));
  show();
  await screen.findByRole('heading',{name:'Member'});
- expect(screen.getAllByText('Sterling Basic').length).toBeGreaterThan(0);
- fireEvent.change(screen.getByRole('combobox',{name:'Account tier'}),{target:{value:'Sterling Pro+'}});
+ expect(screen.getAllByText('SterlingHQ Basic').length).toBeGreaterThan(0);
+ fireEvent.change(screen.getByRole('combobox',{name:'Account tier'}),{target:{value:'SterlingHQ Pro+'}});
  expect(screen.getByText('No users match your search.')).toBeVisible();
  expect(api.put).not.toHaveBeenCalled();
 });
 it('offers initial account templates but does not send them until Save user',async()=>{
  show();
  fireEvent.click(await screen.findByRole('button',{name:'Add user'}));
- const tier=await screen.findByRole('button',{name:/Sterling Basic.*Apply template/});
+ const tier=await screen.findByRole('button',{name:/SterlingHQ Basic.*Apply template/});
  fireEvent.click(tier);
  expect(tier).toHaveAttribute('aria-pressed','true');
  expect(screen.getByRole('checkbox',{name:'Allow kite access'})).not.toBeChecked();
@@ -158,17 +158,17 @@ it('keeps an unsaved access draft when a tier shortcut is cancelled',async()=>{
  await screen.findByRole('heading',{name:'Member'});
  fireEvent.click(screen.getByRole('button',{name:'Access'}));
  fireEvent.click(await screen.findByRole('checkbox',{name:'Allow kite access'}));
- const tiers=screen.getByRole('region',{name:'Observed Sterling account tiers'});
- fireEvent.click(within(tiers).getByRole('button',{name:/Sterling Basic/}));
+ const tiers=screen.getByRole('region',{name:'Observed SterlingHQ account tiers'});
+ fireEvent.click(within(tiers).getByRole('button',{name:/SterlingHQ Basic/}));
  const dialog=await screen.findByRole('alertdialog',{name:'Discard unsaved changes?'});
  fireEvent.click(within(dialog).getByRole('button',{name:'Cancel'}));
  expect(screen.getByRole('checkbox',{name:'Allow kite access'})).toBeChecked();
  expect(screen.getByRole('combobox',{name:'Account tier'})).toHaveValue('all');
- fireEvent.click(within(tiers).getByRole('button',{name:/Sterling Basic/}));
+ fireEvent.click(within(tiers).getByRole('button',{name:/SterlingHQ Basic/}));
  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button',{name:'Discard'}));
  await waitFor(()=>expect(screen.queryByRole('checkbox',{name:'Allow kite access'})).toBeNull());
- expect(screen.getByRole('combobox',{name:'Account tier'})).toHaveValue('Sterling Basic');
- expect(within(tiers).getByRole('button',{name:/Sterling Basic/})).toHaveAttribute('aria-pressed','true');
+ expect(screen.getByRole('combobox',{name:'Account tier'})).toHaveValue('SterlingHQ Basic');
+ expect(within(tiers).getByRole('button',{name:/SterlingHQ Basic/})).toHaveAttribute('aria-pressed','true');
  expect(api.put).not.toHaveBeenCalled();
 });
 

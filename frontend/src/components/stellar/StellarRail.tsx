@@ -120,7 +120,7 @@ export function StellarRail({current,granted,administrator,onNavigate}:Props) {
       aria-hidden={isMobile && !open} inert={isMobile && !open}>
       <div className="stellar-rail-brand">
         <span className="stellar-rail-logo"><SterlingLogo size={29}/></span>
-        <div><strong>STERLINGHQ</strong><small>YOUR WORKSPACE</small></div>
+        <div><strong>SterlingHQ</strong><small>YOUR WORKSPACE</small></div>
         <button ref={closeRef} type="button" className="stellar-rail-close"
           aria-label="Close navigation" onClick={()=>setOpen(false)}>
           <Glyph name="close" size={18}/>

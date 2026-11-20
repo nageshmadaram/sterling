@@ -31,8 +31,8 @@ const features:Feature[]=['kite','radio','tv'];
 const names:Record<Feature,string>={kite:'Kite',radio:'Echo',tv:'Space'};
 const time=(value:number|null)=>value?new Date(value).toLocaleString():'Not recorded';
 const accountLabels:Record<AccountType,string>={
- administrator:'Administrator',sterling_pro_plus:'Sterling Pro+',sterling_pro:'Sterling Pro',
- sterling_basic:'Sterling Basic',custom:'Custom / restricted',suspended:'Suspended',
+ administrator:'Administrator',sterling_pro_plus:'SterlingHQ Pro+',sterling_pro:'SterlingHQ Pro',
+ sterling_basic:'SterlingHQ Basic',custom:'Custom / restricted',suspended:'Suspended',
 };
 function tierFor(person:Person){
  // An older backend cannot certify a tier: do not infer elevated access
@@ -110,7 +110,7 @@ export default function Administration(){
   if(capabilities.isError)return <main className="administration"><p role="alert">Administration unavailable.</p><button className="bac-btn" onClick={()=>void capabilities.refetch()}>Retry</button></main>;
   if(!allowed)return <main className="administration"><p role="alert">Administrator access required.</p></main>;
   return <main id="sterling-main" tabIndex={-1} data-page-kind="directory" className="administration admin-directory" data-person-open={personOpen}>
-    {control ? <PageHeader title="People & access" description="Manage people, scoped permissions and service connections." context="Administration" actions={<button className="sdl-btn sdl-btn--primary sdl-btn--regular" onClick={()=>void openCreate()}>Add user</button>}/> : (<header className="directory-heading"><div><span className="admin-brand">STERLING · ADMINISTRATOR</span><h1>Administration</h1><p>Manage people, permissions and service connections.</p></div><button className="bac-btn bac-btn-primary" onClick={()=>void openCreate()}>Add user</button></header>)}
+    {control ? <PageHeader title="People & access" description="Manage people, scoped permissions and service connections." context="Administration" actions={<button className="sdl-btn sdl-btn--primary sdl-btn--regular" onClick={()=>void openCreate()}>Add user</button>}/> : (<header className="directory-heading"><div><span className="admin-brand" style={{textTransform:"none"}}>SterlingHQ · Administrator</span><h1>Administration</h1><p>Manage people, permissions and service connections.</p></div><button className="bac-btn bac-btn-primary" onClick={()=>void openCreate()}>Add user</button></header>)}
     <div className="admin-workspace">
     <nav className="admin-tabs admin-sections" aria-label="Administration sections">
       {([['people',`Users · ${users.length}`,'account'],['requests',`Requests${pending.length?' · '+pending.length:''}`,'orders'],['brokers','Brokers','connect'],['telegram','Telegram','command'],['accounts','Login accounts','settings']] as const).map(([id,label,icon])=><button type="button" key={id} aria-current={section===id?'page':undefined} onClick={()=>void chooseSection(id)}><NavigationIcon id={icon} size={16}/><span>{label}</span></button>)}
@@ -120,8 +120,8 @@ export default function Administration(){
     <section className="admin-account-hero" aria-label="Account architecture">
       <div className="admin-account-hero-copy">
         <span className="admin-hero-eyebrow">ACCESS ARCHITECTURE · SINGLE OPERATOR</span>
-        <h2>One administrator. Three Sterling experiences.</h2>
-        <p>Account tiers represent observed grants, not standalone authority. All permission changes are verified and persisted by Sterling's server.</p>
+        <h2>One administrator. Three SterlingHQ experiences.</h2>
+        <p>Account tiers represent observed grants, not standalone authority. All permission changes are verified and persisted by SterlingHQ's server.</p>
         <div className="admin-tier-legend">
           <span>Administrator <b>1 designated identity</b></span>
           <span>Pro+ <b>Scoped configuration edits</b></span>
@@ -141,8 +141,8 @@ export default function Administration(){
           onClick={()=>setModelExpanded(value=>!value)}>{modelExpanded?'Collapse layers':'Explore access layers'}</button>
       </div>
     </section>
-    <section className="admin-tier-statistics" aria-label="Observed Sterling account tiers">
-     {(['Administrator','Sterling Pro+','Sterling Pro','Sterling Basic','Custom / restricted','Suspended','Tier unverified'] as const).map(tier=>
+    <section className="admin-tier-statistics" aria-label="Observed SterlingHQ account tiers">
+     {(['Administrator','SterlingHQ Pro+','SterlingHQ Pro','SterlingHQ Basic','Custom / restricted','Suspended','Tier unverified'] as const).map(tier=>
       <button type="button" key={tier} aria-pressed={tierFilter===tier} onClick={()=>void chooseTier(tier)}>
         <strong>{users.filter(u=>tierFor(u)===tier).length}</strong><span>{tier}</span>
       </button>)}
@@ -156,7 +156,7 @@ export default function Administration(){
     <div className="directory-layout">
       <section className="directory-people" aria-label="User directory">
         <div className="directory-list-heading"><div><h2>People</h2><span>{shown.length} {shown.length===1?'account':'accounts'}</span></div><button type="button" aria-label={ascending?'Sort names descending':'Sort names ascending'} onClick={()=>setAscending(value=>!value)}>Name {ascending?'↑':'↓'}</button></div>
-        <div className="directory-search"><label>Find a user<input type="search" placeholder="Name or broker identity" value={search} onChange={e=>setSearch(e.target.value)}/></label><label>Account status<select value={status} onChange={e=>setStatus(e.target.value)}><option value="all">All accounts</option><option value="active">Active logins</option><option value="suspended">Suspended logins</option></select></label><label>Account tier<select value={tierFilter} onChange={e=>setTierFilter(e.target.value)}><option value="all">All tiers</option>{(['Administrator','Sterling Pro+','Sterling Pro','Sterling Basic','Custom / restricted','Suspended','Tier unverified'] as const).map(tier=><option key={tier} value={tier}>{tier}</option>)}</select></label></div>
+        <div className="directory-search"><label>Find a user<input type="search" placeholder="Name or broker identity" value={search} onChange={e=>setSearch(e.target.value)}/></label><label>Account status<select value={status} onChange={e=>setStatus(e.target.value)}><option value="all">All accounts</option><option value="active">Active logins</option><option value="suspended">Suspended logins</option></select></label><label>Account tier<select value={tierFilter} onChange={e=>setTierFilter(e.target.value)}><option value="all">All tiers</option>{(['Administrator','SterlingHQ Pro+','SterlingHQ Pro','SterlingHQ Basic','Custom / restricted','Suspended','Tier unverified'] as const).map(tier=><option key={tier} value={tier}>{tier}</option>)}</select></label></div>
         <label className="directory-select-all"><input type="checkbox" disabled={bulk.isPending} checked={shown.some(user=>user.active)&&shown.filter(user=>user.active).every(user=>checked.includes(user.id))} onChange={event=>setChecked(event.target.checked?shown.filter(user=>user.active).map(user=>user.id):[])}/>Select all</label>
         {!shown.length&&<p className="admin-empty">{users.length?'No users match your search.':'No users to display.'}</p>}
         {shown.map(user=><div className={`directory-person ${selected===user.id?'selected':''}`} key={user.id}>
@@ -193,7 +193,7 @@ export default function Administration(){
             {directory.data?.brokers.filter(broker=>broker.user_id===person.id).map(broker=>
               <BrokerCard key={`${person.id}:${broker.id}`} broker={broker} users={users} targetUser={person.id}/>)}
             {!directory.data?.brokers.some(broker=>broker.user_id===person.id)&&
-              <p>No broker profiles are assigned to this Sterling user. Open Broker Accounts Studio to create or reassign one.</p>}
+              <p>No broker profiles are assigned to this SterlingHQ user. Open Broker Accounts Studio to create or reassign one.</p>}
           </section>}
           {detail==='telegram'&&(person.id==='default'?<SystemTelegramBot/>:<TelegramUserAccessCard userId={person.id} name={person.username} onOpenBotSetup={() => void chooseSection('telegram')}/>)}
           {detail==='github'&&(person.active?<AssignedGitHub key={person.id} person={person} currentUserId={directory.data?.current_user_id} onAccess={()=>void chooseDetail('access',true)}/>:<p>This account is inactive. Activate it before granting GitHub viewing access. GitHub setup is managed from Releases.</p>)}

@@ -62,7 +62,7 @@ try {
 </script>
 <style>
 :root{color-scheme:light;--login-bg:#fff;--login-surface:#fafafa;--login-text:#444;--login-muted:#646464;--login-border:#e0e0e0;--login-accent:#ff5722;--login-on-accent:#fff;--login-action-bg:#fff5f0;--login-action-ink:#b94714;--login-action-border:#ff5722;--login-action-hover:#fff0e8;--login-action-pressed:#ffece6;font:14px Inter,system-ui,-apple-system,Segoe UI,sans-serif;background:var(--login-bg);color:var(--login-text)}
-*{box-sizing:border-box}body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:clamp(20px,4vw,48px) 16px}main{width:min(100%,472px);min-width:0}.brand{letter-spacing:.19em;color:var(--login-accent);font-size:13px;font-weight:800;margin-bottom:18px}
+*{box-sizing:border-box}body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:clamp(20px,4vw,48px) 16px}main{width:min(100%,472px);min-width:0}.brand{letter-spacing:-.015em;color:var(--login-accent);font-size:13px;font-weight:800;margin-bottom:18px}
 section{background:var(--login-bg);border:1px solid var(--login-border);border-radius:16px;padding:clamp(22px,4vw,36px);box-shadow:0 10px 38px #10223814;overflow-wrap:anywhere}h1{font-size:clamp(22px,3vw,27px);letter-spacing:-.035em;line-height:1.25;margin:0 0 16px}p{line-height:1.65;color:var(--login-muted);margin:0 0 18px}label{display:block;font-size:13px;font-weight:650;margin:18px 0 8px}
 input{width:100%;min-width:0;min-height:48px;padding:11px 12px;border:1px solid var(--login-border);border-radius:9px;background:var(--login-bg);color:inherit;font:inherit;font-size:16px}input[type=checkbox]{min-height:auto;accent-color:var(--login-accent)}:focus-visible{outline:2px solid var(--login-accent);outline-offset:2px}input:focus{outline:2px solid var(--login-accent);outline-offset:1px}button,a{touch-action:manipulation}button{font:inherit;cursor:pointer}button:disabled{opacity:.6;cursor:default}button.primary{display:block;width:100%;min-height:48px;padding:11px 18px;border:1px solid var(--login-action-border);background:var(--login-action-bg);color:var(--login-action-ink);border-radius:9px;font-size:14px;font-weight:700;margin-top:20px}.secondary{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;border:0;background:transparent;color:var(--login-text);padding:10px 12px;font:inherit;font-weight:650;text-decoration:none;border-radius:9px}
 .status{margin:16px 0 0;color:var(--login-error,#b42318);min-height:1.4em;overflow-wrap:anywhere}.help{font-size:13px;color:var(--login-muted)}pre{white-space:pre-wrap;overflow-wrap:anywhere;user-select:all;font-size:12px;line-height:1.6;padding:12px;background:var(--login-surface);border:1px solid var(--login-border);border-radius:9px}#qr{background:white;border-radius:8px;width:fit-content;margin:12px auto;padding:7px}canvas{display:block;max-width:100%}[hidden]{display:none!important}.action-row{display:flex;flex-wrap:wrap;align-items:center;gap:9px}.action-row>*{flex:1}.action-row a{background:var(--login-action-bg);color:var(--login-action-ink);border:1px solid var(--login-action-border)}
@@ -77,7 +77,7 @@ button.primary:focus-visible,.action-row a:focus-visible{outline:2px solid var(-
    for MFA, session persistence, clipboard-on-click, Telegram and recovery. */
 body{display:flex;flex-direction:column;justify-content:flex-start;align-items:center;min-height:100dvh;padding:clamp(26px,7vh,70px) 18px 30px}
 main{width:min(100%,420px);margin:0 auto}
-.brand{font-size:12px;font-weight:800;letter-spacing:.23em;margin:0 0 18px 3px}
+.brand{font-size:14px;font-weight:750;letter-spacing:-.015em;margin:0 0 18px 3px}
 section{padding:clamp(22px,5vw,33px);border-radius:19px;box-shadow:0 14px 42px #1022380d}
 .step-caption{font-size:10px;font-weight:800;letter-spacing:.17em;color:var(--login-muted);margin-bottom:9px}
 h1{font-size:clamp(26px,5.5vw,30px);margin-bottom:8px}
@@ -192,7 +192,7 @@ html[data-login-presentation="experience"] .login-presentation-choice button:foc
 
 </style></head>
 <body><main>
-<div class="login-top"><div class="brand">STERLINGHQ</div><nav class="login-info" aria-label="Information"><a href="/about">About</a><a href="/help">Help</a></nav>
+<div class="login-top"><div class="brand">SterlingHQ</div><nav class="login-info" aria-label="Information"><a href="/about">About</a><a href="/help">Help</a></nav>
 <div class="login-presentation-choice" role="group" aria-label="Choose login design">
 <button type="button" data-login-choice="classic" aria-pressed="true">Classic</button>
 <button type="button" data-login-choice="experience" aria-pressed="false">New</button>

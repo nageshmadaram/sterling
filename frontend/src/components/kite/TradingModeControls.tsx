@@ -284,7 +284,7 @@ export function TradingModeControls() {
           <div style={S.modeLabel}>AUTOMATIC ENTRY</div>
           <div style={S.modeDesc}>
             {auto
-              ? 'ALGO is on: Sterling places trades for you. Safety checks still apply.'
+              ? 'ALGO is on: SterlingHQ places trades for you. Safety checks still apply.'
               : 'MANUAL: you place every trade yourself.'}
           </div>
         </div>
@@ -322,7 +322,7 @@ export function TradingModeControls() {
       <div style={{ marginTop: 16 }}>
         <div style={S.modeLabel}>STRATEGY MODE</div>
         <div style={{ ...S.modeDesc, marginBottom: 4 }}>
-          For each strategy: MANUAL means you place trades. ALGO means Sterling places real-money trades for you.
+          For each strategy: MANUAL means you place trades. ALGO means SterlingHQ places real-money trades for you.
         </div>
         <StrategyModeSelector />
       </div>

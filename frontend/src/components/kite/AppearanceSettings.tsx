@@ -30,7 +30,7 @@ export function AppearanceSettings({embedded = false}: {embedded?: boolean} = {}
   const choose = (p: ThemePreset) => { setTheme(p.dark ? 'dark' : 'light'); update({ preset: p.id, base: p.dark ? 'dark' : 'light', accent: '', background: 'plain' }); setPreview(null); setMessage(`${p.name} applied.`); };
   const shown = THEME_PRESETS;
   return <section className="appearance-settings" aria-label="Themes and appearance">
-    <header className="appearance-heading"><div><div className="appearance-eyebrow">EXPERIENCE / APPEARANCE</div><h2>Themes & appearance</h2><p>Sterling Control, Meridian, Stellar, Magic, Europe (KITE) and Classic, each in light and dark where available. Your choice is kept across reloads.</p></div><span className="appearance-current">{current?.name ?? `Classic ${base}`} · selected</span></header>
+    <header className="appearance-heading"><div><div className="appearance-eyebrow">EXPERIENCE / APPEARANCE</div><h2>Themes & appearance</h2><p>SterlingHQ Control, Meridian, Stellar, Magic, Europe (KITE) and Classic, each in light and dark where available. Your choice is kept across reloads.</p></div><span className="appearance-current">{current?.name ?? `Classic ${base}`} · selected</span></header>
     <fieldset className="appearance-start-screen">
       <legend>After sign-in</legend>
       <p>Choose your starting screen. This choice saves with your account.</p>

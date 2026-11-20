@@ -40,7 +40,7 @@ it('shows one obvious administrator setup instead of an empty PR list when disco
 it('explains the administrator dependency to viewers without exposing setup permission',async()=>{
  mock.get.mockResolvedValue({connected:false,configured:false,can_configure:false,access_allowed:true});
  show();
- expect(await screen.findByText(/administrator needs to connect the private Sterling repository/)).toBeVisible();
+ expect(await screen.findByText(/administrator needs to connect the private SterlingHQ repository/)).toBeVisible();
  expect(screen.queryByTestId('pr-list')).toBeNull();
 });
 it('keeps partial tracker evidence available with explicit caveat when GitHub is disconnected',async()=>{

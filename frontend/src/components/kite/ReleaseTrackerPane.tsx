@@ -55,8 +55,8 @@ function readIndex(input:unknown):Index{
 }
 function State({value}:{value:ReleaseState}){return <span className="rt-state" data-state={value}>{value}</span>;}
 const PINNED:{repo:Repo;target:string;label:string}[]=[
- {repo:'sterling',target:'main',label:'Sterling main'},
- {repo:'sterling',target:'pr:465',label:'Sterling PR 465'},
+ {repo:'sterling',target:'main',label:'SterlingHQ main'},
+ {repo:'sterling',target:'pr:465',label:'SterlingHQ PR 465'},
  {repo:'sterling',target:'pr:567',label:'Phase 1 PR 567'},
  {repo:'sterling',target:'pr:568',label:'Phase 2 PR 568'},
  {repo:'sterling-v2',target:'main',label:'Sterling V2 main'},
@@ -197,7 +197,7 @@ export function ReleaseTrackerPane(){
      <State value={known?'verified':indexStale&&t.item?'stale':'unverified'}/></button>;
    })}</div>
    <form className="rt-add" onSubmit={event=>{event.preventDefault();add();}}>
-    <label>Repository <select value={repoInput} onChange={e=>setRepoInput(e.target.value as Repo)}><option value="sterling">Sterling</option><option value="sterling-v2">Sterling V2</option></select></label>
+    <label>Repository <select value={repoInput} onChange={e=>setRepoInput(e.target.value as Repo)}><option value="sterling">SterlingHQ</option><option value="sterling-v2">Sterling V2</option></select></label>
     <label>Track another PR <input inputMode="numeric" aria-label="Additional PR number" placeholder="PR number" value={prInput} onChange={e=>setPrInput(e.target.value)} maxLength={9}/></label>
     <button type="submit" disabled={!/^[1-9]\d{0,8}$/.test(prInput)}>Inspect PR</button>
    </form>
@@ -236,7 +236,7 @@ export function ReleaseTrackerPane(){
     {runtime.runtime.sites.map(site=><div key={site.id}><small>{site.id} served identity</small>
       <code>{site.sha||'Not observed'}</code><State value={Date.now()-Date.parse(runtime.runtime.observed_at)>45_000?'stale':site.verified?'verified':'unverified'}/></div>)}
    </div>}
-   <p className="rt-note">A matched served SHA is not a deployment receipt, successful backend upgrade, rollback proof or production authorization. V2 release work is never assumed deployed to Sterling.</p>
+   <p className="rt-note">A matched served SHA is not a deployment receipt, successful backend upgrade, rollback proof or production authorization. V2 release work is never assumed deployed to SterlingHQ.</p>
   </section>
   <div className="rt-two">
    <section className="rt-panel" aria-label="Blocker board"><header><h2>Blocker board</h2><span>{blocked.length} unresolved</span></header>

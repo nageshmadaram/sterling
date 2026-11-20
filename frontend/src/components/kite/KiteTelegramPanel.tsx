@@ -158,7 +158,7 @@ export function BrandIconPicker() {
   return (
     <div>
       <div style={S.title}>APP / TAB ICON</div>
-      <div style={S.sub}>Choose the icon shown before Sterling.</div>
+      <div style={S.sub}>Choose the icon shown before SterlingHQ.</div>
 
       {recentOptions.length > 0 && (
         <div style={{ marginBottom: 12 }}>
@@ -399,7 +399,7 @@ export function KiteTelegramPanel() {
                   : status.data.control.error_code === 'POLL_CONFLICT' ? ' Another process may be polling the same bot token. Telegram supports only one polling consumer.'
                   : status.data.control.error_code === 'INVALID_TOKEN' ? ' The bot token was rejected or revoked.'
                   : status.data.control.error_code === 'ACCESS_DENIED' ? ' Telegram denied access to this bot or chat.'
-                  : status.data.control.error_code === 'NETWORK_ERROR' ? ' The Sterling backend cannot reach Telegram.'
+                  : status.data.control.error_code === 'NETWORK_ERROR' ? ' The SterlingHQ backend cannot reach Telegram.'
                   : status.data.control.state === 'waiting_configuration' ? ' The backend is missing a usable token/chat configuration.'
                   : ' Use Check Menu Connection to identify the blocker; saved credentials alone are not delivery proof.'}
               </div>}
@@ -408,7 +408,7 @@ export function KiteTelegramPanel() {
             </>}
           {status.data.public_access?.app_url && <div style={S.row}>
             <strong>Remote access</strong>
-            <p style={S.hint}><a href={status.data.public_access.app_url} target="_blank" rel="noopener noreferrer">Open Sterling app</a> · <a href={status.data.public_access.mini_app_url} target="_blank" rel="noopener noreferrer">Open Telegram desk</a></p>
+            <p style={S.hint}><a href={status.data.public_access.app_url} target="_blank" rel="noopener noreferrer">Open SterlingHQ app</a> · <a href={status.data.public_access.mini_app_url} target="_blank" rel="noopener noreferrer">Open Telegram desk</a></p>
             <div style={S.hint}>Kite Redirect URL: <CopyHandle text={status.data.public_access.callback_url || ''} /></div>
             {status.data.public_access.mode === 'quick' && <p style={S.hint}>Temporary Cloudflare address. Replacements update automatically in Telegram. Register the current callback in Kite for phone login, or use a stable hostname.</p>}
           </div>}

@@ -10,7 +10,7 @@ export class KitePaneErrorBoundary extends React.Component<Props, State> {
   state: State = { error: null };
   static getDerivedStateFromError(error: Error): State { return { error }; }
   componentDidCatch(error: Error) {
-    console.error('[Sterling KITE pane failed]', error.message);
+    console.error('[SterlingHQ KITE pane failed]', error.message);
   }
   componentDidUpdate(previous: Props) {
     if (previous.resetKey !== this.props.resetKey && this.state.error) {
@@ -35,7 +35,7 @@ export class KitePaneErrorBoundary extends React.Component<Props, State> {
         <button type="button" onClick={() => {
           if (chunkFailed) {
             if (hasPendingApiWrites()) return;
-            if (hasUnsavedDraft() && !window.confirm('Discard unsaved settings changes and reload Sterling?')) return;
+            if (hasUnsavedDraft() && !window.confirm('Discard unsaved settings changes and reload SterlingHQ?')) return;
             window.location.reload();
           } else {
             this.setState({ error: null });
@@ -44,7 +44,7 @@ export class KitePaneErrorBoundary extends React.Component<Props, State> {
           color: 'var(--k-text)', background: 'var(--k-bg)',
           border: '1px solid var(--k-border)', borderRadius: 6, cursor: 'pointer',
         }}>
-          {chunkFailed ? 'Reload Sterling' : 'Retry section'}
+          {chunkFailed ? 'Reload SterlingHQ' : 'Retry section'}
         </button>
         <button type="button" onClick={() =>
           window.dispatchEvent(new CustomEvent('kite-nav-click', { detail: 'dashboard' }))
