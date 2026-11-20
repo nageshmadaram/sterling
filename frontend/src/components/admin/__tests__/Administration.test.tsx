@@ -60,7 +60,7 @@ it('refuses another user’s cached GitHub policy as the selected user’s statu
  expect(screen.getByRole('button',{name:'Retry GitHub access'})).toBeVisible();
 });
 
-it('opens creation with access controls directly from the directory',async()=>{show();fireEvent.click(await screen.findByRole('button',{name:'Add user'}));expect(await screen.findByRole('form',{name:'Create Sterling user'})).toBeVisible();expect(screen.getByLabelText('Allow tv access')).toBeVisible();expect(screen.getByLabelText('Telegram settings')).toBeVisible();});
+it('opens creation with access controls directly from the directory',async()=>{show();fireEvent.click(await screen.findByRole('button',{name:'Add user'}));expect(await screen.findByRole('form',{name:'Create SterlingHQ user'})).toBeVisible();expect(screen.getByLabelText('Allow tv access')).toBeVisible();expect(screen.getByLabelText('Telegram settings')).toBeVisible();});
 it('filters users by name and exposes an empty search state',async()=>{show();fireEvent.change(await screen.findByRole('searchbox',{name:'Find a user'}),{target:{value:'no-such-member'}});expect(screen.queryByLabelText('Select Member')).toBeNull();expect(screen.getByText('No users match your search.')).toBeVisible();});
 it('offers the system Telegram bot on the administrator\'s Telegram tab only',async()=>{
  const admin={...member,id:'default',username:'admin',role:'admin'};

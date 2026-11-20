@@ -171,6 +171,7 @@
       // work starts only AFTER the server verifies the session, never from JWT
       // claims or a locally remembered workspace grant.
       (function(){
+        if(location.pathname==='/about'||location.pathname==='/help')return;
         if(new URLSearchParams(location.search).get('sterling_login')==='1')return;
         var chunks={};try{chunks=JSON.parse(document.getElementById('sterling-workspace-preloads').textContent);}catch(e){}
         function preload(route){var file=chunks[route];if(typeof file!=='string'||!file.startsWith('/assets/'))return;var link=document.createElement('link');link.rel='modulepreload';link.crossOrigin='anonymous';link.href=file;document.head.appendChild(link);}

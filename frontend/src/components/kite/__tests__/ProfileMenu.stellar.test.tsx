@@ -29,7 +29,7 @@ afterEach(() => {
 async function mount(open = true) {
   const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
   render(<QueryClientProvider client={client}><ProfileMenu/></QueryClientProvider>);
-  if (open) fireEvent.click(screen.getByRole('button', {name:'Sterling account profile'}));
+  if (open) fireEvent.click(screen.getByRole('button', {name:'SterlingHQ account profile'}));
   await waitFor(() => expect(screen.getByLabelText('Profile display name')).toHaveValue('Operator'));
 }
 
@@ -99,7 +99,7 @@ describe('Stellar account completion', () => {
     expect(screen.getByRole('button', {name:'Close profile'})).toBeDisabled();
     expect(screen.getByLabelText('Profile display name')).toBeDisabled();
     fireEvent.keyDown(document, {key:'Escape'});
-    expect(screen.getByRole('dialog', {name:'Sterling profile'})).toBeVisible();
+    expect(screen.getByRole('dialog', {name:'SterlingHQ profile'})).toBeVisible();
     rejectSave(new Error('Connection unavailable'));
     expect(await screen.findByRole('alert')).toHaveTextContent('Connection unavailable');
     expect(screen.getByLabelText('Profile display name')).toHaveValue('Pending');
@@ -136,7 +136,7 @@ describe('Stellar account completion', () => {
     render(<QueryClientProvider client={client}><ProfileMenu/></QueryClientProvider>);
     expect(await screen.findByRole('heading', {name:'Account security'})).toBeVisible();
     expect(screen.getByRole('tab', {name:'Security'})).toHaveAttribute('aria-selected', 'true');
-    fireEvent.change(screen.getByLabelText('New Sterling password'), {target:{value:'example-passphrase'}});
+    fireEvent.change(screen.getByLabelText('New SterlingHQ password'), {target:{value:'example-passphrase'}});
     expect(window.location.search).toBe('?account=security');
   });
 
@@ -183,9 +183,9 @@ it('uses horizontal mobile tabs and leaves unrelated arrow keys alone', async ()
 it('marks password mismatch with an associated error without sending security changes', async () => {
   await mount();
   fireEvent.click(screen.getByRole('tab',{name:'Security'}));
-  fireEvent.change(screen.getByLabelText('New Sterling password'),{target:{value:'a-long-passphrase'}});
-  fireEvent.change(screen.getByLabelText('Confirm Sterling password'),{target:{value:'different'}});
-  const confirm = screen.getByLabelText('Confirm Sterling password');
+  fireEvent.change(screen.getByLabelText('New SterlingHQ password'),{target:{value:'a-long-passphrase'}});
+  fireEvent.change(screen.getByLabelText('Confirm SterlingHQ password'),{target:{value:'different'}});
+  const confirm = screen.getByLabelText('Confirm SterlingHQ password');
   expect(confirm).toHaveAttribute('aria-invalid','true');
   expect(document.getElementById(confirm.getAttribute('aria-describedby')!)).toHaveTextContent('Passwords do not match');
   expect(screen.getByRole('button',{name:'Update security'})).toBeDisabled();

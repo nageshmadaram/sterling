@@ -559,7 +559,7 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
   "title": "Release the frontend shell when required startup stages finish",
   "branch": "perf/frontend-startup-readiness",
   "goal": "Improve sign-in and workspace reload readiness",
-  "scope": "Frontend boot curtain, route and enrollment loading, public mobile tap targets and related regression tests",
+  "scope": "Frontend startup requests, route loading, mobile targets, command palette, shared design tokens, and route regression verification",
   "blocker": "Configured KITE backend runtime and live tracker unavailable in the execution workspace.",
   "plan": [
     "Remove the global query quiet timer",
@@ -570,7 +570,7 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
     "Reload with a slow background query and check the shell becomes usable after authentication and required stages complete."
   ],
   "validation": [
-    "Production build passed. Entry JavaScript gzip 137.68 to 84.42 kB and entry CSS gzip 87.88 to 80.87 kB in the route-splitting comparison. All 68 focused startup, auth and web guidelines tests passed. Broad regression suite has failures; authenticated end-to-end and six viewport checks remain pending."
+    "PR #754, draft. Production build passed. Full local Vitest run passed 3,993 tests in 429 files. Six-width smoke check passed on ten route destinations with fixture data. Before/after timings and remaining coverage gaps are documented in docs/ai/frontend-performance-audit.md. Historical workflow runs on the PR failed before job steps. No deployment verified."
   ],
   "reconciliation": "Find or create the live KITE item, save branch and verification details, and read the item back."
 }
