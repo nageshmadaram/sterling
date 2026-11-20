@@ -67,12 +67,12 @@ it('shows startup failure and scope of advisory checks without inventing test fa
 
 it('shows unknown repository stages when GitHub is not connected, keeping runtime evidence separate',async()=>{
  const data=sampleDelivery();data.github=null;data.connection.connected=false;
- mock.get.mockImplementation((path:string)=>Promise.resolve(path.endsWith('/delivery-view')?data:{connected:false,configured:false,can_configure:true}));
+ mock.get.mockImplementation((path:string)=>Promise.resolve(path.endsWith('/delivery-view')?data:{connected:false,configured:true,can_connect:true,access_allowed:true}));
  view();await screen.findByText('GitHub not connected · repository stages unknown');
  expect(screen.queryByText('All 3 verified')).toBeNull();
- expect(screen.getByRole('button',{name:'Test & save shared connection'})).toBeDisabled();
- expect(screen.getByRole('link',{name:'Register a GitHub App ↗'})).toHaveAttribute('href','https://github.com/settings/apps/new');
- expect(screen.getByLabelText('GitHub App client ID')).toBeVisible();
+ expect(await screen.findByRole('button',{name:'Continue with GitHub'})).toBeVisible();
+ expect(screen.queryByRole('link',{name:'Register a GitHub App ↗'})).toBeNull();
+ expect(screen.queryByLabelText('GitHub App client ID')).toBeNull();
 });
 
 it('does not present an old snapshot as currently verified publication',async()=>{
