@@ -522,3 +522,32 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
 - Local build blocked: current tool environment cannot resolve GitHub from the container; connected Box machine previously refused work due empty wallet. Do not report tests as passing or a successful deployment.
 - Verification must use an **isolated detached Git worktree** with a free-disk guard; do not switch the live production checkout or restart the running manager/backend.
 - Safety constraints unchanged: SHADOW/SAFE_MODE/HALT; no broker execution, order mutation, bypassed protections, or unsanctioned release.
+
+## SterlingHQ rebrand — 20 November 2026
+
+```sterling-work-record
+{
+  "id": "pending:sterlinghq-rebrand-20261120",
+  "status": "pending",
+  "title": "SterlingHQ presentation and brand identity upgrade",
+  "branch": "brand/sterlinghq-identity-20261120",
+  "goal": "Rebrand visible product, PWA, mobile and notification surfaces while keeping historical runtime and trading interfaces compatible.",
+  "scope": "React and static frontends, metadata, PWA/native display, notifications, user-facing backend labels, tests, docs.",
+  "blocker": "Live authenticated Sterling KITE To-do and Ubuntu host are not accessible through the GitHub connector in this session.",
+  "plan": [
+    "Update only customer-facing brand labels and metadata.",
+    "Retain API, session, storage, package, service and trading safety identifiers.",
+    "Add brand regression and acceptance plan; submit draft PR."
+  ],
+  "verification": [
+    "Sign-in Classic/New, navigation and Help/About visibly show SterlingHQ on phone and desktop.",
+    "Installed PWA and native app display SterlingHQ without changed app/package identity.",
+    "Run brand Node test, build, unit/E2E, bot/push test and exact serving SHA check before publication."
+  ],
+  "validation": [
+    "GitHub source assertions in patch construction; no npm runtime tests or public deployment checks executed.",
+    "Live To-do unavailable; durable source record requires reconciliation."
+  ],
+  "reconciliation": "Create/find corresponding real KITE To-do, save actual PR and commit/evidence, read back 12-character ID and replace pending reference."
+}
+```

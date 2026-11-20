@@ -136,7 +136,7 @@ def _send(uid,event_key,title,body,category,*,force=False,
         if current_origins and row['origin'] not in current_origins:
             with db._conn() as c:
                 c.execute("UPDATE push_devices SET enabled=0,last_error=? WHERE id=? AND uid=? AND subscription_enc=?",
-                          ('Site address changed or was not recorded. Open the current Sterling address and enable notifications again.',row['id'],uid,row['subscription_enc']))
+                          ('Site address changed or was not recorded. Open the current SterlingHQ address and enable notifications again.',row['id'],uid,row['subscription_enc']))
             continue
         with db._conn() as c:
             if c.execute('SELECT 1 FROM push_deliveries WHERE device_id=? AND event_key=?',(row['id'],event_key)).fetchone():continue

@@ -580,7 +580,7 @@ def create_app() -> FastAPI:
     from app.core.feature_access import enforce_feature_access
     app = FastAPI(
         dependencies=[Depends(enforce_feature_access)],
-        title="Sterling",
+        title="SterlingHQ",
         description="Indian markets options platform — engine-driven",
         version="0.4.0",
         lifespan=lifespan,

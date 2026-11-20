@@ -1,6 +1,8 @@
-# Sterling
+# SterlingHQ
 
-Sterling is a live trading platform for Indian derivatives. A FastAPI backend and
+**Product brand:** SterlingHQ. Internal `sterling` service, API, repository, session and configuration identifiers remain compatible. See [the brand migration plan](docs/brand/STERLINGHQ_BRAND_MIGRATION.md).
+
+SterlingHQ is a live trading platform for Indian derivatives. A FastAPI backend and
 React clients place real orders on Zerodha Kite for four strategies:
 **SuperTrend**, **Snapback**, **Gamma Unwind** and **Price Rules**. Market data comes from Kite and
 TrueData.

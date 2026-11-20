@@ -1106,7 +1106,7 @@ export function SterlingKiteEnginePane({ onSelectSignal, onOpenChart }: Props) {
         <div style={{ padding: '12px 16px 8px', borderBottom: `1px solid ${k.border}` }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
             <EngineMark />
-            <span style={{ fontSize: 14, color: k.text }}>Sterling Kite Engine</span>
+            <span style={{ fontSize: 14, color: k.text }}>SterlingHQ Kite Engine</span>
             <span style={{ fontSize: 9.5, fontWeight: 700, letterSpacing: 0.4, color: k.dim,
                            border: `1px solid ${k.border}`, borderRadius: 4, padding: '1px 5px' }}>1H</span>
           </div>
@@ -1128,7 +1128,7 @@ export function SterlingKiteEnginePane({ onSelectSignal, onOpenChart }: Props) {
             </div>
           </div>
           <button
-            onClick={() => patch({ engine_enabled: true }, 'Sterling Kite Engine enabled', true)}
+            onClick={() => patch({ engine_enabled: true }, 'SterlingHQ Kite Engine enabled', true)}
             disabled={setCfg.isPending}
             style={{ padding: '10px 28px', borderRadius: 8, border: 'none', cursor: 'pointer',
                      background: k.green, color: 'var(--k-bg)', fontSize: 13, fontWeight: 700,
@@ -1208,7 +1208,7 @@ export function SterlingKiteEnginePane({ onSelectSignal, onOpenChart }: Props) {
       {/*
         The engine's own controls, on the shared toolbar grammar.
 
-        The old header opened with "Sterling Kite Engine", which stopped being
+        The old header opened with "SterlingHQ Kite Engine", which stopped being
         true the moment there were four boards — and the engine tabs directly
         above already name the one you are looking at, so the words were both
         wrong and redundant. What is left is what only this header can say: the

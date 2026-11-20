@@ -21,14 +21,14 @@ export function HelpPane() {
         <div>
           <h2 style={{ margin: 0, color: 'var(--k-ink-1)', fontSize: 19, fontWeight: 750, letterSpacing: '-.02em' }}>Help</h2>
           <p style={{ margin: '6px 0 0', color: 'var(--k-ink-5)', fontSize: 12, lineHeight: 1.55, maxWidth: 720 }}>
-            Sterling can trade your connected Zerodha account with real money when live execution and account readiness are enabled. Four strategies: SuperTrend, Snapback, Gamma Unwind and Price Rules.
+            SterlingHQ can trade your connected Zerodha account with real money when live execution and account readiness are enabled. Four strategies: SuperTrend, Snapback, Gamma Unwind and Price Rules.
           </p>
         </div>
 
         <section style={{ background: 'var(--k-bg)', border: `1px solid ${BORDER}`, borderRadius: 9, overflow: 'hidden', boxShadow: '0 1px 2px rgba(0,0,0,.025)' }}>
-          <Section title={stellar ? "Using your Stellar workspace" : "Using Sterling on your phone"} description="Your same account and workspace." summary="Navigation · layout · installation" defaultOpen>
+          <Section title={stellar ? "Using your Stellar workspace" : "Using SterlingHQ on your phone"} description="Your same account and workspace." summary="Navigation · layout · installation" defaultOpen>
             <Row term="Navigation">{stellar ? "Use the top workspace chooser for KITE, Echo and Space. Open Trading, Research or System in the left sidebar to select a module. On phones, open navigation from the header. System starts collapsed; your section choices are saved." : "Home, Signals and Watchlist appear in the mobile bar by default. Tap the Status arrow to expand the footer, select or reorder shortcuts (including Terminal and Replay), or reset the bar. More than five shortcuts scroll sideways. Menu also opens Orders, Positions, Holdings, funds and other pages."}</Row>
-            <Row term="Settings">{stellar ? "Expand System → Settings, then choose a section from its local rail or phone section selector. Use Account & appearance for your profile, security and appearance." : "Menu → Settings. Choose a section from the Settings section list, including Price Rules and Sterling Users."}</Row>
+            <Row term="Settings">{stellar ? "Expand System → Settings, then choose a section from its local rail or phone section selector. Use Account & appearance for your profile, security and appearance." : "Menu → Settings. Choose a section from the Settings section list, including Price Rules and SterlingHQ Users."}</Row>
             <Row term="Layout">{stellar ? "Use Workspace, Watchlist, Signals, Terminal and Replay to focus a view. Comfortable / Compact changes data density. View controls the adjacent research and activity panels; preferences are saved on this device." : "Menu → Mobile app style for one screen at a time, or Full app style for the desktop docks. Your choice is saved on this device."}</Row>
             {stellar && <Row term="Keyboard">Ctrl+K or Command+K opens commands. Arrow keys change section tabs; Escape closes a dialog and restores focus. Use Tab to reach ledger actions and filters.</Row>}
             <Row term="Install">Menu → Install app. Follow your browser’s confirmation using the HTTPS app address. The backend must keep running for live data and trading.</Row>
@@ -48,7 +48,7 @@ export function HelpPane() {
 
           <Section title="SuperTrend" description="Trend entries on 1-hour Heikin-Ashi." summary="Triple SuperTrend">
             <Row term="Entry">Buys an option when the three SuperTrend lines align. Contract choice, size and limits are set under Connect, SuperTrend.</Row>
-            <Row term="Exit">The trailing stop (TSL) tightens as lines turn red. Stop mode: Broker (GTT at Zerodha), Monitor (Sterling watches) or Both.</Row>
+            <Row term="Exit">The trailing stop (TSL) tightens as lines turn red. Stop mode: Broker (GTT at Zerodha), Monitor (SterlingHQ watches) or Both.</Row>
             <Row term="Indicators">21 / 1, 14 / 2 and 7 / 3 on completed 1H Heikin-Ashi candles. A lower replay interval changes playback granularity, not the strategy timeframe.</Row>
             <Row term="Required">ALGO needs a daily loss limit and a broker stop.</Row>
             <Row term="Evidence">The retained studies found long ATM/OTM options losing after costs even with tighter exits. Deep ITM and futures had better modeled results, but these are research findings; actual premiums, margin, slippage and fresh out-of-sample results still need verification.</Row>

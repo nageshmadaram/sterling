@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {test} from 'node:test';
+const base=new URL('../../',import.meta.url);
+const read=p=>readFileSync(new URL(p,base),'utf8');
+test('SterlingHQ presentation preserves installation identity',()=>{
+ const html=read('index.html'), login=read('public/login.html');
+ const manifest=JSON.parse(read('public/manifest.json'));
+ assert.match(html,/<title>SterlingHQ<\/title>/);
+ assert.match(html,/apple-mobile-web-app-title" content="SterlingHQ"/);
+ assert.match(html,/og:title" content="SterlingHQ"/);
+ assert.match(login,/<title>Sign in \| SterlingHQ<\/title>/);
+ assert.match(login,/class="brand">STERLINGHQ<\/div>/);
+ assert.equal(manifest.name,'SterlingHQ');assert.equal(manifest.short_name,'SterlingHQ');
+ assert.equal(manifest.id,'/');assert.equal(manifest.start_url,'/');assert.equal(manifest.scope,'/');
+ assert.ok(manifest.icons.every(x=>x.src.startsWith('/icons/sterling-')));
+ assert.match(read('src/config/brand.ts'),/BRAND_NAME = 'SterlingHQ'/);
+ const mobile=JSON.parse(read('../mobile/app.json'));
+ assert.equal(mobile.expo.name,'SterlingHQ');
+ assert.equal(mobile.expo.android.package,'com.sterling.mobile');
+ assert.equal(mobile.expo.scheme,'sterling');
+});

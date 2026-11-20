@@ -53,7 +53,7 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
   async function logout(){setBusy(true);try{await signOutThisBrowser(disconnectPushDevice);window.location.reload();}catch(e){setError((e as Error).message);}finally{setBusy(false);}}
   const name=profile.data?.display_name||profile.data?.username||'Account';
   const initial=name.slice(0,1).toUpperCase();
-  const identity=<><span className="am-avatar" aria-hidden="true" style={profile.data?.photo?{backgroundImage:`url("${profile.data.photo}")`}:undefined}>{profile.data?.photo?'':initial}</span><span className="am-identity__text"><strong>{name}</strong><small>{stellar?'Sterling account':'View profile'}</small></span></>;
+  const identity=<><span className="am-avatar" aria-hidden="true" style={profile.data?.photo?{backgroundImage:`url("${profile.data.photo}")`}:undefined}>{profile.data?.photo?'':initial}</span><span className="am-identity__text"><strong>{name}</strong><small>{stellar?'SterlingHQ account':'View profile'}</small></span></>;
   const isPreset=(id:string)=>appearance.settings.preset===id;
   return <><button className="account-menu-trigger" aria-label="Menu" aria-haspopup="dialog" aria-expanded={menuOpen} aria-controls={menuId} onClick={()=>{
       const current=dialog.current;
@@ -85,7 +85,7 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
             <details className="sx-theme-list"><summary>More themes <Glyph name="chevron-down" size={15}/></summary>
             <div className="am-chips">
               {/* These semantic themes apply in every workspace; Europe remains KITE-only. */}
-              {([['sterling-control','light','Sterling Control'],['sterling-control-dark','dark','Sterling Control Dark'],['magic','light','Magic'],['magic-dark','dark','Magic Dark'],['stellar','light','Stellar'],['stellar-dark','dark','Stellar Dark'],['meridian','light','Meridian'],['meridian-dark','dark','Meridian Dark']] as const).map(([preset,base,label])=><button key={preset} type="button" className="am-chip" aria-pressed={(base==='light'?theme==='light':theme!=='light')&&isPreset(preset)} onClick={()=>{appearance.update({preset,base,accent:''});setTheme(base);close();}}>{label}</button>)}
+              {([['sterling-control','light','SterlingHQ Control'],['sterling-control-dark','dark','SterlingHQ Control Dark'],['magic','light','Magic'],['magic-dark','dark','Magic Dark'],['stellar','light','Stellar'],['stellar-dark','dark','Stellar Dark'],['meridian','light','Meridian'],['meridian-dark','dark','Meridian Dark']] as const).map(([preset,base,label])=><button key={preset} type="button" className="am-chip" aria-pressed={(base==='light'?theme==='light':theme!=='light')&&isPreset(preset)} onClick={()=>{appearance.update({preset,base,accent:''});setTheme(base);close();}}>{label}</button>)}
               {showEurope && <button type="button" className="am-chip" aria-pressed={theme==='light'&&isPreset('europe')} onClick={()=>{appearance.update({preset:'europe',base:'light',accent:''});setTheme('light');close();}}>Europe</button>}
             </div>
             </details>
@@ -112,14 +112,14 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
             <Glyph name="sparkles" size={18}/>
             <span>Icons &amp; presentation</span><span className="am-switch" aria-hidden="true" />
           </button>}
-          {/* Every icon, illustration and loader is original Sterling art: nothing to credit. */}
+          {/* Every icon, illustration and loader is original SterlingHQ art: nothing to credit. */}
         </section>
         <section className="am-section am-rows">
           <AccountMenuRow icon="logout" label="Sign out" danger disabled={busy} onClick={()=>void logout()}/>
           {stellar && <p className="am-note">This browser only. Manage all devices in account settings.</p>}
           {error&&<p className="am-note am-note--error" role="alert">{error}</p>}
         </section>
-        <nav className="sx-account-info" aria-label="Information"><a href="/about">About Sterling</a><a href="/help">Help &amp; access</a></nav>
+        <nav className="sx-account-info" aria-label="Information"><a href="/about">About SterlingHQ</a><a href="/help">Help &amp; access</a></nav>
       </div>
     </dialog>
   </>;

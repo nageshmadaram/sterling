@@ -281,7 +281,7 @@ export function KiteSessionGuard({ onOpenAccountSettings }: { onOpenAccountSetti
               {activateAccount.isPending ? 'Checking account-switch safety…' : 'Make saved broker account active'}
             </button>
             {activateAccount.error && <p role="alert">{activateAccount.error.message}</p>}
-            <small>Changing the active broker account requires Sterling's broker-exposure and pending-order safety checks. It does not enable live entries.</small>
+            <small>Changing the active broker account requires SterlingHQ's broker-exposure and pending-order safety checks. It does not enable live entries.</small>
           </div>}
           {isLoginVisible && <KiteAssistedLogin key={loginRequested ? `request-${loginAccountId || 'choose'}` : 'normal'} accountId={effectiveAccountId} autoStart={loginRequested} onSaved={onSessionSaved} />}
           {connected && <div className="kite-session-account-actions">
@@ -293,7 +293,7 @@ export function KiteSessionGuard({ onOpenAccountSettings }: { onOpenAccountSetti
             }}>{showRelogin ? 'Hide broker login' : 'Use another account'}</button>}
             {!protectedLogout && <button type="button" disabled={logout.isPending} onClick={() => logout.mutate(undefined, { onSuccess: () => {
               setShowRelogin(false);
-              notifyOrder({ kind: 'complete', title: 'Kite logged out', message: 'Your Sterling login is still active.' });
+              notifyOrder({ kind: 'complete', title: 'Kite logged out', message: 'Your SterlingHQ login is still active.' });
             } })}>{logout.isPending ? <><ButtonLoader /> Logging out…</> : 'Logout of Kite'}</button>}
           </div>}
           {protectedLogout && <KiteProtectedLogout
@@ -310,7 +310,7 @@ export function KiteSessionGuard({ onOpenAccountSettings }: { onOpenAccountSetti
                 setShowRelogin(false);
                 notifyOrder({
                   kind: 'info',
-                  title: 'Kite disconnected from Sterling',
+                  title: 'Kite disconnected from SterlingHQ',
                   message: result.message || 'Broker positions and orders remain at Kite. Manage broker exposure directly.',
                 });
               } });
@@ -336,7 +336,7 @@ export function KiteSessionGuard({ onOpenAccountSettings }: { onOpenAccountSetti
               {kiteLogin.error && <p role="alert">{kiteLogin.error}</p>}
               {kiteLogin.loginUrl && (kiteLogin.phase === 'failed' || kiteLogin.phase === 'waiting') && <KiteLoginLinkFallback url={kiteLogin.loginUrl} onContinue={kiteLogin.waitForLogin} />}
               <details className="kite-session-disclosure"><summary>Recover a callback link</summary>
-                <p>Paste the full callback address if the browser could not return to Sterling.</p>
+                <p>Paste the full callback address if the browser could not return to SterlingHQ.</p>
                 <form onSubmit={e => { e.preventDefault(); if (reqToken.trim() && !gen.isPending) gen.mutate({ request_token: reqToken.trim(), account_id: effectiveAccountId }, { onSuccess: () => { setReqToken(''); closeCard(); } }); }}>
                   <input aria-label="Full callback URL or request_token" placeholder="Full callback URL or request_token" value={reqToken} onChange={e => setReqToken(e.target.value)} autoCapitalize="none" autoCorrect="off" spellCheck={false} />
                   <button type="submit" disabled={!reqToken.trim() || gen.isPending}>{gen.isPending ? 'Connecting…' : 'Connect'}</button>

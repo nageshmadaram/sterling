@@ -18,7 +18,7 @@ const KEY  = ['sterling-users'];
 export function explainSterlingUserError(message: string): string {
   if (/extra_forbidden/i.test(message) &&
       /features/i.test(message) && /configuration/i.test(message)) {
-    return 'This Sterling server is running an outdated Add User API. ' +
+    return 'This SterlingHQ server is running an outdated Add User API. ' +
       'It rejects workspace and settings grants supported by the current app. ' +
       'Nothing was created; deploy the matching backend release and retry. ' +
       'Permissions were not removed from the request.';
@@ -55,8 +55,8 @@ function UserCard({ user, currentId, busy, onEdit, onSuspend, onRemove, onMfaRes
   const isYou    = user.id === currentId;
   const isPrimary = user.primary;
   const tierLabel:Record<NonNullable<User['account_type']>,string>={
-    administrator:'Administrator',sterling_basic:'Sterling Basic',sterling_pro:'Sterling Pro',
-    sterling_pro_plus:'Sterling Pro+',suspended:'Suspended',custom:'Custom / restricted',
+    administrator:'Administrator',sterling_basic:'SterlingHQ Basic',sterling_pro:'SterlingHQ Pro',
+    sterling_pro_plus:'SterlingHQ Pro+',suspended:'Suspended',custom:'Custom / restricted',
   };
   const tier=user.account_type?tierLabel[user.account_type]:'Tier unverified';
   // Priority: saved photo → Gravatar identicon
@@ -178,7 +178,7 @@ function UserCard({ user, currentId, busy, onEdit, onSuspend, onRemove, onMfaRes
             {!isPrimary && !isYou && user.role === 'user' && (
               <button type="button" className="bac-btn bac-btn-danger bac-btn-ghost"
                 disabled={busy} onClick={() => {
-                  if (window.confirm(`Remove ${user.username} from Sterling? This revokes sign-in, MFA, permissions and saved Telegram destinations. Historical audit records remain. Assigned broker accounts must be safely reassigned or removed first. This action cannot be undone.`))
+                  if (window.confirm(`Remove ${user.username} from SterlingHQ? This revokes sign-in, MFA, permissions and saved Telegram destinations. Historical audit records remain. Assigned broker accounts must be safely reassigned or removed first. This action cannot be undone.`))
                     onRemove(user);
                 }}>
                 Remove user
@@ -216,7 +216,7 @@ export function SterlingUsersPanel({ standalone = false, initialCreate=false, on
       qc.invalidateQueries({ queryKey: ['admin-directory'] });
       if(!v.id)onCreated?.(_result.id);
       setNotice(v.id === query.data?.current_user_id
-        ? 'Sterling login updated. Sign in again with your updated credentials.'
+        ? 'SterlingHQ login updated. Sign in again with your updated credentials.'
         : 'User saved. Existing sessions for an edited user are signed out.');
     },
     onError: (e: Error) => {
@@ -277,7 +277,7 @@ export function SterlingUsersPanel({ standalone = false, initialCreate=false, on
 
   if (simulation) return <p>User management is available in Live view.</p>;
   if ((query.error as (Error & { status?: number }) | null)?.status === 403)
-    return <p>Sterling user administration is available to administrators. Your linked broker accounts are managed below.</p>;
+    return <p>SterlingHQ user administration is available to administrators. Your linked broker accounts are managed below.</p>;
 
   return (
     <section className="settings-account-users account-users" style={{ padding: 0, color: 'var(--k-text)' }}>
@@ -285,7 +285,7 @@ export function SterlingUsersPanel({ standalone = false, initialCreate=false, on
       {/* ── Section header ── */}
       <div className="sup-heading">
         <div>
-          <h2 style={{ margin: 0, fontSize: 14, fontWeight: 750 }}>Sterling users</h2>
+          <h2 style={{ margin: 0, fontSize: 14, fontWeight: 750 }}>SterlingHQ users</h2>
 
         </div>
         {query.data && (
@@ -325,13 +325,13 @@ export function SterlingUsersPanel({ standalone = false, initialCreate=false, on
             {draft.id ? 'Update user' : 'Add new user'}
           </div>
           <form
-            className="bac-form" aria-label={draft.id?'Edit Sterling user':'Create Sterling user'}
+            className="bac-form" aria-label={draft.id?'Edit SterlingHQ user':'Create SterlingHQ user'}
             onSubmit={e => {
               e.preventDefault(); setError('');
               if (draft.password !== draft.repeat) { setError('Passwords do not match.'); return; }
               if ((!draft.id || draft.password) && draft.password.length < 12) { setError('Use at least 12 characters for the password.'); return; }
               if (draft.id === query.data?.current_user_id &&
-                  !window.confirm('Update your Sterling login? Existing app sessions will be signed out. Your broker session stays connected.')) return;
+                  !window.confirm('Update your SterlingHQ login? Existing app sessions will be signed out. Your broker session stays connected.')) return;
               save.mutate(draft);
             }}
           >
@@ -342,7 +342,7 @@ export function SterlingUsersPanel({ standalone = false, initialCreate=false, on
             </label>
 
             <p className="bac-muted">
-              {draft.role === 'admin' ? 'Designated Sterling administrator' : 'Personal Sterling account'}
+              {draft.role === 'admin' ? 'Designated SterlingHQ administrator' : 'Personal SterlingHQ account'}
             </p>
 
             <label className="bac-label">

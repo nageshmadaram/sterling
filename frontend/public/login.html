@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Sign in | Sterling</title>
+<title>Sign in | SterlingHQ</title>
 <meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <script>
@@ -19,7 +19,7 @@ try {
 // Decide the public loading surface before the first paint; this grants no access.
 try {
  const explicit=new URLSearchParams(location.search).get('sterling_login')==='1';
- if(sessionStorage.getItem('sterling.auth.pending-mfa.v1')||(!explicit&&(sessionStorage.getItem('sterling.auth.refresh')||localStorage.getItem('sterling.auth.refresh')))){document.documentElement.dataset.sessionRestore='pending';document.title='Opening Sterling';}
+ if(sessionStorage.getItem('sterling.auth.pending-mfa.v1')||(!explicit&&(sessionStorage.getItem('sterling.auth.refresh')||localStorage.getItem('sterling.auth.refresh')))){document.documentElement.dataset.sessionRestore='pending';document.title='Opening SterlingHQ';}
 }catch{}
 </script>
 <script>
@@ -35,7 +35,7 @@ try {
  const preset=presets[saved?.preset ?? (dark?'sterling-control-dark':'sterling-control')];
  if(preset&&saved?.preset!=='europe'&&preset[4]===dark){[colors[0],colors[1],colors[2]]=preset;}
  if(saved?.preset!=='europe'&&/^#[0-9a-f]{6}$/i.test(saved?.accent||''))colors[5]=saved.accent;
- // Login retains Sterling orange; preset accents style workspace chrome only.
+ // Login retains SterlingHQ orange; preset accents style workspace chrome only.
  // An explicitly saved custom accent remains an intentional user preference.
  // Choose a readable foreground for the selected button colour.
  const rgb=colors[5].slice(1).match(/../g).map(v=>{const x=parseInt(v,16)/255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4;});
@@ -192,17 +192,17 @@ html[data-login-presentation="experience"] .login-presentation-choice button:foc
 
 </style></head>
 <body><main>
-<div class="login-top"><div class="brand">STERLING</div><nav class="login-info" aria-label="Information"><a href="/about">About</a><a href="/help">Help</a></nav>
+<div class="login-top"><div class="brand">STERLINGHQ</div><nav class="login-info" aria-label="Information"><a href="/about">About</a><a href="/help">Help</a></nav>
 <div class="login-presentation-choice" role="group" aria-label="Choose login design">
 <button type="button" data-login-choice="classic" aria-pressed="true">Classic</button>
 <button type="button" data-login-choice="experience" aria-pressed="false">New</button>
 </div></div>
-<div class="login-story" aria-label="Sterling introduction"><span class="eyebrow">YOUR DIGITAL SPACE</span>
+<div class="login-story" aria-label="SterlingHQ introduction"><span class="eyebrow">YOUR DIGITAL SPACE</span>
 <h2>One place.<br><em>Entirely yours.</em></h2>
 <p>Listen, watch, and return to the workspaces made available to you. Every experience is shaped by your access.</p></div>
-<section aria-label="Sterling authentication">
+<section aria-label="SterlingHQ authentication">
 <div id="restore-session" role="status" aria-live="polite" hidden>
-<div class="restore-spinner" aria-hidden="true"></div><h1>Opening Sterling</h1>
+<div class="restore-spinner" aria-hidden="true"></div><h1>Opening SterlingHQ</h1>
 <p id="restore-message">Restoring your session…</p>
 <div id="restore-actions" class="restore-actions" hidden><button type="button" class="primary" id="retry-session">Retry</button><button type="button" class="secondary" id="signin-instead">Sign in instead</button></div>
 </div><div id="signin-content"><div id="step-caption" hidden></div><h1 id="heading">Sign in</h1><p id="explanation" hidden></p>
@@ -211,7 +211,7 @@ html[data-login-presentation="experience"] .login-presentation-choice button:foc
 <label for="password">Password</label><div class="input-action"><input id="password" name="password" type="password" autocomplete="current-password" required><button type="button" id="show-password" aria-label="Show password"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
 <label class="help" style="display:flex;gap:9px;align-items:center;font-weight:400"><input id="remember" type="checkbox" style="width:auto" checked>Remember this device</label>
 <button class="primary" type="submit">Continue</button></form>
-<form id="mfa-form" aria-label="Sterling authenticator verification" hidden><div id="setup" hidden>
+<form id="mfa-form" aria-label="SterlingHQ authenticator verification" hidden><div id="setup" hidden>
 <p class="help">Scan this QR code or open your authenticator.</p>
 <div id="qr"></div><label for="setup-key">Manual setup key</label>
 <input id="setup-key" readonly aria-label="Authenticator setup key">
@@ -347,7 +347,7 @@ const next = (() => {
  }catch{return '/';}
 })();
 function phase(name){
- const restoring=name==='restoring';document.title=restoring?'Opening Sterling':'Sign in | Sterling';byId('restore-session').hidden=!restoring;byId('signin-content').hidden=restoring;
+ const restoring=name==='restoring';document.title=restoring?'Opening SterlingHQ':'Sign in | SterlingHQ';byId('restore-session').hidden=!restoring;byId('signin-content').hidden=restoring;
  if(restoring)document.documentElement.dataset.sessionRestore='pending';else delete document.documentElement.dataset.sessionRestore;
  cancelAuto();
  byId('password-form').hidden=name!=='password';byId('mfa-form').hidden=name!=='mfa';
@@ -407,12 +407,12 @@ byId('password-form').addEventListener('submit',async event=>{
   const payload=new URLSearchParams({username:byId('username').value,password:byId('password').value});
   const ctrl=new AbortController(), timeout=setTimeout(()=>ctrl.abort(),20000);pending.add(ctrl);
   let response;try{response=await fetch('/api/v1/auth/login',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:payload,cache:'no-store',credentials:'same-origin',signal:ctrl.signal});}finally{clearTimeout(timeout);pending.delete(ctrl);}
-  if(!response.ok)throw Error(response.status===429?'Too many attempts. Please try again.':([400,401,403].includes(response.status)?'Invalid username or password.':'Sterling sign-in is temporarily unavailable. Please retry.'));
+  if(!response.ok)throw Error(response.status===429?'Too many attempts. Please try again.':([400,401,403].includes(response.status)?'Invalid username or password.':'SterlingHQ sign-in is temporarily unavailable. Please retry.'));
   const result=await response.json();if(!current(epoch))return;
   byId('password').value='';await challengeLogin(result,epoch);
  }catch(error){if(current(epoch))status(error?.name==='AbortError'
   ?'Sign-in timed out. Check your connection and retry.'
-  :error?.name==='TypeError'?'Unable to reach Sterling. Check your connection and retry.'
+  :error?.name==='TypeError'?'Unable to reach SterlingHQ. Check your connection and retry.'
   :error.message||'Sign-in unavailable.');}
  finally{if(current(epoch)){state.busy=false;button.disabled=false;syncVerify();}}
 });
@@ -474,7 +474,7 @@ async function telegramLogin(){
  state.telegramTried=true;const epoch=state.epoch;
  try{const challenge=await post('/api/v1/auth/telegram',{init_data:initData});
    if(current(epoch))await challengeLogin(challenge,epoch);}
- catch{if(current(epoch))status('Telegram sign-in unavailable. Use your Sterling username and password.');}
+ catch{if(current(epoch))status('Telegram sign-in unavailable. Use your SterlingHQ username and password.');}
 }
 if(location.search.includes('telegram=1')){
  const telegram=document.createElement('script');telegram.src='https://telegram.org/js/telegram-web-app.js';

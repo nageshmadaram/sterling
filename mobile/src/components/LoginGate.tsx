@@ -68,7 +68,7 @@ export default function LoginGate({ children }: { children: React.ReactNode }) {
         throw new Error();
       }
     } catch {
-      setError('Enter your Sterling HTTPS server address. Local emulator addresses may use HTTP.');
+      setError('Enter your SterlingHQ HTTPS server address. Local emulator addresses may use HTTP.');
       return;
     }
     if (!challenge && (!username.trim() || !password)) {
@@ -207,7 +207,7 @@ export default function LoginGate({ children }: { children: React.ReactNode }) {
   return <KeyboardAvoidingView style={{flex:1,backgroundColor:palette.colors.background}} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{flexGrow:1,justifyContent:'center',padding:24}}>
     <View>
-      <Text style={{color:palette.colors.textBright,fontSize:24,marginBottom:20}}>Sign in to Sterling</Text>
+      <Text style={{color:palette.colors.textBright,fontSize:24,marginBottom:20}}>Sign in to SterlingHQ</Text>
       <TextInput accessibilityLabel="Server address" placeholder="https://your-sterling-server" placeholderTextColor={palette.colors.textMuted} style={input} value={server} onChangeText={setServer} autoCapitalize="none" keyboardType="url" editable={!busy} />
       {!challenge ? <>
         <TextInput accessibilityLabel="Username" placeholder="Username" placeholderTextColor={palette.colors.textMuted} style={input} value={username} onChangeText={setUsername} autoCapitalize="none" autoCorrect={false} editable={!busy}/>

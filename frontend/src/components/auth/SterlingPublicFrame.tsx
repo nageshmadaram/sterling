@@ -1,3 +1,4 @@
+import {BRAND_NAME, BRAND_WORDMARK} from '../../config/brand';
 import type {ReactNode} from 'react';
 import {SterlingLogo} from '../SterlingLogo';
 import type {LoginPresentation} from './loginPresentation';
@@ -14,7 +15,7 @@ function PresentationPicker({value,onChange}:{value:LoginPresentation;onChange:(
 export function SterlingPublicFrame({children,phase,presentation,onPresentationChange}:{children:ReactNode;phase:'login'|'mfa'|'backup';presentation:LoginPresentation;onPresentationChange:(choice:LoginPresentation)=>void}) {
   if(presentation==='classic')return <main id="sterling-main" className="sterling-signin sx-auth sx-auth--classic" data-auth-phase={phase} data-login-presentation="classic">
     <header className="sx-classic-header">
-      <a className="sx-classic-brand" href="/login" aria-label="Sterling sign in">STERLING</a>
+      <a className="sx-classic-brand" href="/login" aria-label="SterlingHQ sign in">{BRAND_WORDMARK}</a>
       <PresentationPicker value={presentation} onChange={onPresentationChange}/>
     </header>
     <section className="sx-auth-panel sx-classic-panel" aria-label="Account access">
@@ -23,11 +24,11 @@ export function SterlingPublicFrame({children,phase,presentation,onPresentationC
   </main>;
   return <main id="sterling-main" className="sterling-signin sx-auth" data-auth-phase={phase} data-login-presentation="experience">
     <header className="sx-public-header">
-      <a className="sx-public-brand" href="/login" aria-label="Sterling sign in"><SterlingLogo size={30}/><span>Sterling</span></a>
+      <a className="sx-public-brand" href="/login" aria-label="SterlingHQ sign in"><SterlingLogo size={30}/><span>{BRAND_NAME}</span></a>
       <nav aria-label="Information"><a href="/about">About</a><a href="/help">Help</a></nav>
       <PresentationPicker value={presentation} onChange={onPresentationChange}/>
     </header>
-    <section className="sx-auth-story" aria-label="Sterling introduction">
+    <section className="sx-auth-story" aria-label="SterlingHQ introduction">
       <div className="sx-auth-story-copy">
         <span className="sx-eyebrow"><span className="sx-spark" aria-hidden="true"/> YOUR DIGITAL SPACE</span>
         <h2>One place. <em>Entirely yours.</em></h2>
@@ -49,8 +50,8 @@ export function SterlingPublicFrame({children,phase,presentation,onPresentationC
       <p className="sx-access-note">Workspace availability is determined by your account permissions.</p>
     </section>
     <footer className="sx-public-footer">
-      <span>Sterling {new Date().getFullYear()}</span>
-      <nav aria-label="Footer information"><a href="/about">About Sterling</a><a href="/help">Support &amp; access</a></nav>
+      <span>{BRAND_NAME} {new Date().getFullYear()}</span>
+      <nav aria-label="Footer information"><a href="/about">About {BRAND_NAME}</a><a href="/help">Support &amp; access</a></nav>
     </footer>
   </main>;
 }

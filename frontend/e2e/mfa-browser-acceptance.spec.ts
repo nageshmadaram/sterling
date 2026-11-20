@@ -13,7 +13,7 @@ async function openMfa(page: import('@playwright/test').Page, onVerify: () => vo
       body:JSON.stringify({detail:'Synthetic code refused'})});
   });
   await page.goto('/?sterling_login=1');
-  await expect(page.getByRole('form',{name:'Sterling login'})).toBeVisible();
+  await expect(page.getByRole('form',{name:'SterlingHQ login'})).toBeVisible();
   await page.getByRole('button',{name:'Show password'}).click();
   await expect(page.getByRole('button',{name:'Hide password'})).toBeVisible();
   await page.getByLabel('Username').pressSequentially('synthetic-user');
@@ -21,7 +21,7 @@ async function openMfa(page: import('@playwright/test').Page, onVerify: () => vo
   await expect(page.getByLabel('Username')).toHaveValue('synthetic-user');
   await expect(page.getByLabel('Password',{exact:true})).toHaveValue('synthetic-password');
   await page.getByRole('button',{name:'Sign in',exact:true}).click();
-  await expect(page.getByRole('form',{name:'Sterling authenticator verification'})).toBeVisible();
+  await expect(page.getByRole('form',{name:'SterlingHQ authenticator verification'})).toBeVisible();
 }
 
 test('exactly six typed digits trigger one attempt, never a retry loop',async({page})=>{
@@ -55,7 +55,7 @@ test('start over discards an active MFA challenge without any existing session',
   let attempts=0;
   await openMfa(page,()=>{attempts++;});
   await page.getByRole('button',{name:'Start over with username and password'}).click();
-  await expect(page.getByRole('form',{name:'Sterling login'})).toBeVisible();
+  await expect(page.getByRole('form',{name:'SterlingHQ login'})).toBeVisible();
   await expect(page.getByLabel('Password',{exact:true})).toHaveValue('');
   await page.waitForTimeout(400);
   expect(attempts).toBe(0);
@@ -145,10 +145,10 @@ for(const surface of ['react','public']) {
   await page.getByRole('button',{name:'Show password'}).click();await expect(page.getByRole('button',{name:'Hide password'})).toBeVisible();
   await page.getByLabel('Username',{exact:true}).pressSequentially('synthetic-user');await page.getByLabel('Password',{exact:true}).pressSequentially('synthetic-password');
   await page.getByRole('button',{name:surface==='public'?'Continue':'Sign in',exact:true}).click();
-  await expect(page.getByRole('form',{name:'Sterling authenticator verification'})).toBeVisible();
+  await expect(page.getByRole('form',{name:'SterlingHQ authenticator verification'})).toBeVisible();
   const expiry=await page.evaluate(()=>JSON.parse(sessionStorage.getItem('sterling.auth.pending-mfa.v1')!).expires_at);
   await page.reload();
-  await expect(page.getByRole('form',{name:'Sterling authenticator verification'})).toBeVisible();
+  await expect(page.getByRole('form',{name:'SterlingHQ authenticator verification'})).toBeVisible();
   expect(passwords).toBe(1);await expect(page.getByLabel('6-digit authenticator code')).toHaveValue('');
   expect(await page.evaluate(()=>JSON.parse(sessionStorage.getItem('sterling.auth.pending-mfa.v1')!).expires_at)).toBe(expiry);
   await page.getByLabel('6-digit authenticator code').click();
