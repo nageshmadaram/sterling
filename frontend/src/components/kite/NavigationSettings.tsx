@@ -5,7 +5,7 @@ const ALWAYS_VISIBLE = new Set(['connect', 'help', 'changelog', 'todo', 'pr-repo
 
 export function NavigationSettings() {
   const { options, update } = useExperienceOptions();
-  const visibleOrder=options.navOrder.filter(id=>options.extendedVersionEnabled||id!=='options-intelligence');
+  const visibleOrder=options.navOrder.filter(id=>id!=='release-tracker'&&(options.extendedVersionEnabled||id!=='options-intelligence'));
 
   const move = (id: string, delta: number) => {
     const order=[...options.navOrder];
@@ -23,7 +23,7 @@ export function NavigationSettings() {
   return (
     <section className="appearance-settings sterling-nav-settings" aria-label="Navigation options">
       <h3>Navigation &amp; shortcuts</h3>
-      <p>Choose which destinations appear and their order. Settings, Help, Release notes, To-do and Pull Requests remain accessible. To-do and Pull Requests always follow Release notes.</p>
+      <p>Choose which destinations appear and their order. Settings, Help, Release notes, To-do and Releases remain accessible. Releases combines pull requests, tracker and controls.</p>
       <div className="sterling-nav-settings-list" role="list" aria-label="Navigation destinations">
         {visibleOrder.map((id, index) => (
           <div className="sterling-nav-settings-row" role="listitem" key={id}>
