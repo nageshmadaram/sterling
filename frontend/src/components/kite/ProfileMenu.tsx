@@ -270,7 +270,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
       {triggerBtn}
       {createPortal(
         <div
-          className="appearance-modal sterling-profile-modal"
+          className={`appearance-modal sterling-profile-modal${narrowSettings ? " sterling-mobile-sheet-modal" : ""}`}
           role="dialog"
           aria-modal="true"
           aria-label={cropFile ? 'Crop profile picture' : discardPrompt ? 'Unsaved account changes' : 'SterlingHQ profile'}
