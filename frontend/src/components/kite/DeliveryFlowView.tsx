@@ -150,7 +150,7 @@ export function GitHubConnection(){
  </div>;
 }
 
-export function DeliveryFlowView({selectedTarget,onSelectTarget}:{selectedTarget?:string;onSelectTarget?:(value:string)=>void}={}){
+export function DeliveryFlowView({selectedTarget,onSelectTarget,showConnection=true}:{selectedTarget?:string;onSelectTarget?:(value:string)=>void;showConnection?:boolean}={}){
  const [layout,setLayout]=useState<'horizontal'|'vertical'>(()=>{
   try{const saved=localStorage.getItem('sterling.delivery-layout');return saved==='vertical'||(saved!=='horizontal'&&typeof window!=='undefined'&&window.innerWidth<=760)?'vertical':'horizontal';}catch{return 'vertical';}
  });
@@ -225,7 +225,7 @@ export function DeliveryFlowView({selectedTarget,onSelectTarget}:{selectedTarget
   </>}
   {/* One stable mount point: moving the form between the loading and loaded
       layouts would remount it and discard a typed client ID or chosen key file. */}
-  {!(denied&&!data)&&<section className="delivery-connection-details" aria-label="GitHub connection and administration">
+  {showConnection&&!(denied&&!data)&&<section className="delivery-connection-details" aria-label="GitHub connection and administration">
    <h4>GitHub connection and administration</h4>
    <GitHubConnection/>
   </section>}
