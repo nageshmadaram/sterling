@@ -11,7 +11,7 @@ export function DesktopBookmarksSettings() {
   const options=useExperienceOptions(state=>state.options);
   const update=useExperienceOptions(state=>state.update);
   const eligible=NAV_OPTIONS.filter(([id])=>id!=='release-tracker' && canOpenKiteNavigation(id,options));
-  const registered=new Map<string,string>(eligible.map(([id,label])=>[id,label]));
+  const registered=new Map<string,string>(eligible.map(([id,label]):[string,string]=>[id,label]));
   const selected=options.desktopBookmarks.filter(id=>registered.has(id));
   const available=eligible.filter(([id])=>!selected.includes(id));
   const move=(id:string,delta:-1|1)=>{
