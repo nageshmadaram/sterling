@@ -58,7 +58,7 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
   const destinations = controlDestinations(session,githubAllowed,hidden,order,extendedVersionEnabled);
   const granted = workspaceOrder.filter(workspace => session?.features[workspace] && session.visibility?.[workspace] !== false);
   const canKite = granted.includes('kite');
-  const title = control && current === 'home' ? 'Home' : current === 'kite' ? (canKite ? moduleLabel(activeModule) : 'Workspace unavailable') : current === 'home' ? 'Workspace overview' : current === 'administration' ? 'Administration' : current==='github'?'GitHub': WORKSPACE_NAMES[current as Workspace] || 'Sterling';
+  const title = control && current === 'home' ? 'Home' : current === 'kite' ? (canKite ? moduleLabel(activeModule) : 'Workspace unavailable') : current === 'home' ? 'Workspace overview' : current === 'administration' ? 'Administration' : current==='github'?'Releases': WORKSPACE_NAMES[current as Workspace] || 'Sterling';
   useEffect(() => {
     const query = window.matchMedia?.('(max-width: 960px)');
     const update = () => {setMobile(query?.matches ?? false); setDrawer(false);};
@@ -126,7 +126,7 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
   const commands: StellarCommand[] = session ? [
     {id:'home', title:'Workspace overview', description:'Your accessible Sterling workspaces', group:'Workspaces', icon:'home', run:() => navigate('hub')},
     ...granted.map(workspace => ({id:workspace,title:WORKSPACE_NAMES[workspace],description:workspace === 'kite' ? 'Trading and market research' : workspace === 'radio' ? 'Stations, library and listening' : 'Channels, guide and viewing',group:'Workspaces',icon:WORKSPACE_GLYPHS[workspace],run:() => navigate(workspace)})),
-    ...(githubAllowed ? [{id:'github',title:'GitHub',description:'Pull requests, checks and delivery',group:'Workspaces',icon:'connect',run:()=>navigate('github')}] : []),
+    ...(githubAllowed ? [{id:'github',title:'Releases',description:'Pull requests, tracker and release control',group:'Workspaces',icon:'connect',run:()=>navigate('github')}] : []),
     ...(session.administrator ? [{id:'administration',title:'Administration',description:'People, access and service connections',group:'Workspaces',icon:'shield',run:() => navigate('administration')}] : []),
     ...(canKite ? modules.map(module => ({id:`module-${module.id}`,title:module.label,description:module.description,group:'KITE modules',icon:module.icon,run:() => goModule(module.id)})) : []),
     ...(canKite && current === 'kite' && allowed && !lightV2 ? [
@@ -189,6 +189,13 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
       <div id="workspace-toolbar" className="st-media-toolbar"/>
     </header> : legacyHeader}
     <div key="workspace-content" id={lightV2 ? 'sterling-lightv2-stage' : undefined} tabIndex={lightV2 ? -1 : undefined} className={enabled ? "st-stage" : "workspace-content-owner"}>{children}{session && (current==='home' || current==='hub') && <SterlingFooter granted={granted} administrator={session.administrator} githubAllowed={githubAllowed} onNavigate={onNavigate} onChoose={onChoose}/>}</div>
+    {current==='github'&&session&&<nav className="st-releases-mobile-nav" aria-label="Mobile workspace navigation">
+      <button type="button" onClick={()=>navigate('hub')} aria-label="Go to workspace overview"><Glyph name="home" size={19}/><span>Home</span></button>
+      {granted.map(workspace=><button type="button" key={workspace} onClick={()=>navigate(workspace)} aria-label={`Go to ${WORKSPACE_NAMES[workspace]}`}>
+        <Glyph name={WORKSPACE_GLYPHS[workspace]} size={19}/><span>{workspace==='kite'?'KITE':workspace==='radio'?'Echo':'Space'}</span>
+      </button>)}
+      {githubAllowed&&<button type="button" aria-current="page" aria-label="Releases, current page"><Glyph name="connect" size={19}/><span>Releases</span></button>}
+    </nav>}
     {enabled && <StellarCommandPalette open={palette} onClose={() => setPalette(false)} commands={activeCommands}/>}
   </div>;
 }
