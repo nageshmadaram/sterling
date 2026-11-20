@@ -1,5 +1,6 @@
 import {useEffect} from 'react';
-import {useExperienceOptions, type MobileBarId} from '../../store/useExperienceOptions';
+import {useExperienceOptions, canOpenKiteNavigation, type MobileBarId} from '../../store/useExperienceOptions';
+import {useKiteSettings} from '../../store/useKiteSettings';
 import {NavigationIcon} from '../kite/NavigationIcon';
 import {Glyph} from '../../art/glyphs/Glyph';
 import {WORKSPACE_GLYPHS, WORKSPACE_NAMES, type Workspace} from '../WorkspaceChooser';
@@ -32,6 +33,9 @@ export function MobileWorkspaceNavigation({
   current, canKite, granted, githubAllowed, activeModule, onNavigate,
 }:Props) {
   const options = useExperienceOptions(s=>s.options);
+  const preferredHome=useKiteSettings(s=>s.defaultSection);
+  const homeModule=preferredHome&&canOpenKiteNavigation(preferredHome,options)
+    && !['pr-report','release-tracker'].includes(preferredHome)?preferredHome:'dashboard';
   const workbenchView=useStellarPreferences(s=>s.view);
   const selected = options.mobileBarOrder.filter(id=>
     !options.mobileBarHidden.includes(id) &&
@@ -59,7 +63,7 @@ export function MobileWorkspaceNavigation({
   };
   const activeKite=(id:MobileBarId)=>current==='kite' && (
     PANES.has(id)
-      ? (id==='dashboard'?activeModule==='dashboard'&&workbenchView==='overview':workbenchView===id)
+      ? (id==='dashboard'?activeModule===homeModule&&workbenchView==='overview':workbenchView===id)
       : activeModule===id && workbenchView==='overview'
   );
   return <nav className="st-releases-mobile-nav st-utility-mobile-nav"

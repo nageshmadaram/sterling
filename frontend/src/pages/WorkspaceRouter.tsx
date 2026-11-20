@@ -26,6 +26,8 @@ import { SterlingLogo } from '../components/SterlingLogo';
 import { WorkspaceChooser, WorkspaceDialog, WORKSPACE_NAMES, type Workspace } from '../components/WorkspaceChooser';
 import {StellarAppShell} from '../components/stellar/StellarAppShell';
 import {canOpenKiteNavigation,useExperienceOptions} from '../store/useExperienceOptions';
+import {useKiteSettings} from '../store/useKiteSettings';
+import {RouteBreadcrumbs} from '../components/navigation/RouteBreadcrumbs';
 import {StellarHub} from '../components/stellar/StellarHub';
 import { isActiveWorkbenchAppearance } from '../styles/workbenchTheme';
 import { WorkspaceAccessRequest } from '../components/WorkspaceAccessRequest';
@@ -234,6 +236,20 @@ export function WorkspaceRouter() {
   // LightV2 shares Light's page content but uses the accessible drawer shell.
   const lightV2 = appearance.preset === 'lightv2' && theme === 'light';
   const navigationShell = stellarLayout || lightV2;
+  const goConfiguredHome=useCallback(()=>{
+    const kiteGranted=!!session?.features.kite&&session.visibility?.kite!==false;
+    if(!kiteGranted){navigate('hub');return;}
+    const preferred=useKiteSettings.getState().defaultSection;
+    const home=preferred&&canOpenKiteNavigation(preferred,useExperienceOptions.getState().options)
+      && !['pr-report','release-tracker'].includes(preferred)?preferred:'dashboard';
+    try{sessionStorage.setItem('sterling.page.workspace.nav',JSON.stringify(home));}catch{}
+    if(current==='kite')window.dispatchEvent(new CustomEvent('kite-nav-click',{detail:home}));
+    else navigate('kite');
+  },[navigate,session,current]);
+  useEffect(()=>{
+    window.addEventListener('sterling-configured-home',goConfiguredHome);
+    return()=>window.removeEventListener('sterling-configured-home',goConfiguredHome);
+  },[goConfiguredHome]);
   const onWorkspaceHome = session ? () => navigate('hub') : undefined;
   const chooser = session && <WorkspaceChooser showHeading={!stellarLayout} features={session.features} visibility={session.visibility} administrator={session.administrator} onSelect={navigate} onAdmin={() => navigate('administration')} onHome={current==='home'?undefined:onWorkspaceHome} githubAllowed={githubAllowed} onGitHub={()=>navigate('github')} currentDestination={current} currentWorkspace={FEATURES.includes(current as Feature)?current as Feature:undefined} />;
   // Both the sign-in landing and the workspace switcher share the compact design.
@@ -267,15 +283,15 @@ export function WorkspaceRouter() {
         <WorkspaceEntryChooser key={destination} startup={destination === 'home' && !session.administrator} open={chooserOpen}
           onClose={() => setChooserOpen(false)}>{dialogChooser}</WorkspaceEntryChooser>
       {current==='github'&&capabilities.isError ? <main className="workspace-state"><h1>GitHub access unavailable</h1><p role="alert">Access could not be verified. Try again.</p><button type="button" onClick={()=>void capabilities.refetch()}>Retry GitHub access</button></main> :
-      !allowed && FEATURES.includes(current as Feature) && session.visibility?.[current as Feature] === false ? <main className="workspace-access-state"><button type="button" className="bac-btn workspace-access-back" onClick={() => navigate('home')}>← Back to workspaces</button><p className="workspace-eyebrow">WORKSPACE ACCESS</p><h1>Workspace unavailable</h1><p>This workspace is not shown for your account. Contact your administrator if you need assistance.</p></main> :
-      !allowed && current==='kite' && !session.features.kite ? <main className="workspace-access-state"><button type="button" className="bac-btn workspace-access-back" onClick={()=>navigate('home')}>← Back to workspaces</button><p className="workspace-eyebrow">WORKSPACE ACCESS</p><h1>Workspace unavailable</h1><p>Your administrator manages access to additional services.</p></main> :
-      !allowed && FEATURES.includes(current as Feature) ? <WorkspaceAccessRequest key={current} feature={current as Feature} onBack={() => navigate('home')} /> : !allowed ? <main className="workspace-state"><h1>{current==='github'?'Releases access required':'Administrator access required'}</h1>{current==='github'&&<p>Your administrator can enable GitHub viewing or Release Control access.</p>}<button onClick={() => navigate('home')}>Return to your workspaces</button></main> :
+      !allowed && FEATURES.includes(current as Feature) && session.visibility?.[current as Feature] === false ? <main className="workspace-access-state"><RouteBreadcrumbs items={[{label:'Home',onSelect:()=>navigate('hub')},{label:'Workspace unavailable'}]}/><p className="workspace-eyebrow">WORKSPACE ACCESS</p><h1>Workspace unavailable</h1><p>This workspace is not shown for your account. Contact your administrator if you need assistance.</p></main> :
+      !allowed && current==='kite' && !session.features.kite ? <main className="workspace-access-state"><RouteBreadcrumbs items={[{label:'Home',onSelect:()=>navigate('hub')},{label:'Workspace unavailable'}]}/><p className="workspace-eyebrow">WORKSPACE ACCESS</p><h1>Workspace unavailable</h1><p>Your administrator manages access to additional services.</p></main> :
+      !allowed && FEATURES.includes(current as Feature) ? <WorkspaceAccessRequest key={current} feature={current as Feature} onBack={() => navigate('home')} /> : !allowed ? <main className="workspace-state"><h1>{current==='github'?'Releases access required':'Administrator access required'}</h1>{current==='github'&&<p>Your administrator can enable GitHub viewing or Release Control access.</p>}<RouteBreadcrumbs items={[{label:'Home',onSelect:()=>navigate('hub')},{label:current==='github'?'Releases':'Administration'}]}/></main> :
       <>
-        {information ? <SterlingInformationPage page={information} embedded onBack={backFromInformation}/> : <>
+        {information ? <SterlingInformationPage page={information} embedded onBack={backFromInformation} onHome={goConfiguredHome} showBreadcrumb={!navigationShell}/> : <>
         <MediaDeck current={current} session={session}/>
         {current === 'home' ? (stellarLayout
           ? (isControlPreset(appearance.preset) ? <ControlHome session={session} onNavigate={navigate} githubAllowed={githubAllowed}/> : <StellarHub session={session} onNavigate={navigate} githubAllowed={githubAllowed}/>)
-          : <main className="workspace-launcher">{chooser}</main>) : current === 'administration' || current === 'kite' || current === 'github' ? <Suspense fallback={<StartupOrLoader><main className="workspace-state" role="status" aria-live="polite"><Icons8Loader workspace={current === 'kite' ? 'kite' : 'data'} random={true} text={`Loading ${current === 'kite' ? 'Arc workspace' : current==='github'?'Releases':'administration'}…`} size="large" /></main></StartupOrLoader>}>{current === 'github' ? <GitHubWorkspace onBack={backFromReleases} kiteAllowed={!!session.features.kite&&session.visibility?.kite!==false}/> : current === 'administration' ? <Administration/> : <KiteRuntime/>}</Suspense> : null}
+          : <main className="workspace-launcher">{chooser}</main>) : current === 'administration' || current === 'kite' || current === 'github' ? <Suspense fallback={<StartupOrLoader><main className="workspace-state" role="status" aria-live="polite"><Icons8Loader workspace={current === 'kite' ? 'kite' : 'data'} random={true} text={`Loading ${current === 'kite' ? 'KITE workspace' : current==='github'?'Releases':'administration'}…`} size="large" /></main></StartupOrLoader>}>{current === 'github' ? <GitHubWorkspace onBack={backFromReleases} onHome={goConfiguredHome} showBreadcrumb={!navigationShell} kiteAllowed={!!session.features.kite&&session.visibility?.kite!==false}/> : current === 'administration' ? <Administration onHome={goConfiguredHome} showBreadcrumb={!navigationShell}/> : <KiteRuntime/>}</Suspense> : null}
         </>}
       </>}
       </PreferenceGate>}
@@ -285,7 +301,7 @@ export function WorkspaceRouter() {
     {policy.data && <ProfileMenu hiddenTrigger mediaKind={current==='tv'||current==='radio'?current:undefined} />}
   </>;
   return <StellarAppShell enabled={navigationShell} current={current} session={session}
-    allowed={allowed} githubAllowed={githubAllowed} utilityInfo={!!information} verifiedAt={policy.dataUpdatedAt} onNavigate={navigate}
+    allowed={allowed} githubAllowed={githubAllowed} utilityInfo={!!information} utilityInfoPage={information} verifiedAt={policy.dataUpdatedAt} onNavigate={navigate}
     onChoose={() => setChooserOpen(true)} legacyHeader={(current !== 'kite' || !allowed) && <header className="workspace-header"><button type="button" className="workspace-wordmark" aria-label="Choose workspace" onClick={() => setChooserOpen(true)}><SterlingLogo size={26}/><span className="sterling-brand-text">SterlingHQ</span></button>
       <span className="workspace-current workspace-active-name" data-testid="workspace-active-name">{(current==='kite'&&(!session?.features.kite||session.visibility?.kite===false) ? 'Workspace unavailable' : FEATURES.includes(current as Feature) ? WORKSPACE_NAMES[current as Feature] : current === 'administration' ? 'Administration' : current === 'github' ? 'GitHub' : '')}</span>
       <div id="workspace-toolbar" className="workspace-personal"/><AccountMenu mediaKind={current === 'tv' || current === 'radio' ? current : undefined}/>

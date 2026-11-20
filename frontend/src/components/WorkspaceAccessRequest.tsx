@@ -1,6 +1,7 @@
 import { useMutation } from '@tanstack/react-query';
 import { api } from '../utils/api';
 import { WORKSPACE_NAMES, type Workspace } from './WorkspaceChooser';
+import {RouteBreadcrumbs} from './navigation/RouteBreadcrumbs';
 
 export function WorkspaceAccessRequest({ feature, onBack }: { feature: Workspace; onBack: () => void }) {
   const request = useMutation({ mutationFn: () =>
@@ -8,7 +9,7 @@ export function WorkspaceAccessRequest({ feature, onBack }: { feature: Workspace
   const status = request.data?.status;
   const requested = request.isSuccess;
   return <main className="workspace-access-state">
-    <button type="button" className="bac-btn workspace-access-back" onClick={onBack}>← Back to workspaces</button>
+    <RouteBreadcrumbs items={[{label:'Home',onSelect:onBack},{label:WORKSPACE_NAMES[feature]}]}/>
     <p className="workspace-eyebrow">WORKSPACE ACCESS</p>
     <h1>{WORKSPACE_NAMES[feature]} is not enabled for your account</h1>
     <p>Only an administrator can enable this workspace. You can ask for access if you need it.</p>

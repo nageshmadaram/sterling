@@ -19,6 +19,7 @@ import {moduleLabel, stellarModule} from './stellarNavigation';
 import {useStellarPreferences, WORKBENCH_VIEWS, type WorkbenchView} from './stellarPreferences';
 import {StellarBadge, StellarSegmented} from './StellarUI';
 import {MOBILE_BAR_ITEMS,canOpenKiteNavigation,useExperienceOptions} from '../../store/useExperienceOptions';
+import {useKiteSettings} from '../../store/useKiteSettings';
 import {FOOTER_TARGET_EVENT,PENDING_FOOTER_TARGET} from './MobileWorkspaceNavigation';
 import {useMobileBackLayer} from '../../hooks/useMobileBackLayer';
 import type {NavItem} from '../kite/KiteLayout';
@@ -39,6 +40,9 @@ function WorkRegion({id, title, index, children}: {id: string; title: string; in
 /** Receives domain-owned elements and callbacks. No legacy terminal/dock shell mounts. */
 export function StellarKiteLayout({activeNav, mainViewTitle, onNavClick, sidebar, rightSidebar, bottomBar, centerTopBar, content, onBasketClick, basketCount = 0}: KiteLayoutProps) {
   const control=useAppearance(s=>isControlPreset(s.settings.preset));
+  const preferredHome=useKiteSettings(state=>state.defaultSection);
+  const homeModule:NavItem=preferredHome&&canOpenKiteNavigation(preferredHome,useExperienceOptions.getState().options)
+    && !['pr-report','release-tracker'].includes(preferredHome)?preferredHome:'dashboard';
   const preferences = useStellarPreferences();
   const queryClient = useQueryClient();
   const book = useView();
@@ -85,7 +89,7 @@ export function StellarKiteLayout({activeNav, mainViewTitle, onNavClick, sidebar
       const target=(event as CustomEvent<string>).detail;
       if(!supported.has(target))return;
       if(target==='dashboard'){
-        onNavClick('dashboard');
+        onNavClick(homeModule);
         useStellarPreferences.getState().update({view:'overview'});
       }else if(WORKBENCH_VIEWS.includes(target as WorkbenchView)){
         const next=target as WorkbenchView;

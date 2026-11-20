@@ -223,7 +223,14 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
   });
   const {data:sterlingProfile}=useSterlingProfile();
   const navigation = orderedNavigation(NAV_OPTIONS.map(([id,label])=>({id,label})), navOptions);
-  const { primary, overflow } = groupPrimaryNavigation(navigation);
+  // Desktop bookmarks are independent of global/sidebar and mobile footer
+  // presentation preferences. Keep the existing button DOM and styles below.
+  const desktopEligible = NAV_OPTIONS
+    .filter(([id])=>id!=='release-tracker' && canOpenKiteNavigation(id,navOptions))
+    .map(([id,label])=>({id,label}));
+  const {primary} = groupPrimaryNavigation(desktopEligible, navOptions.desktopBookmarks);
+  const pinnedIds=new Set(primary.map(item=>item.id));
+  const overflow=navigation.filter(item=>!pinnedIds.has(item.id));
   useEffect(() => {
     if (canOpenKiteNavigation(kiteNav,navOptions)) return;
     const next = navigation.find(item=>item.id===preferredSection)?.id || navigation[0]?.id || 'dashboard';
