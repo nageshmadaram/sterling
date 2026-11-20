@@ -1,0 +1,64 @@
+# Sterling — Personal GitHub connection (GitHub App OAuth)
+
+Status: **source implementation only — NOT verified or deployed**.
+
+## User interaction
+
+One visible action at `/github?view=setup`:
+
+1. Sterling administrator grants **Show Releases page** for an individual user; the user can also access the page under an explicitly granted Release Control viewing role.
+2. User selects **Continue with GitHub**. Sterling issues a 10-minute, one-use OAuth state, PKCE S256 verifier and a secure, HttpOnly, SameSite=Lax callback nonce cookie.
+3. GitHub authorizes the individual user's account. The browser returns to the fixed HTTPS callback at `https://www.sterlinghq.me/api/v1/ops/github-connection/callback`.
+4. Sterling verifies state, the same-browser nonce, current Sterling Releases permission and GitHub's user identity; it probes `nageshmadaram/sterling` using **that user's access token**, never the App installation token.
+5. User returns to the Releases page; connection status displays **Connected as @username**. **Disconnect GitHub** deletes their per-user encrypted token, pending state and in-process repository cache.
+
+An administrator does **not** enter or manage a user's Client ID, private key, OAuth token or credentials. Administrator-managed merge permissions remain distinct, with their own server-side App installation token and immutable head/CI safety checks.
+
+## One-time operator bootstrap (required before anyone can connect)
+
+The **Sterling server operator** (not individual Sterling users) registers/configures a dedicated GitHub App at GitHub Developer Settings:
+
+- Web application callback URL: `https://www.sterlinghq.me/api/v1/ops/github-connection/callback`.
+- Application website: `https://www.sterlinghq.me`.
+- Enable user OAuth authorization; use an expiring user token (the authorization flow explicitly requests `offline_access` and PKCE).
+- Grant only required **repository read-only** permissions: Contents, Pull requests, Actions, Checks, Commit statuses and Metadata, along with applicable organization installation access.
+- Install the App into `nageshmadaram/sterling` (and `sterling-v2` only if the tracker is intended to show it). A user's GitHub account must already be able to read the private repo; authorizing the App cannot create private repo membership.
+- Store **GitHub App Client ID** and **Client Secret** in the backend service's protected environment, NOT in frontend code, GitHub commits, chat, a command line, a browser field or URL:
+  - `STERLING_GITHUB_CLIENT_ID`
+  - `STERLING_GITHUB_CLIENT_SECRET`
+- Existing `STERLING_SECRET_KEY` must be a strong, persistent, non-default encryption secret (at least 32 characters). Check backup/restore readiness and key retention; losing it invalidates saved OAuth records.
+- Plan any backend restart and session validation as a separately authorized operator change; do not interrupt protective broker monitoring, cancel/recreate orders or enable live execution for this integration.
+
+No `.pem` file is required for ordinary user authorization. An App private key may still be separately required for pre-existing **administrator-only PR merges**, which this feature does not change or grant to ordinary Sterling users.
+
+## Authorization and threat controls
+
+| Boundary | Safeguard |
+|---|---|
+| Page visibility | Current Sterling configuration policy, admin-controlled |
+| GitHub authorization | Per-user PKCE S256, random state, encrypted pending record, 10-minute expiry |
+| Callback | Exact fixed HTTPS callback; one-time state and secure browser-bound nonce cookie |
+| Session changes | Re-check live Sterling role/grant during callback before token storage |
+| Token storage | `github_delivery._seal` encryption; `oauth_auth` namespace separate from retired device tokens |
+| GitHub private data | User-specific bearer token only; no App installation token fallback |
+| Access token refresh | Encrypted rotated refresh token; fail closed if malformed/expired |
+| Administrator-only merge | Existing separate permission and installation-token controls |
+| Revocation | Deny further API fetches when Sterling visibility is revoked; user-side disconnect clears OAuth and retired tokens |
+| CSRF and redirects | POST start with Sterling auth; callback bound to nonce; frontend accepts only GitHub's exact OAuth endpoint with expected PKCE/client/callback |
+| Simulation | Configuration mutation forbidden in simulated tenant |
+| Data provenance | PR, CI, compatibility, release and cloud publication statuses remain unverified until exact provider/host evidence |
+
+## Verification checklist before backend deployment
+
+1. From the exact commit, run `python -m pytest -q backend/tests/test_github_user_oauth.py backend/tests/test_configuration_policy.py backend/tests/test_pull_request_report.py backend/tests/test_github_delivery.py backend/tests/test_github_app_connection.py backend/tests/test_github_release_control.py backend/tests/test_release_tracker_index.py` with the repository's configured test Python environment.
+2. Run `cd frontend && npm ci --no-audit --no-fund && npm run build && npx vitest run src/components/github/__tests__/GitHubAccountConnection.test.tsx src/components/kite/__tests__/ReleasesWorkspace.test.tsx src/components/admin/__tests__/Administration.test.tsx`.
+3. Run 390px Chromium Playwright for `e2e/mobile-overlays-pr-report.spec.ts` (in a dedicated test server with synthetic connection callbacks). Manually test Chrome Android, iPhone Safari and browser Back/Return on /github.
+4. Negative acceptance: member lacking Releases permission, disabled user, simulated tenant, expired/replayed/missing/wrong cookie, denied GitHub authorization, wrong Github repo membership, revoked grant during callback, revoked or stale user token, missing server Client Secret, concurrent start, and failed refresh. No token, identity or external error should leak through the browser.
+5. Confirm regular Sterling users cannot configure App secrets, merge a PR, request a deployment or read another user's connection or repository cache. Confirm existing admin merges still require separate explicit authorization.
+6. Deployment must be a separately approved, exact-commit frontend **and backend** compatible release. Backup and restore evidence, rollback, uptime and broker-flatness/protective-monitoring safeguards remain in force. Keep SHADOW/SAFE_MODE and live broker routing restrictions unchanged.
+
+## Delivery
+
+Feature branch `feat/github-user-oauth-20261120`, based on mobile Releases navigation fix `fix/releases-mobile-navigation-20261120`. No production config or backend service changed in this code review session. Any browser UI showing `Continue with GitHub` before the new backend code is deployed is NOT a functioning connection.
+
+Do not publish a frontend-only fragment of this feature against the old backend; old backend returns HTTP 410 for personal authorization start.
