@@ -76,7 +76,7 @@ export function WorkspaceRouter() {
   const denied=[401,403].includes((policy.error as Error & {status?:number}|null)?.status||0);
   const session = policy.data && !denied && (!policy.isError || Date.now()-policy.dataUpdatedAt<60_000) ? policy.data : undefined;
   const githubAllowed=!!session&&!capabilities.isError&&capabilities.data?.user_id===session.user_id&&
-    (configurationAllowed(capabilities.data,'integrations')||configurationAllowed(capabilities.data,'releases'));
+    configurationAllowed(capabilities.data,'releases');
   const appearance = useAppearance(s => s.settings);
   const theme = useTheme();
   // Administrators keep landing in management on '/'; the redesigned hub stays
