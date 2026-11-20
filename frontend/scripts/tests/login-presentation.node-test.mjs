@@ -104,7 +104,7 @@ test('sign-in removes repeated captions and MFA utilities share one icon row',as
   assert.equal(f.d.querySelector('#explanation').hidden,true);
   assert.equal(f.d.querySelector('#step-caption').hidden,true);
   assert.equal(f.d.querySelector('.brand img'),null);
-  assert.equal(f.d.querySelector('.brand').textContent,'STERLING');
+  assert.equal(f.d.querySelector('.brand').textContent,'STERLINGHQ');
   assert.equal(f.d.querySelector('.signin-footnote'),null);
   await signIn(f);
   for(const id of ['open-existing','recovery-toggle','help-toggle','start-over']){
@@ -173,7 +173,7 @@ test('server-rejected expired public challenge clears continuation and returns t
 test('saved session shows only a neutral restoration screen during delayed successful refresh',async()=>{
  let complete;const response=new Promise(resolve=>{complete=resolve;});
  const f=fixture({url:'https://sterling.example/login',refresh:'synthetic-refresh',refreshResponse:()=>response});
- try{assert.equal(f.d.title,'Opening Sterling');assert.equal(f.d.documentElement.dataset.sessionRestore,'pending');assert.equal(f.d.querySelector('#signin-content').hidden,true);assert.equal(f.d.querySelector('#restore-session').hidden,false);assert.equal(f.d.querySelector('#restore-actions').hidden,true);
+ try{assert.equal(f.d.title,'Opening SterlingHQ');assert.equal(f.d.documentElement.dataset.sessionRestore,'pending');assert.equal(f.d.querySelector('#signin-content').hidden,true);assert.equal(f.d.querySelector('#restore-session').hidden,false);assert.equal(f.d.querySelector('#restore-actions').hidden,true);
  complete({ok:true,json:async()=>({access_token:'synthetic-access',refresh_token:'synthetic-next'})});await tick();
  assert.equal(f.d.querySelector('#signin-content').hidden,true);assert.equal(f.w.sessionStorage.getItem('sterling.auth.access'),'synthetic-access');
  }finally{f.close();}

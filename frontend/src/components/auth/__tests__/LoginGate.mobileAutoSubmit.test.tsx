@@ -42,7 +42,7 @@ async function login() {
   fireEvent.change(screen.getByLabelText('Username'), {target: {value: 'synthetic-user'}});
   fireEvent.change(screen.getByLabelText('Password'), {target: {value: 'synthetic-password'}});
   fireEvent.click(screen.getByRole('button', {name: 'Sign in'}));
-  return screen.findByRole('form', {name: 'Sterling authenticator verification'});
+  return screen.findByRole('form', {name: 'SterlingHQ authenticator verification'});
 }
 
 it('auto-verifies after six digits, not five; a manual button tap cannot duplicate a pending request', async () => {
@@ -57,7 +57,7 @@ it('auto-verifies after six digits, not five; a manual button tap cannot duplica
     'synthetic-verified-password', '123456',
   ]);
   expect(screen.getByRole('button', {name: 'Verifying…'})).toBeDisabled();
-  fireEvent.submit(screen.getByRole('form', {name: 'Sterling authenticator verification'}));
+  fireEvent.submit(screen.getByRole('form', {name: 'SterlingHQ authenticator verification'}));
   expect(verifySterlingTotp).toHaveBeenCalledTimes(1);
   expect(resolveVerify).toBeTypeOf('function');
 });
@@ -125,7 +125,7 @@ it('Start over cancels an auto-submitted code, retaining password login', async 
   fireEvent.click(screen.getByRole('button', {name: 'Start over with username and password'}));
   expect(vi.mocked(verifySterlingTotp).mock.calls[0][2]?.aborted).toBe(true);
   resolveVerify?.();
-  await waitFor(() => expect(screen.getByRole('form', {name: 'Sterling login'})).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByRole('form', {name: 'SterlingHQ login'})).toBeInTheDocument());
 });
 
 it('offers a mobile app opener but does not expose enrollment secret during existing-account verification', async () => {

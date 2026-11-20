@@ -25,7 +25,7 @@ it('shows KITE only when assigned',()=>{
 
 it('keeps information links separate from sensitive account operations',()=>{
  render(<SterlingFooter granted={[]} onNavigate={vi.fn()} onChoose={vi.fn()}/>);
- expect(screen.getByRole('link',{name:'About Sterling'})).toHaveAttribute('href','/about');
+ expect(screen.getByRole('link',{name:'About SterlingHQ'})).toHaveAttribute('href','/about');
  expect(screen.getByRole('link',{name:'Help & access'})).toHaveAttribute('href','/help');
 });
 

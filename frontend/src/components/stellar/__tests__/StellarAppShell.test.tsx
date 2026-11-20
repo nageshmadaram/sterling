@@ -40,12 +40,12 @@ it('filters sidebar and palette destinations using current grants and visibility
 it('supports Ctrl+K, filtering, arrow selection, Enter and Escape focus restoration',async()=>{
   const navigate=vi.fn((_:StellarDestination)=>true);render(shell({onNavigate:navigate}));
   const trigger=screen.getByRole('button',{name:'Open command palette'});trigger.focus();fireEvent.keyDown(window,{key:'k',ctrlKey:true});
-  const input=await screen.findByRole('combobox',{name:'Search Sterling'});expect(input).toHaveFocus();
+  const input=await screen.findByRole('combobox',{name:'Search SterlingHQ'});expect(input).toHaveFocus();
   fireEvent.change(input,{target:{value:'nonesuch'}});expect(screen.getByText('No matching commands')).toBeInTheDocument();
   fireEvent.change(input,{target:{value:'Echo'}});fireEvent.keyDown(input,{key:'Enter'});
   await waitFor(()=>expect(navigate).toHaveBeenCalledWith('radio'));
   act(()=>trigger.focus());fireEvent.keyDown(window,{key:'k',metaKey:true});await screen.findByRole('combobox');fireEvent.keyDown(document,{key:'Escape'});
-  expect(screen.queryByRole('dialog',{name:'Sterling command palette'})).toBeNull();expect(trigger).toHaveFocus();
+  expect(screen.queryByRole('dialog',{name:'SterlingHQ command palette'})).toBeNull();expect(trigger).toHaveFocus();
 });
 it('respects hidden modules and user ordering within navigation groups',()=>{
   useExperienceOptions.setState({options:{...DEFAULT_EXPERIENCE_OPTIONS,navHidden:['astro','holdings'],navOrder:['positions','orders','dashboard',...DEFAULT_EXPERIENCE_OPTIONS.navOrder.filter(id=>!['positions','orders','dashboard'].includes(id))]}});
@@ -57,7 +57,7 @@ it('respects hidden modules and user ordering within navigation groups',()=>{
 
 it('keeps the selector and removes the duplicate workspace block from the sidebar',()=>{
   const choose=vi.fn();render(shell({onChoose:choose}));
-  const sidebar=screen.getByRole('complementary',{name:'Sterling navigation'});
+  const sidebar=screen.getByRole('complementary',{name:'SterlingHQ navigation'});
   expect(within(sidebar).queryByRole('navigation',{name:'Accessible workspaces'})).toBeNull();
   for(const name of ['Kite','Echo','Space','Workspace overview'])expect(within(sidebar).queryByRole('button',{name})).toBeNull();
   expect(within(sidebar).getAllByRole('button',{name:'Overview'})).toHaveLength(1);
@@ -86,30 +86,30 @@ it('starts System collapsed and independently collapses groups without hiding co
 });
 it('does not install Stellar keyboard navigation in ordinary themes',()=>{
   render(shell({enabled:false}));fireEvent.keyDown(window,{key:'k',ctrlKey:true});
-  expect(screen.queryByRole('dialog',{name:'Sterling command palette'})).toBeNull();expect(screen.queryByRole('navigation',{name:'KITE modules'})).toBeNull();
+  expect(screen.queryByRole('dialog',{name:'SterlingHQ command palette'})).toBeNull();expect(screen.queryByRole('navigation',{name:'KITE modules'})).toBeNull();
 });
 
 it('traps phone drawer focus, dismisses with Escape and restores its trigger',()=>{
   vi.stubGlobal('matchMedia',(query:string)=>({matches:query.includes('max-width: 960px'),media:query,onchange:null,addEventListener:()=>{},removeEventListener:()=>{},addListener:()=>{},removeListener:()=>{},dispatchEvent:()=>true}));
   render(shell());
   const trigger=screen.getByRole('button',{name:'Open navigation'});trigger.focus();fireEvent.click(trigger);
-  const drawer=screen.getByRole('dialog',{name:'Sterling navigation'});
+  const drawer=screen.getByRole('dialog',{name:'SterlingHQ navigation'});
   const close=within(drawer).getByRole('button',{name:'Close navigation'});
   const last=within(drawer).getByRole('button',{name:'Account & appearance'});
   expect(close).toHaveFocus();expect(screen.getByTestId('stellar-app-shell')).toHaveAttribute('inert');
   fireEvent.keyDown(document,{key:'Tab',shiftKey:true});expect(last).toHaveFocus();
   fireEvent.keyDown(document,{key:'Tab'});expect(close).toHaveFocus();
-  fireEvent.keyDown(document,{key:'Escape'});expect(screen.queryByRole('dialog',{name:'Sterling navigation'})).toBeNull();expect(trigger).toHaveFocus();
+  fireEvent.keyDown(document,{key:'Escape'});expect(screen.queryByRole('dialog',{name:'SterlingHQ navigation'})).toBeNull();expect(trigger).toHaveFocus();
   expect(screen.getByTestId('stellar-app-shell')).not.toHaveAttribute('inert');
 });
 
 it('accepts command shortcuts only from the currently authorized media frame',()=>{
   render(<StellarAppShell current="radio" session={policy} allowed verifiedAt={Date.now()} onNavigate={()=>true} onChoose={()=>{}}><iframe data-testid="sterling-radio-frame" title="Media fixture"/></StellarAppShell>);
   fireEvent(window,new MessageEvent('message',{source:window,data:{type:'sterling.media.command-palette'}}));
-  expect(screen.queryByRole('dialog',{name:'Sterling command palette'})).toBeNull();
+  expect(screen.queryByRole('dialog',{name:'SterlingHQ command palette'})).toBeNull();
   const frame=screen.getByTitle('Media fixture') as HTMLIFrameElement;
   fireEvent(window,new MessageEvent('message',{source:frame.contentWindow,data:{type:'sterling.media.command-palette'}}));
-  expect(screen.getByRole('dialog',{name:'Sterling command palette'})).toBeInTheDocument();
+  expect(screen.getByRole('dialog',{name:'SterlingHQ command palette'})).toBeInTheDocument();
 });
 
 
@@ -119,12 +119,12 @@ it('LightV2 opens a desktop terminal drawer, preserves Light and filters workspa
   const navigate=vi.fn(()=>true);
   render(shell({onNavigate:navigate}));
   expect(screen.getByTestId('stellar-app-shell')).toHaveAttribute('data-light-v2','true');
-  expect(screen.queryByRole('complementary',{name:'Sterling navigation'})).toBeNull();
+  expect(screen.queryByRole('complementary',{name:'SterlingHQ navigation'})).toBeNull();
   const trigger=screen.getByRole('button',{name:'Open navigation'});
   expect(trigger.querySelector('.st-lightv2-terminal')).toHaveTextContent('›');
   fireEvent.click(trigger);
-  const drawer=screen.getByRole('dialog',{name:'Sterling navigation'});
-  const workspaces=within(drawer).getByRole('navigation',{name:'Sterling workspaces'});
+  const drawer=screen.getByRole('dialog',{name:'SterlingHQ navigation'});
+  const workspaces=within(drawer).getByRole('navigation',{name:'SterlingHQ workspaces'});
   expect(within(workspaces).getByRole('button',{name:'Kite'})).toHaveAttribute('aria-current','page');
   expect(within(workspaces).getByRole('button',{name:'Echo'})).toBeVisible();
   expect(within(workspaces).queryByRole('button',{name:'Space'})).toBeNull();
@@ -136,7 +136,7 @@ it('LightV2 opens a desktop terminal drawer, preserves Light and filters workspa
   fireEvent.click(group);
   fireEvent.click(within(workspaces).getByRole('button',{name:'Echo'}));
   expect(navigate).toHaveBeenCalledWith('radio');
-  expect(screen.queryByRole('dialog',{name:'Sterling navigation'})).toBeNull();
+  expect(screen.queryByRole('dialog',{name:'SterlingHQ navigation'})).toBeNull();
 });
 
 
@@ -146,10 +146,10 @@ it('LightV2 keeps the drawer open when an unsaved draft rejects a workspace chan
   const navigate=vi.fn(()=>false);
   render(shell({onNavigate:navigate}));
   fireEvent.click(screen.getByRole('button',{name:'Open navigation'}));
-  const drawer=screen.getByRole('dialog',{name:'Sterling navigation'});
+  const drawer=screen.getByRole('dialog',{name:'SterlingHQ navigation'});
   fireEvent.click(within(drawer).getByRole('button',{name:'Echo'}));
   expect(navigate).toHaveBeenCalledWith('radio');
-  expect(screen.getByRole('dialog',{name:'Sterling navigation'})).toBeInTheDocument();
+  expect(screen.getByRole('dialog',{name:'SterlingHQ navigation'})).toBeInTheDocument();
   expect(within(drawer).getByRole('button',{name:'Kite'})).toHaveAttribute('aria-current','page');
 });
 
@@ -158,7 +158,7 @@ it('LightV2 highlights only the current workspace, not an inactive Kite module',
   useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'lightv2',base:'light'});
   render(shell({current:'radio'}));
   fireEvent.click(screen.getByRole('button',{name:'Open navigation'}));
-  const drawer=screen.getByRole('dialog',{name:'Sterling navigation'});
+  const drawer=screen.getByRole('dialog',{name:'SterlingHQ navigation'});
   expect(within(drawer).getByRole('button',{name:'Echo'})).toHaveAttribute('aria-current','page');
   const modules=within(drawer).getByRole('navigation',{name:'KITE modules'});
   expect(modules.querySelector('[aria-current="page"]')).toBeNull();
@@ -170,7 +170,7 @@ it('LightV2 retains the Kite rail tools inside the collapsible System drawer',()
   useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'lightv2',base:'light'});
   render(shell());
   fireEvent.click(screen.getByRole('button',{name:'Open navigation'}));
-  const drawer=screen.getByRole('dialog',{name:'Sterling navigation'});
+  const drawer=screen.getByRole('dialog',{name:'SterlingHQ navigation'});
   const modules=within(drawer).getByRole('navigation',{name:'KITE modules'});
   fireEvent.click(within(modules).getByRole('button',{name:'System'}));
   const layout=within(modules).getByRole('button',{name:'Customize layout'});
@@ -179,6 +179,6 @@ it('LightV2 retains the Kite rail tools inside the collapsible System drawer',()
   window.addEventListener('sterling-kite-customize-layout',onCustomize);
   fireEvent.click(layout);
   expect(onCustomize).toHaveBeenCalledOnce();
-  expect(screen.queryByRole('dialog',{name:'Sterling navigation'})).toBeNull();
+  expect(screen.queryByRole('dialog',{name:'SterlingHQ navigation'})).toBeNull();
   window.removeEventListener('sterling-kite-customize-layout',onCustomize);
 });

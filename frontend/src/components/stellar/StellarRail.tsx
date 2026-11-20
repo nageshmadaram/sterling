@@ -115,12 +115,12 @@ export function StellarRail({current,granted,administrator,onNavigate}:Props) {
     {isMobile && open && <button type="button" className="stellar-rail-scrim"
       aria-label="Dismiss navigation" onClick={()=>setOpen(false)}/>}
     <aside ref={railRef} className={`stellar-rail${open?' is-open':''}`}
-      data-testid="stellar-navigation-rail" aria-label="Sterling navigation"
+      data-testid="stellar-navigation-rail" aria-label="SterlingHQ navigation"
       role={isMobile?'dialog':undefined} aria-modal={isMobile&&open?true:undefined}
       aria-hidden={isMobile && !open} inert={isMobile && !open}>
       <div className="stellar-rail-brand">
         <span className="stellar-rail-logo"><SterlingLogo size={29}/></span>
-        <div><strong>STERLING</strong><small>YOUR WORKSPACE</small></div>
+        <div><strong>STERLINGHQ</strong><small>YOUR WORKSPACE</small></div>
         <button ref={closeRef} type="button" className="stellar-rail-close"
           aria-label="Close navigation" onClick={()=>setOpen(false)}>
           <Glyph name="close" size={18}/>

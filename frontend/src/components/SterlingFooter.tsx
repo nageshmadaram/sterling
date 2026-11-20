@@ -6,9 +6,9 @@ type Props = {granted:readonly string[];administrator?:boolean;githubAllowed?:bo
 /** Secondary information belongs at the bottom of document-style screens,
  * never in full-screen trading terminals or embedded media players. */
 export function SterlingFooter({granted,administrator=false,githubAllowed=false,onNavigate,onChoose}:Props) {
-  return <footer className="sx-site-footer" aria-label="Sterling information and navigation">
+  return <footer className="sx-site-footer" aria-label="SterlingHQ information and navigation">
     <div className="sx-footer-top">
-      <div className="sx-footer-identity"><span className="sx-footer-mark"><SterlingLogo size={25}/></span><div><strong>Sterling</strong><p>Your workspaces, thoughtfully connected.</p></div></div>
+      <div className="sx-footer-identity"><span className="sx-footer-mark"><SterlingLogo size={25}/></span><div><strong>SterlingHQ</strong><p>Your workspaces, thoughtfully connected.</p></div></div>
       <div className="sx-footer-columns">
         <section aria-label="Workspaces"><h2>Explore</h2>
           <button type="button" onClick={()=>onNavigate('hub')}>Overview</button>
@@ -26,9 +26,9 @@ export function SterlingFooter({granted,administrator=false,githubAllowed=false,
           {administrator&&<button type="button" onClick={()=>onNavigate('administration')}>Administration</button>}
           {githubAllowed&&<button type="button" onClick={()=>onNavigate('github')}>GitHub delivery</button>}
         </section>}
-        <section aria-label="Information"><h2>Information</h2><a href="/about">About Sterling</a><a href="/help">Help &amp; access</a></section>
+        <section aria-label="Information"><h2>Information</h2><a href="/about">About SterlingHQ</a><a href="/help">Help &amp; access</a></section>
       </div>
     </div>
-    <div className="sx-footer-bottom"><span>© Sterling {new Date().getFullYear()}</span><span>Access and available features are account-specific.</span></div>
+    <div className="sx-footer-bottom"><span>© SterlingHQ {new Date().getFullYear()}</span><span>Access and available features are account-specific.</span></div>
   </footer>;
 }

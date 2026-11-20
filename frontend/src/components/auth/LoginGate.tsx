@@ -199,7 +199,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
           }
           setError(''); setPhase('login');
         }
-        else { setError('Sterling is reconnecting. Your saved settings and session are retained.'); retry=setTimeout(check,3000); }
+        else { setError('SterlingHQ is reconnecting. Your saved settings and session are retained.'); retry=setTimeout(check,3000); }
       });
     void check();
     return () => { alive = false; clearTimeout(retry); };
@@ -422,7 +422,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (phase !== 'login') return;
-    document.title = enhanced ? 'Sign in | Sterling' : 'Sterling';
+    document.title = enhanced ? 'Sign in | SterlingHQ' : 'SterlingHQ';
     if(!enhanced)return;
     const frame = requestAnimationFrame(syncBrowserChrome);
     return () => cancelAnimationFrame(frame);
@@ -433,14 +433,14 @@ export function LoginGate({ children }: { children: ReactNode }) {
   // WebSockets, expensive charts or competing API calls during backend recovery.
   // After a successful sign-in ordinary temporary disconnections do not tear
   // down the authenticated workspace.
-  if (phase === 'checking') return <SessionRestoreCard stage="session" message={error || 'Verifying Sterling session…'}>
+  if (phase === 'checking') return <SessionRestoreCard stage="session" message={error || 'Verifying SterlingHQ session…'}>
     {error && <button type="button" className="sterling-retry-button" onClick={() => setConnectionAttempt(a => a + 1)}>Retry connection</button>}
   </SessionRestoreCard>;
   if (phase === 'ready') return <>{children}</>;
   if (phase === 'finalizing') return <SterlingPublicFrame phase="mfa" {...presentationProps}>
     <section className="signin-card" aria-label="Completing sign in">
       <h1>Completing sign in</h1>
-      <p className="signin-lede">Your code was accepted. Sterling is confirming your session; do not enter the code again.</p>
+      <p className="signin-lede">Your code was accepted. SterlingHQ is confirming your session; do not enter the code again.</p>
       {error && <p role="alert" className="signin-error">{error}</p>}
       <button className="signin-submit" type="button" disabled={submitting} onClick={async()=>{
         setError('');setSubmitting(true);
@@ -457,7 +457,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
   const verificationPending = submitting || autoVerificationQueued;
 
   if (phase === 'mfa') return <SterlingPublicFrame phase="mfa" {...presentationProps}>
-    <form className="signin-card signin-mfa" aria-busy={verificationPending} onSubmit={submitTotp} aria-label="Sterling authenticator verification">
+    <form className="signin-card signin-mfa" aria-busy={verificationPending} onSubmit={submitTotp} aria-label="SterlingHQ authenticator verification">
       <h1>{setupRequired ? 'Set up your authenticator' : 'Enter your code'}</h1>
       {setupRequired ? <>
         <p className="signin-lede">Scan this QR code or open your authenticator.</p>
@@ -509,7 +509,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
     </section></SterlingPublicFrame>;
 
   return <SterlingPublicFrame phase="login" {...presentationProps}>
-    <form onSubmit={submit} className="signin-card" aria-busy={enhanced ? submitting : undefined} aria-describedby={enhanced && error ? 'sterling-signin-error' : undefined} aria-label="Sterling login">
+    <form onSubmit={submit} className="signin-card" aria-busy={enhanced ? submitting : undefined} aria-describedby={enhanced && error ? 'sterling-signin-error' : undefined} aria-label="SterlingHQ login">
       <h1>Sign in</h1>
       <label htmlFor="sterling-username">Username</label>
       <input ref={usernameInput} aria-invalid={enhanced && usernameInvalid || undefined} aria-describedby={enhanced && error ? 'sterling-signin-error' : undefined} id="sterling-username" name={enhanced ? "username" : undefined} required autoFocus={!enhanced} autoComplete="username" spellCheck={enhanced ? false : undefined} maxLength={64} value={username} onChange={e => { setUsername(e.target.value); setUsernameInvalid(false); }} />

@@ -1,11 +1,11 @@
 /**
- * Sterling brand mark — a macOS-style terminal window with a `>_` prompt.
+ * SterlingHQ brand mark — a macOS-style terminal window with a `>_` prompt.
  * Rendered as inline SVG (not <img>) so the cursor can blink via CSS.
  * The static <img> equivalent lives at /public/logo.svg for the favicon.
  */
 export function SterlingLogo({ size = 24 }: { size?: number }) {
   return (
-    <span style={{ display: 'inline-flex', lineHeight: 0 }} aria-label="Sterling" role="img">
+    <span style={{ display: 'inline-flex', lineHeight: 0 }} aria-label="SterlingHQ" role="img">
       <style>{`
         @keyframes sterling-blink { 0%, 55% { opacity: 1; } 56%, 100% { opacity: 0.12; } }
         .sterling-cursor { animation: sterling-blink 1.05s steps(1, end) infinite; transform-box: fill-box; }

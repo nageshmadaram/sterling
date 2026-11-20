@@ -32,7 +32,7 @@ afterEach(() => {
 it('applies the saved theme on the sign-in screen, before any session exists', async () => {
   get.mockRejectedValue(Object.assign(new Error('Sign in'), { status: 401 }));
   mount();
-  await waitFor(() => expect(screen.getByRole('form', { name: 'Sterling login' })).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByRole('form', { name: 'SterlingHQ login' })).toBeInTheDocument());
   expect(root().dataset.appearance).toBe('meridian-dark');
   expect(root().dataset.workspace).toBe('login');
   expect(root().dataset.meridianAccent).toBe('teal');
@@ -59,6 +59,6 @@ it('falls back to the default theme when the saved preset does not match the bas
   useStore.getState().setTheme('dark');
   get.mockRejectedValue(Object.assign(new Error('Sign in'), { status: 401 }));
   mount();
-  await waitFor(() => expect(screen.getByRole('form', { name: 'Sterling login' })).toBeInTheDocument());
+  await waitFor(() => expect(screen.getByRole('form', { name: 'SterlingHQ login' })).toBeInTheDocument());
   expect(root().dataset.appearance).toBe('default');
 });
