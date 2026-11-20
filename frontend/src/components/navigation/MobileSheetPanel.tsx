@@ -1,6 +1,6 @@
 import {
   useCallback, useEffect, useRef, useState,
-  type CSSProperties, type PointerEvent, type ReactNode, type RefObject,
+  type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject,
 } from 'react';
 
 export type MobileSheetSnap='peek'|'medium'|'expanded';
@@ -48,6 +48,7 @@ export function MobileSheetPanel({
   const viewportRef=useRef(viewport);
   viewportRef.current=viewport;
   const drag=useRef<Gesture|null>(null);
+  const ignoreClick=useRef(false);
   const liveHeight=useRef(snapHeight(snap,viewport));
   const dismissRef=useRef(onDismiss);
   dismissRef.current=onDismiss;
@@ -80,6 +81,7 @@ export function MobileSheetPanel({
 
   const begin=(event:PointerEvent<HTMLButtonElement>)=>{
     if(!mobile||(event.pointerType==='mouse'&&event.button!==0))return;
+    ignoreClick.current=false;
     const h=liveHeight.current;
     drag.current={id:event.pointerId,originY:event.clientY,originHeight:h,
       lastY:event.clientY,lastTime:event.timeStamp,velocity:0};
@@ -102,6 +104,7 @@ export function MobileSheetPanel({
     if(event.currentTarget.hasPointerCapture?.(event.pointerId))
       event.currentTarget.releasePointerCapture(event.pointerId);
     const distance=event.clientY-tracking.originY;
+    ignoreClick.current=Math.abs(distance)>8;
     const peek=snapHeight('peek',viewportRef.current);
     // Dismiss requires a deliberate second downward pull from the minimum.
     // The owner's unsaved-form guard may decline; in that case remain at Peek.
@@ -117,7 +120,7 @@ export function MobileSheetPanel({
     drag.current=null;
     settle(snap);
   };
-  const keys=(event:React.KeyboardEvent<HTMLButtonElement>)=>{
+  const keys=(event:KeyboardEvent<HTMLButtonElement>)=>{
     const idx=ORDER.indexOf(snap);
     if(event.key==='ArrowUp'){event.preventDefault();settle(ORDER[Math.min(ORDER.length-1,idx+1)]);}
     else if(event.key==='ArrowDown'){event.preventDefault();settle(ORDER[Math.max(0,idx-1)]);}
@@ -128,12 +131,14 @@ export function MobileSheetPanel({
     className={`${className}${mobile?' sterling-mobile-sheet-panel':''}`}
     style={mobile?{...style,'--sterling-sheet-height':`${snapHeight(snap,viewport)}px`} as CSSProperties:style}>
     {mobile&&<button type="button" className="sterling-mobile-sheet-handle"
-      aria-label={`Resize ${label} sheet`} aria-roledescription="sheet resize handle"
+      role="slider" aria-orientation="vertical" aria-label={`Resize ${label} sheet`}
+      aria-valuemin={33} aria-valuemax={94} aria-valuenow={Math.round(RATIO[snap]*100)}
       aria-valuetext={snap} title="Drag to resize; arrow keys to expand or collapse"
       data-snap={snap}
       onPointerDown={begin} onPointerMove={move} onPointerUp={finish}
       onPointerCancel={cancel} onKeyDown={keys}
-      onClick={()=>{if(!drag.current)settle(snap==='expanded'?'medium':'expanded');}}>
+      onClick={()=>{if(ignoreClick.current){ignoreClick.current=false;return;}
+        if(!drag.current)settle(snap==='expanded'?'medium':'expanded');}}>
       <span aria-hidden="true" className="sterling-mobile-sheet-grip"/>
     </button>}
     {children}
