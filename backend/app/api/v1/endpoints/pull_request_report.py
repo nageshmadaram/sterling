@@ -17,7 +17,9 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.responses import RedirectResponse
+from app.services import github_user_oauth as user_oauth
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from app.core.auth import UserContext, get_current_user
 from app.services import github_delivery as delivery
@@ -228,12 +230,15 @@ def pull_request_report(response: Response, _user: UserContext = Depends(get_cur
     response.headers["X-Content-Type-Options"] = "nosniff"
     uid = _user.owner_uid or _user.user_id
     require_configuration(_user, "integrations")
-    if app_connection.status()["connected"]:
-        try:
-            snapshot = delivery.repository_snapshot(uid)
-            return {**snapshot["inventory"], "stale": snapshot["stale"]}
-        except delivery.Unavailable as exc:
-            raise HTTPException(503, str(exc)) from None
+    if not user_oauth.status(uid)["connected"]:
+        raise HTTPException(503, "Connect your GitHub account to view private pull requests")
+    try:
+        snapshot = delivery.repository_snapshot(uid)
+        if snapshot is None:
+            raise delivery.Unavailable("Connect GitHub before viewing private PRs")
+        return {**snapshot["inventory"], "stale": snapshot["stale"]}
+    except delivery.Unavailable as exc:
+        raise HTTPException(503, str(exc)) from None
     now = time.monotonic()
     # The lock guards both the cache and upstream request budget across threads.
     with _LOCK:
@@ -294,8 +299,9 @@ def github_connection(response: Response, user: UserContext = Depends(get_curren
     if not _github_visible(user):
         return {"connected": False, "configured": False, "can_configure": False,
                 "access_allowed": False, "needs_reconnect": False, "error": None}
-    return {**app_connection.status(),
-            "access_allowed": True, "can_merge": _github_can_merge(user), "can_configure": _delivery_call(lambda: _can_edit_github(user))}
+    return {**user_oauth.status(user.user_id),
+            "access_allowed": True, "can_merge": _github_can_merge(user),
+            "can_configure": False}
 
 
 @router.put("/github-connection/config")
@@ -308,9 +314,41 @@ def github_connection_config(body: GitHubClientConfig, response: Response, user:
 
 @router.post("/github-connection/start")
 def github_connection_start(response: Response, user: UserContext = Depends(get_current_user)):
+    require_configuration(user, "integrations")
     response.headers["Cache-Control"] = "no-store, private"
-    require_configuration(user, "integrations", administrator_only=True)
-    raise HTTPException(410, "Personal sign-in is retired. Configure the shared GitHub App in Administration → GitHub.")
+    url, nonce = _delivery_call(lambda: user_oauth.start(user.user_id))
+    response.set_cookie(user_oauth.COOKIE, nonce, max_age=user_oauth.LIFETIME_SECONDS,
+                        secure=True, httponly=True, samesite="lax",
+                        path="/api/v1/ops/github-connection/callback")
+    return {"authorization_url": url}
+
+
+@router.get("/github-connection/callback")
+def github_connection_callback(request: Request, state: str = "", code: str = "", error: str = ""):
+    """GitHub redirects without Sterling's Bearer header. The state is bound
+    to a short-lived HttpOnly cookie and the user's current configuration grant.
+    No code, state, token or provider message is echoed into the redirect."""
+    result = "failed"
+    if error:
+        result = "denied"
+    else:
+        def require_user_access(uid: str):
+            require_configuration(UserContext(user_id=uid), "integrations")
+        try:
+            user_oauth.complete(state, code, request.cookies.get(user_oauth.COOKIE, ""),
+                                require_user_access)
+            result = "connected"
+        except HTTPException:
+            result = "access-denied"
+        except delivery.Unavailable:
+            result = "failed"
+    redirect = RedirectResponse(url="/github?view=setup&github=" + result, status_code=303)
+    redirect.headers["Cache-Control"] = "no-store, private"
+    redirect.headers["Referrer-Policy"] = "no-referrer"
+    redirect.headers["X-Content-Type-Options"] = "nosniff"
+    redirect.delete_cookie(user_oauth.COOKIE, path="/api/v1/ops/github-connection/callback",
+                           secure=True, httponly=True, samesite="lax")
+    return redirect
 
 
 @router.post("/github-connection/poll")
@@ -321,10 +359,10 @@ def github_connection_poll(response: Response, user: UserContext = Depends(get_c
 
 
 @router.delete("/github-connection")
-def github_connection_disconnect(user: UserContext = Depends(get_current_user)):
-    require_configuration(user, "integrations", administrator_only=True)
-    _delivery_call(app_connection.disconnect)
-    return {"connected": False}
+def github_connection_disconnect(response: Response, user: UserContext = Depends(get_current_user)):
+    require_configuration(user, "integrations")
+    response.headers["Cache-Control"] = "no-store, private"
+    return _delivery_call(lambda: user_oauth.disconnect(user.user_id))
 
 
 @router.get("/delivery-view")
@@ -332,7 +370,7 @@ def delivery_view(response: Response, user: UserContext = Depends(get_current_us
     response.headers["Cache-Control"] = "no-store, private"
     uid = user.owner_uid or user.user_id
     require_configuration(user, "integrations")
-    connection = app_connection.status()
+    connection = user_oauth.status(uid)
     repository, error = None, connection.get("error")
     if connection["connected"]:
         try:
@@ -427,8 +465,7 @@ def release_control_evidence(
     if pr_number is not None and not 1 <= pr_number <= 1000000000:
         raise HTTPException(422, "Invalid pull request number")
     from app.services import github_release_control
-    from app.services.github_app_connection import token
-    return _delivery_call(lambda: github_release_control.collect(pr_number, token(), repository))
+    return _delivery_call(lambda: github_release_control.collect(pr_number, user_oauth.token_for(user.user_id), repository))
 
 
 @router.get("/release-tracker/index")
@@ -439,5 +476,4 @@ def release_tracker_index(response: Response, user: UserContext = Depends(get_cu
     if not _github_visible(user):
         raise HTTPException(403, "GitHub viewing permission required")
     from app.services import release_tracker_index as index
-    from app.services.github_app_connection import token
-    return _delivery_call(lambda: index.collect(token()))
+    return _delivery_call(lambda: index.collect(user_oauth.token_for(user.user_id)))
