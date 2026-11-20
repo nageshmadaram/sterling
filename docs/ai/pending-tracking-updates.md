@@ -614,3 +614,30 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
   "reconciliation": "Create/find real KITE task when connected and read saved ID back; reconcile pending work record."
 }
 ```
+
+
+## SterlingHQ backend-compatible presentation — 20 November 2026
+
+```sterling-work-record
+{
+  "id": "pending:sterlinghq-compatible-web-20261120",
+  "status": "pending",
+  "title": "Publish SterlingHQ web presentation against existing protected backend",
+  "branch": "release/sterlinghq-web-backend-compatible-20261120",
+  "goal": "Preserve mobile Releases navigation and the running da354780 broker backend while presenting SterlingHQ web branding.",
+  "scope": "Frontend/PWA labels, tests, static browser metadata and offline release documentation only.",
+  "why_it_matters": "The divergent main rebrand b3f7b879 cannot be admitted by the frontend-only release gate.",
+  "verification": [
+    "Backend Git tree and four protected client transport contracts identical to running da354780",
+    "Node brand/login tests, frontend typecheck and production build on isolated checkout",
+    "Mobile login, MFA, user navigation, light/dark presets, Echo/Space, Public Cloudflare SHA",
+    "Keep SAFE_MODE and broker admission unchanged; verify exact served SHA after publish"
+  ],
+  "validation": [
+    "GitHub compare shows 0 backend, 0 scripts, 0 protected transport files changed",
+    "Runtime build, browser acceptance, deployment and public SHA parity not yet executed"
+  ],
+  "review": "Independent review expressly waived by repository owner for SterlingHQ release; runtime compatibility and storage gates must remain",
+  "reconciliation": "Create/find authenticated KITE To-do, retain actual PR/commit/output and replace pending ID."
+}
+```
