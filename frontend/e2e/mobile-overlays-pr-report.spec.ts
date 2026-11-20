@@ -331,3 +331,53 @@ test('direct Releases hardware Back stays inside authenticated Sterling',async({
   await expect(page).toHaveURL(/\/kite(?:[?#]|$)/);
   await expect(page.getByRole('main',{name:'KITE workspace'})).toBeVisible();
 });
+
+
+test('account menu Help and About keep the authenticated shell and Back restores KITE',async({page})=>{
+  await mockGuidelinesApp(page,'stellar',true,false,true);
+  await page.goto('/kite');
+  await expect(page.getByRole('main',{name:'KITE workspace'})).toBeVisible();
+  for(const [item,query,title] of [
+    ['Help & access','help','Find your way back in.'],
+    ['About Sterling','about','A space that adapts to you.'],
+  ] as const){
+    await page.getByRole('button',{name:'Menu',exact:true}).click();
+    await page.getByRole('dialog',{name:'Account and navigation'})
+      .getByRole('button',{name:item}).click();
+    await expect(page).toHaveURL(new RegExp('/hub[?]info='+query));
+    await expect(page.getByRole('heading',{name:title})).toBeVisible();
+    await expect(page.getByRole('navigation',{name:'Mobile workspace navigation'})).toBeVisible();
+    await expect(page.getByRole('link',{name:/Return to sign in/i})).toHaveCount(0);
+    await page.getByRole('button',{name:'Back to Sterling'}).click();
+    await expect(page).toHaveURL(/\/kite(?:[?#]|$)/);
+    await expect(page.getByRole('main',{name:'KITE workspace'})).toBeVisible();
+  }
+});
+
+test('Releases notes link stays within Sterling and restores the notes page',async({page})=>{
+  await mockGuidelinesApp(page,'stellar',true,false,true);
+  await page.route('**/api/v1/ops/github-connection',route=>route.fulfill({json:{
+    connected:false,configured:true,can_connect:true,access_allowed:true,
+  }}));
+  await page.goto('/github');
+  await expect(page.getByRole('heading',{name:'Releases',exact:true})).toBeVisible();
+  await page.evaluate(()=>(window as unknown as {sterlingNavigationMarker?:string}).sterlingNavigationMarker='retained');
+  await page.getByRole('button',{name:'Release notes',exact:true}).click();
+  await expect(page).toHaveURL(/\/kite(?:[?#]|$)/);
+  expect(await page.evaluate(()=>(window as unknown as {sterlingNavigationMarker?:string}).sterlingNavigationMarker)).toBe('retained');
+  await expect(page.getByRole('button',{name:'Close Release notes and return to KITE Home'})).toBeVisible();
+});
+
+test('Releases-only member never receives unauthorized trading footer destinations',async({page})=>{
+  await mockGuidelinesApp(page,'stellar',false,false,true,{},{kite:false,radio:true,tv:true},true);
+  await page.route('**/api/v1/ops/github-connection',route=>route.fulfill({json:{
+    connected:false,configured:true,can_connect:true,access_allowed:true,
+  }}));
+  await page.goto('/github');
+  await expect(page.getByRole('heading',{name:'Releases',exact:true})).toBeVisible();
+  const nav=page.getByRole('navigation',{name:'Mobile workspace navigation'});
+  await expect(nav.getByRole('button',{name:'Go to Echo'})).toBeVisible();
+  await expect(nav.getByRole('button',{name:'Open KITE Home'})).toHaveCount(0);
+  await expect(nav.getByRole('button',{name:'Open Signals'})).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Release notes',exact:true})).toHaveCount(0);
+});
