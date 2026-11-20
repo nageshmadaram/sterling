@@ -16,6 +16,8 @@ export const MOBILE_BAR_ITEMS = [
   ['connect','Settings'],['help','Help'],
 ] as const;
 export type MobileBarId = typeof MOBILE_BAR_ITEMS[number][0];
+/** Independent of mobileBarOrder, navOrder and navHidden. */
+export const DEFAULT_DESKTOP_BOOKMARKS: readonly string[] = ['positions','dashboard','pcr','orders','holdings'];
 export const DEFAULT_MOBILE_BAR_VISIBLE: readonly MobileBarId[] = ['dashboard','signals','watchlist'];
 
 /** Original Sterling-KITE and independently developed research implementations.
@@ -48,6 +50,8 @@ export const SPECTRUM_ORDER: readonly SpectrumProduct[] = ['kite','simulation','
 export type ExperienceOptions = {
   navOrder: string[];
   navHidden: string[];
+  /** Ordered shortcuts in the existing desktop horizontal icon-and-label row. */
+  desktopBookmarks: string[];
   mobileBarOrder: MobileBarId[];
   mobileBarHidden: MobileBarId[];
   /** Right-anchored Live P&L readout, independent of navigation ordering. */
@@ -74,6 +78,7 @@ export type ExperienceOptions = {
 
 export const DEFAULT_EXPERIENCE_OPTIONS: ExperienceOptions = {
   navOrder: NAV_OPTIONS.map(n => n[0]), navHidden: [],
+  desktopBookmarks: [...DEFAULT_DESKTOP_BOOKMARKS],
   mobileBarOrder: MOBILE_BAR_ITEMS.map(([id])=>id),
   mobileBarHidden: MOBILE_BAR_ITEMS.map(([id])=>id).filter(id=>!DEFAULT_MOBILE_BAR_VISIBLE.includes(id)),
   mobilePnlVisible: false,
@@ -130,6 +135,11 @@ export function normalizeExperienceOptions(input: unknown): ExperienceOptions {
     ? [...new Set<string>(raw.navHidden.filter((x: unknown): x is string =>
       has(x, ids) && !['connect','help','changelog','todo','pr-report','release-tracker'].includes(x)))]
     : [];
+  // Preserve legacy users' desktop defaults and explicit empty/custom selections.
+  // Invalid and duplicate entries never reach rendered route controls.
+  const desktopBookmarks: string[]=Array.isArray(raw.desktopBookmarks)
+    ? [...new Set<string>(raw.desktopBookmarks.filter((id:unknown):id is string=>has(id,ids)))]
+    : [...DEFAULT_DESKTOP_BOOKMARKS];
   const mobileIds=MOBILE_BAR_ITEMS.map(([id])=>id);
   const mobileBarOrder = [
     ...new Set<MobileBarId>([
@@ -172,7 +182,7 @@ export function normalizeExperienceOptions(input: unknown): ExperienceOptions {
     ? requestedHome
     : order.find(product => spectrumVisible[product]) ?? 'kite';
   return {
-    navOrder, navHidden, mobileBarOrder, mobileBarHidden,
+    navOrder, navHidden, desktopBookmarks, mobileBarOrder, mobileBarHidden,
     mobilePnlVisible: raw.mobilePnlVisible === true,
     tickerLayout: raw.tickerLayout === 'mobile' ? 'mobile' : 'classic',
     tickerContent: has(raw.tickerContent, ['graph','pcr','both','badge','detail','price'])
