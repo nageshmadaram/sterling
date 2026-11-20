@@ -83,7 +83,7 @@ it('offers the system Telegram bot on the administrator\'s Telegram tab only',as
  expect(screen.queryByRole('heading',{name:'Administrator Bot'})).toBeNull();
  fireEvent.click(sections.getByRole('button',{name:'Bot connections'}));
  expect(await screen.findByRole('heading',{name:'Administrator Bot'})).toBeVisible();
- expect(screen.getByRole('heading',{name:'Sterling User Bot'})).toBeVisible();
+ expect(screen.getByRole('heading',{name:'SterlingHQ User Bot'})).toBeVisible();
  expect(api.put).not.toHaveBeenCalled();expect(api.post).not.toHaveBeenCalled();
 });
 

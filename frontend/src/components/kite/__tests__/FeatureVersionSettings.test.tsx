@@ -24,7 +24,7 @@ describe('Settings / Feature Versions',()=>{
     expect(document.querySelector('input[name="commercial-use-mode"]')).toBeNull();
     expect(document.querySelector('input[name="feature-version-pcr"]')).toBeNull();
     expect(document.querySelector('input[name="feature-version-flow"]')).toBeNull();
-    expect(screen.getByText(/Classic Sterling is active/)).toBeTruthy();
+    expect(screen.getByText(/Classic SterlingHQ is active/)).toBeTruthy();
     expect(screen.queryByText('View license-controlled reference inventory')).toBeNull();
     expect(readExperienceOptions().extendedVersionEnabled).toBe(false);
   });
@@ -47,7 +47,7 @@ describe('Settings / Feature Versions',()=>{
     expect(document.querySelector<HTMLInputElement>('input[name="commercial-use-mode"]')?.checked).toBe(true);
     expect(selected('pcr','enhanced').checked).toBe(true);
   });
-  it('defaults existing PCR to KITE and new analyses to Sterling Enhanced',()=>{
+  it('defaults existing PCR to KITE and new analyses to SterlingHQ Enhanced',()=>{
     render(<FeatureVersionSettings/>);
     expect(screen.getByText('Feature Versions')).toBeTruthy();
     enableExtended();
