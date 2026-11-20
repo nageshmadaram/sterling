@@ -5,7 +5,6 @@ import '@testing-library/jest-dom/vitest';
 import {DesktopBookmarksSettings} from '../DesktopBookmarksSettings';
 import {
   DEFAULT_DESKTOP_BOOKMARKS,
-  DEFAULT_MOBILE_BAR_VISIBLE,
   MOBILE_BAR_ITEMS,
   normalizeExperienceOptions,
   useExperienceOptions,
