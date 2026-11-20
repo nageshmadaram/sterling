@@ -48,7 +48,7 @@ it('keeps partial tracker evidence available with explicit caveat when GitHub is
  window.history.replaceState({},'','/github?view=tracker');
  show();
  expect(await screen.findByTestId('tracker')).toBeVisible();
- expect(screen.getByText(/Private GitHub tracking is unavailable until the shared App is connected/)).toBeVisible();
+ expect(screen.getByText(/Private GitHub tracking is unavailable until you authorize your GitHub account/)).toBeVisible();
  expect(screen.queryByTestId('pr-list')).toBeNull();
 });
 it('keeps PRs, Tracker and Release Control in one workspace with stable tab deep links',async()=>{
@@ -66,15 +66,15 @@ it('keeps PRs, Tracker and Release Control in one workspace with stable tab deep
  expect(await screen.findByTestId('pr-list')).toBeVisible();
  expect(new URLSearchParams(location.search).has('view')).toBe(false);
 });
-it('preserves release-control-only access without pretending GitHub viewing is permitted',async()=>{
+it('allows a release-control viewer to connect their own GitHub account when the page is granted',async()=>{
  mock.capabilities.mockReturnValue({sections:{integrations:{visible:false},releases:{visible:true}}});
- mock.get.mockResolvedValue({connected:false,access_allowed:false,can_configure:false});
+ mock.get.mockResolvedValue({connected:false,configured:true,access_allowed:true,can_connect:true});
  window.history.replaceState({},'','/github?view=control');
  show();
  expect(await screen.findByTestId('release-control')).toBeVisible();
  expect(screen.queryByTestId('pr-list')).toBeNull();
  fireEvent.click(screen.getByRole('button',{name:'Pull requests'}));
- expect(await screen.findByText(/GitHub viewing access is disabled/)).toBeVisible();
+ expect(await screen.findByRole('heading',{name:'Connect GitHub'})).toBeVisible();
 });
 it('separates connection errors from facts and supports retry',async()=>{
  mock.get.mockRejectedValueOnce(new Error('offline')).mockResolvedValue({connected:true,access_allowed:true,can_configure:false});
