@@ -32,7 +32,9 @@ export function KiteSidebarNavigation({activeNav, onNavigate, onOpenSearch, onOp
   onOpenLayout: () => void;
 }) {
   const options = useExperienceOptions(state => state.options);
-  const pages = orderedNavigation(NAV_OPTIONS.map(([id, label]) => ({id, label})), options);
+  // A left navigation drawer is the recovery path for user-hidden shortcuts.
+  // Do not reapply navHidden here; module gates and the parent route owner still apply.
+  const pages = orderedNavigation(NAV_OPTIONS.map(([id, label]) => ({id, label})), {...options, navHidden:[]});
   // A saved custom order is explicit user intent, including across workflow groups.
   const customOrder = options.navOrder.length !== DEFAULT_EXPERIENCE_OPTIONS.navOrder.length
     || options.navOrder.some((id, index) => id !== DEFAULT_EXPERIENCE_OPTIONS.navOrder[index]);
