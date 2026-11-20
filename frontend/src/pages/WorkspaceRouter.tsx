@@ -152,14 +152,14 @@ export function WorkspaceRouter() {
     url.pathname='/hub';
     url.search='';
     url.searchParams.set('info',page);
-    window.history.pushState({sterlingInfoReturn:destination},'',url);
+    window.history.pushState({sterlingInfoReturn:current==='home'?'hub':current},'',url);
     currentUrl.current=url.href;
     setDestination('hub');
     setInformation(page);
     setChooserOpen(false);
     window.scrollTo(0,0);
     return true;
-  },[destination]);
+  },[current]);
   useEffect(() => {
     const pop = () => {
       const next=readDestination();
