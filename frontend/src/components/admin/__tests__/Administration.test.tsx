@@ -88,15 +88,12 @@ it('offers the system Telegram bot on the administrator\'s Telegram tab only',as
 });
 
 
-it('puts one shared GitHub setup in the administrator section',async()=>{
- const base=api.get.getMockImplementation()!;
- api.get.mockImplementation(async(url:string)=>url==='/api/v1/ops/github-connection'?{connected:false,configured:false,can_configure:true,access_allowed:true}:base(url));
+it('keeps GitHub setup and release controls on the single Releases page',async()=>{
  show();await screen.findByRole('heading',{name:'Member'});
- fireEvent.click(within(screen.getByRole('navigation',{name:'Administration sections'})).getByRole('button',{name:'GitHub'}));
- expect(await screen.findByLabelText('GitHub App client ID')).toBeVisible();
- expect(screen.getByLabelText('GitHub App private-key file (.pem)')).toBeVisible();
- expect(screen.getByRole('link',{name:'Register a GitHub App ↗'})).toBeVisible();
- expect(screen.queryByRole('combobox',{name:'Assigned Sterling user'})).toBeNull();
+ const sections=within(screen.getByRole('navigation',{name:'Administration sections'}));
+ expect(sections.queryByRole('button',{name:'GitHub'})).toBeNull();
+ expect(sections.queryByRole('button',{name:'Release Control'})).toBeNull();
+ expect(screen.queryByLabelText('GitHub App client ID')).toBeNull();
 });
 
 it('uses selected-user GitHub tab for viewing access, without per-user credentials',async()=>{
