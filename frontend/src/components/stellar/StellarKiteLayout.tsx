@@ -20,6 +20,7 @@ import {useStellarPreferences, WORKBENCH_VIEWS, type WorkbenchView} from './stel
 import {StellarBadge, StellarSegmented} from './StellarUI';
 import {MOBILE_BAR_ITEMS,canOpenKiteNavigation,useExperienceOptions} from '../../store/useExperienceOptions';
 import {FOOTER_TARGET_EVENT,PENDING_FOOTER_TARGET} from './MobileWorkspaceNavigation';
+import {useMobileBackLayer} from '../../hooks/useMobileBackLayer';
 import type {NavItem} from '../kite/KiteLayout';
 
 
@@ -44,6 +45,12 @@ export function StellarKiteLayout({activeNav, mainViewTitle, onNavClick, sidebar
   const simulation = useSimStatus();
   const replayOpen = useReplayStore(state => state.open);
   const view = mainViewTitle ? 'overview' : preferences.view;
+  // A workbench tab is a nested view, not a workspace exit. Android/browser
+  // Back from Signals/Watchlist/Terminal/Replay returns to KITE Home first.
+  useMobileBackLayer(!mainViewTitle&&view!=='overview',()=>{
+    if(view==='replay')useReplayStore.getState().setOpen(false);
+    useStellarPreferences.getState().update({view:'overview'});
+  },`stellar-workbench-${view}`);
   const title = mainViewTitle || moduleLabel(activeNav);
   const module = stellarModule(activeNav);
   useEffect(() => {preferences.update({view:'overview'});}, [activeNav]);
