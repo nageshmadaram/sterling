@@ -513,3 +513,367 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
   font-size: var(--sdl-type-footnote-size);
   font-weight: 750;
 }
+
+/* Releases is a standalone workspace, not a KITE tab: provide root
+   navigation outside its scroll viewport, including mobile safe areas. */
+.st-releases-mobile-nav{display:none}
+@media(max-width:960px){
+  .st-releases-mobile-nav{
+    position:fixed;inset:auto 0 0;z-index:35;
+    display:flex;justify-content:space-around;align-items:stretch;
+    min-height:calc(60px + env(safe-area-inset-bottom));
+    padding:5px max(6px,env(safe-area-inset-right)) calc(5px + env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left));
+    background:var(--st-ui-surface,var(--k-bg,#fff));
+    border-top:1px solid var(--st-ui-line,var(--k-border,#d5dce5));
+    box-shadow:0 -2px 14px rgba(0,0,0,.09);
+    color:var(--k-text,var(--text-primary,#202b3a));
+  }
+  .st-releases-mobile-nav button{
+    flex:1 1 0;min-width:0;min-height:48px;border:0;border-radius:8px;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:2px;padding:4px 2px;background:transparent;color:inherit;
+    font:inherit;font-size:11px;font-weight:650;touch-action:manipulation;
+  }
+  .st-releases-mobile-nav button[aria-current=page]{
+    color:var(--k-brand,#db5c20);
+    background:var(--k-surface-2,rgba(117,126,140,.08));
+  }
+  .st-releases-mobile-nav button:focus-visible{
+    outline:2px solid var(--k-brand,#db5c20);outline-offset:-2px;
+  }
+  /* Last checklist and table rows must clear the fixed bar. */
+  .github-workspace .releases-home{
+    padding-bottom:calc(85px + env(safe-area-inset-bottom));
+  }
+}
+
+/* Every KITE menu page offers a deterministic close action without history
+   traversal. The header is part of the page content, not a modal. */
+.kite-page-exit{
+  display:flex;justify-content:space-between;align-items:center;gap:12px;
+  width:100%;min-width:0;padding:9px 13px;
+  background:var(--st-ui-surface,var(--k-bg,#fff));
+  border-bottom:1px solid var(--st-ui-line,var(--k-border,#d5dce5));
+  color:var(--k-text,var(--text-primary,#202b3a));
+}
+.kite-page-exit span{font-size:12px;font-weight:650;overflow:hidden;text-overflow:ellipsis}
+.kite-page-exit button{
+  min-height:44px;flex:0 0 auto;padding:8px 12px;border-radius:9px;
+  border:1px solid var(--st-ui-line,var(--k-border,#d5dce5));
+  background:transparent;color:inherit;font:inherit;font-size:12px;font-weight:700;
+  touch-action:manipulation;
+}
+.kite-page-exit button:focus-visible{outline:2px solid var(--k-brand,#db5c20);outline-offset:2px}
+
+@media(max-width:960px){
+  /* Match the configured KITE footer order without reducing 10+ destinations
+     to untappable columns. The bar remains inside the safe-area boundary. */
+  .st-utility-mobile-nav{
+    display:flex;align-items:stretch;justify-content:flex-start;
+    overflow:hidden;
+  }
+  .st-utility-mobile-nav-scroll{
+    display:flex;align-items:stretch;gap:2px;
+    min-width:0;flex:1 1 auto;
+    overflow-x:auto;overflow-y:hidden;scrollbar-width:none;
+    overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;
+  }
+  .st-utility-mobile-nav-scroll::-webkit-scrollbar{display:none}
+  .st-utility-mobile-nav button{flex:0 0 72px;max-width:92px}
+  .st-utility-mobile-nav button.st-utility-mobile-nav-current{
+    flex:0 0 76px;max-width:76px;
+    border-left:1px solid var(--st-ui-line,var(--k-border,#d5dce5));
+  }
+  .st-utility-mobile-nav button[aria-current=page]{font-weight:800}
+  /* Stellar KITE pages have a scrollable workbench. Reserve dock space within
+     the workbench; classic and LightV2 already own their native KITE footer. */
+  .stellar-app[data-workspace="kite"]:not([data-light-v2]) .st-kite{
+    box-sizing:border-box;
+    padding-bottom:calc(70px + env(safe-area-inset-bottom));
+  }
+  .stellar-app[data-workspace="administration"] .st-stage{
+    box-sizing:border-box;
+    padding-bottom:calc(70px + env(safe-area-inset-bottom));
+  }
+}
+
+/* An authenticated information view must never masquerade as the public login
+   entry. Its visible Back actions remain in the application router. */
+.sx-information .sx-info-inapp-back{
+  cursor:pointer;font-family:inherit;
+}
+.sx-information button.sx-public-brand{
+  border:0;background:transparent;padding:0;text-align:left;
+}
+.sx-information button.sx-info-signin{background:transparent}
+.sx-information button.sx-info-cta{border:0}
+.sx-information .sx-info-inapp-back:focus-visible{
+  outline:2px solid var(--k-brand,#db5c20);outline-offset:3px;
+}
+.account-menu.sdl-account .sx-account-info button{
+  display:inline-flex;align-items:center;min-height:44px;
+  background:none;border:0;padding:0;color:var(--k-dim);
+  font:inherit;font-size:var(--sdl-type-footnote-size);cursor:pointer;
+}
+.account-menu.sdl-account .sx-account-info button:hover{text-decoration:underline;text-underline-offset:4px}
+.account-menu.sdl-account .sx-account-info button:focus-visible{
+  outline:2px solid var(--k-brand,#db5c20);outline-offset:3px;
+}
+.releases-home button.releases-home__notes{
+  cursor:pointer;font-family:inherit;
+}
+@media(max-width:960px){
+  .stellar-app[data-workspace="home"] .st-stage:has(.sx-information),
+  .workspace-shell .workspace-content-owner:has(.sx-information){
+    box-sizing:border-box;
+    padding-bottom:calc(85px + env(safe-area-inset-bottom));
+  }
+  .sx-information:has(.sx-info-inapp-back){
+    min-height:0;
+  }
+  .sx-information .sx-info-content{
+    padding-top:clamp(20px,5vw,48px);
+    padding-bottom:35px;
+  }
+}
+
+/* Navigation breadcrumbs are text-only and preserve the mobile content width. */
+.sx-route-breadcrumb{display:flex;align-items:center;gap:3px;min-width:0;max-width:100%;overflow-x:auto;white-space:nowrap;scrollbar-width:none;overscroll-behavior-inline:contain}
+.sx-route-breadcrumb::-webkit-scrollbar{display:none}
+.sx-route-breadcrumb__item{display:inline-flex;align-items:center;flex:0 0 auto}
+.sx-route-breadcrumb__link{appearance:none;border:0;background:transparent;cursor:pointer;color:inherit;font:inherit;font-size:12px;font-weight:550;padding:8px 5px;text-underline-offset:4px}
+.sx-route-breadcrumb__link:hover{text-decoration:underline}
+.sx-route-breadcrumb__link:focus-visible{outline:2px solid currentColor;outline-offset:-2px;border-radius:3px}
+.sx-route-breadcrumb__separator{opacity:.45;font-size:12px;user-select:none}
+.sx-route-breadcrumb__current{font-size:12px;font-weight:750;color:inherit;padding:8px 5px}
+.kite-page-route{display:flex;align-items:center;padding:3px 11px;min-width:0;border-bottom:1px solid var(--k-border,rgba(127,127,127,.15))}
+.st-breadcrumb .sx-route-breadcrumb{flex:1;min-width:0}
+@media(max-width:700px){.st-breadcrumb{min-width:0;max-width:100%;overflow:hidden}.sx-route-breadcrumb__link,.sx-route-breadcrumb__current{font-size:11px;padding:9px 3px}}
+
+
+/* Shared mobile sheet presentation. Desktop profile/modal geometry is untouched.
+   Only the explicit handle captures vertical drag; forms retain native scrolling. */
+@media (max-width:900px) {
+  body > .sterling-profile-modal.sterling-mobile-sheet-modal[role="dialog"] {
+    display:flex !important;
+    align-items:flex-end !important;
+    justify-content:center !important;
+    padding: max(8px,env(safe-area-inset-top)) 0 var(--sterling-sheet-keyboard-offset,0px) !important;
+    overflow:hidden !important;
+  }
+  body > .sterling-profile-modal > .sterling-mobile-sheet-panel.profile-panel {
+    flex: 0 0 auto !important;
+    width:100% !important;
+    min-height: 0 !important;
+    height:var(--sterling-sheet-height,62dvh) !important;
+    max-height:calc(100dvh - env(safe-area-inset-top) - 8px) !important;
+    margin:0 !important;
+    padding:0 16px max(16px,env(safe-area-inset-bottom)) !important;
+    border-radius:20px 20px 0 0 !important;
+    transform:none !important;
+    overflow-x:hidden !important;
+    overflow-y:auto !important;
+    overscroll-behavior-y:contain;
+    -webkit-overflow-scrolling:touch;
+    touch-action:pan-y;
+  }
+  .sterling-mobile-sheet-handle {
+    position:sticky;
+    top:0;
+    z-index:3;
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    width:100%;
+    min-height:44px;
+    padding:9px;
+    margin:0;
+    border:0;
+    border-radius:0;
+    color:var(--k-dim);
+    background:var(--k-bg);
+    cursor:ns-resize;
+    touch-action:none;
+    user-select:none;
+    -webkit-user-select:none;
+  }
+  .sterling-mobile-sheet-grip {
+    display:block;
+    width:42px;
+    height:5px;
+    border-radius:999px;
+    background:currentColor;
+    opacity:.62;
+    pointer-events:none;
+  }
+  .sterling-mobile-sheet-handle:focus-visible {
+    outline:2px solid var(--k-brand);
+    outline-offset:-4px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sterling-mobile-sheet-panel,
+  .sterling-mobile-sheet-handle {transition:none !important;}
+}
+
+
+/* Native dialog keeps its existing accessible top-layer/focus behavior while
+   sharing the same resize surface as the mobile account detail sheet. */
+@media (max-width:900px) {
+  :root dialog.account-menu.sdl-account.sterling-account-sheet-modal[open] {
+    position:fixed !important;
+    inset:auto 0 var(--sterling-sheet-keyboard-offset,0px) 0 !important;
+    margin:0 !important;
+    padding:0 !important;
+    width:100% !important;
+    max-width:100% !important;
+    height:auto !important;
+    max-height:100dvh !important;
+    border-radius:20px 20px 0 0 !important;
+    overflow:hidden !important;
+  }
+  :root dialog.account-menu.sdl-account.sterling-account-sheet-modal
+    > .account-menu-content.sterling-mobile-sheet-panel {
+    width:100% !important;
+    min-height:0 !important;
+    height:var(--sterling-sheet-height,62dvh) !important;
+    max-height:calc(100dvh - env(safe-area-inset-top) - 8px) !important;
+    padding:0 16px max(16px,env(safe-area-inset-bottom)) !important;
+    overflow-x:hidden !important;
+    overflow-y:auto !important;
+    overscroll-behavior-y:contain;
+    -webkit-overflow-scrolling:touch;
+    touch-action:pan-y;
+  }
+  :root dialog.account-menu.sdl-account .sterling-mobile-sheet-handle {
+    display:flex !important;
+    justify-content:center !important;
+    align-items:center !important;
+    flex:0 0 44px !important;
+    min-height:44px !important;
+    width:100% !important;
+    margin:0 !important;
+    padding:9px !important;
+    border:0 !important;
+    background:var(--k-bg) !important;
+    text-align:center !important;
+    touch-action:none !important;
+  }
+}
+
+
+/* The phone header keeps the accepted text breadcrumbs but offers an explicit
+   SterlingHQ brand action without the desktop workspace chooser caret. */
+@media (max-width:960px) {
+  .stellar-app .st-mobile-wordmark {
+    appearance:none;
+    border:0;
+    background:transparent;
+    color:var(--k-text);
+    font:inherit;
+    font-size:14px;
+    font-weight:780;
+    letter-spacing:-.025em;
+    white-space:nowrap;
+    flex:0 0 auto;
+    min-height:40px;
+    padding:4px 6px;
+    cursor:pointer;
+  }
+  .stellar-app .st-mobile-wordmark:focus-visible {
+    outline:2px solid var(--k-brand);
+    outline-offset:2px;
+    border-radius:6px;
+  }
+  .stellar-app .st-breadcrumb .sx-route-breadcrumb {
+    flex:1 1 auto;
+    min-width:0;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+  }
+}
+
+
+/* Workspace chooser retains its actual permission-filtered cards and desktop
+   markup. Only mobile dialog presentation uses the shared resizable panel. */
+@media (max-width:900px) {
+  :root .workspace-dialog.workspace-dialog-reference.sterling-workspace-sheet-modal[open] {
+    position:fixed !important;
+    inset:auto 0 var(--sterling-sheet-keyboard-offset,0px) 0 !important;
+    width:100% !important;
+    max-width:100% !important;
+    height:auto !important;
+    max-height:100dvh !important;
+    margin:0 !important;
+    padding:0 !important;
+    overflow:hidden !important;
+    border-radius:20px 20px 0 0 !important;
+  }
+  :root .workspace-dialog.workspace-dialog-reference
+    > .workspace-dialog-sheet.sterling-mobile-sheet-panel {
+    position:relative;
+    width:100% !important;
+    height:var(--sterling-sheet-height,62dvh) !important;
+    min-height:0 !important;
+    max-height:calc(100dvh - env(safe-area-inset-top) - 8px) !important;
+    padding:0 16px max(16px,env(safe-area-inset-bottom)) !important;
+    box-sizing:border-box;
+    overflow-x:hidden !important;
+    overflow-y:auto !important;
+    overscroll-behavior:contain;
+    touch-action:pan-y;
+    -webkit-overflow-scrolling:touch;
+  }
+  .workspace-dialog-sheet .sterling-mobile-sheet-handle {
+    display:flex !important;
+    position:sticky;
+    top:0;
+    z-index:5;
+    background:var(--chooser-current-bg,#fff) !important;
+    touch-action:none !important;
+  }
+}
+
+
+/* One mobile Account overview and inner detail stack. The trading desktop
+   workspace and its existing account menu continue using their old chrome. */
+@media(max-width:900px){
+  .sterling-profile-modal .sterling-account-overview{
+    padding:8px 0 max(12px,env(safe-area-inset-bottom));
+    display:grid;gap:12px;min-width:0;
+  }
+  .sterling-account-overview h2{
+    margin:0;font-size:clamp(18px,4vw,23px);line-height:1.3;
+    color:var(--k-text);
+  }
+  .sterling-account-overview-links{
+    display:grid;gap:4px;min-width:0;
+    padding:6px;border-radius:12px;
+    background:var(--k-surface-2);
+  }
+  .sterling-account-overview-links button{
+    display:flex;align-items:center;gap:12px;
+    min-height:48px;width:100%;
+    padding:10px 11px;border:0;border-radius:8px;
+    background:transparent;color:var(--k-text);font:inherit;
+    font-size:14px;font-weight:570;text-align:left;
+    cursor:pointer;
+  }
+  .sterling-account-overview-links button span{flex:1;min-width:0}
+  .sterling-account-overview-links button:hover,
+  .sterling-account-overview-links button:focus-visible{
+    background:var(--k-bg);
+    outline-offset:-2px;
+  }
+  .sterling-account-sheet-back{
+    display:flex;align-items:center;justify-content:center;
+    width:40px;height:40px;flex:0 0 40px;
+    margin-right:4px;padding:0;border:0;border-radius:9px;
+    color:var(--k-text);background:var(--k-surface-2);
+    cursor:pointer;
+  }
+  .sterling-account-sheet-back:focus-visible{
+    outline:2px solid var(--k-brand);outline-offset:2px;
+  }
+}

@@ -223,7 +223,14 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
   });
   const {data:sterlingProfile}=useSterlingProfile();
   const navigation = orderedNavigation(NAV_OPTIONS.map(([id,label])=>({id,label})), navOptions);
-  const { primary, overflow } = groupPrimaryNavigation(navigation);
+  // Desktop bookmarks are independent of global/sidebar and mobile footer
+  // presentation preferences. Keep the existing button DOM and styles below.
+  const desktopEligible = NAV_OPTIONS
+    .filter(([id])=>id!=='release-tracker' && canOpenKiteNavigation(id,navOptions))
+    .map(([id,label])=>({id,label}));
+  const {primary} = groupPrimaryNavigation(desktopEligible, navOptions.desktopBookmarks);
+  const pinnedIds=new Set(primary.map(item=>item.id));
+  const overflow=navigation.filter(item=>!pinnedIds.has(item.id));
   useEffect(() => {
     if (canOpenKiteNavigation(kiteNav,navOptions)) return;
     const next = navigation.find(item=>item.id===preferredSection)?.id || navigation[0]?.id || 'dashboard';
@@ -345,10 +352,10 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
           display: 'flex', alignItems: 'center', gap: 16,
           height: 56, minHeight: 56, boxSizing: 'border-box', padding: '0 16px',
         }}>
-          {!applicationSidebar&&<button type="button" className="sterling-home-button workspace-wordmark" aria-label="Sterling Home" title="Choose workspace"
+          {!applicationSidebar&&<button type="button" className="sterling-home-button workspace-wordmark" aria-label="SterlingHQ Home" title="Choose workspace"
             onClick={openFromLogo}>
             <SterlingLogo size={26} />
-            <span className="sterling-brand-text">STERLING</span>
+            <span className="sterling-brand-text">SterlingHQ</span>
           </button>}
           {kiteOnly && <span className="workspace-current workspace-active-name" data-testid="kite-current-workspace" aria-current="page">Kite</span>}
           {!kiteOnly && (spectrum === 'kite' ? <SpectrumNavigation workspace={spectrum} onSelect={chooseSpectrum} /> : <div className="sterling-media-destinations"><SpectrumNavigation workspace={spectrum} onSelect={chooseSpectrum} /></div>)}

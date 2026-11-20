@@ -1,0 +1,167 @@
+import {
+  useCallback, useEffect, useRef, useState,
+  type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject,
+} from 'react';
+
+export type MobileSheetSnap='peek'|'medium'|'expanded';
+const RATIO:Record<MobileSheetSnap,number>={peek:0.33,medium:0.62,expanded:0.94};
+const ORDER:readonly MobileSheetSnap[]=['peek','medium','expanded'];
+const MIN_PX=150;
+const EDGE_GAP=12;
+
+function availableHeight():number {
+  if(typeof window==='undefined')return 700;
+  return Math.max(260,window.visualViewport?.height||window.innerHeight||700);
+}
+/** Difference between the layout viewport and the visible keyboard-safe region.
+ * Never infer keyboard size from focus; embedded browsers also resize for UI chrome.
+ */
+export function obscuredViewportBottom(layoutHeight:number,visibleHeight:number,offsetTop:number):number {
+  return Math.max(0,Math.round(layoutHeight-visibleHeight-offsetTop));
+}
+export function snapHeight(snap:MobileSheetSnap,viewport:number):number {
+  const usable=Math.max(260,viewport-EDGE_GAP);
+  return Math.min(usable,Math.max(MIN_PX,Math.round(usable*RATIO[snap])));
+}
+export function nearestSheetSnap(height:number,viewport:number):MobileSheetSnap {
+  return ORDER.reduce((best,next)=>Math.abs(snapHeight(next,viewport)-height)<
+    Math.abs(snapHeight(best,viewport)-height)?next:best,'medium');
+}
+/** Only a distinct, long downward drag from Peek can dismiss the sheet.
+ * Compare against the starting snap, not the clamped visual height: on
+ * short/keyboard-covered viewports Peek and the minimum may be identical.
+ */
+export function shouldDismissSheetFromPeek(originHeight:number,distance:number,viewport:number):boolean {
+  return originHeight<=snapHeight('peek',viewport)+16&&distance>115;
+}
+
+type Gesture={id:number;originY:number;originHeight:number;lastY:number;lastTime:number;velocity:number};
+type Props={
+  panelRef:RefObject<HTMLDivElement|null>;
+  mobile:boolean;
+  children:ReactNode;
+  className:string;
+  style?:CSSProperties;
+  label:string;
+  onDismiss:()=>void|boolean;
+  initialSnap?:MobileSheetSnap;
+};
+
+/** One reusable presentation primitive. The consumer still owns authentication,
+ * form state, internal tabs, unsaved-change guards and the existing modal stack.
+ *
+ * Pointer events are captured only by the explicit handle, never by scrolled
+ * content. Drag updates a CSS variable directly to avoid re-rendering forms.
+ */
+export function MobileSheetPanel({
+  panelRef,mobile,children,className,style,label,onDismiss,initialSnap='medium',
+}:Props) {
+  const [snap,setSnap]=useState<MobileSheetSnap>(initialSnap);
+  const [viewport,setViewport]=useState(availableHeight);
+  const viewportRef=useRef(viewport);
+  viewportRef.current=viewport;
+  const drag=useRef<Gesture|null>(null);
+  const ignoreClick=useRef(false);
+  const liveHeight=useRef(snapHeight(snap,viewport));
+  const dismissRef=useRef(onDismiss);
+  dismissRef.current=onDismiss;
+  const updateKeyboardOffset=useCallback(()=>{
+    if(!mobile||!panelRef.current)return;
+    const vv=window.visualViewport;
+    const offset=vv?obscuredViewportBottom(window.innerHeight,vv.height,vv.offsetTop):0;
+    panelRef.current.parentElement?.style.setProperty('--sterling-sheet-keyboard-offset',`${offset}px`);
+  },[mobile,panelRef]);
+  const writeHeight=useCallback((height:number)=>{
+    liveHeight.current=height;
+    panelRef.current?.style.setProperty('--sterling-sheet-height',`${Math.round(height)}px`);
+  },[panelRef]);
+  const settle=useCallback((target:MobileSheetSnap)=>{
+    setSnap(target);
+    writeHeight(snapHeight(target,viewportRef.current));
+  },[writeHeight]);
+  useEffect(()=>{
+    if(!mobile)return;
+    const recalculate=()=>{
+      updateKeyboardOffset();
+      const height=availableHeight();
+      viewportRef.current=height;
+      setViewport(height);
+      if(!drag.current)writeHeight(snapHeight(snap,height));
+    };
+    recalculate();
+    window.addEventListener('resize',recalculate,{passive:true});
+    window.visualViewport?.addEventListener('resize',recalculate,{passive:true});
+    return()=>{
+      window.removeEventListener('resize',recalculate);
+      window.visualViewport?.removeEventListener('resize',recalculate);
+      panelRef.current?.parentElement?.style.removeProperty('--sterling-sheet-keyboard-offset');
+    };
+  },[mobile,snap,writeHeight,updateKeyboardOffset,panelRef]);
+  useEffect(()=>{
+    if(mobile&&!drag.current)writeHeight(snapHeight(snap,viewport));
+  },[mobile,snap,viewport,writeHeight]);
+
+  const begin=(event:PointerEvent<HTMLButtonElement>)=>{
+    if(!mobile||(event.pointerType==='mouse'&&event.button!==0))return;
+    ignoreClick.current=false;
+    const h=liveHeight.current;
+    drag.current={id:event.pointerId,originY:event.clientY,originHeight:h,
+      lastY:event.clientY,lastTime:event.timeStamp,velocity:0};
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+  };
+  const move=(event:PointerEvent<HTMLButtonElement>)=>{
+    const tracking=drag.current;
+    if(!tracking||tracking.id!==event.pointerId)return;
+    const elapsed=Math.max(1,event.timeStamp-tracking.lastTime);
+    tracking.velocity=(event.clientY-tracking.lastY)/elapsed;
+    tracking.lastY=event.clientY;tracking.lastTime=event.timeStamp;
+    const top=snapHeight('expanded',viewportRef.current);
+    const next=Math.max(MIN_PX,Math.min(top,tracking.originHeight+(tracking.originY-event.clientY)));
+    writeHeight(next);
+  };
+  const finish=(event:PointerEvent<HTMLButtonElement>)=>{
+    const tracking=drag.current;
+    if(!tracking||tracking.id!==event.pointerId)return;
+    drag.current=null;
+    if(event.currentTarget.hasPointerCapture?.(event.pointerId))
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    const distance=event.clientY-tracking.originY;
+    ignoreClick.current=Math.abs(distance)>8;
+    // Dismiss requires a deliberate second downward pull from the minimum.
+    // The owner's unsaved-form guard may decline; in that case remain at Peek.
+    if(shouldDismissSheetFromPeek(tracking.originHeight,distance,viewportRef.current)){
+      if(dismissRef.current()===false)settle('peek');
+      return;
+    }
+    const projected=liveHeight.current-tracking.velocity*110;
+    settle(nearestSheetSnap(projected,viewportRef.current));
+  };
+  const cancel=(event:PointerEvent<HTMLButtonElement>)=>{
+    if(drag.current?.id!==event.pointerId)return;
+    drag.current=null;
+    settle(snap);
+  };
+  const keys=(event:KeyboardEvent<HTMLButtonElement>)=>{
+    const idx=ORDER.indexOf(snap);
+    if(event.key==='ArrowUp'){event.preventDefault();settle(ORDER[Math.min(ORDER.length-1,idx+1)]);}
+    else if(event.key==='ArrowDown'){event.preventDefault();settle(ORDER[Math.max(0,idx-1)]);}
+    else if(event.key==='Home'){event.preventDefault();settle('peek');}
+    else if(event.key==='End'){event.preventDefault();settle('expanded');}
+  };
+  return <div ref={panelRef} tabIndex={-1}
+    className={`${className}${mobile?' sterling-mobile-sheet-panel':''}`}
+    style={mobile?{...style,'--sterling-sheet-height':`${snapHeight(snap,viewport)}px`} as CSSProperties:style}>
+    {mobile&&<button type="button" className="sterling-mobile-sheet-handle"
+      role="slider" aria-orientation="vertical" aria-label={`Resize ${label} sheet`}
+      aria-valuemin={33} aria-valuemax={94} aria-valuenow={Math.round(RATIO[snap]*100)}
+      aria-valuetext={snap} title="Drag to resize; arrow keys to expand or collapse"
+      data-snap={snap}
+      onPointerDown={begin} onPointerMove={move} onPointerUp={finish}
+      onPointerCancel={cancel} onKeyDown={keys}
+      onClick={()=>{if(ignoreClick.current){ignoreClick.current=false;return;}
+        if(!drag.current)settle(snap==='expanded'?'medium':'expanded');}}>
+      <span aria-hidden="true" className="sterling-mobile-sheet-grip"/>
+    </button>}
+    {children}
+  </div>;
+}
