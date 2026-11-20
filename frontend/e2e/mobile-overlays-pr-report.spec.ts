@@ -209,9 +209,48 @@ test('Releases bottom bar can exit to Echo without a full reload',async({page})=
     connected:false,configured:true,can_connect:true,access_allowed:true,
   }}));
   await page.goto('/github');
+  // Assert the protected page actually mounted; an access-denied fallback
+  // previously made this bottom-navigation test pass incorrectly.
+  await expect(page.getByRole('heading',{name:'Releases',exact:true})).toBeVisible();
   const nav=page.getByRole('navigation',{name:'Mobile workspace navigation'});
+  await expect(nav.getByRole('button',{name:'Releases, current page'})).toHaveAttribute('aria-current','page');
   await expect(nav.getByRole('button',{name:'Go to Echo'})).toBeVisible();
   await nav.getByRole('button',{name:'Go to Echo'}).click();
   await expect(page).toHaveURL(/\/radio(?:[?#]|$)/);
   await expect(nav).toHaveCount(0);
+});
+
+
+test('ordinary Sterling user without Releases grant cannot open Releases even with integration viewing',async({page})=>{
+  await mockGuidelinesApp(page,'light',false,false,true);
+  await page.route('**/api/v1/settings/capabilities',route=>route.fulfill({json:{
+    user_id:'guidelines',revision:2,administrator:false,active:true,
+    sections:{
+      brokers:{visible:false,grants:[]},telegram:{visible:false,grants:[]},
+      integrations:{visible:true,grants:[]},releases:{visible:false,grants:[]},
+    },
+  }}));
+  await page.route('**/api/v1/ops/github-connection',route=>{
+    throw new Error('Denied user must not fetch GitHub connection status');
+  });
+  await page.goto('/github');
+  await expect(page.getByRole('heading',{name:'Releases access required'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Connect GitHub'})).toHaveCount(0);
+  await expect(page.getByRole('navigation',{name:'Mobile workspace navigation'})).toHaveCount(0);
+  await page.getByRole('button',{name:'Return to your workspaces'}).click();
+  await expect(page).not.toHaveURL(/\/github(?:[?#]|$)/);
+});
+
+test('ordinary Sterling user with Releases grant can connect without integrations permission',async({page})=>{
+  await mockGuidelinesApp(page,'light',false,false,true,{},{
+    kite:true,radio:true,tv:true,
+  },true);
+  await page.route('**/api/v1/ops/github-connection',route=>route.fulfill({json:{
+    connected:false,configured:true,can_connect:true,access_allowed:true,
+  }}));
+  await page.goto('/github');
+  await expect(page.getByRole('heading',{name:'Releases',exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Connect GitHub'})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Continue with GitHub'})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Back from Releases'})).toBeVisible();
 });
