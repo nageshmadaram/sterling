@@ -101,12 +101,43 @@ export function WorkspaceRouter() {
     return () => window.cancelAnimationFrame(frame);
   }, [appearance, theme, current, session?.features.kite, session?.features.radio, session?.features.tv,
     session?.visibility?.kite, session?.visibility?.radio, session?.visibility?.tv]);
-  const navigate = useCallback((next: Destination) => {
+  const navigate = useCallback((next: Destination, extras?:{view?:string;pr?:string}) => {
     if (!['home', 'hub', 'administration', 'github', ...FEATURES].includes(next)) return false;
     if (next !== destination && hasUnsavedDraft() && !window.confirm('You have unsaved settings changes. Switch workspace and discard them?')) return false;
     window.dispatchEvent(new Event('sterling-home'));
-    const url = new URL(window.location.href); url.pathname = next === 'home' ? '/' : '/' + next; if(next !== 'kite'){url.searchParams.delete('page');url.searchParams.delete('tab');}
-    window.history.pushState(next==='github'?{sterlingReleasesEntry:true}:{}, '', url); currentUrl.current=url.href; setDestination(next); setChooserOpen(false); window.scrollTo(0, 0); return true;
+    const url = new URL(window.location.href);
+    const prior = new URL(url.href);
+    url.pathname = next === 'home' ? '/' : '/' + next;
+    if(next !== 'kite'){
+      url.searchParams.delete('page');url.searchParams.delete('tab');
+    }
+    if(next==='github'){
+      url.searchParams.delete('view');url.searchParams.delete('pr');
+      if(extras?.view==='tracker'||extras?.view==='control'||extras?.view==='setup')
+        url.searchParams.set('view',extras.view);
+      if(extras?.pr&&/^[1-9][0-9]{0,8}$/.test(extras.pr))
+        url.searchParams.set('pr',extras.pr);
+    }else{
+      // A utility view is not a persistent route flag on other workspaces.
+      url.searchParams.delete('view');
+      url.searchParams.delete('pr');
+    }
+    const previousKite=destination==='kite' && prior.pathname==='/kite';
+    if(previousKite && ['pr-report','release-tracker'].includes(prior.searchParams.get('page')||''))
+      prior.searchParams.set('page','dashboard');
+    const priorPath=previousKite ? prior.pathname+prior.search : null;
+    const returnPath=next==='github'
+      ? (priorPath || (typeof window.history.state?.sterlingReleasesReturnTo==='string'
+          ? window.history.state.sterlingReleasesReturnTo : null))
+      : null;
+    window.history.pushState(next==='github'
+      ? {sterlingReleasesEntry:true,sterlingReleasesReturnTo:returnPath}
+      : {}, '', url);
+    currentUrl.current=url.href;
+    setDestination(next);
+    setChooserOpen(false);
+    window.scrollTo(0, 0);
+    return true;
   }, [destination]);
   useEffect(() => {
     const pop = () => {
@@ -117,21 +148,41 @@ export function WorkspaceRouter() {
       currentUrl.current=window.location.href;setDestination(next);
     };
     const open = () => { window.dispatchEvent(new Event('sterling-home')); setChooserOpen(true); };
-    const change = (event: Event) => { const next = (event as CustomEvent).detail; if (next === 'home') open(); else navigate(next); };
+    const change = (event: Event) => {
+      const detail=(event as CustomEvent).detail;
+      const next=typeof detail==='string'?detail:detail?.destination;
+      if(next==='home'){open();return;}
+      if(typeof next!=='string')return;
+      const extra=detail && typeof detail==='object'
+        ? {view:detail.view,pr:detail.pr}:undefined;
+      navigate(next as Destination,extra);
+    };
     window.addEventListener('popstate', pop); window.addEventListener('sterling-navigate', change); window.addEventListener('sterling-select-workspace', open);
     return () => { window.removeEventListener('popstate', pop); window.removeEventListener('sterling-navigate', change); window.removeEventListener('sterling-select-workspace', open); };
   }, [navigate]);
 
-  // A Releases entry from in-app navigation has an authenticated, local history
-  // predecessor. Direct links have no such evidence: exit to the hub rather
-  // than sending the user out of Sterling or trapping them in a scroll area.
+  // Back from Releases is an in-app return, never an unbounded browser
+  // history traversal. An external entry or chooser predecessor must not
+  // leave the authenticated application or strand the user on the chooser.
   const backFromReleases = useCallback(() => {
-    if(window.history.state?.sterlingReleasesEntry===true){
-      window.history.back();
-    } else {
-      navigate('hub');
+    const kiteGranted=!!session?.features.kite && session.visibility?.kite!==false;
+    const saved=window.history.state?.sterlingReleasesReturnTo;
+    if(kiteGranted && typeof saved==='string' && saved.startsWith('/kite')){
+      const restore=new URL(saved,window.location.origin);
+      const page=restore.searchParams.get('page');
+      if(page && !['pr-report','release-tracker'].includes(page)){
+        try{sessionStorage.setItem('sterling.page.workspace.nav',JSON.stringify(page));}catch{}
+      }
+      navigate('kite');
+    }else if(kiteGranted){
+      try{sessionStorage.setItem('sterling.page.workspace.nav',JSON.stringify('dashboard'));}catch{}
+      navigate('kite');
+    }else{
+      const other=FEATURES.find(feature=>
+        session?.features[feature] && session.visibility?.[feature]!==false);
+      navigate(other||'hub');
     }
-  },[navigate]);
+  },[navigate,session]);
 
   // Cycle only explicitly granted workspaces; never bypass a per-user grant.
   const cycleWorkspace = useCallback(() => {
