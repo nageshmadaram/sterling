@@ -1,0 +1,83 @@
+import React from 'react';
+import {afterEach,beforeEach,expect,it,vi} from 'vitest';
+import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
+import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
+import {ReleasesWorkspace,safeReleasesView} from '../ReleasesWorkspace';
+
+const mock=vi.hoisted(()=>({get:vi.fn(),capabilities:vi.fn()}));
+vi.mock('../../../utils/api',()=>({api:{get:mock.get}}));
+vi.mock('../../../hooks/useConfigurationCapabilities',()=>({
+ useConfigurationCapabilities:()=>({data:mock.capabilities(),isLoading:false,isError:false}),
+ configurationAllowed:(value:{sections?:Record<string,{visible:boolean}>}|undefined,section:string)=>
+  value?.sections?.[section]?.visible===true,
+}));
+vi.mock('../DeliveryFlowView',()=>({GitHubConnection:()=> <div data-testid="single-github-setup">GitHub connection form</div>}));
+vi.mock('../PullRequestReportPane',()=>({PullRequestReportPane:({compact}:{compact?:boolean})=><div data-testid="pr-list">Pull requests {compact?'compact':'full'}</div>}));
+vi.mock('../ReleaseTrackerPane',()=>({ReleaseTrackerPane:()=> <div data-testid="tracker">Tracker body</div>}));
+vi.mock('../ReleaseControlPanel',()=>({ReleaseControlPanel:()=> <div data-testid="release-control">Control body</div>}));
+
+let client:QueryClient;
+function show(){return render(<QueryClientProvider client={client}><ReleasesWorkspace/></QueryClientProvider>);}
+beforeEach(()=>{
+ client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+ mock.get.mockReset();
+ mock.capabilities.mockReset();
+ mock.capabilities.mockReturnValue({sections:{integrations:{visible:true},releases:{visible:true}}});
+ window.history.replaceState({},'','/github');
+});
+afterEach(()=>{cleanup();client.clear();window.history.replaceState({},'','/');});
+
+it('shows one obvious administrator setup instead of an empty PR list when disconnected',async()=>{
+ mock.get.mockResolvedValue({connected:false,configured:false,can_configure:true,access_allowed:true});
+ show();
+ expect(await screen.findByRole('heading',{name:'Connect GitHub once'})).toBeVisible();
+ expect(screen.getByTestId('single-github-setup')).toBeInTheDocument();
+ expect(screen.queryByTestId('pr-list')).toBeNull();
+ expect(screen.getByRole('link',{name:'Release notes'})).toHaveAttribute('href','/kite?page=changelog');
+ expect(mock.get).toHaveBeenCalledWith('/api/v1/ops/github-connection');
+});
+it('explains the administrator dependency to viewers without exposing setup permission',async()=>{
+ mock.get.mockResolvedValue({connected:false,configured:false,can_configure:false,access_allowed:true});
+ show();
+ expect(await screen.findByText(/administrator needs to connect the private Sterling repository/)).toBeVisible();
+ expect(screen.queryByTestId('pr-list')).toBeNull();
+});
+it('keeps PRs, Tracker and Release Control in one workspace with stable tab deep links',async()=>{
+ mock.get.mockResolvedValue({connected:true,configured:true,can_configure:true,access_allowed:true});
+ show();expect(await screen.findByTestId('pr-list')).toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button',{name:'Tracker'}));
+ expect(screen.getByTestId('tracker')).toBeVisible();
+ expect(new URLSearchParams(location.search).get('view')).toBe('tracker');
+ expect(screen.queryByTestId('pr-list')).toBeNull();
+ fireEvent.click(screen.getByRole('button',{name:'Release control'}));
+ expect(screen.getByTestId('release-control')).toBeVisible();
+ fireEvent.click(screen.getByRole('button',{name:'Connection'}));
+ expect(screen.getByTestId('single-github-setup')).toBeInTheDocument();
+ fireEvent.click(screen.getByRole('button',{name:'Pull requests'}));
+ expect(screen.getByTestId('pr-list')).toBeVisible();
+ expect(new URLSearchParams(location.search).has('view')).toBe(false);
+});
+it('preserves release-control-only access without pretending GitHub viewing is permitted',async()=>{
+ mock.capabilities.mockReturnValue({sections:{integrations:{visible:false},releases:{visible:true}}});
+ mock.get.mockResolvedValue({connected:false,access_allowed:false,can_configure:false});
+ window.history.replaceState({},'','/github?view=control');
+ show();
+ expect(await screen.findByTestId('release-control')).toBeVisible();
+ expect(screen.queryByTestId('pr-list')).toBeNull();
+ fireEvent.click(screen.getByRole('button',{name:'Pull requests'}));
+ expect(await screen.findByText(/GitHub viewing access is disabled/)).toBeVisible();
+});
+it('separates connection errors from facts and supports retry',async()=>{
+ mock.get.mockRejectedValueOnce(new Error('offline')).mockResolvedValue({connected:true,access_allowed:true,can_configure:false});
+ show();
+ expect(await screen.findByText('Connection status unavailable')).toBeVisible();
+ fireEvent.click(screen.getByRole('button',{name:'Retry connection'}));
+ await waitFor(()=>expect(screen.getByTestId('pr-list')).toBeVisible());
+});
+it('normalizes unknown or injected tab destinations',()=>{
+ expect(safeReleasesView('tracker')).toBe('tracker');
+ expect(safeReleasesView('control')).toBe('control');
+ expect(safeReleasesView('setup')).toBe('setup');
+ expect(safeReleasesView('javascript:alert(1)')).toBe('prs');
+ expect(safeReleasesView(null)).toBe('prs');
+});
