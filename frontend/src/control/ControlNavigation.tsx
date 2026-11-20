@@ -30,7 +30,7 @@ export function ControlNavigation({items,current,module,onNavigate,preserveCusto
         // Ordinary groups begin collapsed even when they contain one item;
         // Pinned is the sole initially expanded section in the outer shell.
         const grouped=true;
-        const open=!grouped || query.trim().length>0 || expanded[group]!==false;
+        const open=query.trim().length>0 || expanded[group]===true;
         return <div className="control-nav-group" data-active={destinations.some(isActive)||undefined} key={group}>
           {grouped && <button type="button" className="control-nav-group-toggle" aria-expanded={open} aria-controls={`${prefix}-${group.replace(/\W/g,'')}`} title={group} onClick={()=>setExpanded(prev=>({...prev,[group]:!open}))}><span>{group}</span><Glyph name={open?'chevron-down':'chevron-right'} size={14}/></button>}
           <div id={`${prefix}-${group.replace(/\W/g,'')}`} hidden={!open}>
