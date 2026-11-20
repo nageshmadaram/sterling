@@ -22,6 +22,8 @@ const Icons8ProfileSection = lazy(() =>
   import('../icons8/Icons8ProfileSection').then(module => ({ default: module.Icons8ProfileSection })));
 const AppearanceSettings = lazy(() =>
   import('./AppearanceSettings').then(module => ({default: module.AppearanceSettings})));
+const NavigationSettings = lazy(() =>
+  import('./NavigationSettings').then(module => ({default: module.NavigationSettings})));
 
 type Profile = { username: string; display_name: string; photo: string; role: string; user_id: string };
 
@@ -500,6 +502,12 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                       selectSection('profile');
                     }} />
                     </Suspense>
+                    {mobileSheet && <section aria-label="Appearance Studio navigation" className="sterling-appearance-navigation">
+                      <div className="profile-divider"/>
+                      <SectionHeader icon="settings" label="Navigation & Bookmarks"/>
+                      <p className="profile-section-description">Configure the mobile footer, desktop bookmarks and drawer pins independently without changing your access permissions.</p>
+                      <Suspense fallback={<p role="status">Loading navigation settings…</p>}><NavigationSettings/></Suspense>
+                    </section>}
                   </div>
                 )}
 
