@@ -614,3 +614,38 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
   "reconciliation": "Create/find real KITE task when connected and read saved ID back; reconcile pending work record."
 }
 ```
+
+
+```sterling-work-record
+{
+  "id": "pending:personal-github-oauth-20261120",
+  "status": "pending",
+  "title": "Personal GitHub OAuth connection from Releases",
+  "branch": "feat/github-user-oauth-20261120",
+  "goal": "Administrator grants Releases page visibility; authorized Sterling users link their own GitHub identity through one-button GitHub App user OAuth and can disconnect independently.",
+  "scope": "Backend callback routes, per-user encrypted token+refresh storage and read tokens, frontend single-button connection, admin access descriptions, 390px navigation tests, isolated OAuth security tests and runbook. Baseline inherits mobile Releases navigation fix PR #743. No broker or order lifecycle modifications.",
+  "blockers": [
+    "OAuth App Client ID and Client Secret must be registered/configured once on Sterling server; no secrets requested in chat.",
+    "Exact-head backend and frontend unit/integration suites not yet executed on user host; branch is review only.",
+    "GitHub App installation and each user's existing private repository membership must be verified.",
+    "Independent review and exact-commit backend deployment approval not established."
+  ],
+  "security": [
+    "Random one-time OAuth state, PKCE S256, 10-minute encrypted record and secure HttpOnly callback cookie.",
+    "Access checked before start, during callback and on evidence requests; separate admin-only merge.",
+    "Per-user oauth_auth namespace; retired device tokens ignored and scrubbed.",
+    "No frontend access tokens, shared private-key uploads or public GitHub fallback."
+  ],
+  "verification": [
+    "Backend pytest: test_github_user_oauth, configuration_policy, github_delivery, github_app_connection, pull_request_report, github_release_control, release_tracker_index.",
+    "Frontend npm ci, npm run build and targeted Vitest: GitHubAccountConnection, ReleasesWorkspace, Administration.",
+    "Mobile Playwright and 2-user private repository authorization; grants revoked during callback, expired token refresh, duplicate state and failed installation drills.",
+    "Operator config read-only and backup/restore, simulated status, backend /health; deploy only approved backend-compatible release with rollback and public SHA evidence."
+  ],
+  "validation": [
+    "Static source review and GitHub commits completed; not independently tested.",
+    "Feature NOT merged or deployed; current published UI remains separate. Do not expose one-button UI against old backend (returns 410)."
+  ],
+  "reconciliation": "Create the matching KITE To-do record when authenticated operator environment becomes accessible. Record real 12-character ID after read-back."
+}
+```
