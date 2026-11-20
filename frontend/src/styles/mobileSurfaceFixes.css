@@ -649,3 +649,69 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
 .kite-page-route{display:flex;align-items:center;padding:3px 11px;min-width:0;border-bottom:1px solid var(--k-border,rgba(127,127,127,.15))}
 .st-breadcrumb .sx-route-breadcrumb{flex:1;min-width:0}
 @media(max-width:700px){.st-breadcrumb{min-width:0;max-width:100%;overflow:hidden}.sx-route-breadcrumb__link,.sx-route-breadcrumb__current{font-size:11px;padding:9px 3px}}
+
+
+/* Shared mobile sheet presentation. Desktop profile/modal geometry is untouched.
+   Only the explicit handle captures vertical drag; forms retain native scrolling. */
+@media (max-width:700px) {
+  body > .sterling-profile-modal[role="dialog"]:has(> .sterling-mobile-sheet-panel) {
+    display:flex !important;
+    align-items:flex-end !important;
+    justify-content:center !important;
+    padding: max(8px,env(safe-area-inset-top)) 0 0 !important;
+    overflow:hidden !important;
+  }
+  body > .sterling-profile-modal > .sterling-mobile-sheet-panel.profile-panel {
+    flex: 0 0 auto !important;
+    width:100% !important;
+    min-height: 0 !important;
+    height:var(--sterling-sheet-height,62dvh) !important;
+    max-height:calc(100dvh - env(safe-area-inset-top) - 8px) !important;
+    margin:0 !important;
+    padding:0 16px max(16px,env(safe-area-inset-bottom)) !important;
+    border-radius:20px 20px 0 0 !important;
+    transform:none !important;
+    overflow-x:hidden !important;
+    overflow-y:auto !important;
+    overscroll-behavior-y:contain;
+    -webkit-overflow-scrolling:touch;
+    touch-action:pan-y;
+  }
+  .sterling-mobile-sheet-handle {
+    position:sticky;
+    top:0;
+    z-index:3;
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    width:100%;
+    min-height:44px;
+    padding:9px;
+    margin:0;
+    border:0;
+    border-radius:0;
+    color:var(--k-dim);
+    background:var(--k-bg);
+    cursor:ns-resize;
+    touch-action:none;
+    user-select:none;
+    -webkit-user-select:none;
+  }
+  .sterling-mobile-sheet-grip {
+    display:block;
+    width:42px;
+    height:5px;
+    border-radius:999px;
+    background:currentColor;
+    opacity:.62;
+    pointer-events:none;
+  }
+  .sterling-mobile-sheet-handle:focus-visible {
+    outline:2px solid var(--k-brand);
+    outline-offset:-4px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sterling-mobile-sheet-panel,
+  .sterling-mobile-sheet-handle {transition:none !important;}
+}
