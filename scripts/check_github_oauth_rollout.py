@@ -21,12 +21,25 @@ CLIENT = re.compile(r"(?:Iv1\.|Iv23)[A-Za-z0-9]{6,100}\Z")
 FALLBACK = {"sterling-dev-insecure-key", "sterling-dev-jwt-secret-key",
             "dev-secret", "secret", "change-me"}
 CANONICAL_CALLBACK = "https://www.sterlinghq.me/api/v1/ops/github-connection/callback"
-EXPECTED_BACKEND_FILES = {
+EXPECTED_RUNTIME_FILES = {
     "backend/app/api/v1/endpoints/pull_request_report.py",
     "backend/app/core/feature_access.py",
     "backend/app/services/github_delivery.py",
     "backend/app/services/github_user_oauth.py",
 }
+EXPECTED_TEST_FILES = {
+    "backend/tests/test_configuration_policy.py",
+    "backend/tests/test_github_app_connection.py",
+    "backend/tests/test_github_release_control.py",
+    "backend/tests/test_github_user_oauth.py",
+    "backend/tests/test_pull_request_report.py",
+    "backend/tests/test_release_tracker_index.py",
+}
+
+
+def backend_delta_allowed(changed: set[str]) -> bool:
+    """Exact known source + regression-test inventory; no runtime allowances."""
+    return changed == EXPECTED_RUNTIME_FILES | EXPECTED_TEST_FILES
 
 
 def cmd(*args: str) -> str:
@@ -98,9 +111,15 @@ def main(argv: list[str]) -> int:
         if checks["backend_running_commit_known"]:
             changed = set(filter(None, cmd("git", "-C", str(root), "diff",
                 "--name-only", backend, sha, "--", "backend/").splitlines()))
-            checks["change_scope_limited_to_github_auth"] = (
-                changed == EXPECTED_BACKEND_FILES
-            )
+            checks["change_scope_limited_to_github_auth"] = backend_delta_allowed(changed)
+            if not checks["change_scope_limited_to_github_auth"]:
+                unexpected = sorted(changed - (EXPECTED_RUNTIME_FILES | EXPECTED_TEST_FILES))
+                missing = sorted((EXPECTED_RUNTIME_FILES | EXPECTED_TEST_FILES) - changed)
+                notes.append("Backend diff does not match the reviewed OAuth inventory")
+                if unexpected:
+                    notes.append("Unexpected backend paths: " + ", ".join(unexpected))
+                if missing:
+                    notes.append("Missing expected backend paths: " + ", ".join(missing))
         else:
             notes.append("Backend health identity is unknown: no deployment allowed")
     except (ValueError, TypeError, subprocess.SubprocessError, OSError):
