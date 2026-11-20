@@ -275,7 +275,7 @@ export function WorkspaceRouter() {
         <MediaDeck current={current} session={session}/>
         {current === 'home' ? (stellarLayout
           ? (isControlPreset(appearance.preset) ? <ControlHome session={session} onNavigate={navigate} githubAllowed={githubAllowed}/> : <StellarHub session={session} onNavigate={navigate} githubAllowed={githubAllowed}/>)
-          : <main className="workspace-launcher">{chooser}</main>) : current === 'administration' || current === 'kite' || current === 'github' ? <Suspense fallback={<StartupOrLoader><main className="workspace-state" role="status" aria-live="polite"><Icons8Loader workspace={current === 'kite' ? 'kite' : 'data'} random={true} text={`Loading ${current === 'kite' ? 'KITE workspace' : current==='github'?'Releases':'administration'}…`} size="large" /></main></StartupOrLoader>}>{current === 'github' ? <GitHubWorkspace onBack={backFromReleases}/> : current === 'administration' ? <Administration/> : <KiteRuntime/>}</Suspense> : null}
+          : <main className="workspace-launcher">{chooser}</main>) : current === 'administration' || current === 'kite' || current === 'github' ? <Suspense fallback={<StartupOrLoader><main className="workspace-state" role="status" aria-live="polite"><Icons8Loader workspace={current === 'kite' ? 'kite' : 'data'} random={true} text={`Loading ${current === 'kite' ? 'KITE workspace' : current==='github'?'Releases':'administration'}…`} size="large" /></main></StartupOrLoader>}>{current === 'github' ? <GitHubWorkspace onBack={backFromReleases} kiteAllowed={!!session.features.kite&&session.visibility?.kite!==false}/> : current === 'administration' ? <Administration/> : <KiteRuntime/>}</Suspense> : null}
         </>}
       </>}
       </PreferenceGate>}
