@@ -50,3 +50,21 @@
  .releases-home__details>summary{font-size:13px}
  .releases-home__panel .sterling-pr-report .pr-report-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+/* Setup is a focused wizard, not another nested administrator dashboard. */
+.releases-home__setup .github-connection-surface{display:grid;gap:13px;padding:0;background:transparent;border:0;border-radius:0}
+.releases-home__setup .github-connection-surface>div:first-child{display:none}
+.releases-home__setup .github-setup-help{padding:0;gap:7px}
+.releases-home__setup .github-setup-links a{display:inline-flex;align-items:center;min-height:44px;padding:9px 13px;border:1px solid var(--rc-border);border-radius:9px;text-decoration:none}
+.releases-home__setup .delivery-setup-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:12px}
+.releases-home__setup .delivery-setup-form label{min-width:0}
+.releases-home__setup .delivery-setup-form p{grid-column:1/-1}
+.releases-home__setup .delivery-setup-form button{grid-column:1/-1;justify-self:start;font-weight:700}
+.releases-home__setup .github-setup-help summary{font-weight:650}
+.releases-home__panel .release-control{margin:0}
+@media(max-width:640px){
+ .releases-home__setup .delivery-setup-form{grid-template-columns:minmax(0,1fr)}
+ .releases-home__setup .delivery-setup-form button{width:100%}
+ .releases-home__setup .github-setup-links{display:grid;grid-template-columns:minmax(0,1fr)}
+ .releases-home__setup .github-setup-links a{justify-content:center}
+}
