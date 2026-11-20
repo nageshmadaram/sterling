@@ -172,12 +172,12 @@ def test_http_route_rejects_out_of_range_pr_before_network(monkeypatch):
 def test_http_route_uses_authorized_read_token_and_sets_no_store(monkeypatch):
     from fastapi import Response
     from app.api.v1.endpoints import pull_request_report as routes
-    from app.services import github_app_connection as app
+    from app.core.auth import UserContext
     monkeypatch.setattr(routes, "_github_visible", lambda user: True)
-    monkeypatch.setattr(app, "token", lambda write=False: "synthetic-token" if not write else pytest.fail("unexpected write token"))
+    monkeypatch.setattr(routes, "_github_user_token", lambda uid: "synthetic-token" if uid == "alice" else pytest.fail("another user"))
     monkeypatch.setattr(github, "repo_get", fake_get)
     response = Response()
-    result = routes.release_control_evidence(response, pr_number=555, user=object())
+    result = routes.release_control_evidence(response, pr_number=555, user=UserContext(user_id="alice"))
     assert result["head_sha"] == B and result["pr"]["draft"] is True
     assert response.headers["Cache-Control"] == "no-store, private"
 
