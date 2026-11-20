@@ -190,6 +190,10 @@ test('mobile Releases always has Back, Home and a persistent permission-aware bo
   const box=await nav.boundingBox();
   expect(box).not.toBeNull();
   expect(box!.y+box!.height).toBeLessThanOrEqual(741);
+  const selectedBox=await nav.getByRole('button',{name:'Releases, current page'}).boundingBox();
+  expect(selectedBox).not.toBeNull();
+  expect(selectedBox!.x).toBeGreaterThanOrEqual(0);
+  expect(selectedBox!.x+selectedBox!.width).toBeLessThanOrEqual(391);
   await page.getByRole('button',{name:'Back from Releases'}).click();
   // Direct links return to KITE rather than the chooser or sign-in.
   await expect(page).toHaveURL(/\/kite(?:[?#]|$)/);
@@ -200,8 +204,11 @@ test('mobile Releases always has Back, Home and a persistent permission-aware bo
   await expect(page).toHaveURL(/\/kite(?:[?#]|$)/);
   await page.evaluate(()=>window.dispatchEvent(new CustomEvent('sterling-navigate',{detail:'github'})));
   await expect(page.getByRole('button',{name:'Back from Releases'})).toBeVisible();
+  const errors:string[]=[];
+  page.on('pageerror',error=>errors.push(error.message));
   await page.getByRole('button',{name:'Back from Releases'}).click();
   await expect(page).toHaveURL(/\/kite(?:[?#]|$)/);
+  expect(errors).not.toContain(expect.stringMatching(/Maximum call stack size exceeded/));
   await expect(nav).toBeVisible();
   await expect(nav.getByRole('button',{name:'Open Signals'})).toBeVisible();
 });
