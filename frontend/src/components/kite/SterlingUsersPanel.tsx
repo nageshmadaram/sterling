@@ -4,6 +4,7 @@ import {InitialAccessFields,newAccess,presetForTier,TIER_LABELS,TIER_DETAILS,typ
 import {useUnsavedDraftGuard} from './config/unsavedDraftGuard';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../utils/api';
+import {reactivateSterlingAccount} from '../admin/reactivateSterlingAccount';
 import { useIsSimulation } from '../../store/useViewStore';
 export type User = { id: string; username: string; role: 'admin' | 'user'; active: boolean; password_set: boolean; primary: boolean; photo?: string; mfa?: {enrolled: boolean; enrollment_pending: boolean; last_verified_ms: number|null};
  account_type?: 'administrator'|'sterling_basic'|'sterling_pro'|'sterling_pro_plus'|'suspended'|'custom' };
@@ -37,9 +38,9 @@ function ShieldIcon() {
 }
 
 /** Single expandable user card — same pattern as AccountCard */
-function UserCard({ user, currentId, busy, onEdit, onSuspend, onRemove, onMfaReset }: {
+function UserCard({ user, currentId, busy, onEdit, onSuspend, onReactivate, onRemove, onMfaReset }: {
   user: User; currentId: string; busy: boolean;
-  onEdit: (u: User) => void; onSuspend: (u: User) => void; onRemove: (user: User) => void; onMfaReset: (id: string, code: string) => Promise<unknown>;
+  onEdit: (u: User) => void; onSuspend: (u: User) => void; onReactivate:(u:User)=>void; onRemove: (user: User) => void; onMfaReset: (id: string, code: string) => Promise<unknown>;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
@@ -163,6 +164,14 @@ function UserCard({ user, currentId, busy, onEdit, onSuspend, onRemove, onMfaRes
             <button className="bac-btn bac-btn-primary" disabled={busy} onClick={() => onEdit(user)}>
               Edit user
             </button>
+            {!user.active && !isPrimary && !isYou && (
+              <button type="button" className="bac-btn bac-btn-primary" disabled={busy}
+                onClick={() => {
+                  if (window.confirm(`Reactivate ${user.username}'s sign-in? Previous workspace, settings and broker trading grants remain disabled. Review permissions separately.`)) onReactivate(user);
+                }}>
+                Reactivate login
+              </button>
+            )}
             {user.active && !isPrimary && !isYou && (
               <button
                 className="bac-btn bac-btn-danger bac-btn-ghost"
@@ -225,6 +234,15 @@ export function SterlingUsersPanel({ standalone = false, initialCreate=false, on
     },
   });
 
+  const reactivate=useMutation({
+    mutationFn:(user:User)=>reactivateSterlingAccount(user),
+    onSuccess:result=>{
+      void qc.invalidateQueries({queryKey:KEY});
+      void qc.invalidateQueries({queryKey:['admin-directory']});
+      setNotice(`Login reactivated for ${result.username}. Previously revoked workspace and settings permissions remain disabled.`);
+    },
+    onError:(e:Error)=>setError(e.message),
+  });
   const suspend = useMutation({
     mutationFn: (user: User) => api.put<User>(`${BASE}/${encodeURIComponent(user.id)}`, {
       username: user.username, password: '', role: user.role, active: false,
@@ -271,7 +289,7 @@ export function SterlingUsersPanel({ standalone = false, initialCreate=false, on
 
   const patch = (v: Partial<Draft>) => setDraft(prev => prev ? { ...prev, ...v } : null);
   useUnsavedDraftGuard('admin-user-form',!!draft&&(!!draft.username||!!draft.password||!!draft.access&&JSON.stringify(draft.access)!==JSON.stringify(newAccess())));
-  const busy  = save.isPending || suspend.isPending || remove.isPending || resetMfa.isPending;
+  const busy  = save.isPending || suspend.isPending || reactivate.isPending || remove.isPending || resetMfa.isPending;
   const locked = draft?.id === query.data?.current_user_id
               || query.data?.users.some(u => u.id === draft?.id && u.primary);
 
@@ -312,6 +330,7 @@ export function SterlingUsersPanel({ standalone = false, initialCreate=false, on
               busy={busy}
               onEdit={openEdit}
               onSuspend={user => {setError('');setNotice('');suspend.mutate(user);}}
+               onReactivate={user=>{setError('');setNotice('');reactivate.mutate(user);}}
               onRemove={user => {setError('');setNotice('');remove.mutate(user);}}
              onMfaReset={(id, code) => resetMfa.mutateAsync({id,code})} />
           ))}
