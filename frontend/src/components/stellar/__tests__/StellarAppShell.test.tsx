@@ -206,3 +206,27 @@ it('LightV2 retains the Kite rail tools inside the collapsible System drawer',()
   expect(screen.queryByRole('dialog',{name:'SterlingHQ navigation'})).toBeNull();
   window.removeEventListener('sterling-kite-customize-layout',onCustomize);
 });
+
+it('keeps wordmark and visual breadcrumb in independent header grid cells',()=>{
+  vi.stubGlobal('matchMedia',(query:string)=>({
+    matches:query.includes('max-width: 960px'),media:query,
+    addEventListener:()=>{},removeEventListener:()=>{},
+    addListener:()=>{},removeListener:()=>{},dispatchEvent:()=>true,
+  }));
+  const choose=vi.fn();
+  render(shell({current:'radio',onChoose:choose}));
+  const header=document.querySelector('.st-command-header') as HTMLElement;
+  expect(header).not.toBeNull();
+  const brand=within(header).getByRole('button',{name:'SterlingHQ choose workspace'});
+  const route=within(header).getByRole('navigation',{name:'Breadcrumb'});
+  expect(brand).toHaveClass('st-header-brand-text');
+  expect(brand.parentElement).toBe(header);
+  expect(route.parentElement).toHaveClass('st-breadcrumb');
+  expect(route.parentElement?.parentElement).toBe(header);
+  expect(route.querySelector('.sg-glyph--home')).not.toBeNull();
+  expect(route.querySelectorAll('.sg-glyph--chevron-right')).toHaveLength(1);
+  expect(within(route).getByRole('button',{name:'Home'})).toBeVisible();
+  expect(within(route).getByText('Echo')).toHaveAttribute('aria-current','page');
+  fireEvent.click(brand);
+  expect(choose).toHaveBeenCalledOnce();
+});
