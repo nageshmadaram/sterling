@@ -51,3 +51,15 @@ Mounted illustration loaders and workspace canvases observe operating-system and
 ## Open-interest expiry controls
 
 The KITE chart previously rendered clickable spans for expiries and defined its numeric cells and bars inside the chart component. Live refreshes therefore replaced those child elements. Expiry buttons now expose selection and support native keyboard activation. Static sample expiries without data are disabled. Cell and bar component types remain stable across refreshes. In a two-expiry Chromium fixture, Tab, Shift+Tab, Enter and Space worked at 375, 390, 430, 1280, 1440 and 1920 px. The first button measured 84 × 44 CSS pixels at every width. The component regression test also verifies DOM identity after a data refresh.
+
+## Open-interest payout calculation
+
+The original KITE chart scanned the full chain for each potential settlement strike. For nonnegative integer open interest and integer strikes within exact arithmetic bounds, the chart now finds the minimum using cumulative weights. Already-sorted chains take linear time; unsorted chains use a sorted copy. Equal-payout strikes retain the first candidate in the supplied order. Fractional, nonfinite and out-of-range inputs retain the original calculation. Baseline or display-mode changes reuse the result when the underlying open-interest rows are unchanged.
+
+| Synthetic sorted integer chain | Reference median | Revised median |
+|---:|---:|---:|
+| 100 strikes | 0.035 ms | 0.006 ms |
+| 1,000 strikes | 2.952 ms | 0.006 ms |
+| 3,000 strikes | 26.610 ms | 0.018 ms |
+
+Local Node microbenchmark, median of nine timed batches. These timings cover only the payout calculation. The comparison suite checks all 64 three-strike binary call/put books in all six orders, plus empty, duplicate, fractional and invalid inputs.

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { maxPainStrike } from './maxPainStrike';
 import { k } from '../../styles/kiteUI';
 import { useKiteOptionChain } from '../../hooks/useKiteOptionChain';
 
@@ -157,21 +158,14 @@ export function OIView({ symbol, mode, allowPlaceholder=true }: { symbol: string
     return m;
   }, [rows, mode]);
 
+  const interestRows = isLive ? liveRows : PLACEHOLDER.rows;
+  const maxPain = useMemo(() => maxPainStrike(interestRows), [interestRows]);
+
   // Footer stats.
   const stats = useMemo(() => {
     let ceOi = 0, peOi = 0, ceChg = 0, peChg = 0;
     for (const r of rows) { ceOi += r.ce.oi; peOi += r.pe.oi; ceChg += r.ce.chg; peChg += r.pe.chg; }
-    // Max pain = strike minimising total option-writer payout across the chain.
-    let maxPain = '–', bestLoss = Infinity;
-    for (const kr of rows) {
-      let loss = 0;
-      for (const s of rows) {
-        loss += s.ce.oi * Math.max(0, kr.strike - s.strike);
-        loss += s.pe.oi * Math.max(0, s.strike - kr.strike);
-      }
-      if (loss < bestLoss) { bestLoss = loss; maxPain = String(kr.strike); }
-    }
-    return { ceOi, peOi, ceChg, peChg, pcr: ceOi > 0 ? peOi / ceOi : 0, maxPain };
+    return { ceOi, peOi, ceChg, peChg, pcr: ceOi > 0 ? peOi / ceOi : 0 };
   }, [rows]);
 
   const expiryPills = isLive
@@ -275,13 +269,13 @@ export function OIView({ symbol, mode, allowPlaceholder=true }: { symbol: string
               { label: 'Call ΔOI', value: (stats.ceChg > 0 ? '+' : '') + stats.ceChg.toFixed(2) },
               { label: 'Put ΔOI', value: (stats.peChg > 0 ? '+' : '') + stats.peChg.toFixed(2) },
               { label: 'PCR', value: stats.pcr ? stats.pcr.toFixed(2) : '–' },
-              { label: 'Max Pain', value: stats.maxPain },
+              { label: 'Max Pain', value: maxPain },
             ]
           : [
               { label: 'Call OI', value: stats.ceOi.toFixed(2) },
               { label: 'Put OI', value: stats.peOi.toFixed(2) },
               { label: 'PCR', value: stats.pcr ? stats.pcr.toFixed(2) : '–' },
-              { label: 'Max Pain', value: stats.maxPain },
+              { label: 'Max Pain', value: maxPain },
             ]
         ).map((s) => (
           <div key={s.label} style={{ textAlign: 'center' }}>
