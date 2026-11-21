@@ -3142,7 +3142,8 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
         clearTimeout(tvStartupTimer);
         tvStartupTimer = setTimeout(() => {
           tvStartupCleanup();
-          if (generation === playbackGeneration && activeChannel === channel && !tvUserPaused && video.readyState < 2) onTimeout();
+          // A metadata-ready but non-playing iPhone video is still a stalled stream.
+          if (generation === playbackGeneration && activeChannel === channel && !tvUserPaused) onTimeout();
         }, Math.max(0, Math.min(8000, 20000 - (Date.now() - startedAt))));
       };
       video.addEventListener('playing', ready);
@@ -5016,9 +5017,18 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
     if(value){
       const video=document.getElementById('video-player');
       // Safari may pause a hidden preview: retry after the stage opens.
-      if(video&&preferNativeHls(video)&&video.paused&&video.readyState>=1&&
-         video.src&&!tvUserPaused&&!video.error)
-        Promise.resolve(video.play()).catch(() => showTvPlaybackPrompt('Tap to play live TV'));
+      if(video&&preferNativeHls(video)&&video.paused&&video.src&&!tvUserPaused&&!video.error){
+        // Safari may have deferred all metadata while the collapsed stage was hidden.
+        // Retry after layout becomes visible even when readyState is still 0.
+        const revealGeneration=playbackGeneration;
+        requestAnimationFrame(() => {
+          // Ignore this retry if selection moved to a different stream.
+          if(revealGeneration!==playbackGeneration||!expanded||!tvHostActive||tvUserPaused||!video.paused)return;
+          let result;
+          try{result=video.play();}catch(error){result=Promise.reject(error);}
+          Promise.resolve(result).catch(() => showTvPlaybackPrompt('Tap to play live TV'));
+        });
+      }
       returnFocus=document.activeElement;now.querySelector('button').focus();
     }
     else mini.querySelector('button').focus();
@@ -5422,6 +5432,10 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
   const originalSkin=applyLibrarySkin;applyLibrarySkin=function(...args){originalSkin(...args);schedule();};
   const originalPlay=playStream;playStream=function(...args){
     pipDismissed=false;
+    // Apple WebKit suspends background/offscreen autoplay. Reveal the actual
+    // player before the source is attached and native play() is requested.
+    // Only a new user/startup channel opens it, never a backup-stage retry.
+    if(isMobile()&&!expanded&&args[0]&&args[1]!==1)setExpanded(true);
     originalPlay(...args);
     // All channel entry points (grid tiles, recommendations, queue, keyboard
     // search and external header) must leave search mode consistently.
