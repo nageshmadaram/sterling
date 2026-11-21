@@ -3362,7 +3362,9 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
         let promise;
         try { promise=video.play(); } catch(error) { promise=Promise.reject(error); }
         Promise.resolve(promise).then(() => {
-          if(!video.paused)played();
+          // A fulfilled play() is Safari's authoritative playback signal.
+          // paused can still be transiently stale while WebKit transitions.
+          played();
         }).catch(error => {
           if(playbackGeneration!==generation||tvUserPaused)return;
           if(error?.name==='NotAllowedError'&&retry&&!video.muted) {

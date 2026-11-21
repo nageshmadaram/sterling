@@ -1584,7 +1584,11 @@ for(const blocked of [false,true])test(`iPhone native TV HLS ${blocked?'offers t
     await expect.poll(async()=> (await calls()).length).toBeGreaterThan(1);
     expect((await calls()).at(-1)?.muted).toBe(false);
   } else {
-    const unmute=frame.getByRole('button',{name:'Unmute live TV'});
+    const unmute=frame.locator('#mobile-unmute-pill');
+    // The control must exist in the protected template and become visibly
+    // actionable, not merely remain in a hidden/offscreen player stage.
+    await expect(unmute).toHaveCount(1);
+    await expect.poll(()=>unmute.evaluate(el=>el.classList.contains('hidden'))).toBe(false);
     await expect(unmute).toBeVisible();
     await unmute.click();
     await expect.poll(()=>frame.locator('#video-player').evaluate((video:HTMLVideoElement)=>video.muted)).toBe(false);

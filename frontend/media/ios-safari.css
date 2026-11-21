@@ -239,3 +239,37 @@
     column-gap:12px !important;
   }
 }
+
+/* Small and short iPhones: prevent the Space transport from pushing beyond the
+   safe viewport. Taller iPhones retain the original control arrangement. */
+@media (max-width:374px) and (orientation:portrait) {
+  html[data-media-ios] body.theme-library .tm-now-controls {
+    gap:2px !important;
+  }
+  html[data-media-ios] body.theme-library .tm-now-controls > .tm-icon {
+    width:32px;
+    min-width:30px;
+  }
+  html[data-media-ios] body.theme-library .tm-now-controls > .tm-big-play {
+    width:48px;
+    height:48px;
+    min-width:48px;
+  }
+}
+@media (max-width:680px) and (orientation:landscape) and (max-height:400px) {
+  html[data-media-ios] body.theme-library .tm-now-controls {
+    flex-wrap:wrap;
+    justify-content:center;
+    gap:3px;
+  }
+  html[data-media-ios] body.theme-library .tm-now-controls > .tm-icon {
+    width:32px;
+    min-width:32px;
+    height:36px;
+  }
+  html[data-media-ios] body.theme-library .tm-now-controls > .tm-big-play {
+    width:48px;
+    height:48px;
+    min-width:48px;
+  }
+}
