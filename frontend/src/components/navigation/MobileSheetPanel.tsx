@@ -9,7 +9,7 @@ const ORDER:readonly MobileSheetSnap[]=['peek','medium','expanded'];
 const MIN_PX=150;
 const EDGE_GAP=8;
 
-function headerClearance():number {
+export function measureSheetHeaderClearance():number {
   if(typeof document==='undefined')return 56;
   const headers=Array.from(document.querySelectorAll<HTMLElement>(
     '.st-app-header .st-command-header,.sterling-header-row,.workspace-header'
@@ -25,7 +25,7 @@ function headerClearance():number {
 function availableHeight():number {
   if(typeof window==='undefined')return 700;
   // Do not manufacture 150px of room under a smaller visible viewport.
-  return Math.max(0,(window.visualViewport?.height||window.innerHeight||700)-headerClearance());
+  return Math.max(0,(window.visualViewport?.height||window.innerHeight||700)-measureSheetHeaderClearance());
 }
 /** Difference between the layout viewport and the visible keyboard-safe region.
  * Never infer keyboard size from focus; embedded browsers also resize for UI chrome.
@@ -89,7 +89,7 @@ export function MobileSheetPanel({
     const vv=window.visualViewport;
     const offset=vv?obscuredViewportBottom(window.innerHeight,vv.height,vv.offsetTop):0;
     panelRef.current.parentElement?.style.setProperty('--sterling-sheet-keyboard-offset',`${offset}px`);
-    panelRef.current.parentElement?.style.setProperty('--sterling-sheet-top-clearance',`${headerClearance()}px`);
+    panelRef.current.parentElement?.style.setProperty('--sterling-sheet-top-clearance',`${measureSheetHeaderClearance()}px`);
   },[mobile,panelRef]);
   const writeHeight=useCallback((height:number)=>{
     liveHeight.current=height;
