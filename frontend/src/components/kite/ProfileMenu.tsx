@@ -77,7 +77,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
   const [messageKind, setMessageKind] = useState<'info' | 'error' | 'success'>('info');
   const [busy, setBusy] = useState(false);
   const [cropFile, setCropFile] = useState<File | null>(null);
-  const [activeSection, setActiveSection] = useState<AccountSection>('profile');
+  const [activeSection, setActiveSection] = useState<AccountSection>('overview');
   const [discardPrompt, setDiscardPrompt] = useState(false);
   // Clear only account links created or restored by this panel when closing.
   const [hasAccountLocation, setHasAccountLocation] = useState(false);
@@ -95,7 +95,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
   useEffect(() => {
     // Reset the section on close, not when profile data arrives: the panel opens
     // before the query resolves, and a late reset would undo the user's tab choice.
-    if (!open) { initialized.current = false; setCropFile(null); setActiveSection('profile'); return; }
+    if (!open) { initialized.current = false; setCropFile(null); setActiveSection('overview'); return; }
     if (open && q.data && !initialized.current) {
       initialized.current = true;
       setName(q.data.display_name);
@@ -126,7 +126,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
       sectionStack.current=[];
       setHasAccountLocation(stellar || !!requested);
       if (stellar || requested) {
-        const section=requested && ACCOUNT_SECTIONS.includes(requested) ? requested : accountSectionFromLocation() ?? 'profile';
+        const section=requested && ACCOUNT_SECTIONS.includes(requested) ? requested : accountSectionFromLocation() ?? 'overview';
         setActiveSection(section); setAccountLocation(section);
       }
       setOpen(true);
@@ -267,7 +267,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
       onClick={() => {
         if (open) { requestClose(); return; }
         setHasAccountLocation(stellar);
-        if (stellar) setAccountLocation('profile');
+        if (stellar) setAccountLocation('overview');
         setOpen(true);
       }}
       style={{ display: 'flex', alignItems: 'center', gap: 6, border: 0, background: 'transparent', color: 'var(--k-text)', cursor: 'pointer' }}
@@ -357,10 +357,10 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                   </button>
                 </div>
 
-                {activeSection!=='overview' && <p className="profile-panel-intro">Manage your identity, appearance, security and active sessions.</p>}
+                {/* Only the selected account section owns the content below. */}
 
                 {/* ── Hero: avatar + name + role ── */}
-                <div className="profile-hero">
+                {(activeSection==='overview'||activeSection==='profile') && <div className="profile-hero">
                   <div className="profile-hero-avatar">
                     {photo
                       ? <img src={photo} alt="Profile picture" width={72} height={72} style={{ width: 72, height: 72, borderRadius: '50%', objectFit: 'cover', display: 'block' }} />
@@ -374,7 +374,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                     {q.data?.username && <div className="profile-hero-username">@{q.data.username}</div>}
                     {q.data?.role && <span className="profile-role-badge">{q.data.role}</span>}
                   </div>
-                </div>
+                </div>}
 
                 {/* ── Error banner ── */}
                 {q.isError && (
@@ -385,57 +385,16 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                   </div>
                 )}
 
-                {/* ── Section tabs ── */}
-                {activeSection!=='overview' && <div className="profile-tabs" role="tablist" aria-label="Account settings sections"
-                  aria-orientation={stellar && !narrowSettings ? 'vertical' : 'horizontal'}
-                  onKeyDown={event => {
-                    if ((stellar||mobileSheet) && busy) return;
-                    const previous = stellar && !narrowSettings ? 'ArrowUp' : 'ArrowLeft';
-                    const next = stellar && !narrowSettings ? 'ArrowDown' : 'ArrowRight';
-                    if (![previous, next, 'Home', 'End'].includes(event.key)) return;
-                    event.preventDefault();
-                    const sections=tabSections;
-                    const currentIndex = sections.indexOf(activeSection);
-                    const nextIndex = event.key === 'Home' ? 0 : event.key === 'End' ? sections.length - 1
-                      : (currentIndex + (event.key === next ? 1 : -1) + sections.length) % sections.length;
-                    selectSection(sections[nextIndex]);
-                    const tabs = event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]');
-                    tabs[nextIndex]?.focus();
-                  }}>
-                  {tabSections.map(s => (
-                    <button
-                      key={s}
-                      role="tab"
-                      aria-selected={activeSection === s}
-                      id={`sterling-profile-tab-${s}`}
-                      aria-controls={`sterling-profile-panel-${s}`}
-                      tabIndex={activeSection === s ? 0 : -1}
-                      type="button"
-                      disabled={(stellar||mobileSheet) && busy}
-                      className={`profile-tab${activeSection === s ? ' is-active' : ''}`}
-                      onClick={() => selectSection(s)}
-                    >
-                      <PI name={s === 'profile' ? 'user' : s === 'appearance' ? 'sparkles' : s === 'navigation' ? 'settings' : s === 'security' ? 'shield' : 'lock'} size={13} />
-                      {s.charAt(0).toUpperCase() + s.slice(1)}
-                    </button>
-                  ))}
-                </div>}
+                {/* Exactly one selected view: no peer tab strip or inactive content is mounted. */}
+                {activeSection!=='overview' && <button type="button"
+                  className="sterling-account-all-sections"
+                  aria-label="Back to account settings"
+                  onClick={()=>selectSection('overview')}>
+                  <Glyph name="chevron-left" size={17}/>
+                  <span>All account settings</span>
+                </button>}
 
-                {/* Every tab keeps a live ARIA controls target. Inactive panels
-                    are empty and hidden, so no expensive subtree remains mounted. */}
-                {tabSections
-                  .filter(section => section !== activeSection)
-                  .map(section => (
-                    <div
-                      key={section}
-                      hidden
-                      role="tabpanel"
-                      id={`sterling-profile-panel-${section}`}
-                      aria-labelledby={`sterling-profile-tab-${section}`}
-                    />
-                  ))}
-
-                {activeSection==='overview' && mobileSheet && <section className="sterling-account-overview"
+                {activeSection==='overview' && <section className="sterling-account-overview"
                   aria-label="SterlingHQ account overview">
                   <h2>Account</h2>
                   <p className="profile-section-description">Manage settings and account access without leaving the current workspace.</p>
@@ -543,8 +502,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                   <div className="profile-section-body" role="tabpanel" id="sterling-profile-panel-appearance" aria-labelledby="sterling-profile-tab-appearance">
                     {stellar && <StellarAccountHeading section="appearance"/>}
                     <Suspense fallback={<p role="status">Loading appearance settings…</p>}><AppearanceSettings embedded/></Suspense>
-                    {mobileSheet && <section aria-label="Appearance Studio navigation" className="sterling-appearance-navigation">
-                      <div className="profile-divider"/>
+                    <div className="profile-divider"/>
                       <SectionHeader icon="settings" label="Navigation & Bookmarks"/>
                       <p className="profile-section-description">Configure the mobile footer, desktop bookmarks and drawer pins independently without changing your access permissions.</p>
                       <Suspense fallback={<p role="status">Loading navigation settings…</p>}><NavigationSettings/></Suspense>
