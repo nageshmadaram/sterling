@@ -84,7 +84,10 @@ export function ClassicMobileNavigation({activeNav,onNavClick}:{
                 <Glyph name="chevron-down" size={15}/>
               </summary><div>{links(pinned)}</div></details>}
             {GROUPS.map(group=>{
-              const items=eligible.filter(item=>(group.ids as readonly string[]).includes(item.id));
+              // Pinned destinations appear once, in the expanded Pinned section.
+              // Ordinary groups retain every other authorized destination, even if hidden from shortcut rails.
+              const items=eligible.filter(item=>(group.ids as readonly string[]).includes(item.id)
+                && !options.pinnedNavigation.includes(item.id));
               return items.length>0&&<details className="sterling-classic-nav-group" key={group.label}>
                 <summary>{group.label}<Glyph name="chevron-down" size={15}/></summary>
                 <div>{links(items)}</div>
