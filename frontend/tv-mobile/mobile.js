@@ -317,7 +317,7 @@
       case 'queue': showSheet('queue');break;
       case 'related-more': appendRelated();break;
       case 'health': closeSheet();window.SterlingStreamHealth?.open();break;
-      case 'resize-sheet': { const handle=sheet.querySelector('.tm-sheet-handle');const height=Number(handle.getAttribute('aria-valuenow'))>=90?72:95;sheet.style.setProperty('--tm-sheet-height',height+'dvh');handle.setAttribute('aria-valuenow',String(height));const button=sheet.querySelector('[data-tm-action=resize-sheet]');button.setAttribute('aria-label',height===100?'Reduce menu':'Expand menu');break; }
+      case 'resize-sheet': { const handle=sheet.querySelector('.tm-sheet-handle');const height=Number(handle.getAttribute('aria-valuenow'))>=90?72:100;sheet.style.setProperty('--tm-sheet-height',height+'dvh');handle.setAttribute('aria-valuenow',String(height));const button=sheet.querySelector('[data-tm-action=resize-sheet]');button.setAttribute('aria-label',height===100?'Reduce menu':'Expand menu');break; }
       case 'close-sheet': closeSheet();break;
       case 'extras': closeSheet();window.tvExtras?.open();break;
       case 'tools': closeSheet();if(expanded)setExpanded(false);toggleSidebarDrawer(true);break;
