@@ -35,7 +35,21 @@ print('SOURCE_PROOF_PASS: iPhone CSS, native HLS template, media preview harness
 PY
 df -Pk "$ROOT" | awk 'NR==2 {if ($4<2097152) exit 1}' || fail 'Under 2 GiB disk reserve'
 TEMP="$(mktemp -d /tmp/sterling-iphone-layout-qa.XXXXXXXX)"
-cleanup(){ git worktree remove --force "$TEMP/source" >/dev/null 2>&1 || true; rm -rf -- "$TEMP"; }
+cleanup(){
+  code=$?
+  if ((code != 0)) && [[ -d "$TEMP/source/frontend/test-results" ]]; then
+    # Preserve Playwright screenshots/traces before removing the disposable
+    # source tree so a blocked run is diagnosable, without touching production.
+    evidence="$ROOT/.runtime/qa/iphone-safari-$(date +%Y%m%d-%H%M%S)-$"
+    if mkdir -p "$evidence" && cp -a "$TEMP/source/frontend/test-results/." "$evidence/"; then
+      echo "FAILED_TEST_EVIDENCE=$evidence"
+    else
+      echo 'WARN: could not preserve browser failure artifacts' >&2
+    fi
+  fi
+  git worktree remove --force "$TEMP/source" >/dev/null 2>&1 || true
+  rm -rf -- "$TEMP"
+}
 trap cleanup EXIT
 git worktree add --detach "$TEMP/source" "$TARGET"
 cd "$TEMP/source/frontend"
