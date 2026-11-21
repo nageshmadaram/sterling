@@ -83,6 +83,9 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
   const [hasAccountLocation, setHasAccountLocation] = useState(false);
   const [narrowSettings, setNarrowSettings] = useState(() => window.matchMedia?.('(max-width:700px)').matches ?? false);
   const [mobileSheet,setMobileSheet]=useState(()=>window.matchMedia?.('(max-width:900px)').matches ?? false);
+  const tabSections:AccountSection[]=mobileSheet
+    ? ['profile','appearance','navigation','security','sessions']
+    : ['profile','appearance','security','sessions'];
 
   const trigger = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -393,7 +396,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                     const next = stellar && !narrowSettings ? 'ArrowDown' : 'ArrowRight';
                     if (![previous, next, 'Home', 'End'].includes(event.key)) return;
                     event.preventDefault();
-                    const sections = ['profile', 'appearance', 'security', 'sessions'] as const;
+                    const sections=tabSections;
                     const currentIndex = sections.indexOf(activeSection);
                     const nextIndex = event.key === 'Home' ? 0 : event.key === 'End' ? sections.length - 1
                       : (currentIndex + (event.key === next ? 1 : -1) + sections.length) % sections.length;
@@ -401,7 +404,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                     const tabs = event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]');
                     tabs[nextIndex]?.focus();
                   }}>
-                  {(['profile', 'appearance', 'security', 'sessions'] as const).map(s => (
+                  {tabSections.map(s => (
                     <button
                       key={s}
                       role="tab"
@@ -414,7 +417,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                       className={`profile-tab${activeSection === s ? ' is-active' : ''}`}
                       onClick={() => selectSection(s)}
                     >
-                      <PI name={s === 'profile' ? 'user' : s === 'appearance' ? 'sparkles' : s === 'security' ? 'shield' : 'lock'} size={13} />
+                      <PI name={s === 'profile' ? 'user' : s === 'appearance' ? 'sparkles' : s === 'navigation' ? 'settings' : s === 'security' ? 'shield' : 'lock'} size={13} />
                       {s.charAt(0).toUpperCase() + s.slice(1)}
                     </button>
                   ))}
@@ -422,7 +425,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
 
                 {/* Every tab keeps a live ARIA controls target. Inactive panels
                     are empty and hidden, so no expensive subtree remains mounted. */}
-                {(['profile', 'appearance', 'security', 'sessions'] as const)
+                {tabSections
                   .filter(section => section !== activeSection)
                   .map(section => (
                     <div
@@ -442,6 +445,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                     {([
                       ['profile','My profile','user'],
                       ['appearance','Appearance Studio','sparkles'],
+                      ['navigation','Navigation & shortcuts','settings'],
                       ['security','Account security','shield'],
                       ['sessions','Active sessions','lock'],
                     ] as const).map(([section,label,icon])=><button key={section} type="button"
@@ -463,6 +467,17 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                   </div>
                   {installNote&&<p role="status" className="profile-section-description">{installNote}</p>}
                 </section>}
+
+                {activeSection==='navigation' && <div className="profile-section-body"
+                  role="tabpanel" id="sterling-profile-panel-navigation" aria-labelledby="sterling-profile-tab-navigation">
+                  <StellarAccountHeading section="navigation"/>
+                  <Suspense fallback={<p role="status">Loading navigation preferences…</p>}>
+                    <NavigationSettings/>
+                  </Suspense>
+                  <Suspense fallback={<p role="status">Loading mobile footer preferences…</p>}>
+                    <MobileBottomBarSettings/>
+                  </Suspense>
+                </div>}
 
                 {/* ════════════════════════════════
                     TAB: Profile
