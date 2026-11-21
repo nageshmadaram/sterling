@@ -35,7 +35,7 @@ describe('LoginGate session expiry', () => {
     const { api } = await import('../../../utils/api');
     vi.mocked(api.get).mockRejectedValueOnce(new Error('reconnecting')).mockResolvedValueOnce({ id:'u1' });
     renderGate();
-    await screen.findByText('Sterling is reconnecting. Your saved settings and session are retained.');
+    await screen.findByText('SterlingHQ is reconnecting. Your saved settings and session are retained.');
     expect(screen.queryByRole('form',{name:'SterlingHQ login'})).toBeNull();
     expect(getAccessToken()).toBe('a');
     fireEvent.click(screen.getByRole('button',{name:'Retry connection'}));
@@ -81,7 +81,7 @@ describe('LoginGate session expiry', () => {
       Object.assign(new Error('no'), { status: 401 }),
     );
     renderGate();
-    await screen.findByRole('form', { name: /sterling login/i });
+    await screen.findByRole('form', { name: /^SterlingHQ login$/i });
     act(() => notifyAuthExpired());
     expect(screen.queryByRole('alert')).toBeNull();
   });
