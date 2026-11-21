@@ -46,14 +46,14 @@ test('930px tablet drawer consumes browser Back without leaving Arc',async({page
   await page.setViewportSize({width:930,height:740});
   await mockGuidelinesApp(page,'stellar',true,false,true);
   await page.goto('/kite');
-  await expect(page.getByRole('main',{name:'Arc workspace'})).toBeVisible();
+  await expect(page.locator('.st-stage .st-kite-runtime')).toBeVisible();
   await page.getByRole('button',{name:'Open navigation'}).click();
   const drawer=page.getByRole('dialog',{name:'SterlingHQ navigation'});
   await expect(drawer).toBeVisible();
   await page.goBack();
   await expect(drawer).toHaveCount(0);
-  await expect(page).toHaveURL(/\\/kite(?:[?#]|$)/);
-  await expect(page.getByRole('main',{name:'Arc workspace'})).toBeVisible();
+  await expect(page).toHaveURL(/\/kite(?:[?#]|$)/);
+  await expect(page.locator('.st-stage .st-kite-runtime')).toBeVisible();
 });
 
 test('mobile chooser and isolated account pages stay within the header-safe viewport',async({page})=>{
