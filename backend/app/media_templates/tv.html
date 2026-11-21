@@ -5020,8 +5020,10 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
       if(video&&preferNativeHls(video)&&video.paused&&video.src&&!tvUserPaused&&!video.error){
         // Safari may have deferred all metadata while the collapsed stage was hidden.
         // Retry after layout becomes visible even when readyState is still 0.
+        const revealGeneration=playbackGeneration;
         requestAnimationFrame(() => {
-          if(!expanded||!tvHostActive||tvUserPaused||!video.paused)return;
+          // Ignore this retry if selection moved to a different stream.
+          if(revealGeneration!==playbackGeneration||!expanded||!tvHostActive||tvUserPaused||!video.paused)return;
           let result;
           try{result=video.play();}catch(error){result=Promise.reject(error);}
           Promise.resolve(result).catch(() => showTvPlaybackPrompt('Tap to play live TV'));
