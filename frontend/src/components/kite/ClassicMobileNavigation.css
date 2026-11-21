@@ -71,8 +71,7 @@
     flex:0 0 auto;white-space:nowrap;
     border:1px solid #e2e8f0;border-radius:999px;
     padding:3px 7px;background:#f8fafc;
-    color:var(--drawer-muted);font:600 10px/14px inherit;
-    font-size:10px;line-height:14px;
+    color:var(--drawer-muted);font-family:inherit;font-size:10px;font-weight:600;line-height:14px;
   }
   .sterling-classic-nav-network[data-online="true"] {
     background:#f0fdf4;border-color:#dcfce7;color:#166534;
@@ -113,7 +112,7 @@
     min-width:0;flex:1 1 auto;width:100%;height:38px;
     border:0;outline:0;box-shadow:none;background:transparent;
     color:var(--drawer-ink);
-    font:400 13px/18px inherit;font-size:13px;
+    font-family:inherit;font-size:13px;font-weight:400;line-height:18px;
     -webkit-appearance:none;appearance:none;
   }
   .sterling-classic-nav-search input::placeholder {color:#94a3b8;opacity:1}
@@ -183,7 +182,7 @@
     height:40px;padding:0 3px 0 12px;margin:0;
     border:0;background:transparent;color:#475569;
     text-align:left;cursor:pointer;
-    font:500 14px/20px inherit;font-size:14px;font-weight:500;
+    font-family:inherit;font-size:14px;font-weight:500;line-height:20px;
   }
   .sterling-classic-nav-icon {
     display:grid;place-items:center;flex:0 0 18px;
@@ -214,7 +213,7 @@
   .sterling-classic-nav-pin:hover {background:#e2e8f0}
   .sterling-classic-nav-caption {
     margin:5px 12px 9px;color:var(--drawer-muted);
-    font:600 11px/16px inherit;font-size:11px;
+    font-family:inherit;font-size:11px;font-weight:600;line-height:16px;
     text-transform:uppercase;letter-spacing:.08em;
   }
   .sterling-classic-nav-results {
@@ -224,7 +223,7 @@
     display:flex;align-items:center;gap:12px;
     min-height:40px;padding:6px 12px;border:0;border-radius:8px;
     text-align:left;background:#f8fafc;color:#475569;
-    font:500 14px/20px inherit;font-size:14px;cursor:pointer;
+    font-family:inherit;font-size:14px;font-weight:500;line-height:20px;cursor:pointer;
   }
   .sterling-classic-nav-symbol-search:hover {background:#f1f5f9}
   .sterling-classic-nav-footer {
@@ -241,7 +240,7 @@
     box-sizing:border-box;display:flex;align-items:center;justify-content:center;
     gap:9px;min-width:0;height:40px;padding:0 7px;
     border:0;border-radius:8px;background:#f8fafc;
-    color:#475569;font:600 13px/18px inherit;font-size:13px;
+    color:#475569;font-family:inherit;font-size:13px;font-weight:600;line-height:18px;
     cursor:pointer;
   }
   .sterling-classic-nav-footer-primary button[aria-current="page"] {
@@ -261,7 +260,7 @@
     align-items:center;gap:4px;min-width:0;min-height:44px;
     padding:3px 0;border:0;border-radius:8px;
     background:transparent;color:#64748b;
-    font:500 10px/13px inherit;font-size:10px;
+    font-family:inherit;font-size:10px;font-weight:500;line-height:13px;
     cursor:pointer;
   }
   .sterling-classic-nav-footer-utilities button span {
