@@ -114,7 +114,7 @@ it('uses the mobile hierarchy trigger and SterlingHQ wordmark without replacing 
   render(shell({onChoose:choose}));
   expect(screen.getByRole('navigation',{name:'Breadcrumb'})).toBeInTheDocument();
   const trigger=screen.getByRole('button',{name:'Open navigation'});
-  expect(trigger.querySelector('.sg-glyph--nav-hierarchy')).not.toBeNull();
+  expect(trigger.querySelector('.sg-glyph--nav-breadcrumb')).not.toBeNull();
   fireEvent.click(screen.getByRole('button',{name:'SterlingHQ choose workspace'}));
   expect(choose).toHaveBeenCalledOnce();
   fireEvent.click(trigger);
@@ -139,7 +139,7 @@ it('LightV2 opens a hierarchy drawer, preserves Light and filters workspace acce
   expect(screen.getByTestId('stellar-app-shell')).toHaveAttribute('data-light-v2','true');
   expect(screen.queryByRole('complementary',{name:'SterlingHQ navigation'})).toBeNull();
   const trigger=screen.getByRole('button',{name:'Open navigation'});
-  expect(trigger.querySelector('.sg-glyph--nav-hierarchy')).not.toBeNull();
+  expect(trigger.querySelector('.sg-glyph--nav-breadcrumb')).not.toBeNull();
   fireEvent.click(trigger);
   const drawer=screen.getByRole('dialog',{name:'SterlingHQ navigation'});
   const workspaces=within(drawer).getByRole('navigation',{name:'SterlingHQ workspaces'});

@@ -60,7 +60,7 @@ export function ClassicMobileNavigation({activeNav,onNavClick}:{
       aria-label={open?'Close navigation':'Open navigation'}
       aria-controls="sterling-classic-mobile-navigation" aria-expanded={open}
       title="Navigation and pinned shortcuts" onClick={()=>setOpen(value=>!value)}>
-      <Glyph name="nav-hierarchy" size={21}/>
+      <Glyph name="nav-breadcrumb" size={21}/>
     </button>
     {open&&createPortal(
       <div className="sterling-classic-nav-backdrop"
