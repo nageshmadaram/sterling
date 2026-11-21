@@ -73,3 +73,9 @@ On a synthetic 1,000-strike integer chain, the previous calculation took 2.295 m
 ## Research premium plots
 
 Building the straddle and fixed-put strangle series previously called two linear searches for each point. The chart now indexes the first quote at each strike once per row set. Both series preserve input ordering and exclude the same unavailable quotes. Changes to unrelated study controls reuse the series and their SVG plots. A local Node comparison of 1,000 straddles and 700 strangles took 1.301 ms before and 0.130 ms after, including index construction (median of 11 batches of 30 after warmup). The plotted premium values matched the direct searches. These measurements exclude rendering and network time.
+
+## Research number labels and premium controls
+
+Research number labels now share an en-IN formatter across table cells and chart labels. On 1,000 synthetic values, median time across 11 local Node batches fell from 59.99 ms to 0.83 ms. All strings matched the previous implementation for that dataset and for missing, nonfinite, signed-zero and rounding-edge inputs. This measures number formatting only.
+
+In a three-strike Chromium fixture at 375, 390, 430, 1280, 1440 and 1920 px, the Put strike and Call strike comboboxes were accessible by role and name. Selecting new strikes changed the displayed premium from 8 to 7 to 6 and produced the expected two strangle points.

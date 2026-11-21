@@ -27,7 +27,8 @@ export function validWorkspace(value:unknown,account:string,underlying:string,cu
   });
 }
 
-export const numberLabel=(value:number|null|undefined)=>typeof value==='number'&&Number.isFinite(value)?new Intl.NumberFormat('en-IN',{maximumFractionDigits:4}).format(value):'Unavailable';
+const researchNumberFormat = new Intl.NumberFormat('en-IN', {maximumFractionDigits: 4});
+export const numberLabel=(value:number|null|undefined)=>typeof value==='number'&&Number.isFinite(value)?researchNumberFormat.format(value):'Unavailable';
 export const timeLabel=(ms:number)=>new Date(ms).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+' IST';
 
 export type HistoricalSnapshot=Extract<Snapshot,{kind:'historical_oi'}>;
