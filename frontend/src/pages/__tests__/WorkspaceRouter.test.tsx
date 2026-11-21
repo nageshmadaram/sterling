@@ -48,7 +48,7 @@ it('revokes a mounted feature without sending a request until explicitly clicked
   await screen.findByRole('heading', { name: 'Space is not enabled for your account' });
   expect(screen.queryByText('tv runtime mounted')).toBeNull();
   expect(api.post).not.toHaveBeenCalled();
-  expect(screen.getByRole('navigation',{name:'Breadcrumb'}).querySelector('button')?.textContent).toBe('Home');
+  expect(screen.getByRole('navigation',{name:'Breadcrumb'}).querySelector('button')?.textContent?.trim()).toBe('Home');
   fireEvent.click(screen.getByRole('button', { name: 'Request access to Space' }));
   await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
   expect(api.post).toHaveBeenCalledWith('/api/v1/settings/access-requests', { feature: 'tv' });
@@ -294,7 +294,11 @@ it.each([401,403])('closes the workspace immediately on authoritative denial %s'
  fireEvent.click(await screen.findByRole('link',{name:/^(?:Open Echo|Echo Radio, music and live stations)$/}));await screen.findByText('radio runtime mounted');
  api.get.mockRejectedValue(Object.assign(new Error('Access denied'),{status}));
  await act(async()=>{await client.refetchQueries({queryKey:['sterling-session-policy']});});
- await waitFor(()=>expect(screen.queryByText('radio runtime mounted')).toBeNull());expect(screen.getByText('Access could not be verified')).toBeInTheDocument();
+ // A failed background refetch may retain cached data; authoritative denial
+ // must still be visible to the policy observer and remove workspace media.
+ await waitFor(()=>expect(client.getQueryState(['sterling-session-policy'])?.error).toMatchObject({status}));
+ await waitFor(()=>expect(screen.queryByText('radio runtime mounted')).toBeNull());
+ expect(screen.getByText('Access could not be verified')).toBeInTheDocument();
 });
 
 it('keeps native workspace links for modified clicks without routing the current page', async () => {
