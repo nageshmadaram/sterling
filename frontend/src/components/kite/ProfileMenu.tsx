@@ -310,7 +310,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
           }}
         >
           <MobileSheetPanel panelRef={panelRef} mobile={mobileSheet}
-            label="account" initialSnap="medium" onDismiss={requestClose}
+            label="account" initialSnap="expanded" onDismiss={requestClose}
             className="profile-panel profile-panel-redesign"
             style={{ background: 'var(--k-bg)', color: 'var(--k-text)' }}>
 
