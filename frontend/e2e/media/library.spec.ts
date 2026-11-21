@@ -1493,7 +1493,10 @@ for(const blocked of [false,true])test(`iPhone native TV HLS ${blocked?'offers t
       const record=window as any;
       (record.__iphoneNativeCalls??=[]).push({muted:this.muted,src:this.src,readyState:this.readyState,
         stageVisible:!document.getElementById('player-stage')?.inert&&document.body.classList.contains('tm-now-open')});
-      if(record.__iphoneRejectPlayback)return Promise.reject(new DOMException('autoplay needs a tap','NotAllowedError'));
+      if(record.__iphoneRejectPlayback){
+        Object.defineProperty(this,'paused',{configurable:true,get:()=>true});
+        return Promise.reject(new DOMException('autoplay needs a tap','NotAllowedError'));
+      }
       Object.defineProperty(this,'paused',{configurable:true,get:()=>false});
       return Promise.resolve();
     };
@@ -1523,9 +1526,14 @@ for(const blocked of [false,true])test(`iPhone native TV HLS ${blocked?'offers t
   if(blocked){
     const retry=frame.locator('#tv-mobile-play');
     await expect(retry).toBeVisible();
+    // After two paint frames Safari should have had another muted play attempt
+    // even when the first was blocked before the newly expanded stage painted.
+    await expect.poll(async()=> (await calls()).length).toBeGreaterThan(1);
+    await expect(frame.locator('#tv-ios-playback-state')).toContainText('iOS HLS diagnostic: ready=');
+    const beforeTap=(await calls()).length;
     await frame.locator('body').evaluate(()=>{(window as any).__iphoneRejectPlayback=false;});
     await retry.click();
-    await expect.poll(async()=> (await calls()).length).toBeGreaterThan(1);
+    await expect.poll(async()=> (await calls()).length).toBeGreaterThan(beforeTap);
     expect((await calls()).at(-1)?.muted).toBe(false);
   } else {
     const unmute=frame.getByRole('button',{name:'Unmute live TV'});
