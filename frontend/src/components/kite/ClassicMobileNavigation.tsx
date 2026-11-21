@@ -45,7 +45,15 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
       page.id.toLocaleLowerCase().includes(trimmed))
     :[];
   const close=()=>{if(open)setLeaving(true);setOpen(false);};
-  const launch=()=>{setQuery('');setLeaving(false);setOpen(true);};
+  const launch=()=>{
+    setQuery('');setLeaving(false);
+    // If the active route is not pinned, reveal its category for orientation.
+    if(!options.pinnedNavigation.includes(activeNav)){
+      const currentGroup=GROUPS.find(group=>(group.ids as readonly string[]).includes(activeNav));
+      if(currentGroup)setExpanded(previous=>({...previous,[currentGroup.id]:true}));
+    }
+    setOpen(true);
+  };
   const showing=open||leaving;
 
   useNavigationSwipe(true,open,drawerRef,launch,close);
@@ -96,7 +104,8 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
   const activePrimaryVisible=GROUPS.some(group=>
     expanded[group.id] && (group.ids as readonly string[]).includes(activeNav));
   const links=(items:typeof eligible,section='primary')=>items.map(({id,label})=>{
-    const current=activeNav===id && (section!=='pinned' || !activePrimaryVisible);
+    const current=activeNav===id && (section==='pinned'
+      ? !activePrimaryVisible : section==='primary' || Boolean(expanded[section]));
     const isPinned=options.pinnedNavigation.includes(id);
     return <div className="sterling-classic-nav-item" data-current={current} key={id}>
       <button type="button" className="sterling-classic-nav-link"
