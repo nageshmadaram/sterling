@@ -96,7 +96,7 @@ it('traps phone drawer focus, dismisses with Escape and restores its trigger',()
   const trigger=screen.getByRole('button',{name:'Open navigation'});trigger.focus();fireEvent.click(trigger);
   const drawer=screen.getByRole('dialog',{name:'SterlingHQ navigation'});
   const close=within(drawer).getByRole('button',{name:'Close navigation'});
-  const last=within(drawer).getByRole('button',{name:'Account & appearance'});
+  const last=within(drawer).getAllByRole('button').at(-1)!;
   expect(close).toHaveFocus();expect(screen.getByTestId('stellar-app-shell')).toHaveAttribute('inert');
   fireEvent.keyDown(document,{key:'Tab',shiftKey:true});expect(last).toHaveFocus();
   fireEvent.keyDown(document,{key:'Tab'});expect(close).toHaveFocus();
@@ -115,10 +115,27 @@ it('uses the mobile hierarchy trigger and SterlingHQ wordmark without replacing 
   expect(screen.getByRole('navigation',{name:'Breadcrumb'})).toBeInTheDocument();
   const trigger=screen.getByRole('button',{name:'Open navigation'});
   expect(trigger.querySelector('.sg-glyph--nav-hierarchy')).not.toBeNull();
-  fireEvent.click(screen.getByRole('button',{name:'SterlingHQ choose workspace'}));
-  expect(choose).toHaveBeenCalledOnce();
+  expect(screen.getByText('SterlingHQ',{selector:'.st-header-brand-text'})).toBeVisible();
+  expect(choose).not.toHaveBeenCalled();
   fireEvent.click(trigger);
   expect(screen.getByRole('button',{name:'Close navigation'})).toBeInTheDocument();
+});
+
+it('renders desktop navigation trigger before branding and never repeats account links in the left sidebar',()=>{
+  render(shell());
+  const header=screen.getByRole('banner');
+  const trigger=within(header).getByRole('button',{name:'Collapse navigation'});
+  const brand=header.querySelector('.st-header-brand-text');
+  expect(trigger).toBeVisible();
+  expect(brand).toHaveTextContent('SterlingHQ');
+  expect(trigger.compareDocumentPosition(brand!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  const sidebar=screen.getByRole('complementary',{name:'SterlingHQ navigation'});
+  expect(sidebar).toHaveTextContent('SterlingHQ');
+  for(const label of ['Account & appearance','Appearance Studio','Profile & account','Navigation & shortcuts']){
+    expect(within(sidebar).queryByRole('button',{name:label})).toBeNull();
+  }
+  fireEvent.click(trigger);
+  expect(screen.getByRole('button',{name:'Expand navigation'})).toBeVisible();
 });
 
 it('accepts command shortcuts only from the currently authorized media frame',()=>{
