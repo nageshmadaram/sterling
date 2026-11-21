@@ -42,6 +42,8 @@ export function KiteAssistedLogin({ accountId, autoStart = false, hideSelectorHe
   const [preview, setPreview] = useState<{ image: string; captured_at_ms: number } | null>(null);
   const [previewError, setPreviewError] = useState('');
   const [showPreview, setShowPreview] = useState(false);
+  const verificationRef = useRef<HTMLFormElement | null>(null);
+  const codeInputRef = useRef<HTMLInputElement | null>(null);
   const submittingCode = useRef(false);
   const autoStarted = useRef(false);
   const lastSavedAttempt = useRef<string | null>(null);
@@ -109,6 +111,16 @@ export function KiteAssistedLogin({ accountId, autoStart = false, hideSelectorHe
     void frame();
     return () => { active = false; clearTimeout(timer); clearInterval(clock); };
   }, [attempt?.id, previewActive]);
+  // Reveal the verification form when Settings retains an earlier scroll offset.
+  // Do not auto-open the phone keyboard while the user is retrieving a code.
+  useEffect(() => {
+    if (attempt?.phase !== 'awaiting_totp') return;
+    const timer = window.setTimeout(() => {
+      verificationRef.current?.scrollIntoView?.({ block: 'center', behavior: 'auto' });
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [attempt?.id, attempt?.phase]);
+
   const setPreferred = async () => {
     if (!selected || preferenceBusy || busy || running) return;
     setPreferenceBusy(true); setPreferenceError('');
@@ -317,17 +329,6 @@ export function KiteAssistedLogin({ accountId, autoStart = false, hideSelectorHe
         : 'Verification is controlled by Kite. You will be able to enter your code as soon as Kite presents its challenge.'}</p>
       {onManualLogin && <button type="button" className="kite-login-journey__alternate" onClick={openOfficialLogin}>Use Kite’s official login instead</button>}
     </section>}
-    {attempt?.phase === 'awaiting_totp' && <form className="kite-verification-form kite-login-journey__verification" aria-label="Enter Kite verification code" onSubmit={async e => {
-      e.preventDefault(); void submitCode(code);
-    }}>
-      <strong>{attempt.verification_method === 'Kite Mobile App Code' ? 'Enter your Kite Mobile App Code' : 'Enter your TOTP'}</strong>
-      <p style={{ margin: 0, fontSize: 12 }}>{attempt.verification_method === 'Kite Mobile App Code' ? 'Use the six-digit code shown in your Kite mobile app.' : 'Use the current six-digit code from your authenticator app.'}</p>
-      <label>{attempt.verification_method || 'TOTP'}<input autoFocus={typeof navigator === 'undefined' || !/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)} aria-label={attempt.verification_method === 'Kite Mobile App Code' ? 'Kite Mobile App Code' : 'Kite TOTP'} type="password" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} disabled={busy} onChange={e => { const digits = e.target.value.replace(/\D/g, '').slice(0, 6); setCode(digits); if (digits.length === 6) void submitCode(digits); }} /></label>
-      <span className="account-caption">Six digits are submitted once. Do not share the code through messages or support chats.</span>
-      <KiteMobileAppCodeHandoff />
-      <button type="submit" disabled={busy || code.length !== 6}>Verify {attempt.verification_method === 'Kite Mobile App Code' ? 'App Code' : 'TOTP'}</button>
-      {onManualLogin && <button className="kite-login-journey__alternate" type="button" onClick={openOfficialLogin}>Trouble getting a code? Open Kite’s official login</button>}
-    </form>}
     {attempt?.phase === 'failed' && verificationTrouble.has(attempt.error_code || '') && <section className="kite-login-journey__recovery" role="region" aria-label="Kite verification recovery">
       <strong>The verification step did not finish</strong>
       <p>The broker’s verification challenge may have changed or timed out. Your saved password is not proven incorrect. Use the broker-hosted login instead of repeating the same failed code.</p>
@@ -362,8 +363,24 @@ export function KiteAssistedLogin({ accountId, autoStart = false, hideSelectorHe
       </details>
 
       <p role="status" className={running && attempt.phase !== 'awaiting_totp' ? 'assisted-status-busy' : ''} style={{ padding: '0 12px 10px', margin: 0 }}>{attempt.message}</p>
+      {attempt.phase === 'awaiting_totp' && <button type="button" className="kite-login-journey__enter-code" onClick={() => {
+        codeInputRef.current?.scrollIntoView?.({ block: 'center', behavior: 'auto' });
+        codeInputRef.current?.focus();
+      }}>Enter six-digit verification code</button>}
     </div>}
 
+    {/* Keep the code form below the progress message on the scrolling Settings page. */}
+    {attempt?.phase === 'awaiting_totp' && <form ref={verificationRef} className="kite-verification-form kite-login-journey__verification" aria-label="Enter Kite verification code" onSubmit={async e => {
+      e.preventDefault(); void submitCode(code);
+    }}>
+      <strong>{attempt.verification_method === 'Kite Mobile App Code' ? 'Enter your Kite Mobile App Code' : 'Enter your TOTP'}</strong>
+      <p style={{ margin: 0, fontSize: 12 }}>{attempt.verification_method === 'Kite Mobile App Code' ? 'Use the six-digit code shown in your Kite mobile app.' : 'Use the current six-digit code from your authenticator app.'}</p>
+      <label>{attempt.verification_method || 'TOTP'}<input ref={codeInputRef} autoFocus={typeof navigator === 'undefined' || !/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)} aria-label={attempt.verification_method === 'Kite Mobile App Code' ? 'Kite Mobile App Code' : 'Kite TOTP'} type="password" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} disabled={busy} onChange={e => { const digits = e.target.value.replace(/\D/g, '').slice(0, 6); setCode(digits); if (digits.length === 6) void submitCode(digits); }} /></label>
+      <span className="account-caption">Six digits are submitted once. Do not share the code through messages or support chats.</span>
+      <KiteMobileAppCodeHandoff />
+      <button type="submit" disabled={busy || code.length !== 6}>Verify {attempt.verification_method === 'Kite Mobile App Code' ? 'App Code' : 'TOTP'}</button>
+      {onManualLogin && <button className="kite-login-journey__alternate" type="button" onClick={openOfficialLogin}>Trouble getting a code? Open Kite’s official login</button>}
+    </form>}
     {attempt?.phase === 'failed'
       && attempt.error_code === 'credentials_rejected'
       && attempt.account_id === selected
