@@ -233,3 +233,20 @@ it('uses one mobile account sheet for overview, Appearance Studio, and Back with
   expect(window.location.search).toBe('?filter=open');
   expect(window.location.hash).toBe('#watchlist');
 });
+
+
+it('exposes Navigation & shortcuts as an account section on mobile and desktop',async()=>{
+  const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+  render(<QueryClientProvider client={client}><ProfileMenu hiddenTrigger/></QueryClientProvider>);
+  act(()=>window.dispatchEvent(new CustomEvent('sterling-open-profile',
+    {detail:{section:'navigation'}})));
+  const tab=await screen.findByRole('tab',{name:'Navigation'});
+  expect(tab).toHaveAttribute('aria-selected','true');
+  expect(tab).toHaveAttribute('aria-controls','sterling-profile-panel-navigation');
+  await act(async()=>{await vi.dynamicImportSettled();});
+  expect(await screen.findByRole('region',{name:'Navigation options'})).toBeVisible();
+  expect(screen.getByRole('region',{name:'Desktop bookmarks'})).toBeVisible();
+  expect(screen.getByRole('region',{name:'Pinned drawer shortcuts'})).toBeVisible();
+  fireEvent.click(screen.getByRole('button',{name:'Close profile'}));
+  expect(screen.queryByRole('dialog',{name:'SterlingHQ profile'})).toBeNull();
+});
