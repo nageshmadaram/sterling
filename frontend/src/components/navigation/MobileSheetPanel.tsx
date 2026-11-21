@@ -4,14 +4,26 @@ import {
 } from 'react';
 
 export type MobileSheetSnap='peek'|'medium'|'expanded';
-const RATIO:Record<MobileSheetSnap,number>={peek:0.33,medium:0.62,expanded:0.94};
+const RATIO:Record<MobileSheetSnap,number>={peek:0.33,medium:0.62,expanded:1};
 const ORDER:readonly MobileSheetSnap[]=['peek','medium','expanded'];
 const MIN_PX=150;
-const EDGE_GAP=12;
+const EDGE_GAP=8;
 
+function headerClearance():number {
+  if(typeof document==='undefined')return 56;
+  const headers=Array.from(document.querySelectorAll<HTMLElement>(
+    '.st-app-header .st-command-header,.sterling-header-row,.workspace-header'
+  ));
+  const visible=headers.map(node=>node.getBoundingClientRect())
+    .filter(rect=>rect.height>0&&rect.top>=-8&&rect.bottom>0)
+    .sort((a,b)=>a.top-b.top);
+  const bottom=visible[0]?.bottom??56;
+  const viewportTop=window.visualViewport?.offsetTop??0;
+  return Math.min(108,Math.max(48,Math.round(bottom-viewportTop+8)));
+}
 function availableHeight():number {
   if(typeof window==='undefined')return 700;
-  return Math.max(260,window.visualViewport?.height||window.innerHeight||700);
+  return Math.max(150,(window.visualViewport?.height||window.innerHeight||700)-headerClearance());
 }
 /** Difference between the layout viewport and the visible keyboard-safe region.
  * Never infer keyboard size from focus; embedded browsers also resize for UI chrome.
@@ -54,7 +66,7 @@ type Props={
  * content. Drag updates a CSS variable directly to avoid re-rendering forms.
  */
 export function MobileSheetPanel({
-  panelRef,mobile,children,className,style,label,onDismiss,initialSnap='medium',
+  panelRef,mobile,children,className,style,label,onDismiss,initialSnap='expanded',
 }:Props) {
   const [snap,setSnap]=useState<MobileSheetSnap>(initialSnap);
   const [viewport,setViewport]=useState(availableHeight);
@@ -70,6 +82,7 @@ export function MobileSheetPanel({
     const vv=window.visualViewport;
     const offset=vv?obscuredViewportBottom(window.innerHeight,vv.height,vv.offsetTop):0;
     panelRef.current.parentElement?.style.setProperty('--sterling-sheet-keyboard-offset',`${offset}px`);
+    panelRef.current.parentElement?.style.setProperty('--sterling-sheet-top-clearance',`${headerClearance()}px`);
   },[mobile,panelRef]);
   const writeHeight=useCallback((height:number)=>{
     liveHeight.current=height;
@@ -95,6 +108,7 @@ export function MobileSheetPanel({
       window.removeEventListener('resize',recalculate);
       window.visualViewport?.removeEventListener('resize',recalculate);
       panelRef.current?.parentElement?.style.removeProperty('--sterling-sheet-keyboard-offset');
+      panelRef.current?.parentElement?.style.removeProperty('--sterling-sheet-top-clearance');
     };
   },[mobile,snap,writeHeight,updateKeyboardOffset,panelRef]);
   useEffect(()=>{
@@ -129,7 +143,8 @@ export function MobileSheetPanel({
     ignoreClick.current=Math.abs(distance)>8;
     // Dismiss requires a deliberate second downward pull from the minimum.
     // The owner's unsaved-form guard may decline; in that case remain at Peek.
-    if(shouldDismissSheetFromPeek(tracking.originHeight,distance,viewportRef.current)){
+    if(shouldDismissSheetFromPeek(tracking.originHeight,distance,viewportRef.current)
+      || (distance>148 && tracking.velocity>0.65)){
       if(dismissRef.current()===false)settle('peek');
       return;
     }
@@ -153,7 +168,7 @@ export function MobileSheetPanel({
     style={mobile?{...style,'--sterling-sheet-height':`${snapHeight(snap,viewport)}px`} as CSSProperties:style}>
     {mobile&&<button type="button" className="sterling-mobile-sheet-handle"
       role="slider" aria-orientation="vertical" aria-label={`Resize ${label} sheet`}
-      aria-valuemin={33} aria-valuemax={94} aria-valuenow={Math.round(RATIO[snap]*100)}
+      aria-valuemin={33} aria-valuemax={100} aria-valuenow={Math.round(RATIO[snap]*100)}
       aria-valuetext={snap} title="Drag to resize; arrow keys to expand or collapse"
       data-snap={snap}
       onPointerDown={begin} onPointerMove={move} onPointerUp={finish}
