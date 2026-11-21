@@ -8,6 +8,20 @@ test.beforeEach(async({page})=>{
   await page.emulateMedia({reducedMotion:'reduce'});
 });
 
+test('930px tablet drawer consumes browser Back without leaving Arc',async({page})=>{
+  await page.setViewportSize({width:930,height:740});
+  await mockGuidelinesApp(page,'stellar',true,false,true);
+  await page.goto('/kite');
+  await expect(page.getByRole('main',{name:'Arc workspace'})).toBeVisible();
+  await page.getByRole('button',{name:'Open navigation'}).click();
+  const drawer=page.getByRole('dialog',{name:'SterlingHQ navigation'});
+  await expect(drawer).toBeVisible();
+  await page.goBack();
+  await expect(drawer).toHaveCount(0);
+  await expect(page).toHaveURL(/\\/kite(?:[?#]|$)/);
+  await expect(page.getByRole('main',{name:'Arc workspace'})).toBeVisible();
+});
+
 test('mobile chooser and isolated account pages stay within the header-safe viewport',async({page})=>{
   await mockGuidelinesApp(page,'light',false,false,true,{
     sterling_appearance_v1:JSON.stringify({base:'light',preset:'',interfaceGuidelines:true,startScreen:'chooser',motion:'off'}),
