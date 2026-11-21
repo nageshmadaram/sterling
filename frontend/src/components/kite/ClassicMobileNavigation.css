@@ -227,6 +227,15 @@
   .sterling-classic-nav-section[data-group="pinned"] .sterling-classic-nav-section-items {
     padding-top:8px;
   }
+  /* A restrained round icon treatment recalls the reference's repository list
+     without copying its branding or introducing a second navigation pattern. */
+  .sterling-classic-nav-section[data-group="pinned"] .sterling-classic-nav-icon {
+    flex-basis:24px;width:24px;height:24px;
+    border-radius:50%;background:var(--drawer-hover);
+  }
+  .sterling-classic-nav-section[data-group="pinned"] .sterling-classic-nav-icon svg {
+    width:17px;height:17px;
+  }
   .sterling-classic-nav-empty {
     width:100%;min-height:40px;padding:6px 11px;
     border:0;border-radius:8px;background:transparent;
