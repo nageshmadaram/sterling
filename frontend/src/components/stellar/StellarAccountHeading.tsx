@@ -1,8 +1,9 @@
-export const ACCOUNT_SECTIONS = ['overview', 'profile', 'appearance', 'security', 'sessions'] as const;
+export const ACCOUNT_SECTIONS = ['overview', 'profile', 'appearance', 'navigation', 'security', 'sessions'] as const;
 export type AccountSection = typeof ACCOUNT_SECTIONS[number];
 
 const CONTENT: Record<AccountSection, {title: string; description: string}> = {
   overview: {title:'Account overview',description:'Manage your SterlingHQ profile, appearance, account protection and sessions.'},
+  navigation: {title: 'Navigation & shortcuts',description: 'Configure the left navigation, desktop bookmarks and mobile footer without changing workspace permissions.'},
   profile: {title: 'Your profile', description: 'A familiar face across Kite, Echo and Space. Choose how you appear in SterlingHQ.'},
   appearance: {title: 'Appearance', description: 'Choose your theme, type and motion. Appearance changes save automatically; profile pictures save with your profile.'},
   security: {title: 'Account security', description: 'Manage your SterlingHQ sign-in. Broker credentials and trading permissions stay separate.'},
