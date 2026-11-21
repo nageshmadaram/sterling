@@ -11,6 +11,7 @@ import { FormEvent, ReactNode, useEffect, useLayoutEffect, useRef, useState } fr
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../../utils/api';
 import { clearAuthTokens, clearBrowserNavigationSession, loginSterling, loginWithTelegram, telegramInitData, beginSterlingEnrollment, confirmSterlingEnrollment, verifySterlingTotp, type SterlingChallenge, type SterlingEnrollment } from '../../utils/auth';
+import {enterFreshLoginWorkspaceChooser} from '../../utils/authNavigation';
 import '../../styles/workspace.css';
 import { syncBrowserChrome } from '../../utils/browserChrome';
 import { AUTH_EXPIRED_EVENT } from '../../utils/liveSync';
@@ -275,7 +276,8 @@ export function LoginGate({ children }: { children: ReactNode }) {
     qc.clear();
     prepareVerifiedStartup(qc, session);
     explicitSignIn.current = false;
-    restoreLoginDestination();
+    // New verified identity must not inherit previous-account next/account routes.
+    enterFreshLoginWorkspaceChooser();
     setPassword(''); setMfaCode(''); setChallenge(''); setEnrollment(null);setEnrollmentQr('');
     setPhase('ready');
   }

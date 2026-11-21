@@ -1003,3 +1003,30 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
   .stellar-app .st-header-brand-text{font-size:12px}
   .stellar-app .st-header-actions{gap:2px}
 }
+
+/* Android/keyboard: focus the visible grip, not the full-width drag region.
+   The former drew a large bright rectangle at the top of Account settings. */
+@media (max-width:900px) {
+  .sterling-mobile-sheet-panel > .sterling-mobile-sheet-handle:focus-visible {
+    outline:none !important;
+    box-shadow:none !important;
+  }
+  .sterling-mobile-sheet-panel > .sterling-mobile-sheet-handle:focus-visible
+    > .sterling-mobile-sheet-grip {
+    outline:2px solid var(--k-brand);
+    outline-offset:5px;
+  }
+  .workspace-shell .workspace-header > .workspace-current.workspace-active-name {
+    display:block !important;
+    flex:1 1 auto !important;
+    min-width:0 !important;
+    max-width:100% !important;
+    overflow:hidden !important;
+    text-overflow:ellipsis !important;
+    white-space:nowrap !important;
+  }
+  .workspace-shell .workspace-header > .workspace-personal,
+  .workspace-shell .workspace-header > .account-menu-trigger {
+    flex:0 0 auto !important;
+  }
+}
