@@ -34,7 +34,7 @@ function WorkflowGroup({label, active, current, initialOpen, children}: {
 /** KITE owns these callbacks, including draft guards, panes and command dialogs. */
 export function KiteSidebarNavigation({activeNav, onNavigate, onOpenSearch, onOpenLayout}: {
   activeNav: NavItem;
-  onNavigate: (page: NavItem) => void;
+  onNavigate: (page: NavItem) => boolean | void;
   onOpenSearch: () => void;
   onOpenLayout: () => void;
 }) {
@@ -56,19 +56,22 @@ export function KiteSidebarNavigation({activeNav, onNavigate, onOpenSearch, onOp
         current={activeNav} initialOpen>
         {pinned.map(page=><button key={page.id} type="button"
           aria-label={`Pinned ${page.label}`} aria-current={page.id===activeNav?'page':undefined}
-          onClick={()=>{onNavigate(page.id);applicationSidebarAction();}}>
+          onClick={()=>{if(onNavigate(page.id)!==false)applicationSidebarAction();}}>
           <NavigationIcon id={page.id} size={18}/><span>{page.label}</span>
           {page.id===activeNav&&<i className="stellar-nav-current" aria-hidden="true"/>}
         </button>)}
       </WorkflowGroup>}
       {groups.map(group => {
-        const items = pages.filter(page => group.pages.includes(page.id));
+        // Pinned destinations appear in one place only; ordinary groups retain
+        // every other authorized destination, even if hidden from shortcut rails.
+        const items = pages.filter(page => group.pages.includes(page.id)
+          && !options.pinnedNavigation.includes(page.id));
         if (!items.length) return null;
         return <WorkflowGroup key={group.id} label={group.label} current={activeNav}
           active={group.pages.includes(activeNav)} initialOpen={false}>
           {items.map(page => <button key={page.id} type="button"
             aria-current={page.id === activeNav ? 'page' : undefined}
-            onClick={() => {onNavigate(page.id); applicationSidebarAction();}}>
+            onClick={() => {if(onNavigate(page.id)!==false)applicationSidebarAction();}}>
             <NavigationIcon id={page.id} size={18}/>
             <span>{page.label}</span>
             {page.id === activeNav && <i className="stellar-nav-current" aria-hidden="true"/>}
