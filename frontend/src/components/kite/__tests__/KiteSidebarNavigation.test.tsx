@@ -11,12 +11,11 @@ it('delegates page selection and keeps the actual page selected until its owner 
   const actions=callbacks();
   actions.onNavigate.mockReturnValue(false);
   render(<KiteSidebarNavigation activeNav="positions" {...actions}/>);
-  // Ordinary groups begin collapsed; the user expands Trading first.
-  fireEvent.click(screen.getByText('Trading'));
-  fireEvent.click(screen.getByRole('button',{name:'Orders'}));
+  // A pinned destination remains selectable without opening a duplicate Trading row.
+  fireEvent.click(screen.getByRole('button',{name:'Pinned Orders'}));
   expect(actions.onNavigate).toHaveBeenCalledWith('orders');
   expect(screen.getByRole('button',{name:'Pinned Positions'})).toHaveAttribute('aria-current','page');
-  expect(screen.getByRole('button',{name:'Orders'})).not.toHaveAttribute('aria-current');
+  expect(screen.getByRole('button',{name:'Pinned Orders'})).not.toHaveAttribute('aria-current');
 });
 
 it('retains authorized hidden shortcuts in the existing left navigation',()=>{
