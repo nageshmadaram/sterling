@@ -121,18 +121,17 @@ describe('Stellar account completion', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('uses vertical desktop navigation and preserves the selected tab in the URL', async () => {
+  it('shows only selected Appearance content and retains the route', async () => {
     await mount();
-    const list = screen.getByRole('tablist');
-    expect(list).toHaveAttribute('aria-orientation', 'vertical');
-    fireEvent.keyDown(screen.getByRole('tab', {name:'Profile'}), {key:'ArrowDown'});
-    expect(screen.getByRole('tab', {name:'Appearance'})).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(screen.getByRole('button',{name:'Back to account settings'}));
+    fireEvent.click(screen.getByRole('button',{name:'Appearance Studio'}));
+    expect(screen.queryByRole('region',{name:'My profile'})).toBeNull();
+    expect(screen.queryByRole('region',{name:'Account security'})).toBeNull();
+    expect(screen.queryByRole('tablist',{name:'Account settings sections'})).toBeNull();
     expect(window.location.search).toBe('?filter=open&account=appearance');
-    // Appearance is code-split; wait for its import rather than the default
-    // one-second DOM polling deadline on a busy validation host.
-    await act(async () => { await vi.dynamicImportSettled(); });
-    expect(await screen.findByRole('region', {name:'Themes and appearance'})).toBeVisible();
-    expect(screen.getByRole('button', {name:'Apply Stellar Dark'})).toBeVisible();
+    await act(async () => {await vi.dynamicImportSettled();});
+    expect(await screen.findByRole('region',{name:'Themes and appearance'})).toBeVisible();
+    expect(screen.getByRole('button',{name:'Apply Stellar Dark'})).toBeVisible();
   });
 
   it('restores the valid account section on load without writing credentials to the URL', async () => {
@@ -177,15 +176,16 @@ it('uses LightV2 account hierarchy, full sections, and unsaved-change protection
   expect(api.patch).not.toHaveBeenCalled();
 });
 
-it('uses horizontal mobile tabs and leaves unrelated arrow keys alone', async () => {
-  vi.stubGlobal('matchMedia', vi.fn(() => ({matches:true, addEventListener:vi.fn(), removeEventListener:vi.fn()})));
+it('shows only the selected account view on mobile', async () => {
+  vi.stubGlobal('matchMedia', vi.fn(() => ({
+    matches:true,addEventListener:vi.fn(),removeEventListener:vi.fn(),
+  })));
   await mount();
-  expect(screen.getByRole('tablist')).toHaveAttribute('aria-orientation','horizontal');
-  fireEvent.keyDown(screen.getByRole('tab',{name:'Profile'}),{key:'ArrowDown'});
-  expect(screen.getByRole('tab',{name:'Profile'})).toHaveAttribute('aria-selected','true');
-  fireEvent.keyDown(screen.getByRole('tab',{name:'Profile'}),{key:'ArrowRight'});
-  expect(screen.getByRole('region',{name:'Appearance'})).toBeVisible();
-  expect(screen.queryByRole('region',{name:'My profile'})).toBeNull();
+  expect(screen.getByRole('region',{name:'My profile'})).toBeVisible();
+  expect(screen.queryByRole('tablist',{name:'Account settings sections'})).toBeNull();
+  expect(screen.queryByRole('region',{name:'Account security'})).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Back to account settings'}));
+  expect(screen.getByRole('region',{name:'SterlingHQ account overview'})).toBeVisible();
 });
 
 it('marks password mismatch with an associated error without sending security changes', async () => {
