@@ -299,3 +299,64 @@
   0%,100% {box-shadow:0 0 0 1px rgba(22,163,74,.08)}
   50% {box-shadow:0 0 0 3px rgba(22,163,74,.16)}
 }
+
+/* Maintain contrast for existing Classic dark and grey themes without
+ * changing the explicitly requested Light palette. */
+@media (max-width:900px) {
+  :root:is([data-theme="dark"],[data-theme="grey"]) body .sterling-classic-nav-drawer {
+    --drawer-ink:#f8fafc;
+    --drawer-secondary:#cbd5e1;
+    --drawer-muted:#94a3b8;
+    --drawer-icon:#94a3b8;
+    --drawer-rule:#334155;
+    --drawer-surface:#0f172a;
+    --drawer-hover:#1e293b;
+    --drawer-pressed:#334155;
+    border-right-color:#334155;
+  }
+  :root:is([data-theme="dark"],[data-theme="grey"]) .sterling-classic-nav-mark {
+    background:#f8fafc;color:#0f172a;
+  }
+  :root:is([data-theme="dark"],[data-theme="grey"]) .sterling-classic-nav-network {
+    background:#1e293b;border-color:#334155;color:#cbd5e1;
+  }
+  :root:is([data-theme="dark"],[data-theme="grey"]) .sterling-classic-nav-network[data-online="true"] {
+    background:#052e16;border-color:#166534;color:#86efac;
+  }
+  :root:is([data-theme="dark"],[data-theme="grey"]) .sterling-classic-nav-search {
+    background:#1e293b;border-color:#334155;
+  }
+  :root:is([data-theme="dark"],[data-theme="grey"]) .sterling-classic-nav-section-toggle {
+    color:#94a3b8;
+  }
+  :root:is([data-theme="dark"],[data-theme="grey"]) .sterling-classic-nav-item .sterling-classic-nav-link {
+    color:#cbd5e1;
+  }
+  :root:is([data-theme="dark"],[data-theme="grey"]) .sterling-classic-nav-item[data-current="true"] {
+    background:#431407;
+  }
+  :root:is([data-theme="dark"],[data-theme="grey"]) .sterling-classic-nav-item[data-current="true"] .sterling-classic-nav-link {
+    color:#fff7ed;
+  }
+  :root:is([data-theme="dark"],[data-theme="grey"]) .sterling-classic-nav-item[data-current="true"] .sterling-classic-nav-icon {
+    color:#fb923c;
+  }
+  :root:is([data-theme="dark"],[data-theme="grey"]) .sterling-classic-nav-pin:hover,
+  :root:is([data-theme="dark"],[data-theme="grey"]) .sterling-classic-nav-symbol-search,
+  :root:is([data-theme="dark"],[data-theme="grey"]) .sterling-classic-nav-footer-primary button {
+    background:#1e293b;color:#cbd5e1;
+  }
+  :root:is([data-theme="dark"],[data-theme="grey"]) .sterling-classic-nav-footer-primary button[aria-current="page"] {
+    background:#431407;color:#fff7ed;
+  }
+  :root:is([data-theme="dark"],[data-theme="grey"]) .sterling-classic-nav-footer-primary button[aria-current="page"] svg {
+    color:#fb923c;
+  }
+  :root:is([data-theme="dark"],[data-theme="grey"]) .sterling-classic-nav-footer-utilities button {
+    color:#94a3b8;
+  }
+  :root:is([data-theme="dark"],[data-theme="grey"]) .sterling-classic-nav-symbol-search:hover,
+  :root:is([data-theme="dark"],[data-theme="grey"]) .sterling-classic-nav-footer-utilities button:hover {
+    background:#334155;
+  }
+}
