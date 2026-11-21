@@ -1,9 +1,11 @@
 import {useEffect,useRef,type RefObject} from 'react';
 
-type Gesture={id:number;x:number;y:number;mode:'open'|'close'};
+type Gesture={id:number;x:number;y:number;startedAt:number;mode:'open'|'close'};
 const OPEN_START_MIN=28; // Avoid Android's reserved system Back edge.
 const OPEN_START_MAX=84;
 const SWIPE_DISTANCE=88;
+const FAST_DISTANCE=54;
+const FAST_VELOCITY=0.52; // px/ms; explicit flick threshold
 const MAX_VERTICAL_DRIFT=40;
 const EXCLUDED_TARGETS=[
   'button','a','input','textarea','select','canvas','iframe','svg','video',
@@ -45,20 +47,24 @@ export function useNavigationSwipe(
       if(event.pointerType!=='touch'||event.isPrimary===false)return;
       if(open){
         if(drawerRef.current?.contains(event.target as Node))
-          gesture={id:event.pointerId,x:event.clientX,y:event.clientY,mode:'close'};
+          gesture={id:event.pointerId,x:event.clientX,y:event.clientY,startedAt:event.timeStamp,mode:'close'};
         return;
       }
       if(event.clientX<OPEN_START_MIN||event.clientX>OPEN_START_MAX)return;
       if(unsafeOpenTarget(event.target))return;
       if(document.querySelector('dialog[open],[aria-modal="true"],.sterling-profile-modal'))return;
-      gesture={id:event.pointerId,x:event.clientX,y:event.clientY,mode:'open'};
+      gesture={id:event.pointerId,x:event.clientX,y:event.clientY,startedAt:event.timeStamp,mode:'open'};
     };
     const end=(event:PointerEvent)=>{
       const candidate=gesture;gesture=null;
       if(!candidate||event.pointerId!==candidate.id)return;
       const dx=event.clientX-candidate.x,dy=event.clientY-candidate.y;
-      if(Math.abs(dy)>MAX_VERTICAL_DRIFT||Math.abs(dx)<SWIPE_DISTANCE||
-         Math.abs(dx)<Math.abs(dy)*1.35)return;
+      const elapsed=Math.max(1,event.timeStamp-candidate.startedAt);
+      const velocity=Math.abs(dx)/elapsed;
+      const enoughDistance=Math.abs(dx)>=SWIPE_DISTANCE||
+        (Math.abs(dx)>=FAST_DISTANCE&&velocity>=FAST_VELOCITY);
+      if(Math.abs(dy)>MAX_VERTICAL_DRIFT||!enoughDistance||
+         Math.abs(dx)<Math.abs(dy)*1.6)return;
       if(candidate.mode==='open'&&dx>0)actions.current.onOpen();
       else if(candidate.mode==='close'&&dx<0)actions.current.onClose();
     };
