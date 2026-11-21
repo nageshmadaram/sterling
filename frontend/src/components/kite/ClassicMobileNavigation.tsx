@@ -94,7 +94,7 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
   const links=(items:typeof eligible)=>items.map(({id,label})=>{
     const current=activeNav===id;
     const isPinned=options.pinnedNavigation.includes(id);
-    return <div className="sterling-classic-nav-item" key={id}>
+    return <div className="sterling-classic-nav-item" data-current={current} key={id}>
       <button type="button" className="sterling-classic-nav-link"
         aria-current={current?'page':undefined} onClick={()=>navigate(id)}>
         {current&&<span className="sterling-classic-nav-indicator" aria-hidden="true"/>}
@@ -184,7 +184,7 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
             </div>:<>
               {group('pinned','Pinned',pinned,true)}
               {GROUPS.map(item=>group(item.id,item.label,
-                eligible.filter(page=>item.ids.includes(page.id as never) &&
+                eligible.filter(page=>(item.ids as readonly string[]).includes(page.id) &&
                   !options.pinnedNavigation.includes(page.id) && !FOOTER_IDS.has(page.id))))}
             </>}
           </nav>
