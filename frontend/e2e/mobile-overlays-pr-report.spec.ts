@@ -343,10 +343,12 @@ test('Releases-only member never receives unauthorized trading footer destinatio
 });
 
 test('configured PCR is Home: breadcrumbs and mobile Home both return to PCR',async({page})=>{
-  await page.addInitScript(()=>{
-    localStorage.setItem('kite-settings',JSON.stringify({state:{defaultSection:'pcr'},version:15}));
+  // Authenticated server preferences are authoritative. A localStorage-only
+  // seed is correctly discarded by PreferenceGate during owner restoration;
+  // configure PCR in the synthetic account's server response instead.
+  await mockGuidelinesApp(page,'stellar',true,false,true,{
+    'kite-settings':JSON.stringify({state:{defaultSection:'pcr'},version:15}),
   });
-  await mockGuidelinesApp(page,'stellar',true,false,true);
   await page.goto('/kite');
   await expect(page.getByRole('main',{name:/^(Arc|KITE) workspace$/})).toBeVisible({timeout:15000});
   const trail=page.getByRole('navigation',{name:'Breadcrumb'});
