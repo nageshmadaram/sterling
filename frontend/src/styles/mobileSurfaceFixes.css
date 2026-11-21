@@ -947,3 +947,59 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
     outline:2px solid var(--k-brand);outline-offset:-2px;
   }
 }
+
+
+/* Prevent brand, workspace and breadcrumb collisions without growing header height. */
+.stellar-app .st-header-brand-text{
+  display:inline-flex;align-items:center;appearance:none;border:0;background:none;
+  color:var(--text-primary,var(--k-text));font:inherit;font-size:14px;font-weight:750;
+  letter-spacing:-.025em;white-space:nowrap;min-width:0;max-width:180px;
+  overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;cursor:pointer;padding:0 2px;
+}
+.stellar-app .st-header-brand-text:focus-visible{
+  outline:2px solid var(--st-accent,var(--k-brand));outline-offset:2px;border-radius:4px;
+}
+.stellar-app .st-breadcrumb{min-width:0;flex:1 1 auto;overflow:hidden}
+.stellar-app .st-breadcrumb .sx-route-breadcrumb{min-width:0;max-width:100%;overflow:hidden}
+.sx-route-breadcrumb__separator{display:inline-flex;align-items:center;justify-content:center;flex:none}
+.sx-route-breadcrumb__link,.sx-route-breadcrumb__current{display:inline-flex;align-items:center;gap:5px}
+.sx-route-breadcrumb__item:last-child{min-width:0;flex:0 1 auto}
+.sx-route-breadcrumb__item:last-child .sx-route-breadcrumb__current{
+  min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+@media(max-width:960px){
+  .stellar-app .st-command-header{
+    display:grid;grid-template-columns:44px minmax(0,1fr) auto;
+    grid-template-rows:20px 18px;align-content:center;justify-content:stretch;
+    column-gap:8px;row-gap:0;
+  }
+  .stellar-app .st-command-header>.st-header-nav-trigger{
+    grid-column:1;grid-row:1/3;align-self:center;justify-self:start;min-width:44px;
+  }
+  .stellar-app .st-command-header>.st-header-brand-text{
+    grid-column:2;grid-row:1;justify-self:start;align-self:end;
+    max-width:100%;height:20px;min-height:0;line-height:20px;padding:0;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  }
+  .stellar-app .st-command-header>.st-breadcrumb{
+    grid-column:2;grid-row:2;align-self:start;justify-self:stretch;
+    display:flex;max-width:100%;width:100%;overflow:hidden;min-width:0;
+    font-size:11px;line-height:18px;gap:0;
+  }
+  .stellar-app .st-command-header>.st-header-actions{
+    grid-column:3;grid-row:1/3;align-self:center;justify-self:end;
+    flex:none;min-width:0;
+  }
+  .stellar-app .st-command-header .sx-route-breadcrumb{
+    min-width:0;width:100%;max-width:100%;min-height:18px;
+    gap:1px;overflow:hidden;white-space:nowrap;
+  }
+  .stellar-app .st-command-header :is(.sx-route-breadcrumb__link,.sx-route-breadcrumb__current){
+    padding:0 2px;font-size:11px;line-height:18px;
+  }
+}
+@media(max-width:360px){
+  .stellar-app .st-command-header{padding-inline:7px;column-gap:4px}
+  .stellar-app .st-header-brand-text{font-size:12px}
+  .stellar-app .st-header-actions{gap:2px}
+}
