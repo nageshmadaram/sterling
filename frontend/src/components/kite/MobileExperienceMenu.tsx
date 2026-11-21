@@ -6,7 +6,6 @@ import {AccountMenu} from '../AccountMenu';
 import {useAppearance} from '../../appearance/store';
 import {useTheme} from '../../store/useStore';
 import {isActiveWorkbenchAppearance} from '../../styles/workbenchTheme';
-import {ClassicMobileNavigation} from './ClassicMobileNavigation';
 import type {NavItem} from './KiteLayout';
 
 const pages=NAV_OPTIONS.map(([id,label])=>({id,label}));
@@ -33,7 +32,6 @@ export function MobileExperienceMenu({activeNav,onNavClick,onSearch}:{
   const active=pagesEligible.some(item=>item.id===activeNav);
   return host?createPortal(
     <div className="sterling-mobile-controls">
-      {!hasShellDrawer&&<ClassicMobileNavigation activeNav={activeNav} onNavClick={onNavClick}/>}
       <button type="button" className="sterling-mobile-search" aria-label="Search watchlist"
         onClick={onSearch||(()=>window.dispatchEvent(new Event('kite-open-watchlist-search')))}>⌕</button>
       <AccountMenu showEurope/>
