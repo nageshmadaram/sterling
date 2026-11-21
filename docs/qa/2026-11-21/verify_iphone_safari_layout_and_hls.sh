@@ -47,7 +47,8 @@ npm run check:media-tests
 npm run build
 echo '=== CHROMIUM IPHONE MEDIA + HOST REGRESSION ==='
 CI=1 npx playwright test -c playwright.media.config.ts --browser=chromium -g 'iPhone (native TV HLS|Space player|Echo artwork)'
-CI=1 npx playwright test -c playwright.sterling-v3.config.ts --project=chromium -g 'iPhone Safari host shell|non-iOS browser keeps'
+# All desktop/mobile navigation regressions include non-iOS parity checks.
+CI=1 npx playwright test -c playwright.sterling-v3.config.ts --project=chromium e2e/mobile-overlays-pr-report.spec.ts
 echo '=== WEBKIT IPHONE MEDIA + HOST REGRESSION ==='
 CI=1 npx playwright test -c playwright.media.config.ts --browser=webkit -g 'iPhone (native TV HLS|Space player|Echo artwork)'
 CI=1 npx playwright test -c playwright.sterling-v3.config.ts --project=webkit -g 'iPhone Safari host shell|non-iOS browser keeps'
