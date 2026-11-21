@@ -83,9 +83,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
   const [hasAccountLocation, setHasAccountLocation] = useState(false);
   const [narrowSettings, setNarrowSettings] = useState(() => window.matchMedia?.('(max-width:700px)').matches ?? false);
   const [mobileSheet,setMobileSheet]=useState(()=>window.matchMedia?.('(max-width:900px)').matches ?? false);
-  const tabSections:AccountSection[]=mobileSheet
-    ? ['profile','appearance','navigation','security','sessions']
-    : ['profile','appearance','security','sessions'];
+  const tabSections:AccountSection[]=['profile','appearance','navigation','security','sessions'];
 
   const trigger = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
