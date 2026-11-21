@@ -11,6 +11,22 @@ describe('original Chain/OI and positioning calculations',()=>{
     const points=maxPainCurve([row(90),row(110)]);expect(points.map(p=>p.strike)).toEqual([90,110]);expect(points[0].weightedIntrinsic).toBe(4000);expect(points[1].weightedIntrinsic).toBe(2000);
     expect(maxPainCurve([{...row(),call_oi:NaN}])).toEqual([]);
   });
+  it('matches direct payouts at every returned strike and retains source order', () => {
+    const strikes = [115, 100, 110, 100, 125];
+    for (let mask = 0; mask < 64; mask++) {
+      const rows = strikes.map((strike, i) => ({
+        ...row(strike), call_oi: (mask >> (i % 3)) & 1, put_oi: (mask >> (3 + i % 3)) & 1,
+      }));
+      const expected = rows.map(({strike}) => ({
+        strike, weightedIntrinsic: rows.reduce((sum, r) => sum +
+          r.call_oi * Math.max(0, strike - r.strike) + r.put_oi * Math.max(0, r.strike - strike), 0),
+      }));
+      expect(maxPainCurve(rows)).toEqual(expected);
+      expect(rows.map(r => r.strike)).toEqual(strikes);
+    }
+    expect(maxPainCurve([row(2.25), row(2.75)]).map(r => r.weightedIntrinsic)).toEqual([100, 50]);
+    expect(maxPainCurve([row(1), {...row(3), put_oi: Number.MAX_SAFE_INTEGER}])).toEqual([]);
+  });
   it('straddles and strangles require actual positive quotes and ordered strikes',()=>{
     expect(comboPrice([row()],100,100)).toBe(11);expect(comboPrice([row(90),row(110)],90,110)).toBe(11);expect(comboPrice([row(90),row(110)],110,90)).toBeNull();expect(comboPrice([{...row(),call_price:null}],100,100)).toBeNull();
   });

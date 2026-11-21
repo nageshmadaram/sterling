@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {memo,useState} from 'react';
 import {comboPrice,expirationMs,maxPainCurve,optionChanges,volumeActivity,type ChainSnapshot} from './chainAnalytics';
 import {numberLabel as n,timeLabel as t,type Expiry} from './types';
 import {ExposureStudies} from './ExposureStudies';
@@ -12,7 +12,6 @@ export function ChainStudies({snapshot,previous,earlier,expiry,onHistory}:{snaps
   const nearest=expiry.rows.reduce((a,b)=>Math.abs(a.strike-snapshot.spot)<=Math.abs(b.strike-snapshot.spot)?a:b,expiry.rows[0]);
   const atmIndex=expiry.rows.indexOf(nearest),radius=Number(width);
   const rows=focus==='atm'?expiry.rows.slice(Math.max(0,atmIndex-radius),atmIndex+radius+1):expiry.rows;
-  const curve=maxPainCurve(expiry.rows),minimum=Math.min(...curve.map(p=>p.weightedIntrinsic));
   const put=expiry.rows.some(r=>r.strike===Number(putStrike))?Number(putStrike):nearest.strike;
   const call=expiry.rows.some(r=>r.strike===Number(callStrike))?Number(callStrike):nearest.strike;
   const price=comboPrice(expiry.rows,put,call);
@@ -27,7 +26,7 @@ export function ChainStudies({snapshot,previous,earlier,expiry,onHistory}:{snaps
     <p>Recorded spot {n(snapshot.spot)} · nearest returned ATM strike {n(nearest.strike)} · {rows.length}/{expiry.rows.length} strikes shown.</p>
     <dl className="research-chain-metrics" aria-label="Captured OI walls"><div><dt>Call OI wall · returned strikes</dt><dd>{n(metrics?.callWall)}</dd></div><div><dt>Put OI wall · returned strikes</dt><dd>{n(metrics?.putWall)}</dd></div><div><dt>Returned-strike PCR</dt><dd>{n(metrics?.pcr)}</dd></div></dl><p>OI walls identify the highest reported open interest among returned strikes, choosing the lowest strike on a tie. They are not confirmed support, resistance or dealer positions.</p>
     <div className="research-table" role="region" aria-label="Option contracts table scroll area" tabIndex={0}><table><caption>Option contracts and captured observations</caption><thead><tr><th>Strike</th><th>Call price / volume</th><th>Call OI</th><th>Put price / volume</th><th>Put OI</th><th>Contract history</th></tr></thead><tbody>{rows.map(row=><tr key={row.strike}><td>{n(row.strike)}{row.strike===nearest.strike?' · ATM':''}</td><td>{n(row.call_price)} / {n(row.call_volume)}</td><td>{n(row.call_oi)}</td><td>{n(row.put_price)} / {n(row.put_volume)}</td><td>{n(row.put_oi)}</td><td><button disabled={!row.call_token} onClick={()=>onHistory('call',row.strike)}>Call {n(row.strike)} history</button><button disabled={!row.put_token} onClick={()=>onHistory('put',row.strike)}>Put {n(row.strike)} history</button></td></tr>)}</tbody></table></div>
-    <details><summary>Max-pain curve and PCR</summary><p>PCR {n(expiry.pcr)} · minimum OI-weighted intrinsic at returned candidates: {curve.filter(p=>p.weightedIntrinsic===minimum).map(p=>n(p.strike)).join(', ')||'Unavailable'}. This is not a forecast or a rupee liability estimate; provider OI units are not assumed.</p><StudyPlot title="OI-weighted intrinsic at candidate settlement strikes" points={curve.map(p=>({x:p.strike,y:p.weightedIntrinsic}))}/></details>
+    <PayoutStudy rows={expiry.rows} pcr={expiry.pcr}/>
     <details><summary>Expiry-day / 0DTE desk</summary><p>{isExpiryDay?'Recorded on its expiry day.':'This is not an expiry-day observation.'} Time from the captured quote to the research 15:30IST cutoff: {remaining>0?n(remaining)+' minutes':'Expired under this convention'}. The clock convention is not independent exchange settlement certification.</p><p>Use the recorded ATM, OI walls, PCR, straddle premiums and timestamp checks here. No execution shortcuts, default trade sizes or automatic orders are provided.</p></details>
     <details><summary>Straddles and strangles</summary><p>Observed premium sums, not executable spreads: selected quotes may differ in time. No fill, liquidity or profitability is implied.</p><label>Put strike<select value={put} onChange={e=>setPutStrike(e.target.value)}>{expiry.rows.map(r=><option key={r.strike}>{r.strike}</option>)}</select></label><label>Call strike<select value={call} onChange={e=>setCallStrike(e.target.value)}>{expiry.rows.map(r=><option key={r.strike}>{r.strike}</option>)}</select></label><p>{put===call?'Straddle':put<call?'Strangle':'Invalid strike ordering'} premium sum: {n(price)}</p><StudyPlot title="Recorded straddle premium by listed strike" points={expiry.rows.flatMap(r=>{const y=comboPrice(expiry.rows,r.strike,r.strike);return y===null?[]:[{x:r.strike,y}];})}/><StudyPlot title={'Recorded strangle premium by call strike · fixed put '+n(put)} points={expiry.rows.filter(r=>r.strike>put).flatMap(r=>{const y=comboPrice(expiry.rows,put,r.strike);return y===null?[]:[{x:r.strike,y}];})}/></details>
     <details><summary>OI build-up scanner and derived flow tape</summary><p>Two consecutive same-contract observations within the same India session are required. Missing or unchanged source times have no classification. This is not trade-by-trade, aggressor-side or institutional flow.</p><label>Minimum absolute price change (%)<input type="number" min="0" step="any" value={minimumMove} onChange={e=>setMinimumMove(e.target.value)}/></label>{!filtered.length?<p>No comparable price/OI changes in this scope.</p>:<div className="research-table" role="region" aria-label="Derived observation changes table scroll area" tabIndex={0}><table><caption>Derived observation changes · {t(snapshot.asof_ms)}</caption><thead><tr><th>Contract</th><th>State</th><th>Price %</th><th>OI change</th><th>OI %</th></tr></thead><tbody>{filtered.map(row=><tr key={row.contract}><td>{row.contract}</td><td>{({'long build-up':'LB','short build-up':'SB','short covering':'SC','long unwinding':'LU','indeterminate':'Indeterminate'})[row.state]} · {row.state}</td><td>{n(row.pricePct)}</td><td>{n(row.oiChange)}</td><td>{n(row.oiPct)}</td></tr>)}</tbody></table></div>}</details>
@@ -35,6 +34,12 @@ export function ChainStudies({snapshot,previous,earlier,expiry,onHistory}:{snaps
     <ExposureStudies key={snapshot.id+expiry.expiry} snapshot={snapshot} expiry={expiry}/>
   </section>;
 }
+
+const PayoutStudy = memo(function PayoutStudy({rows, pcr}: Pick<Expiry, 'rows' | 'pcr'>) {
+  const curve = maxPainCurve(rows);
+  const minimum = Math.min(...curve.map(point => point.weightedIntrinsic));
+  return <details><summary>Max-pain curve and PCR</summary><p>PCR {n(pcr)} · minimum OI-weighted intrinsic at returned candidates: {curve.filter(p=>p.weightedIntrinsic===minimum).map(p=>n(p.strike)).join(', ')||'Unavailable'}. This is not a forecast or a rupee liability estimate; provider OI units are not assumed.</p><StudyPlot title="OI-weighted intrinsic at candidate settlement strikes" points={curve.map(p=>({x:p.strike,y:p.weightedIntrinsic}))}/></details>;
+});
 
 export function StudyPlot({points,title}:{points:{x:number;y:number}[];title:string}){
   if(!points.length)return <p>{title}: unavailable.</p>;

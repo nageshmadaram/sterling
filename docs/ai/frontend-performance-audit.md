@@ -63,3 +63,9 @@ The original KITE chart scanned the full chain for each potential settlement str
 | 3,000 strikes | 26.610 ms | 0.018 ms |
 
 Local Node microbenchmark, median of nine timed batches. These timings cover only the payout calculation. The comparison suite checks all 64 three-strike binary call/put books in all six orders, plus empty, duplicate, fractional and invalid inputs.
+
+## Research workspace payout curve
+
+The research study displays the payout for every returned strike, including ties. For sorted integer strikes with exact intermediate values, the implementation computes the first payout and then updates the curve using its slope between neighboring strikes. Unsorted rows use a sorted copy and the output preserves the original order, including duplicates. Fractional strikes and values outside the exact-arithmetic bound use the previous implementation. The curve component also skips recomputation when its input rows and PCR are unchanged during unrelated form edits.
+
+On a synthetic 1,000-strike integer chain, the previous calculation took 2.295 ms and the revised calculation took 0.110 ms (local Node benchmark, median of 11 batches of 20 calls after warmup). All returned values matched direct enumeration on 10,000 additional seeded chains. These measurements cover the calculation only.
