@@ -13,6 +13,7 @@ import {CentralConnections,BrokerCard} from '../components/admin/CentralConnecti
 import {SystemTelegramBot, type Target} from '../components/admin/CentralIntegrations';
 import {TelegramAccessHub, TelegramUserAccessCard} from '../components/admin/TelegramAccessHub';
 import {SterlingUsersPanel,type User} from '../components/kite/SterlingUsersPanel';
+import {reactivateSterlingAccount} from '../components/admin/reactivateSterlingAccount';
 import {ReleaseAccessSummary} from '../components/admin/ReleaseAccessSummary';
 import {useConfirm} from '../components/kite/ConfirmDialog';
 import {hasUnsavedDraft} from '../components/kite/config/unsavedDraftGuard';
@@ -67,6 +68,14 @@ export default function Administration({onHome,showBreadcrumb=false}:{onHome?:()
   const bulk=useMutation({mutationFn:({feature,enabled}:{feature:Feature;enabled:boolean})=>api.patch<{updated:number}>('/api/v1/admin/directory/access',{
     users:selectedUsers.map(user=>({user_id:user.id,expected_revision:user.revision})),features:{[feature]:enabled},
   }),onSuccess:()=>{void qc.invalidateQueries({queryKey:['admin-directory']});void qc.invalidateQueries({queryKey:['admin-features']});}});
+  const reactivate=useMutation({
+    mutationFn:(target:Person)=>reactivateSterlingAccount(target),
+    onSuccess:(result)=>{
+      setRemovalNotice(`Login reactivated for ${result.username}. Suspended workspace grants remain disabled; review Access before inviting this user back.`);
+      void qc.invalidateQueries({queryKey:['admin-directory']});
+      void qc.invalidateQueries({queryKey:['sterling-users']});
+    },
+  });
   const remove = useMutation({
     mutationFn: async (target:Person) => {
       const result = await api.post<{ok:boolean;archived?:boolean}>(
@@ -83,6 +92,16 @@ export default function Administration({onHome,showBreadcrumb=false}:{onHome?:()
       void qc.invalidateQueries({queryKey:['sterling-users']});
     },
   });
+  async function reactivateUser(target:Person){
+    if(!await leave())return;
+    setRemovalNotice('');
+    if(!await confirm({
+      title:`Reactivate login for ${target.username}?`,
+      body:'This restores account sign-in only. Workspace grants, restricted settings, and trading permissions revoked during suspension remain disabled. Review Access separately.',
+      confirmLabel:'Reactivate login',
+    }))return;
+    reactivate.mutate(target);
+  }
   async function removeUser(target:Person){
     if(!await leave())return;
     setRemovalNotice('');
@@ -152,6 +171,7 @@ export default function Administration({onHome,showBreadcrumb=false}:{onHome?:()
 
     {removalNotice&&<p role="status">{removalNotice}</p>}
     {remove.error&&<p role="alert">Could not remove user: {remove.error.message}</p>}
+     {reactivate.error&&<p role="alert">Could not reactivate user: {reactivate.error.message}</p>}
     {directory.error&&<p role="alert">{directory.error.message} <button onClick={()=>void directory.refetch()}>Retry</button></p>}
     {section==='people'&&selectedUsers.length>0&&<section className="directory-bulk" aria-label="Bulk access"><header><h2>{selectedUsers.length} selected</h2><button type="button" onClick={()=>setChecked([])}>Clear</button></header>{features.map(feature=><div key={feature}><strong>{names[feature]}</strong><button disabled={bulk.isPending} onClick={()=>void changeBulk(feature,true)}>Enable</button><button disabled={bulk.isPending} onClick={()=>void changeBulk(feature,false)}>Revoke</button></div>)}{bulk.error&&<p role="alert">{bulk.error.message}</p>}{bulk.isSuccess&&<p role="status">Access updated for {bulk.data.updated} users.</p>}</section>}
     {section==='requests'?<AccessRequests requests={inbox.data?.requests||[]}/>:section==='github'?<section className="admin-wide"><h2>GitHub setup has moved</h2><p>Connect GitHub and manage releases from the single Releases workspace.</p><a className="bac-btn bac-btn-primary" href="/github?view=setup">Open Releases</a></section>:section==='brokers'?<CentralConnections users={users}/>:section==='releases'?<section className="admin-wide"><h2>Release control has moved</h2><p>View the live release, safe-fetch status and PR blockers in Releases.</p><a className="bac-btn bac-btn-primary" href="/github?view=control">Open Releases</a></section>:section==='telegram'?<TelegramAccessHub />:section==='accounts'?<SterlingUsersPanel key={createKey} standalone initialCreate={creating} onCreated={async id=>{await directory.refetch();setSelected(id);setSection('people');setPersonOpen(true);setDetail('overview');setCreating(false);}}/>:
@@ -172,7 +192,10 @@ export default function Administration({onHome,showBreadcrumb=false}:{onHome?:()
         {!person&&!directory.isLoading&&<div className="admin-empty"><h2>Select a user</h2><p>Review workspace access, settings permissions, connections and activity.</p></div>}
         {person&&<>
           <header className="directory-user-heading"><Avatar person={person}/><div><h2>{person.username}</h2><span>{tierFor(person)} · {person.active?'Active login':'Suspended login'}</span></div><span className="directory-presence" data-online={person.online}>{person.online?'Online':'Offline'}</span>
-            {!person.primary&&person.role==='user'&&person.id!==directory.data?.current_user_id&&<button type="button" className="bac-btn bac-btn-danger" disabled={remove.isPending} onClick={()=>void removeUser(person)}>{remove.isPending?'Removing…':'Remove user'}</button>}
+            {!person.active&&!person.primary&&person.id!==directory.data?.current_user_id&&<button type="button"
+               className="bac-btn bac-btn-primary" disabled={reactivate.isPending||remove.isPending}
+               onClick={()=>void reactivateUser(person)}>{reactivate.isPending?'Reactivating…':'Reactivate login'}</button>}
+             {!person.primary&&person.role==='user'&&person.id!==directory.data?.current_user_id&&<button type="button" className="bac-btn bac-btn-danger" disabled={remove.isPending} onClick={()=>void removeUser(person)}>{remove.isPending?'Removing…':'Remove user'}</button>}
           </header>
           <nav className="directory-detail-tabs" aria-label="User management">{([['overview','Overview'],['access','Access'],['brokers',`Brokers · ${person.brokers.length}`],['telegram',`Telegram · ${person.telegram.length}`],['github','GitHub'],['activity','Activity']] as const).map(([id,label])=><button type="button" key={id} aria-current={detail===id?'page':undefined} onClick={()=>void chooseDetail(id)}>{label}</button>)}</nav>
           {pending.some(request=>request.user_id===person.id)&&<AccessRequests requests={pending.filter(request=>request.user_id===person.id)}/>}
