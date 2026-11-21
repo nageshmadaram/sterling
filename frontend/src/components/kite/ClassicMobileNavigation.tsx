@@ -6,7 +6,6 @@ import {useNavigationSwipe} from '../../hooks/useNavigationSwipe';
 import {useMobileBackLayer} from '../../hooks/useMobileBackLayer';
 import {useModalLayer} from '../../hooks/useModalLayer';
 import {NAV_OPTIONS,canOpenKiteNavigation,useExperienceOptions} from '../../store/useExperienceOptions';
-import {openKiteStatusCard} from '../../store/useKiteStatusCardStore';
 import {NavigationIcon} from './NavigationIcon';
 import type {NavItem} from './KiteLayout';
 
