@@ -33,7 +33,7 @@ export function MobileExperienceMenu({activeNav,onNavClick,onSearch}:{
   const active=pagesEligible.some(item=>item.id===activeNav);
   return host?createPortal(
     <div className="sterling-mobile-controls">
-      {!hasShellDrawer&&<ClassicMobileNavigation activeNav={activeNav} onNavClick={onNavClick}/>}
+      {!hasShellDrawer&&<ClassicMobileNavigation activeNav={activeNav} onNavClick={onNavClick} onSearch={onSearch}/>}
       <button type="button" className="sterling-mobile-search" aria-label="Search watchlist"
         onClick={onSearch||(()=>window.dispatchEvent(new Event('kite-open-watchlist-search')))}>⌕</button>
       <AccountMenu showEurope/>
