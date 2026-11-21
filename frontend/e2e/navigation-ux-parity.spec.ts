@@ -105,3 +105,26 @@ for(const width of [375,430]){
     await expect(drawer).toHaveCount(0);
   });
 }
+
+for(const width of [390,1440]){
+  test(`Classic PCR navigation is inside PCR Desk, not above it ${width}px`,async({page})=>{
+    await page.setViewportSize({width,height:width===390?844:960});
+    await mockGuidelinesApp(page,'light',false,false,true);
+    await page.goto('/kite?page=pcr');
+    await expect(page.locator('html')).toHaveAttribute('data-startup','ready',{timeout:30000});
+    const header=page.locator('.sterling-header-row');
+    const trigger=header.getByRole('button',{name:'Open navigation'});
+    await expect(trigger).toBeVisible();
+    await expect(header.getByRole('button',{name:'SterlingHQ choose workspace'})).toBeVisible();
+    expect(await trigger.evaluate(node=>Boolean(node.compareDocumentPosition(
+      document.querySelector('.sterling-header-row .workspace-wordmark')!)&
+      Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
+    const desk=page.locator('.kite-pcr .kp-head');
+    await expect(desk).toBeVisible();
+    await expect(desk.locator('.kp-desk-route .sx-route-breadcrumb')).toContainText('Home');
+    await expect(desk.locator('.kp-desk-route .sx-route-breadcrumb')).toContainText('PCR Desk');
+    await expect(page.locator('.kite-page-route')).toHaveCount(0);
+    await desk.getByRole('button',{name:'Home'}).click();
+    await expect(page.locator('.kite-pcr')).toHaveCount(0);
+  });
+}
