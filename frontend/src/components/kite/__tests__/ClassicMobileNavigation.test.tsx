@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
-import {cleanup,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
+import {cleanup,fireEvent,render,screen,within} from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import {ClassicMobileNavigation} from '../ClassicMobileNavigation';
 import {normalizeExperienceOptions,useExperienceOptions} from '../../../store/useExperienceOptions';
@@ -45,16 +45,15 @@ describe('Classic mobile navigation discovery',()=>{
     expect(within(drawer).queryByRole('button',{name:'Options Intelligence'})).toBeNull();
   });
 
-  it('opens the first-class navigation editor without changing the workspace',async()=>{
-    const handler=vi.fn();
-    window.addEventListener('sterling-open-profile',handler);
+  it('keeps only destinations in the drawer and the terminal emblem in its header',()=>{
     render(<ClassicMobileNavigation activeNav="dashboard" onNavClick={vi.fn()}/>);
     fireEvent.click(screen.getByRole('button',{name:'Open navigation'}));
     const drawer=screen.getByRole('dialog',{name:'Arc navigation'});
-    fireEvent.click(within(drawer).getByRole('button',{name:'Customize navigation & shortcuts'}));
-    await waitFor(()=>expect(handler).toHaveBeenCalledOnce());
-    expect((handler.mock.calls[0][0] as CustomEvent).detail).toEqual({section:'navigation'});
+    expect(drawer.querySelector('.sterling-classic-nav-brand svg')).not.toBeNull();
+    for(const label of ['Customize navigation & shortcuts','Appearance Studio','Profile & account']){
+      expect(within(drawer).queryByRole('button',{name:label})).toBeNull();
+    }
+    fireEvent.click(within(drawer).getByRole('button',{name:'Close navigation'}));
     expect(screen.queryByRole('dialog',{name:'Arc navigation'})).toBeNull();
-    window.removeEventListener('sterling-open-profile',handler);
   });
 });
