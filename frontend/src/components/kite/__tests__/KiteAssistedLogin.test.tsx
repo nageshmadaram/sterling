@@ -609,3 +609,37 @@ it('does not open official Kite while the assisted cancellation outcome remains 
   expect(manual).not.toHaveBeenCalled();
   expect(state.api.delete).toHaveBeenCalledTimes(1);
 });
+
+it('Settings keeps verification after broker progress and scrolls the code field into view', async () => {
+  const originalScroll = Element.prototype.scrollIntoView;
+  const scroll = vi.fn();
+  Element.prototype.scrollIntoView = scroll;
+  try {
+    state.api.post.mockResolvedValueOnce({
+      id: 'settings-app-code', account_id: 'one', username: 'AA001',
+      phase: 'awaiting_totp', credential_status: 'accepted',
+      verification_method: 'Kite Mobile App Code',
+      message: 'Kite accepted your password. Enter the Mobile App Code.',
+    });
+    render(<QueryClientProvider client={new QueryClient()}>
+      <div className="bac-compact"><KiteAssistedLogin accountId="one" hideSelectorHeading onManualLogin={vi.fn()} /></div>
+    </QueryClientProvider>);
+    fireEvent.click(screen.getByRole('button', { name: 'Login with saved credentials' }));
+    const input = await screen.findByLabelText('Kite Mobile App Code');
+    const form = screen.getByRole('form', { name: 'Enter Kite verification code' });
+    const progress = screen.getByText(/Kite accepted your password/).closest('.assisted-progress');
+    expect(progress).not.toBeNull();
+    expect(progress!.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(form).toContainElement(input);
+    expect(input).toHaveAttribute('inputmode', 'numeric');
+    expect(input).toHaveAttribute('maxlength', '6');
+    await waitFor(() => expect(scroll).toHaveBeenCalledWith({ block: 'center', behavior: 'auto' }));
+    const focus = vi.spyOn(input, 'focus');
+    fireEvent.click(screen.getByRole('button', { name: 'Enter six-digit verification code' }));
+    expect(focus).toHaveBeenCalledOnce();
+    expect(scroll).toHaveBeenCalledTimes(2);
+    expect(state.api.post).toHaveBeenCalledTimes(1);
+  } finally {
+    Element.prototype.scrollIntoView = originalScroll;
+  }
+});
