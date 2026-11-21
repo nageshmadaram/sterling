@@ -80,6 +80,16 @@ describe('Classic mobile navigation: GitHub-inspired grouping and shortcuts',()=
     expect(within(drawer).getAllByRole('button',{name:'PCR'})).toHaveLength(1);
   });
 
+  it('shows one active Settings route when searching footer destinations',()=>{
+    render(<ClassicMobileNavigation activeNav="connect" onNavClick={vi.fn()}/>);
+    const drawer=openDrawer();
+    fireEvent.change(within(drawer).getByRole('searchbox',{name:'Search navigation pages'}),
+      {target:{value:'Settings'}});
+    expect(within(drawer).getByRole('button',{name:'Settings',current:'page'})).toBeInTheDocument();
+    const matches=drawer.querySelectorAll('[aria-current="page"]');
+    expect(matches).toHaveLength(1);
+  });
+
   it('pins and unpins without changing desktop bookmarks or mobile bottom navigation',()=>{
     render(<ClassicMobileNavigation activeNav="dashboard" onNavClick={vi.fn()}/>);
     const drawer=openDrawer();
