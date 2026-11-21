@@ -224,7 +224,8 @@ describe('Sterling Spectrum navigation and Home', () => {
     expect(screen.getByTestId('spectrum-active-label')).toHaveTextContent('Space');
     expect(screen.getByTestId('spectrum-active-label').tagName).toBe('SPAN');
     expect(screen.queryByRole('button',{name:'Space'})).toBeNull();
-    fireEvent.click(screen.getByRole('button',{name:'SterlingHQ Home'}));
+    // Arc is disabled: the brand action must return to configured media Home.
+    fireEvent.click(screen.getByRole('button',{name:'SterlingHQ configured home'}));
     expect(screen.getByTestId('fake-tv-content')).toBeInTheDocument();
   });
 

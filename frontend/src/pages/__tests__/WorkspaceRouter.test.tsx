@@ -168,6 +168,8 @@ it('preserves a selected photo and mounted workspace through a transient policy 
   fireEvent.click(await screen.findByRole('link', { name: /^(?:Open Arc|Arc Markets, portfolios and trading)$/ }));
   await screen.findByText('Kite runtime mounted');
   act(() => window.dispatchEvent(new Event('sterling-open-profile')));
+  // The unified account menu intentionally opens its overview first.
+  fireEvent.click(await screen.findByRole('button',{name:'My profile'}));
   fireEvent.change(await screen.findByLabelText('Choose profile picture'), {
     target: { files: [new File(['synthetic photo'], 'portrait.png', { type: 'image/png' })] },
   });
@@ -444,13 +446,13 @@ it('mounts GitHub independently of Kite and removes it when viewing is revoked',
  const client=new QueryClient({defaultOptions:{queries:{retry:false}}});render(<QueryClientProvider client={client}><WorkspaceRouter/></QueryClientProvider>);
  await screen.findByText('Independent GitHub workspace mounted');expect(screen.queryByText('Kite runtime mounted')).toBeNull();
  act(()=>client.setQueryData(['sterling-configuration-capabilities'],{...caps,sections:{...caps.sections,integrations:{visible:false,grants:[]}}}));
- await screen.findByRole('heading',{name:'GitHub viewing access required'});expect(screen.queryByText('Independent GitHub workspace mounted')).toBeNull();
+ await screen.findByRole('heading',{name:'Releases access required'});expect(screen.queryByText('Independent GitHub workspace mounted')).toBeNull();
 });
 it('does not reuse a different account’s cached GitHub capability',async()=>{
  window.history.replaceState({},'','/github');
  api.get.mockImplementation(async(path:string)=>path==='/api/v1/auth/me'?base:{user_id:'other',active:true,administrator:true,sections:{integrations:{visible:true,grants:[]}}});
  const client=new QueryClient({defaultOptions:{queries:{retry:false}}});render(<QueryClientProvider client={client}><WorkspaceRouter/></QueryClientProvider>);
- await screen.findByRole('heading',{name:'GitHub viewing access required'});expect(screen.queryByText('Independent GitHub workspace mounted')).toBeNull();
+ await screen.findByRole('heading',{name:'Releases access required'});expect(screen.queryByText('Independent GitHub workspace mounted')).toBeNull();
 });
 
 for (const administrator of [false]) it(`defaults to the compact entry chooser for ${administrator ? 'administrators' : 'members'}`, async () => {

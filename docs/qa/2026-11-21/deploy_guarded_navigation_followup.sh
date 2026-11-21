@@ -7,7 +7,7 @@ ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
 [[ "$ROOT" == "$HOME/Sterling" ]] || { echo 'BLOCKED: unexpected checkout'; exit 2; }
 BASE=d17686d2f080fa7b0b015ca7d056bb02b66bf84c
-TARGET=0c5b0cfca3ef6053c4e41ab2e74f29745f6906b8
+TARGET=948fa8129612adbd92ffd493564f3fe8b3fe3cbc
 BACKEND=da35478086d324173b2033c01e79681c234f8845
 ACTIVE=release/mobile-releases-navigation-compatible-backend-da354780-20261120
 SOURCE=release/navigation-regression-followup-da354780-20261121
