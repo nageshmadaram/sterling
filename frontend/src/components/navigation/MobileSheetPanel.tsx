@@ -32,7 +32,7 @@ export function obscuredViewportBottom(layoutHeight:number,visibleHeight:number,
   return Math.max(0,Math.round(layoutHeight-visibleHeight-offsetTop));
 }
 export function snapHeight(snap:MobileSheetSnap,viewport:number):number {
-  const usable=Math.max(260,viewport-EDGE_GAP);
+  const usable=Math.max(MIN_PX,viewport-EDGE_GAP);
   return Math.min(usable,Math.max(MIN_PX,Math.round(usable*RATIO[snap])));
 }
 export function nearestSheetSnap(height:number,viewport:number):MobileSheetSnap {
