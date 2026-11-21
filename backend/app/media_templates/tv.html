@@ -4911,6 +4911,23 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
   let shellPage=null,tvRows=null,tvRowsKey='',tvListView=false;
   let view='home',expanded=false,scheduled=false,returnFocus=null,lastLandscape=innerWidth>innerHeight,hosted=false,hydrated=window.parent===window,lastState='',lastSaved='',pipDismissed=false,tvBackdropMode='auto',lastPublishedPlayerState=null;
   const isMobile=()=>mobile.matches;
+  // The native video used to be inside #main-scroll (an overflow scroller),
+  // while Now Playing is a separate fixed overlay directly under <body>.
+  // On iOS the video can continue producing audio while its composited
+  // picture stays clipped behind that overlay. Put the EXISTING stage in the
+  // same top-level stacking context before the first media access/hydration.
+  // Never clone or recreate the HTMLVideoElement: that would break playback.
+  const tvStage=document.getElementById('player-stage');
+  const tvStageHome=document.createComment('TV stage original desktop position');
+  tvStage.before(tvStageHome);
+  function syncTvStageLayer(){
+    if(isMobile()){
+      if(tvStage.parentNode!==document.body)document.body.appendChild(tvStage);
+    } else if(tvStageHome.parentNode && tvStage.parentNode!==tvStageHome.parentNode){
+      tvStageHome.after(tvStage);
+    }
+  }
+  syncTvStageLayer();
   const artworkCache=new Map();
   const rejectedArtwork=new Set();
   function artwork(ch) {
@@ -5510,7 +5527,11 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
     renderCatalogControls();renderViewport();renderHome();renderUpNextQueue(true);saveUi();schedule();
   });
   const video=document.getElementById('video-player');video.addEventListener('playing',()=>{if(activeChannel)window.SterlingStreamHealth?.report(activeChannel,true);});['play','pause','playing','ended','emptied','error','loadedmetadata'].forEach(event=>video.addEventListener(event,schedule));
-  mobile.addEventListener('change',()=>{if(!mobile.matches){expanded=false;closeSheet();}renderHome();schedule();});
+  mobile.addEventListener('change',()=>{
+    syncTvStageLayer();
+    if(!mobile.matches){expanded=false;closeSheet();}
+    renderHome();schedule();
+  });
   window.addEventListener('resize',schedule);
   // Open the actual player on first entry, after the startup channel is ready.
   // Do not reopen it after an explicit collapse or a later activity event.
