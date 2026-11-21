@@ -22,6 +22,11 @@ FREE="$(df -Pk . | awk 'NR==2 {print $4}')"
 [[ "$FREE" =~ ^[0-9]+$ ]] && ((FREE>=2097152)) || {
   echo "BLOCKED: less than 2GiB free for isolated test build" >&2; exit 2;
 }
+# Preserve complete stdout/stderr from all gates (including early Vitest failures).
+QA_DIR="$ROOT/.runtime/qa/navigation-ux-$TARGET"
+mkdir -p "$QA_DIR"
+exec > >(tee "$QA_DIR/verify.log") 2>&1
+echo "QA_CONSOLE_LOG=$QA_DIR/verify.log"
 WORK="$(mktemp -d /tmp/sterling-nav-test-only-XXXXXXXX)"
 cleanup(){
   # Retain browser traces/screenshots outside the isolated worktree.
