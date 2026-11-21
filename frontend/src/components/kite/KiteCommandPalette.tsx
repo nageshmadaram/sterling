@@ -72,6 +72,7 @@ export function KiteCommandPalette({
   }, [open, onClose]);
 
   const navigation=useExperienceOptions(state=>state.options);
+  const resultsRef = useRef<HTMLDivElement>(null);
   const modalRef=useRef<HTMLDivElement>(null);
   useModalLayer(open,modalRef,onClose);
   if (!open) return null;
@@ -192,13 +193,13 @@ export function KiteCommandPalette({
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
               if (e.key === 'Escape') onClose();
-              if (e.key === 'ArrowDown') {
+              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
                 e.preventDefault();
-                setSelectedIndex(Math.max(0, Math.min(filtered.length - 1, activeIndex + 1)));
-              }
-              if (e.key === 'ArrowUp') {
-                e.preventDefault();
-                setSelectedIndex(Math.max(0, activeIndex - 1));
+                if (!filtered.length) return;
+                const direction = e.key === 'ArrowDown' ? 1 : -1;
+                const next = Math.max(0, Math.min(filtered.length - 1, activeIndex + direction));
+                setSelectedIndex(next);
+                resultsRef.current?.children.item(next)?.scrollIntoView?.({block: 'nearest'});
               }
               if (e.key === 'Enter' && filtered[activeIndex]) {
                 e.preventDefault();
@@ -233,6 +234,7 @@ export function KiteCommandPalette({
 
         {/* Results List */}
         <div
+          ref={resultsRef}
           className="sterling-command-results"
           style={{
             flex: 1,

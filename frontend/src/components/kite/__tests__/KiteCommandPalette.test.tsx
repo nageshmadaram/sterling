@@ -46,3 +46,14 @@ it('offers symbol results only when selecting one can open its chart', () => {
   expect(chart).toHaveBeenCalledWith('NSE:TCS');
   expect(close).toHaveBeenCalledOnce();
 });
+
+it('scrolls the keyboard-selected result into view while search retains focus', () => {
+  render(<KiteCommandPalette open onOpenChart={vi.fn()} onClose={vi.fn()} onNavClick={vi.fn()}/>);
+  const search = screen.getByRole('textbox');
+  const result = screen.getByRole('button', {name: /NSE:NIFTY BANK/});
+  result.scrollIntoView = vi.fn();
+  fireEvent.keyDown(search, {key: 'ArrowDown'});
+  expect(result.scrollIntoView).toHaveBeenCalledWith({block: 'nearest'});
+  expect(result).toHaveAttribute('data-active', 'true');
+  expect(search).toHaveFocus();
+});
