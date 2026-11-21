@@ -1,7 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {Glyph} from '../../art/glyphs/Glyph';
-import {SterlingLogo} from '../SterlingLogo';
 import {useNavigationSwipe} from '../../hooks/useNavigationSwipe';
 import {useMobileBackLayer} from '../../hooks/useMobileBackLayer';
 import {useModalLayer} from '../../hooks/useModalLayer';
@@ -9,93 +8,244 @@ import {NAV_OPTIONS,canOpenKiteNavigation,useExperienceOptions} from '../../stor
 import {openKiteStatusCard} from '../../store/useKiteStatusCardStore';
 import {NavigationIcon} from './NavigationIcon';
 import type {NavItem} from './KiteLayout';
+import './ClassicMobileNavigation.css';
 
 const GROUPS=[
-  {label:'Trading',ids:['dashboard','positions','orders','holdings','more']},
-  {label:'Research',ids:['pcr','options-intelligence','backtest','data','astro']},
-  {label:'System',ids:['connect','help','changelog','todo','pr-report']},
+  {id:'trading',label:'Trading',ids:['dashboard','positions','orders','holdings','more']},
+  {id:'research',label:'Research',ids:['pcr','options-intelligence','backtest','data','astro']},
+  {id:'system',label:'System',ids:['changelog','todo','pr-report']},
 ] as const;
+const FOOTER_IDS=new Set<string>(['connect','help']);
 
-/** Accessible discovery drawer for Classic, Magic and Meridian mobile Arc.
- * Stellar/LightV2 already own their mobile drawer; this component is mounted
- * only by the Classic mobile header, without changing any desktop dock.
- */
-export function ClassicMobileNavigation({activeNav,onNavClick}:{
-  activeNav:NavItem;onNavClick:(nav:NavItem)=>boolean|void;
+/** Classic/Magic/Meridian mobile-only discovery drawer. The route owner,
+ * authorization gates, desktop docks and bottom navigation are unchanged. */
+export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
+  activeNav:NavItem;onNavClick:(nav:NavItem)=>boolean|void;onSearch?:()=>void;
 }){
   const [open,setOpen]=useState(false);
+  const [leaving,setLeaving]=useState(false);
+  const [query,setQuery]=useState('');
+  const [expanded,setExpanded]=useState<Record<string,boolean>>({
+    pinned:true,trading:true,research:false,system:false,
+  });
+  const [online,setOnline]=useState(()=>typeof navigator!=='undefined' && navigator.onLine);
   const drawerRef=useRef<HTMLElement>(null);
   const options=useExperienceOptions(s=>s.options);
+  const updateOptions=useExperienceOptions(s=>s.update);
   const eligible=NAV_OPTIONS
     .filter(([id])=>id!=='release-tracker'&&canOpenKiteNavigation(id,options))
     .map(([id,label])=>({id,label}));
-  // Hidden means "remove from the shortcut rail", not "revoke permission".
+  // A hidden shortcut remains discoverable. Never turn a preference into a grant.
   const pinned=options.pinnedNavigation
     .map(id=>eligible.find(page=>page.id===id))
     .filter((page):page is (typeof eligible)[number]=>!!page);
-  const close=()=>setOpen(false);
-  const [mobile,setMobile]=useState(()=>window.matchMedia?.('(max-width:900px)').matches??false);
+  const trimmed=query.trim().toLocaleLowerCase();
+  const results=trimmed
+    ?eligible.filter(page=>page.label.toLocaleLowerCase().includes(trimmed)||
+      page.id.toLocaleLowerCase().includes(trimmed))
+    :[];
+  const close=()=>{if(open)setLeaving(true);setOpen(false);};
+  const launch=()=>{
+    setQuery('');setLeaving(false);
+    // If the active route is not pinned, reveal its category for orientation.
+    if(!options.pinnedNavigation.includes(activeNav)){
+      const currentGroup=GROUPS.find(group=>(group.ids as readonly string[]).includes(activeNav));
+      if(currentGroup)setExpanded(previous=>({...previous,[currentGroup.id]:true}));
+    }
+    setOpen(true);
+  };
+  const showing=open||leaving;
+
+  // The Classic owner can mount on desktop; touch-edge gestures are mobile-only.
+  const [mobile,setMobile]=useState(()=>typeof window!=='undefined' &&
+    (window.matchMedia?.('(max-width:900px)').matches??false));
   useEffect(()=>{
-    const query=window.matchMedia?.('(max-width:900px)');
-    const sync=()=>setMobile(query?.matches??false);
-    query?.addEventListener?.('change',sync);
-    return()=>query?.removeEventListener?.('change',sync);
+    const media=window.matchMedia?.('(max-width:900px)');
+    const sync=()=>setMobile(media?.matches??false);
+    media?.addEventListener?.('change',sync);
+    return()=>media?.removeEventListener?.('change',sync);
   },[]);
-  useNavigationSwipe(mobile,open,drawerRef,()=>setOpen(true),close);
+  useNavigationSwipe(mobile,open,drawerRef,launch,close);
   useMobileBackLayer(open,close,'classic-mobile-navigation');
-  useModalLayer(open,drawerRef,close);
+  useModalLayer(showing,drawerRef,close);
+  useEffect(()=>{
+    if(!leaving)return;
+    const timer=window.setTimeout(()=>setLeaving(false),200);
+    return()=>window.clearTimeout(timer);
+  },[leaving]);
   useEffect(()=>{
     window.addEventListener('sterling-home',close);
     return()=>window.removeEventListener('sterling-home',close);
+  },[open]);
+  useEffect(()=>{
+    const sync=()=>setOnline(navigator.onLine);
+    window.addEventListener('online',sync);
+    window.addEventListener('offline',sync);
+    return()=>{window.removeEventListener('online',sync);window.removeEventListener('offline',sync);};
   },[]);
+
   const navigate=(id:string)=>{
     const destination=eligible.find(item=>item.id===id);
     if(!destination)return;
-    // A rejected navigation (for example, an unsaved trading draft) must
-    // keep the current drawer available rather than silently dismissing it.
+    // Trading drafts can veto a route transition; never dismiss on rejection.
     if(onNavClick(destination.id)!==false)close();
   };
-  const links=(items:typeof eligible)=>items.map(({id,label})=>
-    <button key={id} type="button" aria-current={activeNav===id?'page':undefined}
-      onClick={()=>navigate(id)}>
-      <NavigationIcon id={id} size={18}/><span>{label}</span>
-    </button>);
+  const togglePin=(id:string)=>{
+    const saved=options.pinnedNavigation;
+    if(!eligible.some(page=>page.id===id))return;
+    updateOptions({pinnedNavigation:saved.includes(id)
+      ?saved.filter(value=>value!==id):[...saved,id]});
+  };
+  const account=(section:'navigation'|'appearance'|'profile')=>{
+    close();
+    requestAnimationFrame(()=>window.dispatchEvent(
+      new CustomEvent('sterling-open-profile',{detail:{section}})));
+  };
+  const searchSymbols=()=>{
+    close();
+    requestAnimationFrame(()=>{
+      if(onSearch)onSearch();
+      else window.dispatchEvent(new Event('kite-open-watchlist-search'));
+    });
+  };
+  // Pinned shortcuts are intentional duplicates of their primary destinations.
+  // Only one visible copy receives aria-current and the orange active state.
+  const activePrimaryVisible=GROUPS.some(group=>
+    expanded[group.id] && (group.ids as readonly string[]).includes(activeNav));
+  const links=(items:typeof eligible,section='primary')=>items.map(({id,label})=>{
+    const current=activeNav===id && (section==='pinned'
+      ? !activePrimaryVisible : section==='primary' || Boolean(expanded[section]));
+    const isPinned=options.pinnedNavigation.includes(id);
+    return <div className="sterling-classic-nav-item" data-current={current} key={id}>
+      <button type="button" className="sterling-classic-nav-link"
+        aria-current={current?'page':undefined} onClick={()=>navigate(id)}>
+        {current&&<span className="sterling-classic-nav-indicator" aria-hidden="true"/>}
+        <span className="sterling-classic-nav-icon"><NavigationIcon id={id} size={18}/></span>
+        <span className="sterling-classic-nav-label">{label}</span>
+      </button>
+      <button type="button" className="sterling-classic-nav-pin"
+        aria-label={(isPinned?'Unpin ':'Pin ')+label} aria-pressed={isPinned}
+        title={(isPinned?'Unpin ':'Pin ')+label} onClick={()=>togglePin(id)}>
+        <Glyph name="bookmark" size={14} weight={1.75}/>
+      </button>
+    </div>;
+  });
+  const group=(id:string,label:string,items:typeof eligible,divider=false)=>{
+    if(items.length===0 && id!=='pinned')return null;
+    const isExpanded=expanded[id]??false;
+    const headingId='sterling-nav-heading-'+id;
+    return <section className="sterling-classic-nav-section" key={id}
+      data-group={id} data-expanded={isExpanded} data-divider={divider||undefined}>
+      <button type="button" id={headingId} className="sterling-classic-nav-section-toggle"
+        aria-expanded={isExpanded} aria-controls={'sterling-nav-content-'+id}
+        onClick={()=>setExpanded(previous=>({...previous,[id]:!previous[id]}))}>
+        <span>{label}</span><Glyph name="chevron-down" size={14} weight={1.75}/>
+      </button>
+      <div className="sterling-classic-nav-collapse"
+        id={'sterling-nav-content-'+id} role="region" aria-labelledby={headingId}
+        aria-hidden={!isExpanded} inert={!isExpanded}>
+        <div className="sterling-classic-nav-section-items">
+          {items.length ? links(items,id) :
+            <button type="button" className="sterling-classic-nav-empty"
+              onClick={()=>account('navigation')}>Choose pages to pin</button>}
+        </div>
+      </div>
+    </section>;
+  };
+  const footer=eligible.filter(page=>FOOTER_IDS.has(page.id));
   return <>
     <button type="button" className="sterling-classic-nav-trigger"
       aria-label={open?'Close navigation':'Open navigation'}
       aria-controls="sterling-classic-mobile-navigation" aria-expanded={open}
-      title="Navigation and pinned shortcuts" onClick={()=>setOpen(value=>!value)}>
+      title="Navigation and pinned shortcuts"
+      onClick={()=>open?close():launch()}>
       <Glyph name="nav-breadcrumb" size={21}/>
     </button>
-    {open&&createPortal(
-      <div className="sterling-classic-nav-backdrop"
+    {showing&&createPortal(
+      <div className="sterling-classic-nav-backdrop" data-state={open?'open':'closing'}
         onClick={event=>{if(event.target===event.currentTarget)close();}}>
         <aside ref={drawerRef} id="sterling-classic-mobile-navigation"
           role="dialog" aria-modal="true" tabIndex={-1}
           aria-label="Arc navigation" className="sterling-classic-nav-drawer">
           <header className="sterling-classic-nav-header">
-            <span className="sterling-classic-nav-brand"><SterlingLogo size={25}/><strong>Navigation</strong></span>
-            <button type="button" aria-label="Close navigation" onClick={close}>
-              <Glyph name="close" size={20}/>
+            <span className="sterling-classic-nav-brand">
+              <span className="sterling-classic-nav-mark" aria-hidden="true">&gt;_</span>
+              <strong>SterlingHQ</strong>
+            </span>
+             <button type="button" className="sterling-classic-nav-close"
+              aria-label="Close navigation" onClick={close}>
+              <Glyph name="close" size={18} weight={1.75}/>
             </button>
           </header>
-          <nav aria-label="Arc destinations">
-            {pinned.length>0&&<details open className="sterling-classic-nav-group"
-              aria-label="Pinned shortcuts"><summary>
-                <Glyph name="bookmark" size={16}/>Pinned
-                <Glyph name="chevron-down" size={15}/>
-              </summary><div>{links(pinned)}</div></details>}
-            {GROUPS.map(group=>{
-              // Pinned destinations appear once, in the expanded Pinned section.
-              // Ordinary groups retain every other authorized destination, even if hidden from shortcut rails.
-              const items=eligible.filter(item=>(group.ids as readonly string[]).includes(item.id)
-                && !options.pinnedNavigation.includes(item.id));
-              return items.length>0&&<details className="sterling-classic-nav-group" key={group.label}>
-                <summary>{group.label}<Glyph name="chevron-down" size={15}/></summary>
-                <div>{links(items)}</div>
-              </details>;
-            })}
+          <div className="sterling-classic-nav-context">
+            <span>YOUR WORKSPACE</span>
+            <span className="sterling-classic-nav-network"
+              data-online={online} title="Browser network only; broker connection not verified">
+              <span className="sterling-classic-nav-network-dot" aria-hidden="true"/>
+              {online?'Online':'Offline'}
+            </span>
+          </div>
+          <div className="sterling-classic-nav-search">
+            <Glyph name="search" size={17} weight={1.75}/>
+            <input type="search" value={query} aria-label="Search navigation pages"
+              placeholder="Search pages, symbols..." autoComplete="off"
+              onChange={event=>setQuery(event.currentTarget.value)}
+              onKeyDown={event=>{
+                if(event.key!=='Enter')return;
+                if(results.length===1)navigate(results[0].id);
+                else if(trimmed&&results.length===0)searchSymbols();
+              }}/>
+            {query&&<button type="button" aria-label="Clear search" onClick={()=>setQuery('')}>
+              <Glyph name="close" size={14}/>
+            </button>}
+          </div>
+          <nav className="sterling-classic-nav-main" aria-label="Arc destinations">
+            {trimmed?<div className="sterling-classic-nav-results">
+              <p className="sterling-classic-nav-caption" role="status">
+                {results.length===0?'No matching pages':results.length===1?'1 matching page':
+                  results.length+' matching pages'}
+              </p>
+              {links(results)}
+              {results.length===0&&<button type="button"
+                className="sterling-classic-nav-symbol-search" onClick={searchSymbols}>
+                <Glyph name="search" size={18}/><span>Search symbols in watchlist</span>
+              </button>}
+            </div>:<>
+              {GROUPS.map((item,index)=>group(item.id,item.label,
+                eligible.filter(page=>(item.ids as readonly string[]).includes(page.id) &&
+                  !FOOTER_IDS.has(page.id)),index>0))}
+              {group('pinned','Pinned',pinned,true)}
+            </>}
           </nav>
+          <footer className="sterling-classic-nav-footer" aria-label="Navigation and account settings">
+            <div className="sterling-classic-nav-footer-primary">
+              {footer.map(({id,label})=><button type="button" key={id}
+                aria-current={id===activeNav && !(trimmed && results.some(page=>page.id===id))?'page':undefined}
+                onClick={()=>navigate(id)}>
+                {id==='connect'?<Glyph name="settings" size={18} weight={1.75}/>:
+                  <NavigationIcon id={id} size={18}/>}
+                <span>{label}</span>
+              </button>)}
+            </div>
+            <div className="sterling-classic-nav-footer-utilities">
+              <button type="button" aria-label="Customize navigation & shortcuts"
+                onClick={()=>account('navigation')}>
+                <Glyph name="settings" size={17}/><span>Customize</span>
+              </button>
+              <button type="button" aria-label="Appearance Studio"
+                onClick={()=>account('appearance')}>
+                <Glyph name="sparkles" size={17}/><span>Appearance</span>
+              </button>
+              <button type="button" aria-label="Profile & account"
+                onClick={()=>account('profile')}>
+                <Glyph name="user" size={17}/><span>Account</span>
+              </button>
+              <button type="button" aria-label="Broker connection"
+                onClick={()=>{close();requestAnimationFrame(openKiteStatusCard);}}>
+                <Glyph name="shield" size={17}/><span>Broker</span>
+              </button>
+            </div>
+          </footer>
         </aside>
       </div>,document.body)}
   </>;
