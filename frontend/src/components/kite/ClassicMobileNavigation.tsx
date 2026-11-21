@@ -51,7 +51,9 @@ export function ClassicMobileNavigation({activeNav,onNavClick}:{
   const navigate=(id:string)=>{
     const destination=eligible.find(item=>item.id===id);
     if(!destination)return;
-    close();onNavClick(destination.id);
+    // A rejected navigation (for example, an unsaved trading draft) must
+    // keep the current drawer available rather than silently dismissing it.
+    if(onNavClick(destination.id)!==false)close();
   };
   const links=(items:typeof eligible)=>items.map(({id,label})=>
     <button key={id} type="button" aria-current={activeNav===id?'page':undefined}
