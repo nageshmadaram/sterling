@@ -55,7 +55,7 @@ body > .sterling-profile-modal > .profile-panel.profile-panel-redesign {
   color: var(--k-text,#343434);
 }
 .profile-panel-redesign .appearance-start-option.is-selected :is(svg,.appearance-start-badge) {
-  color: var(--k-kite-orange);
+  color: var(--k-text);
 }
 
 
