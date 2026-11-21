@@ -118,7 +118,8 @@ it('uses the mobile hierarchy trigger and SterlingHQ wordmark without replacing 
   expect(screen.getByText('SterlingHQ',{selector:'.st-header-brand-text'})).toBeVisible();
   expect(choose).not.toHaveBeenCalled();
   fireEvent.click(trigger);
-  expect(screen.getByRole('button',{name:'Close navigation'})).toBeInTheDocument();
+  const drawer=screen.getByRole('dialog',{name:'SterlingHQ navigation'});
+  expect(within(drawer).getByRole('button',{name:'Close navigation'})).toBeInTheDocument();
 });
 
 it('renders desktop navigation trigger before branding and never repeats account links in the left sidebar',()=>{
