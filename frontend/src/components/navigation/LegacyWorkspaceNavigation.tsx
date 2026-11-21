@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {Glyph} from '../../art/glyphs/Glyph';
 import {SterlingLogo} from '../SterlingLogo';
+import {WORKSPACE_GLYPHS} from '../workspaces/workspaceCatalog';
 import {useModalLayer} from '../../hooks/useModalLayer';
 import {useMobileBackLayer} from '../../hooks/useMobileBackLayer';
 import {useNavigationSwipe} from '../../hooks/useNavigationSwipe';
@@ -40,9 +41,9 @@ export function LegacyWorkspaceNavigation({
   const navigate=(next:LegacyDestination)=>{if(onNavigate(next)!==false)close();};
   const information=(page:'help'|'about')=>{if(onInformation(page)!==false)close();};
   const workspaces=[
-    {id:'kite' as const,label:'Arc',available:granted.kite,icon:'chart-candlestick'},
-    {id:'radio' as const,label:'Echo',available:granted.radio,icon:'radio-tower'},
-    {id:'tv' as const,label:'Space',available:granted.tv,icon:'tv'},
+    {id:'kite' as const,label:'Arc',available:granted.kite,icon:WORKSPACE_GLYPHS.kite},
+    {id:'radio' as const,label:'Echo',available:granted.radio,icon:WORKSPACE_GLYPHS.radio},
+    {id:'tv' as const,label:'Space',available:granted.tv,icon:WORKSPACE_GLYPHS.tv},
   ];
   return <>
     <button type="button" className="sterling-legacy-nav-trigger"
