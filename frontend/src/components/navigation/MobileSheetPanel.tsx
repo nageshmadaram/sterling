@@ -147,7 +147,7 @@ export function MobileSheetPanel({
     tracking.velocity=(event.clientY-tracking.lastY)/elapsed;
     tracking.lastY=event.clientY;tracking.lastTime=event.timeStamp;
     const top=snapHeight('expanded',viewportRef.current);
-    const next=Math.max(MIN_PX,Math.min(top,tracking.originHeight+(tracking.originY-event.clientY)));
+    const next=Math.max(Math.min(MIN_PX,top),Math.min(top,tracking.originHeight+(tracking.originY-event.clientY)));
     writeHeight(next);
   };
   const finish=(event:PointerEvent<HTMLButtonElement>)=>{
