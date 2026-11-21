@@ -85,6 +85,26 @@ it('opens an explicit admin management link, with no empty-feature message', asy
   show({ ...base, role: 'admin', administrator: true }); await screen.findByText('Central administration mounted');
   expect(screen.queryByText('No features enabled')).toBeNull(); expect(screen.queryByText('Kite runtime mounted')).toBeNull();
 });
+it('keeps a permission-filtered left navigation on Classic Echo and Space without replacing the workspace header',async()=>{
+  const policy={...base,features:{kite:false,radio:true,tv:true},visibility:{kite:false,radio:true,tv:true}};
+  show(policy);
+  fireEvent.click(await screen.findByRole('link',{name:/^Open Echo/}));
+  await screen.findByText('radio runtime mounted');
+  const header=document.querySelector<HTMLElement>('.workspace-header')!;
+  expect(header).toBeInTheDocument();
+  const toggle=within(header).getByRole('button',{name:'Open navigation'});
+  expect(toggle).toBeInTheDocument();
+  fireEvent.click(toggle);
+  const drawer=screen.getByRole('dialog',{name:'SterlingHQ navigation'});
+  expect(within(drawer).getByRole('button',{name:'Echo'})).toHaveAttribute('aria-current','page');
+  expect(within(drawer).queryByRole('button',{name:'Arc'})).toBeNull();
+  expect(within(drawer).queryByRole('button',{name:'Administration'})).toBeNull();
+  fireEvent.click(within(drawer).getByRole('button',{name:'Space'}));
+  await screen.findByText('tv runtime mounted');
+  expect(screen.queryByRole('dialog',{name:'SterlingHQ navigation'})).toBeNull();
+  expect(within(document.querySelector<HTMLElement>('.workspace-header')!).getByRole('button',{name:'Open navigation'})).toBeInTheDocument();
+});
+
 it('keeps administrators landing in management on / with no entry chooser, whatever the start screen', async () => {
   for (const startScreen of ['chooser','overview'] as const) {
     cleanup(); window.history.replaceState({}, '', '/');
