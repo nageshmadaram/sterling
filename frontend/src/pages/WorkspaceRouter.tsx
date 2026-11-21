@@ -15,7 +15,7 @@ import {Icons8Loader} from '../components/icons8/Icons8Loader';
 import {useMediaBackBoundary} from '../hooks/useRadioBackBoundary';
 import {useMobileBackLayer} from '../hooks/useMobileBackLayer';
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { api } from '../utils/api';
 import { isMeridianPreset } from '../styles/meridianTheme';
 import { PreferenceGate } from '../components/auth/PreferenceGate';
@@ -78,30 +78,12 @@ export function WorkspaceRouter() {
   useMediaBackBoundary(destination==='radio'||destination==='tv'?destination:null,mediaBack);
   useMobileBackLayer(destination==='radio'&&radioNavDepth>0,mediaBack,`echo-nav-${radioNavDepth}`);
   useMobileBackLayer(destination==='tv'&&tvNavDepth>0,mediaBack,`tv-nav-${tvNavDepth}`);
-  // A failed React Query background refetch can retain the last successful
-  // policy. Track authoritative denials independently so cached grants never
-  // keep a protected workspace mounted after an identity check rejects them.
-  const [authorizationRevoked,setAuthorizationRevoked]=useState(false);
-  const queryClient=useQueryClient();
+  // A rejected background refetch may retain the old successful data; the
+  // authorization decision must use the latest authoritative error as well.
+  // Keep network errors separate so an interrupted poll does not force logout.
   const policy = useQuery({
     queryKey: ['sterling-session-policy'],
-    queryFn: async ({signal}) => {
-      try {
-        const verified = await api.get<SessionPolicy>('/api/v1/auth/me',{signal});
-        if (!signal.aborted) setAuthorizationRevoked(false);
-        return verified;
-      } catch (error) {
-        const status=(error as Error & {status?:number}).status;
-        if (!signal.aborted && (status===401||status===403)) {
-          // React Query retains the last successful data after a failed
-          // background refetch. Revoke that data at the source; a previous
-          // successful policy must never remain an authorization grant.
-          setAuthorizationRevoked(true);
-          queryClient.setQueryData<SessionPolicy|null>(['sterling-session-policy'],null);
-        }
-        throw error;
-      }
-    },
+    queryFn: ({signal}) => api.get<SessionPolicy>('/api/v1/auth/me',{signal}),
     staleTime: 5000,
     refetchInterval: 10_000,
     refetchOnWindowFocus: true,
@@ -110,7 +92,7 @@ export function WorkspaceRouter() {
   });
   const capabilities=useConfigurationCapabilities();
   const accessInterrupted=(policy.error as Error & {code?:string}|null)?.code==='READ_TIMEOUT'||policy.error?.name==='AbortError';
-  const denied=authorizationRevoked||[401,403].includes((policy.error as Error & {status?:number}|null)?.status||0);
+  const denied=[401,403].includes((policy.error as Error & {status?:number}|null)?.status||0);
   const session = policy.data && !denied && (!policy.isError || Date.now()-policy.dataUpdatedAt<60_000) ? policy.data : undefined;
   const githubAllowed=!!session&&!capabilities.isError&&capabilities.data?.user_id===session.user_id&&
     (configurationAllowed(capabilities.data,'integrations')||configurationAllowed(capabilities.data,'releases'));
@@ -335,6 +317,16 @@ export function WorkspaceRouter() {
         still fail closed until the current policy can be verified. */}
     {session && <ProfileMenu key={session.user_id} hiddenTrigger mediaKind={current==='tv'||current==='radio'?current:undefined} />}
   </>;
+  // Hard authorization boundary: on an authoritative identity refusal,
+  // unmount the ENTIRE workspace shell, including any retained desktop media
+  // players, iframe state, drawers, and workspace-specific controls.
+  // Keeping the shell mounted while merely swapping its children can leave
+  // previously committed media subtrees observable during concurrent updates.
+  if (denied) return <main className="workspace-state" data-testid="sterling-access-revoked">
+    <h1>Access could not be verified</h1>
+    <p role="alert">Your session no longer authorizes this workspace. Verify your account before continuing.</p>
+    <button type="button" onClick={() => void policy.refetch()}>Retry</button>
+  </main>;
   return <StellarAppShell enabled={navigationShell} current={current} session={session}
     allowed={allowed} githubAllowed={githubAllowed} utilityInfo={!!information} utilityInfoPage={information} verifiedAt={policy.dataUpdatedAt} onNavigate={navigate}
     onChoose={() => setChooserOpen(true)} legacyHeader={(current !== 'kite' || !allowed) && <header className="workspace-header"><button type="button" className="workspace-wordmark" aria-label="Choose workspace" onClick={() => setChooserOpen(true)}><SterlingLogo size={26}/><span className="sterling-brand-text">{BRAND_WORDMARK}</span></button>
