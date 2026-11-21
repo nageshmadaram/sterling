@@ -23,18 +23,37 @@ it('retains authorized hidden shortcuts in the existing left navigation',()=>{
     navOrder:['help','positions','pcr','orders'],navHidden:['astro','holdings'],
   })});
   const {container}=render(<KiteSidebarNavigation activeNav="positions" {...callbacks()}/>);
-  const shortcuts=[...container.querySelectorAll('details')].find(group=>group.querySelector('summary')?.textContent==='Your shortcuts')!;
-  const pages=[...shortcuts.querySelectorAll('.stellar-workflow-items button')].map(node=>node.textContent);
-  expect(pages.slice(0,3)).toEqual(['Help','Release notes','To-do']);
-  // Pinned pages remain discoverable in Pinned, not duplicated in the ordinary list.
-  for(const label of ['Positions','PCR','Orders'])expect(pages).not.toContain(label);
+  const groups=[...container.querySelectorAll('details')];
+  const getGroup=(label:string)=>groups.find(group=>group.querySelector('summary')?.textContent===label)!;
+  const trading=getGroup('Trading'),research=getGroup('Research'),system=getGroup('System');
+  expect(trading).toBeTruthy();
+  expect(research).toBeTruthy();
+  expect(system).toBeTruthy();
+  expect(system.open).toBe(false);
+  const pages=(node:Element)=>[...node.querySelectorAll('.stellar-workflow-items button')].map(button=>button.textContent);
+  // Saved ordering remains inside the original collapsible groups.
+  expect(pages(system).slice(0,3)).toEqual(['Help','Release notes','To-do']);
+  // Pinned destinations do not reappear in regular groups.
   expect(screen.getByRole('button',{name:'Pinned Positions'})).toBeInTheDocument();
   expect(screen.getByRole('button',{name:'Pinned PCR'})).toBeInTheDocument();
   expect(screen.getByRole('button',{name:'Pinned Orders'})).toBeInTheDocument();
-  expect(pages).toContain('Astrology');
-  expect(pages).toContain('Holdings');
-  expect(pages).toContain('Settings');
-  expect(screen.getByText('Your shortcuts')).toBeInTheDocument();
+  expect(pages(trading)).not.toContain('Positions');
+  expect(pages(research)).not.toContain('PCR');
+  expect(pages(trading)).toContain('Holdings');
+  expect(pages(research)).toContain('Astrology');
+  expect(pages(system)).toContain('Settings');
+});
+
+it('retains Trading / Research / System and reorders within the Trading group',()=>{
+  useExperienceOptions.setState({options:normalizeExperienceOptions({
+    navOrder:['help','orders','positions','pcr'],pinnedNavigation:[],
+  })});
+  const {container}=render(<KiteSidebarNavigation activeNav="orders" {...callbacks()}/>);
+  const headings=[...container.querySelectorAll('details > summary')].map(node=>node.textContent);
+  expect(headings).toEqual(['Trading','Research','System']);
+  const trading=container.querySelector('details')!;
+  const pages=[...trading.querySelectorAll('.stellar-workflow-items button')].map(button=>button.textContent);
+  expect(pages.indexOf('Orders')).toBeLessThan(pages.indexOf('Positions'));
 });
 
 it('reveals the active research group after navigation through another control',async()=>{

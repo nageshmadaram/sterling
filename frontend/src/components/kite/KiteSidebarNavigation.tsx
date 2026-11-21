@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState, type ReactNode} from 'react';
-import {DEFAULT_EXPERIENCE_OPTIONS, NAV_OPTIONS, orderedNavigation, useExperienceOptions} from '../../store/useExperienceOptions';
+import {NAV_OPTIONS, orderedNavigation, useExperienceOptions} from '../../store/useExperienceOptions';
 import {Glyph} from '../../art/glyphs/Glyph';
 import {applicationSidebarAction} from '../../hooks/useApplicationSidebarHost';
 import {NavigationIcon} from './NavigationIcon';
@@ -9,7 +9,7 @@ import type {NavItem} from './KiteLayout';
 const GROUPS: {id: string; label: string; pages: readonly NavItem[]}[] = [
   {id: 'trading', label: 'Trading', pages: ['dashboard', 'positions', 'orders', 'holdings', 'more']},
   {id: 'research', label: 'Research', pages: ['pcr', 'options-intelligence', 'backtest', 'data', 'astro']},
-  {id: 'workspace', label: 'Workspace', pages: ['connect', 'help', 'changelog', 'todo', 'pr-report']},
+  {id: 'system', label: 'System', pages: ['connect', 'help', 'changelog', 'todo', 'pr-report']},
 ];
 
 function WorkflowGroup({label, active, current, initialOpen, children}: {
@@ -45,10 +45,10 @@ export function KiteSidebarNavigation({activeNav, onNavigate, onOpenSearch, onOp
   // A saved custom order is explicit user intent, including across workflow groups.
   const pinned=options.pinnedNavigation
     .map(id=>pages.find(page=>page.id===id)).filter((page):page is (typeof pages)[number]=>page!==undefined);
-  const customOrder = options.navOrder.length !== DEFAULT_EXPERIENCE_OPTIONS.navOrder.length
-    || options.navOrder.some((id, index) => id !== DEFAULT_EXPERIENCE_OPTIONS.navOrder[index]);
-  const groups = customOrder
-    ? [{id: 'shortcuts', label: 'Your shortcuts', pages: pages.map(page => page.id)}] : GROUPS;
+  // Preserve Trading / Research / System at every saved ordering. The ordered
+  // page list already respects navOrder within each group, so custom ordering
+  // must never flatten the left navigation into a single undifferentiated list.
+  const groups=GROUPS;
   return <>
     <div className="stellar-kite-heading"><span>Arc</span><small>Trading workspace</small></div>
     <nav className="stellar-kite-navigation" aria-label="Arc tools">
