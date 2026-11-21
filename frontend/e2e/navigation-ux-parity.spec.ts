@@ -86,5 +86,22 @@ for(const width of [375,430]){
     await page.keyboard.press('End');
     await expect(panel.getByRole('slider',{name:'Resize account sheet'})).toHaveAttribute('aria-valuenow','100');
     await dialog.getByRole('button',{name:'Close profile'}).click();
+    // Synthetic primary touch sequence targets a non-scrolling stage surface.
+    // This exercises the actual document gesture owner, not its click trigger.
+    await page.evaluate(()=>{
+      const stage=document.querySelector<HTMLElement>('.st-stage')!;
+      const opts={pointerId:19,pointerType:'touch',isPrimary:true,bubbles:true,cancelable:true};
+      stage.dispatchEvent(new PointerEvent('pointerdown',{...opts,clientX:48,clientY:180}));
+      stage.dispatchEvent(new PointerEvent('pointerup',{...opts,clientX:181,clientY:184}));
+    });
+    const drawer=page.getByRole('dialog',{name:'SterlingHQ navigation'});
+    await expect(drawer).toBeVisible();
+    await page.evaluate(()=>{
+      const aside=document.querySelector<HTMLElement>('.st-drawer')!;
+      const opts={pointerId:20,pointerType:'touch',isPrimary:true,bubbles:true,cancelable:true};
+      aside.dispatchEvent(new PointerEvent('pointerdown',{...opts,clientX:210,clientY:180}));
+      aside.dispatchEvent(new PointerEvent('pointerup',{...opts,clientX:58,clientY:184}));
+    });
+    await expect(drawer).toHaveCount(0);
   });
 }
