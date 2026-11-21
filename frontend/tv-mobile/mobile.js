@@ -216,12 +216,12 @@
     }
     if(kind!=='queue')sheet.querySelector('.tm-sheet-title').insertAdjacentHTML('beforeend',action('resize-sheet','Expand menu','screen'));
     const handle=sheet.querySelector('.tm-sheet-handle');
-    handle.tabIndex=0;handle.setAttribute('role','slider');handle.setAttribute('aria-label','Menu height');handle.setAttribute('aria-valuemin','40');handle.setAttribute('aria-valuemax','95');
-    sheet.style.setProperty('--tm-sheet-height','72dvh');
+    handle.tabIndex=0;handle.setAttribute('role','slider');handle.setAttribute('aria-label','Menu height');handle.setAttribute('aria-valuemin','40');handle.setAttribute('aria-valuemax','100');
+    sheet.style.setProperty('--tm-sheet-height','100dvh');
     handle.setAttribute('aria-valuenow','72');
     // One style write per frame while dragging the grip; pointer events arrive far faster.
     let pending=null,frame=0;
-    const resize=height=>{pending=Math.max(40,Math.min(95,height));if(frame)return;frame=requestAnimationFrame(()=>{frame=0;sheet.style.setProperty('--tm-sheet-height',pending+'dvh');handle.setAttribute('aria-valuenow',String(Math.round(pending)));});};
+    const resize=height=>{pending=Math.max(40,Math.min(100,height));if(frame)return;frame=requestAnimationFrame(()=>{frame=0;sheet.style.setProperty('--tm-sheet-height',pending+'dvh');handle.setAttribute('aria-valuenow',String(Math.round(pending)));});};
     let drag=null;
     handle.addEventListener('pointerdown',e=>{drag={y:e.clientY,height:sheet.querySelector('.tm-sheet-content').getBoundingClientRect().height};handle.setPointerCapture(e.pointerId);});
     handle.addEventListener('pointermove',e=>{if(drag)resize((drag.height+drag.y-e.clientY)/innerHeight*100);});
@@ -317,7 +317,7 @@
       case 'queue': showSheet('queue');break;
       case 'related-more': appendRelated();break;
       case 'health': closeSheet();window.SterlingStreamHealth?.open();break;
-      case 'resize-sheet': { const handle=sheet.querySelector('.tm-sheet-handle');const height=Number(handle.getAttribute('aria-valuenow'))>=90?72:95;sheet.style.setProperty('--tm-sheet-height',height+'dvh');handle.setAttribute('aria-valuenow',String(height));const button=sheet.querySelector('[data-tm-action=resize-sheet]');button.setAttribute('aria-label',height===95?'Reduce menu':'Expand menu');break; }
+      case 'resize-sheet': { const handle=sheet.querySelector('.tm-sheet-handle');const height=Number(handle.getAttribute('aria-valuenow'))>=90?72:95;sheet.style.setProperty('--tm-sheet-height',height+'dvh');handle.setAttribute('aria-valuenow',String(height));const button=sheet.querySelector('[data-tm-action=resize-sheet]');button.setAttribute('aria-label',height===100?'Reduce menu':'Expand menu');break; }
       case 'close-sheet': closeSheet();break;
       case 'extras': closeSheet();window.tvExtras?.open();break;
       case 'tools': closeSheet();if(expanded)setExpanded(false);toggleSidebarDrawer(true);break;
