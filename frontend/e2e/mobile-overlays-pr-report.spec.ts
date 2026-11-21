@@ -8,6 +8,40 @@ test.beforeEach(async({page})=>{
   await page.emulateMedia({reducedMotion:'reduce'});
 });
 
+test('Classic desktop Arc exposes navigation before its aligned SterlingHQ wordmark',async({page})=>{
+  await page.setViewportSize({width:1440,height:900});
+  await mockGuidelinesApp(page,'light',true,false,true);
+  await page.goto('/kite');
+  const header=page.locator('.sterling-header-row');
+  const toggle=header.getByRole('button',{name:'Open navigation'});
+  const brand=header.locator('.sterling-home-button .sterling-brand-text');
+  const label=header.locator('[data-testid="kite-current-workspace"]');
+  await expect(toggle).toBeVisible();
+  await expect(brand).toHaveText('SterlingHQ');
+  await expect(label).toHaveText('Arc');
+  const a=await toggle.boundingBox(),b=await brand.boundingBox(),c=await label.boundingBox();
+  expect(a&&b&&c).toBeTruthy();
+  expect(a!.x+a!.width).toBeLessThanOrEqual(b!.x+8);
+  expect(b!.x+b!.width).toBeLessThanOrEqual(c!.x+8);
+  await toggle.click();
+  const drawer=page.getByRole('dialog',{name:'Arc navigation'});
+  await expect(drawer).toBeVisible();
+  await expect(drawer.getByText('Pinned')).toBeVisible();
+  await drawer.getByRole('button',{name:'Close navigation'}).click();
+  await expect(drawer).toHaveCount(0);
+  await expect(header.getByRole('navigation',{name:'Desktop horizontal bookmarks'})).toBeVisible();
+});
+
+test('Classic mobile keeps one visible left-navigation opener beside SterlingHQ',async({page})=>{
+  await mockGuidelinesApp(page,'light',true,false,true);
+  await page.goto('/kite');
+  const header=page.locator('.sterling-header-row');
+  await expect(header.getByRole('button',{name:'Open navigation'})).toBeVisible();
+  await expect(header.locator('.sterling-home-button .sterling-brand-text')).toHaveText('SterlingHQ');
+  await header.getByRole('button',{name:'Open navigation'}).click();
+  await expect(page.getByRole('dialog',{name:'Arc navigation'})).toBeVisible();
+});
+
 test('930px tablet drawer consumes browser Back without leaving Arc',async({page})=>{
   await page.setViewportSize({width:930,height:740});
   await mockGuidelinesApp(page,'stellar',true,false,true);

@@ -234,7 +234,8 @@ it('uses one mobile account sheet for overview, Appearance Studio, and Back with
   fireEvent.click(screen.getByRole('button',{name:'Appearance Studio'}));
   expect(screen.getByRole('region',{name:'Appearance'})).toBeVisible();
   expect(screen.queryByRole('region',{name:'My profile'})).toBeNull();
-  fireEvent.click(screen.getByRole('button',{name:'Previous account section'}));
+  expect(screen.queryByRole('button',{name:'Previous account section'})).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Back to account settings'}));
   expect(screen.getByRole('region',{name:'SterlingHQ account overview'})).toBeInTheDocument();
   expect(window.location.pathname).toBe('/kite');
   expect(window.location.search).toContain('account=overview');

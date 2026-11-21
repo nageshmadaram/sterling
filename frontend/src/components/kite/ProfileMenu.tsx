@@ -328,9 +328,6 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                 {/* ── Panel header ── */}
                 <div className="profile-panel-header">
                   <div className="profile-panel-title">
-                    {mobileSheet && sectionStack.current.length>0 && <button type="button"
-                      className="sterling-account-sheet-back" aria-label="Previous account section"
-                      onClick={handleMobileBack}><Glyph name="chevron-left" size={18}/></button>}
                     <PI name="user" size={16} />
                     <span>Account settings</span>
                   </div>

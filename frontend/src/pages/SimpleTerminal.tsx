@@ -262,18 +262,19 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
   }, [preferredSection, kiteNav, navOptions]);
 
   const handleKiteNav = (nav: NavItem) => {
-    if (!canOpenKiteNavigation(nav,navOptions)) return;
+    if (!canOpenKiteNavigation(nav,navOptions)) return false;
     userNavigatedRef.current = true;
     if (nav !== kiteNav && hasUnsavedDraft()) {
       window.dispatchEvent(new CustomEvent('kite-scroll-to-draft-bar'));
       if (!window.confirm('You have unsaved settings changes. Leave this page and discard them?')) {
-        return;
+        return false;
       }
     }
     if (spectrum !== 'kite') setSpectrum('kite');
     setToolsOpen(false);
     setKiteNav(nav);
     window.dispatchEvent(new CustomEvent('kite-nav-click', { detail: nav }));
+    return true;
   };
 
   useEffect(() => {
@@ -354,7 +355,7 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
           height: 56, minHeight: 56, boxSizing: 'border-box', padding: '0 16px',
         }}>
           {!applicationSidebar&&<>
-            {spectrum==='kite'&&!stellarLayout&&!(stellarAppearance==='lightv2'&&selectedTheme==='light')&&
+            {!stellarLayout&&!(stellarAppearance==='lightv2'&&selectedTheme==='light')&&
               <ClassicMobileNavigation activeNav={kiteNav} onNavClick={handleKiteNav}/>}
             <button type="button" className="sterling-home-button workspace-wordmark"
               aria-label="SterlingHQ choose workspace" title="Choose workspace" onClick={openFromLogo}>

@@ -1454,3 +1454,97 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
     gap:8px;
   }
 }
+
+// 2026-11-21 follow-up: header identity and unambiguous navigation affordance.
+// The existing desktop bookmark strip and docks are not touched.
+.workspace-shell .sterling-header-row > .sterling-classic-nav-trigger {
+  display:inline-flex !important;
+  flex:0 0 44px !important;
+  width:44px !important;
+  height:44px !important;
+  min-width:44px !important;
+  min-height:44px !important;
+  align-items:center !important;
+  justify-content:center !important;
+  padding:0 !important;
+  margin:0 !important;
+  border:0 !important;
+  border-radius:9px !important;
+  background:transparent !important;
+  color:var(--k-text) !important;
+  opacity:1 !important;
+  visibility:visible !important;
+  cursor:pointer;
+}
+.workspace-shell .sterling-header-row > .sterling-classic-nav-trigger:is(:hover,:focus-visible) {
+  background:var(--k-surface-2) !important;
+  color:var(--k-brand) !important;
+}
+.workspace-shell .sterling-header-row > .sterling-classic-nav-trigger:focus-visible {
+  outline:2px solid var(--k-brand) !important;
+  outline-offset:2px;
+}
+.workspace-shell .sterling-header-row > .sterling-home-button.workspace-wordmark {
+  min-width:0 !important;
+  flex:0 0 auto !important;
+  white-space:nowrap;
+}
+.workspace-shell .sterling-header-row > .sterling-home-button .sterling-brand-text {
+  letter-spacing:.025em !important;
+  font-weight:760 !important;
+}
+.workspace-shell .sterling-header-row > .workspace-current.workspace-active-name,
+.workspace-shell .workspace-header > .workspace-current.workspace-active-name {
+  border-left:1px solid var(--k-border) !important;
+  height:26px !important;
+  min-height:26px !important;
+  padding:0 0 0 10px !important;
+  color:var(--k-dim) !important;
+  font-size:12px !important;
+  font-weight:650 !important;
+  white-space:nowrap;
+}
+@media(max-width:600px) {
+  .workspace-shell .sterling-header-row {gap:8px !important;padding-inline:10px !important;}
+  .workspace-shell .sterling-header-row > .sterling-classic-nav-trigger {flex-basis:40px !important;width:40px !important;}
+  .workspace-shell .sterling-header-row > .sterling-home-button .sterling-brand-text {font-size:13px !important;}
+  .workspace-shell .sterling-header-row > .workspace-current.workspace-active-name {
+    padding-left:8px !important;
+    font-size:11px !important;
+  }
+}
+
+// Icon-only close actions: no boxed/square outlines or filled chrome.
+// Retain the full hit target and keyboard focus indication.
+:is(
+  .sterling-profile-modal .profile-close-btn,
+  .workspace-dialog .chooser-close,
+  .kite-sheet-panel .kite-sheet-close,
+  .kite-session-overlay .kite-session-close
+) {
+  box-sizing:border-box !important;
+  min-width:36px;
+  min-height:36px;
+  border:0 !important;
+  border-radius:50% !important;
+  background:transparent !important;
+  box-shadow:none !important;
+  color:var(--k-text) !important;
+}
+:is(
+  .sterling-profile-modal .profile-close-btn,
+  .workspace-dialog .chooser-close,
+  .kite-sheet-panel .kite-sheet-close,
+  .kite-session-overlay .kite-session-close
+):is(:hover,:active) {
+  background:var(--k-surface-2) !important;
+}
+:is(
+  .sterling-profile-modal .profile-close-btn,
+  .workspace-dialog .chooser-close,
+  .kite-sheet-panel .kite-sheet-close,
+  .kite-session-overlay .kite-session-close
+):focus-visible {
+  outline:2px solid var(--k-brand) !important;
+  outline-offset:2px;
+}
