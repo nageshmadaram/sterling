@@ -109,6 +109,10 @@ export function MobileSheetPanel({
     const recalculate=()=>{
       updateKeyboardOffset();
       const height=availableHeight();
+      // A legacy profile rule may specify !important max-height. Enforce the
+      // measured clearance on the actual panel to keep it beneath the header.
+      panelRef.current?.style.setProperty('max-height',
+        `${Math.max(0,height-EDGE_GAP)}px`,'important');
       viewportRef.current=height;
       setViewport(height);
       if(!drag.current){
@@ -123,6 +127,7 @@ export function MobileSheetPanel({
     return()=>{
       window.removeEventListener('resize',recalculate);
       window.visualViewport?.removeEventListener('resize',recalculate);
+      panelRef.current?.style.removeProperty('max-height');
       panelRef.current?.parentElement?.style.removeProperty('--sterling-sheet-keyboard-offset');
       panelRef.current?.parentElement?.style.removeProperty('--sterling-sheet-top-clearance');
     };
