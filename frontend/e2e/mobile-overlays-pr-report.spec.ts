@@ -288,8 +288,9 @@ test('account menu Help and About keep the authenticated shell and Back restores
     ['About SterlingHQ','about','A space that adapts to you.'],
   ] as const){
     await page.getByRole('button',{name:'Menu',exact:true}).click();
-    await page.getByRole('dialog',{name:'Account and navigation'})
-      .getByRole('button',{name:item}).click();
+    const account=page.getByRole('dialog',{name:'SterlingHQ profile'});
+    await expect(account.getByRole('region',{name:'SterlingHQ account overview'})).toBeVisible();
+    await account.getByRole('button',{name:item,exact:true}).click();
     await expect(page).toHaveURL(new RegExp('/hub[?]info='+query));
     await expect(page.getByRole('heading',{name:title})).toBeVisible();
     await expect(page.getByRole('navigation',{name:'Mobile workspace navigation'})).toBeVisible();
@@ -340,10 +341,11 @@ test('Releases-only member never receives unauthorized trading footer destinatio
 });
 
 test('configured PCR is Home: breadcrumbs and mobile Home both return to PCR',async({page})=>{
-  await page.addInitScript(()=>{
-    localStorage.setItem('kite-settings',JSON.stringify({state:{defaultSection:'pcr'},version:15}));
+  // Account preference restoration is authoritative. Seed PCR in the mocked
+  // preference API as well as local storage to exercise real hydration.
+  await mockGuidelinesApp(page,'stellar',true,false,true,{
+    'kite-settings':JSON.stringify({state:{defaultSection:'pcr'},version:15}),
   });
-  await mockGuidelinesApp(page,'stellar',true,false,true);
   await page.goto('/kite');
   const trail=page.getByRole('navigation',{name:'Breadcrumb'});
   await expect(trail.getByText('PCR',{exact:true})).toBeVisible();
