@@ -877,3 +877,73 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
     outline:2px solid var(--k-brand);outline-offset:2px;
   }
 }
+
+
+/* Classic/Magic/Meridian mobile: keep discoverable pinned navigation independent
+   of the presentation theme. The existing footer and desktop docks are untouched. */
+@media(max-width:900px){
+  .sterling-classic-nav-trigger {
+    display:inline-flex;align-items:center;justify-content:center;
+    flex:0 0 42px;width:42px;height:42px;padding:0;
+    border:0;border-radius:9px;background:transparent;color:var(--k-text);
+    cursor:pointer;touch-action:manipulation;
+  }
+  .sterling-classic-nav-trigger:focus-visible {
+    outline:2px solid var(--k-brand);outline-offset:2px;
+  }
+  .sterling-classic-nav-backdrop {
+    position:fixed;inset:0;display:flex;align-items:stretch;
+    background:rgba(0,0,0,.54);z-index:var(--sdl-layer-overlay,10000);
+    overscroll-behavior:contain;
+  }
+  .sterling-classic-nav-drawer {
+    box-sizing:border-box;display:flex;flex-direction:column;
+    width:min(86vw,360px);height:100dvh;height:100svh;min-width:0;
+    overflow-y:auto;overscroll-behavior:contain;
+    padding:max(12px,env(safe-area-inset-top)) 12px max(16px,env(safe-area-inset-bottom));
+    color:var(--k-text);background:var(--k-bg);
+    box-shadow:8px 0 32px rgba(0,0,0,.24);
+  }
+  .sterling-classic-nav-header {
+    display:flex;align-items:center;justify-content:space-between;
+    gap:10px;min-height:48px;border-bottom:1px solid var(--k-border);
+    padding:0 3px 10px;
+  }
+  .sterling-classic-nav-header button {
+    display:grid;place-items:center;width:44px;height:44px;
+    border:0;border-radius:9px;color:inherit;background:var(--k-surface-2);
+  }
+  .sterling-classic-nav-group {
+    margin-top:6px;border-radius:10px;overflow:hidden;
+  }
+  .sterling-classic-nav-group summary {
+    min-height:45px;display:flex;align-items:center;
+    gap:10px;padding:8px 10px;font-weight:600;
+    cursor:pointer;list-style:none;
+    background:var(--k-surface-2);
+  }
+  .sterling-classic-nav-group summary::-webkit-details-marker {display:none}
+  .sterling-classic-nav-group summary svg:last-child {margin-left:auto}
+  .sterling-classic-nav-group:not([open]) summary svg:last-child {transform:rotate(-90deg)}
+  .sterling-classic-nav-group>div,
+  .sterling-classic-nav-actions {display:grid;gap:3px;padding:5px}
+  .sterling-classic-nav-group button,
+  .sterling-classic-nav-actions button {
+    display:flex;align-items:center;gap:11px;
+    width:100%;min-height:44px;padding:10px;
+    color:inherit;background:transparent;
+    text-align:left;font:inherit;font-size:13px;
+    border:0;border-radius:7px;cursor:pointer;
+  }
+  .sterling-classic-nav-group button[aria-current="page"],
+  .sterling-classic-nav-group button:hover,
+  .sterling-classic-nav-actions button:hover {background:var(--k-surface-2)}
+  .sterling-classic-nav-actions {
+    margin-top:auto;padding-top:12px;
+    border-top:1px solid var(--k-border);
+  }
+  .sterling-classic-nav-drawer button:focus-visible,
+  .sterling-classic-nav-drawer summary:focus-visible {
+    outline:2px solid var(--k-brand);outline-offset:-2px;
+  }
+}
