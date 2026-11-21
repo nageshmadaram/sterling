@@ -20,6 +20,7 @@ describe('Classic mobile navigation discovery',()=>{
     render(<ClassicMobileNavigation activeNav="dashboard" onNavClick={navigate}/>);
     const trigger=screen.getByRole('button',{name:'Open navigation'});
     expect(trigger).toHaveAttribute('aria-expanded','false');
+    expect(trigger.querySelector('.sg-glyph--nav-breadcrumb')).not.toBeNull();
     fireEvent.click(trigger);
     const drawer=screen.getByRole('dialog',{name:'Arc navigation'});
     expect(trigger).toHaveAttribute('aria-expanded','true');
