@@ -77,7 +77,13 @@ export function useModalLayer(open:boolean,panel:RefObject<HTMLElement|null>,onC
       if (index < 0) return;
       const [removed] = layers.splice(index, 1);
       if (!removed.inert) removed.panel?.removeAttribute('inert');
-      removed.root?.style.setProperty('z-index', removed.priorZ, removed.priorPriority);
+      const nextOnRoot = layers.slice(index).find(layer => layer.root === removed.root);
+      if (nextOnRoot) {
+        nextOnRoot.priorZ = removed.priorZ;
+        nextOnRoot.priorPriority = removed.priorPriority;
+      } else {
+        removed.root?.style.setProperty('z-index', removed.priorZ, removed.priorPriority);
+      }
       const successor = layers[index];
       if (successor) {
         if (!successor.previous?.isConnected || removed.panel?.contains(successor.previous)) {

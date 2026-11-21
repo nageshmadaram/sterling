@@ -57,3 +57,16 @@ it('keeps child focus when the parent disappears and restores the original opene
   ui.rerender(<ModalPair parent={false} child={false}/>);
   expect(opener).toHaveFocus();
 });
+
+it('preserves the active layer and restores the shared container style on final close', () => {
+  const ui = render(<ModalPair parent={false} child={false}/>);
+  ui.container.style.setProperty('z-index', '17', 'important');
+  ui.rerender(<ModalPair parent child={false}/>);
+  ui.rerender(<ModalPair parent child/>);
+  const childZ = ui.container.style.zIndex;
+  ui.rerender(<ModalPair parent={false} child/>);
+  expect(ui.container.style.zIndex).toBe(childZ);
+  ui.rerender(<ModalPair parent={false} child={false}/>);
+  expect(ui.container.style.zIndex).toBe('17');
+  expect(ui.container.style.getPropertyPriority('z-index')).toBe('important');
+});
