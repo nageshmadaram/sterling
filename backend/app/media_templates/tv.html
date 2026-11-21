@@ -1027,6 +1027,11 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
                 <button id="mobile-unmute-pill" type="button" onclick="event.stopPropagation(); unmuteFromBanner()"
                   class="hidden absolute z-40 top-3 right-3 rounded-full bg-black/90 border border-white/30 text-white text-xs font-semibold px-3 py-2"
                   aria-label="Unmute live TV">Tap for sound</button>
+                <!-- Shown only when native iOS playback stalls; omits stream URLs,
+                     account state, authentication tokens and request headers. -->
+                <div id="tv-ios-playback-state" role="status" aria-live="polite"
+                  class="hidden absolute z-40 bottom-2 left-2 right-2 rounded-lg bg-black/90 text-white text-[11px] leading-relaxed px-3 py-2 pointer-events-none"
+                ></div>
 
 
                 <!-- Gesture Feedback -->
@@ -3170,6 +3175,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
       const video = document.getElementById('video-player');
       video.classList.remove('hidden');
       document.getElementById('mobile-unmute-pill')?.classList.add('hidden');
+      document.getElementById('tv-ios-playback-state')?.classList.add('hidden');
       video.pause();
       video.onloadedmetadata = null;
       video.onerror = null;
@@ -3354,6 +3360,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
         if(playbackGeneration!==generation||tvUserPaused)return;
         spinner.classList.add('hidden');
         document.getElementById('tv-mobile-play')?.classList.add('hidden');
+        document.getElementById('tv-ios-playback-state')?.classList.add('hidden');
         syncPlayPauseIcons(false);
         updateVolIcon(video.muted);
         document.getElementById('mobile-unmute-pill')?.classList.toggle('hidden',
@@ -3393,7 +3400,25 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
       // This is temporary: preferredTvMuted remains the viewer's preference.
       if(iphone)video.muted=preferredTvMuted||navigator.userActivation?.isActive!==true;
       video.load();
-      if(iphone)attempt();
+      if(iphone){
+        // The mobile shell reveals #player-stage synchronously, but WebKit may
+        // still see the old 1px/offscreen layer until the next paint. Preserve
+        // the immediate play() for user activation, then retry muted autoplay
+        // after two frames if the actual element remains paused.
+        attempt();
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          if(generation!==playbackGeneration||!tvHostActive||tvUserPaused||
+             video.paused===false||video.src!==streamUrl&&video.currentSrc!==streamUrl)return;
+          const rect=video.getBoundingClientRect();
+          const style=getComputedStyle(video);
+          if(rect.width<24||rect.height<24||style.display==='none'||style.visibility==='hidden'){
+            showTvPlaybackPrompt('Open TV player to start playback');
+            return;
+          }
+          if(navigator.userActivation?.isActive!==true)video.muted=true;
+          attempt(false);
+        }));
+      }
     }
 
     // User gesture is required by mobile browsers inside embedded iframes.
@@ -3416,6 +3441,19 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
         button.classList.remove('hidden');
       }
       document.getElementById('player-spinner')?.classList.add('hidden');
+      const video=document.getElementById('video-player');
+      const details=document.getElementById('tv-ios-playback-state');
+      if(details&&video&&preferNativeHls(video)){
+        const r=video.getBoundingClientRect(),err=video.error?.code||0;
+        // Numeric HTMLMediaElement states can be reported without Safari Web
+        // Inspector; never show channel URLs, headers, user IDs or credentials.
+        details.textContent='iOS HLS diagnostic: ready='+video.readyState+
+          ' network='+video.networkState+' error='+err+
+          ' video='+video.videoWidth+'x'+video.videoHeight+
+          ' box='+Math.round(r.width)+'x'+Math.round(r.height)+
+          ' paused='+video.paused+' hidden='+document.hidden;
+        details.classList.remove('hidden');
+      }
     }
 
     function resumeTvPlayback() {
