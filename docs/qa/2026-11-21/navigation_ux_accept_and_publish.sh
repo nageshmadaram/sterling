@@ -59,11 +59,19 @@ npx --no-install vitest run \
   src/components/__tests__/WorkspaceDialog.sheet.test.tsx
 
 echo "=== BROWSER: MOBILE 375/390/430 AND DESKTOP 1280/1600/1920 ==="
-npx --no-install playwright test -c playwright.sterling-v3.config.ts \
-  --project=chromium \
+npx --no-install playwright test -c playwright.navigation-ux.config.ts \
+  --project=mobile-chromium \
   e2e/navigation-ux-parity.spec.ts \
   e2e/mobile-overlays-pr-report.spec.ts \
   e2e/kite-footer-sheets.spec.ts \
+  e2e/stellar-account.spec.ts \
+  e2e/lightv2-release.spec.ts \
+  e2e/workspace-start-screen.spec.ts \
+  e2e/application-navigation.spec.ts
+
+npx --no-install playwright test -c playwright.navigation-ux.config.ts \
+  --project=desktop-chromium \
+  e2e/navigation-ux-parity.spec.ts \
   e2e/stellar-account.spec.ts \
   e2e/lightv2-release.spec.ts \
   e2e/workspace-start-screen.spec.ts \
