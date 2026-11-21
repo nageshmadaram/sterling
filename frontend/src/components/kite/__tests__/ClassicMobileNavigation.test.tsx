@@ -53,6 +53,15 @@ describe('Classic mobile navigation: GitHub-inspired grouping and shortcuts',()=
     await waitFor(()=>expect(screen.queryByRole('dialog',{name:'Arc navigation'})).toBeNull());
   });
 
+  it('retains the open drawer when an unsaved trading draft vetoes navigation',()=>{
+    const navigate=vi.fn(()=>false);
+    render(<ClassicMobileNavigation activeNav="dashboard" onNavClick={navigate}/>);
+    const drawer=openDrawer();
+    fireEvent.click(within(section(drawer,'trading')).getByRole('button',{name:'Orders'}));
+    expect(navigate).toHaveBeenCalledWith('orders');
+    expect(screen.getByRole('dialog',{name:'Arc navigation'})).toBeInTheDocument();
+  });
+
   it('keeps only one active indicator when an expanded category also contains a pinned item',()=>{
     render(<ClassicMobileNavigation activeNav="pcr" onNavClick={vi.fn()}/>);
     const drawer=openDrawer();
