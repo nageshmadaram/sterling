@@ -29,6 +29,8 @@ describe('Classic mobile navigation discovery',()=>{
     expect(within(drawer).getByText('Trading').closest('details')).not.toHaveAttribute('open');
     expect(within(drawer).getByText('Research').closest('details')).not.toHaveAttribute('open');
     expect(within(drawer).getByText('System').closest('details')).not.toHaveAttribute('open');
+    // Pinned destinations must not be duplicated in ordinary groups.
+    expect(within(drawer).getAllByRole('button',{name:'Positions'})).toHaveLength(1);
     fireEvent.click(within(drawer).getByRole('button',{name:'Positions'}));
     expect(navigate).toHaveBeenCalledWith('positions');
     expect(screen.queryByRole('dialog',{name:'Arc navigation'})).toBeNull();
@@ -41,7 +43,8 @@ describe('Classic mobile navigation discovery',()=>{
     render(<ClassicMobileNavigation activeNav="dashboard" onNavClick={vi.fn()}/>);
     fireEvent.click(screen.getByRole('button',{name:'Open navigation'}));
     const drawer=screen.getByRole('dialog',{name:'Arc navigation'});
-    expect(within(drawer).getByRole('button',{name:'PCR'})).toBeInTheDocument();
+    // A user-hidden shortcut remains discoverable in its single pinned location.
+    expect(within(drawer).getAllByRole('button',{name:'PCR'})).toHaveLength(1);
     expect(within(drawer).queryByRole('button',{name:'Options Intelligence'})).toBeNull();
   });
 
