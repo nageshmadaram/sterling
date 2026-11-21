@@ -8,15 +8,26 @@
  * per-element timeout, no per-frame work.
  */
 const IDLE_MS = 700;
-const timers = new WeakMap<HTMLElement, number>();
+const lastScroll = new WeakMap<HTMLElement, number>();
 
 function onScroll(e: Event): void {
   const el = e.target as HTMLElement;
   if (!el || el.nodeType !== 1 || !el.classList) return;
+  const active = lastScroll.has(el);
+  lastScroll.set(el, performance.now());
+  if (active) return;
+
   el.classList.add('is-scrolling');
-  const prev = timers.get(el);
-  if (prev) clearTimeout(prev);
-  timers.set(el, window.setTimeout(() => el.classList.remove('is-scrolling'), IDLE_MS));
+  function hideWhenIdle(): void {
+    const elapsed = performance.now() - lastScroll.get(el)!;
+    if (elapsed < IDLE_MS) {
+      window.setTimeout(hideWhenIdle, Math.ceil(IDLE_MS - elapsed));
+      return;
+    }
+    lastScroll.delete(el);
+    el.classList.remove('is-scrolling');
+  }
+  window.setTimeout(hideWhenIdle, IDLE_MS);
 }
 
 let installed = false;

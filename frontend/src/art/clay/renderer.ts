@@ -88,6 +88,7 @@ function programFor(scene: ClaySceneDef): Program | null {
       result = { program, uniforms };
     } else {
       console.warn('Sterling Clay link failed:', g.getProgramInfoLog(program));
+      g.deleteProgram(program);
     }
   }
   if (vs) g.deleteShader(vs);
@@ -147,6 +148,12 @@ function themeStamp(): string {
   return `${d.getAttribute('data-theme') ?? ''}|${d.getAttribute('data-appearance') ?? ''}|${d.className}`;
 }
 
+// Draws share one synchronous WebGL context. WebGL copies these uniform
+// values on upload, so the next view can reuse the same staging arrays.
+const colors = new Float32Array(36);
+const gloss = new Float32Array(12);
+const glow = new Float32Array(12);
+
 /** Draw one frame of a scene at time `seconds` into `target` (2D canvas sized in device pixels). */
 export function drawScene(scene: ClaySceneDef, target: HTMLCanvasElement, seconds: number): boolean {
   const g = context();
@@ -177,12 +184,15 @@ export function drawScene(scene: ClaySceneDef, target: HTMLCanvasElement, second
   g.uniform3fv(u.uCamTarget, cam.target ?? [0, 0.3, 0]);
   g.uniform1f(u.uFov, cam.fov ?? 30);
   g.uniform1f(u.uFloor, scene.floor ?? -1);
-  const colors = new Float32Array(36), gloss = new Float32Array(12), glow = new Float32Array(12);
-  scene.materials.slice(0, 12).forEach((mat, i) => {
+  colors.fill(0);
+  gloss.fill(0);
+  glow.fill(0);
+  for (let i = 0; i < Math.min(12, scene.materials.length); i++) {
+    const mat = scene.materials[i];
     colors.set(resolveColor(mat.color), i * 3);
     gloss[i] = mat.gloss ?? 0.25;
     glow[i] = mat.glow ?? 0;
-  });
+  }
   g.uniform3fv(u.uColor, colors);
   g.uniform1fv(u.uGloss, gloss);
   g.uniform1fv(u.uGlow, glow);

@@ -570,6 +570,7 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
     "Reload with a slow background query and check the shell becomes usable after authentication and required stages complete."
   ],
   "validation": [
+    "PR #754 runtime follow-up: prevent scroll timer churn, skip unnecessary theme probe mutations, reuse WebGL staging arrays. Seven focused tests passed; device frame-rate measurements remain open.",
     "Follow-up on PR #754: repeated ready notifications now skip already-ready stages. All five startup curtain tests and the production build passed. GitHub UI workflow attempt 2 ended with no runner and zero steps.",
     "PR #754, draft. Production build passed. Full local Vitest run passed 3,993 tests in 429 files. Six-width smoke check passed on ten route destinations with fixture data. Before/after timings and remaining coverage gaps are documented in docs/ai/frontend-performance-audit.md. Historical workflow runs on the PR failed before job steps. No deployment verified."
   ],
