@@ -10,6 +10,7 @@ import { FormEvent, ReactNode, useEffect, useLayoutEffect, useRef, useState } fr
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../../utils/api';
 import { clearAuthTokens, clearBrowserNavigationSession, loginSterling, loginWithTelegram, telegramInitData, beginSterlingEnrollment, confirmSterlingEnrollment, verifySterlingTotp, type SterlingChallenge, type SterlingEnrollment } from '../../utils/auth';
+import {enterFreshLoginWorkspaceChooser} from '../../utils/authNavigation';
 import '../../styles/workspace.css';
 import { syncBrowserChrome } from '../../utils/browserChrome';
 import { AUTH_EXPIRED_EVENT } from '../../utils/liveSync';
@@ -274,7 +275,10 @@ export function LoginGate({ children }: { children: ReactNode }) {
     qc.clear();
     prepareVerifiedStartup(qc, session);
     explicitSignIn.current = false;
-    restoreLoginDestination();
+    // MFA completed for a new identity: never resume a prior user's `next`,
+    // account-sheet query, or previously forbidden workspace. Offer the chooser
+    // after the verified policy is installed, including for administrators.
+    enterFreshLoginWorkspaceChooser();
     setPassword(''); setMfaCode(''); setChallenge(''); setEnrollment(null);setEnrollmentQr('');
     setPhase('ready');
   }

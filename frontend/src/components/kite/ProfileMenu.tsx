@@ -1,4 +1,5 @@
 import {signOutThisBrowser} from '../../utils/signOut';
+import {resetSignedOutBrowserRoute} from '../../utils/authNavigation';
 import { useModalLayer } from '../../hooks/useModalLayer';
 import { useAppearance } from '../../appearance/store';
 import { useStore } from '../../store/useStore';
@@ -17,7 +18,7 @@ import { disconnectPushDevice } from './PushSettings';
 import { lazy, Suspense, useState, useEffect, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../utils/api';
-import { setAuthTokens, clearAuthTokens, type SterlingTokens } from '../../utils/auth';
+import { setAuthTokens, clearAuthTokens, clearBrowserNavigationSession, type SterlingTokens } from '../../utils/auth';
 import type { List, User } from './SterlingUsersPanel';
 // The 1,393-entry SVG catalog is only needed when Appearance is opened.
 const Icons8ProfileSection = lazy(() =>
@@ -596,6 +597,8 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                           void run(async () => {
                             await api.post('/api/v1/auth/profile/revoke-sessions');
                             clearAuthTokens();
+                            await clearBrowserNavigationSession();
+                            resetSignedOutBrowserRoute();
                             window.location.reload();
                           });
                         }}
