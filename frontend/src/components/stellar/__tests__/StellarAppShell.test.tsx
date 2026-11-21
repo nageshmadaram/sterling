@@ -5,6 +5,7 @@ import {StellarAppShell,type StellarDestination} from '../StellarAppShell';
 import {useStellarPreferences} from '../stellarPreferences';
 import {DEFAULT_APPEARANCE,useAppearance} from '../../../appearance/store';
 import {useExperienceOptions,DEFAULT_EXPERIENCE_OPTIONS} from '../../../store/useExperienceOptions';
+import {useKiteSettings} from '../../../store/useKiteSettings';
 import {useStore} from '../../../store/useStore';
 import type {SessionPolicy} from '../../../pages/WorkspaceRouter';
 
@@ -20,6 +21,19 @@ afterEach(()=>{cleanup();vi.restoreAllMocks();vi.unstubAllGlobals();});
 function shell(options:Partial<React.ComponentProps<typeof StellarAppShell>>={}) {
   return <StellarAppShell current="kite" session={policy} allowed verifiedAt={Date.now()} onNavigate={()=>true} onChoose={()=>{}} {...options}><main id="sterling-main">Domain content</main></StellarAppShell>;
 }
+it('keeps configured PCR Home in the breadcrumb trail rather than hiding navigation',()=>{
+  const previous=useKiteSettings.getState().defaultSection;
+  useKiteSettings.setState({defaultSection:'pcr'});
+  try {
+    render(shell());
+    const trail=screen.getByRole('navigation',{name:'Breadcrumb'});
+    expect(within(trail).getByRole('button',{name:'Home'})).toBeInTheDocument();
+    expect(within(trail).getByText('PCR',{exact:true})).toHaveAttribute('aria-current','page');
+  } finally {
+    cleanup();
+    useKiteSettings.setState({defaultSection:previous});
+  }
+});
 it('replaces the legacy hierarchy only when enabled and preserves child state across theme changes',async()=>{
   const unmount=vi.fn();
   function Domain(){const [value,setValue]=useState('Draft');useEffect(()=>()=>unmount(),[]);return <input aria-label="Domain draft" value={value} onChange={event=>setValue(event.target.value)}/>;}
