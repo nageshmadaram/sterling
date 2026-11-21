@@ -41,7 +41,8 @@ it('Telegram sign-in explicitly asks for username and password even when a sessi
   await screen.findByText('App');
   expect(screen.queryByText('Authenticated broker entry')).toBeNull();
   expect(loginSterling).toHaveBeenCalledWith('synthetic-owner','synthetic-password');
-  expect(window.location.search).toBe('?broker_login=1');
+  expect(window.location.pathname).toBe('/hub');
+  expect(window.location.search).toBe('');
 });
 it('does not open the broker picker when explicit Sterling sign-in fails', async () => {
   window.history.replaceState({}, '', '/?sterling_login=1&broker_login=1');

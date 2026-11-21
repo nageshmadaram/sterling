@@ -570,6 +570,7 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
     "Reload with a slow background query and check the shell becomes usable after authentication and required stages complete."
   ],
   "validation": [
+    "Reconciled PR 754 with the current main navigation and login behavior. Fixed media export drift and mobile player startup without native-HLS helpers. Design budgets and targeted release regressions passed.",
     "Keyboard selection now scrolls the active KITE command into view. The regression failed before the fix and all five palette tests and the production build passed afterward.",
     "KITE symbol commands use the workspace chart handler. The command palette regression suite and production build passed.",
     "Command palette composition and dynamic selection coverage passed in the focused 11-test run. Production build passed.",

@@ -4,10 +4,11 @@ import {KiteCommandPalette} from '../KiteCommandPalette';
 import {readExperienceOptions,useExperienceOptions} from '../../../store/useExperienceOptions';
 beforeEach(()=>{localStorage.clear();useExperienceOptions.setState({options:{...readExperienceOptions(),navHidden:['astro']}});});
 afterEach(cleanup);
-it('cannot expose a hidden destination through command search',()=>{
+it('can find a hidden shortcut through authorized command search',()=>{
   const navigate=vi.fn();render(<KiteCommandPalette open onClose={vi.fn()} onNavClick={navigate}/>);
   const search=screen.getByRole('textbox');fireEvent.change(search,{target:{value:'Astrology'}});
-  expect(screen.queryByText('Astrology',{exact:true})).toBeNull();
+  fireEvent.keyDown(search,{key:'Enter'});
+  expect(navigate).toHaveBeenCalledWith('astro');
   fireEvent.change(search,{target:{value:'Orders'}});fireEvent.keyDown(search,{key:'Enter'});
   expect(navigate).toHaveBeenCalledWith('orders');
 });
