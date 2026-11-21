@@ -121,7 +121,7 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
       </button>
       <div className="sterling-classic-nav-collapse"
         id={'sterling-nav-content-'+id} role="region" aria-labelledby={headingId}
-        inert={!isExpanded}>
+        aria-hidden={!isExpanded} inert={!isExpanded}>
         <div className="sterling-classic-nav-section-items">{links(items)}</div>
       </div>
     </section>;
