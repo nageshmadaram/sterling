@@ -66,7 +66,7 @@ test('iPhone Space player and feature sheet fit visible portrait and landscape v
   await page.setViewportSize({width:390,height:844});
   const frame=await openPlayer(page,'tv',{},true);
   await expect(frame.locator('html[data-media-ios]')).toHaveCount(1);
-  for(const size of [{width:375,height:667},{width:390,height:844},{width:430,height:932},{width:844,height:390}]){
+  for(const size of [{width:320,height:568},{width:375,height:667},{width:390,height:844},{width:430,height:932},{width:440,height:956},{width:568,height:320},{width:667,height:375},{width:844,height:390},{width:932,height:430}]){
     await page.setViewportSize(size);
     await expect.poll(()=>frame.locator('html').evaluate((el:HTMLElement)=>
       Math.round(parseFloat(el.style.getPropertyValue('--media-viewport-height'))))).toBeGreaterThan(200);
@@ -103,7 +103,7 @@ test('iPhone Echo artwork and transport stay inside the safe portrait and landsc
   await page.setViewportSize({width:390,height:844});
   const frame=await openPlayer(page,'radio',{},true);
   await expect(frame.locator('html[data-media-ios]')).toHaveCount(1);
-  for(const size of [{width:375,height:667},{width:390,height:844},{width:844,height:390}]){
+  for(const size of [{width:320,height:568},{width:375,height:667},{width:390,height:844},{width:440,height:956},{width:568,height:320},{width:844,height:390},{width:932,height:430}]){
     await page.setViewportSize(size);
     const sheet=frame.locator('#mobile-player-sheet.drawer-visible');
     const art=sheet.locator('.radio-mobile-art');
@@ -1584,7 +1584,11 @@ for(const blocked of [false,true])test(`iPhone native TV HLS ${blocked?'offers t
     await expect.poll(async()=> (await calls()).length).toBeGreaterThan(1);
     expect((await calls()).at(-1)?.muted).toBe(false);
   } else {
-    const unmute=frame.getByRole('button',{name:'Unmute live TV'});
+    const unmute=frame.locator('#mobile-unmute-pill');
+    // The control must exist in the protected template and become visibly
+    // actionable, not merely remain in a hidden/offscreen player stage.
+    await expect(unmute).toHaveCount(1);
+    await expect.poll(()=>unmute.evaluate(el=>el.classList.contains('hidden'))).toBe(false);
     await expect(unmute).toBeVisible();
     await unmute.click();
     await expect.poll(()=>frame.locator('#video-player').evaluate((video:HTMLVideoElement)=>video.muted)).toBe(false);

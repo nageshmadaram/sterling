@@ -1769,6 +1769,8 @@ body .workspace-shell .workspace-header .workspace-wordmark > span.sterling-bran
     height:auto!important;
     flex:1 1 auto;
     min-height:0;
+    max-height:100%;
+    overflow:hidden;
   }
   html[data-sterling-ios] .workspace-shell:not(.is-kite) {
     min-height:var(--sterling-ios-visible-height,100dvh);

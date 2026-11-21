@@ -7,7 +7,7 @@ fail(){ echo "BLOCKED: $*" >&2; exit 2; }
 ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
 BASE="1d7da860ff0d7d19ca0e1b1cda12afd1869e5c7d"
-TARGET="e2bc022b72599473f0f0ee1136150ec54036c659"
+TARGET="e1b993da57fd70f141beed5891d9946d014efb77"
 BRANCH="fix/iphone-safari-layout-consistency-20261121"
 RELEASE="release/mobile-releases-navigation-compatible-backend-da354780-20261120"
 echo '=== EXACT COMMIT AND RELEASE PREFLIGHT ==='
@@ -26,10 +26,12 @@ allowed={
  'frontend/media/ios-safari.css',
  'frontend/src/styles/mobileSurfaceFixes.css',
  'frontend/e2e/media/library.spec.ts',
- 'frontend/e2e/mobile-overlays-pr-report.spec.ts'
+ 'frontend/e2e/mobile-overlays-pr-report.spec.ts',
+ 'frontend/playwright.media.config.ts',
+ 'frontend/scripts/serve-media-preview.mjs'
 }
 assert changed==allowed,(sorted(changed),sorted(allowed))
-print('SOURCE_PROOF_PASS: media template + iPhone CSS + tests only')
+print('SOURCE_PROOF_PASS: iPhone CSS, native HLS template, media preview harness + tests only')
 PY
 df -Pk "$ROOT" | awk 'NR==2 {if ($4<2097152) exit 1}' || fail 'Under 2 GiB disk reserve'
 TEMP="$(mktemp -d /tmp/sterling-iphone-layout-qa.XXXXXXXX)"
@@ -45,9 +47,27 @@ grep -Fq 'id="mobile-unmute-pill"' ../sterling-iptv/sterling-iptv.html || fail '
 grep -Fq 'Safari-only alignment for the actual visible iframe viewport' ../sterling-radio/sterling-radio.html || fail 'Standalone Radio iOS CSS missing'
 npm run check:media-tests
 npm run build
+# A running Sterling media preview or another QA session may own port 5188.
+# Pick a free loopback port in this disposable worktree. CI=1 prevents silently
+# trusting another server if the selected port is raced/occupied.
+unset MEDIA_BASE_URL
+MEDIA_PREVIEW_PORT="$(python3 - <<'PY'
+import socket
+with socket.socket() as sock:
+    sock.bind(('127.0.0.1',0))
+    print(sock.getsockname()[1])
+PY
+)"
+export MEDIA_PREVIEW_PORT
+[[ "$MEDIA_PREVIEW_PORT" =~ ^[0-9]+$ ]] || fail 'No isolated media preview port'
+echo "ISOLATED_MEDIA_PREVIEW=http://127.0.0.1:$MEDIA_PREVIEW_PORT"
 echo '=== CHROMIUM IPHONE MEDIA + HOST REGRESSION ==='
 CI=1 npx playwright test -c playwright.media.config.ts --browser=chromium -g 'iPhone (native TV HLS|Space player|Echo artwork)'
-# All desktop/mobile navigation regressions include non-iOS parity checks.
+# Verify full Radio/TV behavior on the accepted Android/Chromium path as well
+# as all dedicated iPhone viewport checks. Do not change Android output.
+echo '=== COMPLETE CHROMIUM RADIO/TV MEDIA REGRESSION ==='
+CI=1 npx playwright test -c playwright.media.config.ts --browser=chromium
+echo '=== FULL CHROMIUM MOBILE NAVIGATION REGRESSION ==='
 CI=1 npx playwright test -c playwright.sterling-v3.config.ts --project=chromium e2e/mobile-overlays-pr-report.spec.ts
 echo '=== WEBKIT IPHONE MEDIA + HOST REGRESSION ==='
 CI=1 npx playwright test -c playwright.media.config.ts --browser=webkit -g 'iPhone (native TV HLS|Space player|Echo artwork)'
