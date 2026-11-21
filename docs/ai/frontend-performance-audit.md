@@ -41,3 +41,9 @@ At 375, 390, 430, 1280, 1440 and 1920 px, Chromium rendered About, Help, sign-in
 ## Open verification
 
 Cold desktop LCP was higher in the candidate sample. Long tasks remain. The sample is too small to attribute either result to one source line. The individual impacts of the ten findings have not been independently timed. End-to-end INP, frame pacing on mid-tier physical hardware, live media playback, every appearance preset and data-heavy operator workflows still need profiling before a release-wide performance sign-off.
+
+## Loader motion and cleanup
+
+The startup curtain now honors saved motion settings before React mounts. When the app becomes ready, the curtain releases its video resource and retains the still image. In a Chromium production-build check, the saved off setting selected a still image with no CSS animation. System mode with ordinary motion selected a video. Both cases ended with a still image and no video element after readiness.
+
+Mounted illustration loaders and workspace canvases observe operating-system and applied appearance changes. A regression test switches the appearance from system to off and back, checking that phrase rotation stops and resumes on the same loader.

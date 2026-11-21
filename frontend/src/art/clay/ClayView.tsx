@@ -1,3 +1,4 @@
+import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { addView, claySupported, onClayContextLost, refreshView, CLAY_MAX_DPR, type ClayView as View } from './renderer';
 import type { ClaySceneDef } from './types';
@@ -16,7 +17,6 @@ export interface ClayViewProps {
   label?: string;
 }
 
-const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 let phaseSeed = 0;
 
 /** A live Sterling Clay illustration. Pauses offscreen and in hidden tabs. */
@@ -24,7 +24,8 @@ export function ClayView({ scene, size, still, fallback = null, className, style
   const canvas = useRef<HTMLCanvasElement>(null);
   const [failed, setFailed] = useState(() => !claySupported());
   const [measured, setMeasured] = useState(0);
-  const motionOff = !!still || reducedMotion() || (typeof document !== 'undefined' && document.documentElement.dataset.appearanceMotion === 'off');
+  const reduced = useReducedMotion();
+  const motionOff = !!still || reduced;
   const px = size ?? measured;
 
   useEffect(() => onClayContextLost(() => setFailed(true)), []);

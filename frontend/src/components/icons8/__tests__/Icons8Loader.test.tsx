@@ -75,6 +75,28 @@ describe('Icons8Loader component', () => {
     expect(container.querySelector('.i8l--reduced')).toBeTruthy();
   });
 
+  it('pauses a mounted loader when appearance motion changes and resumes on system mode', async () => {
+    vi.useFakeTimers();
+    const { container } = render(<Icons8Loader workspace="tv" />);
+    const root = document.documentElement;
+    const previous = root.dataset.appearanceMotion;
+    try {
+      await act(async () => { root.dataset.appearanceMotion = 'off'; });
+      expect(container.querySelector('.i8l--reduced')).toBeTruthy();
+      const phrase = () => container.querySelector('.i8l-phrase-text')?.textContent;
+      const paused = phrase();
+      act(() => vi.advanceTimersByTime(2300));
+      expect(phrase()).toBe(paused);
+      await act(async () => { root.dataset.appearanceMotion = 'system'; });
+      expect(container.querySelector('.i8l--reduced')).toBeNull();
+      act(() => vi.advanceTimersByTime(2300));
+      expect(phrase()).not.toBe(paused);
+    } finally {
+      if (previous === undefined) delete root.dataset.appearanceMotion;
+      else root.dataset.appearanceMotion = previous;
+    }
+  });
+
   it('maps legacy scenarios to their workspace', () => {
     const { container } = render(<Icons8Loader scenario="workspace-data" />);
     expect(container.querySelector('[data-workspace]')?.getAttribute('data-workspace')).toBe('data');
