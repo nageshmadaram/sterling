@@ -128,6 +128,8 @@ export function KiteCommandPalette({
           item.category.toLowerCase().includes(q)
       );
 
+  const activeIndex = Math.min(selectedIndex, Math.max(0, filtered.length - 1));
+
   const handleSelect = (item: CommandItem) => {
     onClose();
     item.onSelect();
@@ -190,18 +192,19 @@ export function KiteCommandPalette({
               setSelectedIndex(0);
             }}
             onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
               if (e.key === 'Escape') onClose();
               if (e.key === 'ArrowDown') {
                 e.preventDefault();
-                setSelectedIndex((i) => Math.min(filtered.length - 1, i + 1));
+                setSelectedIndex(Math.max(0, Math.min(filtered.length - 1, activeIndex + 1)));
               }
               if (e.key === 'ArrowUp') {
                 e.preventDefault();
-                setSelectedIndex((i) => Math.max(0, i - 1));
+                setSelectedIndex(Math.max(0, activeIndex - 1));
               }
-              if (e.key === 'Enter' && filtered[selectedIndex]) {
+              if (e.key === 'Enter' && filtered[activeIndex]) {
                 e.preventDefault();
-                handleSelect(filtered[selectedIndex]);
+                handleSelect(filtered[activeIndex]);
               }
             }}
             placeholder="Type a symbol, dock name or command... (e.g. NIFTY, Positions, Customize Layout)"
@@ -245,7 +248,7 @@ export function KiteCommandPalette({
             </div>
           ) : (
             filtered.map((item, idx) => {
-              const active = idx === selectedIndex;
+              const active = idx === activeIndex;
               return (
                 <button
                   key={item.id}

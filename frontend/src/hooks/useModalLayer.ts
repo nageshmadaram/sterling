@@ -67,7 +67,7 @@ export function useModalLayer(open:boolean,panel:RefObject<HTMLElement|null>,onC
     const controls = () => modalControls(panel.current);
     (controls()[0]||panel.current)?.focus();
     const key=(event:KeyboardEvent)=>{
-      if(layers.at(-1)?.id!==id)return;
+      if (layers.at(-1)?.id !== id || event.isComposing || event.keyCode === 229) return;
       if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();close.current();}
       if(event.key==='Tab'){
         const items=controls(),first=items[0],last=items.at(-1);
