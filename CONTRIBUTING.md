@@ -14,6 +14,27 @@ the failure-set diff in [TESTING.md](TESTING.md), not by eyeballing.
    merging.
 4. Open a PR; merge only when the diff gate is clean.
 
+## Standing independent-review exception (owner-directed, 2026-11-22)
+
+The repository owner has explicitly waived **manual independent PR review** until
+an explicit subsequent instruction revokes this exception. Do not wait for an
+additional human/AI reviewer solely because the ordinary process asks for one.
+This is a workflow preference, not an assertion that any PR passed review or
+verification. Record this exception in PR handovers as `owner-directed review
+waiver — active` rather than claiming `independently reviewed`.
+
+**Unaffected requirements:** Continue to perform appropriate tests, typechecks,
+source-level assessment, compatibility and release checks. Never falsify CI
+results or silently bypass a repository ruleset, required check, required
+approval, or deployment safeguard. If GitHub actually requires a reviewer,
+report the blocker rather than altering repository protection. This exception
+does not authorize broker orders, relax fail-closed risk gates, permit unsafe
+backend rollout, or replace any separate live-trading authorization.
+
+**Revocation:** On an explicit `revert independent-review exception` instruction
+from the owner, remove this section in a new commit and resume the normal
+independent-review workflow. The exception has no automatic expiry.
+
 ## Code standards
 
 - **Additive over invasive.** Prefer new modules + facades over rewriting
