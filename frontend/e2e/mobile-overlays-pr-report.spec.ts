@@ -348,8 +348,13 @@ test('configured PCR is Home: breadcrumbs and mobile Home both return to PCR',as
   });
   await mockGuidelinesApp(page,'stellar',true,false,true);
   await page.goto('/kite');
+  await expect(page.getByRole('main',{name:/^(Arc|KITE) workspace$/})).toBeVisible({timeout:15000});
   const trail=page.getByRole('navigation',{name:'Breadcrumb'});
-  await expect(page.locator('.kite-pcr .kp-desk-route .sx-route-breadcrumb')).toContainText('PCR Desk');
+  // The PCR panel is lazy-loaded behind the authenticated workspace. Waiting
+  // for the workbench first avoids confusing startup with routing failure.
+  // Keep the PCR assertion mandatory; do not silently fall back to Dashboard.
+  const pcr=page.locator('.kite-pcr .kp-desk-route .sx-route-breadcrumb');
+  await expect(pcr).toContainText('PCR Desk',{timeout:15000});
   await page.evaluate(()=>window.dispatchEvent(new CustomEvent('kite-nav-click',{detail:'todo'})));
   await expect(page).toHaveURL(/[?&]page=todo(?:&|$)/);
   await expect(trail.getByText('To-do',{exact:true})).toBeVisible();
