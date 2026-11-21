@@ -271,15 +271,17 @@ export function WorkspaceRouter() {
       !!session?.features[current] && session?.visibility?.[current] !== false);
   const availableWorkspaces = FEATURES.filter(feature =>
     session?.features[feature] && session?.visibility?.[feature] !== false);
-  // Root-page hardware Back is always an authenticated in-app transition.
+  // Root-page hardware Back needs the history sentinel installed by
+  // useMobileBackLayer; otherwise a direct mobile Back can leave the app.
+  // Root closures navigate only to another authorized in-app route.
   // Nested KITE sheets and utility pages register above these boundaries,
   // so Back dismisses details first and never falls through to a login page.
-  useMobileBackLayer(!!session&&allowed&&!!information,backFromInformation,'information-root-page',false);
-  useMobileBackLayer(!!session&&allowed&&current==='kite',()=>navigate('hub'),'kite-root-page',false);
-  useMobileBackLayer(!!session&&allowed&&current==='github',backFromReleases,'releases-root-page',false);
+  useMobileBackLayer(!!session&&allowed&&!!information,backFromInformation,'information-root-page');
+  useMobileBackLayer(!!session&&allowed&&current==='kite',()=>navigate('hub'),'kite-root-page');
+  useMobileBackLayer(!!session&&allowed&&current==='github',backFromReleases,'releases-root-page');
   useMobileBackLayer(!!session&&allowed&&current==='administration',
     ()=>navigate(session?.features.kite&&session.visibility?.kite!==false?'kite':'hub'),
-    'administration-root-page',false);
+    'administration-root-page');
   const page = <>
     {policy.isLoading || (current==='github'&&capabilities.isLoading) ? <StartupPending/> : !session ? <main className="workspace-state"><h1>{accessInterrupted?'Reconnecting to SterlingHQ':'Access could not be verified'}</h1><p role="alert">{accessInterrupted?'SterlingHQ could not finish the access check. Retry to verify your connection.':policy.error?.message || 'Try the connection again.'}</p><button onClick={() => void policy.refetch()}>Retry</button></main> :
       <PreferenceGate key={session.user_id} userId={session.user_id}>
