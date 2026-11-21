@@ -39,7 +39,8 @@ it('retains authorized hidden shortcuts in the existing left navigation',()=>{
   expect(screen.getByRole('button',{name:'Pinned Orders'})).toBeInTheDocument();
   expect(pages(trading)).not.toContain('Positions');
   expect(pages(research)).not.toContain('PCR');
-  expect(pages(trading)).toContain('Holdings');
+  expect(screen.getByRole('button',{name:'Pinned Holdings'})).toBeInTheDocument();
+  expect(pages(trading)).toContain('Markets');
   expect(pages(research)).toContain('Astrology');
   expect(pages(system)).toContain('Settings');
 });
