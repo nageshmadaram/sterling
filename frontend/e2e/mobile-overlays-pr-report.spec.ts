@@ -288,8 +288,11 @@ test('account menu Help and About keep the authenticated shell and Back restores
     ['About SterlingHQ','about','A space that adapts to you.'],
   ] as const){
     await page.getByRole('button',{name:'Menu',exact:true}).click();
-    await page.getByRole('dialog',{name:'Account and navigation'})
-      .getByRole('button',{name:item}).click();
+    // On phones the account button opens one unified Profile sheet rather
+    // than a legacy AccountMenu dialog.
+    const profile=page.getByRole('dialog',{name:'SterlingHQ profile'});
+    await expect(profile).toBeVisible();
+    await profile.getByRole('button',{name:item}).click();
     await expect(page).toHaveURL(new RegExp('/hub[?]info='+query));
     await expect(page.getByRole('heading',{name:title})).toBeVisible();
     await expect(page.getByRole('navigation',{name:'Mobile workspace navigation'})).toBeVisible();
