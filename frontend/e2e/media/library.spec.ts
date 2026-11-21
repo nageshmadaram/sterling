@@ -562,6 +562,11 @@ test('TV menu resizes and player exposes honest programme info and instant PiP',
  const menu=frame.locator('#tv-mobile-sheet');
  const height=menu.getByRole('slider',{name:'Menu height'});
  await expect(height).toHaveAttribute('aria-valuenow','100');
+ await expect(height).toHaveAttribute('aria-valuemax','100');
+ // Full-height must be real, not merely a stale ARIA value over a 95dvh cap.
+ const expanded=await menu.locator('.tm-sheet-content').evaluate(node=>({height:node.getBoundingClientRect().height,viewport:innerHeight}));
+ expect(expanded.height).toBeGreaterThanOrEqual(expanded.viewport-2);
+ expect(expanded.height).toBeLessThanOrEqual(expanded.viewport+2);
  await menu.getByRole('button',{name:'Reduce menu',exact:true}).click();
  await expect(height).toHaveAttribute('aria-valuenow','72');
  await height.focus();await height.press('End');
