@@ -2,11 +2,11 @@
 import {afterEach,expect,it,vi} from 'vitest';
 import {cleanup,fireEvent,render,screen,within} from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
-import {LegacyWorkspaceNavigation} from '../LegacyWorkspaceNavigation';
+import {LegacyWorkspaceNavigation} from './LegacyWorkspaceNavigation';
 
-vi.mock('../../../hooks/useNavigationSwipe',()=>({useNavigationSwipe:()=>{}}));
-vi.mock('../../../hooks/useMobileBackLayer',()=>({useMobileBackLayer:()=>{}}));
-vi.mock('../../../hooks/useModalLayer',()=>({useModalLayer:()=>{}}));
+vi.mock('../../hooks/useNavigationSwipe',()=>({useNavigationSwipe:()=>{}}));
+vi.mock('../../hooks/useMobileBackLayer',()=>({useMobileBackLayer:()=>{}}));
+vi.mock('../../hooks/useModalLayer',()=>({useModalLayer:()=>{}}));
 afterEach(cleanup);
 
 function mount(overrides:Partial<React.ComponentProps<typeof LegacyWorkspaceNavigation>>={}){

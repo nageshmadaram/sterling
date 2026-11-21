@@ -43,7 +43,7 @@ describe('Classic mobile navigation discovery',()=>{
     expect(navigate).toHaveBeenCalledOnce();
     expect(navigate).toHaveBeenCalledWith('positions');
     expect(drawer).toBeInTheDocument();
-    expect(screen.getByRole('button',{name:'Close navigation'})).toBeInTheDocument();
+    expect(within(drawer).getByRole('button',{name:'Close navigation'})).toBeInTheDocument();
   });
 
   it('keeps user-hidden shortcuts discoverable and preserves authorization gates',()=>{
