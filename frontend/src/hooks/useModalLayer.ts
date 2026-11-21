@@ -11,7 +11,7 @@ function visible(element:HTMLElement){
 // first/last focus-trap boundary while tabindex=-1.
 const focusable = 'button,a[href],input:not([type=hidden]),select,textarea,summary,[tabindex]';
 
-function modalControls(panel: HTMLElement | null) {
+export function modalControls(panel: HTMLElement | null) {
   if (!panel) return [];
   const candidates = panel.querySelectorAll<HTMLElement>(focusable);
   // Many controls share ancestors. Read each ancestor's display once per
