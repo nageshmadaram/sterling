@@ -168,7 +168,7 @@ export function WorkspaceDialog({ open, onClose, children }: { open: boolean; on
   return createPortal(<dialog className={`workspace-dialog workspace-dialog-reference${mobileSheet?' sterling-workspace-sheet-modal':''}`} ref={dialog} aria-label="Choose your workspace" onCancel={onClose} onClose={onClose}
     onClick={event => { if (event.target === event.currentTarget) { const bounds = event.currentTarget.getBoundingClientRect(); if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) onClose(); } }}>
     {mobileSheet ? <MobileSheetPanel panelRef={sheetPanelRef} mobile
-      label="workspace chooser" initialSnap="medium" onDismiss={onClose}
+      label="workspace chooser" initialSnap="expanded" onDismiss={onClose}
       className="workspace-dialog-sheet">{contents}</MobileSheetPanel> : contents}
   </dialog>, document.body);
 }
