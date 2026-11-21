@@ -1,0 +1,30 @@
+/* Unified Releases workspace; inherits the active SterlingHQ theme tokens. */
+.releases-home{display:grid;gap:14px;min-width:0;width:100%;color:inherit}
+.releases-home__header{display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:12px;min-width:0}
+.releases-home__heading{display:flex;min-width:0;flex:1 1 260px;align-items:flex-start;gap:12px}
+.releases-home__heading>div{min-width:0}
+.releases-home__eyebrow{display:block;font-size:var(--sdl-type-caption-size,.75rem);font-weight:700;letter-spacing:.08em;color:var(--rc-muted,currentColor)}
+.releases-home__heading h1{margin:4px 0;font-size:clamp(1.35rem,2.4vw,1.85rem);line-height:1.2;letter-spacing:-.025em}
+.releases-home__heading p{margin:4px 0 0;line-height:1.5;color:var(--rc-muted,currentColor)}
+.releases-home__notes{align-self:center;flex:0 0 auto}
+.releases-home__tabs{display:flex;gap:4px;align-items:center;overflow-x:auto;max-width:100%;padding:4px;border:1px solid var(--rc-border,currentColor);border-radius:var(--st-ui-radius-md,11px);scrollbar-width:thin}
+.releases-home__tabs button{flex:0 0 auto;min-height:40px;padding:8px 13px;border:0;border-radius:var(--sdl-radius-md,8px);background:transparent;color:inherit;cursor:pointer;font:inherit;font-weight:600}
+.releases-home__tabs button[aria-current="page"]{background:var(--rc-inset,rgba(127,127,127,.12));font-weight:750}
+.releases-home :is(.releases-home__tabs button,.releases-home__notes,.releases-home__notice button):focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.releases-home__panel{min-width:0;max-width:100%}
+.releases-home__notice{padding:13px;border:1px solid var(--rc-border,currentColor);border-radius:var(--sdl-radius-md,8px);color:inherit;line-height:1.55}
+.releases-home__notice p{margin:5px 0}
+.releases-home__setup{display:grid;gap:14px;min-width:0}
+.releases-home__setup-heading{display:grid;gap:5px}
+.releases-home__setup-heading h2{margin:0;font-size:1.2rem}
+.releases-home__setup-heading p{margin:0;color:var(--rc-muted,currentColor);line-height:1.55}
+.releases-home__step{font-size:var(--sdl-type-caption-size,.75rem);color:var(--rc-muted,currentColor)}
+.releases-home__section{margin:3px 0 14px}
+.releases-home__section h2{margin:0 0 5px;font-size:1.16rem}
+.releases-home__section p{margin:0;color:var(--rc-muted,currentColor);line-height:1.5}
+@media(max-width:750px){
+ .releases-home{gap:10px}
+ .releases-home__heading{flex-basis:100%}
+ .releases-home__tabs button{min-height:44px;padding:9px 11px}
+ .releases-home__notes{min-height:40px}
+}
