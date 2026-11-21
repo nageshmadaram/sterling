@@ -82,6 +82,9 @@ export function MobileSheetPanel({
   const liveHeight=useRef(snapHeight(snap,viewport));
   // First opening fits content; explicit gestures or keys own later resizing.
   const manuallySized=useRef(initialSnap!=='expanded');
+  // Ref drives gesture geometry; state ensures ARIA updates even when a key
+  // explicitly selects the already-active snap (e.g. End at expanded).
+  const [manualSnap,setManualSnap]=useState(initialSnap!=='expanded');
   const dismissRef=useRef(onDismiss);
   dismissRef.current=onDismiss;
   const updateKeyboardOffset=useCallback(()=>{
@@ -97,6 +100,7 @@ export function MobileSheetPanel({
   },[panelRef]);
   const settle=useCallback((target:MobileSheetSnap)=>{
     manuallySized.current=true;
+    setManualSnap(true);
     setSnap(target);
     writeHeight(snapHeight(target,viewportRef.current));
   },[writeHeight]);
@@ -184,11 +188,11 @@ export function MobileSheetPanel({
   };
   return <div ref={panelRef} tabIndex={-1}
     className={`${className}${mobile?' sterling-mobile-sheet-panel':''}`}
-    style={mobile?{...style,'--sterling-sheet-height':manuallySized.current?`${snapHeight(snap,viewport)}px`:'auto'} as CSSProperties:style}>
+    style={mobile?{...style,'--sterling-sheet-height':manualSnap?`${snapHeight(snap,viewport)}px`:'auto'} as CSSProperties:style}>
     {mobile&&<button type="button" className="sterling-mobile-sheet-handle"
       role="slider" aria-orientation="vertical" aria-label={`Resize ${label} sheet`}
       aria-valuemin={33} aria-valuemax={100} aria-valuenow={Math.round(RATIO[snap]*100)}
-      aria-valuetext={!manuallySized.current&&snap==='expanded'?'Fits content':snap} title="Drag to resize; arrow keys to expand or collapse"
+      aria-valuetext={!manualSnap&&snap==='expanded'?'Fits content':snap} title="Drag to resize; arrow keys to expand or collapse"
       data-snap={snap}
       onPointerDown={begin} onPointerMove={move} onPointerUp={finish}
       onPointerCancel={cancel} onKeyDown={keys}
