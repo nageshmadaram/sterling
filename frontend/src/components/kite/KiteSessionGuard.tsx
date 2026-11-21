@@ -1,5 +1,5 @@
 import {useModalLayer} from '../../hooks/useModalLayer';
-import {KiteSheetGrip,useKiteSheetHeight} from './KiteExpandableSheet';
+import {KiteSheetGrip,useKiteSheetHeight,useKiteSheetClearance} from './KiteExpandableSheet';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -65,6 +65,7 @@ export function KiteSessionGuard({ onOpenAccountSettings }: { onOpenAccountSetti
   const notifiedRef = useRef(false);
   const graceTimer = useRef<number | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  useKiteSheetClearance(panelRef,mounted);
   const {height,setHeight}=useKiteSheetHeight(100);
   const [userResized, setUserResized] = useState(false);
 
