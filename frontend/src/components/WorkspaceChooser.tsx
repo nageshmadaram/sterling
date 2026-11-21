@@ -160,7 +160,15 @@ export function WorkspaceDialog({ open, onClose, children }: { open: boolean; on
     return()=>query?.removeEventListener?.('change',sync);
   },[]);
   useModalLayer(open, dialog, onClose);
-  useEffect(() => { if (open && !dialog.current?.open) dialog.current?.showModal(); else if (!open && dialog.current?.open) dialog.current.close(); }, [open]);
+  useEffect(() => {
+    const current=dialog.current;
+    if(open){
+      if(!current?.open)current?.showModal();
+      // The resize grip precedes Close in the DOM. Native dialog opening
+      // must focus the dismiss action; the grip remains keyboard reachable.
+      current?.querySelector<HTMLButtonElement>('.chooser-close')?.focus();
+    }else if(current?.open)current.close();
+  }, [open]);
   if (typeof document === 'undefined') return null;
   const contents=<><button type="button" className="chooser-close" aria-label="Close workspace selector" onClick={onClose}>
       <Glyph name="close" size={18} />
