@@ -1455,8 +1455,8 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
   }
 }
 
-// 2026-11-21 follow-up: header identity and unambiguous navigation affordance.
-// The existing desktop bookmark strip and docks are not touched.
+/* 2026-11-21 follow-up: align header identity and restore navigation toggle.
+   Existing desktop bookmarks and docks remain untouched. */
 .workspace-shell .sterling-header-row > .sterling-classic-nav-trigger {
   display:inline-flex !important;
   flex:0 0 44px !important;
@@ -1514,8 +1514,7 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
   }
 }
 
-// Icon-only close actions: no boxed/square outlines or filled chrome.
-// Retain the full hit target and keyboard focus indication.
+/* Borderless sheet close icons. Preserve hit target and visible keyboard focus. */
 :is(
   .sterling-profile-modal .profile-close-btn,
   .workspace-dialog .chooser-close,

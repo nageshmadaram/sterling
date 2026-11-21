@@ -1586,7 +1586,7 @@ html.radio-tv-layout .radio-queue-tabs button:focus-visible {
   }
 }
 
-// Borderless icon-only dismiss controls across Radio/TV feature sheets.
+/* Borderless icon-only dismiss controls across Radio/TV feature sheets. */
 :is(
   dialog.media-comfort > header button[data-close],
   dialog.media-guide-dialog > header button[aria-label^="Close"],
