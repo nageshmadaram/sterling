@@ -590,14 +590,26 @@ button,a{-webkit-tap-highlight-color:transparent}
     padding:0!important;
     white-space:nowrap;
   }
-  body .workspace-shell .workspace-header .workspace-wordmark > span:first-child,
-  body .workspace-shell .sterling-header-row > .sterling-home-button.workspace-wordmark > span:first-child {
+  /* Reserve the 26px slot only for an actual logo wrapper.
+     In Classic Arc, the first child is the SterlingHQ text itself. */
+  body .workspace-shell .workspace-header .workspace-wordmark > span:first-child:not(.sterling-brand-text),
+  body .workspace-shell .sterling-header-row > .sterling-home-button.workspace-wordmark > span:first-child:not(.sterling-brand-text) {
     display:inline-flex!important;
     width:26px;
     height:26px;
     flex:0 0 26px;
     align-items:center;
     justify-content:center;
+  }
+  /* Guarantee a full intrinsic text box for the single-span wordmark,
+     including Android's font/viewport scaling and non-Stellar themes. */
+  body .workspace-shell .sterling-header-row > .sterling-home-button.workspace-wordmark > .sterling-brand-text {
+    display:inline-block!important;
+    width:auto!important;
+    height:auto!important;
+    min-width:max-content!important;
+    flex:0 0 auto!important;
+    white-space:nowrap!important;
   }
   body .workspace-shell .workspace-header .workspace-current.workspace-active-name,
   body .workspace-shell .sterling-header-row .workspace-current.workspace-active-name {
