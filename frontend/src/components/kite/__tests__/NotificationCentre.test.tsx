@@ -57,10 +57,10 @@ describe('notification bell', () => {
     fireEvent.click(bell);
     const panel = screen.getByRole('dialog', { name: 'Notification centre' });
     const grip=screen.getByRole('slider',{name:'Notifications window height'});
-    expect(grip).toHaveAttribute('aria-valuenow','72');
+    expect(grip).toHaveAttribute('aria-valuenow','100');
     fireEvent.keyDown(grip,{key:'End'});
-    expect(grip).toHaveAttribute('aria-valuenow','95');
-    expect(panel.style.getPropertyValue('--kite-sheet-height')).toBe('95dvh');
+    expect(grip).toHaveAttribute('aria-valuenow','100');
+    expect(panel.style.getPropertyValue('--kite-sheet-height')).toBe('100dvh');
     expect(panel.querySelector('.kite-sheet-body')).toBeInTheDocument();
     expect(panel).toHaveTextContent('Operator pressed the kill switch');
     expect(panel).toHaveTextContent('New trading is blocked');

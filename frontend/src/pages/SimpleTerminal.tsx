@@ -23,6 +23,7 @@ import { SpectrumNavigation } from '../components/sim/SpectrumNavigation';
 import { SimBanner } from '../components/sim/SimBanner';
 import '../styles/terminal.css';
 import { MobileExperienceMenu } from '../components/kite/MobileExperienceMenu';
+import {ClassicMobileNavigation} from '../components/kite/ClassicMobileNavigation';
 import { AccountMenu } from '../components/AccountMenu';
 import { ThemeToggle } from '../components/kite/ThemeToggle';
 import { useMobileExperience } from '../store/useMobileExperience';
@@ -352,11 +353,14 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
           display: 'flex', alignItems: 'center', gap: 16,
           height: 56, minHeight: 56, boxSizing: 'border-box', padding: '0 16px',
         }}>
-          {!applicationSidebar&&<button type="button" className="sterling-home-button workspace-wordmark" aria-label="SterlingHQ Home" title="Choose workspace"
-            onClick={openFromLogo}>
-            <SterlingLogo size={26} />
-            <span className="sterling-brand-text">SterlingHQ</span>
-          </button>}
+          {!applicationSidebar&&<>
+            {!stellarLayout&&!(stellarAppearance==='lightv2'&&selectedTheme==='light')&&
+              <ClassicMobileNavigation activeNav={kiteNav} onNavClick={handleKiteNav}/>}
+            <button type="button" className="sterling-home-button workspace-wordmark"
+              aria-label="SterlingHQ choose workspace" title="Choose workspace" onClick={openFromLogo}>
+              <span className="sterling-brand-text">SterlingHQ</span>
+            </button>
+          </>}
           {kiteOnly && <span className="workspace-current workspace-active-name" data-testid="kite-current-workspace" aria-current="page">Kite</span>}
           {!kiteOnly && (spectrum === 'kite' ? <SpectrumNavigation workspace={spectrum} onSelect={chooseSpectrum} /> : <div className="sterling-media-destinations"><SpectrumNavigation workspace={spectrum} onSelect={chooseSpectrum} /></div>)}
 

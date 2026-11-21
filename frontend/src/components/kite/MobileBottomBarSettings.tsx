@@ -93,7 +93,7 @@ export function MobileBottomBarSettings(){
  * opens the full shortcut editor in an independently scrolling sheet. */
 export function MobileBottomBarSettingsButton(){
   const [open,setOpen]=useState(false);
-  const {height,setHeight,reset}=useKiteSheetHeight(72);
+  const {height,setHeight,reset}=useKiteSheetHeight(100);
   const panelRef=useRef<HTMLElement>(null);
   const close=useCallback(()=>setOpen(false),[]);
   useMobileBackLayer(open,close,'kite-bottom-bar-settings');

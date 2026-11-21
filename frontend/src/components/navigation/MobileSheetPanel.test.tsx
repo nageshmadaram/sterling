@@ -23,6 +23,7 @@ describe('shared mobile sheet geometry',()=>{
     expect(snapHeight('peek',viewport)).toBeLessThan(snapHeight('medium',viewport));
     expect(snapHeight('medium',viewport)).toBeLessThan(snapHeight('expanded',viewport));
     expect(nearestSheetSnap(snapHeight('expanded',viewport),viewport)).toBe('expanded');
+    expect(snapHeight('expanded',viewport)).toBe(viewport-8);
     expect(nearestSheetSnap(snapHeight('peek',viewport),viewport)).toBe('peek');
   });
 
@@ -44,13 +45,13 @@ describe('shared mobile sheet geometry',()=>{
     const view=render(<Fixture/>);
     const handle=screen.getByRole('slider',{name:'Resize account sheet'});
     const form=screen.getByRole('textbox',{name:'Name'});
-    expect(handle).toHaveAttribute('aria-valuenow','62');
+    expect(handle).toHaveAttribute('aria-valuenow','100');
     fireEvent.keyDown(handle,{key:'ArrowUp'});
-    expect(handle).toHaveAttribute('aria-valuenow','94');
+    expect(handle).toHaveAttribute('aria-valuenow','100');
     fireEvent.keyDown(handle,{key:'Home'});
     expect(handle).toHaveAttribute('aria-valuenow','33');
     fireEvent.keyDown(handle,{key:'End'});
-    expect(handle).toHaveAttribute('aria-valuenow','94');
+    expect(handle).toHaveAttribute('aria-valuenow','100');
     expect(screen.getByRole('textbox',{name:'Name'})).toBe(form);
     expect(view.container.querySelector('.sterling-mobile-sheet-panel')).toBeInTheDocument();
   });

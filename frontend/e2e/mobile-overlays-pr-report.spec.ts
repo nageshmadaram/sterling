@@ -8,71 +8,48 @@ test.beforeEach(async({page})=>{
   await page.emulateMedia({reducedMotion:'reduce'});
 });
 
-test('mobile chooser and every account tab stay in the viewport and appearance scrolls',async({page})=>{
+test('mobile chooser and isolated account pages stay within the header-safe viewport',async({page})=>{
   await mockGuidelinesApp(page,'light',false,false,true,{
     sterling_appearance_v1:JSON.stringify({base:'light',preset:'',interfaceGuidelines:true,startScreen:'chooser',motion:'off'}),
   });
   await page.goto('/');
   const chooser=page.getByRole('dialog',{name:'Choose your workspace'});
   await expect(chooser).toBeVisible();
+  await expect(chooser.getByText('Current workspace')).toHaveCount(0);
   const chooserBox=await chooser.boundingBox();
   expect(chooserBox).not.toBeNull();
   expect(chooserBox!.x).toBeGreaterThanOrEqual(0);
   expect(chooserBox!.x+chooserBox!.width).toBeLessThanOrEqual(391);
   await page.keyboard.press('Escape');
   await page.getByRole('button',{name:'Menu',exact:true}).click();
-  await page.getByRole('dialog',{name:'Account and navigation'})
-    .getByRole('button',{name:/^Appearance(?:\s|$)/}).click();
   const profile=page.getByRole('dialog',{name:'SterlingHQ profile'});
+  await expect(profile.getByRole('region',{name:'SterlingHQ account overview'})).toBeVisible();
   const panel=profile.locator('.profile-panel-redesign');
   await expect(panel).toBeVisible();
   const bounds=await panel.boundingBox();
   expect(bounds).not.toBeNull();
   expect(bounds!.x).toBeGreaterThanOrEqual(0);
   expect(bounds!.x+bounds!.width).toBeLessThanOrEqual(391);
+  expect(bounds!.y).toBeGreaterThanOrEqual(48);
   expect(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
-  // The appearance body and icon gallery load through Suspense. The dialog
-  // shell can become visible before those lazy children create any overflow.
-  await expect(profile.getByRole('heading',{name:'Themes & appearance'})).toBeVisible();
-  await expect(profile.locator('.appearance-grid .appearance-tile').first()).toBeVisible();
-  await expect.poll(()=>panel.evaluate(el=>el.scrollHeight-el.clientHeight)).toBeGreaterThan(1);
-  await panel.evaluate(el=>{el.scrollTop=el.scrollHeight;});
-  await expect.poll(()=>panel.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
-  for(const name of ['Profile','Security','Sessions','Appearance']){
-    await profile.getByRole('tab',{name,exact:true}).click();
-    await expect(profile.getByRole('tab',{name,exact:true})).toHaveAttribute('aria-selected','true');
-    await expect(profile.getByRole('tabpanel',{name,exact:true})).toBeVisible();
-    await expect.poll(()=>panel.evaluate(el=>el.scrollTop)).toBe(0);
-    // Preserve the strict horizontal-overflow contract. If a tab violates it,
-    // report the responsible tab and off-panel nodes without exposing any
-    // input values, credentials, user data, or production traffic.
-    try {
-      await expect.poll(()=>panel.evaluate(el=>el.scrollWidth-el.clientWidth),{
-        message:`No horizontal overflow inside the ${name} account tab`,
-      }).toBeLessThanOrEqual(1);
-    } catch(error) {
-      const geometry=await panel.evaluate(el=>{
-        const box=el.getBoundingClientRect();
-        const offenders=[...el.querySelectorAll('*')]
-          .filter(node=>node.getClientRects().length>0)
-          .map(node=>{
-            const rect=node.getBoundingClientRect();
-            return {tag:node.tagName.toLowerCase(),
-              className:(node.getAttribute('class')||'').slice(0,100),
-              overRight:Math.round((rect.right-box.right)*10)/10,
-              overLeft:Math.round((box.left-rect.left)*10)/10,
-              width:Math.round(rect.width)};
-          })
-          .filter(node=>node.overRight>1||node.overLeft>1)
-          .sort((a,b)=>Math.max(b.overRight,b.overLeft)-Math.max(a.overRight,a.overLeft))
-          .slice(0,16);
-        return {clientWidth:el.clientWidth,scrollWidth:el.scrollWidth,
-          boxWidth:Math.round(box.width),offenders};
-      });
-      console.error(`PROFILE_TAB_OVERFLOW ${name} ${JSON.stringify(geometry)}`);
-      throw error;
+  const routes=[
+    {button:'My profile',region:'My profile'},
+    {button:'Appearance Studio',region:'Appearance'},
+    {button:'Navigation & shortcuts',region:'Navigation & shortcuts'},
+    {button:'Account security',region:'Account security'},
+    {button:'Active sessions',region:'Active sessions'},
+  ];
+  for(const route of routes){
+    await profile.getByRole('button',{name:route.button,exact:true}).click();
+    await expect(profile.getByRole('region',{name:route.region,exact:true})).toBeVisible();
+    await expect(profile.getByRole('tablist',{name:'Account settings sections'})).toHaveCount(0);
+    for(const other of routes.filter(row=>row.region!==route.region)){
+      await expect(profile.getByRole('region',{name:other.region,exact:true})).toHaveCount(0);
     }
-    await panel.evaluate(el=>{el.scrollTop=el.scrollHeight;});
+    const width=await panel.evaluate(el=>el.scrollWidth-el.clientWidth);
+    expect(width,route.button+' horizontal overflow').toBeLessThanOrEqual(1);
+    await profile.getByRole('button',{name:'Back to account settings'}).click();
+    await expect(profile.getByRole('region',{name:'SterlingHQ account overview'})).toBeVisible();
   }
 });
 
@@ -134,7 +111,7 @@ test('active Echo workspace has a Home-style selected state in mobile chooser',a
   const active=chooser.getByRole('link',{name:'Open Echo',exact:true});
   await expect(active).toHaveAttribute('aria-current','page');
   await expect(active).toHaveClass(/is-current/);
-  await expect(active.getByText('Current workspace')).toBeVisible();
+  await expect(active.getByText('Current workspace')).toHaveCount(0);
   await expect(active).toHaveCSS('background-color','rgb(255, 244, 238)');
   await expect(chooser.getByRole('link',{name:'Open Space',exact:true})).not.toHaveClass(/is-current/);
 });

@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {Glyph} from '../../art/glyphs/Glyph';
+import {SterlingLogo} from '../SterlingLogo';
 import {useNavigationSwipe} from '../../hooks/useNavigationSwipe';
 import {useMobileBackLayer} from '../../hooks/useMobileBackLayer';
 import {useModalLayer} from '../../hooks/useModalLayer';
@@ -33,7 +34,14 @@ export function ClassicMobileNavigation({activeNav,onNavClick}:{
     .map(id=>eligible.find(page=>page.id===id))
     .filter((page):page is (typeof eligible)[number]=>!!page);
   const close=()=>setOpen(false);
-  useNavigationSwipe(true,open,drawerRef,()=>setOpen(true),close);
+  const [mobile,setMobile]=useState(()=>window.matchMedia?.('(max-width:900px)').matches??false);
+  useEffect(()=>{
+    const query=window.matchMedia?.('(max-width:900px)');
+    const sync=()=>setMobile(query?.matches??false);
+    query?.addEventListener?.('change',sync);
+    return()=>query?.removeEventListener?.('change',sync);
+  },[]);
+  useNavigationSwipe(mobile,open,drawerRef,()=>setOpen(true),close);
   useMobileBackLayer(open,close,'classic-mobile-navigation');
   useModalLayer(open,drawerRef,close);
   useEffect(()=>{
@@ -44,11 +52,6 @@ export function ClassicMobileNavigation({activeNav,onNavClick}:{
     const destination=eligible.find(item=>item.id===id);
     if(!destination)return;
     close();onNavClick(destination.id);
-  };
-  const account=(section:'navigation'|'appearance'|'profile')=>{
-    close();
-    requestAnimationFrame(()=>window.dispatchEvent(
-      new CustomEvent('sterling-open-profile',{detail:{section}})));
   };
   const links=(items:typeof eligible)=>items.map(({id,label})=>
     <button key={id} type="button" aria-current={activeNav===id?'page':undefined}
@@ -69,7 +72,7 @@ export function ClassicMobileNavigation({activeNav,onNavClick}:{
           role="dialog" aria-modal="true" tabIndex={-1}
           aria-label="Arc navigation" className="sterling-classic-nav-drawer">
           <header className="sterling-classic-nav-header">
-            <strong>Navigation</strong>
+            <span className="sterling-classic-nav-brand"><SterlingLogo size={25}/><strong>Navigation</strong></span>
             <button type="button" aria-label="Close navigation" onClick={close}>
               <Glyph name="close" size={20}/>
             </button>
@@ -88,20 +91,6 @@ export function ClassicMobileNavigation({activeNav,onNavClick}:{
               </details>;
             })}
           </nav>
-          <section className="sterling-classic-nav-actions" aria-label="Navigation and account settings">
-            <button type="button" onClick={()=>account('navigation')}>
-              <Glyph name="settings" size={18}/><span>Customize navigation & shortcuts</span>
-            </button>
-            <button type="button" onClick={()=>account('appearance')}>
-              <Glyph name="sparkles" size={18}/><span>Appearance Studio</span>
-            </button>
-            <button type="button" onClick={()=>account('profile')}>
-              <Glyph name="user" size={18}/><span>Profile & account</span>
-            </button>
-            <button type="button" onClick={()=>{close();requestAnimationFrame(openKiteStatusCard);}}>
-              <Glyph name="shield" size={18}/><span>Broker connection</span>
-            </button>
-          </section>
         </aside>
       </div>,document.body)}
   </>;

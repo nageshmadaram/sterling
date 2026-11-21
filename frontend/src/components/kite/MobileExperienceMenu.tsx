@@ -3,10 +3,6 @@ import {createPortal} from 'react-dom';
 import {useExperienceOptions} from '../../store/useExperienceOptions';
 import {NAV_OPTIONS,orderedNavigation} from '../../store/useExperienceOptions';
 import {AccountMenu} from '../AccountMenu';
-import {useAppearance} from '../../appearance/store';
-import {useTheme} from '../../store/useStore';
-import {isActiveWorkbenchAppearance} from '../../styles/workbenchTheme';
-import {ClassicMobileNavigation} from './ClassicMobileNavigation';
 import type {NavItem} from './KiteLayout';
 
 const pages=NAV_OPTIONS.map(([id,label])=>({id,label}));
@@ -21,10 +17,6 @@ export function MobileExperienceMenu({activeNav,onNavClick,onSearch}:{
   onSearch?:()=>void;
 }){
   const options=useExperienceOptions(s=>s.options);
-  const preset=useAppearance(s=>s.settings.preset);
-  const theme=useTheme();
-  const hasShellDrawer=isActiveWorkbenchAppearance(preset,theme)||
-    (preset==='lightv2'&&theme==='light');
   const [host,setHost]=useState<HTMLElement|null>(null);
   useEffect(()=>setHost(document.getElementById('sterling-mobile-header-actions')),[]);
   // Preserve the route owner's eligibility gates and don't accidentally
@@ -33,7 +25,6 @@ export function MobileExperienceMenu({activeNav,onNavClick,onSearch}:{
   const active=pagesEligible.some(item=>item.id===activeNav);
   return host?createPortal(
     <div className="sterling-mobile-controls">
-      {!hasShellDrawer&&<ClassicMobileNavigation activeNav={activeNav} onNavClick={onNavClick}/>}
       <button type="button" className="sterling-mobile-search" aria-label="Search watchlist"
         onClick={onSearch||(()=>window.dispatchEvent(new Event('kite-open-watchlist-search')))}>⌕</button>
       <AccountMenu showEurope/>

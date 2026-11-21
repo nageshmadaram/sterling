@@ -65,7 +65,7 @@ export function KiteSessionGuard({ onOpenAccountSettings }: { onOpenAccountSetti
   const notifiedRef = useRef(false);
   const graceTimer = useRef<number | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
-  const {height,setHeight}=useKiteSheetHeight(95);
+  const {height,setHeight}=useKiteSheetHeight(100);
   const [userResized, setUserResized] = useState(false);
 
   const hasAccount = !!effectiveAccountId;
@@ -92,7 +92,7 @@ export function KiteSessionGuard({ onOpenAccountSettings }: { onOpenAccountSetti
 
   useEffect(() => {
     if (isOpen) {
-      setHeight(connected ? 56 : 95);
+      setHeight(connected ? 56 : 100);
       setUserResized(false);
       setMounted(true);
       setLeaving(false);
@@ -181,7 +181,7 @@ export function KiteSessionGuard({ onOpenAccountSettings }: { onOpenAccountSetti
   // slider value in sync with the content-first connected presentation,
   // but never override a height deliberately selected by the operator.
   useEffect(() => {
-    if (isOpen && !userResized && !showRelogin) setHeight(connected ? 56 : 95);
+    if (isOpen && !userResized && !showRelogin) setHeight(connected ? 56 : 100);
   }, [isOpen, connected, userResized, showRelogin, setHeight]);
   useEffect(() => { logout.reset?.(); }, [connected, status?.account_id]);
 
@@ -237,7 +237,7 @@ export function KiteSessionGuard({ onOpenAccountSettings }: { onOpenAccountSetti
       role="dialog" aria-modal="true" aria-label="Zerodha Kite Status" onClick={handleDismiss}>
       <div ref={panelRef} className="kite-session-panel kite-sheet-panel"
         data-compact-connected={compactConnected ? 'true' : 'false'}
-        style={{'--kite-sheet-height':`${isLoginVisible && !userResized ? 95 : height}dvh`} as React.CSSProperties}
+        style={{'--kite-sheet-height':`${isLoginVisible && !userResized ? 100 : height}dvh`} as React.CSSProperties}
         onClick={e => e.stopPropagation()} onKeyDown={e => {
         if (e.key !== 'Tab') return;
         const items = Array.from(panelRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),summary,a[href]') ?? []).filter(el => el.getClientRects().length > 0);
@@ -245,7 +245,7 @@ export function KiteSessionGuard({ onOpenAccountSettings }: { onOpenAccountSetti
         if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
         else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
       }}>
-        <KiteSheetGrip height={isLoginVisible && !userResized ? 95 : height}
+        <KiteSheetGrip height={isLoginVisible && !userResized ? 100 : height}
           onHeightChange={next => { setUserResized(true); setHeight(next); }}
           label="Kite status window height"/>
         <header className="kite-session-header">
@@ -288,7 +288,7 @@ export function KiteSessionGuard({ onOpenAccountSettings }: { onOpenAccountSetti
             {!loginRequested && <button type="button" onClick={() => {
               const next = !showRelogin;
               setShowRelogin(next);
-              if (next) { setHeight(95); setUserResized(false); }
+              if (next) { setHeight(100); setUserResized(false); }
               logout.reset?.();
             }}>{showRelogin ? 'Hide broker login' : 'Use another account'}</button>}
             {!protectedLogout && <button type="button" disabled={logout.isPending} onClick={() => logout.mutate(undefined, { onSuccess: () => {
