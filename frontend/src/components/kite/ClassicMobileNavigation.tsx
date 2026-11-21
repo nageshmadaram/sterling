@@ -26,7 +26,7 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
   const [leaving,setLeaving]=useState(false);
   const [query,setQuery]=useState('');
   const [expanded,setExpanded]=useState<Record<string,boolean>>({
-    pinned:true,trading:false,research:false,system:false,
+    pinned:true,trading:true,research:false,system:false,
   });
   const [online,setOnline]=useState(()=>typeof navigator!=='undefined' && navigator.onLine);
   const drawerRef=useRef<HTMLElement>(null);
@@ -45,7 +45,15 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
       page.id.toLocaleLowerCase().includes(trimmed))
     :[];
   const close=()=>{if(open)setLeaving(true);setOpen(false);};
-  const launch=()=>{setQuery('');setLeaving(false);setOpen(true);};
+  const launch=()=>{
+    setQuery('');setLeaving(false);
+    // If the active route is not pinned, reveal its category for orientation.
+    if(!options.pinnedNavigation.includes(activeNav)){
+      const currentGroup=GROUPS.find(group=>(group.ids as readonly string[]).includes(activeNav));
+      if(currentGroup)setExpanded(previous=>({...previous,[currentGroup.id]:true}));
+    }
+    setOpen(true);
+  };
   const showing=open||leaving;
 
   useNavigationSwipe(true,open,drawerRef,launch,close);
@@ -91,8 +99,13 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
       else window.dispatchEvent(new Event('kite-open-watchlist-search'));
     });
   };
-  const links=(items:typeof eligible)=>items.map(({id,label})=>{
-    const current=activeNav===id;
+  // Pinned shortcuts are intentional duplicates of their primary destinations.
+  // Only one visible copy receives aria-current and the orange active state.
+  const activePrimaryVisible=GROUPS.some(group=>
+    expanded[group.id] && (group.ids as readonly string[]).includes(activeNav));
+  const links=(items:typeof eligible,section='primary')=>items.map(({id,label})=>{
+    const current=activeNav===id && (section==='pinned'
+      ? !activePrimaryVisible : section==='primary' || Boolean(expanded[section]));
     const isPinned=options.pinnedNavigation.includes(id);
     return <div className="sterling-classic-nav-item" data-current={current} key={id}>
       <button type="button" className="sterling-classic-nav-link"
@@ -109,7 +122,7 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
     </div>;
   });
   const group=(id:string,label:string,items:typeof eligible,divider=false)=>{
-    if(items.length===0)return null;
+    if(items.length===0 && id!=='pinned')return null;
     const isExpanded=expanded[id]??false;
     const headingId='sterling-nav-heading-'+id;
     return <section className="sterling-classic-nav-section" key={id}
@@ -122,7 +135,11 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
       <div className="sterling-classic-nav-collapse"
         id={'sterling-nav-content-'+id} role="region" aria-labelledby={headingId}
         aria-hidden={!isExpanded} inert={!isExpanded}>
-        <div className="sterling-classic-nav-section-items">{links(items)}</div>
+        <div className="sterling-classic-nav-section-items">
+          {items.length ? links(items,id) :
+            <button type="button" className="sterling-classic-nav-empty"
+              onClick={()=>account('navigation')}>Choose pages to pin</button>}
+        </div>
       </div>
     </section>;
   };
@@ -146,16 +163,19 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
               <span className="sterling-classic-nav-mark" aria-hidden="true">&gt;_</span>
               <strong>SterlingHQ</strong>
             </span>
+             <button type="button" className="sterling-classic-nav-close"
+              aria-label="Close navigation" onClick={close}>
+              <Glyph name="close" size={18} weight={1.75}/>
+            </button>
+          </header>
+          <div className="sterling-classic-nav-context">
+            <span>YOUR WORKSPACE</span>
             <span className="sterling-classic-nav-network"
               data-online={online} title="Browser network only; broker connection not verified">
               <span className="sterling-classic-nav-network-dot" aria-hidden="true"/>
               {online?'Online':'Offline'}
             </span>
-            <button type="button" className="sterling-classic-nav-close"
-              aria-label="Close navigation" onClick={close}>
-              <Glyph name="close" size={18} weight={1.75}/>
-            </button>
-          </header>
+          </div>
           <div className="sterling-classic-nav-search">
             <Glyph name="search" size={17} weight={1.75}/>
             <input type="search" value={query} aria-label="Search navigation pages"
@@ -182,16 +202,16 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
                 <Glyph name="search" size={18}/><span>Search symbols in watchlist</span>
               </button>}
             </div>:<>
-              {group('pinned','Pinned',pinned,true)}
-              {GROUPS.map(item=>group(item.id,item.label,
+              {GROUPS.map((item,index)=>group(item.id,item.label,
                 eligible.filter(page=>(item.ids as readonly string[]).includes(page.id) &&
-                  !options.pinnedNavigation.includes(page.id) && !FOOTER_IDS.has(page.id))))}
+                  !FOOTER_IDS.has(page.id)),index>0))}
+              {group('pinned','Pinned',pinned,true)}
             </>}
           </nav>
           <footer className="sterling-classic-nav-footer" aria-label="Navigation and account settings">
             <div className="sterling-classic-nav-footer-primary">
               {footer.map(({id,label})=><button type="button" key={id}
-                aria-current={id===activeNav?'page':undefined}
+                aria-current={id===activeNav && !(trimmed && results.some(page=>page.id===id))?'page':undefined}
                 onClick={()=>navigate(id)}>
                 {id==='connect'?<Glyph name="settings" size={18} weight={1.75}/>:
                   <NavigationIcon id={id} size={18}/>}
