@@ -570,7 +570,7 @@ test('TV menu resizes and player exposes honest programme info and instant PiP',
    const overlay=document.querySelector('#tv-mobile-sheet')!.getBoundingClientRect();
    const header=document.querySelector('#tv-mobile-shell .tm-top');
    const headerVisible=header&&getComputedStyle(header).display!=='none'&&header.getClientRects().length>0;
-   const headerBottom=headerVisible?Math.max(0,header.getBoundingClientRect().bottom):0;
+   const headerBottom=headerVisible?Math.max(0,header!.getBoundingClientRect().bottom):0;
    const availableBottom=Math.min(innerHeight,overlay.bottom);
    const safeTop=Math.max(overlay.top,headerBottom);
    const style=getComputedStyle(node);
