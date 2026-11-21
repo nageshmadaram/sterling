@@ -1,10 +1,14 @@
 import {signOutThisBrowser} from '../../utils/signOut';
+import {resetSignedOutBrowserRoute} from '../../utils/authNavigation';
 import { useModalLayer } from '../../hooks/useModalLayer';
 import { useAppearance } from '../../appearance/store';
 import { useStore } from '../../store/useStore';
+import {useAppInstall} from '../../store/useAppInstall';
+import {Glyph} from '../../art/glyphs/Glyph';
 import { isActiveWorkbenchAppearance } from '../../styles/workbenchTheme';
 import { ACCOUNT_SECTIONS, StellarAccountHeading, accountSectionFromLocation, setAccountLocation, type AccountSection } from '../stellar/StellarAccountHeading';
 import { useMobileBackLayer } from '../../hooks/useMobileBackLayer';
+import {MobileSheetPanel} from '../navigation/MobileSheetPanel';
 import { ProfilePhotoCropper } from './ProfilePhotoCropper';
 
 import { Icons8Icon } from '../icons8/Icons8Icon';
@@ -14,13 +18,17 @@ import { disconnectPushDevice } from './PushSettings';
 import { lazy, Suspense, useState, useEffect, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../utils/api';
-import { setAuthTokens, clearAuthTokens, type SterlingTokens } from '../../utils/auth';
+import { setAuthTokens, clearAuthTokens, clearBrowserNavigationSession, type SterlingTokens } from '../../utils/auth';
 import type { List, User } from './SterlingUsersPanel';
 // The 1,393-entry SVG catalog is only needed when Appearance is opened.
 const Icons8ProfileSection = lazy(() =>
   import('../icons8/Icons8ProfileSection').then(module => ({ default: module.Icons8ProfileSection })));
 const AppearanceSettings = lazy(() =>
   import('./AppearanceSettings').then(module => ({default: module.AppearanceSettings})));
+const NavigationSettings = lazy(() =>
+  import('./NavigationSettings').then(module => ({default: module.NavigationSettings})));
+const MobileBottomBarSettings = lazy(() =>
+  import('./MobileBottomBarSettings').then(module => ({default: module.MobileBottomBarSettings})));
 
 type Profile = { username: string; display_name: string; photo: string; role: string; user_id: string };
 
@@ -49,6 +57,8 @@ function SectionHeader({ icon, label }: { icon: string; label: string }) {
 export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigger?: boolean; mediaKind?: 'tv' | 'radio' } = {}) {
   const q = useSterlingProfile();
   const qc = useQueryClient();
+  const install=useAppInstall();
+  const [installNote,setInstallNote]=useState('');
   const { options: icons8, setCuratedAvatar } = useIcons8Experience();
   const preset = useAppearance(state => state.settings.preset);
   const base = useStore(state => state.theme);
@@ -73,10 +83,13 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
   // Clear only account links created or restored by this panel when closing.
   const [hasAccountLocation, setHasAccountLocation] = useState(false);
   const [narrowSettings, setNarrowSettings] = useState(() => window.matchMedia?.('(max-width:700px)').matches ?? false);
+  const [mobileSheet,setMobileSheet]=useState(()=>window.matchMedia?.('(max-width:900px)').matches ?? false);
+  const tabSections:AccountSection[]=['profile','appearance','navigation','security','sessions'];
 
   const trigger = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const initialized = useRef(false);
+  const sectionStack = useRef<AccountSection[]>([]);
 
   // ── Effects ─────────────────────────────────────────────────────────────────
 
@@ -95,6 +108,13 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
   }, [open, q.data]);
 
   useEffect(() => {
+    const sheetMedia=window.matchMedia?.('(max-width:900px)');
+    const updateSheet=()=>setMobileSheet(sheetMedia?.matches??false);
+    sheetMedia?.addEventListener?.('change',updateSheet);
+    return()=>sheetMedia?.removeEventListener?.('change',updateSheet);
+  }, []);
+
+  useEffect(() => {
     const media = window.matchMedia?.('(max-width:700px)');
     const update = () => setNarrowSettings(media?.matches ?? false);
     media?.addEventListener?.('change', update);
@@ -104,6 +124,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
   useEffect(() => {
     const show = (event:Event) => {
       const requested=(event as CustomEvent<{section?:AccountSection}>).detail?.section;
+      sectionStack.current=[];
       setHasAccountLocation(stellar || !!requested);
       if (stellar || requested) {
         const section=requested && ACCOUNT_SECTIONS.includes(requested) ? requested : accountSectionFromLocation() ?? 'profile';
@@ -125,32 +146,48 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
   const dirty = profileDirty || securityDirty;
 
   useEffect(() => {
-    if (!stellar || !open || !dirty) return;
+    if (!(stellar||mobileSheet) || !open || !dirty) return;
     const preventLoss = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
     window.addEventListener('beforeunload', preventLoss);
     return () => window.removeEventListener('beforeunload', preventLoss);
-  }, [stellar, open, dirty]);
+  }, [stellar, mobileSheet, open, dirty]);
 
   // ── Handlers ─────────────────────────────────────────────────────────────────
   const close = () => {
+    sectionStack.current=[];
     setCropFile(null); setOpen(false); setDiscardPrompt(false); setHasAccountLocation(false); setPendingAvatarId(null); setCurrent(''); setPassword(''); setConfirm('');
     if (hasAccountLocation) setAccountLocation();
+    // Notify the invoking account sheet only after all dirty/busy/crop guards
+    // have allowed an actual close; never publish account field values.
+    window.dispatchEvent(new Event('sterling-profile-closed'));
     // useModalLayer restores the actual opener, including the application
     // navigation trigger. Forcing the avatar here overrides that restoration.
   };
 
   const requestClose = () => {
-    if (stellar) setAccountLocation(activeSection);
-    if (cropFile) { setCropFile(null); return stellar ? false : undefined; }
+    if (stellar||mobileSheet) setAccountLocation(activeSection);
+    if (cropFile) { setCropFile(null); return stellar||mobileSheet ? false : undefined; }
     if (discardPrompt) { setDiscardPrompt(false); return false; }
-    if (stellar && busy) return false;
-    if (stellar && dirty) { setDiscardPrompt(true); return false; }
+    if ((stellar||mobileSheet) && busy) return false;
+    if ((stellar||mobileSheet) && dirty) { setDiscardPrompt(true); return false; }
     close();
   };
 
   const selectSection = (section: AccountSection) => {
+    if (section===activeSection || ((stellar||mobileSheet) && busy))return;
+    if (mobileSheet && open) sectionStack.current.push(activeSection);
     setActiveSection(section);
-    if (stellar) setAccountLocation(section);
+    if (stellar||mobileSheet) setAccountLocation(section);
+  };
+  const handleMobileBack = () => {
+    if (mobileSheet && open && !cropFile && !discardPrompt && !busy && sectionStack.current.length) {
+      const previous=sectionStack.current.pop()!;
+      setActiveSection(previous);
+      if (stellar||mobileSheet) setAccountLocation(previous);
+      // The mobile Back layer remains armed for the next nested Back press.
+      return false;
+    }
+    return requestClose();
   };
 
   // Tab bodies vary greatly in length (Appearance can exceed several screens).
@@ -215,11 +252,11 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
   });
 
   const label = q.data?.display_name || q.data?.username || 'SterlingHQ account';
-  useMobileBackLayer(open, requestClose, 'profile');
+  useMobileBackLayer(open, handleMobileBack, 'profile');
   useModalLayer(open, panelRef, requestClose);
 
   // ── Tab security validity ────────────────────────────────────────────────────
-  const secureDisabled = busy || (stellar && !q.data) || !current || (!password && username === q.data?.username) || password !== confirm || (!!password && password.length < 12);
+  const secureDisabled = busy || ((stellar||mobileSheet) && !q.data) || !current || (!password && username === q.data?.username) || password !== confirm || (!!password && password.length < 12);
 
   // ── Trigger button ───────────────────────────────────────────────────────────
   const triggerBtn = !hiddenTrigger && (
@@ -254,7 +291,8 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
       {triggerBtn}
       {createPortal(
         <div
-          className="appearance-modal sterling-profile-modal"
+          id="sterling-profile-dialog"
+          className={`appearance-modal sterling-profile-modal${mobileSheet ? " sterling-mobile-sheet-modal" : ""}`}
           role="dialog"
           aria-modal="true"
           aria-label={cropFile ? 'Crop profile picture' : discardPrompt ? 'Unsaved account changes' : 'SterlingHQ profile'}
@@ -272,7 +310,10 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
             }
           }}
         >
-          <div ref={panelRef} tabIndex={-1} className="profile-panel profile-panel-redesign" style={{ background: 'var(--k-bg)', color: 'var(--k-text)' }}>
+          <MobileSheetPanel panelRef={panelRef} mobile={mobileSheet}
+            label="account" initialSnap="medium" onDismiss={requestClose}
+            className="profile-panel profile-panel-redesign"
+            style={{ background: 'var(--k-bg)', color: 'var(--k-text)' }}>
 
             {/* ── Crop screen ── */}
             {cropFile ? (
@@ -297,13 +338,16 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                 {/* ── Panel header ── */}
                 <div className="profile-panel-header">
                   <div className="profile-panel-title">
+                    {mobileSheet && sectionStack.current.length>0 && <button type="button"
+                      className="sterling-account-sheet-back" aria-label="Previous account section"
+                      onClick={handleMobileBack}><Glyph name="chevron-left" size={18}/></button>}
                     <PI name="user" size={16} />
                     <span>Account settings</span>
                   </div>
                   <button
                     type="button"
                     onClick={requestClose}
-                    disabled={stellar && busy}
+                    disabled={(stellar||mobileSheet) && busy}
                     aria-label="Close profile"
                     className="profile-close-btn"
                   >
@@ -314,7 +358,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                   </button>
                 </div>
 
-                <p className="profile-panel-intro">Manage your identity, appearance, security and active sessions.</p>
+                {activeSection!=='overview' && <p className="profile-panel-intro">Manage your identity, appearance, security and active sessions.</p>}
 
                 {/* ── Hero: avatar + name + role ── */}
                 <div className="profile-hero">
@@ -343,15 +387,15 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                 )}
 
                 {/* ── Section tabs ── */}
-                <div className="profile-tabs" role="tablist" aria-label="Account settings sections"
+                {activeSection!=='overview' && <div className="profile-tabs" role="tablist" aria-label="Account settings sections"
                   aria-orientation={stellar && !narrowSettings ? 'vertical' : 'horizontal'}
                   onKeyDown={event => {
-                    if (stellar && busy) return;
+                    if ((stellar||mobileSheet) && busy) return;
                     const previous = stellar && !narrowSettings ? 'ArrowUp' : 'ArrowLeft';
                     const next = stellar && !narrowSettings ? 'ArrowDown' : 'ArrowRight';
                     if (![previous, next, 'Home', 'End'].includes(event.key)) return;
                     event.preventDefault();
-                    const sections = ['profile', 'appearance', 'security', 'sessions'] as const;
+                    const sections=tabSections;
                     const currentIndex = sections.indexOf(activeSection);
                     const nextIndex = event.key === 'Home' ? 0 : event.key === 'End' ? sections.length - 1
                       : (currentIndex + (event.key === next ? 1 : -1) + sections.length) % sections.length;
@@ -359,7 +403,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                     const tabs = event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]');
                     tabs[nextIndex]?.focus();
                   }}>
-                  {(['profile', 'appearance', 'security', 'sessions'] as const).map(s => (
+                  {tabSections.map(s => (
                     <button
                       key={s}
                       role="tab"
@@ -368,19 +412,19 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                       aria-controls={`sterling-profile-panel-${s}`}
                       tabIndex={activeSection === s ? 0 : -1}
                       type="button"
-                      disabled={stellar && busy}
+                      disabled={(stellar||mobileSheet) && busy}
                       className={`profile-tab${activeSection === s ? ' is-active' : ''}`}
                       onClick={() => selectSection(s)}
                     >
-                      <PI name={s === 'profile' ? 'user' : s === 'appearance' ? 'sparkles' : s === 'security' ? 'shield' : 'lock'} size={13} />
+                      <PI name={s === 'profile' ? 'user' : s === 'appearance' ? 'sparkles' : s === 'navigation' ? 'settings' : s === 'security' ? 'shield' : 'lock'} size={13} />
                       {s.charAt(0).toUpperCase() + s.slice(1)}
                     </button>
                   ))}
-                </div>
+                </div>}
 
                 {/* Every tab keeps a live ARIA controls target. Inactive panels
                     are empty and hidden, so no expensive subtree remains mounted. */}
-                {(['profile', 'appearance', 'security', 'sessions'] as const)
+                {tabSections
                   .filter(section => section !== activeSection)
                   .map(section => (
                     <div
@@ -391,6 +435,48 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                       aria-labelledby={`sterling-profile-tab-${section}`}
                     />
                   ))}
+
+                {activeSection==='overview' && mobileSheet && <section className="sterling-account-overview"
+                  aria-label="SterlingHQ account overview">
+                  <h2>Account</h2>
+                  <p className="profile-section-description">Manage settings and account access without leaving the current workspace.</p>
+                  <div className="sterling-account-overview-links" role="group" aria-label="Account destinations">
+                    {([
+                      ['profile','My profile','user'],
+                      ['appearance','Appearance Studio','sparkles'],
+                      ['navigation','Navigation & shortcuts','settings'],
+                      ['security','Account security','shield'],
+                      ['sessions','Active sessions','lock'],
+                    ] as const).map(([section,label,icon])=><button key={section} type="button"
+                      onClick={()=>selectSection(section)}><Glyph name={icon} size={18}/><span>{label}</span><Glyph name="chevron-right" size={16}/></button>)}
+                  </div>
+                  <div className="sterling-account-overview-links" role="group" aria-label="Application actions">
+                    <button type="button" onClick={()=>{close();requestAnimationFrame(()=>window.dispatchEvent(new Event('sterling-select-workspace')));}}>
+                      <Glyph name="workspace-switch" size={18}/><span>Switch workspace</span><Glyph name="chevron-right" size={16}/>
+                    </button>
+                    <button type="button" onClick={()=>{close();requestAnimationFrame(()=>window.dispatchEvent(
+                      new CustomEvent('sterling-open-information',{detail:'help'})));}}>
+                      <Glyph name="help" size={18}/><span>Help & access</span><Glyph name="chevron-right" size={16}/>
+                    </button>
+                    {!install.installed && <button type="button" onClick={()=>{
+                      if(install.prompt)void install.prompt.prompt();
+                      else setInstallNote(/iPhone|iPad/.test(navigator.userAgent)
+                        ?'Safari → Share → Add to Home Screen':'Browser menu → Install app / Add to Home screen');
+                    }}><Glyph name="download" size={18}/><span>Install app</span><Glyph name="chevron-right" size={16}/></button>}
+                  </div>
+                  {installNote&&<p role="status" className="profile-section-description">{installNote}</p>}
+                </section>}
+
+                {activeSection==='navigation' && <div className="profile-section-body"
+                  role="tabpanel" id="sterling-profile-panel-navigation" aria-labelledby="sterling-profile-tab-navigation">
+                  <StellarAccountHeading section="navigation"/>
+                  <Suspense fallback={<p role="status">Loading navigation preferences…</p>}>
+                    <NavigationSettings/>
+                  </Suspense>
+                  <Suspense fallback={<p role="status">Loading mobile footer preferences…</p>}>
+                    <MobileBottomBarSettings/>
+                  </Suspense>
+                </div>}
 
                 {/* ════════════════════════════════
                     TAB: Profile
@@ -458,6 +544,13 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                   <div className="profile-section-body" role="tabpanel" id="sterling-profile-panel-appearance" aria-labelledby="sterling-profile-tab-appearance">
                     {stellar && <StellarAccountHeading section="appearance"/>}
                     <Suspense fallback={<p role="status">Loading appearance settings…</p>}><AppearanceSettings embedded/></Suspense>
+                    {mobileSheet && <section aria-label="Appearance Studio navigation" className="sterling-appearance-navigation">
+                      <div className="profile-divider"/>
+                      <SectionHeader icon="settings" label="Navigation & Bookmarks"/>
+                      <p className="profile-section-description">Configure the mobile footer, desktop bookmarks and drawer pins independently without changing your access permissions.</p>
+                      <Suspense fallback={<p role="status">Loading navigation settings…</p>}><NavigationSettings/></Suspense>
+                      <Suspense fallback={<p role="status">Loading mobile footer preferences…</p>}><MobileBottomBarSettings/></Suspense>
+                    </section>}
                     <div className="profile-divider"/>
                     <SectionHeader icon="sparkles" label="Icons & Presentation" />
                     <p className="profile-section-description">
@@ -473,6 +566,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                       selectSection('profile');
                     }} />
                     </Suspense>
+                    
                   </div>
                 )}
 
@@ -550,6 +644,8 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                           void run(async () => {
                             await api.post('/api/v1/auth/profile/revoke-sessions');
                             clearAuthTokens();
+                            await clearBrowserNavigationSession();
+                            resetSignedOutBrowserRoute();
                             window.location.reload();
                           });
                         }}
@@ -584,7 +680,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                 )}
               </>
             )}
-          </div>
+          </MobileSheetPanel>
         </div>,
         document.body
       )}

@@ -143,3 +143,37 @@ it('exposes the dialog open state to assistive technology and resets it when clo
  fireEvent.click(screen.getByRole('button',{name:'Close menu'}));
  expect(trigger).toHaveAttribute('aria-expanded','false');
 });
+
+it('opens one shared Account sheet on phones rather than a second native dialog',()=>{
+  vi.stubGlobal('matchMedia',vi.fn((query:string)=>({
+    matches:query.includes('max-width:900px'),
+    addEventListener:vi.fn(),removeEventListener:vi.fn(),
+  })));
+  const opened=vi.fn();
+  window.addEventListener('sterling-open-profile',opened);
+  render(<AccountMenu/>);
+  const trigger=screen.getByRole('button',{name:'Menu'});
+  fireEvent.click(trigger);
+  expect(opened).toHaveBeenCalledOnce();
+  expect((opened.mock.calls[0][0] as CustomEvent).detail).toEqual({section:'overview'});
+  expect(trigger).toHaveAttribute('aria-expanded','true');
+  expect(trigger).toHaveAttribute('aria-controls','sterling-profile-dialog');
+  expect(screen.queryByRole('dialog',{name:'Account and navigation'})).toBeNull();
+  fireEvent(window,new Event('sterling-profile-closed'));
+  expect(trigger).toHaveAttribute('aria-expanded','false');
+  window.removeEventListener('sterling-open-profile',opened);
+});
+
+it('does not accidentally open a second menu for the mobile media player',()=>{
+  vi.stubGlobal('matchMedia',vi.fn((query:string)=>({
+    matches:query.includes('max-width:900px'),
+    addEventListener:vi.fn(),removeEventListener:vi.fn(),
+  })));
+  const opened=vi.fn();
+  window.addEventListener('sterling-open-profile',opened);
+  render(<AccountMenu mediaKind="radio"/>);
+  fireEvent.click(screen.getByRole('button',{name:'Menu'}));
+  expect(screen.getByRole('dialog',{name:'Account and navigation'})).toBeInTheDocument();
+  expect(opened).not.toHaveBeenCalled();
+  window.removeEventListener('sterling-open-profile',opened);
+});

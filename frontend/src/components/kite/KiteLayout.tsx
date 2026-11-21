@@ -57,7 +57,8 @@ import { MobileFooterToggle } from './MobileFooterToggle';
 import { MobileBottomBarSettingsButton } from './MobileBottomBarSettings';
 import { RefreshScope } from '../../refresh/RefreshScope';
 import { PaneFreshness, PullToRefresh, usePaneRefreshKey } from '../../refresh/PaneFreshness';
-import { useExperienceOptions, type MobileBarId } from '../../store/useExperienceOptions';
+import { useExperienceOptions, canOpenKiteNavigation, type MobileBarId } from '../../store/useExperienceOptions';
+import {useKiteSettings} from '../../store/useKiteSettings';
 
 export type NavItem = 'dashboard' | 'astro' | 'pcr' | 'orders' | 'holdings' | 'positions' | 'more' | 'data' | 'backtest' | 'options-intelligence' | 'connect' | 'help' | 'changelog' | 'todo' | 'pr-report' | 'release-tracker';
 export type MoreTab = 'bids' | 'funds' | 'mf' | 'alerts' | 'backtest' | 'data' | 'operations' | 'price-rules';
@@ -65,7 +66,7 @@ export type MoreTab = 'bids' | 'funds' | 'mf' | 'alerts' | 'backtest' | 'data' |
 export interface KiteLayoutProps {
   activeNav: NavItem;
   mainViewTitle?: string;
-  onNavClick: (nav: NavItem) => void;
+  onNavClick: (nav: NavItem) => boolean | void;
   onOpenChart?: (symbol: string) => void;
   sidebar?: React.ReactNode;
   rightSidebar?: React.ReactNode;
@@ -168,7 +169,7 @@ function titleCase(value: string): string {
   if (value === 'pcr') return 'PCR';
   if (value === 'changelog') return 'Release notes';
   if (value === 'todo') return 'To-do';
-  if (value === 'pr-report') return 'Pull Requests';
+  if (value === 'pr-report') return 'Releases';
   if (value === 'release-tracker') return 'Release Tracker';
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
@@ -321,6 +322,9 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, onOpenCh
   const mobile = phone;
   const [footerExpanded,setFooterExpanded]=useState(false);
   const mobileNavOptions=useExperienceOptions(state=>state.options);
+  const preferredHome=useKiteSettings(state=>state.defaultSection);
+  const homeModule:NavItem=preferredHome&&canOpenKiteNavigation(preferredHome,mobileNavOptions)
+    && !['pr-report','release-tracker'].includes(preferredHome)?preferredHome:'dashboard';
   const visibleMobileBar=mobileNavOptions.mobileBarOrder.filter(id=>!mobileNavOptions.mobileBarHidden.includes(id) && (id!=='options-intelligence'||mobileNavOptions.extendedVersionEnabled));
   const terminalIndex=visibleMobileBar.indexOf('terminal');
   const statusIndex=terminalIndex>=0?terminalIndex+1:visibleMobileBar.length;
@@ -952,8 +956,10 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, onOpenCh
                 }}>
                 {visibleMobileBar.filter(id=>id!=='replay').map(id=>{
                   const isPane=id==='dashboard'||id==='signals'||id==='watchlist'||id==='terminal';
-                  const active=isPane ? mobilePane===id : activeNav===id&&mobilePane==='dashboard';
-                  const label=id==='dashboard'?(stellarNavigation?'Overview':'Home'):id.charAt(0).toUpperCase()+id.slice(1);
+                  const active=id==='dashboard'
+                    ? mobilePane==='dashboard'&&activeNav===homeModule
+                    : isPane?mobilePane===id:activeNav===id&&mobilePane==='dashboard';
+                  const label=id==='dashboard'?'Home':id.charAt(0).toUpperCase()+id.slice(1);
                   const displayLabel=id==='pcr'?'PCR':label;
                   return <button key={id} id={`mobile-pane-tab-${id}`} type="button"
                     role="tab"
@@ -969,6 +975,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, onOpenCh
                           return;
                         }
                         if(pane==='dashboard'){
+                          if(onNavClick(homeModule)===false)return;
                           setMobilePane('dashboard');
                           window.dispatchEvent(new Event('sterling-open-kite'));
                         }else{

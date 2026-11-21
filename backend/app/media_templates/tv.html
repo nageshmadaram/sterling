@@ -1022,6 +1022,11 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
                   onclick="event.stopPropagation(); resumeTvPlayback()"
                   class="hidden absolute z-40 top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-black/90 border border-white/40 text-white text-xs sm:text-sm font-semibold rounded-xl px-5 py-3 shadow-2xl"
                   aria-label="Tap to play live TV">Tap to play live TV</button>
+                <!-- iPhone starts muted when autoplay cannot carry audio.
+                     Expose the intentional, user-activated sound action. -->
+                <button id="mobile-unmute-pill" type="button" onclick="event.stopPropagation(); unmuteFromBanner()"
+                  class="hidden absolute z-40 top-3 right-3 rounded-full bg-black/90 border border-white/30 text-white text-xs font-semibold px-3 py-2"
+                  aria-label="Unmute live TV">Tap for sound</button>
 
 
                 <!-- Gesture Feedback -->
@@ -2943,6 +2948,10 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
 
     function handleVideoSurfaceTap(e) {
       if (IS_MOBILE_VIEW()) {
+        // A tap on a stalled native video must actually request playback.
+        const media=document.getElementById('video-player');
+        if(media?.paused&&activeChannel&&!media.classList.contains('hidden'))
+          resumeTvPlayback();
         const hud = document.getElementById('custom-video-hud');
         const now = Date.now();
         const rect = e.currentTarget.getBoundingClientRect();
@@ -3159,6 +3168,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
       embed.classList.add('hidden');
       const video = document.getElementById('video-player');
       video.classList.remove('hidden');
+      document.getElementById('mobile-unmute-pill')?.classList.add('hidden');
       video.pause();
       video.onloadedmetadata = null;
       video.onerror = null;
@@ -3334,20 +3344,55 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
       }
     }
 
-    function startNativeHlsPlayback(channel, video, spinner) {
-      const generation=playbackGeneration;
+    // Start native iPhone HLS immediately; loadedmetadata is asynchronous and
+    // may arrive after Safari's user activation has expired.
+    function startNativeHlsPlayback(channel, video, spinner, streamUrl=channel.url,
+                                    fail=() => escalateStage(channel)) {
+      const generation=playbackGeneration, iphone=preferNativeHls(video);
+      const played=() => {
+        if(playbackGeneration!==generation||tvUserPaused)return;
+        spinner.classList.add('hidden');
+        document.getElementById('tv-mobile-play')?.classList.add('hidden');
+        syncPlayPauseIcons(false);
+        updateVolIcon(video.muted);
+        document.getElementById('mobile-unmute-pill')?.classList.toggle('hidden',
+          !video.muted||preferredTvMuted);
+      };
+      const attempt=(retry=true) => {
+        let promise;
+        try { promise=video.play(); } catch(error) { promise=Promise.reject(error); }
+        Promise.resolve(promise).then(() => {
+          if(!video.paused)played();
+        }).catch(error => {
+          if(playbackGeneration!==generation||tvUserPaused)return;
+          if(error?.name==='NotAllowedError'&&retry&&!video.muted) {
+            // Audible autoplay was rejected; let video play muted, with
+            // an explicit user gesture to restore sound.
+            video.muted=true;
+            attempt(false);
+          } else if(error?.name==='AbortError'&&retry) {
+            video.addEventListener('canplay',() => {
+              if(playbackGeneration===generation&&!tvUserPaused)attempt(false);
+            },{once:true});
+          } else showTvPlaybackPrompt('Tap to play live TV');
+        });
+      };
       video.onloadedmetadata = () => {
         if(playbackGeneration!==generation)return;
-        spinner.classList.add('hidden');
         syncPlayerAspectToStream();
-        safeAutoplayVideo(video);
+        // Never asynchronously unmute Safari after initiating native HLS.
+        if(!iphone){spinner.classList.add('hidden');safeAutoplayVideo(video);}
       };
       video.onerror = () => {
         if(playbackGeneration!==generation)return;
-        escalateStage(channel);
+        fail();
       };
-      video.src = channel.url;
+      video.src=streamUrl;
+      // The native iPhone path must be muted for automatic/background starts.
+      // This is temporary: preferredTvMuted remains the viewer's preference.
+      if(iphone)video.muted=preferredTvMuted||navigator.userActivation?.isActive!==true;
       video.load();
+      if(iphone)attempt();
     }
 
     // User gesture is required by mobile browsers inside embedded iframes.
@@ -3433,11 +3478,13 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
 
     function unmuteFromBanner() {
       userHasInteractedWithAudio = true;
-      initWebAudioEqualizer();
+      const video = document.getElementById('video-player');
+      // Routing opaque-origin HLS into WebAudio may mute audio without CORS.
+      // Native iPhone HLS should use the media element's own audio output.
+      if(!preferNativeHls(video))initWebAudioEqualizer();
       if (audioCtx && audioCtx.state === 'suspended') {
         audioCtx.resume().catch(() => {});
       }
-      const video = document.getElementById('video-player');
       const unmutePill = document.getElementById('mobile-unmute-pill');
       if (video) {
         video.muted = false;
@@ -3534,14 +3581,10 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
             video.load();
           });
         } else if (hasNativeHls(video)) {
-          video.onloadedmetadata = () => {
-            if(playbackGeneration===generation)safeAutoplayVideo(video);
-          };
-          video.onerror = () => {
-            if(playbackGeneration===generation){markChannelUnavailable(channel);showTvPlaybackPrompt('Stream unavailable. Tap to retry');}
-          };
-          video.src = fallbackUrl;
-          video.load();
+          startNativeHlsPlayback(channel,video,spinner,fallbackUrl,() => {
+            markChannelUnavailable(channel);
+            showTvPlaybackPrompt('Stream unavailable. Try another channel');
+          });
         } else {
           showTvPlaybackPrompt('No compatible player. Tap to retry');
         }
@@ -3572,16 +3615,16 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
 
     function toggleMuteAudio() {
       userHasInteractedWithAudio = true;
-      initWebAudioEqualizer();
+      const video = document.getElementById('video-player');
+      if(!preferNativeHls(video))initWebAudioEqualizer();
       if (audioCtx && audioCtx.state === 'suspended') {
         audioCtx.resume().catch(() => {});
       }
-      const video = document.getElementById('video-player');
       video.muted = !video.muted;
       preferredTvMuted = video.muted;
       updateVolIcon(video.muted);
       const pill = document.getElementById('mobile-unmute-pill');
-      if (pill) pill.classList.toggle('hidden', !video.muted);
+      if (pill) pill.classList.toggle('hidden', !video.muted || preferredTvMuted);
     }
 
     function updateVolIcon(isMuted) {
@@ -4970,7 +5013,14 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
     if(value&&!expanded&&!nowNav)nowNav=tvNav?.push(()=>{nowNav=null;setExpanded(false);})||null;
     if(!value&&nowNav){if(!tvNav?.isRestoring())tvNav?.drop(nowNav);nowNav=null;}
     expanded=value;sync();
-    if(value){returnFocus=document.activeElement;now.querySelector('button').focus();}
+    if(value){
+      const video=document.getElementById('video-player');
+      // Safari may pause a hidden preview: retry after the stage opens.
+      if(video&&preferNativeHls(video)&&video.paused&&video.readyState>=1&&
+         video.src&&!tvUserPaused&&!video.error)
+        Promise.resolve(video.play()).catch(() => showTvPlaybackPrompt('Tap to play live TV'));
+      returnFocus=document.activeElement;now.querySelector('button').focus();
+    }
     else mini.querySelector('button').focus();
   }
   function showSheet(kind='more') {

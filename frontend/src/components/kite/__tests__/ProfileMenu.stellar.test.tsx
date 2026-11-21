@@ -210,3 +210,43 @@ it('opens the requested account destination without a duplicate menu flow',async
   expect(await screen.findByRole('heading',{name:'Appearance'})).toBeVisible();
   expect(window.location.search).toContain('account=appearance');
 });
+
+
+it('uses one mobile account sheet for overview, Appearance Studio, and Back without losing workspace location',async()=>{
+  vi.stubGlobal('matchMedia',vi.fn(()=>({
+    matches:true,addEventListener:vi.fn(),removeEventListener:vi.fn(),
+  })));
+  const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+  render(<QueryClientProvider client={client}><ProfileMenu hiddenTrigger/></QueryClientProvider>);
+  act(()=>window.dispatchEvent(new CustomEvent('sterling-open-profile',{detail:{section:'overview'}})));
+  const overview=await screen.findByRole('region',{name:'SterlingHQ account overview'});
+  expect(overview).toBeInTheDocument();
+  expect(screen.getByRole('dialog',{name:'SterlingHQ profile'})).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button',{name:'Appearance Studio'}));
+  expect(screen.getByRole('tab',{name:'Appearance'})).toHaveAttribute('aria-selected','true');
+  fireEvent.click(screen.getByRole('button',{name:'Previous account section'}));
+  expect(screen.getByRole('region',{name:'SterlingHQ account overview'})).toBeInTheDocument();
+  expect(window.location.pathname).toBe('/kite');
+  expect(window.location.search).toContain('account=overview');
+  fireEvent.click(screen.getByRole('button',{name:'Close profile'}));
+  expect(screen.queryByRole('dialog',{name:'SterlingHQ profile'})).toBeNull();
+  expect(window.location.search).toBe('?filter=open');
+  expect(window.location.hash).toBe('#watchlist');
+});
+
+
+it('exposes Navigation & shortcuts as an account section on mobile and desktop',async()=>{
+  const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+  render(<QueryClientProvider client={client}><ProfileMenu hiddenTrigger/></QueryClientProvider>);
+  act(()=>window.dispatchEvent(new CustomEvent('sterling-open-profile',
+    {detail:{section:'navigation'}})));
+  const tab=await screen.findByRole('tab',{name:'Navigation'});
+  expect(tab).toHaveAttribute('aria-selected','true');
+  expect(tab).toHaveAttribute('aria-controls','sterling-profile-panel-navigation');
+  await act(async()=>{await vi.dynamicImportSettled();});
+  expect(await screen.findByRole('region',{name:'Navigation options'})).toBeVisible();
+  expect(screen.getByRole('region',{name:'Desktop bookmarks'})).toBeVisible();
+  expect(screen.getByRole('region',{name:'Pinned drawer shortcuts'})).toBeVisible();
+  fireEvent.click(screen.getByRole('button',{name:'Close profile'}));
+  expect(screen.queryByRole('dialog',{name:'SterlingHQ profile'})).toBeNull();
+});

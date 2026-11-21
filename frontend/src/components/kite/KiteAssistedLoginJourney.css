@@ -87,3 +87,60 @@
 .kite-login-journey__access{border:1px solid var(--k-border);background:var(--k-surface-2);border-radius:11px;padding:13px 15px;margin:12px 0}
 .kite-login-journey__access strong{font-size:var(--sdl-type-footnote-size);color:var(--k-text)}
 .kite-login-journey__access p{font-size:var(--sdl-type-footnote-size);color:var(--k-dim);line-height:1.5;margin:6px 0 0}
+
+/* Settings/Broker accounts is an ordinary scrolling page, not the Kite
+   status overlay. Keep the six-digit form visible, touch-sized and clearly
+   separated from the read-only activity timeline on both mobile and desktop. */
+.bac-compact .assisted-login .kite-login-journey__verification {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  margin: 8px 0 12px;
+  padding: 12px 0;
+  scroll-margin-block: 24px;
+}
+.bac-compact .assisted-login .kite-login-journey__verification > label {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  font-size: var(--sdl-type-footnote-size);
+  font-weight: 650;
+  color: var(--k-text);
+}
+.bac-compact .assisted-login .kite-login-journey__verification > label input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 52px;
+  padding: 10px 13px;
+  border: 1px solid var(--k-border);
+  border-radius: var(--sdl-radius-md);
+  background: var(--k-bg);
+  color: var(--k-text);
+  font-size: 20px;
+  line-height: 1.4;
+  letter-spacing: .15em;
+}
+.bac-compact .assisted-login .kite-login-journey__verification > label input:focus-visible {
+  border-color: var(--k-brand);
+  outline: 2px solid var(--k-brand);
+  outline-offset: 2px;
+}
+.bac-compact .assisted-login .kite-login-journey__verification button[type="submit"] {
+  min-height: 46px;
+  width: 100%;
+  background: var(--k-action-bg);
+  border-color: var(--k-action-border);
+  color: var(--k-action-ink);
+  font-weight: 700;
+}
+.assisted-login .kite-login-journey__enter-code {
+  min-height: 44px;
+  width: 100%;
+  text-align: center;
+  font-weight: 650;
+  border-color: var(--k-brand);
+  color: var(--k-text);
+}

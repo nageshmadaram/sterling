@@ -48,7 +48,7 @@ it('revokes a mounted feature without sending a request until explicitly clicked
   await screen.findByRole('heading', { name: 'Space is not enabled for your account' });
   expect(screen.queryByText('tv runtime mounted')).toBeNull();
   expect(api.post).not.toHaveBeenCalled();
-  expect(screen.getByRole('button', { name: '← Back to workspaces' })).toBeInTheDocument();
+  expect(screen.getByRole('navigation',{name:'Breadcrumb'}).querySelector('button')?.textContent?.trim()).toBe('Home');
   fireEvent.click(screen.getByRole('button', { name: 'Request access to Space' }));
   await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
   expect(api.post).toHaveBeenCalledWith('/api/v1/settings/access-requests', { feature: 'tv' });
@@ -62,7 +62,7 @@ it('keeps KITE inaccessible and unnamed on direct navigation without an assignme
   expect(await screen.findByRole('heading', { name: 'Workspace unavailable' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Request access to Kite' })).toBeNull();
   expect(api.post).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: '← Back to workspaces' }));
+  fireEvent.click(screen.getByRole('navigation',{name:'Breadcrumb'}).querySelector('button')!);
   expect(await screen.findByRole('heading', { name: 'Choose your workspace' })).toBeInTheDocument();
 });
 
@@ -294,7 +294,11 @@ it.each([401,403])('closes the workspace immediately on authoritative denial %s'
  fireEvent.click(await screen.findByRole('link',{name:/^(?:Open Echo|Echo Radio, music and live stations)$/}));await screen.findByText('radio runtime mounted');
  api.get.mockRejectedValue(Object.assign(new Error('Access denied'),{status}));
  await act(async()=>{await client.refetchQueries({queryKey:['sterling-session-policy']});});
- await waitFor(()=>expect(screen.queryByText('radio runtime mounted')).toBeNull());expect(screen.getByText('Access could not be verified')).toBeInTheDocument();
+ // A failed background refetch may retain cached data; authoritative denial
+ // must still be visible to the policy observer and remove workspace media.
+ await waitFor(()=>expect(client.getQueryState(['sterling-session-policy'])?.error).toMatchObject({status}));
+ await waitFor(()=>expect(screen.queryByText('radio runtime mounted')).toBeNull());
+ expect(screen.getByText('Access could not be verified')).toBeInTheDocument();
 });
 
 it('keeps native workspace links for modified clicks without routing the current page', async () => {
@@ -424,13 +428,13 @@ it('mounts GitHub independently of Kite and removes it when viewing is revoked',
  const client=new QueryClient({defaultOptions:{queries:{retry:false}}});render(<QueryClientProvider client={client}><WorkspaceRouter/></QueryClientProvider>);
  await screen.findByText('Independent GitHub workspace mounted');expect(screen.queryByText('Kite runtime mounted')).toBeNull();
  act(()=>client.setQueryData(['sterling-configuration-capabilities'],{...caps,sections:{...caps.sections,integrations:{visible:false,grants:[]}}}));
- await screen.findByRole('heading',{name:'GitHub viewing access required'});expect(screen.queryByText('Independent GitHub workspace mounted')).toBeNull();
+ await screen.findByRole('heading',{name:'Releases access required'});expect(screen.queryByText('Independent GitHub workspace mounted')).toBeNull();
 });
 it('does not reuse a different account’s cached GitHub capability',async()=>{
  window.history.replaceState({},'','/github');
  api.get.mockImplementation(async(path:string)=>path==='/api/v1/auth/me'?base:{user_id:'other',active:true,administrator:true,sections:{integrations:{visible:true,grants:[]}}});
  const client=new QueryClient({defaultOptions:{queries:{retry:false}}});render(<QueryClientProvider client={client}><WorkspaceRouter/></QueryClientProvider>);
- await screen.findByRole('heading',{name:'GitHub viewing access required'});expect(screen.queryByText('Independent GitHub workspace mounted')).toBeNull();
+ await screen.findByRole('heading',{name:'Releases access required'});expect(screen.queryByText('Independent GitHub workspace mounted')).toBeNull();
 });
 
 for (const administrator of [false]) it(`defaults to the compact entry chooser for ${administrator ? 'administrators' : 'members'}`, async () => {
@@ -454,8 +458,8 @@ it('skips the entry chooser in Meridian, whose home is already the workspace lis
   await new Promise(r=>setTimeout(r,50));
   expect(screen.queryByRole('dialog',{name:'Choose your workspace'})).toBeNull();
 });
-it('dismisses the default entry chooser to the overview and allows it to be reopened',async()=>{
-  useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'',interfaceGuidelines:true});
+it('dismisses an explicitly configured entry chooser to the overview and allows reopening',async()=>{
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'',startScreen:'chooser',interfaceGuidelines:true});
   show({...base,features:{kite:true,radio:true,tv:true}});
   const dialog=await screen.findByRole('dialog',{name:'Choose your workspace'});
   fireEvent.click(within(dialog).getByRole('button',{name:'Close workspace selector'}));
@@ -537,4 +541,30 @@ it('never persists an unassigned KITE deep link as the current workspace',async(
  show({...base,features:{kite:false,radio:true,tv:true}});
  await screen.findByRole('heading',{name:'Workspace unavailable'});
  expect(localStorage.getItem('sterling_current_workspace')).not.toBe('kite');
+});
+
+it('fresh admin login opens chooser instead of a denied previous Kite workspace', async () => {
+  window.history.replaceState({sterlingFreshLoginChooser:true}, '', '/hub');
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,startScreen:'overview',preset:'stellar',base:'light',interfaceGuidelines:true});
+  useStore.getState().setTheme('light');
+  show({...base,role:'admin',administrator:true,features:{kite:false,radio:false,tv:false}});
+  const chooser=await screen.findByRole('dialog',{name:'Choose your workspace'});
+  expect(within(chooser).getByRole('link',{name:/^Administration/})).toBeInTheDocument();
+  expect(screen.queryByRole('heading',{name:'Workspace unavailable'})).toBeNull();
+  fireEvent.click(within(chooser).getByRole('link',{name:/^Administration/}));
+  await screen.findByText('Central administration mounted');
+  expect(window.location.pathname).toBe('/administration');
+  expect(window.history.state?.sterlingFreshLoginChooser).not.toBe(true);
+  expect(screen.queryByRole('dialog',{name:'Choose your workspace'})).toBeNull();
+});
+
+it('fresh admin chooser is mandatory even with Meridian/overview preferences',async()=>{
+  window.history.replaceState({sterlingFreshLoginChooser:true}, '', '/hub');
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,startScreen:'overview',preset:'meridian',base:'light',interfaceGuidelines:true});
+  useStore.getState().setTheme('light');
+  show({...base,role:'admin',administrator:true,features:{kite:false,radio:false,tv:false}});
+  const chooser=await screen.findByRole('dialog',{name:'Choose your workspace'});
+  fireEvent.click(within(chooser).getByRole('button',{name:'Close workspace selector'}));
+  expect(window.history.state?.sterlingFreshLoginChooser).not.toBe(true);
+  expect(screen.queryByRole('dialog',{name:'Choose your workspace'})).toBeNull();
 });
