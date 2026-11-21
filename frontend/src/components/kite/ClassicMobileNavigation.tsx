@@ -32,6 +32,9 @@ export function ClassicMobileNavigation({activeNav,onNavClick}:{
   const pinned=options.pinnedNavigation
     .map(id=>eligible.find(page=>page.id===id))
     .filter((page):page is (typeof eligible)[number]=>!!page);
+  // Pinned entries already provide navigation. Avoid duplicating them in
+  // collapsed discovery groups; unpinning restores their group entries.
+  const pinnedIds=new Set(pinned.map(page=>page.id));
   const close=()=>setOpen(false);
   const [mobile,setMobile]=useState(()=>window.matchMedia?.('(max-width:900px)').matches??false);
   useEffect(()=>{
@@ -83,7 +86,8 @@ export function ClassicMobileNavigation({activeNav,onNavClick}:{
                 <Glyph name="chevron-down" size={15}/>
               </summary><div>{links(pinned)}</div></details>}
             {GROUPS.map(group=>{
-              const items=eligible.filter(item=>(group.ids as readonly string[]).includes(item.id));
+              const items=eligible.filter(item=>
+                (group.ids as readonly string[]).includes(item.id)&&!pinnedIds.has(item.id));
               return items.length>0&&<details className="sterling-classic-nav-group" key={group.label}>
                 <summary>{group.label}<Glyph name="chevron-down" size={15}/></summary>
                 <div>{links(items)}</div>
