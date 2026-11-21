@@ -561,11 +561,11 @@ test('TV menu resizes and player exposes honest programme info and instant PiP',
  await frame.locator('#tv-now-playing [data-tm-action="more"]').click();
  const menu=frame.locator('#tv-mobile-sheet');
  const height=menu.getByRole('slider',{name:'Menu height'});
+ await expect(height).toHaveAttribute('aria-valuenow','100');
+ await menu.getByRole('button',{name:'Reduce menu',exact:true}).click();
  await expect(height).toHaveAttribute('aria-valuenow','72');
- await menu.getByRole('button',{name:'Expand menu',exact:true}).click();
- await expect(height).toHaveAttribute('aria-valuenow','95');
- await height.focus();await height.press('ArrowDown');
- await expect(height).toHaveAttribute('aria-valuenow','85');
+ await height.focus();await height.press('End');
+ await expect(height).toHaveAttribute('aria-valuenow','100');
  await menu.getByRole('button',{name:'Close TV features',exact:true}).click();
  const guide=frame.locator('#tv-now-playing .media-programme-section');
  await expect(guide).toBeVisible();
