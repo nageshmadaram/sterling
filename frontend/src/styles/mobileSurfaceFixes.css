@@ -879,6 +879,15 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
 }
 
 
+/* Mobile "app" presentation historically hides all direct header buttons.
+   Keep the new left navigation trigger reachable while retaining legacy dock
+   and action visibility decisions for every other button. */
+@media(max-width:900px){
+  body[data-mobile-style="app"] .sterling-header-row > button.sterling-classic-nav-trigger {
+    display:inline-flex !important;
+  }
+}
+
 /* Classic/Magic/Meridian mobile: keep discoverable pinned navigation independent
    of the presentation theme. The existing footer and desktop docks are untouched. */
 @media(max-width:900px){
