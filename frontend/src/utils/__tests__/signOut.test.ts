@@ -35,3 +35,11 @@ it('handles device cleanup rejecting after the sign-out deadline',async()=>{
  await Promise.resolve();
  expect(clearAuthTokens).toHaveBeenCalledOnce();
 });
+
+it('removes the previous account\'s sessions page before the next person signs in',async()=>{
+ window.history.replaceState({sterlingInfoReturn:'kite'},'', '/kite?account=sessions');
+ await signOutThisBrowser(async()=>{});
+ expect(window.location.pathname).toBe('/login');
+ expect(window.location.search).toBe('?sterling_login=1');
+ expect(window.history.state).toEqual({});
+});
