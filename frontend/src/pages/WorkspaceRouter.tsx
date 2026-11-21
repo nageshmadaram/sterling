@@ -15,7 +15,7 @@ import {Icons8Loader} from '../components/icons8/Icons8Loader';
 import {useMediaBackBoundary} from '../hooks/useRadioBackBoundary';
 import {useMobileBackLayer} from '../hooks/useMobileBackLayer';
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../utils/api';
 import { isMeridianPreset } from '../styles/meridianTheme';
 import { PreferenceGate } from '../components/auth/PreferenceGate';
@@ -82,6 +82,7 @@ export function WorkspaceRouter() {
   // policy. Track authoritative denials independently so cached grants never
   // keep a protected workspace mounted after an identity check rejects them.
   const [authorizationRevoked,setAuthorizationRevoked]=useState(false);
+  const queryClient=useQueryClient();
   const policy = useQuery({
     queryKey: ['sterling-session-policy'],
     queryFn: async ({signal}) => {
@@ -91,8 +92,13 @@ export function WorkspaceRouter() {
         return verified;
       } catch (error) {
         const status=(error as Error & {status?:number}).status;
-        if (!signal.aborted && (status===401||status===403))
+        if (!signal.aborted && (status===401||status===403)) {
+          // React Query retains the last successful data after a failed
+          // background refetch. Revoke that data at the source; a previous
+          // successful policy must never remain an authorization grant.
           setAuthorizationRevoked(true);
+          queryClient.setQueryData<SessionPolicy|null>(['sterling-session-policy'],null);
+        }
         throw error;
       }
     },
