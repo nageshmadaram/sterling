@@ -56,7 +56,17 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
   };
   const showing=open||leaving;
 
-  useNavigationSwipe(true,open,drawerRef,launch,close);
+  // The Classic navigation owner may mount outside phone viewports.
+  // Never activate global touch-edge gestures on desktop.
+  const [mobile,setMobile]=useState(()=>typeof window!=='undefined' &&
+    (window.matchMedia?.('(max-width:900px)').matches??false));
+  useEffect(()=>{
+    const media=window.matchMedia?.('(max-width:900px)');
+    const sync=()=>setMobile(media?.matches??false);
+    media?.addEventListener?.('change',sync);
+    return()=>media?.removeEventListener?.('change',sync);
+  },[]);
+  useNavigationSwipe(mobile,open,drawerRef,launch,close);
   useMobileBackLayer(open,close,'classic-mobile-navigation');
   useModalLayer(showing,drawerRef,close);
   useEffect(()=>{
@@ -78,8 +88,8 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
   const navigate=(id:string)=>{
     const destination=eligible.find(item=>item.id===id);
     if(!destination)return;
-    close();
-    onNavClick(destination.id);
+    // Unsaved trading drafts can veto a route change; retain the drawer.
+    if(onNavClick(destination.id)!==false)close();
   };
   const togglePin=(id:string)=>{
     const saved=options.pinnedNavigation;
