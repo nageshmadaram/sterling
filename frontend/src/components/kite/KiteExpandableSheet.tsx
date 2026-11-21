@@ -39,7 +39,7 @@ export function KiteSheetGrip({height,onHeightChange,label,onDismiss}:{height:nu
     onKeyDown={event=>{
       if(!['ArrowUp','ArrowDown','Home','End'].includes(event.key))return;
       event.preventDefault();
-      onHeightChange(clamp(event.key==='Home'?40:event.key==='End'?95:
+      onHeightChange(clamp(event.key==='Home'?40:event.key==='End'?100:
         height+(event.key==='ArrowUp'?10:-10)));
     }}
   ><span aria-hidden="true"/></button>;
