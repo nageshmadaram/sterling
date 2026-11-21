@@ -42,11 +42,26 @@ export function maxPainCurve(rows:Strike[]){
   const curve=rows.map(settlement=>({strike:settlement.strike,weightedIntrinsic:rows.reduce((sum,r)=>sum+r.call_oi*Math.max(0,settlement.strike-r.strike)+r.put_oi*Math.max(0,r.strike-settlement.strike),0)}));
   return curve.some(r=>!finite(r.weightedIntrinsic)||r.weightedIntrinsic>Number.MAX_SAFE_INTEGER)?[]:curve;
 }
-export function comboPrice(rows:Strike[],putStrike:number,callStrike:number):number|null{
-  if(putStrike>callStrike)return null;
-  const put=rows.find(r=>r.strike===putStrike)?.put_price,call=rows.find(r=>r.strike===callStrike)?.call_price;
-  return finite(put)&&put>0&&finite(call)&&call>0?put+call:null;
+function premiumSum(put: Strike['put_price'] | undefined, call: Strike['call_price'] | undefined) {
+  return finite(put) && put > 0 && finite(call) && call > 0 ? put + call : null;
 }
+
+export function comboPrice(rows: Strike[], putStrike: number, callStrike: number): number | null {
+  if (putStrike > callStrike) return null;
+  return premiumSum(rows.find(r => r.strike === putStrike)?.put_price,
+    rows.find(r => r.strike === callStrike)?.call_price);
+}
+
+export function indexPremiumQuotes(rows: readonly Strike[]) {
+  const quotes = new Map<number, Strike>();
+  for (const row of rows) {
+    // Match the first listed quote, including when its premium is unavailable.
+    if (!quotes.has(row.strike) && !Number.isNaN(row.strike)) quotes.set(row.strike, row);
+  }
+  return (putStrike: number, callStrike: number) => putStrike > callStrike ? null :
+    premiumSum(quotes.get(putStrike)?.put_price, quotes.get(callStrike)?.call_price);
+}
+
 export function optionChanges(previous:ChainSnapshot|undefined,current:ChainSnapshot,expiry:string){
   const old=previous?.expiries.find(e=>e.expiry===expiry),now=current.expiries.find(e=>e.expiry===expiry);
   if(!previous||!old||!now||previous.underlying!==current.underlying||previous.exchange!==current.exchange||indiaMarketDate(new Date(previous.asof_ms))!==indiaMarketDate(new Date(current.asof_ms)))return [];
