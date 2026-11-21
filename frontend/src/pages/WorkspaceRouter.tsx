@@ -25,6 +25,7 @@ import { hasUnsavedDraft } from '../components/kite/config/unsavedDraftGuard';
 import { SterlingLogo } from '../components/SterlingLogo';
 import { WorkspaceChooser, WorkspaceDialog, WORKSPACE_NAMES, type Workspace } from '../components/WorkspaceChooser';
 import {StellarAppShell} from '../components/stellar/StellarAppShell';
+import {LegacyWorkspaceNavigation} from '../components/navigation/LegacyWorkspaceNavigation';
 import {canOpenKiteNavigation,useExperienceOptions} from '../store/useExperienceOptions';
 import {useKiteSettings} from '../store/useKiteSettings';
 import {RouteBreadcrumbs} from '../components/navigation/RouteBreadcrumbs';
@@ -302,7 +303,16 @@ export function WorkspaceRouter() {
   </>;
   return <StellarAppShell enabled={navigationShell} current={current} session={session}
     allowed={allowed} githubAllowed={githubAllowed} utilityInfo={!!information} utilityInfoPage={information} verifiedAt={policy.dataUpdatedAt} onNavigate={navigate}
-    onChoose={() => setChooserOpen(true)} legacyHeader={(current !== 'kite' || !allowed) && <header className="workspace-header"><button type="button" className="workspace-wordmark" aria-label="Choose workspace" onClick={() => setChooserOpen(true)}><SterlingLogo size={26}/><span className="sterling-brand-text">SterlingHQ</span></button>
+    onChoose={() => setChooserOpen(true)} legacyHeader={(current !== 'kite' || !allowed) && <header className="workspace-header"><LegacyWorkspaceNavigation
+      current={current}
+      granted={{
+        kite:!!session?.features.kite&&session.visibility?.kite!==false,
+        radio:!!session?.features.radio&&session.visibility?.radio!==false,
+        tv:!!session?.features.tv&&session.visibility?.tv!==false,
+      }}
+      administrator={!!session?.administrator} githubAllowed={githubAllowed}
+      onNavigate={navigate} onInformation={openInformation}
+      onChoose={()=>setChooserOpen(true)}/><button type="button" className="workspace-wordmark" aria-label="Choose workspace" onClick={() => setChooserOpen(true)}><SterlingLogo size={26}/><span className="sterling-brand-text">SterlingHQ</span></button>
       <span className="workspace-current workspace-active-name" data-testid="workspace-active-name">{(current==='kite'&&(!session?.features.kite||session.visibility?.kite===false) ? 'Workspace unavailable' : FEATURES.includes(current as Feature) ? WORKSPACE_NAMES[current as Feature] : current === 'administration' ? 'Administration' : current === 'github' ? 'GitHub' : '')}</span>
       <div id="workspace-toolbar" className="workspace-personal"/><AccountMenu mediaKind={current === 'tv' || current === 'radio' ? current : undefined}/>
     </header>}>{page}</StellarAppShell>;

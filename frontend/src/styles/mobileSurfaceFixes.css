@@ -1547,3 +1547,70 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
   outline:2px solid var(--k-brand) !important;
   outline-offset:2px;
 }
+
+/* Legacy protected routes: one navigation trigger before SterlingHQ.
+   Drawer reuses the existing token-based Classic surface on desktop and mobile. */
+.workspace-header > .sterling-legacy-nav-trigger {
+  display:inline-flex !important;
+  align-items:center !important;
+  justify-content:center !important;
+  flex:0 0 42px !important;
+  width:42px !important;
+  height:42px !important;
+  min-width:42px !important;
+  min-height:42px !important;
+  padding:0 !important;
+  margin:0 !important;
+  border:0 !important;
+  border-radius:9px !important;
+  background:transparent !important;
+  color:var(--k-text) !important;
+  cursor:pointer;
+}
+.workspace-header > .sterling-legacy-nav-trigger:is(:hover,:focus-visible) {
+  background:var(--k-surface-2) !important;
+  color:var(--k-brand) !important;
+}
+.workspace-header > .sterling-legacy-nav-trigger:focus-visible {
+  outline:2px solid var(--k-brand) !important;
+  outline-offset:2px;
+}
+.sterling-legacy-nav-drawer .sterling-legacy-nav-group {margin:12px 0 0;}
+.sterling-legacy-nav-drawer .sterling-legacy-nav-group h2 {
+  font:700 12px/1.5 inherit;
+  letter-spacing:.07em;
+  text-transform:uppercase;
+  color:var(--k-dim);
+  margin:8px 6px;
+}
+.sterling-legacy-nav-drawer .sterling-legacy-nav-group button {
+  display:flex;
+  align-items:center;
+  gap:11px;
+  width:100%;
+  min-height:44px;
+  padding:10px;
+  border:0;
+  border-left:3px solid transparent;
+  border-radius:8px;
+  background:transparent;
+  color:var(--k-text);
+  text-align:left;
+  font:inherit;
+  cursor:pointer;
+}
+.sterling-legacy-nav-drawer .sterling-legacy-nav-group button:is(:hover,:focus-visible) {background:var(--k-surface-2);}
+.sterling-legacy-nav-drawer .sterling-legacy-nav-group button[aria-current="page"] {
+  border-left-color:var(--k-brand);
+  background:color-mix(in srgb,var(--k-brand) 10%,var(--k-bg));
+  font-weight:750;
+}
+.sterling-legacy-nav-drawer .sterling-legacy-nav-group button:focus-visible {
+  outline:2px solid var(--k-brand);
+  outline-offset:2px;
+}
+@media(max-width:600px) {
+  .workspace-shell .workspace-header {gap:8px !important;padding-inline:10px !important;}
+  .workspace-header > .sterling-legacy-nav-trigger {flex-basis:40px !important;width:40px !important;}
+  .workspace-header > .workspace-wordmark .sterling-brand-text {font-size:13px !important;}
+}
