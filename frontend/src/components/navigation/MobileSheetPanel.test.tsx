@@ -3,7 +3,7 @@ import {afterEach,describe,expect,it,vi} from 'vitest';
 import {cleanup,fireEvent,render,screen} from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import {useRef} from 'react';
-import {MobileSheetPanel,nearestSheetSnap,snapHeight,obscuredViewportBottom,shouldDismissSheetFromPeek} from './MobileSheetPanel';
+import {MobileSheetPanel,nearestSheetSnap,snapHeight,obscuredViewportBottom,shouldDismissSheetFromPeek,measureSheetHeaderClearance} from './MobileSheetPanel';
 
 afterEach(cleanup);
 
@@ -36,6 +36,22 @@ describe('shared mobile sheet geometry',()=>{
       }
     }
     expect(snapHeight('peek',320)).toBe(150);
+  });
+
+  it('uses the actual header bottom even when a wrapped header exceeds 108px',()=>{
+    const header=document.createElement('div');
+    header.className='sterling-header-row';
+    header.getBoundingClientRect=()=>({
+      x:0,y:0,left:0,top:0,right:390,bottom:180,width:390,height:180,
+      toJSON:()=>({}),
+    });
+    document.body.appendChild(header);
+    try{
+      expect(measureSheetHeaderClearance()).toBeGreaterThan(108);
+      expect(measureSheetHeaderClearance()).toBeGreaterThanOrEqual(180);
+    }finally{
+      header.remove();
+    }
   });
 
   it('computes bottom inset using visual viewport occlusion, not focused input state',()=>{
