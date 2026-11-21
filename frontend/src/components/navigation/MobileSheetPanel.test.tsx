@@ -27,6 +27,17 @@ describe('shared mobile sheet geometry',()=>{
     expect(nearestSheetSnap(snapHeight('peek',viewport),viewport)).toBe('peek');
   });
 
+  it('never exceeds tiny visible viewport height under browser chrome or keyboard',()=>{
+    for(const remaining of [0,40,100,120,148,149]){
+      for(const snap of ['peek','medium','expanded'] as const){
+        expect(snapHeight(snap,remaining)).toBeGreaterThanOrEqual(0);
+        expect(snapHeight(snap,remaining)).toBeLessThanOrEqual(
+          Math.max(0,remaining-8));
+      }
+    }
+    expect(snapHeight('peek',320)).toBe(150);
+  });
+
   it('computes bottom inset using visual viewport occlusion, not focused input state',()=>{
     expect(obscuredViewportBottom(800,500,0)).toBe(300);
     expect(obscuredViewportBottom(800,500,40)).toBe(260);
