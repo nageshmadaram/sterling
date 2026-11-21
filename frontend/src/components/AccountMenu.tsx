@@ -112,7 +112,7 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
       if (mediaKind) window.dispatchEvent(new Event('sterling-media-menu-open'));
     }}>{profile.data?.photo?<img className="account-profile-photo" alt="" src={profile.data.photo}/>:<span aria-hidden="true">{initial}</span>}</button>
     <dialog id={menuId} ref={dialog} className={`account-menu sdl-account${mobileSheet?' sterling-account-sheet-modal':''}`} aria-label="Account and navigation" onClose={()=>setMenuOpen(false)} onClick={e=>{if(e.target===e.currentTarget)close();}}>
-      <MobileSheetPanel panelRef={sheetPanelRef} mobile={mobileSheet} initialSnap="medium"
+      <MobileSheetPanel panelRef={sheetPanelRef} mobile={mobileSheet} initialSnap="expanded"
         className="account-menu-content" label="account menu" onDismiss={close}>
         {!mobileSheet&&<span className="am-grab" aria-hidden="true" />}
         <header className="am-head">
