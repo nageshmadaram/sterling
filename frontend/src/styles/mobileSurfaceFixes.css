@@ -1577,7 +1577,10 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
 }
 .sterling-legacy-nav-drawer .sterling-legacy-nav-group {margin:12px 0 0;}
 .sterling-legacy-nav-drawer .sterling-legacy-nav-group h2 {
-  font:700 12px/1.5 inherit;
+  font-family:inherit;
+  font-size:12px;
+  font-weight:700;
+  line-height:1.5;
   letter-spacing:.07em;
   text-transform:uppercase;
   color:var(--k-dim);
@@ -1613,4 +1616,21 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
   .workspace-shell .workspace-header {gap:8px !important;padding-inline:10px !important;}
   .workspace-header > .sterling-legacy-nav-trigger {flex-basis:40px !important;width:40px !important;}
   .workspace-header > .workspace-wordmark .sterling-brand-text {font-size:13px !important;}
+}
+
+/* Native account-menu sheet uses SDL chrome; remove square close-button
+   framing without removing keyboard focus or the 40px touch area. */
+:root dialog.account-menu.sdl-account .am-close {
+  box-sizing:border-box !important;
+  min-width:40px !important;
+  min-height:40px !important;
+  border:0 !important;
+  border-radius:50% !important;
+  background:transparent !important;
+  box-shadow:none !important;
+  color:var(--k-text) !important;
+}
+:root dialog.account-menu.sdl-account .am-close:focus-visible {
+  outline:2px solid var(--k-brand) !important;
+  outline-offset:2px;
 }
