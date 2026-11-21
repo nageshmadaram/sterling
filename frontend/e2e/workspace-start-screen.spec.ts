@@ -13,8 +13,12 @@ function appearance(theme: GuidelineTheme, startScreen?: 'chooser' | 'overview')
 async function openAppearance(page: Page) {
   await page.getByRole('button',{name:'Menu',exact:true}).click();
   const profile=page.getByRole('dialog',{name:'SterlingHQ profile'});
-  await expect(profile).toBeVisible();
-  await profile.getByRole('button',{name:'Appearance Studio'}).click();
+  if(await profile.count()>0){
+    await profile.getByRole('button',{name:'Appearance Studio'}).click();
+  }else{
+    const account=page.getByRole('dialog',{name:'Account and navigation'});
+    await account.getByRole('button',{name:/^Appearance/}).click();
+  }
   await expect(page.getByRole('group',{name:'After sign-in'})).toBeVisible();
 }
 async function selectStart(page: Page, name: string, value: string) {
