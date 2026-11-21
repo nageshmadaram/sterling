@@ -211,7 +211,7 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
           <footer className="sterling-classic-nav-footer" aria-label="Navigation and account settings">
             <div className="sterling-classic-nav-footer-primary">
               {footer.map(({id,label})=><button type="button" key={id}
-                aria-current={id===activeNav?'page':undefined}
+                aria-current={id===activeNav && !(trimmed && results.some(page=>page.id===id))?'page':undefined}
                 onClick={()=>navigate(id)}>
                 {id==='connect'?<Glyph name="settings" size={18} weight={1.75}/>:
                   <NavigationIcon id={id} size={18}/>}
