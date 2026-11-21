@@ -169,6 +169,15 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
     setActiveSection(section);
     if (stellar||mobileSheet) setAccountLocation(section);
   };
+  const backToAccountOverview = () => {
+    if ((stellar||mobileSheet) && busy) return;
+    // "All account settings" is Back, not a forward section selection.
+    // Clearing the nested stack prevents Android Back from reopening the
+    // section that the user explicitly returned from.
+    sectionStack.current=[];
+    setActiveSection('overview');
+    if (stellar||mobileSheet) setAccountLocation('overview');
+  };
   const handleMobileBack = () => {
     if (mobileSheet && open && !cropFile && !discardPrompt && !busy && sectionStack.current.length) {
       const previous=sectionStack.current.pop()!;
@@ -377,7 +386,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                 {activeSection!=='overview' && <button type="button"
                   className="sterling-account-all-sections"
                   aria-label="Back to account settings"
-                  onClick={()=>selectSection('overview')}>
+                  onClick={backToAccountOverview}>
                   <Glyph name="chevron-left" size={17}/>
                   <span>All account settings</span>
                 </button>}

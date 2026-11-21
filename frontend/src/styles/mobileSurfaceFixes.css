@@ -1634,3 +1634,18 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
   outline:2px solid var(--k-brand) !important;
   outline-offset:2px;
 }
+
+/* Only the hierarchy glyph precedes the legacy header brand.
+   The terminal emblem remains inside the left navigation drawer. */
+.workspace-shell .workspace-header .workspace-wordmark > .sterling-brand-text,
+body .workspace-shell .workspace-header .workspace-wordmark > span.sterling-brand-text {
+  display:inline-block !important;
+  width:auto !important;
+  height:auto !important;
+  flex:0 0 auto !important;
+  min-width:0 !important;
+  font-size:14px !important;
+  letter-spacing:.025em !important;
+  font-weight:760 !important;
+  line-height:1.2 !important;
+}

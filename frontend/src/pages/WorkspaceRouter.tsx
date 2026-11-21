@@ -312,7 +312,7 @@ export function WorkspaceRouter() {
       }}
       administrator={!!session?.administrator} githubAllowed={githubAllowed}
       onNavigate={navigate} onInformation={openInformation}
-      onChoose={()=>setChooserOpen(true)}/>}<button type="button" className="workspace-wordmark" aria-label="Choose workspace" onClick={() => setChooserOpen(true)}><SterlingLogo size={26}/><span className="sterling-brand-text">SterlingHQ</span></button>
+      onChoose={()=>setChooserOpen(true)}/>}<button type="button" className="workspace-wordmark" aria-label="Choose workspace" onClick={() => setChooserOpen(true)}><span className="sterling-brand-text">SterlingHQ</span></button>
       <span className="workspace-current workspace-active-name" data-testid="workspace-active-name">{(current==='kite'&&(!session?.features.kite||session.visibility?.kite===false) ? 'Workspace unavailable' : FEATURES.includes(current as Feature) ? WORKSPACE_NAMES[current as Feature] : current === 'administration' ? 'Administration' : current === 'github' ? 'GitHub' : '')}</span>
       <div id="workspace-toolbar" className="workspace-personal"/><AccountMenu mediaKind={current === 'tv' || current === 'radio' ? current : undefined}/>
     </header>}>{page}</StellarAppShell>;
