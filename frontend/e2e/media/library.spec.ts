@@ -76,6 +76,45 @@ test('Radio expanded player keeps artwork inside its stage on portrait phones',a
  }
 });
 
+
+test('iPhone Space video stage escapes the clipped scroller and overlays Now Playing',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  const frame=await openPlayer(page,'tv',{},true);
+  const stage=frame.locator('#player-stage');
+  const layer=await stage.evaluate(el=>{
+    const rect=el.getBoundingClientRect();
+    const x=rect.left+rect.width/2,y=rect.top+Math.min(40,rect.height/2);
+    const order=document.elementsFromPoint(x,y);
+    return {
+      parent:el.parentElement?.tagName,
+      width:rect.width,height:rect.height,
+      stageIndex:order.indexOf(el),
+      sheetIndex:order.indexOf(document.getElementById('tv-now-playing')!),
+    };
+  });
+  expect(layer.parent).toBe('BODY');
+  expect(layer.width).toBeGreaterThan(100);
+  expect(layer.height).toBeGreaterThan(40);
+  expect(layer.stageIndex).toBeGreaterThanOrEqual(0);
+  expect(layer.sheetIndex).toBeGreaterThan(layer.stageIndex);
+
+  // The video instance remains the same when the player is collapsed.
+  const instance=await stage.locator('#video-player').evaluate(el=>{
+    (window as any).__videoInstance=el;return el.id;
+  });
+  expect(instance).toBe('video-player');
+  await frame.locator('#tv-now-playing [data-tm-action="collapse"]').click();
+  await expect(frame.locator('#tv-now-playing')).toBeHidden();
+  expect(await stage.evaluate(el=>el.parentElement===document.body &&
+    el.querySelector('#video-player')===(window as any).__videoInstance)).toBe(true);
+});
+
+test('Space preserves the original in-scroll video stage on desktop',async({page})=>{
+  await page.setViewportSize({width:1280,height:800});
+  const frame=await openPlayer(page,'tv',{},true);
+  expect(await frame.locator('#player-stage').evaluate(el=>el.parentElement?.id)).toBe('main-scroll');
+});
+
 for(const kind of ['tv','radio'] as const)test(kind+' menu puts a working volume slider first',async({page})=>{
  await page.setViewportSize({width:393,height:844});
  const frame=await openPlayer(page,kind,{},true);
