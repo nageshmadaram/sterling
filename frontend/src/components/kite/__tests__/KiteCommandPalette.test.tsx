@@ -31,3 +31,18 @@ it('lets the input method handle Enter and Escape while composing a search', () 
   fireEvent.keyDown(search, {key: 'Enter'});
   expect(navigate).toHaveBeenCalledWith('orders');
 });
+
+it('offers symbol results only when selecting one can open its chart', () => {
+  const close = vi.fn();
+  const props = {open: true, onClose: close, onNavClick: vi.fn()};
+  const ui = render(<KiteCommandPalette {...props}/>);
+  const search = screen.getByRole('textbox');
+  expect(search).toHaveFocus();
+  fireEvent.change(search, {target: {value: 'NSE:TCS'}});
+  expect(screen.getByRole('status')).toHaveTextContent('No matching commands');
+  const chart = vi.fn();
+  ui.rerender(<KiteCommandPalette {...props} onOpenChart={chart}/>);
+  fireEvent.keyDown(search, {key: 'Enter'});
+  expect(chart).toHaveBeenCalledWith('NSE:TCS');
+  expect(close).toHaveBeenCalledOnce();
+});

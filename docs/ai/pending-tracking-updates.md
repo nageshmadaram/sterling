@@ -570,6 +570,7 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
     "Reload with a slow background query and check the shell becomes usable after authentication and required stages complete."
   ],
   "validation": [
+    "KITE symbol commands use the workspace chart handler. The command palette regression suite and production build passed.",
     "Command palette composition and dynamic selection coverage passed in the focused 11-test run. Production build passed.",
     "Verified SDL overlay initial focus reaches a body link after a hidden field. The focused regression failed before the fix and passed afterward.",
     "Reproduced incorrect opening focus for a selected radio group. The modal keyboard regression suite passes with selected-radio focus and bidirectional wrapping.",

@@ -3,7 +3,7 @@ import {useModalLayer} from '../../hooks/useModalLayer';
 import {NavigationIcon} from './NavigationIcon';
 import {NAV_OPTIONS,canOpenKiteNavigation} from '../../store/useExperienceOptions';
 import {useExperienceOptions} from '../../store/useExperienceOptions';
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { k } from '../../styles/kiteUI';
 import { NavItem } from './KiteLayout';
 import { toggleKiteStatusCard } from '../../store/useKiteStatusCardStore';
@@ -48,13 +48,12 @@ export function KiteCommandPalette({
 }: KiteCommandPaletteProps) {
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
-  const inputRef = useRef<HTMLInputElement>(null);
+
 
   useEffect(() => {
     if (open) {
       setQuery('');
       setSelectedIndex(0);
-      setTimeout(() => inputRef.current?.focus(), 50);
     }
   }, [open]);
 
@@ -73,7 +72,7 @@ export function KiteCommandPalette({
   }, [open, onClose]);
 
   const navigation=useExperienceOptions(state=>state.options);
-  const modalRef=React.useRef<HTMLDivElement>(null);
+  const modalRef=useRef<HTMLDivElement>(null);
   useModalLayer(open,modalRef,onClose);
   if (!open) return null;
 
@@ -107,7 +106,7 @@ export function KiteCommandPalette({
   ];
 
   // Symbols
-  const symbolCommands: CommandItem[] = DEFAULT_SYMBOLS.map((s) => ({
+  const symbolCommands: CommandItem[] = (onOpenChart ? DEFAULT_SYMBOLS : []).map((s) => ({
     id: `sym-${s.symbol}`,
     category: 'Symbols',
     title: s.symbol,
@@ -116,7 +115,7 @@ export function KiteCommandPalette({
     onSelect: () => onOpenChart?.(s.symbol),
   }));
 
-  const allItems = [...symbolCommands, ...commands.filter(command=>!command.id.startsWith('nav-')||canOpenKiteNavigation(command.id.slice(4),navigation)).map(command=>command.id.startsWith('nav-')?{...command,title:NAV_OPTIONS.find(([id])=>id===command.id.slice(4))?.[1]||command.title,subtitle:undefined}:command)];
+  const allItems = [...symbolCommands, ...commands.filter(command=>command.category !== 'Docks' || onToggleDock).filter(command=>!command.id.startsWith('nav-')||canOpenKiteNavigation(command.id.slice(4),navigation)).map(command=>command.id.startsWith('nav-')?{...command,title:NAV_OPTIONS.find(([id])=>id===command.id.slice(4))?.[1]||command.title,subtitle:undefined}:command)];
   const q = query.trim().toLowerCase();
 
   const filtered = q === ''
@@ -184,7 +183,6 @@ export function KiteCommandPalette({
         >
           <span aria-hidden="true" className="sterling-command-search-icon" style={{ color: 'var(--k-brand)' }}><NavigationIcon id="search" size={19} /></span>
           <input
-            ref={inputRef}
             aria-label="Search commands and symbols"
             value={query}
             onChange={(e) => {

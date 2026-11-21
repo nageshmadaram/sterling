@@ -66,6 +66,7 @@ export interface KiteLayoutProps {
   activeNav: NavItem;
   mainViewTitle?: string;
   onNavClick: (nav: NavItem) => void;
+  onOpenChart?: (symbol: string) => void;
   sidebar?: React.ReactNode;
   rightSidebar?: React.ReactNode;
   bottomBar?: React.ReactNode;
@@ -305,7 +306,7 @@ function PresetDiagram({ preset }: { preset: WorkspacePresetId }) {
   );
 }
 
-export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar, rightSidebar, bottomBar, centerTopBar, content, onBasketClick, basketCount = 0 }: KiteLayoutProps) {
+export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, onOpenChart, sidebar, rightSidebar, bottomBar, centerTopBar, content, onBasketClick, basketCount = 0 }: KiteLayoutProps) {
   const deliveryPage = activeNav === 'pr-report' || activeNav === 'release-tracker';
   const enhanced=useInterfaceGuidelines();
   const stellarPreset=useAppearance(state=>state.settings.preset);
@@ -1169,6 +1170,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
         open={commandPaletteOpen}
         onClose={() => setCommandPaletteOpen(false)}
         onNavClick={onNavClick}
+        onOpenChart={onOpenChart}
         onToggleDock={(dock) => {
           setLayout((current) => (current.minimized.includes(dock) ? restorePane(current, dock) : minimizePane(current, dock)));
         }}
