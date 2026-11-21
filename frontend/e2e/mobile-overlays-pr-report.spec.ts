@@ -72,6 +72,9 @@ test('mobile chooser and isolated account pages stay within the header-safe view
   await page.getByRole('button',{name:'Menu',exact:true}).click();
   const profile=page.getByRole('dialog',{name:'SterlingHQ profile'});
   await expect(profile.getByRole('region',{name:'SterlingHQ account overview'})).toBeVisible();
+  const closeIcon=profile.getByRole('button',{name:'Close profile'});
+  await expect(closeIcon).toHaveCSS('border-top-width','0px');
+  await expect(closeIcon).toHaveCSS('box-shadow','none');
   const panel=profile.locator('.profile-panel-redesign');
   await expect(panel).toBeVisible();
   const bounds=await panel.boundingBox();
