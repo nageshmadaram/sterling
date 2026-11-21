@@ -1,5 +1,8 @@
 import {expect,test} from '@playwright/test';
 import {mockGuidelinesApp} from './fixtures/guidelinesApp';
+import {serveStellarBuild} from './fixtures/serveStellarBuild';
+
+test.beforeEach(async({page})=>serveStellarBuild(page));
 
 test('footer i opens a resizable scrolling information sheet without a Historical button',async({page},info)=>{
   test.skip(info.project.name!=='mobile-chromium','Mobile bottom-sheet parity check');
