@@ -494,12 +494,6 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                     {stellar && <StellarAccountHeading section="appearance"/>}
                     <Suspense fallback={<p role="status">Loading appearance settings…</p>}><AppearanceSettings embedded/></Suspense>
                     <div className="profile-divider"/>
-                      <SectionHeader icon="settings" label="Navigation & Bookmarks"/>
-                      <p className="profile-section-description">Configure the mobile footer, desktop bookmarks and drawer pins independently without changing your access permissions.</p>
-                      <Suspense fallback={<p role="status">Loading navigation settings…</p>}><NavigationSettings/></Suspense>
-                      <Suspense fallback={<p role="status">Loading mobile footer preferences…</p>}><MobileBottomBarSettings/></Suspense>
-                    </section>}
-                    <div className="profile-divider"/>
                     <SectionHeader icon="sparkles" label="Icons & Presentation" />
                     <p className="profile-section-description">
                       Choose locally available icons, illustrations, profile avatars and optional sounds.
