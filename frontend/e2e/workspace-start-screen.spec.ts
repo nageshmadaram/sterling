@@ -12,8 +12,9 @@ function appearance(theme: GuidelineTheme, startScreen?: 'chooser' | 'overview')
 }
 async function openAppearance(page: Page) {
   await page.getByRole('button',{name:'Menu',exact:true}).click();
-  await page.getByRole('dialog',{name:'Account and navigation'})
-    .getByRole('button',{name:/^Appearance(?:\s|$)/}).click();
+  const profile=page.getByRole('dialog',{name:'SterlingHQ profile'});
+  await expect(profile).toBeVisible();
+  await profile.getByRole('button',{name:'Appearance Studio'}).click();
   await expect(page.getByRole('group',{name:'After sign-in'})).toBeVisible();
 }
 async function selectStart(page: Page, name: string, value: string) {
@@ -55,7 +56,7 @@ for (const theme of themes) for (const width of [390,1440]) test(`@flow:workspac
   await selectStart(page,'Workspace overview','overview');
   await page.reload();await expect(page.locator('html')).toHaveAttribute('data-startup','ready',{timeout:15000});
   // Reload retains an account Settings deep link. Close it, then enter the root explicitly.
-  const profile=page.getByRole('dialog',{name:'Sterling profile'});
+  const profile=page.getByRole('dialog',{name:'SterlingHQ profile'});
   if (await profile.isVisible()) await page.getByRole('button',{name:'Close profile',exact:true}).click();
   await page.goto('/');await expect(page.locator('html')).toHaveAttribute('data-startup','ready',{timeout:15000});
   await expect(dialog).toBeHidden();await expect(page.locator('.st-workspace-model')).toHaveCount(3);
