@@ -363,7 +363,7 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
           <div style={{ flex: 1 }} />
           {kiteOnly && <div id="sterling-mobile-header-actions" className="sterling-mobile-header-actions" />}
           {spectrum === 'kite' && <div className="kite-header-actions" style={{ display: 'flex', alignItems: 'center', gap: 6, height: '100%', minWidth: 0 }}>
-            {!applicationSidebar&&<div className="kite-topnav">
+            {!compactAccountMenu&&<div className="kite-topnav" role="navigation" aria-label="Desktop horizontal bookmarks">
               {primary.map((item) => (
                 <button
                   key={item.id}
