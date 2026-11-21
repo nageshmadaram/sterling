@@ -538,3 +538,29 @@ it('never persists an unassigned KITE deep link as the current workspace',async(
  await screen.findByRole('heading',{name:'Workspace unavailable'});
  expect(localStorage.getItem('sterling_current_workspace')).not.toBe('kite');
 });
+
+it('fresh admin login opens chooser instead of a denied previous Kite workspace', async () => {
+  window.history.replaceState({sterlingFreshLoginChooser:true}, '', '/hub');
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,startScreen:'overview',preset:'stellar',base:'light',interfaceGuidelines:true});
+  useStore.getState().setTheme('light');
+  show({...base,role:'admin',administrator:true,features:{kite:false,radio:false,tv:false}});
+  const chooser=await screen.findByRole('dialog',{name:'Choose your workspace'});
+  expect(within(chooser).getByRole('link',{name:/^Administration/})).toBeInTheDocument();
+  expect(screen.queryByRole('heading',{name:'Workspace unavailable'})).toBeNull();
+  fireEvent.click(within(chooser).getByRole('link',{name:/^Administration/}));
+  await screen.findByText('Central administration mounted');
+  expect(window.location.pathname).toBe('/administration');
+  expect(window.history.state?.sterlingFreshLoginChooser).not.toBe(true);
+  expect(screen.queryByRole('dialog',{name:'Choose your workspace'})).toBeNull();
+});
+
+it('fresh admin chooser is mandatory even with Meridian/overview preferences',async()=>{
+  window.history.replaceState({sterlingFreshLoginChooser:true}, '', '/hub');
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,startScreen:'overview',preset:'meridian',base:'light',interfaceGuidelines:true});
+  useStore.getState().setTheme('light');
+  show({...base,role:'admin',administrator:true,features:{kite:false,radio:false,tv:false}});
+  const chooser=await screen.findByRole('dialog',{name:'Choose your workspace'});
+  fireEvent.click(within(chooser).getByRole('button',{name:'Close workspace selector'}));
+  expect(window.history.state?.sterlingFreshLoginChooser).not.toBe(true);
+  expect(screen.queryByRole('dialog',{name:'Choose your workspace'})).toBeNull();
+});
