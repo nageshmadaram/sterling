@@ -1,6 +1,6 @@
 import {SDL_LAYER} from '../sdl/tokens';
 import {useLayoutEffect,useRef,type RefObject} from 'react';
-const layers:Array<{id:symbol;panel:HTMLElement|null;inert:boolean;root:HTMLElement|null;priorZ:string;priorPriority:string;z:number}>=[];
+const layers:Array<{id:symbol;previous:HTMLElement|null;panel:HTMLElement|null;inert:boolean;root:HTMLElement|null;priorZ:string;priorPriority:string;z:number}>=[];
 let restoreRoots:Array<HTMLElement>=[];
 let overflow='';
 function visible(element:HTMLElement){
@@ -57,7 +57,7 @@ export function useModalLayer(open:boolean,panel:RefObject<HTMLElement|null>,onC
     const base=parseInt(getComputedStyle(document.documentElement).getPropertyValue('--sdl-layer-overlay'))||SDL_LAYER.overlay;
     const z=layers.length?Math.max(base,...layers.map(layer=>layer.z))+1:base;
     if(root)root.style.setProperty('z-index',String(z),'important');
-    layers.push({id,panel:panel.current,inert:panel.current?.hasAttribute('inert')||false,root,priorZ,priorPriority,z});
+    layers.push({id,previous,panel:panel.current,inert:panel.current?.hasAttribute('inert')||false,root,priorZ,priorPriority,z});
     const controls = () => modalControls(panel.current);
     (controls()[0]||panel.current)?.focus();
     const key=(event:KeyboardEvent)=>{
@@ -74,11 +74,33 @@ export function useModalLayer(open:boolean,panel:RefObject<HTMLElement|null>,onC
     document.addEventListener('keydown',key,true);
     return()=>{
       document.removeEventListener('keydown',key,true);const index=layers.findIndex(layer=>layer.id===id);
-      if(index>=0){const [removed]=layers.splice(index,1);if(!removed.inert)removed.panel?.removeAttribute('inert');if(removed.root)removed.root.style.setProperty('z-index',removed.priorZ,removed.priorPriority);}
-      const top=layers.at(-1);if(top&&!top.inert)top.panel?.removeAttribute('inert');
-      if(!layers.length){restoreRoots.forEach(root=>root.removeAttribute('inert'));restoreRoots=[];document.body.style.overflow=overflow;}
-      if(previous?.isConnected&&previous!==document.body&&!previous.closest('[inert]')&&visible(previous))previous.focus();
-      else if(!layers.length)document.querySelector<HTMLElement>('.account-menu-trigger')?.focus();
+      if (index < 0) return;
+      const [removed] = layers.splice(index, 1);
+      if (!removed.inert) removed.panel?.removeAttribute('inert');
+      removed.root?.style.setProperty('z-index', removed.priorZ, removed.priorPriority);
+      const successor = layers[index];
+      if (successor) {
+        if (!successor.previous?.isConnected || removed.panel?.contains(successor.previous)) {
+          successor.previous = removed.previous;
+        }
+        return;
+      }
+      const top = layers.at(-1);
+      if (top && !top.inert) top.panel?.removeAttribute('inert');
+      if (!top) {
+        restoreRoots.forEach(root => root.removeAttribute('inert'));
+        restoreRoots = [];
+        document.body.style.overflow = overflow;
+      }
+      const target = removed.previous;
+      if (target?.isConnected && target !== document.body && !target.closest('[inert],[hidden]') &&
+          !target.matches(':disabled') && visible(target) && (!top || top.panel?.contains(target))) {
+        target.focus();
+      } else if (top) {
+        (modalControls(top.panel)[0] || top.panel)?.focus();
+      } else {
+        document.querySelector<HTMLElement>('.account-menu-trigger')?.focus();
+      }
     };
   },[open,panel]);
 }

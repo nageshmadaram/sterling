@@ -31,3 +31,29 @@ it('includes the disclosure summary in the focus loop and restores the opener on
   fireEvent.keyDown(document.activeElement!, {key: 'Escape'});
   expect(opener).toHaveFocus();
 });
+
+function ModalPair({parent, child}: {parent:boolean; child:boolean}) {
+  const outer = useRef<HTMLDivElement>(null);
+  const inner = useRef<HTMLDivElement>(null);
+  useModalLayer(parent, outer, () => {});
+  useModalLayer(child, inner, () => {});
+  return <>
+    <button>Workspace action</button>
+    {parent && <div ref={outer} role="dialog"><button>Parent action</button></div>}
+    {child && <div ref={inner} role="dialog"><button>Child action</button></div>}
+  </>;
+}
+
+it('keeps child focus when the parent disappears and restores the original opener on final close', () => {
+  const ui = render(<ModalPair parent={false} child={false}/>);
+  const opener = screen.getByText('Workspace action');
+  opener.focus();
+  ui.rerender(<ModalPair parent child={false}/>);
+  expect(screen.getByText('Parent action')).toHaveFocus();
+  ui.rerender(<ModalPair parent child/>);
+  ui.rerender(<ModalPair parent={false} child/>);
+  expect(screen.getByText('Child action')).toHaveFocus();
+  expect(document.body.style.overflow).toBe('hidden');
+  ui.rerender(<ModalPair parent={false} child={false}/>);
+  expect(opener).toHaveFocus();
+});

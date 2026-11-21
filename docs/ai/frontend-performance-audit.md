@@ -87,3 +87,5 @@ The research workspace reuses its en-IN timestamp formatter and shared Asia/Kolk
 ## Modal keyboard navigation
 
 The shared modal hook previously omitted disclosure summaries and could select inert descendants or disabled controls with an explicit tabindex. Focus boundaries now include the first summary of each disclosure and update as disclosures open and close. Shared ancestor display checks are cached for the current keyboard event. In a Chromium dialog fixture, opening focus, forward and reverse wrapping, disclosure expansion and Escape focus restoration passed at 375, 390, 430, 1280, 1440 and 1920 px. The regression test also covers an inert subtree and a disabled fieldset.
+
+When a parent dialog closes before its child, focus stays in the child and returns to the original workspace control on final close. The regression failed before the fix and passed afterward. The production frontend build passed.

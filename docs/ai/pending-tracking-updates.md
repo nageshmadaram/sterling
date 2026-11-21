@@ -570,6 +570,7 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
     "Reload with a slow background query and check the shell becomes usable after authentication and required stages complete."
   ],
   "validation": [
+    "When a parent dialog closes before its child, focus stays in the child and returns to the original workspace control on final close. The regression failed before the fix and passed afterward. The production frontend build passed.",
     "PR #754 modal keyboard follow-up: production build and focused regression passed. Six-width Chromium disclosure fixture verified forward/reverse wrapping and Escape restoration. GitHub did not provide runner steps and the connector rejected the check-annotations endpoint.",
     "PR #754 timestamp follow-up: production build passed. Existing and revised timestamp strings matched across a 1,000-value fixture and boundary cases. See frontend-performance-audit.md.",
     "PR #754 formatting follow-up: benchmark showed identical formatted labels. Chromium verified premium selector changes at all six widths using combobox roles. See frontend-performance-audit.md.",
