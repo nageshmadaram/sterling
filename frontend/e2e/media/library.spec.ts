@@ -1491,13 +1491,18 @@ for(const blocked of [false,true])test(`iPhone native TV HLS ${blocked?'offers t
     media.play=function(){
       if((this as HTMLMediaElement).id!=='video-player')return originalPlay.call(this);
       const record=window as any;
-      (record.__iphoneNativeCalls??=[]).push({muted:this.muted,src:this.src,readyState:this.readyState});
+      (record.__iphoneNativeCalls??=[]).push({muted:this.muted,src:this.src,readyState:this.readyState,
+        stageVisible:!document.getElementById('player-stage')?.inert&&document.body.classList.contains('tm-now-open')});
       if(record.__iphoneRejectPlayback)return Promise.reject(new DOMException('autoplay needs a tap','NotAllowedError'));
       Object.defineProperty(this,'paused',{configurable:true,get:()=>false});
       return Promise.resolve();
     };
   });
   const frame=await openPlayer(page,'tv',{},true);
+  // Force the exact previously failing case: a collapsed iPhone stage when a
+  // new channel is selected. Its first play() must see the expanded stage.
+  await frame.locator('#tv-now-playing [data-tm-action="collapse"]').click();
+  await expect(frame.locator('#tv-now-playing')).toBeHidden();
   // Keep the synthetic manifest pending: only the native play request and
   // controls are under test, not a third-party decoder or network response.
   await page.route('https://stream-fixture.invalid/iphone-live.m3u8',()=>new Promise(()=>{}));
@@ -1507,12 +1512,14 @@ for(const blocked of [false,true])test(`iPhone native TV HLS ${blocked?'offers t
     w.__iphoneRejectPlayback=reject;
     w.eval(`playStream({url:'https://stream-fixture.invalid/iphone-live.m3u8',name:'iPhone HLS fixture',group:'News',lang:'English'},0)`);
   },blocked);
-  const calls=()=>frame.locator('body').evaluate(()=>(window as any).__iphoneNativeCalls as Array<{muted:boolean;src:string;readyState:number}>);
+  const calls=()=>frame.locator('body').evaluate(()=>(window as any).__iphoneNativeCalls as Array<{muted:boolean;src:string;readyState:number;stageVisible:boolean}>);
   await expect.poll(async()=> (await calls()).length).toBeGreaterThan(0);
   const first=(await calls())[0];
   expect(first.src).toContain('/iphone-live.m3u8');
   expect(first.muted).toBe(true);
   expect(first.readyState).toBe(0); // play requested without waiting for loadedmetadata
+  expect(first.stageVisible).toBe(true); // source starts only after visible stage
+  await expect(frame.locator('#tv-now-playing')).toBeVisible();
   if(blocked){
     const retry=frame.locator('#tv-mobile-play');
     await expect(retry).toBeVisible();
