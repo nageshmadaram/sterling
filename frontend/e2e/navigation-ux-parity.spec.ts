@@ -67,6 +67,15 @@ for(const width of [375,390,430,1280,1600,1920]){
     }
 
     await header.getByRole('button',{name:'Menu',exact:true}).click();
+    if(width>430){
+      // Desktop keeps its established AccountMenu; Profile is a second step.
+      const popover=page.getByRole('dialog',{name:'Account and navigation'});
+      await expect(popover).toBeVisible();
+      await popover.getByRole('button',{name:'Profile',exact:true}).click();
+      const profile=page.getByRole('dialog',{name:'SterlingHQ profile'});
+      await expect(profile.getByRole('region',{name:'My profile',exact:true})).toBeVisible();
+      await profile.getByRole('button',{name:'Back to account settings'}).click();
+    }
     const account=page.getByRole('dialog',{name:'SterlingHQ profile'});
     await expect(account.getByRole('region',{name:'SterlingHQ account overview'})).toBeVisible();
     for(const [label,section] of [
