@@ -18,7 +18,6 @@ import type { NavItem } from '../components/kite/KiteLayout';
 import { useKiteSettings } from '../store/useKiteSettings';
 import { useSavedSelection } from '../hooks/useSavedSelection';
 import { hasUnsavedDraft } from '../components/kite/config/unsavedDraftGuard';
-import { SterlingLogo } from '../components/SterlingLogo';
 import { SpectrumNavigation } from '../components/sim/SpectrumNavigation';
 import { SimBanner } from '../components/sim/SimBanner';
 import '../styles/terminal.css';
