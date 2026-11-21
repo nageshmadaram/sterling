@@ -73,6 +73,10 @@ describe('shared mobile sheet geometry',()=>{
     const handle=screen.getByRole('slider',{name:'Resize account sheet'});
     const form=screen.getByRole('textbox',{name:'Name'});
     expect(handle).toHaveAttribute('aria-valuenow','100');
+    expect(handle).toHaveAttribute('aria-valuetext','Fits content');
+    // End is a deliberate resize even when the initial snap is expanded.
+    fireEvent.keyDown(handle,{key:'End'});
+    expect(handle).toHaveAttribute('aria-valuetext','expanded');
     fireEvent.keyDown(handle,{key:'ArrowUp'});
     expect(handle).toHaveAttribute('aria-valuenow','100');
     fireEvent.keyDown(handle,{key:'Home'});
