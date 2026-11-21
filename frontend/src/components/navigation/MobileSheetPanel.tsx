@@ -19,11 +19,13 @@ function headerClearance():number {
     .sort((a,b)=>a.top-b.top);
   const bottom=visible[0]?.bottom??56;
   const viewportTop=window.visualViewport?.offsetTop??0;
-  return Math.min(108,Math.max(48,Math.round(bottom-viewportTop+8)));
+  // A wrapped or two-row header can exceed 108px. Never clip the measured clearance.
+  return Math.max(0,Math.round(bottom-viewportTop+8));
 }
 function availableHeight():number {
   if(typeof window==='undefined')return 700;
-  return Math.max(150,(window.visualViewport?.height||window.innerHeight||700)-headerClearance());
+  // Do not manufacture 150px of room under a smaller visible viewport.
+  return Math.max(0,(window.visualViewport?.height||window.innerHeight||700)-headerClearance());
 }
 /** Difference between the layout viewport and the visible keyboard-safe region.
  * Never infer keyboard size from focus; embedded browsers also resize for UI chrome.
@@ -32,8 +34,11 @@ export function obscuredViewportBottom(layoutHeight:number,visibleHeight:number,
   return Math.max(0,Math.round(layoutHeight-visibleHeight-offsetTop));
 }
 export function snapHeight(snap:MobileSheetSnap,viewport:number):number {
-  const usable=Math.max(MIN_PX,viewport-EDGE_GAP);
-  return Math.min(usable,Math.max(MIN_PX,Math.round(usable*RATIO[snap])));
+  const usable=Math.max(0,viewport-EDGE_GAP);
+  // Preserve the nominal minimum whenever space permits; otherwise shrink
+  // below it rather than rendering the sheet through the application header.
+  const minimum=Math.min(MIN_PX,usable);
+  return Math.min(usable,Math.max(minimum,Math.round(usable*RATIO[snap])));
 }
 export function nearestSheetSnap(height:number,viewport:number):MobileSheetSnap {
   return ORDER.reduce((best,next)=>Math.abs(snapHeight(next,viewport)-height)<
