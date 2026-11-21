@@ -358,7 +358,9 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
             {!stellarLayout&&!(stellarAppearance==='lightv2'&&selectedTheme==='light')&&
               <ClassicMobileNavigation activeNav={kiteNav} onNavClick={handleKiteNav}/>}
             <button type="button" className="sterling-home-button workspace-wordmark"
-              aria-label="SterlingHQ choose workspace" title="Choose workspace" onClick={openFromLogo}>
+              aria-label={kiteOnly ? 'SterlingHQ choose workspace' : navOptions.spectrumVisible.kite ? 'SterlingHQ Home' : 'SterlingHQ configured home'}
+              title={kiteOnly ? 'Choose workspace' : navOptions.spectrumVisible.kite ? 'Open Arc Home' : 'Return to configured home'}
+              onClick={openFromLogo}>
               <span className="sterling-brand-text">SterlingHQ</span>
             </button>
           </>}
