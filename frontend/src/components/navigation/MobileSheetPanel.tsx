@@ -75,6 +75,8 @@ export function MobileSheetPanel({
   const drag=useRef<Gesture|null>(null);
   const ignoreClick=useRef(false);
   const liveHeight=useRef(snapHeight(snap,viewport));
+  // First opening fits content; explicit gestures or keys own later resizing.
+  const manuallySized=useRef(initialSnap!=='expanded');
   const dismissRef=useRef(onDismiss);
   dismissRef.current=onDismiss;
   const updateKeyboardOffset=useCallback(()=>{
@@ -89,6 +91,7 @@ export function MobileSheetPanel({
     panelRef.current?.style.setProperty('--sterling-sheet-height',`${Math.round(height)}px`);
   },[panelRef]);
   const settle=useCallback((target:MobileSheetSnap)=>{
+    manuallySized.current=true;
     setSnap(target);
     writeHeight(snapHeight(target,viewportRef.current));
   },[writeHeight]);
@@ -99,7 +102,11 @@ export function MobileSheetPanel({
       const height=availableHeight();
       viewportRef.current=height;
       setViewport(height);
-      if(!drag.current)writeHeight(snapHeight(snap,height));
+      if(!drag.current){
+        if(!manuallySized.current&&snap==='expanded')
+          panelRef.current?.style.setProperty('--sterling-sheet-height','auto');
+        else writeHeight(snapHeight(snap,height));
+      }
     };
     recalculate();
     window.addEventListener('resize',recalculate,{passive:true});
@@ -112,13 +119,18 @@ export function MobileSheetPanel({
     };
   },[mobile,snap,writeHeight,updateKeyboardOffset,panelRef]);
   useEffect(()=>{
-    if(mobile&&!drag.current)writeHeight(snapHeight(snap,viewport));
+    if(mobile&&!drag.current){
+      if(!manuallySized.current&&snap==='expanded')
+        panelRef.current?.style.setProperty('--sterling-sheet-height','auto');
+      else writeHeight(snapHeight(snap,viewport));
+    }
   },[mobile,snap,viewport,writeHeight]);
 
   const begin=(event:PointerEvent<HTMLButtonElement>)=>{
     if(!mobile||(event.pointerType==='mouse'&&event.button!==0))return;
     ignoreClick.current=false;
-    const h=liveHeight.current;
+    const h=panelRef.current?.getBoundingClientRect().height||liveHeight.current;
+    liveHeight.current=h;
     drag.current={id:event.pointerId,originY:event.clientY,originHeight:h,
       lastY:event.clientY,lastTime:event.timeStamp,velocity:0};
     event.currentTarget.setPointerCapture?.(event.pointerId);
@@ -141,6 +153,7 @@ export function MobileSheetPanel({
       event.currentTarget.releasePointerCapture(event.pointerId);
     const distance=event.clientY-tracking.originY;
     ignoreClick.current=Math.abs(distance)>8;
+    if(Math.abs(distance)<=8)return; // A tap is owned by the click toggler.
     // Dismiss requires a deliberate second downward pull from the minimum.
     // The owner's unsaved-form guard may decline; in that case remain at Peek.
     if(shouldDismissSheetFromPeek(tracking.originHeight,distance,viewportRef.current)
@@ -165,11 +178,11 @@ export function MobileSheetPanel({
   };
   return <div ref={panelRef} tabIndex={-1}
     className={`${className}${mobile?' sterling-mobile-sheet-panel':''}`}
-    style={mobile?{...style,'--sterling-sheet-height':`${snapHeight(snap,viewport)}px`} as CSSProperties:style}>
+    style={mobile?{...style,'--sterling-sheet-height':manuallySized.current?`${snapHeight(snap,viewport)}px`:'auto'} as CSSProperties:style}>
     {mobile&&<button type="button" className="sterling-mobile-sheet-handle"
       role="slider" aria-orientation="vertical" aria-label={`Resize ${label} sheet`}
       aria-valuemin={33} aria-valuemax={100} aria-valuenow={Math.round(RATIO[snap]*100)}
-      aria-valuetext={snap} title="Drag to resize; arrow keys to expand or collapse"
+      aria-valuetext={!manuallySized.current&&snap==='expanded'?'Fits content':snap} title="Drag to resize; arrow keys to expand or collapse"
       data-snap={snap}
       onPointerDown={begin} onPointerMove={move} onPointerUp={finish}
       onPointerCancel={cancel} onKeyDown={keys}
