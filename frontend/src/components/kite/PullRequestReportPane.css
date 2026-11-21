@@ -63,3 +63,9 @@
 /* Recent merged PRs share the same safe changelog viewer; no deploy badge. */
 .sterling-pr-report .pr-report-stats{grid-template-columns:repeat(5,minmax(0,1fr))}
 @media(max-width:900px){.sterling-pr-report .pr-report-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Embedded Releases view keeps the existing PR details but avoids a second oversized page masthead. */
+.sterling-pr-report[data-compact="true"] .release-hero{padding-block:14px}
+.sterling-pr-report[data-compact="true"] .release-hero-title{gap:12px}
+.sterling-pr-report[data-compact="true"] .release-hero-title p{margin-top:5px}
+.sterling-pr-report[data-compact="true"] .release-hero-footer{margin-top:10px;padding-top:10px}
