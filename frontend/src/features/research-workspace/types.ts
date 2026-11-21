@@ -29,6 +29,13 @@ export function validWorkspace(value:unknown,account:string,underlying:string,cu
 
 const researchNumberFormat = new Intl.NumberFormat('en-IN', {maximumFractionDigits: 4});
 export const numberLabel=(value:number|null|undefined)=>typeof value==='number'&&Number.isFinite(value)?researchNumberFormat.format(value):'Unavailable';
-export const timeLabel=(ms:number)=>new Date(ms).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+' IST';
+const researchTimeFormat = new Intl.DateTimeFormat('en-IN', {
+  timeZone: 'Asia/Kolkata', year: 'numeric', month: 'numeric', day: 'numeric',
+  hour: 'numeric', minute: 'numeric', second: 'numeric',
+});
+export function timeLabel(ms: number): string {
+  const date = new Date(ms);
+  return (Number.isNaN(date.getTime()) ? date.toString() : researchTimeFormat.format(date)) + ' IST';
+}
 
 export type HistoricalSnapshot=Extract<Snapshot,{kind:'historical_oi'}>;

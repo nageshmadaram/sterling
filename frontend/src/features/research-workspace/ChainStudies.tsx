@@ -2,7 +2,7 @@ import {memo,useMemo,useState} from 'react';
 import {indexPremiumQuotes,expirationMs,maxPainCurve,optionChanges,volumeActivity,type ChainSnapshot} from './chainAnalytics';
 import {numberLabel as n,timeLabel as t,type Expiry} from './types';
 import {ExposureStudies} from './ExposureStudies';
-import {analyzeVisibleChain} from '../options-intelligence/model';
+import {analyzeVisibleChain,indiaMarketDate} from '../options-intelligence/model';
 
 export function ChainStudies({snapshot,previous,earlier,expiry,onHistory}:{snapshot:ChainSnapshot;previous?:ChainSnapshot;earlier?:ChainSnapshot;expiry:Expiry;onHistory:(side:'call'|'put',strike:number)=>void}){
   const [focus,setFocus]=useState('all'),[width,setWidth]=useState('5');
@@ -28,7 +28,7 @@ export function ChainStudies({snapshot,previous,earlier,expiry,onHistory}:{snaps
   const changes=optionChanges(previous,snapshot,expiry.expiry);
   const spikes=volumeActivity(earlier,previous,snapshot,expiry.expiry);
   const cutoff=expirationMs(expiry.expiry),remaining=(cutoff-snapshot.asof_ms)/60000;
-  const isExpiryDay=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(new Date(snapshot.asof_ms))===new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata'}).format(new Date(cutoff));
+  const isExpiryDay=indiaMarketDate(new Date(snapshot.asof_ms))===indiaMarketDate(new Date(cutoff));
   const filtered=changes.filter(r=>!minimumMove.trim()||(Number.isFinite(Number(minimumMove))&&Number(minimumMove)>=0&&Math.abs(r.pricePct)>=Number(minimumMove)));
   return <section aria-label="Chain and OI studies">
     <h4>Chain &amp; OI studies</h4><p>All studies use returned strikes only. The recorded data remains historical; capture again for a current observation. LB/SB/SC/LU are price/OI descriptions, not identification of who bought or sold.</p>

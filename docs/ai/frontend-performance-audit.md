@@ -79,3 +79,7 @@ Building the straddle and fixed-put strangle series previously called two linear
 Research number labels now share an en-IN formatter across table cells and chart labels. On 1,000 synthetic values, median time across 11 local Node batches fell from 59.99 ms to 0.83 ms. All strings matched the previous implementation for that dataset and for missing, nonfinite, signed-zero and rounding-edge inputs. This measures number formatting only.
 
 In a three-strike Chromium fixture at 375, 390, 430, 1280, 1440 and 1920 px, the Put strike and Call strike comboboxes were accessible by role and name. Selecting new strikes changed the displayed premium from 8 to 7 to 6 and produced the expected two strangle points.
+
+## Research timestamp formatting
+
+The research workspace reuses its en-IN timestamp formatter and shared Asia/Kolkata market-date formatter across historical labels, expiry comparisons and date inputs. In nine local Node batches of 1,000 labels, median formatting time fell from 115.34 ms to 2.10 ms. Timestamp strings matched on all 1,000 samples and additional cases around midnight in India, leap day, epoch zero, invalid values and the JavaScript date limits. This isolates formatting cost from rendering and network time.
