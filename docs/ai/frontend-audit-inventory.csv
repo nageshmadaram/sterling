@@ -1,0 +1,1361 @@
+Baseline frontend path,Git blob SHA,Source category,Inventory status
+.dockerignore,7c7212eea2c78e0d14a11fb151c75e3fc8580025,configuration or tooling,retrieved
+.env,c2058b5ea0627f57723ad732d1576b554be1a30a,configuration or tooling,listed only
+.env.example,c2058b5ea0627f57723ad732d1576b554be1a30a,configuration or tooling,retrieved
+DESIGN.md,79ed01ff1f7b6d377a80758dc716c205077ce4cd,configuration or tooling,retrieved
+Dockerfile,7f04a5383be1045837ca290dfd7d6d2ccf840b1d,configuration or tooling,retrieved
+PRODUCT.md,31a23ac4c4aedf9bfc07f74327f83f89771d0b44,configuration or tooling,retrieved
+buildBackendFingerprint.test.ts,a84fdaf095a2bc0f0f51e59c45b44b453a5b5d30,test or fixture,retrieved
+buildBackendFingerprint.ts,7d8269f7d50c5f530b50d9bb6495adc8bf10e0a3,configuration or tooling,retrieved
+buildChangelog.ts,78a2109acf03d8b343052441bee3261df351c9e9,configuration or tooling,retrieved
+buildIdentity.ts,acc8155b15381edcadd5aaebad3a9f6b2d768caa,configuration or tooling,retrieved
+components.json,5294d55a241031b949b7d8d610cd2887719b5c0b,configuration or tooling,retrieved
+config-tests/nginxCsp.test.ts,61953df78b021e08edb6e5dd519b138ec0476997,test or fixture,retrieved
+e2e/VISUAL_BASELINE.md,96b12bbcfb66f5eb88dd615652cb7f77645a484c,test or fixture,retrieved
+e2e/account-tiers.spec.ts,30e047da2342c37835e298d5bc538ea51472ef2d,test or fixture,retrieved
+e2e/administration-isolation.spec.ts,147f0aeaabcffe106394b8011325079536681d21,test or fixture,retrieved
+e2e/application-navigation.spec.ts,f9de8d4bc2a886302a0e903d8518442bedd12ac1,test or fixture,retrieved
+e2e/auth.setup.ts,8ab9baad8f8b3f8c553744675a0baf2891976557,test or fixture,retrieved
+e2e/broker-account-compact-mobile.spec.ts,61675b8b7a13b6c78012fa7c9c35845b4277a3cb,test or fixture,retrieved
+e2e/chart-workspace.spec.ts,28268a8a62442361d4bcc105bb2363e4fb805129,test or fixture,retrieved
+e2e/control-auth.spec.ts,f50214d9c7f0576e34da9827a9e61f35b9365e3f,test or fixture,retrieved
+e2e/control-workflows.spec.ts,c401c063bebefac13e5449be9783bf11c4c79655,test or fixture,retrieved
+e2e/control.spec.ts,4974daa7ef4f6dee0a632a1bb6ae80f25a9e3922,test or fixture,retrieved
+e2e/critical-alert-layout.spec.ts,afc1695d083a4aa1927acd9fbd70e1bd0deee7a3,test or fixture,retrieved
+e2e/dashboard-data.spec.ts,471bf0ada483c0675fd9b5bb138e152ebc211012,test or fixture,retrieved
+e2e/delivery-flow.spec.ts,cbde0d1a67ad7e89f133847b29212da9ddb74261,test or fixture,retrieved
+e2e/ema-trend.spec.ts,1690548b69a3f87d2df79c88e4319f74ae192e41,test or fixture,retrieved
+e2e/fixtures/backend-probe.html,15465bb065b76b8c560a04ace58b29ffe6dd42c0,test or fixture,retrieved
+e2e/fixtures/chart-harness.html,aab7ee6401774973660fc043b72613aa0eb2009f,test or fixture,retrieved
+e2e/fixtures/chart-harness.tsx,12dae1607244627f15313b17e357e689d6a817e1,test or fixture,retrieved
+e2e/fixtures/critical-alert.html,cee851537d0424497fddd58b48f7204caeda7f5b,test or fixture,retrieved
+e2e/fixtures/critical-alert.tsx,51184cdb91e5e203c4a36a9ddb810d3683c57088,test or fixture,retrieved
+e2e/fixtures/deliveryEvidence.ts,821504f8743e4588ada34625d42faa31af2114ce,test or fixture,retrieved
+e2e/fixtures/ema-trend-harness.html,cfee3bdb27dd1603179bb51aad7996ef28d22f4f,test or fixture,retrieved
+e2e/fixtures/ema-trend-harness.tsx,0e7663f81523ed2e132d3e2f08a9ed7f26651201,test or fixture,retrieved
+e2e/fixtures/guidelinesApp.ts,50be6de589de4a81256ebe91217eef861e74ad6a,test or fixture,retrieved
+e2e/fixtures/offline-session.ts,e4d0d627c584cbcdc4d3a18cfa58aa546b18af75,test or fixture,retrieved
+e2e/fixtures/productAccess.ts,cccf400575c4974c70e1f1d23dc373774fe101ad,test or fixture,retrieved
+e2e/fixtures/serveStellarBuild.ts,6382169a0db095296763545b5eb0c07796c2a530,test or fixture,retrieved
+e2e/fixtures/stellar-harness.html,aaebe00a7489e688f0758c11fe799e235c87f047,test or fixture,retrieved
+e2e/fixtures/stellar-harness.ts,8e0dec783ed54e7e57a4fbd0e4a01d6555ab4a94,test or fixture,retrieved
+e2e/fixtures/stellarData.ts,fc885bc7df803c5241c57528c2b4b62fc456a2dc,test or fixture,retrieved
+e2e/fixtures/stellarFixture.ts,ae8b1956d11e832d6600c6d8ac14cc9e92c1956f,test or fixture,retrieved
+e2e/fixtures/themeContrastAudit.ts,0c269d12eef0d6491605d4f7a32590d58095fbee,test or fixture,retrieved
+e2e/gamma-toolbar.spec.ts,a212f643ed6c57bb6d44cd5300843108fcced828,test or fixture,retrieved
+e2e/global-setup.ts,11d7881d8b4870955a7b621dfe2d7f4860ed22c2,test or fixture,retrieved
+e2e/home-warm-primary-actions.spec.ts,7e504b77b44b31630208265c8b7eb4b7eec9fc41,test or fixture,retrieved
+e2e/kite-connected-sheet-compact.spec.ts,33e94a4fe84ecaba75a264f507951c7a0b01ba1d,test or fixture,retrieved
+e2e/kite-footer-sheets.spec.ts,e1c90c229402acb57aaa3b5b4cff4f3d80fd8a20,test or fixture,retrieved
+e2e/kite-rejected-login-mobile.spec.ts,9a424f19c0d461ad38eea415c201a013fdbba1de,test or fixture,retrieved
+e2e/kite-verification-mobile-matrix.spec.ts,456581a78948c7a7d07bd3b966e0798d8bbd93cf,test or fixture,retrieved
+e2e/lightv2-release.spec.ts,1ad2c4be3d5706e1760c526a648d909ace3206eb,test or fixture,retrieved
+e2e/live-operations.spec.ts,56384a76e2154e9f4db53f8667e73576b32c097f,test or fixture,retrieved
+e2e/management-redesign.spec.ts,240c99ea085171d770d417035b59d03c0dd0e9c6,test or fixture,retrieved
+e2e/media/discovery-geography.spec.ts,bed656ee15f5570adb6744c5e1b31ad7334cd355,test or fixture,retrieved
+e2e/media/fixtures/README.md,2a5f2b1fcdf7c9892394e7493c2226576f37839a,test or fixture,retrieved
+e2e/media/fixtures/continuity.webm,bd6bc8797ca7dadc9d9ea3dd18815f4239849ddd,test or fixture,retrieved
+e2e/media/fixtures/playbackContinuity.ts,d09e71362944cd2d4b6e7420a46946143598edec,test or fixture,retrieved
+e2e/media/library.spec.ts,b735d4afb4cde32e399e5e7cb2cdff0ba013da5c,test or fixture,retrieved
+e2e/media/player-globals.d.ts,cc4ed134e8925ccfc72e8ae1987d30a7dadc7cdb,test or fixture,retrieved
+e2e/media/rail-explore-regression.spec.ts,5107f7fe6f663cdb8daf4e6993eb83f1310a7c22,test or fixture,retrieved
+e2e/media/stellar-material.spec.ts,fe3f2852b270087e619e5dcbf9a08adc9fe6b587,test or fixture,retrieved
+e2e/mfa-browser-acceptance.spec.ts,04866d0c27ad48fb918a44988749054e6dc1a34f,test or fixture,retrieved
+e2e/mobile-footer-nav.spec.ts,1b6e1990c3bf2ccd6a15f6831b4db0e77aee3bb2,test or fixture,retrieved
+e2e/mobile-overlays-pr-report.spec.ts,a90f50124d3f0d4cf4c1ada34067dff4a868b988,test or fixture,retrieved
+e2e/native-brokers/index.html,eff03aab66bb293aadf3a9f7e711716ae0b88bf2,test or fixture,retrieved
+e2e/native-brokers/mount.tsx,b53cf0b96339b2b7afb5f3d12d1cd6590085e74f,test or fixture,retrieved
+e2e/native-brokers/native-brokers.spec.ts,d2a5b9c7efbad2e93b539f4fe7a122e227251772,test or fixture,retrieved
+e2e/native-brokers/vite.config.ts,7081a82f2f96c593d8dd46b898f2669b58eab337,test or fixture,retrieved
+e2e/options-research/chain-positioning.spec.ts,34c26e5e6e6de9e0e6c628a532b90129ccd34127,test or fixture,retrieved
+e2e/options-research/exchange-isolation.spec.ts,a569b5ba277a4918b6e10726195521a6375ad3d1,test or fixture,retrieved
+e2e/options-research/fixture.css,09e638d6da9aea54d3765592d431f41bacdd7097,test or fixture,retrieved
+e2e/options-research/index.html,0cc9ed8ad30773e5e49b2a3fa43af039239f6264,test or fixture,retrieved
+e2e/options-research/market-date-rollover.spec.ts,98d0318b58e678b309ace1d04bafb5bcf81ea00b,test or fixture,retrieved
+e2e/options-research/master-admission.spec.ts,e277d4860b3881a7e9d5a4b1ec4e045844ffb5ae,test or fixture,retrieved
+e2e/options-research/mount.tsx,e90180f449ad12308980eb832252a441ab2a577f,test or fixture,retrieved
+e2e/pcr-responsive-geometry.spec.ts,330eb1477a837e1dad6d9e7282b7c719ee56b292,test or fixture,retrieved
+e2e/product-flow-report.spec.ts,cde57228ba559e6b3a27b20b13843b7eaba9b730,test or fixture,retrieved
+e2e/product-flows.spec.ts,2d3b636ed87debb86ce761cba8556bd842f8d9f2,test or fixture,retrieved
+e2e/replay-sandbox.spec.ts,7a65331da2436ac4f9421d65257727332cd41b12,test or fixture,retrieved
+e2e/shared-risk-settings.spec.ts,a7d19fe9e6d9c3de09c5dd68667eb6257669d326,test or fixture,retrieved
+e2e/stellar-account.spec.ts,6b7664d75c3d5fbb2f32e7bd48b9ac2028fb8084,test or fixture,retrieved
+e2e/stellar-architecture.spec.ts,4bfbd338624fc8af3d74684da71a495298e96a60,test or fixture,retrieved
+e2e/sterling-v3-login-acceptance.spec.ts,987113314446fda05f2bcfbcd7b65f8b68069859,test or fixture,retrieved
+e2e/sterling-v3-mobile-acceptance.spec.ts,56be0f0b3a82bd83054a27865bab3111e640bdad,test or fixture,retrieved
+e2e/supertrend-visibility.spec.ts,ba5c66ddcc6ae354bffa6884c7e1cb07e63334b0,test or fixture,retrieved
+e2e/theme-contrast.spec.ts,b13f73055557a6344dddd64859e47f59f24851b7,test or fixture,retrieved
+e2e/tma-login-boundary.spec.ts,ef642cbf4b7189900ea0444dbc3b343cb39694e7,test or fixture,retrieved
+e2e/watchlist-responsive-css.spec.ts,4536a416c798653aa47247b09a33c35e3a46444d,test or fixture,retrieved
+e2e/web-interface-guidelines.spec.ts,5f57f8a0d62c78e626bcf918f1e6e9a9add82aa4,test or fixture,retrieved
+e2e/workspace-flow.spec.ts,7c01a9faf7bc6ed8c0c53f4c09fa4679f99d0ea8,test or fixture,retrieved
+e2e/workspace-start-screen.spec.ts,3f0b3e2557d0bb2806cb521ceeaf855cf73d1096,test or fixture,retrieved
+index.html,88e279cee272144864955b9ef7900171d4eb9d07,configuration or tooling,retrieved
+loginAppearancePlugin.test.ts,308d264982242c50e6be7078b899846856dfa67b,test or fixture,retrieved
+loginAppearancePlugin.ts,0820d17e4ba96bb9c1b4bb69000d45bf9fddf13f,configuration or tooling,retrieved
+media/README.md,199e7d7731a8f03adb5acf04382cc09d4e9350af,asset,retrieved
+media/artwork.js,26b312d430e3b6d6ace142df2d1d38395bc0a1ec,asset,retrieved
+media/comfort.js,1728ca2d275c8a22fd2465955c43ee03d22cc8fc,asset,retrieved
+media/discovery-data.js,62714dd4bbe99cde7d3739bd471f35623f91d9d5,asset,retrieved
+media/discovery.css,13791fc4d56161928bedfdbef2d064191faa4972,asset,retrieved
+media/discovery.js,9a9f94b4472b098dd267bdfaa528bf30b9a32d57,asset,retrieved
+media/experience.css,48b08ed6eb39c18008894388f3c0aaf5d51b6790,asset,retrieved
+media/extras.js,55f0ed5f09de8cc331ee9d0bf6eed91a9152c03a,asset,retrieved
+media/ios-safari.css,7d8c7858e61e2efc5443bd96a1bcb8066a74d697,asset,retrieved
+media/keyboard.js,5f1e2d8a3f361baea40ba2052e4b3361803b03ee,asset,retrieved
+media/library-shell.js,77e0ea388b7e750341f171f566a8b6902a4cc83e,asset,retrieved
+media/nav-stack.js,4629e037318b5cbe75fbcf76ecdf3524aef6a924,asset,retrieved
+media/player-template-classes.txt,02ed0dd57e3e348b34dec380f46a7e6b37766dc1,asset,retrieved
+media/preflight-v3.css,d16cd5ab56bc3c618f0c7ba61be79eb531079389,asset,retrieved
+media/radio-bands.js,158fb61d9878481dc2160983ff1feb4b56ca1325,asset,retrieved
+media/radio-catalog.js,ed0b3dbe70101945b96899db94226cfd3a8db499,asset,retrieved
+media/radio-directory.js,7e45bcd5dbb15b06f0ae82f3dae6b002399ac6d0,asset,retrieved
+media/radio-home.js,1dae9f51ff9115404f00f45e9572beaa72f2efd1,asset,retrieved
+media/radio-sources.js,6edfb8fa7afda4914592f7dbc16afcfdf8c077d8,asset,retrieved
+media/radio-tv-layout.css,d1acf2473c9553a55ec90d929b60ed2f5a3be220,asset,retrieved
+media/radio-tv-layout.js,6e04c424504c759c7ccc5ceb5681fc06d6cd2d45,asset,retrieved
+media/release-activity.js,f3ea8ca104eaee3ff9c161112d917a755bac1353,asset,retrieved
+media/sheet-swipe.js,a8b1361d8254ba0e86cedba4bb021342db98cb5a,asset,retrieved
+media/stream-health.js,bc0cb7f9e7acd744f7b5b0c03cdd8e9754e8cba8,asset,retrieved
+media/tv-discovery.js,c0909bcc5f337c3107b81c34ab84d93525193d46,asset,retrieved
+media/utilities.css,fd82ac222698622cad1a4d1e9622f76777da856e,asset,retrieved
+nginx.conf,dce308ae18fc3843703b3654dd5f9151fefa74da,configuration or tooling,retrieved
+package-lock.json,5068f0168ee52cf743c328339b1237d753705eea,configuration or tooling,retrieved
+package.json,5224b788b83a2d054242fe4912d4daaf2a806a7f,configuration or tooling,retrieved
+playwright.account-tiers.config.ts,e3e3ea4776289f7e6781fa4b4c81f5e46fd9b3db,configuration or tooling,retrieved
+playwright.administration.config.ts,cd2e61bd88fc86036ccd579c2edb24506db715f6,configuration or tooling,retrieved
+playwright.broker-layout.config.ts,08109ed0674ac3f40d2d9b4d8e456292baedfe69,configuration or tooling,retrieved
+playwright.chain-positioning.config.ts,5cd146db791eea179bc0c6ed3a82dea83aec0779,configuration or tooling,retrieved
+playwright.config.ts,8adae0fe1d39121726c39d4a06b835d8bdbb9e6f,configuration or tooling,retrieved
+playwright.control.config.ts,8e9abb9e9dce72376254a714cf910db15d207df8,configuration or tooling,retrieved
+playwright.delivery.config.ts,5687bba6fe2f6feba80135afca5ee6e1eb924cb1,configuration or tooling,retrieved
+playwright.ema-trend.config.ts,03b8660054f0128c8778787a9c8ad8fd81c1b941,configuration or tooling,retrieved
+playwright.flows.config.ts,ebf8465314a5b96e242bd81e5dc2a47e7ebd60ad,configuration or tooling,retrieved
+playwright.gamma-toolbar.config.ts,fbbe906d55fd1bce2d14f2be6274709189a91d7b,configuration or tooling,retrieved
+playwright.guidelines.config.ts,27d109b56e959b52d3fd864e5dd3b3a118b0ef08,configuration or tooling,retrieved
+playwright.media.config.ts,2e9435e85cfb1c06fa2f8d3d5e8a2014d4a2f07f,configuration or tooling,retrieved
+playwright.mfa-acceptance.config.ts,c77cb4214e1fa6b66609980d7575c2f5172c7e18,configuration or tooling,retrieved
+playwright.native-brokers.config.ts,5fe8f36d833618fe697c75cc93da2fbdabb88234,configuration or tooling,retrieved
+playwright.navigation.config.ts,dc74cd5c7fbddc88e6055f3bad93982b3dbde70c,configuration or tooling,retrieved
+playwright.research.config.ts,d7451fd3e42f44eec2932a930fba71f7f9ca4e55,configuration or tooling,retrieved
+playwright.stellar.config.ts,317ab286d1400605dc6a32939c2c0ed8a292be33,configuration or tooling,retrieved
+playwright.sterling-v3.config.ts,8562e7b329328e059176ed682872e623b1657452,configuration or tooling,retrieved
+playwright.supertrend.config.ts,c47c663ec50b0a2430c84631ae09b7e71d1265ff,configuration or tooling,retrieved
+public/clay/kite-analytics-app-still.webp,4701ae704b7d5086edbb6a8dafe682e6598bf6f2,asset,retrieved
+public/clay/kite-analytics-app.webm,8d7caef7097591d66253b4b2a327de5e04c9c63d,asset,retrieved
+public/clay/kite-candles-still.webp,78341e647f1e2cf7fd5111265ba3b0a37b8cc48f,asset,retrieved
+public/clay/kite-candles.webm,08aff7f97f3345989bbdad3e010507b9ca85d1a2,asset,retrieved
+public/clay/kite-cash-still.webp,d0b1b3e1c576ccd190a14886fa0c6ce18ff9be56,asset,retrieved
+public/clay/kite-cash.webm,39a86d6d5a8a781a737494dda1b0b1ddaa48cca9,asset,retrieved
+public/clay/kite-dashboard-still.webp,d7e15a47f08630dd79f10b09fa12d03841d98ef7,asset,retrieved
+public/clay/kite-dashboard.webm,e02fc7b58d7aaade4647996f52e1b490b4592f6a,asset,retrieved
+public/clay/kite-glass-bars-still.webp,00132b1be8b7b6a1caae5ccc39cc7ce72d9a6111,asset,retrieved
+public/clay/kite-glass-bars.webm,d41c455aa5d348faa2e6a1031fcecc568ec541d4,asset,retrieved
+public/clay/kite-money-still.webp,824ddd6e61e8835d2fb064d4e4467037e0771068,asset,retrieved
+public/clay/kite-money.webm,592e0f8c9db218b1f40b75c2b9e9d65cb046d7f4,asset,retrieved
+public/clay/kite-pie-arrow-still.webp,9843f455c86f1ca1e8bd6cf89083ff6d6038ceff,asset,retrieved
+public/clay/kite-pie-arrow.webm,49eb177449fcf8d7e667b893791aa34fef17c318,asset,retrieved
+public/clay/kite-pixel-still.webp,f61c7541eef64f0ae2d2581c134f55c34da4ecf1,asset,retrieved
+public/clay/kite-pixel.webm,885feb51cebcb0ad1d5237fcb19a01df48bc9365,asset,retrieved
+public/clay/kite-pyramid-still.webp,9e156511f0f6ac7213b9301644e1cc7268092909,asset,retrieved
+public/clay/kite-pyramid.webm,a8b4f69fd80e3c391b7fa2ff5989635b7f6b5f02,asset,retrieved
+public/clay/kite-safe-still.webp,6202d18dd90fb0ad2e45751d9fae1975cc8e2bb7,asset,retrieved
+public/clay/kite-safe.webm,aa70195017d45d62156241dfa6a2864f7130b4f9,asset,retrieved
+public/clay/radio-glass-note-still.webp,9b099be4cb3c3f3680914ea143a1b5dc4393d792,asset,retrieved
+public/clay/radio-glass-note.webm,e6d24670343a1b3d6edcf2816daa5ac03f07301b,asset,retrieved
+public/clay/radio-guitarist-still.webp,f7c2ab29572c87c54538789e1606483e686a8c8e,asset,retrieved
+public/clay/radio-guitarist.webm,e8fbc8874b004114662da2301e79b894f1895771,asset,retrieved
+public/clay/radio-headphones-still.webp,3c2c1aba0e0fac16934d06bdd01032f73b137c62,asset,retrieved
+public/clay/radio-headphones.webm,b433d8ffafa13562ef5cde5639ef8e30f2e21399,asset,retrieved
+public/clay/radio-megaphone-still.webp,722a57ee2eda2a12e650a472792f0cd761a40a48,asset,retrieved
+public/clay/radio-megaphone.webm,3fd538984ca96ff36b309e8bc3d7713b77eadf37,asset,retrieved
+public/clay/radio-notes-still.webp,a3505d33b01a8a77892eaf7867f252dd65b7f127,asset,retrieved
+public/clay/radio-notes.webm,2c144fb567d9562a2caee2660efcd7847286ef71,asset,retrieved
+public/clay/radio-player-still.webp,5b947a6676c428ec4ebf72ac0ea5a365af7154a6,asset,retrieved
+public/clay/radio-player.webm,1148ebd7e9a577cb3563b0677e81a8e9ccfa9e00,asset,retrieved
+public/clay/radio-robot-still.webp,6c27b164c85b85a0f059eac55f7a56d30baa636c,asset,retrieved
+public/clay/radio-robot.webm,1dc6653ebc71a6815d43897086b2f405813eb58a,asset,retrieved
+public/clay/radio-speaker-still.webp,d9b3e803b901df540ef40f45a7cd0af383f8c8e7,asset,retrieved
+public/clay/radio-speaker.webm,a4dded73d15d2c4f5955f53829b2a4ad28c4137b,asset,retrieved
+public/clay/radio-studio-still.webp,14223f4b569bcf6ad83197d65083382bec0406ae,asset,retrieved
+public/clay/radio-studio.webm,c26fbab840861395843bb8244bafbab465d424c1,asset,retrieved
+public/clay/radio-wave-still.webp,92ef8915cb00e1818cfb40f070cfb4aec4e39c6d,asset,retrieved
+public/clay/radio-wave.webm,7c2ced26186177cb1fb51e073c8877a343e6b322,asset,retrieved
+public/clay/tv-arcade-still.webp,b348b90f0626af4cd840cd8c7f50a1af77de2868,asset,retrieved
+public/clay/tv-arcade.webm,27979cb117c998fac602ca1d40a678232a4cf25b,asset,retrieved
+public/clay/tv-cinema-snacks-still.webp,5dbc651106697e08f45dd648dbe0a557ef6fd059,asset,retrieved
+public/clay/tv-cinema-snacks.webm,b379fc5c3690d81df5cda1d5be881ed490162195,asset,retrieved
+public/clay/tv-console-still.webp,c0b847a73c59ad6c8e2c50f9883c98c1eef400d9,asset,retrieved
+public/clay/tv-console.webm,e146329130a09d1fbaeced7f125b2688dd488ebe,asset,retrieved
+public/clay/tv-couch-still.webp,6ee13f17be4205e6ca0d0f8ff5b7bfe409b35bfd,asset,retrieved
+public/clay/tv-couch.webm,44c003d41272fe90674bde9fafada13beb182fa1,asset,retrieved
+public/clay/tv-joystick-still.webp,ff92c35f88e3eac5e336c2eea0ae1d322fb7865d,asset,retrieved
+public/clay/tv-joystick.webm,dfd5e351cef84ffd78739b5feee105ebfac2e7da,asset,retrieved
+public/clay/tv-popcorn-still.webp,83e4433bfe31d6ce9e2a09380235cdd9a8ac354f,asset,retrieved
+public/clay/tv-popcorn.webm,fc3604caf30c9de4bf4353dcde17d559632ad1f0,asset,retrieved
+public/clay/tv-rocket-still.webp,025bab091002337dc4d015c954c1a0ce785cbb8d,asset,retrieved
+public/clay/tv-rocket.webm,cc01c17adf65c556cd06bc9e1e38f2dbf12852f6,asset,retrieved
+public/clay/tv-satellite-dish-still.webp,330c769fb03cf08d7ec9caa7276fcb304c7f4c8f,asset,retrieved
+public/clay/tv-satellite-dish.webm,e428588f4b70211e43584f06b2eda36afa994f3a,asset,retrieved
+public/clay/tv-satellite-still.webp,9bd58e04a8dd821b354e810261dcc32dc53babfd,asset,retrieved
+public/clay/tv-satellite.webm,1344c3dcb12ec9d98fe6c68a88255331d8170267,asset,retrieved
+public/clay/tv-ticket-still.webp,dd7e43f5d663b77192c9f7c83435f45f349a6b2e,asset,retrieved
+public/clay/tv-ticket.webm,cea5fb48055535145983a4066a95eed760cbd757,asset,retrieved
+public/clay/tv-ufo-still.webp,5ad29aa71d6feefad94b83c0d1ad30e4189d7113,asset,retrieved
+public/clay/tv-ufo.webm,c6dd18d29025ccf47a4bffd19c4059d40b88612b,asset,retrieved
+public/favicon-phoenix-emblem.svg,59ccd9815874a0f92859866cbb3e2fc7da59a34c,asset,retrieved
+public/favicon-terminal.svg,88e3620df3f4e22b875732910204962862fe1394,asset,retrieved
+public/favicon.svg,82d75e5506da48ff9b0ca45dd9718c2922bea229,asset,retrieved
+public/icons/sterling-180.png,493aedbeed78531206d6e267883f07ffcb7b7ada,asset,retrieved
+public/icons/sterling-192.png,fc44e56f45ae2c0539fd32ea473a80457d7f9e6f,asset,retrieved
+public/icons/sterling-512.png,fbff422b6c7a49507a29880d7b9c7908c087606b,asset,retrieved
+public/kite-login-opening.html,8b6a987fd36969160b3fefd5eef593f172d57a21,asset,retrieved
+public/login-qr.js,dfb92846d2d8f563c69b1bd5b9825750da41c066,asset,retrieved
+public/login.html,4aeca4df3e9246999eb731ebe426e2e16555b276,asset,retrieved
+public/manifest.json,0eb36ec4b14b2d38c6997144fe131d5de951f594,asset,retrieved
+public/media/color-scheme.css,277f2ea067f2a3cb239ea306dc1aa31f334253d8,asset,retrieved
+public/media/color-scheme.js,06a2f2041e942b7207688b58aa6c152ac0ee7144,asset,retrieved
+public/media/mobile-no-zoom.js,bd1c06854058d5ac37f7ae04d0db04b631459c6a,asset,retrieved
+public/radio/appearance.css,a63d5e767d6e54343baba40259963eceea4fd513,asset,retrieved
+public/radio/telugu_master_radio.m3u,3dd972996fe8d53cf7d2e29ea7fb15574d531f6d,asset,retrieved
+public/sw.js,f1fcd6afa2be341009fc813e18171cf319d0a74b,asset,retrieved
+public/tv/appearance.css,daaf9857796c1149e336dbb125330844fb78bbb2,asset,retrieved
+releaseExplanation.ts,0b199f193bab732fe0fd0d392a58c5be79974a2d,configuration or tooling,retrieved
+releaseUserGuidance.ts,8e73a262cb852ee6bc044cf4b6fcdb2dcfba164a,configuration or tooling,retrieved
+replace_colors.cjs,76226c8adcefb8075da7b620b34ce2a77f66d088,configuration or tooling,retrieved
+scripts/audit-architecture.py,ec11c9ba6b226f7875a2147c6fdb01759c9344a8,configuration or tooling,retrieved
+scripts/audit-meridian.mjs,96dfd4bd2ef1461cfcd7f12da5d1cde7a0dd9e6b,configuration or tooling,retrieved
+scripts/audit-theme-colors.mjs,efd70b137299538aab8a8f87c4fafcb71b924ec3,configuration or tooling,retrieved
+scripts/audit-ui.mjs,695a56c9d772c08589fa3dc274dcb0ac2e78df3c,configuration or tooling,retrieved
+scripts/audit-web-guidelines.mjs,fa23b650e93843b255ced150643cfdf4ce9b4e77,configuration or tooling,retrieved
+scripts/build-media-styles.mjs,b2a63e0bc1204c7c0bc6410d998da04d29c7c58d,configuration or tooling,retrieved
+scripts/build-sdl-tokens.mjs,0e65ae188bf574592d54b07ad976ac725084602c,configuration or tooling,retrieved
+scripts/clay-export.mjs,2b2b4ad91724a7ca4736e05969d70e8189d811ac,configuration or tooling,retrieved
+scripts/clay-harness.ts,b65a9596ce1c4fb597e5ef0ed9e96823352e2ed5,configuration or tooling,retrieved
+scripts/clay-snapshot.mjs,17635d00c5fa000a358a8cd5c9a33403839b2911,configuration or tooling,retrieved
+scripts/generate-european-reference.py,8e5794d76d027a32d42fc2732d4b68800fbde9f0,configuration or tooling,retrieved
+scripts/glyph-css.mjs,c4295d9046f570ee1fc180661b5c5d8a23b64988,configuration or tooling,retrieved
+scripts/glyph-sheet.mjs,a1dbbbc5ad214fb87b3c64bef8d712278754f56e,configuration or tooling,retrieved
+scripts/media-v3-compat.mjs,b08781dddc28773831cd74243cc673af5b449540,configuration or tooling,retrieved
+scripts/offline_test_guard.py,9d1c8595067f79560b100b43d9d1eb02ba3d39fb,configuration or tooling,retrieved
+scripts/preview-control.mjs,7a3f344d2ae1bf4c073ebd4a490c39f556aea42b,configuration or tooling,retrieved
+scripts/product-flow-catalog.json,7b693d879936e037dbe5e93efdc31ef258bb2755,configuration or tooling,retrieved
+scripts/product-flow-report.mjs,6b63ce942d75e65f2ac8c759dfe312b2e4465595,configuration or tooling,retrieved
+scripts/product-flow-report.node-test.mjs,bc84ced8c3a4155cf4da22d61cf24a037d09c506,configuration or tooling,retrieved
+scripts/render-dimensional-drawing.mjs,a8d0e55df7cca24b1fad1566c2cafb353f6484a5,configuration or tooling,retrieved
+scripts/run-product-flows.mjs,c79a21d649c96076fdb24f0fd3dd3fb545ea6c95,configuration or tooling,retrieved
+scripts/serve-media-preview.mjs,d2d72a9f4ae79b03bcbed4635f09b7a78b5bfc6a,configuration or tooling,retrieved
+scripts/test_audit_architecture.py,e6b3281b82ea860305841882bade571168a1751a,configuration or tooling,retrieved
+scripts/tests/brand-consistency.node-test.mjs,5f3f24af41b2d8a31df9add255d1bb2a02be7ff9,configuration or tooling,retrieved
+scripts/tests/login-presentation.node-test.mjs,5d75081d3454a8ffe09387b8909d294e77b9eef1,configuration or tooling,retrieved
+scripts/ui-inventory.mjs,0aa2156c708b45ab4ab5b2b967a01aff4ce9ffff,configuration or tooling,retrieved
+scripts/ui-inventory.node-test.mjs,d63d74436b6790bce594465c07ef6d07fd696235,configuration or tooling,retrieved
+scripts/vendor/slopmonster/LICENSE,79819274e47822b4a112374862c4c05d07e211cc,configuration or tooling,retrieved
+scripts/vendor/slopmonster/README.md,73134c903da7e787b59fa007852576b8fb44fc02,configuration or tooling,retrieved
+scripts/vendor/slopmonster/deslop.py,50bf25913730011631cd7a5be2240e410849a9da,configuration or tooling,retrieved
+scripts/verify-stellar-layout.mjs,12631f91ecf371580d920146c957d448b844befb,configuration or tooling,retrieved
+scripts/verify-stellar-theme.mjs,af13c1e1c9dcce1f74ada14091e8458f07b7f081,configuration or tooling,retrieved
+scripts/web-guidelines-rules.mjs,da92f048e6c19f1e031dbace2afcd108e6a186db,configuration or tooling,retrieved
+scripts/web-guidelines-rules.node-test.mjs,e40f104efbe68427e2a8cbd4af1077bb6e48a105,configuration or tooling,retrieved
+src/App.tsx,d00f8a3955bfb30861f7f83e9255c445a1033a5f,application,retrieved
+src/__tests__/buildIdentity.test.ts,f61bfba09b7edd6f89167ca7f9c435dcf50829bc,test or fixture,retrieved
+src/appearance/appearance.test.tsx,f987b7d92cc51d9986f23bc8ecafdc71a53485c7,test or fixture,retrieved
+src/appearance/catalog.ts,6086a626cb22f95dcc0a067038f3fb6494827b14,application,retrieved
+src/appearance/preferenceKeys.ts,7aedb6a69d38f3dc1538a8cbf7871566c7ecf607,application,retrieved
+src/appearance/preferences.test.ts,59064427154aa90f6b969858b91c59529b39768b,test or fixture,retrieved
+src/appearance/preferences.ts,6df5b981e8437a131b6220fdf4605ca7c96f8f4b,application,retrieved
+src/appearance/store.ts,0a62353adcea10071c8a650f82388f634c4ee603,application,retrieved
+src/art/clay/ClayMedia.tsx,a9b527b2dbc8c30f7102d32945965db57bb10c13,application,retrieved
+src/art/clay/ClayView.tsx,26b1eeca42dee8e85d07caceed0083a759617824,application,retrieved
+src/art/clay/boot.ts,57b63e11836f3ccade93c797662e0fae8ac02927,application,retrieved
+src/art/clay/palette.ts,a91ec6744de5f92cc88811a3dd2454c6e2d43899,application,retrieved
+src/art/clay/prelude.ts,b58a4a3ae470e2d97cf1955f7f220c24c6e3b458,application,retrieved
+src/art/clay/renderer.ts,816a0b288836f452cb84b246d51296c42bce4f7f,application,retrieved
+src/art/clay/scenes/index.ts,f36cd153a253da4e7a66621fe639dab5d94f2494,application,retrieved
+src/art/clay/scenes/kite/analytics-app.ts,e2a71523255024aed8eb1b81df7ead414ac10a76,application,retrieved
+src/art/clay/scenes/kite/candles.ts,9c8a720cad4ff36b44086af116a47f8cf82b321f,application,retrieved
+src/art/clay/scenes/kite/cash.ts,c71c809579cd4c0fc24dd6f2f77c0d7f415d58b4,application,retrieved
+src/art/clay/scenes/kite/dashboard.ts,3007175ca6cc9c5d81a01709e6c0f8e640e4e305,application,retrieved
+src/art/clay/scenes/kite/glass-bars.ts,da12d5995ccbed70a8869d5daf6eef06c0a074b1,application,retrieved
+src/art/clay/scenes/kite/money.ts,e493ddd4d1a1fea5b917031762bba8455e5c53ad,application,retrieved
+src/art/clay/scenes/kite/pie-arrow.ts,2c0edfa09616342e27ffda6af487d5bc668a546f,application,retrieved
+src/art/clay/scenes/kite/pixel.ts,611d57d8274cac2f590056ed65dde0f435f2046f,application,retrieved
+src/art/clay/scenes/kite/pyramid.ts,1d35e91ce34eb2304ef1f40523809c1ea6d9ea8d,application,retrieved
+src/art/clay/scenes/kite/safe.ts,57c14e4f12572c5eb9ba83be3ab8a754c812cfab,application,retrieved
+src/art/clay/scenes/radio/glass-note.ts,4f8bf878d10711d5ded3286667d209fb6bdd1488,application,retrieved
+src/art/clay/scenes/radio/guitarist.ts,b8d524f61550e4891a5227df218447eef0469642,application,retrieved
+src/art/clay/scenes/radio/headphones.ts,92a407897dcb623d91ff7499884c0b386a94ccbd,application,retrieved
+src/art/clay/scenes/radio/megaphone.ts,92ae6872f85bd9aa04c0eb18640693f153cd738c,application,retrieved
+src/art/clay/scenes/radio/notes.ts,96b487bb12cdeffa78432b801327f46133d8d96f,application,retrieved
+src/art/clay/scenes/radio/player.ts,c4a0aba6c2e2964390cadc870351d627da16f3d6,application,retrieved
+src/art/clay/scenes/radio/robot.ts,9ad7a2e62bef8be32425448e109ccbf85c99e548,application,retrieved
+src/art/clay/scenes/radio/speaker.ts,fbe43b8ac826423ac059a67d92f1d948184ae2bc,application,retrieved
+src/art/clay/scenes/radio/studio.ts,62b112f0f2fb785c79997ab25c83c83287fc5c7f,application,retrieved
+src/art/clay/scenes/radio/wave.ts,b9aff44bed6f10c67f0b326291ffd0a43ff1421e,application,retrieved
+src/art/clay/scenes/tv/arcade.ts,436db7f0b7c1290d1e5ad8cce20b888a509b75c3,application,retrieved
+src/art/clay/scenes/tv/cinema-snacks.ts,f037f1d07a20d6edf339ab01ccb25df141dfe9fd,application,retrieved
+src/art/clay/scenes/tv/console.ts,990bf31f069645cb2515001beb4a936178d53878,application,retrieved
+src/art/clay/scenes/tv/couch.ts,eca20dd1e13c476ca1f49e387b151b03944c3945,application,retrieved
+src/art/clay/scenes/tv/joystick.ts,ee24e631e1f5f3e93bb7fd398f649c4e132be7f8,application,retrieved
+src/art/clay/scenes/tv/popcorn.ts,b4d2000131e9ed5158dd66349e83b9d6b62ed694,application,retrieved
+src/art/clay/scenes/tv/rocket.ts,901b776b4ae9d348edb166119a6c67323780a063,application,retrieved
+src/art/clay/scenes/tv/satellite-dish.ts,cd854972f6178226f50fb2a811b0f75a9d74e45c,application,retrieved
+src/art/clay/scenes/tv/satellite.ts,60143b3851242757e5204c7f7ef87aef951fb21a,application,retrieved
+src/art/clay/scenes/tv/ticket.ts,befa02b547bc51425e3102b5571568a5b92e8624,application,retrieved
+src/art/clay/scenes/tv/ufo.ts,a5eb68ace339d15ffac968d0e583bb9e9d16ad01,application,retrieved
+src/art/clay/types.ts,cf97da91fe8ca594319551a17657b5ef590c545b,application,retrieved
+src/art/glyphs/Glyph.tsx,399194c7165b9f03878208c100ccbb354f755172,application,retrieved
+src/art/glyphs/index.ts,cf77383aba31445ae5285d9ec6ea42229f1bf40f,application,retrieved
+src/art/glyphs/sets/core.json,d13f96b97e98b06da0fa3e482d4a08fdc4af976c,application,retrieved
+src/art/glyphs/sets/extra.json,e1e72cadfb017b2006b6142e206f83a01917ac63,application,retrieved
+src/art/glyphs/sets/layout.json,9c6aed4911330935b751726a9df965f666efdb94,application,retrieved
+src/art/glyphs/sets/media.json,27c94b6de002cd87302c825a0ba46df8063294c8,application,retrieved
+src/art/glyphs/sets/nav.json,8e3c7f15b819b6ec22f952233da2699b327790d2,application,retrieved
+src/art/glyphs/sets/status.json,391fd2692281508e31af6f6ef7f8f12edd847144,application,retrieved
+src/art/glyphs/sets/trading.json,e7199dc057b51c930bb7fa1bbc0c8dd5daeb86a1,application,retrieved
+src/art/glyphs/types.ts,ce6fe112709570bf25b4f9f000a723b53a259f8d,application,retrieved
+src/components/AccountMenu.tsx,9ae8e023461555369181f3015dae93fe9adc9188,application,retrieved
+src/components/EmaTrendSettings.tsx,3580a496e84e75d49e75564b414b53f126db4fe0,application,retrieved
+src/components/ErrorBoundary.test.tsx,91299cf5782e958f4f277ccff633c4409c012f9e,test or fixture,retrieved
+src/components/ErrorBoundary.tsx,24b5d10157dc3d6fdf56e1cc96f1309ab61ea4c4,application,retrieved
+src/components/GammaMoveSettings.tsx,27b1ca7fe99a13b5996426dff17d59c3d61f6933,application,retrieved
+src/components/InterfaceGuidelinesToggle.tsx,dd3b757e1b4ed1215a088b5f5defb2ebbb2bf875,application,retrieved
+src/components/PublishedReleaseWatcher.tsx,6633d3c4a969e92d113abe0b58395ab663d41e74,application,retrieved
+src/components/SimpleSettings.tsx,0348178689f8f6f5a11d2fd2b155d241ba4fe6a9,application,retrieved
+src/components/SkipToContent.tsx,806680d6343a825235608bc81a186b29676fdccc,application,retrieved
+src/components/SnapbackScalpSettings.tsx,24f65b8972c34629af89956a9b61d5b9b04e3676,application,retrieved
+src/components/SnapbackSettings.tsx,003cb9399f1276fbbdd38c314dc17f9326920186,application,retrieved
+src/components/StartupCurtain.tsx,4037b125f1747eb35dff00382bc6efcb6c3accb7,application,retrieved
+src/components/SterlingFooter.tsx,5765d4b3d6161f4942aa571d1f2a5ce90efe7061,application,retrieved
+src/components/SterlingLogo.tsx,1c9fd88a648a054d5cbc519b4bc244e47b9bb10b,application,retrieved
+src/components/SwitchWorkspaceButton.tsx,9d680278228c72b85a9356ccbb579fdaae309373,application,retrieved
+src/components/WorkspaceAccessRequest.tsx,c9e55f653a0582474f302ab50737a985f85c8543,application,retrieved
+src/components/WorkspaceChooser.tsx,d90b726dbe9060bab57638d40e409527e4caf43b,application,retrieved
+src/components/__tests__/AccountMenu.magic.test.tsx,fa5ee30eda6592d1ed7fee1a81b2c2a102db3fe3,test or fixture,retrieved
+src/components/__tests__/EmaTrendSettings.test.tsx,727d62c1b3d9ee0bb0657fc3af530459e59bf328,test or fixture,retrieved
+src/components/__tests__/GammaMoveSettings.test.tsx,5bc075289e15383001cb177400717398f1fdee8d,test or fixture,retrieved
+src/components/__tests__/PublishedReleaseWatcher.test.tsx,626b8f8e403ad278a193245917fff92694c5b506,test or fixture,retrieved
+src/components/__tests__/SettingsContractsIntegration.test.tsx,b4b8df29fc8e6f7e094cff67527559554d1f1ce2,test or fixture,retrieved
+src/components/__tests__/StartupCurtain.test.tsx,0388ad5f58c5d68374cc9332706b4e981a4f04ef,test or fixture,retrieved
+src/components/__tests__/SterlingFooter.test.tsx,0898f0d3cd9c8815fb5676bebb39ddd5a7af3f31,test or fixture,retrieved
+src/components/__tests__/WebGuidelinesApp.test.tsx,7c65b9345675d33ac4594c54d8d9d604f3ba9eae,test or fixture,retrieved
+src/components/__tests__/WorkspaceChooser.test.tsx,ba252d26884288fd5423afc74f3018392eef2cba,test or fixture,retrieved
+src/components/__tests__/fixtures/gamma-move.json,48daafa45bbf3343031e177332a9ac97ccd06534,test or fixture,retrieved
+src/components/admin/AccessEditor.test.tsx,673a77805c36947ebc017dc6b8c21076f1d4df3f,test or fixture,retrieved
+src/components/admin/AccessEditor.tsx,1622f4e22ca874b259aacc2e342dcf70314e68a5,application,retrieved
+src/components/admin/AccessRequests.tsx,5e5d0cc9cf29fde46fc61d9cf5ca0261f3a165aa,application,retrieved
+src/components/admin/BrokerAccountsStudio.css,14c14d3509e4dd1118bf4bb6e6100f9b5951fdcf,application,retrieved
+src/components/admin/BrokerAccountsStudio.test.tsx,8095f51ed89c7ad561ecd25c7a9676e14bcc5fb1,test or fixture,retrieved
+src/components/admin/CentralConnections.tsx,88ba6a3d44afd3171d7b38b8f0da64685701e48e,application,retrieved
+src/components/admin/CentralIntegrations.tsx,fdbd643205949b5bf9cdfd8c86c28d00eaf74206,application,retrieved
+src/components/admin/DailyLossEditor.test.tsx,cacd2d6986e6d225f38b168407e0761f136d349f,test or fixture,retrieved
+src/components/admin/GitHubConnections.tsx,6c2286d9b5fba4be335205be4dd81e238145faac,application,retrieved
+src/components/admin/InitialAccess.test.tsx,a1d5c0729351a859df3ae450598d5fd3376851c7,test or fixture,retrieved
+src/components/admin/InitialAccess.tsx,770ff1ada12e5af23489b3858043fac7be73d7b4,application,retrieved
+src/components/admin/ReleaseAccessEditor.test.tsx,c71192c395a9e8d2dbb6704a17c14996d51163e7,test or fixture,retrieved
+src/components/admin/ReleaseAccessSummary.test.tsx,9e091ab8625d2026cad9dacc8c499b5aad3a9513,test or fixture,retrieved
+src/components/admin/ReleaseAccessSummary.tsx,890f86ea52743250cfa0ab19d785c11176c695e8,application,retrieved
+src/components/admin/TelegramAccessHub.test.tsx,926cc2de77ccb8fc52b9b8292f43a76d0f9c2b76,test or fixture,retrieved
+src/components/admin/TelegramAccessHub.tsx,f2ab1a259bd011e8833bcc5be85a44c4b35766d2,application,retrieved
+src/components/admin/UserCombobox.tsx,86c8881c3918e0a90f4d82fce72f6e7a6fc187d9,application,retrieved
+src/components/admin/UserMfaSetupInvite.test.tsx,654181d60efb4077b71364fd40c7b426e7edae69,test or fixture,retrieved
+src/components/admin/__tests__/Administration.test.tsx,49a26f922a0573a6bfd0c05c42a047d28a21f82c,test or fixture,retrieved
+src/components/admin/__tests__/SystemTelegramBot.test.tsx,450bfa19ac3dead7f5f35ae8668129af9cde6289,test or fixture,retrieved
+src/components/admin/__tests__/UserCombobox.test.tsx,9ec9a15182d6d1bb387f30fdf4e549b4930a32cd,test or fixture,retrieved
+src/components/admin/telegramAccessHub.css,b7baa780546deed5687947c72c972857b5d2f831,application,retrieved
+src/components/auth/BrokerLoginEntry.tsx,0dd965440b5e43f7dea095c4ae5c2d790d11f869,application,retrieved
+src/components/auth/LoginGate.tsx,7aca8d6cde2db0300991c17a4f3ba1e99d86811c,application,retrieved
+src/components/auth/PreferenceGate.tsx,74d3c283e26f228e88274c1ddda21d26ed1ac30e,application,retrieved
+src/components/auth/SessionRestoreCard.tsx,6a05f4c79e05d142451e5448748b234525a6ee3b,application,retrieved
+src/components/auth/SterlingPublicFrame.tsx,72373658f0d32609491e94f1b30ca9d56d31ab70,application,retrieved
+src/components/auth/__tests__/BrokerLoginEntry.test.tsx,a62dcc2e52102563c08fef0c1532f4418fae9e04,test or fixture,retrieved
+src/components/auth/__tests__/LoginGate.appearance.test.tsx,b9048b1304d14e8a82d2b78877a5aa711e8cd66a,test or fixture,retrieved
+src/components/auth/__tests__/LoginGate.brokerEntry.test.tsx,69b9bcc8948e0a086ff7da9be949de3dbe011c3e,test or fixture,retrieved
+src/components/auth/__tests__/LoginGate.clipboard.test.tsx,32b0a952d6f0cac8308a52eb981b2b34a752de5f,test or fixture,retrieved
+src/components/auth/__tests__/LoginGate.mobileAutoSubmit.test.tsx,e125458814965d2177311deb9ea1d1db64a72c14,test or fixture,retrieved
+src/components/auth/__tests__/LoginGate.redesign.test.tsx,5f57ace7c633fbf7cbf8f1fe0bd6ebc719a3b130,test or fixture,retrieved
+src/components/auth/__tests__/LoginGate.restore.test.tsx,55825fed56625c2acc1a052931c63591b7b52a83,test or fixture,retrieved
+src/components/auth/__tests__/LoginGate.sessionExpiry.test.tsx,6b998b0ecf91f375fb0f5b632f3953d056d26b1e,test or fixture,retrieved
+src/components/auth/__tests__/LoginGate.telegram.test.tsx,09a1a0a2162b9a0dda5c774505d530d35b03ad0f,test or fixture,retrieved
+src/components/auth/__tests__/PreferenceGate.notice.test.tsx,c25b361f9c53d6b0a6382cfb81b6f9afc26edd9d,test or fixture,retrieved
+src/components/auth/__tests__/SterlingPublicFrame.test.tsx,ea38157c30546cda4701ba2831e4e3f208b8c7f9,test or fixture,retrieved
+src/components/auth/__tests__/loginPresentation.test.ts,8d32004de3d099b6bf53f80a25a5ff37aed6b774,test or fixture,retrieved
+src/components/auth/loginPresentation.ts,f0844268e02e25ff470ee7a00e359399866358b5,application,retrieved
+src/components/backtest/EmaTrendBacktestPanel.tsx,7fadc473b8837c62c29e742f40d3cd46a664f556,application,retrieved
+src/components/backtest/EmaTrendReport.tsx,c5ffd4459d9507466a9a0c62602dbd1e51c5e4d8,application,retrieved
+src/components/backtest/UnifiedBacktestPane.tsx,6f9d59456b7133584d2d541227e166af28ec73aa,application,retrieved
+src/components/backtest/__tests__/EmaTrendBacktestPanel.test.tsx,9a34f1a05c713a9795a45e0843f1ea06d61a48c4,test or fixture,retrieved
+src/components/backtest/__tests__/UnifiedBacktestPane.test.tsx,1f874b5b91221903308380836725f8f5d1428868,test or fixture,retrieved
+src/components/charts/ChartIcons.tsx,5d65ae6b52995ce1904b425c96b8d7acdc373072,application,retrieved
+src/components/charts/EmaTrendChart.tsx,23c678778745186d8480739acd9048c3016312bd,application,retrieved
+src/components/charts/LiveChart.tsx,94e73c9934019f535b8646832e9855549963347e,application,retrieved
+src/components/charts/MiniGridPane.tsx,705e30b45d6ea1f9191af35d893f0c08f6227c5d,application,retrieved
+src/components/charts/TradingViewKiteChart.tsx,d9b66c7fa0da1e22f3afa44a1166a35cbed8a955,application,retrieved
+src/components/charts/TradingViewKiteChartLegacy.tsx,82c653e84b7ae02103a9f8c7124a516573be0af5,application,retrieved
+src/components/charts/__tests__/TradingViewKiteChart.parity.test.tsx,8648721ba1381bb55fd257814fc430ec1db1cfbd,test or fixture,retrieved
+src/components/charts/__tests__/TradingViewKiteChart.workspace.test.tsx,82fa8070f325b3676fc5ad3d087d2ab0852766cc,test or fixture,retrieved
+src/components/charts/__tests__/chartParityRuntime.test.ts,0ee5f0d3e031a275a101c907ca0152f772871a98,test or fixture,retrieved
+src/components/charts/__tests__/chartWorkspace.test.ts,8eccf104ede1911f2c995fa323e6efd874665cc1,test or fixture,retrieved
+src/components/charts/__tests__/navigatorOverlay.test.ts,d56f5265f069162a01c6c758b7ed458327378b6d,test or fixture,retrieved
+src/components/charts/chartChrome.ts,04429d603043f8ee65328a814c4214f79be29dfd,application,retrieved
+src/components/charts/chartParityRuntime.ts,33b2df2bc2f8e3bad3e2fe64562647ad43b2f5b9,application,retrieved
+src/components/charts/chartWorkspace.ts,ab56792b4619a8d451530c60db53985e86b826c6,application,retrieved
+src/components/charts/navigatorOverlay.ts,902ee40ede188efab76e724477c3cc5860c032a6,application,retrieved
+src/components/charts/overlays/PositionOverlay.tsx,279a1949f6a1496eb6e89af2cc9319159aa54210,application,retrieved
+src/components/charts/signalMarkerLogic.test.ts,13dca9587ed40777c5a8feae0ade1b2978bc1a9f,test or fixture,retrieved
+src/components/charts/signalMarkerLogic.ts,7d1f595a325ef49befd9e27d8a314d9b6a444966,application,retrieved
+src/components/charts/tradingViewKiteParity.css,cd222d2ba6fc7a4e74d014448d9f4a7dbb122eee,application,retrieved
+src/components/datalake/DataLakeSettingsPanel.tsx,5d1257a71e01967dcc032458b907efd9687ffee6,application,retrieved
+src/components/datalake/FolderPicker.tsx,45a96c1f9a02727b9fcdee20336e3ad72116911b,application,retrieved
+src/components/diagnostics/SystemDiagnosticsChecklistPanel.tsx,257753c200587d69e5488060cf0593a8e6b39135,application,retrieved
+src/components/diagnostics/__tests__/SystemDiagnosticsChecklistPanel.test.tsx,4d4c11c1fc527c4a6048f4c61366b04fa3c304b2,test or fixture,retrieved
+src/components/github/GitHubSetupHelp.css,d9b4e1adfcb23d275490ad5273df54907677358a,application,retrieved
+src/components/github/GitHubSetupHelp.tsx,b19f7bd335de3abae945a833b3d1fda81d4ca94d,application,retrieved
+src/components/icons8/Icons8Icon.tsx,0a09a569c036d9117e30bb51731dcab3c899f8a0,application,retrieved
+src/components/icons8/Icons8Illustration.tsx,dd51ea19dfd4d0b1c0d36279eb9c9b217875478a,application,retrieved
+src/components/icons8/Icons8Loader.tsx,7e163aa70a27a7b8a184efaa2b439bf56300d3be,application,retrieved
+src/components/icons8/Icons8ProfileSection.tsx,2511d8f6c06767c38fe7ce513f1a05d9944c36e2,application,retrieved
+src/components/icons8/LoaderPreferences.tsx,17e8eb95a81a3dd3547760c1e0f0d044091e12e5,application,retrieved
+src/components/icons8/SterlingIconBrowser.tsx,addc4a38c6a6a630a65a8560a4297f0db3eef2ea,application,retrieved
+src/components/icons8/__tests__/Icons8Experience.test.tsx,5874e0fe8e0280efef43ea284d3eedb5d38a4fb4,test or fixture,retrieved
+src/components/icons8/__tests__/Icons8Loader.test.tsx,3b097ef851ba1367c4cf8f4d8f19b57ba6669817,test or fixture,retrieved
+src/components/icons8/__tests__/SterlingGlyphIcons.test.tsx,0b6703393a88d222ad368b7669f6cae5421c8295,test or fixture,retrieved
+src/components/icons8/icons8Assets.ts,c33251535cb890214be6992d5071a4b385788540,application,retrieved
+src/components/icons8/icons8Loader.css,9a3d8777df1e7915b1d67ed80753ae56ff9cf83e,application,retrieved
+src/components/icons8/loaderLibrary.ts,fcb82bf67578cbe1285598005dae66d46a72e46b,application,retrieved
+src/components/icons8/loaderPhrases.ts,0df4d1ac67116838adda8e97e9fa6c71d2b313f7,application,retrieved
+src/components/icons8/uxWriting.ts,7227afb65ee40af0382b194cf04fe0a2b52ecd86,application,retrieved
+src/components/kite/AdaptiveEdgePositionCalculator.tsx,0012e04a8de56324fad9d8f30b67baf7a9e9b06b,application,retrieved
+src/components/kite/AdaptiveEdgeRightSidebar.tsx,c3962ed857d9980d8dbee2aba9ef7d4ac0de5c53,application,retrieved
+src/components/kite/AlertsPane.tsx,164b30d6d0f408361a43ea909eb3c1732f3b046a,application,retrieved
+src/components/kite/AppearanceSettings.tsx,8550eb598a1ee7cc9364b75d37c028ddbce10a34,application,retrieved
+src/components/kite/ArchivedStrategiesPanel.tsx,03c7cbd0672998b2aa4ca14a936c5fd4d67d0ec3,application,retrieved
+src/components/kite/AstroPane.tsx,56c363979a0f5751b076ac447f346b36dd05fec1,application,retrieved
+src/components/kite/BacktestPane.tsx,3142107fbe7a53bdc0aecd7533f8e73e05406093,application,retrieved
+src/components/kite/BasketPane.tsx,bfb6ef245f829494288787943b45611fc25b8118,application,retrieved
+src/components/kite/BidsPane.tsx,fde65509930f82a7038e01144c8eb93529e69d49,application,retrieved
+src/components/kite/BrokerAccountCompact.css,373d27b3560b96d382d05030373cf592a68c4716,application,retrieved
+src/components/kite/BrokerReadStatus.tsx,bc53f0b0bfa70efc7ce32d81a508213ce28e9b6d,application,retrieved
+src/components/kite/ChangelogPane.css,d2b593db0c57ff692f0088228a0ec72c24b7ed54,application,retrieved
+src/components/kite/ChangelogPane.tsx,f46126246cfb3285a1f490b14612c5bf6cfa8fb7,application,retrieved
+src/components/kite/ChartRenderBoundary.tsx,5ea03482ad537858479173672ea2efb43d2b53a0,application,retrieved
+src/components/kite/CombinedPcrTimeTable.test.tsx,eb0a2c8c053272a31d18bfabdfc00f196ecb36e2,test or fixture,retrieved
+src/components/kite/CombinedPcrTimeTable.tsx,9396ded0985da8939e604c2694c36375d6a3706e,application,retrieved
+src/components/kite/ConfirmDialog.tsx,89a2294e73192c2c56f7a1c7625da2fb05313697,application,retrieved
+src/components/kite/ConnectPane.tsx,084e22a8f6d934231bfdb3597c80f0b60a05aba6,application,retrieved
+src/components/kite/CreateAlertModal.tsx,5025a408cb11de2eec310f87979dd0b595d7c770,application,retrieved
+src/components/kite/CreateGttModal.tsx,328066f4227d1b1c6bfe38d6d3cada9be76a9620,application,retrieved
+src/components/kite/CustomizeLayoutModal.tsx,20f436b499ba19dc8434f3813b6e9c1b70b347d4,application,retrieved
+src/components/kite/DailyLossLimitPanel.tsx,1983ced059ffae3fdfecaaa23b0202ba76060873,application,retrieved
+src/components/kite/DataLakePane.tsx,6b6374bc6931a9727d8898ebd05738799ae51154,application,retrieved
+src/components/kite/DefaultSectionSettings.tsx,d91c5f28082b4c46a9d830f5b825ef562d038dd0,application,retrieved
+src/components/kite/DelegatedTelegramPanel.tsx,dc0bbce33b8300d10e7518f033cb3048acfe5714,application,retrieved
+src/components/kite/DeliveryFlowView.css,21309a5d4d7d586715c7f2c888d3f7f2f59db927,application,retrieved
+src/components/kite/DeliveryFlowView.tsx,7d5422072c16501d296404d6c3fe3f660138e487,application,retrieved
+src/components/kite/DirectionalModePanel.tsx,69bbe737718a47478c36cb987608f4ab23d02cf6,application,retrieved
+src/components/kite/DisplayScaleSettings.tsx,4b190793c3fe9a2457a1623d80e76f3b9f2bed39,application,retrieved
+src/components/kite/EditAlertModal.tsx,e37c37bed7466f45cf81249a4bf4f3043f47b540,application,retrieved
+src/components/kite/EgressAddressRow.tsx,1b7e107b88b7ab3b725601f90a970fcbe403c267,application,retrieved
+src/components/kite/EnginePositionsPane.tsx,3ea1296057cabbf6bef2e7a0e4fbe3e33d923219,application,retrieved
+src/components/kite/EngineTerminal.tsx,1584db6510ce4b9cd93e992c20f4791652de6eb6,application,retrieved
+src/components/kite/FeatureVersionSettings.tsx,39703e750395cc7d0931da5d2307e432426c0548,application,retrieved
+src/components/kite/FeedTestSettings.tsx,bf26e071a68a2f92f9cd1407f2bfef703bf3f7b0,application,retrieved
+src/components/kite/FundsPane.tsx,a74d0512e0b1d51055086a769974fc60ca2c4c9d,application,retrieved
+src/components/kite/GammaMoveSettingsPanel.tsx,60ecad67829fbf486b24e8e3ffd571de7827d5df,application,retrieved
+src/components/kite/GitHubMergePanel.tsx,247a1ff4107bf5e1298e51628740b62b4506df84,application,retrieved
+src/components/kite/GttOptionsModal.tsx,bb64d948733e12f8f1a48c6a85ede71ac2b6cc88,application,retrieved
+src/components/kite/GttPane.tsx,f3ce41456a1a42cefb964d6079268ca7313c3da0,application,retrieved
+src/components/kite/HelpPane.tsx,b53bc25946b8a7fb750263441e68086edd785f00,application,retrieved
+src/components/kite/InfoTooltip.tsx,c995ddbb3d90b08913ad4fc7ab64c254dbe00bf8,application,retrieved
+src/components/kite/InstrumentLabel.tsx,b2167b345ec4b02d3d2f408f86f614cba1e8c08f,application,retrieved
+src/components/kite/InstrumentPane.tsx,e3647332e4efc37ee0507df2b5f8f3bbeb4eda89,application,retrieved
+src/components/kite/KiteActionButtons.tsx,05515274e76fa24868ba97543d80681dd3cd64a2,application,retrieved
+src/components/kite/KiteActivityRail.test.tsx,80fddfa5a15afccc5ae39ec05ff17d4d2ff186bb,test or fixture,retrieved
+src/components/kite/KiteActivityRail.tsx,7ff02da10ece4c7e16cb741b4df46fdf16267400,application,retrieved
+src/components/kite/KiteAssistedLogin.tsx,e3757b149524f737913fbd016081f2212b027625,application,retrieved
+src/components/kite/KiteAssistedLoginJourney.css,917d1f095867121861c352973a498c11061eeb37,application,retrieved
+src/components/kite/KiteCommandPalette.tsx,00bf924f2a4a6e30484bb9e85a4d37d1d4e581ff,application,retrieved
+src/components/kite/KiteConnectedSheet.css,c86b12d5a66411b122436ded049c23ffac80f368,application,retrieved
+src/components/kite/KiteDashboard.tsx,72e4ea688f3d5653d63e873df42373d972507b7b,application,retrieved
+src/components/kite/KiteExchangeSettingsCard.test.tsx,bbba8b2b3968f72aff33988efc1022ded544f66b,test or fixture,retrieved
+src/components/kite/KiteExchangeSettingsCard.tsx,ff4ea80bd95613cf39d0e4e1743acf32ce1eacdc,application,retrieved
+src/components/kite/KiteExpandableSheet.tsx,14d36116d236cbd17a460efbe795fcd9520b26b1,application,retrieved
+src/components/kite/KiteFooterPnl.tsx,6463b27c8c76b9b2e311b194b8d833e43d3ad9e2,application,retrieved
+src/components/kite/KiteFooterStatus.tsx,4df771f64ccccaa8d786e5b1c3dd97a8871fad3e,application,retrieved
+src/components/kite/KiteInteractionMotion.tsx,479ddb98a557af31c4b7c7b0db86dbe3444f0abf,application,retrieved
+src/components/kite/KiteLayout.tsx,80a164c08f47afee30f38dc149b7080a4febc531,application,retrieved
+src/components/kite/KiteLoader.tsx,89638b92805248f7c3f78c94465fedc58d6d4990,application,retrieved
+src/components/kite/KiteLoginCredentials.tsx,bc2265dc693981e72721f162f1fc369d03dc8e56,application,retrieved
+src/components/kite/KiteLoginLinkFallback.tsx,fb66d0716fbfb56714b1d7c3e41ce853bba410f9,application,retrieved
+src/components/kite/KiteLoginModal.tsx,55160b6051067b30877c4343a77ae292e76b5899,application,retrieved
+src/components/kite/KiteMobileAppCodeHandoff.tsx,35c84784ff6bde57e7a67a8a4a149674e5bc0fd9,application,retrieved
+src/components/kite/KiteNotifications.tsx,a7e10c1f914a1a3eafeb9a5ce7f26a776af27fc0,application,retrieved
+src/components/kite/KitePaneErrorBoundary.tsx,99073dc48fe80f753562ffc93d80fdbea9be56b0,application,retrieved
+src/components/kite/KitePortfolioAnalyticsModal.tsx,9d43b05baeba13a21e95d896bf68cf4f974bb195,application,retrieved
+src/components/kite/KiteProtectedLogout.tsx,627242a7ada91df3bbda52d4e088e49628148631,application,retrieved
+src/components/kite/KiteRejectedCredentialsEditor.tsx,ab73aafb3a8e862274292e06459b6dbc5d4561a3,application,retrieved
+src/components/kite/KiteSessionGuard.tsx,ee6ef5461e1d55506a4d86c2b0571fac604c7afe,application,retrieved
+src/components/kite/KiteSettingsPopover.tsx,57496bedfa5ea0be716a440e1c68c834ce26ab8d,application,retrieved
+src/components/kite/KiteSidebarNavigation.tsx,4162d4ea9787d86b530db864b0d4995609f5082c,application,retrieved
+src/components/kite/KiteStartupSurfaces.tsx,9afea916ef02d080b8aa487c655e1e314b25d8fc,application,retrieved
+src/components/kite/KiteTab.tsx,8369dafd5a2072b207136fe7ee6c612a44231229,application,retrieved
+src/components/kite/KiteTelegramPanel.tsx,7d12d4920d3776998cccd3497f65b074c8e59f33,application,retrieved
+src/components/kite/KiteTicker.tsx,5cf65e9a3d70d11ae0c6dc6d9bd0dfaeeada9745,application,retrieved
+src/components/kite/KiteVerificationLayout.css,595cca8a84dc37a2f335d04a3580b719eed08ac5,application,retrieved
+src/components/kite/LiveOperationsPanel.tsx,16a27679eb98d43300227e82a975fca2dcd3c426,application,retrieved
+src/components/kite/MacLoadingSurface.tsx,9c1b8cd3ebe7be52241bd4899d1f4bc82e4f88d3,application,retrieved
+src/components/kite/MarketDataPane.tsx,a697d707f52b03347edef8b78f0ec2c22ae6622c,application,retrieved
+src/components/kite/MarketDepthPanel.tsx,d34d149658057416b65cf4ddb38c79bbae7f295f,application,retrieved
+src/components/kite/MobileBottomBarSettings.tsx,6823913d8df2faab8d60fbc6a87238cce6902c14,application,retrieved
+src/components/kite/MobileExperienceMenu.tsx,866a8ef7cecd37b044a3de7f70058577b87441ca,application,retrieved
+src/components/kite/MobileFooterToggle.tsx,22c28f6bb77a322f7302435d754398d046157b00,application,retrieved
+src/components/kite/MobilePullToRefresh.tsx,d4020618ee08aca5773272afbb9a7b0a7c85d063,application,retrieved
+src/components/kite/ModeToggle.tsx,64caddca4fc0153ee6b37a11fccceb634cc969dc,application,retrieved
+src/components/kite/ModifyOrderModal.tsx,4345ec7d1b4cccceb92ee2ef76d83fa956d04582,application,retrieved
+src/components/kite/MotionStyleSettings.tsx,a449ac0d243f6e99af838abb2a65f633c2e9aa09,application,retrieved
+src/components/kite/MutualFundsPane.tsx,42279c5d8c74f6a45c0a7dfd2360391dc70f7ad2,application,retrieved
+src/components/kite/MyTelegramCard.tsx,3abacc81a6979a268d94e171c9f0e42151abfe19,application,retrieved
+src/components/kite/NavigationIcon.tsx,9407a063d44fdce9641ec10834b480e69a34973b,application,retrieved
+src/components/kite/NavigationSettings.tsx,f680ea19996056e94d4428924f33bc01551e0e54,application,retrieved
+src/components/kite/NavigatorEvidencePanel.tsx,35d617120b5c7e0a63bb3e4d52aa30a7569a8a05,application,retrieved
+src/components/kite/NotificationCentre.tsx,a7252af81beeb04eb9c74a13325e5e47fa8bac01,application,retrieved
+src/components/kite/NotificationChannelsSettings.tsx,6e5dd09b410fdf48d32d5830caf9c3096a2bb687,application,retrieved
+src/components/kite/OIView.tsx,778878d9272c06fdcf84facbe043c00331fa5406,application,retrieved
+src/components/kite/OrderHistoryRow.tsx,56571447a18ea09761a13890a14902104f2a1408,application,retrieved
+src/components/kite/OrderWindow.tsx,e2dd58445db376e5ec46546eb012b9303dc2a489,application,retrieved
+src/components/kite/OrdersPane.tsx,b7ea4a2f1c01682ba84704fce8fc35a4912904f1,application,retrieved
+src/components/kite/PaneHeaderActions.tsx,eada4ca8f79725b7d4830e06ed7c14b115ceb0e4,application,retrieved
+src/components/kite/PcrDataStatus.test.tsx,9edaed7ccf112d5d468a306cf81161685066540b,test or fixture,retrieved
+src/components/kite/PcrHeatTable.columns.test.tsx,bbfbc404715348f511b08cba767542c7f6a748fd,test or fixture,retrieved
+src/components/kite/PcrHeatTable.test.tsx,a15f1ed5a4f919ecd27bd3b031890f0578caed21,test or fixture,retrieved
+src/components/kite/PcrPane.tsx,e427571f6b9c8100f5e1fbf54167a1faee4e83af,application,retrieved
+src/components/kite/PendingGttProtectionWatcher.tsx,da70dd0ba27ea95b8b2a6ce3aa7b445f72084c06,application,retrieved
+src/components/kite/PortfolioPane.tsx,627ead79131d2753b362ce894697662f7ca87dd7,application,retrieved
+src/components/kite/PositionsPane.tsx,6544beb46cf49d799c158903ff5f2b38d38831e6,application,retrieved
+src/components/kite/PriceCell.tsx,dd842b57df27d7e7620e15926f4afd4776b9ff6e,application,retrieved
+src/components/kite/PriceRulesPanel.tsx,5f949b1ccd6eddae26ad0f6807d6a0369cafb8fe,application,retrieved
+src/components/kite/ProductionSettingsPanel.tsx,dc17292d1b58340b9b9e6071cc4bf0da39a5b219,application,retrieved
+src/components/kite/ProfileMenu.tsx,45850bfa86186e5aa27d5938a856d4840d3ca97d,application,retrieved
+src/components/kite/ProfilePhotoCropper.tsx,e5897483d3a9f66b734e4ea07168c1141308c104,application,retrieved
+src/components/kite/PullRequestReportPane.css,95e319591d870c57a0bce94cd28852f8c9701d3e,application,retrieved
+src/components/kite/PullRequestReportPane.tsx,dd942affba5084557105e7021cbff9052479d8d6,application,retrieved
+src/components/kite/PushSettings.tsx,ed91c4336f21cc8ca87c67a8f9e01fe67debc941,application,retrieved
+src/components/kite/ReleaseControlPanel.css,e1024aa6aab13e766c0d88c586fc1695801cdb10,application,retrieved
+src/components/kite/ReleaseControlPanel.tsx,6fbb82e3feb4fd5138052351581d8b267997ed5b,application,retrieved
+src/components/kite/ReleaseControlSection.css,bea22a7de010d546ad6df90853867ea1071ced55,application,retrieved
+src/components/kite/ReleaseControlSection.tsx,6b4034a75476f7bc78a29a1a10ad4d909721cefd,application,retrieved
+src/components/kite/ReleaseTrackerPane.css,15933d3c133641d3d59bb9e2c65ce988cef01543,application,retrieved
+src/components/kite/ReleaseTrackerPane.test.tsx,ce6ad5c84fd8c882b48a8fb320d48f3c3a91c096,test or fixture,retrieved
+src/components/kite/ReleaseTrackerPane.tsx,07d02da10efdda6db895cd7e9895bf5ffba6f066,application,retrieved
+src/components/kite/SavedKiteCredentials.tsx,c6e9088380bc1a180334faf481a257e779dcbe64,application,retrieved
+src/components/kite/SetupChart.tsx,663486f29695e6eb272bb2ebbb0101609c738943,application,retrieved
+src/components/kite/SharedRiskSettings.tsx,5fa333ed925d8a9f9a377eb282d36bbdec0b423c,application,retrieved
+src/components/kite/SignalDetailPane.tsx,f693cf0ebabc133082503d127fc42a0418d01e31,application,retrieved
+src/components/kite/SignalEngineOrderSettings.tsx,1e636130b8b722ccf9d4ceb8b0ded818897e9741,application,retrieved
+src/components/kite/SignalImpactCalculator.tsx,f70787008347e46ca41f3c1be6aa364935082674,application,retrieved
+src/components/kite/SignalMarker.tsx,af3f2e6ba391f18d3ad5a7ef33f1b9e96c302a8a,application,retrieved
+src/components/kite/SpectrumSettings.tsx,c8d5defc191fd804b3b003be2365962158c3ae14,application,retrieved
+src/components/kite/SterlingKiteEnginePane.tsx,69751691432b445d9c4489b4fb33e7c5d987b2fa,application,retrieved
+src/components/kite/SterlingKiteEngineWithExpiry.tsx,c1b4030ab1b588cd0a52419be42c17d2b0e8b042,application,retrieved
+src/components/kite/SterlingUsersPanel.tsx,5b1dd55688069cfedc5cba860437fe9c8d7adc1a,application,retrieved
+src/components/kite/SterlingWatchList.tsx,5bc2dd49946d68174080b41c74061ada75d87371,application,retrieved
+src/components/kite/SterlingWatchListWithHoldingsSync.tsx,e91527080ba6f534171fe1e7cb8871a5162ee6ab,application,retrieved
+src/components/kite/SuperTrendEnginePanel.tsx,b97aec22393287a9a6df3a82b15388a462517946,application,retrieved
+src/components/kite/SuperTrendSharedBoard.tsx,43b3c2f7e494d04ff13c3885f08d50d033d273e1,application,retrieved
+src/components/kite/TerminalFilterMenu.tsx,2e41f02a7d3d93bc5d021a3718b25aa736ebc3ec,application,retrieved
+src/components/kite/ThemeToggle.tsx,5f35680f969474cd1cdba56bf543feb3a5445180,application,retrieved
+src/components/kite/TodoPane.css,3dcda074cb6f9951ab752bd42b3b6d082478b875,application,retrieved
+src/components/kite/TodoPane.tsx,56f671769d2919be4114b588865c660f25628b59,application,retrieved
+src/components/kite/TradeRulesPanels.tsx,38bd9ca8af6d26fd25d4810c1fbbc3391eda37f7,application,retrieved
+src/components/kite/TradingModeControls.tsx,bb17faf30ee52a65d552497f2e111ca20aabedc1,application,retrieved
+src/components/kite/TradingModePanel.tsx,24ca882f115971586c9690d689c94c364dc1f689,application,retrieved
+src/components/kite/WorkspaceInformationWindow.tsx,d60ab49eb78c38adeb35ea8c1ed4ba74429e6e6a,application,retrieved
+src/components/kite/__tests__/AdaptiveEdgePositionCalculator.test.tsx,055e3e6262fc778766a368b743d052da3438a557,test or fixture,retrieved
+src/components/kite/__tests__/AlertsPane.test.tsx,43e790c1d80ea2e1d0b517619a75c55a07edeaf4,test or fixture,retrieved
+src/components/kite/__tests__/ArchivedStrategiesPanel.test.tsx,a0bbf2243d0fef0697432fa89cea01b34901f7e0,test or fixture,retrieved
+src/components/kite/__tests__/BasketPane.test.tsx,b9ee90362a5314163cbc2db26e0d9bcb954d425e,test or fixture,retrieved
+src/components/kite/__tests__/BrokerReadVisibility.test.tsx,38b0f646a029a83650de394adcca43707d5bc73a,test or fixture,retrieved
+src/components/kite/__tests__/ChangelogManifest.test.ts,868e7b957e20318b89116f6114f86887fccbe653,test or fixture,retrieved
+src/components/kite/__tests__/ChangelogPane.test.tsx,6a12a7a8cec20a8071c32e61ead73f5e9c39cceb,test or fixture,retrieved
+src/components/kite/__tests__/ChartRenderBoundary.test.tsx,43c8e6eeb2b08f03248b9ecb38a4d9ada232cab3,test or fixture,retrieved
+src/components/kite/__tests__/ConnectPane.navigator.test.tsx,dcce8ca547f5c63ddd6260827dce7c349b0e6825,test or fixture,retrieved
+src/components/kite/__tests__/ConnectPane.saved-login-access.test.tsx,a79149b876d2f2583df91cb3a4a5ab055108ee82,test or fixture,retrieved
+src/components/kite/__tests__/ConnectPane.settings-hub.test.tsx,57b1413b2240a62b8e4e8b836e173bb793758bcf,test or fixture,retrieved
+src/components/kite/__tests__/CreateAlertModal.test.tsx,77b09b8722c420677c236503b7088076c8b57d68,test or fixture,retrieved
+src/components/kite/__tests__/CreateGttModal.test.tsx,b6b9a2427da839f76da65e7634a402e4e3c56eb5,test or fixture,retrieved
+src/components/kite/__tests__/DailyLossLimitPanel.test.tsx,066ca36e9e015c253e60d5f3e0a44de400d15a6b,test or fixture,retrieved
+src/components/kite/__tests__/DefaultSectionSettings.test.tsx,583bceaeac9f0e29cf6251731145b67507f09bf3,test or fixture,retrieved
+src/components/kite/__tests__/DeliveryFlowView.test.tsx,7792f828dc0a5316379edd9f92ab82fa5ee7a164,test or fixture,retrieved
+src/components/kite/__tests__/EditAlertModal.test.tsx,92bccf959556a9a43d3915bf5da990e078391892,test or fixture,retrieved
+src/components/kite/__tests__/EgressAddressRow.test.tsx,833045de08b4235d21722901441ba684fda81ef9,test or fixture,retrieved
+src/components/kite/__tests__/EnginePositionsPane.test.tsx,af6e8c4be49fc5c11f690b220d446f430de1d34f,test or fixture,retrieved
+src/components/kite/__tests__/EngineTerminal.footer.test.tsx,a90b3bcfe33e887fae389996b5cae58cf0f5f98f,test or fixture,retrieved
+src/components/kite/__tests__/EngineTerminal.sessionPolicy.test.tsx,73e4942839e7511d1487dd5027b76d81e9ea350a,test or fixture,retrieved
+src/components/kite/__tests__/ExperienceFeatures.test.tsx,8908a680f8252e6cb4e1afb046c1f8f79ec413c2,test or fixture,retrieved
+src/components/kite/__tests__/FeatureVersionSettings.test.tsx,4d0f83429152248756af32eb98610c99f59674fc,test or fixture,retrieved
+src/components/kite/__tests__/GitHubMergePanel.test.tsx,fff87306021e54144c308e1d02184766e5847796,test or fixture,retrieved
+src/components/kite/__tests__/GttOptionsModal.test.tsx,171b880f3ad5a13badd3baffcea798947eda33ca,test or fixture,retrieved
+src/components/kite/__tests__/GttPane.test.tsx,7c3fdc4edd536bab92787460b6df928cc3d765db,test or fixture,retrieved
+src/components/kite/__tests__/HelpPane.test.tsx,f7affe1ebeb88a7abe0423f715cb5442be6a3a30,test or fixture,retrieved
+src/components/kite/__tests__/InstrumentPane.e2e.test.tsx,521584a9bb1377b4a2c8f2451d95de7de986b65e,test or fixture,retrieved
+src/components/kite/__tests__/InstrumentPane.loader.test.tsx,0908186268bdf39ad58450e68cc59b0df02fbd7d,test or fixture,retrieved
+src/components/kite/__tests__/InstrumentPane.persist.test.tsx,35a807557c2b0d31456ccd2ba1e2dcf9ccf9e258,test or fixture,retrieved
+src/components/kite/__tests__/InstrumentPane.zoomRace.test.tsx,75b2fbb54eb3d46151a0bff36c77647f1a3e1b81,test or fixture,retrieved
+src/components/kite/__tests__/KiteActionButtons.disabled.test.tsx,f4e04e88a4efc9a1cb9c9a34c9e3cf2a788647a9,test or fixture,retrieved
+src/components/kite/__tests__/KiteActionButtons.ticker.test.tsx,1f35a3eb465fe981d82fd26d4b434cffe391f6c5,test or fixture,retrieved
+src/components/kite/__tests__/KiteActivityRail.more.test.tsx,432f71820ea896fe1c052378e21dff51cc6fde62,test or fixture,retrieved
+src/components/kite/__tests__/KiteAssistedLogin.test.tsx,3e3e25ae89261556b010911ba9d784bfd1ef8c9b,test or fixture,retrieved
+src/components/kite/__tests__/KiteChromeRegression.test.ts,ff165bcbf627408c6015cacd19ec75bca7151185,test or fixture,retrieved
+src/components/kite/__tests__/KiteCommandPalette.test.tsx,63fc5d617ee7dacb539c65fb34f3324a375f3e75,test or fixture,retrieved
+src/components/kite/__tests__/KiteDashboardMargins.test.tsx,dcc206f86c27cc90cddf7aa6b99a5cfef73eb495,test or fixture,retrieved
+src/components/kite/__tests__/KiteExpandableSheet.test.tsx,9fddd99f2d93d9898e3d2be158018135217e797b,test or fixture,retrieved
+src/components/kite/__tests__/KiteFooterPnl.test.tsx,59a8eed10e8fc33d1dc635e10e6fd085c4799ca3,test or fixture,retrieved
+src/components/kite/__tests__/KiteFooterStatus.test.tsx,60862be66fc95e9b6188f3590191a8282697a8c5,test or fixture,retrieved
+src/components/kite/__tests__/KiteLayout.footerPnl.test.tsx,638e4db633711ac228685790d3638c51a3e7d51c,test or fixture,retrieved
+src/components/kite/__tests__/KiteLayout.workspace.test.tsx,b3a112f52db56e7cba0e1f4a98acdfdd09a3c43c,test or fixture,retrieved
+src/components/kite/__tests__/KiteLoginCredentials.test.tsx,22cb3d782d3b68405b6411c395d06a3c124b0c1e,test or fixture,retrieved
+src/components/kite/__tests__/KiteLoginLinkFallback.test.tsx,da6ae8897bec52b215f7152387a76cd6faef8d65,test or fixture,retrieved
+src/components/kite/__tests__/KiteLoginModal.test.tsx,0691795f7dd0c594c03544baf5e9fe2515586643,test or fixture,retrieved
+src/components/kite/__tests__/KiteLoginModal.verification-shortcuts.test.tsx,b721c451ef8db31b45581da4cba57244b2c63c9c,test or fixture,retrieved
+src/components/kite/__tests__/KiteMobileAppCodeHandoff.test.tsx,b46c54c856e7c7959c16b58cee4c1c384530c8c0,test or fixture,retrieved
+src/components/kite/__tests__/KitePaneErrorBoundary.test.tsx,86d72f1b9826c918414efa0e6205f38ba40bef4c,test or fixture,retrieved
+src/components/kite/__tests__/KiteSearchBar.focus.test.tsx,adebdf3e0c625e883749bf2f3f722438e61d4fef,test or fixture,retrieved
+src/components/kite/__tests__/KiteSessionGuard.transient.test.tsx,7378987d8fccecea038242caf7e166ef3902a2ee,test or fixture,retrieved
+src/components/kite/__tests__/KiteSessionGuardCard.test.tsx,7aa3d240efeade6aec107f791411dccd9efbf86c,test or fixture,retrieved
+src/components/kite/__tests__/KiteSidebarNavigation.test.tsx,d979689ec798406b6335b3a9cce1244cd62bac41,test or fixture,retrieved
+src/components/kite/__tests__/KiteStartupSurfaces.nonblocking.test.tsx,9fcc304c75c78c12a75a8b062c4418a9892aee77,test or fixture,retrieved
+src/components/kite/__tests__/KiteTab.notification.test.tsx,aafd3ed624268e74bab146ec4a14f27f65e35c38,test or fixture,retrieved
+src/components/kite/__tests__/KiteTelegramPanel.test.tsx,55b2a6272b2f6ddeacabbd079892536b37bb827f,test or fixture,retrieved
+src/components/kite/__tests__/KiteTicker.liveSparkline.test.ts,e948797adb6400fe79c12c71f7ae54a2e35d3109,test or fixture,retrieved
+src/components/kite/__tests__/KiteTicker.mobile.test.tsx,4091979a3c35cf851391001708d93ead6600d0d9,test or fixture,retrieved
+src/components/kite/__tests__/LiveOperationsPanel.test.tsx,f28a71a5f24788c0d034015eb44b7fd1540934c5,test or fixture,retrieved
+src/components/kite/__tests__/MobileBottomBarPreferences.test.ts,a1bfb064b840c2c211b51e7d11bd56d54996014e,test or fixture,retrieved
+src/components/kite/__tests__/MobileExperienceMenu.test.tsx,45b2dece5004683e098ca0729d703ded95a89baf,test or fixture,retrieved
+src/components/kite/__tests__/MobileFooterToggle.health.test.ts,a60da11c13cbc27237ae98a22b495a873e8158e6,test or fixture,retrieved
+src/components/kite/__tests__/MobilePullToRefresh.test.tsx,dd707f07ccb417b1dece1c2301a11e78ac4ae1f6,test or fixture,retrieved
+src/components/kite/__tests__/ModifyOrderModal.test.tsx,4b65f9f490efc36ccbfa8a137d3ce6a5d6f0280b,test or fixture,retrieved
+src/components/kite/__tests__/MyTelegramCard.test.tsx,ebf8d485507965c11220fa141482f67e3f6397e5,test or fixture,retrieved
+src/components/kite/__tests__/NavigationSettings.design.test.tsx,5790e654fc15a3504fb52500645e6736f32b0df0,test or fixture,retrieved
+src/components/kite/__tests__/NavigatorEvidencePanel.test.tsx,6d3a3a97df6187df15ba81a2bfffcf2c633b8b6e,test or fixture,retrieved
+src/components/kite/__tests__/NotificationCentre.test.tsx,341f6b66c046b3d9df50c49e3c9a0c2deea8e927,test or fixture,retrieved
+src/components/kite/__tests__/NotificationChannelsSettings.test.tsx,a4212da77d32f09d6ebd72448315fa9665d2723f,test or fixture,retrieved
+src/components/kite/__tests__/OIView.test.tsx,e594f644e9655899fe53fce00ed75ae21db83066,test or fixture,retrieved
+src/components/kite/__tests__/OperationsContrast.test.tsx,ef5e32f8ee361e415a75d2fe05f6fb6cf97cc2cc,test or fixture,retrieved
+src/components/kite/__tests__/OrderHistoryRow.test.tsx,1e269783f81a5b3c402fe65d9176bffc92d017cf,test or fixture,retrieved
+src/components/kite/__tests__/OrderWindow.handoff.test.tsx,c5713d90757b93b12d5a6bcfe8f0565f5b0e1552,test or fixture,retrieved
+src/components/kite/__tests__/OrderWindow.paperVariety.test.tsx,66e4448fe1f50fef36fc59907bed25c970aea46e,test or fixture,retrieved
+src/components/kite/__tests__/OrdersPane.columns.test.tsx,89d22e41db8d1c5649494e85fae72d10725d1915,test or fixture,retrieved
+src/components/kite/__tests__/OrdersPane.sip.test.tsx,f988ce70ef615713657cfb06718a0c4d5362a882,test or fixture,retrieved
+src/components/kite/__tests__/PaneHeaderActions.test.tsx,78bf66b0d84a7b1c2188f3fffc75920dc4b589ee,test or fixture,retrieved
+src/components/kite/__tests__/PendingGttProtectionWatcher.test.tsx,2bc13b94766a62b072b31c12e7bd84e89c6606c6,test or fixture,retrieved
+src/components/kite/__tests__/PortfolioPane.convertQty.test.tsx,3bf6ecf76e644c32cd33233ae2f82324b58dbc37,test or fixture,retrieved
+src/components/kite/__tests__/PortfolioPane.exitSelected.test.tsx,5b45f547bdbaaf371936f8af3ea3e36d1e6e2bba,test or fixture,retrieved
+src/components/kite/__tests__/PortfolioPane.holdingsT1.test.tsx,3de60ba940a2243ae696e65bad51ee99a18c3c3d,test or fixture,retrieved
+src/components/kite/__tests__/PositionsPane.columns.test.tsx,4b959126dd0b6921b83cea511378ce636ea89d40,test or fixture,retrieved
+src/components/kite/__tests__/PositionsPane.exitSelected.test.tsx,d07b7976c6c04a49856249cf59707fbf2b4f8cca,test or fixture,retrieved
+src/components/kite/__tests__/PriceRulesPanel.test.tsx,8b24df8087705423e865601a882b4ae362175eb6,test or fixture,retrieved
+src/components/kite/__tests__/ProductionSettingsPanel.test.tsx,ee7fae5ba7ee62bd7718272a498a4e6925f0edda,test or fixture,retrieved
+src/components/kite/__tests__/ProfileMenu.media.test.tsx,1df2fa59ee63b332d08db7b490b2850fe8442ea1,test or fixture,retrieved
+src/components/kite/__tests__/ProfileMenu.stellar.test.tsx,22fbeac29bdd4455e7dffa5fdfd78c62fcace0d5,test or fixture,retrieved
+src/components/kite/__tests__/ProfilePhotoCropper.test.tsx,0d9e15c09edb33c300f3f7e423cd9182137abac4,test or fixture,retrieved
+src/components/kite/__tests__/PullRequestReportPane.test.tsx,88da9177e3d200e15a8ad07d8b05a6dbae5a7b84,test or fixture,retrieved
+src/components/kite/__tests__/PushSettings.display.test.tsx,0cc23f821f9dde2d6b8c557de1b3d7de8eab8e3f,test or fixture,retrieved
+src/components/kite/__tests__/ReleaseControlPanel.test.tsx,d5e5cbdecb1305cac03368bf511cbc31bfdbc20b,test or fixture,retrieved
+src/components/kite/__tests__/ReleaseExplanation.test.ts,fb4ee47642bfd0ac091219e0369df1faac32ff67,test or fixture,retrieved
+src/components/kite/__tests__/ReleaseUserGuidance.test.ts,561c7729e6dc239e12b712fa8eb7b71f8205e4de,test or fixture,retrieved
+src/components/kite/__tests__/SavedKiteCredentials.test.tsx,1e07e54cb306829057d9998bbc31945a29e61b52,test or fixture,retrieved
+src/components/kite/__tests__/SharedRiskSettings.test.tsx,ecaa540d4f09a0b85adafc131df68ae910e17092,test or fixture,retrieved
+src/components/kite/__tests__/SignalDetailPane.actions.test.tsx,f60d40320fa7b79ea61557ae542966781b2ae228,test or fixture,retrieved
+src/components/kite/__tests__/SignalEngineOrderSettings.test.tsx,2c86b8fa9ddb0bea854f3c399bae0cd2c1da45f9,test or fixture,retrieved
+src/components/kite/__tests__/SnapbackSettings.test.tsx,1a060771cf8b80807d074fb78f972ac08234b0aa,test or fixture,retrieved
+src/components/kite/__tests__/SpectrumSettings.test.tsx,1d028c4765c5c23ca260e34fa5f67210b35a9a67,test or fixture,retrieved
+src/components/kite/__tests__/SterlingKiteEnginePane.boardCapabilities.test.tsx,fe3380934758752e977aff929e24d171f7579319,test or fixture,retrieved
+src/components/kite/__tests__/SterlingKiteEnginePane.bothmode.test.tsx,7dfa35f352d3683bc8ce84f88dc84406c64797ed,test or fixture,retrieved
+src/components/kite/__tests__/SterlingKiteEnginePane.confluence.test.tsx,941d878f8d612161e5069a4ea6a8610795ffcf21,test or fixture,retrieved
+src/components/kite/__tests__/SterlingKiteEnginePane.directionColours.test.tsx,660a4e368cc959a094b3957c6825cb050e7070da,test or fixture,retrieved
+src/components/kite/__tests__/SterlingKiteEnginePane.navigator.test.tsx,e8996563f39c12f40eaaef390697ecbcce772642,test or fixture,retrieved
+src/components/kite/__tests__/SterlingKiteEnginePane.rescan.test.tsx,199c0dc3d8ba611f57708448c050a4cf68ea6bf4,test or fixture,retrieved
+src/components/kite/__tests__/SterlingKiteEnginePane.signalMode.test.tsx,dfe8d4af326d6a4da9f45db1c8c9b21a5166fc34,test or fixture,retrieved
+src/components/kite/__tests__/SterlingKiteEnginePane.signalPlan.test.tsx,16e21a8e695091ae79c73bc94b6370997c50f31e,test or fixture,retrieved
+src/components/kite/__tests__/SterlingKiteEnginePane.table-settings.test.tsx,c3e7cec6f309149ccd9119d95e8a64e25e0752d8,test or fixture,retrieved
+src/components/kite/__tests__/SterlingKiteEnginePane.todayOnly.test.tsx,c335a1b0fe7c3a9327bd4ea04af0fba5d0738ece,test or fixture,retrieved
+src/components/kite/__tests__/SterlingKiteEnginePane.tradeColumns.test.tsx,6b78565a7619557dc6ad439afabed5520e9dcee2,test or fixture,retrieved
+src/components/kite/__tests__/SterlingKiteEngineWithExpiry.test.tsx,d5d4af228c0babaaa088d40174170aaf72c4aef9,test or fixture,retrieved
+src/components/kite/__tests__/SterlingUsersPanel.test.tsx,7560c669802f9fa051f9d98cdad80bbcd87b665d,test or fixture,retrieved
+src/components/kite/__tests__/SterlingWatchList.emptySync.test.tsx,0fc3f1c64d9a50756fde364ee240762c83ba44ce,test or fixture,retrieved
+src/components/kite/__tests__/SuperTrendSharedBoard.markers.test.tsx,da5a4696bacceb212eb47a72406982b43c1191e7,test or fixture,retrieved
+src/components/kite/__tests__/ThemeToggle.menu.test.tsx,7b288845075dc626b07cb4eacafac26e0a9aee88,test or fixture,retrieved
+src/components/kite/__tests__/TodoPane.test.tsx,2dc1af030f0bcbeff02c5c03c1c198ba65b4071d,test or fixture,retrieved
+src/components/kite/__tests__/TradeRulesPanels.shared.test.tsx,935c145b6762fad32f2f371bb8364661f80feb72,test or fixture,retrieved
+src/components/kite/__tests__/TradingModeControls.simulation.test.tsx,3d94d928821d94a556e3f9da20cb0d6a8618dc92,test or fixture,retrieved
+src/components/kite/__tests__/TradingModeControls.test.tsx,bfbe5670bc52971c038de476a7651ef39471275f,test or fixture,retrieved
+src/components/kite/__tests__/TradingModePanel.rescan.test.tsx,ad4aabf7f733ab54e59df50946996a7b0f07bbcc,test or fixture,retrieved
+src/components/kite/__tests__/WorkspaceInformationWindow.test.tsx,fb1babc22fd1e0aac05b1108fa371d56932fa451,test or fixture,retrieved
+src/components/kite/__tests__/dashboardData.test.ts,2f97c57233694dd371f097b9ad8aea49910ecded,test or fixture,retrieved
+src/components/kite/__tests__/detailBuyGate.test.ts,6baf98c89becddcf9128698df180a74d403172ba,test or fixture,retrieved
+src/components/kite/__tests__/enginePositionMetrics.test.ts,ee835b54835acb617ba27d165b9907133d22361a,test or fixture,retrieved
+src/components/kite/__tests__/engineTabVisibility.test.tsx,7529bb7933032fbab6e784a85b36ac64c07840c7,test or fixture,retrieved
+src/components/kite/__tests__/engineToggles.test.tsx,5195456546e505925192d48ca02ab156e85a5dd4,test or fixture,retrieved
+src/components/kite/__tests__/expiryCalendarPresentation.test.ts,cf2d0350b9590219cd709005678464dc19eae779,test or fixture,retrieved
+src/components/kite/__tests__/legSafetyTags.test.ts,a1ae36f10a20dfd324e2b5b7698a19b1e734e1ff,test or fixture,retrieved
+src/components/kite/__tests__/navigationDensity.test.ts,869c4ce30048fb8587a50314c45359ee8b347f21,test or fixture,retrieved
+src/components/kite/__tests__/openInstrumentContract.test.ts,318753a7df4dbc5dabf0b8a44100422bd6c8a6e4,test or fixture,retrieved
+src/components/kite/__tests__/priceRulesStatus.test.ts,b462d66ab7c49995c204a8408db6ea8369f22df0,test or fixture,retrieved
+src/components/kite/__tests__/qaPolish20261101.test.tsx,79c33522f38bef8df50b5653aa3e3aad18491aac,test or fixture,retrieved
+src/components/kite/__tests__/registry.sections.test.ts,e9c2c5e0072a6f4e0b5f6c90897c61a98bb5809a,test or fixture,retrieved
+src/components/kite/__tests__/rescanSelection.test.ts,4e52f1a4d3782c5ca6ad8465116e54cf2ac5d829,test or fixture,retrieved
+src/components/kite/__tests__/retiredJournal.test.ts,cb80a70e52944a330a52a0af84798d708cf2d959,test or fixture,retrieved
+src/components/kite/__tests__/retiredNavigation.test.ts,e8e7d1c31ac25caa8c177479d6073819c80affff,test or fixture,retrieved
+src/components/kite/__tests__/simulationView.denied.test.tsx,0b9ddcc24cdf73e3948cdc8ba12fa76f87d96e5b,test or fixture,retrieved
+src/components/kite/__tests__/traderQa20261022.test.tsx,e590fa93949d096898dbf8640276c156b0447b33,test or fixture,retrieved
+src/components/kite/__tests__/unsavedDraftGuard.test.tsx,8e7232845b925f618814b2d68f7ef70d8d2978d9,test or fixture,retrieved
+src/components/kite/__tests__/workspaceLayout.test.ts,022569b13b095cec4639a8a4c4060e70809b77b0,test or fixture,retrieved
+src/components/kite/astro/KiteOrderCell.tsx,599009f166bee8c9ea993df488b60f8f45df4b99,application,retrieved
+src/components/kite/astro/MonthHeat.tsx,9637413ac27d5df5a0f0369625c01cedce2eeb6e,application,retrieved
+src/components/kite/astro/NowBoard.tsx,c5bd91847290508c69edecf7cbdfa9fa36a58b34,application,retrieved
+src/components/kite/astro/OrderCell.tsx,9859d57003b990a391b9cd6d690999d786d53412,application,retrieved
+src/components/kite/astro/PlaybookBoard.tsx,7e61c41f98d6f9bb61705a976a8e0df07012237a,application,retrieved
+src/components/kite/astro/SessionStrip.tsx,8ef2184d18168784ba9c6a6bdf188884cfc19a64,application,retrieved
+src/components/kite/astro/SimBoard.tsx,d4c0147a7a6b0d15c5f19b1a0e5ca32afd572aa3,application,retrieved
+src/components/kite/astro/palette.ts,bf43136dd2cedeff2d45c800134630e3e05f6fd1,application,retrieved
+src/components/kite/board/BoardDetailPane.tsx,41e12d52a6df0cc68c455e68b4992a4729572aea,application,retrieved
+src/components/kite/board/BoardFilters.tsx,779e124a6d5f2fed48af938fd610c84d1ae46547,application,retrieved
+src/components/kite/board/BoardTicket.tsx,558529fe70f138a5123afa2bf3b5478577594efb,application,retrieved
+src/components/kite/board/EmaTrendBoard.tsx,249a57025e060afe102908823ef2a8cbb44f7a86,application,retrieved
+src/components/kite/board/EmaTrendOperations.tsx,95a2ce0dcbedd655dc16ef554fb896728e3f8bcc,application,retrieved
+src/components/kite/board/EmaTrendReplay.tsx,caa66d4502add3afec20aa77e9ff6de1c06c7054,application,retrieved
+src/components/kite/board/EmaTrendTicket.tsx,3a4d0fe7d342b9589b26ef12c7da14c4b14f8592,application,retrieved
+src/components/kite/board/EngineToolbar.tsx,84e88ce1dff02a37c3a8fdac6230815c785b9986,application,retrieved
+src/components/kite/board/EntryDecision.tsx,16b788eddc6dd7ce7e153c7a8c771eca161fa178,application,retrieved
+src/components/kite/board/GammaMoveBoard.tsx,6640c27f202303d34b4d634e746f84923ca445b6,application,retrieved
+src/components/kite/board/KiteSessionBar.tsx,3cb732d1034be4e83ae2ee44fa44073637412cf7,application,retrieved
+src/components/kite/board/PriceRulesBoard.tsx,c82e268693a9aad0a618d96ed84ae27f32cb6920,application,retrieved
+src/components/kite/board/ScanCountdownRing.tsx,994f03d85c3e58bb01f001b05fbcdd05f678b6d9,application,retrieved
+src/components/kite/board/ScanProgressRing.tsx,123f3619509c78440dc9b903287eedd964b1d016,application,retrieved
+src/components/kite/board/SignalBoard.tsx,5eb70a53afcab27693c37512fa8692d5bb667a23,application,retrieved
+src/components/kite/board/SnapbackBoard.tsx,486d949315313a6aec8736010e587b30e36850e4,application,retrieved
+src/components/kite/board/StatCard.tsx,76fdec06f70db130dc3ed3e4fc4a6dcd0f9ddbc7,application,retrieved
+src/components/kite/board/StrategyBoardFooter.tsx,97d2009e3e849dc72ea4d76d0b99fe61b5aa6709,application,retrieved
+src/components/kite/board/StrategyGuide.tsx,45169f3599388ff2adb852e66f325e99bb1de0ca,application,retrieved
+src/components/kite/board/StrategyIntro.tsx,470c59766a8b7d0c4aa8fc151215588c10a76e42,application,retrieved
+src/components/kite/board/StrategyModeInfo.tsx,7f75006933b0583a2067b2f48b239056c55bb3ce,application,retrieved
+src/components/kite/board/TodaySignalPriority.tsx,702406c5049101be3337e35811f90dd87b77b03e,application,retrieved
+src/components/kite/board/ViewFiltersDisclosure.tsx,2dbe097e512c5eae11cc17c6ff608c0b73f223ae,application,retrieved
+src/components/kite/board/__tests__/BoardDetailPane.test.tsx,c403f340df399a2617b00d1adbc130325696e899,test or fixture,retrieved
+src/components/kite/board/__tests__/BoardTicket.priceReview.test.tsx,aa04d1e9a6995d1de326870d3bb71e45dea3634b,test or fixture,retrieved
+src/components/kite/board/__tests__/EmaTrendOperations.test.tsx,f11e6370dd7422dc8bf283a8b6d0f865e33e3dae,test or fixture,retrieved
+src/components/kite/board/__tests__/EmaTrendTicket.test.tsx,e84062a954529251818242c45336ced40a7b214b,test or fixture,retrieved
+src/components/kite/board/__tests__/EngineToolbar.counts.test.tsx,f81eb3a17efbab0f7e54da71301b0aaa2f839536,test or fixture,retrieved
+src/components/kite/board/__tests__/GammaMoveBoard.test.tsx,89e47350e0b514f5d7e5565ba4cc6003cc0f0a21,test or fixture,retrieved
+src/components/kite/board/__tests__/KiteSessionBar.test.tsx,2573fc72dc48da09476c528a4e4af0296a223bdb,test or fixture,retrieved
+src/components/kite/board/__tests__/PriceRulesBoard.test.tsx,bc9b7448a507003edda9ae7062370096764f598b,test or fixture,retrieved
+src/components/kite/board/__tests__/ScanCountdownRing.test.tsx,f0ee3e2c6d9ee123cf341f5d009e6101dca0cf27,test or fixture,retrieved
+src/components/kite/board/__tests__/SignalBoard.capabilities.test.tsx,79fc946c3e0c88bff56d8c4d91f1b5a8380075c1,test or fixture,retrieved
+src/components/kite/board/__tests__/SignalBoard.mobileLayout.test.tsx,ac8c9ca0c1db6ff7aba82cf485a1483eb0417ae9,test or fixture,retrieved
+src/components/kite/board/__tests__/SignalBoard.render.test.tsx,edc8f634e074f0af4ac7cf1c817679152861dee8,test or fixture,retrieved
+src/components/kite/board/__tests__/SnapbackBoard.test.tsx,6ee3241aae85a961dcf61797dc4a7d26cb6eb707,test or fixture,retrieved
+src/components/kite/board/__tests__/StrategyGuide.practice.test.tsx,22ec690eeefe3c9d47502a9df581452dfcec9076,test or fixture,retrieved
+src/components/kite/board/__tests__/StrategyIntro.mobile.test.tsx,c0d35021a64079e278b1150366d76bb2346ddbf0,test or fixture,retrieved
+src/components/kite/board/__tests__/StrategyModeInfo.test.tsx,c5d19e6118797975c48f00ed1f1285f882b3b8ec,test or fixture,retrieved
+src/components/kite/board/__tests__/TodaySignalPriority.test.tsx,3da385ee5d2966940b6fcdf0eeb5d11b95895ebf,test or fixture,retrieved
+src/components/kite/board/__tests__/ViewFiltersDisclosure.test.tsx,e0580352cef85aaa429b991e0c18a2db6bfbb38d,test or fixture,retrieved
+src/components/kite/board/__tests__/board.test.ts,89ae3b8bbb6d66394089bf8a2d5cdf7484d3eb15,test or fixture,retrieved
+src/components/kite/board/__tests__/boardModePersistence.test.tsx,5c8eed94702a7aaba9ed8e1e63077b2d9960ab86,test or fixture,retrieved
+src/components/kite/board/__tests__/columnFit.test.ts,ceb65af377b7cbe01263867ce7ef8ab6a487def1,test or fixture,retrieved
+src/components/kite/board/__tests__/columnParity.test.tsx,6dc54fbcb1ac4e109b2e23f03855783254f3b293,test or fixture,retrieved
+src/components/kite/board/__tests__/columnsMenu.test.tsx,3cc7e9ff4814539839c29db489f5fc7ef604159c,test or fixture,retrieved
+src/components/kite/board/__tests__/contractExitHints.test.tsx,a3149cc908127fc96d0f85d3d6aeeae6b6fd1054,test or fixture,retrieved
+src/components/kite/board/__tests__/dayMove.test.ts,450e3af76aaf60617dde19affe700ccd5510eb03,test or fixture,retrieved
+src/components/kite/board/__tests__/emaTrendAdapter.test.ts,5cf2c6729b37000d23b66ee64d4bc2538dd6ea2c,test or fixture,retrieved
+src/components/kite/board/__tests__/emaTrendSignalReadout.test.tsx,0fed9558860e33308593a5e810b12e8fca9d59f6,test or fixture,retrieved
+src/components/kite/board/__tests__/emaTrendViewport.test.ts,b525af76ebc9673af1f7ad361862d1996ad87423,test or fixture,retrieved
+src/components/kite/board/__tests__/entryDecision.test.tsx,5e0b7f16328f88bb21aa9f2779c84533128a1e24,test or fixture,retrieved
+src/components/kite/board/__tests__/exitState.test.tsx,697a3f7efa570b4deace5faa09e974ff8d36c251,test or fixture,retrieved
+src/components/kite/board/__tests__/gammaEntryReview.test.ts,5cca770009a8dbd17e7aa1ca27b87b50c93341aa,test or fixture,retrieved
+src/components/kite/board/__tests__/gammaMove.test.ts,f18918ed71a59b8c410f918dfdb0be580da01054,test or fixture,retrieved
+src/components/kite/board/__tests__/grouping.test.tsx,0c2f0d1020cf9b62de92899daa4094d13a56121c,test or fixture,retrieved
+src/components/kite/board/__tests__/parentStamp.test.ts,3d9dc64eaf051082da7d23559e859342a586ef7f,test or fixture,retrieved
+src/components/kite/board/__tests__/rowActionsParity.test.ts,c08689cf0f9cef61f9b071ce492658f26884b8e3,test or fixture,retrieved
+src/components/kite/board/__tests__/rowDetail.test.tsx,6f1fb41ad5dbcf8e1428c0c35fac238fcbd2c163,test or fixture,retrieved
+src/components/kite/board/__tests__/rowStyleParity.test.ts,cfac9a384dbb489dbee5794ef32fa5b971915708,test or fixture,retrieved
+src/components/kite/board/__tests__/signalMarketData.test.tsx,55e49919450d98c6dcab768152394484d8f3b2ab,test or fixture,retrieved
+src/components/kite/board/__tests__/signalsBoardQa20261101.test.tsx,904946ac774f5a08dfb5a0d9f005b24430573ae8,test or fixture,retrieved
+src/components/kite/board/__tests__/snapback.test.ts,a3e3e4881d3d382c3015e2fb89850d22c7b3fd9b,test or fixture,retrieved
+src/components/kite/board/__tests__/snapbackAdapter.execution.test.ts,9f5e65c2f0c45b2fcd8d8dc2912638cc7590be8f,test or fixture,retrieved
+src/components/kite/board/__tests__/snapbackFixture.ts,0f866125c4f1d17d16f7dcd399fc8db8272b378c,test or fixture,retrieved
+src/components/kite/board/__tests__/sorting.test.tsx,901b9ef47d21f063bbc6853d6df11d1bc9e0a6bd,test or fixture,retrieved
+src/components/kite/board/__tests__/supertrendAdapter.identity.test.ts,722d1c68fd21a0d7c035dceb391822ff795215ad,test or fixture,retrieved
+src/components/kite/board/__tests__/supertrendAdapter.levels.test.ts,24fb3accbb6e49266168762901e427698f5ef159,test or fixture,retrieved
+src/components/kite/board/__tests__/supertrendAdapter.refresh.test.ts,7aa4562a0f5076f8f9eeff96342e902c487d2c69,test or fixture,retrieved
+src/components/kite/board/__tests__/supertrendAdapter.timing.test.ts,ed5fc349c56a7e12e887fd7ee9697dcaba13fcec,test or fixture,retrieved
+src/components/kite/board/__tests__/tableMechanics.scroll.test.tsx,a6275e7dc3ba9e1f122cb71450ac0a949ed5a4fe,test or fixture,retrieved
+src/components/kite/board/__tests__/toolbarChips.test.ts,d0c9357bf81869f293ffca727afd16fa716b4225,test or fixture,retrieved
+src/components/kite/board/__tests__/useBoardView.test.ts,25f26231b23448c622bc71d40f971ebec66fd237,test or fixture,retrieved
+src/components/kite/board/__tests__/useSignalColumns.test.tsx,6d6518dc5789e4d4c18c7f411e1f06ad5a0ad460,test or fixture,retrieved
+src/components/kite/board/__tests__/warnInk.test.ts,7fd9343549c57b4905ffc37e8856365a530e42d2,test or fixture,retrieved
+src/components/kite/board/boardTypes.ts,0c16e3c0d0fac2c53e8214bdf9fe54a3ce9ae513,application,retrieved
+src/components/kite/board/columnFit.ts,c7f98ec9f89cae5dc958ed6e96a24d6b7e20f8ea,application,retrieved
+src/components/kite/board/emaTrendAdapter.ts,de942ff7e7100985896ca6680610aa3f6f85a4d4,application,retrieved
+src/components/kite/board/emaTrendOperations.css,1d1237ed8b5114a857273b23e877e314e84f175a,application,retrieved
+src/components/kite/board/emaTrendViewport.ts,4195bb8334e1de205ddc932ae4962ee10ff0dbf3,application,retrieved
+src/components/kite/board/gammaEntryReview.ts,9e60cb716d0a822f6baaf686ee8b6544f8e29f5c,application,retrieved
+src/components/kite/board/gammaMoveAdapter.ts,03d3144c6ed38724c59844ca97fe40d8fce32092,application,retrieved
+src/components/kite/board/signalRowSpec.ts,7b11e322908e0bc44dab57c157cb3027c78345d7,application,retrieved
+src/components/kite/board/snapbackAdapter.ts,e393b20f4f885d579c823484fe94855be8d79571,application,retrieved
+src/components/kite/board/supertrendAdapter.ts,40000af511ff156e333fbce55896fef3b417e325,application,retrieved
+src/components/kite/board/tableMechanics.tsx,89d137d32655ace336f90b846cef626bd99441f9,application,retrieved
+src/components/kite/board/useBoardRowActions.tsx,301b9bb69ef1c8d1c45146e1cef8febbcd0359a4,application,retrieved
+src/components/kite/board/useBoardView.ts,796e1940df6ab7644054f9998a47c2d0d7d9cfbd,application,retrieved
+src/components/kite/board/useSignalColumns.ts,a308a70a72a529feb356e96ca33d21be9b27baeb,application,retrieved
+src/components/kite/board/useSignalMarketData.ts,72998cbebb998477b41feb79a57b7823aed26489,application,retrieved
+src/components/kite/board/warnInk.ts,10f215ab55e28e5198baf3c5a804792b398ac291,application,retrieved
+src/components/kite/config/ConfigPrimitives.tsx,5a52211f83aa0474d0fd2c571e5fd035b59f366b,application,retrieved
+src/components/kite/config/EmaTrendInstrumentPicker.tsx,9a9d5032d1425ae04f28d990595eaf8b118e2317,application,retrieved
+src/components/kite/config/EmaTrendReadiness.tsx,ebde15a7f7fe8034b54828f397c3485eea55da85,application,retrieved
+src/components/kite/config/EnginePowerHeader.tsx,daed0ee38f063f21e02242999c4758c4ca53ae2e,application,retrieved
+src/components/kite/config/ModeAvailability.tsx,60c760183e4a8e11b20fd430052557d3a6f38e33,application,retrieved
+src/components/kite/config/OptionContractsPicker.tsx,7f0c8de17890df8c3f6d6327a283cf19166fa4af,application,retrieved
+src/components/kite/config/ScanSettings.tsx,4ffcde35b8d3d3260103ee5a9d6d32d6fc49012b,application,retrieved
+src/components/kite/config/__tests__/ContractsGroup.expiry.test.tsx,b2710f490d745ebb64c96fa7a20aa7763c10930c,test or fixture,retrieved
+src/components/kite/config/__tests__/EmaTrendReadiness.test.tsx,c18e3f7cf990069c63fb305124ec3258bf43aba5,test or fixture,retrieved
+src/components/kite/config/engineConfigDraft.tsx,b4879db05a743b98bb8ad76548faa24e0a848caa,application,retrieved
+src/components/kite/config/optionContractsMachinery.tsx,cffb99fc10a6bc479d92987aa6938f1477699ab2,application,retrieved
+src/components/kite/config/registry.ts,ed5d6c6a9341094ae0b84a4bb3d089b8355ea8cc,application,retrieved
+src/components/kite/config/unsavedDraftGuard.ts,d4f21cdd2d9cafa847b086a641055257d0369611,application,retrieved
+src/components/kite/config/useConfigPatch.ts,dc7edd22a993797bc145ac0d1ffce0052eb812d6,application,retrieved
+src/components/kite/dashboardData.ts,8cef6390eb0c1b7737159579af782ed9da94d018,application,retrieved
+src/components/kite/detailBuyGate.ts,313350dc9af5c0bc2db6d95e7df4a0dfdc1ff8cb,application,retrieved
+src/components/kite/enginePositionMetrics.ts,7131250e74c7dc68e01d73b2aca392a2fd2ec6bf,application,retrieved
+src/components/kite/expiryCalendarPresentation.ts,cda7edd0c75b75238bb48acdf3077d8ed8e6bbd9,application,retrieved
+src/components/kite/featureVersionSettings.css,28d8c67f19e2f188dc407d17e90aac0423bf80a9,application,retrieved
+src/components/kite/impactMath.ts,fc5c9526714c4bc75718482dcf302072d7166d52,application,retrieved
+src/components/kite/kiteSettingsPrimitives.tsx,49ec08f8e65f081c92c6782b94d6fdd45a1c750b,application,retrieved
+src/components/kite/layoutConstants.ts,1962c1cf95a71d8e98777246e5377962ae3bbb63,application,retrieved
+src/components/kite/liveAccount.ts,75934e414b64cec5ade74523db4604b9850b48be,application,retrieved
+src/components/kite/myTelegramEnrollment.css,cd7f758177b27ab245b8e6c3b4ca60f2e224e4b9,application,retrieved
+src/components/kite/navigationDensity.ts,4173eb0784d62e90ff2452187e5c57f337863433,application,retrieved
+src/components/kite/ops/BrokerExposureCard.tsx,1e7f17f716955ba22f941e2ba68601b262f1d9cd,application,retrieved
+src/components/kite/ops/Card.tsx,56c0b1dcbb9c3fb189f8762debe03e15d8a4f4ee,application,retrieved
+src/components/kite/ops/DeploymentCard.tsx,1d8732ad9817117d9378e7d7e33b5751bea39c22,application,retrieved
+src/components/kite/ops/ExternalPositionsTable.tsx,d751b62cf6bb39c05085ff81363bd886e22442ab,application,retrieved
+src/components/kite/ops/ModeBanner.tsx,6b367fd2b59939823e8a8222ad78dcbe7dac8a1f,application,retrieved
+src/components/kite/ops/OperatorActions.tsx,c0b69f0d019f566e9db049e529d0c6fe2bfefeee,application,retrieved
+src/components/kite/ops/SafetyAdmissionCard.tsx,fb00dd60613dafce19e3e6754ba2e155f4468278,application,retrieved
+src/components/kite/ops/StatusBadge.tsx,f3f8485d564612fa0dee4da5b61deb7c8924b939,application,retrieved
+src/components/kite/ops/UnknownState.tsx,a4a3486953fad4785ee19e055381134edec5ba69,application,retrieved
+src/components/kite/orderNudge.ts,f984120419e3d2e370fe1b359614ad66e7bd417c,application,retrieved
+src/components/kite/orderTicket.test.ts,5724c9962c8fcdb5709ca3bce2dbe397decf9220,test or fixture,retrieved
+src/components/kite/orderTicket.ts,a4e6913106b93c42a5ad75945cfe7b997483460e,application,retrieved
+src/components/kite/pcrCss.test.ts,9e57b69a972bb6bc0146264a690f8c7b44f833e0,test or fixture,retrieved
+src/components/kite/pcrCss.ts,2dd91c97848c0ccc9b46da3c1575471b14aab65b,application,retrieved
+src/components/kite/pcrPrefs.test.ts,78036b0bbc1536a8f0d349fd67e11a69f620450c,test or fixture,retrieved
+src/components/kite/pcrTileLayout.test.tsx,dc372a653f1cf9d358c16126b069f828c4d58026,test or fixture,retrieved
+src/components/kite/pcrWidgets.tsx,a2ea28b9f2772fc6801790312224d18b42f0a91b,application,retrieved
+src/components/kite/priceRulesStatus.ts,3220146f1545d58fbb90b1d5886f0ca78b95daf4,application,retrieved
+src/components/kite/releaseControlModel.test.ts,b88bd2f46877f1fd4bece7623788b068147b44ae,test or fixture,retrieved
+src/components/kite/releaseControlModel.ts,4d097c116984de1d9f37f59539f17bf913c2968e,application,retrieved
+src/components/kite/releaseTrackerModel.test.ts,a80c62636c19f761af757b20fdcc70c1160fa153,test or fixture,retrieved
+src/components/kite/releaseTrackerModel.ts,5946ec8d21642908663f0ac40915aeabb8f38cf2,application,retrieved
+src/components/kite/replay/ReplayBarControls.tsx,ed2b1dd56b6d0f08c262ae37ad965ab5ceb40120,application,retrieved
+src/components/kite/replay/ReplayDock.tsx,50885c459e32a26787e41704aa8be28c21e1b132,application,retrieved
+src/components/kite/replay/ReplayFilters.tsx,01b63ffaa0c005643f3ce2ed4ced0110abadb0a8,application,retrieved
+src/components/kite/replay/ReplayFooterChip.tsx,f32ae3b3baacc35ab0d812bfffd455b9879530f8,application,retrieved
+src/components/kite/replay/ReplayIcons.tsx,a4da5294b59f710c432fc47700dc992090d32d7d,application,retrieved
+src/components/kite/replay/ReplayMetricsStrip.tsx,d12900c0001ffa347cde6f5e9519356292675177,application,retrieved
+src/components/kite/replay/ReplayShellBar.tsx,68de55265bc8aea44f4b18647b6d5086e93ef6f7,application,retrieved
+src/components/kite/replay/ReplayShortcuts.tsx,87d4b21e78992b0e5146c1f48a223f395b20c259,application,retrieved
+src/components/kite/replay/ReplaySignalsTable.tsx,42e9d377ccaafaac6faf77c2a5c73b054468355c,application,retrieved
+src/components/kite/replay/ReplaySummaryModal.tsx,55829472148205a2285241d68c5a49a7b6f68a07,application,retrieved
+src/components/kite/replay/ReplayTimeline.tsx,2c8cf0e5e0850b0f23773b950b7d38e50f0f9000,application,retrieved
+src/components/kite/replay/ReplayToastHost.tsx,f9e41067393d2238627e47beeb1431bb244f637e,application,retrieved
+src/components/kite/replay/ReplayTradesTable.tsx,e1cd227df64ee8bb13d70e792b55ac5c190d1154,application,retrieved
+src/components/kite/replay/ReplayTransport.tsx,ae9ce28fdabf47d27d7f9b3931b93e96c7470cb1,application,retrieved
+src/components/kite/replay/__tests__/ReplayBarControls.test.tsx,866e3737a7207b59572317ff623a08ce3b7ce2c9,test or fixture,retrieved
+src/components/kite/replay/__tests__/ReplayDock.test.tsx,4d54cdaaec8f19cd0f517aba71d45cfb50c249dc,test or fixture,retrieved
+src/components/kite/replay/__tests__/ReplaySummaryModal.test.tsx,4e1e55d74def0ea7c5055e2f6244861bdb405b55,test or fixture,retrieved
+src/components/kite/replay/__tests__/replayCsv.test.ts,40c536c06f8b940f8a9408d56acf1d2d2a43800e,test or fixture,retrieved
+src/components/kite/replay/__tests__/replayFormat.test.ts,f39a08447ab3c925052645f339852d9b30eb585a,test or fixture,retrieved
+src/components/kite/replay/__tests__/replaySpeeds.test.ts,6c730afa4276c8e2865c901cb07840056107aebc,test or fixture,retrieved
+src/components/kite/replay/__tests__/replayToastBus.test.ts,f99254615d9acf6dd710ae2d6ddc86382cefe768,test or fixture,retrieved
+src/components/kite/replay/__tests__/testUtils.tsx,8a7679341dd344d1a01d0e528980ed924c1f4c73,test or fixture,retrieved
+src/components/kite/replay/__tests__/useReplayStore.test.ts,6606686944c78fcd5bb314dbe9b612995d47ef96,test or fixture,retrieved
+src/components/kite/replay/primitives/EmptyState.tsx,f10de2ef2c6e74233a23f9f1e42a2785fc416779,application,retrieved
+src/components/kite/replay/primitives/ReplayPopover.tsx,8ee00c718f677c9df75369a022b637fdf181d1c1,application,retrieved
+src/components/kite/replay/primitives/Skeleton.tsx,4210901812d0025542909e95fb289d6fe115fa58,application,retrieved
+src/components/kite/replay/primitives/Sparkline.tsx,de6188fdd43ff599088ff2800670d8e07d6925e9,application,retrieved
+src/components/kite/replay/primitives/useFocusTrap.ts,c06e2e15caceebae482e937dd3849c092d4f199c,application,retrieved
+src/components/kite/replay/replay.css,66913e15b9f7cc55a8608d995328bb9ee1c6a83f,application,retrieved
+src/components/kite/replay/replayColumns.ts,1b1cb145db5ff27af71e8b13709e365308d6b8cc,application,retrieved
+src/components/kite/replay/replayCsv.ts,30e06802b4169b86e5d86f7c0034b5930bc7246c,application,retrieved
+src/components/kite/replay/replayFormat.ts,fc4e32ae575194a7ea6e2e99f8c51245dc9ec003,application,retrieved
+src/components/kite/replay/replaySpeeds.ts,36527484e335c8732490a0ffb6ef15ce2a40ec14,application,retrieved
+src/components/kite/replay/replayStrategies.ts,bf12a545ddad7236561a5b2395647f59ed61d56e,application,retrieved
+src/components/kite/replay/replayToastBus.ts,a0ac0800874ee03e6dc1a35b3ef306492e841d6b,application,retrieved
+src/components/kite/replay/useReplayAnnouncer.ts,6924b9bc93036ddb58aa8fd5b3a208668d72f704,application,retrieved
+src/components/kite/replay/useReplayShortcuts.ts,1a637cb2abde6c18b7bff5e805574bee1fabc0f3,application,retrieved
+src/components/kite/replay/useReplaySignalToasts.ts,3969f07c2af17b6143523ce45dfcf839e5460f8a,application,retrieved
+src/components/kite/replay/useVirtualRows.ts,d3ebccd89814bb21022220fdff01786675b616e5,application,retrieved
+src/components/kite/supertrendEvidence.ts,74e6aa2d0e31c33703dab72a9af451631dfa2ff9,application,retrieved
+src/components/kite/ticker/TickerPcr.tsx,bb19500d46b9e3cc23488e0ea102a10f121db45b,application,retrieved
+src/components/kite/ticker/TickerStripSettings.tsx,af373eefc840be4a7ea7945d9c34d9ddf4335255,application,retrieved
+src/components/kite/ticker/TickerTile.tsx,ed0f1ae53dae7058ea89dcfeb2ec3968149f42a4,application,retrieved
+src/components/kite/ticker/__tests__/TickerStripSettings.test.tsx,51e5e861621aa049c99f22fbf50524b3ac2ce69a,test or fixture,retrieved
+src/components/kite/ticker/__tests__/TickerTile.test.tsx,fb66735f797f70d69d2036eef87be702e4ade35b,test or fixture,retrieved
+src/components/kite/watchlistResponsive.css,9213571767f6f678f642cada07e11fc054b80052,application,retrieved
+src/components/kite/workspaceLayout.ts,dd5680366536bb03aa75fd20102e94ce127205f6,application,retrieved
+src/components/live/LiveFeedBadge.tsx,7980027edeec7e7b7e30e008a04ab30e72b0e3f0,application,retrieved
+src/components/live/__tests__/LiveFeedBadge.test.tsx,abe7e03ca9fb7d0a809906e863d5c0635fde5ffe,test or fixture,retrieved
+src/components/media/MediaAccountSettings.tsx,262ce80417eb6af588e3cd8198495370f47701f0,application,retrieved
+src/components/media/MediaHeaderControls.css,c7fe70e8a2e3a8ef5e1d850e0208d03c49cef4b3,application,retrieved
+src/components/media/MediaHeaderControls.tsx,60e0e58079f9d6d93db16b547a8bf1bc8bd01109,application,retrieved
+src/components/media/__tests__/MediaAccountSettings.test.tsx,ae4af44c6e317594d6bb83c3c515095e4499f6ad,test or fixture,retrieved
+src/components/media/__tests__/MediaHeaderControls.test.tsx,c01e7b413f40579589d098c61975853eeef71ef2,test or fixture,retrieved
+src/components/media/__tests__/MediaSearchLightTheme.test.tsx,b9fceeeb8f033150c085e9443cfbab4aa57cfb91,test or fixture,retrieved
+src/components/media/__tests__/mediaBridge.integration.test.tsx,7b31a2962ffea918908093677dcde8a49fdc8396,test or fixture,retrieved
+src/components/media/__tests__/mediaBridge.test.ts,33f149fe410f3284d37a1735b59db106accb9003,test or fixture,retrieved
+src/components/media/__tests__/mediaHealthBridge.test.ts,f65a0f5b45ca97d33e88a9e026ec252e1390840c,test or fixture,retrieved
+src/components/media/__tests__/mediaMapTiles.test.ts,a5b3f6d3b8ada53953075d450d78563c650fe90e,test or fixture,retrieved
+src/components/media/__tests__/mediaSuggestions.test.ts,7004f8e2e6b7e2302a6d24ec5a1504f44c822afe,test or fixture,retrieved
+src/components/media/__tests__/useMediaMaterial.test.tsx,887ee788b487e4b64e75a56f0185c6d0346e8dd8,test or fixture,retrieved
+src/components/media/mediaActivityBridge.ts,e7fbd0986b38652080cf4a0cafab9efa6d3a835c,application,retrieved
+src/components/media/mediaBridge.ts,66d3b7aba08ef144675dff0ea08a68c1f4dbc33b,application,retrieved
+src/components/media/mediaHealthBridge.ts,663e36e4464cd0bce3a20e595dcfb6592444a65d,application,retrieved
+src/components/media/mediaMapTiles.ts,a33369f24ce8e9a0c5275666c0af8a01230c76c5,application,retrieved
+src/components/media/mediaSuggestions.ts,d33943ffbb201938c9051d0752ba0bebd4568f3f,application,retrieved
+src/components/media/useMediaMaterial.ts,614bd051540d52d532a191924cba90fc49b7a5fa,application,retrieved
+src/components/media/useMediaSuggestions.ts,23314256effc41a208841d15c7747ed08c255d4e,application,retrieved
+src/components/radio/RadioWorkspace.tsx,356c99a03a91ee11d737a2978d5be81704083b70,application,retrieved
+src/components/radio/__tests__/RadioWorkspace.test.tsx,ace4ae7c09f4a1e0f1b66a2cd3c82ba0216eb196,test or fixture,retrieved
+src/components/sim/RunChip.tsx,3fbfa2a941ae2c5543f381c5295b1b96031a5f95,application,retrieved
+src/components/sim/SimBanner.tsx,bbf20929a5c57b180ac95fb0c5667a5b5f33104d,application,retrieved
+src/components/sim/SimDeniedNote.tsx,61749a01643614e44bffa21cb8da7effa6c1e727,application,retrieved
+src/components/sim/SimDialog.tsx,facc4ea6db32a1ba2ead09d88c26932dabd9e93f,application,retrieved
+src/components/sim/SimFullscreenTag.tsx,0bd747f77895c27305d114bcf8950ce44dfdc0c8,application,retrieved
+src/components/sim/SimStatusCard.tsx,966797fb5011203cd9d545cf3ecd7b7ede5b3e03,application,retrieved
+src/components/sim/SpectrumNavigation.tsx,8e155104ab8e3d0bb507b9867c3686fc913e04d2,application,retrieved
+src/components/sim/StrategyModeSelector.tsx,c512655e4dbb601e7c3a59627cb612d64d8b9518,application,retrieved
+src/components/sim/ViewQueryProvider.tsx,351311f59ebf8ea3f4988bad7c6007845bdcf0cd,application,retrieved
+src/components/sim/ViewSwitch.tsx,daddb4afe45074a25ff0dd0a9edc0c1389c2fafc,application,retrieved
+src/components/sim/__tests__/SimBanner.test.tsx,01b3b512a827cbcf3fc811af32d3162406bc1da6,test or fixture,retrieved
+src/components/sim/__tests__/SimFullscreenTag.test.tsx,7144cbc33eeae058829fc9f08442ebeea223e39b,test or fixture,retrieved
+src/components/sim/__tests__/SimStatusCard.test.tsx,aad3bd499dff6be045b0420892199c2aa0700f48,test or fixture,retrieved
+src/components/sim/__tests__/StrategyModeSelector.test.tsx,da5cfbd49da8815388464a6a85a294e5191e5aaa,test or fixture,retrieved
+src/components/sim/__tests__/ViewQueryProvider.test.tsx,0765d2dd4f89047f2fcf383aaceb12d8f6bdc0a2,test or fixture,retrieved
+src/components/sim/__tests__/ViewSwitch.test.tsx,1407a15e310edb22c8eecdf96137a40df0c106e9,test or fixture,retrieved
+src/components/sim/__tests__/simTestUtils.tsx,8e295f1f8939446f7caa891447aebb56052ee042,test or fixture,retrieved
+src/components/sim/simStyle.ts,dfe5ad8ded2242841f75376986aff8cba1ada3a4,application,retrieved
+src/components/stellar/StellarAccountHeading.tsx,cfc896a11fdf00a7bce8220303f599adfb67bd36,application,retrieved
+src/components/stellar/StellarActionMenu.tsx,0fcd991f7ee7c6e964c46dbad8ff704b7c952e25,application,retrieved
+src/components/stellar/StellarAppShell.tsx,635ee87d4df7a06d2d4662e0aa01757ee4562919,application,retrieved
+src/components/stellar/StellarCommandPalette.tsx,826b216bab8b28cd8d7e375e73678d86dfacd469,application,retrieved
+src/components/stellar/StellarDashboard.tsx,6aa68bee5df28d817e067ea1f9a9d3a462417d72,application,retrieved
+src/components/stellar/StellarFundsOverview.tsx,a0bd0c25f284d5499220481fa51ca1de5f1ce360,application,retrieved
+src/components/stellar/StellarHome.tsx,e9e23d4ad28bcdb4df34261abef02663eabad530,application,retrieved
+src/components/stellar/StellarHub.tsx,086bc1b396f8e7b21414b92afc7a7a5fa754db34,application,retrieved
+src/components/stellar/StellarKiteLayout.tsx,f5defa12757cffc90d456619c09160bcd7e910d7,application,retrieved
+src/components/stellar/StellarKitePulse.tsx,97c05fe5d221c638380d31d5924b385d29c30e25,application,retrieved
+src/components/stellar/StellarPositionDepth.tsx,d7302451ce9b8b05fdbf19e2f66e791ae864cb3c,application,retrieved
+src/components/stellar/StellarRail.tsx,415ec469c4b628d5b636546aa268c3f5484ce1b7,application,retrieved
+src/components/stellar/StellarSignalLevels.tsx,706f174afe02714572f363fe3f14886258cea24e,application,retrieved
+src/components/stellar/StellarTicker.tsx,f0470db7c10a412d5e15bcb5692f13fee31a0705,application,retrieved
+src/components/stellar/StellarTradeDialog.tsx,3771058d674ef2a4d011c6575b22da3fd25324bd,application,retrieved
+src/components/stellar/StellarUI.tsx,218421124f4d46bd6bda443eed7c9a978cf5c84e,application,retrieved
+src/components/stellar/StellarWorkspaceUI.tsx,399793fc05b80c902865c7b270e279082a3630d3,application,retrieved
+src/components/stellar/WorkbenchPreferenceOwner.tsx,3c676ef2df0672ff2ef625ab6fd4228021e4071c,application,retrieved
+src/components/stellar/WorkspaceModel.tsx,7fa722e95a2844cd9f4eddc16bea082256ff71ea,application,retrieved
+src/components/stellar/__tests__/StellarActionMenu.test.tsx,b573f6c807d2289248c4fa04067b3e051c46c5ec,test or fixture,retrieved
+src/components/stellar/__tests__/StellarAppShell.test.tsx,e82781b36eaad1eed6e94693e64933c8d1ab351f,test or fixture,retrieved
+src/components/stellar/__tests__/StellarDashboard.test.tsx,1171af92fab1b1065f75b03aa688ab53acf3d86e,test or fixture,retrieved
+src/components/stellar/__tests__/StellarHome.test.tsx,c964be42b6ccf38863c4baac452d4dfb99da803c,test or fixture,retrieved
+src/components/stellar/__tests__/StellarHub.test.tsx,4a6b99fd1f3ba1d35ec6a77be984512f647a9a38,test or fixture,retrieved
+src/components/stellar/__tests__/StellarPositionDepth.test.tsx,43b9260523e8009eefe8c245fd7729a9ac320d27,test or fixture,retrieved
+src/components/stellar/__tests__/StellarRail.test.tsx,bf59b388d423975fc46a0deefa3017b748c13352,test or fixture,retrieved
+src/components/stellar/__tests__/StellarSecondaryDialogs.test.tsx,71784bf88aea95ccad222eb55072063a22f1a637,test or fixture,retrieved
+src/components/stellar/__tests__/StellarTradingViews.test.tsx,4e638deaf561247ca456f00c76a95a529501b600,test or fixture,retrieved
+src/components/stellar/__tests__/StellarWorkspaceUI.test.tsx,ce248a7606b20a2d774805430dc1bc6713433f6d,test or fixture,retrieved
+src/components/stellar/__tests__/WorkbenchPreferenceOwner.test.tsx,7ef1d16471d7c4037e7a8e7e3de1628be64132f6,test or fixture,retrieved
+src/components/stellar/__tests__/stellarPreferences.test.ts,9b08732f61ff96828440be39e68cb4fca14a2331,test or fixture,retrieved
+src/components/stellar/__tests__/useObservationFreshness.test.tsx,6539c4f46f42bdf92c9b0b1a1ea18e75567a40d9,test or fixture,retrieved
+src/components/stellar/stellarNavigation.ts,f7536b84d658f842a428f73b407c0e5241fe4356,application,retrieved
+src/components/stellar/stellarPreferences.ts,a757b64a89401b84c146deda3e064c4b1669c7c8,application,retrieved
+src/components/stellar/useObservationFreshness.ts,90bc57b4c5cacbf9205acd8d3f018d8d0f571f2e,application,retrieved
+src/components/stellar/useStellarTheme.ts,fc212b70ffa83526ca7c8b41922474a336f33056,application,retrieved
+src/components/stellar/workbenchPreferences.ts,3ad3d01c18122a34bfdcfeaecb277bf95b768f7a,application,retrieved
+src/components/telegram/TelegramJourney.tsx,672ae6d85d5c5718e1d0bdf58e8d0579c5c68bd0,application,retrieved
+src/components/telegram/telegramExperience.css,3605766c20dc3403349d19f7fa2a464458162526,application,retrieved
+src/components/truedata/TrueDataCredentialsPanel.tsx,da028d83c90818ddea1dab6012ec84be79b57791,application,retrieved
+src/components/truedata/__tests__/TrueDataCredentialsPanel.test.tsx,e29d57b7d9520d119382f4874e7e91d1b2a6fd53,test or fixture,retrieved
+src/components/tv/TvWorkspace.tsx,f7f144a827547cc24c7657259b547c44e3563f16,application,retrieved
+src/components/tv/__tests__/MobileThemes.test.ts,c89d803b366b8d6f94acb2d1da9e34588c8203fb,test or fixture,retrieved
+src/components/tv/__tests__/TvWorkspace.test.tsx,e3ab1297e3c674aebfc7dd12c01dc825babb5ab3,test or fixture,retrieved
+src/components/workspaces/workspaceCatalog.ts,4a797723680e38801aaffd3168cba8241eedd1f1,application,retrieved
+src/config/brand.ts,1bc32bd7419c1e6036ce24c881c1c660dd94644d,application,retrieved
+src/config/emaTrendPreset.ts,2a0dff0d0e530b43d41c1b1bcbe14c51e1477417,application,retrieved
+src/control/ControlHome.tsx,59bc66b66d70c825fd05f469fe405f7923394a39,application,retrieved
+src/control/ControlNavigation.tsx,78156add4ec5816fa3a95207042f2bf089b6ca20,application,retrieved
+src/control/PageTemplate.tsx,5a37fe9d02fe4a319bbf52e439b76ef3c2b26f81,application,retrieved
+src/control/ResearchResourcePage.tsx,1c6b0e5d0b9e5929c9b4a9bfab857f3660e3b2bc,application,retrieved
+src/control/__tests__/control.test.tsx,e5f48ec0ca799c9620bfbba3e98e2d2846168a4a,test or fixture,retrieved
+src/control/format.ts,3f6599599ca298dfe4d0b77a24542616ae61d7da,application,retrieved
+src/control/navigation.ts,c2b847077b059ffd263b500ba40cd31771db0989,application,retrieved
+src/features/brokers/BrokerAccessPanel.tsx,9b65a3a30dbd34f5ed8c5c4c908c957a9fe8b58c,application,retrieved
+src/features/brokers/BrokerConnections.test.tsx,a26804c37622822c234c1245e4947bf70ab37ecb,test or fixture,retrieved
+src/features/brokers/BrokerConnections.tsx,41f69fc984d8a9733600fbe053bcfb5bb552df14,application,retrieved
+src/features/brokers/ContractHistory.test.tsx,45130b17e388d2e642cdf2a42d6bfda08b1ee73b,test or fixture,retrieved
+src/features/brokers/ContractHistory.tsx,4a9401f82617fe75daefb747b5fe87fb32b57599,application,retrieved
+src/features/brokers/ExposureChart.test.tsx,fb2f179866f651b4eefecd0e9e7590965137aabd,test or fixture,retrieved
+src/features/brokers/NativeResearchWorkspace.tsx,2f2999f2fa72ec8988062f7af94f73410ab51b6b,application,retrieved
+src/features/brokers/ResearchSourceShell.tsx,087df0338c72781179a0cc1e9408f2c5f11e9df7,application,retrieved
+src/features/brokers/brokers.css,beabd60d7fe7ccca8a1d73c4d33cad266daec241,application,retrieved
+src/features/brokers/researchDesk.css,719eefa605892ab712db816dc04d09e5e65d80ce,application,retrieved
+src/features/brokers/types.ts,10f20dff4301a8d0823d6e8ab705b71d45eda777,application,retrieved
+src/features/independent-research/europeanOptionModel.test.ts,44f17bea7441f133920211dce5fa78d12b5a78e6,test or fixture,retrieved
+src/features/independent-research/europeanOptionModel.ts,bdd6cd1cf559d3121ccfdce88898f06366a9e1a6,application,retrieved
+src/features/independent-research/fixtures/europeanReference.json,2e330615fa8f829e5ad29ce676d2fed1e281f9f4,application,retrieved
+src/features/options-intelligence/AllFuturesBoard.test.tsx,bf79c13249aade971496baf7f3bda121f0f5100c,test or fixture,retrieved
+src/features/options-intelligence/AllFuturesBoard.tsx,858e249bd6829197177334830075dcb9756e2d1a,application,retrieved
+src/features/options-intelligence/FlowQuadrantChart.tsx,bae8c51b49db1e804b7da6a012565b082bea550b,application,retrieved
+src/features/options-intelligence/FuturesFlowPane.tsx,a2af3e78b36605f74edc832e586d560f6218a9a0,application,retrieved
+src/features/options-intelligence/OptionsIntelligencePane.test.tsx,5d89ad0c13f3dcfdaf2c8c75f9e1b935af56dc05,test or fixture,retrieved
+src/features/options-intelligence/OptionsIntelligencePane.tsx,346466a1f69ff807522fac3ce7eafb1b47a4dc14,application,retrieved
+src/features/options-intelligence/VolatilitySmilePane.tsx,3704234463cb6c89e743e64165dcc15b513261af,application,retrieved
+src/features/options-intelligence/futuresFlow.test.ts,6ed96dffc7f035e2e0dd96f3b9c800858af1fa03,test or fixture,retrieved
+src/features/options-intelligence/futuresFlow.ts,90b112dac0ed5fdd74f1d7c458e9b7b091c080af,application,retrieved
+src/features/options-intelligence/marketSnapshot.test.ts,12c85d1ed700e002814e7c74f22bc90b24a0d6f1,test or fixture,retrieved
+src/features/options-intelligence/marketSnapshot.ts,60841c05963bdfacef001d0f507734b40e9edc52,application,retrieved
+src/features/options-intelligence/masterAdmission.test.ts,ef3a234d5519c88fc6fe5cff9fb68bef8699004c,test or fixture,retrieved
+src/features/options-intelligence/model.test.ts,ed5d2a24f9be06d81f20d64dfad4425a009ec40c,test or fixture,retrieved
+src/features/options-intelligence/model.ts,1d8bafeeb7a3903d03118c454be64d770492e036,application,retrieved
+src/features/options-intelligence/optionsIntelligence.css,f0b95f63c4a76b44198e23e33d9927182ec7989d,application,retrieved
+src/features/options-intelligence/quadrantModel.test.ts,d22788aebf5e63fe01b0a34f98cb8494c06de672,test or fixture,retrieved
+src/features/options-intelligence/quadrantModel.ts,850d9263030dfa281d1689cb8b80c4bcb3527873,application,retrieved
+src/features/options-intelligence/versionRouting.test.ts,f7b4763076c4537f34876ad6e55c3bdabb35ef42,test or fixture,retrieved
+src/features/options-intelligence/versionRouting.ts,9fa3799b066c791c573f510e3dbd84d7160ec179,application,retrieved
+src/features/options-intelligence/volatilitySmile.test.ts,27bd6ca43e45b2d2fae96e5a1ff26480fb54ad83,test or fixture,retrieved
+src/features/options-intelligence/volatilitySmile.ts,fd0ce53e5fa777cf88e73d1b64bb9adfe3b915c9,application,retrieved
+src/features/research-workspace/ChainStudies.tsx,f0ed3d3a8dc709bddc9a3358a6530d42a2143f71,application,retrieved
+src/features/research-workspace/ExposureStudies.tsx,9f7125ab0d99f9a4c8f76fa5e278ed43e344f50f,application,retrieved
+src/features/research-workspace/HistoricalStudies.tsx,351f0e1fc5ce57aafe49a0d9c852e1c3d5b150a1,application,retrieved
+src/features/research-workspace/ParticipantPositioning.tsx,34cac12e513de22017e5ec503d08340c7571f46e,application,retrieved
+src/features/research-workspace/ResearchWorkspace.test.tsx,46abbb5df96e6d40a6a3d791d9fe77e55a929902,test or fixture,retrieved
+src/features/research-workspace/ResearchWorkspace.tsx,773f02b438fa7f173a6c62b5b11ccadbde2cf3d7,application,retrieved
+src/features/research-workspace/SavedScreener.tsx,caa290abc35d190712744d6c10351581bdfee775,application,retrieved
+src/features/research-workspace/chainAnalytics.test.ts,23eacfe752b5448a6572a047e4796ce4b97bda9d,test or fixture,retrieved
+src/features/research-workspace/chainAnalytics.ts,85afa1605ef2efb0bc82865758503d969fabb930,application,retrieved
+src/features/research-workspace/historicalAnalytics.test.tsx,10ee011fd286b2c07c20c6621d714b2656873e67,test or fixture,retrieved
+src/features/research-workspace/historicalAnalytics.ts,64cf8062ee8caf74e2f0d0125aac0a6a58aa0c4a,application,retrieved
+src/features/research-workspace/researchWorkspace.css,4a42f5655e078ac6afbd164bf457177dc0fcaa37,application,retrieved
+src/features/research-workspace/types.ts,03a08bc6e0fc1eb9faa8454bcbd695d121288900,application,retrieved
+src/hooks/__tests__/brokerAccountQueryReset.test.ts,a8f792633a68e52929a5408107eba22525269e81,test or fixture,retrieved
+src/hooks/__tests__/configurationCapabilities.test.ts,7db20992cbdbd7afe6e6464ee7eaa84a665abcc1,test or fixture,retrieved
+src/hooks/__tests__/mobileBackAndSelections.test.tsx,99825a781e5d05102885e83ac03ff45e2378dbe5,test or fixture,retrieved
+src/hooks/__tests__/snapbackManualReviewFlow.test.tsx,19fb742fe724a0637e3b1074a79052551d0075c2,test or fixture,retrieved
+src/hooks/__tests__/snapbackPlanReview.test.ts,46eb4d78527cdc0f1cb3dcdce0d152cb87e014f2,test or fixture,retrieved
+src/hooks/__tests__/snapbackSnapshotPoll.test.ts,1ab2508808d7decded4ddef0d86133b393ddfde5,test or fixture,retrieved
+src/hooks/__tests__/useAlgoToggles.test.tsx,ec780269a1a49430a63d5e2bda52bd29e1cdc54a,test or fixture,retrieved
+src/hooks/__tests__/useArmingBlockers.test.tsx,3dfce79dd7f3a07d123bd37d3538825cd0fab9ee,test or fixture,retrieved
+src/hooks/__tests__/useEmaTrend.test.tsx,db7e12fa032b3d4f7f5e5dd547ca7aa188d75b07,test or fixture,retrieved
+src/hooks/__tests__/useExecuteSnapbackSignal.test.tsx,c143b82a5ba8743e9efb949b7fa107b8feaa3376,test or fixture,retrieved
+src/hooks/__tests__/useKiteLiveTicks.health.test.ts,4690ae6e7c31ef9568fcc579085ad072ed0cfdf7,test or fixture,retrieved
+src/hooks/__tests__/useKiteLiveTicks.reconnect.test.ts,69ad77fec75e5746d1b4c2412a23a89eaba4142a,test or fixture,retrieved
+src/hooks/__tests__/useKiteLiveTicks.sync.test.ts,18ea36cae3b651d7432231b8d536f8eabe832a23,test or fixture,retrieved
+src/hooks/__tests__/useKiteLiveTicks.test.ts,7cbeda5aa60fed27dc463401185044c465de86ed,test or fixture,retrieved
+src/hooks/__tests__/useKiteLiveTicks.view.test.ts,1a7373066380897cf3bf5e2a35d3f1a189cdd70a,test or fixture,retrieved
+src/hooks/__tests__/useKiteLogin.contract.test.ts,530a7b662ec5bc32f8fc425ed5f3672f39301371,test or fixture,retrieved
+src/hooks/__tests__/useKiteOrderAcknowledgement.test.tsx,247f4e2dcc1737fba2689df00232e47f43a68966,test or fixture,retrieved
+src/hooks/__tests__/useKiteOrderUpdates.view.test.tsx,fb28d084f952a799792559c424f1c990240450a3,test or fixture,retrieved
+src/hooks/__tests__/useLiveResync.test.tsx,0ca164de8a555c62f3225cdd4226b947de822982,test or fixture,retrieved
+src/hooks/__tests__/useLiveStatus.test.tsx,1168603c00ed622194bc994904aadebb783c23b4,test or fixture,retrieved
+src/hooks/__tests__/useMobileBackLayer.test.tsx,7912537dae2ddb04a81ee847b04aa61d88036b84,test or fixture,retrieved
+src/hooks/__tests__/useOpenKiteLogin.test.tsx,07a7553095c92e77470f9d66c5dfc991b6c98747,test or fixture,retrieved
+src/hooks/__tests__/useProtectedMediaDocument.test.ts,57f501085a0da3e5fb143796e51851e839c7435c,test or fixture,retrieved
+src/hooks/__tests__/useRadioBackBoundary.test.tsx,116a16427ba0ae9c2f527de7cb738ac79e1e24eb,test or fixture,retrieved
+src/hooks/__tests__/useReplayTransport.ownership.test.tsx,090b4a365e86f495bc2263c2facedede1cef97e6,test or fixture,retrieved
+src/hooks/__tests__/useScanStatus.test.ts,d72ea01bba3bb00a212e40a2f48e6563056b8f09,test or fixture,retrieved
+src/hooks/__tests__/useScanStrategies.test.tsx,ede35b782774330c183cc3475785b24de6e2c714,test or fixture,retrieved
+src/hooks/__tests__/useSim.test.tsx,c0868c09d2a0fefe5308dbe9cf61c35aa32fe602,test or fixture,retrieved
+src/hooks/brokerAccountQueryReset.ts,bd03b5dc7485eab2064b4e984d7e2954cc353706,application,retrieved
+src/hooks/snapbackPlanReview.ts,9bc55b0f1f31b52f08d8782a1c64160893b69d7b,application,retrieved
+src/hooks/useAlertCentre.ts,aa0036fa5725c70fe529b3f97307a28b2a7e1755,application,retrieved
+src/hooks/useAlgoToggles.ts,80d12a9223788aad45a0ddab461cea83bd7eeb2c,application,retrieved
+src/hooks/useApplicationSidebarHost.ts,6799df6968aa866bf658f5c0f9d103957d8441f5,application,retrieved
+src/hooks/useArmingBlockers.ts,4e39b4901bcfe4468968b441d5ccf8016828688f,application,retrieved
+src/hooks/useCandles.ts,e95628a5854baf903c530e33186b1d71f63eea4a,application,retrieved
+src/hooks/useConfigurationCapabilities.ts,45481b3d51eb479e6c649d439f4e26c6b9435476,application,retrieved
+src/hooks/useDailyLossLimit.ts,311c35954c3745cb9b06d7fe0189ab20763914a0,application,retrieved
+src/hooks/useDataLake.ts,b0e81665a59971e36e98ee24d186992c34a5084d,application,retrieved
+src/hooks/useDebounced.ts,33e247e0a59845b77f0a04ef071c865285d7bdfd,application,retrieved
+src/hooks/useEmaTrend.ts,9ea152664de321fe690942998d1810cacf9ef58d,application,retrieved
+src/hooks/useEngineToggles.ts,a79c11664473a3c7dc16a1d925857b59129d8eff,application,retrieved
+src/hooks/useFeedHealth.ts,fd379d5732702d1f82a94a6b3c40357f91b525ce,application,retrieved
+src/hooks/useGammaMove.ts,2314caa3e2c0ec5741348aab6bac7ac63ea49d2f,application,retrieved
+src/hooks/useKite.ts,e02a1822fb8b44fa1dc72fa63a652eff90cdab0c,application,retrieved
+src/hooks/useKiteDiagnostics.ts,474edf9900129328e74aa3a4f59f309046851655,application,retrieved
+src/hooks/useKiteDrawings.ts,855b348dba0a55622772c01b3a42b114752ff0fa,application,retrieved
+src/hooks/useKiteExchanges.test.tsx,f47c3a839b5afb10463c2fece3672fcfdab7b27c,test or fixture,retrieved
+src/hooks/useKiteExchanges.ts,e8909e1679d8587120accf6077f8f94653de8083,application,retrieved
+src/hooks/useKiteLiveTicks.ts,1f7503841f2efdc876a3347b9ecbf65d954c7f61,application,retrieved
+src/hooks/useKiteOptionChain.ts,653686f3872087ee6aa00029ee3938804ae4a4cd,application,retrieved
+src/hooks/useKiteResearchOptionChain.test.tsx,6c0452106add98c8e4e9b17db8ba13d417af4dee,test or fixture,retrieved
+src/hooks/useKiteResearchOptionChain.ts,2eec371dc3d46745b91fea5997f34a325554008a,application,retrieved
+src/hooks/useKiteTelegram.ts,a3dc2981bf019800c8d238d207a1bb39a0b17370,application,retrieved
+src/hooks/useLiveOperations.ts,85d822c953adde14af08730cd3f0a6264fc8dc92,application,retrieved
+src/hooks/useLiveResync.ts,9b46c1a70216301ec9e3d0cbc5ee791721bc34fd,application,retrieved
+src/hooks/useLiveStatus.ts,4581bb704945548419a1eead3675c0883361d551,application,retrieved
+src/hooks/useMobileBackLayer.ts,5106fc23a1af759c9c8013ac7baf321be1f9cf04,application,retrieved
+src/hooks/useModalLayer.ts,26675f46f2fd39fa990c8f7a83f872d77685b4c1,application,retrieved
+src/hooks/useNavigator.ts,cd321bb092116027dece740233a155fb7811df07,application,retrieved
+src/hooks/usePriceRulesSwitch.ts,2dbe13c4e366a41bd0bf130ff3efef6ecbc991a2,application,retrieved
+src/hooks/useProtectedMediaDocument.ts,2ebb97d36852b9ff8c0a33a18fe4333d8e5a9232,application,retrieved
+src/hooks/useRadioBackBoundary.ts,f0c567cd3e1ba6bb34b8c6a4be321d47ae788b9e,application,retrieved
+src/hooks/useReplayStore.ts,e1c67d8f0b3ee8ae242d8e306bfa53faac06927a,application,retrieved
+src/hooks/useReplayStream.ts,cfce411000141c14619ac568678e0b34ddf5ab88,application,retrieved
+src/hooks/useReplayTransport.ts,db02a67e031680dbe103249cc65af15a04453f3e,application,retrieved
+src/hooks/useSavedSelection.ts,ba3df86bd7d81c9df6fea4cc898c824aa200a216,application,retrieved
+src/hooks/useScanStatus.ts,96e961188e02d241eabc6032ecb23a43d81d8534,application,retrieved
+src/hooks/useScanStrategies.ts,370a0b084364285c74250d20b5679dead23b8002,application,retrieved
+src/hooks/useSim.ts,b0765c1aa527754ee31a549952c5eb326815df11,application,retrieved
+src/hooks/useSnapback.ts,19621a7afd63fac195e75b5d2b2682a21ffd9ea5,application,retrieved
+src/hooks/useSterlingKiteEngine.ts,0b73b2f283c02381d6cc1fae68c1ba4c60389493,application,retrieved
+src/hooks/useTrueData.ts,e752ab611205766eaa1774be99ce2711d1f0c8e8,application,retrieved
+src/hooks/useUnifiedBacktest.ts,8869696f8efdd59052da779615f87408f952afa1,application,retrieved
+src/hooks/useViewportScale.ts,059466748fc47aa824eac9c21a42049ae5489627,application,retrieved
+src/hooks/useWorkspaceOverlayBounds.ts,4a1ebfa45a23ef80e4b1b00c0e334d13e809f7ae,application,retrieved
+src/lib/__tests__/diagnostics.test.ts,b4334e2786f8df3815b7db8e6cf02bfb49a753bd,test or fixture,retrieved
+src/lib/__tests__/format.test.ts,a180b13c313372dcdd4aeb96ea345eef6b9e5288,test or fixture,retrieved
+src/lib/__tests__/instrument.test.ts,9a9d071ab9f518d89f262489481e71fb401e59ee,test or fixture,retrieved
+src/lib/astro/engine.test.ts,7ab09cc9ea2c76b279c6c2e900a88a92ad182dff,test or fixture,retrieved
+src/lib/astro/engine.ts,b55eda2cefa7f3d69900bc7ea76c8a7cdd151ee1,application,retrieved
+src/lib/astro/ephemeris.ts,bbc75fb14712e45115e9fe27223542a240b5cbfc,application,retrieved
+src/lib/astro/factors.ts,8e93e06b8b758281316e0c38954dfc7621f6ee59,application,retrieved
+src/lib/astro/holidays.ts,40fcd49253b9c15545bc2cb7c5b13d8c480df62f,application,retrieved
+src/lib/astro/index.ts,b8cdb95be5200c537bae91671e350fe964b9cbad,application,retrieved
+src/lib/astro/kiteContract.test.ts,17e8274e4b5206f6f8a1f10ee85df91bff61a8dd,test or fixture,retrieved
+src/lib/astro/kiteContract.ts,181143d9c157aeac322f97dd132c3d38ee2e4790,application,retrieved
+src/lib/astro/simulate.ts,385af03fadbabcdaf6f270b017749acd15d90340,application,retrieved
+src/lib/astro/tape.test.ts,c034b4940aa457a03b1448e1265d2492339c988f,test or fixture,retrieved
+src/lib/astro/tape.ts,8a1fea6f469301c43f0cf13b0d2d4e3964119ac4,application,retrieved
+src/lib/astro/time.ts,0095871a520999f04949db013b43fb8927b7b917,application,retrieved
+src/lib/astro/types.ts,c16ff82142da43ad95b79e3391b673ad1c22b14c,application,retrieved
+src/lib/diagnostics.ts,29f1675d8652969487d751db63bb80b22dc6e790,application,retrieved
+src/lib/format.ts,c4e980e62aba2a04aef8e59aa4c228d86263c64b,application,retrieved
+src/lib/instrument.ts,5f991899d7b1edde0a49131c9fa3752b562df349,application,retrieved
+src/lib/notificationDestination.ts,34f2e921fa5c2b229c39b113d8a7dcc9c86ddfe4,application,retrieved
+src/lib/pcr/fetchPcr.test.ts,a6afa6b7bd023538d91d724899897c9a4d90e43f,test or fixture,retrieved
+src/lib/pcr/fetchPcr.ts,a947f75fcd4852d81179480c23ddf8918252630d,application,retrieved
+src/lib/pcr/flowBaseline.test.ts,081402666d4096ec6d3a0304f1bdde8ade4b27dc,test or fixture,retrieved
+src/lib/pcr/observationLabel.test.ts,cc52232d63c4df9400cd9b7e0a476c965aa418a3,test or fixture,retrieved
+src/lib/pcr/slots.test.ts,6fb752dbb7138ab5f1185ceecddbff1e35081170,test or fixture,retrieved
+src/lib/pcr/slots.ts,9590e09faa455c1b3951c795f6e4b0e396fa2f40,application,retrieved
+src/lib/pcr/snapshot.ts,c0be85aef0452027baefe45396810f12abd4799e,application,retrieved
+src/lib/pcr/types.ts,d0611719ec167cb8b310fce664b12a140e1d5d94,application,retrieved
+src/lib/replay/marketSessions.ts,6dd394e7310ba9c44aae907bd9b4b909484f0ebd,application,retrieved
+src/main.tsx,fbae502b0f56a9e0d54e8068a8d847df9821abce,application,retrieved
+src/pages/Administration.tsx,7fc880f06a29f415dce6e25d78278e5ee73fbba6,application,retrieved
+src/pages/Dashboard.tsx,1e90a0af6dffabbdc80b05f64a27e8d5bfd95244,application,retrieved
+src/pages/GitHubWorkspace.tsx,d9f76f815c9d513a9459ede496f9914dd7aa95f5,application,retrieved
+src/pages/KiteRuntime.tsx,4570a2abe0ea35c6c41812ba30e2a22ccdd2f7c0,application,retrieved
+src/pages/MediaDeck.tsx,40054ce7a46b6551b6ea145c4b5a94868f5ba14f,application,retrieved
+src/pages/MediaWorkspace.tsx,a0ed614c761748b85851b4b724c7768f059fb3bc,application,retrieved
+src/pages/SimpleTerminal.tsx,b36d78ba084c40be6360914699c4332b0b84cb28,application,retrieved
+src/pages/SterlingInformationPage.tsx,63771ed310aeb8025fc1035cc161d1000631cf47,application,retrieved
+src/pages/Terminal.tsx,2fb422df5ac23219912db429355e00575f1b1a38,application,retrieved
+src/pages/WorkspaceRouter.tsx,7f56f63eee5cba62c01cc92804a644be784bd788,application,retrieved
+src/pages/__tests__/MediaDeck.test.tsx,45b6b43e8275c593d830f55434a07e56dd0d316b,test or fixture,retrieved
+src/pages/__tests__/MediaWorkspace.hamburger.test.tsx,72f022db19a0d3b5b7a7d46a1b0d787b75ca37f3,test or fixture,retrieved
+src/pages/__tests__/ReactSingletonConfig.test.ts,da7e3d58266b6f6881435bd0c229a071f1725395,test or fixture,retrieved
+src/pages/__tests__/SimpleTerminal.tv.test.tsx,15a39dad875a9131aeef4838e83f609019c0ebb9,test or fixture,retrieved
+src/pages/__tests__/Terminal.test.tsx,f7cb2e5061b1b632eadfc13ca906462148fc8ac3,test or fixture,retrieved
+src/pages/__tests__/WorkspaceRouter.test.tsx,bc9e3e0466e73c14e2127faa5bd05791171b9502,test or fixture,retrieved
+src/qrcode.d.ts,6904ff476e8823eff075d56e2233f8bfd1d5fa9f,application,retrieved
+src/refresh/PaneFreshness.tsx,f14a4b15a6f4116e46243e323bd4401ee71eb0d7,application,retrieved
+src/refresh/RefreshScope.tsx,e0b8ac3bd05f8ad8306dcfb8ea6ecd3c05ee33ca,application,retrieved
+src/refresh/__tests__/RefreshScope.test.tsx,cd46b09cb4035a38a9d54077de71553c7a0d543d,test or fixture,retrieved
+src/refresh/refresh.css,f38b987702ba2710abca97897558a7b7f13f641f,application,retrieved
+src/sdl/chrome.css,d68dea9b519961c5bc3672471f80087b3e4eec31,application,retrieved
+src/sdl/components/Button.tsx,3d13c8840ae6e2c55713fd83085b4e5418ebcdd0,application,retrieved
+src/sdl/components/Controls.tsx,8385ce75af08b98d0972dacaeaaa3986028ddc4e,application,retrieved
+src/sdl/components/DataState.tsx,198168a1ca63f5ca953bebdfe287b429130b7292,application,retrieved
+src/sdl/components/Layout.tsx,c294128ff8acf32fa47d34c44916e850fe17b9e0,application,retrieved
+src/sdl/components/Overlay.tsx,a0e27142d4799e747f525dfb1146e7120cfc6f73,application,retrieved
+src/sdl/components/Toast.tsx,eaabcd3333bb7a706f905c7637b95f6971a6c393,application,retrieved
+src/sdl/components/__tests__/sdl.test.tsx,30ef896b2572146a7e91eb87c8b73813833b8883,test or fixture,retrieved
+src/sdl/components/index.ts,b2d04c48e09665d53f71b17a6096c498e17475f2,application,retrieved
+src/sdl/components/sdl.css,6cddfd54ecce89d40f381e81dc89578d23969f17,application,retrieved
+src/sdl/kitePalette.ts,b816e4ecdbcdd58656ec2a063ed482c381761c81,application,retrieved
+src/sdl/literal-budget.json,82cda85cb4b5ff6bd4b9814d8ea2d8073f5d5f8b,application,retrieved
+src/sdl/tokens.css,6022bdd9c4252f8453941d76c71f0b37634ace31,application,retrieved
+src/sdl/tokens.ts,b4cc6757bd2686ca0255bf608f4cf1340c3dd2f1,application,retrieved
+src/services/icons8Audio.ts,62cdd3893d3fe91b73542ff0f382dd81a21582d3,application,retrieved
+src/store/__tests__/kiteSettingsMigration.test.ts,7e33deb1485336dad88b84f19b2a1a69e5b479d9,test or fixture,retrieved
+src/store/__tests__/useKiteNotifications.test.ts,dc40017f8a09b4d982e4a415b68a4613d3779e36,test or fixture,retrieved
+src/store/__tests__/useKitePendingProtectionStore.persist.test.ts,4466133efbd946095ff44948bcbad3c0abac136a,test or fixture,retrieved
+src/store/__tests__/useKiteSettings.retired.test.ts,b398732780604d32847dc1b94dc3cba0f5da7ddc,test or fixture,retrieved
+src/store/__tests__/useKiteStatusCardStore.test.ts,c8bc83979d6d77ff7d1091be99066e9d49dd7396,test or fixture,retrieved
+src/store/__tests__/useSignalMarkers.test.ts,8757e9810870363620ab27b5ed9345ac4fe8fcd3,test or fixture,retrieved
+src/store/__tests__/useStreamHealthStore.test.ts,013c43b0576e998f22a04c831b822affaef2dca3,test or fixture,retrieved
+src/store/__tests__/useTickerPins.dedupe.test.ts,ce43d9cb6339561a64f49cba9a7a706410fd47a8,test or fixture,retrieved
+src/store/__tests__/useViewStore.test.ts,a4ce187da7f1714c52ee66b8e8fcc56fc75a6f9e,test or fixture,retrieved
+src/store/licensePolicy.test.ts,ad8d565c5ccf24fe9955532fe369a9f819b1a637,test or fixture,retrieved
+src/store/licensePolicy.ts,3ba5495c4ec020460ac969b6e718964e0e8acf33,application,retrieved
+src/store/useAppInstall.ts,064126a7e01a0b405076b9e17017574fbd1c1bd8,application,retrieved
+src/store/useAuthFeedback.ts,ff2629c0370d494cd5403ea62cb725da3097fd32,application,retrieved
+src/store/useExperienceOptions.ts,32b81717bc2e6c7c966bbdcb234243f2b316d4a3,application,retrieved
+src/store/useFeatureVersions.test.ts,6b54ceae6d990a087ef46843c3f4c793a64455fd,test or fixture,retrieved
+src/store/useIcons8Experience.ts,eed1023e4a5248e46b917de5f5ce0a35588d6fa6,application,retrieved
+src/store/useKiteBasketStore.test.ts,f850c35e9883db9294ea5688d1696ee37728639b,test or fixture,retrieved
+src/store/useKiteBasketStore.ts,4261425f9b0c426da3adb5bbd39b46bec1223b8f,application,retrieved
+src/store/useKiteNotifications.ts,ca7d2f5861425be5fa3fac1935f8a6f2d6d3d7cc,application,retrieved
+src/store/useKitePendingProtectionStore.test.ts,6c66ff04ff2484a7b444910aab83c42217564dc5,test or fixture,retrieved
+src/store/useKitePendingProtectionStore.ts,70859cab67d271aca289014bfbb830e1c8034231,application,retrieved
+src/store/useKiteSettings.ts,a1fc5c4703fe302b2f310c814ccde71cc8474372,application,retrieved
+src/store/useKiteStatusCardStore.ts,eb2da8e6d116a05600c54ac1092916e49f9c5f97,application,retrieved
+src/store/useLiveSignalCount.ts,7bc66d09d59e3112b6d6f40fb5d57bc7ed79e15e,application,retrieved
+src/store/useMobileExperience.ts,2553969d6391045cf52220c5541c3f59963d05b9,application,retrieved
+src/store/useOrderWindowStore.ts,c3137245cbf740a841d3492bbcb1a06edaf1a1dc,application,retrieved
+src/store/useScanActivity.ts,1e936086d7ecf9a150aca0df19b37625f6e4360a,application,retrieved
+src/store/useSignalMarkers.ts,452cd35ca30bad5665573e2930fe3135eaca4a80,application,retrieved
+src/store/useStore.test.ts,539312391f317597bc5b3f4fa6d7c3e90c18d25f,test or fixture,retrieved
+src/store/useStore.ts,faaad49380f30a9e20e2e6ed20c8595ca91ba2f2,application,retrieved
+src/store/useStreamHealthStore.ts,f2508487a423a0b3747f823e37cfb15e54ac07ed,application,retrieved
+src/store/useTickerPins.ts,49c93fcd2864d8e9c1a69e1fae0963e72ccc0edf,application,retrieved
+src/store/useViewStore.ts,e3315e0e4c1e57f4714a6fea9cc6bb99122d9e9e,application,retrieved
+src/styles/__tests__/applyViewportScale.test.ts,b513d938f3a5100a7abf1197f82d841f551800d7,test or fixture,retrieved
+src/styles/__tests__/europeTheme.test.ts,1bb3a588670445f93599ad77375de1baafd6fe34,test or fixture,retrieved
+src/styles/__tests__/kiteBrandIdentity.test.ts,2b8219f09f4ea40c86bcb968fd8ff708858e8ae6,test or fixture,retrieved
+src/styles/__tests__/kitePaletteContract.test.ts,8f7e5166ae60db4db24c6db75bbf5a65090c67ac,test or fixture,retrieved
+src/styles/__tests__/magicTheme.test.ts,ed7ace661f489a0bd1c214389065f8274989b312,test or fixture,retrieved
+src/styles/__tests__/mediaColorScheme.test.ts,eb84f9422aaae2f000873e11ba6ac1a0940b113d,test or fixture,retrieved
+src/styles/__tests__/meridianTheme.test.ts,0f125aae260d53da5dd85fa3d6b3edd5fd3c4e3f,test or fixture,retrieved
+src/styles/__tests__/mobileHeaderControls.test.ts,6c602916def41cd8fe37028d28fd65c5c26be36f,test or fixture,retrieved
+src/styles/__tests__/stellarTheme.test.ts,ed7af4a2abaf6466360080d88a2f393b6bb6ffdd,test or fixture,retrieved
+src/styles/__tests__/theme.test.ts,2322ee52d2351b6688146592edf86d79d0ad56fc,test or fixture,retrieved
+src/styles/__tests__/visualClarity.test.ts,27c8afb5daf020ae89ba89fad3a6645a63b4f998,test or fixture,retrieved
+src/styles/administration.css,20e5ad868e41c99082db71a3255d1446d877e964,application,retrieved
+src/styles/applicationNavigation.css,603da7f2b0c4c32638c3f90cb721c112900f17d0,application,retrieved
+src/styles/applyViewportScale.ts,4707a9da5e68320721f9915d8cfaf5d0ce5140d7,application,retrieved
+src/styles/control.css,fd122460abd605c31a929544d1f6e182ed6c3c26,application,retrieved
+src/styles/controlTheme.ts,9fb41befd46f29d36b12aa5526aab4902b56b5e6,application,retrieved
+src/styles/copilotPolish.css,b02763e5613d32e7a1d1d1123570aab65b3f4b69,application,retrieved
+src/styles/copilotSystem.css,6a1d13abeaefd1e861d655ffea413992362cbf63,application,retrieved
+src/styles/designTokens.css,77eeb3d9f0f2fa7ba2b5fac9afb0a96cafc1bb17,application,retrieved
+src/styles/dimensionalDrawing.css,64374c9421328c10516f275ced053b14ed2338da,application,retrieved
+src/styles/europe.css,3665dbd7ec4553317d4109252070213dbee6c199,application,retrieved
+src/styles/europeTheme.ts,00d2b5fe1c0fb58cfbcf4d30fc86592fdadd6cf6,application,retrieved
+src/styles/githubWorkspace.css,f04f80a3b84b1dad4d7c3a3d34d1777876d9401f,application,retrieved
+src/styles/globals.css,fa64db731148d4d9f05c95766ffdbffc0f1be898,application,retrieved
+src/styles/installThemeStylesheet.ts,ddf66440643499a084645900f7c554813b1d1345,application,retrieved
+src/styles/kiteAnimations.css,1156813e44847aa1239e1d3e87cc8455bbbfb833,application,retrieved
+src/styles/kiteUI.tsx,1d03156ed424484d90baad44e53628132b4449d4,application,retrieved
+src/styles/lightV2.css,59cc560106cd905e14b00dc11462a81c3fa174be,application,retrieved
+src/styles/magic.css,c7a61d0f4b5a4ca4633c9fa0557875b749b9c0c5,application,retrieved
+src/styles/magicTheme.ts,0574d9d392b4710d868a87caebd0ddc04f3baa47,application,retrieved
+src/styles/meridian.css,e6dd24b1b8fdf523000dd14501cbc7c178aabf56,application,retrieved
+src/styles/meridianTheme.ts,94945f912e3562f0de6b6fece5b24598f1c2d107,application,retrieved
+src/styles/mobileSurfaceFixes.css,a79cd48a99775ad0937bfc536c982fd754ed9eeb,application,retrieved
+src/styles/motion.css,5d4f15f95a91859d333138d45a5cedf6f331a975,application,retrieved
+src/styles/performanceOverrides.css,17bd49df4e4154125a16e1f39227bff1c726f9b5,application,retrieved
+src/styles/product.css,0e8f7e3cb2ff2ed1b36144ef7c3186088e0fbc78,application,retrieved
+src/styles/stellar.css,3743502d85361a21e53df5a8d38627e0a4881033,application,retrieved
+src/styles/stellarLayout.css,0f890796a3f6af0cb6dd99b4763246a48b5a9a4d,application,retrieved
+src/styles/stellarProduct.css,45dc91c4317229df5a221bd42f5f3680a85b0371,application,retrieved
+src/styles/stellarTheme.ts,a171725852c047b615ea395a4977bb280043d1fe,application,retrieved
+src/styles/sterlingExperienceV3.css,c90644536ee12c92a8e207804ac6430c4a40c538,application,retrieved
+src/styles/sterlingExperienceV3Phase2.css,afc96d446731be01991ea65ae183e86f0a8a5054,application,retrieved
+src/styles/sterlingExperienceV3Workspaces.css,f6b1a250b28955070a41ca2dcfa752be588e372e,application,retrieved
+src/styles/terminal.css,f25b895ee6ba0bb7630762ec21ce61870b7911d0,application,retrieved
+src/styles/terminalUI.ts,66451f15657d35392434b325553ec065f407a85e,application,retrieved
+src/styles/theme.ts,935a79ffff895799415400a99dc0f7755a3dd5f3,application,retrieved
+src/styles/webInterfaceGuidelines.css,52900094fe76e6fc8c55c56ae963ec2c5c153887,application,retrieved
+src/styles/workbenchTheme.ts,4c26999f92eec80f83cbdd2d35de3b96833969e3,application,retrieved
+src/styles/workspace.css,09c33b8ee9193582f8dde138f894b9a8724de04b,application,retrieved
+src/styles/workspaceModels.css,0fffd1254c6435d8226fde0271f437ce07d45772,application,retrieved
+src/test/emaTrendFixtures.ts,526ed47700022f439c7f2875ea95f0a28eb6b997,application,retrieved
+src/test/setup.ts,abcc4fac7e975455f0da12eea5594c466770ca52,application,retrieved
+src/types/backtest.ts,05b02bcf0e594b5e3a7b517645f5115b35617df4,application,retrieved
+src/types/emaTrend.ts,13c046ede43457a4fa0631c429ca7aef1bc2a9eb,application,retrieved
+src/types/kite.ts,67647b72f79cecb78093793ea59058db2901b3ae,application,retrieved
+src/types/kiteDiagnostics.ts,a3dd525e66f9a84101831f05325b8f9bd86928a2,application,retrieved
+src/types/kiteEngine.ts,5707aaea96e907bb19d85fd3dfa7a81b37d77cd2,application,retrieved
+src/types/kiteTelegram.ts,a7c0c9da8658425fcfcb62f69c36a39cbf3a1ff3,application,retrieved
+src/types/liveOperations.ts,13c9ec7067174f44cb4c7a80341ed5a9bf4559bc,application,retrieved
+src/types/navigator.ts,998df603f6c4d1be660b994786c7c05d4b22d0ea,application,retrieved
+src/types/truedata.ts,f6b4725c3708a2c28638335ea955db884e4ccce9,application,retrieved
+src/utils/__fixtures__/supertrend_parity.json,d2ab9a37f308722b2ce7fabbe741bc43223b49d7,application,retrieved
+src/utils/__tests__/api.auth-scope.test.ts,acae0000c86821a4a576902f9f656d2c041b645e,test or fixture,retrieved
+src/utils/__tests__/api.read-timeout.test.ts,c2b1c2005a835d3869dbe24f715cbefbc851821b,test or fixture,retrieved
+src/utils/__tests__/api.reasons.test.ts,5b1c3c35ba07b8248bedb32129f3e34544e7970c,test or fixture,retrieved
+src/utils/__tests__/api.sync.test.ts,507c590d5bf5fbdb8fc64a74799116646a8985eb,test or fixture,retrieved
+src/utils/__tests__/api.view.test.ts,86fa077fed9778d81267be312dde458573bb8804,test or fixture,retrieved
+src/utils/__tests__/auth.remembered.test.ts,cd31e7de9b494d6a578e3fc0750d12ad690e139b,test or fixture,retrieved
+src/utils/__tests__/authStorage.test.ts,8099eaff8da2cf511c3daea31b214d2159cc3633,test or fixture,retrieved
+src/utils/__tests__/candlesStale.test.ts,7591593d47acd72cd58f0db4e8581e91d2ef9566,test or fixture,retrieved
+src/utils/__tests__/computeGreeks.expiryDay.test.ts,72686752a931d5f4427036f5c367761f2e796074,test or fixture,retrieved
+src/utils/__tests__/earlyStartup.test.ts,6824f1d6e3877bc8fa2d13d1809455a43c4e8fe4,test or fixture,retrieved
+src/utils/__tests__/kiteChartTimezone.test.ts,268831806868a5656533bbc621b6bda4a5af9e6c,test or fixture,retrieved
+src/utils/__tests__/liveSync.test.ts,24427bfcc239663abb5192562f8c7ec469a4f49e,test or fixture,retrieved
+src/utils/__tests__/pendingMfa.test.ts,ef99d05b06931fe0189f94aba1ae5f01dd9a860f,test or fixture,retrieved
+src/utils/__tests__/signOut.test.ts,e31043e850cb4ef822e89baa8cb4b5a1916db0e7,test or fixture,retrieved
+src/utils/__tests__/tabTokenSync.test.ts,d6bcbdff625470d59cb63adc8aee5a91844ebf5a,test or fixture,retrieved
+src/utils/__tests__/viewportScale.test.ts,e9da4d20f8c6cae4c3a76355f71f3414046ddfcc,test or fixture,retrieved
+src/utils/api.ts,ffe573a49111ed1939c3016c30d88362c6a13000,application,retrieved
+src/utils/auth.ts,31b5637eb57811836adb7ace71b6a1a68c186f0b,application,retrieved
+src/utils/authenticatorLaunch.ts,92fcde487f879d60699c8635e104daf2bdf87dc4,application,retrieved
+src/utils/blackScholes.ts,75cf46784803da7de59f4975ea19046c4bac195d,application,retrieved
+src/utils/browserChrome.ts,d0baa4e43ae0045d5eb7ad72109f5e95bdfdba2f,application,retrieved
+src/utils/candlesStale.ts,a8ede56e13a5a524ace5d57e0725b57a37ef8c5c,application,retrieved
+src/utils/colors.ts,ded95a8c749d8621367785dc604c30288d07a0f6,application,retrieved
+src/utils/computeGreeks.ts,4bf0cfaffcc7ae7fad95351e7a41d52139d6fb17,application,retrieved
+src/utils/csvExport.test.ts,6072d9af4ecb45755d6617282a280729356d7faa,test or fixture,retrieved
+src/utils/csvExport.ts,cc94ad0c5d25b10fefe8b9e2346bf21694dbcde8,application,retrieved
+src/utils/earlyStartup.ts,d9eb9946aef83cd41404221895e3f0188de04198,application,retrieved
+src/utils/fmt.ts,16225555c64f67bade13bb7986c517684236f2ba,application,retrieved
+src/utils/indicators.supertrendParity.test.ts,6f6166d8a9928993778a5143b234f9239186789b,test or fixture,retrieved
+src/utils/indicators.supertrendRuns.test.ts,c36f1b100fef7d62632528e1cf6bf29409963bae,test or fixture,retrieved
+src/utils/indicators.ts,0639b9b6cbe6de876bf13590913fe2daffdbe518,application,retrieved
+src/utils/kiteBrandIcon.test.ts,05bae14a24eae3a4584b266602a42964503e2d0c,test or fixture,retrieved
+src/utils/kiteBrandIcon.ts,e23736ea5dba8882de6b94d3b219a8954aea6f2e,application,retrieved
+src/utils/kiteChartTimezone.ts,37847dc56bb4e9c1af3b8eab5c52654f544c7cc7,application,retrieved
+src/utils/kiteDefaultPreferences.test.ts,7de50520e93722d1c7e2ddb0a66b3d6e85b750b4,test or fixture,retrieved
+src/utils/kiteDefaultPreferences.ts,0d009047acc348b38f802fc6b3a6b823d2e1ba68,application,retrieved
+src/utils/kiteExchanges.ts,fbcc2c131efcf6a06a9c1d0c5dc8389adad56a7e,application,retrieved
+src/utils/liveSync.ts,10dd6737e842fd2d31c9d40f1324806287c097ec,application,retrieved
+src/utils/pendingMfa.ts,a59bc9e45e38975f6f5c1dbec1f29411441cb9fa,application,retrieved
+src/utils/queryDefaults.ts,5a84b2a7ce7c4d22148ada381224ec65147c340b,application,retrieved
+src/utils/scrollAutohide.ts,c067955355e3c8250adca96ec42cc78ac366d9fb,application,retrieved
+src/utils/signOut.ts,d2d2ab7cd0d7fb2cbdeb93b7f87b9aa58080d780,application,retrieved
+src/utils/startupPreparation.ts,37d664c36806e538dae97abb560f58f458e5d5e8,application,retrieved
+src/utils/tabTokenSync.ts,0e05008063313c5d23b01ae3618494bb774b87e3,application,retrieved
+src/utils/tickerTileStyles.ts,de486f6dd91435cb28f5663df8bde7744f19b46a,application,retrieved
+src/utils/tradingViewPalette.ts,211430475eabbb32f784b6f89d38017bee6d8a04,application,retrieved
+src/utils/viewportScale.ts,f9562ffc37110f4dfc765bd18a377df2f4909cab,application,retrieved
+src/vite-env.d.ts,11f02fe2a0061d6e6e1f271b21da95423b448b32,application,retrieved
+stellarMediaPlugin.ts,956dbaa9e3c2c28b34146aa6a950266878e116cb,configuration or tooling,retrieved
+test_stringify.js,e6a0645d2b60c57e733e10e85de50ac8a498e2cf,configuration or tooling,retrieved
+tests/loaderLibraryAssets.test.ts,38d83b932fd76694114e283d19dfea39fc47c651,test or fixture,retrieved
+tests/mediaArtwork.test.ts,d6e0d77caa277f93e9ed20a926b5d84784651722,test or fixture,retrieved
+tests/mediaComfort.test.ts,22fe7963592c160bd24a94daac450dd55e6119e0,test or fixture,retrieved
+tests/mediaDiscovery.test.ts,b54fc07f33b6a1d6c663b26bcb8ad090512fae5c,test or fixture,retrieved
+tests/mediaExports.test.ts,b47930262c85320c2c05363ae17162947442d34c,test or fixture,retrieved
+tests/mediaGeography.test.ts,1cc0e1835dfe42f0ac4a4e8c74c48c44a34ecc8b,test or fixture,retrieved
+tests/mediaPlaybackDeadline.test.ts,efa3475fc4fd9a346766ff6b3d7f477c3d79db87,test or fixture,retrieved
+tests/mediaRuntime.test.ts,3512bac65be33de3bc366aa83c12f327bff1f50f,test or fixture,retrieved
+tests/mediaStartupPriority.test.ts,a818bd8a059bd36689139319caa39535156c37ce,test or fixture,retrieved
+tests/mediaTailwindCompat.test.ts,9ffdb9b0d7caa2207593bfe437ebd82657b5c35c,test or fixture,retrieved
+tests/mobileMediaZoom.test.ts,3f3eb3ab23fb3b6fe036c158001628eff2dbf228,test or fixture,retrieved
+tests/noThirdPartyAssets.test.ts,5e26d92fb66877bafb0a3fa2b0183cbe2b1f0e8b,test or fixture,retrieved
+tests/pushNavigation.test.ts,fa2cac953fcbacef513f0e844c38bafff5b80fdc,test or fixture,retrieved
+tests/radioCatalog.test.ts,c8faceb4b88e5ae3a3857330e0d5ac390b825b5a,test or fixture,retrieved
+tests/sdl.test.ts,e4b2fd8bc3921266c30682ba06a0c09d59726a7f,test or fixture,retrieved
+tests/sdlLiterals.mjs,707d72c9e0dd28c13cffc680cc978046dd30a4da,configuration or tooling,retrieved
+tests/stellarMediaPlugin.test.ts,9d58dd424ad7060d1b2989f7a51359cace058695,test or fixture,retrieved
+tests/tvIntegrationSecurity.test.ts,a2dd162ae401320c5db77ef29e8c0c3965cbe253,test or fixture,retrieved
+tests/tvSubtitleAppearance.test.ts,2c1f55a4d29750eb1177db2a52b23bc9305653f4,test or fixture,retrieved
+tsconfig.json,e69dd82d3a05f19410957b26296aabf6b5feb972,configuration or tooling,retrieved
+tsconfig.media-e2e.json,df6093bd8a02d41a5a2d6b1e5684b978ad707447,configuration or tooling,retrieved
+tsconfig.node.json,42872c59f5b01c9155864572bc2fbd5833a7406c,configuration or tooling,retrieved
+tv-mobile/mobile.css,eebb6f8a2e5c81dcec03544e5a9a45a1fa3e75ba,asset,retrieved
+tv-mobile/mobile.js,9fb22c4cd9f033a20402efa5d1e7ddfcb4b54291,asset,retrieved
+vite.app.config.ts,4bfcbbd8aed22f2d5ee1cb8e95d6c91b5e2b4a04,configuration or tooling,retrieved
+vite.config.ts,3ca831148993aa5199651b3eb1c52e1e391b0eba,configuration or tooling,retrieved
+vitest.config.ts,9660da0bbc679d0b98b2e12af8d30891abaa355d,configuration or tooling,retrieved

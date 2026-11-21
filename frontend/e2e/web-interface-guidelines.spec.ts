@@ -24,7 +24,7 @@ for (const width of [390,1440]) for (const theme of ['light', 'dark', 'europe', 
       }
       await expect(page.locator('html')).toHaveAttribute('data-startup', 'ready', {timeout:30000});
       const title = login ? 'Sign in' : route === '/kite' ? 'KITE' : route === '/tv' ? 'Space TV' : route === '/radio' ? 'Echo Radio' : route === '/administration' ? 'Administration' : '';
-      await expect(page).toHaveTitle(title ? `${title} | Sterling` : 'Sterling');
+      await expect(page).toHaveTitle(title ? `${title} | SterlingHQ` : 'SterlingHQ');
       await page.keyboard.press('Tab');
       const skip = page.getByRole('link',{name:'Skip to main content'});
       await expect(skip).toBeFocused();
@@ -193,7 +193,7 @@ test('disabled mode keeps legacy login sizing and submission behavior', async ({
   await mockGuidelinesApp(page,'light',false,true,false);
   await page.goto('/?sterling_login=1');
   await expect(page.locator('html')).toHaveAttribute('data-interface-guidelines','disabled');
-  await expect(page).toHaveTitle('Sterling');
+  await expect(page).toHaveTitle('SterlingHQ');
   await expect(page.getByRole('button',{name:'Sign in',exact:true})).toBeDisabled();
   if(info.project.name==='mobile-chromium') {
     // The sign-in field is 16 px by product design (product.css), which is also what keeps iOS from
@@ -204,3 +204,30 @@ test('disabled mode keeps legacy login sizing and submission behavior', async ({
     expect(size).toBe(16);
   }
 });
+
+
+for (const width of [375, 390, 430, 1280, 1440, 1920]) {
+  test(`public help and about stay usable without session requests at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: width < 768 ? 844 : 900 });
+    await page.addInitScript(() => sessionStorage.setItem('sterling.auth.access', 'public-route-fixture'));
+    const sessionReads: string[] = [];
+    page.on('request', request => {
+      const path = new URL(request.url()).pathname;
+      if (path === '/api/v1/auth/me' || path === '/api/v1/auth/preferences') sessionReads.push(path);
+    });
+    for (const path of ['/about', '/help']) {
+      await page.goto(path);
+      await expect(page.locator('html')).toHaveAttribute('data-startup', 'ready');
+      await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      if (width < 768) {
+        for (const link of await page.getByRole('main').getByRole('link').all()) {
+          const box = await link.boundingBox();
+          expect(box?.height).toBeGreaterThanOrEqual(44);
+          expect(box?.width).toBeGreaterThanOrEqual(44);
+        }
+      }
+    }
+    expect(sessionReads).toEqual([]);
+  });
+}

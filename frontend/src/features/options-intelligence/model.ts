@@ -45,10 +45,12 @@ type InstrumentRecord = {
   tradingsymbol?: unknown;
 };
 
+const marketDateFormatter = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
+});
+
 export function indiaMarketDate(now = new Date()): string {
-  const fields = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
-  }).formatToParts(now);
+  const fields = marketDateFormatter.formatToParts(now);
   const field = (type: string) => fields.find(item => item.type === type)?.value ?? '';
   return [field('year'), field('month'), field('day')].join('-');
 }

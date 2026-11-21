@@ -409,6 +409,7 @@ export function KiteTab() {
           activeNav={nav}
           mainViewTitle={mainViewTitle}
           onNavClick={handleNavClick}
+          onOpenChart={(symbol: string) => handleOpenInstrument(symbol, 'chart')}
           sidebar={
             <WatchlistStartupBoundary>
               <SterlingWatchListWithHoldingsSync onOpenInstrument={handleOpenInstrument} />

@@ -20,7 +20,7 @@ it('keeps broker entry outside the identity gate after session verification', as
 it('keeps broker entry unmounted when Sterling sign-in is required', async () => {
   get.mockRejectedValue(Object.assign(new Error('Sign in'),{status:401}));
   render(<QueryClientProvider client={new QueryClient()}><LoginGate><div>App</div></LoginGate></QueryClientProvider>);
-  await waitFor(()=>expect(screen.getByRole('form',{name:'Sterling login'})).toBeInTheDocument());
+  await waitFor(()=>expect(screen.getByRole('form',{name:'SterlingHQ login'})).toBeInTheDocument());
   expect(screen.queryByText('Authenticated broker entry')).toBeNull();
 });
 
@@ -28,16 +28,16 @@ it('Telegram sign-in explicitly asks for username and password even when a sessi
   window.history.replaceState({}, '', '/?sterling_login=1&broker_login=1');
   get.mockResolvedValue({user_id:'owner'});
   render(<QueryClientProvider client={new QueryClient()}><LoginGate><div>App</div></LoginGate></QueryClientProvider>);
-  expect(screen.getByRole('form',{name:'Sterling login'})).toBeInTheDocument();
+  expect(screen.getByRole('form',{name:'SterlingHQ login'})).toBeInTheDocument();
   expect(get).not.toHaveBeenCalled();
   vi.mocked(loginSterling).mockResolvedValue({challenge_token:'test-ticket',requires_totp:true,setup_required:false});
   fireEvent.change(screen.getByLabelText('Username'),{target:{value:'synthetic-owner'}});
   fireEvent.change(screen.getByLabelText('Password'),{target:{value:'synthetic-password'}});
   fireEvent.click(screen.getByRole('button',{name:'Sign in'}));
-  await screen.findByRole('form',{name:'Sterling authenticator verification'});
+  await screen.findByRole('form',{name:'SterlingHQ authenticator verification'});
   expect(screen.queryByText('App')).toBeNull();
   fireEvent.change(screen.getByLabelText('6-digit authenticator code'),{target:{value:'123456'}});
-  fireEvent.submit(screen.getByRole('form',{name:'Sterling authenticator verification'}));
+  fireEvent.submit(screen.getByRole('form',{name:'SterlingHQ authenticator verification'}));
   await screen.findByText('App');
   expect(screen.queryByText('Authenticated broker entry')).toBeNull();
   expect(loginSterling).toHaveBeenCalledWith('synthetic-owner','synthetic-password');

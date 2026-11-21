@@ -158,6 +158,9 @@
 .sx-info-grid p{font-size:14px;line-height:1.7;color:var(--sdl-v3-5b636a)}
 .sx-info-cta{display:inline-flex;gap:32px;align-items:center;background:var(--sdl-v3-15171a);color:var(--sdl-v3-fff);padding:15px 23px;border-radius:var(--sdl-radius-md);text-decoration:none;font-size:14px;font-weight:700}
 .sx-information>.sx-public-footer{border-top:1px solid var(--sx-line);padding:22px clamp(22px,6vw,90px);color:var(--sdl-v3-647078)}
+@media(max-width:767px){
+ .sx-info-header a,.sx-information .sx-public-footer nav a{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px}
+}
 @media(max-width:700px){.sx-info-grid{grid-template-columns:1fr}.sx-info-content{padding-top:60px}.sx-info-content h1{font-size:48px}}
 @media(prefers-reduced-motion:reduce){.sx-auth *, .sx-information *, .sx-site-footer *, .account-menu.sdl-account *{animation-duration:.01ms!important;transition:none!important;scroll-behavior:auto!important}}
 

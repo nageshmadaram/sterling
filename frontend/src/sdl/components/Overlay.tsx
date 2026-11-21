@@ -2,7 +2,7 @@ import { useLayoutEffect, useId, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { IconButton } from './Button';
 import './sdl.css';
-import {useModalLayer} from '../../hooks/useModalLayer';
+import {modalControls, useModalLayer} from '../../hooks/useModalLayer';
 import {useMobileBackLayer} from '../../hooks/useMobileBackLayer';
 import { Glyph } from '../../art/glyphs/Glyph';
 
@@ -31,10 +31,15 @@ export interface OverlayProps {
 
 function Overlay({ kind, open, onClose, title, children, actions, footer, wide, dismissOnScrim = true, initialFocus }: OverlayProps & { kind: 'dialog' | 'drawer' }) {
   const surface = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
   const titleId = useId();
   useModalLayer(open,surface,onClose);
   useMobileBackLayer(open,onClose,`sdl-${kind}`);
-  useLayoutEffect(()=>{if(open){const first=initialFocus?.()||surface.current?.querySelector<HTMLElement>('.sdl-surface__body input:not(:disabled),.sdl-surface__body button:not(:disabled),.sdl-surface__body select:not(:disabled),.sdl-surface__body textarea:not(:disabled)');first?.focus({preventScroll:true});}},[open]);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const target = initialFocus?.() ?? modalControls(body.current)[0];
+    target?.focus({preventScroll: true});
+  }, [open]);
 
   if (!open || typeof document === 'undefined') return null;
   return createPortal(
@@ -50,7 +55,7 @@ function Overlay({ kind, open, onClose, title, children, actions, footer, wide, 
               icon={<Glyph name="close" />} />
           </div>
         </header>
-        <div className="sdl-surface__body">{children}</div>
+        <div ref={body} className="sdl-surface__body">{children}</div>
         {footer && <footer className="sdl-surface__foot">{footer}</footer>}
       </div>
     </div>,

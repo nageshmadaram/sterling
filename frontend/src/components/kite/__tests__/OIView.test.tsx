@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import React from 'react';
 
 /**
@@ -50,6 +50,21 @@ describe('OIView', () => {
     expect(screen.getByText('25.00')).toBeTruthy();
     expect(screen.getByText('0.60')).toBeTruthy();
     expect(screen.getByText('24000')).toBeTruthy(); // ATM strike row
+  });
+
+  it('exposes the selected expiry and keeps unchanged strike cells mounted on refresh', () => {
+    mockData.expiries.push({ date: '2026-07-31', dte: 13, label: '31 Jul' });
+    mockData.chain['2026-07-31'] = mockData.chain[EXP];
+    const ui = render(<OIView symbol="NSE:NIFTY" mode="total" />);
+    const first = screen.getByRole('button', { name: '24 Jul (6d)', pressed: true });
+    const next = screen.getByRole('button', { name: '31 Jul (13d)', pressed: false });
+    const amount = screen.getByText('12.00');
+    fireEvent.click(next);
+    expect(first).toHaveAttribute('aria-pressed', 'false');
+    expect(next).toHaveAttribute('aria-pressed', 'true');
+    mockData = { ...mockData, chain: { ...mockData.chain } };
+    ui.rerender(<OIView symbol="NSE:NIFTY" mode="total" />);
+    expect(screen.getByText('12.00')).toBe(amount);
   });
 
   it('change mode: ΔOI = current − day baseline', () => {

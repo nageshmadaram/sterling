@@ -551,3 +551,44 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
   "reconciliation": "Create/find corresponding real KITE To-do, save actual PR and commit/evidence, read back 12-character ID and replace pending reference."
 }
 ```
+
+```sterling-work-record
+{
+  "id": "pending:frontend-startup-readiness",
+  "status": "pending",
+  "title": "Release the frontend shell when required startup stages finish",
+  "branch": "perf/frontend-startup-readiness",
+  "goal": "Improve sign-in and workspace reload readiness",
+  "scope": "Frontend startup requests, route loading, mobile targets, command palette, shared design tokens, and route regression verification",
+  "blocker": "Configured KITE backend runtime and live tracker unavailable in the execution workspace.",
+  "plan": [
+    "Remove the global query quiet timer",
+    "Verify explicit readiness gates and background fetch independence",
+    "Continue the page and performance audit"
+  ],
+  "verification": [
+    "Reload with a slow background query and check the shell becomes usable after authentication and required stages complete."
+  ],
+  "validation": [
+    "Keyboard selection now scrolls the active KITE command into view. The regression failed before the fix and all five palette tests and the production build passed afterward.",
+    "KITE symbol commands use the workspace chart handler. The command palette regression suite and production build passed.",
+    "Command palette composition and dynamic selection coverage passed in the focused 11-test run. Production build passed.",
+    "Verified SDL overlay initial focus reaches a body link after a hidden field. The focused regression failed before the fix and passed afterward.",
+    "Reproduced incorrect opening focus for a selected radio group. The modal keyboard regression suite passes with selected-radio focus and bidirectional wrapping.",
+    "Shared dialog container stacking regression reproduced and fixed. Three modal tests and the production build passed.",
+    "When a parent dialog closes before its child, focus stays in the child and returns to the original workspace control on final close. The regression failed before the fix and passed afterward. The production frontend build passed.",
+    "PR #754 modal keyboard follow-up: production build and focused regression passed. Six-width Chromium disclosure fixture verified forward/reverse wrapping and Escape restoration. GitHub did not provide runner steps and the connector rejected the check-annotations endpoint.",
+    "PR #754 timestamp follow-up: production build passed. Existing and revised timestamp strings matched across a 1,000-value fixture and boundary cases. See frontend-performance-audit.md.",
+    "PR #754 formatting follow-up: benchmark showed identical formatted labels. Chromium verified premium selector changes at all six widths using combobox roles. See frontend-performance-audit.md.",
+    "PR #754 premium plots: first-quote and missing-price regression checks passed. Compared all 1,700 synthetic premium values to direct lookup. Benchmark and scope are documented in frontend-performance-audit.md.",
+    "PR #754 research curve follow-up: 12 focused tests and production build passed. Compared every point in 10,000 seeded chains with direct enumeration. Isolated benchmark is in frontend-performance-audit.md.",
+    "PR #754 open-interest payout follow-up: production build and five focused tests passed. Direct payout reference checked on 384 ordered examples and edge cases. Isolated timings recorded in frontend-performance-audit.md.",
+    "PR #754 OI chart: production build and three focused tests passed. Two-expiry Chromium fixture verified keyboard activation and target size at all six widths.",
+    "PR #754 loader follow-up: production build passed, 18 focused checks passed, and Chromium verified off/system startup media selection and disposal after readiness. See frontend-performance-audit.md.",
+    "PR #754 runtime follow-up: prevent scroll timer churn, skip unnecessary theme probe mutations, reuse WebGL staging arrays. Seven focused tests passed; device frame-rate measurements remain open.",
+    "Follow-up on PR #754: repeated ready notifications now skip already-ready stages. All five startup curtain tests and the production build passed. GitHub UI workflow attempt 2 ended with no runner and zero steps.",
+    "PR #754, draft. Production build passed. Full local Vitest run passed 3,993 tests in 429 files. Six-width smoke check passed on ten route destinations with fixture data. Before/after timings and remaining coverage gaps are documented in docs/ai/frontend-performance-audit.md. Historical workflow runs on the PR failed before job steps. No deployment verified."
+  ],
+  "reconciliation": "Find or create the live KITE item, save branch and verification details, and read the item back."
+}
+```

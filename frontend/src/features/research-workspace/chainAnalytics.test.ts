@@ -1,6 +1,6 @@
 import {deferredOiShare} from './chainAnalytics';
 import {describe,expect,it} from 'vitest';
-import {exposures,gammaProfile,maxPainCurve,comboPrice,optionChanges,volumeActivity,type ChainSnapshot,type ExposureAssumptions} from './chainAnalytics';
+import {exposures,gammaProfile,maxPainCurve,indexPremiumQuotes,comboPrice,optionChanges,volumeActivity,type ChainSnapshot,type ExposureAssumptions} from './chainAnalytics';
 import {valueEuropeanOption} from '../independent-research/europeanOptionModel';
 const at=Date.parse('2026-11-17T10:00:00+05:30');
 const row=(strike=100)=>({strike,call_oi:100,put_oi:200,call_iv:20,put_iv:20,call_price:5,put_price:6,call_symbol:'CALL'+strike,put_symbol:'PUT'+strike,call_volume:1000,put_volume:1000,call_asof_ms:at,put_asof_ms:at,call_units:50,put_units:50});
@@ -11,8 +11,33 @@ describe('original Chain/OI and positioning calculations',()=>{
     const points=maxPainCurve([row(90),row(110)]);expect(points.map(p=>p.strike)).toEqual([90,110]);expect(points[0].weightedIntrinsic).toBe(4000);expect(points[1].weightedIntrinsic).toBe(2000);
     expect(maxPainCurve([{...row(),call_oi:NaN}])).toEqual([]);
   });
+  it('matches direct payouts at every returned strike and retains source order', () => {
+    const strikes = [115, 100, 110, 100, 125];
+    for (let mask = 0; mask < 64; mask++) {
+      const rows = strikes.map((strike, i) => ({
+        ...row(strike), call_oi: (mask >> (i % 3)) & 1, put_oi: (mask >> (3 + i % 3)) & 1,
+      }));
+      const expected = rows.map(({strike}) => ({
+        strike, weightedIntrinsic: rows.reduce((sum, r) => sum +
+          r.call_oi * Math.max(0, strike - r.strike) + r.put_oi * Math.max(0, r.strike - strike), 0),
+      }));
+      expect(maxPainCurve(rows)).toEqual(expected);
+      expect(rows.map(r => r.strike)).toEqual(strikes);
+    }
+    expect(maxPainCurve([row(2.25), row(2.75)]).map(r => r.weightedIntrinsic)).toEqual([100, 50]);
+    expect(maxPainCurve([row(1), {...row(3), put_oi: Number.MAX_SAFE_INTEGER}])).toEqual([]);
+  });
   it('straddles and strangles require actual positive quotes and ordered strikes',()=>{
     expect(comboPrice([row()],100,100)).toBe(11);expect(comboPrice([row(90),row(110)],90,110)).toBe(11);expect(comboPrice([row(90),row(110)],110,90)).toBeNull();expect(comboPrice([{...row(),call_price:null}],100,100)).toBeNull();
+  });
+  it('preserves first-quote selection and missing premiums across indexed combinations', () => {
+    const rows = [row(110), {...row(90), put_price:null}, row(90), row(95), {...row(100), call_price:0}];
+    const price = indexPremiumQuotes(rows);
+    for (const put of [90,95,100,105,110]) {
+      for (const call of [90,95,100,105,110]) {
+        expect(price(put,call)).toBe(comboPrice(rows,put,call));
+      }
+    }
   });
   it('OI build-up requires identical contract, session and increasing source time',()=>{
     const first=snap(),next=snap(60000);next.expiries[0].rows[0].call_price=6;next.expiries[0].rows[0].call_oi=110;

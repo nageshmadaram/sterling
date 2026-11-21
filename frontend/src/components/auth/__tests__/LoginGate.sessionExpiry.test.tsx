@@ -57,7 +57,7 @@ describe('LoginGate session expiry', () => {
     expect(screen.queryByTestId('dashboard')).not.toBeInTheDocument();
     expect(mounted).not.toHaveBeenCalled();
     expect(document.documentElement).toHaveAttribute('data-startup','loading');
-    expect(screen.queryByText('Verifying Sterling session…')).toBeNull();
+    expect(screen.queryByText('Verifying SterlingHQ session…')).toBeNull();
     await act(async () => complete({id:'u1'}));
     await waitFor(() => expect(screen.getByTestId('dashboard')).toBeInTheDocument());
     expect(mounted).toHaveBeenCalledTimes(1);
@@ -65,7 +65,7 @@ describe('LoginGate session expiry', () => {
   it('leaves the dashboard, drops cached data and says why when the session expires', async () => {
     const qc = renderGate();
     qc.setQueryData(['kite-positions'], { net: [{ tradingsymbol: 'NIFTY' }] });
-    await waitFor(() => expect(screen.queryByText('Verifying Sterling session…')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('Verifying SterlingHQ session…')).toBeNull());
 
     act(() => notifyAuthExpired());
 
