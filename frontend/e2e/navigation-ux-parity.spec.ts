@@ -1,4 +1,4 @@
-import {expect,test} from '@playwright/test';
+import {expect,test,type Page} from '@playwright/test';
 import {serveStellarBuild} from './fixtures/serveStellarBuild';
 import {mockGuidelinesApp} from './fixtures/guidelinesApp';
 
@@ -7,6 +7,28 @@ test.beforeEach(async({page})=>{
   await serveStellarBuild(page);
   await page.emulateMedia({reducedMotion:'reduce'});
 });
+
+/** CDP sends native Chromium touch input, not JavaScript-dispatched PointerEvents.
+ * This exercises hit-testing, touch-action, and browser pointer cancellation.
+ * A physical Android/PWA device check is still required for final acceptance.
+ */
+async function swipeWithBrowserTouch(page:Page,from:{x:number;y:number},to:{x:number;y:number}){
+  const client=await page.context().newCDPSession(page);
+  const point=(x:number,y:number)=>[{x,y,id:1,radiusX:1,radiusY:1,force:0.5}];
+  try{
+    await client.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
+    await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:point(from.x,from.y)});
+    for(let i=1;i<=6;i++){
+      const part=i/6;
+      await client.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:point(
+        from.x+(to.x-from.x)*part,from.y+(to.y-from.y)*part)});
+      await page.waitForTimeout(16);
+    }
+    await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  }finally{
+    await client.detach();
+  }
+}
 
 for(const width of [375,390,430,1280,1600,1920]){
   test(`navigation header, theme tokens, section isolation ${width}px`,async({page},info)=>{
@@ -86,22 +108,11 @@ for(const width of [375,430]){
     await page.keyboard.press('End');
     await expect(panel.getByRole('slider',{name:'Resize account sheet'})).toHaveAttribute('aria-valuenow','100');
     await dialog.getByRole('button',{name:'Close profile'}).click();
-    // Synthetic primary touch sequence targets a non-scrolling stage surface.
-    // This exercises the actual document gesture owner, not its click trigger.
-    await page.evaluate(()=>{
-      const stage=document.querySelector<HTMLElement>('.st-stage')!;
-      const opts={pointerId:19,pointerType:'touch',isPrimary:true,bubbles:true,cancelable:true};
-      stage.dispatchEvent(new PointerEvent('pointerdown',{...opts,clientX:48,clientY:180}));
-      stage.dispatchEvent(new PointerEvent('pointerup',{...opts,clientX:181,clientY:184}));
-    });
+    // Browser-native touch input, including real hit-testing and pointer cancellation.
+    await swipeWithBrowserTouch(page,{x:48,y:180},{x:181,y:184});
     const drawer=page.getByRole('dialog',{name:'SterlingHQ navigation'});
     await expect(drawer).toBeVisible();
-    await page.evaluate(()=>{
-      const aside=document.querySelector<HTMLElement>('.st-drawer')!;
-      const opts={pointerId:20,pointerType:'touch',isPrimary:true,bubbles:true,cancelable:true};
-      aside.dispatchEvent(new PointerEvent('pointerdown',{...opts,clientX:210,clientY:180}));
-      aside.dispatchEvent(new PointerEvent('pointerup',{...opts,clientX:58,clientY:184}));
-    });
+    await swipeWithBrowserTouch(page,{x:210,y:180},{x:58,y:184});
     await expect(drawer).toHaveCount(0);
   });
 }
