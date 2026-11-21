@@ -80,8 +80,7 @@ npx --no-install playwright test -c playwright.navigation-ux.config.ts \
 echo "=== MEDIA: STATIC CHECK + INTERACTIVE SHEET FLOWS ==="
 npm run check:media-tests
 npx --no-install playwright test -c playwright.media.config.ts \
-  e2e/media/library.spec.ts \
-  --grep "TV menu resizes|TV Queue retains|Wind down uses|Delisted follows|Radio feature menu follows"
+  e2e/media/library.spec.ts
 
 cd "$ROOT"
 echo "=== PUBLICATION: ONLY AFTER ALL SOURCE AND BROWSER CHECKS PASSED ==="
