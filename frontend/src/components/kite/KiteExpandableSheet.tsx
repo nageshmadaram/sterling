@@ -31,7 +31,7 @@ export function KiteSheetGrip({height,onHeightChange,label,onDismiss}:{height:nu
       drag.current=null;
       const distance=event.clientY-active.y;
       const velocity=distance/Math.max(1,event.timeStamp-active.time);
-      if(onDismiss&&distance>145&&velocity>.65)onDismiss();
+      if(onDismiss&&distance>145&&(velocity>.65||distance>window.innerHeight*.25))onDismiss();
     }}
     onPointerCancel={()=>{drag.current=null;}}
     onLostPointerCapture={()=>{drag.current=null;}}
