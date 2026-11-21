@@ -40,7 +40,8 @@ describe('Classic mobile navigation discovery',()=>{
     fireEvent.click(screen.getByRole('button',{name:'Open navigation'}));
     const drawer=screen.getByRole('dialog',{name:'Arc navigation'});
     fireEvent.click(within(drawer).getByRole('button',{name:'Positions'}));
-    expect(navigate).toHaveBeenCalledExactlyOnceWith('positions');
+    expect(navigate).toHaveBeenCalledOnce();
+    expect(navigate).toHaveBeenCalledWith('positions');
     expect(drawer).toBeInTheDocument();
     expect(screen.getByRole('button',{name:'Close navigation'})).toBeInTheDocument();
   });
