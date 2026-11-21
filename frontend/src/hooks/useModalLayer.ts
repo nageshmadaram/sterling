@@ -9,7 +9,34 @@ function visible(element:HTMLElement){
 }
 // Roving-tabindex controls (such as Profile tabs) must not enter the modal's
 // first/last focus-trap boundary while tabindex=-1.
-const focusable='button:not(:disabled):not([tabindex="-1"]),a[href]:not([tabindex="-1"]),input:not(:disabled):not([type=hidden]):not([tabindex="-1"]),select:not(:disabled):not([tabindex="-1"]),textarea:not(:disabled):not([tabindex="-1"]),[tabindex="0"]';
+const focusable = 'button,a[href],input:not([type=hidden]),select,textarea,summary,[tabindex]';
+
+function modalControls(panel: HTMLElement | null) {
+  if (!panel) return [];
+  const candidates = panel.querySelectorAll<HTMLElement>(focusable);
+  // Many controls share ancestors. Read each ancestor's display once per
+  // keyboard event, then discard the cache so dynamic forms stay current.
+  const displayed = new Map<HTMLElement, boolean>();
+  function isDisplayed(element: HTMLElement): boolean {
+    const cached = displayed.get(element);
+    if (cached !== undefined) return cached;
+    const result = getComputedStyle(element).display !== 'none' &&
+      (!element.parentElement || isDisplayed(element.parentElement));
+    displayed.set(element, result);
+    return result;
+  }
+  return [...candidates].filter(el => {
+    if (el.matches(':disabled') || el.closest('[inert],[hidden]')) return false;
+    const summary = el.tagName === 'SUMMARY' &&
+      el.parentElement?.tagName === 'DETAILS' && el.parentElement.querySelector(':scope > summary') === el;
+    if (el.tabIndex < 0 && !(summary && !el.hasAttribute('tabindex'))) return false;
+    for (let ancestor = el.parentElement; ancestor; ancestor = ancestor.parentElement) {
+      if (ancestor.matches('details:not([open])') &&
+          !ancestor.querySelector(':scope > summary')?.contains(el)) return false;
+    }
+    return isDisplayed(el) && getComputedStyle(el).visibility === 'visible';
+  }).sort((a,b) => (a.tabIndex > 0 ? a.tabIndex : Infinity) - (b.tabIndex > 0 ? b.tabIndex : Infinity));
+}
 /** Shared focus, scroll and background behavior for portalled application dialogs. */
 export function useModalLayer(open:boolean,panel:RefObject<HTMLElement|null>,onClose:()=>void){
   const close=useRef(onClose);close.current=onClose;
@@ -31,7 +58,7 @@ export function useModalLayer(open:boolean,panel:RefObject<HTMLElement|null>,onC
     const z=layers.length?Math.max(base,...layers.map(layer=>layer.z))+1:base;
     if(root)root.style.setProperty('z-index',String(z),'important');
     layers.push({id,panel:panel.current,inert:panel.current?.hasAttribute('inert')||false,root,priorZ,priorPriority,z});
-    const controls=()=>[...(panel.current?.querySelectorAll<HTMLElement>(focusable)||[])].filter(el=>!el.closest('[hidden],details:not([open]) :not(summary)')&&visible(el));
+    const controls = () => modalControls(panel.current);
     (controls()[0]||panel.current)?.focus();
     const key=(event:KeyboardEvent)=>{
       if(layers.at(-1)?.id!==id)return;
@@ -39,7 +66,7 @@ export function useModalLayer(open:boolean,panel:RefObject<HTMLElement|null>,onC
       if(event.key==='Tab'){
         const items=controls(),first=items[0],last=items.at(-1);
         if(!first){event.preventDefault();panel.current?.focus();return;}
-        if(!panel.current?.contains(document.activeElement)||(event.shiftKey?document.activeElement===first:document.activeElement===last)){
+        if(!items.includes(document.activeElement as HTMLElement)||(event.shiftKey?document.activeElement===first:document.activeElement===last)){
           event.preventDefault();(event.shiftKey?last:first)?.focus();
         }
       }
