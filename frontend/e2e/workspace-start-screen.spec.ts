@@ -92,7 +92,7 @@ for (const startScreen of ['chooser','overview'] as const) test(`@flow:workspace
     await expect(page.getByRole('dialog',{name:'Choose your workspace'})).toBeHidden();
     await page.getByLabel('6-digit authenticator code').fill('123456');
     await expect(page.locator('html')).toHaveAttribute('data-startup','loading');
-    await expect(page.getByRole('status',{name:'Loading Sterling',exact:true})).toBeVisible();
+    await expect(page.getByRole('status',{name:'Loading SterlingHQ',exact:true})).toBeVisible();
     await expect(page.getByRole('dialog',{name:'Choose your workspace'})).toBeHidden();
   }finally{release();}
   if(startScreen==='chooser'){
