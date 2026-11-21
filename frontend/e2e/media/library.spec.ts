@@ -587,7 +587,8 @@ test('TV menu resizes and player exposes honest programme info and instant PiP',
    body:JSON.stringify(expanded,null,2),contentType:'application/json',
  });
  expect(expanded.requested).toBe('100dvh');
- expect(expanded.maxHeight).toBe('100dvh');
+ // Computed CSS heights resolve to px; compare geometry rather than tokens.
+ expect(Number.parseFloat(expanded.maxHeight)).toBeGreaterThanOrEqual(expanded.availableBottom-expanded.overlayTop-2);
  // Do not allow the panel to cover the header, protrude below the viewport,
  // or waste the available space when its grip says fully expanded.
  expect(expanded.panelTop).toBeGreaterThanOrEqual(expanded.safeTop-2);
