@@ -111,7 +111,7 @@ test('active Echo workspace has a Home-style selected state in mobile chooser',a
   const active=chooser.getByRole('link',{name:'Open Echo',exact:true});
   await expect(active).toHaveAttribute('aria-current','page');
   await expect(active).toHaveClass(/is-current/);
-  await expect(active.getByText('Current workspace')).toHaveCount(0);
+  await expect(active.getByText('Current workspace')).toBeVisible();
   await expect(active).toHaveCSS('background-color','rgb(255, 244, 238)');
   await expect(chooser.getByRole('link',{name:'Open Space',exact:true})).not.toHaveClass(/is-current/);
 });
@@ -174,7 +174,7 @@ test('mobile Releases has clickable Home/Releases breadcrumbs and a permission-a
   await page.getByRole('navigation',{name:'Breadcrumb'}).getByRole('button',{name:'Home'}).click();
   // Direct links return to KITE rather than the chooser or sign-in.
   await expect(page).toHaveURL(/\/kite(?:[?#]|$)/);
-  await expect(nav.getByRole('button',{name:'Open KITE Home'})).toBeVisible();
+  await expect(nav.getByRole('button',{name:'Open Arc Home'})).toBeVisible();
 
   // Enter from KITE, then Back must preserve the signed-in workspace.
   await page.evaluate(()=>window.dispatchEvent(new CustomEvent('sterling-navigate',{detail:'kite'})));
@@ -207,7 +207,7 @@ test('Releases bottom bar can exit to Echo without a full reload',async({page})=
 test('Stellar utility pages retain a shared footer and clickable Home breadcrumb',async({page})=>{
   await mockGuidelinesApp(page,'stellar',true,false,true);
   await page.goto('/kite');
-  await expect(page.getByRole('main',{name:'KITE workspace'})).toBeVisible();
+  await expect(page.getByRole('main',{name:'Arc workspace'})).toBeVisible();
   const footer=page.getByRole('navigation',{name:'Mobile workspace navigation'});
   await expect(footer).toHaveCount(1);
   for(const [id,name] of [
@@ -223,14 +223,14 @@ test('Stellar utility pages retain a shared footer and clickable Home breadcrumb
     expect(bounds).not.toBeNull();
     expect(bounds!.y+bounds!.height).toBeLessThanOrEqual(741);
     await trail.getByRole('button',{name:'Home'}).click();
-    await expect(page.getByRole('button',{name:`Close ${name} and return to KITE Home`})).toHaveCount(0);
+    await expect(page.getByRole('button',{name:`Close ${name} and return to Arc Home`})).toHaveCount(0);
   }
   await page.evaluate(()=>window.dispatchEvent(new CustomEvent('kite-nav-click',{detail:'help'})));
   await expect(page.getByRole('navigation',{name:'Breadcrumb'}).getByText('Help',{exact:true})).toBeVisible();
   await footer.getByRole('button',{name:'Open Signals'}).click();
-  await expect(page.getByRole('main',{name:'KITE workspace'})).toHaveAttribute('data-view','signals');
+  await expect(page.getByRole('main',{name:'Arc workspace'})).toHaveAttribute('data-view','signals');
   await page.goBack();
-  await expect(page.getByRole('main',{name:'KITE workspace'})).toHaveAttribute('data-view','overview');
+  await expect(page.getByRole('main',{name:'Arc workspace'})).toHaveAttribute('data-view','overview');
   await expect(page).toHaveURL(/\/kite(?:[?#]|$)/);
 });
 
@@ -240,7 +240,7 @@ test('legacy Releases menu uses in-app routing and Home never reopens chooser',a
     connected:false,configured:true,can_connect:true,access_allowed:true,
   }}));
   await page.goto('/kite');
-  await expect(page.getByRole('main',{name:'KITE workspace'})).toBeVisible();
+  await expect(page.getByRole('main',{name:'Arc workspace'})).toBeVisible();
   await page.evaluate(()=>{
     (window as unknown as {sterlingNavigationMarker?:string}).sterlingNavigationMarker='retained';
     window.dispatchEvent(new CustomEvent('kite-nav-click',{detail:'release-tracker'}));
@@ -251,7 +251,7 @@ test('legacy Releases menu uses in-app routing and Home never reopens chooser',a
   await expect(footer).toBeVisible();
   await page.getByRole('navigation',{name:'Breadcrumb'}).getByRole('button',{name:'Home'}).click();
   await expect(page).toHaveURL(/\/kite(?:[?#]|$)/);
-  await expect(page.getByRole('main',{name:'KITE workspace'})).toBeVisible();
+  await expect(page.getByRole('main',{name:'Arc workspace'})).toBeVisible();
 });
 
 test('LightV2 KITE utility content retains its native mobile dock without duplication',async({page})=>{
@@ -275,14 +275,14 @@ test('direct Releases hardware Back stays inside authenticated Sterling',async({
   await expect(page.getByRole('heading',{name:'Releases',exact:true})).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(/\/kite(?:[?#]|$)/);
-  await expect(page.getByRole('main',{name:'KITE workspace'})).toBeVisible();
+  await expect(page.getByRole('main',{name:'Arc workspace'})).toBeVisible();
 });
 
 
 test('account menu Help and About keep the authenticated shell and Back restores KITE',async({page})=>{
   await mockGuidelinesApp(page,'stellar',true,false,true);
   await page.goto('/kite');
-  await expect(page.getByRole('main',{name:'KITE workspace'})).toBeVisible();
+  await expect(page.getByRole('main',{name:'Arc workspace'})).toBeVisible();
   for(const [item,query,title] of [
     ['Help & access','help','Find your way back in.'],
     ['About SterlingHQ','about','A space that adapts to you.'],
@@ -296,7 +296,7 @@ test('account menu Help and About keep the authenticated shell and Back restores
     await expect(page.getByRole('link',{name:/Return to sign in/i})).toHaveCount(0);
     await page.getByRole('navigation',{name:'Breadcrumb'}).getByRole('button',{name:'Home'}).click();
     await expect(page).toHaveURL(/\/kite(?:[?#]|$)/);
-    await expect(page.getByRole('main',{name:'KITE workspace'})).toBeVisible();
+    await expect(page.getByRole('main',{name:'Arc workspace'})).toBeVisible();
   }
 });
 
@@ -334,7 +334,7 @@ test('Releases-only member never receives unauthorized trading footer destinatio
   await expect(page.getByRole('heading',{name:'Releases',exact:true})).toBeVisible();
   const nav=page.getByRole('navigation',{name:'Mobile workspace navigation'});
   await expect(nav.getByRole('button',{name:'Go to Echo'})).toBeVisible();
-  await expect(nav.getByRole('button',{name:'Open KITE Home'})).toHaveCount(0);
+  await expect(nav.getByRole('button',{name:'Open Arc Home'})).toHaveCount(0);
   await expect(nav.getByRole('button',{name:'Open Signals'})).toHaveCount(0);
   await expect(page.getByRole('button',{name:'Release notes',exact:true})).toHaveCount(0);
 });
@@ -354,7 +354,7 @@ test('configured PCR is Home: breadcrumbs and mobile Home both return to PCR',as
   await expect(page).toHaveURL(/[?&]page=pcr(?:&|$)/);
   await expect(trail.getByText('PCR',{exact:true})).toBeVisible();
   const footer=page.getByRole('navigation',{name:'Mobile workspace navigation'});
-  await expect(footer.getByRole('button',{name:'Open KITE Home'})).toHaveAttribute('aria-current','page');
+  await expect(footer.getByRole('button',{name:'Open Arc Home'})).toHaveAttribute('aria-current','page');
   await expect(page.getByRole('button',{name:/Back to Home/i})).toHaveCount(0);
 });
 
