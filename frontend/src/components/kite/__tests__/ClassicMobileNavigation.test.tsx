@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
-import {cleanup,fireEvent,render,screen,within} from '@testing-library/react';
+import {cleanup,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import {ClassicMobileNavigation} from '../ClassicMobileNavigation';
 import {normalizeExperienceOptions,useExperienceOptions} from '../../../store/useExperienceOptions';
@@ -9,64 +9,141 @@ vi.mock('../../../hooks/useNavigationSwipe',()=>({useNavigationSwipe:()=>{}}));
 vi.mock('../../../hooks/useMobileBackLayer',()=>({useMobileBackLayer:()=>{}}));
 vi.mock('../../../hooks/useModalLayer',()=>({useModalLayer:()=>{}}));
 
-beforeEach(()=>{
-  useExperienceOptions.setState({options:normalizeExperienceOptions({})});
-});
+beforeEach(()=>useExperienceOptions.setState({options:normalizeExperienceOptions({})}));
 afterEach(()=>cleanup());
 
-describe('Classic mobile navigation discovery',()=>{
-  it('opens a left drawer with five pinned items and collapsed ordinary groups',()=>{
+const openDrawer=()=>{
+  fireEvent.click(screen.getByRole('button',{name:'Open navigation'}));
+  return screen.getByRole('dialog',{name:'Arc navigation'});
+};
+const section=(drawer:HTMLElement,id:string)=>{
+  const element=drawer.querySelector<HTMLElement>(`[data-group="${id}"]`);
+  if(!element)throw Error(`Missing navigation section ${id}`);
+  return element;
+};
+
+describe('Classic mobile navigation: GitHub-inspired grouping and shortcuts',()=>{
+  it('shows trading first, then separated research/system and bottom pinned bookmarks',async()=>{
     const navigate=vi.fn();
-    render(<ClassicMobileNavigation activeNav="dashboard" onNavClick={navigate}/>);
+    render(<ClassicMobileNavigation activeNav="pcr" onNavClick={navigate}/>);
     const trigger=screen.getByRole('button',{name:'Open navigation'});
     expect(trigger).toHaveAttribute('aria-expanded','false');
     expect(trigger.querySelector('.sg-glyph--nav-breadcrumb')).not.toBeNull();
-    fireEvent.click(trigger);
-    const drawer=screen.getByRole('dialog',{name:'Arc navigation'});
+    const drawer=openDrawer();
     expect(trigger).toHaveAttribute('aria-expanded','true');
-    const pinned=within(drawer).getByText('Pinned').closest('details');
-    expect(pinned).toHaveAttribute('open');
-    expect(pinned?.querySelectorAll('button')).toHaveLength(5);
-    expect(within(drawer).getByText('Trading').closest('details')).not.toHaveAttribute('open');
-    expect(within(drawer).getByText('Research').closest('details')).not.toHaveAttribute('open');
-    expect(within(drawer).getByText('System').closest('details')).not.toHaveAttribute('open');
-    fireEvent.click(within(drawer).getByRole('button',{name:'Positions'}));
+    expect(within(drawer).getByText('SterlingHQ')).toBeInTheDocument();
+    expect(within(drawer).getByText('YOUR WORKSPACE')).toBeInTheDocument();
+    expect(within(drawer).getByTitle('Browser network only; broker connection not verified')).toBeInTheDocument();
+    const nav=within(drawer).getByRole('navigation',{name:'Arc destinations'});
+    const groups=Array.from(nav.querySelectorAll('[data-group]')).map(node=>node.getAttribute('data-group'));
+    expect(groups).toEqual(['trading','research','system','pinned']);
+    expect(within(drawer).getByRole('button',{name:'Trading'})).toHaveAttribute('aria-expanded','true');
+    expect(within(drawer).getByRole('button',{name:'Research'})).toHaveAttribute('aria-expanded','false');
+    expect(within(drawer).getByRole('button',{name:'System'})).toHaveAttribute('aria-expanded','false');
+    expect(within(drawer).getByRole('button',{name:'Pinned'})).toHaveAttribute('aria-expanded','true');
+    expect(section(drawer,'pinned').querySelectorAll('.sterling-classic-nav-link')).toHaveLength(5);
+    expect(within(drawer).getByRole('button',{name:'Settings'})).toBeInTheDocument();
+    expect(within(drawer).getByRole('button',{name:'Help'})).toBeInTheDocument();
+    // The selected research route appears in Pinned while Research is collapsed.
+    expect(within(section(drawer,'pinned')).getByRole('button',{name:'PCR'}))
+      .toHaveAttribute('aria-current','page');
+    expect(drawer.querySelectorAll('.sterling-classic-nav-item[data-current="true"]')).toHaveLength(1);
+    fireEvent.click(within(section(drawer,'trading')).getByRole('button',{name:'Positions'}));
     expect(navigate).toHaveBeenCalledWith('positions');
-    expect(screen.queryByRole('dialog',{name:'Arc navigation'})).toBeNull();
+    await waitFor(()=>expect(screen.queryByRole('dialog',{name:'Arc navigation'})).toBeNull());
   });
 
-  it('keeps the drawer open when a guarded destination rejects navigation',()=>{
+  it('does not dismiss the drawer when an unsaved trading draft rejects navigation',()=>{
     const navigate=vi.fn(()=>false);
     render(<ClassicMobileNavigation activeNav="dashboard" onNavClick={navigate}/>);
-    fireEvent.click(screen.getByRole('button',{name:'Open navigation'}));
-    const drawer=screen.getByRole('dialog',{name:'Arc navigation'});
-    fireEvent.click(within(drawer).getByRole('button',{name:'Positions'}));
-    expect(navigate).toHaveBeenCalledOnce();
-    expect(navigate).toHaveBeenCalledWith('positions');
-    expect(drawer).toBeInTheDocument();
-    expect(within(drawer).getByRole('button',{name:'Close navigation'})).toBeInTheDocument();
+    const drawer=openDrawer();
+    fireEvent.click(within(section(drawer,'trading')).getByRole('button',{name:'Orders'}));
+    expect(navigate).toHaveBeenCalledWith('orders');
+    expect(screen.getByRole('dialog',{name:'Arc navigation'})).toBeInTheDocument();
   });
 
-  it('keeps user-hidden shortcuts discoverable and preserves authorization gates',()=>{
+  it('keeps only one active indicator when an expanded category also contains a pinned item',()=>{
+    render(<ClassicMobileNavigation activeNav="pcr" onNavClick={vi.fn()}/>);
+    const drawer=openDrawer();
+    fireEvent.click(within(drawer).getByRole('button',{name:'Research'}));
+    expect(within(section(drawer,'research')).getByRole('button',{name:'PCR'}))
+      .toHaveAttribute('aria-current','page');
+    expect(within(section(drawer,'pinned')).getByRole('button',{name:'PCR'}))
+      .not.toHaveAttribute('aria-current');
+    expect(drawer.querySelectorAll('.sterling-classic-nav-item[data-current="true"]')).toHaveLength(1);
+  });
+
+  it('finds user-hidden shortcuts without exposing extended-only pages',()=>{
     useExperienceOptions.setState({options:normalizeExperienceOptions({
       navHidden:['pcr'],extendedVersionEnabled:false,pinnedNavigation:['pcr','options-intelligence'],
     })});
     render(<ClassicMobileNavigation activeNav="dashboard" onNavClick={vi.fn()}/>);
-    fireEvent.click(screen.getByRole('button',{name:'Open navigation'}));
-    const drawer=screen.getByRole('dialog',{name:'Arc navigation'});
-    expect(within(drawer).getByRole('button',{name:'PCR'})).toBeInTheDocument();
+    const drawer=openDrawer();
+    expect(within(section(drawer,'pinned')).getByRole('button',{name:'PCR'})).toBeInTheDocument();
+    const search=within(drawer).getByRole('searchbox',{name:'Search navigation pages'});
+    fireEvent.change(search,{target:{value:'Options Intelligence'}});
+    expect(within(drawer).getByText('No matching pages')).toBeInTheDocument();
     expect(within(drawer).queryByRole('button',{name:'Options Intelligence'})).toBeNull();
+    fireEvent.change(search,{target:{value:'pcr'}});
+    expect(within(drawer).getByText('1 matching page')).toBeInTheDocument();
+    expect(within(drawer).getAllByRole('button',{name:'PCR'})).toHaveLength(1);
   });
 
-  it('keeps only destinations in the drawer and the terminal emblem in its header',()=>{
+  it('shows one active Settings route when searching footer destinations',()=>{
+    render(<ClassicMobileNavigation activeNav="connect" onNavClick={vi.fn()}/>);
+    const drawer=openDrawer();
+    fireEvent.change(within(drawer).getByRole('searchbox',{name:'Search navigation pages'}),
+      {target:{value:'Settings'}});
+    expect(within(drawer).getByRole('button',{name:'Settings',current:'page'})).toBeInTheDocument();
+    const matches=drawer.querySelectorAll('[aria-current="page"]');
+    expect(matches).toHaveLength(1);
+  });
+
+  it('pins and unpins without changing desktop bookmarks or mobile bottom navigation',()=>{
     render(<ClassicMobileNavigation activeNav="dashboard" onNavClick={vi.fn()}/>);
-    fireEvent.click(screen.getByRole('button',{name:'Open navigation'}));
-    const drawer=screen.getByRole('dialog',{name:'Arc navigation'});
-    expect(drawer.querySelector('.sterling-classic-nav-brand svg')).not.toBeNull();
-    for(const label of ['Customize navigation & shortcuts','Appearance Studio','Profile & account']){
-      expect(within(drawer).queryByRole('button',{name:label})).toBeNull();
-    }
-    fireEvent.click(within(drawer).getByRole('button',{name:'Close navigation'}));
-    expect(screen.queryByRole('dialog',{name:'Arc navigation'})).toBeNull();
+    const drawer=openDrawer();
+    const before=useExperienceOptions.getState().options;
+    fireEvent.click(within(section(drawer,'pinned')).getByRole('button',{name:'Unpin PCR'}));
+    let options=useExperienceOptions.getState().options;
+    expect(options.pinnedNavigation).not.toContain('pcr');
+    expect(options.desktopBookmarks).toEqual(before.desktopBookmarks);
+    expect(options.mobileBarOrder).toEqual(before.mobileBarOrder);
+    fireEvent.change(within(drawer).getByRole('searchbox',{name:'Search navigation pages'}),
+      {target:{value:'pcr'}});
+    fireEvent.click(within(drawer).getByRole('button',{name:'Pin PCR'}));
+    options=useExperienceOptions.getState().options;
+    expect(options.pinnedNavigation).toContain('pcr');
+    expect(options.desktopBookmarks).toEqual(before.desktopBookmarks);
+  });
+
+  it('provides an empty-pinned recovery action without changing user preferences',()=>{
+    useExperienceOptions.setState({options:normalizeExperienceOptions({pinnedNavigation:[]})});
+    render(<ClassicMobileNavigation activeNav="dashboard" onNavClick={vi.fn()}/>);
+    const drawer=openDrawer();
+    expect(within(section(drawer,'pinned')).getByRole('button',{name:'Choose pages to pin'}))
+      .toBeInTheDocument();
+    expect(useExperienceOptions.getState().options.pinnedNavigation).toHaveLength(0);
+  });
+
+  it('opens the existing navigation editor and preserves its event contract',async()=>{
+    const handler=vi.fn();
+    window.addEventListener('sterling-open-profile',handler);
+    render(<ClassicMobileNavigation activeNav="dashboard" onNavClick={vi.fn()}/>);
+    const drawer=openDrawer();
+    fireEvent.click(within(drawer).getByRole('button',{name:'Customize navigation & shortcuts'}));
+    await waitFor(()=>expect(handler).toHaveBeenCalledOnce());
+    expect((handler.mock.calls[0][0] as CustomEvent).detail).toEqual({section:'navigation'});
+    await waitFor(()=>expect(screen.queryByRole('dialog',{name:'Arc navigation'})).toBeNull());
+    window.removeEventListener('sterling-open-profile',handler);
+  });
+
+  it('routes unknown page search to existing symbol lookup without claiming broker readiness',async()=>{
+    const search=vi.fn();
+    render(<ClassicMobileNavigation activeNav="dashboard" onNavClick={vi.fn()} onSearch={search}/>);
+    const drawer=openDrawer();
+    fireEvent.change(within(drawer).getByRole('searchbox',{name:'Search navigation pages'}),
+      {target:{value:'NIFTY'}});
+    fireEvent.click(within(drawer).getByRole('button',{name:'Search symbols in watchlist'}));
+    await waitFor(()=>expect(search).toHaveBeenCalledOnce());
   });
 });
