@@ -299,6 +299,9 @@
       "M12 14.5v2.5"
     ]
   },
+  "nav-breadcrumb": {
+    "stroke": ["M2.5 8h5", "M9 5l3 3-3 3", "M14 8h7", "M2.5 16h5", "M9 13l3 3-3 3", "M14 16h7"]
+  },
   "nav-hierarchy": {
     "stroke": [
       "M5 3.5v17",
