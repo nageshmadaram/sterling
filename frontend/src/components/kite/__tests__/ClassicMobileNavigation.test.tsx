@@ -34,6 +34,17 @@ describe('Classic mobile navigation discovery',()=>{
     expect(screen.queryByRole('dialog',{name:'Arc navigation'})).toBeNull();
   });
 
+  it('keeps the drawer open when a guarded destination rejects navigation',()=>{
+    const navigate=vi.fn(()=>false);
+    render(<ClassicMobileNavigation activeNav="dashboard" onNavClick={navigate}/>);
+    fireEvent.click(screen.getByRole('button',{name:'Open navigation'}));
+    const drawer=screen.getByRole('dialog',{name:'Arc navigation'});
+    fireEvent.click(within(drawer).getByRole('button',{name:'Positions'}));
+    expect(navigate).toHaveBeenCalledExactlyOnceWith('positions');
+    expect(drawer).toBeInTheDocument();
+    expect(screen.getByRole('button',{name:'Close navigation'})).toBeInTheDocument();
+  });
+
   it('keeps user-hidden shortcuts discoverable and preserves authorization gates',()=>{
     useExperienceOptions.setState({options:normalizeExperienceOptions({
       navHidden:['pcr'],extendedVersionEnabled:false,pinnedNavigation:['pcr','options-intelligence'],
