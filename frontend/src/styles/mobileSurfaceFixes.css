@@ -1344,3 +1344,113 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
   .st-nav-group-toggle .st-nav-group-chevron,
   .sterling-classic-nav-group summary svg:last-child {transition:none !important;}
 }
+
+
+/* Organized settings groups: visual density follows the active appearance. */
+.sterling-profile-modal .appearance-setting-group,
+.sterling-profile-modal .sterling-nav-settings-card {
+  display:grid;
+  min-width:0;
+  width:100%;
+  max-width:100%;
+  box-sizing:border-box;
+  gap:12px;
+  padding:clamp(12px,1.5vw,20px);
+  border:1px solid var(--k-border);
+  border-radius:12px;
+  color:var(--k-text);
+  background:var(--k-surface-2);
+}
+.sterling-profile-modal .appearance-setting-group > header,
+.sterling-profile-modal .sterling-nav-settings-card > :is(h4,p) {margin:0;}
+.sterling-profile-modal .appearance-setting-group > header h3,
+.sterling-profile-modal .sterling-nav-settings-card h4 {
+  margin:0 0 3px;
+  color:var(--k-text);
+  font-size:var(--sdl-type-body-size);
+  font-weight:750;
+}
+.sterling-profile-modal .appearance-setting-group > header p,
+.sterling-profile-modal .sterling-nav-settings-card > p {
+  margin:0;
+  font-size:var(--sdl-type-footnote-size);
+  color:var(--k-dim);
+}
+.sterling-profile-modal .sterling-nav-settings {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:14px;
+  min-width:0;
+  width:100%;
+  box-sizing:border-box;
+}
+.sterling-profile-modal .sterling-nav-settings-header > :is(h3,p){margin:0 0 6px;}
+.sterling-profile-modal .sterling-nav-settings-card .appearance-settings {
+  margin:0;
+  padding:0;
+  border:0;
+  border-radius:0;
+  background:transparent;
+  box-shadow:none;
+}
+.sterling-profile-modal .sterling-nav-settings-card .sterling-nav-settings-list {
+  background:var(--k-bg);
+  border:1px solid var(--k-border);
+  padding:6px 10px;
+  border-radius:10px;
+}
+.sterling-profile-modal .appearance-setting-group .appearance-grid {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));
+  gap:12px;
+  min-width:0;
+}
+.sterling-profile-modal .appearance-setting-group :is(.appearance-grid,.appearance-options,.appearance-classics,.appearance-transfer) {
+  max-width:100%;
+  box-sizing:border-box;
+}
+.sterling-profile-modal .appearance-setting-group .appearance-options {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));
+  gap:12px;
+}
+@media(max-width:900px){
+  /* Kite footer, notification, settings and broker sheets share the same
+     header clearance as the account/chooser system. */
+  :root .sdl-surface--drawer.kite-sheet-panel,
+  :root .kite-session-overlay .kite-session-panel.kite-sheet-panel {
+    --kite-safe-height:calc(100dvh - 64px);
+    box-sizing:border-box!important;
+    height:min(var(--kite-sheet-height,100dvh),var(--kite-safe-height))!important;
+    max-height:var(--kite-safe-height)!important;
+    border-top:0!important;
+    box-shadow:none!important;
+    border-radius:18px 18px 0 0!important;
+    overflow:hidden!important;
+  }
+  :root .kite-sheet-panel .kite-sheet-grip {
+    box-sizing:border-box!important;
+    min-height:32px!important;
+    height:32px!important;
+    flex:0 0 32px!important;
+    border:0!important;
+    box-shadow:none!important;
+    border-radius:0!important;
+    background:transparent!important;
+    touch-action:none!important;
+  }
+  :root .kite-sheet-panel .kite-sheet-grip > span {
+    display:block;
+    width:40px;height:5px;
+    border-radius:999px;
+    border:0;
+    background:var(--k-dim);
+    opacity:.55;
+  }
+  .sterling-profile-modal .appearance-setting-group,
+  .sterling-profile-modal .sterling-nav-settings-card {padding:11px;gap:9px;}
+  .sterling-profile-modal .appearance-setting-group .appearance-grid {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:8px;
+  }
+}
