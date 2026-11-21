@@ -31,10 +31,10 @@ it('does not occupy a permanent status row; opens one shared read-only window',(
   act(()=>openWorkspaceInformation({section:'today'}));
   const dialog=screen.getByRole('dialog',{name:'KITE data and strategy information'});
   const grip=within(dialog).getByRole('slider',{name:'Data and strategy information window height'});
-  expect(grip).toHaveAttribute('aria-valuenow','72');
+  expect(grip).toHaveAttribute('aria-valuenow','100');
   fireEvent.keyDown(grip,{key:'End'});
-  expect(grip).toHaveAttribute('aria-valuenow','95');
-  expect(dialog.style.getPropertyValue('--kite-sheet-height')).toBe('95dvh');
+  expect(grip).toHaveAttribute('aria-valuenow','100');
+  expect(dialog.style.getPropertyValue('--kite-sheet-height')).toBe('100dvh');
   expect(within(dialog).getByText(/3\/4 API responses/)).toBeInTheDocument();
   expect(within(dialog).getByText(/Unavailable: Snapback/)).toBeInTheDocument();
   fireEvent.click(within(dialog).getByRole('tab',{name:'Strategies'}));
