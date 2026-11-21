@@ -2,7 +2,7 @@
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
 import {cleanup,fireEvent,render,screen} from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
-import {WorkspaceChooser,WorkspaceDialog} from '../WorkspaceChooser';
+import {WorkspaceChooser,WorkspaceDialog,WORKSPACE_NAMES} from '../WorkspaceChooser';
 
 const features={kite:true,radio:true,tv:false};
 beforeEach(()=>{
@@ -27,8 +27,10 @@ it('provides the same permission-filtered chooser in a resizable mobile sheet',(
   fireEvent.keyDown(handle,{key:'End'});
   expect(handle).toHaveAttribute('aria-valuetext','expanded');
   // Enhanced interface guidelines may render real anchors instead of buttons.
-  expect(screen.getByLabelText('Open Kite')).toBeInTheDocument();
-  expect(screen.queryByLabelText('Open Space')).toBeNull();
+  // Internal workspace ID stays 'kite'; the release may brand it Arc.
+  expect(screen.getByRole('button',{name:`Open ${WORKSPACE_NAMES.kite}`})).toHaveAttribute('aria-current','page');
+  expect(screen.queryByRole('button',{name:'Open Space'})).toBeNull();
+  expect(screen.getByRole('button',{name:'Request access to Space'})).toHaveClass('is-restricted');
 });
 
 it('retains the original desktop dialog DOM and close action',()=>{
