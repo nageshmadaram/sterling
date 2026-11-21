@@ -42,23 +42,30 @@ export function useNavigationSwipe(
   useEffect(()=>{
     if(!enabled)return;
     let gesture:Gesture|null=null;
-    const start=(event:PointerEvent)=>{
+    const start=(event:TouchEvent)=>{
       gesture=null;
-      if(event.pointerType!=='touch'||event.isPrimary===false)return;
+      // Use touch events on phones. Browser-native scroll often produces a
+      // pointercancel before pointerup; touchend still reports the horizontal
+      // gesture without suppressing the page's ordinary scrolling.
+      if(event.touches.length!==1)return;
+      const touch=event.changedTouches[0];
+      if(!touch)return;
       if(open){
         if(drawerRef.current?.contains(event.target as Node))
-          gesture={id:event.pointerId,x:event.clientX,y:event.clientY,startedAt:event.timeStamp,mode:'close'};
+          gesture={id:touch.identifier,x:touch.clientX,y:touch.clientY,startedAt:event.timeStamp,mode:'close'};
         return;
       }
-      if(event.clientX<OPEN_START_MIN||event.clientX>OPEN_START_MAX)return;
+      if(touch.clientX<OPEN_START_MIN||touch.clientX>OPEN_START_MAX)return;
       if(unsafeOpenTarget(event.target))return;
       if(document.querySelector('dialog[open],[aria-modal="true"],.sterling-profile-modal'))return;
-      gesture={id:event.pointerId,x:event.clientX,y:event.clientY,startedAt:event.timeStamp,mode:'open'};
+      gesture={id:touch.identifier,x:touch.clientX,y:touch.clientY,startedAt:event.timeStamp,mode:'open'};
     };
-    const end=(event:PointerEvent)=>{
+    const end=(event:TouchEvent)=>{
       const candidate=gesture;gesture=null;
-      if(!candidate||event.pointerId!==candidate.id)return;
-      const dx=event.clientX-candidate.x,dy=event.clientY-candidate.y;
+      if(!candidate)return;
+      const touch=Array.from(event.changedTouches).find(value=>value.identifier===candidate.id);
+      if(!touch)return;
+      const dx=touch.clientX-candidate.x,dy=touch.clientY-candidate.y;
       const elapsed=Math.max(1,event.timeStamp-candidate.startedAt);
       const velocity=Math.abs(dx)/elapsed;
       const enoughDistance=Math.abs(dx)>=SWIPE_DISTANCE||
@@ -69,13 +76,13 @@ export function useNavigationSwipe(
       else if(candidate.mode==='close'&&dx<0)actions.current.onClose();
     };
     const cancel=()=>{gesture=null;};
-    document.addEventListener('pointerdown',start,{passive:true});
-    document.addEventListener('pointerup',end,{passive:true});
-    document.addEventListener('pointercancel',cancel,{passive:true});
+    document.addEventListener('touchstart',start,{passive:true});
+    document.addEventListener('touchend',end,{passive:true});
+    document.addEventListener('touchcancel',cancel,{passive:true});
     return()=>{
-      document.removeEventListener('pointerdown',start);
-      document.removeEventListener('pointerup',end);
-      document.removeEventListener('pointercancel',cancel);
+      document.removeEventListener('touchstart',start);
+      document.removeEventListener('touchend',end);
+      document.removeEventListener('touchcancel',cancel);
     };
   },[enabled,open,drawerRef]);
 }
