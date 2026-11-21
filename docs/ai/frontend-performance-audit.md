@@ -47,3 +47,7 @@ Cold desktop LCP was higher in the candidate sample. Long tasks remain. The samp
 The startup curtain now honors saved motion settings before React mounts. When the app becomes ready, the curtain releases its video resource and retains the still image. In a Chromium production-build check, the saved off setting selected a still image with no CSS animation. System mode with ordinary motion selected a video. Both cases ended with a still image and no video element after readiness.
 
 Mounted illustration loaders and workspace canvases observe operating-system and applied appearance changes. A regression test switches the appearance from system to off and back, checking that phrase rotation stops and resumes on the same loader.
+
+## Open-interest expiry controls
+
+The KITE chart previously rendered clickable spans for expiries and defined its numeric cells and bars inside the chart component. Live refreshes therefore replaced those child elements. Expiry buttons now expose selection and support native keyboard activation. Static sample expiries without data are disabled. Cell and bar component types remain stable across refreshes. In a two-expiry Chromium fixture, Tab, Shift+Tab, Enter and Space worked at 375, 390, 430, 1280, 1440 and 1920 px. The first button measured 84 × 44 CSS pixels at every width. The component regression test also verifies DOM identity after a data refresh.

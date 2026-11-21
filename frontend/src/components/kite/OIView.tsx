@@ -62,6 +62,34 @@ function buildPlaceholder(): { spot: number; atm: number; rows: OiRow[] } {
 }
 const PLACEHOLDER = buildPlaceholder();
 
+const CE = 'rgba(223,81,76,'; // red
+const PE = 'rgba(76,175,80,'; // green
+const GRID = '78px 1fr 78px 1fr 78px';
+
+// One diverging bar. Positive change = solid; negative (unwind) = hollow.
+const Bar = ({ pct, side, negative }: { pct: number; side: 'ce' | 'pe'; negative: boolean }) => {
+  const rgba = side === 'ce' ? CE : PE;
+  return (
+    <div style={{ display: 'flex', justifyContent: side === 'ce' ? 'flex-end' : 'flex-start', alignItems: 'center', height: '100%' }}>
+      <div style={{
+        width: `${Math.max(1.5, pct)}%`, height: 12, borderRadius: 'var(--sdl-radius-sm)',
+        background: negative ? 'transparent' : rgba + '0.72)',
+        border: negative ? `1px solid ${rgba}0.85)` : 'none',
+      }} />
+    </div>
+  );
+};
+
+const Num = ({ v, signed, side }: { v: number; signed?: boolean; side: 'ce' | 'pe' }) => (
+  <span style={{
+    fontSize: 11.5, fontVariantNumeric: 'tabular-nums',
+    color: signed ? (v > 0 ? k.green : v < 0 ? k.red : k.dim) : k.text,
+    textAlign: side === 'ce' ? 'right' : 'left', width: '100%', display: 'block',
+  }}>
+    {signed && v > 0 ? '+' : ''}{v.toFixed(2)}
+  </span>
+);
+
 export function OIView({ symbol, mode, allowPlaceholder=true }: { symbol: string; mode: Mode; allowPlaceholder?: boolean }) {
   const [expiry, setExpiry] = useState(0);
   const { data: live } = useKiteOptionChain(symbol);
@@ -150,41 +178,14 @@ export function OIView({ symbol, mode, allowPlaceholder=true }: { symbol: string
     ? liveExpiries.map((e) => `${e.label} (${e.dte}${e.dte === 1 ? 'd' : 'd'})`)
     : ['23 Jun (4d)', '30 Jun (11d)', '7 Jul (3w)'];
 
-  const CE = 'rgba(223,81,76,'; // red
-  const PE = 'rgba(76,175,80,'; // green
-  const GRID = '78px 1fr 78px 1fr 78px';
   const isChange = mode === 'change';
-
-  // One diverging bar. Positive change = solid; negative (unwind) = hollow.
-  const Bar = ({ pct, side, negative }: { pct: number; side: 'ce' | 'pe'; negative: boolean }) => {
-    const rgba = side === 'ce' ? CE : PE;
-    return (
-      <div style={{ display: 'flex', justifyContent: side === 'ce' ? 'flex-end' : 'flex-start', alignItems: 'center', height: '100%' }}>
-        <div style={{
-          width: `${Math.max(1.5, pct)}%`, height: 12, borderRadius: 'var(--sdl-radius-sm)',
-          background: negative ? 'transparent' : rgba + '0.72)',
-          border: negative ? `1px solid ${rgba}0.85)` : 'none',
-        }} />
-      </div>
-    );
-  };
-
-  const Num = ({ v, signed, side }: { v: number; signed?: boolean; side: 'ce' | 'pe' }) => (
-    <span style={{
-      fontSize: 11.5, fontVariantNumeric: 'tabular-nums',
-      color: signed ? (v > 0 ? k.green : v < 0 ? k.red : k.dim) : k.text,
-      textAlign: side === 'ce' ? 'right' : 'left', width: '100%', display: 'block',
-    }}>
-      {signed && v > 0 ? '+' : ''}{v.toFixed(2)}
-    </span>
-  );
 
   if (!isLive && !allowPlaceholder) return <p role="status" style={{padding:16,color:k.dim}}>No verified KITE option-chain data available for this underlying. Original sample mode is disabled in research views.</p>;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: k.bg, fontFamily: k.fontFamily }}>
       {/* Header */}
-      <div style={{ padding: '12px 16px 4px', display: 'flex', alignItems: 'baseline', gap: 10 }}>
+      <div style={{ padding: '12px 16px 4px', display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
         <span style={{ fontSize: 16, fontWeight: 600, color: 'var(--k-ink-1)' }}>{name}</span>
         <span style={{ fontSize: 'var(--sdl-type-body-size)', fontWeight: 500, color: k.text, fontVariantNumeric: 'tabular-nums' }}>
           {spot.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
@@ -212,17 +213,21 @@ export function OIView({ symbol, mode, allowPlaceholder=true }: { symbol: string
       {/* Expiry pills */}
       <div style={{ display: 'flex', gap: 4, padding: '0 16px 8px', flexWrap: 'wrap' }}>
         {expiryPills.map((e, idx) => (
-          <span
+          <button
+            type="button"
+            aria-pressed={selIdx === idx}
+            disabled={!isLive && idx !== 0}
             key={e + idx}
             onClick={() => setExpiry(idx)}
             style={{
-              fontSize: 'var(--sdl-type-footnote-size)', cursor: 'pointer', padding: '4px 10px', borderRadius: 'var(--sdl-radius-lg)', whiteSpace: 'nowrap',
+              minHeight: 44, minWidth: 44, border: 0, fontFamily: 'inherit',
+              fontSize: 'var(--sdl-type-footnote-size)', cursor: !isLive && idx !== 0 ? 'default' : 'pointer', padding: '4px 10px', borderRadius: 'var(--sdl-radius-lg)', whiteSpace: 'nowrap',
               background: selIdx === idx ? '#e7f0fe' : 'transparent',
               color: selIdx === idx ? k.blue : k.text, fontWeight: selIdx === idx ? 500 : 400,
             }}
           >
             {e}
-          </span>
+          </button>
         ))}
       </div>
 

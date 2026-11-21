@@ -570,6 +570,7 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
     "Reload with a slow background query and check the shell becomes usable after authentication and required stages complete."
   ],
   "validation": [
+    "PR #754 OI chart: production build and three focused tests passed. Two-expiry Chromium fixture verified keyboard activation and target size at all six widths.",
     "PR #754 loader follow-up: production build passed, 18 focused checks passed, and Chromium verified off/system startup media selection and disposal after readiness. See frontend-performance-audit.md.",
     "PR #754 runtime follow-up: prevent scroll timer churn, skip unnecessary theme probe mutations, reuse WebGL staging arrays. Seven focused tests passed; device frame-rate measurements remain open.",
     "Follow-up on PR #754: repeated ready notifications now skip already-ready stages. All five startup curtain tests and the production build passed. GitHub UI workflow attempt 2 ended with no runner and zero steps.",
