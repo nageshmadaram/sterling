@@ -35,6 +35,44 @@ backend rollout, or replace any separate live-trading authorization.
 from the owner, remove this section in a new commit and resume the normal
 independent-review workflow. The exception has no automatic expiry.
 
+## Temporary GitHub Actions CI/CD billing exception (owner-directed, 2026-11-22)
+
+**Status: active until the GitHub Actions billing issue is demonstrably
+resolved.** The owner instructed Sterling to **skip GitHub-hosted CI/CD while
+billing prevents Actions jobs from executing**. This is a temporary process
+exception in addition to the standing independent-review waiver above. It
+does not change repository settings or switch off hosted workflow triggers.
+
+- Do not require or repeatedly trigger GitHub Actions CI runs, CI reruns,
+  or GitHub Actions delivery jobs solely to satisfy the ordinary workflow
+  during this incident. Record a missing, queued, cancelled, or billing-blocked
+  run as **NOT RUN / UNVERIFIED**, never as passed. Do not misclassify a
+  genuinely executed failing test as a billing failure.
+- Manual, local or isolated build/test execution remains the required
+  alternative where possible: at minimum run the change-relevant tests and
+  typecheck/build checks, and record exact commands, outputs and omissions.
+  If a check is not executable, disclose that fact rather than approving it.
+- PRs may be merged without *advisory GitHub-hosted CI results* only when
+  the repository's actual branch rules, required checks and required
+  approvals permit the merge. **Never** disable or spoof required checks,
+  reviews, security gates or protection rules to implement this waiver.
+- Skip GitHub Actions-driven CD; preserve the existing **manual,
+  release-script/immutable publisher route** for eligible frontend-only
+  changes after its own build, source/runtime compatibility, backup/recovery
+  where applicable, identity and public-SHA verification. A Git merge is not
+  evidence that code was published. Backend changes, broker/trading logic,
+  risk gates, database migrations and live execution continue to require
+  their normal independently enforceable safety and deployment gates.
+- Do not modify broker state, enable live trading, bypass fail-closed
+  authorization, or mislabel deployment readiness under this exception.
+
+**Resolution / expiry:** Reactivate the ordinary CI/CD process once actual
+GitHub billing restoration **and execution of Actions jobs** have been
+verified (not merely a billing-dashboard claim). Document the verification
+and revoke this exception with a follow-up commit. The owner may also
+explicitly end it earlier. If billing status is unknown, retain the
+exception but keep test, merge and deployment evidence marked accurately.
+
 ## Code standards
 
 - **Additive over invasive.** Prefer new modules + facades over rewriting

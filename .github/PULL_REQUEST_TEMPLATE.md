@@ -16,6 +16,19 @@ Describe the change for someone who uses Sterling but does not work on its code.
 **Outstanding limitations:** (unknown behavior, environmental blockers, incomplete tests)
 **Trading safety impact:** (confirm whether this affects execution, data, permissions, or the release manager)
 
+## Temporary process exceptions (when applicable)
+
+**Manual independent review:** `OWNER WAIVER ACTIVE` until expressly revoked;
+do not state an independent review was completed unless it was.
+
+**GitHub Actions CI/CD billing incident:** `ACTIVE / RESOLVED / UNKNOWN`.
+During the owner-directed billing exception, list GitHub-hosted CI/CD checks
+as `NOT RUN / BILLING-BLOCKED` only when supported by actual evidence;
+otherwise use `UNVERIFIED`. Record local tests, build/typecheck evidence,
+release compatibility verification, and missing checks separately.
+Required GitHub checks/approvals and production safety gates are **not**
+waived. A merge does not prove publication.
+
 ## Changelog publication requirement
 
 The installed app creates its history from the committed first-parent Git log, not directly from GitHub PR descriptions. For a squash merge, **copy the following fields into the final squash commit body** so the in-app Changelog can show them:
