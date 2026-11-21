@@ -71,12 +71,22 @@ it('keeps drawer pins discoverable without affecting standalone group defaults',
 it('does not dismiss the application drawer when navigation rejects unsaved changes',()=>{
   const actions=callbacks();
   actions.onNavigate.mockReturnValue(false);
-  const event=vi.spyOn(HTMLElement.prototype,'dispatchEvent');
-  render(<KiteSidebarNavigation activeNav="dashboard" {...actions}/>);
-  fireEvent.click(screen.getByRole('button',{name:'Pinned Positions'}));
-  expect(actions.onNavigate).toHaveBeenCalledWith('positions');
-  expect(event.mock.calls.some(call=>call[0]?.type==='sterling-sidebar-action')).toBe(false);
-  event.mockRestore();
+  const host=document.createElement('div');
+  host.id='sterling-kite-navigation';
+  document.body.append(host);
+  const dismissed=vi.fn();
+  host.addEventListener('sterling-sidebar-action',dismissed);
+  try {
+    render(<KiteSidebarNavigation activeNav="dashboard" {...actions}/>);
+    fireEvent.click(screen.getByRole('button',{name:'Pinned Positions'}));
+    expect(actions.onNavigate).toHaveBeenCalledWith('positions');
+    expect(dismissed).not.toHaveBeenCalled();
+    actions.onNavigate.mockReturnValue(true);
+    fireEvent.click(screen.getByRole('button',{name:'Pinned Orders'}));
+    expect(dismissed).toHaveBeenCalledOnce();
+  } finally {
+    host.remove();
+  }
 });
 
 it('renders each pinned destination only once across all workflow groups',()=>{
