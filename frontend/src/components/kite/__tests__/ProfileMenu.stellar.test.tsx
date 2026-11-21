@@ -128,6 +128,8 @@ describe('Stellar account completion', () => {
     expect(screen.queryByRole('region',{name:'My profile'})).toBeNull();
     expect(screen.queryByRole('region',{name:'Account security'})).toBeNull();
     expect(screen.queryByRole('tablist',{name:'Account settings sections'})).toBeNull();
+    expect(screen.queryByRole('region',{name:'Navigation & shortcuts'})).toBeNull();
+    expect(screen.queryByText('Navigation & Bookmarks')).toBeNull();
     expect(window.location.search).toBe('?filter=open&account=appearance');
     await act(async () => {await vi.dynamicImportSettled();});
     expect(await screen.findByRole('region',{name:'Themes and appearance'})).toBeVisible();
