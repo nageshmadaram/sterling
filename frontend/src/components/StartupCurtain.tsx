@@ -9,6 +9,9 @@ export function hasStartupCompleted(){return completed;}
 function reconcile(){
  cancelAnimationFrame(frame);
  if(!mounted||pending.size){document.documentElement.dataset.startup='loading';document.getElementById('root')?.setAttribute('inert','');return;}
+ // An initial-only stage may mount or unmount after startup. Preserve the
+ // existing ready state without waking listeners or scheduling more frames.
+ if(completed && document.documentElement.dataset.startup==='ready')return;
  frame=requestAnimationFrame(()=>{frame=requestAnimationFrame(()=>{
   if(pending.size)return;
   completed=true;

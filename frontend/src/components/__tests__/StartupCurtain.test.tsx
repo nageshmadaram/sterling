@@ -59,3 +59,27 @@ it('releases a ready shell while a background query is still fetching', async ()
     client.clear();
   }
 });
+
+it('publishes readiness once per transition and ignores later initial-only work', async () => {
+  const ready = vi.fn();
+  window.addEventListener('sterling-startup-ready', ready);
+  function Gates({ media, auth }: { media: boolean; auth: boolean }) {
+    useStartupPending(media, true);
+    useStartupPending(auth);
+    return <StartupCurtain/>;
+  }
+  try {
+    const ui = render(<Gates media={false} auth={false}/>);
+    await act(() => vi.advanceTimersByTimeAsync(32));
+    ui.rerender(<Gates media auth={false}/>);
+    await act(() => vi.advanceTimersByTimeAsync(32));
+    expect(ready).toHaveBeenCalledTimes(1);
+    ui.rerender(<Gates media auth/>);
+    expect(document.documentElement.dataset.startup).toBe('loading');
+    ui.rerender(<Gates media auth={false}/>);
+    await act(() => vi.advanceTimersByTimeAsync(32));
+    expect(ready).toHaveBeenCalledTimes(2);
+  } finally {
+    window.removeEventListener('sterling-startup-ready', ready);
+  }
+});
