@@ -13,7 +13,7 @@ test('footer i opens a resizable scrolling information sheet without a Historica
   const footer=page.locator('#sterling-mobile-footer');
   await expect(footer.getByRole('button',{name:'Data and strategy information'})).toBeVisible();
   await footer.getByRole('button',{name:'Data and strategy information'}).click();
-  const dialog=page.getByRole('dialog',{name:'KITE data and strategy information'});
+  const dialog=page.getByRole('dialog',{name:'Arc data and strategy information'});
   await expect(dialog).toBeVisible();
   const grip=dialog.getByRole('slider',{name:'Data and strategy information window height'});
   await expect(grip).toHaveAttribute('aria-valuenow','100');
