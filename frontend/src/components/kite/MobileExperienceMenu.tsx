@@ -3,9 +3,6 @@ import {createPortal} from 'react-dom';
 import {useExperienceOptions} from '../../store/useExperienceOptions';
 import {NAV_OPTIONS,orderedNavigation} from '../../store/useExperienceOptions';
 import {AccountMenu} from '../AccountMenu';
-import {useAppearance} from '../../appearance/store';
-import {useTheme} from '../../store/useStore';
-import {isActiveWorkbenchAppearance} from '../../styles/workbenchTheme';
 import type {NavItem} from './KiteLayout';
 
 const pages=NAV_OPTIONS.map(([id,label])=>({id,label}));
@@ -20,10 +17,6 @@ export function MobileExperienceMenu({activeNav,onNavClick,onSearch}:{
   onSearch?:()=>void;
 }){
   const options=useExperienceOptions(s=>s.options);
-  const preset=useAppearance(s=>s.settings.preset);
-  const theme=useTheme();
-  const hasShellDrawer=isActiveWorkbenchAppearance(preset,theme)||
-    (preset==='lightv2'&&theme==='light');
   const [host,setHost]=useState<HTMLElement|null>(null);
   useEffect(()=>setHost(document.getElementById('sterling-mobile-header-actions')),[]);
   // Preserve the route owner's eligibility gates and don't accidentally
