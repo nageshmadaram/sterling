@@ -7,17 +7,19 @@ import {useStore} from '../../../store/useStore';
 vi.mock('../ProfileMenu',()=>({useSterlingProfile:()=>({data:{username:'Member',photo:''}})}));
 beforeEach(()=>{useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:''});localStorage.clear();useExperienceOptions.setState({options:readExperienceOptions()});HTMLDialogElement.prototype.showModal=function(){this.setAttribute('open','');};HTMLDialogElement.prototype.close=function(){this.removeAttribute('open');};});
 afterEach(()=>{cleanup();useAppearance.getState().replace(DEFAULT_APPEARANCE);useStore.getState().setTheme('light');});
-it('places account and navigation in the same header menu, with hidden tools omitted',()=>{
+it('separates account options from the navigation drawer',()=>{
   const options=useExperienceOptions.getState().options;useExperienceOptions.setState({options:{...options,navHidden:['astro']}});
   const navigate=vi.fn();
   render(<><div id="sterling-mobile-header-actions"/><MobileExperienceMenu activeNav="dashboard" onNavClick={navigate} tools={[{id:'astro',label:'Astrology'},{id:'orders',label:'Orders'}]}/></>);
   expect(document.getElementById('sterling-mobile-header-actions')?.querySelector('.account-menu-trigger')).toBeTruthy();
   fireEvent.click(screen.getByRole('button',{name:'Menu'}));
   expect(screen.queryByRole('button',{name:'Astrology'})).toBeNull();
-  expect(screen.getAllByRole('button',{name:'Orders'})).toHaveLength(1);
+  expect(screen.queryByRole('button',{name:'Orders'})).toBeNull();
   expect(screen.getByRole('button',{name:'Profile & security'})).toBeVisible();
   expect(screen.getByRole('button',{name:'Light'})).toBeVisible();
-  fireEvent.click(screen.getByRole('button',{name:'Orders'}));
+  fireEvent(window,new Event('sterling-home'));
+  fireEvent.click(screen.getByRole('button',{name:'Open navigation'}));
+  fireEvent.click(screen.getAllByRole('button',{name:'Orders'})[0]);
   expect(navigate).toHaveBeenCalledWith('orders');
   expect(screen.queryByRole('dialog')).toBeNull();
 });

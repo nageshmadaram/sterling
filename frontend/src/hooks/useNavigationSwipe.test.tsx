@@ -1,10 +1,18 @@
 // @vitest-environment jsdom
-import {afterEach,describe,expect,it,vi} from 'vitest';
+import {beforeEach,afterEach,describe,expect,it,vi} from 'vitest';
 import {cleanup,fireEvent,render} from '@testing-library/react';
 import {useRef} from 'react';
 import {useNavigationSwipe} from './useNavigationSwipe';
 
-afterEach(cleanup);
+beforeEach(() => {
+  if (!window.PointerEvent) vi.stubGlobal('PointerEvent', class extends MouseEvent {
+    constructor(type: string, init: PointerEventInit) {
+      super(type, init);
+      Object.assign(this, {pointerId:init.pointerId, pointerType:init.pointerType, isPrimary:init.isPrimary});
+    }
+  });
+});
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 function Harness({open=false,onOpen,onClose}:{
   open?:boolean;onOpen:()=>void;onClose:()=>void;
 }) {

@@ -5016,7 +5016,7 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
     if(value){
       const video=document.getElementById('video-player');
       // Safari may pause a hidden preview: retry after the stage opens.
-      if(video&&preferNativeHls(video)&&video.paused&&video.readyState>=1&&
+      if(video && typeof preferNativeHls === 'function' && preferNativeHls(video) && video.paused&&video.readyState>=1&&
          video.src&&!tvUserPaused&&!video.error)
         Promise.resolve(video.play()).catch(() => showTvPlaybackPrompt('Tap to play live TV'));
       returnFocus=document.activeElement;now.querySelector('button').focus();

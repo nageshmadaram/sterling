@@ -88,15 +88,11 @@ it('offers the system Telegram bot on the administrator\'s Telegram tab only',as
 });
 
 
-it('puts one shared GitHub setup in the administrator section',async()=>{
- const base=api.get.getMockImplementation()!;
- api.get.mockImplementation(async(url:string)=>url==='/api/v1/ops/github-connection'?{connected:false,configured:false,can_configure:true,access_allowed:true}:base(url));
+it('keeps shared release configuration out of the user administration tabs',async()=>{
  show();await screen.findByRole('heading',{name:'Member'});
- fireEvent.click(within(screen.getByRole('navigation',{name:'Administration sections'})).getByRole('button',{name:'GitHub'}));
- expect(await screen.findByLabelText('GitHub App client ID')).toBeVisible();
- expect(screen.getByLabelText('GitHub App private-key file (.pem)')).toBeVisible();
- expect(screen.getByRole('link',{name:'Register a GitHub App ↗'})).toBeVisible();
- expect(screen.queryByRole('combobox',{name:'Assigned Sterling user'})).toBeNull();
+ const sections=screen.getByRole('navigation',{name:'Administration sections'});
+ expect(within(sections).queryByRole('button',{name:'GitHub'})).toBeNull();
+ expect(screen.queryByLabelText('GitHub App client ID')).toBeNull();
 });
 
 it('uses selected-user GitHub tab for viewing access, without per-user credentials',async()=>{
@@ -123,7 +119,7 @@ it('does not offer GitHub access changes for an inactive selected user',async()=
 it('renders a semantic interactive authorization model without changing any grant',async()=>{
  show();
  await screen.findByRole('heading',{name:'Member'});
- expect(screen.getByRole('heading',{name:'One administrator. Three Sterling experiences.'})).toBeVisible();
+ expect(screen.getByRole('heading',{name:'One administrator. Three SterlingHQ experiences.'})).toBeVisible();
  const toggle=screen.getByRole('button',{name:'Explore access layers'});
  expect(toggle).toHaveAttribute('aria-pressed','false');
  fireEvent.click(toggle);
@@ -138,8 +134,8 @@ it('labels only server-certified tiers and filters by them',async()=>{
   :base(url));
  show();
  await screen.findByRole('heading',{name:'Member'});
- expect(screen.getAllByText('Sterling Basic').length).toBeGreaterThan(0);
- fireEvent.change(screen.getByRole('combobox',{name:'Account tier'}),{target:{value:'Sterling Pro+'}});
+ expect(screen.getAllByText('SterlingHQ Basic').length).toBeGreaterThan(0);
+ fireEvent.change(screen.getByRole('combobox',{name:'Account tier'}),{target:{value:'SterlingHQ Pro+'}});
  expect(screen.getByText('No users match your search.')).toBeVisible();
  expect(api.put).not.toHaveBeenCalled();
 });
@@ -161,17 +157,17 @@ it('keeps an unsaved access draft when a tier shortcut is cancelled',async()=>{
  await screen.findByRole('heading',{name:'Member'});
  fireEvent.click(screen.getByRole('button',{name:'Access'}));
  fireEvent.click(await screen.findByRole('checkbox',{name:'Allow kite access'}));
- const tiers=screen.getByRole('region',{name:'Observed Sterling account tiers'});
- fireEvent.click(within(tiers).getByRole('button',{name:/Sterling Basic/}));
+ const tiers=screen.getByRole('region',{name:'Observed SterlingHQ account tiers'});
+ fireEvent.click(within(tiers).getByRole('button',{name:/SterlingHQ Basic/}));
  const dialog=await screen.findByRole('alertdialog',{name:'Discard unsaved changes?'});
  fireEvent.click(within(dialog).getByRole('button',{name:'Cancel'}));
  expect(screen.getByRole('checkbox',{name:'Allow kite access'})).toBeChecked();
  expect(screen.getByRole('combobox',{name:'Account tier'})).toHaveValue('all');
- fireEvent.click(within(tiers).getByRole('button',{name:/Sterling Basic/}));
+ fireEvent.click(within(tiers).getByRole('button',{name:/SterlingHQ Basic/}));
  fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button',{name:'Discard'}));
  await waitFor(()=>expect(screen.queryByRole('checkbox',{name:'Allow kite access'})).toBeNull());
- expect(screen.getByRole('combobox',{name:'Account tier'})).toHaveValue('Sterling Basic');
- expect(within(tiers).getByRole('button',{name:/Sterling Basic/})).toHaveAttribute('aria-pressed','true');
+ expect(screen.getByRole('combobox',{name:'Account tier'})).toHaveValue('SterlingHQ Basic');
+ expect(within(tiers).getByRole('button',{name:/SterlingHQ Basic/})).toHaveAttribute('aria-pressed','true');
  expect(api.put).not.toHaveBeenCalled();
 });
 

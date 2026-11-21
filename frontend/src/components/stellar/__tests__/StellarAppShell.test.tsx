@@ -118,7 +118,8 @@ it('uses the mobile hierarchy trigger and SterlingHQ wordmark without replacing 
   fireEvent.click(screen.getByRole('button',{name:'SterlingHQ choose workspace'}));
   expect(choose).toHaveBeenCalledOnce();
   fireEvent.click(trigger);
-  expect(screen.getByRole('button',{name:'Close navigation'})).toBeInTheDocument();
+  expect(trigger).toHaveAccessibleName('Close navigation');
+  expect(trigger).toHaveAttribute('aria-expanded','true');
 });
 
 it('accepts command shortcuts only from the currently authorized media frame',()=>{

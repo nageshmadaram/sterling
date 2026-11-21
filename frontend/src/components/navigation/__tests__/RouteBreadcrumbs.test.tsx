@@ -9,7 +9,7 @@ it('supports arbitrary ancestor depth with independent, text-only navigation',()
     {label:'Analysis',onSelect:b},{label:'History'},
   ]}/>);
   const path=screen.getByRole('navigation',{name:'Breadcrumb'});
-  expect(path.textContent).toContain('Home / PCR / Analysis / History');
+  expect(Array.from(path.children, item => item.textContent?.trim())).toEqual(['Home','PCR','Analysis','History']);
   fireEvent.click(screen.getByRole('button',{name:'Analysis'}));
   expect(b).toHaveBeenCalledOnce();
   fireEvent.click(screen.getByRole('button',{name:'PCR'}));
@@ -17,5 +17,5 @@ it('supports arbitrary ancestor depth with independent, text-only navigation',()
   fireEvent.click(screen.getByRole('button',{name:'Home'}));
   expect(home).toHaveBeenCalledOnce();
   expect(screen.queryByRole('button',{name:'History'})).toBeNull();
-  expect(path.querySelector('[aria-current="page"]')?.textContent).toBe('History');
+  expect(path.querySelector('[aria-current="page"]')?.textContent?.trim()).toBe('History');
 });
