@@ -1498,6 +1498,9 @@ for(const blocked of [false,true])test(`iPhone native TV HLS ${blocked?'offers t
     };
   });
   const frame=await openPlayer(page,'tv',{},true);
+  // Keep the synthetic manifest pending: only the native play request and
+  // controls are under test, not a third-party decoder or network response.
+  await page.route('https://stream-fixture.invalid/iphone-live.m3u8',()=>new Promise(()=>{}));
   await frame.locator('body').evaluate((reject)=>{
     const w=window as any;
     w.__iphoneNativeCalls=[];
