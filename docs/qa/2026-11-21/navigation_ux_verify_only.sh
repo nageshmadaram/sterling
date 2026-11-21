@@ -18,14 +18,20 @@ git fetch --no-tags origin "refs/heads/$SOURCE:$REF"
 [[ "$(git rev-parse "$REF")" == "$TARGET" ]] || {
   echo "BLOCKED: feature head changed. Re-review exact SHA." >&2; exit 2;
 }
-BASE="$(git rev-parse --verify "$TARGET^")"
-git diff-tree --no-commit-id --name-only -r "$TARGET" >/dev/null
 FREE="$(df -Pk . | awk 'NR==2 {print $4}')"
 [[ "$FREE" =~ ^[0-9]+$ ]] && ((FREE>=2097152)) || {
   echo "BLOCKED: less than 2GiB free for isolated test build" >&2; exit 2;
 }
 WORK="$(mktemp -d /tmp/sterling-nav-test-only-XXXXXXXX)"
 cleanup(){
+  # Retain browser traces/screenshots outside the isolated worktree.
+  QA_DIR="$ROOT/.runtime/qa/navigation-ux-$TARGET"
+  if [[ -d "$WORK/source/frontend/test-results" ]]; then
+    mkdir -p "$QA_DIR" &&
+      cp -a "$WORK/source/frontend/test-results" "$QA_DIR/" ||
+      echo "WARNING: unable to retain browser test artifacts" >&2
+    echo "QA_ARTIFACTS=$QA_DIR"
+  fi
   git worktree remove --force "$WORK/source" >/dev/null 2>&1 || true
   rm -rf -- "$WORK"
 }
