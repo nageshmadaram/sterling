@@ -407,6 +407,10 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                       new CustomEvent('sterling-open-information',{detail:'help'})));}}>
                       <Glyph name="help" size={18}/><span>Help & access</span><Glyph name="chevron-right" size={16}/>
                     </button>
+                    <button type="button" onClick={()=>{close();requestAnimationFrame(()=>window.dispatchEvent(
+                      new CustomEvent('sterling-open-information',{detail:'about'})));}}>
+                      <Glyph name="info" size={18}/><span>About SterlingHQ</span><Glyph name="chevron-right" size={16}/>
+                    </button>
                     {!install.installed && <button type="button" onClick={()=>{
                       if(install.prompt)void install.prompt.prompt();
                       else setInstallNote(/iPhone|iPad/.test(navigator.userAgent)
