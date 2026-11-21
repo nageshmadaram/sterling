@@ -354,7 +354,25 @@ test('configured PCR is Home: breadcrumbs and mobile Home both return to PCR',as
   // for the workbench first avoids confusing startup with routing failure.
   // Keep the PCR assertion mandatory; do not silently fall back to Dashboard.
   const pcr=page.locator('.kite-pcr .kp-desk-route .sx-route-breadcrumb');
-  await expect(pcr).toContainText('PCR Desk',{timeout:15000});
+  try {
+    await expect(pcr).toContainText('PCR Desk',{timeout:15000});
+  } catch(error) {
+    // No credential, account or broker values are logged: only the synthetic
+    // fixture's navigation state, useful when PCR does not mount on mobile.
+    const diagnostics=await page.evaluate(()=>{
+      const stored=JSON.parse(localStorage.getItem('kite-settings')||'{}');
+      return {
+        route:location.pathname+location.search,
+        configuredHome:stored?.state?.defaultSection??null,
+        savedModule:sessionStorage.getItem('sterling.page.workspace.nav'),
+        workbenchView:document.querySelector('.st-kite')?.getAttribute('data-view')??null,
+        renderedModules:[...document.querySelectorAll('[data-module]')].map(node=>node.getAttribute('data-module')),
+        headings:[...document.querySelectorAll('.st-kite h1')].map(node=>node.textContent?.trim()).slice(0,4),
+      };
+    });
+    console.error('PCR_HOME_NAVIGATION_DIAGNOSTICS',JSON.stringify(diagnostics));
+    throw error;
+  }
   await page.evaluate(()=>window.dispatchEvent(new CustomEvent('kite-nav-click',{detail:'todo'})));
   await expect(page).toHaveURL(/[?&]page=todo(?:&|$)/);
   await expect(trail.getByText('To-do',{exact:true})).toBeVisible();
