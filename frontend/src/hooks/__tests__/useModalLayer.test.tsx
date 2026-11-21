@@ -70,3 +70,24 @@ it('preserves the active layer and restores the shared container style on final 
   expect(ui.container.style.zIndex).toBe('17');
   expect(ui.container.style.getPropertyPriority('z-index')).toBe('important');
 });
+
+function RadioDialog() {
+  const panel = useRef<HTMLDivElement>(null);
+  useModalLayer(true, panel, () => {});
+  return <div role="dialog" ref={panel}>
+    <label><input type="radio" name="mode"/>List</label>
+    <label><input type="radio" name="mode" defaultChecked/>Grid</label>
+    <button>Done</button>
+  </div>;
+}
+
+it('uses the selected radio as the group tab stop when opening and wrapping', () => {
+  render(<RadioDialog/>);
+  const selected = screen.getByRole('radio', {name: 'Grid'});
+  expect(selected).toHaveFocus();
+  fireEvent.keyDown(selected, {key: 'Tab', shiftKey: true});
+  const done = screen.getByRole('button', {name: 'Done'});
+  expect(done).toHaveFocus();
+  fireEvent.keyDown(done, {key: 'Tab'});
+  expect(selected).toHaveFocus();
+});

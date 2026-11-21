@@ -25,7 +25,7 @@ function modalControls(panel: HTMLElement | null) {
     displayed.set(element, result);
     return result;
   }
-  return [...candidates].filter(el => {
+  const controls = [...candidates].filter(el => {
     if (el.matches(':disabled') || el.closest('[inert],[hidden]')) return false;
     const summary = el.tagName === 'SUMMARY' &&
       el.parentElement?.tagName === 'DETAILS' && el.parentElement.querySelector(':scope > summary') === el;
@@ -35,6 +35,12 @@ function modalControls(panel: HTMLElement | null) {
           !ancestor.querySelector(':scope > summary')?.contains(el)) return false;
     }
     return isDisplayed(el) && getComputedStyle(el).visibility === 'visible';
+  });
+  const selectedRadios = controls.filter((el): el is HTMLInputElement =>
+    el instanceof HTMLInputElement && el.type === 'radio' && el.checked && !!el.name);
+  return controls.filter(el => {
+    if (!(el instanceof HTMLInputElement) || el.type !== 'radio' || el.checked || !el.name) return true;
+    return !selectedRadios.some(selected => selected.name === el.name && selected.form === el.form);
   }).sort((a,b) => (a.tabIndex > 0 ? a.tabIndex : Infinity) - (b.tabIndex > 0 ? b.tabIndex : Infinity));
 }
 /** Shared focus, scroll and background behavior for portalled application dialogs. */
