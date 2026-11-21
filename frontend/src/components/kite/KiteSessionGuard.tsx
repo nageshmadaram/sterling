@@ -330,7 +330,7 @@ export function KiteSessionGuard({ onOpenAccountSettings }: { onOpenAccountSetti
              <button type="button" disabled={logout.isPending} onClick={()=>{
                void signOutThisBrowser(disconnectPushDevice).then(()=>window.location.reload());
              }}>Sign out of SterlingHQ instead · keep Kite connected</button>
-           </div>
+           </div>}
           <details className="kite-session-tools">
             <summary>Connection diagnostics</summary>
             <EgressAddressRow />

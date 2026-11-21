@@ -23,7 +23,7 @@ export function StellarHub({session, onNavigate, githubAllowed=false}: {githubAl
   const available = (['kite','radio','tv'] as Workspace[]).filter(workspace => session.features[workspace] && session.visibility?.[workspace] !== false);
   const requestable = (['kite','radio','tv'] as Workspace[]).filter(workspace => workspace !== 'kite' && !session.features[workspace] && session.visibility?.[workspace] !== false);
   const name = profile.data?.display_name || profile.data?.username || session.username;
-  return <main id="sterling-main" className="st-hub" aria-label="Sterling workspace hub" tabIndex={-1}>
+  return <main id="sterling-main" className="st-hub" aria-label="SterlingHQ workspace hub" tabIndex={-1}>
     <header className="st-page-heading sx-hub-hero" data-experience={available.includes('kite')?'connected':'media'}>
       <div className="sx-hub-hero-content">
         <p className="st-eyebrow">YOUR STERLING EXPERIENCE</p>

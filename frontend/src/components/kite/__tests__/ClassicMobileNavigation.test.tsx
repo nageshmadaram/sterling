@@ -30,7 +30,7 @@ describe('Classic mobile navigation discovery',()=>{
     expect(within(drawer).getByText('Trading').closest('details')).not.toHaveAttribute('open');
     expect(within(drawer).getByText('Research').closest('details')).not.toHaveAttribute('open');
     expect(within(drawer).getByText('System').closest('details')).not.toHaveAttribute('open');
-    fireEvent.click(within(drawer).getByRole('button',{name:'Positions'}));
+    fireEvent.click(within(pinned!).getByRole('button',{name:'Positions'}));
     expect(navigate).toHaveBeenCalledWith('positions');
     expect(screen.queryByRole('dialog',{name:'Arc navigation'})).toBeNull();
   });
@@ -42,7 +42,9 @@ describe('Classic mobile navigation discovery',()=>{
     render(<ClassicMobileNavigation activeNav="dashboard" onNavClick={vi.fn()}/>);
     fireEvent.click(screen.getByRole('button',{name:'Open navigation'}));
     const drawer=screen.getByRole('dialog',{name:'Arc navigation'});
-    expect(within(drawer).getByRole('button',{name:'PCR'})).toBeInTheDocument();
+    const pinned=within(drawer).getByText('Pinned').closest('details');
+    expect(pinned).not.toBeNull();
+    expect(within(pinned!).getByRole('button',{name:'PCR'})).toBeInTheDocument();
     expect(within(drawer).queryByRole('button',{name:'Options Intelligence'})).toBeNull();
   });
 
