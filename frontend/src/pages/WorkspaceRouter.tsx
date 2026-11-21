@@ -295,7 +295,7 @@ export function WorkspaceRouter() {
     'administration-root-page');
   const page = <>
     {policy.isLoading || (current==='github'&&capabilities.isLoading) ? <StartupPending/> : !session ? <main className="workspace-state"><h1>{accessInterrupted?'Reconnecting to SterlingHQ':'Access could not be verified'}</h1><p role="alert">{accessInterrupted?'SterlingHQ could not finish the access check. Retry to verify your connection.':policy.error?.message || 'Try the connection again.'}</p><button onClick={() => void policy.refetch()}>Retry</button></main> :
-      <PreferenceGate key={session.user_id} userId={session.user_id}>
+      <PreferenceGate key={`workspace-policy:${session.user_id}`} userId={session.user_id}>
         <WorkbenchPreferenceOwner userId={session.user_id}/>
         <WorkspaceEntryChooser key={`${session.user_id}:${destination}`} startup={destination === 'home' && !session.administrator} open={chooserOpen}
           onClose={() => setChooserOpen(false)}>{dialogChooser}</WorkspaceEntryChooser>
@@ -315,7 +315,7 @@ export function WorkspaceRouter() {
     {/* Account editing has its own authenticated API. Preserve a crop/draft
         across a failed workspace-policy poll; protected workspaces above
         still fail closed until the current policy can be verified. */}
-    {session && <ProfileMenu key={session.user_id} hiddenTrigger mediaKind={current==='tv'||current==='radio'?current:undefined} />}
+    {session && <ProfileMenu key={`profile-menu:${session.user_id}`} hiddenTrigger mediaKind={current==='tv'||current==='radio'?current:undefined} />}
   </>;
   // Hard authorization boundary: on an authoritative identity refusal,
   // unmount the ENTIRE workspace shell, including any retained desktop media
