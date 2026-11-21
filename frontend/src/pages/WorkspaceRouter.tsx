@@ -3,7 +3,7 @@ import {WorkbenchPreferenceOwner} from '../components/stellar/WorkbenchPreferenc
 import {ControlHome} from '../control/ControlHome';
 import {isControlPreset} from '../styles/controlTheme';
 import {useConfigurationCapabilities,configurationAllowed} from '../hooks/useConfigurationCapabilities';
-import {useLayoutEffect,useRef} from 'react';
+import {useLayoutEffect,useRef,useSyncExternalStore} from 'react';
 import { syncBrowserChrome } from '../utils/browserChrome';
 import {useAppearance, applyAppearance} from '../appearance/store';
 import {useTheme} from '../store/useStore';
@@ -15,7 +15,7 @@ import {Icons8Loader} from '../components/icons8/Icons8Loader';
 import {useMediaBackBoundary} from '../hooks/useRadioBackBoundary';
 import {useMobileBackLayer} from '../hooks/useMobileBackLayer';
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../utils/api';
 import { isMeridianPreset } from '../styles/meridianTheme';
 import { PreferenceGate } from '../components/auth/PreferenceGate';
@@ -78,10 +78,22 @@ export function WorkspaceRouter() {
   useMediaBackBoundary(destination==='radio'||destination==='tv'?destination:null,mediaBack);
   useMobileBackLayer(destination==='radio'&&radioNavDepth>0,mediaBack,`echo-nav-${radioNavDepth}`);
   useMobileBackLayer(destination==='tv'&&tvNavDepth>0,mediaBack,`tv-nav-${tvNavDepth}`);
+  const queryClient=useQueryClient();
+  // Authoritative 401/403 revocations must invalidate the mounted workspace even
+  // when React Query retains stale data after a failed background refetch.
+  // Subscribe to the cache's denial state independently of the data observer:
+  // a cached successful policy is never permission to ignore a newer denial.
+  const subscribePolicy=useCallback((notify:()=>void)=>
+    queryClient.getQueryCache().subscribe(notify),[queryClient]);
+  const cacheDenied=useSyncExternalStore(subscribePolicy,()=>{
+    const error=queryClient.getQueryState(['sterling-session-policy'])?.error as
+      (Error & {status?:number})|null|undefined;
+    return error?.status===401||error?.status===403;
+  },()=>false);
   const policy = useQuery({ queryKey: ['sterling-session-policy'], queryFn: ({signal}) => api.get<SessionPolicy>('/api/v1/auth/me',{signal}), staleTime: 5000, refetchInterval: 10_000, refetchOnWindowFocus: true, retry: (count,error) => ![401,403].includes((error as Error & {status?:number}).status||0)&&count<2, retryDelay: count=>Math.min(500*2**count,2000) });
   const capabilities=useConfigurationCapabilities();
   const accessInterrupted=(policy.error as Error & {code?:string}|null)?.code==='READ_TIMEOUT'||policy.error?.name==='AbortError';
-  const denied=[401,403].includes((policy.error as Error & {status?:number}|null)?.status||0);
+  const denied=cacheDenied||[401,403].includes((policy.error as Error & {status?:number}|null)?.status||0);
   const session = policy.data && !denied && (!policy.isError || Date.now()-policy.dataUpdatedAt<60_000) ? policy.data : undefined;
   const githubAllowed=!!session&&!capabilities.isError&&capabilities.data?.user_id===session.user_id&&
     (configurationAllowed(capabilities.data,'integrations')||configurationAllowed(capabilities.data,'releases'));
