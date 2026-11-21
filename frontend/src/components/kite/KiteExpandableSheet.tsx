@@ -1,23 +1,23 @@
 import React,{useRef,useState} from 'react';
 import { Glyph } from '../../art/glyphs/Glyph';
 
-/** Wind Down parity: a keyboard- and touch-adjustable sheet grip (40–95dvh). */
-export function useKiteSheetHeight(initial=72){
+/** Header-safe footer sheet, with a keyboard/touch-adjustable grip (40–100%). */
+export function useKiteSheetHeight(initial=100){
   const [height,setHeight]=useState(initial);
   const reset=()=>setHeight(initial);
   return {height,setHeight,reset};
 }
 
-export function KiteSheetGrip({height,onHeightChange,label}:{height:number;onHeightChange:(height:number)=>void;label:string}){
-  const drag=useRef<{id:number;y:number;height:number}|null>(null);
-  const clamp=(value:number)=>Math.max(40,Math.min(95,Math.round(value)));
+export function KiteSheetGrip({height,onHeightChange,label,onDismiss}:{height:number;onHeightChange:(height:number)=>void;label:string;onDismiss?:()=>void}){
+  const drag=useRef<{id:number;y:number;height:number;time:number}|null>(null);
+  const clamp=(value:number)=>Math.max(40,Math.min(100,Math.round(value)));
   return <button type="button" className="kite-sheet-grip"
-    role="slider" aria-label={label} aria-valuemin={40} aria-valuemax={95}
+    role="slider" aria-label={label} aria-valuemin={40} aria-valuemax={100}
     aria-valuenow={height} aria-valuetext={`${height}% of screen height`}
     title="Drag to resize, double-click to expand, or use arrow keys"
     onPointerDown={event=>{
       if(event.pointerType==='mouse'&&event.button!==0)return;
-      drag.current={id:event.pointerId,y:event.clientY,height};
+      drag.current={id:event.pointerId,y:event.clientY,height,time:event.timeStamp};
       event.currentTarget.setPointerCapture?.(event.pointerId);
     }}
     onPointerMove={event=>{
@@ -26,11 +26,16 @@ export function KiteSheetGrip({height,onHeightChange,label}:{height:number;onHei
         (drag.current.y-event.clientY)/Math.max(1,window.innerHeight)*100));
     }}
     onPointerUp={event=>{
-      if(drag.current?.id===event.pointerId)drag.current=null;
+      const active=drag.current;
+      if(active?.id!==event.pointerId)return;
+      drag.current=null;
+      const distance=event.clientY-active.y;
+      const velocity=distance/Math.max(1,event.timeStamp-active.time);
+      if(onDismiss&&distance>145&&velocity>.65)onDismiss();
     }}
     onPointerCancel={()=>{drag.current=null;}}
     onLostPointerCapture={()=>{drag.current=null;}}
-    onDoubleClick={()=>onHeightChange(height<90?95:72)}
+    onDoubleClick={()=>onHeightChange(height<90?100:72)}
     onKeyDown={event=>{
       if(!['ArrowUp','ArrowDown','Home','End'].includes(event.key))return;
       event.preventDefault();
@@ -57,7 +62,7 @@ export const KiteSheetFrame=React.forwardRef<HTMLElement,{
       aria-label={label} tabIndex={-1}
       style={{'--kite-sheet-height':`${height}dvh`} as React.CSSProperties}>
       <KiteSheetGrip height={height} onHeightChange={onHeightChange}
-        label={`${title} window height`}/>
+        label={`${title} window height`} onDismiss={onClose}/>
       <header className="sdl-surface__head kite-sheet-header">
         <h2 className="sdl-surface__title">{title}</h2>
         <div className="sdl-surface__actions kite-sheet-header-actions">
