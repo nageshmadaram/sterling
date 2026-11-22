@@ -232,7 +232,9 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
         <div className="sterling-classic-nav-section-items">
           {items.length ? links(items,id) :
             <button type="button" className="sterling-classic-nav-empty"
-              onClick={()=>account('navigation')}>Choose pages to pin</button>}
+              onClick={()=>{setQuery('');setSearchOpen(false);setEditingPins(true);}}>
+              Choose pages to pin
+            </button>}
         </div>
       </div>
     </section>;
