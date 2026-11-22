@@ -1,6 +1,5 @@
 import {BRAND_NAME, BRAND_WORDMARK} from '../../config/brand';
 import type {ReactNode} from 'react';
-import {SterlingLogo} from '../SterlingLogo';
 import type {LoginPresentation} from './loginPresentation';
 
 function PresentationModeIcon({mode}:{mode:LoginPresentation}) {
@@ -35,7 +34,7 @@ export function SterlingPublicFrame({children,phase,presentation,onPresentationC
   </main>;
   return <main id="sterling-main" className="sterling-signin sx-auth" data-auth-phase={phase} data-login-presentation="experience">
     <header className="sx-public-header">
-      <a className="sx-public-brand" href="/login" aria-label="SterlingHQ sign in"><SterlingLogo size={30}/><span>{BRAND_NAME}</span></a>
+      <a className="sx-public-brand" href="/login" aria-label="SterlingHQ sign in"><span className="sx-brand-mark" aria-hidden="true">S</span><span className="sx-brand-name">{BRAND_NAME}</span></a>
       <PresentationPicker value={presentation} onChange={onPresentationChange}/>
     </header>
     <section className="sx-auth-story" aria-label="SterlingHQ introduction">
@@ -55,10 +54,11 @@ export function SterlingPublicFrame({children,phase,presentation,onPresentationC
       <div className="sx-auth-highlights" aria-hidden="true"><span>01 / LISTEN</span><span>02 / WATCH</span><span>03 / YOUR WORKSPACES</span></div>
     </section>
     <section className="sx-auth-panel" aria-label="Account access">
-      <div className="sx-auth-panel-heading"><span className="sx-eyebrow">SECURE ACCESS</span><span className="sx-panel-mark" aria-hidden="true">S / 03</span></div>
+      <div className="sx-auth-panel-heading"><span className="sx-access-badge">Private access</span></div>
       {children}
       <p className="sx-access-note">Workspace availability is determined by your account permissions.</p>
     </section>
+    {typeof window!=='undefined' && window.location.protocol==='https:' && <p className="sx-transport-note"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>HTTPS connection</p>}
     <footer className="sx-public-footer">
       <span>{BRAND_NAME} {new Date().getFullYear()}</span>
       <nav aria-label="Footer information"><a href="/about">About {BRAND_NAME}</a><a href="/help">Support &amp; access</a></nav>

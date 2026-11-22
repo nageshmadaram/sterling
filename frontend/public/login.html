@@ -186,9 +186,187 @@ html[data-login-presentation="experience"] .login-presentation-choice button:foc
  .login-presentation-choice{margin-left:auto}
 }
 
+
+/* Editorial sign-in: style-only integration of the supplied design reference.
+   The Classic mode and the real MFA/refresh/password handlers remain unchanged.
+   No remote fonts, demo submit interceptors, or placeholder navigation. */
+.remember-checkbox,.brand-mark{display:none}
+html:not([data-login-presentation="experience"]) .brand-name{text-transform:uppercase}
+.remember-row{display:flex;align-items:center;gap:9px}
+.password-label-row{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.password-label-row label{margin-bottom:7px}
+.password-help-link{font-size:12px;color:var(--login-action-ink);text-decoration:none;white-space:nowrap}
+.password-help-link:hover{text-decoration:underline;text-underline-offset:3px}
+.login-access-badge,.login-footer-note,.login-transport-note{display:none}
+.login-cta-arrow{display:none}
+html[data-login-presentation="experience"]{
+ --editorial-ivory:#f6efe7;--editorial-muted:#9c9893;--editorial-peach:#e69d78;
+ color-scheme:dark;background:#0a0a0c;color:var(--editorial-ivory)
+}
+html[data-login-presentation="experience"] body{
+ min-height:100dvh;color:var(--editorial-ivory);
+ background:radial-gradient(620px circle at 12% 91%,rgba(217,122,84,.15),transparent 65%),
+            radial-gradient(520px circle at 88% 12%,rgba(230,157,120,.07),transparent 60%),#0a0a0c;
+ -webkit-font-smoothing:antialiased
+}
+html[data-login-presentation="experience"] main{gap:clamp(22px,3vw,42px)}
+html[data-login-presentation="experience"] .login-top{
+ gap:12px;padding-bottom:18px;border-color:rgba(255,248,240,.10)
+}
+html[data-login-presentation="experience"] .brand{
+ display:inline-flex;align-items:center;gap:10px;min-width:0;
+ font:600 clamp(17px,2vw,21px)/1.3 Inter,system-ui,-apple-system,sans-serif!important;
+ letter-spacing:-.03em;color:var(--editorial-ivory);text-decoration:none
+}
+html[data-login-presentation="experience"] .brand-mark{
+ display:grid;place-items:center;flex:none;width:30px;height:30px;border-radius:9px;
+ background:linear-gradient(135deg,rgba(230,157,120,.23),rgba(230,157,120,.05));
+ border:1px solid rgba(230,157,120,.3);color:var(--editorial-peach);
+ font:italic 20px/1 Georgia,serif
+}
+html[data-login-presentation="experience"] .brand-name span{color:#b9aea5}
+html[data-login-presentation="experience"] .login-presentation-choice{
+ margin-left:auto;padding:3px;gap:2px;border-radius:12px;
+ background:rgba(255,255,255,.035);border-color:rgba(255,248,240,.1)
+}
+html[data-login-presentation="experience"] .login-presentation-choice button{
+ border-radius:9px;color:#98938f;transition:color .18s ease,background .18s ease
+}
+html[data-login-presentation="experience"] .login-presentation-choice button:hover{color:var(--editorial-ivory)}
+html[data-login-presentation="experience"] .login-presentation-choice button[aria-pressed="true"]{
+ background:rgba(255,248,240,.11);color:var(--editorial-peach);
+ box-shadow:inset 0 1px rgba(255,255,255,.07)
+}
+html[data-login-presentation="experience"] .login-story .eyebrow{
+ display:inline-flex;align-items:center;gap:8px;color:var(--editorial-peach);
+ font-size:11px;font-weight:700;letter-spacing:.16em
+}
+html[data-login-presentation="experience"] .login-story .eyebrow::before{
+ content:"";width:6px;height:6px;flex:none;background:var(--editorial-peach);
+ border-radius:50%;box-shadow:0 0 10px rgba(230,157,120,.55)
+}
+html[data-login-presentation="experience"] .login-story h2{
+ font:400 clamp(48px,6vw,82px)/.99 "Iowan Old Style","Palatino Linotype",Georgia,serif;
+ letter-spacing:-.028em;margin:19px 0 18px
+}
+html[data-login-presentation="experience"] .login-story h2 em{
+ display:block;font-style:italic;color:var(--editorial-peach)
+}
+html[data-login-presentation="experience"] .login-story p{
+ color:var(--editorial-muted);font-size:clamp(14px,1.3vw,17px);line-height:1.65;max-width:39ch
+}
+html[data-login-presentation="experience"] section{
+ position:relative;isolation:isolate;min-width:0;border-radius:24px;
+ background:linear-gradient(130deg,rgba(25,25,29,.94),rgba(16,16,20,.91));
+ border:1px solid rgba(255,248,240,.105);backdrop-filter:blur(16px);
+ box-shadow:0 24px 48px -16px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,248,240,.07)
+}
+html[data-login-presentation="experience"] section::before{
+ content:"";position:absolute;top:-1px;left:25px;right:25px;height:1px;
+ background:linear-gradient(90deg,transparent,rgba(230,157,120,.4),transparent);
+ pointer-events:none
+}
+html[data-login-presentation="experience"] .login-card-header{
+ display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:26px
+}
+html[data-login-presentation="experience"] .login-card-header h1{
+ min-width:0;margin:0;font:400 clamp(32px,3vw,42px)/1.1 "Iowan Old Style","Palatino Linotype",Georgia,serif;
+ letter-spacing:-.02em;color:var(--editorial-ivory)
+}
+html[data-login-presentation="experience"] .login-access-badge{
+ display:inline-block;flex:none;margin-top:3px;padding:5px 9px;border-radius:999px;
+ background:rgba(255,255,255,.045);border:1px solid rgba(255,248,240,.09);
+ color:var(--editorial-muted);font-size:10px;white-space:nowrap
+}
+html[data-login-presentation="experience"] section label{
+ margin:16px 0 8px;font-size:13px;font-weight:600;letter-spacing:0;color:#d4cbc2
+}
+html[data-login-presentation="experience"] section input:not([type=checkbox]){
+ border:1px solid rgba(255,248,240,.16);border-radius:14px;min-height:50px;
+ background:rgba(10,10,13,.82);font-size:16px
+}
+html[data-login-presentation="experience"] section input:not([type=checkbox]):focus{
+ border-color:rgba(230,157,120,.75);outline:0;
+ box-shadow:0 0 0 4px rgba(230,157,120,.16)
+}
+html[data-login-presentation="experience"] section input::placeholder{color:#77716d}
+html[data-login-presentation="experience"] .password-label-row{margin-top:5px}
+html[data-login-presentation="experience"] .password-help-link{color:var(--editorial-peach);font-size:12px}
+html[data-login-presentation="experience"] .input-action button:hover{background:rgba(255,255,255,.055);color:var(--editorial-ivory)}
+html[data-login-presentation="experience"] #password-form .remember-row{
+ display:inline-flex;align-items:center;gap:10px;margin:16px 0 0;
+ min-height:44px;position:relative;width:fit-content;cursor:pointer;
+ font-size:13px;font-weight:450;color:var(--editorial-muted)
+}
+html[data-login-presentation="experience"] #password-form .remember-row input{
+ position:absolute;opacity:0;width:1px!important;height:1px!important;margin:0;clip-path:inset(50%)
+}
+html[data-login-presentation="experience"] .remember-checkbox{
+ width:19px;height:19px;display:grid;place-items:center;flex:none;
+ border:1.5px solid rgba(255,248,240,.27);border-radius:6px;
+ background:rgba(10,10,13,.8);transition:background .18s,border-color .18s
+}
+html[data-login-presentation="experience"] .remember-checkbox svg{
+ opacity:0;width:13px;height:13px;transition:opacity .18s
+}
+html[data-login-presentation="experience"] .remember-row input:checked+.remember-checkbox{
+ background:var(--editorial-peach);border-color:var(--editorial-peach)
+}
+html[data-login-presentation="experience"] .remember-row input:checked+.remember-checkbox svg{opacity:1}
+html[data-login-presentation="experience"] .remember-row input:focus-visible+.remember-checkbox{
+ outline:2px solid var(--editorial-peach);outline-offset:3px
+}
+html[data-login-presentation="experience"] section button.primary{
+ display:flex;justify-content:center;align-items:center;gap:10px;min-height:54px;
+ border-radius:14px;border:1px solid #f5e5d6;
+ color:#1a120d;background:linear-gradient(180deg,#fbf3ea,#efe0cf);
+ box-shadow:0 10px 28px -8px rgba(230,157,120,.35),inset 0 1px 0 #fff;
+ font-weight:750;transition:transform .18s,box-shadow .18s,filter .18s
+}
+html[data-login-presentation="experience"] section button.primary:hover:not(:disabled){
+ transform:translateY(-1px);filter:brightness(1.03);
+ box-shadow:0 14px 32px -8px rgba(230,157,120,.42),inset 0 1px 0 #fff
+}
+html[data-login-presentation="experience"] section button.primary:active:not(:disabled){transform:translateY(0)}
+html[data-login-presentation="experience"] .login-cta-arrow{display:block;width:17px;height:17px;transition:transform .18s}
+html[data-login-presentation="experience"] #password-form button.primary:hover .login-cta-arrow{transform:translateX(3px)}
+html[data-login-presentation="experience"] .login-transport-note{
+ grid-column:1/-1;display:flex;align-items:center;justify-self:center;gap:6px;margin:0;
+ color:#8c8681;font-size:11px;letter-spacing:.02em
+}
+html[data-login-presentation="experience"] .login-transport-note svg{width:14px;height:14px;color:#e69d78}
+html[data-login-presentation="experience"] .login-footer-note{
+ grid-column:1/-1;display:block;justify-self:center;margin:0;
+ text-align:center;color:#8c8681;font-size:12px
+}
+html[data-login-presentation="experience"] .login-footer-note a{
+ color:#c3b8af;text-decoration:none;border-bottom:1px solid rgba(255,248,240,.2)
+}
+html[data-login-presentation="experience"] .login-footer-note a:hover{
+ color:var(--editorial-ivory);border-color:var(--editorial-peach)
+}
+@media(max-width:760px){
+ html[data-login-presentation="experience"] body{padding:18px 18px max(22px,env(safe-area-inset-bottom))}
+ html[data-login-presentation="experience"] main{gap:clamp(20px,4vw,28px);max-width:480px}
+ html[data-login-presentation="experience"] .login-story h2{font-size:clamp(44px,11vw,54px);margin:12px 0 13px}
+ html[data-login-presentation="experience"] .login-story p{font-size:14px;margin:0;max-width:40ch}
+ html[data-login-presentation="experience"] section{padding:27px clamp(19px,5vw,27px)}
+ html[data-login-presentation="experience"] .login-card-header{margin-bottom:14px}
+}
+@media(max-width:350px){
+ html[data-login-presentation="experience"] .login-top{flex-wrap:nowrap}
+ html[data-login-presentation="experience"] .brand{font-size:16px!important}
+ html[data-login-presentation="experience"] .brand-mark{width:25px;height:25px}
+ html[data-login-presentation="experience"] .login-presentation-choice button{flex-basis:40px;width:40px;min-width:40px}
+ html[data-login-presentation="experience"] .login-access-badge{font-size:9px;padding:4px 7px}
+}
+@media(prefers-reduced-motion:reduce){
+ html[data-login-presentation="experience"] :is(button,a,.remember-checkbox,svg){transition:none!important}
+}
+
 </style></head>
 <body><main>
-<div class="login-top"><div class="brand">STERLINGHQ</div>
+<div class="login-top"><a class="brand" href="/login" aria-label="SterlingHQ sign in"><span class="brand-mark" aria-hidden="true">S</span><span class="brand-name">Sterling<span>HQ</span></span></a>
 <div class="login-presentation-choice" role="group" aria-label="Choose login design">
 <button type="button" data-login-choice="classic" aria-label="Classic design" title="Classic design" aria-pressed="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M3.5 9h17M9 9v11"/></svg></button>
 <button type="button" data-login-choice="experience" aria-label="New design" title="New design" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m12 2 1.9 6.1L20 10l-6.1 1.9L12 18l-1.9-6.1L4 10l6.1-1.9z"/><path d="m19 15 .8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8zM4 17l.5 1.5L6 19l-1.5.5L4 21l-.5-1.5L2 19l1.5-.5z"/></svg></button>
@@ -201,12 +379,12 @@ html[data-login-presentation="experience"] .login-presentation-choice button:foc
 <div class="restore-spinner" aria-hidden="true"></div><h1>Opening SterlingHQ</h1>
 <p id="restore-message">Restoring your session…</p>
 <div id="restore-actions" class="restore-actions" hidden><button type="button" class="primary" id="retry-session">Retry</button><button type="button" class="secondary" id="signin-instead">Sign in instead</button></div>
-</div><div id="signin-content"><div id="step-caption" hidden></div><h1 id="heading">Sign in</h1><p id="explanation" hidden></p>
+</div><div id="signin-content"><div id="step-caption" hidden></div><div class="login-card-header"><h1 id="heading">Sign in</h1><span class="login-access-badge">Private access</span></div><p id="explanation" hidden></p>
 <form id="password-form" autocomplete="on">
-<label for="username">Username</label><input id="username" name="username" autocomplete="username" required maxlength="160">
-<label for="password">Password</label><div class="input-action"><input id="password" name="password" type="password" autocomplete="current-password" required><button type="button" id="show-password" aria-label="Show password"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
-<label class="help" style="display:flex;gap:9px;align-items:center;font-weight:400"><input id="remember" type="checkbox" style="width:auto" checked>Remember this device</label>
-<button class="primary" type="submit">Continue</button></form>
+<label for="username">Username</label><input id="username" name="username" autocomplete="username" placeholder="Enter your username" required maxlength="160">
+<div class="password-label-row"><label for="password">Password</label><a class="password-help-link" href="/help" title="Account recovery assistance">Forgot password?</a></div><div class="input-action"><input id="password" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required><button type="button" id="show-password" aria-label="Show password"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+<label class="help remember-row"><input id="remember" type="checkbox" checked><span class="remember-checkbox" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none"><path d="M3.5 8.5 6.5 11.5 12.5 4.5" stroke="#1a120d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>Remember this device</span></label>
+<button class="primary" type="submit"><span>Continue</span><svg class="login-cta-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button></form>
 <form id="mfa-form" aria-label="SterlingHQ authenticator verification" hidden><div id="setup" hidden>
 <p class="help">Scan this QR code or open your authenticator.</p>
 <div id="qr"></div><label for="setup-key">Manual setup key</label>
@@ -226,12 +404,14 @@ html[data-login-presentation="experience"] .login-presentation-choice button:foc
 <button class="icon-action" type="button" id="help-toggle" aria-label="Help signing in" title="Help" aria-expanded="false" aria-controls="mfa-help"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 0c0 2-2.5 2-2.5 4M12 17h.01"/></svg><span>Help</span></button>
 <button class="icon-action" id="start-over" type="button" aria-label="Start over with username and password" title="Change account" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10 7-5 5 5 5M5 12h14"/></svg><span>Account</span></button>
 </div><p class="help" id="mfa-help" hidden>Open your authenticator manually if it does not open. Use a recovery code or ask your administrator if you have lost access.</p>
-</div></section></main>
+</div></section><p class="login-transport-note" id="login-transport-note" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>HTTPS connection</p><p class="login-footer-note">Need workspace access? <a href="/help">Contact your administrator</a></p></main>
 <script>
 // Apply preference to every authentication stage without resetting the session.
 (() => {
  const key='sterling.login.presentation.v1';
  const buttons=[...document.querySelectorAll('[data-login-choice]')];
+ const transport=document.getElementById('login-transport-note');
+ if(transport)transport.hidden=location.protocol!=='https:';
  const update=choice=>{
   document.documentElement.dataset.loginPresentation=choice;
   for(const button of buttons)button.setAttribute('aria-pressed',String(button.dataset.loginChoice===choice));
