@@ -211,6 +211,13 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
     finally { setBusy(false); }
   };
 
+  // Consistent current-browser sign-out on Account and Sessions.
+  // This never revokes other devices' sessions.
+  const signOutCurrentBrowser = () => void run(async () => {
+    await signOutThisBrowser(disconnectPushDevice);
+    window.location.reload();
+  });
+
   const upload = (file?: File) => {
     if (!file) return;
     if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size === 0 || file.size > 10000000) {
@@ -424,6 +431,11 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                         ?'Safari → Share → Add to Home Screen':'Browser menu → Install app / Add to Home screen');
                     }}><Glyph name="download" size={18}/><span>Install app</span><Glyph name="chevron-right" size={16}/></button>}
                   </div>
+                  <div className="sterling-account-overview-links" role="group" aria-label="Sign out">
+                    <button type="button" disabled={busy} onClick={signOutCurrentBrowser}>
+                      <Glyph name="logout" size={18}/><span>Sign out</span>
+                    </button>
+                  </div>
                   {installNote&&<p role="status" className="profile-section-description">{installNote}</p>}
                 </section>}
 
@@ -581,9 +593,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                         type="button"
                         className="profile-session-btn"
                         disabled={busy}
-                        onClick={() => void run(async () => {
-                          await signOutThisBrowser(disconnectPushDevice); window.location.reload();
-                        })}
+                        onClick={signOutCurrentBrowser}
                       >
                         <PI name="lock" size={14} />
                         Sign out this browser
