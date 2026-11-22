@@ -316,7 +316,11 @@ it.each([401,403])('closes the workspace immediately on authoritative denial %s'
  fireEvent.click(await screen.findByRole('link',{name:/^(?:Open Echo|Echo Radio, music and live stations)$/}));await screen.findByText('radio runtime mounted');
  api.get.mockRejectedValue(Object.assign(new Error('Access denied'),{status}));
  await act(async()=>{await client.refetchQueries({queryKey:['sterling-session-policy']});});
- await waitFor(()=>expect(screen.queryByText('radio runtime mounted')).toBeNull());expect(screen.getByText('Access could not be verified')).toBeInTheDocument();
+ // Denial must destroy the shell, not merely hide the current media layer.
+ await waitFor(()=>expect(screen.getByTestId('sterling-access-revoked')).toBeInTheDocument());
+ expect(screen.queryByText('radio runtime mounted')).toBeNull();
+ expect(screen.queryByTestId('stellar-app-shell')).toBeNull();
+ expect(screen.getByText('Access could not be verified')).toBeInTheDocument();
 });
 
 it('keeps native workspace links for modified clicks without routing the current page', async () => {
