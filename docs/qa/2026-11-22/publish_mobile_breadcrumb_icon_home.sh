@@ -8,7 +8,7 @@ cd "$HOME/Sterling" || exit 2
 
 fail(){ printf 'BLOCKED: %s\n' "$*" >&2; exit 2; }
 BASE='8a99db8397c74b2fe182c4e43b65564b5d3a793c'
-TARGET='ba1c5ec2095f78c5736191a613887614e72efcb2'
+TARGET='aa8a39d8dd7e7ed9a4294f1c1875fd2462aa7821'
 BACKEND='da35478086d324173b2033c01e79681c234f8845'
 MANAGER='c00027baa19929de94d850ec425a580235986c94'
 NEW_BRANCH='release/mobile-breadcrumb-icon-home-da354780-20261122'
