@@ -139,11 +139,12 @@ export function useTestKiteAccount() {
 }
 
 // ─── Session / login ──────────────────────────────────────────────────────────
-export function useKiteStatus() {
+export function useKiteStatus(enabled = true) {
   return useQuery<KiteStatus>({
     queryKey: ['kite-status'],
     queryFn: () => api.get<KiteStatus>(`${K}/status`),
     refetchInterval: 30_000,
+    enabled,
   });
 }
 
