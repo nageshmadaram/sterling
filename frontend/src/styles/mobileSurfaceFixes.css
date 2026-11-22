@@ -650,6 +650,38 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
 .st-breadcrumb .sx-route-breadcrumb{flex:1;min-width:0}
 @media(max-width:700px){.st-breadcrumb{min-width:0;max-width:100%;overflow:hidden}.sx-route-breadcrumb__link,.sx-route-breadcrumb__current{font-size:var(--sdl-type-caption-size);padding:9px 3px}}
 
+/* KITE mobile breadcrumbs have one compact type scale on every module,
+   including Dashboard and PCR. The Home label remains in the accessibility
+   tree but is visually icon-only, as in the owner's reference image.
+   Scope this to KITE's route row; desktop and other workspaces keep labels. */
+@media(max-width:900px){
+  .kite-page-route .sx-route-breadcrumb{gap:2px;min-height:36px}
+  .kite-page-route .sx-route-breadcrumb__link,
+  .kite-page-route .sx-route-breadcrumb__current{
+    display:inline-flex;align-items:center;gap:5px;
+    min-height:36px;padding:6px 3px;
+    font-family:inherit;font-size:12px;font-weight:600;
+    letter-spacing:0;line-height:18px;white-space:nowrap;
+  }
+  .kite-page-route .sx-route-breadcrumb__separator{
+    display:inline-flex;align-items:center;margin-inline:3px;
+    font-size:12px;opacity:.55;
+  }
+  .kite-page-route .sx-route-breadcrumb__link:has(.sx-route-breadcrumb__home-label){
+    justify-content:center;min-width:40px;min-height:40px;
+    padding:6px 9px;
+  }
+  .kite-page-route .sx-route-breadcrumb__link svg,
+  .kite-page-route .sx-route-breadcrumb__current svg{
+    width:16px;height:16px;flex:0 0 auto;
+  }
+  .kite-page-route .sx-route-breadcrumb__home-label{
+    position:absolute;width:1px;height:1px;
+    margin:-1px;padding:0;overflow:hidden;
+    clip:rect(0,0,0,0);white-space:nowrap;border:0;
+  }
+}
+
 
 /* Shared mobile sheet presentation. Desktop profile/modal geometry is untouched.
    Only the explicit handle captures vertical drag; forms retain native scrolling. */
