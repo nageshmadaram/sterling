@@ -1,10 +1,13 @@
 /* GitHub-mobile-inspired Sterling drawer.
- * Classic/Magic/Meridian phones only: desktop, bottom dock, other themes'
- * navigation owners and broker runtime are untouched. */
+ * Classic/Magic/Meridian phones only. The portalled drawer and scrim are
+ * deliberately ABOVE and ACROSS the existing mobile bottom navigation;
+ * closing restores the unchanged dock. Desktop is unaffected. */
 @media (max-width:900px) {
   body .sterling-classic-nav-backdrop {
     position:fixed;top:0;left:0;right:0;bottom:auto;
     height:100dvh;z-index:var(--sdl-layer-overlay,10000);
+    /* Full-screen scrim must intercept taps on the underlying bottom dock. */
+    pointer-events:auto;
     display:flex;align-items:stretch;
     background:rgba(15,23,42,.25);
     backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px);
@@ -40,9 +43,9 @@
     transition:transform 200ms ease-out;
     -webkit-font-smoothing:antialiased;
   }
-  /* Shared mobile dialog styles otherwise impose a separate viewport max-height
-     and internal scrolling. Override only this drawer: the portalled backdrop
-     owns its measured height and the nav list is the sole scroll container. */
+  /* Shared mobile dialog styles otherwise impose a viewport max-height.
+     The portalled backdrop owns the full visible height, including the area
+     above the native KITE dock. The nav list is the only scroll container. */
   body [role="dialog"].sterling-classic-nav-drawer {
     height:100%!important;
     max-height:100%!important;

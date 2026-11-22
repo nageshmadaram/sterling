@@ -51,21 +51,24 @@ describe('Classic drawer viewport geometry',()=>{
     });
   }
 
-  it('ends above the measured KITE bottom bar instead of covering it',()=>{
+  it('covers the entire KITE bottom navigation rather than ending above it',()=>{
     viewport(780);
-    dockAt(696,64);
-    expect(measureClassicDrawerViewport()).toEqual({top:0,height:696});
+    const dock=dockAt(696,64);
+    expect(dock.getBoundingClientRect().top).toBe(696);
+    expect(measureClassicDrawerViewport()).toEqual({top:0,height:780});
     render(<ClassicMobileNavigation activeNav="dashboard" onNavClick={vi.fn()}/>);
     const dialog=openDrawer();
     const backdrop=dialog.closest<HTMLElement>('.sterling-classic-nav-backdrop');
     expect(backdrop).not.toBeNull();
-    expect(backdrop).toHaveStyle({top:'0px',height:'696px'});
+    expect(backdrop).toHaveAttribute('data-covers-bottom-nav','true');
+    expect(backdrop).toHaveStyle({top:'0px',height:'780px'});
+    expect(dialog).toHaveAttribute('aria-modal','true');
     expect(dialog).toHaveAttribute('data-compact-height','false');
   });
 
-  it('uses the visual keyboard viewport when it is shorter than the dock boundary',()=>{
+  it('still fits the visual viewport above a visible software keyboard',()=>{
     viewport(450);
-    dockAt(696,64);
+    dockAt(385,64);
     expect(measureClassicDrawerViewport()).toEqual({top:0,height:450});
     render(<ClassicMobileNavigation activeNav="dashboard" onNavClick={vi.fn()}/>);
     const dialog=openDrawer();
@@ -73,14 +76,28 @@ describe('Classic drawer viewport geometry',()=>{
     expect(dialog).toHaveAttribute('data-compact-height','true');
   });
 
-  it('honors translated visual viewports and ignores hidden or absent dock nodes',()=>{
+  it('ignores bottom dock presence/visibility and follows translated viewport',()=>{
     viewport(600,25);
     const dock=dockAt(510,58);
-    expect(measureClassicDrawerViewport()).toEqual({top:25,height:485});
+    expect(measureClassicDrawerViewport()).toEqual({top:25,height:600});
     dock.style.display='none';
     expect(measureClassicDrawerViewport()).toEqual({top:25,height:600});
     dock.remove();
     expect(measureClassicDrawerViewport()).toEqual({top:25,height:600});
+  });
+
+  it('closes on the full-screen scrim without triggering underlying nav controls',()=>{
+    viewport(780);
+    const dock=dockAt(696,64);
+    const bottomClick=vi.fn();
+    dock.addEventListener('click',bottomClick);
+    render(<ClassicMobileNavigation activeNav="dashboard" onNavClick={vi.fn()}/>);
+    const dialog=openDrawer();
+    const backdrop=dialog.closest<HTMLElement>('.sterling-classic-nav-backdrop');
+    expect(backdrop).not.toBeNull();
+    fireEvent.click(backdrop!);
+    expect(bottomClick).not.toHaveBeenCalled();
+    expect(screen.getByRole('button',{name:'Open navigation'})).toHaveAttribute('aria-expanded','false');
   });
 });
 
