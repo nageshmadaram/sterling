@@ -342,7 +342,7 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
                 <Glyph name="sliders" size={20} weight={1.75}/>
               </button>
               <button type="button" aria-label="Settings" title="Settings"
-                aria-current={activeNav==='connect'?'page':undefined}
+                aria-current={activeNav==='connect' && !(trimmed && results.some(page=>page.id==='connect'))?'page':undefined}
                 onClick={()=>navigate('connect')}>
                 <Glyph name="settings" size={20} weight={1.75}/>
               </button>
