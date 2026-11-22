@@ -37,6 +37,26 @@ function readAccordions():AccordionState{
   }catch{return {...DEFAULT_ACCORDIONS};}
 }
 
+/** Fixed portalled drawer must end at the REAL KITE bottom bar, not at
+ * 100dvh. visualViewport also constrains it above the on-screen keyboard.
+ * Values are viewport coordinates; no fixed dock-height guess is used. */
+type DrawerViewport={top:number;height:number};
+export function measureClassicDrawerViewport():DrawerViewport{
+  if(typeof window==='undefined')return {top:0,height:0};
+  const visual=window.visualViewport;
+  const top=Math.max(0,visual?.offsetTop??0);
+  const visibleBottom=top+(visual?.height??window.innerHeight);
+  let bottom=visibleBottom;
+  for(const dock of document.querySelectorAll<HTMLElement>('.mobile-pane-tabs')){
+    const rect=dock.getBoundingClientRect();
+    if(rect.width<=0||rect.height<=0||rect.top<=top||rect.top>=visibleBottom)continue;
+    const style=window.getComputedStyle(dock);
+    if(style.display==='none'||style.visibility==='hidden')continue;
+    bottom=Math.min(bottom,rect.top);
+  }
+  return {top:Math.round(top),height:Math.max(0,Math.floor(bottom-top))};
+}
+
 /** Classic/Magic/Meridian mobile-only discovery drawer. The route owner,
  * authorization gates, desktop docks and bottom navigation are unchanged. */
 export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
@@ -47,6 +67,7 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
   const [query,setQuery]=useState('');
   const [expanded,setExpanded]=useState<AccordionState>(readAccordions);
   const [searchFocused,setSearchFocused]=useState(false);
+  const [drawerViewport,setDrawerViewport]=useState<DrawerViewport>(measureClassicDrawerViewport);
   useEffect(()=>{
     try{window.localStorage.setItem(ACCORDION_STORAGE_KEY,JSON.stringify(expanded));}
     catch{/* Storage may be unavailable; the drawer remains functional. */}
@@ -72,6 +93,7 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
     setQuery('');
     setSearchFocused(false);
     setLeaving(false);
+    setDrawerViewport(measureClassicDrawerViewport());
     // Never override persisted accordion choices when reopening the drawer.
     setOpen(true);
   };
@@ -87,6 +109,37 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
     media?.addEventListener?.('change',sync);
     return()=>media?.removeEventListener?.('change',sync);
   },[]);
+  // Recalculate whenever the bottom bar, viewport, orientation or keyboard
+  // geometry changes. A ResizeObserver handles dock height changes that don't
+  // fire a window resize. The modal's own footer remains inside these bounds.
+  useEffect(()=>{
+    if(!showing||!mobile)return;
+    let frame=0;
+    const measure=()=>{
+      const next=measureClassicDrawerViewport();
+      setDrawerViewport(previous=>previous.top===next.top&&previous.height===next.height
+        ?previous:next);
+    };
+    const schedule=()=>{
+      window.cancelAnimationFrame(frame);
+      frame=window.requestAnimationFrame(measure);
+    };
+    measure();
+    const observer=typeof ResizeObserver==='undefined'?null:new ResizeObserver(schedule);
+    document.querySelectorAll<HTMLElement>('.mobile-pane-tabs').forEach(dock=>observer?.observe(dock));
+    window.addEventListener('resize',schedule);
+    window.addEventListener('orientationchange',schedule);
+    window.visualViewport?.addEventListener('resize',schedule);
+    window.visualViewport?.addEventListener('scroll',schedule);
+    return()=>{
+      window.cancelAnimationFrame(frame);
+      observer?.disconnect();
+      window.removeEventListener('resize',schedule);
+      window.removeEventListener('orientationchange',schedule);
+      window.visualViewport?.removeEventListener('resize',schedule);
+      window.visualViewport?.removeEventListener('scroll',schedule);
+    };
+  },[showing,mobile]);
   useNavigationSwipe(mobile,open,drawerRef,launch,close);
   useMobileBackLayer(open,close,'classic-mobile-navigation');
   useModalLayer(showing,drawerRef,close);
@@ -185,11 +238,14 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
     </button>
     {showing&&createPortal(
       <div className="sterling-classic-nav-backdrop" data-state={open?'open':'closing'}
+        style={{top:drawerViewport.top,height:drawerViewport.height}}
+        data-bounded-by-dock="true"
         onClick={event=>{if(event.target===event.currentTarget)close();}}>
         <aside ref={drawerRef} id="sterling-classic-mobile-navigation"
           role="dialog" aria-modal="true" tabIndex={-1}
           aria-label="Arc navigation" className="sterling-classic-nav-drawer"
-          data-search-focused={searchFocused}>
+          data-search-focused={searchFocused}
+          data-compact-height={drawerViewport.height<550}>
           <header className="sterling-classic-nav-header">
             <span className="sterling-classic-nav-brand">
               <span className="sterling-classic-nav-mark" aria-hidden="true">&gt;_</span>
