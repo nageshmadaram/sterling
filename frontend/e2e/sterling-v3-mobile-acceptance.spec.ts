@@ -14,7 +14,7 @@ test('V3 media-only phone keeps trading hidden, one active player and a usable w
   await mockGuidelinesApp(page,'stellar',false,false,true,{},{kite:false,radio:true,tv:true});
   await page.goto('http://stellar.test/hub');
   await expect(page.getByRole('heading',{name:/Welcome/})).toBeVisible();
-  await expect(page.getByRole('button',{name:/Current workspace:.*Choose workspace/})).toBeVisible();
+  await expect(page.getByRole('button',{name:'SterlingHQ choose workspace'})).toBeVisible();
   await expect(page.getByRole('button',{name:'KITE workspace'})).toHaveCount(0);
   await expect(page.locator('.st-hub .st-workspace-art-kite')).toHaveCount(0);
   const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth);
@@ -23,7 +23,7 @@ test('V3 media-only phone keeps trading hidden, one active player and a usable w
   await page.goto('http://stellar.test/tv');
   await expect(page.locator('[data-testid="sterling-tv-frame"]')).toHaveCount(1);
   await expect(page.locator('[data-testid="sterling-radio-frame"]')).toHaveCount(0);
-  await page.getByRole('button',{name:/Current workspace:.*Choose workspace/}).click();
+  await page.getByRole('button',{name:'SterlingHQ choose workspace'}).click();
   const chooser=page.getByRole('dialog',{name:'Choose your workspace'});
   await expect(chooser).toBeVisible();
   await expect(chooser.getByText(/Markets, portfolios and trading/)).toHaveCount(0);

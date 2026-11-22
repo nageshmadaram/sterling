@@ -101,7 +101,7 @@ export function WorkspaceChooser({ features, visibility, administrator, onSelect
               </div>
               <div className="chooser-copy">
                 <strong>{WORKSPACE_NAMES[option.id]}</strong>
-                
+
                 <small
                   className={`chooser-detail${option.id === 'kite' && !isAllowed ? ' chooser-detail--blurred' : ''}`}
                   aria-hidden={option.id === 'kite' && !isAllowed ? true : undefined}
@@ -140,7 +140,7 @@ export function WorkspaceChooser({ features, visibility, administrator, onSelect
             </span>
             <div>
               <strong>Administration</strong>
-              
+
               <small>System controls, security policies and user permissions</small>
             </div>
           </div>

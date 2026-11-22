@@ -73,15 +73,19 @@ it('honors hidden pages in Stellar groups and pinned links while retaining visib
   expect(within(pins).getByRole('button',{name:'Positions'})).toBeInTheDocument();
 });
 
-it('keeps the selector and removes the duplicate workspace block from the sidebar',()=>{
-  const choose=vi.fn();render(shell({onChoose:choose}));
+it('offers direct granted workspaces and no duplicate chooser inside the sidebar',()=>{
+  const navigate=vi.fn(()=>true);render(shell({onNavigate:navigate}));
   const sidebar=screen.getByRole('complementary',{name:'SterlingHQ navigation'});
-  expect(within(sidebar).queryByRole('navigation',{name:'Accessible workspaces'})).toBeNull();
-  for(const name of ['Arc','Echo','Space','Workspace overview'])expect(within(sidebar).queryByRole('button',{name})).toBeNull();
-  expect(within(sidebar).getByRole('navigation',{name:'Arc modules'})).toContainElement(within(sidebar).getAllByRole('button',{name:'Overview'}).at(-1)!);
+  const workspaces=within(sidebar).getByRole('navigation',{name:'SterlingHQ workspaces'});
+  expect(within(workspaces).getByRole('button',{name:'Workspaces'})).toHaveAttribute('aria-expanded','true');
+  expect(within(workspaces).getByRole('button',{name:'Arc'})).toBeInTheDocument();
+  expect(within(workspaces).getByRole('button',{name:'Echo'})).toBeInTheDocument();
+  expect(within(workspaces).queryByRole('button',{name:'Space'})).toBeNull();
+  expect(within(sidebar).queryByRole('button',{name:'Choose workspace'})).toBeNull();
+  expect(within(sidebar).getByRole('navigation',{name:'Arc modules'})).toBeInTheDocument();
   expect(within(sidebar).getByRole('navigation',{name:'Pinned navigation'})).toBeInTheDocument();
-  fireEvent.click(within(sidebar).getByRole('button',{name:'Choose workspace'}));
-  expect(choose).toHaveBeenCalledOnce();
+  fireEvent.click(within(workspaces).getByRole('button',{name:'Echo'}));
+  expect(navigate).toHaveBeenCalledWith('radio');
 });
 
 it('starts System collapsed and independently collapses groups without hiding commands',()=>{
