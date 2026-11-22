@@ -326,7 +326,7 @@
    const name=esc(D.countryByIso(countryRequest.iso)?.name||countryRequest.iso),status=countryRequest.status;
    if(status==='loading')return `<p class="sd-country-status" role="status">Loading ${name} ${esc(nouns)}…</p>`;
    if(['error','cancelled'].includes(status))return `<div class="sd-country-status" role="status">Couldn’t load more ${esc(nouns)}. <button type="button" class="sd-more" data-retry-country>Retry country</button></div>`;
-   if(status==='disabled'&&!selection(build(),['lang','tag']).length)return '<p class="sd-country-status">The world directory is off. Enable it in ${adapter.kind==='tv'?'Channel sources':'Station sources'}.</p>';
+   if(status==='disabled'&&!selection(build(),['lang','tag']).length)return `<p class="sd-country-status">The world directory is off. Enable it in ${adapter.kind==='tv'?'Channel sources':'Station sources'}.</p>`;
    if(status==='empty')return `<p class="sd-country-status" role="status">No working ${esc(nouns)} returned for ${name}.</p>`;
    return '';
   }
