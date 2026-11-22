@@ -8,9 +8,20 @@ import {normalizeExperienceOptions,useExperienceOptions} from '../../../store/us
 vi.mock('../../../hooks/useNavigationSwipe',()=>({useNavigationSwipe:()=>{}}));
 vi.mock('../../../hooks/useMobileBackLayer',()=>({useMobileBackLayer:()=>{}}));
 vi.mock('../../../hooks/useModalLayer',()=>({useModalLayer:()=>{}}));
+const brokerState=vi.hoisted(()=>({connected:false,isSuccess:true,isFetching:false}));
+vi.mock('../../../hooks/useKite',()=>({
+  useKiteStatus:()=>({
+    data:{connected:brokerState.connected},
+    isSuccess:brokerState.isSuccess,
+    isFetching:brokerState.isFetching,
+  }),
+}));
 
 const ACCORDION_STORAGE_KEY='sterling:classic-mobile-drawer:expanded:v3';
 beforeEach(()=>{
+  brokerState.connected=false;
+  brokerState.isSuccess=true;
+  brokerState.isFetching=false;
   window.localStorage.removeItem(ACCORDION_STORAGE_KEY);
   useExperienceOptions.setState({options:normalizeExperienceOptions({})});
 });
@@ -130,7 +141,18 @@ describe('Classic mobile navigation: GitHub-inspired grouping and shortcuts',()=
     expect(within(drawer).getByRole('button',{name:'Pinned'})).toHaveAttribute('aria-expanded','true');
     expect(section(drawer,'pinned').querySelectorAll('.sterling-classic-nav-link')).toHaveLength(5);
     expect(within(drawer).getByRole('button',{name:'Settings'})).toBeInTheDocument();
-    expect(within(drawer).getByRole('button',{name:'Help'})).toBeInTheDocument();
+    expect(within(drawer).queryByRole('button',{name:'Help'})).toBeNull();
+    const actions=drawer.querySelector('.sterling-classic-nav-footer-icons');
+    expect(actions).not.toBeNull();
+    const buttons=within(actions as HTMLElement).getAllByRole('button');
+    expect(buttons.map(button=>button.getAttribute('aria-label'))).toEqual([
+      'Customize navigation & shortcuts','Settings','Broker connection status',
+    ]);
+    expect(buttons.every(button=>button.textContent?.trim()==='')).toBe(true);
+    expect(buttons[0].querySelector('.sg-glyph--sliders')).not.toBeNull();
+    expect(buttons[1].querySelector('.sg-glyph--settings')).not.toBeNull();
+    expect(buttons[2].querySelector('.sg-glyph--shield')).not.toBeNull();
+    expect(buttons[2].querySelector('.sterling-classic-nav-broker-success')).toBeNull();
     // The selected research route appears in Pinned while Research is collapsed.
     expect(within(section(drawer,'pinned')).getByRole('button',{name:'PCR'}))
       .toHaveAttribute('aria-current','page');
@@ -152,6 +174,9 @@ describe('Classic mobile navigation: GitHub-inspired grouping and shortcuts',()=
     const ordered=Array.from(header!.querySelectorAll('button')).map(button=>
       button.getAttribute('aria-label') || button.textContent?.trim());
     expect(ordered).toEqual(['Pinned','Edit pinned pages','Collapse Pinned']);
+    const edit=within(pinned).getByRole('button',{name:'Edit pinned pages'});
+    expect(edit.textContent?.trim()).toBe('');
+    expect(edit.querySelector('.sg-glyph--pencil')).not.toBeNull();
     fireEvent.click(within(pinned).getByRole('button',{name:'Collapse Pinned'}));
     expect(within(pinned).getByRole('button',{name:'Pinned'})).toHaveAttribute('aria-expanded','false');
     expect(within(pinned).getByRole('button',{name:'Expand Pinned'})).toHaveAttribute('aria-expanded','false');
@@ -321,6 +346,21 @@ describe('Classic mobile navigation: GitHub-inspired grouping and shortcuts',()=
     expect((handler.mock.calls[0][0] as CustomEvent).detail).toEqual({section:'navigation'});
     await waitFor(()=>expect(screen.queryByRole('dialog',{name:'Arc navigation'})).toBeNull());
     window.removeEventListener('sterling-open-profile',handler);
+  });
+
+  it('only shows the broker success check after a verified connected status',()=>{
+    const view=render(<ClassicMobileNavigation activeNav="dashboard" onNavClick={vi.fn()}/>);
+    const drawer=openDrawer();
+    expect(within(drawer).getByRole('button',{name:'Broker connection status'}))
+      .not.toContainElement(drawer.querySelector('.sterling-classic-nav-broker-success'));
+    brokerState.connected=true;
+    view.rerender(<ClassicMobileNavigation activeNav="dashboard" onNavClick={vi.fn()}/>);
+    const connected=within(drawer).getByRole('button',{name:'Broker connection (connected)'});
+    expect(connected.querySelector('.sterling-classic-nav-broker-success')).not.toBeNull();
+    brokerState.isFetching=true;
+    view.rerender(<ClassicMobileNavigation activeNav="dashboard" onNavClick={vi.fn()}/>);
+    expect(within(drawer).getByRole('button',{name:'Broker connection status'})
+      .querySelector('.sterling-classic-nav-broker-success')).toBeNull();
   });
 
   it('routes unknown page search to existing symbol lookup without claiming broker readiness',async()=>{
