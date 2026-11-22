@@ -232,20 +232,37 @@ describe('Classic mobile navigation: GitHub-inspired grouping and shortcuts',()=
     expect(within(section(drawer,'pinned')).getByRole('button',{name:'PCR'})).toBeInTheDocument();
   });
 
-  it('finds user-hidden shortcuts without exposing extended-only pages',()=>{
+  it('hides unchecked destinations from groups, saved pins, pin editor and search',()=>{
     useExperienceOptions.setState({options:normalizeExperienceOptions({
-      navHidden:['pcr'],extendedVersionEnabled:false,pinnedNavigation:['pcr','options-intelligence'],
+      navHidden:['astro','data','backtest','pcr'],
+      extendedVersionEnabled:false,
+      pinnedNavigation:['pcr','astro','dashboard'],
     })});
     render(<ClassicMobileNavigation activeNav="dashboard" onNavClick={vi.fn()}/>);
     const drawer=openDrawer();
-    expect(within(section(drawer,'pinned')).getByRole('button',{name:'PCR'})).toBeInTheDocument();
+    for(const label of ['Astrology','Data','Backtest','PCR']){
+      expect(within(drawer).queryByRole('button',{name:label})).toBeNull();
+    }
+    expect(drawer.querySelector('[data-group="research"]')).toBeNull();
     const search=openSearch(drawer);
+    fireEvent.change(search,{target:{value:'astro'}});
+    expect(within(drawer).getByText('No matching pages')).toBeInTheDocument();
+    expect(within(drawer).queryByRole('button',{name:'Astrology'})).toBeNull();
     fireEvent.change(search,{target:{value:'Options Intelligence'}});
     expect(within(drawer).getByText('No matching pages')).toBeInTheDocument();
-    expect(within(drawer).queryByRole('button',{name:'Options Intelligence'})).toBeNull();
-    fireEvent.change(search,{target:{value:'pcr'}});
-    expect(within(drawer).getByText('1 matching page')).toBeInTheDocument();
-    expect(within(drawer).getAllByRole('button',{name:'PCR'})).toHaveLength(1);
+    fireEvent.click(within(drawer).getByRole('button',{name:'Close search'}));
+    fireEvent.click(within(section(drawer,'pinned')).getByRole('button',{name:'Edit pinned pages'}));
+    expect(within(drawer).queryByRole('button',{name:'Remove PCR from pinned'})).toBeNull();
+    expect(within(drawer).queryByRole('button',{name:'Add Data to pinned'})).toBeNull();
+    expect(useExperienceOptions.getState().options.pinnedNavigation).toContain('pcr');
+
+    // Restoring visibility restores saved pin preferences, without making a
+    // display checkbox an authorization grant or mutating desktop bookmarks.
+    useExperienceOptions.getState().update({navHidden:[]});
+    fireEvent.click(within(drawer).getByRole('button',{name:'Done editing pinned pages'}));
+    expect(within(section(drawer,'pinned')).getByRole('button',{name:'PCR'})).toBeInTheDocument();
+    expect(within(section(drawer,'pinned')).getByRole('button',{name:'Astrology'})).toBeInTheDocument();
+    expect(within(drawer).getByRole('button',{name:'Data'})).toBeInTheDocument();
   });
 
   it('shows one active Settings route when searching footer destinations',()=>{
