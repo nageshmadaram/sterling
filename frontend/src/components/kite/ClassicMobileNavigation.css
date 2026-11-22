@@ -85,6 +85,22 @@
     color:var(--drawer-secondary);background:transparent;
     cursor:pointer;
   }
+  .sterling-classic-nav-header-actions {
+    display:flex;align-items:center;gap:3px;flex:0 0 auto;
+  }
+  body .sterling-classic-nav-header .sterling-classic-nav-search-toggle {
+    box-sizing:border-box;display:grid;place-items:center;flex:0 0 36px;
+    width:36px;height:36px;padding:0;border:0;border-radius:9px;
+    color:var(--drawer-secondary);background:transparent;cursor:pointer;
+  }
+  body .sterling-classic-nav-header .sterling-classic-nav-search-toggle:hover,
+  body .sterling-classic-nav-header .sterling-classic-nav-search-toggle[aria-expanded="true"] {
+    background:var(--drawer-hover);
+  }
+  body .sterling-classic-nav-header .sterling-classic-nav-search-toggle:focus-visible,
+  body .sterling-classic-nav-header .sterling-classic-nav-close:focus-visible {
+    outline:2px solid var(--drawer-accent);outline-offset:2px;
+  }
   body .sterling-classic-nav-header .sterling-classic-nav-close:hover {
     background:var(--drawer-hover);
   }
@@ -153,6 +169,25 @@
   .sterling-classic-nav-section[data-divider="true"] {
     margin-top:4px;padding-top:7px;
     border-top:1px solid var(--drawer-line);
+  }
+  .sterling-classic-nav-section-head {
+    display:flex;align-items:center;gap:4px;min-width:0;
+  }
+  .sterling-classic-nav-section-head .sterling-classic-nav-section-toggle {
+    flex:1 1 auto;width:auto;min-width:0;
+  }
+  body .sterling-classic-nav-drawer .sterling-classic-nav-pin-edit {
+    box-sizing:border-box;flex:0 0 auto;min-width:44px;min-height:44px;
+    padding:0 9px;margin:0;border:0;border-radius:8px;
+    background:transparent;color:var(--drawer-secondary);
+    font-family:inherit;font-size:12px;font-weight:650;
+    cursor:pointer;
+  }
+  body .sterling-classic-nav-drawer .sterling-classic-nav-pin-edit:hover {
+    background:var(--drawer-hover);
+  }
+  body .sterling-classic-nav-drawer .sterling-classic-nav-pin-edit:focus-visible {
+    outline:2px solid var(--drawer-accent);outline-offset:1px;
   }
   .sterling-classic-nav-section-toggle {
     box-sizing:border-box;display:flex;align-items:center;
@@ -270,6 +305,49 @@
     cursor:pointer;
   }
   .sterling-classic-nav-empty:hover {background:var(--drawer-hover)}
+  .sterling-classic-nav-pin-picker {
+    display:flex;flex-direction:column;gap:3px;
+  }
+  .sterling-classic-nav-pin-picker-heading {
+    display:flex;align-items:center;justify-content:space-between;
+    gap:10px;padding:3px 8px 14px;margin-bottom:5px;
+    border-bottom:1px solid var(--drawer-line);
+  }
+  .sterling-classic-nav-pin-picker-heading strong {
+    display:block;color:var(--drawer-text);font-size:14px;line-height:20px;
+  }
+  .sterling-classic-nav-pin-picker-heading p {
+    margin:3px 0 0;color:var(--drawer-subtle);
+    font-size:12px;line-height:17px;
+  }
+  .sterling-classic-nav-pin-picker-heading button {
+    flex:0 0 auto;min-height:44px;padding:0 10px;
+    border:0;border-radius:8px;background:var(--drawer-hover);
+    color:var(--drawer-text);font-family:inherit;font-size:13px;font-weight:650;
+    cursor:pointer;
+  }
+  .sterling-classic-nav-pin-choice {
+    box-sizing:border-box;display:flex;align-items:center;gap:12px;
+    width:100%;min-height:44px;padding:8px 10px;
+    border:0;border-radius:9px;background:transparent;
+    color:var(--drawer-secondary);text-align:left;
+    font-family:inherit;font-size:14px;font-weight:500;cursor:pointer;
+  }
+  .sterling-classic-nav-pin-choice:hover {background:var(--drawer-hover)}
+  .sterling-classic-nav-pin-choice:focus-visible,
+  .sterling-classic-nav-pin-picker-heading button:focus-visible {
+    outline:2px solid var(--drawer-accent);outline-offset:1px;
+  }
+  .sterling-classic-nav-pin-choice > svg {flex:0 0 20px}
+  .sterling-classic-nav-pin-choice > span:nth-child(2) {
+    flex:1 1 auto;min-width:0;
+  }
+  .sterling-classic-nav-pin-choice-state {
+    font-size:11px;font-weight:650;color:var(--drawer-subtle);
+  }
+  .sterling-classic-nav-pin-choice[aria-pressed="true"] .sterling-classic-nav-pin-choice-state {
+    color:var(--drawer-accent);
+  }
   .sterling-classic-nav-results {display:flex;flex-direction:column;gap:3px}
   .sterling-classic-nav-caption {
     margin:6px 9px 11px;color:var(--drawer-subtle);
