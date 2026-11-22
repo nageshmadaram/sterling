@@ -135,13 +135,11 @@ html[data-session-restore="pending"] #restore-session{display:block!important}
 .login-top{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:15px}
 .login-top .brand{margin:0}
 .login-presentation-choice{display:inline-flex;align-items:center;gap:3px;padding:3px;border:1px solid var(--login-border);border-radius:11px;background:var(--login-surface)}
-.login-presentation-choice button{border:0;border-radius:8px;padding:7px 10px;min-height:36px;min-width:57px;background:transparent;color:var(--login-text);font-size:12px;font-weight:700}
+.login-presentation-choice button{display:grid;place-items:center;flex:0 0 44px;width:44px;height:44px;min-height:44px;min-width:44px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--login-text);cursor:pointer}
+.login-presentation-choice button svg{display:block;width:20px;height:20px;pointer-events:none}
 .login-presentation-choice button[aria-pressed=true]{background:var(--login-bg);color:var(--login-action-ink);box-shadow:0 1px 4px #0001}
 .login-presentation-choice button:focus-visible{outline:2px solid var(--login-accent);outline-offset:2px}
 .login-story{display:none}
-.login-info{display:none;gap:18px;flex-wrap:wrap}
-.login-info a{color:inherit;font-size:13px;text-decoration:none}
-.login-info a:hover{text-decoration:underline}
 html:not([data-login-presentation="experience"]){
  color-scheme:light!important;--login-bg:#ffffff!important;--login-surface:#fafafa!important;
  --login-text:#444444!important;--login-muted:#646464!important;--login-border:#e0e0e0!important;
@@ -155,7 +153,6 @@ html[data-login-presentation="experience"]{color-scheme:dark;background:#0b0f13;
 html[data-login-presentation="experience"] body{display:block;min-height:100dvh;padding:clamp(20px,4vw,45px) clamp(18px,4vw,58px);background:radial-gradient(ellipse 50% 60% at 10% 85%,#24191c,transparent),#0b0f13;color:#f7f4ed}
 html[data-login-presentation="experience"] main{width:min(100%,1100px);margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,5vw,66px);align-items:center}
 html[data-login-presentation="experience"] .login-top{grid-column:1/-1;margin:0;padding-bottom:15px;border-bottom:1px solid #333a41}
-html[data-login-presentation="experience"] .login-info{display:flex;margin-left:auto;color:#c5c9ce}
 html[data-login-presentation="experience"] .brand{color:#f7f4ed;font-size:19px;letter-spacing:0}
 html[data-login-presentation="experience"] .login-presentation-choice{background:#1a1e22;border-color:#363a42}
 html[data-login-presentation="experience"] .login-presentation-choice button{color:#e7e9ea}
@@ -180,7 +177,6 @@ html[data-login-presentation="experience"] .login-presentation-choice button:foc
  html[data-login-presentation="experience"] body{padding:19px 17px 26px}
  html[data-login-presentation="experience"] main{display:flex;flex-direction:column;align-items:stretch;gap:22px}
  html[data-login-presentation="experience"] .login-top{width:100%}
- html[data-login-presentation="experience"] .login-info{order:3;width:100%;justify-content:flex-start;margin:0}
  html[data-login-presentation="experience"] .login-story h2{font-size:clamp(36px,9vw,51px);margin:10px 0}
  html[data-login-presentation="experience"] .login-story p{font-size:14px;margin:0}
  html[data-login-presentation="experience"] section{padding:23px 19px}
@@ -192,10 +188,10 @@ html[data-login-presentation="experience"] .login-presentation-choice button:foc
 
 </style></head>
 <body><main>
-<div class="login-top"><div class="brand">STERLINGHQ</div><nav class="login-info" aria-label="Information"><a href="/about">About</a><a href="/help">Help</a></nav>
+<div class="login-top"><div class="brand">STERLINGHQ</div>
 <div class="login-presentation-choice" role="group" aria-label="Choose login design">
-<button type="button" data-login-choice="classic" aria-pressed="true">Classic</button>
-<button type="button" data-login-choice="experience" aria-pressed="false">New</button>
+<button type="button" data-login-choice="classic" aria-label="Classic design" title="Classic design" aria-pressed="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M3.5 9h17M9 9v11"/></svg></button>
+<button type="button" data-login-choice="experience" aria-label="New design" title="New design" aria-pressed="false"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m12 2 1.9 6.1L20 10l-6.1 1.9L12 18l-1.9-6.1L4 10l6.1-1.9z"/><path d="m19 15 .8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8zM4 17l.5 1.5L6 19l-1.5.5L4 21l-.5-1.5L2 19l1.5-.5z"/></svg></button>
 </div></div>
 <div class="login-story" aria-label="SterlingHQ introduction"><span class="eyebrow">YOUR DIGITAL SPACE</span>
 <h2>One place.<br><em>Entirely yours.</em></h2>
