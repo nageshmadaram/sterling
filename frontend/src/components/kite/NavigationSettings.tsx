@@ -26,7 +26,7 @@ export function NavigationSettings() {
     <section className="appearance-settings sterling-nav-settings" aria-label="Navigation options">
       <header className="sterling-nav-settings-header">
         <h3>Navigation &amp; shortcuts</h3>
-        <p>Choose shortcut visibility and order. Hidden shortcuts remain available in authorized navigation; this does not change access permissions.</p>
+        <p>Choose shortcut visibility and order. Unchecked pages disappear from left navigation, including Pinned and navigation search. This only changes visibility, not access permissions.</p>
       </header>
       <section className="sterling-nav-settings-card" aria-labelledby="navigation-left-links">
         <h4 id="navigation-left-links">Left navigation destinations</h4>
