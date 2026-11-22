@@ -68,7 +68,6 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
     try{window.localStorage.setItem(ACCORDION_STORAGE_KEY,JSON.stringify(expanded));}
     catch{/* Storage may be unavailable; the drawer remains functional. */}
   },[expanded]);
-  const [online,setOnline]=useState(()=>typeof navigator!=='undefined' && navigator.onLine);
   const drawerRef=useRef<HTMLElement>(null);
   const options=useExperienceOptions(s=>s.options);
   const updateOptions=useExperienceOptions(s=>s.update);
@@ -162,12 +161,6 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
     window.addEventListener('sterling-home',close);
     return()=>window.removeEventListener('sterling-home',close);
   },[open]);
-  useEffect(()=>{
-    const sync=()=>setOnline(navigator.onLine);
-    window.addEventListener('online',sync);
-    window.addEventListener('offline',sync);
-    return()=>{window.removeEventListener('online',sync);window.removeEventListener('offline',sync);};
-  },[]);
 
   const navigate=(id:string)=>{
     const destination=eligible.find(item=>item.id===id);
@@ -219,12 +212,21 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
         <button type="button" id={headingId} className="sterling-classic-nav-section-toggle"
           aria-expanded={isExpanded} aria-controls={'sterling-nav-content-'+id}
           onClick={()=>setExpanded(previous=>({...previous,[sectionId]:!previous[sectionId]}))}>
-          <span>{label}</span><Glyph name="chevron-down" size={14} weight={1.75}/>
+          <span>{label}</span>
+          {id!=='pinned'&&<Glyph name="chevron-down" size={14} weight={1.75}/>}
         </button>
-        {id==='pinned'&&<button type="button" className="sterling-classic-nav-pin-edit"
-          aria-label="Edit pinned pages" onClick={()=>{
-            setSearchOpen(false);setQuery('');setSearchFocused(false);setEditingPins(true);
-          }}>Edit</button>}
+        {id==='pinned'&&<>
+          <button type="button" className="sterling-classic-nav-pin-edit"
+            aria-label="Edit pinned pages" onClick={()=>{
+              setSearchOpen(false);setQuery('');setSearchFocused(false);setEditingPins(true);
+            }}>Edit</button>
+          <button type="button" className="sterling-classic-nav-expand-icon"
+            aria-label={isExpanded?'Collapse Pinned':'Expand Pinned'}
+            aria-expanded={isExpanded} aria-controls={'sterling-nav-content-'+id}
+            onClick={()=>setExpanded(previous=>({...previous,pinned:!previous.pinned}))}>
+            <Glyph name="chevron-down" size={14} weight={1.75}/>
+          </button>
+        </>}
       </div>
       <div className="sterling-classic-nav-collapse"
         id={'sterling-nav-content-'+id} role="region" aria-labelledby={headingId}
@@ -276,14 +278,6 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
               </button>
             </div>
           </header>
-          <div className="sterling-classic-nav-context">
-            <span>YOUR WORKSPACE</span>
-            <span className="sterling-classic-nav-network"
-              data-online={online} title="Browser network only; broker connection not verified">
-              <span className="sterling-classic-nav-network-dot" aria-hidden="true"/>
-              {online?'Online':'Offline'}
-            </span>
-          </div>
           {searchOpen&&<div id="sterling-classic-nav-search" className="sterling-classic-nav-search">
             <Glyph name="search" size={17} weight={1.75}/>
             <input ref={searchRef} type="search" value={query} aria-label="Search navigation pages"
