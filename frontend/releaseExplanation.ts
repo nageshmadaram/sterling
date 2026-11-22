@@ -52,10 +52,10 @@ const REVIEWED:Record<number,Omit<ReleaseExplanation,'provenance'>>={
     ],
   },
   505:{
-    title:'New ways to find stations in TV and Radio',
-    summary:'Queues now start with stations related to what you are playing, and new explorers let you browse by country, language and similar stations without filling in search fields.',
+    title:'New ways to find TV channels and radio stations',
+    summary:'TV queues suggest channels and radio queues suggest stations based on what you are playing. Explore both catalogues by country or language.',
     points:[
-      'Atlas browses by country, Voices by language and Orbit by stations similar to the current one.',
+      'Atlas browses by country, Voices by language and Orbit by related channels or stations, depending on your workspace.',
     ],
   },
   506:{
