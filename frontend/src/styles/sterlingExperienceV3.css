@@ -165,7 +165,8 @@
 /* Public login design preference. Both presentations wrap the same forms in all
    phases; switching never changes challenges, sessions or server authorization. */
 .sx-presentation-picker{display:inline-flex;gap:3px;align-items:center;padding:3px;border:1px solid var(--sdl-rgba-v3-017);border-radius:11px;background:var(--sdl-rgba-v3-015);flex-shrink:0}
-.sx-presentation-picker button{appearance:none;min-width:64px;min-height:38px;padding:7px 11px;border:0;border-radius:8px;background:transparent;color:inherit;font-size:13px;font-weight:650;cursor:pointer;opacity:.75}
+.sx-presentation-picker button{appearance:none;display:grid;place-items:center;flex:0 0 44px;width:44px;height:44px;min-width:44px;min-height:44px;padding:0;border:0;border-radius:8px;background:transparent;color:inherit;cursor:pointer;opacity:.75}
+.sx-presentation-picker button svg{display:block;width:20px;height:20px;pointer-events:none}
 .sx-presentation-picker button[aria-pressed=true]{opacity:1;background:var(--sdl-rgba-v3-016);color:var(--sdl-v3-f7f4ed);box-shadow:0 1px 5px var(--sdl-rgba-v3-006)}
 .sx-presentation-picker button:focus-visible{outline:2px solid var(--sdl-v3-efb28f);outline-offset:2px}
 .sterling-signin.sx-auth.sx-auth--classic{
