@@ -3,6 +3,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import {ProfileMenu} from '../ProfileMenu';
+import {signOutThisBrowser} from '../../../utils/signOut';
 import {api} from '../../../utils/api';
 import {useAppearance, DEFAULT_APPEARANCE} from '../../../appearance/store';
 import {useStore} from '../../../store/useStore';
@@ -11,11 +12,13 @@ const profile = {username:'operator', display_name:'Operator', photo:'', role:'o
 vi.mock('../../../utils/api', () => ({api:{get:vi.fn(), patch:vi.fn(), post:vi.fn()}}));
 vi.mock('../../../hooks/useMobileBackLayer', () => ({useMobileBackLayer:() => {}}));
 vi.mock('../PushSettings', () => ({disconnectPushDevice:vi.fn()}));
+vi.mock('../../../utils/signOut', () => ({signOutThisBrowser:vi.fn()}));
 vi.mock('../../icons8/Icons8ProfileSection', () => ({Icons8ProfileSection:() => <p>Icon options</p>}));
 
 beforeEach(() => {
   vi.mocked(api.get).mockResolvedValue(profile);
   vi.mocked(api.patch).mockReset();
+  vi.mocked(signOutThisBrowser).mockReset();
   useAppearance.setState({settings:{...DEFAULT_APPEARANCE, preset:'stellar'}});
   useStore.setState({theme:'light'});
   window.history.replaceState({workspace:'keep'}, '', '/kite?filter=open#watchlist');
@@ -68,6 +71,22 @@ it('falls back to the account control when the original navigation opener become
 });
 
 describe('Stellar account completion', () => {
+  it('offers a simple Sign out in Account overview without revoking other devices',async()=>{
+    const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+    // Hold the sign-out promise to verify busy state without attempting a
+    // jsdom page reload. The real function clears this browser's credentials.
+    vi.mocked(signOutThisBrowser).mockImplementation(()=>new Promise<void>(()=>{}));
+    render(<QueryClientProvider client={client}><ProfileMenu/></QueryClientProvider>);
+    fireEvent.click(screen.getByRole('button',{name:'SterlingHQ account profile'}));
+    expect(await screen.findByRole('region',{name:'SterlingHQ account overview'})).toBeInTheDocument();
+    const signOut=screen.getByRole('button',{name:'Sign out',exact:true});
+    expect(signOut.querySelector('.sg-glyph--logout')).not.toBeNull();
+    fireEvent.click(signOut);
+    await waitFor(()=>expect(signOutThisBrowser).toHaveBeenCalledOnce());
+    expect(signOut).toBeDisabled();
+    expect(vi.mocked(api.post).mock.calls.some(([url])=>url==='/api/v1/auth/profile/revoke-sessions')).toBe(false);
+  });
+
   it('shows save state, requires a change, and supports discarding without a request', async () => {
     await mount();
     expect(screen.getByRole('heading', {name:'Your profile'})).toBeVisible();
