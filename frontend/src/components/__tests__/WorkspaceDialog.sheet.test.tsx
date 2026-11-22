@@ -29,6 +29,10 @@ it('provides the same permission-filtered chooser in a resizable mobile sheet',(
   // Enhanced interface guidelines may render real anchors instead of buttons.
   expect(screen.getByLabelText('Open Kite')).toBeInTheDocument();
   expect(screen.queryByLabelText('Open Space')).toBeNull();
+  expect(screen.getByLabelText('Open Kite')).toHaveAttribute('aria-current','page');
+  // Selection is conveyed through accessible state and styling, not a
+  // repeated visible status badge in the chooser cards.
+  expect(screen.queryByText('Current workspace')).toBeNull();
 });
 
 it('retains the original desktop dialog DOM and close action',()=>{
