@@ -114,7 +114,9 @@ it('uses the mobile hierarchy trigger and SterlingHQ wordmark without replacing 
   render(shell({onChoose:choose}));
   expect(screen.getByRole('navigation',{name:'Breadcrumb'})).toBeInTheDocument();
   const trigger=screen.getByRole('button',{name:'Open navigation'});
-  expect(trigger.querySelector('.sg-glyph--nav-breadcrumb')).not.toBeNull();
+  const menuIcon=trigger.querySelector('.sg-glyph--nav-breadcrumb');
+  expect(menuIcon).not.toBeNull();
+  expect(menuIcon?.querySelectorAll('path[fill="currentColor"]')).toHaveLength(4);
   fireEvent.click(screen.getByRole('button',{name:'SterlingHQ choose workspace'}));
   expect(choose).toHaveBeenCalledOnce();
   fireEvent.click(trigger);
