@@ -107,7 +107,10 @@ describe('Classic mobile navigation: GitHub-inspired grouping and shortcuts',()=
     render(<ClassicMobileNavigation activeNav="pcr" onNavClick={navigate}/>);
     const trigger=screen.getByRole('button',{name:'Open navigation'});
     expect(trigger).toHaveAttribute('aria-expanded','false');
-    expect(trigger.querySelector('.sg-glyph--nav-breadcrumb')).not.toBeNull();
+    const menuGlyph=trigger.querySelector('.sg-glyph--nav-breadcrumb');
+    expect(menuGlyph).not.toBeNull();
+    // Three filled horizontal bars plus one solid four-point sparkle.
+    expect(menuGlyph?.querySelectorAll('path[fill="currentColor"]')).toHaveLength(4);
     const drawer=openDrawer();
     expect(trigger).toHaveAttribute('aria-expanded','true');
     expect(within(drawer).getByText('SterlingHQ')).toBeInTheDocument();
