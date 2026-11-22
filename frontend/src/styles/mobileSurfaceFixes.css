@@ -1770,3 +1770,31 @@ body .workspace-shell .workspace-header .workspace-wordmark > span.sterling-bran
     flex:0 0 auto !important;
   }
 }
+
+/* Compact KITE PCR's embedded breadcrumbs exactly like the Dashboard route.
+   Its older .kp-desk-route overrides used 16px/14px and appeared later than
+   the shared route rules. Keep the desktop PCR heading size unchanged. */
+@media(max-width:900px){
+  .kite-pcr .kp-desk-route .sx-route-breadcrumb__link,
+  .kite-pcr .kp-desk-route .sx-route-breadcrumb__current{
+    display:inline-flex;align-items:center;gap:5px;
+    min-height:36px;padding:6px 3px;
+    font-family:inherit;font-size:12px;font-weight:600;
+    line-height:18px;letter-spacing:0;
+  }
+  .kite-pcr .kp-desk-route .sx-route-breadcrumb__link:has(.sx-route-breadcrumb__home-label){
+    justify-content:center;min-width:40px;min-height:40px;padding:6px 9px;
+  }
+  .kite-pcr .kp-desk-route .sx-route-breadcrumb__home-label{
+    position:absolute;width:1px;height:1px;margin:-1px;padding:0;
+    overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;
+  }
+  .kite-pcr .kp-desk-route .sx-route-breadcrumb__link svg,
+  .kite-pcr .kp-desk-route .sx-route-breadcrumb__current svg{
+    width:16px;height:16px;flex:0 0 auto;
+  }
+}
+@media(max-width:700px){
+  .kite-pcr .kp-desk-route .sx-route-breadcrumb__link,
+  .kite-pcr .kp-desk-route .sx-route-breadcrumb__current{font-size:11px}
+}
