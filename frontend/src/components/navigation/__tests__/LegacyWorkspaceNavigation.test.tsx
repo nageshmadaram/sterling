@@ -72,4 +72,24 @@ it('blocks background wheel/overscroll but allows scrolling the drawer content',
   const scrollUp=new WheelEvent('wheel',{bubbles:true,cancelable:true,deltaY:-60});
   nav.dispatchEvent(scrollUp);
   expect(scrollUp.defaultPrevented).toBe(false);
+
+  // The actual Android/iOS regression is touch-scroll leaking to the
+  // underlying media iframe. Contain vertical movement at scroll boundaries.
+  const touch=(target:Element,type:string,x:number,y:number)=>{
+    const event=new Event(type,{bubbles:true,cancelable:true});
+    Object.defineProperty(event,'touches',{value:[{clientX:x,clientY:y}]});
+    target.dispatchEvent(event);
+    return event;
+  };
+  nav.scrollTop=550;
+  touch(nav,'touchstart',30,220);
+  expect(touch(nav,'touchmove',30,160).defaultPrevented).toBe(true);
+  touch(nav,'touchstart',30,220);
+  // A horizontal swipe still belongs to the drawer close gesture.
+  expect(touch(nav,'touchmove',150,212).defaultPrevented).toBe(false);
+  nav.scrollTop=0;
+  touch(nav,'touchstart',30,220);
+  expect(touch(nav,'touchmove',30,160).defaultPrevented).toBe(false);
+  touch(backdrop,'touchstart',320,220);
+  expect(touch(backdrop,'touchmove',320,160).defaultPrevented).toBe(true);
 });
