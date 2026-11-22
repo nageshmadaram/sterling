@@ -2,7 +2,7 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {cleanup,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
-import {ClassicMobileNavigation} from '../ClassicMobileNavigation';
+import {ClassicMobileNavigation,measureClassicDrawerViewport} from '../ClassicMobileNavigation';
 import {normalizeExperienceOptions,useExperienceOptions} from '../../../store/useExperienceOptions';
 
 vi.mock('../../../hooks/useNavigationSwipe',()=>({useNavigationSwipe:()=>{}}));
@@ -16,6 +16,9 @@ beforeEach(()=>{
 });
 afterEach(()=>{
   cleanup();
+  document.querySelectorAll('.mobile-pane-tabs[data-test-drawer-dock]').forEach(node=>node.remove());
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   window.localStorage.removeItem(ACCORDION_STORAGE_KEY);
 });
 
@@ -28,6 +31,58 @@ const section=(drawer:HTMLElement,id:string)=>{
   if(!element)throw Error(`Missing navigation section ${id}`);
   return element;
 };
+
+describe('Classic drawer viewport geometry',()=>{
+  function dockAt(top:number,height=66){
+    const dock=document.createElement('div');
+    dock.className='mobile-pane-tabs';
+    dock.dataset.testDrawerDock='true';
+    document.body.appendChild(dock);
+    const rect=()=>({
+      x:0,y:top,left:0,top,right:360,bottom:top+height,
+      width:360,height,toJSON:()=>({}),
+    } as DOMRect);
+    vi.spyOn(dock,'getBoundingClientRect').mockImplementation(rect);
+    return dock;
+  }
+  function viewport(height:number,offsetTop=0){
+    vi.stubGlobal('visualViewport',{
+      height,offsetTop,addEventListener:vi.fn(),removeEventListener:vi.fn(),
+    });
+  }
+
+  it('ends above the measured KITE bottom bar instead of covering it',()=>{
+    viewport(780);
+    dockAt(696,64);
+    expect(measureClassicDrawerViewport()).toEqual({top:0,height:696});
+    render(<ClassicMobileNavigation activeNav="dashboard" onNavClick={vi.fn()}/>);
+    const dialog=openDrawer();
+    const backdrop=dialog.closest<HTMLElement>('.sterling-classic-nav-backdrop');
+    expect(backdrop).not.toBeNull();
+    expect(backdrop).toHaveStyle({top:'0px',height:'696px'});
+    expect(dialog).toHaveAttribute('data-compact-height','false');
+  });
+
+  it('uses the visual keyboard viewport when it is shorter than the dock boundary',()=>{
+    viewport(450);
+    dockAt(696,64);
+    expect(measureClassicDrawerViewport()).toEqual({top:0,height:450});
+    render(<ClassicMobileNavigation activeNav="dashboard" onNavClick={vi.fn()}/>);
+    const dialog=openDrawer();
+    expect(dialog.closest('.sterling-classic-nav-backdrop')).toHaveStyle({height:'450px'});
+    expect(dialog).toHaveAttribute('data-compact-height','true');
+  });
+
+  it('honors translated visual viewports and ignores hidden or absent dock nodes',()=>{
+    viewport(600,25);
+    const dock=dockAt(510,58);
+    expect(measureClassicDrawerViewport()).toEqual({top:25,height:485});
+    dock.style.display='none';
+    expect(measureClassicDrawerViewport()).toEqual({top:25,height:600});
+    dock.remove();
+    expect(measureClassicDrawerViewport()).toEqual({top:25,height:600});
+  });
+});
 
 describe('Classic mobile navigation: GitHub-inspired grouping and shortcuts',()=>{
   it('shows Pinned first and expanded with all other sections collapsed by default',async()=>{
