@@ -70,7 +70,7 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
   },[expanded]);
   const drawerRef=useRef<HTMLElement>(null);
   // Only a successful broker status response may produce a green connected mark.
-  const brokerStatus=useKiteStatus();
+  const brokerStatus=useKiteStatus(open);
   const brokerConnected=brokerStatus.isSuccess && !brokerStatus.isFetching && brokerStatus.data?.connected===true;
   const options=useExperienceOptions(s=>s.options);
   const updateOptions=useExperienceOptions(s=>s.update);
