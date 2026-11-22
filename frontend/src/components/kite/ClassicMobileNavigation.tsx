@@ -16,6 +16,26 @@ const GROUPS=[
   {id:'system',label:'System',ids:['changelog','todo','pr-report']},
 ] as const;
 const FOOTER_IDS=new Set<string>(['connect','help']);
+type SectionId='pinned'|'trading'|'research'|'system';
+type AccordionState=Record<SectionId,boolean>;
+const ACCORDION_STORAGE_KEY='sterling:classic-mobile-drawer:expanded:v3';
+const DEFAULT_ACCORDIONS:AccordionState={
+  pinned:true,trading:false,research:false,system:false,
+};
+// Persist only explicit booleans and tolerate disabled/private browser storage.
+// This is per-browser UI preference; it never alters account permissions.
+function readAccordions():AccordionState{
+  if(typeof window==='undefined')return {...DEFAULT_ACCORDIONS};
+  try{
+    const data=JSON.parse(window.localStorage.getItem(ACCORDION_STORAGE_KEY)||'null');
+    if(!data || typeof data!=='object' || Array.isArray(data))return {...DEFAULT_ACCORDIONS};
+    const result={...DEFAULT_ACCORDIONS};
+    (Object.keys(result) as SectionId[]).forEach(id=>{
+      if(typeof data[id]==='boolean')result[id]=data[id];
+    });
+    return result;
+  }catch{return {...DEFAULT_ACCORDIONS};}
+}
 
 /** Classic/Magic/Meridian mobile-only discovery drawer. The route owner,
  * authorization gates, desktop docks and bottom navigation are unchanged. */
@@ -25,9 +45,12 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
   const [open,setOpen]=useState(false);
   const [leaving,setLeaving]=useState(false);
   const [query,setQuery]=useState('');
-  const [expanded,setExpanded]=useState<Record<string,boolean>>({
-    pinned:true,trading:true,research:false,system:false,
-  });
+  const [expanded,setExpanded]=useState<AccordionState>(readAccordions);
+  const [searchFocused,setSearchFocused]=useState(false);
+  useEffect(()=>{
+    try{window.localStorage.setItem(ACCORDION_STORAGE_KEY,JSON.stringify(expanded));}
+    catch{/* Storage may be unavailable; the drawer remains functional. */}
+  },[expanded]);
   const [online,setOnline]=useState(()=>typeof navigator!=='undefined' && navigator.onLine);
   const drawerRef=useRef<HTMLElement>(null);
   const options=useExperienceOptions(s=>s.options);
@@ -46,12 +69,10 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
     :[];
   const close=()=>{if(open)setLeaving(true);setOpen(false);};
   const launch=()=>{
-    setQuery('');setLeaving(false);
-    // If the active route is not pinned, reveal its category for orientation.
-    if(!options.pinnedNavigation.includes(activeNav)){
-      const currentGroup=GROUPS.find(group=>(group.ids as readonly string[]).includes(activeNav));
-      if(currentGroup)setExpanded(previous=>({...previous,[currentGroup.id]:true}));
-    }
+    setQuery('');
+    setSearchFocused(false);
+    setLeaving(false);
+    // Never override persisted accordion choices when reopening the drawer.
     setOpen(true);
   };
   const showing=open||leaving;
@@ -108,13 +129,12 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
       else window.dispatchEvent(new Event('kite-open-watchlist-search'));
     });
   };
-  // Pinned shortcuts are intentional duplicates of their primary destinations.
-  // Only one visible copy receives aria-current and the orange active state.
-  const activePrimaryVisible=GROUPS.some(group=>
-    expanded[group.id] && (group.ids as readonly string[]).includes(activeNav));
+  // Pinned items are primary shortcuts. Exactly one destination is marked active,
+  // even when the same route is visible under an expanded category.
+  const activePinnedVisible=expanded.pinned && pinned.some(page=>page.id===activeNav);
   const links=(items:typeof eligible,section='primary')=>items.map(({id,label})=>{
-    const current=activeNav===id && (section==='pinned'
-      ? !activePrimaryVisible : section==='primary' || Boolean(expanded[section]));
+    const current=activeNav===id && (section==='primary'
+      || (section==='pinned' ? activePinnedVisible : !activePinnedVisible));
     const isPinned=options.pinnedNavigation.includes(id);
     return <div className="sterling-classic-nav-item" data-current={current} key={id}>
       <button type="button" className="sterling-classic-nav-link"
@@ -132,13 +152,14 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
   });
   const group=(id:string,label:string,items:typeof eligible,divider=false)=>{
     if(items.length===0 && id!=='pinned')return null;
-    const isExpanded=expanded[id]??false;
+    const sectionId=id as SectionId;
+    const isExpanded=expanded[sectionId];
     const headingId='sterling-nav-heading-'+id;
     return <section className="sterling-classic-nav-section" key={id}
       data-group={id} data-expanded={isExpanded} data-divider={divider||undefined}>
       <button type="button" id={headingId} className="sterling-classic-nav-section-toggle"
         aria-expanded={isExpanded} aria-controls={'sterling-nav-content-'+id}
-        onClick={()=>setExpanded(previous=>({...previous,[id]:!previous[id]}))}>
+        onClick={()=>setExpanded(previous=>({...previous,[sectionId]:!previous[sectionId]}))}>
         <span>{label}</span><Glyph name="chevron-down" size={14} weight={1.75}/>
       </button>
       <div className="sterling-classic-nav-collapse"
@@ -166,7 +187,8 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
         onClick={event=>{if(event.target===event.currentTarget)close();}}>
         <aside ref={drawerRef} id="sterling-classic-mobile-navigation"
           role="dialog" aria-modal="true" tabIndex={-1}
-          aria-label="Arc navigation" className="sterling-classic-nav-drawer">
+          aria-label="Arc navigation" className="sterling-classic-nav-drawer"
+          data-search-focused={searchFocused}>
           <header className="sterling-classic-nav-header">
             <span className="sterling-classic-nav-brand">
               <span className="sterling-classic-nav-mark" aria-hidden="true">&gt;_</span>
@@ -189,6 +211,9 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
             <Glyph name="search" size={17} weight={1.75}/>
             <input type="search" value={query} aria-label="Search navigation pages"
               placeholder="Search pages, symbols..." autoComplete="off"
+              autoCapitalize="off" spellCheck={false}
+              onFocus={()=>setSearchFocused(true)}
+              onBlur={()=>setSearchFocused(false)}
               onChange={event=>setQuery(event.currentTarget.value)}
               onKeyDown={event=>{
                 if(event.key!=='Enter')return;
@@ -211,10 +236,10 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
                 <Glyph name="search" size={18}/><span>Search symbols in watchlist</span>
               </button>}
             </div>:<>
+              {group('pinned','Pinned',pinned,true)}
               {GROUPS.map((item,index)=>group(item.id,item.label,
                 eligible.filter(page=>(item.ids as readonly string[]).includes(page.id) &&
                   !FOOTER_IDS.has(page.id)),index>0))}
-              {group('pinned','Pinned',pinned,true)}
             </>}
           </nav>
           <footer className="sterling-classic-nav-footer" aria-label="Navigation and account settings">
