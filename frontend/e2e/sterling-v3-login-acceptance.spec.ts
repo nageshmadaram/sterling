@@ -14,13 +14,20 @@ for(const width of [320,390,768,1440]){
   await expect(page.getByRole('heading',{name:'Sign in'})).toBeVisible();
   await expect(page.getByRole('main')).toHaveAttribute('data-login-presentation','classic');
   await expect(page.getByRole('heading',{name:/One place/})).toHaveCount(0);
-  await page.getByRole('button',{name:'New',exact:true}).click();
+  const classic=page.getByRole('button',{name:'Classic design'});
+  const next=page.getByRole('button',{name:'New design'});
+  await expect(classic.locator('svg')).toHaveCount(1);
+  await expect(next.locator('svg')).toHaveCount(1);
+  await expect(classic).toHaveAttribute('aria-pressed','true');
+  await next.click();
+  await expect(next).toHaveAttribute('aria-pressed','true');
   await expect(page.getByRole('main')).toHaveAttribute('data-login-presentation','experience');
   await expect(page.getByRole('heading',{name:/One place/})).toBeVisible();
   // The preference must survive navigation without any account tokens.
   await page.reload();
   await expect(page.getByRole('main')).toHaveAttribute('data-login-presentation','experience');
-  await expect(page.getByRole('link',{name:'About',exact:true})).toBeVisible();
+  await expect(page.locator('.sx-public-header a[href="/about"],.sx-public-header a[href="/help"]')).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'New design'})).toHaveAttribute('aria-pressed','true');
   const current=await page.evaluate(()=>{
    const input=document.querySelector<HTMLInputElement>('#sterling-username');
    return {overflow:document.documentElement.scrollWidth-window.innerWidth,
@@ -28,7 +35,7 @@ for(const width of [320,390,768,1440]){
   });
   expect(current.overflow).toBeLessThanOrEqual(1);
   expect(current.inputFont).toBeGreaterThanOrEqual(16);
-  await page.getByRole('link',{name:'About',exact:true}).click();
+  await page.goto('http://stellar.test/about');
   await expect(page.getByRole('heading',{name:'A space that adapts to you.'})).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth-window.innerWidth)).toBeLessThanOrEqual(1);
   await page.goto('http://stellar.test/help');
