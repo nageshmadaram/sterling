@@ -9,8 +9,15 @@ vi.mock('../../../hooks/useNavigationSwipe',()=>({useNavigationSwipe:()=>{}}));
 vi.mock('../../../hooks/useMobileBackLayer',()=>({useMobileBackLayer:()=>{}}));
 vi.mock('../../../hooks/useModalLayer',()=>({useModalLayer:()=>{}}));
 
-beforeEach(()=>useExperienceOptions.setState({options:normalizeExperienceOptions({})}));
-afterEach(()=>cleanup());
+const ACCORDION_STORAGE_KEY='sterling:classic-mobile-drawer:expanded:v3';
+beforeEach(()=>{
+  window.localStorage.removeItem(ACCORDION_STORAGE_KEY);
+  useExperienceOptions.setState({options:normalizeExperienceOptions({})});
+});
+afterEach(()=>{
+  cleanup();
+  window.localStorage.removeItem(ACCORDION_STORAGE_KEY);
+});
 
 const openDrawer=()=>{
   fireEvent.click(screen.getByRole('button',{name:'Open navigation'}));
@@ -23,7 +30,7 @@ const section=(drawer:HTMLElement,id:string)=>{
 };
 
 describe('Classic mobile navigation: GitHub-inspired grouping and shortcuts',()=>{
-  it('shows trading first, then separated research/system and bottom pinned bookmarks',async()=>{
+  it('shows Pinned first and expanded with all other sections collapsed by default',async()=>{
     const navigate=vi.fn();
     render(<ClassicMobileNavigation activeNav="pcr" onNavClick={navigate}/>);
     const trigger=screen.getByRole('button',{name:'Open navigation'});
@@ -36,8 +43,8 @@ describe('Classic mobile navigation: GitHub-inspired grouping and shortcuts',()=
     expect(within(drawer).getByTitle('Browser network only; broker connection not verified')).toBeInTheDocument();
     const nav=within(drawer).getByRole('navigation',{name:'Arc destinations'});
     const groups=Array.from(nav.querySelectorAll('[data-group]')).map(node=>node.getAttribute('data-group'));
-    expect(groups).toEqual(['trading','research','system','pinned']);
-    expect(within(drawer).getByRole('button',{name:'Trading'})).toHaveAttribute('aria-expanded','true');
+    expect(groups).toEqual(['pinned','trading','research','system']);
+    expect(within(drawer).getByRole('button',{name:'Trading'})).toHaveAttribute('aria-expanded','false');
     expect(within(drawer).getByRole('button',{name:'Research'})).toHaveAttribute('aria-expanded','false');
     expect(within(drawer).getByRole('button',{name:'System'})).toHaveAttribute('aria-expanded','false');
     expect(within(drawer).getByRole('button',{name:'Pinned'})).toHaveAttribute('aria-expanded','true');
@@ -48,6 +55,9 @@ describe('Classic mobile navigation: GitHub-inspired grouping and shortcuts',()=
     expect(within(section(drawer,'pinned')).getByRole('button',{name:'PCR'}))
       .toHaveAttribute('aria-current','page');
     expect(drawer.querySelectorAll('.sterling-classic-nav-item[data-current="true"]')).toHaveLength(1);
+    fireEvent.click(within(drawer).getByRole('button',{name:'Trading'}));
+    expect(within(drawer).getByRole('button',{name:'Trading'}))
+      .toHaveAttribute('aria-expanded','true');
     fireEvent.click(within(section(drawer,'trading')).getByRole('button',{name:'Positions'}));
     expect(navigate).toHaveBeenCalledWith('positions');
     await waitFor(()=>expect(screen.queryByRole('dialog',{name:'Arc navigation'})).toBeNull());
@@ -57,6 +67,7 @@ describe('Classic mobile navigation: GitHub-inspired grouping and shortcuts',()=
     const navigate=vi.fn(()=>false);
     render(<ClassicMobileNavigation activeNav="dashboard" onNavClick={navigate}/>);
     const drawer=openDrawer();
+    fireEvent.click(within(drawer).getByRole('button',{name:'Trading'}));
     fireEvent.click(within(section(drawer,'trading')).getByRole('button',{name:'Orders'}));
     expect(navigate).toHaveBeenCalledWith('orders');
     expect(screen.getByRole('dialog',{name:'Arc navigation'})).toBeInTheDocument();
@@ -66,11 +77,58 @@ describe('Classic mobile navigation: GitHub-inspired grouping and shortcuts',()=
     render(<ClassicMobileNavigation activeNav="pcr" onNavClick={vi.fn()}/>);
     const drawer=openDrawer();
     fireEvent.click(within(drawer).getByRole('button',{name:'Research'}));
-    expect(within(section(drawer,'research')).getByRole('button',{name:'PCR'}))
-      .toHaveAttribute('aria-current','page');
     expect(within(section(drawer,'pinned')).getByRole('button',{name:'PCR'}))
+      .toHaveAttribute('aria-current','page');
+    expect(within(section(drawer,'research')).getByRole('button',{name:'PCR'}))
       .not.toHaveAttribute('aria-current');
     expect(drawer.querySelectorAll('.sterling-classic-nav-item[data-current="true"]')).toHaveLength(1);
+    fireEvent.click(within(drawer).getByRole('button',{name:'Pinned'}));
+    expect(within(section(drawer,'research')).getByRole('button',{name:'PCR'}))
+      .toHaveAttribute('aria-current','page');
+    expect(drawer.querySelectorAll('.sterling-classic-nav-item[data-current="true"]')).toHaveLength(1);
+  });
+
+  it('persists explicit accordion changes across drawer remount and reopen',()=>{
+    const first=render(<ClassicMobileNavigation activeNav="dashboard" onNavClick={vi.fn()}/>);
+    const drawer=openDrawer();
+    fireEvent.click(within(drawer).getByRole('button',{name:'Pinned'}));
+    fireEvent.click(within(drawer).getByRole('button',{name:'Research'}));
+    expect(JSON.parse(window.localStorage.getItem(ACCORDION_STORAGE_KEY)||'{}'))
+      .toMatchObject({pinned:false,trading:false,research:true,system:false});
+    first.unmount();
+    render(<ClassicMobileNavigation activeNav="dashboard" onNavClick={vi.fn()}/>);
+    const reloaded=openDrawer();
+    expect(within(reloaded).getByRole('button',{name:'Pinned'}))
+      .toHaveAttribute('aria-expanded','false');
+    expect(within(reloaded).getByRole('button',{name:'Trading'}))
+      .toHaveAttribute('aria-expanded','false');
+    expect(within(reloaded).getByRole('button',{name:'Research'}))
+      .toHaveAttribute('aria-expanded','true');
+    expect(within(reloaded).getByRole('button',{name:'System'}))
+      .toHaveAttribute('aria-expanded','false');
+  });
+
+  it('does not auto-expand an unpinned current section or accept malformed saved preferences',()=>{
+    window.localStorage.setItem(ACCORDION_STORAGE_KEY,
+      JSON.stringify({pinned:'yes',trading:false,research:true,system:null}));
+    useExperienceOptions.setState({options:normalizeExperienceOptions({pinnedNavigation:[]})});
+    render(<ClassicMobileNavigation activeNav="dashboard" onNavClick={vi.fn()}/>);
+    const drawer=openDrawer();
+    expect(within(drawer).getByRole('button',{name:'Pinned'})).toHaveAttribute('aria-expanded','true');
+    expect(within(drawer).getByRole('button',{name:'Trading'})).toHaveAttribute('aria-expanded','false');
+    expect(within(drawer).getByRole('button',{name:'Research'})).toHaveAttribute('aria-expanded','true');
+    expect(within(drawer).getByRole('button',{name:'System'})).toHaveAttribute('aria-expanded','false');
+  });
+
+  it('applies keyboard-focused layout only while the search input is focused',()=>{
+    render(<ClassicMobileNavigation activeNav="dashboard" onNavClick={vi.fn()}/>);
+    const drawer=openDrawer();
+    const search=within(drawer).getByRole('searchbox',{name:'Search navigation pages'});
+    expect(drawer).toHaveAttribute('data-search-focused','false');
+    fireEvent.focus(search);
+    expect(drawer).toHaveAttribute('data-search-focused','true');
+    fireEvent.blur(search);
+    expect(drawer).toHaveAttribute('data-search-focused','false');
   });
 
   it('finds user-hidden shortcuts without exposing extended-only pages',()=>{
