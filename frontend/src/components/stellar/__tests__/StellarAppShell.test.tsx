@@ -185,8 +185,7 @@ it('LightV2 opens a hierarchy drawer, preserves Light and filters workspace acce
   const drawer=screen.getByRole('dialog',{name:'SterlingHQ navigation'});
   const workspaces=within(drawer).getByRole('navigation',{name:'SterlingHQ workspaces'});
   const group=within(workspaces).getByRole('button',{name:'Workspaces'});
-  expect(group).toHaveAttribute('aria-expanded','false');
-  fireEvent.click(group);
+  expect(group).toHaveAttribute('aria-expanded','true');
   expect(within(workspaces).getByRole('button',{name:'Arc'})).toHaveAttribute('aria-current','page');
   expect(within(workspaces).getByRole('button',{name:'Echo'})).toBeVisible();
   expect(within(workspaces).queryByRole('button',{name:'Space'})).toBeNull();
@@ -209,7 +208,7 @@ it('LightV2 keeps the drawer open when an unsaved draft rejects a workspace chan
   fireEvent.click(screen.getByRole('button',{name:'Open navigation'}));
   const drawer=screen.getByRole('dialog',{name:'SterlingHQ navigation'});
   const workspaceNav=within(drawer).getByRole('navigation',{name:'SterlingHQ workspaces'});
-  fireEvent.click(within(workspaceNav).getByRole('button',{name:'Workspaces'}));
+  expect(within(workspaceNav).getByRole('button',{name:'Workspaces'})).toHaveAttribute('aria-expanded','true');
   fireEvent.click(within(drawer).getByRole('button',{name:'Echo'}));
   expect(navigate).toHaveBeenCalledWith('radio');
   expect(screen.getByRole('dialog',{name:'SterlingHQ navigation'})).toBeInTheDocument();
@@ -223,7 +222,7 @@ it('LightV2 highlights only the current workspace, not an inactive Kite module',
   fireEvent.click(screen.getByRole('button',{name:'Open navigation'}));
   const drawer=screen.getByRole('dialog',{name:'SterlingHQ navigation'});
   const workspaceNav=within(drawer).getByRole('navigation',{name:'SterlingHQ workspaces'});
-  fireEvent.click(within(workspaceNav).getByRole('button',{name:'Workspaces'}));
+  expect(within(workspaceNav).getByRole('button',{name:'Workspaces'})).toHaveAttribute('aria-expanded','true');
   expect(within(drawer).getByRole('button',{name:'Echo'})).toHaveAttribute('aria-current','page');
   const modules=within(drawer).getByRole('navigation',{name:'Arc modules'});
   expect(modules.querySelector('[aria-current="page"]')).toBeNull();
