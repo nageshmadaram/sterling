@@ -21,6 +21,15 @@ for(const width of [320,390,768,1440]){
   await expect(classic).toHaveAttribute('aria-pressed','true');
   await next.click();
   await expect(next).toHaveAttribute('aria-pressed','true');
+  await expect(page.locator('.sx-brand-mark')).toHaveText('S');
+  await expect(page.locator('.sx-access-badge')).toHaveText('Private access');
+  await expect(page.getByRole('link',{name:'Forgot password?'})).toHaveAttribute('href','/help');
+  await expect(page.locator('.sx-submit-arrow')).toBeVisible();
+  await expect(page.locator('.sx-checkbox-ui')).toBeVisible();
+  await expect(page.getByRole('checkbox')).toBeChecked();
+  await page.getByRole('checkbox').uncheck();
+  await expect(page.getByRole('checkbox')).not.toBeChecked();
+  await page.getByRole('checkbox').check();
   await expect(page.getByRole('main')).toHaveAttribute('data-login-presentation','experience');
   await expect(page.getByRole('heading',{name:/One place/})).toBeVisible();
   // The preference must survive navigation without any account tokens.
