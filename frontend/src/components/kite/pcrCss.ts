@@ -477,5 +477,8 @@ export const PCR_CSS = `
     font-size:12px;font-weight:600;line-height:18px;letter-spacing:0;
   }
 }
+@media (max-width:700px) {
+  .kite-pcr h1.kp-title {font-size:11px;}
+}
 
 `;
