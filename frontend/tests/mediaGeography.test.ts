@@ -13,12 +13,13 @@ const rows=[
  {id:'cn',title:'China News',country:'China',region:'',city:'',languages:['chinese'],tags:['news'],pop:20},
  {id:'paris',title:'Paris Jazz',country:'France',region:'',city:'',languages:['french'],tags:['jazz'],pop:100},
 ];
-function setup(kind:'radio'|'tv'='radio'){
+function setup(kind:'radio'|'tv'='radio',countryStatus?:'empty'|'disabled'){
  const dom=new JSDOM('<section id="discovery"></section>',{url:'https://sterling.example',runScripts:'outside-only',pretendToBeVisual:true});opened.push(dom);
  for(const file of ['discovery-data.js','discovery.js'])new Script(readFileSync(`media/${file}`,'utf8')).runInContext(dom.getInternalVMContext());
  const w=dom.window as any,play=vi.fn(),items=structuredClone(rows);
  w.HTMLCanvasElement.prototype.getContext=()=>null;
- const engine=w.SterlingDiscovery.create({kind,noun:kind==='tv'?'channel':'station',nouns:kind==='tv'?'channels':'stations',items:()=>items,key:(s:any)=>s.id,title:(s:any)=>s.title,art:()=>'',country:(s:any)=>s.country,region:(s:any)=>s.region,city:(s:any)=>s.city,languages:(s:any)=>s.languages,tags:(s:any)=>s.tags,pop:(s:any)=>s.pop,current:()=>items[6],play});
+ const engine=w.SterlingDiscovery.create({kind,noun:kind==='tv'?'channel':'station',nouns:kind==='tv'?'channels':'stations',items:()=>items,key:(s:any)=>s.id,title:(s:any)=>s.title,art:()=>'',country:(s:any)=>s.country,region:(s:any)=>s.region,city:(s:any)=>s.city,languages:(s:any)=>s.languages,tags:(s:any)=>s.tags,pop:(s:any)=>s.pop,current:()=>items[6],play,
+    ...(countryStatus?{ensureCountry:()=>Promise.resolve({status:countryStatus})}:{})});
  const canvas=w.document.querySelector('section');engine.mountCanvas(canvas);engine.renderCanvas();
  const click=(selector:string)=>{const b=canvas.querySelector(selector);expect(b,selector).not.toBeNull();b.click();};
  const keys=()=>Array.from(canvas.querySelectorAll('.sd-card')).map((e:any)=>e.dataset.key);
@@ -35,6 +36,14 @@ it.each(['radio','tv'] as const)('Atlas starts without a redundant %s discovery 
   expect(canvas.querySelector('[data-explore-feedback]').textContent).toContain(noun);
   await country('Finland','fi');
   expect(canvas.querySelector('.sd-empty').textContent).toContain('No '+noun+' loaded');
+});
+
+it.each(['radio','tv'] as const)('Atlas %s country status uses the right media noun',async kind=>{
+  const {canvas,country}=setup(kind,'empty');
+  await country('Finland','fi');
+  await new Promise(resolve=>setTimeout(resolve,0));
+  expect(canvas.querySelector('.sd-country-status')?.textContent)
+    .toContain('No working '+(kind==='tv'?'channels':'stations')+' returned for Finland.');
 });
 
 it('starts with icon controls and opens a dismissible country panel grouped by state',async()=>{
