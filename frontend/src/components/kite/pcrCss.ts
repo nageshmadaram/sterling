@@ -469,4 +469,13 @@ export const PCR_CSS = `
   .kite-pcr .kp-stats { grid-template-columns:minmax(0,1fr); }
   .kite-pcr .kp-tabs { width:100%; }
 }
+
+/* Keep the PCR heading on the same compact mobile text scale as the shared
+   Home / Dashboard route row, without shrinking PCR metric controls or cards. */
+@media (max-width:900px) {
+  .kite-pcr h1.kp-title {
+    font-size:12px;font-weight:600;line-height:18px;letter-spacing:0;
+  }
+}
+
 `;
