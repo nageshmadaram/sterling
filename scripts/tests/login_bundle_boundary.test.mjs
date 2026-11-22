@@ -25,6 +25,16 @@ test('production gateway enforces authenticated static delivery, no-store, no so
  assert.match(gateway,/\.map/);
 });
 
+test('public login has only accessible icon presentation controls, not About/Help header links',()=>{
+  assert.doesNotMatch(login,/<nav class="login-info"/);
+  assert.match(login,/<button[^>]*data-login-choice="classic"[^>]*aria-label="Classic design"[^>]*>\s*<svg\b/);
+  assert.match(login,/<button[^>]*data-login-choice="experience"[^>]*aria-label="New design"[^>]*>\s*<svg\b/);
+  assert.match(login,/<div class="login-presentation-choice" role="group" aria-label="Choose login design">/);
+  assert.match(login,/const key='sterling\.login\.presentation\.v1'/);
+  assert.match(login,/id="password-form"/);
+  assert.match(login,/id="mfa-form"/);
+});
+
 test('generated login artifacts contain no private entrypoint or source maps',()=>{
  const dist=path.join(root,'frontend/dist');
  const html=readFileSync(path.join(dist,'login.html'),'utf8');
