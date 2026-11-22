@@ -61,3 +61,23 @@ it('clears a prior TV failure while reloading hydrated preferences',()=>{
  act(()=>window.dispatchEvent(new Event('sterling-preferences-hydrated')));
  expect(screen.queryByRole('alert')).toBeNull();expect(screen.getByTestId('sterling-tv-workspace')).toHaveAttribute('aria-busy','true');
 });
+
+it.each([
+ ['radio','library'],
+ ['tv','guide'],
+] as const)('relays allowlisted %s contextual navigation only to its own ready media frame', (kind,destination)=>{
+ const Workspace=kind==='tv'?TvWorkspace:RadioWorkspace;
+ render(<Workspace/>);
+ const frame=screen.getByTitle(kind==='tv'?'Sterling TV player':'Sterling Radio player') as HTMLIFrameElement;
+ const post=vi.spyOn(frame.contentWindow!,'postMessage');
+ const command=(detail:unknown)=>act(()=>window.dispatchEvent(new CustomEvent(`sterling-${kind}-command`,{detail})));
+ command({action:'section',value:'https://unsafe.example/',token:'private'});
+ command({action:'section',value:destination,token:'private'});
+ expect(post.mock.calls.map(call=>call[0]).filter(item=>item?.action==='section')).toEqual([]);
+ act(()=>window.dispatchEvent(new MessageEvent('message',{
+  source:frame.contentWindow,origin:'null',data:{type:`sterling.${kind}.ready`}
+ })));
+ expect(post.mock.calls.map(call=>call[0]).filter(item=>item?.action==='section')).toEqual([
+  {type:`sterling.${kind}.command`,action:'section',value:destination}
+ ]);
+});
