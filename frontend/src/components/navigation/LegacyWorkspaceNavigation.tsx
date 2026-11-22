@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {Glyph} from '../../art/glyphs/Glyph';
 import {SterlingLogo} from '../SterlingLogo';
+import {MediaNavigationItems} from '../media/MediaNavigationItems';
 import {WORKSPACE_GLYPHS} from '../workspaces/workspaceCatalog';
 import {useModalLayer} from '../../hooks/useModalLayer';
 import {useMobileBackLayer} from '../../hooks/useMobileBackLayer';
@@ -107,6 +108,8 @@ export function LegacyWorkspaceNavigation({
               type="button" aria-current={current===item.id?'page':undefined}
               onClick={()=>navigate(item.id)}><Glyph name={item.icon} size={18}/><span>{item.label}</span></button>)}
           </section>
+          {(current==='radio'||current==='tv')&&granted[current]&&<MediaNavigationItems
+            kind={current} variant="classic" onSelect={close}/>}
           {(administrator||githubAllowed)&&<section className="sterling-legacy-nav-group sterling-legacy-nav-system" aria-label="System">
             <h2>System</h2>
             {githubAllowed&&<button type="button" aria-current={current==='github'?'page':undefined}

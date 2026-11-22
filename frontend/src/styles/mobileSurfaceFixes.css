@@ -1855,3 +1855,33 @@ body .sterling-legacy-nav-drawer .sterling-legacy-nav-system {
   border-top:1px solid var(--sterling-nav-rule);
   padding-top:10px;
 }
+
+/* Workspace-specific Echo and Space destinations: compact, visible, scrollable.
+   The surrounding drawer already owns scroll isolation and safe-area padding. */
+.stellar-app .st-media-nav {
+  display:flex;flex-direction:column;gap:2px;
+  border-top:1px solid var(--sterling-nav-rule,var(--k-border));
+  padding:12px 0 10px;margin:6px 0 10px;
+}
+.stellar-app .st-media-nav .sterling-media-nav-heading,
+.sterling-legacy-nav-drawer .sterling-media-nav .sterling-media-nav-heading {
+  font-size:11px;font-weight:700;line-height:1.5;
+  letter-spacing:.08em;text-transform:uppercase;
+  color:var(--k-dim,var(--text-muted));
+  margin:0 8px 5px;
+}
+.stellar-app .st-media-nav button {
+  display:flex;align-items:center;gap:11px;
+  width:100%;min-height:44px;padding:10px 12px;
+  border:0;border-radius:9px;
+  color:var(--sterling-nav-ink,var(--k-text));
+  background:transparent;text-align:left;cursor:pointer;
+}
+.stellar-app .st-media-nav button:hover,
+.stellar-app .st-media-nav button:focus-visible {
+  background:var(--sterling-nav-hover,var(--k-surface-2));
+}
+.stellar-app .st-media-nav button:focus-visible {
+  outline:2px solid var(--k-brand);outline-offset:2px;
+}
+.stellar-app .st-media-nav button svg {flex:none}

@@ -16,6 +16,7 @@ import {AccountMenu} from '../AccountMenu';
 import {SterlingLogo} from '../SterlingLogo';
 import {SterlingFooter} from '../SterlingFooter';
 import {MobileWorkspaceNavigation} from './MobileWorkspaceNavigation';
+import {MediaNavigationItems} from '../media/MediaNavigationItems';
 import {RouteBreadcrumbs, type RouteCrumb} from '../navigation/RouteBreadcrumbs';
 import {WORKSPACE_GLYPHS, WORKSPACE_NAMES, type Workspace} from '../WorkspaceChooser';
 import type {SessionPolicy} from '../../pages/WorkspaceRouter';
@@ -203,6 +204,8 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
           {session?.administrator && <button type="button" aria-current={current === 'administration' ? 'page' : undefined} onClick={() => navigate('administration')}><Glyph name="shield" size={18}/><span>Administration</span></button>}
         </div>
       </nav>}
+      {(current==='radio'||current==='tv')&&allowed&&session?.features[current]&&session.visibility?.[current]!==false&&
+        <MediaNavigationItems kind={current} variant="stellar" onSelect={()=>setDrawer(false)}/>}
       {control ? <ControlNavigation items={destinations} preserveCustomOrder={customOrder} current={current} module={activeModule} onNavigate={navigateControl}/> : canKite && allowed && current==='kite' && <nav className="st-nav st-module-nav" aria-label="Arc modules">{STELLAR_NAV_GROUPS.map(group => {
       const items = modules.filter(module => module.group === group);
       if (!items.length && !(lightV2 && group === 'System' && current === 'kite' && allowed)) return null;

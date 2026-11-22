@@ -89,3 +89,36 @@ it('prevents touch scroll chaining to the media surface at drawer edges',()=>{
   expect(send(nav,'touchmove',150)).toBe(false);
   expect(send(drawer.parentElement!,'touchmove',100)).toBe(false);
 });
+
+it('exposes working Echo destinations and sends only bounded media commands',()=>{
+  const onNavigate=vi.fn(()=>true);
+  const sent:unknown[]=[];
+  const handler=(event:Event)=>sent.push((event as CustomEvent).detail);
+  window.addEventListener('sterling-radio-command',handler);
+  try{
+    const {drawer}=mount({onNavigate});
+    const group=within(drawer).getByRole('region',{name:'Echo · Radio destinations'});
+    expect(within(group).getByRole('button',{name:'Explore stations'})).toBeVisible();
+    expect(within(group).getByRole('button',{name:'Search stations'})).toBeVisible();
+    expect(within(group).getByRole('button',{name:'Your Library'})).toBeVisible();
+    fireEvent.click(within(group).getByRole('button',{name:'Liked stations'}));
+    expect(sent).toEqual([{action:'section',value:'liked'}]);
+    expect(onNavigate).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog',{name:'SterlingHQ navigation'})).toBeNull();
+  }finally{window.removeEventListener('sterling-radio-command',handler);}
+});
+
+it('shows Space-specific channels and guide without any station labels',()=>{
+  const sent:unknown[]=[];
+  const handler=(event:Event)=>sent.push((event as CustomEvent).detail);
+  window.addEventListener('sterling-tv-command',handler);
+  try{
+    const {drawer}=mount({current:'tv'});
+    const group=within(drawer).getByRole('region',{name:'Space · TV destinations'});
+    for(const label of ['All channels','Explore channels','Search channels','Following channels','Programme guide','Channel sources'])
+      expect(within(group).getByRole('button',{name:label})).toBeVisible();
+    expect(group).not.toHaveTextContent(/stations/i);
+    fireEvent.click(within(group).getByRole('button',{name:'Programme guide'}));
+    expect(sent).toEqual([{action:'section',value:'guide'}]);
+  }finally{window.removeEventListener('sterling-tv-command',handler);}
+});

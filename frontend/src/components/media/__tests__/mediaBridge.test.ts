@@ -20,3 +20,17 @@ it('keeps correlated suggestion responses bounded and compatible with legacy dis
  expect(readMediaSuggestionResponse({query:'x'.repeat(201),items:[]})).toBeNull();
  expect(readMediaSuggestionResponse({query:'BBC',requestId:'x'.repeat(65),items:[]})).toBeNull();
 });
+
+it('allowlists contextual media sections per workspace and rejects unsafe payloads',()=>{
+ for(const section of ['home','search','liked'])
+   for(const kind of ['tv','radio'] as const)
+     expect(readMediaCommand(kind,{action:'section',value:section,token:'secret'}))
+       .toEqual({action:'section',value:section});
+ expect(readMediaCommand('radio',{action:'section',value:'library'})).toEqual({action:'section',value:'library'});
+ expect(readMediaCommand('tv',{action:'section',value:'guide'})).toEqual({action:'section',value:'guide'});
+ for(const value of ['https://example.org','../../secrets','script','',null,{},'library','guide'])
+   for(const kind of ['tv','radio'] as const){
+     if((kind==='tv'&&value==='guide')||(kind==='radio'&&value==='library'))continue;
+     expect(readMediaCommand(kind,{action:'section',value})).toBeNull();
+   }
+});

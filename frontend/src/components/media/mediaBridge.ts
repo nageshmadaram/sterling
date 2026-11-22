@@ -2,12 +2,12 @@ import {readMediaSuggestions, type MediaSuggestion} from './mediaSuggestions';
 
 export type MediaKind = 'tv' | 'radio';
 export type MediaCommand = {
-  action: 'explore' | 'shortcut' | 'appearance' | 'theme' | 'search' | 'more' | 'startup' | 'suggest' | 'select-suggestion' | 'play-search' | 'collapse' | 'minimize' | 'sources' | 'back';
+  action: 'section' | 'explore' | 'shortcut' | 'appearance' | 'theme' | 'search' | 'more' | 'startup' | 'suggest' | 'select-suggestion' | 'play-search' | 'collapse' | 'minimize' | 'sources' | 'back';
   value?: string;
   requestId?: string;
 };
 export type MediaSuggestionResponse = {query: string; items: MediaSuggestion[]; requestId?: string};
-const common = new Set(['explore','shortcut','appearance','theme','search','more','startup','sources','suggest','select-suggestion','back']);
+const common = new Set(['section','explore','shortcut','appearance','theme','search','more','startup','sources','suggest','select-suggestion','back']);
 /** Sterling's players have one skin. */
 export type MediaTheme = 'library';
 // Legacy migration: skin ids saved or sent before the single Library skin are
@@ -26,6 +26,15 @@ export function readMediaCommand(kind: MediaKind, value: unknown): MediaCommand 
   if (typeof data.action !== 'string' || !(common.has(data.action) ||
       (kind === 'tv' ? ['play-search','collapse'] : ['minimize']).includes(data.action))) return null;
   const result: MediaCommand = {action: data.action as MediaCommand['action']};
+  // The host cannot send arbitrary URLs, event names or selectors into the
+  // opaque-origin media iframe. Section routes are explicit allowlists.
+  if(result.action==='section'){
+    const destinations=kind==='tv'
+      ? new Set(['home','search','liked','guide'])
+      : new Set(['home','search','library','liked']);
+    if(typeof data.value!=='string'||!destinations.has(data.value))return null;
+    result.value=data.value;
+  }
   if (['shortcut','appearance','theme','search','suggest','select-suggestion'].includes(result.action)) {
     const limit = result.action === 'select-suggestion' ? 4096 : result.action === 'shortcut' ? 20 : 200;
     if (typeof data.value !== 'string' || data.value.length > limit) return null;

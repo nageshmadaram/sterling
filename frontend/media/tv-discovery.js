@@ -37,6 +37,22 @@
   const close=()=>{document.body.removeAttribute('data-discovery-section');for(const b of document.querySelectorAll('[data-discovery-open]'))b.setAttribute('aria-pressed','false');};
   const openExplore=()=>{if(document.body.classList.contains('tm-now-open'))document.querySelector('#tv-now-playing [data-tm-action=collapse]')?.click();document.body.classList.remove('tm-search-active');document.querySelector('#tv-mobile-shell [data-tm-action=home]')?.click();marker=document.body.dataset.mediaView;document.body.dataset.discoverySection='true';for(const b of document.querySelectorAll('[data-discovery-open]'))b.setAttribute('aria-pressed','true');discovery.renderCanvas();explore.scrollIntoView({block:'start'});requestAnimationFrame(()=>discovery.renderCanvas());};
   addEventListener('message',event=>{if(event.source===parent&&event.data?.type==='sterling.tv.command'&&event.data.action==='explore')openExplore();});
+  // Contextual Space links delegate to the protected TV app's existing
+  // catalogue, library and programme-guide navigation controllers.
+  addEventListener('message',event=>{
+   if(event.source!==parent||event.data?.type!=='sterling.tv.command'||event.data.action!=='section')return;
+   const destination=event.data.value;
+   if(!['home','search','liked','guide'].includes(destination))return;
+   if(destination==='guide'){
+    if(rightRailMode!=='epg')openRightRailEpg();
+    return;
+   }
+   close();
+   if(typeof tvShell==='undefined'||!tvShell)return;
+   if(destination==='home'){tvShell.hide();run('home');}
+   else if(destination==='search')tvShell.show('search',{focus:true});
+   else if(destination==='liked')tvShell.show('library',{collection:'__liked'});
+  });
   document.addEventListener('click',event=>{
    const target=event.target.closest('button');if(!target)return;
    if(target.matches('[data-discovery-open]')){

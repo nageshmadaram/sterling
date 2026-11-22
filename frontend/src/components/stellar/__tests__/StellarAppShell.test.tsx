@@ -281,3 +281,23 @@ it('keeps Arc modules out of Echo and Space navigation while exposing granted wo
     view.unmount();
   }
 });
+
+it('offers Echo and Space contextual destinations while keeping Arc modules out of media',()=>{
+  for(const [current,navName,entry,action,value] of [
+    ['radio','Echo · Radio destinations','Explore stations','explore',undefined],
+    ['tv','Space · TV destinations','Programme guide','section','guide'],
+  ] as const){
+    const policyForMedia={...policy,features:{kite:true,radio:true,tv:true},visibility:{kite:true,radio:true,tv:true}};
+    const view=render(shell({current,session:policyForMedia}));
+    const sidebar=screen.getByRole('complementary',{name:'SterlingHQ navigation'});
+    expect(within(sidebar).queryByRole('navigation',{name:'Arc modules'})).toBeNull();
+    const section=within(sidebar).getByRole('navigation',{name:navName});
+    const sent:unknown[]=[];
+    const handler=(event:Event)=>sent.push((event as CustomEvent).detail);
+    window.addEventListener(`sterling-${current}-command`,handler);
+    fireEvent.click(within(section).getByRole('button',{name:entry}));
+    expect(sent).toEqual([{action,...(value?{value}:{})}]);
+    window.removeEventListener(`sterling-${current}-command`,handler);
+    view.unmount();
+  }
+});

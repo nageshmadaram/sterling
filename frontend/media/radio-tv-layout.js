@@ -96,6 +96,22 @@
       return result;
     };
     addEventListener('message',event=>{if(event.source===parent&&event.data?.type==='sterling.radio.command'&&event.data.action==='explore')loadCategory('discover');});
+    // Contextual Echo sidebar commands share the existing library and browse
+    // controllers. Do not construct duplicate lists or change the player.
+    addEventListener('message',event=>{
+      if(event.source!==parent||event.data?.type!=='sterling.radio.command'||event.data.action!=='section')return;
+      const destination=event.data.value;
+      if(!['home','search','library','liked'].includes(destination))return;
+      if(destination==='home'){
+        if(typeof libraryShell!=='undefined')libraryShell?.hide();
+        loadCategory('all');
+        return;
+      }
+      if(typeof libraryShell==='undefined'||!libraryShell)return;
+      if(destination==='search')libraryShell.show('search',{focus:true});
+      else if(destination==='liked')libraryShell.show('library',{collection:'__liked'});
+      else if(destination==='library')libraryShell.show('library');
+    });
     let discoverySnapshot=null;
     const directoryRefresh=refreshRadioDirectory;refreshRadioDirectory=function(...args){
       const snapshot=args[0]||radioDirectorySnapshot;
