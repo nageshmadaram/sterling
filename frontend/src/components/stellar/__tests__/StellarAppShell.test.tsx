@@ -61,12 +61,16 @@ it('supports Ctrl+K, filtering, arrow selection, Enter and Escape focus restorat
   act(()=>trigger.focus());fireEvent.keyDown(window,{key:'k',metaKey:true});await screen.findByRole('combobox');fireEvent.keyDown(document,{key:'Escape'});
   expect(screen.queryByRole('dialog',{name:'SterlingHQ command palette'})).toBeNull();expect(trigger).toHaveFocus();
 });
-it('keeps user-hidden shortcuts discoverable in the left drawer with saved group order',()=>{
+it('honors hidden pages in Stellar groups and pinned links while retaining visible order',()=>{
   useExperienceOptions.setState({options:{...DEFAULT_EXPERIENCE_OPTIONS,navHidden:['astro','holdings'],navOrder:['positions','orders','dashboard',...DEFAULT_EXPERIENCE_OPTIONS.navOrder.filter(id=>!['positions','orders','dashboard'].includes(id))]}});
   render(shell());const modules=screen.getByRole('navigation',{name:'Arc modules'});
   const trading=within(modules).getByRole('group',{name:'Trading modules'});
   expect(within(trading).getAllByRole('button').slice(0,3).map(button=>button.textContent)).toEqual(['Positions','Orders','Overview']);
-  expect(within(modules).getByRole('button',{name:'Holdings'})).toBeInTheDocument();expect(within(modules).getByRole('button',{name:'Astrology'})).toBeInTheDocument();
+  expect(within(modules).queryByRole('button',{name:'Holdings'})).toBeNull();
+  expect(within(modules).queryByRole('button',{name:'Astrology'})).toBeNull();
+  const pins=screen.getByRole('navigation',{name:'Pinned navigation'});
+  expect(within(pins).queryByRole('button',{name:'Holdings'})).toBeNull();
+  expect(within(pins).getByRole('button',{name:'Positions'})).toBeInTheDocument();
 });
 
 it('keeps the selector and removes the duplicate workspace block from the sidebar',()=>{
