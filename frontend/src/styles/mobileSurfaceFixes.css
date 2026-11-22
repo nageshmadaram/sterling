@@ -1678,13 +1678,37 @@ body .sterling-classic-nav-drawer.sterling-legacy-nav-drawer {
   bottom:auto;
   overscroll-behavior:none;
   pointer-events:auto;
+  background:rgba(0,0,0,.48);
 }
-.sterling-legacy-nav-drawer .sterling-classic-nav-header {
+body .sterling-legacy-nav-drawer .sterling-classic-nav-mark {
+  display:grid;
+  place-items:center;
+  flex:0 0 34px;
+  width:34px;height:34px;
+  border:1px solid var(--k-border);
+  border-radius:8px;
+  background:var(--k-surface-2);
+  color:var(--k-text);
+  font-size:17px;
+  font-weight:700;
+}
+body .sterling-legacy-nav-drawer .sterling-classic-nav-close {
+  display:grid;place-items:center;flex:0 0 44px;
+  width:44px;height:44px;
+  padding:0;border:0;border-radius:9px;
+  background:transparent;color:var(--k-text);
+  cursor:pointer;
+}
+body .sterling-legacy-nav-drawer .sterling-classic-nav-close:hover {
+  background:var(--k-surface-2);
+}
+body .sterling-legacy-nav-drawer .sterling-classic-nav-header {
   flex:0 0 auto;
   box-sizing:border-box;
   min-height:66px;
   padding:max(12px,env(safe-area-inset-top)) 14px 8px 16px;
   border-bottom:1px solid var(--k-border);
+  background:var(--k-bg) !important;
 }
 .sterling-legacy-nav-drawer .sterling-classic-nav-brand strong {
   font-size:15px;
