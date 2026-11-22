@@ -6,6 +6,7 @@ import {useMobileBackLayer} from '../../hooks/useMobileBackLayer';
 import {useModalLayer} from '../../hooks/useModalLayer';
 import {NAV_OPTIONS,canOpenKiteNavigation,useExperienceOptions} from '../../store/useExperienceOptions';
 import {openKiteStatusCard} from '../../store/useKiteStatusCardStore';
+import {useKiteStatus} from '../../hooks/useKite';
 import {NavigationIcon} from './NavigationIcon';
 import type {NavItem} from './KiteLayout';
 import './ClassicMobileNavigation.css';
@@ -15,7 +16,6 @@ const GROUPS=[
   {id:'research',label:'Research',ids:['pcr','options-intelligence','backtest','data','astro']},
   {id:'system',label:'System',ids:['changelog','todo','pr-report']},
 ] as const;
-const FOOTER_IDS=new Set<string>(['connect','help']);
 type SectionId='pinned'|'trading'|'research'|'system';
 type AccordionState=Record<SectionId,boolean>;
 const ACCORDION_STORAGE_KEY='sterling:classic-mobile-drawer:expanded:v3';
@@ -69,13 +69,16 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
     catch{/* Storage may be unavailable; the drawer remains functional. */}
   },[expanded]);
   const drawerRef=useRef<HTMLElement>(null);
+  // Only a successful broker status response may produce a green connected mark.
+  const brokerStatus=useKiteStatus();
+  const brokerConnected=brokerStatus.isSuccess && !brokerStatus.isFetching && brokerStatus.data?.connected===true;
   const options=useExperienceOptions(s=>s.options);
   const updateOptions=useExperienceOptions(s=>s.update);
   // Navigation visibility is independent of feature authorization. An
   // unchecked destination must disappear consistently from groups, Pinned,
   // the pin editor and drawer search without deleting saved preferences.
   const eligible=NAV_OPTIONS
-    .filter(([id])=>id!=='release-tracker'&&
+    .filter(([id])=>id!=='release-tracker'&&id!=='help'&&
       !options.navHidden.includes(id)&&canOpenKiteNavigation(id,options))
     .map(([id,label])=>({id,label}));
   const pinned=options.pinnedNavigation
@@ -222,7 +225,7 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
           <button type="button" className="sterling-classic-nav-pin-edit"
             aria-label="Edit pinned pages" onClick={()=>{
               setSearchOpen(false);setQuery('');setSearchFocused(false);setEditingPins(true);
-            }}>Edit</button>
+            }}><Glyph name="pencil" size={17} weight={1.75}/></button>
           <button type="button" className="sterling-classic-nav-expand-icon"
             aria-label={isExpanded?'Collapse Pinned':'Expand Pinned'}
             aria-expanded={isExpanded} aria-controls={'sterling-nav-content-'+id}
@@ -244,7 +247,6 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
       </div>
     </section>;
   };
-  const footer=eligible.filter(page=>FOOTER_IDS.has(page.id));
   return <>
     <button type="button" className="sterling-classic-nav-trigger"
       aria-label={open?'Close navigation':'Open navigation'}
@@ -330,35 +332,29 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
               {group('pinned','Pinned',pinned,true)}
               {GROUPS.map((item,index)=>group(item.id,item.label,
                 eligible.filter(page=>(item.ids as readonly string[]).includes(page.id) &&
-                  !FOOTER_IDS.has(page.id)),index>0))}
+                  page.id!=='connect'&&page.id!=='help'),index>0))}
             </>}
           </nav>
-          <footer className="sterling-classic-nav-footer" aria-label="Navigation and account settings">
-            <div className="sterling-classic-nav-footer-primary">
-              {footer.map(({id,label})=><button type="button" key={id}
-                aria-current={id===activeNav && !(trimmed && results.some(page=>page.id===id))?'page':undefined}
-                onClick={()=>navigate(id)}>
-                {id==='connect'?<Glyph name="settings" size={18} weight={1.75}/>:
-                  <NavigationIcon id={id} size={18}/>}
-                <span>{label}</span>
-              </button>)}
-            </div>
-            <div className="sterling-classic-nav-footer-utilities">
+          <footer className="sterling-classic-nav-footer" aria-label="Navigation quick actions">
+            <div className="sterling-classic-nav-footer-icons">
               <button type="button" aria-label="Customize navigation & shortcuts"
-                onClick={()=>account('navigation')}>
-                <Glyph name="settings" size={17}/><span>Customize</span>
+                title="Customize navigation" onClick={()=>account('navigation')}>
+                <Glyph name="sliders" size={20} weight={1.75}/>
               </button>
-              <button type="button" aria-label="Appearance Studio"
-                onClick={()=>account('appearance')}>
-                <Glyph name="sparkles" size={17}/><span>Appearance</span>
+              <button type="button" aria-label="Settings" title="Settings"
+                aria-current={activeNav==='connect'?'page':undefined}
+                onClick={()=>navigate('connect')}>
+                <Glyph name="settings" size={20} weight={1.75}/>
               </button>
-              <button type="button" aria-label="Profile & account"
-                onClick={()=>account('profile')}>
-                <Glyph name="user" size={17}/><span>Account</span>
-              </button>
-              <button type="button" aria-label="Broker connection"
+              <button type="button"
+                aria-label={brokerConnected?'Broker connection (connected)':'Broker connection status'}
+                title={brokerConnected?'Broker connected':'Broker connection'}
                 onClick={()=>{close();requestAnimationFrame(openKiteStatusCard);}}>
-                <Glyph name="shield" size={17}/><span>Broker</span>
+                <span className="sterling-classic-nav-broker-icon">
+                  <Glyph name="shield" size={20} weight={1.75}/>
+                  {brokerConnected&&<span className="sterling-classic-nav-broker-success"
+                    aria-hidden="true"><Glyph name="check" size={10} weight={2.6}/></span>}
+                </span>
               </button>
             </div>
           </footer>
