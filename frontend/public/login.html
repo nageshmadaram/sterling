@@ -197,7 +197,7 @@ html:not([data-login-presentation="experience"]) .brand-name{text-transform:uppe
 .password-label-row label{margin-bottom:7px}
 .password-help-link{font-size:12px;color:var(--login-action-ink);text-decoration:none;white-space:nowrap}
 .password-help-link:hover{text-decoration:underline;text-underline-offset:3px}
-.login-access-badge,.login-footer-note{display:none}
+.login-access-badge,.login-footer-note,.login-transport-note{display:none}
 .login-cta-arrow{display:none}
 html[data-login-presentation="experience"]{
  --editorial-ivory:#f6efe7;--editorial-muted:#9c9893;--editorial-peach:#e69d78;
@@ -330,6 +330,11 @@ html[data-login-presentation="experience"] section button.primary:hover:not(:dis
 html[data-login-presentation="experience"] section button.primary:active:not(:disabled){transform:translateY(0)}
 html[data-login-presentation="experience"] .login-cta-arrow{display:block;width:17px;height:17px;transition:transform .18s}
 html[data-login-presentation="experience"] #password-form button.primary:hover .login-cta-arrow{transform:translateX(3px)}
+html[data-login-presentation="experience"] .login-transport-note{
+ grid-column:1/-1;display:flex;align-items:center;justify-self:center;gap:6px;margin:0;
+ color:#8c8681;font-size:11px;letter-spacing:.02em
+}
+html[data-login-presentation="experience"] .login-transport-note svg{width:14px;height:14px;color:#e69d78}
 html[data-login-presentation="experience"] .login-footer-note{
  grid-column:1/-1;display:block;justify-self:center;margin:0;
  text-align:center;color:#8c8681;font-size:12px
@@ -399,12 +404,14 @@ html[data-login-presentation="experience"] .login-footer-note a:hover{
 <button class="icon-action" type="button" id="help-toggle" aria-label="Help signing in" title="Help" aria-expanded="false" aria-controls="mfa-help"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 0c0 2-2.5 2-2.5 4M12 17h.01"/></svg><span>Help</span></button>
 <button class="icon-action" id="start-over" type="button" aria-label="Start over with username and password" title="Change account" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10 7-5 5 5 5M5 12h14"/></svg><span>Account</span></button>
 </div><p class="help" id="mfa-help" hidden>Open your authenticator manually if it does not open. Use a recovery code or ask your administrator if you have lost access.</p>
-</div></section><p class="login-footer-note">Need workspace access? <a href="/help">Contact your administrator</a></p></main>
+</div></section><p class="login-transport-note" id="login-transport-note" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>HTTPS connection</p><p class="login-footer-note">Need workspace access? <a href="/help">Contact your administrator</a></p></main>
 <script>
 // Apply preference to every authentication stage without resetting the session.
 (() => {
  const key='sterling.login.presentation.v1';
  const buttons=[...document.querySelectorAll('[data-login-choice]')];
+ const transport=document.getElementById('login-transport-note');
+ if(transport)transport.hidden=location.protocol!=='https:';
  const update=choice=>{
   document.documentElement.dataset.loginPresentation=choice;
   for(const button of buttons)button.setAttribute('aria-pressed',String(button.dataset.loginChoice===choice));
