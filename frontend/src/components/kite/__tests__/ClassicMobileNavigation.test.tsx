@@ -26,6 +26,11 @@ const openDrawer=()=>{
   fireEvent.click(screen.getByRole('button',{name:'Open navigation'}));
   return screen.getByRole('dialog',{name:'Arc navigation'});
 };
+const openSearch=(drawer:HTMLElement)=>{
+  expect(within(drawer).queryByRole('searchbox',{name:'Search navigation pages'})).toBeNull();
+  fireEvent.click(within(drawer).getByRole('button',{name:'Search navigation'}));
+  return within(drawer).getByRole('searchbox',{name:'Search navigation pages'});
+};
 const section=(drawer:HTMLElement,id:string)=>{
   const element=drawer.querySelector<HTMLElement>(`[data-group="${id}"]`);
   if(!element)throw Error(`Missing navigation section ${id}`);
@@ -195,15 +200,19 @@ describe('Classic mobile navigation: GitHub-inspired grouping and shortcuts',()=
     expect(within(drawer).getByRole('button',{name:'System'})).toHaveAttribute('aria-expanded','false');
   });
 
-  it('applies keyboard-focused layout only while the search input is focused',()=>{
+  it('opens search from the header icon, handles keyboard focus and dismisses with Escape',()=>{
     render(<ClassicMobileNavigation activeNav="dashboard" onNavClick={vi.fn()}/>);
     const drawer=openDrawer();
-    const search=within(drawer).getByRole('searchbox',{name:'Search navigation pages'});
-    expect(drawer).toHaveAttribute('data-search-focused','false');
+    const search=openSearch(drawer);
+    expect(within(drawer).getByRole('button',{name:'Close search'}))
+      .toHaveAttribute('aria-expanded','true');
     fireEvent.focus(search);
     expect(drawer).toHaveAttribute('data-search-focused','true');
     fireEvent.blur(search);
     expect(drawer).toHaveAttribute('data-search-focused','false');
+    fireEvent.keyDown(search,{key:'Escape'});
+    expect(within(drawer).queryByRole('searchbox',{name:'Search navigation pages'})).toBeNull();
+    expect(within(section(drawer,'pinned')).getByRole('button',{name:'PCR'})).toBeInTheDocument();
   });
 
   it('finds user-hidden shortcuts without exposing extended-only pages',()=>{
@@ -213,7 +222,7 @@ describe('Classic mobile navigation: GitHub-inspired grouping and shortcuts',()=
     render(<ClassicMobileNavigation activeNav="dashboard" onNavClick={vi.fn()}/>);
     const drawer=openDrawer();
     expect(within(section(drawer,'pinned')).getByRole('button',{name:'PCR'})).toBeInTheDocument();
-    const search=within(drawer).getByRole('searchbox',{name:'Search navigation pages'});
+    const search=openSearch(drawer);
     fireEvent.change(search,{target:{value:'Options Intelligence'}});
     expect(within(drawer).getByText('No matching pages')).toBeInTheDocument();
     expect(within(drawer).queryByRole('button',{name:'Options Intelligence'})).toBeNull();
@@ -225,7 +234,7 @@ describe('Classic mobile navigation: GitHub-inspired grouping and shortcuts',()=
   it('shows one active Settings route when searching footer destinations',()=>{
     render(<ClassicMobileNavigation activeNav="connect" onNavClick={vi.fn()}/>);
     const drawer=openDrawer();
-    fireEvent.change(within(drawer).getByRole('searchbox',{name:'Search navigation pages'}),
+    fireEvent.change(openSearch(drawer),
       {target:{value:'Settings'}});
     expect(within(drawer).getByRole('button',{name:'Settings',current:'page'})).toBeInTheDocument();
     const matches=drawer.querySelectorAll('[aria-current="page"]');
@@ -236,17 +245,21 @@ describe('Classic mobile navigation: GitHub-inspired grouping and shortcuts',()=
     render(<ClassicMobileNavigation activeNav="dashboard" onNavClick={vi.fn()}/>);
     const drawer=openDrawer();
     const before=useExperienceOptions.getState().options;
-    fireEvent.click(within(section(drawer,'pinned')).getByRole('button',{name:'Unpin PCR'}));
+    expect(within(drawer).queryByRole('button',{name:'Unpin PCR'})).toBeNull();
+    expect(within(drawer).queryByRole('button',{name:'Pin PCR'})).toBeNull();
+    fireEvent.click(within(section(drawer,'pinned')).getByRole('button',{name:'Edit pinned pages'}));
+    fireEvent.click(within(drawer).getByRole('button',{name:'Remove PCR from pinned'}));
     let options=useExperienceOptions.getState().options;
     expect(options.pinnedNavigation).not.toContain('pcr');
     expect(options.desktopBookmarks).toEqual(before.desktopBookmarks);
     expect(options.mobileBarOrder).toEqual(before.mobileBarOrder);
-    fireEvent.change(within(drawer).getByRole('searchbox',{name:'Search navigation pages'}),
-      {target:{value:'pcr'}});
-    fireEvent.click(within(drawer).getByRole('button',{name:'Pin PCR'}));
+    fireEvent.click(within(drawer).getByRole('button',{name:'Add PCR to pinned'}));
     options=useExperienceOptions.getState().options;
     expect(options.pinnedNavigation).toContain('pcr');
     expect(options.desktopBookmarks).toEqual(before.desktopBookmarks);
+    fireEvent.click(within(drawer).getByRole('button',{name:'Done editing pinned pages'}));
+    expect(within(section(drawer,'pinned')).getByRole('button',{name:'PCR'})).toBeInTheDocument();
+    expect(within(drawer).queryByRole('button',{name:'Remove PCR from pinned'})).toBeNull();
   });
 
   it('provides an empty-pinned recovery action without changing user preferences',()=>{
@@ -274,7 +287,7 @@ describe('Classic mobile navigation: GitHub-inspired grouping and shortcuts',()=
     const search=vi.fn();
     render(<ClassicMobileNavigation activeNav="dashboard" onNavClick={vi.fn()} onSearch={search}/>);
     const drawer=openDrawer();
-    fireEvent.change(within(drawer).getByRole('searchbox',{name:'Search navigation pages'}),
+    fireEvent.change(openSearch(drawer),
       {target:{value:'NIFTY'}});
     fireEvent.click(within(drawer).getByRole('button',{name:'Search symbols in watchlist'}));
     await waitFor(()=>expect(search).toHaveBeenCalledOnce());
