@@ -37,7 +37,8 @@ git fetch --no-tags origin "refs/heads/$NEW_BRANCH:$NEW_REF" || fail 'Cannot fet
 [[ "$(git rev-parse --verify "$STAGER_COMMIT:scripts/stage_immutable_ui.py")" == "$STAGER_BLOB" ]] || fail 'Reviewed stager mismatch'
 
 echo '=== Check compatibility, published identity and actual systemd owner ==='
-python3 - <<'PY'
+identity_result=0
+python3 - <<'PY' || identity_result=$?
 import json,os,pathlib,subprocess,urllib.request,sys
 from urllib.parse import urlsplit
 root=pathlib.Path.cwd().resolve()
@@ -95,7 +96,7 @@ if urlsplit(values.get('STERLING_CLOUDFLARE_HOSTNAME','')).hostname!='www.sterli
     stop('Cloudflare hostname configuration differs')
 print('PASS: Source scope, backend, manager and service identities')
 PY
-identity_result=$?
+identity_result=${identity_result:-0}
 if (( identity_result == 10 )); then exit 0; fi
 (( identity_result == 0 )) || fail 'Identity checks did not complete'
 
@@ -174,6 +175,8 @@ systemctl --user restart sterling-web.service || fail 'Web-only restart failed'
 [[ "$(systemctl --user show sterling-backend.service -p MainPID --value)" == "$BROKER_PID" ]] || fail 'Backend supervisor restarted'
 
 echo '=== Verify current local and Cloudflare commit ==='
+[[ -f scripts/release_probe.py && ! -L scripts/release_probe.py ]] || fail 'Release probe missing'
+[[ "$(git hash-object scripts/release_probe.py)" == "$(git rev-parse "$TARGET:scripts/release_probe.py")" ]] || fail 'Release probe source differs from immutable target'
 for attempt in $(seq 1 30); do
   if python3 - <<'PY'
 import json,os,subprocess,sys,urllib.request
