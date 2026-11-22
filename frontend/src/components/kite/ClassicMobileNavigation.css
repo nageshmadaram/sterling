@@ -176,10 +176,10 @@
     outline:2px solid var(--drawer-accent);outline-offset:1px;
   }
   body .sterling-classic-nav-drawer .sterling-classic-nav-pin-edit {
-    box-sizing:border-box;flex:0 0 auto;min-width:44px;min-height:44px;
-    padding:0 9px;margin:0;border:0;border-radius:8px;
+    box-sizing:border-box;display:grid;place-items:center;
+    flex:0 0 44px;width:44px;height:44px;
+    padding:0;margin:0;border:0;border-radius:8px;
     background:transparent;color:var(--drawer-secondary);
-    font-family:inherit;font-size:12px;font-weight:650;
     cursor:pointer;
   }
   body .sterling-classic-nav-drawer .sterling-classic-nav-pin-edit:hover {
@@ -352,46 +352,37 @@
   .sterling-classic-nav-symbol-search:hover {background:var(--drawer-pressed)}
   .sterling-classic-nav-footer {
     display:flex;flex-direction:column;flex:0 0 auto;
-    margin-top:auto;gap:8px;
+    margin-top:auto;
     padding:8px 14px max(8px,env(safe-area-inset-bottom));
     border-top:1px solid var(--drawer-line);
     background:var(--drawer-bg);
   }
-  .sterling-classic-nav-footer-primary {
-    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;
+  .sterling-classic-nav-footer-icons {
+    display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;
   }
-  .sterling-classic-nav-footer-primary button {
-    box-sizing:border-box;display:flex;align-items:center;
-    justify-content:flex-start;gap:9px;min-width:0;
-    height:40px;padding:0 9px;border:0;border-radius:9px;
-    background:transparent;color:var(--drawer-secondary);
-    text-align:left;font-family:inherit;font-size:13px;font-weight:600;
-    cursor:pointer;
+  body .sterling-classic-nav-footer-icons > button {
+    box-sizing:border-box;display:grid;place-items:center;
+    min-width:0;min-height:48px;margin:0;padding:0;
+    border:0;border-radius:9px;background:transparent;
+    color:var(--drawer-secondary);cursor:pointer;
   }
-  .sterling-classic-nav-footer-primary button:hover {background:var(--drawer-hover)}
-  .sterling-classic-nav-footer-primary button[aria-current="page"] {
-    color:var(--drawer-text);background:var(--drawer-active);
+  body .sterling-classic-nav-footer-icons > button:hover,
+  body .sterling-classic-nav-footer-icons > button:active {
+    background:var(--drawer-hover);
   }
-  .sterling-classic-nav-footer-primary button[aria-current="page"] svg {
-    color:var(--drawer-accent);
+  body .sterling-classic-nav-footer-icons > button[aria-current="page"] {
+    color:var(--drawer-accent);background:var(--drawer-active);
   }
-  .sterling-classic-nav-footer-utilities {
-    display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
-    gap:3px;padding-top:7px;border-top:1px solid var(--drawer-line);
+  .sterling-classic-nav-broker-icon {
+    position:relative;display:grid;place-items:center;
+    width:24px;height:24px;
   }
-  .sterling-classic-nav-footer-utilities button {
-    display:flex;flex-direction:column;justify-content:center;
-    align-items:center;gap:3px;min-width:0;min-height:42px;
-    padding:3px 1px;border:0;border-radius:8px;
-    background:transparent;color:var(--drawer-subtle);
-    font-family:inherit;font-size:10px;font-weight:500;line-height:13px;
-    cursor:pointer;
+  .sterling-classic-nav-broker-success {
+    position:absolute;right:-7px;bottom:-6px;
+    display:grid;place-items:center;width:15px;height:15px;
+    border:2px solid var(--drawer-bg);border-radius:50%;
+    background:#16a34a;color:#fff;
   }
-  .sterling-classic-nav-footer-utilities button span {
-    display:block;min-width:0;max-width:100%;overflow:hidden;
-    text-overflow:ellipsis;white-space:nowrap;
-  }
-  .sterling-classic-nav-footer-utilities button:hover {background:var(--drawer-hover)}
   body .sterling-classic-nav-drawer button:focus-visible,
   body .sterling-classic-nav-drawer input:focus-visible {
     outline:2px solid var(--drawer-accent);outline-offset:1px;
@@ -418,27 +409,18 @@
   .sterling-classic-nav-search input::-webkit-search-results-decoration {
     display:none;
   }
-  /* Keep the primary Settings/Help links usable while the keyboard is open,
-     but hide secondary shortcuts so the results list can scroll. */
-  body .sterling-classic-nav-drawer[data-search-focused="true"] .sterling-classic-nav-footer-utilities {
-    display:none;
-  }
+  /* Keep quick actions compact while the keyboard is open; the main list
+     remains scrollable and the nav search can cover the rest of the screen. */
   body .sterling-classic-nav-drawer[data-search-focused="true"] .sterling-classic-nav-footer {
-    gap:0;padding-top:5px;
+    padding-top:5px;
   }
   /* Landscape, keyboard-open and reduced-height phones retain main navigation
      scrolling rather than pushing Settings/Help below the visible viewport. */
-  body .sterling-classic-nav-drawer[data-compact-height="true"] .sterling-classic-nav-footer-utilities {
-    display:none;
-  }
   body .sterling-classic-nav-drawer[data-compact-height="true"] .sterling-classic-nav-header {
     min-height:52px;padding-top:5px;padding-bottom:5px;
   }
   body .sterling-classic-nav-drawer[data-compact-height="true"] .sterling-classic-nav-search {
     margin-top:3px;margin-bottom:5px;
-  }
-  body .sterling-classic-nav-drawer[data-compact-height="true"] .sterling-classic-nav-footer-primary button {
-    height:36px;
   }
 }
 @media (max-width:900px) and (max-height:520px) {
@@ -446,7 +428,6 @@
     min-height:52px;padding-top:5px;padding-bottom:5px;
   }
   .sterling-classic-nav-search {margin-top:3px;margin-bottom:5px}
-  .sterling-classic-nav-footer-primary button {height:36px}
 }
 @media (max-width:350px) {
   .sterling-classic-nav-brand strong {font-size:14px}
