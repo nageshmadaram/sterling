@@ -1654,7 +1654,15 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
 /* Echo/Space share Arc's compact mobile drawer geometry. The content, not
    the portalled shell, owns vertical scrolling; never chain scroll into the
    underlying TV or Radio iframe. Avoid layout-width gutters and scrollbars. */
-.sterling-legacy-nav-drawer {
+body .sterling-classic-nav-drawer.sterling-legacy-nav-drawer {
+  --drawer-bg:var(--k-bg);
+  --drawer-text:var(--k-text);
+  --drawer-secondary:var(--k-dim);
+  --drawer-subtle:var(--k-dim);
+  --drawer-line:var(--k-border);
+  --drawer-hover:var(--k-surface-2);
+  --drawer-active:color-mix(in srgb,var(--k-brand) 10%,var(--k-bg));
+  --drawer-accent:var(--k-brand);
   width:min(80vw,320px) !important;
   max-width:calc(100vw - 24px) !important;
   padding:0 !important;
