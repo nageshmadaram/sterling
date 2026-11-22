@@ -176,7 +176,7 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
     {!control && <button type="button" className="st-sidebar-search" aria-label="Search SterlingHQ commands" onClick={() => {setDrawer(false); requestAnimationFrame(() => setPalette(true));}}><Glyph name="search" size={17}/><span>Quick search</span><kbd>Ctrl / ⌘ K</kbd></button>}
     {!control&&!lightV2&&githubAllowed&&<button type="button" className="st-sidebar-search" onClick={()=>navigate('github')}><Glyph name="connect" size={17}/><span>GitHub</span></button>}
     <div className="st-nav-scroll">
-      {canKite && allowed && pinnedModules.length>0 && <nav className="st-nav st-pinned-nav" aria-label="Pinned navigation">
+      {canKite && allowed && current==='kite' && pinnedModules.length>0 && <nav className="st-nav st-pinned-nav" aria-label="Pinned navigation">
         <div className="st-nav-group">
           <button type="button" className="st-nav-group-toggle" aria-label="Pinned" aria-expanded={pinnedOpen}
             aria-controls={`${navId}-pinned`} onClick={()=>setPinnedOpen(previous=>!previous)}>
@@ -203,7 +203,7 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
           {session?.administrator && <button type="button" aria-current={current === 'administration' ? 'page' : undefined} onClick={() => navigate('administration')}><Glyph name="shield" size={18}/><span>Administration</span></button>}
         </div>
       </nav>}
-      {control ? <ControlNavigation items={destinations} preserveCustomOrder={customOrder} current={current} module={activeModule} onNavigate={navigateControl}/> : canKite && allowed && <nav className="st-nav st-module-nav" aria-label="Arc modules">{STELLAR_NAV_GROUPS.map(group => {
+      {control ? <ControlNavigation items={destinations} preserveCustomOrder={customOrder} current={current} module={activeModule} onNavigate={navigateControl}/> : canKite && allowed && current==='kite' && <nav className="st-nav st-module-nav" aria-label="Arc modules">{STELLAR_NAV_GROUPS.map(group => {
       const items = modules.filter(module => module.group === group);
       if (!items.length && !(lightV2 && group === 'System' && current === 'kite' && allowed)) return null;
       const expanded = preferences.expandedGroups[group];

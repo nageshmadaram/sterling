@@ -271,3 +271,14 @@ it('keeps the mobile wordmark and breadcrumb in independent header regions',()=>
   fireEvent.click(brand);
   expect(choose).toHaveBeenCalledOnce();
 });
+
+it('keeps Arc modules out of Echo and Space navigation while exposing granted workspaces',()=>{
+  for(const current of ['radio','tv']){
+    const view=render(shell({current}));
+    const sidebar=screen.getByRole('complementary',{name:'SterlingHQ navigation'});
+    expect(within(sidebar).getByRole('navigation',{name:'SterlingHQ workspaces'})).toBeInTheDocument();
+    expect(within(sidebar).queryByRole('navigation',{name:'Arc modules'})).toBeNull();
+    expect(within(sidebar).queryByRole('navigation',{name:'Pinned navigation'})).toBeNull();
+    view.unmount();
+  }
+});

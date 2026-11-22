@@ -70,3 +70,22 @@ it('blocks wheel scroll chaining outside the drawer and at scroll boundaries',()
     bubbles:true,cancelable:true,deltaY:90
   }))).toBe(false);
 });
+
+it('prevents touch scroll chaining to the media surface at drawer edges',()=>{
+  const {drawer}=mount();
+  const nav=within(drawer).getByRole('navigation',{name:'SterlingHQ destinations'}) as HTMLElement;
+  Object.defineProperty(nav,'scrollHeight',{configurable:true,value:800});
+  Object.defineProperty(nav,'clientHeight',{configurable:true,value:200});
+  Object.defineProperty(nav,'scrollTop',{configurable:true,writable:true,value:20});
+  const send=(target:Element,type:string,y:number)=>{
+    const event=new Event(type,{bubbles:true,cancelable:true});
+    Object.defineProperty(event,'touches',{value:[{clientY:y}]});
+    return target.dispatchEvent(event);
+  };
+  expect(send(nav,'touchstart',200)).toBe(true);
+  expect(send(nav,'touchmove',150)).toBe(true);
+  nav.scrollTop=600;
+  expect(send(nav,'touchstart',200)).toBe(true);
+  expect(send(nav,'touchmove',150)).toBe(false);
+  expect(send(drawer.parentElement!,'touchmove',100)).toBe(false);
+});
