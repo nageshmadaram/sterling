@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
-import {cleanup,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
+import {act,cleanup,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import {ClassicMobileNavigation,measureClassicDrawerViewport} from '../ClassicMobileNavigation';
 import {normalizeExperienceOptions,useExperienceOptions} from '../../../store/useExperienceOptions';
@@ -258,11 +258,12 @@ describe('Classic mobile navigation: GitHub-inspired grouping and shortcuts',()=
 
     // Restoring visibility restores saved pin preferences, without making a
     // display checkbox an authorization grant or mutating desktop bookmarks.
-    useExperienceOptions.getState().update({navHidden:[]});
+    act(()=>useExperienceOptions.getState().update({navHidden:[]}));
     fireEvent.click(within(drawer).getByRole('button',{name:'Done editing pinned pages'}));
     expect(within(section(drawer,'pinned')).getByRole('button',{name:'PCR'})).toBeInTheDocument();
     expect(within(section(drawer,'pinned')).getByRole('button',{name:'Astrology'})).toBeInTheDocument();
-    expect(within(drawer).getByRole('button',{name:'Data'})).toBeInTheDocument();
+    fireEvent.click(within(drawer).getByRole('button',{name:'Research'}));
+    expect(within(section(drawer,'research')).getByRole('button',{name:'Data'})).toBeInTheDocument();
   });
 
   it('shows one active Settings route when searching footer destinations',()=>{
