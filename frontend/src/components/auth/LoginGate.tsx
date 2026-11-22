@@ -518,12 +518,12 @@ export function LoginGate({ children }: { children: ReactNode }) {
       <h1>Sign in</h1>
       <label htmlFor="sterling-username">Username</label>
       <input ref={usernameInput} aria-invalid={enhanced && usernameInvalid || undefined} aria-describedby={enhanced && error ? 'sterling-signin-error' : undefined} id="sterling-username" name={enhanced ? "username" : undefined} required autoFocus={!enhanced} autoComplete="username" spellCheck={enhanced ? false : undefined} maxLength={64} value={username} onChange={e => { setUsername(e.target.value); setUsernameInvalid(false); }} />
-      <label htmlFor="sterling-password">Password</label>
+      <div className="sx-password-label-row"><label htmlFor="sterling-password">Password</label><a className="sx-password-help" href="/help" title="Account recovery assistance">Forgot password?</a></div>
       <div className="signin-password"><input id="sterling-password" name={enhanced ? "password" : undefined} required type={passwordVisible ? 'text' : 'password'} autoComplete="current-password" spellCheck={enhanced ? false : undefined} value={password} onChange={e => setPassword(e.target.value)} />
         <button type="button" aria-label={passwordVisible ? 'Hide password' : 'Show password'} onClick={() => setPasswordVisible(value => !value)}><AuthIcon name="eye"/></button></div>
-      <label className="signin-remember"><input type="checkbox" checked={rememberDevice} onChange={event=>chooseRememberDevice(event.target.checked)}/>Remember this device</label>
+      <label className="signin-remember"><input type="checkbox" checked={rememberDevice} onChange={event=>chooseRememberDevice(event.target.checked)}/><span className="sx-checkbox-ui" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none"><path d="M3.5 8.5 6.5 11.5 12.5 4.5" stroke="#1a120d" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/></svg></span><span>Remember this device</span></label>
       {error && <p id="sterling-signin-error" role="alert" className="signin-error">{error}</p>}
-      <button aria-label={submitting ? 'Signing in…' : 'Sign in'} disabled={submitting || (!enhanced && (!username.trim() || !password))} type="submit" className="signin-submit">{submitting ? 'Signing in…' : 'Continue'}</button>
+      <button aria-label={submitting ? 'Signing in…' : 'Sign in'} disabled={submitting || (!enhanced && (!username.trim() || !password))} type="submit" className="signin-submit"><span>{submitting ? 'Signing in…' : 'Continue'}</span>{!submitting && <svg className="sx-submit-arrow" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>}</button>
     </form>
   </SterlingPublicFrame>;
 }
