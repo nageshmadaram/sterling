@@ -17,7 +17,9 @@
   img.addEventListener('error',()=>{const next=fallback?.();if(next&&next!==img.src){img.src=next;fallback=null;}else img.style.visibility='hidden';});return img;}
 
  function mount(adapter){
-  const a={noun:'stations',placeholder:'Search',libraryChips:[],...adapter};
+  // The shared library must never fall back to radio labels for TV.
+  const isTv=adapter.kind==='tv';
+  const a={noun:isTv?'channels':'stations',itemType:isTv?'Channel':'Station',placeholder:'Search',libraryChips:[],...adapter};
   // Backward compatibility: the frontend can update before the protected
   // backend-served radio document is restarted.
   if(!a.openDelisted&&['radio','tv'].includes(a.kind)){

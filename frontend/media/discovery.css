@@ -135,3 +135,16 @@ html.radio-tv-layout :is(#sp-chip-discover,#sp-mchip-discover)[aria-pressed=true
 
 /* Respect content-state visibility when author CSS sets display:flex. */
 .sd-queue[hidden],.radio-queue-items[hidden] {display:none!important;}
+
+/* Atlas/Explore shows the globe immediately, without an onboarding card.
+   Keep live search/count status available to assistive technology. */
+.sd-canvas .sd-explore-feedback {
+  border:0!important;
+  border-radius:0!important;
+  background:transparent!important;
+  box-shadow:none!important;
+  min-height:0!important;
+  margin:0;
+  padding:6px 8px!important;
+  font-size:12px;
+}

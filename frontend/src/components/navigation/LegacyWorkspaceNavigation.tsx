@@ -22,15 +22,52 @@ type Props={
  * Arc retains its existing native desktop docks and separate nav ownership.
  */
 export function LegacyWorkspaceNavigation({
-  current,granted,administrator,githubAllowed,onNavigate,onInformation,onChoose,
+  current,granted,administrator,githubAllowed,onNavigate,
 }:Props){
   const [open,setOpen]=useState(false);
   const [mobile,setMobile]=useState(()=>window.matchMedia?.('(max-width:960px)').matches??false);
   const drawerRef=useRef<HTMLElement>(null);
+  const scrollRef=useRef<HTMLElement>(null);
   const close=()=>setOpen(false);
   useModalLayer(open,drawerRef,close);
   useMobileBackLayer(open,close,'legacy-workspace-navigation');
   useNavigationSwipe(mobile,open,drawerRef,()=>setOpen(true),close);
+  // A media iframe can own its own scrollport. Do not allow a wheel or a
+  // single-finger pan at the drawer's edges to chain into that background.
+  useEffect(()=>{
+    if(!open)return;
+    const backdrop=drawerRef.current?.parentElement;
+    if(!backdrop)return;
+    let lastY:number|null=null;
+    const shouldStop=(target:EventTarget|null,deltaY:number)=>{
+      const scroll=scrollRef.current;
+      if(!scroll||!(target instanceof Node)||!scroll.contains(target))return true;
+      if(scroll.scrollHeight<=scroll.clientHeight+1)return true;
+      if(deltaY<0&&scroll.scrollTop<=0)return true;
+      if(deltaY>0&&scroll.scrollTop+scroll.clientHeight>=scroll.scrollHeight-1)return true;
+      return false;
+    };
+    const onTouchStart=(event:TouchEvent)=>{
+      lastY=event.touches.length===1?event.touches[0].clientY:null;
+    };
+    const onTouchMove=(event:TouchEvent)=>{
+      if(event.touches.length!==1||lastY===null)return;
+      const y=event.touches[0].clientY;
+      if(shouldStop(event.target,lastY-y))event.preventDefault();
+      lastY=y;
+    };
+    const onWheel=(event:WheelEvent)=>{
+      if(shouldStop(event.target,event.deltaY))event.preventDefault();
+    };
+    backdrop.addEventListener('touchstart',onTouchStart,{passive:true});
+    backdrop.addEventListener('touchmove',onTouchMove,{passive:false});
+    backdrop.addEventListener('wheel',onWheel,{passive:false});
+    return()=>{
+      backdrop.removeEventListener('touchstart',onTouchStart);
+      backdrop.removeEventListener('touchmove',onTouchMove);
+      backdrop.removeEventListener('wheel',onWheel);
+    };
+  },[open]);
   useEffect(()=>{
     const media=window.matchMedia?.('(max-width:960px)');
     const update=()=>setMobile(media?.matches??false);
@@ -39,7 +76,6 @@ export function LegacyWorkspaceNavigation({
   },[]);
   useEffect(()=>{close();},[current]);
   const navigate=(next:LegacyDestination)=>{if(onNavigate(next)!==false)close();};
-  const information=(page:'help'|'about')=>{if(onInformation(page)!==false)close();};
   const workspaces=[
     {id:'kite' as const,label:'Arc',available:granted.kite,icon:WORKSPACE_GLYPHS.kite},
     {id:'radio' as const,label:'Echo',available:granted.radio,icon:WORKSPACE_GLYPHS.radio},
@@ -59,10 +95,10 @@ export function LegacyWorkspaceNavigation({
         role="dialog" aria-modal="true" aria-label="SterlingHQ navigation"
         className="sterling-classic-nav-drawer sterling-legacy-nav-drawer">
         <header className="sterling-classic-nav-header">
-          <span className="sterling-classic-nav-brand"><SterlingLogo size={25}/><strong>Navigation</strong></span>
+          <span className="sterling-classic-nav-brand"><SterlingLogo size={25}/><strong>SterlingHQ</strong></span>
           <button type="button" aria-label="Close navigation" onClick={close}><Glyph name="close" size={20}/></button>
         </header>
-        <nav aria-label="SterlingHQ destinations">
+        <nav ref={scrollRef} className="sterling-legacy-nav-scroll" aria-label="SterlingHQ destinations">
           <section className="sterling-legacy-nav-group" aria-label="Workspaces">
             <h2>Workspaces</h2>
             <button type="button" aria-current={current==='home'||current==='hub'?'page':undefined}
@@ -70,17 +106,14 @@ export function LegacyWorkspaceNavigation({
             {workspaces.filter(item=>item.available).map(item=><button key={item.id}
               type="button" aria-current={current===item.id?'page':undefined}
               onClick={()=>navigate(item.id)}><Glyph name={item.icon} size={18}/><span>{item.label}</span></button>)}
-            {administrator&&<button type="button" aria-current={current==='administration'?'page':undefined}
-              onClick={()=>navigate('administration')}><Glyph name="shield" size={18}/><span>Administration</span></button>}
+          </section>
+          {(administrator||githubAllowed)&&<section className="sterling-legacy-nav-group sterling-legacy-nav-system" aria-label="System">
+            <h2>System</h2>
             {githubAllowed&&<button type="button" aria-current={current==='github'?'page':undefined}
               onClick={()=>navigate('github')}><Glyph name="connect" size={18}/><span>Releases</span></button>}
-          </section>
-          <section className="sterling-legacy-nav-group" aria-label="Information">
-            <h2>Information</h2>
-            <button type="button" onClick={()=>information('help')}><Glyph name="help" size={18}/><span>Help &amp; access</span></button>
-            <button type="button" onClick={()=>information('about')}><Glyph name="info" size={18}/><span>About SterlingHQ</span></button>
-            <button type="button" onClick={()=>{close();onChoose();}}><Glyph name="layers" size={18}/><span>Choose workspace</span></button>
-          </section>
+            {administrator&&<button type="button" aria-current={current==='administration'?'page':undefined}
+              onClick={()=>navigate('administration')}><Glyph name="shield" size={18}/><span>Administration</span></button>}
+          </section>}
         </nav>
       </aside>
     </div>,document.body)}

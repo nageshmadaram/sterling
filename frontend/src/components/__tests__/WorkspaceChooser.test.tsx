@@ -105,6 +105,8 @@ describe('Workspace chooser presentation and access cues',()=>{
     const echo=container.querySelector('.chooser-radio') as HTMLButtonElement;
     const space=container.querySelector('.chooser-tv') as HTMLButtonElement;
     expect(kite).toHaveAttribute('aria-current','page');
+    expect(container.querySelector('.chooser-current-label')).toBeNull();
+    expect(container).not.toHaveTextContent('Current workspace');
     expect(kite.querySelector('.chooser-reference-svg path')).toHaveAttribute('d','M5.5 16.5 12.5 23 26 9');
     expect(echo.querySelector('.chooser-reference-svg rect')).not.toBeNull();
     expect(echo.querySelector('.chooser-reference-svg circle')).not.toBeNull();
@@ -151,4 +153,14 @@ it('renders compact dialog arrows only for the two visible media choices',()=>{
  expect(container.querySelector('.chooser-radio .chooser-icon svg')).toHaveAttribute('viewBox','0 0 32 32');
  expect(screen.getByText('Echo')).toBeInTheDocument();
  expect(screen.getByText('Space')).toBeInTheDocument();
+});
+
+it('marks current supplemental destinations without a visible Current workspace label',()=>{
+  const {container}=render(<WorkspaceChooser
+    features={{kite:true,radio:true,tv:true}} administrator={true}
+    currentDestination="github" githubAllowed onGitHub={vi.fn()}
+    onSelect={vi.fn()} onAdmin={vi.fn()} dialogMode />);
+  expect(container.querySelector('.chooser-management[aria-current="page"]')).not.toBeNull();
+  expect(container.querySelector('.chooser-current-label')).toBeNull();
+  expect(container).not.toHaveTextContent('Current workspace');
 });

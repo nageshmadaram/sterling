@@ -101,7 +101,7 @@
   background:color-mix(in srgb, var(--lv2-shadow) 45%, transparent);backdrop-filter:blur(5px);
 }
 :root[data-appearance="lightv2"] .st-drawer{
-  width:min(340px,calc(100vw - 28px));height:100dvh;
+  width:min(80vw,320px);max-width:calc(100vw - 24px);height:100dvh;
   padding:20px 16px max(14px,env(safe-area-inset-bottom));
   background:var(--lv2-paper);color:var(--lv2-ink);
   border:0;border-right:1px solid var(--lv2-line);

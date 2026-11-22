@@ -38,9 +38,35 @@ it('does not dismiss a guarded destination on rejection',()=>{
   expect(drawer).toBeInTheDocument();
 });
 
-it('routes Help and About through the authenticated handler',()=>{
-  const {drawer,onInformation}=mount();
-  fireEvent.click(within(drawer).getByRole('button',{name:'About SterlingHQ'}));
-  expect(onInformation).toHaveBeenCalledWith('about');
-  expect(drawer).not.toBeInTheDocument();
+it('keeps direct workspace destinations without a redundant chooser or account links',()=>{
+  const {drawer}=mount({githubAllowed:true,administrator:true,granted:{kite:true,radio:true,tv:true}});
+  const nav=within(drawer).getByRole('navigation',{name:'SterlingHQ destinations'});
+  expect(nav).toHaveClass('sterling-legacy-nav-scroll');
+  expect(within(nav).getByRole('button',{name:'Arc'})).toBeVisible();
+  expect(within(nav).getByRole('button',{name:'Echo'})).toHaveAttribute('aria-current','page');
+  expect(within(nav).getByRole('button',{name:'Space'})).toBeVisible();
+  expect(within(nav).getByRole('button',{name:'Releases'})).toBeVisible();
+  expect(within(nav).getByRole('button',{name:'Administration'})).toBeVisible();
+  expect(within(nav).queryByText('Choose workspace')).toBeNull();
+  expect(within(nav).queryByText('Help & access')).toBeNull();
+  expect(within(nav).queryByText('About SterlingHQ')).toBeNull();
+});
+
+it('blocks wheel scroll chaining outside the drawer and at scroll boundaries',()=>{
+  const {drawer}=mount();
+  const nav=within(drawer).getByRole('navigation',{name:'SterlingHQ destinations'}) as HTMLElement;
+  const backdrop=drawer.parentElement!;
+  expect(backdrop.dispatchEvent(new WheelEvent('wheel',{
+    bubbles:true,cancelable:true,deltaY:100
+  }))).toBe(false);
+  Object.defineProperty(nav,'scrollHeight',{configurable:true,value:850});
+  Object.defineProperty(nav,'clientHeight',{configurable:true,value:200});
+  Object.defineProperty(nav,'scrollTop',{configurable:true,writable:true,value:40});
+  expect(nav.dispatchEvent(new WheelEvent('wheel',{
+    bubbles:true,cancelable:true,deltaY:90
+  }))).toBe(true);
+  nav.scrollTop=650;
+  expect(nav.dispatchEvent(new WheelEvent('wheel',{
+    bubbles:true,cancelable:true,deltaY:90
+  }))).toBe(false);
 });

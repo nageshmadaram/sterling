@@ -1798,3 +1798,60 @@ body .workspace-shell .workspace-header .workspace-wordmark > span.sterling-bran
   .kite-pcr .kp-desk-route .sx-route-breadcrumb__link,
   .kite-pcr .kp-desk-route .sx-route-breadcrumb__current{font-size:11px}
 }
+
+/* Unified Arc/Echo/Space navigation: one geometry, one drawer scroll owner.
+   Background inertness and body locking remain owned by useModalLayer. */
+body .sterling-classic-nav-drawer {
+  width:min(80vw,320px)!important;
+  max-width:calc(100vw - 24px);
+}
+body .sterling-legacy-nav-drawer {
+  width:min(80vw,320px)!important;
+  height:100dvh!important;
+  max-height:100dvh!important;
+  min-height:0;
+  padding:0!important;
+  overflow:hidden!important;
+  overscroll-behavior:contain;
+  display:flex;
+  flex-direction:column;
+}
+body .sterling-legacy-nav-drawer > .sterling-classic-nav-header {
+  flex:0 0 auto;
+  min-height:66px;
+  padding:max(12px,env(safe-area-inset-top)) 14px 8px 16px;
+  border-bottom:1px solid var(--sterling-nav-rule);
+}
+body .sterling-legacy-nav-drawer > .sterling-classic-nav-header button {
+  width:44px;height:44px;min-width:44px;min-height:44px;
+  border:0;border-radius:9px;background:transparent;
+}
+body .sterling-legacy-nav-drawer > nav.sterling-legacy-nav-scroll {
+  flex:1 1 auto;min-height:0;width:100%;
+  padding:8px 12px max(16px,env(safe-area-inset-bottom));
+  overflow-x:hidden;overflow-y:auto;
+  overscroll-behavior-y:contain;
+  -webkit-overflow-scrolling:touch;
+  touch-action:pan-y;
+  scrollbar-width:none;
+}
+body .sterling-legacy-nav-drawer > nav.sterling-legacy-nav-scroll::-webkit-scrollbar {
+  display:none;width:0;
+}
+body .sterling-legacy-nav-drawer .sterling-legacy-nav-group {margin:2px 0 14px}
+body .sterling-legacy-nav-drawer .sterling-legacy-nav-group h2 {
+  margin:8px 10px 5px;
+}
+body .sterling-legacy-nav-drawer .sterling-legacy-nav-group button {
+  min-height:44px;
+  padding:10px 12px;
+  border-radius:9px;
+}
+body .sterling-legacy-nav-drawer .sterling-legacy-nav-group button[aria-current="page"] {
+  border-left-color:var(--k-brand);
+  background:color-mix(in srgb,var(--k-brand) 13%,var(--sterling-nav-surface));
+}
+body .sterling-legacy-nav-drawer .sterling-legacy-nav-system {
+  border-top:1px solid var(--sterling-nav-rule);
+  padding-top:10px;
+}
