@@ -1667,6 +1667,7 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
   touch-action:auto;
 }
 .sterling-legacy-nav-backdrop {
+  bottom:auto;
   overscroll-behavior:none;
   pointer-events:auto;
 }
