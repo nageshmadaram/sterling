@@ -233,9 +233,9 @@ export const useExperienceOptions = create<{
  * This is a UI gate, not a backend authorization boundary.
  */
 export const EXTENDED_NAV_DESTINATIONS:readonly string[]=['options-intelligence'];
-/** UI feature eligibility only, not backend authorization. A user-hidden shortcut
- * must remain accessible through an authorized drawer, search or deep link.
- * Presentation surfaces apply navHidden separately when displaying shortcuts.
+/** UI feature eligibility only, not backend authorization. Hiding a page
+ * removes it from configured navigation surfaces, not from an authorized deep
+ * link or its underlying route. Callers apply navHidden to their visible lists.
  */
 export function canOpenKiteNavigation(id:string,options:ExperienceOptions):boolean {
   return NAV_OPTIONS.some(([item])=>item===id) &&
