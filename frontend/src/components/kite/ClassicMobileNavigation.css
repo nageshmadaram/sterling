@@ -27,7 +27,8 @@
     --drawer-accent:#ea580c;
     --drawer-input:#f8fafc;
     box-sizing:border-box;display:flex;flex-direction:column;
-    width:min(82vw,380px);height:100dvh;max-height:100dvh;
+    width:min(88vw,370px);max-width:calc(100vw - 16px);
+    height:100dvh;max-height:100dvh;
     min-width:0;min-height:0;margin:0;padding:0!important;
     border:0;border-right:1px solid #e2e8f0;
     border-radius:0 17px 17px 0;
@@ -45,8 +46,8 @@
   body .sterling-classic-nav-drawer .sterling-classic-nav-header {
     box-sizing:border-box;display:flex;align-items:center;
     justify-content:space-between;flex:0 0 auto;
-    min-height:78px;gap:12px;margin:0;
-    padding:max(16px,env(safe-area-inset-top)) 18px 10px 19px;
+    min-height:66px;gap:10px;margin:0;
+    padding:max(12px,env(safe-area-inset-top)) 14px 8px 16px;
     border:0;background:var(--drawer-bg);
   }
   .sterling-classic-nav-brand {
@@ -80,7 +81,7 @@
   .sterling-classic-nav-context {
     box-sizing:border-box;display:flex;align-items:center;
     justify-content:space-between;gap:9px;
-    min-height:28px;margin:12px 19px 0;
+    min-height:24px;margin:6px 16px 0;
     color:var(--drawer-subtle);
     font-size:10px;font-weight:600;line-height:15px;
     letter-spacing:.075em;
@@ -102,17 +103,17 @@
   }
   .sterling-classic-nav-search {
     box-sizing:border-box;display:flex;align-items:center;
-    flex:0 0 40px;gap:10px;height:40px;
-    margin:7px 19px 15px;padding:0 11px;
+    flex:0 0 42px;min-width:0;gap:10px;height:42px;
+    margin:6px 16px 10px;padding:0 12px;
     border:1px solid var(--drawer-line);border-radius:9px;
     background:var(--drawer-input);color:var(--drawer-icon);
     transition:border-color 150ms,box-shadow 150ms;
   }
   .sterling-classic-nav-search:focus-within {
-    border-color:#94a3b8;box-shadow:0 0 0 2px rgba(148,163,184,.12);
+    border-color:#94a3b8;box-shadow:0 0 0 1px rgba(148,163,184,.14);
   }
   .sterling-classic-nav-search input {
-    box-sizing:border-box;flex:1 1 auto;min-width:0;width:100%;height:38px;
+    box-sizing:border-box;flex:1 1 auto;min-width:0;width:0;max-width:100%;height:100%;
     padding:0;border:0;outline:0;box-shadow:none;
     background:transparent;color:var(--drawer-text);
     font-family:inherit;font-size:13px;font-weight:400;line-height:18px;
@@ -128,16 +129,16 @@
   }
   .sterling-classic-nav-main {
     box-sizing:border-box;flex:1 1 auto;min-height:0;
-    padding:10px 17px 22px;
+    padding:5px 14px 12px;
     overflow-x:hidden;overflow-y:auto;
     -webkit-overflow-scrolling:touch;overscroll-behavior-y:contain;
     scrollbar-width:thin;scrollbar-color:#cbd5e1 transparent;
   }
   .sterling-classic-nav-section {
-    padding:2px 0 7px;
+    padding:2px 0 4px;
   }
   .sterling-classic-nav-section[data-divider="true"] {
-    margin-top:10px;padding-top:13px;
+    margin-top:4px;padding-top:7px;
     border-top:1px solid var(--drawer-line);
   }
   .sterling-classic-nav-section-toggle {
@@ -218,7 +219,14 @@
   .sterling-classic-nav-pin[aria-pressed="true"] {opacity:.8}
   .sterling-classic-nav-pin:hover {background:var(--drawer-pressed)}
   .sterling-classic-nav-section[data-group="pinned"] {
-    margin-top:16px;
+    margin-top:0;
+  }
+  /* Pinned is always first; put the separator AFTER it, not above it. */
+  .sterling-classic-nav-section[data-group="pinned"][data-divider="true"] {
+    margin:0 0 5px;
+    padding:0 0 9px;
+    border:0;
+    border-bottom:1px solid var(--drawer-line);
   }
   .sterling-classic-nav-section[data-group="pinned"] .sterling-classic-nav-section-toggle {
     color:var(--drawer-subtle);font-size:12px;letter-spacing:0;
@@ -261,7 +269,7 @@
   .sterling-classic-nav-footer {
     display:flex;flex-direction:column;flex:0 0 auto;
     margin-top:auto;gap:8px;
-    padding:10px 17px max(10px,env(safe-area-inset-bottom));
+    padding:8px 14px max(8px,env(safe-area-inset-bottom));
     border-top:1px solid var(--drawer-line);
     background:var(--drawer-bg);
   }
@@ -304,7 +312,44 @@
   body .sterling-classic-nav-drawer input:focus-visible {
     outline:2px solid var(--drawer-accent);outline-offset:1px;
   }
-  .sterling-classic-nav-search input:focus-visible {outline:none}
+  /* Focus lives on the search container; never draw a second coloured
+     rectangle around the native Android/iOS input element. */
+  body .sterling-classic-nav-drawer .sterling-classic-nav-search input,
+  body .sterling-classic-nav-drawer .sterling-classic-nav-search input:focus,
+  body .sterling-classic-nav-drawer .sterling-classic-nav-search input:focus-visible {
+    appearance:none;-webkit-appearance:none;
+    min-width:0;width:0;max-width:100%;height:100%;
+    margin:0;padding:0;
+    border:0!important;border-radius:0!important;
+    outline:0!important;outline-offset:0!important;
+    box-shadow:none!important;
+    background:transparent!important;
+    color:var(--drawer-text);
+    caret-color:var(--drawer-text);
+    -webkit-tap-highlight-color:transparent;
+  }
+  .sterling-classic-nav-search input::-webkit-search-cancel-button,
+  .sterling-classic-nav-search input::-webkit-search-decoration,
+  .sterling-classic-nav-search input::-webkit-search-results-button,
+  .sterling-classic-nav-search input::-webkit-search-results-decoration {
+    display:none;
+  }
+  /* Keep the primary Settings/Help links usable while the keyboard is open,
+     but hide secondary shortcuts so the results list can scroll. */
+  body .sterling-classic-nav-drawer[data-search-focused="true"] .sterling-classic-nav-footer-utilities {
+    display:none;
+  }
+  body .sterling-classic-nav-drawer[data-search-focused="true"] .sterling-classic-nav-footer {
+    gap:0;padding-top:5px;
+  }
+}
+@media (max-width:900px) and (max-height:520px) {
+  body .sterling-classic-nav-drawer .sterling-classic-nav-header {
+    min-height:52px;padding-top:5px;padding-bottom:5px;
+  }
+  .sterling-classic-nav-context {margin-top:0;min-height:20px}
+  .sterling-classic-nav-search {margin-top:3px;margin-bottom:5px}
+  .sterling-classic-nav-footer-primary button {height:36px}
 }
 @media (max-width:900px) and (hover:none) {
   .sterling-classic-nav-pin {opacity:.7}
