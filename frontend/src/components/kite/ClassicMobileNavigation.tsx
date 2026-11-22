@@ -37,24 +37,17 @@ function readAccordions():AccordionState{
   }catch{return {...DEFAULT_ACCORDIONS};}
 }
 
-/** Fixed portalled drawer must end at the REAL KITE bottom bar, not at
- * 100dvh. visualViewport also constrains it above the on-screen keyboard.
- * Values are viewport coordinates; no fixed dock-height guess is used. */
+/** The portalled drawer intentionally covers the application's bottom dock.
+ * Restrict only to the visible browser viewport (keyboard / browser chrome),
+ * never to .mobile-pane-tabs or an assumed application dock height. */
 type DrawerViewport={top:number;height:number};
 export function measureClassicDrawerViewport():DrawerViewport{
   if(typeof window==='undefined')return {top:0,height:0};
   const visual=window.visualViewport;
-  const top=Math.max(0,visual?.offsetTop??0);
-  const visibleBottom=top+(visual?.height??window.innerHeight);
-  let bottom=visibleBottom;
-  for(const dock of document.querySelectorAll<HTMLElement>('.mobile-pane-tabs')){
-    const rect=dock.getBoundingClientRect();
-    if(rect.width<=0||rect.height<=0||rect.top<=top||rect.top>=visibleBottom)continue;
-    const style=window.getComputedStyle(dock);
-    if(style.display==='none'||style.visibility==='hidden')continue;
-    bottom=Math.min(bottom,rect.top);
-  }
-  return {top:Math.round(top),height:Math.max(0,Math.floor(bottom-top))};
+  return {
+    top:Math.max(0,Math.round(visual?.offsetTop??0)),
+    height:Math.max(0,Math.floor(visual?.height??window.innerHeight)),
+  };
 }
 
 /** Classic/Magic/Meridian mobile-only discovery drawer. The route owner,
@@ -108,9 +101,9 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
     media?.addEventListener?.('change',sync);
     return()=>media?.removeEventListener?.('change',sync);
   },[]);
-  // Recalculate whenever the bottom bar, viewport, orientation or keyboard
-  // geometry changes. A ResizeObserver handles dock height changes that don't
-  // fire a window resize. The modal's own footer remains inside these bounds.
+  // Keep the full-screen overlay aligned to the visual viewport when mobile
+  // browser chrome, orientation or the soft keyboard changes. The underlying
+  // bottom bar is deliberately not measured and remains untouchable while open.
   useEffect(()=>{
     if(!showing||!mobile)return;
     let frame=0;
@@ -124,15 +117,12 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
       frame=window.requestAnimationFrame(measure);
     };
     measure();
-    const observer=typeof ResizeObserver==='undefined'?null:new ResizeObserver(schedule);
-    document.querySelectorAll<HTMLElement>('.mobile-pane-tabs').forEach(dock=>observer?.observe(dock));
     window.addEventListener('resize',schedule);
     window.addEventListener('orientationchange',schedule);
     window.visualViewport?.addEventListener('resize',schedule);
     window.visualViewport?.addEventListener('scroll',schedule);
     return()=>{
       window.cancelAnimationFrame(frame);
-      observer?.disconnect();
       window.removeEventListener('resize',schedule);
       window.removeEventListener('orientationchange',schedule);
       window.visualViewport?.removeEventListener('resize',schedule);
@@ -238,7 +228,7 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
     {showing&&createPortal(
       <div className="sterling-classic-nav-backdrop" data-state={open?'open':'closing'}
         style={{top:drawerViewport.top,height:drawerViewport.height}}
-        data-bounded-by-dock="true"
+        data-covers-bottom-nav="true"
         onClick={event=>{if(event.target===event.currentTarget)close();}}>
         <aside ref={drawerRef} id="sterling-classic-mobile-navigation"
           role="dialog" aria-modal="true" tabIndex={-1}
