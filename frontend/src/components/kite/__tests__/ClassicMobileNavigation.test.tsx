@@ -266,9 +266,14 @@ describe('Classic mobile navigation: GitHub-inspired grouping and shortcuts',()=
     useExperienceOptions.setState({options:normalizeExperienceOptions({pinnedNavigation:[]})});
     render(<ClassicMobileNavigation activeNav="dashboard" onNavClick={vi.fn()}/>);
     const drawer=openDrawer();
-    expect(within(section(drawer,'pinned')).getByRole('button',{name:'Choose pages to pin'}))
-      .toBeInTheDocument();
+    const empty=within(section(drawer,'pinned')).getByRole('button',{name:'Choose pages to pin'});
     expect(useExperienceOptions.getState().options.pinnedNavigation).toHaveLength(0);
+    fireEvent.click(empty);
+    expect(within(drawer).getByText('Manage pinned')).toBeInTheDocument();
+    fireEvent.click(within(drawer).getByRole('button',{name:'Add PCR to pinned'}));
+    expect(useExperienceOptions.getState().options.pinnedNavigation).toContain('pcr');
+    fireEvent.click(within(drawer).getByRole('button',{name:'Done editing pinned pages'}));
+    expect(within(section(drawer,'pinned')).getByRole('button',{name:'PCR'})).toBeInTheDocument();
   });
 
   it('opens the existing navigation editor and preserves its event contract',async()=>{
