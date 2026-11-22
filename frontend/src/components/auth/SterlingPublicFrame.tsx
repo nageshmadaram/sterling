@@ -1,5 +1,4 @@
 import type {ReactNode} from 'react';
-import {SterlingLogo} from '../SterlingLogo';
 import type {LoginPresentation} from './loginPresentation';
 
 function PresentationModeIcon({mode}:{mode:LoginPresentation}) {
@@ -34,7 +33,7 @@ export function SterlingPublicFrame({children,phase,presentation,onPresentationC
   </main>;
   return <main id="sterling-main" className="sterling-signin sx-auth" data-auth-phase={phase} data-login-presentation="experience">
     <header className="sx-public-header">
-      <a className="sx-public-brand" href="/login" aria-label="SterlingHQ sign in"><SterlingLogo size={30}/><span>SterlingHQ</span></a>
+      <a className="sx-public-brand" href="/login" aria-label="SterlingHQ sign in"><span className="sx-brand-mark" aria-hidden="true">S</span><span className="sx-brand-name">SterlingHQ</span></a>
       <PresentationPicker value={presentation} onChange={onPresentationChange}/>
     </header>
     <section className="sx-auth-story" aria-label="SterlingHQ introduction">
