@@ -119,8 +119,8 @@ describe('Classic mobile navigation: GitHub-inspired grouping and shortcuts',()=
     const drawer=openDrawer();
     expect(trigger).toHaveAttribute('aria-expanded','true');
     expect(within(drawer).getByText('SterlingHQ')).toBeInTheDocument();
-    expect(within(drawer).getByText('YOUR WORKSPACE')).toBeInTheDocument();
-    expect(within(drawer).getByTitle('Browser network only; broker connection not verified')).toBeInTheDocument();
+    expect(within(drawer).queryByText('YOUR WORKSPACE')).toBeNull();
+    expect(within(drawer).queryByTitle('Browser network only; broker connection not verified')).toBeNull();
     const nav=within(drawer).getByRole('navigation',{name:'Arc destinations'});
     const groups=Array.from(nav.querySelectorAll('[data-group]')).map(node=>node.getAttribute('data-group'));
     expect(groups).toEqual(['pinned','trading','research','system']);
@@ -141,6 +141,23 @@ describe('Classic mobile navigation: GitHub-inspired grouping and shortcuts',()=
     fireEvent.click(within(section(drawer,'trading')).getByRole('button',{name:'Positions'}));
     expect(navigate).toHaveBeenCalledWith('positions');
     await waitFor(()=>expect(screen.queryByRole('dialog',{name:'Arc navigation'})).toBeNull());
+  });
+
+  it('places Edit before the pinned chevron and lets the chevron collapse and expand',()=>{
+    render(<ClassicMobileNavigation activeNav="dashboard" onNavClick={vi.fn()}/>);
+    const drawer=openDrawer();
+    const pinned=section(drawer,'pinned');
+    const header=pinned.querySelector('.sterling-classic-nav-section-head');
+    expect(header).not.toBeNull();
+    const ordered=Array.from(header!.querySelectorAll('button')).map(button=>
+      button.getAttribute('aria-label') || button.textContent?.trim());
+    expect(ordered).toEqual(['Pinned','Edit pinned pages','Collapse Pinned']);
+    fireEvent.click(within(pinned).getByRole('button',{name:'Collapse Pinned'}));
+    expect(within(pinned).getByRole('button',{name:'Pinned'})).toHaveAttribute('aria-expanded','false');
+    expect(within(pinned).getByRole('button',{name:'Expand Pinned'})).toHaveAttribute('aria-expanded','false');
+    fireEvent.click(within(pinned).getByRole('button',{name:'Expand Pinned'}));
+    expect(within(pinned).getByRole('button',{name:'Pinned'})).toHaveAttribute('aria-expanded','true');
+    expect(within(pinned).getByRole('button',{name:'Collapse Pinned'})).toHaveAttribute('aria-expanded','true');
   });
 
   it('does not dismiss the drawer when an unsaved trading draft rejects navigation',()=>{
