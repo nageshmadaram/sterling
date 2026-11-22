@@ -100,6 +100,9 @@ identity_result=${identity_result:-0}
 if (( identity_result == 10 )); then exit 0; fi
 (( identity_result == 0 )) || fail 'Identity checks did not complete'
 
+[[ -f scripts/release_probe.py && ! -L scripts/release_probe.py ]] || fail 'Release probe missing'
+[[ "$(git hash-object scripts/release_probe.py)" == "$(git rev-parse "$TARGET:scripts/release_probe.py")" ]] || fail 'Release probe source differs from immutable target'
+
 echo '=== Enforce pinned backend/frontend compatibility ==='
 PIN_FILE="$PWD/scripts/.sterling-web-$MANAGER.py"
 python3 - "$PIN_FILE" "$TARGET" "$BACKEND" <<'PY'
@@ -175,8 +178,6 @@ systemctl --user restart sterling-web.service || fail 'Web-only restart failed'
 [[ "$(systemctl --user show sterling-backend.service -p MainPID --value)" == "$BROKER_PID" ]] || fail 'Backend supervisor restarted'
 
 echo '=== Verify current local and Cloudflare commit ==='
-[[ -f scripts/release_probe.py && ! -L scripts/release_probe.py ]] || fail 'Release probe missing'
-[[ "$(git hash-object scripts/release_probe.py)" == "$(git rev-parse "$TARGET:scripts/release_probe.py")" ]] || fail 'Release probe source differs from immutable target'
 for attempt in $(seq 1 30); do
   if python3 - <<'PY'
 import json,os,subprocess,sys,urllib.request
