@@ -3,7 +3,8 @@
  * navigation owners and broker runtime are untouched. */
 @media (max-width:900px) {
   body .sterling-classic-nav-backdrop {
-    position:fixed;inset:0;z-index:var(--sdl-layer-overlay,10000);
+    position:fixed;top:0;left:0;right:0;bottom:auto;
+    height:100dvh;z-index:var(--sdl-layer-overlay,10000);
     display:flex;align-items:stretch;
     background:rgba(15,23,42,.25);
     backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px);
@@ -28,7 +29,7 @@
     --drawer-input:#f8fafc;
     box-sizing:border-box;display:flex;flex-direction:column;
     width:min(88vw,370px);max-width:calc(100vw - 16px);
-    height:100dvh;max-height:100dvh;
+    height:100%;max-height:100%;
     min-width:0;min-height:0;margin:0;padding:0!important;
     border:0;border-right:1px solid #e2e8f0;
     border-radius:0 17px 17px 0;
@@ -38,6 +39,15 @@
     animation:sterling-classic-drawer-in 200ms ease-out both;
     transition:transform 200ms ease-out;
     -webkit-font-smoothing:antialiased;
+  }
+  /* Shared mobile dialog styles otherwise impose a separate viewport max-height
+     and internal scrolling. Override only this drawer: the portalled backdrop
+     owns its measured height and the nav list is the sole scroll container. */
+  body [role="dialog"].sterling-classic-nav-drawer {
+    height:100%!important;
+    max-height:100%!important;
+    min-height:0!important;
+    overflow:hidden!important;
   }
   body .sterling-classic-nav-backdrop[data-state="closing"] .sterling-classic-nav-drawer {
     transform:translateX(-101%);animation:none;
@@ -346,6 +356,23 @@
   }
   body .sterling-classic-nav-drawer[data-search-focused="true"] .sterling-classic-nav-footer {
     gap:0;padding-top:5px;
+  }
+  /* Landscape, keyboard-open and reduced-height phones retain main navigation
+     scrolling rather than pushing Settings/Help below the visible viewport. */
+  body .sterling-classic-nav-drawer[data-compact-height="true"] .sterling-classic-nav-footer-utilities {
+    display:none;
+  }
+  body .sterling-classic-nav-drawer[data-compact-height="true"] .sterling-classic-nav-header {
+    min-height:52px;padding-top:5px;padding-bottom:5px;
+  }
+  body .sterling-classic-nav-drawer[data-compact-height="true"] .sterling-classic-nav-context {
+    margin-top:0;min-height:20px;
+  }
+  body .sterling-classic-nav-drawer[data-compact-height="true"] .sterling-classic-nav-search {
+    margin-top:3px;margin-bottom:5px;
+  }
+  body .sterling-classic-nav-drawer[data-compact-height="true"] .sterling-classic-nav-footer-primary button {
+    height:36px;
   }
 }
 @media (max-width:900px) and (max-height:520px) {
