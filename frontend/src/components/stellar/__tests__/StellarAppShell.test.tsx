@@ -224,8 +224,9 @@ it('LightV2 highlights only the current workspace, not an inactive Kite module',
   const workspaceNav=within(drawer).getByRole('navigation',{name:'SterlingHQ workspaces'});
   expect(within(workspaceNav).getByRole('button',{name:'Workspaces'})).toHaveAttribute('aria-expanded','true');
   expect(within(drawer).getByRole('button',{name:'Echo'})).toHaveAttribute('aria-current','page');
-  const modules=within(drawer).getByRole('navigation',{name:'Arc modules'});
-  expect(modules.querySelector('[aria-current="page"]')).toBeNull();
+  // Echo/Space intentionally show workspace destinations, not Arc trading modules.
+  expect(within(drawer).queryByRole('navigation',{name:'Arc modules'})).toBeNull();
+  expect(within(drawer).queryByRole('navigation',{name:'Pinned navigation'})).toBeNull();
 });
 
 
