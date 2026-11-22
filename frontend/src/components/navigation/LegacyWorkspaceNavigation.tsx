@@ -73,18 +73,28 @@ export function LegacyWorkspaceNavigation({
     if(!open)return;
     const overlay=backdropRef.current,scroller=navigationRef.current;
     if(!overlay||!scroller)return;
-    let lastY:number|null=null;
+    let lastY:number|null=null,startX:number|null=null,startY:number|null=null;
     const canScroll=(target:EventTarget|null,dy:number)=>{
       if(!(target instanceof Node)||!scroller.contains(target))return false;
       if(scroller.scrollHeight<=scroller.clientHeight+1)return false;
       return dy<0?scroller.scrollTop>0
         :dy>0?scroller.scrollTop+scroller.clientHeight<scroller.scrollHeight-1:true;
     };
-    const start=(event:TouchEvent)=>{lastY=event.touches.length===1?event.touches[0].clientY:null;};
+    const start=(event:TouchEvent)=>{
+      const finger=event.touches.length===1?event.touches[0]:null;
+      lastY=startY=finger?.clientY??null;
+      startX=finger?.clientX??null;
+    };
     const move=(event:TouchEvent)=>{
       if(event.touches.length!==1){event.preventDefault();return;}
-      const y=event.touches[0].clientY,dy=lastY===null?0:lastY-y;
+      const {clientX:x,clientY:y}=event.touches[0];
+      const dx=startX===null?0:Math.abs(x-startX);
+      const distance=startY===null?0:Math.abs(y-startY);
+      const dy=lastY===null?0:lastY-y;
       lastY=y;
+      // Horizontal gestures remain owned by useNavigationSwipe; tiny moves
+      // must not suppress ordinary taps on workspace destinations.
+      if((dx<7&&distance<7)||(dx>18&&dx>distance*1.4))return;
       if(!canScroll(event.target,dy))event.preventDefault();
     };
     const wheel=(event:WheelEvent)=>{
