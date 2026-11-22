@@ -76,7 +76,7 @@
   }
   .sterling-classic-nav-brand strong {
     color:var(--drawer-text);
-    font-size:16px;font-weight:700;line-height:21px;letter-spacing:-.02em;
+    font-size:15px;font-weight:700;line-height:20px;letter-spacing:-.02em;
     min-width:0;overflow:hidden;text-overflow:ellipsis;
   }
   body .sterling-classic-nav-header .sterling-classic-nav-close {
@@ -243,7 +243,7 @@
     min-height:44px;margin:0;padding:0 2px 0 13px;
     border:0;background:transparent;color:var(--drawer-secondary);
     text-align:left;cursor:pointer;
-    font-family:inherit;font-size:14px;font-weight:500;line-height:20px;
+    font-family:inherit;font-size:13px;font-weight:500;line-height:19px;
   }
   .sterling-classic-nav-icon {
     display:grid;place-items:center;flex:0 0 20px;
@@ -260,17 +260,6 @@
   .sterling-classic-nav-item[data-current="true"] .sterling-classic-nav-icon {
     color:var(--drawer-accent);
   }
-  .sterling-classic-nav-pin {
-    display:grid;place-items:center;flex:0 0 32px;
-    width:32px;height:36px;margin-right:2px;padding:0;
-    border:0;border-radius:8px;background:transparent;
-    color:var(--drawer-subtle);opacity:0;cursor:pointer;
-    transition:opacity 120ms,background-color 120ms;
-  }
-  .sterling-classic-nav-item:hover .sterling-classic-nav-pin,
-  .sterling-classic-nav-pin:focus-visible,
-  .sterling-classic-nav-pin[aria-pressed="true"] {opacity:.8}
-  .sterling-classic-nav-pin:hover {background:var(--drawer-pressed)}
   .sterling-classic-nav-section[data-group="pinned"] {
     margin-top:0;
   }
@@ -282,7 +271,7 @@
     border-bottom:1px solid var(--drawer-line);
   }
   .sterling-classic-nav-section[data-group="pinned"] .sterling-classic-nav-section-toggle {
-    color:var(--drawer-subtle);font-size:12px;letter-spacing:0;
+    color:var(--drawer-subtle);font-size:11px;letter-spacing:0;
     font-weight:600;text-transform:none;
   }
   .sterling-classic-nav-section[data-group="pinned"] .sterling-classic-nav-section-items {
@@ -463,9 +452,6 @@
   .sterling-classic-nav-context {margin-top:0;min-height:20px}
   .sterling-classic-nav-search {margin-top:3px;margin-bottom:5px}
   .sterling-classic-nav-footer-primary button {height:36px}
-}
-@media (max-width:900px) and (hover:none) {
-  .sterling-classic-nav-pin {opacity:.7}
 }
 @media (max-width:350px) {
   .sterling-classic-nav-brand strong {font-size:14px}
