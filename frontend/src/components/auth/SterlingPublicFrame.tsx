@@ -53,7 +53,7 @@ export function SterlingPublicFrame({children,phase,presentation,onPresentationC
       <div className="sx-auth-highlights" aria-hidden="true"><span>01 / LISTEN</span><span>02 / WATCH</span><span>03 / YOUR WORKSPACES</span></div>
     </section>
     <section className="sx-auth-panel" aria-label="Account access">
-      <div className="sx-auth-panel-heading"><span className="sx-eyebrow">SECURE ACCESS</span><span className="sx-panel-mark" aria-hidden="true">S / 03</span></div>
+      <div className="sx-auth-panel-heading"><span className="sx-access-badge">Private access</span></div>
       {children}
       <p className="sx-access-note">Workspace availability is determined by your account permissions.</p>
     </section>
