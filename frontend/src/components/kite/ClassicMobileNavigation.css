@@ -164,6 +164,11 @@
   .sterling-classic-nav-section[data-expanded="true"] .sterling-classic-nav-collapse {
     grid-template-rows:1fr;opacity:1;visibility:visible;
   }
+  /* Collapsed groups must occupy ZERO vertical space; older mobile styles
+     could leave the invisible grid track consuming room between headings. */
+  .sterling-classic-nav-section[data-expanded="false"] .sterling-classic-nav-collapse {
+    display:none;
+  }
   .sterling-classic-nav-section-items {
     display:flex;flex-direction:column;gap:2px;
     min-height:0;overflow:hidden;padding:5px 0 3px;
