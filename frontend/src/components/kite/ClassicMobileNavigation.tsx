@@ -71,10 +71,13 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
   const drawerRef=useRef<HTMLElement>(null);
   const options=useExperienceOptions(s=>s.options);
   const updateOptions=useExperienceOptions(s=>s.update);
+  // Navigation visibility is independent of feature authorization. An
+  // unchecked destination must disappear consistently from groups, Pinned,
+  // the pin editor and drawer search without deleting saved preferences.
   const eligible=NAV_OPTIONS
-    .filter(([id])=>id!=='release-tracker'&&canOpenKiteNavigation(id,options))
+    .filter(([id])=>id!=='release-tracker'&&
+      !options.navHidden.includes(id)&&canOpenKiteNavigation(id,options))
     .map(([id,label])=>({id,label}));
-  // A hidden shortcut remains discoverable. Never turn a preference into a grant.
   const pinned=options.pinnedNavigation
     .map(id=>eligible.find(page=>page.id===id))
     .filter((page):page is (typeof eligible)[number]=>!!page);
