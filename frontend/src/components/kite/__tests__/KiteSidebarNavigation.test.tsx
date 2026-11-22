@@ -18,7 +18,7 @@ it('delegates page selection and keeps the actual page selected until its owner 
   expect(screen.getByRole('button',{name:'Pinned Orders'})).not.toHaveAttribute('aria-current');
 });
 
-it('retains authorized hidden shortcuts in the existing left navigation',()=>{
+it('honors unchecked destinations in the existing left navigation without changing groups',()=>{
   useExperienceOptions.setState({options:normalizeExperienceOptions({
     navOrder:['help','positions','pcr','orders'],navHidden:['astro','holdings'],
   })});
@@ -39,9 +39,9 @@ it('retains authorized hidden shortcuts in the existing left navigation',()=>{
   expect(screen.getByRole('button',{name:'Pinned Orders'})).toBeInTheDocument();
   expect(pages(trading)).not.toContain('Positions');
   expect(pages(research)).not.toContain('PCR');
-  expect(screen.getByRole('button',{name:'Pinned Holdings'})).toBeInTheDocument();
+  expect(screen.queryByRole('button',{name:'Pinned Holdings'})).toBeNull();
   expect(pages(trading)).toContain('Markets');
-  expect(pages(research)).toContain('Astrology');
+  expect(pages(research)).not.toContain('Astrology');
   expect(pages(system)).toContain('Settings');
 });
 
@@ -71,7 +71,7 @@ it('reveals the active research group after navigation through another control',
   expect(screen.getByRole('button',{name:'Astrology'})).toHaveAttribute('aria-current','page');
 });
 
-it('keeps drawer pins discoverable without affecting standalone group defaults',()=>{
+it('removes hidden pinned rows without changing saved pin preferences',()=>{
   useExperienceOptions.setState({options:normalizeExperienceOptions({
     pinnedNavigation:['orders','positions'],navHidden:['orders'],
   })});
@@ -80,8 +80,9 @@ it('keeps drawer pins discoverable without affecting standalone group defaults',
     group=>group.querySelector('summary')?.textContent==='Pinned',
   )!;
   expect(pinned.open).toBe(true);
-  expect(pinned.querySelectorAll('button')).toHaveLength(2);
-  expect(screen.getByRole('button',{name:'Pinned Orders'})).toBeInTheDocument();
+  expect(pinned.querySelectorAll('button')).toHaveLength(1);
+  expect(screen.queryByRole('button',{name:'Pinned Orders'})).toBeNull();
+  expect(useExperienceOptions.getState().options.pinnedNavigation).toContain('orders');
   const trading=[...container.querySelectorAll('details')].find(
     group=>group.querySelector('summary')?.textContent==='Trading',
   )!;
