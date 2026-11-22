@@ -13,12 +13,12 @@ const rows=[
  {id:'cn',title:'China News',country:'China',region:'',city:'',languages:['chinese'],tags:['news'],pop:20},
  {id:'paris',title:'Paris Jazz',country:'France',region:'',city:'',languages:['french'],tags:['jazz'],pop:100},
 ];
-function setup(){
+function setup(kind:'radio'|'tv'='radio'){
  const dom=new JSDOM('<section id="discovery"></section>',{url:'https://sterling.example',runScripts:'outside-only',pretendToBeVisual:true});opened.push(dom);
  for(const file of ['discovery-data.js','discovery.js'])new Script(readFileSync(`media/${file}`,'utf8')).runInContext(dom.getInternalVMContext());
  const w=dom.window as any,play=vi.fn(),items=structuredClone(rows);
  w.HTMLCanvasElement.prototype.getContext=()=>null;
- const engine=w.SterlingDiscovery.create({items:()=>items,key:(s:any)=>s.id,title:(s:any)=>s.title,art:()=>'',country:(s:any)=>s.country,region:(s:any)=>s.region,city:(s:any)=>s.city,languages:(s:any)=>s.languages,tags:(s:any)=>s.tags,pop:(s:any)=>s.pop,current:()=>items[6],play});
+ const engine=w.SterlingDiscovery.create({kind,noun:kind==='tv'?'channel':'station',nouns:kind==='tv'?'channels':'stations',items:()=>items,key:(s:any)=>s.id,title:(s:any)=>s.title,art:()=>'',country:(s:any)=>s.country,region:(s:any)=>s.region,city:(s:any)=>s.city,languages:(s:any)=>s.languages,tags:(s:any)=>s.tags,pop:(s:any)=>s.pop,current:()=>items[6],play});
  const canvas=w.document.querySelector('section');engine.mountCanvas(canvas);engine.renderCanvas();
  const click=(selector:string)=>{const b=canvas.querySelector(selector);expect(b,selector).not.toBeNull();b.click();};
  const keys=()=>Array.from(canvas.querySelectorAll('.sd-card')).map((e:any)=>e.dataset.key);
@@ -27,6 +27,16 @@ function setup(){
  const country=async(name:string,iso:string)=>{await search(name);click('[data-iso='+iso+']');};
  return {w,engine,canvas,click,keys,play,items,change,search,country};
 }
+it.each(['radio','tv'] as const)('Atlas starts without a redundant %s discovery card and uses correct nouns',async kind=>{
+  const {canvas,country}=setup(kind);
+  const noun=kind==='tv'?'channels':'stations';
+  expect(canvas.querySelector('[data-explore-start]')).toBeNull();
+  expect(canvas.textContent).not.toContain('Discover '+noun+' worldwide');
+  expect(canvas.querySelector('[data-explore-feedback]').textContent).toContain(noun);
+  await country('Finland','fi');
+  expect(canvas.querySelector('.sd-empty').textContent).toContain('No '+noun+' loaded');
+});
+
 it('starts with icon controls and opens a dismissible country panel grouped by state',async()=>{
  const {canvas,country,click,keys,play}=setup();expect(canvas.querySelector('.sd-earth-toolbar').hidden).toBe(true);expect(canvas.querySelector('[data-result-panel]').hidden).toBe(true);expect(canvas.querySelector('[data-explore-view]')).toBeNull();
  await country('India','in');expect(keys()).toEqual([]);expect([...canvas.querySelectorAll('summary span')].map((e:any)=>e.textContent)).toEqual(['Andhra Pradesh','Telangana','Location not supplied']);
