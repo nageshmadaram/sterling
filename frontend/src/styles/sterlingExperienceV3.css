@@ -226,6 +226,10 @@
   border-color:var(--sdl-v3-efb28f)!important;outline:2px solid var(--sdl-v3-efb28f)!important;outline-offset:2px!important;
 }
 
+.sx-transport-note{grid-column:1/-1;justify-self:center;display:inline-flex;align-items:center;gap:6px;
+ margin:0;color:#8c8681;font-size:11px;letter-spacing:.02em}
+.sx-transport-note svg{flex:none;color:#e69d78}
+
 /* Editorial sign-in revision from the supplied reference. Entirely presentation
    scoped: Classic mode and the login/MFA/recovery state machines are unchanged. */
 .sterling-signin.sx-auth:not(.sx-auth--classic){
