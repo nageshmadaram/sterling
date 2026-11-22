@@ -5,7 +5,6 @@ import {WORKSPACE_GLYPHS} from '../workspaces/workspaceCatalog';
 import {useModalLayer} from '../../hooks/useModalLayer';
 import {useMobileBackLayer} from '../../hooks/useMobileBackLayer';
 import {useNavigationSwipe} from '../../hooks/useNavigationSwipe';
-import '../kite/ClassicMobileNavigation.css';
 
 export type LegacyDestination='hub'|'kite'|'radio'|'tv'|'github'|'administration';
 type Props={
