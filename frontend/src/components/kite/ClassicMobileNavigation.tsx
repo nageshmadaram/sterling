@@ -58,6 +58,9 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
   const [open,setOpen]=useState(false);
   const [leaving,setLeaving]=useState(false);
   const [query,setQuery]=useState('');
+  const [searchOpen,setSearchOpen]=useState(false);
+  const [editingPins,setEditingPins]=useState(false);
+  const searchRef=useRef<HTMLInputElement>(null);
   const [expanded,setExpanded]=useState<AccordionState>(readAccordions);
   const [searchFocused,setSearchFocused]=useState(false);
   const [drawerViewport,setDrawerViewport]=useState<DrawerViewport>(measureClassicDrawerViewport);
@@ -81,9 +84,18 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
     ?eligible.filter(page=>page.label.toLocaleLowerCase().includes(trimmed)||
       page.id.toLocaleLowerCase().includes(trimmed))
     :[];
-  const close=()=>{if(open)setLeaving(true);setOpen(false);};
+  const close=()=>{
+    if(open)setLeaving(true);
+    setOpen(false);
+    setSearchOpen(false);
+    setEditingPins(false);
+    setQuery('');
+    setSearchFocused(false);
+  };
   const launch=()=>{
     setQuery('');
+    setSearchOpen(false);
+    setEditingPins(false);
     setSearchFocused(false);
     setLeaving(false);
     setDrawerViewport(measureClassicDrawerViewport());
@@ -91,6 +103,15 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
     setOpen(true);
   };
   const showing=open||leaving;
+  useEffect(()=>{
+    if(open&&searchOpen)searchRef.current?.focus();
+  },[open,searchOpen]);
+  const toggleSearch=()=>{
+    setEditingPins(false);
+    setQuery('');
+    setSearchFocused(false);
+    setSearchOpen(current=>!current);
+  };
 
   // The Classic owner can mount on desktop; touch-edge gestures are mobile-only.
   const [mobile,setMobile]=useState(()=>typeof window!=='undefined' &&
@@ -178,18 +199,12 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
   const links=(items:typeof eligible,section='primary')=>items.map(({id,label})=>{
     const current=activeNav===id && (section==='primary'
       || (section==='pinned' ? activePinnedVisible : !activePinnedVisible));
-    const isPinned=options.pinnedNavigation.includes(id);
     return <div className="sterling-classic-nav-item" data-current={current} key={id}>
       <button type="button" className="sterling-classic-nav-link"
         aria-current={current?'page':undefined} onClick={()=>navigate(id)}>
         {current&&<span className="sterling-classic-nav-indicator" aria-hidden="true"/>}
         <span className="sterling-classic-nav-icon"><NavigationIcon id={id} size={18}/></span>
         <span className="sterling-classic-nav-label">{label}</span>
-      </button>
-      <button type="button" className="sterling-classic-nav-pin"
-        aria-label={(isPinned?'Unpin ':'Pin ')+label} aria-pressed={isPinned}
-        title={(isPinned?'Unpin ':'Pin ')+label} onClick={()=>togglePin(id)}>
-        <Glyph name="bookmark" size={14} weight={1.75}/>
       </button>
     </div>;
   });
@@ -200,11 +215,17 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
     const headingId='sterling-nav-heading-'+id;
     return <section className="sterling-classic-nav-section" key={id}
       data-group={id} data-expanded={isExpanded} data-divider={divider||undefined}>
-      <button type="button" id={headingId} className="sterling-classic-nav-section-toggle"
-        aria-expanded={isExpanded} aria-controls={'sterling-nav-content-'+id}
-        onClick={()=>setExpanded(previous=>({...previous,[sectionId]:!previous[sectionId]}))}>
-        <span>{label}</span><Glyph name="chevron-down" size={14} weight={1.75}/>
-      </button>
+      <div className="sterling-classic-nav-section-head">
+        <button type="button" id={headingId} className="sterling-classic-nav-section-toggle"
+          aria-expanded={isExpanded} aria-controls={'sterling-nav-content-'+id}
+          onClick={()=>setExpanded(previous=>({...previous,[sectionId]:!previous[sectionId]}))}>
+          <span>{label}</span><Glyph name="chevron-down" size={14} weight={1.75}/>
+        </button>
+        {id==='pinned'&&<button type="button" className="sterling-classic-nav-pin-edit"
+          aria-label="Edit pinned pages" onClick={()=>{
+            setSearchOpen(false);setQuery('');setSearchFocused(false);setEditingPins(true);
+          }}>Edit</button>}
+      </div>
       <div className="sterling-classic-nav-collapse"
         id={'sterling-nav-content-'+id} role="region" aria-labelledby={headingId}
         aria-hidden={!isExpanded} inert={!isExpanded}>
@@ -240,10 +261,18 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
               <span className="sterling-classic-nav-mark" aria-hidden="true">&gt;_</span>
               <strong>SterlingHQ</strong>
             </span>
-             <button type="button" className="sterling-classic-nav-close"
-              aria-label="Close navigation" onClick={close}>
-              <Glyph name="close" size={18} weight={1.75}/>
-            </button>
+            <div className="sterling-classic-nav-header-actions">
+              <button type="button" className="sterling-classic-nav-search-toggle"
+                aria-label={searchOpen?'Close search':'Search navigation'}
+                aria-expanded={searchOpen} aria-controls="sterling-classic-nav-search"
+                onClick={toggleSearch}>
+                <Glyph name="search" size={19} weight={1.75}/>
+              </button>
+              <button type="button" className="sterling-classic-nav-close"
+                aria-label="Close navigation" onClick={close}>
+                <Glyph name="close" size={18} weight={1.75}/>
+              </button>
+            </div>
           </header>
           <div className="sterling-classic-nav-context">
             <span>YOUR WORKSPACE</span>
@@ -253,15 +282,16 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
               {online?'Online':'Offline'}
             </span>
           </div>
-          <div className="sterling-classic-nav-search">
+          {searchOpen&&<div id="sterling-classic-nav-search" className="sterling-classic-nav-search">
             <Glyph name="search" size={17} weight={1.75}/>
-            <input type="search" value={query} aria-label="Search navigation pages"
+            <input ref={searchRef} type="search" value={query} aria-label="Search navigation pages"
               placeholder="Search pages, symbols..." autoComplete="off"
               autoCapitalize="off" spellCheck={false}
               onFocus={()=>setSearchFocused(true)}
               onBlur={()=>setSearchFocused(false)}
               onChange={event=>setQuery(event.currentTarget.value)}
               onKeyDown={event=>{
+                if(event.key==='Escape'){event.preventDefault();toggleSearch();return;}
                 if(event.key!=='Enter')return;
                 if(results.length===1)navigate(results[0].id);
                 else if(trimmed&&results.length===0)searchSymbols();
@@ -269,9 +299,25 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
             {query&&<button type="button" aria-label="Clear search" onClick={()=>setQuery('')}>
               <Glyph name="close" size={14}/>
             </button>}
-          </div>
+          </div>}
           <nav className="sterling-classic-nav-main" aria-label="Arc destinations">
-            {trimmed?<div className="sterling-classic-nav-results">
+            {editingPins?<div className="sterling-classic-nav-pin-picker">
+              <div className="sterling-classic-nav-pin-picker-heading">
+                <div><strong>Manage pinned</strong><p>Choose which pages appear in Pinned.</p></div>
+                <button type="button" onClick={()=>setEditingPins(false)}
+                  aria-label="Done editing pinned pages">Done</button>
+              </div>
+              {eligible.map(({id,label})=>{
+                const selected=options.pinnedNavigation.includes(id);
+                return <button type="button" key={id} className="sterling-classic-nav-pin-choice"
+                  aria-label={`${selected?'Remove':'Add'} ${label} ${selected?'from':'to'} pinned`}
+                  aria-pressed={selected} onClick={()=>togglePin(id)}>
+                  <NavigationIcon id={id} size={18}/>
+                  <span>{label}</span>
+                  <span className="sterling-classic-nav-pin-choice-state">{selected?'Pinned':'Add'}</span>
+                </button>;
+              })}
+            </div>:trimmed?<div className="sterling-classic-nav-results">
               <p className="sterling-classic-nav-caption" role="status">
                 {results.length===0?'No matching pages':results.length===1?'1 matching page':
                   results.length+' matching pages'}
