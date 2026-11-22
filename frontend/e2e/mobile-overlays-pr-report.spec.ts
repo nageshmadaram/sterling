@@ -162,7 +162,7 @@ test('active Echo workspace has a Home-style selected state in mobile chooser',a
   const active=chooser.getByRole('link',{name:'Open Echo',exact:true});
   await expect(active).toHaveAttribute('aria-current','page');
   await expect(active).toHaveClass(/is-current/);
-  await expect(active.getByText('Current workspace')).toBeVisible();
+  await expect(active.getByText('Current workspace')).toHaveCount(0);
   await expect(active).toHaveCSS('background-color','rgb(255, 244, 238)');
   await expect(chooser.getByRole('link',{name:'Open Space',exact:true})).not.toHaveClass(/is-current/);
 });
