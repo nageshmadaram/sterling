@@ -122,7 +122,7 @@ it('makes Stellar Home reachable through the chooser even when mobile navigation
   window.history.replaceState({}, '', '/administration');
   show({...base,role:'admin',administrator:true,features:{kite:true,radio:true,tv:true}});
   await screen.findByText('Central administration mounted');
-  fireEvent.click(screen.getByRole('button',{name:'Choose workspace'}));
+  fireEvent.click(screen.getByRole('button',{name:'SterlingHQ choose workspace'}));
   expect(screen.getByRole('dialog',{name:'Choose your workspace'})).toBeInTheDocument();
   fireEvent.click(screen.getByRole('link',{name:/^Open workspace overview/}));
   expect(window.location.pathname).toBe('/hub');
@@ -138,7 +138,7 @@ it('reopens the Stellar admin hub from a direct URL after a browser refresh',asy
   expect(await screen.findByRole('main',{name:'SterlingHQ workspace hub'})).toBeInTheDocument();
   expect(screen.queryByText('Central administration mounted')).toBeNull();
   expect(screen.queryByRole('navigation',{name:'Accessible workspaces'})).toBeNull();
-  fireEvent.click(screen.getByRole('button',{name:'Choose workspace'}));
+  fireEvent.click(screen.getByRole('button',{name:'SterlingHQ choose workspace'}));
   expect(within(screen.getByRole('dialog',{name:'Choose your workspace'})).getByRole('link',{name:/^Administration/})).toHaveAttribute('href','/administration');
 });
 
@@ -351,7 +351,7 @@ it('renders the structurally redesigned Stellar hub with permission-filtered nav
   fireEvent.click(screen.getByRole('button',{name:'Open Space'}));
   await screen.findByText('tv runtime mounted');
   expect(screen.getByTestId('workspace-active-name')).toHaveTextContent('Space');
-  fireEvent.click(screen.getByRole('button',{name:'Choose workspace'}));
+  fireEvent.click(screen.getByRole('button',{name:'SterlingHQ choose workspace'}));
   const chooser=within(screen.getByRole('dialog',{name:'Choose your workspace'}));
   expect(chooser.queryByRole('link',{name:/^(?:Open Arc|Arc Markets, portfolios and trading)$/})).toBeNull();
   expect(chooser.getByRole('link',{name:/^(?:Open Echo|Echo Radio, music and live stations)$/})).toBeInTheDocument();
@@ -427,7 +427,7 @@ it('refuses granted-but-hidden direct workspace URLs until visibility is restore
   const client=show(restricted);
   await screen.findByRole('heading',{name:'Workspace unavailable'});
   expect(screen.queryByText('tv runtime mounted')).toBeNull();
-  fireEvent.click(screen.getByRole('button',{name:'Choose workspace'}));
+  fireEvent.click(screen.getByRole('button',{name:'SterlingHQ choose workspace'}));
   const chooser=within(screen.getByRole('dialog',{name:'Choose your workspace'}));
   expect(chooser.queryByRole('link',{name:/^(?:Open Space|Space Live television and your library)$/})).toBeNull();
   expect(chooser.getByRole('link',{name:/^(?:Open Echo|Echo Radio, music and live stations)$/})).toBeInTheDocument();
@@ -438,7 +438,7 @@ it('refuses granted-but-hidden direct workspace URLs until visibility is restore
     ...restricted,visibility:{kite:true,radio:true,tv:true},
   }));
   await screen.findByText('tv runtime mounted');
-  fireEvent.click(screen.getByRole('button',{name:'Choose workspace'}));
+  fireEvent.click(screen.getByRole('button',{name:'SterlingHQ choose workspace'}));
   expect(within(screen.getByRole('dialog',{name:'Choose your workspace'})).getByRole('link',{name:/^(?:Open Space|Space Live television and your library)$/})).toBeInTheDocument();
   expect(api.post).not.toHaveBeenCalled();
 });
