@@ -39,9 +39,9 @@ export function KiteSidebarNavigation({activeNav, onNavigate, onOpenSearch, onOp
   onOpenLayout: () => void;
 }) {
   const options = useExperienceOptions(state => state.options);
-  // A left navigation drawer is the recovery path for user-hidden shortcuts.
-  // Do not reapply navHidden here; module gates and the parent route owner still apply.
-  const pages = orderedNavigation(NAV_OPTIONS.map(([id, label]) => ({id, label})), {...options, navHidden:[]});
+  // Honor the Left navigation destinations checkboxes in both drawer layouts.
+  // Hiding a shortcut does not revoke access to the underlying authorized route.
+  const pages = orderedNavigation(NAV_OPTIONS.map(([id, label]) => ({id, label})), options);
   // A saved custom order is explicit user intent, including across workflow groups.
   const pinned=options.pinnedNavigation
     .map(id=>pages.find(page=>page.id===id)).filter((page):page is (typeof pages)[number]=>page!==undefined);
@@ -62,8 +62,8 @@ export function KiteSidebarNavigation({activeNav, onNavigate, onOpenSearch, onOp
         </button>)}
       </WorkflowGroup>}
       {groups.map(group => {
-        // Pinned destinations appear in one place only; ordinary groups retain
-        // every other authorized destination, even if hidden from shortcut rails.
+        // Pinned destinations appear in one place only; all remaining entries
+        // respect the saved left-navigation visibility preferences.
         const items = pages.filter(page => group.pages.includes(page.id)
           && !options.pinnedNavigation.includes(page.id));
         if (!items.length) return null;
