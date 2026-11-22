@@ -37,11 +37,12 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
   const preferences = useStellarPreferences();
   const navId = useId();
   const order = useExperienceOptions(state => state.options.navOrder);
+  const hiddenNav=useExperienceOptions(state=>state.options.navHidden);
   const pinnedIds=useExperienceOptions(state=>state.options.pinnedNavigation);
   const extendedVersionEnabled=useExperienceOptions(state => state.options.extendedVersionEnabled);
-  // The left navigation is the discovery surface even for user-hidden shortcuts.
-  // Actual workspace admission remains with the session policy and router.
-  const modules = stellarModules([], order,extendedVersionEnabled);
+  // The saved left-navigation visibility applies equally to Stellar, LightV2
+  // and Control. Page authorization remains independent in WorkspaceRouter.
+  const modules = stellarModules(hiddenNav, order,extendedVersionEnabled);
   const pinnedModules=pinnedIds.map(id=>modules.find(module=>module.id===id))
     .filter((module):module is (typeof modules)[number]=>module!==undefined);
   const [activeModule, setActiveModule] = useState<NavItem>(initialModule);
@@ -67,7 +68,7 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
   const control = isControlPreset(appearance.settings.preset);
   const dark = appearance.settings.base !== 'light';
   const customOrder=order.length!==DEFAULT_EXPERIENCE_OPTIONS.navOrder.length||order.some((id,index)=>id!==DEFAULT_EXPERIENCE_OPTIONS.navOrder[index]);
-  const destinations = controlDestinations(session,githubAllowed,[],order,extendedVersionEnabled);
+  const destinations = controlDestinations(session,githubAllowed,hiddenNav,order,extendedVersionEnabled);
   const granted = workspaceOrder.filter(workspace => session?.features[workspace] && session.visibility?.[workspace] !== false);
   const canKite = granted.includes('kite');
   const title = control && current === 'home' ? 'Home' : current === 'kite' ? (canKite ? moduleLabel(activeModule) : 'Workspace unavailable') : current === 'home' ? 'Workspace overview' : current === 'administration' ? 'Administration' : current==='github'?'Releases': WORKSPACE_NAMES[current as Workspace] || 'SterlingHQ';
