@@ -26,11 +26,14 @@
  };
 
  // All / Telugu / Explore share the same section navigation on each layout.
- const stage=document.getElementById('player-stage');
- if(stage){
-  const explore=document.createElement('section');explore.id='tv-explore';stage.after(explore);discovery.mountCanvas(explore);
+ const stage=document.getElementById('player-stage'),scroll=document.getElementById('main-scroll');
+ if(stage&&scroll){
+  const explore=document.createElement('section');explore.id='tv-explore';
   const desktop=document.createElement('nav');desktop.className='sd-discovery-nav';desktop.setAttribute('aria-label','TV sections');
-  desktop.innerHTML='<button type="button" data-discovery-route="home">All</button><button type="button" data-discovery-route="telugu">Telugu</button><button type="button" data-discovery-open>Explore</button>';stage.before(desktop);
+  desktop.innerHTML='<button type="button" data-discovery-route="home">All</button><button type="button" data-discovery-route="telugu">Telugu</button><button type="button" data-discovery-open>Explore</button>';
+  // Mobile moves the native video stage to body for iOS compositing. Keep
+  // navigation and Explore in the scroll viewport, outside that moving layer.
+  scroll.prepend(desktop,explore);discovery.mountCanvas(explore);
   const tabs=document.querySelector('#tv-mobile-shell .tm-tabs');
   if(tabs){const button=document.createElement('button');button.type='button';button.dataset.discoveryOpen='';button.textContent='Explore';tabs.querySelector('[data-tm-action=telugu]')?.after(button);}
   let marker='';

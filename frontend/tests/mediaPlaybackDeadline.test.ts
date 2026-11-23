@@ -69,9 +69,9 @@ describe('media startup and rapid tuning',()=>{
   engines[1].handlers.error(null,{fatal:true});
   expect(engines).toHaveLength(2);expect(c.userPaused).toBe(true);
  });
- it('enforces one TV deadline, cancels it on playing, and cancels stale generations',()=>{
+ it.each([0,3])('enforces the TV deadline at readyState %i, cancels on playing and stale generations',(readyState)=>{
   vi.useFakeTimers();const source=template('tv');const listeners=new Map<string,Function>();
-  const video={readyState:0,addEventListener:(name:string,fn:Function)=>listeners.set(name,fn),removeEventListener:(name:string)=>listeners.delete(name)};
+  const video={readyState,addEventListener:(name:string,fn:Function)=>listeners.set(name,fn),removeEventListener:(name:string)=>listeners.delete(name)};
   const channel={url:'test'},fallback=vi.fn(),hidden=vi.fn();
   const c:any={Date,playbackGeneration:1,activeChannel:channel,tvUserPaused:false,setTimeout,clearTimeout,document:{getElementById:()=>({classList:{add:hidden}})}};
   vm.createContext(c);vm.runInContext(source.slice(source.indexOf('    let tvStartupTimer ='),source.indexOf('    function resetVideoInstance()')),c);

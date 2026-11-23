@@ -14,7 +14,9 @@ describe('hosted media startup priority', () => {
     expect(player).toContain('requestAnimationFrame(() => {');
     expect(player).toContain('if (playbackGeneration === queueGeneration) renderUpNextQueue(true);');
     expect(player).toContain('startHlsPlayback(channel, video, spinner);');
-    expect(tv).toContain('!tvUserPaused && video.readyState < 2');
+    // Playback deadlines (including metadata-ready stalls) are exercised in
+    // mediaPlaybackDeadline.test.ts; readyState alone is not proof of playing.
+    expect(tv).toContain('watchTvStartup(channel, video,');
   });
 
   it('does not block first radio sound on the remote station catalog', () => {
