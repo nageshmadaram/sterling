@@ -5,7 +5,6 @@ import {useNavigationSwipe} from '../../hooks/useNavigationSwipe';
 import {useMobileBackLayer} from '../../hooks/useMobileBackLayer';
 import {useModalLayer} from '../../hooks/useModalLayer';
 import {NAV_OPTIONS,canOpenKiteNavigation,useExperienceOptions} from '../../store/useExperienceOptions';
-import {openKiteStatusCard} from '../../store/useKiteStatusCardStore';
 import {NavigationIcon} from './NavigationIcon';
 import type {NavItem} from './KiteLayout';
 import './ClassicMobileNavigation.css';
@@ -345,20 +344,8 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
             </div>
             <div className="sterling-classic-nav-footer-utilities">
               <button type="button" aria-label="Customize navigation & shortcuts"
-                onClick={()=>account('navigation')}>
-                <Glyph name="settings" size={17}/><span>Customize</span>
-              </button>
-              <button type="button" aria-label="Appearance Studio"
-                onClick={()=>account('appearance')}>
-                <Glyph name="sparkles" size={17}/><span>Appearance</span>
-              </button>
-              <button type="button" aria-label="Profile & account"
-                onClick={()=>account('profile')}>
-                <Glyph name="user" size={17}/><span>Account</span>
-              </button>
-              <button type="button" aria-label="Broker connection"
-                onClick={()=>{close();requestAnimationFrame(openKiteStatusCard);}}>
-                <Glyph name="shield" size={17}/><span>Broker</span>
+                title="Customize navigation & shortcuts" onClick={()=>account('navigation')}>
+                <Glyph name="settings" size={18}/>
               </button>
             </div>
           </footer>
