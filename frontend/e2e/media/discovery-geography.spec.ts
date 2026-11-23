@@ -163,3 +163,54 @@ test('Map search Escape returns to its visible toolbar after choosing a country'
  await expect(trigger).toHaveAttribute('aria-expanded','true');await input.press('Escape');
  await expect(trigger).toBeFocused();await expect(trigger).toHaveAttribute('aria-expanded','false');
 });
+
+
+// Exercise the complete host -> opaque iframe -> existing player-controller
+// contract, not merely the React button rendering or command allowlist.
+test('Echo contextual sidebar reaches home, search, library and liked stations',async({page})=>{
+ await page.setViewportSize({width:390,height:844});
+ const frame=await openPlayer(page,'radio');
+ await expect(frame.locator('html')).toHaveClass(/radio-hosted/);
+ const command=async(action:string,value?:string)=>page.locator('#player').evaluate(
+  (el,{action,value})=>(el as HTMLIFrameElement).contentWindow!.postMessage(
+   {type:'sterling.radio.command',action,...(value?{value}:{})},'*'
+  ),{action,value}
+ );
+ await command('section','library');
+ await expect(frame.locator('.sps-root[data-page="library"]')).toBeVisible();
+ await command('section','liked');
+ await expect(frame.locator('.sps-drill-title')).toHaveText('Liked Stations');
+ await command('section','search');
+ await expect(frame.locator('.sps-root[data-page="search"]')).toBeVisible();
+ await command('section','home');
+ await expect(frame.locator('.sps-root')).toBeHidden();
+ await command('explore');
+ await expect(frame.locator('#radio-explore')).toBeVisible();
+});
+
+test('Space contextual sidebar opens actual channel catalogue, following and programme guide',async({page})=>{
+ await page.setViewportSize({width:390,height:844});
+ const frame=await openPlayer(page,'tv');
+ await expect(frame.locator('html')).toHaveClass(/tv-hosted/);
+ const command=async(action:string,value?:string)=>page.locator('#player').evaluate(
+  (el,{action,value})=>(el as HTMLIFrameElement).contentWindow!.postMessage(
+   {type:'sterling.tv.command',action,...(value?{value}:{})},'*'
+  ),{action,value}
+ );
+ await command('section','channels');
+ await expect(frame.locator('body')).toHaveAttribute('data-media-view','live');
+ await command('section','search');
+ await expect(frame.locator('.sps-root[data-page="search"]')).toBeVisible();
+ await command('section','liked');
+ await expect(frame.locator('.sps-drill-title')).toHaveText('Subscribed Channels');
+ await command('section','guide');
+ await expect(frame.locator('#tv-mobile-sheet.tm-sheet-open')).toBeVisible();
+ // Reopening Guide must remain valid when EPG mode was already selected.
+ await command('section','guide');
+ await expect(frame.locator('#tv-mobile-sheet.tm-sheet-open')).toBeVisible();
+ await command('section','channels');
+ await expect(frame.locator('#tv-mobile-sheet')).not.toHaveClass(/tm-sheet-open/);
+ await expect(frame.locator('body')).toHaveAttribute('data-media-view','live');
+ await command('explore');
+ await expect(frame.locator('#tv-explore')).toBeVisible();
+});
