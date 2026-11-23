@@ -22,15 +22,18 @@ it('keeps correlated suggestion responses bounded and compatible with legacy dis
 });
 
 it('allowlists contextual media sections per workspace and rejects unsafe payloads',()=>{
- for(const section of ['home','search','liked'])
-   for(const kind of ['tv','radio'] as const)
+ for(const [kind,destinations] of [
+   ['radio',['home','search','library','liked']],
+   ['tv',['channels','search','liked','guide']],
+ ] as const){
+   for(const section of destinations)
      expect(readMediaCommand(kind,{action:'section',value:section,token:'secret'}))
        .toEqual({action:'section',value:section});
- expect(readMediaCommand('radio',{action:'section',value:'library'})).toEqual({action:'section',value:'library'});
- expect(readMediaCommand('tv',{action:'section',value:'guide'})).toEqual({action:'section',value:'guide'});
- for(const value of ['https://example.org','../../secrets','script','',null,{},'library','guide'])
+ }
+ for(const value of ['https://example.org','../../secrets','script','',null,{},'library','guide','home','channels'])
    for(const kind of ['tv','radio'] as const){
-     if((kind==='tv'&&value==='guide')||(kind==='radio'&&value==='library'))continue;
+     if((kind==='tv'&&['guide','channels'].includes(value as string))||
+        (kind==='radio'&&['library','home'].includes(value as string)))continue;
      expect(readMediaCommand(kind,{action:'section',value})).toBeNull();
    }
 });
