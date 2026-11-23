@@ -170,9 +170,10 @@ export function MobileSheetPanel({
     if(Math.abs(distance)<=8)return; // A tap is owned by the click toggler.
     // Dismiss requires a deliberate second downward pull from the minimum.
     // The owner's unsaved-form guard may decline; in that case remain at Peek.
-    if(shouldDismissSheetFromPeek(tracking.originHeight,distance,viewportRef.current)
-      || distance>Math.max(170,viewportRef.current*0.28)
-      || (distance>148 && tracking.velocity>0.65)){
+    // A long downward drag from an expanded or medium sheet must collapse it,
+    // never dismiss it. Only a second deliberate downward pull from Peek may
+    // request dismissal (and the owner's unsaved-change guard still decides).
+    if(shouldDismissSheetFromPeek(tracking.originHeight,distance,viewportRef.current)){
       if(dismissRef.current()===false)settle('peek');
       return;
     }
