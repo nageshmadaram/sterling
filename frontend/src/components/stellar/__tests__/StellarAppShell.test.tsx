@@ -21,14 +21,20 @@ afterEach(()=>{cleanup();vi.restoreAllMocks();vi.unstubAllGlobals();});
 function shell(options:Partial<React.ComponentProps<typeof StellarAppShell>>={}) {
   return <StellarAppShell current="kite" session={policy} allowed verifiedAt={Date.now()} onNavigate={()=>true} onChoose={()=>{}} {...options}><main id="sterling-main">Domain content</main></StellarAppShell>;
 }
-it('keeps configured PCR Home in the breadcrumb trail rather than hiding navigation',()=>{
+it('keeps PCR breadcrumbs inside its desk while retaining clickable Home on other pages',()=>{
   const previous=useKiteSettings.getState().defaultSection;
   useKiteSettings.setState({defaultSection:'pcr'});
   try {
     render(shell());
+    // PCR Desk owns its own route; the persistent header must not duplicate it.
+    expect(screen.queryByRole('navigation',{name:'Breadcrumb'})).toBeNull();
+    expect(screen.getByRole('button',{name:'Collapse navigation'})).toBeInTheDocument();
+    const modules=screen.getByRole('navigation',{name:'Arc modules'});
+    fireEvent.click(within(modules).getByRole('button',{name:'Positions'}));
     const trail=screen.getByRole('navigation',{name:'Breadcrumb'});
     expect(within(trail).getByRole('button',{name:'Home'})).toBeInTheDocument();
-    expect(within(trail).getByText('PCR',{exact:true})).toHaveAttribute('aria-current','page');
+    fireEvent.click(within(trail).getByRole('button',{name:'Home'}));
+    expect(screen.queryByRole('navigation',{name:'Breadcrumb'})).toBeNull();
   } finally {
     cleanup();
     useKiteSettings.setState({defaultSection:previous});

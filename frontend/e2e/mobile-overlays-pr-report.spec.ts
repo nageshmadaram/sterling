@@ -198,9 +198,16 @@ test('mobile release evidence tracker uses one vertical scroller across cards',a
   for(const selector of ['.release-tracker','.rt-targets','.rt-list','.rt-timeline']){
     await expect.poll(()=>page.locator(selector).evaluate(el=>getComputedStyle(el).overflowY)).toBe('visible');
   }
-  await page.locator('.rt-targets').hover();
   const before=await host.evaluate(el=>el.scrollTop);
-  await page.mouse.wheel(0,550);
+  if(test.info().project.name==='iphone-webkit'){
+    // Mobile WebKit does not implement Playwright's mouse.wheel API.
+    // Verify the single scroll owner programmatically; physical touch remains
+    // a separate device acceptance requirement.
+    await host.evaluate(el=>{el.scrollTop+=550;});
+  }else{
+    await page.locator('.rt-targets').hover();
+    await page.mouse.wheel(0,550);
+  }
   await expect.poll(()=>host.evaluate(el=>el.scrollTop)).toBeGreaterThan(before);
   expect(await host.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
 });
@@ -399,14 +406,17 @@ test('configured PCR is Home: breadcrumbs and mobile Home both return to PCR',as
     'kite-settings':JSON.stringify({state:{defaultSection:'pcr'},version:15}),
   });
   await page.goto('/kite');
+  // PCR Desk, rather than the persistent Stellar header, owns the PCR route.
+  const desk=page.locator('.kite-pcr .kp-head .kp-desk-route');
+  await expect(desk).toContainText('PCR Desk');
   const trail=page.getByRole('navigation',{name:'Breadcrumb'});
-  await expect(trail.getByText('PCR',{exact:true})).toBeVisible();
+  await expect(trail).toHaveCount(1); // desk only; no duplicate header trail
   await page.evaluate(()=>window.dispatchEvent(new CustomEvent('kite-nav-click',{detail:'todo'})));
   await expect(page).toHaveURL(/[?&]page=todo(?:&|$)/);
-  await expect(trail.getByText('To-do',{exact:true})).toBeVisible();
-  await trail.getByRole('button',{name:'Home'}).click();
+  await expect(page.getByRole('navigation',{name:'Breadcrumb'}).getByText('To-do',{exact:true})).toBeVisible();
+  await page.getByRole('navigation',{name:'Breadcrumb'}).getByRole('button',{name:'Home'}).click();
   await expect(page).toHaveURL(/[?&]page=pcr(?:&|$)/);
-  await expect(trail.getByText('PCR',{exact:true})).toBeVisible();
+  await expect(desk).toContainText('PCR Desk');
   const footer=page.getByRole('navigation',{name:'Mobile workspace navigation'});
   await expect(footer.getByRole('button',{name:'Open Arc Home'})).toHaveAttribute('aria-current','page');
   await expect(page.getByRole('button',{name:/Back to Home/i})).toHaveCount(0);

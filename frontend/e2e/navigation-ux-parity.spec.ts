@@ -124,7 +124,14 @@ for(const width of [375,430]){
     await swipeWithBrowserTouch(page,{x:48,y:180},{x:181,y:184});
     const drawer=page.getByRole('dialog',{name:'SterlingHQ navigation'});
     await expect(drawer).toBeVisible();
-    await swipeWithBrowserTouch(page,{x:210,y:180},{x:58,y:184});
+    // Close from an intentionally non-interactive surface. A fixed screen
+    // coordinate can strike a nav button, whose gesture must be ignored.
+    const note=drawer.locator('.st-sidebar-note');
+    await expect(note).toBeVisible();
+    const box=await note.boundingBox();
+    expect(box).not.toBeNull();
+    const from={x:box!.x+box!.width-20,y:box!.y+box!.height/2};
+    await swipeWithBrowserTouch(page,from,{x:from.x-140,y:from.y+4});
     await expect(drawer).toHaveCount(0);
   });
 }
