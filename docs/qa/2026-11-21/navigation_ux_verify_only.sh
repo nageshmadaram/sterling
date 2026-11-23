@@ -83,6 +83,18 @@ npx --no-install playwright test -c playwright.navigation-ux.config.ts \
 
 echo "=== ECHO/SPACE MEDIA ==="
 npm run check:media-tests
+# Prevent an inherited base URL or occupied 5188 from testing another checkout.
+# The preview server reads the exact worktree's private media templates.
+unset MEDIA_BASE_URL
+MEDIA_PREVIEW_PORT="$(python3 - <<'PY'
+import socket
+with socket.socket() as sock:
+    sock.bind(("127.0.0.1", 0))
+    print(sock.getsockname()[1])
+PY
+)"
+export MEDIA_PREVIEW_PORT
+echo "ISOLATED_MEDIA_PREVIEW_PORT=$MEDIA_PREVIEW_PORT"
 npx --no-install playwright test -c playwright.media.config.ts e2e/media/library.spec.ts
 
 cd "$ROOT"
