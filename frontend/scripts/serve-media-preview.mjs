@@ -24,6 +24,8 @@ const server=http.createServer(async(req,res)=>{
     createReadStream(file).on('error',()=>res.destroy()).pipe(res);
   }catch{res.writeHead(404);res.end();}
 });
-server.listen(5188,'127.0.0.1',()=>console.log('Media preview: http://127.0.0.1:5188'));
+const port=process.env.MEDIA_PORT?Number(process.env.MEDIA_PORT):5188;
+if(!Number.isInteger(port)||port<1024||port>65535)throw new Error('Invalid MEDIA_PORT');
+server.listen(port,'127.0.0.1',()=>console.log('Media preview: http://127.0.0.1:'+port));
 process.on('SIGTERM',()=>server.close(()=>process.exit(0)));
 process.on('SIGINT',()=>server.close(()=>process.exit(0)));
