@@ -1725,13 +1725,15 @@ for(const blocked of [false,true])test(`iPhone native TV HLS ${blocked?'offers t
   // Keep the synthetic manifest pending: only the native play request and
   // controls are under test, not a third-party decoder or network response.
   await page.route('https://stream-fixture.invalid/iphone-live.m3u8',()=>new Promise(()=>{}));
-  await frame.locator('body').evaluate((reject)=>{
+  // Locator.evaluate passes the element first and the supplied argument second.
+  await frame.locator('body').evaluate((_,reject)=>{
     const w=window as any;
     w.__iphoneNativeCalls=[];
     w.__iphoneNativeLifecycle=[];
     w.__iphoneRejectPlayback=reject;
     w.eval(`playStream({url:'https://stream-fixture.invalid/iphone-live.m3u8',name:'iPhone HLS fixture',group:'News',lang:'English'},0)`);
   },blocked);
+  expect(await frame.locator('body').evaluate(()=>(window as any).__iphoneRejectPlayback)).toBe(blocked);
   const calls=()=>frame.locator('body').evaluate(()=>(window as any).__iphoneNativeCalls as Array<{muted:boolean;src:string;readyState:number;stageVisible:boolean}>);
   await expect.poll(async()=> (await calls()).length).toBeGreaterThan(0);
   const first=(await calls())[0];
@@ -1752,6 +1754,7 @@ for(const blocked of [false,true])test(`iPhone native TV HLS ${blocked?'offers t
     await retry.click();
     await expect.poll(async()=> (await calls()).length).toBeGreaterThan(beforeTap);
     expect((await calls()).at(-1)?.muted).toBe(false);
+    await expect(retry).toBeHidden();
   } else {
     const unmute=frame.locator('#mobile-unmute-pill');
     // The control must exist in the protected template and become visibly
@@ -1785,6 +1788,13 @@ for(const blocked of [false,true])test(`iPhone native TV HLS ${blocked?'offers t
     await expect.poll(()=>frame.locator('#video-player').evaluate((video:HTMLVideoElement)=>video.muted)).toBe(false);
     await expect(unmute).toBeHidden();
   }
+  // Both automatic success and tap recovery must complete synthetic playback;
+  // counting play() calls alone also passes when the fixture rejects every call.
+  await expect.poll(()=>frame.locator('#video-player').evaluate((video:HTMLVideoElement)=>video.paused)).toBe(false);
+  const lifecycle=await frame.locator('body').evaluate(()=>(window as any).__iphoneNativeLifecycle as string[]);
+  expect(lifecycle).toContain('playing');
+  console.log('NATIVE_HLS_ACCEPTANCE',JSON.stringify({blocked,lifecycle,
+    attempts:(await calls()).map(({muted,readyState,stageVisible})=>({muted,readyState,stageVisible}))}));
 });
 
 // iPhone uses native video presentation rather than Element.requestFullscreen().
