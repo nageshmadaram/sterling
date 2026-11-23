@@ -30,7 +30,7 @@ export function readMediaCommand(kind: MediaKind, value: unknown): MediaCommand 
   // opaque-origin media iframe. Section routes are explicit allowlists.
   if(result.action==='section'){
     const destinations=kind==='tv'
-      ? new Set(['home','search','liked','guide'])
+      ? new Set(['channels','search','liked','guide'])
       : new Set(['home','search','library','liked']);
     if(typeof data.value!=='string'||!destinations.has(data.value))return null;
     result.value=data.value;
