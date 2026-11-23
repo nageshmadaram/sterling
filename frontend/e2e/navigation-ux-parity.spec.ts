@@ -50,6 +50,9 @@ for(const width of [375,390,430,1280,1600,1920]){
       await trigger.click();
       const drawer=page.getByRole('dialog',{name:'SterlingHQ navigation'});
       await expect(drawer).toBeVisible();
+      // Opening the left drawer locks the document behind it. Only the
+      // navigation scroll container may consume touch/wheel scrolling.
+      await expect(page.locator('body')).toHaveCSS('overflow','hidden');
       await expect(drawer.locator('.st-brand-mark')).toBeVisible();
       for(const label of ['Appearance Studio','Profile & account','Navigation & shortcuts','Account & appearance']){
         await expect(drawer.getByRole('button',{name:label,exact:true})).toHaveCount(0);
