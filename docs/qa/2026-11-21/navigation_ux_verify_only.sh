@@ -58,6 +58,10 @@ npx --no-install vitest run \
   src/components/kite/__tests__/NotificationCentre.test.tsx \
   src/components/kite/__tests__/ProfileMenu.stellar.test.tsx \
   src/components/kite/__tests__/ClassicMobileNavigation.test.tsx \
+  src/hooks/useNavigationSwipe.test.tsx \
+  src/components/kite/__tests__/MobileExperienceMenu.test.tsx \
+  src/components/kite/__tests__/NavigationSettings.design.test.tsx \
+  src/components/kite/__tests__/KiteChromeRegression.test.ts \
   src/components/stellar/__tests__/StellarAppShell.test.tsx \
   src/components/__tests__/WorkspaceDialog.sheet.test.tsx
 
