@@ -66,6 +66,11 @@ describe('shared mobile sheet geometry',()=>{
     expect(shouldDismissSheetFromPeek(150,125,320)).toBe(true);
     expect(shouldDismissSheetFromPeek(150,95,320)).toBe(false);
     expect(shouldDismissSheetFromPeek(snapHeight('medium',800),150,800)).toBe(false);
+    // Even an exceptionally long downward drag from Medium/Expanded only
+    // collapses to Peek. Dismiss is reserved for a second pull from Peek.
+    expect(shouldDismissSheetFromPeek(snapHeight('medium',800),600,800)).toBe(false);
+    expect(shouldDismissSheetFromPeek(snapHeight('expanded',800),600,800)).toBe(false);
+    expect(shouldDismissSheetFromPeek(snapHeight('peek',800),116,800)).toBe(true);
   });
 
   it('provides keyboard snapping without unmounting account form content',()=>{
