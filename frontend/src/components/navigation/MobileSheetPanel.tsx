@@ -143,8 +143,9 @@ export function MobileSheetPanel({
     ignoreClick.current=Math.abs(distance)>8;
     // Dismiss requires a deliberate second downward pull from the minimum.
     // The owner's unsaved-form guard may decline; in that case remain at Peek.
-    if(shouldDismissSheetFromPeek(tracking.originHeight,distance,viewportRef.current)
-      || (distance>148 && tracking.velocity>0.65)){
+    // A fast swipe from Expanded or Medium must collapse, never dismiss.
+    // Only a deliberate second downward drag starting at Peek may close.
+    if(shouldDismissSheetFromPeek(tracking.originHeight,distance,viewportRef.current)){
       if(dismissRef.current()===false)settle('peek');
       return;
     }

@@ -5,6 +5,19 @@ import '@testing-library/jest-dom/vitest';
 import {useRef} from 'react';
 import {MobileSheetPanel,nearestSheetSnap,snapHeight,obscuredViewportBottom,shouldDismissSheetFromPeek} from './MobileSheetPanel';
 
+// jsdom lacks PointerEvent in some environments; preserve clientY/pointerId.
+if(typeof window.PointerEvent==='undefined'){
+  class TestPointerEvent extends MouseEvent{
+    pointerId:number;pointerType:string;
+    constructor(type:string,init:PointerEventInit={}){
+      super(type,init);
+      this.pointerId=init.pointerId??0;
+      this.pointerType=init.pointerType??'';
+    }
+  }
+  window.PointerEvent=TestPointerEvent as unknown as typeof PointerEvent;
+}
+
 afterEach(cleanup);
 
 function Fixture({onDismiss=()=>{return undefined;},mobile=true}:{
@@ -61,6 +74,16 @@ describe('shared mobile sheet geometry',()=>{
     expect(screen.queryByRole('slider',{name:'Resize account sheet'})).toBeNull();
     expect(view.container.querySelector('.sterling-mobile-sheet-panel')).toBeNull();
     expect(screen.getByRole('textbox',{name:'Name'})).toBeVisible();
+  });
+
+  it('collapses rather than dismissing on the first fast pull from Expanded',()=>{
+    const dismiss=vi.fn();
+    render(<Fixture onDismiss={dismiss}/>);
+    const handle=screen.getByRole('slider',{name:'Resize account sheet'});
+    fireEvent.pointerDown(handle,{pointerId:7,pointerType:'touch',clientY:100});
+    fireEvent.pointerMove(handle,{pointerId:7,pointerType:'touch',clientY:340});
+    fireEvent.pointerUp(handle,{pointerId:7,pointerType:'touch',clientY:340});
+    expect(dismiss).not.toHaveBeenCalled();
   });
 
   it('does not mutate dismissal state on ordinary content clicks',()=>{
