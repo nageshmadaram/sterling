@@ -15,7 +15,7 @@ const RADIO_ITEMS:readonly Item[]=[
   {label:'Station sources',icon:'settings',action:'sources'},
 ];
 const TV_ITEMS:readonly Item[]=[
-  {label:'All channels',icon:'home',action:'section',value:'home'},
+  {label:'All channels',icon:'home',action:'section',value:'channels'},
   {label:'Explore channels',icon:'globe',action:'explore'},
   {label:'Search channels',icon:'search',action:'section',value:'search'},
   {label:'Following channels',icon:'heart',action:'section',value:'liked'},
