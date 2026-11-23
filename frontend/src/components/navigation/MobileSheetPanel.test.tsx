@@ -3,7 +3,7 @@ import {afterEach,describe,expect,it,vi} from 'vitest';
 import {cleanup,fireEvent,render,screen} from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import {useRef} from 'react';
-import {MobileSheetPanel,nearestSheetSnap,snapHeight,obscuredViewportBottom,shouldDismissSheetFromPeek} from './MobileSheetPanel';
+import {MobileSheetPanel,nearestSheetSnap,snapHeight,obscuredViewportBottom,shouldDismissSheetFromPeek,measureSheetHeaderClearance} from './MobileSheetPanel';
 
 // jsdom lacks PointerEvent in some environments; preserve clientY/pointerId.
 if(typeof window.PointerEvent==='undefined'){
@@ -40,6 +40,33 @@ describe('shared mobile sheet geometry',()=>{
     expect(nearestSheetSnap(snapHeight('peek',viewport),viewport)).toBe('peek');
   });
 
+  it('never exceeds tiny visible viewport height under browser chrome or keyboard',()=>{
+    for(const remaining of [0,40,100,120,148,149]){
+      for(const snap of ['peek','medium','expanded'] as const){
+        expect(snapHeight(snap,remaining)).toBeGreaterThanOrEqual(0);
+        expect(snapHeight(snap,remaining)).toBeLessThanOrEqual(
+          Math.max(0,remaining-8));
+      }
+    }
+    expect(snapHeight('peek',320)).toBe(150);
+  });
+
+  it('uses the actual header bottom even when a wrapped header exceeds 108px',()=>{
+    const header=document.createElement('div');
+    header.className='sterling-header-row';
+    header.getBoundingClientRect=()=>({
+      x:0,y:0,left:0,top:0,right:390,bottom:180,width:390,height:180,
+      toJSON:()=>({}),
+    });
+    document.body.appendChild(header);
+    try{
+      expect(measureSheetHeaderClearance()).toBeGreaterThan(108);
+      expect(measureSheetHeaderClearance()).toBeGreaterThanOrEqual(180);
+    }finally{
+      header.remove();
+    }
+  });
+
   it('computes bottom inset using visual viewport occlusion, not focused input state',()=>{
     expect(obscuredViewportBottom(800,500,0)).toBe(300);
     expect(obscuredViewportBottom(800,500,40)).toBe(260);
@@ -52,6 +79,11 @@ describe('shared mobile sheet geometry',()=>{
     expect(shouldDismissSheetFromPeek(150,125,320)).toBe(true);
     expect(shouldDismissSheetFromPeek(150,95,320)).toBe(false);
     expect(shouldDismissSheetFromPeek(snapHeight('medium',800),150,800)).toBe(false);
+    // Even an exceptionally long downward drag from Medium/Expanded only
+    // collapses to Peek. Dismiss is reserved for a second pull from Peek.
+    expect(shouldDismissSheetFromPeek(snapHeight('medium',800),600,800)).toBe(false);
+    expect(shouldDismissSheetFromPeek(snapHeight('expanded',800),600,800)).toBe(false);
+    expect(shouldDismissSheetFromPeek(snapHeight('peek',800),116,800)).toBe(true);
   });
 
   it('provides keyboard snapping without unmounting account form content',()=>{
@@ -59,6 +91,10 @@ describe('shared mobile sheet geometry',()=>{
     const handle=screen.getByRole('slider',{name:'Resize account sheet'});
     const form=screen.getByRole('textbox',{name:'Name'});
     expect(handle).toHaveAttribute('aria-valuenow','100');
+    expect(handle).toHaveAttribute('aria-valuetext','Fits content');
+    // End is a deliberate resize even when the initial snap is expanded.
+    fireEvent.keyDown(handle,{key:'End'});
+    expect(handle).toHaveAttribute('aria-valuetext','expanded');
     fireEvent.keyDown(handle,{key:'ArrowUp'});
     expect(handle).toHaveAttribute('aria-valuenow','100');
     fireEvent.keyDown(handle,{key:'Home'});
@@ -76,14 +112,24 @@ describe('shared mobile sheet geometry',()=>{
     expect(screen.getByRole('textbox',{name:'Name'})).toBeVisible();
   });
 
-  it('collapses rather than dismissing on the first fast pull from Expanded',()=>{
+  it('collapses an expanded sheet first; only a second long pull from Peek can request dismissal',()=>{
     const dismiss=vi.fn();
     render(<Fixture onDismiss={dismiss}/>);
     const handle=screen.getByRole('slider',{name:'Resize account sheet'});
-    fireEvent.pointerDown(handle,{pointerId:7,pointerType:'touch',clientY:100});
-    fireEvent.pointerMove(handle,{pointerId:7,pointerType:'touch',clientY:340});
-    fireEvent.pointerUp(handle,{pointerId:7,pointerType:'touch',clientY:340});
+    const form=screen.getByRole('textbox',{name:'Name'});
+    expect(handle).toHaveAttribute('aria-valuenow','100');
+    // A long initial drag must resize rather than invoke the close guard.
+    fireEvent.pointerDown(handle,{pointerId:7,pointerType:'touch',clientY:120});
+    fireEvent.pointerMove(handle,{pointerId:7,pointerType:'touch',clientY:600});
+    fireEvent.pointerUp(handle,{pointerId:7,pointerType:'touch',clientY:600});
     expect(dismiss).not.toHaveBeenCalled();
+    expect(handle).toHaveAttribute('aria-valuenow','33');
+    expect(screen.getByRole('textbox',{name:'Name'})).toBe(form);
+    // The deliberate follow-up gesture from Peek may request dismissal.
+    fireEvent.pointerDown(handle,{pointerId:8,pointerType:'touch',clientY:120});
+    fireEvent.pointerMove(handle,{pointerId:8,pointerType:'touch',clientY:280});
+    fireEvent.pointerUp(handle,{pointerId:8,pointerType:'touch',clientY:280});
+    expect(dismiss).toHaveBeenCalledTimes(1);
   });
 
   it('does not mutate dismissal state on ordinary content clicks',()=>{
