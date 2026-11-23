@@ -1646,6 +1646,14 @@ for(const blocked of [false,true])test(`iPhone native TV HLS ${blocked?'offers t
         return Promise.reject(new DOMException('autoplay needs a tap','NotAllowedError'));
       }
       Object.defineProperty(this,'paused',{configurable:true,get:()=>false});
+      // A fulfilled HTMLMediaElement.play() promise means playback started.
+      // The browser also emits "playing": the Sterling startup watchdog
+      // observes that event, not just the promise. Emulate both together
+      // so this no-network fixture cannot spuriously trigger stream fallback.
+      queueMicrotask(()=>{
+        if(this.isConnected&&!(window as any).__iphoneRejectPlayback)
+          this.dispatchEvent(new Event('playing'));
+      });
       return Promise.resolve();
     };
   });
