@@ -11,5 +11,8 @@ export default defineConfig({
     trace:'retain-on-failure',screenshot:'only-on-failure'},
   // Reject a pre-existing listener even outside CI: it may be from a different
   // commit and would invalidate exact-source media acceptance evidence.
-  webServer:process.env.MEDIA_BASE_URL?undefined:{command:'node scripts/serve-media-preview.mjs',url:baseURL,reuseExistingServer:false},
+  // Preview assets are git-ignored generated output. A standalone Playwright
+  // run must generate them: otherwise `.hidden` is ineffective and
+  // SterlingStreamHealth is undefined, causing false playback failures.
+  webServer:process.env.MEDIA_BASE_URL?undefined:{command:'npm run media:styles && node scripts/serve-media-preview.mjs',url:baseURL,reuseExistingServer:false},
 });

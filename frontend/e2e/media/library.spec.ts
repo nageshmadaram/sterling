@@ -1698,6 +1698,18 @@ for(const blocked of [false,true])test(`iPhone native TV HLS ${blocked?'offers t
     };
   });
   const frame=await openPlayer(page,'tv',{},true);
+  // The host may expose the shell before it finishes the hydration handshake.
+  // A later startup replay would overwrite the synthetic source and invalidate
+  // its paused/unmute assertions. Wait for that handshake to finish.
+  await expect.poll(()=>frame.locator('body').evaluate(()=>{
+    const health=(window as any).SterlingStreamHealth;
+    if(!health||typeof health.attach!=='function')return false;
+    try{return Boolean((window as any).eval('didHydrate && tvActivated'));}
+    catch{return false;}
+  })).toBe(true);
+  // Ensure the generated media utility stylesheet is present before testing
+  // video controls. A hidden fallback iframe must never intercept a tap.
+  await expect(frame.locator('#embed-fallback')).toBeHidden();
   // Force the exact previously failing case: a collapsed iPhone stage when a
   // new channel is selected. Its first play() must see the expanded stage.
   await frame.locator('#tv-now-playing [data-tm-action="collapse"]').click();
