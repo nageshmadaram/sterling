@@ -31,9 +31,13 @@ it('keeps PCR breadcrumbs inside its desk while retaining clickable Home on othe
     expect(screen.getByRole('button',{name:'Collapse navigation'})).toBeInTheDocument();
     const modules=screen.getByRole('navigation',{name:'Arc modules'});
     fireEvent.click(within(modules).getByRole('button',{name:'Positions'}));
+    // The standalone shell fixture has no WorkspaceRouter: explicitly
+    // simulate the domain's authoritative navigation acknowledgement.
+    act(()=>window.dispatchEvent(new CustomEvent('kite-page-changed',{detail:'positions'})));
     const trail=screen.getByRole('navigation',{name:'Breadcrumb'});
     expect(within(trail).getByRole('button',{name:'Home'})).toBeInTheDocument();
     fireEvent.click(within(trail).getByRole('button',{name:'Home'}));
+    act(()=>window.dispatchEvent(new CustomEvent('kite-page-changed',{detail:'pcr'})));
     expect(screen.queryByRole('navigation',{name:'Breadcrumb'})).toBeNull();
   } finally {
     cleanup();

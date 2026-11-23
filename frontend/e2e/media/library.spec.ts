@@ -90,14 +90,18 @@ test('iPhone Space player and feature sheet fit visible portrait and landscape v
   await frame.locator('#tv-now-playing [data-tm-action="more"]').click();
   const sheet=frame.locator('#tv-mobile-sheet.tm-sheet-open .tm-sheet-content');
   await expect(sheet).toBeVisible();
+  // The opening CSS animation translates the panel down by 14px. Measure
+  // settled layout, not an intermediate entrance-animation frame.
+  await sheet.evaluate(async node=>{
+    await Promise.all(node.getAnimations().map(a=>a.finished.catch(()=>null)));
+  });
   const box=await sheet.boundingBox();
   expect(box).not.toBeNull();
   expect(box!.x).toBeGreaterThanOrEqual(-1);
   expect(box!.x+box!.width).toBeLessThanOrEqual(391);
   expect(box!.y).toBeGreaterThanOrEqual(-1);
-  // Chromium uses fractional CSS pixels. A <2px rounding remainder is not
-  // evidence of an actual clipped control on an 844px viewport.
-  expect(box!.y+box!.height).toBeLessThanOrEqual(846);
+  // Allow subpixel rounding only; persistent overflow remains a failure.
+  expect(box!.y+box!.height).toBeLessThanOrEqual(845);
 });
 
 test('iPhone Echo artwork and transport stay inside the safe portrait and landscape viewport',async({page})=>{
@@ -1684,7 +1688,28 @@ for(const blocked of [false,true])test(`iPhone native TV HLS ${blocked?'offers t
     // The control must exist in the protected template and become visibly
     // actionable, not merely remain in a hidden/offscreen player stage.
     await expect(unmute).toHaveCount(1);
-    await expect.poll(()=>unmute.evaluate(el=>el.classList.contains('hidden'))).toBe(false);
+    try{
+      await expect.poll(()=>unmute.evaluate(el=>el.classList.contains('hidden'))).toBe(false);
+    }catch(error){
+      // Diagnostic excludes URLs, account data and external stream content.
+      const state=await frame.locator('#video-player').evaluate((node:HTMLVideoElement)=>{
+        const pill=document.getElementById('mobile-unmute-pill');
+        const play=document.getElementById('tv-mobile-play');
+        const stage=document.getElementById('player-stage');
+        return {
+          muted:node.muted,paused:node.paused,readyState:node.readyState,
+          sourcePresent:!!node.currentSrc||!!node.src,
+          pillHidden:pill?.classList.contains('hidden'),
+          pillDisplay:pill?getComputedStyle(pill).display:null,
+          retryHidden:play?.classList.contains('hidden'),
+          expanded:document.body.classList.contains('tm-now-open'),
+          stageVisible:stage?stage.getBoundingClientRect().width>24:false,
+        };
+      });
+      const attempts=(await calls()).map(({muted,readyState,stageVisible})=>({muted,readyState,stageVisible}));
+      console.error('NATIVE_HLS_UI_EVIDENCE',JSON.stringify({state,attempts}));
+      throw error;
+    }
     await expect(unmute).toBeVisible();
     await unmute.click();
     await expect.poll(()=>frame.locator('#video-player').evaluate((video:HTMLVideoElement)=>video.muted)).toBe(false);
