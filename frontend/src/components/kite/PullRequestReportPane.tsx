@@ -83,7 +83,7 @@ function mergeStatus(p:ReportPR){
  if(p.mergeable===true&&p.mergeable_state==='behind')return 'Behind main';
  return 'Mergeability unknown';
 }
-export function PullRequestReportPane(){
+export function PullRequestReportPane({compact=false}:{compact?:boolean}={}){
  const [filter,setFilter]=useState<'all'|'open'|'merged'|'draft'|'failed'|'active'>('all');
  const [search,setSearch]=useState('');
  const [selectedTarget,setSelectedTarget]=useState(readReportTarget);
@@ -125,7 +125,7 @@ export function PullRequestReportPane(){
  const selectedPr=data?.pull_requests.find(pr=>String(pr.number)===selectedTarget);
  const fetchedAt=data?.fetched_at&&Number.isFinite(Date.parse(data.fetched_at))
   ?new Date(data.fetched_at).toLocaleString():null;
- return <section className="sterling-release-center sterling-pr-report kite-settings-hub" aria-label="Sterling Pull Request Report">
+ return <section className="sterling-release-center sterling-pr-report kite-settings-hub" data-compact={compact ? "true" : undefined} aria-label="Sterling Pull Request Report">
   <div className="release-container">
    <header className="release-hero">
     <div className="release-eyebrow"><span className="release-live-dot" /> STERLING RELEASE CENTER</div>

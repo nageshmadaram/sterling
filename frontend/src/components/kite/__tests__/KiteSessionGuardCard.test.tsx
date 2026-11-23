@@ -147,6 +147,26 @@ describe('KiteSessionGuard floating card popover', () => {
     expect(logoutKite).not.toHaveBeenCalled();
   });
 
+
+  it('renders a protected logout for HTTP 423 with changed backend wording',()=>{
+    status={connected:true,account_id:'a1',user_name:'TestUser'};
+    logoutError=Object.assign(new Error('Kite logout refused while Sterling still tracks exposure: pending exit intent'),{status:423});
+    renderGuard();
+    act(()=>useKiteStatusCardStore.getState().openCard());
+    const protectedCard=screen.getByRole('alert',{name:'Protected Kite logout'});
+    expect(protectedCard).toHaveTextContent('Sterling-managed exposure active');
+    expect(screen.queryByRole('button',{name:'Disconnect Kite anyway'})).toBeNull();
+    expect(screen.getByRole('button',{name:'Sign out of Sterling'})).toBeEnabled();
+    expect(screen.getByText(/pending exit intent/)).toBeInTheDocument();
+  });
+  it('handles a refused 423 broker read without offering unsafe bypass',()=>{
+    status={connected:true,account_id:'a1',user_name:'TestUser'};
+    logoutError=Object.assign(new Error('Kite disconnection requires a verified account and positions read'),{status:423});
+    renderGuard();
+    act(()=>useKiteStatusCardStore.getState().openCard());
+    expect(screen.getByRole('alert',{name:'Protected Kite logout'})).toHaveTextContent('Broker exposure unverified');
+    expect(screen.queryByRole('button',{name:'Disconnect Kite anyway'})).toBeNull();
+  });
   it('keeps non-exposure logout errors generic rather than inventing positions', () => {
     status = { connected: true, account_id: 'a1', user_name:'TestUser' };
     logoutError = Object.assign(new Error('Broker connection timed out'), { status: 503 });

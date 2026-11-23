@@ -171,7 +171,14 @@
     if(value&&!expanded&&!nowNav)nowNav=tvNav?.push(()=>{nowNav=null;setExpanded(false);})||null;
     if(!value&&nowNav){if(!tvNav?.isRestoring())tvNav?.drop(nowNav);nowNav=null;}
     expanded=value;sync();
-    if(value){returnFocus=document.activeElement;now.querySelector('button').focus();}
+    if(value){
+      const video=document.getElementById('video-player');
+      // Safari may pause a hidden preview: retry after the stage opens.
+      if(video && typeof preferNativeHls === 'function' && preferNativeHls(video) && video.paused&&video.readyState>=1&&
+         video.src&&!tvUserPaused&&!video.error)
+        Promise.resolve(video.play()).catch(() => showTvPlaybackPrompt('Tap to play live TV'));
+      returnFocus=document.activeElement;now.querySelector('button').focus();
+    }
     else mini.querySelector('button').focus();
   }
   function showSheet(kind='more') {

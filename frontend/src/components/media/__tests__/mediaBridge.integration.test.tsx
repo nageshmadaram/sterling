@@ -8,7 +8,7 @@ import {RadioWorkspace} from '../../radio/RadioWorkspace';
 afterEach(()=>{cleanup();vi.restoreAllMocks();vi.useRealTimers();});
 it.each(['tv','radio'] as const)('queues only the latest valid %s suggestion request and retains its correlation',kind=>{
  const Workspace=kind==='tv'?TvWorkspace:RadioWorkspace;render(<Workspace/>);
- const frame=screen.getByTitle(kind==='tv'?'Sterling TV player':'Sterling Radio player') as HTMLIFrameElement;
+ const frame=screen.getByTitle(kind==='tv'?'SterlingHQ TV player':'SterlingHQ Radio player') as HTMLIFrameElement;
  const post=vi.spyOn(frame.contentWindow!,'postMessage');
  const command=(detail:unknown)=>act(()=>{window.dispatchEvent(new CustomEvent(`sterling-${kind}-command`,{detail}));});
  const receive=(type:string,data:Record<string,unknown>={})=>act(()=>{window.dispatchEvent(new MessageEvent('message',{source:frame.contentWindow,origin:'null',data:{type,...data}}));});
@@ -36,7 +36,7 @@ it('keeps the TV initialization deadline stable across callback changes and uses
  rerender(<TvWorkspace onState={latest}/>);
  act(()=>vi.advanceTimersByTime(5000));
  expect(screen.getByRole('alert')).toBeInTheDocument();
- const frame=screen.getByTitle('Sterling TV player') as HTMLIFrameElement;
+ const frame=screen.getByTitle('SterlingHQ TV player') as HTMLIFrameElement;
  act(()=>{
   for(const data of [{type:'sterling.tv.ready'},{type:'sterling.tv.painted'},{type:'sterling.tv.state',theme:'library',query:'News'}])window.dispatchEvent(new MessageEvent('message',{source:frame.contentWindow,origin:'null',data}));
  });
@@ -47,7 +47,7 @@ it('keeps the TV initialization deadline stable across callback changes and uses
 it.each(['tv','radio'] as const)('same-owner preference retry retains %s iframe; owner change refreshes it',kind=>{
  const Workspace=kind==='tv'?TvWorkspace:RadioWorkspace;
  render(<Workspace/>);
- const title=kind==='tv'?'Sterling TV player':'Sterling Radio player';
+ const title=kind==='tv'?'SterlingHQ TV player':'SterlingHQ Radio player';
  const original=screen.getByTitle(title) as HTMLIFrameElement;
  const emit=(ownerChanged:boolean)=>act(()=>window.dispatchEvent(new CustomEvent('sterling-preferences-hydrated',{detail:{ownerChanged}})));
  emit(false);

@@ -54,8 +54,8 @@ describe('ContractsGroup — the shared expiry window', () => {
 
 /** Panel sources, read through Vite rather than node:fs — this project has no
  *  @types/node, and the raw glob is typed and works the same under vitest. */
-const PANEL_SOURCE = import.meta.glob('../../*.tsx', { as: 'raw', eager: true }) as Record<string, string>;
-const ENGINE_SOURCE = import.meta.glob('../../../*.tsx', { as: 'raw', eager: true }) as Record<string, string>;
+const PANEL_SOURCE = import.meta.glob('../../*.tsx', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+const ENGINE_SOURCE = import.meta.glob('../../../*.tsx', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 
 const sourceOf = (bag: Record<string, string>, file: string): string => {
   const key = Object.keys(bag).find((k) => k.endsWith(`/${file}`));

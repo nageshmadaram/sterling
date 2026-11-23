@@ -7,7 +7,7 @@ ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
 TARGET="${1:?Provide the exact navigation-UX candidate commit SHA}"
 [[ "$TARGET" =~ ^[0-9a-f]{40}$ ]] || { echo "INVALID_TARGET_SHA" >&2; exit 2; }
-SOURCE=feature/navigation-ux-overhaul-20261121
+SOURCE=feature/navigation-ux-overhaul-main-20261121
 ACTIVE=release/mobile-releases-navigation-compatible-backend-da354780-20261120
 SOURCE_REF="refs/remotes/origin/$SOURCE"
 ACTIVE_REF="refs/remotes/origin/$ACTIVE"
@@ -23,8 +23,14 @@ git merge-base --is-ancestor "$BASE" "$TARGET" || {
 CHANGED="$(git diff --name-only "$BASE" "$TARGET")"
 while IFS= read -r p; do
   [[ -z "$p" ]] && continue
-  case "$p" in frontend/*|docs/*) ;; *)
-    echo "BLOCKED: non-presentation source $p" >&2; exit 2;;
+  case "$p" in
+    frontend/*|docs/*) ;;
+    backend/app/media_templates/tv.html)
+      echo "BLOCKED: TV template is backend-owned. Run navigation_ux_verify_only.sh for source checks; a separate audited media-template rollout is required." >&2
+      exit 2 ;;
+    *)
+      echo "BLOCKED: non-presentation source $p" >&2
+      exit 2 ;;
   esac
 done <<< "$CHANGED"
 FREE="$(df -Pk . | awk 'NR==2 {print $4}')"

@@ -114,15 +114,17 @@ it('uses the mobile hierarchy trigger and SterlingHQ wordmark without replacing 
   render(shell({onChoose:choose}));
   expect(screen.getByRole('navigation',{name:'Breadcrumb'})).toBeInTheDocument();
   const trigger=screen.getByRole('button',{name:'Open navigation'});
-  expect(trigger.querySelector('.sg-glyph--nav-breadcrumb')).not.toBeNull();
-  expect(screen.getByText('SterlingHQ',{selector:'.st-header-brand-text'})).toBeVisible();
-  expect(choose).not.toHaveBeenCalled();
+  const menuIcon=trigger.querySelector('.sg-glyph--nav-breadcrumb');
+  expect(menuIcon).not.toBeNull();
+  expect(menuIcon?.querySelectorAll('path[fill="currentColor"]')).toHaveLength(4);
+  fireEvent.click(screen.getByRole('button',{name:'SterlingHQ choose workspace'}));
+  expect(choose).toHaveBeenCalledOnce();
   fireEvent.click(trigger);
-  const drawer=screen.getByRole('dialog',{name:'SterlingHQ navigation'});
-  expect(within(drawer).getByRole('button',{name:'Close navigation'})).toBeInTheDocument();
+  expect(trigger).toHaveAccessibleName('Close navigation');
+  expect(trigger).toHaveAttribute('aria-expanded','true');
 });
 
-it('renders desktop navigation trigger before branding and never repeats account links in the left sidebar',()=>{
+it('keeps desktop navigation separate from account actions and preserves wordmark order',()=>{
   render(shell());
   const header=screen.getByRole('banner');
   const trigger=within(header).getByRole('button',{name:'Collapse navigation'});
@@ -224,7 +226,6 @@ it('LightV2 retains the Kite rail tools inside the collapsible System drawer',()
   expect(screen.queryByRole('dialog',{name:'SterlingHQ navigation'})).toBeNull();
   window.removeEventListener('sterling-kite-customize-layout',onCustomize);
 });
-
 
 it('keeps wordmark and visual breadcrumb in independent header grid cells',()=>{
   vi.stubGlobal('matchMedia',(query:string)=>({

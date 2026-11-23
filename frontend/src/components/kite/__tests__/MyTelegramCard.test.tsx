@@ -26,7 +26,7 @@ describe('Sterling user Telegram enrollment',()=>{
   it('shows pending identity status without broker information',async()=>{
     api.get.mockResolvedValue({...empty,binding:{status:'verified',telegram_id:'••••7890',features:[],verified:true}});
     show();
-    expect(await screen.findByText(/Waiting for your Sterling administrator/)).toBeVisible();
+    expect(await screen.findByText(/Waiting for your SterlingHQ administrator/)).toBeVisible();
     expect(screen.queryByText(/Kite account number/)).toBeNull();
   });
   it('shows only server-granted user features after approval',async()=>{

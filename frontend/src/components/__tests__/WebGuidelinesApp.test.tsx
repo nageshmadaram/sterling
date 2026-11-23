@@ -49,6 +49,21 @@ describe('Web Interface Guidelines: app-level contracts', () => {
     expect(meta.content).toBe('rgb(18, 52, 86)');
   });
 
+  it('uses an opaque surface without creating a probe or rewriting the same theme color', () => {
+    const meta = document.createElement('meta');
+    meta.name = 'theme-color';
+    meta.content = 'rgb(18, 52, 86)';
+    document.head.appendChild(meta);
+    render(<main className="workspace-shell" style={{ backgroundColor: meta.content }}/>);
+    const mutations = new MutationObserver(() => {});
+    mutations.observe(meta, { attributes: true });
+    const create = vi.spyOn(document, 'createElement');
+    syncBrowserChrome();
+    expect(create).not.toHaveBeenCalledWith('span');
+    expect(mutations.takeRecords()).toHaveLength(0);
+    mutations.disconnect();
+  });
+
   it('does not restrict pinch zoom or force mobile autofocus', () => {
     expect(indexHtml).not.toMatch(/user-scalable\s*=\s*no|maximum-scale\s*=\s*1/i);
     expect(loginSource).toContain('autoFocus={!enhanced}');

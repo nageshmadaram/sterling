@@ -47,7 +47,7 @@ describe('mobile startup with a remembered session', () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(json(401, { detail: 'Session revoked' }));
     openApp();
     await screen.findByRole('form', { name: 'SterlingHQ login' });
-    expect(screen.queryByText(/Sterling is reconnecting/)).toBeNull();
+    expect(screen.queryByText(/SterlingHQ is reconnecting/)).toBeNull();
     expect(getRefreshToken()).toBe('');
     expect(localStorage.getItem('kite-settings')).toBe('{"saved":"retained"}');
   });
@@ -64,7 +64,7 @@ describe('mobile startup with a remembered session', () => {
         ? json(200, { user_id: 'operator' }) : json(401);
     });
     openApp();
-    await screen.findByText('Sterling is reconnecting. Your saved settings and session are retained.');
+    await screen.findByText('SterlingHQ is reconnecting. Your saved settings and session are retained.');
     expect(getRefreshToken()).toBe('remembered-refresh');
     online = true;
     fireEvent.click(screen.getByRole('button', { name: 'Retry connection' }));
@@ -78,7 +78,7 @@ describe('mobile startup with a remembered session', () => {
       : json(401));
     openApp();
     await screen.findByRole('form', { name: 'SterlingHQ login' });
-    expect(screen.queryByText(/Sterling is reconnecting/)).toBeNull();
+    expect(screen.queryByText(/SterlingHQ is reconnecting/)).toBeNull();
     expect(getRefreshToken()).toBe('');
   });
 
@@ -87,11 +87,11 @@ describe('mobile startup with a remembered session', () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async input => String(input).endsWith('/auth/refresh')
       ? json(revoked ? 401 : 503) : json(401));
     openApp();
-    await screen.findByText('Sterling is reconnecting. Your saved settings and session are retained.');
+    await screen.findByText('SterlingHQ is reconnecting. Your saved settings and session are retained.');
     revoked = true;
     fireEvent.click(screen.getByRole('button', { name: 'Retry connection' }));
     await screen.findByRole('form', { name: 'SterlingHQ login' });
-    expect(screen.queryByText(/Sterling is reconnecting/)).toBeNull();
+    expect(screen.queryByText(/SterlingHQ is reconnecting/)).toBeNull();
     expect(localStorage.getItem('kite-settings')).toBe('{"saved":"retained"}');
   });
 });

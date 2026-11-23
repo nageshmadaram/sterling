@@ -1,3 +1,4 @@
+import { useReducedMotion } from '../../hooks/useReducedMotion';
 import { useEffect, useRef, useState } from 'react';
 import { useIcons8Experience, type LoaderMode } from '../../store/useIcons8Experience';
 import { loaderAnimationsFor, nextLoaderAnimation, type LoaderAnimation, type LoaderWorkspace } from './loaderLibrary';
@@ -53,19 +54,6 @@ export function resolveWorkspace(explicit?: WorkspaceType, scenario?: LoaderScen
 /** Data and astrology screens borrow KITE's desk-and-chart art. */
 const artWorkspace = (ws: WorkspaceType): LoaderWorkspace => (ws === 'radio' || ws === 'tv' ? ws : 'kite');
 
-function useReducedMotion(): boolean {
-  const query = '(prefers-reduced-motion: reduce)';
-  const [reduced, setReduced] = useState(() => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(query).matches);
-  useEffect(() => {
-    if (typeof window.matchMedia !== 'function') return;
-    const media = window.matchMedia(query);
-    const update = () => setReduced(media.matches);
-    media.addEventListener?.('change', update);
-    return () => media.removeEventListener?.('change', update);
-  }, []);
-  return reduced;
-}
-
 export function pickAnimation(ws: LoaderWorkspace, variety: 'shuffle' | 'single', favourite?: string): LoaderAnimation {
   if (variety === 'single') {
     return loaderAnimationsFor(ws).find(item => item.id === favourite) || loaderAnimationsFor(ws)[0];
@@ -111,7 +99,7 @@ export function Icons8Loader({ scenario = 'random', workspace, text, size = 'med
   if (mode === 'simple') {
     return (
       <div role="status" aria-live="polite" data-workspace={ws} data-mode="simple"
-        className={`i8l i8l--${size} i8l--simple icons8-loader-fallback ${className}`}>
+        className={`i8l i8l--${size} i8l--simple icons8-loader-fallback${reducedMotion ? ' i8l--reduced' : ''} ${className}`}>
         <span className="i8l-spinner" aria-hidden="true" />
         <p className="i8l-context">{text || 'Loading…'}</p>
       </div>

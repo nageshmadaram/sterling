@@ -50,12 +50,12 @@ body > .sterling-profile-modal > .profile-panel.profile-panel-redesign {
 }
 .profile-panel-redesign .appearance-start-option.is-selected {
   border-color: var(--k-kite-orange) !important;
-  background: color-mix(in srgb, var(--k-kite-orange,#ff5722) 8%, var(--k-bg,#fff)) !important;
+  background: color-mix(in srgb, var(--k-kite-orange,var(--sdl-legacy-ff5722)) 8%, var(--k-bg,var(--sdl-legacy-fff))) !important;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--k-kite-orange) 16%, transparent);
-  color: var(--k-text,#343434);
+  color: var(--k-text,var(--sdl-legacy-343434));
 }
 .profile-panel-redesign .appearance-start-option.is-selected :is(svg,.appearance-start-badge) {
-  color: var(--k-text);
+  color: var(--k-kite-orange);
 }
 
 
@@ -116,7 +116,7 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
   white-space: normal;
 }
  .workspace-chooser:not(.workspace-chooser-reference) .chooser-workspace-card.is-current {
-  background: color-mix(in srgb, var(--k-brand,#ff5722) 8%, var(--k-bg,#fff));
+  background: color-mix(in srgb, var(--k-brand,var(--sdl-legacy-ff5722)) 8%, var(--k-bg,var(--sdl-legacy-fff)));
   border-color: var(--k-kite-orange);
 }
 .workspace-chooser:not(.workspace-chooser-reference) .chooser-workspace-card.is-current .chooser-enter {
@@ -296,7 +296,7 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
     background: var(--k-surface-2);
   }
   .profile-panel-redesign .profile-tab.is-active {
-    background: color-mix(in srgb, var(--k-kite-orange,#ff5722) 8%, var(--k-bg,#fff)) !important;
+    background: color-mix(in srgb, var(--k-kite-orange,var(--sdl-legacy-ff5722)) 8%, var(--k-bg,var(--sdl-legacy-fff))) !important;
     border-color: var(--k-kite-orange) !important;
     color: var(--k-action-ink) !important;
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--k-kite-orange) 12%, transparent);
@@ -523,7 +523,7 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
     display:flex;justify-content:space-around;align-items:stretch;
     min-height:calc(60px + env(safe-area-inset-bottom));
     padding:5px max(6px,env(safe-area-inset-right)) calc(5px + env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left));
-    background:var(--st-ui-surface,var(--k-bg,#fff));
+    background:var(--st-ui-surface,var(--k-bg,var(--sdl-legacy-fff)));
     border-top:1px solid var(--st-ui-line,var(--k-border,#d5dce5));
     box-shadow:0 -2px 14px rgba(0,0,0,.09);
     color:var(--k-text,var(--text-primary,#202b3a));
@@ -532,7 +532,7 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
     flex:1 1 0;min-width:0;min-height:48px;border:0;border-radius:8px;
     display:flex;flex-direction:column;align-items:center;justify-content:center;
     gap:2px;padding:4px 2px;background:transparent;color:inherit;
-    font:inherit;font-size:11px;font-weight:650;touch-action:manipulation;
+    font:inherit;font-size:var(--sdl-type-caption-size);font-weight:650;touch-action:manipulation;
   }
   .st-releases-mobile-nav button[aria-current=page]{
     color:var(--k-brand,#db5c20);
@@ -552,15 +552,15 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
 .kite-page-exit{
   display:flex;justify-content:space-between;align-items:center;gap:12px;
   width:100%;min-width:0;padding:9px 13px;
-  background:var(--st-ui-surface,var(--k-bg,#fff));
+  background:var(--st-ui-surface,var(--k-bg,var(--sdl-legacy-fff)));
   border-bottom:1px solid var(--st-ui-line,var(--k-border,#d5dce5));
   color:var(--k-text,var(--text-primary,#202b3a));
 }
-.kite-page-exit span{font-size:12px;font-weight:650;overflow:hidden;text-overflow:ellipsis}
+.kite-page-exit span{font-size:var(--sdl-type-footnote-size);font-weight:650;overflow:hidden;text-overflow:ellipsis}
 .kite-page-exit button{
   min-height:44px;flex:0 0 auto;padding:8px 12px;border-radius:9px;
   border:1px solid var(--st-ui-line,var(--k-border,#d5dce5));
-  background:transparent;color:inherit;font:inherit;font-size:12px;font-weight:700;
+  background:transparent;color:inherit;font:inherit;font-size:var(--sdl-type-footnote-size);font-weight:700;
   touch-action:manipulation;
 }
 .kite-page-exit button:focus-visible{outline:2px solid var(--k-brand,#db5c20);outline-offset:2px}
@@ -641,14 +641,51 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
 .sx-route-breadcrumb{display:flex;align-items:center;gap:3px;min-width:0;max-width:100%;overflow-x:auto;white-space:nowrap;scrollbar-width:none;overscroll-behavior-inline:contain}
 .sx-route-breadcrumb::-webkit-scrollbar{display:none}
 .sx-route-breadcrumb__item{display:inline-flex;align-items:center;flex:0 0 auto}
-.sx-route-breadcrumb__link{appearance:none;border:0;background:transparent;cursor:pointer;color:inherit;font:inherit;font-size:12px;font-weight:550;padding:8px 5px;text-underline-offset:4px}
+.sx-route-breadcrumb__link{appearance:none;border:0;background:transparent;cursor:pointer;color:inherit;font:inherit;font-size:var(--sdl-type-footnote-size);font-weight:550;padding:8px 5px;text-underline-offset:4px}
 .sx-route-breadcrumb__link:hover{text-decoration:underline}
 .sx-route-breadcrumb__link:focus-visible{outline:2px solid currentColor;outline-offset:-2px;border-radius:3px}
-.sx-route-breadcrumb__separator{opacity:.45;font-size:12px;user-select:none}
-.sx-route-breadcrumb__current{font-size:12px;font-weight:750;color:inherit;padding:8px 5px}
+.sx-route-breadcrumb__separator{opacity:.45;font-size:var(--sdl-type-footnote-size);user-select:none}
+.sx-route-breadcrumb__current{font-size:var(--sdl-type-footnote-size);font-weight:750;color:inherit;padding:8px 5px}
 .kite-page-route{display:flex;align-items:center;padding:3px 11px;min-width:0;border-bottom:1px solid var(--k-border,rgba(127,127,127,.15))}
 .st-breadcrumb .sx-route-breadcrumb{flex:1;min-width:0}
-@media(max-width:700px){.st-breadcrumb{min-width:0;max-width:100%;overflow:hidden}.sx-route-breadcrumb__link,.sx-route-breadcrumb__current{font-size:11px;padding:9px 3px}}
+@media(max-width:700px){.st-breadcrumb{min-width:0;max-width:100%;overflow:hidden}.sx-route-breadcrumb__link,.sx-route-breadcrumb__current{font-size:var(--sdl-type-caption-size);padding:9px 3px}}
+
+/* KITE mobile breadcrumbs have one compact type scale on every module,
+   including Dashboard and PCR. The Home label remains in the accessibility
+   tree but is visually icon-only, as in the owner's reference image.
+   Scope this to KITE's route row; desktop and other workspaces keep labels. */
+@media(max-width:900px){
+  .kite-page-route .sx-route-breadcrumb{gap:2px;min-height:36px}
+  .kite-page-route .sx-route-breadcrumb__link,
+  .kite-page-route .sx-route-breadcrumb__current{
+    display:inline-flex;align-items:center;gap:5px;
+    min-height:36px;padding:6px 3px;
+    font-family:inherit;font-size:12px;font-weight:600;
+    letter-spacing:0;line-height:18px;white-space:nowrap;
+  }
+  .kite-page-route .sx-route-breadcrumb__separator{
+    display:inline-flex;align-items:center;margin-inline:3px;
+    font-size:12px;opacity:.55;
+  }
+  .kite-page-route .sx-route-breadcrumb__link:has(.sx-route-breadcrumb__home-label){
+    justify-content:center;min-width:40px;min-height:40px;
+    padding:6px 9px;
+  }
+  .kite-page-route .sx-route-breadcrumb__link svg,
+  .kite-page-route .sx-route-breadcrumb__current svg{
+    width:16px;height:16px;flex:0 0 auto;
+  }
+  .kite-page-route .sx-route-breadcrumb__home-label{
+    position:absolute;width:1px;height:1px;
+    margin:-1px;padding:0;overflow:hidden;
+    clip:rect(0,0,0,0);white-space:nowrap;border:0;
+  }
+}
+/* Preserve the existing smaller Dashboard breadcrumb size on phone widths. */
+@media(max-width:700px){
+  .kite-page-route .sx-route-breadcrumb__link,
+  .kite-page-route .sx-route-breadcrumb__current{font-size:11px}
+}
 
 
 /* Shared mobile sheet presentation. Desktop profile/modal geometry is untouched.
@@ -830,7 +867,7 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
     position:sticky;
     top:0;
     z-index:5;
-    background:var(--chooser-current-bg,#fff) !important;
+    background:var(--chooser-current-bg,var(--sdl-legacy-fff)) !important;
     touch-action:none !important;
   }
 }
@@ -911,7 +948,7 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
     overflow-y:auto;overscroll-behavior:contain;
     padding:max(12px,env(safe-area-inset-top)) 12px max(16px,env(safe-area-inset-bottom));
     color:var(--k-text);background:var(--k-bg);
-    box-shadow:8px 0 32px rgba(0,0,0,.24);
+    box-shadow:8px 0 32px var(--sdl-rgba-legacy-002);
   }
   .sterling-classic-nav-header {
     display:flex;align-items:center;justify-content:space-between;
@@ -941,7 +978,7 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
     display:flex;align-items:center;gap:11px;
     width:100%;min-height:44px;padding:10px;
     color:inherit;background:transparent;
-    text-align:left;font:inherit;font-size:13px;
+    text-align:left;font:inherit;font-size:var(--sdl-type-body-size);
     border:0;border-radius:7px;cursor:pointer;
   }
   .sterling-classic-nav-group button[aria-current="page"],
@@ -1499,7 +1536,7 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
   .stellar-app .st-command-header>.st-breadcrumb{
     grid-column:2;grid-row:2;align-self:start;justify-self:stretch;
     display:flex;max-width:100%;width:100%;overflow:hidden;min-width:0;
-    font-size:11px;line-height:18px;gap:0;
+    font-size:var(--sdl-type-caption-size);line-height:18px;gap:0;
   }
   .stellar-app .st-command-header>.st-header-actions{
     grid-column:3;grid-row:1/3;align-self:center;justify-self:end;
@@ -1510,12 +1547,12 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
     gap:1px;overflow:hidden;white-space:nowrap;
   }
   .stellar-app .st-command-header :is(.sx-route-breadcrumb__link,.sx-route-breadcrumb__current){
-    padding:0 2px;font-size:11px;line-height:18px;
+    padding:0 2px;font-size:var(--sdl-type-caption-size);line-height:18px;
   }
 }
 @media(max-width:360px){
   .stellar-app .st-command-header{padding-inline:7px;column-gap:4px}
-  .stellar-app .st-header-brand-text{font-size:12px}
+  .stellar-app .st-header-brand-text{font-size:var(--sdl-type-footnote-size)}
   .stellar-app .st-header-actions{gap:2px}
 }
 
@@ -1544,4 +1581,32 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
   .workspace-shell .workspace-header > .account-menu-trigger {
     flex:0 0 auto !important;
   }
+}
+
+/* Compact KITE PCR's embedded breadcrumbs exactly like the Dashboard route.
+   Its older .kp-desk-route overrides used 16px/14px and appeared later than
+   the shared route rules. Keep the desktop PCR heading size unchanged. */
+@media(max-width:900px){
+  .kite-pcr .kp-desk-route .sx-route-breadcrumb__link,
+  .kite-pcr .kp-desk-route .sx-route-breadcrumb__current{
+    display:inline-flex;align-items:center;gap:5px;
+    min-height:36px;padding:6px 3px;
+    font-family:inherit;font-size:12px;font-weight:600;
+    line-height:18px;letter-spacing:0;
+  }
+  .kite-pcr .kp-desk-route .sx-route-breadcrumb__link:has(.sx-route-breadcrumb__home-label){
+    justify-content:center;min-width:40px;min-height:40px;padding:6px 9px;
+  }
+  .kite-pcr .kp-desk-route .sx-route-breadcrumb__home-label{
+    position:absolute;width:1px;height:1px;margin:-1px;padding:0;
+    overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;
+  }
+  .kite-pcr .kp-desk-route .sx-route-breadcrumb__link svg,
+  .kite-pcr .kp-desk-route .sx-route-breadcrumb__current svg{
+    width:16px;height:16px;flex:0 0 auto;
+  }
+}
+@media(max-width:700px){
+  .kite-pcr .kp-desk-route .sx-route-breadcrumb__link,
+  .kite-pcr .kp-desk-route .sx-route-breadcrumb__current{font-size:11px}
 }

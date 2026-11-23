@@ -1516,6 +1516,56 @@ test('Radio feature menu follows TV sizing, opens children in front and restores
   await menu.getByRole('button',{name:'Close Radio features'}).click();await expect(menu).toBeHidden();
 });
 
+// These tests isolate the native HLS startup contract. A simulated iPhone
+// can prove ordering, controls and recovery, not third-party codec support.
+for(const blocked of [false,true])test(`iPhone native TV HLS ${blocked?'offers tap-to-retry when Safari blocks autoplay':'starts muted video before metadata and exposes sound'}`,async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await page.addInitScript(()=>{
+    Object.defineProperty(navigator,'userAgent',{configurable:true,value:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1'});
+    Object.defineProperty(navigator,'userActivation',{configurable:true,value:{isActive:false}});
+    const media=HTMLMediaElement.prototype,originalCanPlay=media.canPlayType,originalPlay=media.play;
+    media.canPlayType=function(type:string){return /mpegurl/i.test(type)?'maybe':originalCanPlay.call(this,type);};
+    media.play=function(){
+      if((this as HTMLMediaElement).id!=='video-player')return originalPlay.call(this);
+      const record=window as any;
+      (record.__iphoneNativeCalls??=[]).push({muted:this.muted,src:this.src,readyState:this.readyState});
+      if(record.__iphoneRejectPlayback)return Promise.reject(new DOMException('autoplay needs a tap','NotAllowedError'));
+      Object.defineProperty(this,'paused',{configurable:true,get:()=>false});
+      return Promise.resolve();
+    };
+  });
+  const frame=await openPlayer(page,'tv',{},true);
+  // Keep the synthetic manifest pending: only the native play request and
+  // controls are under test, not a third-party decoder or network response.
+  await page.route('https://stream-fixture.invalid/iphone-live.m3u8',()=>new Promise(()=>{}));
+  await frame.locator('body').evaluate((reject)=>{
+    const w=window as any;
+    w.__iphoneNativeCalls=[];
+    w.__iphoneRejectPlayback=reject;
+    w.eval(`playStream({url:'https://stream-fixture.invalid/iphone-live.m3u8',name:'iPhone HLS fixture',group:'News',lang:'English'},0)`);
+  },blocked);
+  const calls=()=>frame.locator('body').evaluate(()=>(window as any).__iphoneNativeCalls as Array<{muted:boolean;src:string;readyState:number}>);
+  await expect.poll(async()=> (await calls()).length).toBeGreaterThan(0);
+  const first=(await calls())[0];
+  expect(first.src).toContain('/iphone-live.m3u8');
+  expect(first.muted).toBe(true);
+  expect(first.readyState).toBe(0); // play requested without waiting for loadedmetadata
+  if(blocked){
+    const retry=frame.locator('#tv-mobile-play');
+    await expect(retry).toBeVisible();
+    await frame.locator('body').evaluate(()=>{(window as any).__iphoneRejectPlayback=false;});
+    await retry.click();
+    await expect.poll(async()=> (await calls()).length).toBeGreaterThan(1);
+    expect((await calls()).at(-1)?.muted).toBe(false);
+  } else {
+    const unmute=frame.getByRole('button',{name:'Unmute live TV'});
+    await expect(unmute).toBeVisible();
+    await unmute.click();
+    await expect.poll(()=>frame.locator('#video-player').evaluate((video:HTMLVideoElement)=>video.muted)).toBe(false);
+    await expect(unmute).toBeHidden();
+  }
+});
+
 // iPhone uses native video presentation rather than Element.requestFullscreen().
 // Simulated WebKit API events exercise the lifecycle; real-device activation
 // and hardware decoder behavior require separate release acceptance.

@@ -104,6 +104,31 @@ view; no sample progress is substituted.
 
 Deployment, process control and broker actions are not exposed. Local verification does not establish a real GitHub merge or live deployment.
 
+## Temporary billing exception for GitHub-hosted CI/CD (22 Nov 2026)
+
+The owner has temporarily suspended reliance on GitHub-hosted CI/CD until
+the GitHub Actions billing issue is verified resolved. This is **not** a
+claim that failing, unstarted or skipped checks passed; existing CI result
+labels and underlying source snapshots must remain unchanged. When GitHub
+billing blocks runner execution, do not repeatedly rerun Actions or treat
+its absence as a technical-regression verdict. Preserve locally generated
+test/typecheck/build evidence, and explicitly label any missing verification.
+
+The independent-review waiver in `CONTRIBUTING.md` remains active
+separately. Neither waiver changes GitHub branch protection, required
+approvals/checks, merge-queue rules, live-trading permissions or release
+safety checks. Where GitHub enforces a check, leave the PR blocked rather
+than bypassing protection. The temporary exception does not itself
+disable workflow triggers.
+
+For a frontend-only release, an allowed merge may be followed by the
+existing immutable, backend-compatible **manual publisher**, with verified
+build/runtime/public-SHA evidence and without restarting the trading
+backend. GitHub Actions CD is skipped during the incident; no production
+deployment may be inferred from a merge. Restore the normal CI/CD process
+and remove this exception after independently confirming both billing
+restoration and successful Actions runner execution.
+
 ## Access and revocation
 
 Every private read rechecks Integration visibility. Every configuration,

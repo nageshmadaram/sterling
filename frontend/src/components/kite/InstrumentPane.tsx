@@ -848,7 +848,7 @@ function ChartView({ symbol, onSymbolChange, trailTarget, signalData }: { symbol
           // see even a sliver of the outgoing chart while switching.
           <div
             style={{
-              position: 'absolute', inset: 0, zIndex: 20,
+              position: 'absolute', inset: 0, zIndex: 'var(--sdl-layer-dock)',
               display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 10,
               background: theme.bg,
               pointerEvents: 'none',
@@ -1181,8 +1181,8 @@ function OptionChainView({ symbol }: { symbol: string }) {
               {viewMode === 'oi' ? (
                 <>
                   {/* ITM shading */}
-                  {itmCall && <div style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: '50%', background: 'var(--kite-europe-option-muted-overlay, rgba(0,0,0,0.032))', pointerEvents: 'none', zIndex: 0 }} />}
-                  {itmPut && <div style={{ position: 'absolute', top: 0, bottom: 0, left: '50%', right: 0, background: 'var(--kite-europe-option-muted-overlay, rgba(0,0,0,0.032))', pointerEvents: 'none', zIndex: 0 }} />}
+                  {itmCall && <div style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: '50%', background: 'var(--kite-europe-option-muted-overlay, rgba(0,0,0,0.032))', pointerEvents: 'none', zIndex: 'var(--sdl-layer-base)' }} />}
+                  {itmPut && <div style={{ position: 'absolute', top: 0, bottom: 0, left: '50%', right: 0, background: 'var(--kite-europe-option-muted-overlay, rgba(0,0,0,0.032))', pointerEvents: 'none', zIndex: 'var(--sdl-layer-base)' }} />}
                   {/* OI bars (center-anchored) */}
                   <div style={{ position: 'absolute', left: 0, right: 0, bottom: 6, height: 2, pointerEvents: 'none', zIndex: 1 }}>
                     <div style={{ position: 'absolute', right: '50%', width: `${callBar}%`, height: 2, background: 'rgba(223,81,76,0.7)' }} />
