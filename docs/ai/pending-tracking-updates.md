@@ -604,13 +604,15 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
   "title": "Reconcile latest Sterling release before continuing deployment",
   "branch": "ops/release-continuation-evidence-20261124",
   "goal": "Continue the authorized release work without replaying obsolete deployment targets or replacing advanced UI work.",
-  "scope": "Read-only release lineage and host identity reconciliation, including docs/qa/2026-11-24/inspect_current_release.sh; no broker, safety, credential or service mutations.",
+  "scope": "Release lineage and host identity reconciliation; diagnostics and private snapshots of the two observed local source edits. No source installation, broker, safety, credential or service changes.",
   "blocker": "The live KITE To-do runtime and /home/nageshmadaram/Sterling are not accessible in this execution environment. Connected Box is hibernated and is not evidence of access to the production host.",
   "plan": [
     "Read current contributor and development-release policies.",
     "Resolve exact main, compare it with the latest recorded website and backend identities.",
     "Obtain fresh signed local/dev/public identities and working-tree status on the operator host.",
-    "Choose a compatible reconciled target and validate it before publication."
+    "Choose a compatible reconciled target and validate it before publication.",
+    "Preserve and fingerprint the exact modified TV template and generated manager; determine whether local template already equals a known reviewed source before any static-template installation.",
+    "Locate current retained QA failures and fix only reproduced defects before fresh exact-candidate validation."
   ],
   "verification": [
     "On the operator host, query backend startup SHA and signed website health/build identities; compare local/dev/public results.",
@@ -623,7 +625,12 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
     "GitHub compare: backend-to-main ahead 177/behind 0; website-to-main diverged ahead 177/behind 294. Main changes include broker providers, notification services, backend/main.py and TV template.",
     "Read the exact main deployment wrappers: the main publisher refuses non-template backend changes; navigation publisher requires compatible-release ancestry and refuses backend-owned TV-template changes.",
     "Prepared read-only host diagnostic in docs/qa/2026-11-24/inspect_current_release.sh. Shell syntax and embedded Python compilation passed; no actual host execution.",
-    "Graph tools are unavailable. No application code changed, no application tests claimed, no merge or deployment performed."
+    "Graph tools are unavailable. No application code changed, no application tests claimed, no merge or deployment performed.",
+    "Prepared preserve_local_release_edits.sh: exclusive private snapshots of TV and generated manager with SHA256/stability checks, known-template Git blob comparison, bounded failure-header summaries from retained QA logs. Shell and Python syntax passed; isolated fixture proved byte-exact preservation and symlink refusal before snapshot creation. Actual host execution pending.",
+    "Fresh operator receipt: checkout/backend da35478086d324173b2033c01e79681c234f8845; backend PID 2803, web PID 506884, services active. Local/dev/public signed health and build all c8c30e39cdf85073c0dc7a14f2ff610e9bec1111 returned HTTP 200.",
+    "Operator receipt: root 2.4 GiB available/99% used; TV template modified; generated scripts/.sterling-web-5cce9efbcd1442619f8ff34e3aff6e2b746bf428.py untracked. SAFE_MODE ON, kill switch ENGAGED, new trades blocked, STORAGE_UNAVAILABLE remains latched.",
+    "Current compatible source candidate a9d8454fdce2b96a9af2b9570de2848516330a9c is 12 commits ahead/0 behind live c8c30e39, 14 paths changed including private TV HTML; no other backend paths. Recorded candidate validation still has five unit failures and six Chromium media failures; do not publish as passed.",
+    "Other observed work: broker reconciliation draft PR807 is separate and not deployed. Preserve concurrent work; do not substitute main or older release branches for live c8c30e39."
   ],
   "reconciliation": "Find/reuse the relevant live KITE release item when its configured runtime becomes accessible; save these findings, exact commits and fresh host evidence, read back, and retain this record's history."
 }
