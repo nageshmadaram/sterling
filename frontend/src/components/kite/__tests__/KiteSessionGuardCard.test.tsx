@@ -264,6 +264,9 @@ describe('KiteSessionGuard floating card popover', () => {
     const grip=screen.getByRole('slider',{name:'Kite status window height'});
     const panel=dialog.querySelector('.kite-session-panel');
     expect(panel).toHaveClass('kite-sheet-panel');
+    // The broker overlay must fit beneath the visible workspace header.
+    expect((panel as HTMLElement).style.getPropertyValue('--kite-sheet-top-clearance'))
+      .toMatch(/^[0-9]+px$/);
     expect(panel?.querySelector('.kite-session-body')).toBeInTheDocument();
     expect(grip).toHaveAttribute('aria-valuenow','56');
     expect(panel).toHaveAttribute('data-compact-connected','true');
