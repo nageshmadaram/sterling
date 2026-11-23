@@ -3370,7 +3370,9 @@ html.tv-booting body>*{opacity:0!important;}body>*{transition:opacity .12s ease-
         let promise;
         try { promise=video.play(); } catch(error) { promise=Promise.reject(error); }
         Promise.resolve(promise).then(() => {
-          if(!video.paused)played();
+          // Playback promise fulfillment is authoritative even if WebKit's
+          // paused property has not updated; reveal native sound controls.
+          played();
         }).catch(error => {
           if(playbackGeneration!==generation||tvUserPaused)return;
           if(error?.name==='NotAllowedError'&&retry&&!video.muted) {

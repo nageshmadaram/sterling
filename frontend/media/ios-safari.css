@@ -110,3 +110,166 @@
       max-height: var(--media-viewport-height, 100dvh) !important;
     }
   }
+
+/* Safari-only alignment for the actual visible iframe viewport.
+   Keep TV's existing 16:9 player and Android's original geometry. */
+@media (max-width:1023px) {
+  html[data-media-ios] body.theme-library {
+    --ios-tv-gutter:clamp(12px,4vw,20px);
+    --ios-tv-video-top:max(calc(env(safe-area-inset-top,0px) + 56px),clamp(70px,22dvh,190px));
+  }
+  html[data-media-ios] body.theme-library.tm-now-open #tv-now-playing,
+  html[data-media-ios] body.mode-library #mobile-player-sheet {
+    width:100%;
+    max-width:100%;
+    height:var(--media-viewport-height,100dvh);
+    max-height:var(--media-viewport-height,100dvh) !important;
+    overflow-x:hidden;
+    overflow-y:auto;
+    -webkit-overflow-scrolling:touch;
+  }
+  html[data-media-ios] body.theme-library.tm-now-open #player-stage {
+    top:var(--ios-tv-video-top);
+    left:var(--ios-tv-gutter);
+    right:var(--ios-tv-gutter);
+    width:auto;
+    height:auto;
+  }
+  html[data-media-ios] body.theme-library.tm-now-open #video-surface-card {
+    width:100% !important;
+    height:auto !important;
+    max-height:none !important;
+    aspect-ratio:16 / 9 !important;
+  }
+  /* The old 100dvh + calc-multiplication top and spacer disagreed with
+     visualViewport on Safari. Over-reserve ~8px instead of overlapping copy. */
+  html[data-media-ios] body.theme-library .tm-now-spacer {
+    min-height:calc(var(--ios-tv-video-top) + 54vw - 40px) !important;
+  }
+  html[data-media-ios] body.theme-library .tm-now-main {
+    min-height:calc(var(--media-viewport-height,100dvh) - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 12px);
+  }
+  html[data-media-ios] body.theme-library .tm-now-controls {
+    min-width:0;
+    gap:clamp(4px,2vw,10px);
+  }
+  html[data-media-ios] body.theme-library .tm-now-copy {
+    min-width:0;
+    max-width:100%;
+  }
+  html[data-media-ios] body.theme-library .tm-top {
+    min-width:0;
+    max-width:100%;
+    padding-left:max(12px,env(safe-area-inset-left,0px));
+    padding-right:max(12px,env(safe-area-inset-right,0px));
+  }
+  html[data-media-ios] body.theme-library .tm-tabs {
+    min-width:0;
+    overflow-x:auto;
+    -webkit-overflow-scrolling:touch;
+  }
+  html[data-media-ios] body.theme-library .tm-tabs button { flex:0 0 auto; }
+  html[data-media-ios] #tv-mobile-sheet {
+    height:var(--media-viewport-height,100dvh);
+    max-height:var(--media-viewport-height,100dvh);
+    bottom:auto;
+  }
+  html[data-media-ios] #tv-mobile-sheet .tm-sheet-content {
+    box-sizing:border-box;
+    min-width:0;
+    width:100%;
+    max-height:calc(var(--media-viewport-height,100dvh) - env(safe-area-inset-top,0px) - 8px);
+    overflow-x:hidden;
+    overflow-y:auto;
+    -webkit-overflow-scrolling:touch;
+  }
+  html[data-media-ios].radio-tv-layout body.mode-library #mobile-player-sheet {
+    padding:calc(8px + env(safe-area-inset-top,0px)) clamp(12px,4vw,18px) calc(16px + env(safe-area-inset-bottom,0px)) !important;
+  }
+  html[data-media-ios].radio-tv-layout .radio-now-stage {
+    height:auto !important;
+    min-height:0;
+    max-height:calc(var(--media-viewport-height,100dvh) - 280px);
+  }
+  html[data-media-ios].radio-tv-layout body.mode-library #mobile-player-sheet .radio-mobile-art {
+    width:min(72vw,340px,max(150px,calc(var(--media-viewport-height,100dvh) - 420px))) !important;
+    max-width:100% !important;
+    height:auto !important;
+  }
+  html[data-media-ios].radio-tv-layout body.mode-library #mobile-player-sheet :is(.radio-np-copy,.radio-np-controls) {
+    min-width:0;
+    max-width:100%;
+  }
+  html[data-media-ios] :is(#tv-now-playing,#mobile-player-sheet,#tv-mobile-sheet) :is(input:not([type="range"]),textarea,select) {
+    font-size:max(16px,1em);
+  }
+}
+@media (max-width:1023px) and (orientation:landscape) and (max-height:600px) {
+  html[data-media-ios] body.theme-library.tm-now-open #player-stage {
+    top:0 !important;
+    left:0 !important;
+    right:auto !important;
+    width:calc(55% - 8px) !important;
+    height:var(--media-viewport-height,100dvh) !important;
+    max-height:var(--media-viewport-height,100dvh) !important;
+  }
+  html[data-media-ios] body.theme-library.tm-now-open #video-surface-card {
+    height:var(--media-viewport-height,100dvh) !important;
+    max-height:var(--media-viewport-height,100dvh) !important;
+    aspect-ratio:auto !important;
+  }
+  html[data-media-ios] body.theme-library .tm-now-spacer {display:none !important;}
+  html[data-media-ios] body.theme-library.tm-now-open #tv-now-playing {
+    padding-left:max(12px,env(safe-area-inset-left,0px)) !important;
+    padding-right:max(12px,env(safe-area-inset-right,0px)) !important;
+  }
+  html[data-media-ios] body.theme-library :is(.tm-now-head,.tm-now-copy,.tm-timeline,.tm-now-controls,.tm-now-footer) {
+    margin-left:56% !important;
+    min-width:0;
+  }
+  html[data-media-ios].radio-tv-layout .radio-now-stage {
+    max-height:calc(var(--media-viewport-height,100dvh) - 24px);
+  }
+  html[data-media-ios].radio-tv-layout body.mode-library #mobile-player-sheet .radio-mobile-art {
+    width:min(36vw,max(140px,calc(var(--media-viewport-height,100dvh) - 36px))) !important;
+  }
+  html[data-media-ios].radio-tv-layout body.mode-library #mobile-player-sheet .rnp-main {
+    min-height:0 !important;
+    grid-template-columns:minmax(0,48%) minmax(0,1fr) !important;
+    column-gap:12px !important;
+  }
+}
+
+/* Small and short iPhones: prevent the Space transport from pushing beyond the
+   safe viewport. Taller iPhones retain the original control arrangement. */
+@media (max-width:374px) and (orientation:portrait) {
+  html[data-media-ios] body.theme-library .tm-now-controls {
+    gap:2px !important;
+  }
+  html[data-media-ios] body.theme-library .tm-now-controls > .tm-icon {
+    width:32px;
+    min-width:30px;
+  }
+  html[data-media-ios] body.theme-library .tm-now-controls > .tm-big-play {
+    width:48px;
+    height:48px;
+    min-width:48px;
+  }
+}
+@media (max-width:680px) and (orientation:landscape) and (max-height:400px) {
+  html[data-media-ios] body.theme-library .tm-now-controls {
+    flex-wrap:wrap;
+    justify-content:center;
+    gap:3px;
+  }
+  html[data-media-ios] body.theme-library .tm-now-controls > .tm-icon {
+    width:32px;
+    min-width:32px;
+    height:36px;
+  }
+  html[data-media-ios] body.theme-library .tm-now-controls > .tm-big-play {
+    width:48px;
+    height:48px;
+    min-width:48px;
+  }
+}
