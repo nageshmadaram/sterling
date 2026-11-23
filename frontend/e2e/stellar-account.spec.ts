@@ -45,13 +45,12 @@ for (const mode of ['stellar','stellar-dark'] as const) {
       await page.goto('/?account=profile&source=acceptance');
       await expect(page.locator('html')).toHaveAttribute('data-startup','ready',{timeout:15000});
       await expect(page.locator('#sterling-startup')).toBeHidden();
-      const dialog = page.getByRole('dialog',{name:'Sterling profile'});
+      const dialog = page.getByRole('dialog',{name:'SterlingHQ profile'});
       await expect(dialog).toBeVisible();
       await expect(page.getByLabel('Profile display name')).toHaveValue('Sterling Operator');
       await expect(page.getByRole('heading',{name:'Your profile'})).toBeVisible();
       await expect(page.getByRole('button',{name:'Save profile'})).toBeDisabled();
-      const orientation = width > 700 ? 'vertical' : 'horizontal';
-      await expect(page.getByRole('tablist')).toHaveAttribute('aria-orientation',orientation);
+      await expect(page.getByRole('tablist',{name:'Account settings sections'})).toHaveCount(0);
       const bounds = await page.locator('.profile-panel-redesign').boundingBox();
       expect(bounds!.x).toBeGreaterThanOrEqual(0);
       expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width + 1);
@@ -69,7 +68,8 @@ for (const mode of ['stellar','stellar-dark'] as const) {
       await page.getByRole('button',{name:'Save profile'}).click();
       await expect(page.getByText('Profile saved.',{exact:true})).toBeVisible();
       await expect(page.getByRole('button',{name:'Save profile'})).toBeDisabled();
-      await page.getByRole('tab',{name:'Appearance',exact:true}).click();
+      await page.getByRole('button',{name:'Back to account settings'}).click();
+      await page.getByRole('button',{name:'Appearance Studio',exact:true}).click();
       await expect(page.getByRole('button',{name:'Apply Stellar Dark',exact:true})).toBeVisible();
       await expect(page).toHaveURL(/account=appearance/);
       await page.getByRole('button',{name:'Preview Stellar Dark',exact:true}).click();
@@ -85,7 +85,8 @@ for (const mode of ['stellar','stellar-dark'] as const) {
       await info.attach('account-appearance',{body:await page.screenshot(),contentType:'image/png'});
       await page.reload();
       await expect(page.locator('html')).toHaveAttribute('data-startup','ready',{timeout:15000});
-      await expect(page.getByRole('tab',{name:'Appearance',exact:true})).toHaveAttribute('aria-selected','true');
+      await expect(page.getByRole('region',{name:'Appearance',exact:true})).toBeVisible();
+      await expect(page.getByRole('region',{name:'My profile',exact:true})).toHaveCount(0);
       await page.getByRole('button',{name:'Close profile'}).click();
       await expect(page).toHaveURL(/source=acceptance/);
       expect(new URL(page.url()).searchParams.has('account')).toBe(false);
@@ -101,7 +102,7 @@ test('Stellar account can exit to Classic and return without closing its gallery
   await page.getByRole('button',{name:'light',exact:true}).click();
   await expect(page.locator('html')).not.toHaveAttribute('data-appearance',/stellar/);
   await expect(page.getByTestId('stellar-navigation-rail')).toHaveCount(0);
-  await expect(page.getByRole('dialog',{name:'Sterling profile'})).toBeVisible();
+  await expect(page.getByRole('dialog',{name:'SterlingHQ profile'})).toBeVisible();
   await page.getByRole('button',{name:'Apply Stellar Dark',exact:true}).click();
   await expect(page.locator('html')).toHaveAttribute('data-appearance','stellar-dark');
   await expect(page.getByRole('heading',{name:'Appearance',exact:true})).toBeVisible();

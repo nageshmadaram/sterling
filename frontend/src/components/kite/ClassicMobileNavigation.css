@@ -310,8 +310,11 @@
     color:var(--drawer-accent);
   }
   .sterling-classic-nav-footer-utilities {
-    display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
+    display:flex;justify-content:flex-end;
     gap:3px;padding-top:7px;border-top:1px solid var(--drawer-line);
+  }
+  .sterling-classic-nav-footer-utilities button {
+    flex:0 0 42px;
   }
   .sterling-classic-nav-footer-utilities button {
     display:flex;flex-direction:column;justify-content:center;

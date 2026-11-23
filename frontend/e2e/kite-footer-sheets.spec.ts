@@ -1,5 +1,8 @@
 import {expect,test} from '@playwright/test';
 import {mockGuidelinesApp} from './fixtures/guidelinesApp';
+import {serveStellarBuild} from './fixtures/serveStellarBuild';
+
+test.beforeEach(async({page})=>serveStellarBuild(page));
 
 test('footer i opens a resizable scrolling information sheet without a Historical button',async({page},info)=>{
   test.skip(info.project.name!=='mobile-chromium','Mobile bottom-sheet parity check');
@@ -10,16 +13,21 @@ test('footer i opens a resizable scrolling information sheet without a Historica
   const footer=page.locator('#sterling-mobile-footer');
   await expect(footer.getByRole('button',{name:'Data and strategy information'})).toBeVisible();
   await footer.getByRole('button',{name:'Data and strategy information'}).click();
-  const dialog=page.getByRole('dialog',{name:'KITE data and strategy information'});
+  const dialog=page.getByRole('dialog',{name:'Arc data and strategy information'});
   await expect(dialog).toBeVisible();
   const grip=dialog.getByRole('slider',{name:'Data and strategy information window height'});
-  await expect(grip).toHaveAttribute('aria-valuenow','72');
-  const before=await dialog.boundingBox();
+  await expect(grip).toHaveAttribute('aria-valuenow','100');
   await grip.focus();
+  await grip.press('ArrowDown');
+  const collapsed=await dialog.boundingBox();
   await grip.press('End');
-  await expect(grip).toHaveAttribute('aria-valuenow','95');
-  const after=await dialog.boundingBox();
-  expect(after!.height).toBeGreaterThan(before!.height);
+  await expect(grip).toHaveAttribute('aria-valuenow','100');
+  const expanded=await dialog.boundingBox();
+  expect(expanded!.height).toBeGreaterThanOrEqual(collapsed!.height);
+  const viewport=page.viewportSize()!;
+  const top=await dialog.evaluate(element=>element.getBoundingClientRect().top);
+  expect(top).toBeGreaterThanOrEqual(48);
+  expect(expanded!.height).toBeLessThanOrEqual(viewport.height-48);
   await dialog.getByRole('tab',{name:'Strategies'}).click();
   const selector=dialog.getByRole('group',{name:'Strategies'});
   const buttons=selector.getByRole('button');
@@ -65,7 +73,7 @@ test('footer notifications and KITE session use the same expandable sheet patter
   const grip=status.getByRole('slider',{name:'Kite status window height'});
   await grip.focus();
   await grip.press('End');
-  await expect(grip).toHaveAttribute('aria-valuenow','95');
+  await expect(grip).toHaveAttribute('aria-valuenow','100');
   await expect(status.locator('.kite-session-body')).toHaveCSS('overflow-y','auto');
   await status.getByRole('button',{name:'Close broker status'}).click();
   await expect(status).toHaveCount(0);

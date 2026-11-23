@@ -193,7 +193,7 @@
 
 /* Resizable feature sheet: the visible grip is an actual touch/keyboard control. */
 @media(max-width:767px),(max-width:1024px) and (max-height:600px){
- .tm-sheet-content {height:var(--tm-sheet-height,72dvh);max-height:95dvh;overscroll-behavior:contain;}
+ .tm-sheet-content {box-sizing:border-box;height:var(--tm-sheet-height,100dvh);max-height:100dvh;overscroll-behavior:contain;}
  .tm-sheet-handle {width:64px;height:24px;margin:0 auto 6px;background:transparent;touch-action:none;cursor:ns-resize;position:relative;}
  .tm-sheet-handle::after {content:'';position:absolute;top:10px;left:14px;right:14px;height:4px;border-radius:6px;background:#999;}
  .tm-sheet-title h2 {flex:1;min-width:0;}

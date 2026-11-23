@@ -112,7 +112,7 @@ describe('KiteSessionGuard floating card popover', () => {
     expect(dialog.querySelector('.kite-sheet-panel')).toHaveAttribute('data-compact-connected','true');
     expect(screen.getByRole('alert', {name: 'Protected Kite logout'})).toHaveTextContent('JUBLFOOD26NOV480CE');
     expect(screen.getByText(/Existing positions, orders, GTTs/)).toBeInTheDocument();
-    expect(screen.getByRole('button', {name:'Sign out of Sterling'})).toBeEnabled();
+    expect(screen.getByRole('button', {name:'Sign out of SterlingHQ'})).toBeEnabled();
     const link = screen.getByRole('link', { name: /Review positions in Kite/ });
     expect(link).toHaveAttribute('href','https://kite.zerodha.com/');
     expect(link).toHaveAttribute('rel','noopener noreferrer');
@@ -143,7 +143,7 @@ describe('KiteSessionGuard floating card popover', () => {
     renderGuard();
     act(() => useKiteStatusCardStore.getState().openCard());
     expect(screen.queryByRole('button', {name:'Disconnect Kite anyway'})).toBeNull();
-    expect(screen.getByRole('button', {name:'Sign out of Sterling'})).toBeEnabled();
+    expect(screen.getByRole('button', {name:'Sign out of SterlingHQ'})).toBeEnabled();
     expect(logoutKite).not.toHaveBeenCalled();
   });
 
@@ -268,8 +268,8 @@ describe('KiteSessionGuard floating card popover', () => {
     expect(grip).toHaveAttribute('aria-valuenow','56');
     expect(panel).toHaveAttribute('data-compact-connected','true');
     fireEvent.keyDown(grip,{key:'End'});
-    expect(grip).toHaveAttribute('aria-valuenow','95');
-    expect((panel as HTMLElement).style.getPropertyValue('--kite-sheet-height')).toBe('95dvh');
+    expect(grip).toHaveAttribute('aria-valuenow','100');
+    expect((panel as HTMLElement).style.getPropertyValue('--kite-sheet-height')).toBe('100dvh');
     expect(panel).toHaveAttribute('data-compact-connected','false');
     expect(screen.getByText('Zerodha Kite Active')).toBeInTheDocument();
     expect(logoutKite).not.toHaveBeenCalled();

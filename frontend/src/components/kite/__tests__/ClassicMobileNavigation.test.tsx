@@ -126,6 +126,13 @@ describe('Classic mobile navigation: GitHub-inspired grouping and shortcuts',()=
     expect(section(drawer,'pinned').querySelectorAll('.sterling-classic-nav-link')).toHaveLength(5);
     expect(within(drawer).getByRole('button',{name:'Settings'})).toBeInTheDocument();
     expect(within(drawer).getByRole('button',{name:'Help'})).toBeInTheDocument();
+    // Account, theme and broker controls are owned by the profile/header,
+    // not repeated in the navigation drawer's utility footer.
+    for(const label of ['Appearance Studio','Profile & account','Broker connection']){
+      expect(within(drawer).queryByRole('button',{name:label})).toBeNull();
+    }
+    expect(within(drawer).getByRole('button',{name:'Customize navigation & shortcuts'}))
+      .toBeInTheDocument();
     // The selected research route appears in Pinned while Research is collapsed.
     expect(within(section(drawer,'pinned')).getByRole('button',{name:'PCR'}))
       .toHaveAttribute('aria-current','page');
