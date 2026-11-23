@@ -51,6 +51,7 @@ npm run build
 
 echo "=== COMPONENT REGRESSIONS ==="
 npx --no-install vitest run \
+  src/hooks/useNavigationSwipe.test.tsx \
   src/components/navigation/MobileSheetPanel.test.tsx \
   src/components/kite/__tests__/KiteExpandableSheet.test.tsx \
   src/components/kite/__tests__/KiteSessionGuardCard.test.tsx \
