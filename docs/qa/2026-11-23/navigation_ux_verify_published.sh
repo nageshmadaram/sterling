@@ -58,7 +58,7 @@ for field in ("manager_running","gateway_running","backend_process_verified"):
         raise SystemExit(f"BLOCKED: {field} is not verified")
 if status.get("backend_runtime_sha") != os.environ["BACKEND"]:
     raise SystemExit("BLOCKED: runtime backend SHA changed")
-print("PASS: RELEASE_IDENTITY_AND_BACKEND_FLATNESS_UNCHANGED_BY_UI_PUBLISH")
+print("PASS: RELEASE_IDENTITIES_MATCH_AND_BACKEND_PROCESS_UNCHANGED")
 PY
 echo "PASS: PROTECTED_TV_TEMPLATE_SHA=$EXPECTED_BLOB"
 echo "PASS: PUBLISHED_COMMIT=$TARGET"
