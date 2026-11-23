@@ -1,5 +1,34 @@
-import React,{useRef,useState} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
+import {measureSheetHeaderClearance} from '../navigation/MobileSheetPanel';
 import { Glyph } from '../../art/glyphs/Glyph';
+
+/** Maintain the actual application header clearance for the sheet's backdrop.
+ * Does not modify broker state or influence order-execution controls.
+ */
+export function useKiteSheetClearance<T extends HTMLElement>(
+  ref:React.RefObject<T|null>,enabled=true,
+) {
+  useEffect(()=>{
+    if(!enabled)return;
+    const update=()=>ref.current?.style.setProperty(
+      '--kite-sheet-top-clearance',`${measureSheetHeaderClearance()}px`);
+    update();
+    window.addEventListener('resize',update,{passive:true});
+    window.visualViewport?.addEventListener('resize',update,{passive:true});
+    window.visualViewport?.addEventListener('scroll',update,{passive:true});
+    const observer=typeof ResizeObserver==='undefined'?null:new ResizeObserver(update);
+    document.querySelectorAll<HTMLElement>(
+      '.st-app-header .st-command-header,.sterling-header-row,.workspace-header'
+    ).forEach(node=>observer?.observe(node));
+    return ()=>{
+      observer?.disconnect();
+      window.removeEventListener('resize',update);
+      window.visualViewport?.removeEventListener('resize',update);
+      window.visualViewport?.removeEventListener('scroll',update);
+      ref.current?.style.removeProperty('--kite-sheet-top-clearance');
+    };
+  },[enabled,ref]);
+}
 
 /** Header-safe footer sheet, with a keyboard/touch-adjustable grip (40–100%). */
 export function useKiteSheetHeight(initial=100){
@@ -55,7 +84,9 @@ export const KiteSheetFrame=React.forwardRef<HTMLElement,{
   title:string; label:string; height:number; onHeightChange:(height:number)=>void;
   onClose:()=>void; closeLabel:string; actions?:React.ReactNode; children:React.ReactNode;
 }>(function KiteSheetFrame({title,label,height,onHeightChange,onClose,closeLabel,actions,children},ref){
-  return <div className="sdl-scrim sdl-scrim--drawer kite-sheet-backdrop" onMouseDown={event=>{
+  const backdropRef=useRef<HTMLDivElement>(null);
+  useKiteSheetClearance(backdropRef);
+  return <div ref={backdropRef} className="sdl-scrim sdl-scrim--drawer kite-sheet-backdrop" onMouseDown={event=>{
     if(event.target===event.currentTarget)onClose();
   }}>
     <section ref={ref} className="sdl-surface sdl-surface--drawer kite-sheet-panel" role="dialog" aria-modal="true"

@@ -9,7 +9,7 @@ const ORDER:readonly MobileSheetSnap[]=['peek','medium','expanded'];
 const MIN_PX=150;
 const EDGE_GAP=8;
 
-function headerClearance():number {
+export function measureSheetHeaderClearance():number {
   if(typeof document==='undefined')return 56;
   const headers=Array.from(document.querySelectorAll<HTMLElement>(
     '.st-app-header .st-command-header,.sterling-header-row,.workspace-header'
@@ -19,11 +19,11 @@ function headerClearance():number {
     .sort((a,b)=>a.top-b.top);
   const bottom=visible[0]?.bottom??56;
   const viewportTop=window.visualViewport?.offsetTop??0;
-  return Math.min(108,Math.max(48,Math.round(bottom-viewportTop+8)));
+  return Math.max(0,Math.round(bottom-viewportTop+8));
 }
 function availableHeight():number {
   if(typeof window==='undefined')return 700;
-  return Math.max(150,(window.visualViewport?.height||window.innerHeight||700)-headerClearance());
+  return Math.max(0,(window.visualViewport?.height||window.innerHeight||700)-measureSheetHeaderClearance());
 }
 /** Difference between the layout viewport and the visible keyboard-safe region.
  * Never infer keyboard size from focus; embedded browsers also resize for UI chrome.
@@ -32,8 +32,9 @@ export function obscuredViewportBottom(layoutHeight:number,visibleHeight:number,
   return Math.max(0,Math.round(layoutHeight-visibleHeight-offsetTop));
 }
 export function snapHeight(snap:MobileSheetSnap,viewport:number):number {
-  const usable=Math.max(MIN_PX,viewport-EDGE_GAP);
-  return Math.min(usable,Math.max(MIN_PX,Math.round(usable*RATIO[snap])));
+  const usable=Math.max(0,viewport-EDGE_GAP);
+  const minimum=Math.min(MIN_PX,usable);
+  return Math.min(usable,Math.max(minimum,Math.round(usable*RATIO[snap])));
 }
 export function nearestSheetSnap(height:number,viewport:number):MobileSheetSnap {
   return ORDER.reduce((best,next)=>Math.abs(snapHeight(next,viewport)-height)<
@@ -82,7 +83,7 @@ export function MobileSheetPanel({
     const vv=window.visualViewport;
     const offset=vv?obscuredViewportBottom(window.innerHeight,vv.height,vv.offsetTop):0;
     panelRef.current.parentElement?.style.setProperty('--sterling-sheet-keyboard-offset',`${offset}px`);
-    panelRef.current.parentElement?.style.setProperty('--sterling-sheet-top-clearance',`${headerClearance()}px`);
+    panelRef.current.parentElement?.style.setProperty('--sterling-sheet-top-clearance',`${measureSheetHeaderClearance()}px`);
   },[mobile,panelRef]);
   const writeHeight=useCallback((height:number)=>{
     liveHeight.current=height;
@@ -97,6 +98,9 @@ export function MobileSheetPanel({
     const recalculate=()=>{
       updateKeyboardOffset();
       const height=availableHeight();
+      // Respect the measured header even when a legacy stylesheet sets max-height.
+      panelRef.current?.style.setProperty('max-height',
+        `${Math.max(0,height-EDGE_GAP)}px`,'important');
       viewportRef.current=height;
       setViewport(height);
       if(!drag.current)writeHeight(snapHeight(snap,height));
@@ -107,6 +111,7 @@ export function MobileSheetPanel({
     return()=>{
       window.removeEventListener('resize',recalculate);
       window.visualViewport?.removeEventListener('resize',recalculate);
+      panelRef.current?.style.removeProperty('max-height');
       panelRef.current?.parentElement?.style.removeProperty('--sterling-sheet-keyboard-offset');
       panelRef.current?.parentElement?.style.removeProperty('--sterling-sheet-top-clearance');
     };

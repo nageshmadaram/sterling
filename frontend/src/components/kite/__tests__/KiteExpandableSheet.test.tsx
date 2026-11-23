@@ -24,6 +24,8 @@ function Adjustable(){
 it('matches Wind Down height controls with keyboard and double-click expansion',()=>{
   render(<Adjustable/>);
   const dialog=screen.getByRole('dialog',{name:'Test sheet'});
+  const backdrop=dialog.closest('.kite-sheet-backdrop') as HTMLElement;
+  expect(backdrop.style.getPropertyValue('--kite-sheet-top-clearance')).toMatch(/^\\d+px$/);
   const grip=screen.getByRole('slider',{name:'Test window height'});
   expect(grip).toHaveAttribute('aria-valuenow','72');
   expect(dialog.style.getPropertyValue('--kite-sheet-height')).toBe('72dvh');
