@@ -102,6 +102,10 @@
       if(event.source!==parent||event.data?.type!=='sterling.radio.command'||event.data.action!=='section')return;
       const destination=event.data.value;
       if(!['home','search','library','liked'].includes(destination))return;
+      // A contextual link should reveal its destination even when Now Playing
+      // or the shortwave tuner is currently covering the browsing canvas.
+      if(typeof closeMobileSheet==='function')closeMobileSheet();
+      if(typeof closeSwPlayer==='function')closeSwPlayer();
       if(destination==='home'){
         if(typeof libraryShell!=='undefined')libraryShell?.hide();
         loadCategory('all');
