@@ -604,7 +604,7 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
   "title": "Reconcile latest Sterling release before continuing deployment",
   "branch": "ops/release-continuation-evidence-20261124",
   "goal": "Continue the authorized release work without replaying obsolete deployment targets or replacing advanced UI work.",
-  "scope": "Read-only release lineage and host identity reconciliation; no broker, safety, credential or service mutations.",
+  "scope": "Read-only release lineage and host identity reconciliation, including docs/qa/2026-11-24/inspect_current_release.sh; no broker, safety, credential or service mutations.",
   "blocker": "The live KITE To-do runtime and /home/nageshmadaram/Sterling are not accessible in this execution environment. Connected Box is hibernated and is not evidence of access to the production host.",
   "plan": [
     "Read current contributor and development-release policies.",
@@ -622,6 +622,7 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
     "Authoritative 24 November handover records backend da35478086d324173b2033c01e79681c234f8845 and website c8c30e39cdf85073c0dc7a14f2ff610e9bec1111. No fresh live host probe was performed by this session.",
     "GitHub compare: backend-to-main ahead 177/behind 0; website-to-main diverged ahead 177/behind 294. Main changes include broker providers, notification services, backend/main.py and TV template.",
     "Read the exact main deployment wrappers: the main publisher refuses non-template backend changes; navigation publisher requires compatible-release ancestry and refuses backend-owned TV-template changes.",
+    "Prepared read-only host diagnostic in docs/qa/2026-11-24/inspect_current_release.sh. Shell syntax and embedded Python compilation passed; no actual host execution.",
     "Graph tools are unavailable. No application code changed, no application tests claimed, no merge or deployment performed."
   ],
   "reconciliation": "Find/reuse the relevant live KITE release item when its configured runtime becomes accessible; save these findings, exact commits and fresh host evidence, read back, and retain this record's history."
