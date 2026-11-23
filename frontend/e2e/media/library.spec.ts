@@ -1688,10 +1688,18 @@ for(const blocked of [false,true])test(`iPhone native TV HLS ${blocked?'offers t
       }
       playing.add(this);
       // Successful HTMLMediaElement.play() also delivers the "playing" event.
+      // Synthetic success is defined by the fulfilled play() promise and
+      // WeakSet state. A transient detachment during the mobile stage move
+      // must not arbitrarily suppress "playing" in this browser-free fixture:
+      // the player code owns visibility checks and may reparent its video.
+      const video=this;
       queueMicrotask(()=>{
-        if(this.isConnected&&playing.has(this)&&!(window as any).__iphoneRejectPlayback){
+        const active=playing.has(video);
+        const rejected=Boolean((window as any).__iphoneRejectPlayback);
+        lifecycle('play-microtask:'+String(active)+':'+String(rejected)+':'+String(video.isConnected));
+        if(active&&!rejected){
           lifecycle('playing');
-          this.dispatchEvent(new Event('playing'));
+          video.dispatchEvent(new Event('playing'));
         }
       });
       return Promise.resolve();
@@ -1720,6 +1728,7 @@ for(const blocked of [false,true])test(`iPhone native TV HLS ${blocked?'offers t
   await frame.locator('body').evaluate((reject)=>{
     const w=window as any;
     w.__iphoneNativeCalls=[];
+    w.__iphoneNativeLifecycle=[];
     w.__iphoneRejectPlayback=reject;
     w.eval(`playStream({url:'https://stream-fixture.invalid/iphone-live.m3u8',name:'iPhone HLS fixture',group:'News',lang:'English'},0)`);
   },blocked);
