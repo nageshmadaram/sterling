@@ -162,6 +162,23 @@ it('renders desktop navigation trigger before branding and never repeats account
   expect(screen.getByRole('button',{name:'Expand navigation'})).toBeVisible();
 });
 
+it('keeps desktop navigation separate from account actions and preserves wordmark order',()=>{
+  render(shell());
+  const header=screen.getByRole('banner');
+  const trigger=within(header).getByRole('button',{name:'Collapse navigation'});
+  const brand=header.querySelector('.st-header-brand-text');
+  expect(trigger).toBeVisible();
+  expect(brand).toHaveTextContent('SterlingHQ');
+  expect(trigger.compareDocumentPosition(brand!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  const sidebar=screen.getByRole('complementary',{name:'SterlingHQ navigation'});
+  expect(sidebar).toHaveTextContent('SterlingHQ');
+  for(const label of ['Account & appearance','Appearance Studio','Profile & account','Navigation & shortcuts']){
+    expect(within(sidebar).queryByRole('button',{name:label})).toBeNull();
+  }
+  fireEvent.click(trigger);
+  expect(screen.getByRole('button',{name:'Expand navigation'})).toBeVisible();
+});
+
 it('accepts command shortcuts only from the currently authorized media frame',()=>{
   render(<StellarAppShell current="radio" session={policy} allowed verifiedAt={Date.now()} onNavigate={()=>true} onChoose={()=>{}}><iframe data-testid="sterling-radio-frame" title="Media fixture"/></StellarAppShell>);
   fireEvent(window,new MessageEvent('message',{source:window,data:{type:'sterling.media.command-palette'}}));
