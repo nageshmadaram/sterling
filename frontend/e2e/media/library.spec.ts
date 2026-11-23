@@ -1635,23 +1635,42 @@ for(const blocked of [false,true])test(`iPhone native TV HLS ${blocked?'offers t
     Object.defineProperty(navigator,'userAgent',{configurable:true,value:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1'});
     Object.defineProperty(navigator,'userActivation',{configurable:true,value:{isActive:false}});
     const media=HTMLMediaElement.prototype,originalCanPlay=media.canPlayType,originalPlay=media.play;
+    const originalLoad=media.load,originalPause=media.pause;
+    const nativePaused=Object.getOwnPropertyDescriptor(media,'paused');
+    if(!nativePaused?.get||!nativePaused.configurable)
+      throw new Error('Cannot simulate native media paused state');
+    // The manifest stays unresolved by design. Do not let the *real* media
+    // pipeline reset the synthetic playback state or fire network errors.
+    // Model the video-player's state transitions; leave other media untouched.
+    const playing=new WeakSet<HTMLMediaElement>();
+    Object.defineProperty(media,'paused',{
+      configurable:true,
+      get:function(this:HTMLMediaElement){
+        return this.id==='video-player'?!playing.has(this):nativePaused.get!.call(this);
+      },
+    });
+    media.load=function(){
+      if(this.id==='video-player'){playing.delete(this);return;}
+      return originalLoad.call(this);
+    };
+    media.pause=function(){
+      if(this.id==='video-player'){playing.delete(this);return;}
+      return originalPause.call(this);
+    };
     media.canPlayType=function(type:string){return /mpegurl/i.test(type)?'maybe':originalCanPlay.call(this,type);};
     media.play=function(){
-      if((this as HTMLMediaElement).id!=='video-player')return originalPlay.call(this);
+      if(this.id!=='video-player')return originalPlay.call(this);
       const record=window as any;
       (record.__iphoneNativeCalls??=[]).push({muted:this.muted,src:this.src,readyState:this.readyState,
         stageVisible:!document.getElementById('player-stage')?.inert&&document.body.classList.contains('tm-now-open')});
       if(record.__iphoneRejectPlayback){
-        Object.defineProperty(this,'paused',{configurable:true,get:()=>true});
+        playing.delete(this);
         return Promise.reject(new DOMException('autoplay needs a tap','NotAllowedError'));
       }
-      Object.defineProperty(this,'paused',{configurable:true,get:()=>false});
-      // A fulfilled HTMLMediaElement.play() promise means playback started.
-      // The browser also emits "playing": the Sterling startup watchdog
-      // observes that event, not just the promise. Emulate both together
-      // so this no-network fixture cannot spuriously trigger stream fallback.
+      playing.add(this);
+      // Successful HTMLMediaElement.play() also delivers the "playing" event.
       queueMicrotask(()=>{
-        if(this.isConnected&&!(window as any).__iphoneRejectPlayback)
+        if(this.isConnected&&playing.has(this)&&!(window as any).__iphoneRejectPlayback)
           this.dispatchEvent(new Event('playing'));
       });
       return Promise.resolve();
