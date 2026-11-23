@@ -44,7 +44,17 @@
    const destination=event.data.value;
    if(!['home','search','liked','guide'].includes(destination))return;
    if(destination==='guide'){
-    if(rightRailMode!=='epg')openRightRailEpg();
+    close();
+    // The guide is a sheet on phones and a right rail on desktop.
+    // Selecting it must work even if EPG mode was previously selected.
+    if(typeof tvShell!=='undefined')tvShell?.hide();
+    if(isMobile()){
+     showSheet('epg');
+    }else{
+     if(rightRailMode!=='epg')openRightRailEpg();
+     const rail=document.getElementById('watch-up-next-rail');
+     if(rail){rail.classList.remove('hidden');rail.classList.add('flex');rail.scrollIntoView({block:'nearest'});}
+    }
     return;
    }
    close();
