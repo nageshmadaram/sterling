@@ -99,6 +99,26 @@ describe('shared mobile sheet geometry',()=>{
     expect(screen.getByRole('textbox',{name:'Name'})).toBeVisible();
   });
 
+  it('collapses an expanded sheet first; only a second long pull from Peek can request dismissal',()=>{
+    const dismiss=vi.fn();
+    render(<Fixture onDismiss={dismiss}/>);
+    const handle=screen.getByRole('slider',{name:'Resize account sheet'});
+    const form=screen.getByRole('textbox',{name:'Name'});
+    expect(handle).toHaveAttribute('aria-valuenow','100');
+    // A long initial drag must resize rather than invoke the close guard.
+    fireEvent.pointerDown(handle,{pointerId:7,pointerType:'touch',clientY:120});
+    fireEvent.pointerMove(handle,{pointerId:7,pointerType:'touch',clientY:600});
+    fireEvent.pointerUp(handle,{pointerId:7,pointerType:'touch',clientY:600});
+    expect(dismiss).not.toHaveBeenCalled();
+    expect(handle).toHaveAttribute('aria-valuenow','33');
+    expect(screen.getByRole('textbox',{name:'Name'})).toBe(form);
+    // The deliberate follow-up gesture from Peek may request dismissal.
+    fireEvent.pointerDown(handle,{pointerId:8,pointerType:'touch',clientY:120});
+    fireEvent.pointerMove(handle,{pointerId:8,pointerType:'touch',clientY:280});
+    fireEvent.pointerUp(handle,{pointerId:8,pointerType:'touch',clientY:280});
+    expect(dismiss).toHaveBeenCalledTimes(1);
+  });
+
   it('does not mutate dismissal state on ordinary content clicks',()=>{
     const dismiss=vi.fn();
     render(<Fixture onDismiss={dismiss}/>);
