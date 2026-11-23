@@ -561,11 +561,48 @@ test('TV menu resizes and player exposes honest programme info and instant PiP',
  await frame.locator('#tv-now-playing [data-tm-action="more"]').click();
  const menu=frame.locator('#tv-mobile-sheet');
  const height=menu.getByRole('slider',{name:'Menu height'});
+ await expect(height).toHaveAttribute('aria-valuenow','100');
+ await expect(height).toHaveAttribute('aria-valuemax','100');
+ // 100% means the usable sheet region, not the full browser viewport:
+ // the TV header must remain unobstructed (shared mobile-sheet contract).
+ const expanded=await menu.locator('.tm-sheet-content').evaluate(node=>{
+   const panel=node.getBoundingClientRect();
+   const overlay=document.querySelector('#tv-mobile-sheet')!.getBoundingClientRect();
+   const header=document.querySelector('#tv-mobile-shell .tm-top');
+   const headerVisible=header&&getComputedStyle(header).display!=='none'&&header.getClientRects().length>0;
+   const headerBottom=headerVisible?Math.max(0,header!.getBoundingClientRect().bottom):0;
+   const availableBottom=Math.min(innerHeight,overlay.bottom);
+   const safeTop=Math.max(overlay.top,headerBottom);
+   const style=getComputedStyle(node);
+   const sheetStyle=getComputedStyle(document.querySelector('#tv-mobile-sheet')!);
+   return {
+     panelTop:panel.top,panelBottom:panel.bottom,panelHeight:panel.height,
+     overlayTop:overlay.top,overlayBottom:overlay.bottom,
+     viewport:innerHeight,headerBottom,availableBottom,safeTop,
+     requested:sheetStyle.getPropertyValue('--tm-sheet-height').trim(),
+     maxHeight:style.maxHeight,
+   };
+ });
+ await test.info().attach('TV menu expanded geometry',{
+   body:JSON.stringify(expanded,null,2),contentType:'application/json',
+ });
+ expect(expanded.requested).toBe('100dvh');
+ // Computed CSS heights resolve to px; compare geometry rather than tokens.
+ expect(Number.parseFloat(expanded.maxHeight)).toBeGreaterThanOrEqual(expanded.availableBottom-expanded.safeTop-8);
+ // Do not allow the panel to cover the header, protrude below the viewport,
+ // or waste the available space when its grip says fully expanded.
+ expect(expanded.panelTop).toBeGreaterThanOrEqual(expanded.safeTop-2);
+ expect(expanded.panelBottom).toBeLessThanOrEqual(expanded.availableBottom+2);
+ expect(expanded.panelBottom).toBeGreaterThanOrEqual(expanded.availableBottom-2);
+ expect(expanded.panelHeight).toBeGreaterThanOrEqual(expanded.availableBottom-expanded.safeTop-8);
+ await menu.getByRole('button',{name:'Reduce menu',exact:true}).click();
  await expect(height).toHaveAttribute('aria-valuenow','72');
- await menu.getByRole('button',{name:'Expand menu',exact:true}).click();
- await expect(height).toHaveAttribute('aria-valuenow','95');
- await height.focus();await height.press('ArrowDown');
- await expect(height).toHaveAttribute('aria-valuenow','85');
+ await expect.poll(()=>menu.locator('.tm-sheet-content').evaluate(node=>node.getBoundingClientRect().height))
+   .toBeLessThan(expanded.panelHeight-20);
+ await height.focus();await height.press('End');
+ await expect(height).toHaveAttribute('aria-valuenow','100');
+ await expect.poll(()=>menu.locator('.tm-sheet-content').evaluate(node=>node.getBoundingClientRect().height))
+   .toBeGreaterThanOrEqual(expanded.panelHeight-8);
  await menu.getByRole('button',{name:'Close TV features',exact:true}).click();
  const guide=frame.locator('#tv-now-playing .media-programme-section');
  await expect(guide).toBeVisible();
@@ -1028,9 +1065,9 @@ test('TV Queue retains expandable sheet while Guide is an inline section ahead o
  await expect(sheet.getByRole('heading',{name:'Queue',exact:true})).toBeVisible();
  await expect(sheet.locator('.tm-sheet-title [data-tm-action="resize-sheet"]')).toHaveCount(0);
  const grip=sheet.getByRole('slider',{name:'Menu height'});
- await expect(grip).toHaveAttribute('aria-valuenow','72');
+ await expect(grip).toHaveAttribute('aria-valuenow','100');
  await grip.focus();await grip.press('End');
- await expect(grip).toHaveAttribute('aria-valuenow','95');
+ await expect(grip).toHaveAttribute('aria-valuenow','100');
  await sheet.getByRole('button',{name:'Close queue'}).click();
  const guide=frame.locator('#tv-now-playing .media-programme-section');
  const about=frame.locator('#tv-now-playing .media-about');
@@ -1121,12 +1158,12 @@ test('Wind down uses the matching expandable mobile sheet and resets its size on
  const wind=frame.getByRole('dialog',{name:'Wind down'});
  await expect(wind).toBeVisible();
  const grip=wind.getByRole('slider',{name:'Wind down window height'});
- await expect(grip).toHaveAttribute('aria-valuenow','72');
+ await expect(grip).toHaveAttribute('aria-valuenow','100');
  await grip.focus();await grip.press('End');
- await expect(grip).toHaveAttribute('aria-valuenow','95');
+ await expect(grip).toHaveAttribute('aria-valuenow','100');
  await wind.getByRole('button',{name:'Close sleep timer'}).click();
  await frame.getByRole('button',{name:'Set sleep timer'}).first().click();
- await expect(grip).toHaveAttribute('aria-valuenow','72');
+ await expect(grip).toHaveAttribute('aria-valuenow','100');
  await wind.getByRole('button',{name:'Close sleep timer'}).click();
 });
 
@@ -1137,13 +1174,13 @@ test('Delisted follows Queue/Guide sheet sizing and remains closable after expan
  const dialog=frame.getByRole('dialog',{name:'Delisted streams'});
  await expect(dialog).toBeVisible();
  const grip=dialog.getByRole('slider',{name:'Delisted window height'});
- await expect(grip).toHaveAttribute('aria-valuenow','72');
+ await expect(grip).toHaveAttribute('aria-valuenow','100');
  await grip.focus();await grip.press('End');
- await expect(grip).toHaveAttribute('aria-valuenow','95');
+ await expect(grip).toHaveAttribute('aria-valuenow','100');
  await dialog.getByRole('button',{name:'Close delisted streams'}).click();
  await expect(dialog).toBeHidden();
  await frame.locator('.sps-lib-row').nth(1).click();
- await expect(grip).toHaveAttribute('aria-valuenow','72');
+ await expect(grip).toHaveAttribute('aria-valuenow','100');
  await dialog.getByRole('button',{name:'Close delisted streams'}).click();
 });
 
@@ -1349,7 +1386,7 @@ for(const kind of ['radio','tv'] as const)test(`${kind} Wind down follows Light 
   expect(await sheet.evaluate(el=>getComputedStyle(el).backgroundColor)).toBe('rgb(248, 250, 252)');
   const width=(await sheet.boundingBox())!.width;await page.waitForTimeout(300);expect((await sheet.boundingBox())!.width).toBeCloseTo(width,0);
   await dragSheet(page,sheet.locator('.media-comfort-handle'),-90);
-  await expect.poll(async()=>Number(await sheet.locator('.media-comfort-handle').getAttribute('aria-valuenow'))).toBeGreaterThan(72);
+  await expect.poll(async()=>Number(await sheet.locator('.media-comfort-handle').getAttribute('aria-valuenow'))).toBeGreaterThanOrEqual(100);
   await dragSheet(page,sheet.locator('.media-comfort-handle'),260);await expect(sheet).toBeHidden();
 });
 
@@ -1473,9 +1510,9 @@ test('Radio feature menu follows TV sizing, opens children in front and restores
   await frame.getByRole('button',{name:'Radio options',exact:true}).click();
   const menu=frame.getByRole('dialog',{name:'Your Radio, your way'});await expect(menu).toBeVisible();
   expect(await menu.evaluate(el=>el.matches(':modal'))).toBe(true);
-  const grip=menu.getByRole('slider',{name:'Menu height'});await grip.focus();await grip.press('End');await expect(grip).toHaveAttribute('aria-valuenow','95');
+  const grip=menu.getByRole('slider',{name:'Menu height'});await grip.focus();await grip.press('End');await expect(grip).toHaveAttribute('aria-valuenow','100');
   await menu.getByRole('button',{name:'Default startup station'}).click();await expect(menu).toBeHidden();await expect(frame.locator('#startup-modal')).toBeVisible();expect(await frame.locator('#startup-modal').evaluate(el=>el.matches(':modal'))).toBe(true);
-  await frame.locator('#startup-modal').press('Escape');await frame.getByRole('button',{name:'Radio options',exact:true}).click();await expect(grip).toHaveAttribute('aria-valuenow','72');
+  await frame.locator('#startup-modal').press('Escape');await frame.getByRole('button',{name:'Radio options',exact:true}).click();await expect(grip).toHaveAttribute('aria-valuenow','100');
   await menu.getByRole('button',{name:'Close Radio features'}).click();await expect(menu).toBeHidden();
 });
 
