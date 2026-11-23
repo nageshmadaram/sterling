@@ -3,7 +3,7 @@ import {afterEach,describe,expect,it,vi} from 'vitest';
 import {cleanup,fireEvent,render,screen} from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import {useRef} from 'react';
-import {MobileSheetPanel,nearestSheetSnap,snapHeight,obscuredViewportBottom,shouldDismissSheetFromPeek} from './MobileSheetPanel';
+import {MobileSheetPanel,nearestSheetSnap,snapHeight,obscuredViewportBottom,shouldDismissSheetFromPeek,measureSheetHeaderClearance} from './MobileSheetPanel';
 
 afterEach(cleanup);
 
@@ -23,7 +23,35 @@ describe('shared mobile sheet geometry',()=>{
     expect(snapHeight('peek',viewport)).toBeLessThan(snapHeight('medium',viewport));
     expect(snapHeight('medium',viewport)).toBeLessThan(snapHeight('expanded',viewport));
     expect(nearestSheetSnap(snapHeight('expanded',viewport),viewport)).toBe('expanded');
+    expect(snapHeight('expanded',viewport)).toBe(viewport-8);
     expect(nearestSheetSnap(snapHeight('peek',viewport),viewport)).toBe('peek');
+  });
+
+  it('never exceeds tiny visible viewport height under browser chrome or keyboard',()=>{
+    for(const remaining of [0,40,100,120,148,149]){
+      for(const snap of ['peek','medium','expanded'] as const){
+        expect(snapHeight(snap,remaining)).toBeGreaterThanOrEqual(0);
+        expect(snapHeight(snap,remaining)).toBeLessThanOrEqual(
+          Math.max(0,remaining-8));
+      }
+    }
+    expect(snapHeight('peek',320)).toBe(150);
+  });
+
+  it('uses the actual header bottom even when a wrapped header exceeds 108px',()=>{
+    const header=document.createElement('div');
+    header.className='sterling-header-row';
+    header.getBoundingClientRect=()=>({
+      x:0,y:0,left:0,top:0,right:390,bottom:180,width:390,height:180,
+      toJSON:()=>({}),
+    });
+    document.body.appendChild(header);
+    try{
+      expect(measureSheetHeaderClearance()).toBeGreaterThan(108);
+      expect(measureSheetHeaderClearance()).toBeGreaterThanOrEqual(180);
+    }finally{
+      header.remove();
+    }
   });
 
   it('computes bottom inset using visual viewport occlusion, not focused input state',()=>{
@@ -44,13 +72,17 @@ describe('shared mobile sheet geometry',()=>{
     const view=render(<Fixture/>);
     const handle=screen.getByRole('slider',{name:'Resize account sheet'});
     const form=screen.getByRole('textbox',{name:'Name'});
-    expect(handle).toHaveAttribute('aria-valuenow','62');
+    expect(handle).toHaveAttribute('aria-valuenow','100');
+    expect(handle).toHaveAttribute('aria-valuetext','Fits content');
+    // End is a deliberate resize even when the initial snap is expanded.
+    fireEvent.keyDown(handle,{key:'End'});
+    expect(handle).toHaveAttribute('aria-valuetext','expanded');
     fireEvent.keyDown(handle,{key:'ArrowUp'});
-    expect(handle).toHaveAttribute('aria-valuenow','94');
+    expect(handle).toHaveAttribute('aria-valuenow','100');
     fireEvent.keyDown(handle,{key:'Home'});
     expect(handle).toHaveAttribute('aria-valuenow','33');
     fireEvent.keyDown(handle,{key:'End'});
-    expect(handle).toHaveAttribute('aria-valuenow','94');
+    expect(handle).toHaveAttribute('aria-valuenow','100');
     expect(screen.getByRole('textbox',{name:'Name'})).toBe(form);
     expect(view.container.querySelector('.sterling-mobile-sheet-panel')).toBeInTheDocument();
   });

@@ -42,6 +42,7 @@ import {
   SECTIONS, TABLE_COLS, loadPrefs, savePrefs, expiryLong, shouldMergePcrTimeTables,
 } from "./pcrWidgets";
 import { Glyph } from '../../art/glyphs/Glyph';
+import {RouteBreadcrumbs} from '../navigation/RouteBreadcrumbs';
 
 export function PcrPane() {
   const [payload, setPayload] = useState<PcrDeskPayload | null>(null);
@@ -369,7 +370,13 @@ export function PcrPane() {
       <div className="kp-desk">
         <header className="kp-head">
           <div className="kp-head-row">
-            <h1 className="kp-title">PCR Desk</h1>
+            <div className="kp-desk-route">
+              <h1 className="kp-title kp-title-accessible">PCR Desk</h1>
+              <RouteBreadcrumbs items={[
+                {label:'Home',onSelect:()=>window.dispatchEvent(new CustomEvent('kite-nav-click',{detail:'dashboard'}))},
+                {label:'PCR Desk'},
+              ]}/>
+            </div>
             <div className="kp-tabs" role="tablist" aria-label="PCR metric">
               {([["oi", "OI"], ["volume", "Volume"], ["changeOi", "ΔOI"]] as const).map(([id, label]) => (
                 <button key={id} type="button" role="tab" aria-selected={metric === id} data-on={metric === id} onClick={() => setMetric(id)}>{label}</button>

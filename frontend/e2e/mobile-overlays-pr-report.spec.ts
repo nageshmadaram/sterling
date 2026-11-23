@@ -8,71 +8,48 @@ test.beforeEach(async({page})=>{
   await page.emulateMedia({reducedMotion:'reduce'});
 });
 
-test('mobile chooser and every account tab stay in the viewport and appearance scrolls',async({page})=>{
+test('mobile chooser and isolated account pages stay within the header-safe viewport',async({page})=>{
   await mockGuidelinesApp(page,'light',false,false,true,{
     sterling_appearance_v1:JSON.stringify({base:'light',preset:'',interfaceGuidelines:true,startScreen:'chooser',motion:'off'}),
   });
   await page.goto('/');
   const chooser=page.getByRole('dialog',{name:'Choose your workspace'});
   await expect(chooser).toBeVisible();
+  await expect(chooser.getByText('Current workspace')).toHaveCount(0);
   const chooserBox=await chooser.boundingBox();
   expect(chooserBox).not.toBeNull();
   expect(chooserBox!.x).toBeGreaterThanOrEqual(0);
   expect(chooserBox!.x+chooserBox!.width).toBeLessThanOrEqual(391);
   await page.keyboard.press('Escape');
   await page.getByRole('button',{name:'Menu',exact:true}).click();
-  await page.getByRole('dialog',{name:'Account and navigation'})
-    .getByRole('button',{name:/^Appearance(?:\s|$)/}).click();
   const profile=page.getByRole('dialog',{name:'SterlingHQ profile'});
+  await expect(profile.getByRole('region',{name:'SterlingHQ account overview'})).toBeVisible();
   const panel=profile.locator('.profile-panel-redesign');
   await expect(panel).toBeVisible();
   const bounds=await panel.boundingBox();
   expect(bounds).not.toBeNull();
   expect(bounds!.x).toBeGreaterThanOrEqual(0);
   expect(bounds!.x+bounds!.width).toBeLessThanOrEqual(391);
+  expect(bounds!.y).toBeGreaterThanOrEqual(48);
   expect(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
-  // The appearance body and icon gallery load through Suspense. The dialog
-  // shell can become visible before those lazy children create any overflow.
-  await expect(profile.getByRole('heading',{name:'Themes & appearance'})).toBeVisible();
-  await expect(profile.locator('.appearance-grid .appearance-tile').first()).toBeVisible();
-  await expect.poll(()=>panel.evaluate(el=>el.scrollHeight-el.clientHeight)).toBeGreaterThan(1);
-  await panel.evaluate(el=>{el.scrollTop=el.scrollHeight;});
-  await expect.poll(()=>panel.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
-  for(const name of ['Profile','Security','Sessions','Appearance']){
-    await profile.getByRole('tab',{name,exact:true}).click();
-    await expect(profile.getByRole('tab',{name,exact:true})).toHaveAttribute('aria-selected','true');
-    await expect(profile.getByRole('tabpanel',{name,exact:true})).toBeVisible();
-    await expect.poll(()=>panel.evaluate(el=>el.scrollTop)).toBe(0);
-    // Preserve the strict horizontal-overflow contract. If a tab violates it,
-    // report the responsible tab and off-panel nodes without exposing any
-    // input values, credentials, user data, or production traffic.
-    try {
-      await expect.poll(()=>panel.evaluate(el=>el.scrollWidth-el.clientWidth),{
-        message:`No horizontal overflow inside the ${name} account tab`,
-      }).toBeLessThanOrEqual(1);
-    } catch(error) {
-      const geometry=await panel.evaluate(el=>{
-        const box=el.getBoundingClientRect();
-        const offenders=[...el.querySelectorAll('*')]
-          .filter(node=>node.getClientRects().length>0)
-          .map(node=>{
-            const rect=node.getBoundingClientRect();
-            return {tag:node.tagName.toLowerCase(),
-              className:(node.getAttribute('class')||'').slice(0,100),
-              overRight:Math.round((rect.right-box.right)*10)/10,
-              overLeft:Math.round((box.left-rect.left)*10)/10,
-              width:Math.round(rect.width)};
-          })
-          .filter(node=>node.overRight>1||node.overLeft>1)
-          .sort((a,b)=>Math.max(b.overRight,b.overLeft)-Math.max(a.overRight,a.overLeft))
-          .slice(0,16);
-        return {clientWidth:el.clientWidth,scrollWidth:el.scrollWidth,
-          boxWidth:Math.round(box.width),offenders};
-      });
-      console.error(`PROFILE_TAB_OVERFLOW ${name} ${JSON.stringify(geometry)}`);
-      throw error;
+  const routes=[
+    {button:'My profile',region:'My profile'},
+    {button:'Appearance Studio',region:'Appearance'},
+    {button:'Navigation & shortcuts',region:'Navigation & shortcuts'},
+    {button:'Account security',region:'Account security'},
+    {button:'Active sessions',region:'Active sessions'},
+  ];
+  for(const route of routes){
+    await profile.getByRole('button',{name:route.button,exact:true}).click();
+    await expect(profile.getByRole('region',{name:route.region,exact:true})).toBeVisible();
+    await expect(profile.getByRole('tablist',{name:'Account settings sections'})).toHaveCount(0);
+    for(const other of routes.filter(row=>row.region!==route.region)){
+      await expect(profile.getByRole('region',{name:other.region,exact:true})).toHaveCount(0);
     }
-    await panel.evaluate(el=>{el.scrollTop=el.scrollHeight;});
+    const width=await panel.evaluate(el=>el.scrollWidth-el.clientWidth);
+    expect(width,route.button+' horizontal overflow').toBeLessThanOrEqual(1);
+    await profile.getByRole('button',{name:'Back to account settings'}).click();
+    await expect(profile.getByRole('region',{name:'SterlingHQ account overview'})).toBeVisible();
   }
 });
 
@@ -134,7 +111,7 @@ test('active Echo workspace has a Home-style selected state in mobile chooser',a
   const active=chooser.getByRole('link',{name:'Open Echo',exact:true});
   await expect(active).toHaveAttribute('aria-current','page');
   await expect(active).toHaveClass(/is-current/);
-  await expect(active.getByText('Current workspace')).toBeVisible();
+  await expect(active.getByText('Current workspace')).toHaveCount(0);
   await expect(active).toHaveCSS('background-color','rgb(255, 244, 238)');
   await expect(chooser.getByRole('link',{name:'Open Space',exact:true})).not.toHaveClass(/is-current/);
 });
@@ -197,7 +174,7 @@ test('mobile Releases has clickable Home/Releases breadcrumbs and a permission-a
   await page.getByRole('navigation',{name:'Breadcrumb'}).getByRole('button',{name:'Home'}).click();
   // Direct links return to KITE rather than the chooser or sign-in.
   await expect(page).toHaveURL(/\/kite(?:[?#]|$)/);
-  await expect(nav.getByRole('button',{name:'Open KITE Home'})).toBeVisible();
+  await expect(nav.getByRole('button',{name:/^Open (Arc|KITE) Home$/})).toBeVisible();
 
   // Enter from KITE, then Back must preserve the signed-in workspace.
   await page.evaluate(()=>window.dispatchEvent(new CustomEvent('sterling-navigate',{detail:'kite'})));
@@ -230,7 +207,7 @@ test('Releases bottom bar can exit to Echo without a full reload',async({page})=
 test('Stellar utility pages retain a shared footer and clickable Home breadcrumb',async({page})=>{
   await mockGuidelinesApp(page,'stellar',true,false,true);
   await page.goto('/kite');
-  await expect(page.getByRole('main',{name:'KITE workspace'})).toBeVisible();
+  await expect(page.getByRole('main',{name:/^(Arc|KITE) workspace$/})).toBeVisible();
   const footer=page.getByRole('navigation',{name:'Mobile workspace navigation'});
   await expect(footer).toHaveCount(1);
   for(const [id,name] of [
@@ -251,9 +228,9 @@ test('Stellar utility pages retain a shared footer and clickable Home breadcrumb
   await page.evaluate(()=>window.dispatchEvent(new CustomEvent('kite-nav-click',{detail:'help'})));
   await expect(page.getByRole('navigation',{name:'Breadcrumb'}).getByText('Help',{exact:true})).toBeVisible();
   await footer.getByRole('button',{name:'Open Signals'}).click();
-  await expect(page.getByRole('main',{name:'KITE workspace'})).toHaveAttribute('data-view','signals');
+  await expect(page.getByRole('main',{name:/^(Arc|KITE) workspace$/})).toHaveAttribute('data-view','signals');
   await page.goBack();
-  await expect(page.getByRole('main',{name:'KITE workspace'})).toHaveAttribute('data-view','overview');
+  await expect(page.getByRole('main',{name:/^(Arc|KITE) workspace$/})).toHaveAttribute('data-view','overview');
   await expect(page).toHaveURL(/\/kite(?:[?#]|$)/);
 });
 
@@ -263,7 +240,7 @@ test('legacy Releases menu uses in-app routing and Home never reopens chooser',a
     connected:false,configured:true,can_connect:true,access_allowed:true,
   }}));
   await page.goto('/kite');
-  await expect(page.getByRole('main',{name:'KITE workspace'})).toBeVisible();
+  await expect(page.getByRole('main',{name:/^(Arc|KITE) workspace$/})).toBeVisible();
   await page.evaluate(()=>{
     (window as unknown as {sterlingNavigationMarker?:string}).sterlingNavigationMarker='retained';
     window.dispatchEvent(new CustomEvent('kite-nav-click',{detail:'release-tracker'}));
@@ -274,7 +251,7 @@ test('legacy Releases menu uses in-app routing and Home never reopens chooser',a
   await expect(footer).toBeVisible();
   await page.getByRole('navigation',{name:'Breadcrumb'}).getByRole('button',{name:'Home'}).click();
   await expect(page).toHaveURL(/\/kite(?:[?#]|$)/);
-  await expect(page.getByRole('main',{name:'KITE workspace'})).toBeVisible();
+  await expect(page.getByRole('main',{name:/^(Arc|KITE) workspace$/})).toBeVisible();
 });
 
 test('LightV2 KITE utility content retains its native mobile dock without duplication',async({page})=>{
@@ -298,28 +275,31 @@ test('direct Releases hardware Back stays inside authenticated Sterling',async({
   await expect(page.getByRole('heading',{name:'Releases',exact:true})).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(/\/kite(?:[?#]|$)/);
-  await expect(page.getByRole('main',{name:'KITE workspace'})).toBeVisible();
+  await expect(page.getByRole('main',{name:/^(Arc|KITE) workspace$/})).toBeVisible();
 });
 
 
 test('account menu Help and About keep the authenticated shell and Back restores KITE',async({page})=>{
   await mockGuidelinesApp(page,'stellar',true,false,true);
   await page.goto('/kite');
-  await expect(page.getByRole('main',{name:'KITE workspace'})).toBeVisible();
+  await expect(page.getByRole('main',{name:/^(Arc|KITE) workspace$/})).toBeVisible();
   for(const [item,query,title] of [
     ['Help & access','help','Find your way back in.'],
     ['About SterlingHQ','about','A space that adapts to you.'],
   ] as const){
     await page.getByRole('button',{name:'Menu',exact:true}).click();
-    await page.getByRole('dialog',{name:'Account and navigation'})
-      .getByRole('button',{name:item}).click();
+    // On phones the account button opens one unified Profile sheet rather
+    // than a legacy AccountMenu dialog.
+    const profile=page.getByRole('dialog',{name:'SterlingHQ profile'});
+    await expect(profile).toBeVisible();
+    await profile.getByRole('button',{name:item}).click();
     await expect(page).toHaveURL(new RegExp('/hub[?]info='+query));
     await expect(page.getByRole('heading',{name:title})).toBeVisible();
     await expect(page.getByRole('navigation',{name:'Mobile workspace navigation'})).toBeVisible();
     await expect(page.getByRole('link',{name:/Return to sign in/i})).toHaveCount(0);
     await page.getByRole('navigation',{name:'Breadcrumb'}).getByRole('button',{name:'Home'}).click();
     await expect(page).toHaveURL(/\/kite(?:[?#]|$)/);
-    await expect(page.getByRole('main',{name:'KITE workspace'})).toBeVisible();
+    await expect(page.getByRole('main',{name:/^(Arc|KITE) workspace$/})).toBeVisible();
   }
 });
 
@@ -357,27 +337,52 @@ test('Releases-only member never receives unauthorized trading footer destinatio
   await expect(page.getByRole('heading',{name:'Releases',exact:true})).toBeVisible();
   const nav=page.getByRole('navigation',{name:'Mobile workspace navigation'});
   await expect(nav.getByRole('button',{name:'Go to Echo'})).toBeVisible();
-  await expect(nav.getByRole('button',{name:'Open KITE Home'})).toHaveCount(0);
+  await expect(nav.getByRole('button',{name:/^Open (Arc|KITE) Home$/})).toHaveCount(0);
   await expect(nav.getByRole('button',{name:'Open Signals'})).toHaveCount(0);
   await expect(page.getByRole('button',{name:'Release notes',exact:true})).toHaveCount(0);
 });
 
 test('configured PCR is Home: breadcrumbs and mobile Home both return to PCR',async({page})=>{
-  await page.addInitScript(()=>{
-    localStorage.setItem('kite-settings',JSON.stringify({state:{defaultSection:'pcr'},version:15}));
+  // Authenticated server preferences are authoritative. A localStorage-only
+  // seed is correctly discarded by PreferenceGate during owner restoration;
+  // configure PCR in the synthetic account's server response instead.
+  await mockGuidelinesApp(page,'stellar',true,false,true,{
+    'kite-settings':JSON.stringify({state:{defaultSection:'pcr'},version:15}),
   });
-  await mockGuidelinesApp(page,'stellar',true,false,true);
   await page.goto('/kite');
+  await expect(page.getByRole('main',{name:/^(Arc|KITE) workspace$/})).toBeVisible({timeout:15000});
   const trail=page.getByRole('navigation',{name:'Breadcrumb'});
-  await expect(trail.getByText('PCR',{exact:true})).toBeVisible();
+  // The PCR panel is lazy-loaded behind the authenticated workspace. Waiting
+  // for the workbench first avoids confusing startup with routing failure.
+  // Keep the PCR assertion mandatory; do not silently fall back to Dashboard.
+  const pcr=page.locator('.kite-pcr .kp-desk-route .sx-route-breadcrumb');
+  try {
+    await expect(pcr).toContainText('PCR Desk',{timeout:15000});
+  } catch(error) {
+    // No credential, account or broker values are logged: only the synthetic
+    // fixture's navigation state, useful when PCR does not mount on mobile.
+    const diagnostics=await page.evaluate(()=>{
+      const stored=JSON.parse(localStorage.getItem('kite-settings')||'{}');
+      return {
+        route:location.pathname+location.search,
+        configuredHome:stored?.state?.defaultSection??null,
+        savedModule:sessionStorage.getItem('sterling.page.workspace.nav'),
+        workbenchView:document.querySelector('.st-kite')?.getAttribute('data-view')??null,
+        renderedModules:[...document.querySelectorAll('[data-module]')].map(node=>node.getAttribute('data-module')),
+        headings:[...document.querySelectorAll('.st-kite h1')].map(node=>node.textContent?.trim()).slice(0,4),
+      };
+    });
+    console.error('PCR_HOME_NAVIGATION_DIAGNOSTICS',JSON.stringify(diagnostics));
+    throw error;
+  }
   await page.evaluate(()=>window.dispatchEvent(new CustomEvent('kite-nav-click',{detail:'todo'})));
   await expect(page).toHaveURL(/[?&]page=todo(?:&|$)/);
   await expect(trail.getByText('To-do',{exact:true})).toBeVisible();
   await trail.getByRole('button',{name:'Home'}).click();
   await expect(page).toHaveURL(/[?&]page=pcr(?:&|$)/);
-  await expect(trail.getByText('PCR',{exact:true})).toBeVisible();
+  await expect(page.locator('.kite-pcr .kp-desk-route .sx-route-breadcrumb')).toContainText('PCR Desk');
   const footer=page.getByRole('navigation',{name:'Mobile workspace navigation'});
-  await expect(footer.getByRole('button',{name:'Open KITE Home'})).toHaveAttribute('aria-current','page');
+  await expect(footer.getByRole('button',{name:/^Open (Arc|KITE) Home$/})).toHaveAttribute('aria-current','page');
   await expect(page.getByRole('button',{name:/Back to Home/i})).toHaveCount(0);
 });
 
