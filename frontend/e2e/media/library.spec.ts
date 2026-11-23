@@ -1637,11 +1637,29 @@ for(const blocked of [false,true])test(`iPhone native TV HLS ${blocked?'offers t
     const media=HTMLMediaElement.prototype,originalCanPlay=media.canPlayType,originalPlay=media.play;
     const originalLoad=media.load,originalPause=media.pause;
     const nativePaused=Object.getOwnPropertyDescriptor(media,'paused');
-    if(!nativePaused?.get||!nativePaused.configurable)
-      throw new Error('Cannot simulate native media paused state');
-    // The manifest stays unresolved by design. Do not let the *real* media
-    // pipeline reset the synthetic playback state or fire network errors.
-    // Model the video-player's state transitions; leave other media untouched.
+    const nativeSrc=Object.getOwnPropertyDescriptor(media,'src');
+    if(!nativePaused?.get||!nativePaused.configurable||
+       !nativeSrc?.get||!nativeSrc.set||!nativeSrc.configurable)
+      throw new Error('Cannot simulate native media state');
+    // An intentionally unresolved remote manifest must not be assigned to
+    // the actual browser decoder: setting native video.src starts a separate
+    // load/error lifecycle even when load() and play() are mocked. Preserve
+    // the URL visible to the application without invoking that decoder.
+    const sources=new WeakMap<HTMLMediaElement,string>();
+    const lifecycle=(event:string)=>{
+      ((window as any).__iphoneNativeLifecycle??=[]).push(event);
+    };
+    Object.defineProperty(media,'src',{
+      configurable:true,
+      get:function(this:HTMLMediaElement){
+        return this.id==='video-player'?(sources.get(this)||''):nativeSrc.get!.call(this);
+      },
+      set:function(this:HTMLMediaElement,value:string){
+        if(this.id==='video-player'){sources.set(this,String(value));lifecycle('src');return;}
+        nativeSrc.set!.call(this,value);
+      },
+    });
+    // Model the video-player's transitions; leave other media untouched.
     const playing=new WeakSet<HTMLMediaElement>();
     Object.defineProperty(media,'paused',{
       configurable:true,
@@ -1650,17 +1668,18 @@ for(const blocked of [false,true])test(`iPhone native TV HLS ${blocked?'offers t
       },
     });
     media.load=function(){
-      if(this.id==='video-player'){playing.delete(this);return;}
+      if(this.id==='video-player'){lifecycle('load');playing.delete(this);return;}
       return originalLoad.call(this);
     };
     media.pause=function(){
-      if(this.id==='video-player'){playing.delete(this);return;}
+      if(this.id==='video-player'){lifecycle('pause');playing.delete(this);return;}
       return originalPause.call(this);
     };
     media.canPlayType=function(type:string){return /mpegurl/i.test(type)?'maybe':originalCanPlay.call(this,type);};
     media.play=function(){
       if(this.id!=='video-player')return originalPlay.call(this);
       const record=window as any;
+      lifecycle('play');
       (record.__iphoneNativeCalls??=[]).push({muted:this.muted,src:this.src,readyState:this.readyState,
         stageVisible:!document.getElementById('player-stage')?.inert&&document.body.classList.contains('tm-now-open')});
       if(record.__iphoneRejectPlayback){
@@ -1670,8 +1689,10 @@ for(const blocked of [false,true])test(`iPhone native TV HLS ${blocked?'offers t
       playing.add(this);
       // Successful HTMLMediaElement.play() also delivers the "playing" event.
       queueMicrotask(()=>{
-        if(this.isConnected&&playing.has(this)&&!(window as any).__iphoneRejectPlayback)
+        if(this.isConnected&&playing.has(this)&&!(window as any).__iphoneRejectPlayback){
+          lifecycle('playing');
           this.dispatchEvent(new Event('playing'));
+        }
       });
       return Promise.resolve();
     };
@@ -1734,7 +1755,8 @@ for(const blocked of [false,true])test(`iPhone native TV HLS ${blocked?'offers t
         };
       });
       const attempts=(await calls()).map(({muted,readyState,stageVisible})=>({muted,readyState,stageVisible}));
-      console.error('NATIVE_HLS_UI_EVIDENCE',JSON.stringify({state,attempts}));
+      const lifecycle=await frame.locator('body').evaluate(()=>(window as any).__iphoneNativeLifecycle||[]);
+      console.error('NATIVE_HLS_UI_EVIDENCE',JSON.stringify({state,attempts,lifecycle}));
       throw error;
     }
     await expect(unmute).toBeVisible();
