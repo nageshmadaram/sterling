@@ -84,6 +84,11 @@ npx --no-install playwright test -c playwright.navigation-ux.config.ts \
   e2e/workspace-start-screen.spec.ts \
   e2e/application-navigation.spec.ts
 
+echo "=== IPHONE WEBKIT: TRUE BROWSER ENGINE, NOT USER-AGENT EMULATION ==="
+npx --no-install playwright test -c playwright.navigation-ux.config.ts \
+  --project=iphone-webkit -g 'iPhone Safari host shell' \
+  e2e/mobile-overlays-pr-report.spec.ts
+
 echo "=== MEDIA: STATIC CHECK + INTERACTIVE SHEET FLOWS ==="
 npm run check:media-tests
 # Prevent an inherited base URL or occupied 5188 from testing another checkout.
@@ -100,6 +105,9 @@ export MEDIA_PREVIEW_PORT
 echo "ISOLATED_MEDIA_PREVIEW_PORT=$MEDIA_PREVIEW_PORT"
 npx --no-install playwright test -c playwright.media.config.ts \
   e2e/media/library.spec.ts
+
+npx --no-install playwright test -c playwright.media.config.ts \
+  --browser=webkit -g 'iPhone' e2e/media/library.spec.ts
 
 cd "$ROOT"
 echo "=== PUBLICATION: ONLY AFTER ALL SOURCE AND BROWSER CHECKS PASSED ==="
