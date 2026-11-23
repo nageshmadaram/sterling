@@ -34,7 +34,7 @@ it('shows separate Google Authenticator and Kite links on Android', () => {
     expect(link).toHaveClass('kite-verification-app-button');
     expect(href).not.toMatch(/api_key|request_token|totp|password/i);
   }
-  expect(screen.getByText(/return to SterlingHQ/i)).toBeInTheDocument();
+  expect(screen.getByText(/return to Sterling/i)).toBeInTheDocument();
 });
 
 it('shows both official iOS App Store fallbacks without undocumented app schemes', () => {

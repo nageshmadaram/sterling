@@ -8,7 +8,7 @@ import {
 } from '../../store/useExperienceOptions';
 
 const labels: Record<SpectrumProduct, string> = {
-  kite: 'Arc', simulation: 'Simulation', tv: 'TV', radio: 'Radio',
+  kite: 'KITE', simulation: 'Simulation', tv: 'TV', radio: 'Radio',
 };
 
 export function SpectrumSettings() {
@@ -38,10 +38,10 @@ export function SpectrumSettings() {
     update({ spectrumOrder: order });
   };
   return <section className="appearance-settings" aria-label="Spectrum navigation settings">
-    <h3>SterlingHQ Spectrum</h3>
+    <h3>Sterling Spectrum</h3>
     <p>Set the landing workspace, Home destination and how Spectrum navigation appears. These settings never change trading permissions or execution.</p>
     <label style={{ display:'block', margin:'14px 0' }}>
-      Default tab and SterlingHQ Home
+      Default tab and Sterling Home
       <select aria-label="Default Spectrum home tab" value={options.spectrumHome}
         onChange={event => update({ spectrumHome: event.target.value as SpectrumProduct })}>
         {options.spectrumOrder.filter(key => options.spectrumVisible[key]).map(key =>

@@ -13,10 +13,10 @@ const moduleGroups: Record<NavItem,ControlGroup> = {
 };
 export const CONTROL_DESTINATIONS: readonly ControlDestination[] = [
   {id:'home',label:'Home',description:'Your workspaces and next actions',icon:'home',group:'Home',workspace:'home',href:'/hub'},
-  ...STELLAR_MODULES.filter(m=>m.id!=='pr-report'&&m.id!=='release-tracker').map(m=>({id:m.id,label:m.id==='dashboard'?'Trading overview':m.id==='more'?'Account tools':m.label,description:m.description,icon:m.icon,group:moduleGroups[m.id],workspace:'kite' as const,module:m.id,href:`/kite?page=${m.id}`})),
+  ...STELLAR_MODULES.filter(m=>m.id!=='pr-report').map(m=>({id:m.id,label:m.id==='dashboard'?'Trading overview':m.id==='more'?'Account tools':m.label,description:m.description,icon:m.icon,group:moduleGroups[m.id],workspace:'kite' as const,module:m.id,href:`/kite?page=${m.id}`})),
   {id:'radio',label:'Echo',description:'Browse stations, library and listening queue',icon:'radio',group:'Echo',workspace:'radio',href:'/radio'},
   {id:'tv',label:'Space',description:'Browse channels, guide and viewing queue',icon:'tv',group:'Space',workspace:'tv',href:'/tv'},
-  {id:'github',label:'Releases',description:'Pull requests, tracking and release controls',icon:'connect',group:'Work & Delivery',workspace:'github',href:'/github'},
+  {id:'github',label:'GitHub delivery',description:'Pull requests, checks and delivery reports',icon:'connect',group:'Work & Delivery',workspace:'github',href:'/github'},
   {id:'administration',label:'People & access',description:'Users, scoped grants and service connections',icon:'shield',group:'Administration',workspace:'administration',href:'/administration'},
 ];
 /** Visibility is presentation only; WorkspaceRouter and every server retain admission authority. */

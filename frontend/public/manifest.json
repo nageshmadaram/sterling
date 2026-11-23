@@ -2,7 +2,7 @@
   "id": "/",
   "name": "SterlingHQ",
   "short_name": "SterlingHQ",
-  "description": "Live trading workspace, signals and account controls",
+  "description": "SterlingHQ unifies your trading, radio and TV workspaces.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

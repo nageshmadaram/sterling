@@ -15,14 +15,53 @@ export function deferredOiShare(contracts:readonly {oi:number}[]):number|null{
 }
 export function maxPainCurve(rows:Strike[]){
   if(!rows.length||rows.length>1000||rows.some(r=>!finite(r.strike)||r.strike<=0||!validCount(r.call_oi)||!validCount(r.put_oi)))return [];
+  const first = Math.min(...rows.map(row => row.strike));
+  const last = Math.max(...rows.map(row => row.strike));
+  const weight = rows.reduce((sum, row) => sum + row.call_oi + row.put_oi, 0);
+  if (rows.every(row => Number.isSafeInteger(row.strike)) &&
+      Number.isSafeInteger(weight) && Number.isSafeInteger(weight * (last - first))) {
+    const sorted = rows.every((row, i) => !i || row.strike >= rows[i - 1].strike)
+      ? rows : [...rows].sort((a, b) => a.strike - b.strike);
+    let payout = 0, slope = 0, previous = first;
+    for (const row of rows) {
+      payout += row.put_oi * (row.strike - first);
+      slope -= row.put_oi;
+    }
+    const byStrike = new Map<number, number>();
+    for (const row of sorted) {
+      // Crossing a strike removes its put slope and adds its call slope.
+      payout += slope * (row.strike - previous);
+      byStrike.set(row.strike, payout);
+      slope += row.call_oi + row.put_oi;
+      previous = row.strike;
+    }
+    return rows.map(({strike}) => ({strike, weightedIntrinsic: byStrike.get(strike)!}));
+  }
+  // Keep the original rounding and overflow checks when exact integer
+  // intermediates cannot be guaranteed.
   const curve=rows.map(settlement=>({strike:settlement.strike,weightedIntrinsic:rows.reduce((sum,r)=>sum+r.call_oi*Math.max(0,settlement.strike-r.strike)+r.put_oi*Math.max(0,r.strike-settlement.strike),0)}));
   return curve.some(r=>!finite(r.weightedIntrinsic)||r.weightedIntrinsic>Number.MAX_SAFE_INTEGER)?[]:curve;
 }
-export function comboPrice(rows:Strike[],putStrike:number,callStrike:number):number|null{
-  if(putStrike>callStrike)return null;
-  const put=rows.find(r=>r.strike===putStrike)?.put_price,call=rows.find(r=>r.strike===callStrike)?.call_price;
-  return finite(put)&&put>0&&finite(call)&&call>0?put+call:null;
+function premiumSum(put: Strike['put_price'] | undefined, call: Strike['call_price'] | undefined) {
+  return finite(put) && put > 0 && finite(call) && call > 0 ? put + call : null;
 }
+
+export function comboPrice(rows: Strike[], putStrike: number, callStrike: number): number | null {
+  if (putStrike > callStrike) return null;
+  return premiumSum(rows.find(r => r.strike === putStrike)?.put_price,
+    rows.find(r => r.strike === callStrike)?.call_price);
+}
+
+export function indexPremiumQuotes(rows: readonly Strike[]) {
+  const quotes = new Map<number, Strike>();
+  for (const row of rows) {
+    // Match the first listed quote, including when its premium is unavailable.
+    if (!quotes.has(row.strike) && !Number.isNaN(row.strike)) quotes.set(row.strike, row);
+  }
+  return (putStrike: number, callStrike: number) => putStrike > callStrike ? null :
+    premiumSum(quotes.get(putStrike)?.put_price, quotes.get(callStrike)?.call_price);
+}
+
 export function optionChanges(previous:ChainSnapshot|undefined,current:ChainSnapshot,expiry:string){
   const old=previous?.expiries.find(e=>e.expiry===expiry),now=current.expiries.find(e=>e.expiry===expiry);
   if(!previous||!old||!now||previous.underlying!==current.underlying||previous.exchange!==current.exchange||indiaMarketDate(new Date(previous.asof_ms))!==indiaMarketDate(new Date(current.asof_ms)))return [];

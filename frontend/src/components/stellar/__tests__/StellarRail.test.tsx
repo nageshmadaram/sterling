@@ -34,7 +34,7 @@ describe('Stellar primary rail',()=>{
     const actions=callbacks();
     render(<StellarRail current="radio" granted={['radio','tv']} administrator={false}
       onNavigate={actions.onNavigate}/>);
-    const rail=screen.getByRole('complementary',{name:'Sterling navigation'});
+    const rail=screen.getByRole('complementary',{name:'SterlingHQ navigation'});
     expect(rail).toBeInTheDocument();
     const nav=screen.getByRole('navigation',{name:'Accessible workspaces'});
     expect(nav).toHaveTextContent('Home');
@@ -71,7 +71,7 @@ describe('Stellar primary rail',()=>{
     fireEvent.click(screen.getByRole('button',{name:'Open navigation'}));
     expect(drawer).not.toHaveAttribute('aria-hidden','true');
     expect(drawer).not.toHaveAttribute('inert');
-    expect(screen.getByRole('dialog',{name:'Sterling navigation'})).toHaveAttribute('aria-modal','true');
+    expect(screen.getByRole('dialog',{name:'SterlingHQ navigation'})).toHaveAttribute('aria-modal','true');
     expect(screen.getByRole('navigation',{name:'Accessible workspaces'})).toBeInTheDocument();
     expect(screen.queryByRole('button',{name:'Kite'})).toBeNull();
     fireEvent.click(screen.getByRole('button',{name:'Space'}));

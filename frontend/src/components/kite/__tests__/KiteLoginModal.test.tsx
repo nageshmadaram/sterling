@@ -71,7 +71,7 @@ describe('KiteLoginModal', () => {
   it('confirms the broker login succeeded and Sterling is ready', () => {
     render(<KiteLoginModal {...props} phase="done" />);
     expect(screen.getByText('Connected to Kite')).toBeInTheDocument();
-    expect(screen.getByText(/Your Kite login succeeded.*Sterling is connected to your broker account/i)).toBeInTheDocument();
+    expect(screen.getByText(/Your Kite login succeeded.*SterlingHQ is connected to your broker account/i)).toBeInTheDocument();
   });
 
   it('offers a fresh login on failure', () => {

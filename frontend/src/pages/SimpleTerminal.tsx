@@ -18,7 +18,6 @@ import type { NavItem } from '../components/kite/KiteLayout';
 import { useKiteSettings } from '../store/useKiteSettings';
 import { useSavedSelection } from '../hooks/useSavedSelection';
 import { hasUnsavedDraft } from '../components/kite/config/unsavedDraftGuard';
-import { SterlingLogo } from '../components/SterlingLogo';
 import { SpectrumNavigation } from '../components/sim/SpectrumNavigation';
 import { SimBanner } from '../components/sim/SimBanner';
 import '../styles/terminal.css';
@@ -262,19 +261,18 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
   }, [preferredSection, kiteNav, navOptions]);
 
   const handleKiteNav = (nav: NavItem) => {
-    if (!canOpenKiteNavigation(nav,navOptions)) return false;
+    if (!canOpenKiteNavigation(nav,navOptions)) return;
     userNavigatedRef.current = true;
     if (nav !== kiteNav && hasUnsavedDraft()) {
       window.dispatchEvent(new CustomEvent('kite-scroll-to-draft-bar'));
       if (!window.confirm('You have unsaved settings changes. Leave this page and discard them?')) {
-        return false;
+        return;
       }
     }
     if (spectrum !== 'kite') setSpectrum('kite');
     setToolsOpen(false);
     setKiteNav(nav);
     window.dispatchEvent(new CustomEvent('kite-nav-click', { detail: nav }));
-    return true;
   };
 
   useEffect(() => {
@@ -358,13 +356,11 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
             {!stellarLayout&&!(stellarAppearance==='lightv2'&&selectedTheme==='light')&&
               <ClassicMobileNavigation activeNav={kiteNav} onNavClick={handleKiteNav}/>}
             <button type="button" className="sterling-home-button workspace-wordmark"
-              aria-label={kiteOnly ? 'SterlingHQ choose workspace' : navOptions.spectrumVisible.kite ? 'SterlingHQ Home' : 'SterlingHQ configured home'}
-              title={kiteOnly ? 'Choose workspace' : navOptions.spectrumVisible.kite ? 'Open Arc Home' : 'Return to configured home'}
-              onClick={openFromLogo}>
+              aria-label="SterlingHQ choose workspace" title="Choose workspace" onClick={openFromLogo}>
               <span className="sterling-brand-text">SterlingHQ</span>
             </button>
           </>}
-          {kiteOnly && <span className="workspace-current workspace-active-name" data-testid="kite-current-workspace" aria-current="page">Arc</span>}
+          {kiteOnly && <span className="workspace-current workspace-active-name" data-testid="kite-current-workspace" aria-current="page">Kite</span>}
           {!kiteOnly && (spectrum === 'kite' ? <SpectrumNavigation workspace={spectrum} onSelect={chooseSpectrum} /> : <div className="sterling-media-destinations"><SpectrumNavigation workspace={spectrum} onSelect={chooseSpectrum} /></div>)}
 
           <div style={{ flex: 1 }} />
@@ -489,15 +485,15 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
           }
         }} />}
       {spectrum === 'kite' && <SimBanner />}
-      {spectrum === 'kite' && stellarLayout && <section className="stellar-kite-context" aria-label="Current Arc section">
-        <span className="stellar-eyebrow">Arc / Workspace</span>
+      {spectrum === 'kite' && stellarLayout && <section className="stellar-kite-context" aria-label="Current Kite section">
+        <span className="stellar-eyebrow">KITE / WORKSPACE</span>
         <strong>{navigation.find(item=>item.id===kiteNav)?.label || mobilePaneTitle || 'Overview'}</strong>
         <span className="stellar-kite-context-note">{kiteNav==='pr-report'?'Repository and delivery':'Trading tools and portfolio'}</span>
       </section>}
 
       </>}
       {/* ── Content ──────────────────────────────────────────────── */}
-      {spectrum === 'kite' && <div key="kite-domain-owner" className={stellarLayout && kiteOnly ? 'st-runtime-content' : undefined} id={stellarLayout && kiteOnly ? undefined : enhanced ? "sterling-main" : "sterling-kite-surface"} role={stellarLayout && kiteOnly ? undefined : enhanced ? "main" : "tabpanel"} aria-label="Arc workspace"
+      {spectrum === 'kite' && <div key="kite-domain-owner" className={stellarLayout && kiteOnly ? 'st-runtime-content' : undefined} id={stellarLayout && kiteOnly ? undefined : enhanced ? "sterling-main" : "sterling-kite-surface"} role={stellarLayout && kiteOnly ? undefined : enhanced ? "main" : "tabpanel"} aria-label="KITE workspace"
         hidden={spectrum !== 'kite'}
         style={stellarLayout && kiteOnly ? {display:'block',minWidth:0} : { display: spectrum === 'kite' ? 'flex' : 'none', flex: 1,
           minHeight: 0, overflow: 'hidden', flexDirection: 'column' }}>

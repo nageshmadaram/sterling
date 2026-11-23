@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { maxPainStrike } from './maxPainStrike';
 import { k } from '../../styles/kiteUI';
 import { useKiteOptionChain } from '../../hooks/useKiteOptionChain';
 
@@ -61,6 +62,34 @@ function buildPlaceholder(): { spot: number; atm: number; rows: OiRow[] } {
   return { spot, atm, rows };
 }
 const PLACEHOLDER = buildPlaceholder();
+
+const CE = 'rgba(223,81,76,'; // red
+const PE = 'rgba(76,175,80,'; // green
+const GRID = '78px 1fr 78px 1fr 78px';
+
+// One diverging bar. Positive change = solid; negative (unwind) = hollow.
+const Bar = ({ pct, side, negative }: { pct: number; side: 'ce' | 'pe'; negative: boolean }) => {
+  const rgba = side === 'ce' ? CE : PE;
+  return (
+    <div style={{ display: 'flex', justifyContent: side === 'ce' ? 'flex-end' : 'flex-start', alignItems: 'center', height: '100%' }}>
+      <div style={{
+        width: `${Math.max(1.5, pct)}%`, height: 12, borderRadius: 'var(--sdl-radius-sm)',
+        background: negative ? 'transparent' : rgba + '0.72)',
+        border: negative ? `1px solid ${rgba}0.85)` : 'none',
+      }} />
+    </div>
+  );
+};
+
+const Num = ({ v, signed, side }: { v: number; signed?: boolean; side: 'ce' | 'pe' }) => (
+  <span style={{
+    fontSize: 11.5, fontVariantNumeric: 'tabular-nums',
+    color: signed ? (v > 0 ? k.green : v < 0 ? k.red : k.dim) : k.text,
+    textAlign: side === 'ce' ? 'right' : 'left', width: '100%', display: 'block',
+  }}>
+    {signed && v > 0 ? '+' : ''}{v.toFixed(2)}
+  </span>
+);
 
 export function OIView({ symbol, mode, allowPlaceholder=true }: { symbol: string; mode: Mode; allowPlaceholder?: boolean }) {
   const [expiry, setExpiry] = useState(0);
@@ -129,105 +158,75 @@ export function OIView({ symbol, mode, allowPlaceholder=true }: { symbol: string
     return m;
   }, [rows, mode]);
 
+  const interestRows = isLive ? liveRows : PLACEHOLDER.rows;
+  const maxPain = useMemo(() => maxPainStrike(interestRows), [interestRows]);
+
   // Footer stats.
   const stats = useMemo(() => {
     let ceOi = 0, peOi = 0, ceChg = 0, peChg = 0;
     for (const r of rows) { ceOi += r.ce.oi; peOi += r.pe.oi; ceChg += r.ce.chg; peChg += r.pe.chg; }
-    // Max pain = strike minimising total option-writer payout across the chain.
-    let maxPain = '–', bestLoss = Infinity;
-    for (const kr of rows) {
-      let loss = 0;
-      for (const s of rows) {
-        loss += s.ce.oi * Math.max(0, kr.strike - s.strike);
-        loss += s.pe.oi * Math.max(0, s.strike - kr.strike);
-      }
-      if (loss < bestLoss) { bestLoss = loss; maxPain = String(kr.strike); }
-    }
-    return { ceOi, peOi, ceChg, peChg, pcr: ceOi > 0 ? peOi / ceOi : 0, maxPain };
+    return { ceOi, peOi, ceChg, peChg, pcr: ceOi > 0 ? peOi / ceOi : 0 };
   }, [rows]);
 
   const expiryPills = isLive
     ? liveExpiries.map((e) => `${e.label} (${e.dte}${e.dte === 1 ? 'd' : 'd'})`)
     : ['23 Jun (4d)', '30 Jun (11d)', '7 Jul (3w)'];
 
-  const CE = 'rgba(223,81,76,'; // red
-  const PE = 'rgba(76,175,80,'; // green
-  const GRID = '78px 1fr 78px 1fr 78px';
   const isChange = mode === 'change';
-
-  // One diverging bar. Positive change = solid; negative (unwind) = hollow.
-  const Bar = ({ pct, side, negative }: { pct: number; side: 'ce' | 'pe'; negative: boolean }) => {
-    const rgba = side === 'ce' ? CE : PE;
-    return (
-      <div style={{ display: 'flex', justifyContent: side === 'ce' ? 'flex-end' : 'flex-start', alignItems: 'center', height: '100%' }}>
-        <div style={{
-          width: `${Math.max(1.5, pct)}%`, height: 12, borderRadius: 2,
-          background: negative ? 'transparent' : rgba + '0.72)',
-          border: negative ? `1px solid ${rgba}0.85)` : 'none',
-        }} />
-      </div>
-    );
-  };
-
-  const Num = ({ v, signed, side }: { v: number; signed?: boolean; side: 'ce' | 'pe' }) => (
-    <span style={{
-      fontSize: 11.5, fontVariantNumeric: 'tabular-nums',
-      color: signed ? (v > 0 ? k.green : v < 0 ? k.red : k.dim) : k.text,
-      textAlign: side === 'ce' ? 'right' : 'left', width: '100%', display: 'block',
-    }}>
-      {signed && v > 0 ? '+' : ''}{v.toFixed(2)}
-    </span>
-  );
 
   if (!isLive && !allowPlaceholder) return <p role="status" style={{padding:16,color:k.dim}}>No verified KITE option-chain data available for this underlying. Original sample mode is disabled in research views.</p>;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: k.bg, fontFamily: k.fontFamily }}>
       {/* Header */}
-      <div style={{ padding: '12px 16px 4px', display: 'flex', alignItems: 'baseline', gap: 10 }}>
+      <div style={{ padding: '12px 16px 4px', display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
         <span style={{ fontSize: 16, fontWeight: 600, color: 'var(--k-ink-1)' }}>{name}</span>
-        <span style={{ fontSize: 13, fontWeight: 500, color: k.text, fontVariantNumeric: 'tabular-nums' }}>
+        <span style={{ fontSize: 'var(--sdl-type-body-size)', fontWeight: 500, color: k.text, fontVariantNumeric: 'tabular-nums' }}>
           {spot.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
         </span>
-        <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--k-ink-1)' }}>
+        <span style={{ fontSize: 'var(--sdl-type-body-size)', fontWeight: 600, color: 'var(--k-ink-1)' }}>
           {isChange ? 'Change in OI' : 'Open Interest'}
         </span>
-        {!isLive && <span style={{ fontSize: 10, color: 'var(--k-warn-ink)', border: `1px solid ${k.amber}`, borderRadius: 3, padding: '1px 5px' }}>sample</span>}
+        {!isLive && <span style={{ fontSize: 10, color: 'var(--k-warn-ink)', border: `1px solid ${k.amber}`, borderRadius: 'var(--sdl-radius-sm)', padding: '1px 5px' }}>sample</span>}
       </div>
 
       {/* Caption + legend */}
       <div style={{ padding: '0 16px 8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-        <span style={{ fontSize: 11, color: k.dim }}>
+        <span style={{ fontSize: 'var(--sdl-type-caption-size)', color: k.dim }}>
           {isChange
             ? (baseline ? `Change since first snapshot today · ${istTime(baseline.at)} IST` : 'Change since first snapshot today (intraday)')
             : 'Total open interest by strike (in lakhs)'}
         </span>
-        <div style={{ display: 'flex', gap: 14, alignItems: 'center', fontSize: 11, color: k.dim }}>
-          <span style={{ display: 'flex', gap: 5, alignItems: 'center' }}><i style={{ width: 10, height: 10, borderRadius: 2, background: CE + '0.72)' }} /> Call</span>
-          <span style={{ display: 'flex', gap: 5, alignItems: 'center' }}><i style={{ width: 10, height: 10, borderRadius: 2, background: PE + '0.72)' }} /> Put</span>
-          {isChange && <span style={{ display: 'flex', gap: 5, alignItems: 'center' }}><i style={{ width: 10, height: 10, borderRadius: 2, border: `1px solid ${k.dim}` }} /> unwind</span>}
+        <div style={{ display: 'flex', gap: 14, alignItems: 'center', fontSize: 'var(--sdl-type-caption-size)', color: k.dim }}>
+          <span style={{ display: 'flex', gap: 5, alignItems: 'center' }}><i style={{ width: 10, height: 10, borderRadius: 'var(--sdl-radius-sm)', background: CE + '0.72)' }} /> Call</span>
+          <span style={{ display: 'flex', gap: 5, alignItems: 'center' }}><i style={{ width: 10, height: 10, borderRadius: 'var(--sdl-radius-sm)', background: PE + '0.72)' }} /> Put</span>
+          {isChange && <span style={{ display: 'flex', gap: 5, alignItems: 'center' }}><i style={{ width: 10, height: 10, borderRadius: 'var(--sdl-radius-sm)', border: `1px solid ${k.dim}` }} /> unwind</span>}
         </div>
       </div>
 
       {/* Expiry pills */}
       <div style={{ display: 'flex', gap: 4, padding: '0 16px 8px', flexWrap: 'wrap' }}>
         {expiryPills.map((e, idx) => (
-          <span
+          <button
+            type="button"
+            aria-pressed={selIdx === idx}
+            disabled={!isLive && idx !== 0}
             key={e + idx}
             onClick={() => setExpiry(idx)}
             style={{
-              fontSize: 12, cursor: 'pointer', padding: '4px 10px', borderRadius: 14, whiteSpace: 'nowrap',
+              minHeight: 44, minWidth: 44, border: 0, fontFamily: 'inherit',
+              fontSize: 'var(--sdl-type-footnote-size)', cursor: !isLive && idx !== 0 ? 'default' : 'pointer', padding: '4px 10px', borderRadius: 'var(--sdl-radius-lg)', whiteSpace: 'nowrap',
               background: selIdx === idx ? '#e7f0fe' : 'transparent',
               color: selIdx === idx ? k.blue : k.text, fontWeight: selIdx === idx ? 500 : 400,
             }}
           >
             {e}
-          </span>
+          </button>
         ))}
       </div>
 
       {/* Column header */}
-      <div style={{ display: 'grid', gridTemplateColumns: GRID, padding: '7px 16px', borderTop: `1px solid ${k.border}`, borderBottom: `1px solid ${k.border}`, fontSize: 11, color: k.dim, background: k.bg }}>
+      <div style={{ display: 'grid', gridTemplateColumns: GRID, padding: '7px 16px', borderTop: `1px solid ${k.border}`, borderBottom: `1px solid ${k.border}`, fontSize: 'var(--sdl-type-caption-size)', color: k.dim, background: k.bg }}>
         <div style={{ textAlign: 'right' }}>Call {isChange ? 'Δ' : ''}</div>
         <div />
         <div style={{ textAlign: 'center' }}>Strike</div>
@@ -253,7 +252,7 @@ export function OIView({ symbol, mode, allowPlaceholder=true }: { symbol: string
               <Bar pct={cePct} side="ce" negative={isChange && ceV < 0} />
               <div style={{ textAlign: 'center' }}>
                 {r.isAtm
-                  ? <span style={{ background: '#3c3c3c', color: 'var(--k-bg)', fontWeight: 600, fontSize: 11.5, padding: '2px 8px', borderRadius: 4 }}>{r.strike}</span>
+                  ? <span style={{ background: '#3c3c3c', color: 'var(--k-bg)', fontWeight: 600, fontSize: 11.5, padding: '2px 8px', borderRadius: 'var(--sdl-radius-sm)' }}>{r.strike}</span>
                   : <span style={{ fontWeight: 600, color: 'var(--k-ink-1)', fontSize: 11.5, fontVariantNumeric: 'tabular-nums' }}>{r.strike}</span>}
               </div>
               <Bar pct={pePct} side="pe" negative={isChange && peV < 0} />
@@ -270,18 +269,18 @@ export function OIView({ symbol, mode, allowPlaceholder=true }: { symbol: string
               { label: 'Call ΔOI', value: (stats.ceChg > 0 ? '+' : '') + stats.ceChg.toFixed(2) },
               { label: 'Put ΔOI', value: (stats.peChg > 0 ? '+' : '') + stats.peChg.toFixed(2) },
               { label: 'PCR', value: stats.pcr ? stats.pcr.toFixed(2) : '–' },
-              { label: 'Max Pain', value: stats.maxPain },
+              { label: 'Max Pain', value: maxPain },
             ]
           : [
               { label: 'Call OI', value: stats.ceOi.toFixed(2) },
               { label: 'Put OI', value: stats.peOi.toFixed(2) },
               { label: 'PCR', value: stats.pcr ? stats.pcr.toFixed(2) : '–' },
-              { label: 'Max Pain', value: stats.maxPain },
+              { label: 'Max Pain', value: maxPain },
             ]
         ).map((s) => (
           <div key={s.label} style={{ textAlign: 'center' }}>
-            <div style={{ fontSize: 11, color: k.dim, marginBottom: 3 }}>{s.label}</div>
-            <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--k-ink-1)', fontVariantNumeric: 'tabular-nums' }}>{s.value}</div>
+            <div style={{ fontSize: 'var(--sdl-type-caption-size)', color: k.dim, marginBottom: 3 }}>{s.label}</div>
+            <div style={{ fontSize: 'var(--sdl-type-body-size)', fontWeight: 600, color: 'var(--k-ink-1)', fontVariantNumeric: 'tabular-nums' }}>{s.value}</div>
           </div>
         ))}
       </div>

@@ -164,13 +164,10 @@ function UserCard({ user, currentId, busy, onEdit, onSuspend, onReactivate, onRe
             <button className="bac-btn bac-btn-primary" disabled={busy} onClick={() => onEdit(user)}>
               Edit user
             </button>
-            {!user.active && !isPrimary && !isYou && (
-              <button type="button" className="bac-btn bac-btn-primary" disabled={busy}
-                onClick={() => {
-                  if (window.confirm(`Reactivate ${user.username}'s sign-in? Previous workspace, settings and broker trading grants remain disabled. Review permissions separately.`)) onReactivate(user);
-                }}>
-                Reactivate login
-              </button>
+            {!user.active&&!isPrimary&&!isYou&&(
+             <button type="button" className="bac-btn bac-btn-primary" disabled={busy} onClick={()=>{
+               if(window.confirm(`Reactivate ${user.username}'s sign-in? Previous workspace, settings and trading permissions remain disabled.`))onReactivate(user);
+             }}>Reactivate login</button>
             )}
             {user.active && !isPrimary && !isYou && (
               <button
@@ -239,7 +236,7 @@ export function SterlingUsersPanel({ standalone = false, initialCreate=false, on
     onSuccess:result=>{
       void qc.invalidateQueries({queryKey:KEY});
       void qc.invalidateQueries({queryKey:['admin-directory']});
-      setNotice(`Login reactivated for ${result.username}. Previously revoked workspace and settings permissions remain disabled.`);
+      setNotice(`Login reactivated for ${result.username}. Previously revoked workspace permissions remain disabled.`);
     },
     onError:(e:Error)=>setError(e.message),
   });

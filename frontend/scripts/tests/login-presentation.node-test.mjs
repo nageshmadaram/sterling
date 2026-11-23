@@ -104,7 +104,7 @@ test('sign-in removes repeated captions and MFA utilities share one icon row',as
   assert.equal(f.d.querySelector('#explanation').hidden,true);
   assert.equal(f.d.querySelector('#step-caption').hidden,true);
   assert.equal(f.d.querySelector('.brand img'),null);
-  assert.equal(f.d.querySelector('.brand').textContent,'SterlingHQ');
+  assert.equal(f.d.querySelector('.brand').textContent,'STERLINGHQ');
   assert.equal(f.d.querySelector('.signin-footnote'),null);
   await signIn(f);
   for(const id of ['open-existing','recovery-toggle','help-toggle','start-over']){

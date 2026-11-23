@@ -1,4 +1,4 @@
-/** Live, read-only PR inventory for SterlingHQ only.
+/** Live, read-only PR inventory for Sterling only.
  * Never infer test results from a workflow conclusion or treat a draft as
  * approved for merging/deployment. All data is server-fetched and timestamped.
  */
@@ -9,7 +9,6 @@ import './ChangelogPane.css';
 import './PullRequestReportPane.css';
 import {DeliveryFlowView} from './DeliveryFlowView';
 import {ReleaseControlSection} from './ReleaseControlSection';
-import {DeploymentConsole} from './DeploymentConsole';
 
 export type ReportCi={
  status:'completed'|'failed'|'in_progress'|'no_runs'|'unavailable'|'incomplete'|'not_checked';
@@ -87,8 +86,6 @@ function mergeStatus(p:ReportPR){
 export function PullRequestReportPane({compact=false}:{compact?:boolean}={}){
  const [filter,setFilter]=useState<'all'|'open'|'merged'|'draft'|'failed'|'active'>('all');
  const [search,setSearch]=useState('');
- const [checksOpen,setChecksOpen]=useState(false);
- const [operatorOpen,setOperatorOpen]=useState(false);
  const [selectedTarget,setSelectedTarget]=useState(readReportTarget);
  const chooseTarget=(value:string)=>{
   const next=value==='main'?'main':safeReportTarget(value);
@@ -128,14 +125,14 @@ export function PullRequestReportPane({compact=false}:{compact?:boolean}={}){
  const selectedPr=data?.pull_requests.find(pr=>String(pr.number)===selectedTarget);
  const fetchedAt=data?.fetched_at&&Number.isFinite(Date.parse(data.fetched_at))
   ?new Date(data.fetched_at).toLocaleString():null;
- return <section className="sterling-release-center sterling-pr-report kite-settings-hub" aria-label="SterlingHQ Pull Request Report">
+ return <section className="sterling-release-center sterling-pr-report kite-settings-hub" data-compact={compact ? "true" : undefined} aria-label="Sterling Pull Request Report">
   <div className="release-container">
    <header className="release-hero">
-    <div className="release-eyebrow" style={{textTransform:"none"}}><span className="release-live-dot" /> SterlingHQ Release Center</div>
+    <div className="release-eyebrow"><span className="release-live-dot" /> STERLING RELEASE CENTER</div>
     <div className="release-hero-title">
      <div>
-      <h2>{compact?'Pull requests':'Pull Request Report'}</h2>
-      <p>Select a PR to review its status. Release actions are available below when you need them.</p>
+      <h2>Pull Request Report</h2>
+      <p>Follow changes from GitHub to your local app, dev address and changing Cloudflare tunnel. Check the evidence at every step; merging needs separate permission and confirmation; deployment stays separate.</p>
      </div>
      <div className="release-version"><small>REPOSITORY</small><strong>sterling</strong>
       <span><a href="https://github.com/nageshmadaram/sterling/pulls" target="_blank" rel="noopener noreferrer">View GitHub pull requests</a></span>
@@ -157,16 +154,8 @@ export function PullRequestReportPane({compact=false}:{compact?:boolean}={}){
     </label>
     <p role="status">{selectedTarget==='main'?'Tracing the latest main commit; this is not production deployment evidence.':selectedPr?`Tracing PR #${selectedPr.number} · ${selectedPr.draft?'Draft':selectedPr.state==='merged'?'Merged':'Open'} · ${selectedPr.head_sha.slice(0,12)}`:'The selected PR is absent from the latest report; its stages remain unverified.'} {!data&&'PR inventory is unavailable until the server returns a valid report.'}</p>
    </div>
-   {compact?<><details className="releases-home__details" onToggle={event=>setChecksOpen(event.currentTarget.open)}><summary>Detailed PR checks and evidence</summary>
-    {checksOpen&&<><DeliveryFlowView selectedTarget={selectedTarget} onSelectTarget={chooseTarget} showConnection={false}/>
-    <ReleaseControlSection report={data||null} reportStale={!!data?.stale||query.isError} selectedTarget={selectedTarget} onSelectTarget={chooseTarget}/></>}
-   </details><details className="releases-home__details" onToggle={event=>setOperatorOpen(event.currentTarget.open)}><summary>Prepare a deployment command</summary>
-    {operatorOpen&&<DeploymentConsole report={data||null} selectedTarget={selectedTarget} selectedPr={selectedPr}/>}
-   </details></> : <>
-    <DeliveryFlowView selectedTarget={selectedTarget} onSelectTarget={chooseTarget}/>
-    <DeploymentConsole report={data||null} selectedTarget={selectedTarget} selectedPr={selectedPr}/>
-    <ReleaseControlSection report={data||null} reportStale={!!data?.stale||query.isError} selectedTarget={selectedTarget} onSelectTarget={chooseTarget}/>
-   </>}
+   <DeliveryFlowView selectedTarget={selectedTarget} onSelectTarget={chooseTarget}/>
+   <ReleaseControlSection report={data||null} reportStale={!!data?.stale||query.isError} selectedTarget={selectedTarget} onSelectTarget={chooseTarget}/>
    {query.isLoading&&!data&&<div role="status" className="release-message">Loading GitHub pull requests…</div>}
    {query.isError&&!data&&<div role="alert" className="release-message">
     Live PR report unavailable. No zero counts are inferred.

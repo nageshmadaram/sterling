@@ -2,7 +2,7 @@ import { useId, useRef, useState } from 'react';
 import type { User } from '../kite/SterlingUsersPanel';
 
 /** A single searchable account picker, with keyboard and touch selection. */
-export function UserCombobox({ users, value, onChange, label = 'SterlingHQ user', required = false }: {
+export function UserCombobox({ users, value, onChange, label = 'Sterling user', required = false }: {
   users: User[]; value: string; onChange: (id: string) => void; label?: string; required?: boolean;
 }) {
   const id = useId(), input = useRef<HTMLInputElement>(null);
@@ -26,7 +26,7 @@ export function UserCombobox({ users, value, onChange, label = 'SterlingHQ user'
     {open && <div id={`${id}-list`} role="listbox" aria-label={`${label} results`} className="admin-user-results">
       {matches.map((user, index) => <button type="button" role="option" aria-selected={value === user.id} id={`${id}-${user.id}`} key={user.id}
         className={active === index ? 'is-active' : ''} onPointerDown={event => event.preventDefault()} onClick={() => choose(user)}>
-        <span className="admin-user-initial">{user.username.slice(0, 2).toUpperCase()}</span><span><strong>{user.username}</strong><small>{user.role === 'admin' ? 'Administrator' : user.active ? 'SterlingHQ user' : 'Suspended'}</small></span><span aria-hidden>{value === user.id ? '✓' : ''}</span>
+        <span className="admin-user-initial">{user.username.slice(0, 2).toUpperCase()}</span><span><strong>{user.username}</strong><small>{user.role === 'admin' ? 'Administrator' : user.active ? 'Sterling user' : 'Suspended'}</small></span><span aria-hidden>{value === user.id ? '✓' : ''}</span>
       </button>)}{!matches.length && <p>No users match “{query}”.</p>}
     </div>}
   </div>;

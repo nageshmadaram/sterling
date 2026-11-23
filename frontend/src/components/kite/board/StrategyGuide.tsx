@@ -46,7 +46,7 @@ export function StrategyGuide({ engine, inDisclosure = false }: { engine: string
         {practice ? <div style={{ color: k.dim, marginTop: 3 }}>Open a row for research and practice details. Real orders and automatic live trading are unavailable.</div> : <div style={{ color: k.dim, marginTop: 3 }}>
           <strong style={{ color: k.text }}>1</strong> Tap a row to see the plan ·{' '}
           <strong style={{ color: k.text }}>2</strong> Press <strong style={{ color: k.green }}>B</strong> to buy it yourself ·{' '}
-          <strong style={{ color: k.text }}>3</strong> To let SterlingHQ trade for you: Tools → Connect → Algo Trade → turn ALGO on for this strategy.
+          <strong style={{ color: k.text }}>3</strong> To let Sterling trade for you: Tools → Connect → Algo Trade → turn ALGO on for this strategy.
         </div>}
       </div>
       {!inDisclosure && <button type="button" onClick={hide} aria-label="Hide this guide" style={{

@@ -29,7 +29,7 @@ export function GitHubMergePanel({number,headSha}:{number:number;headSha:string}
   }catch{setReview(null);setError('Merge was not verified. Refresh GitHub before trying again; the PR, permissions or required checks may have changed.');}
   finally{setBusy(false);}
  };
- if(!access.data?.can_merge)return <p className="delivery-caption">Merge inside SterlingHQ is available only to the designated SterlingHQ administrator.</p>;
+ if(!access.data?.can_merge)return <p className="delivery-caption">Merge inside Sterling is available only to the designated Sterling administrator.</p>;
  return <div className="delivery-setup" aria-label="Merge pull request">
   <h4>Merge PR #{number}</h4><p>Review the latest commit and GitHub requirements. This action merges source. Your existing publisher may then publish a compatible frontend automatically; backend rollout stays separate.</p>
   <button type="button" disabled={busy||!access.data.connected} onClick={()=>void inspect()}>{busy?'Checking…':'Review merge readiness'}</button>

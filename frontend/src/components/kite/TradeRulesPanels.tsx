@@ -50,9 +50,9 @@ function PerEngineEntryExit() {
 }
 
 const STOP_LIVE_HELP: Record<'broker' | 'monitor' | 'both', string> = {
-  both: 'Stop at Zerodha, and SterlingHQ watches the price too.',
+  both: 'Stop at Zerodha, and Sterling watches the price too.',
   broker: 'Stop only at Zerodha. Still works if the app is offline.',
-  monitor: 'SterlingHQ watches the price and exits. Needs the app online.',
+  monitor: 'Sterling watches the price and exits. Needs the app online.',
 };
 
 /**

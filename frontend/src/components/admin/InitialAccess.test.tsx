@@ -41,13 +41,13 @@ it('Basic is strictly media-only and does not expose Kite in the chooser',()=>{
  expect(policy.features).toEqual({kite:false,radio:true,tv:true});
  expect(policy.visibility).toEqual({kite:false,radio:true,tv:true});
  expect(Object.values(policy.configuration).every(section=>!section.visible&&section.grants.length===0)).toBe(true);
- expect(observedTier({role:'user',active:true,features:policy.features},false)).toBe('SterlingHQ Basic');
+ expect(observedTier({role:'user',active:true,features:policy.features},false)).toBe('Sterling Basic');
 });
 it('Pro has granted workspaces with no configuration mutation grants',()=>{
  const policy=presetForTier('pro');
  expect(policy.features).toEqual({kite:true,radio:true,tv:true});
  expect(hasDelegatedEditing(policy.configuration)).toBe(false);
- expect(observedTier({role:'user',active:true,features:policy.features},false)).toBe('SterlingHQ Pro');
+ expect(observedTier({role:'user',active:true,features:policy.features},false)).toBe('Sterling Pro');
 });
 it('Pro+ may edit only expressly scoped owned connections, never reveal raw secrets',()=>{
  const policy=presetForTier('pro-plus');
@@ -57,7 +57,7 @@ it('Pro+ may edit only expressly scoped owned connections, never reveal raw secr
  expect(grants.every(grant=>grant.resource_id==='own'&&grant.expires_at_ms===null)).toBe(true);
  expect(grants.some(grant=>['reveal','merge'].includes(grant.action))).toBe(false);
  expect(policy.configuration.integrations.visible).toBe(false);
- expect(observedTier({role:'user',active:true,features:policy.features},true)).toBe('SterlingHQ Pro+');
+ expect(observedTier({role:'user',active:true,features:policy.features},true)).toBe('Sterling Pro+');
 });
 it('expired, hidden and missing configuration rights never indicate Pro+ editing',()=>{
  const features={kite:true,radio:true,tv:true};

@@ -1,5 +1,5 @@
 import {useModalLayer} from '../../hooks/useModalLayer';
-import {KiteSheetGrip,useKiteSheetHeight} from './KiteExpandableSheet';
+import {KiteSheetGrip,useKiteSheetHeight,useKiteSheetClearance} from './KiteExpandableSheet';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -65,6 +65,7 @@ export function KiteSessionGuard({ onOpenAccountSettings }: { onOpenAccountSetti
   const notifiedRef = useRef(false);
   const graceTimer = useRef<number | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  useKiteSheetClearance(panelRef,mounted);
   const {height,setHeight}=useKiteSheetHeight(100);
   const [userResized, setUserResized] = useState(false);
 
@@ -304,8 +305,7 @@ export function KiteSessionGuard({ onOpenAccountSettings }: { onOpenAccountSetti
             isPending={logout.isPending}
             onRetry={() => logout.mutate(undefined, {onSuccess:()=>notifyOrder({kind:'complete',title:'Kite logged out',message:'Your SterlingHQ login is still active.'})})}
             onDisconnect={() => {
-              // Explicit opt-out must target the account verified by the
-              // connected status, never another account chosen for login.
+              // Use the confirmed active Kite identity, never the login picker.
               if (!status?.account_id) return;
               logout.mutate({
                 account_id: status.account_id,
@@ -327,9 +327,7 @@ export function KiteSessionGuard({ onOpenAccountSettings }: { onOpenAccountSetti
           />}
           {connected && logout.error && !protectedLogout && <div className="kite-session-error" role="alert">
              <p>{logout.error.message}</p>
-             <button type="button" disabled={logout.isPending} onClick={()=>logout.mutate()}>
-               Retry Kite logout
-             </button>
+             <button type="button" disabled={logout.isPending} onClick={()=>logout.mutate()}>Retry Kite logout</button>
              <button type="button" disabled={logout.isPending} onClick={()=>{
                void signOutThisBrowser(disconnectPushDevice).then(()=>window.location.reload());
              }}>Sign out of SterlingHQ instead · keep Kite connected</button>

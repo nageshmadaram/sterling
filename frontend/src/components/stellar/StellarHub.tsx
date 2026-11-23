@@ -26,8 +26,8 @@ export function StellarHub({session, onNavigate, githubAllowed=false}: {githubAl
   return <main id="sterling-main" className="st-hub" aria-label="SterlingHQ workspace hub" tabIndex={-1}>
     <header className="st-page-heading sx-hub-hero" data-experience={available.includes('kite')?'connected':'media'}>
       <div className="sx-hub-hero-content">
-        <p className="st-eyebrow" style={{textTransform:'none'}}>Your SterlingHQ experience</p>
-        <h1>Welcome{name ? `, ${name}` : ' to SterlingHQ'}.</h1>
+        <p className="st-eyebrow">YOUR STERLING EXPERIENCE</p>
+        <h1>Welcome{name ? `, ${name}` : ' to Sterling'}.</h1>
         <p>{hubIntroduction(available)}</p>
         <span className="sx-hub-availability">{available.length} {available.length===1?'workspace':'workspaces'} available</span>
       </div>

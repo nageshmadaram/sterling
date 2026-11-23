@@ -27,8 +27,6 @@
 @keyframes i8l-shimmer{from{background-position:100% 0}to{background-position:-100% 0}}
 @keyframes i8l-spin{to{transform:rotate(360deg)}}
 @media (max-width:640px){.i8l{--i8l-art:104px;padding:20px 12px}.i8l--large{--i8l-art:136px}.i8l--fullscreen{--i8l-art:160px}.i8l--small{--i8l-art:44px}.i8l-phrase{font-size:14px}}
-@media (prefers-reduced-motion:reduce){.i8l-art,.i8l-halo,.i8l-still,.i8l-art .clay-still,.i8l-phrase-text,.i8l-spinner{animation:none}.i8l-phrase-text{color:var(--k-text,inherit);background:none}}
-.i8l--reduced .i8l-art,.i8l--reduced .i8l-halo,.i8l--reduced .i8l-still,.i8l--reduced .i8l-phrase-text{animation:none}
 .i8l--reduced .i8l-phrase-text{color:var(--k-text,inherit);background:none}
 
 /* Settings: loader preferences */
@@ -58,3 +56,5 @@
 .i8l-art-fallback{position:absolute;inset:0;margin:auto}
 .i8lp-glyph canvas{height:28px!important;width:28px!important}
 .i8lp-pick canvas{width:100%!important;height:100%!important}
+@media (prefers-reduced-motion:reduce){.i8l-art,.i8l-halo,.i8l-still,.i8l-art .clay-still,.i8l-phrase-text,.i8l-spinner{animation:none}.i8l-phrase-text{color:var(--k-text,inherit);background:none}}
+.i8l--reduced .i8l-art,.i8l--reduced .i8l-halo,.i8l--reduced .i8l-still,.i8l--reduced .clay-still,.i8l--reduced .i8l-spinner,.i8l--reduced .i8l-phrase-text{animation:none}

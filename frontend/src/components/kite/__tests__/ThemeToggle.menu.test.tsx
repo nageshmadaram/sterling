@@ -8,7 +8,7 @@ afterEach(()=>{cleanup();useAppearance.getState().replace(DEFAULT_APPEARANCE);})
 it('opens with exactly the Sterling themes',()=>{
  render(<ThemeToggle/>);
  fireEvent.click(screen.getByRole('button',{name:'Choose theme'}));
- expect(screen.getAllByRole('menuitemradio').map(el=>el.textContent?.replace('✓','').trim())).toEqual(['SterlingHQ Control','SterlingHQ Control Dark','LightV2','☀ Light','☾ Dark','◈ Europe','✦ Magic','✦ Magic Dark','◈ Stellar','◈ Stellar Dark','◐ Meridian','◐ Meridian Dark']);
+ expect(screen.getAllByRole('menuitemradio').map(el=>el.textContent?.replace('✓','').trim())).toEqual(['Sterling Control','Sterling Control Dark','LightV2','☀ Light','☾ Dark','◈ Europe','✦ Magic','✦ Magic Dark','◈ Stellar','◈ Stellar Dark','◐ Meridian','◐ Meridian Dark']);
 });
 
 it('navigates built-in themes by keyboard and restores trigger focus',()=>{
@@ -16,9 +16,9 @@ it('navigates built-in themes by keyboard and restores trigger focus',()=>{
  const trigger=screen.getByRole('button',{name:'Choose theme'});
  fireEvent.click(trigger);
  fireEvent.keyDown(document,{key:'Home'});
- expect(screen.getByRole('menuitemradio',{name:/^SterlingHQ Control$/})).toHaveFocus();
+ expect(screen.getByRole('menuitemradio',{name:/^Sterling Control$/})).toHaveFocus();
  fireEvent.keyDown(document,{key:'ArrowDown'});
- expect(screen.getByRole('menuitemradio',{name:/^SterlingHQ Control Dark$/})).toHaveFocus();
+ expect(screen.getByRole('menuitemradio',{name:/^Sterling Control Dark$/})).toHaveFocus();
  fireEvent.keyDown(document,{key:'ArrowDown'});
  expect(screen.getByRole('menuitemradio',{name:/^LightV2$/})).toHaveFocus();
  fireEvent.keyDown(document,{key:'ArrowDown'});
@@ -40,9 +40,9 @@ it('navigates built-in themes by keyboard and restores trigger focus',()=>{
  fireEvent.keyDown(document,{key:'ArrowDown'});
  expect(screen.getByRole('menuitemradio',{name:/^Meridian Dark$/})).toHaveFocus();
  fireEvent.keyDown(document,{key:'ArrowDown'});
- expect(screen.getByRole('menuitemradio',{name:/^SterlingHQ Control$/})).toHaveFocus();
+ expect(screen.getByRole('menuitemradio',{name:/^Sterling Control$/})).toHaveFocus();
  fireEvent.keyDown(document,{key:'ArrowDown'});
- expect(screen.getByRole('menuitemradio',{name:/^SterlingHQ Control Dark$/})).toHaveFocus();
+ expect(screen.getByRole('menuitemradio',{name:/^Sterling Control Dark$/})).toHaveFocus();
  fireEvent.keyDown(document,{key:'ArrowDown'});
  expect(screen.getByRole('menuitemradio',{name:/^LightV2$/})).toHaveFocus();
  fireEvent.keyDown(document,{key:'ArrowDown'});

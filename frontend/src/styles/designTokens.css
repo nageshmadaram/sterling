@@ -70,9 +70,9 @@
   --focus-ring-glow: 0 0 0 3px rgba(16, 185, 129, 0.35);
 
   --elevation-1: 0 1px 3px rgba(0, 0, 0, 0.4), 0 1px 2px rgba(0, 0, 0, 0.3);
-  --elevation-2: 0 4px 8px -1px rgba(0, 0, 0, 0.5), 0 2px 4px -1px rgba(0, 0, 0, 0.3);
+  --elevation-2: 0 4px 8px -1px var(--sdl-rgba-legacy-003), 0 2px 4px -1px rgba(0, 0, 0, 0.3);
   --elevation-3: 0 12px 20px -3px rgba(0, 0, 0, 0.6), 0 4px 6px -2px rgba(0, 0, 0, 0.4);
-  --elevation-overlay: 0 24px 38px -5px rgba(0, 0, 0, 0.7), 0 10px 12px -5px rgba(0, 0, 0, 0.5);
+  --elevation-overlay: 0 24px 38px -5px rgba(0, 0, 0, 0.7), 0 10px 12px -5px var(--sdl-rgba-legacy-003);
   --elevation-glow: 0 0 20px rgba(16, 185, 129, 0.3);
 }
 

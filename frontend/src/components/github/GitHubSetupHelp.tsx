@@ -6,12 +6,12 @@ export function gitHubSetupError(error:unknown,fallback:string){
  return detail&&detail.length<=400?fallback+' '+detail:fallback;
 }
 
-/** Setup is owned by the designated SterlingHQ administrator. */
+/** Setup is owned by the designated Sterling administrator. */
 export function GitHubSetupHelp({audience='admin'}:{audience?:'admin'|'user'}){
- if(audience==='user')return <p>GitHub is managed by your SterlingHQ administrator. You do not need a GitHub account or a separate sign-in to view permitted repository information.</p>;
+ if(audience==='user')return <p>GitHub is managed by your Sterling administrator. You do not need a GitHub account or a separate sign-in to view permitted repository information.</p>;
  return <div className="github-setup-help">
   <h4>Set up once as the repository owner</h4>
-  <p>The repository owner registers and installs one App. The designated SterlingHQ admin saves it here and controls viewing access. Users do not register or sign in to GitHub.</p>
+  <p>The repository owner registers and installs one App. The designated Sterling admin saves it here and controls viewing access. Users do not register or sign in to GitHub.</p>
   <div className="github-setup-links">
    <a href="https://github.com/settings/apps/new" target="_blank" rel="noopener noreferrer">Register a GitHub App ↗</a>
    <a href="https://github.com/settings/apps" target="_blank" rel="noopener noreferrer">Manage existing GitHub Apps ↗</a>
@@ -23,8 +23,8 @@ export function GitHubSetupHelp({audience='admin'}:{audience?:'admin'|'user'}){
    <li>Repository permissions: Contents: Read and write; Pull requests, Actions, Checks, Commit statuses and Administration: Read-only. Metadata read access is automatic. Reading uses read-only tokens; merging uses a separate Contents write token. GitHub branch rules still apply.</li>
    <li>Limit installation to your account. Choose Install App → nageshmadaram → Only select repositories → sterling. Approve updated permissions if reusing an App.</li>
    <li>In App settings, copy the public Client ID starting Iv1. or Iv23. Under Private keys, choose Generate a private key and download the PEM file. Do not share the key in chat.</li>
-   <li>Here, enter the Client ID, choose that PEM file and click Test &amp; save shared connection. SterlingHQ tests access before replacing a working connection and renews access automatically.</li>
+   <li>Here, enter the Client ID, choose that PEM file and click Test &amp; save shared connection. Sterling tests access before replacing a working connection and renews access automatically.</li>
    <li>Under Users → Access → GitHub &amp; integrations, enable Allow GitHub viewing. Readers can open the GitHub reports page without Kite access or their own GitHub sign-in. Configuration and merging stay admin-only.</li>
-  </ol><p>GitHub records merges as App actions. SterlingHQ records the requesting admin in its audit history. Disconnect removes SterlingHQ’s saved App key; uninstall the App or revoke its key on GitHub to revoke access there too.</p></details>
+  </ol><p>GitHub records merges as App actions. Sterling records the requesting admin in its audit history. Disconnect removes Sterling’s saved App key; uninstall the App or revoke its key on GitHub to revoke access there too.</p></details>
  </div>;
 }

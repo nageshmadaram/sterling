@@ -21,7 +21,7 @@ function status(target?: Target): string {
   return target.reachable ? 'Reachable' : 'Not reachable yet';
 }
 
-/** The link users open to press Start once, so the SterlingHQ bot may message them. */
+/** The link users open to press Start once, so the Sterling bot may message them. */
 export function BotLink() {
   const query = useQuery({ queryKey: ['system-telegram'], queryFn: () => api.get<SystemBot>('/api/v1/kite/telegram/system'), retry: false });
   const [copied, setCopied] = useState(false);
@@ -29,7 +29,7 @@ export function BotLink() {
   if (!link) return null;
   return <p className="admin-bot-link"><strong>Administrator bot only.</strong> The link <a href={link} target="_blank" rel="noreferrer">{link}</a>{' '}
     <button className="bac-btn" type="button" onClick={() => { void navigator.clipboard?.writeText(link); setCopied(true); }}>{copied ? 'Copied' : 'Copy link'}</button>{' '}
-    is for the administrator. Do not enroll customers through the administrator bot. Configure the shared SterlingHQ-user bot under Administration → Telegram → Bot connections instead.</p>;
+    is for the administrator. Do not enroll customers through the administrator bot. Configure the shared Sterling-user bot under Administration → Telegram → Bot connections instead.</p>;
 }
 
 /** Replace a saved destination's token or chat in place (after a BotFather /revoke), then test it. */
@@ -69,7 +69,7 @@ export function SystemTelegramBot() {
   const bot = query.data;
   const locked = bot?.env_overrides.bot_token;
   return <article className="admin-connection" aria-label="System Telegram bot"><h3>System bot</h3>
-    <p>Administrator control and platform diagnostics only. Customer account details must never flow to this bot. Use one separate SterlingHQ-user bot for all users, with individually verified identities and administrator-approved features.</p>
+    <p>Administrator control and platform diagnostics only. Customer account details must never flow to this bot. Use one separate Sterling-user bot for all users, with individually verified identities and administrator-approved features.</p>
     {query.isLoading && <p role="status">Loading…</p>}{query.isError && <p role="alert">{query.error.message}</p>}
     {bot && <p>{bot.configured ? `Token •••${bot.token_hint} · chat ${bot.chat_id}${bot.verified ? ' · last test accepted' : ''}` : 'Not configured'}{bot.bot_username ? ` · @${bot.bot_username}` : ''}{bot.source === 'environment' ? ' · set in backend/.env' : ''}</p>}
     <p>Previous delivery verification does not prove /menu polling works now. Check the live bot connection independently from sending a test message.</p>
@@ -93,14 +93,14 @@ export function SystemTelegramBot() {
     <form className="admin-secret-form" onSubmit={e => { e.preventDefault(); save.mutate(); }}>
       <label>New bot token<input className="bac-input" type="password" autoComplete="new-password" maxLength={512} placeholder="From @BotFather · 123456789:ABC-DEF…" value={token} onChange={e => setToken(e.target.value)} /></label>
       <label>New chat ID<input className="bac-input" maxLength={128} disabled={bot?.env_overrides.chat_id} placeholder={bot?.chat_id ? `Leave blank to keep ${bot.chat_id}` : 'Your chat ID'} value={chat} onChange={e => setChat(e.target.value)} /></label>
-      <p>SterlingHQ sends a confirmation message first and saves only if Telegram accepts it.</p>
+      <p>Sterling sends a confirmation message first and saves only if Telegram accepts it.</p>
       <button className="bac-btn bac-btn-primary" disabled={save.isPending || (!token && !chat)}>{save.isPending ? 'Checking with Telegram…' : 'Test and save'}</button>
       {save.error && <p role="alert">{save.error.message}</p>}{save.isSuccess && <p role="status">Saved. Check Telegram for the confirmation message.</p>}
     </form>}
   </article>;
 }
 
-/** Link (or re-point) a user's chat on the SterlingHQ bot. No bot token is needed. */
+/** Link (or re-point) a user's chat on the Sterling bot. No bot token is needed. */
 function LinkChat({ userId, current, onDone }: { userId: string; current?: Target; onDone?: () => void }) {
   const refresh = useRefresh(userId);
   const [chat, setChat] = useState('');
@@ -111,7 +111,7 @@ function LinkChat({ userId, current, onDone }: { userId: string; current?: Targe
     <label>Telegram chat ID<input className="bac-input" inputMode="numeric" maxLength={21} placeholder="e.g. 123456789" value={chat} onChange={e => setChat(e.target.value)} /></label>
     <button className="bac-btn bac-btn-primary" disabled={link.isPending || !valid}>{link.isPending ? 'Linking…' : current ? 'Change chat' : 'Link chat'}</button>
     {link.error && <p role="alert">{link.error.message}</p>}
-    {link.data && <p role="status">{link.data.reachable ? 'Linked. SterlingHQ sent a confirmation to that chat.' : 'Linked, but Telegram did not deliver yet: the user must open the bot and tap Start, then press Send test.'}</p>}
+    {link.data && <p role="status">{link.data.reachable ? 'Linked. Sterling sent a confirmation to that chat.' : 'Linked, but Telegram did not deliver yet: the user must open the bot and tap Start, then press Send test.'}</p>}
   </form>;
 }
 
@@ -126,7 +126,7 @@ export function UserTelegram({ userId }: { userId: string }) {
   const sterlingBot = query.data?.targets.find(t => t.system_bot);
   return <div className="admin-connections-layout"><div>{query.isLoading && <p role="status">Loading destinations…</p>}{query.isError && <p role="alert">{query.error.message}</p>}
     {query.data?.targets.map(target => <article className="admin-connection" key={target.id}><h3>{target.label}</h3><p>Recipient: {target.chat_id}</p>
-      <p>{status(target)} · {target.system_bot ? 'SterlingHQ bot' : `Own bot ${target.bot_token_set ? `•••${target.bot_token_hint || ''}` : 'token not configured'}`}</p>
+      <p>{status(target)} · {target.system_bot ? 'Sterling bot' : `Own bot ${target.bot_token_set ? `•••${target.bot_token_hint || ''}` : 'token not configured'}`}</p>
       {target.credential_error && <p role="alert">{target.credential_error}</p>}
       <TargetEdit path={path} userId={userId} target={target} />{' '}
       <button className="bac-btn" disabled={remove.isPending} onClick={() => { if (window.confirm(`Stop Telegram alerts to ${target.label} (${target.chat_id})?`)) remove.mutate(target.id); }}>Remove</button></article>)}
@@ -139,7 +139,7 @@ export function UserTelegram({ userId }: { userId: string }) {
           <label>Destination label<input className="bac-input" required maxLength={100} value={label} onChange={e => setLabel(e.target.value)} /></label>
           <label>Bot token<input className="bac-input" type="password" required autoComplete="new-password" maxLength={512} value={token} onChange={e => setToken(e.target.value)} /></label>
           <label>Recipient chat ID<input className="bac-input" required maxLength={128} value={chat} onChange={e => setChat(e.target.value)} /></label>
-          <p>Only for a bot other than the SterlingHQ bot. Saving does not send a message.</p>
+          <p>Only for a bot other than the Sterling bot. Saving does not send a message.</p>
           <button className="bac-btn bac-btn-primary" disabled={save.isPending}>Save destination</button>
           {save.error && <p role="alert">{save.error.message}</p>}{save.isSuccess && <p role="status">Destination saved. No test message was sent.</p>}
         </form></details>
@@ -147,15 +147,15 @@ export function UserTelegram({ userId }: { userId: string }) {
     </div></div>;
 }
 
-/** Invitation contains NO MFA QR or secret; those exist only in SterlingHQ after sign-in. */
+/** Invitation contains NO MFA QR or secret; those exist only in Sterling after sign-in. */
 export function UserMfaSetupInvite({ userId }: { userId: string }) {
   const invite = useMutation({mutationFn: () => api.post<{sent:boolean;message:string}>(
     `/api/v1/admin/users/${encodeURIComponent(userId)}/telegram/mfa/setup-invite`, {}),
   });
   return <section className="admin-connection" aria-label="Authenticator setup invitation">
     <h3>Authenticator setup</h3>
-    <p>Invite this user to configure SterlingHQ MFA through their verified user-bot chat. The setup QR and manual key are displayed only after they sign in to SterlingHQ.</p>
-    <p>Only a separate, reachable SterlingHQ-user bot is allowed. The administrator bot cannot deliver account-setup secrets or links for another user.</p>
+    <p>Invite this user to configure Sterling MFA through their verified user-bot chat. The setup QR and manual key are displayed only after they sign in to Sterling.</p>
+    <p>Only a separate, reachable Sterling-user bot is allowed. The administrator bot cannot deliver account-setup secrets or links for another user.</p>
     <button type="button" className="bac-btn bac-btn-primary" disabled={invite.isPending}
       onClick={() => invite.mutate()}>
       {invite.isPending ? 'Sending invitation…' : 'Send secure MFA setup invitation'}

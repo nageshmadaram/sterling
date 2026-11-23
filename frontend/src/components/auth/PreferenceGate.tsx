@@ -33,7 +33,7 @@ function PreferenceSyncNotice() {
  return createPortal(<ToastStack label="Settings sync">
   <Toast data-testid="sterling-preference-save-error" tone={status.transient?'warning':'critical'}
    role={status.transient?'status':'alert'}
-   title={status.transient?'Settings will sync when SterlingHQ is back':'Settings not saved to your account'}
+   title={status.transient?'Settings will sync when Sterling is back':'Settings not saved to your account'}
    actions={<Button variant="tertiary" size="compact" onClick={retry}>Retry saving UI settings</Button>}>
    {status.error}
   </Toast>

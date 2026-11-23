@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from 'react';
+import {useEffect, useMemo, useRef, useState} from 'react';
 import {createPortal} from 'react-dom';
 import {Glyph} from '../../art/glyphs/Glyph';
 import {useModalLayer} from '../../hooks/useModalLayer';
@@ -11,8 +11,15 @@ export function StellarCommandPalette({open, onClose, commands}: {open: boolean;
   const panel = useRef<HTMLDivElement>(null);
   useModalLayer(open, panel, onClose);
   useEffect(() => {if (open) {setQuery(''); setSelected(0);}}, [open]);
-  const words = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
-  const matches = commands.filter(command => words.every(word => `${command.title} ${command.description} ${command.group}`.toLocaleLowerCase().includes(word)));
+  const matches = useMemo(() => {
+    if (!open) return [];
+    const words = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) return commands;
+    return commands.filter(command => {
+      const text = `${command.title} ${command.description} ${command.group}`.toLocaleLowerCase();
+      return words.every(word => text.includes(word));
+    });
+  }, [commands, open, query]);
   const active = Math.min(selected, Math.max(0, matches.length - 1));
   useEffect(() => {
     if (open) panel.current?.querySelector(`[data-command-index="${active}"]`)?.scrollIntoView({block:'nearest'});
@@ -22,7 +29,8 @@ export function StellarCommandPalette({open, onClose, commands}: {open: boolean;
   return createPortal(<div className="st-modal-backdrop st-command-backdrop" onClick={event => {if (event.target === event.currentTarget) onClose();}}>
     <div ref={panel} role="dialog" aria-modal="true" aria-label="SterlingHQ command palette" className="st-command" tabIndex={-1}>
       <div className="st-command-search"><Glyph name="search" size={20}/><input role="combobox" aria-label="Search SterlingHQ" aria-autocomplete="list" aria-expanded="true" aria-controls="stellar-command-results" aria-activedescendant={matches[active] ? `st-command-${matches[active].id}` : undefined} value={query} onChange={event => {setQuery(event.target.value); setSelected(0);}} placeholder="Search workspaces, tools and actions…" onKeyDown={event => {
-        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {event.preventDefault(); setSelected(index => matches.length ? (index + (event.key === 'ArrowDown' ? 1 : -1) + matches.length) % matches.length : 0);}
+        if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {event.preventDefault(); setSelected(matches.length ? (active + (event.key === 'ArrowDown' ? 1 : -1) + matches.length) % matches.length : 0);}
         if (event.key === 'Enter' && matches[active]) {event.preventDefault(); run(matches[active]);}
       }}/><button type="button" aria-label="Close command palette" onClick={onClose}><kbd>Esc</kbd></button></div>
       <div className="st-command-list" id="stellar-command-results" role="listbox" aria-label="Matching commands">

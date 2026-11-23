@@ -1,3 +1,4 @@
+import {BRAND_NAME,BRAND_WORDMARK} from '../config/brand';
 import {WorkbenchPreferenceOwner} from '../components/stellar/WorkbenchPreferenceOwner';
 import {ControlHome} from '../control/ControlHome';
 import {isControlPreset} from '../styles/controlTheme';
@@ -26,7 +27,6 @@ import { hasUnsavedDraft } from '../components/kite/config/unsavedDraftGuard';
 import { SterlingLogo } from '../components/SterlingLogo';
 import { WorkspaceChooser, WorkspaceDialog, WORKSPACE_NAMES, type Workspace } from '../components/WorkspaceChooser';
 import {StellarAppShell} from '../components/stellar/StellarAppShell';
-import {LegacyWorkspaceNavigation} from '../components/navigation/LegacyWorkspaceNavigation';
 import {canOpenKiteNavigation,useExperienceOptions} from '../store/useExperienceOptions';
 import {useKiteSettings} from '../store/useKiteSettings';
 import {RouteBreadcrumbs} from '../components/navigation/RouteBreadcrumbs';
@@ -78,7 +78,18 @@ export function WorkspaceRouter() {
   useMediaBackBoundary(destination==='radio'||destination==='tv'?destination:null,mediaBack);
   useMobileBackLayer(destination==='radio'&&radioNavDepth>0,mediaBack,`echo-nav-${radioNavDepth}`);
   useMobileBackLayer(destination==='tv'&&tvNavDepth>0,mediaBack,`tv-nav-${tvNavDepth}`);
-  const policy = useQuery({ queryKey: ['sterling-session-policy'], queryFn: ({signal}) => api.get<SessionPolicy>('/api/v1/auth/me',{signal}), staleTime: 5000, refetchInterval: 10_000, refetchOnWindowFocus: true, retry: (count,error) => ![401,403].includes((error as Error & {status?:number}).status||0)&&count<2, retryDelay: count=>Math.min(500*2**count,2000) });
+  // A rejected background refetch may retain the old successful data; the
+  // authorization decision must use the latest authoritative error as well.
+  // Keep network errors separate so an interrupted poll does not force logout.
+  const policy = useQuery({
+    queryKey: ['sterling-session-policy'],
+    queryFn: ({signal}) => api.get<SessionPolicy>('/api/v1/auth/me',{signal}),
+    staleTime: 5000,
+    refetchInterval: 10_000,
+    refetchOnWindowFocus: true,
+    retry: (count,error) => ![401,403].includes((error as Error & {status?:number}).status||0)&&count<2,
+    retryDelay: count=>Math.min(500*2**count,2000),
+  });
   const capabilities=useConfigurationCapabilities();
   const accessInterrupted=(policy.error as Error & {code?:string}|null)?.code==='READ_TIMEOUT'||policy.error?.name==='AbortError';
   const denied=[401,403].includes((policy.error as Error & {status?:number}|null)?.status||0);
@@ -102,8 +113,8 @@ export function WorkspaceRouter() {
       try { localStorage.setItem('sterling_current_workspace',current); } catch {}
     }
     const kiteVisible=current==='kite'&&session?.features.kite&&session.visibility?.kite!==false;
-    const title = kiteVisible ? 'Arc' : current === 'kite' ? '' : current === 'tv' ? 'Space TV' : current === 'radio' ? 'Echo Radio' : current === 'administration' ? 'Administration' : current === 'github' ? 'Releases' : '';
-    document.title = appearance.interfaceGuidelines && title ? `${title} | SterlingHQ` : 'SterlingHQ';
+    const title = kiteVisible ? 'KITE' : current === 'kite' ? '' : current === 'tv' ? 'Space TV' : current === 'radio' ? 'Echo Radio' : current === 'administration' ? 'Administration' : current === 'github' ? 'Releases' : '';
+    document.title = appearance.interfaceGuidelines && title ? `${title} | ${BRAND_NAME}` : BRAND_NAME;
     if (!appearance.interfaceGuidelines) return;
     const frame = window.requestAnimationFrame(syncBrowserChrome);
     return () => window.cancelAnimationFrame(frame);
@@ -139,8 +150,6 @@ export function WorkspaceRouter() {
       ? (priorPath || (typeof window.history.state?.sterlingReleasesReturnTo==='string'
           ? window.history.state.sterlingReleasesReturnTo : null))
       : null;
-    // Consuming the one-time welcome flag avoids reopening another user's
-    // first-login dialog on Back/Forward after selecting a workspace.
     consumeFreshLoginWorkspaceChooser();
     window.history.pushState(next==='github'
       ? {sterlingReleasesEntry:true,sterlingReleasesReturnTo:returnPath}
@@ -273,18 +282,20 @@ export function WorkspaceRouter() {
       !!session?.features[current] && session?.visibility?.[current] !== false);
   const availableWorkspaces = FEATURES.filter(feature =>
     session?.features[feature] && session?.visibility?.[feature] !== false);
-  // Root-page hardware Back is always an authenticated in-app transition.
+  // Root-page hardware Back needs the history sentinel installed by
+  // useMobileBackLayer; otherwise a direct mobile Back can leave the app.
+  // Root closures navigate only to another authorized in-app route.
   // Nested KITE sheets and utility pages register above these boundaries,
   // so Back dismisses details first and never falls through to a login page.
-  useMobileBackLayer(!!session&&allowed&&!!information,backFromInformation,'information-root-page',false);
-  useMobileBackLayer(!!session&&allowed&&current==='kite',()=>navigate('hub'),'kite-root-page',false);
-  useMobileBackLayer(!!session&&allowed&&current==='github',backFromReleases,'releases-root-page',false);
+  useMobileBackLayer(!!session&&allowed&&!!information,backFromInformation,'information-root-page');
+  useMobileBackLayer(!!session&&allowed&&current==='kite',()=>navigate('hub'),'kite-root-page');
+  useMobileBackLayer(!!session&&allowed&&current==='github',backFromReleases,'releases-root-page');
   useMobileBackLayer(!!session&&allowed&&current==='administration',
     ()=>navigate(session?.features.kite&&session.visibility?.kite!==false?'kite':'hub'),
-    'administration-root-page',false);
+    'administration-root-page');
   const page = <>
     {policy.isLoading || (current==='github'&&capabilities.isLoading) ? <StartupPending/> : !session ? <main className="workspace-state"><h1>{accessInterrupted?'Reconnecting to SterlingHQ':'Access could not be verified'}</h1><p role="alert">{accessInterrupted?'SterlingHQ could not finish the access check. Retry to verify your connection.':policy.error?.message || 'Try the connection again.'}</p><button onClick={() => void policy.refetch()}>Retry</button></main> :
-      <PreferenceGate key={session.user_id} userId={session.user_id}>
+      <PreferenceGate key={`workspace-policy:${session.user_id}`} userId={session.user_id}>
         <WorkbenchPreferenceOwner userId={session.user_id}/>
         <WorkspaceEntryChooser key={`${session.user_id}:${destination}`} startup={destination === 'home' && !session.administrator} open={chooserOpen}
           onClose={() => setChooserOpen(false)}>{dialogChooser}</WorkspaceEntryChooser>
@@ -304,20 +315,21 @@ export function WorkspaceRouter() {
     {/* Account editing has its own authenticated API. Preserve a crop/draft
         across a failed workspace-policy poll; protected workspaces above
         still fail closed until the current policy can be verified. */}
-    {session && <ProfileMenu key={session.user_id} hiddenTrigger mediaKind={current==='tv'||current==='radio'?current:undefined} />}
+    {session && <ProfileMenu key={`profile-menu:${session.user_id}`} hiddenTrigger mediaKind={current==='tv'||current==='radio'?current:undefined} />}
   </>;
+  // Hard authorization boundary: on an authoritative identity refusal,
+  // unmount the ENTIRE workspace shell, including any retained desktop media
+  // players, iframe state, drawers, and workspace-specific controls.
+  // Keeping the shell mounted while merely swapping its children can leave
+  // previously committed media subtrees observable during concurrent updates.
+  if (denied) return <main className="workspace-state" data-testid="sterling-access-revoked">
+    <h1>Access could not be verified</h1>
+    <p role="alert">Your session no longer authorizes this workspace. Verify your account before continuing.</p>
+    <button type="button" onClick={() => void policy.refetch()}>Retry</button>
+  </main>;
   return <StellarAppShell enabled={navigationShell} current={current} session={session}
     allowed={allowed} githubAllowed={githubAllowed} utilityInfo={!!information} utilityInfoPage={information} verifiedAt={policy.dataUpdatedAt} onNavigate={navigate}
-    onChoose={() => setChooserOpen(true)} legacyHeader={(current !== 'kite' || !allowed) && <header className="workspace-header">{session&&<LegacyWorkspaceNavigation
-      current={current}
-      granted={{
-        kite:!!session?.features.kite&&session.visibility?.kite!==false,
-        radio:!!session?.features.radio&&session.visibility?.radio!==false,
-        tv:!!session?.features.tv&&session.visibility?.tv!==false,
-      }}
-      administrator={!!session?.administrator} githubAllowed={githubAllowed}
-      onNavigate={navigate} onInformation={openInformation}
-      onChoose={()=>setChooserOpen(true)}/>}<button type="button" className="workspace-wordmark" aria-label="Choose workspace" onClick={() => setChooserOpen(true)}><span className="sterling-brand-text">SterlingHQ</span></button>
+    onChoose={() => setChooserOpen(true)} legacyHeader={(current !== 'kite' || !allowed) && <header className="workspace-header"><button type="button" className="workspace-wordmark" aria-label="Choose workspace" onClick={() => setChooserOpen(true)}><SterlingLogo size={26}/><span className="sterling-brand-text">{BRAND_WORDMARK}</span></button>
       <span className="workspace-current workspace-active-name" data-testid="workspace-active-name">{(current==='kite'&&(!session?.features.kite||session.visibility?.kite===false) ? 'Access restricted' : FEATURES.includes(current as Feature) ? WORKSPACE_NAMES[current as Feature] : current === 'administration' ? 'Administration' : current === 'github' ? 'GitHub' : current === 'home' ? 'Workspaces' : '')}</span>
       <div id="workspace-toolbar" className="workspace-personal"/><AccountMenu mediaKind={current === 'tv' || current === 'radio' ? current : undefined}/>
     </header>}>{page}</StellarAppShell>;
@@ -332,8 +344,6 @@ function WorkspaceEntryChooser({startup, open, onClose, children}: {
   // Meridian's own home is already a workspace list/cards (meridianHome), so a
   // second chooser on top of it would be redundant.
   const meridian = useAppearance(state => isMeridianPreset(state.settings.preset));
-  // A verified fresh MFA login always opens the chooser, including for admins.
-  // Returning sessions still honor their normal start-screen preference.
   const [freshLoginEntry] = useState(isFreshLoginWorkspaceChooser);
   const [offerEntry] = useState(() => startup && !accountSectionFromLocation());
   const [dismissed, setDismissed] = useState(false);

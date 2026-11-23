@@ -1,6 +1,6 @@
+import {BRAND_NAME} from '../../config/brand';
 import {applyAppearance,useAppearance,useInterfaceGuidelines} from '../../appearance/store';
 import {useTheme} from '../../store/useStore';
-import * as QRCode from 'qrcode';
 import {consumeEarlyStartup} from '../../utils/earlyStartup';
 import {useStartupPending} from '../StartupCurtain';
 import {preloadDestination,prepareVerifiedStartup,clearStartupPreparation} from '../../utils/startupPreparation';
@@ -218,7 +218,10 @@ export function LoginGate({ children }: { children: ReactNode }) {
     setPhase('mfa');
     if (value.setup_required) {
       try {
-        const setup = await beginSterlingEnrollment(value.challenge_token);
+        const [setup, QRCode] = await Promise.all([
+          beginSterlingEnrollment(value.challenge_token),
+          import('qrcode'),
+        ]);
         if (epoch !== challengeEpoch.current) return;
         const qr = await QRCode.toDataURL(setup.otpauth_uri, {width: 192, margin: 2, errorCorrectionLevel: 'M'});
         if (epoch !== challengeEpoch.current) return;
@@ -275,9 +278,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
     qc.clear();
     prepareVerifiedStartup(qc, session);
     explicitSignIn.current = false;
-    // MFA completed for a new identity: never resume a prior user's `next`,
-    // account-sheet query, or previously forbidden workspace. Offer the chooser
-    // after the verified policy is installed, including for administrators.
+    // New verified identity must not inherit previous-account next/account routes.
     enterFreshLoginWorkspaceChooser();
     setPassword(''); setMfaCode(''); setChallenge(''); setEnrollment(null);setEnrollmentQr('');
     setPhase('ready');
@@ -426,7 +427,7 @@ export function LoginGate({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (phase !== 'login') return;
-    document.title = enhanced ? 'Sign in | SterlingHQ' : 'SterlingHQ';
+    document.title = enhanced ? `Sign in | ${BRAND_NAME}` : BRAND_NAME;
     if(!enhanced)return;
     const frame = requestAnimationFrame(syncBrowserChrome);
     return () => cancelAnimationFrame(frame);
@@ -516,13 +517,13 @@ export function LoginGate({ children }: { children: ReactNode }) {
     <form onSubmit={submit} className="signin-card" aria-busy={enhanced ? submitting : undefined} aria-describedby={enhanced && error ? 'sterling-signin-error' : undefined} aria-label="SterlingHQ login">
       <h1>Sign in</h1>
       <label htmlFor="sterling-username">Username</label>
-      <input ref={usernameInput} aria-invalid={enhanced && usernameInvalid || undefined} aria-describedby={enhanced && error ? 'sterling-signin-error' : undefined} id="sterling-username" name={enhanced ? "username" : undefined} required autoFocus={!enhanced} autoComplete="username" spellCheck={enhanced ? false : undefined} maxLength={64} value={username} onChange={e => { setUsername(e.target.value); setUsernameInvalid(false); }} />
-      <label htmlFor="sterling-password">Password</label>
-      <div className="signin-password"><input id="sterling-password" name={enhanced ? "password" : undefined} required type={passwordVisible ? 'text' : 'password'} autoComplete="current-password" spellCheck={enhanced ? false : undefined} value={password} onChange={e => setPassword(e.target.value)} />
+      <input ref={usernameInput} aria-invalid={enhanced && usernameInvalid || undefined} aria-describedby={enhanced && error ? 'sterling-signin-error' : undefined} id="sterling-username" name={enhanced ? "username" : undefined} required autoFocus={!enhanced} autoComplete="username" placeholder="Enter your username" spellCheck={enhanced ? false : undefined} maxLength={64} value={username} onChange={e => { setUsername(e.target.value); setUsernameInvalid(false); }} />
+      <div className="sx-password-label-row"><label htmlFor="sterling-password">Password</label><a className="sx-password-help" href="/help" title="Account recovery assistance">Forgot password?</a></div>
+      <div className="signin-password"><input id="sterling-password" name={enhanced ? "password" : undefined} required type={passwordVisible ? 'text' : 'password'} autoComplete="current-password" placeholder="Enter your password" spellCheck={enhanced ? false : undefined} value={password} onChange={e => setPassword(e.target.value)} />
         <button type="button" aria-label={passwordVisible ? 'Hide password' : 'Show password'} onClick={() => setPasswordVisible(value => !value)}><AuthIcon name="eye"/></button></div>
-      <label className="signin-remember"><input type="checkbox" checked={rememberDevice} onChange={event=>chooseRememberDevice(event.target.checked)}/>Remember this device</label>
+      <label className="signin-remember"><input type="checkbox" checked={rememberDevice} onChange={event=>chooseRememberDevice(event.target.checked)}/><span className="sx-checkbox-ui" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none"><path d="M3.5 8.5 6.5 11.5 12.5 4.5" stroke="#1a120d" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/></svg></span><span>Remember this device</span></label>
       {error && <p id="sterling-signin-error" role="alert" className="signin-error">{error}</p>}
-      <button aria-label={submitting ? 'Signing in…' : 'Sign in'} disabled={submitting || (!enhanced && (!username.trim() || !password))} type="submit" className="signin-submit">{submitting ? 'Signing in…' : 'Continue'}</button>
+      <button aria-label={submitting ? 'Signing in…' : 'Sign in'} disabled={submitting || (!enhanced && (!username.trim() || !password))} type="submit" className="signin-submit"><span>{submitting ? 'Signing in…' : 'Continue'}</span>{!submitting && <svg className="sx-submit-arrow" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>}</button>
     </form>
   </SterlingPublicFrame>;
 }

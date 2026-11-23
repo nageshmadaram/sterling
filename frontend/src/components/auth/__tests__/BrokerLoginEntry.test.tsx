@@ -21,14 +21,14 @@ it('opens the owned assisted login after Sterling identity is confirmed', async 
 it('rejects a link opened by another Sterling profile', async () => {
   get.mockResolvedValue({user_id:'someone-else'});
   render(<QueryClientProvider client={new QueryClient()}><BrokerLoginEntry /></QueryClientProvider>);
-  expect(await screen.findByRole('alert')).toHaveTextContent('Sign in with the SterlingHQ profile');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Sign in with the Sterling profile');
   expect(get).toHaveBeenCalledTimes(1);
   expect(useKiteStatusCardStore.getState().loginAccountId).toBeNull();
 });
 it('rejects accounts not linked to the signed-in profile', async () => {
   get.mockResolvedValueOnce({user_id:'owner'}).mockResolvedValueOnce({accounts:[{id:'other-account'}]});
   render(<QueryClientProvider client={new QueryClient()}><BrokerLoginEntry /></QueryClientProvider>);
-  expect(await screen.findByRole('alert')).toHaveTextContent('not linked to your SterlingHQ profile');
+  expect(await screen.findByRole('alert')).toHaveTextContent('not linked to your Sterling profile');
   expect(useKiteStatusCardStore.getState().loginAccountId).toBeNull();
 });
 it('does nothing until a user opens a broker login link', async () => {
@@ -49,7 +49,7 @@ it('does not open broker login without a verified Sterling identity', async () =
   window.history.replaceState({}, '', '/?broker_login=1');
   get.mockResolvedValue({});
   render(<QueryClientProvider client={new QueryClient()}><BrokerLoginEntry /></QueryClientProvider>);
-  expect(await screen.findByRole('alert')).toHaveTextContent('Sign in to SterlingHQ before');
+  expect(await screen.findByRole('alert')).toHaveTextContent('Sign in to Sterling before');
   expect(useKiteStatusCardStore.getState().loginRequested).toBe(false);
   expect(get).toHaveBeenCalledTimes(1);
 });

@@ -1,3 +1,4 @@
+import {BRAND_WORDMARK} from '../../config/brand';
 import {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import '../../styles/applicationNavigation.css';
 import {Glyph} from '../../art/glyphs/Glyph';
@@ -120,7 +121,7 @@ export function StellarRail({current,granted,administrator,onNavigate}:Props) {
       aria-hidden={isMobile && !open} inert={isMobile && !open}>
       <div className="stellar-rail-brand">
         <span className="stellar-rail-logo"><SterlingLogo size={29}/></span>
-        <div><strong>SterlingHQ</strong><small>YOUR WORKSPACE</small></div>
+        <div><strong>{BRAND_WORDMARK}</strong><small>YOUR WORKSPACE</small></div>
         <button ref={closeRef} type="button" className="stellar-rail-close"
           aria-label="Close navigation" onClick={()=>setOpen(false)}>
           <Glyph name="close" size={18}/>
@@ -145,7 +146,7 @@ export function StellarRail({current,granted,administrator,onNavigate}:Props) {
         </button>}
       </nav>
       {current==='kite'&&granted.includes('kite')&&<section id={APPLICATION_SIDEBAR_SLOT}
-        className="stellar-kite-sidebar" aria-label="Arc workspace navigation"/>}
+        className="stellar-kite-sidebar" aria-label="Kite workspace navigation"/>}
       <div className="stellar-rail-bottom">
         <button type="button" className="stellar-rail-switch" onClick={()=>performAction(()=>window.dispatchEvent(new Event('sterling-open-profile')))}>
           <Glyph name="user" size={18}/><span>Account &amp; appearance</span>

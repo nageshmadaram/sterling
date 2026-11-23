@@ -243,12 +243,12 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
                   Icon style
                 </span>
                 <span style={{ fontSize: 10, color: 'var(--k-brand)', fontWeight: 600 }}>
-                  {GLYPH_NAMES.length} SterlingHQ glyphs
+                  {GLYPH_NAMES.length} Sterling glyphs
                 </span>
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 6 }}>
                 {([
-                  { id: 'standard', label: 'SterlingHQ standard', count: 'Balanced strokes',   icon: 'dashboard' },
+                  { id: 'standard', label: 'Sterling standard', count: 'Balanced strokes',   icon: 'dashboard' },
                   { id: 'bold',     label: 'Rounded vectors',   count: 'Thick strokes',      icon: 'bars'      },
                   { id: 'square',   label: 'Square strokes',    count: 'Crisp square ends',  icon: 'grid'      },
                   { id: 'fine',     label: 'Fine line',         count: 'Thin strokes',       icon: 'settings'  },
@@ -361,7 +361,7 @@ export function Icons8ProfileSection({ onSelectPhoto }: Icons8ProfileSectionProp
               </div>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  {/* Ambient play/pause — SterlingHQ glyphs when icons are on */}
+                  {/* Ambient play/pause — Sterling glyphs when icons are on */}
                   <button
                     type="button"
                     onClick={handleToggleAmbient}

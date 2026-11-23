@@ -3,6 +3,35 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
+    <script>
+      // iOS uses WebKit in Safari, Chrome and installed PWAs. Android keeps
+      // its existing untouched layout and dynamic-viewport behavior.
+      (function () {
+        var ua=navigator.userAgent||'';
+        var ios=/iPad|iPhone|iPod/.test(ua) ||
+          (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+        if (!ios) return;
+        var root=document.documentElement, pending=false;
+        root.setAttribute('data-sterling-ios','');
+        function measure(){
+          pending=false;
+          var layout=window.innerHeight||root.clientHeight||0;
+          var vv=window.visualViewport;
+          var height=vv&&vv.height>180?Math.min(layout,vv.height):layout;
+          if(height>180)root.style.setProperty('--sterling-ios-visible-height',
+            Math.round(height)+'px');
+        }
+        function schedule(){if(!pending){pending=true;requestAnimationFrame(measure);}}
+        measure();
+        window.addEventListener('resize',schedule,{passive:true});
+        window.addEventListener('pageshow',schedule,{passive:true});
+        window.addEventListener('orientationchange',schedule,{passive:true});
+        if(window.visualViewport){
+          window.visualViewport.addEventListener('resize',schedule,{passive:true});
+          window.visualViewport.addEventListener('scroll',schedule,{passive:true});
+        }
+      })();
+    </script>
 
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -16,11 +45,13 @@
     <link rel="shortcut icon" type="image/svg+xml" href="/favicon.svg?v=6" />
     <link rel="apple-touch-icon" href="/favicon.svg?v=6" />
     <meta name="theme-color" content="#ffffff" />
-    <meta name="description" content="SterlingHQ — algorithmic trading terminal for signals, derivatives and live execution." />
+    <meta name="application-name" content="SterlingHQ" />
+    <meta name="description" content="SterlingHQ unifies your trading, radio and TV workspaces." />
 
     <!-- Open Graph -->
     <meta property="og:title" content="SterlingHQ" />
-    <meta property="og:description" content="Algorithmic trading terminal — signals, derivatives, live execution." />
+    <meta property="og:site_name" content="SterlingHQ" />
+    <meta property="og:description" content="One home for trading, radio and TV workspaces." />
     <meta property="og:type" content="website" />
     <meta property="og:image" content="/favicon.svg?v=6" />
     <style>
@@ -117,6 +148,7 @@
       html[data-startup=loading] #root {pointer-events:none;}
       html[data-startup=ready] #sterling-startup {display:none;}
       @keyframes startup-spin {from{transform:rotate(0);opacity:1}to{transform:rotate(360deg);opacity:1}}
+      [data-boot-motion=off] #sterling-startup :is(svg,.boot-art,.boot-halo,.boot-still,.boot-phrase span){animation:none}
       @media(prefers-reduced-motion:reduce){#sterling-startup svg{animation:none;opacity:1}}
       /* Scrollbar — theme-aware */
       ::-webkit-scrollbar { width: 5px; height: 5px; }
@@ -169,6 +201,7 @@
       // work starts only AFTER the server verifies the session, never from JWT
       // claims or a locally remembered workspace grant.
       (function(){
+        if(location.pathname==='/about'||location.pathname==='/help')return;
         if(new URLSearchParams(location.search).get('sterling_login')==='1')return;
         var chunks={};try{chunks=JSON.parse(document.getElementById('sterling-workspace-preloads').textContent);}catch(e){}
         function preload(route){var file=chunks[route];if(typeof file!=='string'||!file.startsWith('/assets/'))return;var link=document.createElement('link');link.rel='modulepreload';link.crossOrigin='anonymous';link.href=file;document.head.appendChild(link);}
@@ -204,7 +237,7 @@
       </div>
       <div id="sterling-startup-slow" hidden style="max-width:320px;padding:12px;text-align:center;font:12px/1.5 system-ui,sans-serif;color:var(--text-primary)">
         <p>SterlingHQ is taking longer than expected to start. The connection or frontend bundle may be unavailable.</p>
-        <button type="button" id="sterling-startup-retry" style="margin-top:12px;min-height:36px;padding:7px 16px;cursor:pointer;border:1px solid var(--border);border-radius:6px;background:var(--bg-card);color:var(--text-primary)">Reload SterlingHQ</button>
+        <button type="button" id="sterling-startup-retry" style="margin-top:12px;min-height:44px;padding:7px 16px;cursor:pointer;border:1px solid var(--border);border-radius:6px;background:var(--bg-card);color:var(--text-primary)">Reload SterlingHQ</button>
       </div>
     </div>
     <script type="application/json" id="sterling-boot-loaders">{}</script>
@@ -226,6 +259,14 @@
           if (opts.enabled === false) mode = 'simple';
           else if (opts.illustrations === false && mode !== 'simple') mode = mode === 'illustration' ? 'simple' : 'words';
           var pool = (data.animations || {})[ws] || [];
+          var reduced = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+          try {
+            var appearance = JSON.parse(localStorage.getItem('sterling_appearance_v1') || '{}');
+            if (appearance.motion === 'off' && !(appearance.preset === 'europe' && path !== '/kite')) {
+              reduced = true;
+              document.documentElement.setAttribute('data-boot-motion', 'off');
+            }
+          } catch (e) {}
           if (mode === 'simple' || (!pool.length && mode !== 'words')) return;
           var root = document.documentElement;
           root.setAttribute('data-boot-loader', mode);
@@ -252,7 +293,6 @@
             // SterlingHQ Clay (original art): the pre-rendered transparent loop where
             // VP9 alpha plays (Chromium, Firefox); elsewhere the still frame, which
             // /src/art/clay/boot.ts upgrades to the live 3D render when WebGL2 exists.
-            var reduced = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
             var ua = navigator.userAgent || '';
             var webkit = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) || (/AppleWebKit/.test(ua) && !/Chrome|Chromium|Edg|Firefox|OPR/.test(ua));
             var vp9 = false;
@@ -265,7 +305,16 @@
               media.muted = true; media.loop = true; media.autoplay = true; media.playsInline = true;
               media.setAttribute('muted', ''); media.setAttribute('playsinline', ''); media.setAttribute('aria-hidden', 'true');
               media.poster = '/clay/' + id + '-still.webp'; media.src = '/clay/' + id + '.webm';
-              media.onerror = function(){ media.replaceWith(still()); };
+              function retireVideo() {
+                media.onerror = null;
+                if (media.parentNode) media.replaceWith(still());
+                media.pause();
+                media.removeAttribute('src');
+                media.load();
+                window.removeEventListener('sterling-startup-ready', retireVideo);
+              }
+              media.onerror = retireVideo;
+              window.addEventListener('sterling-startup-ready', retireVideo, { once: true });
             } else {
               media = still();
               if (!reduced) art.setAttribute('data-scene', id);
@@ -278,7 +327,7 @@
           var phraseEl = document.getElementById('sterling-boot-phrase'), n = 0;
           var show = function(){ if (!words.length) return; var span = document.createElement('span'); span.textContent = words[n++ % words.length]; phraseEl.replaceChildren(span); };
           show();
-          if (!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+          if (!reduced) {
             var timer = setInterval(show, 2200);
             window.addEventListener('sterling-startup-ready', function(){ clearInterval(timer); }, { once: true });
           }

@@ -391,7 +391,7 @@ export function KiteTab() {
   // Classic renders it here. Primary pages never render a Back/Home control.
   const shellBreadcrumb=stellar||(preset==='lightv2'&&theme==='light');
   if(content&&!shellBreadcrumb&&!['pr-report','release-tracker','pcr'].includes(nav)){
-    const moduleTitle=NAV_OPTIONS.find(([id])=>id===nav)?.[1]||'Arc page';
+    const moduleTitle=NAV_OPTIONS.find(([id])=>id===nav)?.[1]||'KITE page';
     const segments:RouteCrumb[]=[{label:'Home',onSelect:()=>{handleNavClick(homeNav);}}];
     if(nav!==homeNav||mainViewTitle||homeNav!=='dashboard')
       segments.push({label:moduleTitle,onSelect:mainViewTitle?()=>{handleNavClick(nav);}:undefined});
@@ -409,6 +409,7 @@ export function KiteTab() {
           activeNav={nav}
           mainViewTitle={mainViewTitle}
           onNavClick={handleNavClick}
+          onOpenChart={(symbol: string) => handleOpenInstrument(symbol, 'chart')}
           sidebar={
             <WatchlistStartupBoundary>
               <SterlingWatchListWithHoldingsSync onOpenInstrument={handleOpenInstrument} />

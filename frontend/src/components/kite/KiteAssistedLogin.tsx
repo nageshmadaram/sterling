@@ -111,8 +111,9 @@ export function KiteAssistedLogin({ accountId, autoStart = false, hideSelectorHe
     void frame();
     return () => { active = false; clearTimeout(timer); clearInterval(clock); };
   }, [attempt?.id, previewActive]);
-  // Reveal the verification form when Settings retains an earlier scroll offset.
-  // Do not auto-open the phone keyboard while the user is retrieving a code.
+  // The Settings page can retain the prior scroll offset while the broker
+  // transitions from password to app-code verification. Bring the actual
+  // input into view once, without opening the phone keyboard automatically.
   useEffect(() => {
     if (attempt?.phase !== 'awaiting_totp') return;
     const timer = window.setTimeout(() => {
@@ -303,8 +304,8 @@ export function KiteAssistedLogin({ accountId, autoStart = false, hideSelectorHe
     </div>}
     {(loginAllowed===false || loginAccessLoading) && <div className="kite-login-journey__access" role="status">
       <strong>{loginAccessLoading?'Checking Kite login permission…':loginAccessError?'Kite login permission could not be verified':'Kite login needs administrator approval'}</strong>
-      <p>{loginAccessLoading?'SterlingHQ is checking this user’s approved login permission.':loginAccessError?
-        'SterlingHQ could not read the current access grant. Sign-in is blocked until permissions are verified; no broker session or credentials were changed.':
+      <p>{loginAccessLoading?'Sterling is checking this user’s approved login permission.':loginAccessError?
+        'Sterling could not read the current access grant. Sign-in is blocked until permissions are verified; no broker session or credentials were changed.':
         'You can view your saved broker information, but only an administrator can allow Kite login management. No broker credentials have been changed.'}</p>
       {loginAccessError && onRetryLoginAccess && <button type="button" className="account-secondary" onClick={onRetryLoginAccess}>Retry permission check</button>}
     </div>}
@@ -369,7 +370,8 @@ export function KiteAssistedLogin({ accountId, autoStart = false, hideSelectorHe
       }}>Enter six-digit verification code</button>}
     </div>}
 
-    {/* Keep the code form below the progress message on the scrolling Settings page. */}
+    {/* Keep the required code entry after progress, so mobile Settings scroll
+        restoration cannot strand it above the status the user is reading. */}
     {attempt?.phase === 'awaiting_totp' && <form ref={verificationRef} className="kite-verification-form kite-login-journey__verification" aria-label="Enter Kite verification code" onSubmit={async e => {
       e.preventDefault(); void submitCode(code);
     }}>

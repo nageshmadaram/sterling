@@ -353,7 +353,7 @@ export function EngineTerminal({embedded = false}: {embedded?: boolean} = {}) {
       ) : (
         <>
           <div ref={scrollRef} className="kt-console-list" role="log"
-            aria-label="SterlingHQ terminal events" aria-live="off" onScroll={e => {
+            aria-label="Sterling terminal events" aria-live="off" onScroll={e => {
               const el = e.currentTarget;
               followTail.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
             }}>

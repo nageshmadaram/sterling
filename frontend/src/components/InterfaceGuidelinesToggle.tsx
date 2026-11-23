@@ -12,6 +12,6 @@ export function InterfaceGuidelinesToggle() {
       <input type="checkbox" role="switch" name="interface-guidelines" aria-label="Enhanced interface"
         aria-describedby={description} checked={enabled} onChange={event=>update({interfaceGuidelines:event.target.checked})}/>
     </label>
-    <small id={description}>Enable the Web Interface Guidelines improvements across SterlingHQ. Your selected theme stays the same.</small>
+    <small id={description}>Enable the Web Interface Guidelines improvements across Sterling. Your selected theme stays the same.</small>
   </div>;
 }

@@ -50,9 +50,9 @@ body > .sterling-profile-modal > .profile-panel.profile-panel-redesign {
 }
 .profile-panel-redesign .appearance-start-option.is-selected {
   border-color: var(--k-kite-orange) !important;
-  background: color-mix(in srgb, var(--k-kite-orange,#ff5722) 8%, var(--k-bg,#fff)) !important;
+  background: color-mix(in srgb, var(--k-kite-orange,var(--sdl-legacy-ff5722)) 8%, var(--k-bg,var(--sdl-legacy-fff))) !important;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--k-kite-orange) 16%, transparent);
-  color: var(--k-text,#343434);
+  color: var(--k-text,var(--sdl-legacy-343434));
 }
 .profile-panel-redesign .appearance-start-option.is-selected :is(svg,.appearance-start-badge) {
   color: var(--k-kite-orange);
@@ -116,7 +116,7 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
   white-space: normal;
 }
  .workspace-chooser:not(.workspace-chooser-reference) .chooser-workspace-card.is-current {
-  background: color-mix(in srgb, var(--k-brand,#ff5722) 8%, var(--k-bg,#fff));
+  background: color-mix(in srgb, var(--k-brand,var(--sdl-legacy-ff5722)) 8%, var(--k-bg,var(--sdl-legacy-fff)));
   border-color: var(--k-kite-orange);
 }
 .workspace-chooser:not(.workspace-chooser-reference) .chooser-workspace-card.is-current .chooser-enter {
@@ -296,7 +296,7 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
     background: var(--k-surface-2);
   }
   .profile-panel-redesign .profile-tab.is-active {
-    background: color-mix(in srgb, var(--k-kite-orange,#ff5722) 8%, var(--k-bg,#fff)) !important;
+    background: color-mix(in srgb, var(--k-kite-orange,var(--sdl-legacy-ff5722)) 8%, var(--k-bg,var(--sdl-legacy-fff))) !important;
     border-color: var(--k-kite-orange) !important;
     color: var(--k-action-ink) !important;
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--k-kite-orange) 12%, transparent);
@@ -523,7 +523,7 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
     display:flex;justify-content:space-around;align-items:stretch;
     min-height:calc(60px + env(safe-area-inset-bottom));
     padding:5px max(6px,env(safe-area-inset-right)) calc(5px + env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left));
-    background:var(--st-ui-surface,var(--k-bg,#fff));
+    background:var(--st-ui-surface,var(--k-bg,var(--sdl-legacy-fff)));
     border-top:1px solid var(--st-ui-line,var(--k-border,#d5dce5));
     box-shadow:0 -2px 14px rgba(0,0,0,.09);
     color:var(--k-text,var(--text-primary,#202b3a));
@@ -532,7 +532,7 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
     flex:1 1 0;min-width:0;min-height:48px;border:0;border-radius:8px;
     display:flex;flex-direction:column;align-items:center;justify-content:center;
     gap:2px;padding:4px 2px;background:transparent;color:inherit;
-    font:inherit;font-size:11px;font-weight:650;touch-action:manipulation;
+    font:inherit;font-size:var(--sdl-type-caption-size);font-weight:650;touch-action:manipulation;
   }
   .st-releases-mobile-nav button[aria-current=page]{
     color:var(--k-brand,#db5c20);
@@ -552,15 +552,15 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
 .kite-page-exit{
   display:flex;justify-content:space-between;align-items:center;gap:12px;
   width:100%;min-width:0;padding:9px 13px;
-  background:var(--st-ui-surface,var(--k-bg,#fff));
+  background:var(--st-ui-surface,var(--k-bg,var(--sdl-legacy-fff)));
   border-bottom:1px solid var(--st-ui-line,var(--k-border,#d5dce5));
   color:var(--k-text,var(--text-primary,#202b3a));
 }
-.kite-page-exit span{font-size:12px;font-weight:650;overflow:hidden;text-overflow:ellipsis}
+.kite-page-exit span{font-size:var(--sdl-type-footnote-size);font-weight:650;overflow:hidden;text-overflow:ellipsis}
 .kite-page-exit button{
   min-height:44px;flex:0 0 auto;padding:8px 12px;border-radius:9px;
   border:1px solid var(--st-ui-line,var(--k-border,#d5dce5));
-  background:transparent;color:inherit;font:inherit;font-size:12px;font-weight:700;
+  background:transparent;color:inherit;font:inherit;font-size:var(--sdl-type-footnote-size);font-weight:700;
   touch-action:manipulation;
 }
 .kite-page-exit button:focus-visible{outline:2px solid var(--k-brand,#db5c20);outline-offset:2px}
@@ -641,14 +641,51 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
 .sx-route-breadcrumb{display:flex;align-items:center;gap:3px;min-width:0;max-width:100%;overflow-x:auto;white-space:nowrap;scrollbar-width:none;overscroll-behavior-inline:contain}
 .sx-route-breadcrumb::-webkit-scrollbar{display:none}
 .sx-route-breadcrumb__item{display:inline-flex;align-items:center;flex:0 0 auto}
-.sx-route-breadcrumb__link{appearance:none;border:0;background:transparent;cursor:pointer;color:inherit;font:inherit;font-size:12px;font-weight:550;padding:8px 5px;text-underline-offset:4px}
+.sx-route-breadcrumb__link{appearance:none;border:0;background:transparent;cursor:pointer;color:inherit;font:inherit;font-size:var(--sdl-type-footnote-size);font-weight:550;padding:8px 5px;text-underline-offset:4px}
 .sx-route-breadcrumb__link:hover{text-decoration:underline}
 .sx-route-breadcrumb__link:focus-visible{outline:2px solid currentColor;outline-offset:-2px;border-radius:3px}
-.sx-route-breadcrumb__separator{opacity:.45;font-size:12px;user-select:none}
-.sx-route-breadcrumb__current{font-size:12px;font-weight:750;color:inherit;padding:8px 5px}
+.sx-route-breadcrumb__separator{opacity:.45;font-size:var(--sdl-type-footnote-size);user-select:none}
+.sx-route-breadcrumb__current{font-size:var(--sdl-type-footnote-size);font-weight:750;color:inherit;padding:8px 5px}
 .kite-page-route{display:flex;align-items:center;padding:3px 11px;min-width:0;border-bottom:1px solid var(--k-border,rgba(127,127,127,.15))}
 .st-breadcrumb .sx-route-breadcrumb{flex:1;min-width:0}
-@media(max-width:700px){.st-breadcrumb{min-width:0;max-width:100%;overflow:hidden}.sx-route-breadcrumb__link,.sx-route-breadcrumb__current{font-size:11px;padding:9px 3px}}
+@media(max-width:700px){.st-breadcrumb{min-width:0;max-width:100%;overflow:hidden}.sx-route-breadcrumb__link,.sx-route-breadcrumb__current{font-size:var(--sdl-type-caption-size);padding:9px 3px}}
+
+/* KITE mobile breadcrumbs have one compact type scale on every module,
+   including Dashboard and PCR. The Home label remains in the accessibility
+   tree but is visually icon-only, as in the owner's reference image.
+   Scope this to KITE's route row; desktop and other workspaces keep labels. */
+@media(max-width:900px){
+  .kite-page-route .sx-route-breadcrumb{gap:2px;min-height:36px}
+  .kite-page-route .sx-route-breadcrumb__link,
+  .kite-page-route .sx-route-breadcrumb__current{
+    display:inline-flex;align-items:center;gap:5px;
+    min-height:36px;padding:6px 3px;
+    font-family:inherit;font-size:12px;font-weight:600;
+    letter-spacing:0;line-height:18px;white-space:nowrap;
+  }
+  .kite-page-route .sx-route-breadcrumb__separator{
+    display:inline-flex;align-items:center;margin-inline:3px;
+    font-size:12px;opacity:.55;
+  }
+  .kite-page-route .sx-route-breadcrumb__link:has(.sx-route-breadcrumb__home-label){
+    justify-content:center;min-width:40px;min-height:40px;
+    padding:6px 9px;
+  }
+  .kite-page-route .sx-route-breadcrumb__link svg,
+  .kite-page-route .sx-route-breadcrumb__current svg{
+    width:16px;height:16px;flex:0 0 auto;
+  }
+  .kite-page-route .sx-route-breadcrumb__home-label{
+    position:absolute;width:1px;height:1px;
+    margin:-1px;padding:0;overflow:hidden;
+    clip:rect(0,0,0,0);white-space:nowrap;border:0;
+  }
+}
+/* Preserve the existing smaller Dashboard breadcrumb size on phone widths. */
+@media(max-width:700px){
+  .kite-page-route .sx-route-breadcrumb__link,
+  .kite-page-route .sx-route-breadcrumb__current{font-size:11px}
+}
 
 
 /* Shared mobile sheet presentation. Desktop profile/modal geometry is untouched.
@@ -830,7 +867,7 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
     position:sticky;
     top:0;
     z-index:5;
-    background:var(--chooser-current-bg,#fff) !important;
+    background:var(--chooser-current-bg,var(--sdl-legacy-fff)) !important;
     touch-action:none !important;
   }
 }
@@ -879,6 +916,15 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
 }
 
 
+/* Mobile "app" presentation historically hides all direct header buttons.
+   Keep the new left navigation trigger reachable while retaining legacy dock
+   and action visibility decisions for every other button. */
+@media(max-width:900px){
+  body[data-mobile-style="app"] .sterling-header-row > button.sterling-classic-nav-trigger {
+    display:inline-flex !important;
+  }
+}
+
 /* Classic/Magic/Meridian mobile: keep discoverable pinned navigation independent
    of the presentation theme. The existing footer and desktop docks are untouched. */
 @media(max-width:900px){
@@ -902,7 +948,7 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
     overflow-y:auto;overscroll-behavior:contain;
     padding:max(12px,env(safe-area-inset-top)) 12px max(16px,env(safe-area-inset-bottom));
     color:var(--k-text);background:var(--k-bg);
-    box-shadow:8px 0 32px rgba(0,0,0,.24);
+    box-shadow:8px 0 32px var(--sdl-rgba-legacy-002);
   }
   .sterling-classic-nav-header {
     display:flex;align-items:center;justify-content:space-between;
@@ -932,7 +978,7 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
     display:flex;align-items:center;gap:11px;
     width:100%;min-height:44px;padding:10px;
     color:inherit;background:transparent;
-    text-align:left;font:inherit;font-size:13px;
+    text-align:left;font:inherit;font-size:var(--sdl-type-body-size);
     border:0;border-radius:7px;cursor:pointer;
   }
   .sterling-classic-nav-group button[aria-current="page"],
@@ -1419,7 +1465,7 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
      header clearance as the account/chooser system. */
   :root .sdl-surface--drawer.kite-sheet-panel,
   :root .kite-session-overlay .kite-session-panel.kite-sheet-panel {
-    --kite-safe-height:calc(100dvh - 64px);
+    --kite-safe-height:max(0px,calc(100dvh - var(--kite-sheet-top-clearance,64px) - 8px));
     box-sizing:border-box!important;
     height:min(var(--kite-sheet-height,100dvh),var(--kite-safe-height))!important;
     max-height:var(--kite-safe-height)!important;
@@ -1453,201 +1499,6 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
     grid-template-columns:repeat(2,minmax(0,1fr));
     gap:8px;
   }
-}
-
-/* 2026-11-21 follow-up: align header identity and restore navigation toggle.
-   Existing desktop bookmarks and docks remain untouched. */
-.workspace-shell .sterling-header-row > .sterling-classic-nav-trigger {
-  display:inline-flex !important;
-  flex:0 0 44px !important;
-  width:44px !important;
-  height:44px !important;
-  min-width:44px !important;
-  min-height:44px !important;
-  align-items:center !important;
-  justify-content:center !important;
-  padding:0 !important;
-  margin:0 !important;
-  border:0 !important;
-  border-radius:9px !important;
-  background:transparent !important;
-  color:var(--k-text) !important;
-  opacity:1 !important;
-  visibility:visible !important;
-  cursor:pointer;
-}
-.workspace-shell .sterling-header-row > .sterling-classic-nav-trigger:is(:hover,:focus-visible) {
-  background:var(--k-surface-2) !important;
-  color:var(--k-brand) !important;
-}
-.workspace-shell .sterling-header-row > .sterling-classic-nav-trigger:focus-visible {
-  outline:2px solid var(--k-brand) !important;
-  outline-offset:2px;
-}
-.workspace-shell .sterling-header-row > .sterling-home-button.workspace-wordmark {
-  min-width:0 !important;
-  flex:0 0 auto !important;
-  white-space:nowrap;
-}
-.workspace-shell .sterling-header-row > .sterling-home-button .sterling-brand-text {
-  letter-spacing:.025em !important;
-  font-weight:760 !important;
-}
-.workspace-shell .sterling-header-row > .workspace-current.workspace-active-name,
-.workspace-shell .workspace-header > .workspace-current.workspace-active-name {
-  border-left:1px solid var(--k-border) !important;
-  height:26px !important;
-  min-height:26px !important;
-  padding:0 0 0 10px !important;
-  color:var(--k-dim) !important;
-  font-size:12px !important;
-  font-weight:650 !important;
-  white-space:nowrap;
-}
-@media(max-width:600px) {
-  .workspace-shell .sterling-header-row {gap:8px !important;padding-inline:10px !important;}
-  .workspace-shell .sterling-header-row > .sterling-classic-nav-trigger {flex-basis:40px !important;width:40px !important;}
-  .workspace-shell .sterling-header-row > .sterling-home-button .sterling-brand-text {font-size:13px !important;}
-  .workspace-shell .sterling-header-row > .workspace-current.workspace-active-name {
-    padding-left:8px !important;
-    font-size:11px !important;
-  }
-}
-
-/* Borderless sheet close icons. Preserve hit target and visible keyboard focus. */
-:is(
-  .sterling-profile-modal .profile-close-btn,
-  .workspace-dialog .chooser-close,
-  .kite-sheet-panel .kite-sheet-close,
-  .kite-session-overlay .kite-session-close
-) {
-  box-sizing:border-box !important;
-  min-width:36px;
-  min-height:36px;
-  border:0 !important;
-  border-radius:50% !important;
-  background:transparent !important;
-  box-shadow:none !important;
-  color:var(--k-text) !important;
-}
-:is(
-  .sterling-profile-modal .profile-close-btn,
-  .workspace-dialog .chooser-close,
-  .kite-sheet-panel .kite-sheet-close,
-  .kite-session-overlay .kite-session-close
-):is(:hover,:active) {
-  background:var(--k-surface-2) !important;
-}
-:is(
-  .sterling-profile-modal .profile-close-btn,
-  .workspace-dialog .chooser-close,
-  .kite-sheet-panel .kite-sheet-close,
-  .kite-session-overlay .kite-session-close
-):focus-visible {
-  outline:2px solid var(--k-brand) !important;
-  outline-offset:2px;
-}
-
-/* Legacy protected routes: one navigation trigger before SterlingHQ.
-   Drawer reuses the existing token-based Classic surface on desktop and mobile. */
-.workspace-header > .sterling-legacy-nav-trigger {
-  display:inline-flex !important;
-  align-items:center !important;
-  justify-content:center !important;
-  flex:0 0 42px !important;
-  width:42px !important;
-  height:42px !important;
-  min-width:42px !important;
-  min-height:42px !important;
-  padding:0 !important;
-  margin:0 !important;
-  border:0 !important;
-  border-radius:9px !important;
-  background:transparent !important;
-  color:var(--k-text) !important;
-  cursor:pointer;
-}
-.workspace-header > .sterling-legacy-nav-trigger:is(:hover,:focus-visible) {
-  background:var(--k-surface-2) !important;
-  color:var(--k-brand) !important;
-}
-.workspace-header > .sterling-legacy-nav-trigger:focus-visible {
-  outline:2px solid var(--k-brand) !important;
-  outline-offset:2px;
-}
-.sterling-legacy-nav-drawer .sterling-legacy-nav-group {margin:12px 0 0;}
-.sterling-legacy-nav-drawer .sterling-legacy-nav-group h2 {
-  font-family:inherit;
-  font-size:12px;
-  font-weight:700;
-  line-height:1.5;
-  letter-spacing:.07em;
-  text-transform:uppercase;
-  color:var(--k-dim);
-  margin:8px 6px;
-}
-.sterling-legacy-nav-drawer .sterling-legacy-nav-group button {
-  display:flex;
-  align-items:center;
-  gap:11px;
-  width:100%;
-  min-height:44px;
-  padding:10px;
-  border:0;
-  border-left:3px solid transparent;
-  border-radius:8px;
-  background:transparent;
-  color:var(--k-text);
-  text-align:left;
-  font:inherit;
-  cursor:pointer;
-}
-.sterling-legacy-nav-drawer .sterling-legacy-nav-group button:is(:hover,:focus-visible) {background:var(--k-surface-2);}
-.sterling-legacy-nav-drawer .sterling-legacy-nav-group button[aria-current="page"] {
-  border-left-color:var(--k-brand);
-  background:color-mix(in srgb,var(--k-brand) 10%,var(--k-bg));
-  font-weight:750;
-}
-.sterling-legacy-nav-drawer .sterling-legacy-nav-group button:focus-visible {
-  outline:2px solid var(--k-brand);
-  outline-offset:2px;
-}
-@media(max-width:600px) {
-  .workspace-shell .workspace-header {gap:8px !important;padding-inline:10px !important;}
-  .workspace-header > .sterling-legacy-nav-trigger {flex-basis:40px !important;width:40px !important;}
-  .workspace-header > .workspace-wordmark .sterling-brand-text {font-size:13px !important;}
-}
-
-/* Native account-menu sheet uses SDL chrome; remove square close-button
-   framing without removing keyboard focus or the 40px touch area. */
-:root dialog.account-menu.sdl-account .am-close {
-  box-sizing:border-box !important;
-  min-width:40px !important;
-  min-height:40px !important;
-  border:0 !important;
-  border-radius:50% !important;
-  background:transparent !important;
-  box-shadow:none !important;
-  color:var(--k-text) !important;
-}
-:root dialog.account-menu.sdl-account .am-close:focus-visible {
-  outline:2px solid var(--k-brand) !important;
-  outline-offset:2px;
-}
-
-/* Only the hierarchy glyph precedes the legacy header brand.
-   The terminal emblem remains inside the left navigation drawer. */
-.workspace-shell .workspace-header .workspace-wordmark > .sterling-brand-text,
-body .workspace-shell .workspace-header .workspace-wordmark > span.sterling-brand-text {
-  display:inline-block !important;
-  width:auto !important;
-  height:auto !important;
-  flex:0 0 auto !important;
-  min-width:0 !important;
-  font-size:14px !important;
-  letter-spacing:.025em !important;
-  font-weight:760 !important;
-  line-height:1.2 !important;
 }
 
 /* Prevent brand, workspace and breadcrumb collisions without growing header height. */
@@ -1685,7 +1536,7 @@ body .workspace-shell .workspace-header .workspace-wordmark > span.sterling-bran
   .stellar-app .st-command-header>.st-breadcrumb{
     grid-column:2;grid-row:2;align-self:start;justify-self:stretch;
     display:flex;max-width:100%;width:100%;overflow:hidden;min-width:0;
-    font-size:11px;line-height:18px;gap:0;
+    font-size:var(--sdl-type-caption-size);line-height:18px;gap:0;
   }
   .stellar-app .st-command-header>.st-header-actions{
     grid-column:3;grid-row:1/3;align-self:center;justify-self:end;
@@ -1696,12 +1547,12 @@ body .workspace-shell .workspace-header .workspace-wordmark > span.sterling-bran
     gap:1px;overflow:hidden;white-space:nowrap;
   }
   .stellar-app .st-command-header :is(.sx-route-breadcrumb__link,.sx-route-breadcrumb__current){
-    padding:0 2px;font-size:11px;line-height:18px;
+    padding:0 2px;font-size:var(--sdl-type-caption-size);line-height:18px;
   }
 }
 @media(max-width:360px){
   .stellar-app .st-command-header{padding-inline:7px;column-gap:4px}
-  .stellar-app .st-header-brand-text{font-size:12px}
+  .stellar-app .st-header-brand-text{font-size:var(--sdl-type-footnote-size)}
   .stellar-app .st-header-actions{gap:2px}
 }
 
@@ -1730,4 +1581,89 @@ body .workspace-shell .workspace-header .workspace-wordmark > span.sterling-bran
   .workspace-shell .workspace-header > .account-menu-trigger {
     flex:0 0 auto !important;
   }
+}
+
+/* iPhone/iPad Safari layout correction. Android and desktop selectors unchanged.
+   Keep the same theme tokens and existing dock/navigation components. */
+@media (max-width:960px) {
+  html[data-sterling-ios] .stellar-app {
+    height:var(--sterling-ios-visible-height,100dvh);
+    max-height:var(--sterling-ios-visible-height,100dvh);
+  }
+  html[data-sterling-ios] .st-app-header {
+    padding-top:env(safe-area-inset-top,0px);
+  }
+  html[data-sterling-ios] .st-stage {
+    min-height:0;
+    min-width:0;
+    -webkit-overflow-scrolling:touch;
+  }
+  html[data-sterling-ios] :is(.st-drawer,.sterling-classic-nav-drawer) {
+    height:var(--sterling-ios-visible-height,100dvh);
+    max-height:var(--sterling-ios-visible-height,100dvh);
+    padding-top:max(12px,env(safe-area-inset-top,0px));
+    padding-bottom:max(16px,env(safe-area-inset-bottom,0px));
+    -webkit-overflow-scrolling:touch;
+  }
+  /* Safari zooms form fields smaller than 16px, displacing mobile overlays.
+     Preserve compact labels/buttons and every Android font size. */
+  html[data-sterling-ios] :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),textarea,select) {
+    font-size:max(16px,1em);
+  }
+}
+@media (max-width:900px) {
+  html[data-sterling-ios] .workspace-shell.is-kite {
+    height:var(--sterling-ios-visible-height,100dvh);
+    min-height:0;
+  }
+  html[data-sterling-ios] .workspace-shell.is-kite > .term-root {
+    height:auto!important;
+    flex:1 1 auto;
+    min-height:0;
+    max-height:100%;
+    overflow:hidden;
+  }
+  html[data-sterling-ios] .workspace-shell:not(.is-kite) {
+    min-height:var(--sterling-ios-visible-height,100dvh);
+  }
+  html[data-sterling-ios] body > .sterling-profile-modal > .sterling-mobile-sheet-panel.profile-panel,
+  html[data-sterling-ios] dialog.account-menu.sdl-account.sterling-account-sheet-modal > .account-menu-content.sterling-mobile-sheet-panel,
+  html[data-sterling-ios] .workspace-dialog.workspace-dialog-reference > .workspace-dialog-sheet.sterling-mobile-sheet-panel {
+    max-height:calc(var(--sterling-ios-visible-height,100dvh) - var(--sterling-sheet-top-clearance,56px) - 8px)!important;
+  }
+  html[data-sterling-ios] dialog.account-menu.sdl-account.sterling-account-sheet-modal[open],
+  html[data-sterling-ios] .workspace-dialog.workspace-dialog-reference.sterling-workspace-sheet-modal[open] {
+    max-height:calc(var(--sterling-ios-visible-height,100dvh) - var(--sterling-sheet-top-clearance,56px) - 8px)!important;
+  }
+  html[data-sterling-ios] :is(.sdl-surface--drawer.kite-sheet-panel,.kite-session-overlay .kite-session-panel.kite-sheet-panel) {
+    --kite-safe-height:calc(var(--sterling-ios-visible-height,100dvh) - 64px);
+  }
+}
+
+/* Compact KITE PCR's embedded breadcrumbs exactly like the Dashboard route.
+   Its older .kp-desk-route overrides used 16px/14px and appeared later than
+   the shared route rules. Keep the desktop PCR heading size unchanged. */
+@media(max-width:900px){
+  .kite-pcr .kp-desk-route .sx-route-breadcrumb__link,
+  .kite-pcr .kp-desk-route .sx-route-breadcrumb__current{
+    display:inline-flex;align-items:center;gap:5px;
+    min-height:36px;padding:6px 3px;
+    font-family:inherit;font-size:12px;font-weight:600;
+    line-height:18px;letter-spacing:0;
+  }
+  .kite-pcr .kp-desk-route .sx-route-breadcrumb__link:has(.sx-route-breadcrumb__home-label){
+    justify-content:center;min-width:40px;min-height:40px;padding:6px 9px;
+  }
+  .kite-pcr .kp-desk-route .sx-route-breadcrumb__home-label{
+    position:absolute;width:1px;height:1px;margin:-1px;padding:0;
+    overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;
+  }
+  .kite-pcr .kp-desk-route .sx-route-breadcrumb__link svg,
+  .kite-pcr .kp-desk-route .sx-route-breadcrumb__current svg{
+    width:16px;height:16px;flex:0 0 auto;
+  }
+}
+@media(max-width:700px){
+  .kite-pcr .kp-desk-route .sx-route-breadcrumb__link,
+  .kite-pcr .kp-desk-route .sx-route-breadcrumb__current{font-size:11px}
 }

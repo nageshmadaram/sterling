@@ -30,7 +30,7 @@ type Directory={users:Person[];brokers:KiteAccount[];current_user_id:string};
 type Section='github'|'people'|'requests'|'brokers'|'telegram'|'accounts'|'releases';
 type Detail='github'|'overview'|'access'|'brokers'|'telegram'|'activity';
 const features:Feature[]=['kite','radio','tv'];
-const names:Record<Feature,string>={kite:'Arc',radio:'Echo',tv:'Space'};
+const names:Record<Feature,string>={kite:'Kite',radio:'Echo',tv:'Space'};
 const time=(value:number|null)=>value?new Date(value).toLocaleString():'Not recorded';
 const accountLabels:Record<AccountType,string>={
  administrator:'Administrator',sterling_pro_plus:'SterlingHQ Pro+',sterling_pro:'SterlingHQ Pro',
@@ -70,8 +70,8 @@ export default function Administration({onHome,showBreadcrumb=false}:{onHome?:()
   }),onSuccess:()=>{void qc.invalidateQueries({queryKey:['admin-directory']});void qc.invalidateQueries({queryKey:['admin-features']});}});
   const reactivate=useMutation({
     mutationFn:(target:Person)=>reactivateSterlingAccount(target),
-    onSuccess:(result)=>{
-      setRemovalNotice(`Login reactivated for ${result.username}. Suspended workspace grants remain disabled; review Access before inviting this user back.`);
+    onSuccess:result=>{
+      setRemovalNotice(`Login reactivated for ${result.username}. Previously revoked workspace grants remain disabled; review Access.`);
       void qc.invalidateQueries({queryKey:['admin-directory']});
       void qc.invalidateQueries({queryKey:['sterling-users']});
     },
@@ -97,7 +97,7 @@ export default function Administration({onHome,showBreadcrumb=false}:{onHome?:()
     setRemovalNotice('');
     if(!await confirm({
       title:`Reactivate login for ${target.username}?`,
-      body:'This restores account sign-in only. Workspace grants, restricted settings, and trading permissions revoked during suspension remain disabled. Review Access separately.',
+      body:'This restores sign-in only. Previously revoked workspace, settings and trading permissions remain disabled.',
       confirmLabel:'Reactivate login',
     }))return;
     reactivate.mutate(target);
@@ -193,9 +193,9 @@ export default function Administration({onHome,showBreadcrumb=false}:{onHome?:()
         {person&&<>
           <header className="directory-user-heading"><Avatar person={person}/><div><h2>{person.username}</h2><span>{tierFor(person)} · {person.active?'Active login':'Suspended login'}</span></div><span className="directory-presence" data-online={person.online}>{person.online?'Online':'Offline'}</span>
             {!person.active&&!person.primary&&person.id!==directory.data?.current_user_id&&<button type="button"
-               className="bac-btn bac-btn-primary" disabled={reactivate.isPending||remove.isPending}
-               onClick={()=>void reactivateUser(person)}>{reactivate.isPending?'Reactivating…':'Reactivate login'}</button>}
-             {!person.primary&&person.role==='user'&&person.id!==directory.data?.current_user_id&&<button type="button" className="bac-btn bac-btn-danger" disabled={remove.isPending} onClick={()=>void removeUser(person)}>{remove.isPending?'Removing…':'Remove user'}</button>}
+              className="bac-btn bac-btn-primary" disabled={reactivate.isPending||remove.isPending}
+              onClick={()=>void reactivateUser(person)}>{reactivate.isPending?'Reactivating…':'Reactivate login'}</button>}
+            {!person.primary&&person.role==='user'&&person.id!==directory.data?.current_user_id&&<button type="button" className="bac-btn bac-btn-danger" disabled={remove.isPending} onClick={()=>void removeUser(person)}>{remove.isPending?'Removing…':'Remove user'}</button>}
           </header>
           <nav className="directory-detail-tabs" aria-label="User management">{([['overview','Overview'],['access','Access'],['brokers',`Brokers · ${person.brokers.length}`],['telegram',`Telegram · ${person.telegram.length}`],['github','GitHub'],['activity','Activity']] as const).map(([id,label])=><button type="button" key={id} aria-current={detail===id?'page':undefined} onClick={()=>void chooseDetail(id)}>{label}</button>)}</nav>
           {pending.some(request=>request.user_id===person.id)&&<AccessRequests requests={pending.filter(request=>request.user_id===person.id)}/>}

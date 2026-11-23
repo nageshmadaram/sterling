@@ -31,7 +31,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
         }}>
           <div style={{ fontSize: 20, fontWeight: 800, letterSpacing: 2 }}>{moduleUpdate ? 'APP UPDATE AVAILABLE' : 'RUNTIME ERROR'}</div>
           <div style={{ color: 'var(--text-muted)', fontSize: 12, maxWidth: 500, textAlign: 'center' }}>
-            {moduleUpdate ? 'Reload SterlingHQ to load the current app version. Your login and saved settings are retained.' : this.state.error.message}
+            {moduleUpdate ? 'Reload Sterling to load the current app version. Your login and saved settings are retained.' : this.state.error.message}
           </div>
           {!moduleUpdate && this.state.errorInfo && (
             <pre style={{

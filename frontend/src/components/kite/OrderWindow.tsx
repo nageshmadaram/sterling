@@ -28,7 +28,7 @@ import {
 
 /**
  * Every answer to a placed order, in plain words. A refusal from Zerodha (funds, IP, session)
- * or from SterlingHQ's own checks is a real, verified outcome: the order path worked and the
+ * or from Sterling's own checks is a real, verified outcome: the order path worked and the
  * reply says why nothing was bought.
  */
 export function explainOrderOutcome(raw: string): { title: string; detail: string; tone: 'info' | 'error' } {
@@ -41,7 +41,7 @@ export function explainOrderOutcome(raw: string): { title: string; detail: strin
   if (/live_ticket_unsupported|live_exit_market_only|choose market|exact quantity|use kite|in kite/.test(l))
     return { title: 'Not available for live orders here', detail: m, tone: 'info' };
   if (/insufficient|margin|funds|capital_unavailable|capital/.test(l))
-    return { title: 'Not bought: not enough funds', detail: `Zerodha or SterlingHQ checked the account and the funds do not cover this order. Reply: ${m}`, tone: 'info' };
+    return { title: 'Not bought: not enough funds', detail: `Zerodha or Sterling checked the account and the funds do not cover this order. Reply: ${m}`, tone: 'info' };
   if (/\bip\b|whitelist|static ip|ip address|egress/.test(l))
     return { title: 'Zerodha refused: IP not registered', detail: `This server's IP is not registered for API orders on your Zerodha account. Reply: ${m}`, tone: 'info' };
   if (/market is closed|market_session_closed|after market|amo|stale_or_closed_manual_signal/.test(l))
@@ -66,7 +66,7 @@ const fmtPx = (v: any) => (v != null && !isNaN(Number(v)) ? Number(v).toFixed(2)
 const fmtExpiry = (e?: string) => { if (!e) return ''; const d = new Date(e); return isNaN(d.getTime()) ? e : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' }).toUpperCase(); };
 const HATCH = 'repeating-linear-gradient(-45deg,var(--k-surface-7),var(--k-surface-7) 5px,var(--k-surface-2) 5px,var(--k-surface-2) 10px)';
 
-// ── icons (SterlingHQ Glyphs) ────────────────────────────────────────────────
+// ── icons (Sterling Glyphs) ────────────────────────────────────────────────
 const Box = () => <Glyph name="package" size={17} />;
 const XIcon = ({ s = 14 }: { s?: number }) => <Glyph name="close" size={s} weight={2} />;
 const Refresh = () => <Glyph name="refresh" size={13} weight={2} />;
@@ -337,7 +337,7 @@ export function OrderWindow({ options, onClose }: Props) {
   const required = margin ? margin.total : null;
   const insufficient = required != null && Number.isFinite(available) && required > available;
   const placing = placeOrder.isPending;
-  // A strategy plan's stop must exist and sit below the buy price: SterlingHQ arms it at
+  // A strategy plan's stop must exist and sit below the buy price: Sterling arms it at
   // Zerodha after the fill, so a missing or higher stop means an unprotected or instantly
   // stopped trade.
   const fromSignal = options.fromSignal === true && instr.symbol === options.symbol && instr.exchange === options.exchange;

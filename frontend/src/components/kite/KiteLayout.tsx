@@ -67,6 +67,7 @@ export interface KiteLayoutProps {
   activeNav: NavItem;
   mainViewTitle?: string;
   onNavClick: (nav: NavItem) => boolean | void;
+  onOpenChart?: (symbol: string) => void;
   sidebar?: React.ReactNode;
   rightSidebar?: React.ReactNode;
   bottomBar?: React.ReactNode;
@@ -306,7 +307,7 @@ function PresetDiagram({ preset }: { preset: WorkspacePresetId }) {
   );
 }
 
-export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar, rightSidebar, bottomBar, centerTopBar, content, onBasketClick, basketCount = 0 }: KiteLayoutProps) {
+export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, onOpenChart, sidebar, rightSidebar, bottomBar, centerTopBar, content, onBasketClick, basketCount = 0 }: KiteLayoutProps) {
   const deliveryPage = activeNav === 'pr-report' || activeNav === 'release-tracker';
   const enhanced=useInterfaceGuidelines();
   const stellarPreset=useAppearance(state=>state.settings.preset);
@@ -1059,7 +1060,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
             </button>
           </div>
 
-          <div aria-label="Minimized panes and Kite broker status" style={{ flex: '1 1 0', minWidth: 0, display: 'flex', alignItems: 'center', gap: 8, overflowX: 'auto', overflowY: 'hidden', scrollbarWidth: 'thin', whiteSpace: 'nowrap' }}>
+          <div aria-label="Minimized panes and Kite status" style={{ flex: '1 1 0', minWidth: 0, display: 'flex', alignItems: 'center', gap: 8, overflowX: 'auto', overflowY: 'hidden', scrollbarWidth: 'thin', whiteSpace: 'nowrap' }}>
             {/* Put restore controls first, including on a narrow viewport: users must
                 not have to scroll past status text to recover a minimized window. */}
             {minimizedAvailable.length > 0 ? (
@@ -1176,6 +1177,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
         open={commandPaletteOpen}
         onClose={() => setCommandPaletteOpen(false)}
         onNavClick={onNavClick}
+        onOpenChart={onOpenChart}
         onToggleDock={(dock) => {
           setLayout((current) => (current.minimized.includes(dock) ? restorePane(current, dock) : minimizePane(current, dock)));
         }}

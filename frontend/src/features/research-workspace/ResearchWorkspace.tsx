@@ -1,3 +1,4 @@
+import {indiaMarketDate} from '../options-intelligence/model';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {api} from '../../utils/api';
@@ -13,7 +14,7 @@ import {HistoricalStudies} from './HistoricalStudies';
 
 const DEFAULT_BASE='/api/v1/kite/research-workspace';
 type WorkspaceProps={ownerId?:string;accountId:string;apiBase?:string;providerId?:string;canAcquire?:boolean;capabilities?:{chain:boolean;curve:boolean;history:boolean}};
-const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+
 export function ResearchWorkspace(props:WorkspaceProps){return <AccountWorkspace key={(props.apiBase??DEFAULT_BASE)+':'+props.accountId} {...props}/>;}
 function AccountWorkspace({ownerId,accountId,apiBase:base=DEFAULT_BASE,providerId,canAcquire=true,capabilities={chain:true,curve:true,history:true}}:WorkspaceProps){
   const validScope=(value:unknown,account:string,name:string,cursor=''):value is Workspace=>validWorkspace(value,account,name,cursor,providerId);
@@ -139,7 +140,7 @@ function AccountWorkspace({ownerId,accountId,apiBase:base=DEFAULT_BASE,providerI
     {capabilities.curve&&<details><summary>Fetch provider historical futures OI</summary><p>Capture a futures curve first, then choose its currently listed contract. Up to 31calendar days per request. No continuous-contract stitching or expired-token guessing.</p>
       <form onSubmit={e=>{e.preventDefault();void action(()=>api.post(base+'/historical',{account_id:accountId,underlying,exchange,contract:historyContract,from_date:from,to_date:to,interval}),'Verified historical OI saved.');}}>
         <label>Historical futures contract<select required value={historyContract} onChange={e=>setHistoryContract(e.target.value)}><option value="">Select listed contract</option>{activeContracts.map(r=><option key={r.contract}>{r.contract}</option>)}</select></label>
-        <label>From date<input type="date" required value={from} max={today()} onChange={e=>setFrom(e.target.value)}/></label><label>To date<input type="date" required value={to} max={today()} onChange={e=>setTo(e.target.value)}/></label>
+        <label>From date<input type="date" required value={from} max={indiaMarketDate()} onChange={e=>setFrom(e.target.value)}/></label><label>To date<input type="date" required value={to} max={indiaMarketDate()} onChange={e=>setTo(e.target.value)}/></label>
         <label>Candle interval<select value={interval} onChange={e=>setIntervalChoice(e.target.value)}>{['day','5minute','15minute','60minute'].map(i=><option key={i}>{i}</option>)}</select></label><button disabled={busy||!venueEnabled||!activeContracts.some(c=>c.contract===historyContract)}>Fetch and save historical OI</button>
       </form>
     </details>}

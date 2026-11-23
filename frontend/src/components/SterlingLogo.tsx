@@ -1,7 +1,7 @@
 /**
  * SterlingHQ brand mark — a macOS-style terminal window with a `>_` prompt.
  * Rendered as inline SVG (not <img>) so the cursor can blink via CSS.
- * The static <img> equivalent lives at /public/logo.svg for the favicon.
+ * Public icon file names remain stable for installed clients.
  */
 export function SterlingLogo({ size = 24 }: { size?: number }) {
   return (

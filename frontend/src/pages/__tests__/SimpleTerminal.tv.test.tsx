@@ -94,12 +94,12 @@ describe('Sterling Spectrum navigation and Home', () => {
     } finally { style.remove(); }
   });
 
-  it('starts with one KITE toggle and a clickable SterlingHQ Home', () => {
+  it('starts with one KITE toggle and a clickable Sterling Home', () => {
     render(<SimpleTerminal />);
     expect(screen.getByRole('button',{name:'SterlingHQ Home'})).toBeInTheDocument();
-    expect(screen.getByTestId('spectrum-active-label')).toHaveTextContent('Arc');
+    expect(screen.getByTestId('spectrum-active-label')).toHaveTextContent('Kite');
     expect(screen.getByTestId('spectrum-active-label').tagName).toBe('SPAN');
-    expect(screen.getByRole('button',{name:'Switch workspace from Arc'})).toBeInTheDocument();
+    expect(screen.getByRole('button',{name:'Switch workspace from Kite'})).toBeInTheDocument();
     expect(screen.queryByTestId('spectrum-tv-tab')).toBeNull();
     expect(screen.getByRole('button',{name:'Choose theme'})).toBeInTheDocument();
     expect(document.querySelector('.kite-desktop-theme-picker')).toBeInTheDocument();
@@ -162,7 +162,7 @@ describe('Sterling Spectrum navigation and Home', () => {
     const controls=Array.from(document.querySelectorAll('.sterling-header-row > .mobile-view-toggle'))
       .map(node=>node.textContent);
     // Default TV/Radio labels display as Space/Echo; KITE displays as Kite.
-    expect(controls).toEqual(['Space','Arc','Simulation','Echo']);
+    expect(controls).toEqual(['Space','Kite','Simulation','Echo']);
     const current = (id: string) => {
       const node=screen.getByTestId(`spectrum-${id}-tab`);
       expect(node.tagName).toBe('SPAN');
@@ -224,8 +224,7 @@ describe('Sterling Spectrum navigation and Home', () => {
     expect(screen.getByTestId('spectrum-active-label')).toHaveTextContent('Space');
     expect(screen.getByTestId('spectrum-active-label').tagName).toBe('SPAN');
     expect(screen.queryByRole('button',{name:'Space'})).toBeNull();
-    // Arc is disabled: the brand action must return to configured media Home.
-    fireEvent.click(screen.getByRole('button',{name:'SterlingHQ configured home'}));
+    fireEvent.click(screen.getByRole('button',{name:'SterlingHQ Home'}));
     expect(screen.getByTestId('fake-tv-content')).toBeInTheDocument();
   });
 
@@ -343,7 +342,7 @@ describe('live-account notification and session visibility', () => {
     useExperienceOptions.getState().update({spectrumHome: home});
     window.history.replaceState({}, '', '/?view=live&notification=signals');
     render(<SimpleTerminal />);
-    expect(screen.getByRole('tabpanel', {name: 'Arc workspace'})).toBeVisible();
+    expect(screen.getByRole('tabpanel', {name: 'KITE workspace'})).toBeVisible();
     expect(screen.queryByRole('tabpanel', {name: /TV workspace|Radio workspace/})).toBeNull();
     expect(screen.queryByTestId('global-kite-session')).toBeNull();
     expect(useViewStore.getState().view).toBe('live');
@@ -401,11 +400,11 @@ describe('phone header matches the restored page and visible pane', () => {
 it('changes interface mode without remounting the trading workspace',()=>{
   render(<SimpleTerminal kiteOnly/>);
   const docks=screen.getByTestId('kite-trading-docks');
-  expect(screen.getByRole('tabpanel',{name:'Arc workspace'})).toBeVisible();
+  expect(screen.getByRole('tabpanel',{name:'KITE workspace'})).toBeVisible();
   act(()=>useAppearance.getState().update({interfaceGuidelines:true}));
-  expect(screen.getByRole('main',{name:'Arc workspace'})).toBeVisible();
+  expect(screen.getByRole('main',{name:'KITE workspace'})).toBeVisible();
   expect(screen.getByTestId('kite-trading-docks')).toBe(docks);
   act(()=>useAppearance.getState().update({interfaceGuidelines:false}));
-  expect(screen.getByRole('tabpanel',{name:'Arc workspace'})).toBeVisible();
+  expect(screen.getByRole('tabpanel',{name:'KITE workspace'})).toBeVisible();
   expect(screen.getByTestId('kite-trading-docks')).toBe(docks);
 });

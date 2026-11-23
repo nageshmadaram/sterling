@@ -3,6 +3,7 @@ import type {ReleaseHistory,ReleaseNote} from '../../../buildChangelog';
 import {explainRelease} from '../../../releaseExplanation';
 import type {ReleaseExplanation} from '../../../releaseExplanation';
 import './ChangelogPane.css';
+import {ReleaseControlPanel} from './ReleaseControlPanel';
 import {hasStartupCompleted,useStartupPending} from '../StartupCurtain';
 
 const BUILT_SHA=String(import.meta.env.VITE_BUILD_SHA||'UNKNOWN').toLowerCase();
@@ -115,11 +116,12 @@ export function ChangelogPane(){
     <header className="rn-head">
       <h2>Release notes</h2>
       <p aria-label="Installed application build">
-        {history?`Version ${history.version}`:'SterlingHQ'} · build <code>{BUILT_SHA==='UNKNOWN'?'unknown':BUILT_SHA.slice(0,12)}</code>
+        {history?`Version ${history.version}`:'Sterling'} · build <code>{BUILT_SHA==='UNKNOWN'?'unknown':BUILT_SHA.slice(0,12)}</code>
         {built&&<> · installed {built.toLocaleDateString(undefined,{day:'numeric',month:'short'})}</>}
       </p>
     </header>
 
+    <ReleaseControlPanel />
     {loading&&hasStartupCompleted()&&<p className="rn-state" role="status">Loading release notes…</p>}
     {error&&<div className="rn-state" role="alert">
       <p>{error}</p>

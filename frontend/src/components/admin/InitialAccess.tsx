@@ -13,7 +13,7 @@ export const newAccess=():InitialAccess=>({features:{kite:false,radio:false,tv:f
  */
 export type SterlingTier='basic'|'pro'|'pro-plus';
 export const TIER_LABELS:Record<SterlingTier,string>={
- basic:'SterlingHQ Basic',pro:'SterlingHQ Pro','pro-plus':'SterlingHQ Pro+',
+ basic:'Sterling Basic',pro:'Sterling Pro','pro-plus':'Sterling Pro+',
 };
 export const TIER_DETAILS:Record<SterlingTier,string>={
  basic:'Echo radio and Space television only. No Kite or configuration editing.',
@@ -42,7 +42,7 @@ export function presetForTier(tier:SterlingTier):InitialAccess {
   },
  };
 }
-export type TierObserved='Administrator'|'SterlingHQ Basic'|'SterlingHQ Pro'|'SterlingHQ Pro+'|'Custom / restricted'|'Suspended';
+export type TierObserved='Administrator'|'Sterling Basic'|'Sterling Pro'|'Sterling Pro+'|'Custom / restricted'|'Suspended';
 export function observedTier(
  account:{role:'admin'|'user';active:boolean;features:{kite:boolean;radio:boolean;tv:boolean}},
  canEdit:boolean,
@@ -50,9 +50,9 @@ export function observedTier(
  if(account.role==='admin')return 'Administrator';
  if(!account.active)return 'Suspended';
  const {kite,radio,tv}=account.features;
- if(!kite&&!canEdit&&radio&&tv)return 'SterlingHQ Basic';
- if(kite&&radio&&tv&&canEdit)return 'SterlingHQ Pro+';
- if(kite&&radio&&tv&&!canEdit)return 'SterlingHQ Pro';
+ if(!kite&&!canEdit&&radio&&tv)return 'Sterling Basic';
+ if(kite&&radio&&tv&&canEdit)return 'Sterling Pro+';
+ if(kite&&radio&&tv&&!canEdit)return 'Sterling Pro';
  return 'Custom / restricted';
 }
 export function hasDelegatedEditing(configuration:Record<string,{visible:boolean;grants:{action:string;resource_id:string;expires_at_ms:number|null}[]}>|undefined, now=Date.now()):boolean {
@@ -70,7 +70,7 @@ export function InitialAccessFields({value,onChange}:{value:InitialAccess;onChan
     <fieldset><legend>Workspaces</legend><p>Grant access independently from showing each workspace in the chooser. Hidden workspaces cannot be requested by this user.</p>
       <div className="admin-workspace-access-head"><strong>Workspace</strong><span>Allow access</span><span>Show in menu</span></div>
       <div className="admin-workspace-access-grid">{(['kite','radio','tv'] as const).map(feature=><div className="admin-workspace-access-row" key={feature}>
-        <strong>{feature==='kite'?'Arc · trading':feature==='tv'?'Space · TV':'Echo · radio'}</strong>
+        <strong>{feature==='kite'?'Kite · trading':feature==='tv'?'Space · TV':'Echo · radio'}</strong>
         <label><input type="checkbox" aria-label={`Allow ${feature} access`} checked={value.features[feature]} onChange={e=>onChange({...value,features:{...value.features,[feature]:e.target.checked}})}/><span className="admin-sr-only">Allow access</span></label>
         <label><input type="checkbox" aria-label={`Show ${feature} in workspace chooser`} checked={value.visibility[feature]} onChange={e=>onChange({...value,visibility:{...value.visibility,[feature]:e.target.checked}})}/><span className="admin-sr-only">Show in menu</span></label>
       </div>)}</div>

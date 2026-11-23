@@ -25,7 +25,6 @@ describe('Release notes',()=>{
     render(<ChangelogPane/>);
     expect(await screen.findByRole('heading',{name:'Better Radio controls'})).toBeInTheDocument();
     expect(screen.getByRole('heading',{name:'Release notes'})).toBeInTheDocument();
-    expect(screen.queryByRole('region',{name:'Release Control'})).toBeNull();
     expect(screen.getByLabelText('Installed application build')).toHaveTextContent(sha==='unknown'?'unknown':sha.slice(0,12));
     expect(screen.getByRole('heading',{name:'Terminal clarity'})).toBeInTheDocument();
     expect(screen.queryByText(/What's new in Sterling/)).toBeNull();

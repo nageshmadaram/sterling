@@ -1,5 +1,4 @@
 import {NavigationIcon} from './NavigationIcon';
-import {moveVisibleShortcut} from './moveVisibleShortcut';
 import {
   DEFAULT_PINNED_NAVIGATION,
   NAV_OPTIONS,
@@ -16,8 +15,11 @@ export function PinnedNavigationSettings() {
   const selected=options.pinnedNavigation.filter(id=>labels.has(id));
   const available=eligible.filter(([id])=>!selected.includes(id));
   const move=(id:string,delta:-1|1)=>{
-    const next=moveVisibleShortcut(options.pinnedNavigation,selected,id,delta);
-    if(next)update({pinnedNavigation:next});
+    const next=[...options.pinnedNavigation];
+    const current=next.indexOf(id),target=current+delta;
+    if(current<0||target<0||target>=next.length)return;
+    [next[current],next[target]]=[next[target],next[current]];
+    update({pinnedNavigation:next});
   };
   return <section className="appearance-settings sterling-nav-settings" aria-label="Pinned drawer shortcuts">
     <h3>Pinned drawer shortcuts</h3>

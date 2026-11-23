@@ -3,7 +3,7 @@ import {useModalLayer} from '../../hooks/useModalLayer';
 import {NavigationIcon} from './NavigationIcon';
 import {NAV_OPTIONS,canOpenKiteNavigation} from '../../store/useExperienceOptions';
 import {useExperienceOptions} from '../../store/useExperienceOptions';
-import React, { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { k } from '../../styles/kiteUI';
 import { NavItem } from './KiteLayout';
 import { toggleKiteStatusCard } from '../../store/useKiteStatusCardStore';
@@ -48,13 +48,12 @@ export function KiteCommandPalette({
 }: KiteCommandPaletteProps) {
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
-  const inputRef = useRef<HTMLInputElement>(null);
+
 
   useEffect(() => {
     if (open) {
       setQuery('');
       setSelectedIndex(0);
-      setTimeout(() => inputRef.current?.focus(), 50);
     }
   }, [open]);
 
@@ -73,7 +72,8 @@ export function KiteCommandPalette({
   }, [open, onClose]);
 
   const navigation=useExperienceOptions(state=>state.options);
-  const modalRef=React.useRef<HTMLDivElement>(null);
+  const resultsRef = useRef<HTMLDivElement>(null);
+  const modalRef=useRef<HTMLDivElement>(null);
   useModalLayer(open,modalRef,onClose);
   if (!open) return null;
 
@@ -91,7 +91,8 @@ export function KiteCommandPalette({
     { id: 'nav-help', category: 'Navigation', title: 'Help', subtitle: 'Operator help and guidance', icon: '❔', onSelect: () => onNavClick('help') },
     { id: 'nav-changelog', category: 'Navigation', title: 'Release notes', subtitle: 'Current build, new features and release history', icon: '📰', onSelect: () => onNavClick('changelog') },
     { id: 'nav-todo', category: 'Navigation', title: 'To-do', subtitle: 'Planned, running and finished work, with history', icon: '✅', onSelect: () => onNavClick('todo') },
-    { id: 'nav-pr-report', category: 'Navigation', title: 'Releases', subtitle: 'Pull requests, tracking and release controls', icon: '📋', onSelect: () => onNavClick('pr-report') },
+    { id: 'nav-pr-report', category: 'Navigation', title: 'Pull Requests', subtitle: 'Pending PRs, CI workflows and release blockers', icon: '📋', onSelect: () => onNavClick('pr-report') },
+    { id: 'nav-release-tracker', category: 'Navigation', title: 'Release Tracker', subtitle: 'Current heads, failures and exact release evidence', icon: '🔎', onSelect: () => onNavClick('release-tracker') },
 
     // Docks Management
     { id: 'dock-watchlist', category: 'Docks', title: 'Toggle Watchlist Dock (Left)', subtitle: 'Show or hide the left watchlist dock', icon: '🗂', onSelect: () => onToggleDock?.('watchlist') },
@@ -106,7 +107,7 @@ export function KiteCommandPalette({
   ];
 
   // Symbols
-  const symbolCommands: CommandItem[] = DEFAULT_SYMBOLS.map((s) => ({
+  const symbolCommands: CommandItem[] = (onOpenChart ? DEFAULT_SYMBOLS : []).map((s) => ({
     id: `sym-${s.symbol}`,
     category: 'Symbols',
     title: s.symbol,
@@ -115,7 +116,7 @@ export function KiteCommandPalette({
     onSelect: () => onOpenChart?.(s.symbol),
   }));
 
-  const allItems = [...symbolCommands, ...commands.filter(command=>!command.id.startsWith('nav-')||canOpenKiteNavigation(command.id.slice(4),navigation)).map(command=>command.id.startsWith('nav-')?{...command,title:NAV_OPTIONS.find(([id])=>id===command.id.slice(4))?.[1]||command.title,subtitle:undefined}:command)];
+  const allItems = [...symbolCommands, ...commands.filter(command=>command.category !== 'Docks' || onToggleDock).filter(command=>!command.id.startsWith('nav-')||canOpenKiteNavigation(command.id.slice(4),navigation)).map(command=>command.id.startsWith('nav-')?{...command,title:NAV_OPTIONS.find(([id])=>id===command.id.slice(4))?.[1]||command.title,subtitle:undefined}:command)];
   const q = query.trim().toLowerCase();
 
   const filtered = q === ''
@@ -126,6 +127,8 @@ export function KiteCommandPalette({
           (item.subtitle && item.subtitle.toLowerCase().includes(q)) ||
           item.category.toLowerCase().includes(q)
       );
+
+  const activeIndex = Math.min(selectedIndex, Math.max(0, filtered.length - 1));
 
   const handleSelect = (item: CommandItem) => {
     onClose();
@@ -181,7 +184,6 @@ export function KiteCommandPalette({
         >
           <span aria-hidden="true" className="sterling-command-search-icon" style={{ color: 'var(--k-brand)' }}><NavigationIcon id="search" size={19} /></span>
           <input
-            ref={inputRef}
             aria-label="Search commands and symbols"
             value={query}
             onChange={(e) => {
@@ -189,18 +191,19 @@ export function KiteCommandPalette({
               setSelectedIndex(0);
             }}
             onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
               if (e.key === 'Escape') onClose();
-              if (e.key === 'ArrowDown') {
+              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
                 e.preventDefault();
-                setSelectedIndex((i) => Math.min(filtered.length - 1, i + 1));
+                if (!filtered.length) return;
+                const direction = e.key === 'ArrowDown' ? 1 : -1;
+                const next = Math.max(0, Math.min(filtered.length - 1, activeIndex + direction));
+                setSelectedIndex(next);
+                resultsRef.current?.children.item(next)?.scrollIntoView?.({block: 'nearest'});
               }
-              if (e.key === 'ArrowUp') {
+              if (e.key === 'Enter' && filtered[activeIndex]) {
                 e.preventDefault();
-                setSelectedIndex((i) => Math.max(0, i - 1));
-              }
-              if (e.key === 'Enter' && filtered[selectedIndex]) {
-                e.preventDefault();
-                handleSelect(filtered[selectedIndex]);
+                handleSelect(filtered[activeIndex]);
               }
             }}
             placeholder="Type a symbol, dock name or command... (e.g. NIFTY, Positions, Customize Layout)"
@@ -231,6 +234,7 @@ export function KiteCommandPalette({
 
         {/* Results List */}
         <div
+          ref={resultsRef}
           className="sterling-command-results"
           style={{
             flex: 1,
@@ -244,7 +248,7 @@ export function KiteCommandPalette({
             </div>
           ) : (
             filtered.map((item, idx) => {
-              const active = idx === selectedIndex;
+              const active = idx === activeIndex;
               return (
                 <button
                   key={item.id}

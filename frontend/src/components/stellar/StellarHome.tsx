@@ -8,7 +8,7 @@ export function StellarHome({children,availableCount,administration}:Props){
   return <main className="workspace-launcher stellar-home-layout" aria-label="SterlingHQ workspace hub">
     <section className="stellar-home-hero" aria-labelledby="stellar-hub-heading">
       <div className="stellar-home-hero-copy">
-        <span className="stellar-eyebrow" style={{textTransform:'none'}}>SterlingHQ / Workspaces</span>
+        <span className="stellar-eyebrow">STERLING / WORKSPACES</span>
         <h1 id="stellar-hub-heading">{availableCount ? 'Choose your workspace' : 'Your workspace access'}</h1>
         <p>{availableCount ? 'Open an available workspace to continue. Return here whenever you need to switch.' : 'No workspaces are currently granted. Select a visible workspace below to request access, or contact your administrator.'}</p>
         <div className="stellar-home-hero-facts" aria-label="Available workspaces">

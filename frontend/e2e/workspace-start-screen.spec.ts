@@ -3,6 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import {serveStellarBuild} from './fixtures/serveStellarBuild';
 import {mockGuidelinesApp, type GuidelineTheme} from './fixtures/guidelinesApp';
 import {auditVisibleThemeContrast} from './fixtures/themeContrastAudit';
+import {WORKSPACE_NAMES} from '../src/components/workspaces/workspaceCatalog';
 
 const themes: GuidelineTheme[] = ['light','dark','europe','magic','magic-dark','stellar','stellar-dark'];
 function appearance(theme: GuidelineTheme, startScreen?: 'chooser' | 'overview') {
@@ -13,8 +14,12 @@ function appearance(theme: GuidelineTheme, startScreen?: 'chooser' | 'overview')
 async function openAppearance(page: Page) {
   await page.getByRole('button',{name:'Menu',exact:true}).click();
   const profile=page.getByRole('dialog',{name:'SterlingHQ profile'});
-  await expect(profile).toBeVisible();
-  await profile.getByRole('button',{name:'Appearance Studio'}).click();
+  if(await profile.count()>0){
+    await profile.getByRole('button',{name:'Appearance Studio'}).click();
+  }else{
+    const account=page.getByRole('dialog',{name:'Account and navigation'});
+    await account.getByRole('button',{name:/^Appearance/}).click();
+  }
   await expect(page.getByRole('group',{name:'After sign-in'})).toBeVisible();
 }
 async function selectStart(page: Page, name: string, value: string) {
@@ -36,7 +41,7 @@ for (const theme of themes) for (const width of [390,1440]) test(`@flow:workspac
   await page.goto('/');await expect(page.locator('html')).toHaveAttribute('data-startup','ready',{timeout:15000});
   const dialog=page.getByRole('dialog',{name:'Choose your workspace'});
   await expect(dialog).toBeVisible();
-  for (const name of ['Arc','Echo','Space']) await expect(dialog.getByRole('link',{name:`Open ${name}`,exact:true})).toBeVisible();
+  for (const name of [WORKSPACE_NAMES.kite,'Echo','Space']) await expect(dialog.getByRole('link',{name:`Open ${name}`,exact:true})).toBeVisible();
   await expect(dialog.locator('.st-workspace-model')).toHaveCount(0);
   await expect(dialog.getByRole('button',{name:'Close workspace selector'})).toBeFocused();
   const bounds=await dialog.boundingBox();expect(bounds!.x).toBeGreaterThanOrEqual(0);expect(bounds!.x+bounds!.width).toBeLessThanOrEqual(width+1);
@@ -83,15 +88,15 @@ for (const startScreen of ['chooser','overview'] as const) test(`@flow:workspace
   try{
     await page.goto('/?sterling_login=1');await expect(page.locator('html')).toHaveAttribute('data-startup','ready',{timeout:15000});
     await page.getByLabel('Username',{exact:true}).fill('viewer');await page.getByLabel('Password',{exact:true}).fill('Synthetic-password-123');await page.getByRole('button',{name:'Sign in',exact:true}).click();
-    await expect(page.getByRole('form',{name:'Sterling authenticator verification'})).toBeVisible();
+    await expect(page.getByRole('form',{name:'SterlingHQ authenticator verification'})).toBeVisible();
     await expect(page.getByRole('dialog',{name:'Choose your workspace'})).toBeHidden();
     await page.getByLabel('6-digit authenticator code').fill('123456');
     await expect(page.locator('html')).toHaveAttribute('data-startup','loading');
-    await expect(page.getByRole('status',{name:'Loading Sterling',exact:true})).toBeVisible();
+    await expect(page.getByRole('status',{name:'Loading SterlingHQ',exact:true})).toBeVisible();
     await expect(page.getByRole('dialog',{name:'Choose your workspace'})).toBeHidden();
   }finally{release();}
   if(startScreen==='chooser'){
-    const dialog=page.getByRole('dialog',{name:'Choose your workspace'});await expect(dialog).toBeVisible();await expect(dialog.getByRole('button',{name:'Open Arc',exact:true})).toHaveCount(0);await dialog.getByRole('button',{name:'Open Space',exact:true}).click();await expect(page).toHaveURL(/\/tv$/);
+    const dialog=page.getByRole('dialog',{name:'Choose your workspace'});await expect(dialog).toBeVisible();await expect(dialog.getByRole('button',{name:`Open ${WORKSPACE_NAMES.kite}`,exact:true})).toHaveCount(0);await dialog.getByRole('button',{name:'Open Space',exact:true}).click();await expect(page).toHaveURL(/\/tv$/);
   }else{
     await expect(page.locator('.st-workspace-model')).toHaveCount(2);await expect(page.getByRole('dialog',{name:'Choose your workspace'})).toBeHidden();
   }

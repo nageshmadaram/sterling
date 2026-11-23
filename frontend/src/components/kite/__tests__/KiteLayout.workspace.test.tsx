@@ -125,7 +125,7 @@ describe('KiteLayout advanced workspace', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Minimize Watchlist' }));
 
     expect(screen.queryByLabelText('Watchlist pane')).not.toBeInTheDocument();
-    expect(screen.getByLabelText('Minimized panes and Kite broker status')).toHaveStyle({ overflowX: 'auto' });
+    expect(screen.getByLabelText('Minimized panes and Kite status')).toHaveStyle({ overflowX: 'auto' });
     const restore = screen.getByTitle('Restore Watchlist');
     expect(restore).toBeInTheDocument();
     fireEvent.click(restore);
@@ -560,13 +560,13 @@ describe('mobile workspace', () => {
     expect(listener.mock.calls[0][0].detail).toBe('normal');
     window.removeEventListener('kite-terminal-mode',listener);
   });
-  it('Home preserves the current page instead of resetting navigation', async () => {
+  it('Home opens the configured section', async () => {
     const {useKiteSettings}=await import('../../../store/useKiteSettings');
     vi.stubGlobal('innerWidth',390);
     useKiteSettings.setState({defaultSection:'pcr'});
     renderLayout(props);
     fireEvent.click(screen.getByRole('tab',{name:/^Home$/}));
-    expect(props.onNavClick).not.toHaveBeenCalled();
+    expect(props.onNavClick).toHaveBeenCalledWith('pcr');
     useKiteSettings.setState({defaultSection:'dashboard'});
   });
   it('reveals chart and detail content requested from another pane', () => {
@@ -598,7 +598,7 @@ describe('mobile workspace', () => {
     const { rerender } = render(<QueryClientProvider client={qc}><KiteLayout {...props}/></QueryClientProvider>);
     fireEvent.click(screen.getByRole('tab', { name: /^Signals$/ }));
     rerender(<QueryClientProvider client={qc}><KiteLayout {...props} activeNav="connect"/></QueryClientProvider>);
-    expect(screen.getByRole('tab', {name:'Home'})).toHaveAttribute('aria-selected','true');
+    expect(screen.getByText('dashboard body')).toBeVisible();
     expect(JSON.parse(localStorage.getItem(WORKSPACE_LAYOUT_KEY)!).minimized).toEqual([]);
   });
 });

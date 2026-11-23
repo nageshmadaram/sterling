@@ -83,16 +83,15 @@ it('offers the system Telegram bot on the administrator\'s Telegram tab only',as
  expect(screen.queryByRole('heading',{name:'Administrator Bot'})).toBeNull();
  fireEvent.click(sections.getByRole('button',{name:'Bot connections'}));
  expect(await screen.findByRole('heading',{name:'Administrator Bot'})).toBeVisible();
- expect(screen.getByRole('heading',{name:'SterlingHQ User Bot'})).toBeVisible();
+ expect(screen.getByRole('heading',{name:'Sterling User Bot'})).toBeVisible();
  expect(api.put).not.toHaveBeenCalled();expect(api.post).not.toHaveBeenCalled();
 });
 
 
-it('keeps GitHub setup and release controls on the single Releases page',async()=>{
+it('keeps shared release configuration out of the user administration tabs',async()=>{
  show();await screen.findByRole('heading',{name:'Member'});
- const sections=within(screen.getByRole('navigation',{name:'Administration sections'}));
- expect(sections.queryByRole('button',{name:'GitHub'})).toBeNull();
- expect(sections.queryByRole('button',{name:'Release Control'})).toBeNull();
+ const sections=screen.getByRole('navigation',{name:'Administration sections'});
+ expect(within(sections).queryByRole('button',{name:'GitHub'})).toBeNull();
  expect(screen.queryByLabelText('GitHub App client ID')).toBeNull();
 });
 
@@ -143,7 +142,7 @@ it('labels only server-certified tiers and filters by them',async()=>{
 it('offers initial account templates but does not send them until Save user',async()=>{
  show();
  fireEvent.click(await screen.findByRole('button',{name:'Add user'}));
- const tier=await screen.findByRole('button',{name:/SterlingHQ Basic.*Apply template/});
+ const tier=await screen.findByRole('button',{name:/Sterling Basic.*Apply template/});
  fireEvent.click(tier);
  expect(tier).toHaveAttribute('aria-pressed','true');
  expect(screen.getByRole('checkbox',{name:'Allow kite access'})).not.toBeChecked();

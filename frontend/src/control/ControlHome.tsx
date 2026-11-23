@@ -9,7 +9,7 @@ export function ControlHome({session,onNavigate,githubAllowed}:{session:SessionP
     {id:'radio' as const,title:'Echo',icon:'radio',text:'Find stations, manage your library and keep listening.',action:'Open Echo'},
     {id:'tv' as const,title:'Space',icon:'tv',text:'Explore channels, your viewing queue and programme guide.',action:'Open Space'},
   ].filter(w=>session.features[w.id]&&session.visibility?.[w.id]!==false);
-  return <PageTemplate kind="overview" title="Home" description={`Welcome, ${session.username}. Choose where to continue.`} context="SterlingHQ Control">
+  return <PageTemplate kind="overview" title="Home" description={`Welcome, ${session.username}. Choose where to continue.`} context="Sterling Control">
     <section className="control-overview-summary" aria-label="Account context"><div><span>Signed in as</span><strong>{session.username}</strong></div><div><span>Access</span><strong>{session.administrator?'Administrator':'Scoped workspace access'}</strong></div><p>{workspaces.some(w=>w.id==='kite')?'Workspace access does not authorize trading. Review account, mode and current restrictions before taking action.':'Only the services assigned to your account are available here.'}</p></section>
     <section aria-labelledby="control-workspaces"><h2 id="control-workspaces">Your workspaces</h2><div className="control-home-grid">{workspaces.map(w=><article className="control-workspace-card" key={w.id}><Glyph name={w.icon} size={24}/><h3>{w.title}</h3><p>{w.text}</p><Button onClick={()=>onNavigate(w.id)}>{w.action}<Glyph name="arrow-right" size={16}/></Button></article>)}</div>{!workspaces.length&&<p>{session.administrator
       ? 'No workspaces are assigned. Open People & access to configure permissions.'

@@ -27,14 +27,14 @@ afterEach(()=>{cleanup();document.body.style.overflow='';});
 
 it('does not occupy a permanent status row; opens one shared read-only window',()=>{
   render(<WorkspaceInformationWindow/>);
-  expect(screen.queryByRole('dialog',{name:'KITE data and strategy information'})).toBeNull();
+  expect(screen.queryByRole('dialog',{name:'Arc data and strategy information'})).toBeNull();
   act(()=>openWorkspaceInformation({section:'today'}));
-  const dialog=screen.getByRole('dialog',{name:'KITE data and strategy information'});
+  const dialog=screen.getByRole('dialog',{name:'Arc data and strategy information'});
   const grip=within(dialog).getByRole('slider',{name:'Data and strategy information window height'});
-  expect(grip).toHaveAttribute('aria-valuenow','72');
+  expect(grip).toHaveAttribute('aria-valuenow','100');
   fireEvent.keyDown(grip,{key:'End'});
-  expect(grip).toHaveAttribute('aria-valuenow','95');
-  expect(dialog.style.getPropertyValue('--kite-sheet-height')).toBe('95dvh');
+  expect(grip).toHaveAttribute('aria-valuenow','100');
+  expect(dialog.style.getPropertyValue('--kite-sheet-height')).toBe('100dvh');
   expect(within(dialog).getByText(/3\/4 API responses/)).toBeInTheDocument();
   expect(within(dialog).getByText(/Unavailable: Snapback/)).toBeInTheDocument();
   fireEvent.click(within(dialog).getByRole('tab',{name:'Strategies'}));
@@ -47,7 +47,7 @@ it('does not occupy a permanent status row; opens one shared read-only window',(
   expect(modeTable.closest('.strategy-mode-info')).not.toBeNull();
   expect(dialog.querySelector('.kite-sheet-body')).toBeInTheDocument();
   fireEvent.click(within(dialog).getByRole('button',{name:'Close information window'}));
-  expect(screen.queryByRole('dialog',{name:'KITE data and strategy information'})).toBeNull();
+  expect(screen.queryByRole('dialog',{name:'Arc data and strategy information'})).toBeNull();
 });
 
 it('places PCR freshness in the same window and never represents historical as live',()=>{
@@ -57,7 +57,7 @@ it('places PCR freshness in the same window and never represents historical as l
     historical:true,explanation:'Saved session, live feed unavailable',
   }})));
   act(()=>openWorkspaceInformation({section:'pcr'}));
-  const dialog=screen.getByRole('dialog',{name:'KITE data and strategy information'});
+  const dialog=screen.getByRole('dialog',{name:'Arc data and strategy information'});
   expect(within(dialog).getByText(/Historical PCR · 2026-11-02/)).toBeInTheDocument();
   expect(within(dialog).getByText(/Saved session, live feed unavailable/)).toBeInTheDocument();
   expect(within(dialog).getByRole('slider',{name:'Data and strategy information window height'})).toBeVisible();
@@ -70,7 +70,7 @@ it('reads historical PCR provenance from the footer even without a mounted PCR d
     asOf:'2026-11-02T15:30:00+05:30',sessionPhase:'CLOSED'});
   render(<WorkspaceInformationWindow/>);
   act(()=>openWorkspaceInformation({section:'pcr'}));
-  const dialog=screen.getByRole('dialog',{name:'KITE data and strategy information'});
+  const dialog=screen.getByRole('dialog',{name:'Arc data and strategy information'});
   await waitFor(()=>expect(within(dialog).getByText(/Historical PCR · 2026-11-02 · not current/)).toBeInTheDocument());
   expect(within(dialog).getByText(/Market closed/)).toBeInTheDocument();
   expect(pcrFetch).toHaveBeenCalledWith(null);

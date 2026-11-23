@@ -30,7 +30,7 @@ export function AppearanceSettings({embedded = false}: {embedded?: boolean} = {}
   const choose = (p: ThemePreset) => { setTheme(p.dark ? 'dark' : 'light'); update({ preset: p.id, base: p.dark ? 'dark' : 'light', accent: '', background: 'plain' }); setPreview(null); setMessage(`${p.name} applied.`); };
   const shown = THEME_PRESETS;
   return <section className="appearance-settings" aria-label="Themes and appearance">
-    <header className="appearance-heading"><div><div className="appearance-eyebrow">EXPERIENCE / APPEARANCE</div><h2>Themes & appearance</h2><p>SterlingHQ Control, Meridian, Stellar, Magic, Europe (KITE) and Classic, each in light and dark where available. Your choice is kept across reloads.</p></div><span className="appearance-current">{current?.name ?? `Classic ${base}`} · selected</span></header>
+    <header className="appearance-heading"><div><div className="appearance-eyebrow">EXPERIENCE / APPEARANCE</div><h2>Themes & appearance</h2><p>Sterling Control, Meridian, Stellar, Magic, Europe (KITE) and Classic, each in light and dark where available. Your choice is kept across reloads.</p></div><span className="appearance-current">{current?.name ?? `Classic ${base}`} · selected</span></header>
     <fieldset className="appearance-start-screen">
       <legend>After sign-in</legend>
       <p>Choose your starting screen. This choice saves with your account.</p>
@@ -52,7 +52,7 @@ export function AppearanceSettings({embedded = false}: {embedded?: boolean} = {}
       <div className="appearance-classics"><span>Classic</span>{(['light','dark','grey'] as const).map(t => <button key={t} aria-pressed={!current && base === t} onClick={() => { update({ preset: '', accent: '', base:t }); setTheme(t); }}>{t}</button>)}</div>
     <div className="appearance-grid" aria-label="Theme gallery">{shown.map(p => <article key={p.id} className="appearance-tile" style={{ background: p.bg, color: p.text, borderColor: current?.id === p.id ? p.accent : 'transparent', borderRadius: p.radius || 3 }}>
       <button className="appearance-preview" aria-label={`Preview ${p.name}`} onClick={e => { previewTrigger.current=e.currentTarget; setPreview(p); }} style={{ color:p.text, fontFamily:FONTS[p.font] }}>
-        <span className="appearance-mini" style={{ background:p.surface }}><span style={{ background:p.accent }} /><span /><span /><i style={{ color:p.accent }}>Aa 123</i></span>
+        <span className="appearance-mini" style={{ background:p.surface }}><span style={{ background:p.accent }} /><span /><span /><i style={{ color:p.text }}>Aa 123</i></span>
         <strong>{p.name}</strong><small>{p.family} · {p.dark ? 'Dark' : 'Light'}</small>
       </button>
       <div className="appearance-tile-actions"><button aria-label={`Apply ${p.name}`} onClick={() => choose(p)}>{current?.id === p.id ? '✓ Selected' : 'Apply'}</button></div>

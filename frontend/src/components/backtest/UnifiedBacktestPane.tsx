@@ -253,7 +253,7 @@ export function UnifiedBacktestPane() {
               key={p.name}
               onClick={() => handleApplyPreset(p)}
               style={{
-                fontSize: 11.5, fontWeight: 500, padding: '4px 10px', borderRadius: 14,
+                fontSize: 11.5, fontWeight: 500, padding: '4px 10px', borderRadius: 'var(--sdl-radius-lg)',
                 border: '1px solid var(--k-border-strong-3)', background: 'var(--k-surface-2)', color: 'var(--k-text)', cursor: 'pointer',
                 transition: 'all 0.15s ease',
               }}
@@ -264,7 +264,7 @@ export function UnifiedBacktestPane() {
             </button>
           ))}
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, fontWeight: 600, color: 'var(--k-green-deep)', background: 'rgba(46,125,50,0.08)', padding: '4px 10px', borderRadius: 4 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, fontWeight: 600, color: 'var(--k-green-deep)', background: 'rgba(46,125,50,0.08)', padding: '4px 10px', borderRadius: 'var(--sdl-radius-sm)' }}>
           <span style={{ width: 7, height: 7, borderRadius: '50%', background: 'var(--k-green-deep)' }} />
           {result?.data_source?.includes('REPLAY_SIM')
             ? `SYNTHETIC DATA (provider offline): ${result.data_source}`
@@ -292,7 +292,7 @@ export function UnifiedBacktestPane() {
                 onClick={() => setDynamicMode(true)}
                 style={{
                   padding: '7px 8px',
-                  borderRadius: 4,
+                  borderRadius: 'var(--sdl-radius-sm)',
                   fontSize: 11.5,
                   fontWeight: 700,
                   border: dynamicMode ? '2px solid var(--k-brand)' : '1px solid var(--k-border-strong-3)',
@@ -313,7 +313,7 @@ export function UnifiedBacktestPane() {
                 onClick={() => setDynamicMode(false)}
                 style={{
                   padding: '7px 8px',
-                  borderRadius: 4,
+                  borderRadius: 'var(--sdl-radius-sm)',
                   fontSize: 11.5,
                   fontWeight: 700,
                   border: !dynamicMode ? '2px solid var(--k-ink-1)' : '1px solid var(--k-border-strong-3)',
@@ -342,7 +342,7 @@ export function UnifiedBacktestPane() {
                 onClick={() => setDataSource('kite')}
                 style={{
                   padding: '7px 8px',
-                  borderRadius: 4,
+                  borderRadius: 'var(--sdl-radius-sm)',
                   fontSize: 12,
                   fontWeight: 700,
                   border: dataSource === 'kite' ? '2px solid var(--k-brand)' : '1px solid var(--k-border-strong-3)',
@@ -362,7 +362,7 @@ export function UnifiedBacktestPane() {
                 onClick={() => setDataSource('truedata')}
                 style={{
                   padding: '7px 8px',
-                  borderRadius: 4,
+                  borderRadius: 'var(--sdl-radius-sm)',
                   fontSize: 12,
                   fontWeight: 700,
                   border: dataSource === 'truedata' ? '2px solid #1976d2' : '1px solid var(--k-border-strong-3)',
@@ -388,7 +388,7 @@ export function UnifiedBacktestPane() {
             <select
               value={strategy}
               onChange={(e) => setStrategy(e.target.value)}
-              style={{ width: '100%', padding: '7px 9px', fontSize: 13, borderRadius: 4, border: `1px solid ${k.border}`, background: 'var(--k-bg)' }}
+              style={{ width: '100%', padding: '7px 9px', fontSize: 13, borderRadius: 'var(--sdl-radius-sm)', border: `1px solid ${k.border}`, background: 'var(--k-bg)' }}
             >
               {strategies.map((s) => (
                 <option key={s.id} value={s.id}>{s.name} ({s.category})</option>
@@ -439,7 +439,7 @@ export function UnifiedBacktestPane() {
                 <select
                   value={singleSymbol}
                   onChange={(e) => setSingleSymbol(e.target.value)}
-                  style={{ width: '100%', padding: '6px 8px', fontSize: 12.5, borderRadius: 4, border: `1px solid ${k.border}`, background: 'var(--k-bg)' }}
+                  style={{ width: '100%', padding: '6px 8px', fontSize: 12.5, borderRadius: 'var(--sdl-radius-sm)', border: `1px solid ${k.border}`, background: 'var(--k-bg)' }}
                 >
                   {/* Lot sizes come from the instrument master (or the dated exchange table)
                       at run time; the result reports the one used. No literals here. */}
@@ -472,7 +472,7 @@ export function UnifiedBacktestPane() {
                       <label
                         key={idx.id}
                         style={{
-                          display: 'flex', alignItems: 'center', gap: 6, padding: '5px 7px', borderRadius: 4,
+                          display: 'flex', alignItems: 'center', gap: 6, padding: '5px 7px', borderRadius: 'var(--sdl-radius-sm)',
                           border: `1px solid ${checked ? 'var(--k-brand)' : 'var(--k-border)'}`,
                           background: checked ? 'rgba(240,100,40,0.06)' : 'var(--k-surface-2)',
                           fontSize: 11, fontWeight: checked ? 700 : 500, color: checked ? 'var(--k-brand)' : 'var(--k-ink-3)',
@@ -538,7 +538,7 @@ export function UnifiedBacktestPane() {
 
             {/* All F&O Universe */}
             {instrumentScope === 'fno_all' && (
-              <div style={{ background: 'rgba(25,118,210,0.06)', border: '1px solid rgba(25,118,210,0.2)', borderRadius: 4, padding: '8px 10px', fontSize: 11, color: 'var(--k-ink-1)', lineHeight: 1.4 }}>
+              <div style={{ background: 'rgba(25,118,210,0.06)', border: '1px solid rgba(25,118,210,0.2)', borderRadius: 'var(--sdl-radius-sm)', padding: '8px 10px', fontSize: 11, color: 'var(--k-ink-1)', lineHeight: 1.4 }}>
                 <div style={{ fontWeight: 700, color: '#1976d2', marginBottom: 2 }}>🌐 Full NSE F&O Universe (~180+ Stocks)</div>
                 Scans every eligible liquid F&O stock, with lot sizes and margin scaling.
               </div>
@@ -559,7 +559,7 @@ export function UnifiedBacktestPane() {
                 <select
                   value={contractType}
                   onChange={(e) => setContractType(e.target.value as any)}
-                  style={{ width: '100%', padding: '6px 8px', fontSize: 11.5, borderRadius: 4, border: `1px solid ${k.border}`, background: 'var(--k-bg)' }}
+                  style={{ width: '100%', padding: '6px 8px', fontSize: 11.5, borderRadius: 'var(--sdl-radius-sm)', border: `1px solid ${k.border}`, background: 'var(--k-bg)' }}
                 >
                   <option value="futures">📈 Futures (Delta 1.0)</option>
                   <option value="options_atm">⚡ Options ATM (Δ 0.50)</option>
@@ -576,7 +576,7 @@ export function UnifiedBacktestPane() {
                 <select
                   value={expiryCycle}
                   onChange={(e) => setExpiryCycle(e.target.value as any)}
-                  style={{ width: '100%', padding: '6px 8px', fontSize: 11.5, borderRadius: 4, border: `1px solid ${k.border}`, background: 'var(--k-bg)' }}
+                  style={{ width: '100%', padding: '6px 8px', fontSize: 11.5, borderRadius: 'var(--sdl-radius-sm)', border: `1px solid ${k.border}`, background: 'var(--k-bg)' }}
                 >
                   <option value="weekly">Weekly Cycle</option>
                   <option value="monthly">Monthly Cycle</option>
@@ -600,7 +600,7 @@ export function UnifiedBacktestPane() {
               <select
                 value={timeframe}
                 onChange={(e) => setTimeframe(e.target.value)}
-                style={{ width: '100%', padding: '7px 9px', fontSize: 12.5, borderRadius: 4, border: `1px solid ${k.border}`, background: 'var(--k-bg)' }}
+                style={{ width: '100%', padding: '7px 9px', fontSize: 12.5, borderRadius: 'var(--sdl-radius-sm)', border: `1px solid ${k.border}`, background: 'var(--k-bg)' }}
               >
                 <option value="5m">5 Minute (Scalp)</option>
                 <option value="15m">15 Minute (Intraday)</option>
@@ -622,7 +622,7 @@ export function UnifiedBacktestPane() {
                 max={365}
                 value={lookbackDays}
                 onChange={(e) => setLookbackDays(Number(e.target.value))}
-                style={{ width: '100%', padding: '7px 9px', fontSize: 13, borderRadius: 4, border: `1px solid ${k.border}`, background: 'var(--k-bg)', boxSizing: 'border-box' }}
+                style={{ width: '100%', padding: '7px 9px', fontSize: 13, borderRadius: 'var(--sdl-radius-sm)', border: `1px solid ${k.border}`, background: 'var(--k-bg)', boxSizing: 'border-box' }}
               />
             </div>
           </div>
@@ -638,7 +638,7 @@ export function UnifiedBacktestPane() {
                 step={10000}
                 value={startingCapital}
                 onChange={(e) => setStartingCapital(Number(e.target.value))}
-                style={{ width: '100%', padding: '7px 9px', fontSize: 13, borderRadius: 4, border: `1px solid ${k.border}`, background: 'var(--k-bg)', boxSizing: 'border-box' }}
+                style={{ width: '100%', padding: '7px 9px', fontSize: 13, borderRadius: 'var(--sdl-radius-sm)', border: `1px solid ${k.border}`, background: 'var(--k-bg)', boxSizing: 'border-box' }}
               />
             </div>
             <div>
@@ -651,7 +651,7 @@ export function UnifiedBacktestPane() {
                 max={100}
                 value={numLots}
                 onChange={(e) => setNumLots(Number(e.target.value))}
-                style={{ width: '100%', padding: '7px 9px', fontSize: 13, borderRadius: 4, border: `1px solid ${k.border}`, background: 'var(--k-bg)', boxSizing: 'border-box' }}
+                style={{ width: '100%', padding: '7px 9px', fontSize: 13, borderRadius: 'var(--sdl-radius-sm)', border: `1px solid ${k.border}`, background: 'var(--k-bg)', boxSizing: 'border-box' }}
               />
             </div>
           </div>
@@ -663,7 +663,7 @@ export function UnifiedBacktestPane() {
             </div>
 
             {dynamicMode ? (
-              <div style={{ background: 'rgba(240,100,40,0.06)', border: '1px solid rgba(240,100,40,0.2)', borderRadius: 4, padding: '8px 10px', fontSize: 11, color: 'var(--k-text)', lineHeight: 1.45 }}>
+              <div style={{ background: 'rgba(240,100,40,0.06)', border: '1px solid rgba(240,100,40,0.2)', borderRadius: 'var(--sdl-radius-sm)', padding: '8px 10px', fontSize: 11, color: 'var(--k-text)', lineHeight: 1.45 }}>
                 <div style={{ fontWeight: 700, color: 'var(--k-brand)', marginBottom: 3 }}>⚡ Dynamic Risk Engine Active</div>
                 <div>• <strong>Stop Loss (SL)</strong>: Auto-calculated per bar via Dynamic ATR & Swing Pivots.</div>
                 <div>• <strong>Profit Target (TP)</strong>: Auto-expanded to 1:2.2+ R:R.</div>
@@ -678,7 +678,7 @@ export function UnifiedBacktestPane() {
                     value={stopPoints ?? ''}
                     placeholder="Points"
                     onChange={(e) => setStopPoints(e.target.value ? Number(e.target.value) : undefined)}
-                    style={{ width: '100%', padding: '6px 6px', fontSize: 12, borderRadius: 4, border: `1px solid ${k.border}`, boxSizing: 'border-box' }}
+                    style={{ width: '100%', padding: '6px 6px', fontSize: 12, borderRadius: 'var(--sdl-radius-sm)', border: `1px solid ${k.border}`, boxSizing: 'border-box' }}
                   />
                 </div>
                 <div>
@@ -688,7 +688,7 @@ export function UnifiedBacktestPane() {
                     value={targetPoints ?? ''}
                     placeholder="Points"
                     onChange={(e) => setTargetPoints(e.target.value ? Number(e.target.value) : undefined)}
-                    style={{ width: '100%', padding: '6px 6px', fontSize: 12, borderRadius: 4, border: `1px solid ${k.border}`, boxSizing: 'border-box' }}
+                    style={{ width: '100%', padding: '6px 6px', fontSize: 12, borderRadius: 'var(--sdl-radius-sm)', border: `1px solid ${k.border}`, boxSizing: 'border-box' }}
                   />
                 </div>
                 <div>
@@ -698,7 +698,7 @@ export function UnifiedBacktestPane() {
                     value={trailPoints ?? ''}
                     placeholder="Points"
                     onChange={(e) => setTrailPoints(e.target.value ? Number(e.target.value) : undefined)}
-                    style={{ width: '100%', padding: '6px 6px', fontSize: 12, borderRadius: 4, border: `1px solid ${k.border}`, boxSizing: 'border-box' }}
+                    style={{ width: '100%', padding: '6px 6px', fontSize: 12, borderRadius: 'var(--sdl-radius-sm)', border: `1px solid ${k.border}`, boxSizing: 'border-box' }}
                   />
                 </div>
               </div>
@@ -718,7 +718,7 @@ export function UnifiedBacktestPane() {
                   step={0.1}
                   value={slippagePoints}
                   onChange={(e) => setSlippagePoints(Number(e.target.value))}
-                  style={{ width: '100%', padding: '6px 8px', fontSize: 12, borderRadius: 4, border: `1px solid ${k.border}`, boxSizing: 'border-box' }}
+                  style={{ width: '100%', padding: '6px 8px', fontSize: 12, borderRadius: 'var(--sdl-radius-sm)', border: `1px solid ${k.border}`, boxSizing: 'border-box' }}
                 />
               </div>
               <div>
@@ -727,7 +727,7 @@ export function UnifiedBacktestPane() {
                   type="number"
                   value={brokerage}
                   onChange={(e) => setBrokerage(Number(e.target.value))}
-                  style={{ width: '100%', padding: '6px 8px', fontSize: 12, borderRadius: 4, border: `1px solid ${k.border}`, boxSizing: 'border-box' }}
+                  style={{ width: '100%', padding: '6px 8px', fontSize: 12, borderRadius: 'var(--sdl-radius-sm)', border: `1px solid ${k.border}`, boxSizing: 'border-box' }}
                 />
               </div>
             </div>
@@ -742,7 +742,7 @@ export function UnifiedBacktestPane() {
             disabled={runMutation.isPending}
             style={{
               width: '100%', padding: '12px', background: runMutation.isPending ? 'var(--k-faint-5)' : 'var(--k-brand)',
-              color: 'var(--k-bg)', border: 'none', borderRadius: 4, fontSize: 14, fontWeight: 700,
+              color: 'var(--k-bg)', border: 'none', borderRadius: 'var(--sdl-radius-sm)', fontSize: 14, fontWeight: 700,
               cursor: runMutation.isPending ? 'not-allowed' : 'pointer', transition: 'background 0.15s ease',
             }}
           >
@@ -755,7 +755,7 @@ export function UnifiedBacktestPane() {
               disabled={runMutation.isPending}
               style={{
                 width: '100%', padding: '12px', background: runMutation.isPending ? 'var(--k-faint-5)' : 'var(--k-brand)',
-                color: 'var(--k-bg)', border: 'none', borderRadius: 4, fontSize: 14, fontWeight: 700,
+                color: 'var(--k-bg)', border: 'none', borderRadius: 'var(--sdl-radius-sm)', fontSize: 14, fontWeight: 700,
                 cursor: runMutation.isPending ? 'not-allowed' : 'pointer', transition: 'background 0.15s ease',
               }}
             >
@@ -883,7 +883,7 @@ export function UnifiedBacktestPane() {
 
                 {activeTab === 'trades' && (
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <div style={{ display: 'flex', gap: 4, background: 'var(--k-hairline-3)', padding: 2, borderRadius: 4 }}>
+                    <div style={{ display: 'flex', gap: 4, background: 'var(--k-hairline-3)', padding: 2, borderRadius: 'var(--sdl-radius-sm)' }}>
                       {(['ALL', 'WIN', 'LOSS'] as const).map((mode) => (
                         <button
                           key={mode}
@@ -902,7 +902,7 @@ export function UnifiedBacktestPane() {
                       onClick={handleExportCSV}
                       style={{
                         padding: '5px 12px', background: 'var(--k-surface-4)', border: `1px solid ${k.border}`,
-                        borderRadius: 4, fontSize: 12, fontWeight: 600, color: 'var(--k-ink-1)', cursor: 'pointer',
+                        borderRadius: 'var(--sdl-radius-sm)', fontSize: 12, fontWeight: 600, color: 'var(--k-ink-1)', cursor: 'pointer',
                       }}
                     >
                       📥 Export CSV
@@ -925,7 +925,7 @@ export function UnifiedBacktestPane() {
                     </div>
 
                     {/* SVG Equity Chart */}
-                    <div style={{ width: '100%', height: 320, background: 'var(--k-surface-2)', borderRadius: 4, border: '1px solid var(--k-hairline-3)', padding: 10, position: 'relative' }}>
+                    <div style={{ width: '100%', height: 320, background: 'var(--k-surface-2)', borderRadius: 'var(--sdl-radius-sm)', border: '1px solid var(--k-hairline-3)', padding: 10, position: 'relative' }}>
                       <svg width="100%" height="100%" viewBox="0 0 800 280" preserveAspectRatio="none">
                         {(() => {
                           const pts = result.equity_curve;
@@ -988,7 +988,7 @@ export function UnifiedBacktestPane() {
                       </span>
                     </div>
 
-                    <div style={{ width: '100%', height: 320, background: 'var(--k-surface-2)', borderRadius: 4, border: '1px solid var(--k-hairline-3)', padding: 10 }}>
+                    <div style={{ width: '100%', height: 320, background: 'var(--k-surface-2)', borderRadius: 'var(--sdl-radius-sm)', border: '1px solid var(--k-hairline-3)', padding: 10 }}>
                       <svg width="100%" height="100%" viewBox="0 0 800 280" preserveAspectRatio="none">
                         {(() => {
                           const pts = result.equity_curve;

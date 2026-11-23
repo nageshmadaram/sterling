@@ -42,27 +42,27 @@ describe('profile modal interaction shield',()=>{
   }
   it('inerts the background and closes reliably on backdrop click',()=>{
     mount();
-    fireEvent.click(screen.getByRole('button',{name:'Sterling account profile'}));
-    const modal=screen.getByRole('dialog',{name:'Sterling profile'});
+    fireEvent.click(screen.getByRole('button',{name:'SterlingHQ account profile'}));
+    const modal=screen.getByRole('dialog',{name:'SterlingHQ profile'});
     expect(modal).toBeInTheDocument();
     expect(document.querySelector('.term-root')).toHaveAttribute('inert');
     expect(document.body.style.overflow).toBe('hidden');
     fireEvent.click(modal);
-    expect(screen.queryByRole('dialog',{name:'Sterling profile'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog',{name:'SterlingHQ profile'})).not.toBeInTheDocument();
     expect(document.querySelector('.term-root')).not.toHaveAttribute('inert');
   });
   it.each(['tv','radio'] as const)('opens profile security from %s',mediaKind=>{
     mount(mediaKind);
-    fireEvent.click(screen.getByRole('button',{name:'Sterling account profile'}));
-    expect(screen.getByRole('dialog',{name:'Sterling profile'})).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button',{name:'SterlingHQ account profile'}));
+    expect(screen.getByRole('dialog',{name:'SterlingHQ profile'})).toBeInTheDocument();
     expect(screen.getByRole('button',{name:'Close profile'})).toBeInTheDocument();
   });
 
   it('keeps the backdrop from capturing panel taps and has working close button',()=>{
     mount();
-    fireEvent.click(screen.getByRole('button',{name:'Sterling account profile'}));
+    fireEvent.click(screen.getByRole('button',{name:'SterlingHQ account profile'}));
     fireEvent.click(screen.getByRole('button',{name:'Close profile'}));
-    expect(screen.queryByRole('dialog',{name:'Sterling profile'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog',{name:'SterlingHQ profile'})).not.toBeInTheDocument();
   });
   it('defers illustrated-avatar persistence until the backend confirms profile save',async()=>{
     class MockImage {
@@ -78,7 +78,7 @@ describe('profile modal interaction shield',()=>{
       photo:'data:image/png;base64,QUJD',role:'operator',user_id:'1',
     });
     mount();
-    fireEvent.click(screen.getByRole('button',{name:'Sterling account profile'}));
+    fireEvent.click(screen.getByRole('button',{name:'SterlingHQ account profile'}));
     await waitFor(()=>expect(screen.getByRole('tab',{name:/Appearance/})).toBeVisible());
     fireEvent.click(screen.getByRole('tab',{name:/Appearance/}));
     fireEvent.click(await screen.findByRole('button',{name:'Select avatar: '+avatar.name},{timeout:5000}));
@@ -106,7 +106,7 @@ describe('profile modal interaction shield',()=>{
       photo:'',role:'operator',user_id:'1',
     });
     mount();
-    fireEvent.click(screen.getByRole('button',{name:'Sterling account profile'}));
+    fireEvent.click(screen.getByRole('button',{name:'SterlingHQ account profile'}));
     await waitFor(()=>expect(screen.getByRole('tab',{name:/Appearance/})).toBeVisible());
     fireEvent.click(screen.getByRole('tab',{name:/Appearance/}));
     fireEvent.click(await screen.findByRole('button',{name:'Select avatar: '+MOOSE_STUDIO_AVATARS[1].name},{timeout:5000}));
@@ -126,7 +126,7 @@ describe('profile modal interaction shield',()=>{
     vi.spyOn(HTMLCanvasElement.prototype,'toDataURL').mockReturnValue('data:image/png;base64,QUJD');
     const avatar=MOOSE_STUDIO_AVATARS[1];
     mount();
-    fireEvent.click(screen.getByRole('button',{name:'Sterling account profile'}));
+    fireEvent.click(screen.getByRole('button',{name:'SterlingHQ account profile'}));
     await waitFor(()=>expect(screen.getByRole('tab',{name:/Appearance/})).toBeVisible());
     fireEvent.click(screen.getByRole('tab',{name:/Appearance/}));
     fireEvent.click(await screen.findByRole('button',{name:'Select avatar: '+avatar.name},{timeout:5000}));
@@ -138,7 +138,7 @@ describe('profile modal interaction shield',()=>{
 
   it('keeps accessible tab targets valid for every account section', async () => {
     mount();
-    fireEvent.click(screen.getByRole('button', {name: 'Sterling account profile'}));
+    fireEvent.click(screen.getByRole('button', {name: 'SterlingHQ account profile'}));
     await waitFor(() => expect(screen.getByRole('tab', {name: 'Appearance'})).toBeVisible());
 
     for (const section of ['profile', 'appearance', 'security', 'sessions']) {
@@ -158,11 +158,11 @@ describe('profile modal interaction shield',()=>{
   it('requires confirmation before revoking every device session', async () => {
     const confirmDialog = vi.spyOn(window, 'confirm').mockReturnValue(false);
     mount();
-    fireEvent.click(screen.getByRole('button', {name: 'Sterling account profile'}));
+    fireEvent.click(screen.getByRole('button', {name: 'SterlingHQ account profile'}));
     await waitFor(() => expect(screen.getByRole('tab', {name: 'Sessions'})).toBeVisible());
     fireEvent.click(screen.getByRole('tab', {name: 'Sessions'}));
     fireEvent.click(screen.getByRole('button', {name: 'Sign out all sessions'}));
     expect(confirmDialog).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole('dialog', {name: 'Sterling profile'})).toBeVisible();
+    expect(screen.getByRole('dialog', {name: 'SterlingHQ profile'})).toBeVisible();
   });
 });
