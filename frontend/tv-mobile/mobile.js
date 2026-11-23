@@ -27,6 +27,16 @@
   now.innerHTML=`<div class="media-scroll-strip" id="tv-scroll-strip" data-visible="false"><div><button type="button" data-tm-action="scroll-top" class="media-scroll-copy"><strong id="tv-scroll-title"></strong><small id="tv-scroll-sub"></small></button>${action('play','Play live TV','play')}</div></div><div class="tm-now-main"><div class="tm-now-head">${action('collapse','Close Now Playing','down')}<div><small>PLAYING FROM</small><strong id="tm-now-group">Your television, everywhere</strong></div>${action('more','Now Playing options','more')}</div><div class="tm-now-spacer" aria-hidden="true"></div><div class="tm-now-copy"><div><h2 id="tm-now-title"></h2><p id="tm-now-subtitle"></p></div>${action('save','Save channel to your library','plus')}</div><div class="tm-timeline"><div class="tm-timeline-track" aria-hidden="true"></div><div class="tm-timeline-label"><span>Live broadcast</span><span class="tm-live-dot">LIVE</span></div></div><div class="tm-now-controls">${action('pip','Picture in picture','pip')}${action('previous','Previous channel','prev')}${action('play','Play or pause live TV','play','tm-big-play')}${action('next','Next channel','next')}${action('subscribed-list','Subscribed Channels','heart')}</div><div class="tm-now-footer"><div class="tm-now-shortcuts">${action('surprise','Surprise channel','surprise')}</div><div>${action('queue','Open Queue','queue')}</div></div></div><section class="tm-now-more media-about" aria-label="About this channel"><div class="tm-now-more-head"><h3>About this channel</h3></div><strong id="tv-about-title"></strong><p id="tv-about-meta"></p><p>Live broadcast · Programme information depends on the broadcaster</p></section><section class="tm-now-more" aria-label="Up next"><div class="tm-now-more-head"><h3>Queue</h3><button data-tm-action="queue">Open queue</button></div><div id="tm-now-next"></div></section><section class="tm-now-more" aria-labelledby="tm-now-related-title"><div class="tm-now-more-head"><h3 id="tm-now-related-title">More like this</h3></div><div id="tm-now-related"></div><button class="tm-now-show-more" data-tm-action="related-more" hidden>Show more</button></section>`;
   const sheet=document.createElement('div');sheet.id='tv-mobile-sheet';sheet.setAttribute('role','dialog');sheet.setAttribute('aria-label','TV features');sheet.setAttribute('aria-modal','true');
   document.body.append(nav,mini,now,sheet);
+  // Clamp the TV feature sheet below the visible header on resize/rotation.
+  function updateSheetClearance() {
+    const header=document.querySelector('#tv-mobile-shell .tm-top');
+    const bounds=header?.getBoundingClientRect();
+    const visible=header&&bounds&&bounds.height>0&&getComputedStyle(header).display!=='none';
+    const top=visible?Math.max(0,Math.ceil(bounds.bottom)):0;
+    sheet.style.setProperty('--tm-sheet-clearance',Math.min(innerHeight,top)+'px');
+  }
+  window.addEventListener('resize',updateSheetClearance,{passive:true});
+  window.visualViewport?.addEventListener('resize',updateSheetClearance,{passive:true});
   let shellPage=null,tvRows=null,tvRowsKey='',tvListView=false;
   let view='home',expanded=false,scheduled=false,returnFocus=null,lastLandscape=innerWidth>innerHeight,hosted=false,hydrated=window.parent===window,lastState='',lastSaved='',pipDismissed=false,tvBackdropMode='auto',lastPublishedPlayerState=null;
   const isMobile=()=>mobile.matches;
@@ -208,6 +218,7 @@
     else mini.querySelector('button').focus();
   }
   function showSheet(kind='more') {
+    updateSheetClearance();
     // The guide sheet re-renders when its channel's listings arrive.
     sheet.dataset.tmGuide=kind==='epg'&&activeChannel?activeChannel.url:'';
     if(kind==='epg'&&activeChannel)void window.SterlingStreamHealth?.programmeGuide?.(activeChannel);

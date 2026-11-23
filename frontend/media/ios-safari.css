@@ -178,7 +178,7 @@
     box-sizing:border-box;
     min-width:0;
     width:100%;
-    max-height:calc(var(--media-viewport-height,100dvh) - env(safe-area-inset-top,0px) - 8px);
+    max-height:max(0px,calc(var(--media-viewport-height,100dvh) - var(--tm-sheet-clearance,0px) - env(safe-area-inset-top,0px) - 8px));
     overflow-x:hidden;
     overflow-y:auto;
     -webkit-overflow-scrolling:touch;
