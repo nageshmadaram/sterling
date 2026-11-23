@@ -42,7 +42,7 @@
   addEventListener('message',event=>{
    if(event.source!==parent||event.data?.type!=='sterling.tv.command'||event.data.action!=='section')return;
    const destination=event.data.value;
-   if(!['home','search','liked','guide'].includes(destination))return;
+   if(!['channels','search','liked','guide'].includes(destination))return;
    if(destination==='guide'){
     close();
     // The guide is a sheet on phones and a right rail on desktop.
@@ -59,7 +59,7 @@
    }
    close();
    if(typeof tvShell==='undefined'||!tvShell)return;
-   if(destination==='home'){tvShell.hide();run('home');}
+   if(destination==='channels'){tvShell.hide();run('live');}
    else if(destination==='search')tvShell.show('search',{focus:true});
    else if(destination==='liked')tvShell.show('library',{collection:'__liked'});
   });
