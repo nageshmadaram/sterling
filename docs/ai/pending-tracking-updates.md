@@ -593,3 +593,37 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
   "reconciliation": "Find or create the live KITE item, save branch and verification details, and read the item back."
 }
 ```
+
+
+## Release continuation evidence — 24 November 2026
+
+```sterling-work-record
+{
+  "id": "pending:release-continuation-evidence-20261124",
+  "status": "pending",
+  "title": "Reconcile latest Sterling release before continuing deployment",
+  "branch": "ops/release-continuation-evidence-20261124",
+  "goal": "Continue the authorized release work without replaying obsolete deployment targets or replacing advanced UI work.",
+  "scope": "Read-only release lineage and host identity reconciliation; no broker, safety, credential or service mutations.",
+  "blocker": "The live KITE To-do runtime and /home/nageshmadaram/Sterling are not accessible in this execution environment. Connected Box is hibernated and is not evidence of access to the production host.",
+  "plan": [
+    "Read current contributor and development-release policies.",
+    "Resolve exact main, compare it with the latest recorded website and backend identities.",
+    "Obtain fresh signed local/dev/public identities and working-tree status on the operator host.",
+    "Choose a compatible reconciled target and validate it before publication."
+  ],
+  "verification": [
+    "On the operator host, query backend startup SHA and signed website health/build identities; compare local/dev/public results.",
+    "Inspect tracked and untracked path names and preserve the modified TV template and generated web-manager file.",
+    "Do not treat a merge or historical handover as a new deployment receipt."
+  ],
+  "validation": [
+    "Current main resolved to b535eca9bbcfc840f6f421404b0b447d9b925552; PR 764 is merged.",
+    "Authoritative 24 November handover records backend da35478086d324173b2033c01e79681c234f8845 and website c8c30e39cdf85073c0dc7a14f2ff610e9bec1111. No fresh live host probe was performed by this session.",
+    "GitHub compare: backend-to-main ahead 177/behind 0; website-to-main diverged ahead 177/behind 294. Main changes include broker providers, notification services, backend/main.py and TV template.",
+    "Read the exact main deployment wrappers: the main publisher refuses non-template backend changes; navigation publisher requires compatible-release ancestry and refuses backend-owned TV-template changes.",
+    "Graph tools are unavailable. No application code changed, no application tests claimed, no merge or deployment performed."
+  ],
+  "reconciliation": "Find/reuse the relevant live KITE release item when its configured runtime becomes accessible; save these findings, exact commits and fresh host evidence, read back, and retain this record's history."
+}
+```
