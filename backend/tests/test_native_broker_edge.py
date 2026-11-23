@@ -51,3 +51,25 @@ def test_native_oauth_callback_is_a_provider_route_not_a_bearer_route(monkeypatc
     with TestClient(app) as client:
         assert client.get('/api/v1/brokers/oauth/upstox/callback').status_code == 200
         assert client.get('/api/v1/brokers').status_code == 401
+
+
+@pytest.mark.parametrize('production', [False, True])
+def test_native_callback_uses_configured_named_origin(monkeypatch, production):
+    from app.core import runtime_env
+    from app.services.brokers import providers
+    monkeypatch.setattr(runtime_env, 'is_production', lambda: production)
+    monkeypatch.delenv('STERLING_BROKER_PUBLIC_ORIGIN', raising=False)
+    monkeypatch.setenv('STERLING_CLOUDFLARE_HOSTNAME', 'https://sterling.example/')
+    assert providers.redirect_uri('upstox') == 'https://sterling.example/api/v1/brokers/oauth/upstox/callback'
+    monkeypatch.setenv('STERLING_BROKER_PUBLIC_ORIGIN', 'https://broker.sterling.example')
+    assert providers.public_origin() == 'https://broker.sterling.example'
+
+
+@pytest.mark.parametrize('origin', ['http://sterling.example', 'https://user:pass@sterling.example',
+    'https://sterling.example/path', 'https://sterling.example?redirect=bad', 'https://sterling.example#bad'])
+def test_native_callback_rejects_invalid_named_origin(monkeypatch, origin):
+    from app.services.brokers import providers, store
+    monkeypatch.delenv('STERLING_BROKER_PUBLIC_ORIGIN', raising=False)
+    monkeypatch.setenv('STERLING_CLOUDFLARE_HOSTNAME', origin)
+    with pytest.raises(store.Unavailable):
+        providers.public_origin()
