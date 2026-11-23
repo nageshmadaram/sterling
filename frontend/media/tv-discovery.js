@@ -43,6 +43,10 @@
    if(event.source!==parent||event.data?.type!=='sterling.tv.command'||event.data.action!=='section')return;
    const destination=event.data.value;
    if(!['channels','search','liked','guide'].includes(destination))return;
+   // Never leave a previously open TV sheet or full-screen Now Playing view
+   // blocking the destination selected from Sterling's outer navigation.
+   if(typeof closeSheet==='function')closeSheet();
+   if(isMobile()&&expanded)setExpanded(false);
    if(destination==='guide'){
     close();
     // The guide is a sheet on phones and a right rail on desktop.
