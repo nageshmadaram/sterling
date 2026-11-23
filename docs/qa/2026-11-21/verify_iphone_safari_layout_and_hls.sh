@@ -7,7 +7,7 @@ fail(){ echo "BLOCKED: $*" >&2; exit 2; }
 ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
 BASE="8700fd0bfea55a902cbb97b1fb9cbf7f767b715d"
-TARGET="26964de0a5968c5db51274749b151daabf730111"
+TARGET="aa315feb61b71b2f71b33820e98ce8c7c05e3ea2"
 BRANCH="fix/iphone-safari-layout-reconciled-20261123"
 RELEASE="release/mobile-releases-navigation-compatible-backend-da354780-20261120"
 echo '=== EXACT COMMIT AND RELEASE PREFLIGHT ==='
