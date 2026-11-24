@@ -9,7 +9,8 @@ it('supports arbitrary ancestor depth with independent, text-only navigation',()
     {label:'Analysis',onSelect:b},{label:'History'},
   ]}/>);
   const path=screen.getByRole('navigation',{name:'Breadcrumb'});
-  expect(path.textContent).toContain('Home / PCR / Analysis / History');
+  expect([...path.querySelectorAll('.sx-route-breadcrumb__item')].map(item => item.textContent)).toEqual(['Home', 'PCR', 'Analysis', 'History']);
+  expect(path.querySelectorAll('.sx-route-breadcrumb__separator')).toHaveLength(3);
   fireEvent.click(screen.getByRole('button',{name:'Analysis'}));
   expect(b).toHaveBeenCalledOnce();
   fireEvent.click(screen.getByRole('button',{name:'PCR'}));
