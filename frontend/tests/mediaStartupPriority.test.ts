@@ -14,7 +14,9 @@ describe('hosted media startup priority', () => {
     expect(player).toContain('requestAnimationFrame(() => {');
     expect(player).toContain('if (playbackGeneration === queueGeneration) renderUpNextQueue(true);');
     expect(player).toContain('startHlsPlayback(channel, video, spinner);');
-    expect(tv).toContain('!tvUserPaused && video.readyState < 2');
+    expect(player).toContain('if(stage===0)tvUserPaused=false;');
+    expect(player).toContain('const queueGeneration = playbackGeneration;');
+    expect(player.indexOf('requestAnimationFrame(() => {')).toBeLessThan(player.indexOf('startHlsPlayback(channel, video, spinner);'));
   });
 
   it('does not block first radio sound on the remote station catalog', () => {
