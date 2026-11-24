@@ -81,7 +81,7 @@ describe('LoginGate session expiry', () => {
       Object.assign(new Error('no'), { status: 401 }),
     );
     renderGate();
-    await screen.findByRole('form', { name: /sterling login/i });
+    await screen.findByRole('form', { name: /sterlinghq login/i });
     act(() => notifyAuthExpired());
     expect(screen.queryByRole('alert')).toBeNull();
   });
