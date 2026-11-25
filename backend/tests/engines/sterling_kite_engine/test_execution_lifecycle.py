@@ -410,3 +410,64 @@ async def test_journal_owned_exit_records_calibration_exactly_once(setup):
         assert recorder.trades == [(pytest.approx(-20.0), "otm_options")]
     finally:
         positions.set_calibration_provider(None)
+
+
+def _exit_intent_order(quantity=100):
+    intent = journal.reserve(
+        uid="u", account_id="account", strategy_id="sterling-kite",
+        generation_id="v1", signal_id="signal-exit-projection", exchange="NFO", symbol="OPT",
+        side="SELL", quantity=quantity, capital_required=0, available_capital=100000,
+        payload=dict(intent_type="EXIT", exposure_effect="CLOSE_POSITION"))
+    assert journal.claim_submission(intent.intent_key)
+    order = dict(order_id="X1", tag=intent.tag, tradingsymbol="OPT", exchange="NFO",
+                 product="NRML", quantity=quantity, transaction_type="SELL",
+                 status="OPEN", filled_quantity=40, average_price=110)
+    return intent, order
+
+
+@pytest.mark.asyncio
+async def test_failed_signed_exit_booking_retains_projection_hold(setup, monkeypatch):
+    _, entry, client, _ = setup
+    await life.consume_order(client, "u", entry)
+    intent, order = _exit_intent_order()
+    monkeypatch.setattr(life, "_book_exit", lambda *args: False)
+    await life.consume_order(client, "u", order)
+    p = positions.get("u", "OPT")
+    assert p.qty == 100 and p.pnl_reconciliation_required
+    assert journal.get(intent.intent_key).projection_pending
+
+
+@pytest.mark.asyncio
+async def test_signed_exit_projection_replay_does_not_subtract_twice(setup, monkeypatch):
+    _, entry, client, _ = setup
+    await life.consume_order(client, "u", entry)
+    intent, order = _exit_intent_order()
+    original = positions.persist_strict
+
+    def crash(uid):
+        raise RuntimeError("projection interrupted")
+
+    monkeypatch.setattr(positions, "persist_strict", crash)
+    with pytest.raises(RuntimeError, match="projection interrupted"):
+        await life.consume_order(client, "u", order)
+    assert journal.get(intent.intent_key).projection_pending
+    assert life.fill_ledger.inventory("account", "u", "OPT").net_quantity == 60
+    monkeypatch.setattr(positions, "persist_strict", original)
+    await life.consume_order(client, "u", order)
+    await life.consume_order(client, "u", order)
+    assert positions.get("u", "OPT").qty == 60
+    assert not journal.get(intent.intent_key).projection_pending
+    assert life.fill_ledger.inventory("account", "u", "OPT").net_quantity == 60
+
+
+@pytest.mark.asyncio
+async def test_exit_over_signed_inventory_does_not_open_short(setup):
+    _, entry, client, _ = setup
+    await life.consume_order(client, "u", entry)
+    intent, order = _exit_intent_order(quantity=150)
+    order.update(status="COMPLETE", filled_quantity=150)
+    await life.consume_order(client, "u", order)
+    inv = life.fill_ledger.inventory("account", "u", "OPT")
+    assert inv.net_quantity == 100 and inv.reconciliation_required
+    assert positions.get("u", "OPT").qty == 100
+    assert journal.get(intent.intent_key).projection_pending

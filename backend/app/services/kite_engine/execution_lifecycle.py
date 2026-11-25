@@ -419,7 +419,7 @@ def _book_exit(uid: str, account_id: str, intent, order: dict) -> bool:
             order_id=intent.order_id, cumulative_quantity=intent.filled_quantity,
             cumulative_value=intent.filled_value, source="exit",
             lot_size=int(intent.payload.get("lot_size") or 0),
-            exchange_ts_ms=exchange_ms(order))
+            exchange_ts_ms=exchange_ms(order), reduce_only=True)
     except Exception as exc:  # noqa: BLE001
         state.log(uid, "order_failed",
                   f"{intent.symbol}: exit fill could not be booked to the ledger "
@@ -601,20 +601,52 @@ async def consume_order(client, uid: str, order: dict, *, recovering: bool = Fal
             p = positions.get(uid, symbol)
             latest = observed.intent
             filled = latest.filled_quantity
-            booked_ok = _book_exit(uid, aid, latest, order)
+            if not latest.projection_pending:
+                return True  # settled replay cannot mutate a newer registry row
+
+            def projection_blocked(reason: str) -> None:
+                state.log(uid, "order_failed", f"{symbol}: exit projection pending: {reason}")
+                if p is not None and p.account_id == aid and p.exchange == intent.exchange:
+                    p.pnl_reconciliation_required = True
+                    positions.persist_strict(uid)
+
+            if (p is None or p.account_id != aid or p.exchange != intent.exchange
+                    or positions.broker_product(p.product) != product
+                    or p.direction not in ("long", "short")
+                    or intent.side != ("SELL" if p.direction == "long" else "BUY")):
+                projection_blocked("position_identity_unverified")
+                return True
+            if p.opened_ms > intent.created_ms:
+                projection_blocked("position_generation_mismatch")
+                return True
+            if filled > 0:
+                if not _book_exit(uid, aid, latest, order):
+                    projection_blocked("signed_exit_booking_failed")
+                    return True
+                try:
+                    inv = fill_ledger.inventory(aid, uid, symbol)
+                except Exception:
+                    projection_blocked("signed_inventory_unavailable")
+                    return True
+                if (inv is None or inv.reconciliation_required or inv.exchange != intent.exchange
+                        or (inv.net_quantity != 0 and
+                            (inv.net_quantity > 0) != (p.direction == "long"))):
+                    projection_blocked("signed_inventory_unverified")
+                    return True
             if p:
-                from app.services import db
                 was_closed = p.status == positions.CLOSED
-                inv = db.get_inventory_strict(aid, uid, symbol) if hasattr(db, "get_inventory_strict") else None
-                if inv and "net_quantity" in inv:
-                    p.qty = abs(inv["net_quantity"])
-                elif filled > 0:
-                    p.qty = max(0, p.qty - filled) if p.qty > 0 else 0
+                if filled > 0:
+                    # Absolute signed inventory; never subtract cumulative fills.
+                    p.qty = abs(inv.net_quantity)
+                    p.exit_fills[oid] = filled
 
                 if p.qty == 0 and latest.state in journal.TERMINAL:
                     p.status = positions.CLOSED
                     p.entry_pending = False
-                    p.protection_pending = False
+                    p.realized_booked = True
+                    # Flat inventory does not prove a broker trigger is absent.
+                    if p.gtt_id:
+                        p.protection_pending = True
                     if not p.closed_ms:
                         p.closed_ms = int(time.time() * 1000)
                 positions.persist_strict(uid)
@@ -678,11 +710,7 @@ async def consume_order(client, uid: str, order: dict, *, recovering: bool = Fal
                                 "SuperTrend exit ticker release failed for %s: %s",
                                 p.symbol, exc,
                             )
-            if not booked_ok:
-                if p:
-                    p.pnl_reconciliation_required = True
-                    positions.persist_strict(uid)
-            elif latest.state in journal.TERMINAL and p:
+            if latest.state in journal.TERMINAL and p and filled > 0:
                 await apply_broker_charges(client, uid, p, oid, order)
             journal.mark_projected(intent.intent_key, latest.projection_version)
             return True

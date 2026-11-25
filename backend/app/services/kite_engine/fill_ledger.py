@@ -320,7 +320,7 @@ def record(*, account_id: str, uid: str, symbol: str, exchange: str, side: str,
            order_id: str, cumulative_quantity: int, cumulative_value: float,
            source: str, lot_size: int = 0, fees: float = 0.0,
            fees_source: str = "", exchange_ts_ms: int = 0,
-           raw: Optional[Dict[str, Any]] = None) -> Applied:
+           raw: Optional[Dict[str, Any]] = None, reduce_only: bool = False) -> Applied:
     """Apply one piece of cumulative broker evidence for ``order_id``.
 
     Callers forward whatever the broker last said about the order — cumulative
@@ -448,6 +448,18 @@ def record(*, account_id: str, uid: str, symbol: str, exchange: str, side: str,
             return Applied(False, "invalid_incremental_price", 0, 0.0, 0.0, inv)
 
         signed = delta_qty if side == "BUY" else -delta_qty
+        if reduce_only and (
+            holding is None or holding.reconciliation_required
+            or holding.net_quantity * signed >= 0
+            or abs(signed) > abs(holding.net_quantity)
+        ):
+            # Test and insert share BEGIN IMMEDIATE across processes.
+            inv = _quarantine(conn, account_id=account_id, uid=uid, symbol=symbol,
+                              exchange=exchange, order_id=order_id, side=side,
+                              cumulative_quantity=cumulative_quantity,
+                              cumulative_value=cumulative_value,
+                              reason="reduce_only_inventory_conflict", raw=encoded_raw)
+            return Applied(False, "reduce_only_inventory_conflict", 0, 0.0, 0.0, inv)
         effective_ms = exchange_ts_ms or now
         conn.execute(
             """INSERT INTO kite_execution_increments
