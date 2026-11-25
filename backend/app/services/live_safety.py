@@ -499,12 +499,13 @@ def carried_equity_adjustment_inr(net)->float:
             continue
     return round(total,2)
 
-def daily_loss_state(positions=None, *, uid:str|None=None, unrealized_inr:float|None=None):
+def daily_loss_state(positions=None, *, uid:str|None=None, unrealized_inr:float|None=None, account_id:str|None=None):
     """Today's loss level from realized P&L PLUS unrealized MTM of open positions.
 
     ``unrealized_inr`` is the caller's fresh MTM when it has one; otherwise the
-    account's latest snapshot (``refresh_open_mtm``) is used, and with neither the
-    MTM leg is 0 and ``mtm_known`` is False.
+    selected account's latest snapshot is used when account_id is supplied.
+    Realized P&L and the daily halt remain UID-wide. Missing MTM is reported
+    by mtm_known=False; live entry admission requires separate fresh evidence.
     """
     pnl_pos = daily_realized_pnl_inr(positions or [])
     if uid:
@@ -512,7 +513,11 @@ def daily_loss_state(positions=None, *, uid:str|None=None, unrealized_inr:float|
         realized = min(pnl_acct, pnl_pos) if pnl_acct is not None else pnl_pos
     else:
         realized = pnl_pos
-    mtm = unrealized_inr if unrealized_inr is not None else open_mtm_inr(uid)
+    if account_id is not None:
+        _mtm_key(uid, account_id)  # validate even when an explicit mark is supplied
+    mtm = unrealized_inr
+    if mtm is None:
+        mtm = open_mtm_inr(uid) if account_id is None else open_mtm_inr(uid, account_id=account_id)
     mtm_known = mtm is not None
     pnl = round(float(realized) + float(mtm or 0.0), 2)
     # The account's own thresholds when it has any, the process default otherwise.
@@ -669,7 +674,9 @@ def assert_safe_to_trade(positions, idempotency_key=None, *, check_daily_loss=Tr
             if kill_switch_state().get("enabled"):
                 return SafetyDecision(False, f"Kill switch active: {kill_switch_state().get('reason') or 'manual halt'}", "kill_switch")
             if check_daily_loss:
-                dl = daily_loss_state(positions, uid=uid)
+                dl = (daily_loss_state(positions, uid=uid, account_id=account_id)
+                      if account_id not in (None, "default")
+                      else daily_loss_state(positions, uid=uid))
                 if dl["level"] == "halt":
                     try:  # once per account per IST day; never affects the decision
                         from app.services.notifications import system_alerts

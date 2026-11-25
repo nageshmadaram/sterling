@@ -1087,7 +1087,9 @@ def _make_place_cb(client, uid: str):
             # Realized + unrealized: an open book deep in MTM loss is a loss. The
             # MTM snapshot is the one the breaker above just refreshed; without a
             # fresh one, a live entry re-reads it and refuses if it cannot.
-            mtm = live_safety.open_mtm_inr(uid)
+            account_id = getattr(client, "_account_id", None)
+            mtm = (live_safety.open_mtm_inr(uid, account_id=account_id)
+                   if account_id is not None else None)
             if mtm is None:
                 try:
                     mtm = await live_safety.refresh_open_mtm(uid, client)
