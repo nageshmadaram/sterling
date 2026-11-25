@@ -89,8 +89,8 @@ async def client_for(uid, account_id=""):
     return account, client
 
 
-async def create(uid, body):
-    account, client = await client_for(uid)
+async def _validated_draft(uid, body, account_id=""):
+    account, client = await client_for(uid, account_id)
     source = QuoteSource(lambda: client, owner=uid)
     ex, symbol = body["exchange"], body["symbol"].strip().upper()
     meta = await source.instrument(ex, symbol)
@@ -125,12 +125,50 @@ async def create(uid, body):
                 filled=0, exits={}, error="", protection_pending=False, last_side=None, notice="",
                 max_slippage_pct=positive(body.get("max_slippage_pct", MAX_SLIPPAGE_PCT)),
                 entry_timeout_s=positive(body.get("entry_timeout_s", ENTRY_TIMEOUT_S)))
+    return rule
+
+
+async def create(uid, body):
+    rule = await _validated_draft(uid, body)
     def add(doc):
-        if any(r["account_id"] == account.id and r["symbol"] == symbol and r["state"] not in {"CLOSED", "CANCELLED", "REFUSED", "EXPIRED"} for r in doc["rules"].values()):
+        if any(r["account_id"] == rule["account_id"] and r["symbol"] == rule["symbol"] and r["state"] not in {"CLOSED", "CANCELLED", "REFUSED", "EXPIRED"} for r in doc["rules"].values()):
             raise ValueError("existing_price_rule_for_contract")
         doc["rules"][rule["id"]] = rule
         return rule
     return store.mutate(uid, add)
+
+
+async def edit(uid, rule_id, revision, body):
+    """Replace a never-submitted DRAFT/PAUSED plan using durable revision CAS."""
+    async with lock(uid):
+        prior = store.load(uid)["rules"][rule_id]
+        def editable(rule):
+            if rule["revision"] != revision:
+                raise ValueError("stale_rule_revision")
+            if (rule["state"] not in {"DRAFT", "PAUSED"} or rule.get("filled") != 0
+                    or rule.get("exits") or rule.get("order_id") or rule.get("gtt_id")
+                    or rule.get("intent_key")):
+                raise ValueError("rule_has_execution_or_invalid_state")
+        editable(prior)
+        # Keep the original account bound. Never edit a different account's plan
+        # after the operator switches active broker accounts.
+        replacement = await _validated_draft(uid, body, prior["account_id"])
+        def change(doc):
+            current = doc["rules"][rule_id]
+            editable(current)
+            if current["account_id"] != replacement["account_id"]:
+                raise ValueError("rule_account_changed")
+            if any(rid != rule_id and r["account_id"] == replacement["account_id"]
+                   and r["symbol"] == replacement["symbol"]
+                   and r["state"] not in {"CLOSED", "CANCELLED", "REFUSED", "EXPIRED"}
+                   for rid, r in doc["rules"].items()):
+                raise ValueError("existing_price_rule_for_contract")
+            # Preserve identity and origin timestamp; edit never arms a rule.
+            updated = dict(replacement, id=rule_id, revision=revision + 1,
+                           state=current["state"], created_ms=current["created_ms"])
+            doc["rules"][rule_id] = updated
+            return dict(updated)
+        return store.mutate(uid, change)
 
 
 async def set_enabled(uid: str, enabled: bool, expected_enabled: bool):
