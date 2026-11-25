@@ -410,8 +410,13 @@ async def build_plan(row: Dict[str, Any], ctx: PlanContext) -> PlanOutcome:
 def unsupported_config_reasons(cfg: Any) -> List[str]:
     """Configurations the live path does not implement. Refused, never approximated."""
     out: List[str] = []
-    if lane_for(cfg) is None:
+    lane = lane_for(cfg)
+    if lane is None:
         out.append("lane_not_supported")
+    elif lane != "swing":
+        from app.engines.snapback.intraday import unsupported_entry_filters
+
+        out.extend(f"unsupported_entry_filter:{name}" for name in unsupported_entry_filters(cfg))
     if float(getattr(cfg, "short_leg_delta", 0.0) or 0.0) > 0:
         out.append("spreads_not_supported_live")
     if str(getattr(cfg, "trading_mode", "")) == "swing":
