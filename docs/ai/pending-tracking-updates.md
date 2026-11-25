@@ -3,6 +3,7 @@
 - Status: pending tracking; GitHub documentation committed on an isolated audit branch.
 - Active task: record confirmed defects and unverified symptoms; no production changes.
 - KITE > To-do: not saved, awaiting operator runtime access.
+- Draft PR: [#829](https://github.com/nageshmadaram/sterling/pull/829), open and not merged.
 - Documentation: [Strategy reliability root-cause register](../qa/2026-11-25/strategy-reliability-root-cause-register.md).
 
 ```sterling-work-record
