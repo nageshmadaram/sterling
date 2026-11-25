@@ -3237,3 +3237,73 @@ async def test_rejected_exit_without_client_marks_broker_protection_uncertain():
     assert current.exit_order_id == ""
     assert current.gtt_id == 0
     assert current.protection_pending is True
+
+
+_PROTECTION_ROW = {"tradingsymbol": "X", "exchange": "NFO", "product": "NRML", "quantity": 50}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("book", [
+    {"net": [{**_PROTECTION_ROW, "quantity": 25}, {**_PROTECTION_ROW, "quantity": 25}]},
+    {"net": [{**_PROTECTION_ROW, "net_quantity": 0}]},
+    {"net": [{**_PROTECTION_ROW, "quantity": None, "net_quantity": 50}]},
+    {"net": [{**_PROTECTION_ROW, "size": 0}]},
+    {"net": [None, _PROTECTION_ROW]},
+    {}, {"net": None}, [_PROTECTION_ROW],
+    {"net": [{k: v for k, v in _PROTECTION_ROW.items() if k != "quantity"}]},
+    {"net": [{**_PROTECTION_ROW, "product": ""}, _PROTECTION_ROW]},
+    {"net": [{**_PROTECTION_ROW, "quantity": True}]},
+    {"net": [{**_PROTECTION_ROW, "quantity": 1.5}]},
+    {"net": [{**_PROTECTION_ROW, "quantity": 2**63}]},
+])
+async def test_protection_inventory_refuses_invalid_or_ambiguous_raw_book(book):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    client = SimpleNamespace(_is_paper=False, get_positions_raw=AsyncMock(return_value=book))
+    ok, _, product = await protective_stop.verify_protection_inventory(
+        client, tradingsymbol="X", exchange="NFO", qty=50, product="NRML")
+    assert not ok and product == ""
+
+
+@pytest.mark.asyncio
+async def test_protection_inventory_requires_strict_raw_read_when_supported():
+    from types import SimpleNamespace
+
+    calls = []
+    async def read(*, strict=False):
+        calls.append(strict)
+        if strict:
+            raise ValueError("session unavailable")
+        return {"net": [_PROTECTION_ROW]}
+
+    client = SimpleNamespace(_is_paper=False, get_positions_raw=read)
+    ok, reason, _ = await protective_stop.verify_protection_inventory(
+        client, tradingsymbol="X", exchange="NFO", qty=50, product="NRML")
+    assert not ok and "session unavailable" in reason
+    assert calls == [True]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("direction,quantity", [("long", 50), ("short", -50)])
+async def test_protection_inventory_accepts_consistent_signed_aliases(direction, quantity):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    row = {**_PROTECTION_ROW, "quantity": quantity, "net_quantity": str(quantity), "size": quantity}
+    client = SimpleNamespace(_is_paper=False, get_positions_raw=AsyncMock(return_value={"net": [row]}))
+    ok, _, product = await protective_stop.verify_protection_inventory(
+        client, tradingsymbol="X", exchange="NFO", qty=50, product="NRML", direction=direction)
+    assert ok and product == "NRML"
+
+
+@pytest.mark.asyncio
+async def test_protection_inventory_preserves_legacy_typed_adapter():
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    client = SimpleNamespace(_is_paper=False, get_positions=AsyncMock(return_value=[
+        SimpleNamespace(symbol="X", underlying="NFO:X", position_type="NRML", size=50)]))
+    ok, _, product = await protective_stop.verify_protection_inventory(
+        client, tradingsymbol="X", exchange="NFO", qty=50, product="NRML")
+    assert ok and product == "NRML"
