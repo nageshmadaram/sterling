@@ -9,7 +9,9 @@ import { useIsSimulation } from '../../store/useViewStore';
 export type Rule = { id: string; revision: number; state: string; account_id: string; exchange: string; symbol: string;
   quantity: number; filled: number; exits: Record<string, { filled: number; price?: number }>; option_type: string;
   gtt_id?: number; gtt_qty?: number; protection_pending?: boolean; error: string; notice?: string;
-  comparison: string; watch: string; level: number; stop?: number; target?: number; entry_price?: number };
+  comparison: string; watch: string; level: number; stop?: number; target?: number; entry_price?: number;
+  lot_size?: number; stop_points?: number; target_points?: number; valid_minutes?: number;
+  max_slippage_pct?: number; entry_timeout_s?: number; order_id?: string; intent_key?: string };
 export type Snapshot = { name: string; entry_allowed: boolean; entry_blocker: string; rules: Rule[] };
 export const BASE = '/api/v1/price-rules';
 export const KEY = ['price-rules'];
@@ -32,8 +34,10 @@ export function PriceRulesPanel() {
   const [percent, setPercent] = useState(100);
   const [slippage, setSlippage] = useState(2);
   const [entryTimeout, setEntryTimeout] = useState(10);
+  const [validMinutes, setValidMinutes] = useState(60);
+  const [editing, setEditing] = useState<{ id: string; revision: number; account: string } | null>(null);
   // Arm and Exit send real-money instructions: each needs a second, explicit click.
-  const [confirming, setConfirming] = useState<{ id: string; action: 'arm' | 'exit' } | null>(null);
+  const [confirming, setConfirming] = useState<{ id: string; action: 'arm' | 'exit'; revision: number; quantity: number; size: number } | null>(null);
   const exportCsv = () => {
     const records = [['Rule', 'Account', 'Exchange', 'Symbol', 'State', 'Requested', 'Filled', 'Remaining', 'Entry', 'Gross realized P&L', 'GTT', 'Protected units']];
     for (const r of query.data?.rules || []) {
@@ -46,29 +50,66 @@ export function PriceRulesPanel() {
     const link = document.createElement('a'); link.href = url; link.download = 'sterling-price-rules.csv'; link.click(); URL.revokeObjectURL(url);
   };
   const refresh = () => qc.invalidateQueries({ queryKey: KEY });
-  const publish = useMutation({ mutationFn: () => api.post<Rule>(`${BASE}/plans`, {
-    exchange, symbol, lots, stop_points: stop, target_points: target, comparison, watch, level,
-    max_slippage_pct: slippage, entry_timeout_s: entryTimeout,
-  }), onSuccess: refresh });
+  const draftBody = () => ({
+    exchange, symbol: symbol.trim().toUpperCase(), lots, stop_points: stop, target_points: target,
+    comparison, watch: comparison === 'MANUAL' ? '' : watch, level: comparison === 'MANUAL' ? 0 : level,
+    max_slippage_pct: slippage, entry_timeout_s: entryTimeout, valid_minutes: validMinutes,
+  });
+  const resetForm = () => {
+    setEditing(null); setSymbol(''); setExpiry(''); setUnderlying('NIFTY 50'); setExchange('NFO');
+    setLots(1); setStop(20); setTarget(40); setComparison('MANUAL'); setWatch(''); setLevel(0);
+    setSlippage(2); setEntryTimeout(10); setValidMinutes(60);
+  };
+  const canEdit = (r: Rule) => ['DRAFT', 'PAUSED'].includes(r.state) && r.filled === 0 &&
+    !Object.keys(r.exits).length && !r.order_id && !r.gtt_id && !r.intent_key &&
+    Number.isInteger(r.lot_size) && (r.lot_size ?? 0) > 0 &&
+    Number.isInteger(r.quantity / r.lot_size!) && r.quantity / r.lot_size! >= 1 &&
+    typeof r.stop_points === 'number' && r.stop_points > 0 &&
+    (r.exchange === 'NFO' || r.exchange === 'BFO');
+  const beginEdit = (r: Rule) => {
+    if (!canEdit(r)) return;
+    setConfirming(null);
+    setEditing({ id: r.id, revision: r.revision, account: r.account_id });
+    const index = ['BANKNIFTY', 'FINNIFTY', 'SENSEX', 'BANKEX'].find(v => r.symbol.startsWith(v));
+    setUnderlying(index === 'BANKNIFTY' ? 'NIFTY BANK' : index === 'FINNIFTY' ? 'NIFTY FIN SERVICE' : index || 'NIFTY 50');
+    setExpiry(''); setSymbol(r.symbol); setExchange(r.exchange as 'NFO' | 'BFO');
+    setLots(r.quantity / r.lot_size!); setStop(r.stop_points!); setTarget(r.target_points ?? 0);
+    setComparison(r.comparison); setWatch(r.watch || ''); setLevel(r.level || 0);
+    setSlippage(r.max_slippage_pct ?? 2); setEntryTimeout(r.entry_timeout_s ?? 10);
+    setValidMinutes(r.valid_minutes ?? 60);
+  };
+  const publish = useMutation({ mutationFn: () => api.post<Rule>(`${BASE}/plans`, draftBody()), onSuccess: refresh });
+  const edit = useMutation({ mutationFn: ({ id, revision }: { id: string; revision: number }) =>
+    api.put<Rule>(`${BASE}/plans/${encodeURIComponent(id)}`, { ...draftBody(), revision }),
+    onSuccess: () => { resetForm(); return refresh(); }, onError: refresh });
   const command = useMutation({ mutationFn: ({ rule, action }: { rule: Rule; action: string }) =>
     api.post(`${BASE}/plans/${encodeURIComponent(rule.id)}/command`, { revision: rule.revision, action }), onSuccess: refresh });
   const exit = useMutation({ mutationFn: ({ id, size }: { id: string; size: number }) =>
     api.post(`${BASE}/positions/${encodeURIComponent(id)}/exit`, { percent: size }), onSuccess: refresh });
   const rows = chain.data?.chain[expiry || chain.data?.expiries[0]?.date || ''] || [];
   const ready = !simulation && !query.isError && !!query.data?.entry_allowed;
-  const busy = publish.isPending || command.isPending || exit.isPending;
-  const error = publish.error || command.error || exit.error;
+  const busy = publish.isPending || command.isPending || exit.isPending || edit.isPending;
+  const error = publish.error || command.error || exit.error || edit.error;
+  const currentEdit = editing && query.data?.rules.find(r => r.id === editing.id);
+  const editStale = !!editing && (!currentEdit || currentEdit.revision !== editing.revision ||
+    currentEdit.account_id !== editing.account || !canEdit(currentEdit));
+  const validDraft = !!symbol.trim() && Number.isInteger(lots) && lots >= 1 && lots <= 30 &&
+    Number.isFinite(stop) && stop > 0 && Number.isFinite(target) && target >= 0 &&
+    Number.isInteger(validMinutes) && validMinutes >= 1 && validMinutes <= 480 &&
+    Number.isFinite(slippage) && slippage > 0 && slippage <= 10 &&
+    Number.isFinite(entryTimeout) && entryTimeout >= 2 && entryTimeout <= 120 &&
+    (comparison === 'MANUAL' || (Number.isFinite(level) && level > 0));
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       const element = e.target as HTMLElement;
-      if (simulation || busy || query.isError || e.repeat || e.ctrlKey || e.altKey || e.metaKey || element?.isContentEditable ||
+      if (simulation || busy || editing || query.isError || e.repeat || e.ctrlKey || e.altKey || e.metaKey || element?.isContentEditable ||
           ['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON'].includes(element?.tagName)) return;
       if (['1', '2', '3'].includes(e.key)) setLots(Number(e.key));
 
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [simulation, busy, query.data, exit]);
+  }, [simulation, busy, editing, query.data, query.isError, exit]);
   if (simulation) return <section style={{ padding: 20 }}>Price Rules uses a real broker account. Switch to Live to configure this strategy.</section>;
   return <section className="price-rules-panel" style={{ padding: 0, color: 'var(--k-text)', display: 'grid', gap: 14 }}>
     <h2>Price Rules</h2><p className="price-rules-intro">Build a one-shot signal for an exact option contract. Publish the plan, review it, then arm the trigger.</p>
@@ -77,6 +118,8 @@ export function PriceRulesPanel() {
     {query.isError ? <p role="alert">Price Rules unavailable: {(query.error as Error).message}</p> :
       !ready && <p role="status">New entries blocked: {priceRulesEntryReason(query.data?.entry_blocker)}</p>}
     {error && <p role="alert">{(error as Error).message}</p>}
+    {editing && <div role="status">Editing revision {editing.revision} · account {editing.account}. Saving never arms the plan.</div>}
+    {editStale && <p role="alert">This plan changed or is no longer editable. Discard the edit and reopen the latest revision.</p>}
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
       <label>Index <select value={underlying} onChange={e => { setUnderlying(e.target.value); setExpiry(''); setSymbol(''); setExchange(e.target.value === 'SENSEX' || e.target.value === 'BANKEX' ? 'BFO' : 'NFO'); }}>
         {['NIFTY 50', 'NIFTY BANK', 'NIFTY FIN SERVICE', 'SENSEX', 'BANKEX'].map(v => <option key={v}>{v}</option>)}
@@ -104,7 +147,11 @@ export function PriceRulesPanel() {
         <label>Trigger level <input type="number" value={level} onChange={e => setLevel(Number(e.target.value))} /></label>
         <label>Max slippage % <input type="number" min={0.1} max={10} step={0.1} value={slippage} onChange={e => setSlippage(Number(e.target.value))} /></label></>}
       <label>Cancel unfilled entry after (s) <input type="number" min={2} max={120} step={1} value={entryTimeout} onChange={e => setEntryTimeout(Number(e.target.value))} /></label>
-      <button disabled={busy || !symbol || !ready} onClick={() => publish.mutate()}>Publish entry plan</button>
+      <label>Validity after arming (min) <input type="number" min={1} max={480} value={validMinutes} onChange={e => setValidMinutes(Number(e.target.value))} /></label>
+      {editing ? <>
+        <button disabled={busy || query.isError || editStale || !validDraft} onClick={() => edit.mutate({ id: editing.id, revision: editing.revision })}>Save draft changes</button>
+        <button disabled={busy} onClick={resetForm}>Discard edit</button>
+      </> : <button disabled={busy || !validDraft || !ready} onClick={() => publish.mutate()}>Publish entry plan</button>}
       <label>Exit size <select value={percent} onChange={e => setPercent(Number(e.target.value))}>{[25, 50, 75, 100].map(v => <option key={v} value={v}>{v}%</option>)}</select></label>
     </div>
     <p>Plans fire once, when the price crosses the level (a condition already true when armed waits for a fresh cross). Entries above the slippage cap are skipped, and unfilled entries are cancelled after the timeout. Conditions use fresh server prices. Account limits and entry brakes apply. Keys 1/2/3 select lots. Use an explicit Exit action to close a position.</p>
@@ -115,15 +162,21 @@ export function PriceRulesPanel() {
         <td>{confirming?.id === r.id ? <div role="group" aria-label="Confirm action">
             <p>{confirming.action === 'arm'
               ? `Arm ${formatInstrument(r.symbol)}: buy ${r.quantity} units ${r.comparison === 'MANUAL' ? 'now' : `when ${r.watch} ${r.comparison} ${r.level}`}?`
-              : `Sell ${percent}% of ${left} owned units of ${formatInstrument(r.symbol)} at market? The broker stop is removed first.`}</p>
-            <button disabled={busy} onClick={() => { setConfirming(null); if (confirming.action === 'arm') command.mutate({ rule: r, action: 'arm' }); else exit.mutate({ id: r.id, size: percent }); }}>
+              : `Sell ${confirming.size}% of ${confirming.quantity} owned units of ${formatInstrument(r.symbol)} at market? The broker stop is removed first.`}</p>
+            <button disabled={busy || query.isError || confirming.revision !== r.revision ||
+              (confirming.action === 'arm' ? !ready || !['DRAFT', 'PAUSED'].includes(r.state) || confirming.quantity !== r.quantity
+                : confirming.quantity !== left || left <= 0)}
+              onClick={() => { setConfirming(null); if (confirming.action === 'arm') command.mutate({ rule: r, action: 'arm' }); else exit.mutate({ id: r.id, size: confirming.size }); }}>
               {confirming.action === 'arm' ? 'Confirm arm' : 'Confirm exit'}</button>
+            {(confirming.revision !== r.revision || confirming.quantity !== (confirming.action === 'arm' ? r.quantity : left)) &&
+              <p role="alert">Plan changed. Go back and review the latest version before confirming.</p>}
             <button onClick={() => setConfirming(null)}>Back</button>
           </div> : <>
-          {['DRAFT', 'PAUSED'].includes(r.state) && <button disabled={!ready || busy} onClick={() => setConfirming({ id: r.id, action: 'arm' })}>Arm revision {r.revision}</button>}
+          {canEdit(r) && <button disabled={busy || query.isError || !!editing} onClick={() => beginEdit(r)}>Edit revision {r.revision}</button>}
+          {['DRAFT', 'PAUSED'].includes(r.state) && <button disabled={!ready || busy || editing?.id === r.id} onClick={() => setConfirming({ id: r.id, action: 'arm', revision: r.revision, quantity: r.quantity, size: 0 })}>Arm revision {r.revision}</button>}
           {r.state === 'ARMED' && <button disabled={busy} onClick={() => command.mutate({ rule: r, action: 'pause' })}>Pause</button>}
           {['DRAFT', 'PAUSED', 'ARMED'].includes(r.state) && <button disabled={busy} onClick={() => command.mutate({ rule: r, action: 'cancel' })}>Cancel plan</button>}
-          {left > 0 && <button disabled={busy || query.isError} onClick={() => setConfirming({ id: r.id, action: 'exit' })}>Exit owned {percent}%</button>}</>}</td>
+          {left > 0 && <button disabled={busy || query.isError} onClick={() => setConfirming({ id: r.id, action: 'exit', revision: r.revision, quantity: left, size: percent })}>Exit owned {percent}%</button>}</>}</td>
       </tr>; })}
     </tbody></table></div>
     {!query.isLoading && !query.isError && !query.data?.rules.length && <p role="status">No plans yet. Publish an entry plan above to see it here and in Signals → Price Rules.</p>}

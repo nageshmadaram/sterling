@@ -593,3 +593,32 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
   "reconciliation": "Find or create the live KITE item, save branch and verification details, and read the item back."
 }
 ```
+
+## Sterling Arc integrated candidate — 25 November 2026
+
+```sterling-work-record
+{
+  "id": "pending:arc-candidates-20261125",
+  "status": "pending",
+  "title": "Integrate and verify Sterling Arc implementation candidates",
+  "branch": "integration/arc-candidates-20261125",
+  "goal": "Complete the canonical Arc readiness backlog using audit PR #829 and verified candidate heads.",
+  "scope": "Candidate PRs #830, #831 and #833, stacked owner-scoped history follow-up #832, shared execution, risk, research replay, configuration and economic verification.",
+  "blocker": "Configured Sterling tracker runtime and database are unavailable in this isolated workspace. The existing cloud box reports an empty machine-time credit wallet. Local git access to the private repository has no credentials. Selected backend CI job log returns BlobNotFound.",
+  "plan": [
+    "Integrate the three pinned candidates on an isolated branch, then preserve the #832 owner-scope follow-up.",
+    "Correct and test the CV-61 exit settlement boundary.",
+    "Reconcile the 61 canonical issues against E1–E6 and verify exact-checkout regression and authenticated runtime evidence when available."
+  ],
+  "verification": [
+    "Compare all candidate paths against their pinned source blobs.",
+    "In isolated simulation, verify malformed exit evidence leaves the acknowledged order unresolved and a valid partial cancellation returns only the confirmed quantity.",
+    "Read back the genuine Arc To-do after runtime access returns."
+  ],
+  "validation": [
+    "Current main and the four historical PR heads rechecked; implementation candidates have 30 distinct changed paths verified using complete repository trees. Candidate CI workflows failed. Backend job log returned BlobNotFound, so cause remains unknown.",
+    "Full suites, database migration and active runtime verification are pending."
+  ],
+  "reconciliation": "Find and update the existing Sterling Arc To-do through the configured Sterling runtime, preserve its history, attach this branch and audit PR #829, save and read back the actual 12-character ID."
+}
+```
