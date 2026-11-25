@@ -75,21 +75,6 @@ def _normalize_status(value: Any) -> str:
     return status
 
 
-def _safe_int(value: Any) -> int:
-    try:
-        return max(0, int(float(value or 0)))
-    except (TypeError, ValueError):
-        return 0
-
-
-def _safe_float(value: Any) -> float:
-    try:
-        out = float(value or 0.0)
-        return out if out >= 0 else 0.0
-    except (TypeError, ValueError):
-        return 0.0
-
-
 async def _order_history_snapshot(client: Any, order_id: str) -> dict:
     history = getattr(client, "get_order_history", None)
     if not callable(history):
@@ -103,38 +88,19 @@ async def _order_history_snapshot(client: Any, order_id: str) -> dict:
     return rows if isinstance(rows, dict) else {}
 
 
-async def _broker_snapshot(client: Any, order_id: str) -> tuple[str, int, float, dict]:
-    latest = await _order_history_snapshot(client, order_id)
-    status = _normalize_status(latest.get("status"))
-    filled = _safe_int(
-        latest.get("filled_quantity", latest.get("filled_qty"))
-    )
-    average = _safe_float(
-        latest.get("average_price", latest.get("average_price_filled"))
-    )
-
-    trades_fn = getattr(client, "get_order_trades", None)
-    if callable(trades_fn):
-        try:
-            trades = await trades_fn(order_id)
-        except Exception:
-            trades = []
-        if isinstance(trades, list) and trades:
-            qty = 0
-            value = 0.0
-            for trade in trades:
-                if not isinstance(trade, dict):
-                    continue
-                q = _safe_int(trade.get("quantity"))
-                px = _safe_float(trade.get("average_price", trade.get("price")))
-                if q > 0 and px > 0:
-                    qty += q
-                    value += q * px
-            if qty > filled:
-                filled = qty
-                average = value / qty if value > 0 else average
-
-    return status, filled, average, latest
+async def _entry_snapshot(client: Any, intent, order_id: str, expected: int):
+    row = await _order_history_snapshot(client, order_id)
+    status = _normalize_status(row.get("status")) or "UNKNOWN"
+    for key, actual in (("exchange", intent.exchange),
+                        ("tradingsymbol", intent.symbol),
+                        ("transaction_type", intent.side),
+                        ("tag", intent.tag)):
+        if key in row and row[key] != actual:
+            return BrokerOrderResolution(
+                order_id, status, 0, 0.0, status in _TERMINAL, False,
+                "entry_order_identity_mismatch",
+            ), row
+    return await _validated_snapshot(client, order_id, expected, row), row
 
 
 def _find_intent(uid: str, client: Any, order_id: str):
@@ -224,7 +190,7 @@ def _resolution(intent, order_id: str, *, status: str = "", reason: str = "") ->
     execution_ms = (exchange_ms(json.loads(row["raw_json"])) or int(row["received_ts_ms"])) if row else 0
     state = str(intent.state or "")
     terminal = state in order_journal.TERMINAL
-    settled = terminal or int(intent.filled_quantity or 0) >= int(intent.quantity or 0)
+    settled = not intent.reconciliation_required and (terminal or int(intent.filled_quantity or 0) >= int(intent.quantity or 0))
     return FillResolution(
         order_id=order_id,
         intent_key=intent.intent_key,
@@ -263,8 +229,8 @@ async def resolve_entry_fill(
     the deadline, the attributable order is cancelled once and reconciled; a
     failed/ambiguous cancellation stays unresolved and blocks further exposure.
     """
-    expected = int(expected_quantity)
-    if expected <= 0:
+    expected = exact_quantity(expected_quantity)
+    if not expected:
         raise ValueError("expected_quantity_must_be_positive")
     oid = str(order_id or "").strip()
     if not oid:
@@ -275,13 +241,16 @@ async def resolve_entry_fill(
         raise ValueError("canonical_intent_quantity_mismatch")
 
     if is_instant_paper(client):          # the legacy paper client fills synchronously; a simulated one reports by postback
+        price = _execution_price(reference_price)
+        if not price or not isfinite(expected * price):
+            raise ValueError("reference_price_must_be_positive_finite")
         intent, observed = _observe(
             uid=uid,
             client=client,
             order_id=oid,
             status="COMPLETE",
             filled_quantity=expected,
-            average_price=float(reference_price),
+            average_price=price,
             raw={"paper": True, "status": "COMPLETE", "filled_quantity": expected},
         )
         reason = observed.reason if observed is not None else ""
@@ -295,106 +264,64 @@ async def resolve_entry_fill(
             reason="broker_mode_unknown",
         )
 
-    loop = asyncio.get_running_loop()
-    deadline = loop.time() + max(0.0, float(timeout_s))
-    last_status = ""
-    last_raw: dict = {}
+    async def quarantine(latest, status: str, reason: str) -> FillResolution:
+        _halt_uncertain_live(client, f"entry evidence unresolved for {oid}: {reason}")
+        latest = order_journal.quarantine_evidence(latest.intent_key, order_id=oid, reason=reason)
+        return _resolution(latest, oid, status=status, reason=reason)
 
-    while True:
-        status, filled, average, raw = await _broker_snapshot(client, oid)
-        if status == "COMPLETE" and filled == 0 and average > 0:
-            # Kite COMPLETE is terminal full execution even when a reduced
-            # response/fixture omits cumulative filled_quantity.
-            filled = expected
-        last_status, last_raw = status, raw
-        if status in _TERMINAL | _PENDING:
-            try:
-                intent, observed = _observe(
-                    uid=uid,
-                    client=client,
-                    order_id=oid,
-                    status=status,
-                    filled_quantity=filled,
-                    average_price=average,
-                    raw=raw,
-                )
-            except Exception as exc:
-                latest = _find_intent(uid, client, oid)
-                _halt_uncertain_live(client, f"entry journal observation failed for {oid}")
-                return _resolution(
-                    latest,
-                    oid,
-                    status=status or "UNKNOWN",
-                    reason=f"journal_observation_failed:{exc}",
-                )
-            if intent.reconciliation_required:
-                _halt_uncertain_live(client, f"entry reconciliation required for {oid}")
-                return _resolution(
-                    intent,
-                    oid,
-                    status=status,
-                    reason=observed.reason if observed is not None else "reconciliation_required",
-                )
-            if status in _TERMINAL or int(intent.filled_quantity) >= expected:
-                return _resolution(intent, oid, status=status)
-
-        if loop.time() >= deadline:
-            break
-        await asyncio.sleep(0.25)
-
-    latest = _find_intent(uid, client, oid)
-    if int(latest.filled_quantity or 0) >= expected:
-        return _resolution(latest, oid, status=last_status or latest.state)
-
-    if cancel_unfilled and await _cancel_remaining(client, oid):
-        cancel_deadline = loop.time() + 3.0
+    async def poll(wait_s: float):
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + max(0.0, wait_s)
         while True:
-            status, filled, average, raw = await _broker_snapshot(client, oid)
-            if status == "COMPLETE" and filled == 0 and average > 0:
-                filled = expected
-            if status in _TERMINAL | _PENDING:
+            latest = _find_intent(uid, client, oid)
+            if latest.reconciliation_required:
+                _halt_uncertain_live(client, f"entry reconciliation required for {oid}")
+                return _resolution(latest, oid), False
+            result, raw = await _entry_snapshot(client, latest, oid, expected)
+            valid_pending = (
+                result.status in _PENDING
+                and result.reason == "broker_order_unresolved_after_bounded_reconciliation"
+            )
+            if result.settled or valid_pending:
                 try:
                     latest, observed = _observe(
-                        uid=uid,
-                        client=client,
-                        order_id=oid,
-                        status=status,
-                        filled_quantity=filled,
-                        average_price=average,
-                        raw=raw,
+                        uid=uid, client=client, order_id=oid, status=result.status,
+                        filled_quantity=result.filled_quantity,
+                        average_price=result.average_price, raw=raw,
                     )
-                except Exception as exc:
+                except Exception:
                     latest = _find_intent(uid, client, oid)
-                    _halt_uncertain_live(client, f"post-cancel entry observation failed for {oid}")
-                    return _resolution(
-                        latest,
-                        oid,
-                        status=status or "UNKNOWN",
-                        reason=f"post_cancel_observation_failed:{exc}",
-                    )
+                    return await quarantine(latest, result.status, "entry_journal_observation_failed"), False
                 if latest.reconciliation_required:
                     _halt_uncertain_live(client, f"entry reconciliation required for {oid}")
-                    return _resolution(
-                        latest,
-                        oid,
-                        status=status,
-                        reason=observed.reason if observed is not None else "reconciliation_required",
-                    )
-                if status in _TERMINAL:
-                    return _resolution(latest, oid, status=status)
-            if loop.time() >= cancel_deadline:
-                break
+                    return _resolution(latest, oid, status=result.status), False
+                if observed.reason == "older_cumulative_observation":
+                    if result.terminal:
+                        return await quarantine(latest, result.status, "terminal_cumulative_quantity_regression"), False
+                    # Stale pending evidence cannot authorize a cancel.
+                    valid_pending = False
+                if latest.state in order_journal.TERMINAL:
+                    return _resolution(latest, oid), False
+                if latest.filled_quantity >= expected:
+                    return _resolution(latest, oid, status=result.status), False
+            elif result.reason != "order_status_unconfirmed":
+                # Malformed or contradictory evidence must not become a journal
+                # fill, terminal acknowledgement, or cancellation authority.
+                return await quarantine(latest, result.status, result.reason), False
+            if loop.time() >= deadline:
+                latest = _find_intent(uid, client, oid)
+                return _resolution(
+                    latest, oid, status=result.status,
+                    reason="entry_fill_unresolved_after_bounded_reconciliation",
+                ), valid_pending and not latest.reconciliation_required and latest.state in order_journal.UNRESOLVED
             await asyncio.sleep(0.25)
 
-    latest = _find_intent(uid, client, oid)
-    _halt_uncertain_live(client, f"entry fill unresolved for {oid}")
-    return _resolution(
-        latest,
-        oid,
-        status=last_status or "UNKNOWN",
-        reason="entry_fill_unresolved_after_bounded_reconciliation",
-    )
-
+    resolution, may_cancel = await poll(float(timeout_s))
+    if not resolution.settled and cancel_unfilled and may_cancel and await _cancel_remaining(client, oid):
+        resolution, _ = await poll(3.0)
+    if not resolution.settled:
+        _halt_uncertain_live(client, f"entry fill unresolved for {oid}")
+    return resolution
 
 
 async def resolve_known_entry(
@@ -479,6 +406,10 @@ def _same_execution_price(first: float, second: float) -> bool:
 
 async def _exit_snapshot(client: Any, order_id: str, expected: int) -> BrokerOrderResolution:
     row = await _order_history_snapshot(client, order_id)
+    return await _validated_snapshot(client, order_id, expected, row)
+
+
+async def _validated_snapshot(client: Any, order_id: str, expected: int, row: dict) -> BrokerOrderResolution:
     status = _normalize_status(row.get("status")) or "UNKNOWN"
     terminal = status in _TERMINAL
 

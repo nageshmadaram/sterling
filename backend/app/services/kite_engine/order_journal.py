@@ -386,6 +386,22 @@ def pending_projection(uid: str, account_id: Optional[str] = None) -> List[Inten
         return [_row(r) for r in conn.execute(query + " ORDER BY created_ms", args).fetchall()]
 
 
+def quarantine_evidence(intent_key: str, *, order_id: str, reason: str) -> Intent:
+    """Durably fence malformed evidence without manufacturing an observation."""
+    _text(order_id, "order_id")
+    _text(reason, "reason")
+    with _transaction() as conn:
+        current = _get(conn, intent_key)
+        if current.order_id != order_id:
+            raise ValueError("conflicting_broker_order_id")
+        if not current.reconciliation_required:
+            conn.execute("""UPDATE kite_order_intents
+                SET reconciliation_required=1,error=?,projection_pending=1,
+                    projection_version=projection_version+1,updated_ms=?
+                WHERE intent_key=?""", (reason, int(time.time()*1000), intent_key))
+        return _get(conn, intent_key)
+
+
 def mark_projected(intent_key: str, projection_version: int) -> bool:
     """Acknowledge exactly the saved registry snapshot, never a newer fill."""
     _quantity(projection_version, zero=True)
