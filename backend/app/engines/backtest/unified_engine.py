@@ -298,12 +298,20 @@ def _option_charges(entry_premium: float, exit_premium: float, qty: int, *, brok
 
 
 def _futures_charges(entry_price: float, exit_price: float, qty: int, *, brokerage_per_order: float,
-                     exit_day: Optional[date], bse: bool, stt_override: Optional[float]) -> float:
-    """Round-trip charges on a futures position, from the shared schedule (rates by exit date)."""
-    buy_t, sell_t = entry_price * qty, exit_price * qty
+                     exit_day: Optional[date], bse: bool, stt_override: Optional[float],
+                     direction: str = "LONG", entry_day: Optional[date] = None) -> float:
+    """Round-trip futures charges; statutory STT follows the actual sell side/date."""
+    if direction == "SHORT":
+        if entry_day is None:
+            raise ValueError("Short futures charges require the entry date")
+        buy_t, sell_t = exit_price * qty, entry_price * qty
+        sell_day = entry_day
+    else:
+        buy_t, sell_t = entry_price * qty, exit_price * qty
+        sell_day = exit_day
     brokerage = min(brokerage_per_order, buy_t * _v2.BROKERAGE_FUTURES_PCT) + \
         min(brokerage_per_order, sell_t * _v2.BROKERAGE_FUTURES_PCT)
-    rate = stt_override if stt_override is not None else _charges.stt_sell_rate(_charges.KIND_FUTURE, exit_day)
+    rate = stt_override if stt_override is not None else _charges.stt_sell_rate(_charges.KIND_FUTURE, sell_day)
     stt = sell_t * rate
     exch = (buy_t + sell_t) * _v2.EXCHANGE_TXN[(_v2.EXCHANGE_BFO if bse else _v2.EXCHANGE_NFO, "FUTURES")]
     stamp = buy_t * _v2.STAMP_DUTY_BUY_FUTURES
@@ -497,16 +505,25 @@ def run_unified_backtest(
 
             # V2 Hardened: 50/50 Partial Profit Scaling & Stagnation Stop
             sl_d = current_trade.get("sl_dist", curr_atr * 1.5)
-            if is_ae_v2 and exit_price is None:
+            if is_ae_v2 and (exit_price is None or exit_reason == "TARGET"):
                 tranche_a_r = float((req.strategy_params or {}).get("tranche_a_r", 1.0))
                 stag_bars = int((req.strategy_params or {}).get("stagnation_bars", 6))
 
                 # 1. Tranche A (50%) scale-out at configurable R (empirical sweet spot 1.0R) + Breakeven ratchet
                 if not current_trade.get("tranche_a_closed", False):
-                    hit_tranche_a = (bar_high >= entry_price + sl_d * tranche_a_r) if direction == "LONG" else (bar_low <= entry_price - sl_d * tranche_a_r)
-                    if hit_tranche_a:
+                    tranche_level = entry_price + sl_d * tranche_a_r if direction == "LONG" else entry_price - sl_d * tranche_a_r
+                    # If the final target also trades, a closer tranche can fill
+                    # first; a more distant tranche cannot fill after the full exit.
+                    reachable = bar_high >= tranche_level if direction == "LONG" else bar_low <= tranche_level
+                    before_target = exit_reason != "TARGET" or (
+                        tranche_level < tp_price if direction == "LONG" else tranche_level > tp_price
+                    )
+                    if reachable and before_target:
                         current_trade["tranche_a_closed"] = True
-                        current_trade["tranche_a_exit_price"] = (entry_price + sl_d * tranche_a_r) if direction == "LONG" else (entry_price - sl_d * tranche_a_r)
+                        current_trade["tranche_a_exit_price"] = (
+                            max(bar_open, tranche_level) - eff_slippage if direction == "LONG"
+                            else min(bar_open, tranche_level) + eff_slippage
+                        )
                         # Ratchet Tranche B stop to Breakeven + 0.15R friction buffer
                         be_price = (entry_price + sl_d * 0.15) if direction == "LONG" else (entry_price - sl_d * 0.15)
                         if (direction == "LONG" and be_price > tsl_price) or (direction == "SHORT" and be_price < tsl_price):
@@ -514,7 +531,7 @@ def run_unified_backtest(
                             tsl_price = be_price
 
                 # 2. Stagnation / Theta Decay Stop: N bars without progress (< 0.4R favorable)
-                if not current_trade.get("tranche_a_closed", False) and bars_held >= stag_bars and current_trade["mfe"] < (sl_d * 0.4):
+                if exit_price is None and not current_trade.get("tranche_a_closed", False) and bars_held >= stag_bars and current_trade["mfe"] < (sl_d * 0.4):
                     exit_price = bar_close - (eff_slippage if direction == "LONG" else -eff_slippage)
                     exit_reason = "STAGNATION_DECAY"
 
@@ -629,7 +646,8 @@ def run_unified_backtest(
                     total_friction = _futures_charges(
                         entry_price, exit_price, total_qty,
                         brokerage_per_order=req.brokerage_per_order, exit_day=exit_day, bse=is_bse,
-                        stt_override=req.stt_pct)
+                        stt_override=req.stt_pct, direction=direction,
+                        entry_day=_bar_date(pd.Timestamp(current_trade["entry_time"])))
 
                 net_pnl = round(gross_pnl - total_friction, 2)
                 return_pct = round((net_pnl / capital) * 100.0, 2) if capital > 0 else 0.0
