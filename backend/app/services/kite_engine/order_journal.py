@@ -14,6 +14,14 @@ from app.services import db
 TERMINAL = {"FILLED", "REJECTED", "CANCELLED"}
 UNRESOLVED = {"RESERVED", "SUBMITTING", "UNKNOWN", "SUBMITTED", "PARTIAL"}
 
+CAPITAL_HOLD_STATES = tuple(sorted(UNRESOLVED))
+_CAPITAL_HOLD_MARKS = ",".join("?" for _ in CAPITAL_HOLD_STATES)
+CAPITAL_HOLD_SQL = (
+    f"(state IN ({_CAPITAL_HOLD_MARKS}) OR reconciliation_required=1 "
+    "OR (projection_pending=1 AND observed_quantity>0))"
+)
+
+
 
 @dataclass(frozen=True)
 class Intent:
@@ -189,8 +197,9 @@ def reserve(*, uid: str, account_id: str, strategy_id: str, generation_id: str,
             available_capital: Optional[float] = None) -> Intent:
     """Reserve immutable intent and pending account capital atomically.
 
-    available_capital must be fresh broker evidence. Unresolved reservations are
-    deducted conservatively while holding SQLite's account-wide write lock.
+    available_capital must be fresh broker evidence. Keep the original hold
+    through the inventory handoff for any order with observed fills. The exact
+    projection acknowledgement releases terminal holds.
     """
     _quantity(quantity)
     _text(generation_id, "generation_id")
@@ -222,11 +231,11 @@ def reserve(*, uid: str, account_id: str, strategy_id: str, generation_id: str,
         _mode_admission(conn, uid=uid, account_id=account_id, strategy_id=strategy_id,
                         payload=payload, now=now)
         if capital_required:
-            marks = ",".join("?" for _ in UNRESOLVED)
-            held = conn.execute(f"""SELECT COALESCE(SUM(capital_required),0)
-                FROM kite_order_intents WHERE account_id=?
-                AND (state IN ({marks}) OR reconciliation_required=1)""",
-                (account_id, *sorted(UNRESOLVED))).fetchone()[0]
+            held = conn.execute(
+                f"SELECT COALESCE(SUM(capital_required),0) FROM kite_order_intents "
+                f"WHERE account_id=? AND {CAPITAL_HOLD_SQL}",
+                (account_id, *CAPITAL_HOLD_STATES),
+            ).fetchone()[0]
             if capital_required + held > available_capital:
                 raise ValueError("insufficient_unreserved_capital")
         conn.execute("""INSERT INTO kite_order_intents

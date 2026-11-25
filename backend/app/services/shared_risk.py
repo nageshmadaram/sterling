@@ -214,22 +214,20 @@ def entry_refusal(request, order_value, *, ignore_intent_key=""):
     if cfg.per_trade_risk_inr is not None and amount > cfg.per_trade_risk_inr:
         return "Shared per-trade risk cap exceeded"
     if cfg.allocation_inr is not None:
+        from app.services.kite_engine.order_journal import CAPITAL_HOLD_SQL, CAPITAL_HOLD_STATES
+
+        # Read holds before inventory. If projection is acknowledged during this
+        # check, an old inventory view cannot omit an already-released hold.
+        # A fill visible in both views is counted conservatively until the next check.
+        with db._conn() as conn:
+            reservations = conn.execute(
+                "SELECT capital_required,payload_json,symbol FROM kite_order_intents "
+                f"WHERE uid=? AND account_id=? AND intent_key<>? AND {CAPITAL_HOLD_SQL}",
+                (request.uid, request.account_id, ignore_intent_key, *CAPITAL_HOLD_STATES),
+            ).fetchall()
         gross = open_gross_exposure(_read_inventory(request))
         if gross is None or not isfinite(gross) or gross < 0:
             return "Shared allocation: account exposure is unreadable"
-        from app.services.kite_engine.order_journal import UNRESOLVED
-
-        marks = ",".join("?" for _ in UNRESOLVED)
-        with db._conn() as conn:
-            reservations = conn.execute(
-                f"SELECT capital_required,payload_json,symbol FROM kite_order_intents WHERE uid=? AND account_id=? AND intent_key<>? AND (state IN ({marks}) OR reconciliation_required=1)",
-                (
-                    request.uid,
-                    request.account_id,
-                    ignore_intent_key,
-                    *sorted(UNRESOLVED),
-                ),
-            ).fetchall()
         pending = 0.0
         for row in reservations:
             payload = json.loads(row[1] or "{}")

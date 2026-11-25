@@ -322,3 +322,32 @@ def test_future_without_execution_price_cannot_use_margin_as_notional(store):
     req.symbol = "NIFTY26OCTFUT"
     req.price = 0
     assert "unavailable" in store.entry_refusal(req, 250)
+
+
+def test_shared_cap_keeps_terminal_fill_while_inventory_is_projecting(store, monkeypatch):
+    from app.services import live_minimum_gate as gate
+    from app.services.kite_engine import order_journal
+
+    profile(store, allocation_inr=10_000)
+    intent = order_journal.reserve(
+        uid="owner", account_id="account", strategy_id="sterling-kite", generation_id="g1",
+        signal_id="projecting", exchange="NFO", symbol="OTHER", side="BUY", quantity=25,
+        capital_required=9_000, available_capital=20_000,
+    )
+    assert order_journal.claim_submission(intent.intent_key)
+    terminal = order_journal.observe_order(
+        intent.intent_key, status="COMPLETE", order_id="known", filled_quantity=25, average_price=360,
+    )
+    assert terminal.accepted and terminal.intent.projection_pending
+
+    def inventory_with_interleaved_ack(_request):
+        # Simulate an inventory read that took its snapshot just before projection
+        # became visible and returned only after the projection acknowledgement.
+        assert order_journal.mark_projected(intent.intent_key, terminal.intent.projection_version)
+        return []
+
+    monkeypatch.setattr(gate, "_read_inventory", inventory_with_interleaved_ack)
+    assert "allocation" in store.entry_refusal(request(), 2500)
+    monkeypatch.setattr(gate, "_read_inventory", lambda _request: [])
+    monkeypatch.setattr(gate, "open_gross_exposure", lambda _inventory: 9000)
+    assert "allocation" in store.entry_refusal(request(), 2500)
