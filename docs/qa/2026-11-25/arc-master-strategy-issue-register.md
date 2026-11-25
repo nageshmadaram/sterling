@@ -116,3 +116,8 @@ See [G0–G9 readiness contract](arc-strategy-readiness-acceptance-spec.md). Pre
 4. Complete per-lane A–Q reports, economic holdout and forward-evidence assessment. Do not tune parameters or force trades.
 ## Arc To-do
 P0. Reconcile existing pending:strategy-reliability-audit-20261125 and pending:arc-strategy-reliability-audit-20261125 into one existing or new authentic Arc > To-do record with this register, priority, raw test evidence and acceptance. No third pending duplicate. Operator database unavailable; no saved ID. Preserve history. Draft #829 must stay unmerged. No production mutation.
+
+
+## Individual active-mode readiness reports (section 16)
+
+[17 A–Q assessments](arc-strategy-mode-aq-assessments.md) — 289 named fields populated with mode-specific evidence and explicit unknowns; [candidate verification and CV crosswalk](arc-implementation-candidate-verification.md) — 20 supplemental findings mapped to investigation families, not 20 extra independent bugs. Active-mode documentation coverage does not imply runtime or economic validation. No gate fully passed. Archived/research inventory, complete call graph, exact integrated regression, actual corrected replay and live Arc To-do remain pending.
