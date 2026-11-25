@@ -174,3 +174,18 @@ Remaining work should proceed as a single consolidated implementation and regres
 
 - At `b35cded8` all six Actions workflows failed. Four queried workflows (45680135550, 45680135493, 45680135738, 45680135742) returned no artifacts. CI jobs returned no steps. Commit check-run metadata reports annotations, but the connector rejects the annotation endpoint (HTTP 400). Travis fallback build 279261125 was created/queued at inspection, not passed. Cloud box remains hibernated; no paid activation requested.
 - Independently identified a definite metadata violation: the PR body lacks User summary, User detail, Why it matters, Validation, Delivery status and numbered Verification fields; the head commit lacks all required fields. This fails the checked-in work-record validator regardless of whether the runner actually started. Correct the PR and new head metadata, retain the pending tracker record (no saved ID fabricated), and update its branch/scope. No workflow, release rule or validation code weakened. This is not a diagnosis of the unrelated backend/frontend CI failures.
+
+
+### Executed isolated regression reverification (26 November 2026 IST)
+
+At `ff006fbd3b8817772974fad1729e93bdfa9f92ab`, retrieved and executed source functions locally in Python with matching length/FNV-1a fingerprints:
+
+| Function group | Fingerprint | Executed result |
+|---|---|---|
+| work_record.py | 3835 characters / 21aed3aa | 6/6; corrected required fields with extracted matching pending record, old incomplete commit rejected, missing/duplicate pending record, fabricated ID, missing numbered verification rejected |
+| _bind_lane_release_permissions | 1245 / 353c6f79 | 10/10; legacy true/false/unknown preserved, missing/duplicate/wrong strategy/wrong mode/global denial/nonboolean rejected, manual-plan exact scope |
+| backup checksum/restore functions | 2951 / 98a68289 | 9/9; SQLite 3.46.1, six malformed or mismatched checksum inputs, missing checksum, valid different DB substituted during copy, successful valid restore |
+
+25/25 isolated checks passed in this execution. These reverify existing functions and overlap prior recorded probes; do not add them to historical counts as unique tests. Backup checks used disposable SQLite databases and the copied SHA helper; the isolated exception class was supplied by the harness. Work-record checks used the matching extracted record, not the entire document or repository CLI; the prior independent metadata check parsed all 18 committed record blocks. No framework or integrated acceptance claimed.
+
+Latest Actions runs on ff006fbd: seven failures (two Work record runs); CI 45680364870 job steps null. Retried logs for Work record 139438998568, type-check 139438989787, Python 3.13 139438990172, Vitest 139438990355: all 404 BlobNotFound. No new actionable runner evidence. No production changes, no paid cloud activation. Candidate mapping remains 57/61; formal closure remains 0/61. Further integrated work requires an authenticated disposable checkout or accessible actual test failure evidence; economic validation requires authentic data.
