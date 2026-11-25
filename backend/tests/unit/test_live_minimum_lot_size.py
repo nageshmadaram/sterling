@@ -53,7 +53,7 @@ async def test_the_payload_is_used_only_when_the_broker_offers_no_lookup():
 
 @pytest.mark.asyncio
 async def test_the_ledger_lot_size_must_agree_with_the_payload():
-    held = [{"symbol": SYMBOL, "lot_size": 75}]
+    held = [{"symbol": SYMBOL, "exchange": "NFO", "lot_size": 75, "reconciliation_required": 0}]
     assert await gate._lot_size(_request(75, {"lot_size": 75}), held, object()) == 75
     assert await gate._lot_size(_request(150, {"lot_size": 150}), held, object()) is None
     assert await gate._lot_size(_request(150), held, _Lookup(50)) is None
@@ -232,3 +232,39 @@ def test_derived_envelope_does_not_coerce_invalid_evidence(changes, explicit_cha
     result = gate.resolve_envelope(explicit, **(inputs | changes))
     assert (result.daily_loss_budget, result.gross_exposure_limit) == expected
     assert result.invalid == explicit.invalid
+
+
+_LOT_ROW = dict(symbol="X", exchange="NFO", lot_size=75, reconciliation_required=0)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("rows,payload,size,overrides,expected", [
+    ([], {}, 75, {}, 75),
+    ([], {"lot_size": 150}, 75, {}, None),
+    ([_LOT_ROW], {}, 75, {}, 75),
+    ([_LOT_ROW], {"lot_size": 75}, None, {}, 75),
+    ([], {"lot_size": 75}, None, {}, 75),
+    ([dict(_LOT_ROW, lot_size=0)], {}, 75, {}, 75),
+    ([dict(_LOT_ROW, lot_size=50)], {}, 75, {}, None),
+    (None, {"lot_size": 75}, 75, {}, None),
+    ({}, {"lot_size": 75}, 75, {}, None),
+    ([None], {}, 75, {}, None),
+    ([_LOT_ROW, _LOT_ROW], {}, 75, {}, None),
+    ([_LOT_ROW, dict(_LOT_ROW, lot_size=50)], {}, 75, {}, None),
+    ([dict(_LOT_ROW, exchange="")], {}, 75, {}, None),
+    ([dict(_LOT_ROW, exchange="BFO")], {}, 75, {}, None),
+    ([dict(_LOT_ROW, reconciliation_required=1)], {}, 75, {}, None),
+    ([{k: v for k, v in _LOT_ROW.items() if k != "reconciliation_required"}], {}, 75, {}, None),
+    ([dict(_LOT_ROW, reconciliation_required="0")], {}, 75, {}, None),
+    ([], ["bad"], 75, {}, None),
+    ([], {}, 75, {"symbol": ""}, None),
+    ([], {}, 75, {"exchange": ""}, None),
+    ([], {"lot_size": True}, 75, {}, None),
+    ([], {"lot_size": 75.5}, 75, {}, None),
+    ([], {}, True, {}, None),
+    ([], {}, 2**63, {}, None),
+])
+async def test_lot_size_requires_unambiguous_reconciled_inventory(rows, payload, size, overrides, expected):
+    request = SimpleNamespace(**(dict(symbol="X", exchange="NFO", payload=payload) | overrides))
+    broker = _Lookup(size) if size is not None else object()
+    assert await gate._lot_size(request, rows, broker) == expected

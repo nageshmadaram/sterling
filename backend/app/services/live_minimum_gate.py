@@ -238,15 +238,29 @@ async def _lot_size(request: Any, rows: list[dict] | None, broker_client: Any) -
     known and disagree, a lookup that fails, and a lookup that does not know the
     instrument are all UNKNOWN, which refuses the entry.
     """
-    raw_declared = (request.payload or {}).get("lot_size")
+    symbol = getattr(request, "symbol", None)
+    exchange = getattr(request, "exchange", None)
+    if not isinstance(symbol, str) or not symbol.strip() or not isinstance(exchange, str) or not exchange.strip():
+        return None
+    payload = getattr(request, "payload", None)
+    if payload is not None and not isinstance(payload, Mapping):
+        return None
+    if not isinstance(rows, list) or any(not isinstance(row, Mapping) for row in rows):
+        return None
+    raw_declared = (payload or {}).get("lot_size")
     declared = exact_quantity(raw_declared)
     if raw_declared is not None and not declared:
         return None
 
-    held_row = next((r for r in (rows or []) if str(r.get("symbol") or "") == request.symbol), None)
+    matches = [row for row in rows if row.get("symbol") == symbol]
+    if len(matches) > 1:
+        return None
+    held_row = matches[0] if matches else None
     held = None
     if held_row is not None:
-        if held_row.get("exchange") not in (None, "", request.exchange):
+        reconciliation = held_row.get("reconciliation_required")
+        if (held_row.get("exchange") != exchange
+                or type(reconciliation) not in (int, bool) or reconciliation != 0):
             return None
         raw_held = held_row.get("lot_size")
         # Zero is the ledger schema's sentinel for an unrecorded lot size.
