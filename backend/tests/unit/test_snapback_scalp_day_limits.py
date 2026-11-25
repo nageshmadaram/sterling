@@ -148,3 +148,20 @@ def test_cross_day_loss_and_cooldown_bind_origination():
         plan_store=_NoPlans(), positions=_Book(rows))
     assert {"scalp_daily_loss_limit", "scalp_cooldown"} <= set(got)
     assert "scalp_daily_trade_cap" not in got
+
+
+def test_unsupported_entry_filter_blocks_origination_and_explains_reason():
+    for key in ("use_pcr_filter", "use_oi_filter", "use_vwap_filter"):
+        code = f"unsupported_entry_filter:{key}"
+        cfg = _cfg(**{key: True})
+        for auto in (True, False):
+            got = snapback_dispatcher.origination_blockers(
+                "u1", cfg, account_id="AC1", auto=auto, now=NOW,
+                plan_store=_NoPlans(), positions=_Book([]))
+            assert code in got
+        assert "not implemented" in REASON_TEXT[code]
+        swing = _cfg(trading_mode="swing", **{key: True})
+        got = snapback_dispatcher.origination_blockers(
+            "u1", swing, account_id="AC1", auto=False, now=NOW,
+            plan_store=_NoPlans(), positions=_Book([]))
+        assert code not in got
