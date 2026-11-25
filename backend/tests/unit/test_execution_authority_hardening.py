@@ -71,6 +71,12 @@ async def test_real_kite_client_protocol_arguments(monkeypatch):
             # read, so a double that skips KiteClient.__init__ must state it.
             self._is_paper = False
 
+        async def get_margins(self, segment=None):
+            return {"available": {"live_balance": 100000.0}}
+
+        async def get_positions_raw(self, *, strict=False):
+            return {"net": []}
+
         async def _place(self, **kwargs):
             placed_kwargs.update(kwargs)
             return {"order_id": "240916000999999"}
@@ -106,6 +112,7 @@ async def test_real_kite_client_protocol_arguments(monkeypatch):
         quantity=10,
         generation_id="gen_1",
         available_capital=100000.0,
+        capital_required=5000.0,
     )
 
     res = await service.submit_order(req, broker_client=client, risk_approval=approval)

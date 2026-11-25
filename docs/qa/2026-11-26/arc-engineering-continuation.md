@@ -42,3 +42,16 @@ Unchanged-from-main frontend test files still have diagnostic failures in profil
 ## Acceptance and next evidence
 
 No independent reviewer receipts or current authentic economic datasets were supplied or established. Reconciled formal acceptance remains **0/61**, economic acceptance **0/4**. Candidate mapping is not acceptance. Update exact source SHA, run logs, hashes and remaining failures after verification completes. No gate waivers, production migrations or trading activation.
+
+
+## Completed source-89c8670e diagnostic and next integration batch
+
+All **868** discovered backend test files were assigned exactly once to four isolated processes, using the matching locked Python 3.12 runtime. Results: **14,900 passed / 107 failed / 30 skipped**. This is a file-partitioned execution, not a green CI result or a single-process full-suite pass. Complete compressed logs, file assignment, installed-version comparison, CI annotations and raw-log hashes are retained in `arc-verification-89c8670e/`.
+
+The exact-source frontend rerun completed **4,064 passed / 32 failed** in 445 files. All 32 failed nodeids reproduced on frozen main `b535eca9` (32 failed / 141 passed in the 14 failing modules); no candidate-only failures in that set. See `arc-frontend-baseline-comparison.json`. Do not silently waive this red baseline gate. Data-lake suite: **298 passed**. Secret scan completed without findings.
+
+The backend failures were grouped by their actual traceback. A shared Snapback broker fixture omitted explicit MTM fields, which now correctly refuses admission. Older persistence tests mocked legacy config getters instead of the revisioned store or manually inserted cache rows without a baseline revision. Other fixtures omitted fresh margins, exact cumulative quantities, attributed child identity or an explicitly known MTM flag. Complete the fixture evidence at its real boundary; never relax production admission, restore inferred fills, or silently treat missing evidence as zero. Derivative fixtures now use explicitly synthetic future contracts; Gamma's frozen-time test supplies complete metadata and a consistent quote clock. One Telegram assertion was stale against current product naming and was reproduced on main.
+
+Failed trailing-stop alerts now retain the previous stop alongside the desired, unconfirmed stop. The uncertainty fence and failure severity remain in place.
+
+The selected failing-nodeid rerun progressed **62 passed / 45 failed**, then **99 passed / 8 failed**, then **105 passed / 2 failed**, finally **107 passed**. The final two failures exposed test isolation: a corruption fixture left a durable bad registry available to later tests, and quote-time defaults depended on import order. The corruption tests now have isolated cache cleanup and quote evidence is explicit. These reruns overlap: they are not additional unique test totals. Full affected-module and resulting-source verification remains pending for this batch.

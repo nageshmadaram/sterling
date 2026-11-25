@@ -21,9 +21,9 @@ from app.services.snapback_family_mode import (
 def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(db, "_DB_PATH", str(tmp_path / "hardening.db"))
     db.init()
-    positions._positions.clear()
+    positions.reset()
     yield
-    positions._positions.clear()
+    positions.reset()
 
 
 @pytest.mark.parametrize("origin", ["sterling-kite", "gamma_move", "snapback", "price_rules"])
@@ -32,9 +32,8 @@ def test_protection_fault_blocks_every_origin_and_survives_reload(isolated, orig
     p = positions.OpenPosition(uid=uid, symbol="OPT", exchange="NFO", qty=40,
         account_id=account, status=positions.OPEN, stop_premium=80, gtt_id=91,
         protection_pending=True)
-    positions._positions[uid] = {p.symbol: p}
-    positions.persist_strict(uid)
-    positions._positions.clear()  # restart, with no in-memory halt
+    positions.register(p)
+    positions.reset()  # restart, with no in-memory halt
     allowed, reason = CanonicalExecutionService().is_trading_allowed(
         uid=uid, account_id=account, strategy_id=origin)
     assert allowed is False
@@ -361,7 +360,7 @@ async def test_missing_protection_ack_cannot_clear_the_durable_fence(isolated, m
     result = await CanonicalExecutionService().place_protection(uid="u", account_id="a", position_id="entry",
         protection_params={"symbol":"OPT"}, broker_client=broker)
     assert result.status == "UNKNOWN" and not result.success
-    positions._positions.clear()
+    positions.reset()
     assert positions.get("u", "OPT").protection_pending is True
     assert protection_health.admission_blocker("u", "a")[0] == "protection_integrity"
 

@@ -217,7 +217,7 @@ def _protection_current(p, expected) -> bool:
     return positions.get(p.uid, p.symbol) is p and _protection_snapshot(p) == expected
 
 
-async def _place_protection(client, p, *, lease_token=None, reference_price=None) -> None:
+async def _place_protection(client, p, *, lease_token=None, reference_price=None, previous_stop=None) -> None:
     """Arm or resize the broker trigger. Caller owns the protection lease."""
     from app.services.kite_engine import protective_stop as stops
 
@@ -290,7 +290,7 @@ async def _place_protection(client, p, *, lease_token=None, reference_price=None
                     event_type="PROTECTION FAILED",
                     title=p.symbol,
                     detail=_alerts.build_detail(
-                        **_alerts.stop_fields(p), qty=p.qty,
+                        **_alerts.stop_fields(p), qty=p.qty, tsl_from=previous_stop,
                         reason=(f"Broker GTT #{int(p.gtt_id)} update not confirmed; "
                                 "new entries must remain halted")),
                     severity="CRITICAL",
@@ -430,6 +430,7 @@ async def tighten_protection(client, p, new_stop: float) -> bool:
             if not (new_stop < p.stop_premium if p.direction == "short"
                     else new_stop > p.stop_premium):
                 return False
+            previous_stop = p.stop_premium
             p.stop_premium = float(new_stop)
             p.protection_pending = True
             p.protection_pending_ms = int(time.time() * 1000)
@@ -444,7 +445,7 @@ async def tighten_protection(client, p, new_stop: float) -> bool:
                 if not isfinite(ref) or ref <= 0:
                     return False
             await _place_protection(client, p, lease_token=token if p.account_id else None,
-                                    reference_price=ref)
+                                    reference_price=ref, previous_stop=previous_stop)
             return (positions.get(p.uid, p.symbol) is p and p.status == positions.OPEN
                     and p.stop_premium == new_stop and bool(p.gtt_id)
                     and not p.protection_pending and not p.exit_order_id)

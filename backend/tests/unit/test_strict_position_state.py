@@ -12,6 +12,15 @@ from app.services import (
 from app.services.kite_engine import positions as kite_positions
 
 
+@pytest.fixture(autouse=True)
+def clean_kite_registry_cache(tmp_path, monkeypatch):
+    monkeypatch.setattr(db, "_DB_PATH", str(tmp_path / "strict-position-state.db"))
+    assert db.init()
+    kite_positions.reset()
+    yield
+    kite_positions.reset()
+
+
 @pytest.mark.parametrize(
     ("module", "cache_name", "uid"),
     [
@@ -41,10 +50,7 @@ def test_supertrend_corrupt_persisted_position_status_cannot_appear_flat(monkeyp
         uid=uid, symbol="OPT", exchange="NFO", qty=40,
         order_id="broker-order-1", status="RECONCILING",
     ))
-    monkeypatch.setattr(
-        db, "get_config_strict",
-        lambda _key: json.dumps([row]),
-    )
+    db.set_config_strict(f"kite_engine_positions_{uid}", json.dumps([row]))
 
     try:
         with pytest.raises(kite_positions.RegistryUnreadable):
@@ -76,7 +82,7 @@ def test_kite_position_registry_db_failure_is_not_flat(monkeypatch):
     def unreadable(_key):
         raise db.ControlPlaneUnavailableError("database unavailable")
 
-    monkeypatch.setattr(db, "get_config_strict", unreadable)
+    monkeypatch.setattr(kite_positions, "_read_registry_snapshot", unreadable)
 
     with pytest.raises(kite_positions.RegistryUnreadable):
         kite_positions.open_positions(uid)
