@@ -471,3 +471,49 @@ async def test_exit_over_signed_inventory_does_not_open_short(setup):
     assert inv.net_quantity == 100 and inv.reconciliation_required
     assert positions.get("u", "OPT").qty == 100
     assert journal.get(intent.intent_key).projection_pending
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("outcome", [protective_stop.UNKNOWN, protective_stop.GONE])
+async def test_terminal_cleanup_keeps_unknown_trigger_and_blocks_replacement(setup, monkeypatch, outcome):
+    _, entry, client, _ = setup
+    await life.consume_order(client, "u", entry)
+    p = positions.get("u", "OPT")
+    p.status = positions.CLOSED
+    p.gtt_id = 42
+    monkeypatch.setattr(protective_stop, "cancel_stop_result", AsyncMock(return_value=outcome))
+    assert not await life.cleanup_terminal_protection(client, p)
+    assert p.gtt_id == 42 and p.protection_pending
+    replacement = journal.reserve(uid="u", account_id="account", strategy_id="sterling-kite",
+        generation_id="v2", signal_id="replacement", exchange="NFO", symbol="OPT", side="BUY",
+        quantity=100, capital_required=12000, available_capital=100000, payload={})
+    with pytest.raises(ValueError, match="previous_position_protection_unresolved"):
+        life.register_pending(replacement, "NEXT")
+
+
+@pytest.mark.asyncio
+async def test_terminal_cleanup_requires_matching_account(setup, monkeypatch):
+    _, entry, client, _ = setup
+    await life.consume_order(client, "u", entry)
+    p = positions.get("u", "OPT")
+    p.status = positions.CLOSED
+    p.gtt_id = 42
+    cancel = AsyncMock(return_value=protective_stop.CANCELLED)
+    monkeypatch.setattr(protective_stop, "cancel_stop_result", cancel)
+    client._account_id = "different"
+    assert not await life.cleanup_terminal_protection(client, p)
+    cancel.assert_not_awaited()
+    assert p.protection_pending and p.gtt_id == 42
+
+
+@pytest.mark.asyncio
+async def test_terminal_cleanup_clears_only_confirmed_cancel(setup, monkeypatch):
+    _, entry, client, _ = setup
+    await life.consume_order(client, "u", entry)
+    p = positions.get("u", "OPT")
+    p.status = positions.CLOSED
+    p.gtt_id = 42
+    monkeypatch.setattr(protective_stop, "cancel_stop_result",
+                        AsyncMock(return_value=protective_stop.CANCELLED))
+    assert await life.cleanup_terminal_protection(client, p)
+    assert p.gtt_id == 0 and not p.protection_pending

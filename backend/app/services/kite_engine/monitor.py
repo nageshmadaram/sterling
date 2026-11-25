@@ -703,6 +703,9 @@ async def on_order_update(
                 if ledger_outcome == BOOKED:
                     await _life.apply_broker_charges(client, uid, p, oid, order)
                 return
+            if p.gtt_id:
+                p.protection_pending = True
+                p.protection_pending_ms = int(time.time() * 1000)
             _journal.st_closed(uid, p, avg, str(p.exit_reason or "broker exit"), filled, oid)
             pos.close(uid, symbol, reason=f"{p.exit_reason or 'broker exit'}; fill @ ₹{avg:.2f}",
                       exit_price=avg)
@@ -723,29 +726,13 @@ async def on_order_update(
             # SELL, another app, the Kite web order book. Anything still resting is now
             # an ORPHAN: a SELL with no position behind it, i.e. a naked short if it
             # fires. If the GTT is what filled, this cancel is a harmless no-op.
-            if p.gtt_id and client is not None:
+            if p.account_id or strict:
+                pos.persist_strict(uid)
+            if p.gtt_id:
                 gid = int(p.gtt_id)
-                from app.services.snapback_family_mode import (
-                    INTENT_CANCEL,
-                    canonical_broker_capability,
-                )
-                with canonical_broker_capability(
-                    f"cleanup-flat-protection:{p.account_id or 'paper'}:{symbol}:{gid}",
-                    intent=INTENT_CANCEL,
-                ):
-                    outcome = await pstop.cancel_stop_result(client, gid)
-                if outcome != pstop.CANCELLED and await pstop.stop_status(
-                        client, gid, tradingsymbol=symbol,
-                        direction=p.direction, exchange=p.exchange,
-                        product=str(getattr(p, "product", "") or "NRML").upper(),
-                        qty=int(p.qty)) == pstop.STOP_ACTIVE:
-                    state.log(uid, "order_failed",
-                              f"⚠ {symbol} is flat but its GTT #{gid} is still ACTIVE at "
-                              f"Zerodha — it would sell an option you no longer own. Cancel it "
-                              f"there now.")
-                pos.update_stop(uid, symbol, p.stop_premium, gtt_id=0)
-                _stop_probe.pop(_stop_probe_key(client, uid, p, gid), None)
-            if p.guard_key:
+                if await _life.cleanup_terminal_protection(client, p):
+                    _stop_probe.pop(_stop_probe_key(client, uid, p, gid), None)
+            if p.guard_key and not p.protection_pending:
                 state.clear_auto_open(uid, p.guard_key)
             if p.token:
                 try:
@@ -795,32 +782,19 @@ async def on_order_update(
             # Nothing filled → the position does not exist. Any protective GTT armed for
             # it is now an ORPHAN: a resting SELL with nothing to sell, which opens a
             # naked short if it ever triggers. Cancel it before forgetting the position.
-            if p.gtt_id and client is not None:
-                from app.services.snapback_family_mode import (
-                    INTENT_CANCEL,
-                    canonical_broker_capability,
-                )
-                with canonical_broker_capability(
-                    f"cleanup-rejected-protection:{p.account_id or 'paper'}:{symbol}:{p.gtt_id}",
-                    intent=INTENT_CANCEL,
-                ):
-                    outcome = await pstop.cancel_stop_result(client, p.gtt_id)
-                if outcome == pstop.CANCELLED:
-                    state.log(uid, "info", f"Protective GTT #{p.gtt_id} cancelled ({symbol} never filled)")
-                else:
-                    state.log(uid, "order_failed",
-                              f"⚠ {symbol} never filled but its GTT #{p.gtt_id} could NOT be "
-                              f"cancelled ({outcome}) — check Zerodha for a resting SELL")
-                pos.update_stop(uid, symbol, p.stop_premium, gtt_id=0)
-            elif p.gtt_id:
-                state.log(uid, "order_failed",
-                          f"⚠ {symbol} never filled and its GTT #{p.gtt_id} was left armed "
-                          f"(no broker client on this postback path) — cancel it in Zerodha")
+            if p.gtt_id:
+                p.protection_pending = True
+                p.protection_pending_ms = int(time.time() * 1000)
             pos.mark_rejected(uid, symbol, reason=str(order.get("status_message") or status))
-            # Entry never filled → release the auto-open guard so the slot can re-enter.
-            if p.guard_key:
+            if p.account_id or strict:
+                pos.persist_strict(uid)
+            if p.gtt_id:
+                from app.services.kite_engine import execution_lifecycle as _life
+                await _life.cleanup_terminal_protection(client, p)
+            if p.guard_key and not p.protection_pending:
                 state.clear_auto_open(uid, p.guard_key)
-            state.log(uid, "order_failed", f"{symbol} {status.lower()} — guard released")
+            state.log(uid, "order_failed", f"{symbol} {status.lower()} — protection reconciliation pending"
+                      if p.protection_pending else f"{symbol} {status.lower()} — guard released")
     except Exception as exc:  # noqa: BLE001
         if strict:
             raise
@@ -1559,21 +1533,23 @@ async def _exit_position(client, uid: str, p: pos.OpenPosition, ltp: float,
     if held == 0:
         # Positive evidence the position is gone. Self-heal rather than sell.
         _exiting.discard(key)
-        if old_gtt and outcome != pstop.CANCELLED:
-            from app.services.snapback_family_mode import (
-                INTENT_CANCEL,
-                canonical_broker_capability,
-            )
-            with canonical_broker_capability(
-                f"cleanup-reconciled-protection:{p.account_id or 'paper'}:{p.symbol}:{old_gtt}",
-                intent=INTENT_CANCEL,
-            ):
-                await pstop.cancel_stop_result(client, old_gtt)
-        pos.update_stop(uid, p.symbol, p.stop_premium, gtt_id=0)
-        _stop_probe.pop(_stop_probe_key(client, uid, p, old_gtt), None)
+        if old_gtt and outcome == pstop.CANCELLED:
+            p.gtt_id = 0
+            p.protection_pending = False
+        elif old_gtt:
+            p.gtt_id = old_gtt
+            p.protection_pending = True
+            p.protection_pending_ms = int(time.time() * 1000)
         p.pnl_reconciliation_required = True
         pos.close(uid, p.symbol, reason="reconciled closed at broker (holds none; fills require reconciliation)")
-        if p.guard_key:
+        if p.account_id:
+            pos.persist_strict(uid)
+        if p.gtt_id:
+            from app.services.kite_engine import execution_lifecycle as _life
+            await _life.cleanup_terminal_protection(client, p)
+        if not p.gtt_id:
+            _stop_probe.pop(_stop_probe_key(client, uid, p, old_gtt), None)
+        if p.guard_key and not p.protection_pending:
             state.clear_auto_open(uid, p.guard_key)
         if p.token:
             try:

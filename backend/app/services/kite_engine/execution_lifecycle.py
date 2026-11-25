@@ -55,6 +55,8 @@ def register_pending(intent, order_id: str) -> positions.OpenPosition:
         return prior
     if prior and prior.status in (positions.OPEN, positions.PENDING):
         raise ValueError("live_scale_in_or_account_collision")
+    if prior and (prior.gtt_id or prior.protection_pending):
+        raise ValueError("previous_position_protection_unresolved")
     allowed = {f.name for f in fields(positions.OpenPosition)}
     payload = {k: v for k, v in intent.payload.items() if k in allowed}
     payload.update(uid=intent.uid, account_id=intent.account_id, product=product,
@@ -647,6 +649,7 @@ async def consume_order(client, uid: str, order: dict, *, recovering: bool = Fal
                     # Flat inventory does not prove a broker trigger is absent.
                     if p.gtt_id:
                         p.protection_pending = True
+                        p.protection_pending_ms = p.protection_pending_ms or int(time.time() * 1000)
                     if not p.closed_ms:
                         p.closed_ms = int(time.time() * 1000)
                 positions.persist_strict(uid)
@@ -695,7 +698,9 @@ async def consume_order(client, uid: str, order: dict, *, recovering: bool = Fal
                     )
 
                 if p.qty == 0 and latest.state in journal.TERMINAL:
-                    if p.guard_key:
+                    if p.gtt_id:
+                        await cleanup_terminal_protection(client, p)
+                    if p.guard_key and not p.protection_pending:
                         state.clear_auto_open(uid, p.guard_key)
                     if p.token:
                         try:
@@ -788,6 +793,65 @@ async def _restore_monitor_subscription(p) -> None:
             "order_failed",
             f"{p.symbol}: live tick subscription could not be restored",
         )
+
+
+async def cleanup_terminal_protection(client, p) -> bool:
+    """Remove only a known terminal position's trigger; retain uncertainty."""
+    from app.services.kite_engine import protective_stop as stops
+    from app.services.snapback_family_mode import INTENT_CANCEL, canonical_broker_capability
+
+    if p.status not in (positions.CLOSED, positions.REJECTED):
+        return False
+    if not p.gtt_id:
+        return not p.protection_pending
+    p.protection_pending = True
+    p.protection_pending_ms = p.protection_pending_ms or int(time.time() * 1000)
+    persist = positions.persist_strict if p.account_id else positions._persist
+    persist(p.uid)
+    if client is None:
+        return False
+    if p.account_id and str(getattr(client, "_account_id", "")) != p.account_id:
+        return False
+    if _live_like(client) and not p.account_id:
+        return False
+    gid = int(p.gtt_id)
+    identity = (p.account_id, p.order_id, p.opened_ms, gid, p.status)
+
+    async def cancel_known() -> bool:
+        with canonical_broker_capability(
+            f"cleanup-terminal-protection:{p.account_id or 'paper'}:{p.symbol}:{gid}",
+            intent=INTENT_CANCEL,
+        ):
+            outcome = await stops.cancel_stop_result(client, gid)
+        current = positions.get(p.uid, p.symbol)
+        if current is not p or identity != (
+            p.account_id, p.order_id, p.opened_ms, p.gtt_id, p.status
+        ):
+            return False
+        # GONE is heuristic and could mean a fired child is still working.
+        if outcome != stops.CANCELLED:
+            state.log(p.uid, "order_failed",
+                      f"{p.symbol}: terminal GTT #{gid} removal unconfirmed; reconciliation retained")
+            return False
+        p.gtt_id = 0
+        p.protection_pending = False
+        p.protection_pending_ms = 0
+        try:
+            persist(p.uid)
+        except Exception:
+            p.gtt_id = gid
+            p.protection_pending = True
+            p.protection_pending_ms = int(time.time() * 1000)
+            raise
+        return True
+
+    if not p.account_id:
+        return await cancel_known()
+    with execution_lease.guard(execution_lease.PROTECTION, account_id=p.account_id,
+                               uid=p.uid, symbol=p.symbol) as token:
+        if token is None:
+            return False
+        return await cancel_known()
 
 
 async def _reconcile_pending_protection(client, p) -> None:
@@ -892,6 +956,10 @@ async def recover(client, uid: str) -> None:
     aid = account_id(client)
     candidates = {i.intent_key: i for i in
                   journal.unresolved(uid, account_id=aid) + journal.pending_projection(uid, aid)}
+    # Terminal rows can still own an active or unverified broker trigger.
+    for p in list(positions._load(uid).values()):
+        if p.account_id == aid and p.status in (positions.CLOSED, positions.REJECTED) and p.gtt_id:
+            await cleanup_terminal_protection(client, p)
     # Restore monitoring for every owned open position first. A broker GTT can
     # survive a restart while the process-owned ticker subscription cannot.
     for p in positions.open_positions(uid):

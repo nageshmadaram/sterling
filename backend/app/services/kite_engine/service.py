@@ -2612,7 +2612,9 @@ def autoexec_preflight(uid: str) -> List[str]:
     uncertain_exits = [p.symbol for p in live if p.exit_order_id]
     if uncertain_exits:
         reasons.append("Exit confirmation pending: " + ", ".join(uncertain_exits))
-    unknown_protection = [p.symbol for p in positions._load(uid).values() if p.protection_pending]
+    unknown_protection = [p.symbol for p in positions._load(uid).values()
+                          if p.protection_pending or
+                          (p.status in (positions.CLOSED, positions.REJECTED) and p.gtt_id)]
     if unknown_protection:
         reasons.append("Broker protection reconciliation required: " + ", ".join(unknown_protection))
     missing_broker_protection = [p.symbol for p in live if p.account_id and p.status == positions.OPEN
