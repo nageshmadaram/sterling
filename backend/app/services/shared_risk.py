@@ -214,22 +214,27 @@ def entry_refusal(request, order_value, *, ignore_intent_key=""):
     if cfg.per_trade_risk_inr is not None and amount > cfg.per_trade_risk_inr:
         return "Shared per-trade risk cap exceeded"
     if cfg.allocation_inr is not None:
-        gross = open_gross_exposure(_read_inventory(request))
-        if gross is None or not isfinite(gross) or gross < 0:
-            return "Shared allocation: account exposure is unreadable"
-        from app.services.kite_engine.order_journal import UNRESOLVED
+        from app.services.kite_engine.order_journal import (
+            CAPITAL_HOLD_FILTER,
+            CAPITAL_HOLD_STATES,
+        )
 
-        marks = ",".join("?" for _ in UNRESOLVED)
+        # Read holds before inventory. A projection acknowledged between reads
+        # can conservatively count twice, but must never disappear from both.
         with db._conn() as conn:
             reservations = conn.execute(
-                f"SELECT capital_required,payload_json,symbol FROM kite_order_intents WHERE uid=? AND account_id=? AND intent_key<>? AND (state IN ({marks}) OR reconciliation_required=1)",
+                f"""SELECT capital_required,payload_json,symbol FROM kite_order_intents
+                    WHERE uid=? AND account_id=? AND intent_key<>? AND {CAPITAL_HOLD_FILTER}""",
                 (
                     request.uid,
                     request.account_id,
                     ignore_intent_key,
-                    *sorted(UNRESOLVED),
+                    *CAPITAL_HOLD_STATES,
                 ),
             ).fetchall()
+        gross = open_gross_exposure(_read_inventory(request))
+        if gross is None or not isfinite(gross) or gross < 0:
+            return "Shared allocation: account exposure is unreadable"
         pending = 0.0
         for row in reservations:
             payload = json.loads(row[1] or "{}")

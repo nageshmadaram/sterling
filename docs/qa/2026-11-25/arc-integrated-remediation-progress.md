@@ -1,0 +1,57 @@
+# Sterling Arc remediation progress
+
+The isolated branch combines main `b535eca9bbcfc840f6f421404b0b447d9b925552`, audit #829, history #830 with its two-commit owner-scope follow-up #832, risk/accounting #831 and strategy admission/Price Rules #833. The 62 unique source paths across the input change sets were checked against GitHub tree manifests. The two paths shared by #830 and #832 use their stacked versions from #832. There were no other candidate overlaps.
+
+## Implemented in this draft
+
+- **CV-61** Exit settlement requires an explicit integral cumulative quantity inside the acknowledged order bound, a valid terminal status and a finite positive execution price for positive fills. Order-scoped trade rows are deduplicated by trade ID. Contradictory history and trades, quantity regression, non-positive incremental value and malformed evidence leave the order unresolved. The strategy receives the order ID and any previously confirmed fill. Explicit instant-paper execution remains supported.
+- **Projection funding** The existing account-level journal funding check and user/account allocation check retain holds for terminal orders with positive execution awaiting projection acknowledgement. Allocation reads holds before inventory. Temporary double counting is possible during the handoff and is conservative. The physical-account and user-allocation scopes still require runtime binding evidence. The patch does not change their policy.
+- **CV-49/50** The chronology fixture explicitly funds futures without assuming leverage. An underfunded case asserts one refusal. The friction, dynamic-exit and Monte Carlo fixtures force eligible signals and require trades.
+
+## Executed evidence and limits
+
+| Check | Before | After | Environment |
+| --- | --- | --- | --- |
+| Exit settlement contract | 13 passed, 47 failed | 60 passed | Python 3.13.5, exact source module and simulation mode seam, broker doubles, minimal test shim |
+| Terminal projection holds | 1 passed, 2 failed | 3 passed | Python 3.12.14, SQLite 3.53.1, repository journal and allocation guard, temporary DB with source DDL, stubbed inventory reads |
+| Funded backtest fixture and coverage | Original chronology assertion failed | 5 selected cases passed | Python 3.12.14, NumPy 2.3.5, pandas 2.2.3, Pydantic 2.13.4, exact replay engine source with synthetic test inputs and a minimal test shim |
+
+Changed Python sources and tests compiled on Python 3.13.5. These comparisons do not replace normal pytest discovery, actual provider validation, full regression or strategy performance measurements. Entry settlement remains on its existing separate code path. A validated terminal order-history snapshot can settle when the order-trades endpoint returns an empty list. A nonempty trades response must reconcile to the history quantity and average. The cumulative average comparison allows half a paisa of rounding.
+
+## Canonical backlog
+
+| Workstream | Canonical record IDs | Status |
+| --- | --- | --- |
+| W0 · Release and evidence | 005, 058, 010, 059 | CV-49 contract corrected. Full baseline, runner and release evidence open. |
+| W1 · Execution | 012, 049, 050, 030, 038, 060, 043, 041 | CV-61 candidate and isolated evidence. Signed exits, recovery, full identity and projection integration open. |
+| W2 · Risk | 028, 029, 031, 033, 034, 037, 056, 061, 032, 053 | Snapback candidate and pending-projection holds. Account policy and runtime funding/protection integration open. |
+| W3 · Research | 001, 002, 003, 004, 015, 016, 017, 018, 019, 020, 007, 008, 009, 013, 021, 022, 023, 024, 057 | History, replay and statistics candidates integrated. CV-50 strengthened. Authentic data and remaining causal replay checks open. |
+| W4 · Configuration and UX | 006, 011, 036, 040, 044, 045, 046, 055, 014, 039, 042, 047, 051, 035, 048, 054 | Price Rules candidate integrated. Full frontend and operator workflows open. |
+| W5 · Economics | 025, 026, 027, 052 | Authentic paired replay, holdout, paper trading and interactive measured dashboard open. |
+
+This is the implementation status for the same 61 canonical records. See the [canonical backlog](arc-prioritized-investigation-backlog.md), [candidate verification](arc-implementation-candidate-verification.md), [audit index](arc-audit-completion-and-evidence.md) and [CV-61](arc-exit-settlement-evidence-followup.md) for supplemental finding mappings. All six evidence packages and all ten readiness gates still need integrated verification.
+
+## Commands for isolated verification
+
+Use an authenticated disposable checkout with no live broker credentials, production database or real market access. Use Python 3.12 and 3.13 per CI and Node 22 with the committed dependency lockfiles.
+
+```bash
+python -m pip install -r backend/requirements.lock.txt
+(
+  cd backend
+  ENVIRONMENT=test PAPER_TRADING=true REAL_PUBLIC_DATA=false python -m pytest \
+    tests/services/test_exit_settlement_evidence.py \
+    tests/services/test_projection_reservation.py \
+    tests/unit/test_backtest_sim_alignment_20261101.py \
+    tests/engines/test_unified_backtest.py -q --tb=short
+  ENVIRONMENT=test PAPER_TRADING=true REAL_PUBLIC_DATA=false python -m pytest tests/ -q --tb=short
+)
+(
+  cd frontend
+  npm ci
+  npx tsc --noEmit
+  npm test -- --run --coverage=false
+)
+```
+
+The inspected schema includes the baseline Alembic revision `efe2cc0f2c21` and additive journal columns in `db.py`. An installed schema and migrations were not verified. The direct Git endpoint now reaches authentication, but this runner has no GitHub CLI credentials and the GitHub connector does not return the private archive. The cloud box reports insufficient machine-time credits. The #833 CI backend job’s log returned `BlobNotFound`. Its failure cause remains unknown. The live Arc To-do was unavailable. See the [pending tracking record](../../ai/pending-tracking-updates.md).

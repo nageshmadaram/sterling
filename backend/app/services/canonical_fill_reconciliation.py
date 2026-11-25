@@ -19,6 +19,8 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import dataclass
+from decimal import Decimal, InvalidOperation
+from math import fsum, isclose, isfinite
 from typing import Any
 
 from app.services.kite_engine import order_journal
@@ -88,20 +90,21 @@ def _safe_float(value: Any) -> float:
         return 0.0
 
 
-async def _broker_snapshot(client: Any, order_id: str) -> tuple[str, int, float, dict]:
-    latest: dict[str, Any] = {}
+async def _order_history_snapshot(client: Any, order_id: str) -> dict:
     history = getattr(client, "get_order_history", None)
-    if callable(history):
-        try:
-            rows = await history(order_id)
-            latest = (
-                rows[-1]
-                if isinstance(rows, list) and rows and isinstance(rows[-1], dict)
-                else rows if isinstance(rows, dict) else {}
-            )
-        except Exception:
-            latest = {}
+    if not callable(history):
+        return {}
+    try:
+        rows = await history(order_id)
+    except Exception:
+        return {}
+    if isinstance(rows, list) and rows:
+        rows = rows[-1]
+    return rows if isinstance(rows, dict) else {}
 
+
+async def _broker_snapshot(client: Any, order_id: str) -> tuple[str, int, float, dict]:
+    latest = await _order_history_snapshot(client, order_id)
     status = _normalize_status(latest.get("status"))
     filled = _safe_int(
         latest.get("filled_quantity", latest.get("filled_qty"))
@@ -431,6 +434,123 @@ class BrokerOrderResolution:
         return self.filled_quantity > 0 and self.average_price > 0
 
 
+def _exact_quantity(value: Any) -> int | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float, str, Decimal)):
+        return None
+    try:
+        number = Decimal(str(value))
+    except (InvalidOperation, ValueError):
+        return None
+    # Bound conversion to the quantity range supported by the durable journal.
+    if not number.is_finite() or not 0 <= number <= 2**63 - 1:
+        return None
+    return int(number) if number == number.to_integral_value() else None
+
+
+def _execution_price(value: Any) -> float | None:
+    if isinstance(value, bool):
+        return None
+    try:
+        price = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return price if isfinite(price) and price >= 0 else None
+
+
+def _execution_totals(trades: list, order_id: str, expected: int) -> tuple[int, float]:
+    executions: dict[str, tuple[int, float]] = {}
+    for trade in trades:
+        if not isinstance(trade, dict) or trade.get("order_id") != order_id:
+            raise ValueError("trade_order_identity_mismatch")
+        trade_id = trade.get("trade_id")
+        if not isinstance(trade_id, str) or not trade_id.strip():
+            raise ValueError("trade_identity_missing")
+        quantity = _exact_quantity(trade.get("quantity"))
+        price = _execution_price(trade.get("average_price", trade.get("price")))
+        if not quantity or quantity > expected or not price:
+            raise ValueError("invalid_trade_execution")
+        execution = (quantity, price)
+        existing = executions.setdefault(trade_id.strip(), execution)
+        if existing != execution:
+            raise ValueError("conflicting_trade_identity")
+    quantity = sum(qty for qty, _ in executions.values())
+    if quantity > expected:
+        raise ValueError("trade_quantity_exceeds_order")
+    try:
+        value = fsum(qty * price for qty, price in executions.values())
+    except OverflowError:
+        raise ValueError("invalid_trade_value") from None
+    if not isfinite(value):
+        raise ValueError("invalid_trade_value")
+    return quantity, value / quantity
+
+
+def _same_execution_price(first: float, second: float) -> bool:
+    # Allow the reported cumulative average to be rounded to the nearest paisa.
+    return isclose(first, second, rel_tol=0, abs_tol=0.005)
+
+
+async def _exit_snapshot(client: Any, order_id: str, expected: int) -> BrokerOrderResolution:
+    row = await _order_history_snapshot(client, order_id)
+    status = _normalize_status(row.get("status")) or "UNKNOWN"
+    terminal = status in _TERMINAL
+
+    def unresolved(reason: str) -> BrokerOrderResolution:
+        return BrokerOrderResolution(order_id, status, 0, 0.0, terminal, False, reason)
+
+    if row.get("order_id", order_id) != order_id:
+        return unresolved("order_identity_mismatch")
+    if "quantity" in row and _exact_quantity(row["quantity"]) != expected:
+        return unresolved("order_quantity_mismatch")
+    if status not in _TERMINAL | _PENDING:
+        return unresolved("order_status_unconfirmed")
+
+    filled = _exact_quantity(row.get("filled_quantity", row.get("filled_qty")))
+    if filled is None or filled > expected:
+        return unresolved("invalid_cumulative_fill_quantity")
+
+    raw_average = row.get("average_price", row.get("average_price_filled"))
+    average = _execution_price(raw_average)
+    if raw_average is not None and average is None:
+        return unresolved("invalid_order_average_price")
+    trades_fn = getattr(client, "get_order_trades", None)
+    trades = []
+    if callable(trades_fn):
+        try:
+            trades = await trades_fn(order_id)
+        except Exception:
+            return unresolved("trade_evidence_unavailable")
+    if not isinstance(trades, list):
+        return unresolved("invalid_trade_response")
+    if trades:
+        try:
+            trade_quantity, trade_average = _execution_totals(trades, order_id, expected)
+        except ValueError as exc:
+            return unresolved(str(exc))
+        if trade_quantity != filled:
+            return unresolved("trade_and_history_quantity_mismatch")
+        if average and not _same_execution_price(average, trade_average):
+            return unresolved("trade_and_history_price_mismatch")
+        average = trade_average
+
+    if filled and (not average or not isfinite(filled * average)):
+        return unresolved("invalid_cumulative_execution_price")
+    if terminal and not filled and average:
+        return unresolved("zero_fill_has_execution_price")
+    if status == "REJECTED" and filled:
+        return unresolved("rejected_order_has_execution")
+
+    if status == "COMPLETE" and filled != expected:
+        reason = "complete_quantity_mismatch"
+    elif not terminal:
+        reason = "broker_order_unresolved_after_bounded_reconciliation"
+    else:
+        reason = ""
+    return BrokerOrderResolution(
+        order_id, status, filled, average or 0.0, terminal, not reason, reason,
+    )
+
+
 async def resolve_acknowledged_order(
     *,
     client: Any,
@@ -440,127 +560,64 @@ async def resolve_acknowledged_order(
     timeout_s: float = 5.0,
     cancel_unfilled: bool = True,
 ) -> BrokerOrderResolution:
-    """Resolve a known broker order that is not represented as an entry intent.
-
-    Used for risk-reducing exits/scale-outs. It never resubmits. If a bounded
-    wait leaves a live remainder, it attempts one cancellation of that exact
-    acknowledged order and then reconciles cumulative fills.
-    """
-    expected = int(expected_quantity)
+    """Settle an acknowledged reduction only from consistent terminal broker evidence."""
+    expected = _exact_quantity(expected_quantity)
     oid = str(order_id or "").strip()
-    if expected <= 0:
+    if not expected:
         raise ValueError("expected_quantity_must_be_positive")
     if not oid:
         raise ValueError("order_id_required")
 
     if is_instant_paper(client):
-        return BrokerOrderResolution(
-            order_id=oid,
-            status="COMPLETE",
-            filled_quantity=expected,
-            average_price=float(reference_price),
-            terminal=True,
-            settled=True,
-        )
+        price = _execution_price(reference_price)
+        if not price or not isfinite(expected * price):
+            raise ValueError("reference_price_must_be_positive_finite")
+        return BrokerOrderResolution(oid, "COMPLETE", expected, price, True, True)
     if not is_live_like(client):
-        return BrokerOrderResolution(
-            order_id=oid,
-            status="UNKNOWN",
-            filled_quantity=0,
-            average_price=0.0,
-            terminal=False,
-            settled=False,
-            reason="broker_mode_unknown",
-        )
+        return BrokerOrderResolution(oid, "UNKNOWN", 0, 0.0, False, False, "broker_mode_unknown")
 
-    loop = asyncio.get_running_loop()
-    deadline = loop.time() + max(0.0, float(timeout_s))
-    status = ""
-    filled = 0
-    average = 0.0
-    while True:
-        status, filled, average, _raw = await _broker_snapshot(client, oid)
-        if status == "COMPLETE" and filled == 0 and average > 0:
-            filled = expected
-        if status in _TERMINAL:
-            if status == "COMPLETE" and 0 < filled < expected:
-                return BrokerOrderResolution(
-                    oid,
-                    status,
-                    filled,
-                    average,
-                    True,
-                    False,
-                    reason="complete_quantity_mismatch",
-                )
-            return BrokerOrderResolution(
-                oid,
-                status,
-                filled,
-                average,
-                True,
-                True,
-            )
-        if filled >= expected:
-            return BrokerOrderResolution(
-                oid,
-                status or "OPEN",
-                filled,
-                average,
-                False,
-                True,
-            )
-        if loop.time() >= deadline:
-            break
-        await asyncio.sleep(0.25)
+    confirmed_quantity = 0
+    confirmed_price = 0.0
 
-    if cancel_unfilled and await _cancel_remaining(client, oid):
-        cancel_deadline = loop.time() + 3.0
+    async def poll(wait_s: float) -> BrokerOrderResolution:
+        nonlocal confirmed_quantity, confirmed_price
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + max(0.0, wait_s)
         while True:
-            status, filled, average, _raw = await _broker_snapshot(client, oid)
-            if status == "COMPLETE" and filled == 0 and average > 0:
-                filled = expected
-            if status in _TERMINAL:
-                if status == "COMPLETE" and 0 < filled < expected:
+            result = await _exit_snapshot(client, oid, expected)
+            if result.settled or result.has_fill:
+                regressed = result.filled_quantity < confirmed_quantity
+                repriced = (
+                    result.filled_quantity == confirmed_quantity > 0
+                    and not _same_execution_price(result.average_price, confirmed_price)
+                )
+                invalid_increment = (
+                    result.filled_quantity > confirmed_quantity
+                    and result.filled_quantity * result.average_price <= confirmed_quantity * confirmed_price
+                )
+                if regressed or repriced or invalid_increment:
                     return BrokerOrderResolution(
-                        oid,
-                        status,
-                        filled,
-                        average,
-                        True,
-                        False,
-                        reason="complete_quantity_mismatch",
+                        oid, result.status, confirmed_quantity, confirmed_price,
+                        result.terminal, False, "cumulative_execution_conflict",
                     )
+                confirmed_quantity = result.filled_quantity
+                confirmed_price = result.average_price
+            if result.terminal or loop.time() >= deadline:
                 return BrokerOrderResolution(
-                    oid,
-                    status,
-                    filled,
-                    average,
-                    True,
-                    True,
+                    oid, result.status, confirmed_quantity, confirmed_price,
+                    result.terminal, result.settled, result.reason,
                 )
-            if filled >= expected:
-                return BrokerOrderResolution(
-                    oid,
-                    status or "OPEN",
-                    filled,
-                    average,
-                    False,
-                    True,
-                )
-            if loop.time() >= cancel_deadline:
-                break
             await asyncio.sleep(0.25)
 
-    return BrokerOrderResolution(
-        order_id=oid,
-        status=status or "UNKNOWN",
-        filled_quantity=filled,
-        average_price=average,
-        terminal=False,
-        settled=False,
-        reason="broker_order_unresolved_after_bounded_reconciliation",
-    )
+    result = await poll(float(timeout_s))
+    if (
+        cancel_unfilled and result.status in _PENDING and confirmed_quantity < expected
+        and result.reason == "broker_order_unresolved_after_bounded_reconciliation"
+        and await _cancel_remaining(client, oid)
+    ):
+        return await poll(3.0)
+    return result
+
 
 def mark_projected(resolution: FillResolution) -> bool:
     """Acknowledge the exact journal version after strategy persistence."""

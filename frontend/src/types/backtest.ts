@@ -73,6 +73,7 @@ export interface BacktestTrade {
   mfe_points: number;
   holding_bars: number;
   exit_reason: string;
+  partial_exit_qty?: number;
 }
 
 export interface PerformanceMetrics {
@@ -123,6 +124,7 @@ export interface UnifiedBacktestResult {
   timeframe: string;
   data_source: string;
   candles_evaluated: number;
+  funding_rejections?: number;
   start_date: string;
   end_date: string;
   starting_capital: number;

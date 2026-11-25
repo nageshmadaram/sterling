@@ -1,3 +1,92 @@
+## Arc strategy and backtest reliability RCA — 25 November 2026
+
+- Status: pending, source-only audit recorded on branch `audit/strategy-backtest-root-causes-20261125`; live Arc > To-do unavailable for authenticated write/read-back.
+- Ledger: `docs/qa/2026-11-25/arc-strategy-backtest-root-cause-ledger.md`
+- Expanded engine/lifecycle/economic diagnosis: `docs/qa/2026-11-25/arc-strategy-engine-root-causes-addendum.md` (ARC-STRAT-015 to ARC-STRAT-033; verified-code vs historical vs unknown status).
+- Product naming: Arc is the user-facing workspace; internal Kite/KITE API and code identifiers retained for compatibility.
+
+```sterling-work-record
+{
+  "id": "pending:arc-strategy-reliability-audit-20261125",
+  "status": "pending",
+  "title": "Arc strategy creation, entry/exit and backtest reliability root-cause audit",
+  "branch": "audit/strategy-backtest-root-causes-20261125",
+  "goal": "List evidence-backed Arc strategy, backtest and execution defects; distinguish confirmed source findings from reported unverified failures; prepare remediation without impacting live broker operations.",
+  "scope": "Documentation only: historical data provenance, exact instrument identity, multi-symbol scope, research strategy mapping, synthetic tests, CRUD/entry-exit runtime investigation, and verification plan. No live trading or broker mutations.",
+  "blocker": "Authenticated Sterling operator backend/database required by scripts/sterling_todo.py is not attached to this chat; therefore live Arc > To-do create/update and read-back cannot be verified.",
+  "plan": [
+    "Document code-confirmed problems and their source references in the Arc RCA ledger.",
+    "Prevent real-data historical performance reports from silently using synthetic or NIFTY 50 proxy candles; implement on a separate reviewed code branch.",
+    "Investigate user-reported strategy create, edit, save and version activation with real redacted API and database evidence.",
+    "Trace sample signal, entry, fill, protective exits and realized P&L through research and paper journals; validate exact instrument metadata.",
+    "Add negative tests and walk-forward out-of-sample research acceptance before suggesting profitable configurations."
+  ],
+  "verification": [
+    "1. On GitHub, inspect docs/qa/2026-11-25/arc-strategy-backtest-root-cause-ledger.md and verify the evidence classification.",
+    "2. In Arc > To-do, locate or create the real item with this goal, issue list, plan and current state; read back its genuine saved ID.",
+    "3. Run missing-provider and unsupported-instrument backtest cases in a sandbox; expect fail-closed errors rather than invented results.",
+    "4. Use simulated credentials and deterministic fixtures to verify create, edit, versioning, entry and exit state without live orders."
+  ],
+  "validation": [
+    "Reviewed committed source on main SHA b535eca9bbcfc840f6f421404b0b447d9b925552 for historical source fallbacks, instrument proxy, multi-instrument UI payload, strategy filter, and tests.",
+    "Confirmed source findings and separately marked user symptoms and hypotheses in the RCA ledger. No tests have been run for this audit.",
+    "No production merge, deployment, broker access, order action, credential change or SAFE_MODE mutation performed."
+  ],
+  "reconciliation": "Once authenticated Sterling operator runtime is available, search Arc > To-do for existing matching entry; create or update, save full ledger references and checks, read back real 12-character ID, then mark record reconciled with todo_id. Do not invent success or an ID."
+}
+```
+
+User summary: Document Arc strategy and backtest reliability defects, with verified source causes and user-reported gaps.
+User detail: Identify synthetic replay, wrong-instrument proxy, misleading real-data labels and incomplete multi-asset research.
+User detail: Track strategy create/edit, entry/exit and reported P&L gaps separately until reproduced.
+Why it matters: Research results must reflect verified instruments, historical prices and actual trade behavior.
+
+Delivery status: Source-only documentation on an audit branch. Live Arc > To-do reconciliation, tests, review, merge and deployment remain pending.
+Verification: 1. Read ledger and compare linked source SHA. 2. Reconcile Arc To-do on authenticated host. 3. Run isolated negative and full regression checks before any code release.
+Validation: Source inspection only; no claimed executed tests, production deployment or broker verification.
+
+## Strategy reliability root-cause register — 25 November 2026
+
+- Status: pending tracking; GitHub documentation committed on an isolated audit branch.
+- Active task: record confirmed defects and unverified symptoms; no production changes.
+- KITE > To-do: not saved, awaiting operator runtime access.
+- Draft PR: [#829](https://github.com/nageshmadaram/sterling/pull/829), open and not merged.
+- Documentation: [Strategy reliability root-cause register](../qa/2026-11-25/strategy-reliability-root-cause-register.md).
+
+```sterling-work-record
+{
+  "id": "pending:strategy-reliability-audit-20261125",
+  "status": "pending",
+  "title": "Document strategy creation, entries/exits and backtest root-cause gaps",
+  "branch": "audit/strategy-backtest-root-causes-20261125",
+  "goal": "Create a source-grounded prioritized issue register for genuine market-data provenance, symbol identity, strategy authoring and signal/entry/exit/economic validation; make it visible for KITE To-do reconciliation.",
+  "scope": "Documentation-only: docs/qa/2026-11-25/strategy-reliability-root-cause-register.md and this deferred KITE To-do work record. No production code, live order, broker state, release, or execution setting changes.",
+  "blocker": "Live operator KITE To-do requires the configured backend runtime and database. The available connected cloud box was inaccessible because its wallet had insufficient credits. GitHub access exists, but it cannot write or read back the operator's local To-do database.",
+  "plan": [
+    "Register confirmed source defects SR-01 to SR-09 and user-reported investigations SR-10 to SR-12 in a dated, linkable document.",
+    "Record concrete root causes, priorities, evidence locations, affected endpoints and failure-mode-specific acceptance checks.",
+    "Prioritize fail-closed real-data sourcing and exact-symbol candle provenance before backtest performance comparisons.",
+    "Reproduce strategy create/edit/save/readback and signal-to-exit lifecycle defects without touching live orders.",
+    "Reconcile pending work into KITE > To-do and read back the saved ID when the actual runtime becomes accessible."
+  ],
+  "verification": [
+    "Open docs/qa/2026-11-25/strategy-reliability-root-cause-register.md on audit/strategy-backtest-root-causes-20261125. Expect a twelve-item severity/status/evidence table plus acceptance gates.",
+    "Inspect this matching pending record and draft PR: expected label 'Documentation only', no modifications of engine or broker controls.",
+    "After KITE To-do runtime access is restored: find or create one To-do item with this goal and document link, save it as in_progress, then read it back; record the actual 12-character ID here.",
+    "Upon remediation, run focused negative tests: offline provider must error without P&L; SBIN must never use NIFTY candles; comparative endpoint must honor authentic data.",
+    "Reproduce reported CRUD and entry/exit flows using test or paper accounts, preserving SAFE_MODE, kill switch and order authorization."
+  ],
+  "validation": [
+    "Confirmed from GitHub source: market-data fallback to generated OHLCV, unknown Kite symbol fallback to NIFTY token, silent provider exception handling, Python hash seeded synthetic output, and permissive API test of SBIN->NIFTY replay.",
+    "Confirmed from GitHub source: Adaptive Edge comparison reuses the same candle loader; unified frontend only exposes SuperTrend and EMA Trend; release-scope restricts normal live originators.",
+    "Strategy authoring defects, bad trade fills and loss root causes remain unverified user reports; no reproducible runtime evidence fetched.",
+    "Audit document committed on isolated GitHub branch and read back.",
+    "Not run: backend pytest, frontend Vitest, live KITE To-do save/readback, real market ingestion, paper/live execution, merge or deployment."
+  ],
+  "reconciliation": "When operator environment is available, query KITE > To-do for existing matching work, create/update the real item with branch, issue register, verification and PR link, read it back to confirm persistence; mark this record reconciled and write the actual saved todo_id, preserving history."
+}
+```
+
 ## Latest main back to green (broker research import cycle) — 18 November 2026
 
 - Status: pending; local implementation and validation complete. Live tracking
@@ -591,5 +680,34 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
     "PR #754, draft. Production build passed. Full local Vitest run passed 3,993 tests in 429 files. Six-width smoke check passed on ten route destinations with fixture data. Before/after timings and remaining coverage gaps are documented in docs/ai/frontend-performance-audit.md. Historical workflow runs on the PR failed before job steps. No deployment verified."
   ],
   "reconciliation": "Find or create the live KITE item, save branch and verification details, and read the item back."
+}
+```
+
+## Arc integrated remediation — 25 November 2026
+
+```sterling-work-record
+{
+  "id": "pending:arc-integrated-remediation-20261125",
+  "status": "pending",
+  "title": "Arc candidate integration and execution evidence",
+  "branch": "arc/integrated-remediation-20261125",
+  "goal": "Integrate Sterling Arc remediation candidates and verify order settlement, capital continuity, research integrity and readiness.",
+  "scope": "Sterling Arc E1–E6. This draft integrates audit #829 and implementation #830, #831, stacked #832, and #833. First source changes cover CV-49/50, CV-61 and the reservation-to-inventory boundary.",
+  "blocker": "Configured To-do runtime and authenticated database access could not be verified. Cloud machine-time credits are exhausted. The private Git checkout lacks credentials in this runner, and GitHub CI logs return BlobNotFound.",
+  "plan": [
+    "Integrate the verified trees and retain every audit and candidate change with branch ancestry.",
+    "Run isolated regression, then finish execution, funding, data, configuration and economic acceptance from the canonical backlog."
+  ],
+  "verification": [
+    "Inspect the isolated GitHub branch and compare its source tree against the audit and candidate heads.",
+    "Run the targeted backend contracts and full regression in an authenticated disposable test environment. This draft is not deployed."
+  ],
+  "validation": [
+    "Focused exit contract: 60 passing after 13 passing and 47 failing against the prior module with broker doubles.",
+    "Projection continuity: 3 passing after 1 passing and 2 failing with disposable SQLite and stubbed inventory.",
+    "Five selected backtest tests passed against repo engine sources with synthetic fixtures. The original funded-chronology expectation was reproduced failing.",
+    "Full regression, runtime account binding, migrations and economics are pending."
+  ],
+  "reconciliation": "Find or create the real KITE To-do with these details, add the draft pull request and commit links, read back the saved ID and update this record."
 }
 ```
