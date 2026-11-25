@@ -688,6 +688,7 @@ def run_unified_backtest(
                 gross_pnl, total_friction = _position_value(
                     current_trade, req, price=exit_price, atr=curr_atr, bar_idx=i,
                     day=_bar_date(bar["dt"]), bse=is_bse)
+                gross_pnl = round(gross_pnl, 2)
                 contract_pts = gross_pnl / total_qty
 
                 net_pnl = round(gross_pnl - total_friction, 2)
@@ -821,6 +822,9 @@ def run_unified_backtest(
             "It is not intrabar or broker mark-to-market. Funding admission uses full modelled premium "
             "or unlevered underlying notional, not historical exchange margin. "
             "CAGR uses actual elapsed time (unrepresentable annualization is not reported as a gain).",
+            "Sharpe/Sortino use observed session-end equity and a zero benchmark; zero may mean "
+            "insufficient observations or an undefined denominator. Missing sessions are not reconstructed.",
+            f"Funding admission rejected {rejected_funding} entries; leverage was not assumed.",
             ("Some trades predate the dated lot-size table; their lot size is the oldest known band."
              if _lot_sizes.SOURCE_TABLE_PRE in lot_sources else None),
         ) if n],
