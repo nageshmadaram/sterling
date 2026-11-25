@@ -156,22 +156,43 @@ def _unit_price(request: Any, order_value: float | None) -> float | None:
 
 def _averaging_down(rows: list[dict] | None, request: Any,
                     unit_price: float | None) -> bool | None:
-    """Does this order add to a same-direction position that is under water?"""
-    if rows is None:
+    """Refuse ambiguous inventory before assessing same-direction additions.
+
+    The current ledger key lacks exchange and product. A same-symbol row on
+    another exchange is a collision, not evidence that this instrument is flat.
+    """
+    if not isinstance(rows, list) or any(not isinstance(row, Mapping) for row in rows):
         return None
-    side = str(request.side or "").upper()
-    held = next((r for r in rows if str(r.get("symbol") or "") == request.symbol), None)
-    try:
-        net = int(held.get("net_quantity") or 0) if held else 0
-    except (TypeError, ValueError):
+    side = str(getattr(request, "side", "") or "").upper()
+    symbol = getattr(request, "symbol", None)
+    exchange = getattr(request, "exchange", None)
+    if side not in {"BUY", "SELL"} or not isinstance(symbol, str) or not symbol.strip() or not isinstance(exchange, str) or not exchange.strip():
         return None
-    adds_to_existing = (side == "BUY" and net > 0) or (side == "SELL" and net < 0)
-    if not adds_to_existing:
+    matches = [row for row in rows if row.get("symbol") == symbol]
+    if not matches:
         return False
-    cost = float(held.get("average_cost") or 0.0)
-    if cost <= 0 or unit_price is None:
+    if len(matches) != 1:
         return None
-    return unit_price < cost if side == "BUY" else unit_price > cost
+    held = matches[0]
+    net = held.get("net_quantity")
+    reconciliation = held.get("reconciliation_required")
+    if type(net) is not int or abs(net) > 2**63 - 1 or type(reconciliation) not in (int, bool) or reconciliation != 0:
+        return None
+    if held.get("exchange") != exchange:
+        return None
+    if not ((side == "BUY" and net > 0) or (side == "SELL" and net < 0)):
+        return False
+    try:
+        raw_cost = held.get("average_cost")
+        if type(raw_cost) not in (int, float) or type(unit_price) not in (int, float):
+            return None
+        cost = float(raw_cost)
+        price = float(unit_price)
+        if not math.isfinite(cost) or not math.isfinite(price) or cost <= 0 or price <= 0:
+            return None
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return price < cost if side == "BUY" else price > cost
 
 
 def _daily_loss(uid: str) -> tuple[float | None, float | None]:

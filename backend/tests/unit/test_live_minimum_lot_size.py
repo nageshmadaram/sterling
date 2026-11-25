@@ -102,3 +102,44 @@ async def test_two_real_lots_are_refused_under_a_one_lot_cap_even_with_a_matchin
 def test_order_value_does_not_coerce_or_replace_invalid_capital_evidence(
         quantity, price, approval, expected):
     assert gate._order_value(SimpleNamespace(quantity=quantity, price=price), approval) == expected
+
+
+_AVG_ROW = dict(symbol="X", exchange="NFO", net_quantity=50,
+                average_cost=100.0, reconciliation_required=0)
+_AVG_BUY = SimpleNamespace(symbol="X", exchange="NFO", side="BUY")
+_AVG_SELL = SimpleNamespace(symbol="X", exchange="NFO", side="SELL")
+
+
+@pytest.mark.parametrize("rows,request_obj,price,expected", [
+    ([_AVG_ROW], _AVG_BUY, 90, True),
+    ([_AVG_ROW], _AVG_BUY, 110, False),
+    ([_AVG_ROW], _AVG_BUY, 100, False),
+    ([dict(_AVG_ROW, net_quantity=-50)], _AVG_SELL, 110, True),
+    ([dict(_AVG_ROW, net_quantity=-50)], _AVG_SELL, 90, False),
+    ([], _AVG_BUY, 90, False),
+    ([_AVG_ROW], _AVG_SELL, 90, False),
+    (None, _AVG_BUY, 90, None),
+    ([dict(_AVG_ROW, exchange="BFO")], _AVG_BUY, 90, None),
+    ([dict(_AVG_ROW, exchange="")], _AVG_BUY, 90, None),
+    ([_AVG_ROW, _AVG_ROW], _AVG_BUY, 90, None),
+    ([None, _AVG_ROW], _AVG_BUY, 90, None),
+    ([_AVG_ROW], SimpleNamespace(symbol="X", exchange="NFO", side="OTHER"), 90, None),
+    ([_AVG_ROW], SimpleNamespace(symbol="X", side="BUY"), 90, None),
+    ([dict(_AVG_ROW, net_quantity=True)], _AVG_BUY, 90, None),
+    ([dict(_AVG_ROW, net_quantity=0.5)], _AVG_BUY, 90, None),
+    ([dict(_AVG_ROW, net_quantity=None)], _AVG_BUY, 90, None),
+    ([dict(_AVG_ROW, net_quantity=2**63)], _AVG_BUY, 90, None),
+    ([dict(_AVG_ROW, reconciliation_required=1)], _AVG_BUY, 90, None),
+    ([{k: v for k, v in _AVG_ROW.items() if k != "reconciliation_required"}], _AVG_BUY, 90, None),
+    ([dict(_AVG_ROW, average_cost=True)], _AVG_BUY, 90, None),
+    ([dict(_AVG_ROW, average_cost=float("nan"))], _AVG_BUY, 90, None),
+    ([dict(_AVG_ROW, average_cost="bad")], _AVG_BUY, 90, None),
+    ([_AVG_ROW], _AVG_BUY, float("nan"), None),
+    ([_AVG_ROW], _AVG_BUY, float("inf"), None),
+    ([_AVG_ROW], _AVG_BUY, 0, None),
+    ([_AVG_ROW], _AVG_BUY, True, None),
+    ([_AVG_ROW], _AVG_BUY, "90", None),
+    ([_AVG_ROW], _AVG_BUY, 10**400, None),
+])
+def test_averaging_down_requires_unambiguous_inventory(rows, request_obj, price, expected):
+    assert gate._averaging_down(rows, request_obj, price) is expected
