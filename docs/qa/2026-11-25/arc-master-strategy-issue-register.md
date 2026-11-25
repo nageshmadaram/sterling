@@ -131,3 +131,16 @@ P0. Reconcile existing pending:strategy-reliability-audit-20261125 and pending:a
 ## Prioritized investigation backlog and remaining authority boundaries
 
 [Prioritized investigation backlog](arc-prioritized-investigation-backlog.md) assigns all 61 canonical records exactly once to six dependency-ordered workstreams; priorities and existing evidence states preserved. CV-23 malformed reduction evidence reproduced in 11 isolated probes (7 pass, 4 fail); CV-24 recovery CLEAN evidence and CV-25 generic protection idempotence remain source reviews. Total supplemental candidate findings 25 (not independent canonical count). Cumulative reported probes 83 (46 pass/37 fail or mismatch); prior batches not rerun. Reduction/cancellation/recovery source boundaries traced, but full repository graph and runtime fault injection outstanding. No audit gate passed, no live To-do synchronization.
+
+
+## Consolidated audit package and completion disposition — 25 November 2026
+
+This section supersedes stale scope/progress statements above without changing historical evidence. Main and all three implementation candidate heads read back unchanged. The attached specification remains audit-only.
+
+- [Final consolidated A–H audit report and section 20 checklist](arc-audit-completion-and-evidence.md) — executive RCA, source/CI evidence, dependencies, operational/economic separation and actual blockers.
+- [Expanded canonical issue dossiers](arc-canonical-issue-dossiers.md) — 61 records with all 22 requested fields (1,342 fields); original 78 aliases verified at exact source lines, baseline component path links checked against pinned tree.
+- [Repository inventory and supplementary A–Q assessments](arc-repository-strategy-inventory.md) — 5,870-entry untruncated tree; 28 supplemental source assessments plus [17 active-scope assessments](arc-strategy-mode-aq-assessments.md), 45 records/765 fields total. Configurable timeframe/variant axes not separate live authorizations; runtime/dynamic discovery and all cross-product tests unverified.
+- [Updated candidate verification](arc-implementation-candidate-verification.md) — CV-26 reproduced future-dependent volume-mode selection (actual 4 pass/2 fail; fingerprint-matched fragments), CV-27 provider identity source review, corrected old blob reference. 27 supplemental subcases, canonical count remains 61. Earlier 83 reported probes not rerun; 89 cumulative reported comparisons are not full regression.
+- [Authority/risk crosswalk](arc-execution-authority-risk-crosswalk.md) and [61-record prioritized backlog](arc-prioritized-investigation-backlog.md).
+
+**Disposition:** accessible source documentation consolidated; full audit incomplete. Exact checkout DNS failure reproduced, candidate CI reports 20 failed workflows and no recovered test artifacts; selected failed job log reads return 404 BlobNotFound. Authenticated runtime/broker/market data and live Arc To-do unavailable. No G0–G9 gate fully passed; no verified defect closure. No code changes, merges, deployments or live operations in this audit continuation. Preserve draft PR #829 and existing pending To-do records; no duplicate or fabricated ID.
