@@ -361,8 +361,13 @@ export interface ExpiryCalendarResponse {
 // ─── Options backtest (workstream H) ─────────────────────────────────────────
 export type BacktestDataMode = 'synthetic' | 'real' | 'both';
 
+export type BacktestHorizon = 'ultra_scalping' | 'scalping' | 'intraday' | 'overnight' | 'swing';
+
 export interface BacktestRequest {
   symbol: string;
+  option_symbol?: string;
+  horizon_mode?: BacktestHorizon;
+  signal_timeframe_minutes?: number;
   data_mode: BacktestDataMode;
   trail_target: TrailTarget;
   exit_mode: ExitMode;
@@ -418,6 +423,9 @@ export interface BacktestRun {
 
 export interface BacktestResponse {
   symbol: string;
+  horizon_mode?: BacktestHorizon;
+  signal_timeframe_minutes?: number;
+  replay_scope?: string;
   data_mode: string;
   generated_ms: number;
   runs: BacktestRun[];
