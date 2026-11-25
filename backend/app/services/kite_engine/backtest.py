@@ -382,6 +382,10 @@ def replay_premium_series(
             break
         policy_i, day = None, None
         if enforce_horizon:
+            if cfg.horizon_mode in ("overnight", "swing") and not contract_expiry:
+                rejections["listed_expiry_unavailable"] = rejections.get("listed_expiry_unavailable", 0) + 1
+                i += 1
+                continue
             policy_i, refusal, day = _policy_admission(
                 timestamps_ms, signal_i, entry_i, cfg, exchange=policy_exchange,
                 expiry=contract_expiry, cash_signal=False, entries_by_day=entries_by_day, rejections=rejections)
