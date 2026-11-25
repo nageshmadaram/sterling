@@ -236,7 +236,7 @@ async def test_active_gtt_resync_keeps_pending_fence_until_modify_confirms(setup
         AsyncMock(return_value=protective_stop.STOP_ACTIVE),
     )
 
-    async def crash_before_confirm(_client, held):
+    async def crash_before_confirm(_client, held, *, lease_token=None):
         assert held.protection_pending is True
         raise RuntimeError("simulated crash before GTT modify confirmation")
 
@@ -565,3 +565,43 @@ async def test_recovery_refuses_stale_registry_before_broker_reads(setup, monkey
     with pytest.raises(positions.RegistryUnreadable):
         await life.recover(client, "u")
     client.get_orders.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_entry_ledger_failure_retains_replayable_projection(setup, monkeypatch):
+    intent, order, client, _ = setup
+    original = life._book_entry
+    monkeypatch.setattr(life, "_book_entry", lambda *args: False)
+    assert await life.consume_order(client, "u", order)
+    assert journal.get(intent.intent_key).projection_pending
+    assert positions.get("u", "OPT").pnl_reconciliation_required
+    monkeypatch.setattr(life, "_book_entry", original)
+    assert await life.consume_order(client, "u", order)
+    assert not journal.get(intent.intent_key).projection_pending
+    assert life.fill_ledger.inventory("account", "u", "OPT").net_quantity == 100
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("field,value", [
+    ("quantity", 100.5), ("quantity", True),
+    ("filled_quantity", None), ("filled_quantity", 100.5),
+    ("average_price", None), ("average_price", True),
+])
+async def test_malformed_postback_cannot_project_or_arm(setup, field, value):
+    intent, order, client, place = setup
+    assert await life.consume_order(client, "u", {**order, field: value})
+    assert positions.get("u", "OPT") is None
+    assert journal.get(intent.intent_key).state == "SUBMITTING"
+    place.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_canonical_partial_exit_fences_stale_protection_quantity(setup):
+    _, entry, client, _ = setup
+    await life.consume_order(client, "u", entry)
+    intent, order = _exit_intent_order()
+    await life.consume_order(client, "u", order)
+    p = positions.get("u", "OPT")
+    assert p.qty == 60
+    assert p.gtt_id == 42 and p.protection_pending
+    assert journal.get(intent.intent_key).state == "PARTIAL"

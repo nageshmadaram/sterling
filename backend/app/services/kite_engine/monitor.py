@@ -1133,7 +1133,10 @@ async def _book_stop_child_fill(client, uid: str, p: "pos.OpenPosition",
                   f"{p.symbol}: stop order #{done.order_id} reports {filled} filled against "
                   f"{p.qty} held; reconcile at Zerodha before any exit")
         return False
-    average = float(done.average_price)
+    try:
+        average = float(done.average_price) if not isinstance(done.average_price, bool) else float("nan")
+    except (TypeError, ValueError, OverflowError):
+        average = float("nan")
     ledger_outcome, booked = UNKNOWN, None
     if isfinite(average) and average > 0:
         ledger_outcome, booked = _book_exit(

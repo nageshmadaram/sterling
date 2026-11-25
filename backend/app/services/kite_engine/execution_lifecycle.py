@@ -13,6 +13,7 @@ from dataclasses import fields
 from datetime import datetime, timedelta, timezone
 
 from app.core.logging import get_logger
+from app.core.quantities import exact_quantity
 from app.services.kite_engine import execution_lease, fill_ledger
 from app.services.kite_engine import lifecycle_alerts as _alerts
 from app.services.kite_engine import order_journal as journal, positions, state
@@ -53,6 +54,8 @@ def register_pending(intent, order_id: str) -> positions.OpenPosition:
         if prior.exchange != intent.exchange or positions.broker_product(prior.product) != product:
             raise ValueError("position_journal_identity_mismatch")
         return prior
+    if prior and prior.opened_ms > intent.created_ms:
+        raise ValueError("position_journal_generation_mismatch")
     if prior and prior.status in (positions.OPEN, positions.PENDING):
         raise ValueError("live_scale_in_or_account_collision")
     if prior and (prior.gtt_id or prior.protection_pending):
@@ -578,12 +581,32 @@ async def consume_order(client, uid: str, order: dict, *, recovering: bool = Fal
     except ValueError:
         state.log(uid, "order_failed", f"{intent.symbol}: journal product identity unknown")
         return True
-    if (symbol != intent.symbol or order.get("exchange") != intent.exchange
+    if (not oid or symbol != intent.symbol or order.get("exchange") != intent.exchange
             or str(order.get("transaction_type") or "").upper() != intent.side.upper()
             or str(order.get("product") or "").strip().upper() != product
-            or int(order.get("quantity") or 0) != intent.quantity):
+            or exact_quantity(order.get("quantity")) != intent.quantity):
         state.log(uid, "order_failed", f"{intent.symbol}: journal/broker identity mismatch")
         return True
+
+    # An omitted fill count is not evidence of zero. Validate before either
+    # foreign or SuperTrend projection, including malformed terminal events.
+    import math
+    filled_quantity = exact_quantity(order.get("filled_quantity"))
+    try:
+        raw_price = order["average_price"]
+        if isinstance(raw_price, bool):
+            raise ValueError("boolean execution price")
+        average_price = float(raw_price)
+        if (filled_quantity is None or not math.isfinite(average_price)
+                or average_price < 0 or (filled_quantity == 0) != (average_price == 0)):
+            raise ValueError("invalid cumulative fill")
+    except (KeyError, TypeError, ValueError, OverflowError):
+        if intent.order_id and intent.order_id == oid:
+            journal.quarantine_evidence(intent.intent_key, order_id=oid,
+                                        reason="invalid_postback_fill_evidence")
+        state.log(uid, "order_failed", f"{intent.symbol}: malformed broker cumulative fill; unresolved")
+        return True
+    order = {**order, "filled_quantity": filled_quantity, "average_price": average_price}
 
     # Every other strategy (Snapback, Gamma Unwind, ...) owns its own position
     # schema. Their broker evidence is observed in the canonical journal so that
@@ -655,6 +678,12 @@ async def consume_order(client, uid: str, order: dict, *, recovering: bool = Fal
                     # Absolute signed inventory; never subtract cumulative fills.
                     p.qty = abs(inv.net_quantity)
                     p.exit_fills[oid] = filled
+                    if p.gtt_id:
+                        # The previously armed quantity may now exceed holdings.
+                        # Keep the fence until a broker-confirmed repair, never
+                        # resize while a canonical exit is still outstanding.
+                        p.protection_pending = True
+                        p.protection_pending_ms = p.protection_pending_ms or int(time.time() * 1000)
 
                 if p.qty == 0 and latest.state in journal.TERMINAL:
                     p.status = positions.CLOSED
@@ -778,7 +807,11 @@ async def consume_order(client, uid: str, order: dict, *, recovering: bool = Fal
         if not _book_entry(uid, aid, latest, order):
             p.pnl_reconciliation_required = True
             positions.persist_strict(uid)
-        elif latest.state in journal.TERMINAL:
+            # Preserve journal replay eligibility. Broker-confirmed exposure
+            # still requires protection even if accounting is unavailable.
+            await _protect(client, p)
+            return True
+        if latest.state in journal.TERMINAL:
             await apply_broker_charges(client, uid, p, oid, order)
         journal.mark_projected(intent.intent_key, latest.projection_version)
         if p.status == positions.REJECTED and p.guard_key:

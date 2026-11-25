@@ -21,7 +21,10 @@ class Client:
 def entered(monkeypatch):
     """One live entry, 100 @ 121, confirmed through the journal and the ledger."""
     life._locks.clear()
-    monkeypatch.setattr(protective_stop, "place_stop", AsyncMock(return_value=42))
+    async def place_with_durable_claim(_client, **kwargs):
+        kwargs["before_submit"]()
+        return 42
+    monkeypatch.setattr(protective_stop, "place_stop", AsyncMock(side_effect=place_with_durable_claim))
     monkeypatch.setattr(protective_stop, "move_stop", AsyncMock(return_value=True))
     intent = journal.reserve(uid="u", account_id="account", strategy_id="sterling-kite",
         generation_id="v1", signal_id="signal", exchange="NFO", symbol="OPT", side="BUY",
