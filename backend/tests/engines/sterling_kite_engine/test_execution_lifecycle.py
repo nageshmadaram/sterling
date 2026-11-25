@@ -10,6 +10,10 @@ class Client:
     _is_paper = False
     _account_id = "account"
 
+    async def get_orders(self, *, strict=False):
+        assert strict is True
+        return []  # Explicit broker fixture observation, not unavailable-session fallback.
+
 
 @pytest.fixture
 def setup(monkeypatch):
@@ -850,3 +854,48 @@ async def test_canonical_close_calibration_retry_after_persisted_close(setup, mo
         assert recorder.trade_count() == 1
     finally:
         positions.set_calibration_provider(None)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('defect', [None, 'active', 'wrong_trigger', 'wrong_product',
+                                   'unknown_child', 'partial', 'wrong_order', 'unreadable',
+                                   'account_changed', 'generation_changed', 'attribution_changed'])
+async def test_terminal_trigger_consumption_requires_attributed_complete_child(setup, monkeypatch, defect):
+    from copy import deepcopy
+    _, entry, client, _ = setup
+    await life.consume_order(client, 'u', entry)
+    p = positions.get('u', 'OPT')
+    p.status = positions.CLOSED
+    p.gtt_id = 42
+    p.exit_fills = {'CHILD': 100}
+    trigger = {'id': 42, 'status': 'triggered',
+               'condition': {'exchange': 'NFO', 'tradingsymbol': 'OPT'},
+               'orders': [{'exchange': 'NFO', 'tradingsymbol': 'OPT', 'product': 'NRML',
+                           'transaction_type': 'SELL', 'quantity': 100,
+                           'result': {'order_result': {'order_id': 'CHILD'}}}]}
+    order = {'order_id': 'CHILD', 'exchange': 'NFO', 'tradingsymbol': 'OPT',
+             'product': 'NRML', 'transaction_type': 'SELL', 'quantity': 100,
+             'filled_quantity': 100, 'status': 'COMPLETE'}
+    if defect == 'active': trigger['status'] = 'active'
+    if defect == 'wrong_trigger': trigger['id'] = 99
+    if defect == 'wrong_product': order['product'] = 'MIS'
+    if defect == 'unknown_child': p.exit_fills = {}
+    if defect == 'partial': order['filled_quantity'] = 50
+    if defect == 'wrong_order': order['order_id'] = 'OTHER'
+    client.get_gtt = AsyncMock(return_value=deepcopy(trigger))
+    client.get_order_history = AsyncMock(return_value=[order])
+    if defect == 'unreadable': client.get_gtt.side_effect = RuntimeError('offline')
+    if defect in {'account_changed', 'generation_changed', 'attribution_changed'}:
+        async def changed_history(_oid):
+            if defect == 'account_changed': client._account_id = 'other'
+            if defect == 'generation_changed': client._account_generation = 'new-session'
+            if defect == 'attribution_changed': p.exit_fills = {}
+            return [order]
+        client.get_order_history.side_effect = changed_history
+
+    monkeypatch.setattr(protective_stop, 'cancel_stop_result',
+                        AsyncMock(return_value=protective_stop.GONE))
+    accepted = await life.cleanup_terminal_protection(client, p)
+    assert accepted is (defect is None)
+    assert p.gtt_id == (0 if accepted else 42)
+    assert p.protection_pending is not accepted

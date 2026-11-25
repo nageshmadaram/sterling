@@ -163,8 +163,8 @@ export function GammaMoveSettings() {
       <NumberField label="Strike band" hint="Maximum strike distance from the relevant zone edge."
         value={cfg.strike_band_pct} defaultValue={defaults.strike_band_pct}
         onChange={(v) => patch({ strike_band_pct: v })} min={0} max={20} step={0.1} suffix="%" />
-      <NumberField label="Highest open-interest strikes" hint="Fixed at 1 in this version: select the highest-OI strike in each applicable list."
-        value={cfg.top_n_oi} defaultValue={defaults.top_n_oi} onChange={() => {}} min={1} max={10} step={1} disabled />
+      <NumberField label="Highest open-interest strikes" hint={`Fixed at ${effective.top_n_oi} in this version: select the highest open-interest contracts in each applicable list.`}
+        value={effective.top_n_oi} defaultValue={effective.top_n_oi} onChange={() => {}} min={1} max={10} step={1} disabled />
       <NumberField label="Minimum premium" hint="Minimum option premium in ticks; 0 disables."
         value={cfg.min_premium_ticks} defaultValue={defaults.min_premium_ticks}
         onChange={(v) => patch({ min_premium_ticks: v })} min={0} max={1000} step={1} suffix=" ticks" />

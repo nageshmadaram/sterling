@@ -170,6 +170,11 @@ class SimulatedKiteClient:
         return ""
 
     @property
+    def market_data_source(self) -> QuoteSource:
+        """Owner-bound real market reads; virtual orders stay on the exchange."""
+        return self._quotes
+
+    @property
     def exchange(self) -> VirtualExchange:
         return self._exchange
 

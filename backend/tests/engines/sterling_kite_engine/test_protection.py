@@ -376,7 +376,9 @@ class TestRejectedEntryLeavesNothingArmed:
         finally:
             kstate.log = original
 
-        assert any("could NOT be" in m for m in logged)
+        assert any("removal unconfirmed" in m for m in logged)
+        retained = pos.get("r2", "NIFTY24JUN24000CE")
+        assert retained.gtt_id == 555 and retained.protection_pending
 
 
 # ── 3. partial fills ─────────────────────────────────────────────────────────
@@ -2232,7 +2234,7 @@ class TestThePositionStoreSurvivesAnUnknownField:
             {"uid": "z1", "symbol": "NIFTY24JUN24100CE", "exchange": "NFO", "qty": 75,
              "status": _pos.OPEN},
         ])
-        monkeypatch.setattr(_pos.db, "get_config_strict", lambda k: saved)
+        _pos.db.set_config_strict("kite_engine_positions_z1", saved)
         _pos._positions.pop("z1", None)
 
         loaded = _pos._load("z1")
@@ -2247,7 +2249,7 @@ class TestThePositionStoreSurvivesAnUnknownField:
             "not a dict at all",
             {"uid": "z2", "symbol": "NIFTY24JUN24000CE", "exchange": "NFO", "qty": 75},
         ])
-        monkeypatch.setattr(_pos.db, "get_config_strict", lambda k: saved)
+        _pos.db.set_config_strict("kite_engine_positions_z2", saved)
         _pos._positions.pop("z2", None)
         _pos._unreadable.pop("z2", None)
 
@@ -2265,7 +2267,7 @@ class TestThePositionStoreSurvivesAnUnknownField:
             {"uid": "z2dup", "symbol": "NIFTY24JUN24000CE", "exchange": "NFO", "qty": 75},
             {"uid": "z2dup", "symbol": "NIFTY24JUN24000CE", "exchange": "NFO", "qty": 25},
         ])
-        monkeypatch.setattr(_pos.db, "get_config_strict", lambda k: saved)
+        _pos.db.set_config_strict("kite_engine_positions_z2dup", saved)
         _pos._positions.pop("z2dup", None)
         _pos._unreadable.pop("z2dup", None)
 

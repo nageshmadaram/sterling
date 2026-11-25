@@ -347,11 +347,13 @@ def test_all_shared_live_gtt_mutations_propagate_position_product():
     for rel in (
         "services/kite_engine/execution_lifecycle.py",
         "services/kite_engine/monitor.py",
-        "services/kite_engine/service.py",
     ):
         source = (APP / rel).read_text(encoding="utf-8")
         assert "broker_product(p.product)" in source
         assert "product=product" in source
+    service = (APP / "services/kite_engine/service.py").read_text()
+    assert "await life.tighten_protection(client, p, new_sl)" in service
+    assert "client.modify_gtt(" not in service
 
 
 def test_broker_protection_proves_inventory_and_product_before_gtt_mutation():

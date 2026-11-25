@@ -173,3 +173,21 @@ def test_resolved_spot_candidate_legs_inherit_parent_lifecycle():
     assert legs[0].is_active is True
     assert legs[0].signal_timestamp_ms == row.timestamp_ms
     assert legs[0].entry_timestamp_ms == row.timestamp_ms
+
+
+def test_runtime_wrapper_preserves_conditional_config_write():
+    import pytest
+    from fastapi import HTTPException
+    from app.services.kite_engine import state
+    from app.services.kite_engine.expiry_series_runtime import _install_state_wrappers
+
+    _install_state_wrappers()
+    uid = "expiry-cas"
+    current, raw = state.config_for_mutation(uid)
+    changed = current.model_copy(update={"max_lots": 3})
+    state.set_config(uid, changed, expected_raw=raw)
+    assert state.config_for_mutation(uid)[0].max_lots == 3
+    with pytest.raises(HTTPException) as error:
+        state.set_config(uid, current, expected_raw=raw)
+    assert error.value.status_code == 409
+    assert state.config_for_mutation(uid)[0].max_lots == 3

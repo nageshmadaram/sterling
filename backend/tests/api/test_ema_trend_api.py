@@ -163,8 +163,21 @@ def test_dataset_inspection_is_readonly_and_owner_scoped(client):
     assert client.post("/api/v1/ema-trend/datasets/own-dataset",json={"manifest":{}}).status_code==405
 
 
-def test_instrument_search_is_owner_scoped_and_uses_server_capabilities(client,monkeypatch):
+@pytest.mark.parametrize(("today", "supported"), [
+    ("2026-11-25", True),
+    ("2026-11-26", False),
+    ("2026-11-27", False),
+])
+def test_instrument_search_is_owner_scoped_and_uses_server_capabilities(client,monkeypatch,today,supported):
     from app.services.ema_trend import scanner
+    from datetime import datetime
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls.fromisoformat(today + "T10:00:00").replace(tzinfo=tz)
+
+    monkeypatch.setattr(scanner, "datetime", Clock)
     calls=[]
     class Master:
         async def search_instruments(self,query,exchange,limit):
@@ -180,7 +193,10 @@ def test_instrument_search_is_owner_scoped_and_uses_server_capabilities(client,m
     response=client.get("/api/v1/ema-trend/instruments",params={"query":"NIFTY","mode":"swing","uid":"bob"})
     assert response.status_code==200
     rows=response.json()["items"]
-    assert rows[0]["contract"]["product"]=="NRML" and rows[0]["execution_supported"] is True
+    assert rows[0]["contract"]["product"]=="NRML"
+    assert rows[0]["execution_supported"] is supported
+    if not supported:
+        assert rows[0]["blocker"] == "EXPIRY_DAY_OR_EXPIRED_CONTRACT"
     assert rows[1]["execution_supported"] is False and "MCX_MULTIPLIER" in rows[1]["blocker"]
     assert calls==[("NIFTY","",100)]
 

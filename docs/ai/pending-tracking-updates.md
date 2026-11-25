@@ -689,11 +689,12 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
 {
   "id": "pending:arc-integrated-remediation-20261125",
   "status": "pending",
+  "work_status": "in_progress",
   "title": "Arc candidate integration and execution evidence",
   "branch": "arc/integrated-regression-candidate-20261125",
   "goal": "Integrate Sterling Arc remediation candidates and verify order settlement, capital continuity, research integrity and readiness.",
-  "scope": "Sterling Arc consolidated draft PR #861, retaining integrated candidates #834–#860 and subsequent remediation. 57/61 canonical records have individually mapped candidate evidence; four economics records and all formal acceptances remain open.",
-  "blocker": "Authenticated disposable checkout and live To-do tracker unavailable; cloud machine-time credits previously exhausted. Latest six GitHub workflows failed; no job steps or artifacts were supplied and connector refuses check annotation URLs. Full regression and economic evidence not certified.",
+  "scope": "Sterling Arc consolidated draft PR #861, retaining integrated candidates #834\u2013#860 and subsequent remediation. 57/61 canonical records have individually mapped candidate evidence; four economics records and all formal acceptances remain open.",
+  "blocker": "Live To-do database/authenticated tracker configuration unavailable in the isolated checkout; no substitute initialized. GitHub jobs cannot start because of billing/spending-limit failure. Existing recovered Python 3.12 runtime matches locked packages. Independent acceptance and authentic economic receipts remain absent; full regression is not green.",
   "plan": [
     "Preserve isolated candidate and all existing release checks; correct required work-record metadata.",
     "Obtain exact-head test logs or isolated checkout, reproduce and resolve actual regression failures.",
@@ -713,7 +714,9 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
     "Focused replay 45/45 and unified backtest file 30/30 passed in isolation after the CV-32/33 chronology correction.",
     "CV-37/38 passed 9/9 after 2/9 on the earlier engine. Focused replay 54/54 and unified replay file 30/30 passed in isolation.",
     "Focused replay 76/76, unified replay file 30/30 and five funding/chronology cases passed in isolation.",
-    "At b35cded8: 180 commits and 147 modified files; candidate coverage 57/61, formal closure 0/61. All six Actions workflows failed. No current integrated pass evidence."
+    "At b35cded8: 180 commits and 147 modified files; candidate coverage 57/61, formal closure 0/61. All six Actions workflows failed. No current integrated pass evidence.",
+    "26 November continuation: recovered remote PR #861 head 7bee1ef5, main b535eca9 and divergent integration branch 28bf3d44 (6 commits absent by ancestry, 148 candidate-only commits). Graph tools unavailable; source comparison fallback required. No production state accessed.",
+    "26 November: reproduced and repaired conditional-config wrapper integration, consumed protective trigger cleanup, owner-bound virtual Gamma quote reads, effective Gamma labels and stale fixtures. 2018 scoped backend cases passed before final terminal/Gamma changes; 62 terminal/Gamma cases and 72 lifecycle/simulation cases passed after those changes (overlap; do not sum). 46 changed frontend cases and production build passed. Full frontend diagnostic: 4061 passed/34 failed; Gamma failures subsequently repaired. Full locked backend diagnostic still running."
   ],
   "reconciliation": "Locate the actual Arc KITE To-do, save PR #861, exact branch and verification evidence, then read back the saved task; do not fabricate a saved ID."
 }

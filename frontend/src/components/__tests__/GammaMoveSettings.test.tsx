@@ -151,3 +151,16 @@ it('explains reference checks without opaque gate identifiers', () => {
   expect(text).not.toContain('D68');
   expect(text).not.toContain('C primary range limit');
 });
+
+
+it('displays the server effective strike count instead of a conflicting saved value', () => {
+  cfgQuery.data.client_effective.top_n_oi = 2;
+  cfgQuery.data.config.top_n_oi = 1;
+  render(<GammaMoveSettings />);
+  expect(screen.getByText(/Fixed at 2 in this version/)).toBeInTheDocument();
+  const input = screen.getByText('Highest open-interest strikes')
+    .closest('div')!.parentElement!.querySelector('input');
+  expect(input).toHaveValue(2);
+  expect(input).toBeDisabled();
+  expect(updateState.mutate).not.toHaveBeenCalled();
+});

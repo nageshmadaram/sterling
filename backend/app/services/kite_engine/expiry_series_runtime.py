@@ -165,8 +165,9 @@ def _install_state_wrappers() -> None:
         return normalised
 
     @wraps(original_set)
-    def set_config(uid: str, cfg: EngineConfigModel) -> EngineConfigModel:
-        return original_set(uid, _normalise_engine_config(cfg))
+    def set_config(uid: str, cfg: EngineConfigModel, *,
+                   expected_raw: str | None = None) -> EngineConfigModel:
+        return original_set(uid, _normalise_engine_config(cfg), expected_raw=expected_raw)
 
     state.get_config = get_config
     state.set_config = set_config

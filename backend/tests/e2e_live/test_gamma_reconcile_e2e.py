@@ -61,3 +61,22 @@ async def test_a_reconcile_pass_keeps_a_held_virtual_gamma_position_and_its_virt
     assert world.client.exchange.gtt(gtt["id"])["status"] == "active"
     assert world.ledger.account_view(UID, world.client.exchange.today())["open_positions"] == 1
     assert machine.exchange.order_posts == [] and machine.exchange.gtts == {}
+
+
+@pytest.mark.asyncio
+async def test_virtual_gamma_refuses_another_owners_market_source(machine):
+    from tests.e2e_live.test_sim_e2e import _sim_world, settle, sim_http
+    world = await _sim_world(machine)
+    assert sim_http(machine, 'PATCH', '/kite/engine/config', json={'auto_execute': True}).status_code == 200
+    assert sim_http(machine, 'PUT', '/config/gamma-move', json={
+        'enabled': True, 'auto_execute': True, 'execution_lots': 1, 'stop_mode': 'both'}).status_code == 200
+    runner = machine.m('app.services.gamma_move_runner')
+    machine.exchange.set_quote(f'NFO:{S.GAMMA_SYMBOL}', 120.0, bid=119.5, ask=120.0)
+    world.client.market_data_source.owner = 'another-owner'
+    await runner._register_signals(SIM, [S.gamma_signal(machine, entry=120.0)])
+    await settle(world)
+    assert not world.client.exchange.gtts()
+    assert not machine.exchange.order_posts and not machine.exchange.gtts
+    assert machine.m('app.services.gamma_move_positions').get(SIM, S.GAMMA_SYMBOL) is None
+    assert any('Fresh contract, book or risk evidence unavailable' in n['message']
+               for n in runner.session_for(SIM).notes)

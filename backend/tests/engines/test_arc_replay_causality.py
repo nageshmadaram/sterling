@@ -117,7 +117,7 @@ def test_session_exit_is_identical_for_kolkata_and_utc_candles(monkeypatch):
     assert pd.Timestamp(ist.trades[0].exit_time) == pd.Timestamp(utc.trades[0].exit_time) == dates[33]
 
 
-def test_comparison_uses_same_master_lot_size_for_both_versions():
+def test_comparison_uses_same_dated_lot_assumption_instead_of_current_master():
     timestamps = pd.date_range("2026-05-04 10:00", periods=21, freq="5min")
     candles = [dict(timestamp=ts.isoformat(), open=100, high=101, low=99, close=100)
                for ts in timestamps]
@@ -125,8 +125,9 @@ def test_comparison_uses_same_master_lot_size_for_both_versions():
     master = {"NIFTY": 75}
     single = replay.run_unified_backtest(candles, request, master_lot_sizes=master)
     pair = replay.run_adaptive_edge_comparison(candles, request, master_lot_sizes=master)
-    assert single.lot_size == pair["v1"].lot_size == pair["v2"].lot_size == 75
+    assert single.lot_size == pair["v1"].lot_size == pair["v2"].lot_size == 65
     assert single.lot_size_source == pair["v1"].lot_size_source == pair["v2"].lot_size_source
+    assert single.lot_size_source != "current_instrument_master"
 
 
 @pytest.mark.parametrize("defect", ["missing", "null", "duplicate"])

@@ -1093,6 +1093,64 @@ async def _restore_monitor_subscription(p) -> None:
         )
 
 
+async def _terminal_trigger_consumed(client, p, gid: int) -> bool:
+    """Prove a fired trigger's children are complete and already attributed.
+
+    Absence, a terminal position or a flat account alone does not prove that a
+    trigger has no working child. Never clear ownership on those observations.
+    """
+    from app.core.quantities import exact_quantity
+
+    try:
+        row = await client.get_gtt(gid)
+        if (not isinstance(row, dict) or exact_quantity(row.get("id")) != gid
+                or row.get("status") != "triggered"):
+            return False
+        condition = row.get("condition")
+        legs = row.get("orders")
+        if (not isinstance(condition, dict) or condition.get("tradingsymbol") != p.symbol
+                or condition.get("exchange") != p.exchange
+                or not isinstance(legs, list) or not 1 <= len(legs) <= 2):
+            return False
+        side = "SELL" if p.direction == "long" else "BUY"
+        children = {}
+        for leg in legs:
+            if (not isinstance(leg, dict) or leg.get("tradingsymbol") != p.symbol
+                    or leg.get("exchange") != p.exchange or leg.get("product") != p.product
+                    or leg.get("transaction_type") != side):
+                return False
+            quantity = exact_quantity(leg.get("quantity"))
+            if not quantity:
+                return False
+            result = leg.get("result")
+            if result is None:
+                continue  # The other OCO leg did not submit a child.
+            if not isinstance(result, dict) or not isinstance(result.get("order_result"), dict):
+                return False
+            oid = result["order_result"].get("order_id")
+            if (not isinstance(oid, str) or not oid or oid in children
+                    or exact_quantity(p.exit_fills.get(oid)) != quantity):
+                return False
+            children[oid] = quantity
+        if not children:
+            return False
+        for oid, quantity in children.items():
+            rows = await client.get_order_history(oid)
+            if not isinstance(rows, list) or not rows or any(
+                    not isinstance(item, dict) or item.get("order_id") != oid for item in rows):
+                return False
+            order = rows[-1]
+            if (order.get("status") != "COMPLETE" or order.get("tradingsymbol") != p.symbol
+                    or order.get("exchange") != p.exchange or order.get("product") != p.product
+                    or order.get("transaction_type") != side
+                    or exact_quantity(order.get("quantity")) != quantity
+                    or exact_quantity(order.get("filled_quantity")) != quantity):
+                return False
+        return True
+    except Exception:
+        return False
+
+
 async def cleanup_terminal_protection(client, p) -> bool:
     """Remove only a known terminal position's trigger; retain uncertainty."""
     from app.services.kite_engine import protective_stop as stops
@@ -1114,7 +1172,11 @@ async def cleanup_terminal_protection(client, p) -> bool:
     if _live_like(client) and not p.account_id:
         return False
     gid = int(p.gtt_id)
-    identity = (p.account_id, p.order_id, p.opened_ms, gid, p.status)
+    def current_identity():
+        return (p.account_id, p.order_id, p.opened_ms, p.gtt_id, p.status,
+                p.symbol, p.exchange, p.product, p.direction, p.qty, dict(p.exit_fills))
+    identity = current_identity()
+    session_generation = getattr(client, "_account_generation", None)
 
     async def cancel_known(token=None) -> bool:
         if p.account_id:
@@ -1122,14 +1184,17 @@ async def cleanup_terminal_protection(client, p) -> bool:
             if not execution_lease.renew(execution_lease.PROTECTION, account_id=p.account_id,
                                          uid=p.uid, symbol=p.symbol, owner=token):
                 return False
-        if positions.get(p.uid, p.symbol) is not p or identity != (
-                p.account_id, p.order_id, p.opened_ms, p.gtt_id, p.status):
+        if positions.get(p.uid, p.symbol) is not p or identity != current_identity():
             return False
         with canonical_broker_capability(
             f"cleanup-terminal-protection:{p.account_id or 'paper'}:{p.symbol}:{gid}",
             intent=INTENT_CANCEL,
         ):
             outcome = await stops.cancel_stop_result(client, gid)
+        consumed = outcome != stops.CANCELLED and await _terminal_trigger_consumed(client, p, gid)
+        if ((p.account_id and str(getattr(client, "_account_id", "")) != p.account_id)
+                or getattr(client, "_account_generation", None) != session_generation):
+            return False
         if p.account_id and not execution_lease.renew(
                 execution_lease.PROTECTION, account_id=p.account_id,
                 uid=p.uid, symbol=p.symbol, owner=token):
@@ -1137,12 +1202,10 @@ async def cleanup_terminal_protection(client, p) -> bool:
         if p.account_id:
             positions.verify_current(p.uid)
         current = positions.get(p.uid, p.symbol)
-        if current is not p or identity != (
-            p.account_id, p.order_id, p.opened_ms, p.gtt_id, p.status
-        ):
+        if current is not p or identity != current_identity():
             return False
         # GONE is heuristic and could mean a fired child is still working.
-        if outcome != stops.CANCELLED:
+        if outcome != stops.CANCELLED and not consumed:
             state.log(p.uid, "order_failed",
                       f"{p.symbol}: terminal GTT #{gid} removal unconfirmed; reconciliation retained")
             return False

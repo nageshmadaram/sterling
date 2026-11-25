@@ -48,7 +48,7 @@ async def get_gamma_move_config(user: UserContext = Depends(get_current_user)) -
         "warnings": [
             "Client edition 0.8.6 selects top 2 contracts (HOI-1 and HOI-2) per stock.",
             "The supplied reference project is signal-only. Sterling execution is a separate adapter and only ENTRY tier may execute.",
-            "Live swing ENTRY is fail-closed before T1 because the exact D68 underlying daily-close stop is not a broker premium stop.",
+            "Live swing entry is blocked before the first target because its underlying daily-close stop cannot serve as a broker option-premium stop.",
         ],
     }
 

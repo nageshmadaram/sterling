@@ -749,8 +749,14 @@ async def arm(uid: str, signal_id: str) -> dict:
                 # Read the actual exchange book; require timestamped bid/ask and
                 # adequate best-ask quantity, not merely an LTP.
                 from app.services.simulation.quotes import QuoteSource
-                book = await QuoteSource(lambda: client, owner=uid).book(
-                    inst.exchange, inst.tradingsymbol, fresh=True)
+                if is_simulated(client):
+                    from app.services.simulation.identity import owner_uid
+                    source = client.market_data_source
+                    if source.owner != owner_uid(uid):
+                        raise ValueError("gamma_market_source_owner_mismatch")
+                else:
+                    source = QuoteSource(lambda: client, owner=uid)
+                book = await source.book(inst.exchange, inst.tradingsymbol, fresh=True)
                 quote_age = time.time() - float(book.quote_ts or 0)
                 if not 0 <= quote_age <= 60:
                     raise ValueError("gamma_entry_quote_stale")

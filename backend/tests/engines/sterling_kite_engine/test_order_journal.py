@@ -138,8 +138,8 @@ async def test_confirmed_entry_fill_closes_durable_intent():
     # `account_id` must match the intent's, or the postback is not attributable
     # to it; `stop_mode='monitor'` keeps broker protection out of this test.
     positions.register(positions.OpenPosition(uid='u',account_id='a',symbol=args()['symbol'],
-        exchange='NFO',qty=65,lot_size=65,entry_premium=120,stop_premium=100,
-        order_id='O4',stop_mode='monitor'))
+        exchange='NFO',qty=0,lot_size=65,entry_premium=120,stop_premium=100,
+        entry_requested_qty=65,entry_pending=True,order_id='O4',stop_mode='monitor'))
     # The persisted contract and the broker's echo must agree on every identity
     # field, so the postback carries exchange, product and quantity too.
     await monitor.on_order_update('u',dict(tradingsymbol=args()['symbol'],order_id='O4',

@@ -55,8 +55,8 @@ class LotLookup:
 @pytest.mark.asyncio
 @pytest.mark.parametrize(("declared", "held", "broker", "expected"), [
     ({}, [], 65, 65),
-    ({"lot_size": None}, [{"symbol": "OPT", "lot_size": 0}], 65, 65),
-    ({"lot_size": 65}, [{"symbol": "OPT", "lot_size": 65}], 65, 65),
+    ({"lot_size": None}, [{"symbol": "OPT", "exchange": "NFO", "reconciliation_required": 0, "lot_size": 0}], 65, 65),
+    ({"lot_size": 65}, [{"symbol": "OPT", "exchange": "NFO", "reconciliation_required": 0, "lot_size": 65}], 65, 65),
     ({"lot_size": 65}, [], "65.0", 65),
     ({"lot_size": 65}, [], 65.9, None),
     ({}, [], True, None),
@@ -64,7 +64,7 @@ class LotLookup:
     ({"lot_size": 65.9}, [], 65, None),
     ({"lot_size": False}, [], 65, None),
     ({"lot_size": 0}, [], 65, None),
-    ({"lot_size": "bad"}, [{"symbol": "OPT", "lot_size": 65}], 65, None),
+    ({"lot_size": "bad"}, [{"symbol": "OPT", "exchange": "NFO", "reconciliation_required": 0, "lot_size": 65}], 65, None),
     ({}, [{"symbol": "OPT", "lot_size": "bad"}], 65, None),
     ({}, [{"symbol": "OPT", "lot_size": 65, "exchange": "BFO"}], 65, None),
     ({}, [{"symbol": "OPT", "lot_size": 60}], 65, None),
