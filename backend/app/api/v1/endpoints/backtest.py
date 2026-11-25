@@ -1,5 +1,4 @@
 """Unified backtesting for Indian indices and equities."""
-from typing import Any, Dict, List
 from typing import Any, Dict, List, Tuple
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -246,14 +245,22 @@ async def _load_backtest_candles(
                     raise HTTPException(status_code=422, detail="UNSUPPORTED_HISTORICAL_TIMEFRAME")
                 to_date = datetime.now()
                 from_date = to_date - timedelta(days=body.lookback_days + 5)
-                bars = await kite_client.get_historical(
-                    token=_KITE_HISTORY_TOKENS[sym],
-                    interval=tf_map[body.timeframe],
-                    from_date=from_date.strftime("%Y-%m-%d %H:%M:%S"),
-                    to_date=to_date.strftime("%Y-%m-%d %H:%M:%S"),
+                payload = await kite_client.get_historical(
+                    _KITE_HISTORY_TOKENS[sym],
+                    tf_map[body.timeframe],
+                    from_date.strftime("%Y-%m-%d %H:%M:%S"),
+                    to_date.strftime("%Y-%m-%d %H:%M:%S"),
                 )
-                if isinstance(bars, list):
-                    candles = bars
+                # KiteClient returns {"candles": [[timestamp, O, H, L, C, V], ...]}.
+                # Reject malformed payloads rather than accepting a partial price series.
+                rows = payload.get("candles") if isinstance(payload, dict) else None
+                if isinstance(rows, list):
+                    if any(not isinstance(row, (list, tuple)) or len(row) < 6 for row in rows):
+                        raise HTTPException(status_code=503, detail="INVALID_HISTORICAL_CANDLE")
+                    candles = [
+                        dict(zip(("timestamp", "open", "high", "low", "close", "volume"), row[:6]))
+                        for row in rows
+                    ]
             except HTTPException:
                 raise
             except Exception as exc:
@@ -266,6 +273,33 @@ async def _load_backtest_candles(
             status_code=503,
             detail="HISTORICAL_DATA_UNAVAILABLE: provider returned fewer than 20 real bars or could not be reached",
         )
+    # Do not let the engine infer missing timestamps or manufacture volume.
+    import math
+    from zoneinfo import ZoneInfo
+    previous = None
+    for row in candles:
+        try:
+            if not isinstance(row, dict):
+                raise ValueError("invalid candle")
+            raw_ts = row.get("timestamp")
+            if not isinstance(raw_ts, (str, datetime)):
+                raise ValueError("missing timestamp")
+            ts = datetime.fromisoformat(raw_ts.replace("Z", "+00:00")) if isinstance(raw_ts, str) else raw_ts
+            if ts.tzinfo is None:
+                # Both historical adapters request exchange-local dates.
+                ts = ts.replace(tzinfo=ZoneInfo("Asia/Kolkata"))
+            ts = ts.astimezone(ZoneInfo("Asia/Kolkata"))
+            o, h, l, c, v = (float(row[k]) for k in ("open", "high", "low", "close", "volume"))
+            if not all(math.isfinite(x) for x in (o, h, l, c, v)):
+                raise ValueError("non-finite candle")
+            if min(o, h, l, c) <= 0 or l > min(o, c) or h < max(o, c) or v < 0:
+                raise ValueError("invalid OHLCV")
+            if previous is not None and ts <= previous:
+                raise ValueError("duplicate or unordered timestamps")
+            previous = ts
+            row.update(timestamp=ts.isoformat(), open=o, high=h, low=l, close=c, volume=v)
+        except (KeyError, ValueError, TypeError, OverflowError):
+            raise HTTPException(status_code=503, detail="INVALID_HISTORICAL_CANDLE") from None
     return candles, resolved_source
 
 
