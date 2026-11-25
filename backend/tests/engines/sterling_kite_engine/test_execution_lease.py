@@ -68,12 +68,15 @@ def test_a_second_process_is_refused_while_the_holder_is_alive():
     assert lease.holder(lease.EXIT, **KEY) is not None
 
 
+def _leave_short_lease():
+    assert lease.acquire(lease.EXIT, ttl_s=0.05, **KEY)
+
+
 def test_a_lease_left_behind_by_a_dead_process_can_be_taken_over():
-    """A crashed worker must not strand a real position with no way to exit it.
-    The durable fence against a duplicate SELL is the position's own
-    ``exit_order_id``, persisted before the network call; this only closes the
-    window in which two LIVE processes are inside the same preparation."""
-    assert lease.acquire(lease.EXIT, ttl_s=0.05, **KEY) is not None
+    child = mp.get_context("fork").Process(target=_leave_short_lease)
+    child.start()
+    child.join(10)
+    assert child.exitcode == 0
     time.sleep(0.1)
     assert lease.holder(lease.EXIT, **KEY) is None
     assert sum(_race(_try_acquire, 0)) == 1
@@ -87,9 +90,13 @@ def test_a_lease_is_released_only_by_the_process_that_holds_it():
     assert lease.holder(lease.EXIT, **KEY) is None
 
 
-def test_exiting_and_arming_protection_are_separate_ownerships():
-    assert lease.acquire(lease.EXIT, **KEY) is not None
-    assert lease.acquire(lease.PROTECTION, **KEY) is not None
+@pytest.mark.parametrize("first,second", [(lease.EXIT, lease.PROTECTION), (lease.PROTECTION, lease.EXIT)])
+def test_exit_and_protection_are_mutually_exclusive(first, second):
+    owner = lease.acquire(first, **KEY)
+    assert owner is not None
+    assert lease.acquire(second, **KEY) is None
+    assert lease.release(first, owner=owner, **KEY)
+    assert lease.acquire(second, **KEY) is not None
 
 
 def test_dropping_the_claim_frees_it_for_another_process():
@@ -179,6 +186,7 @@ def test_expired_owner_cannot_renew_after_takeover(monkeypatch):
     monkeypatch.setattr(lease.time, "time", lambda: clock[0])
     old = lease.acquire(lease.EXIT, ttl_s=1, **KEY)
     clock[0] += 2
+    monkeypatch.setattr(lease, "_owner_provably_dead", lambda token: token == old)
     new = lease.acquire(lease.EXIT, **KEY)
     assert new and new != old
     assert not lease.renew(lease.EXIT, owner=old, **KEY)
@@ -293,3 +301,34 @@ def test_registry_direct_update_advances_revision():
     with pytest.raises(positions.RegistryUnreadable):
         positions.verify_current(uid)
     positions.reset(uid)
+
+
+def test_expired_living_owner_blocks_both_scopes(monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(lease.time, "time", lambda: clock[0])
+    owner = lease.acquire(lease.PROTECTION, ttl_s=1, **KEY)
+    clock[0] += 2
+    assert lease.holder(lease.PROTECTION, **KEY).owner == owner
+    assert lease.acquire(lease.EXIT, **KEY) is None
+    assert lease.acquire(lease.PROTECTION, **KEY) is None
+    assert lease.release(lease.PROTECTION, owner=owner, **KEY)
+    assert lease.acquire(lease.EXIT, **KEY)
+
+
+def test_unknown_remote_owner_never_reclaimed_by_expiry(monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(lease.time, "time", lambda: clock[0])
+    monkeypatch.setattr(lease, "_owner", lambda: "unverified-other-host:123:nonce")
+    assert lease.acquire(lease.EXIT, ttl_s=1, **KEY)
+    clock[0] += 2
+    assert lease.acquire(lease.PROTECTION, **KEY) is None
+    assert lease.acquire(lease.EXIT, **KEY) is None
+
+
+def test_cross_scope_contention_has_exactly_one_winner():
+    results = _race(_try_scope, [lease.EXIT, lease.PROTECTION] * 4)
+    assert sum(results) == 1
+
+
+def _try_scope(scope):
+    return lease.acquire(scope, **KEY) is not None

@@ -1358,6 +1358,9 @@ async def _exit_position(client, uid: str, p: pos.OpenPosition, ltp: float,
             try:
                 if not p.order_id:
                     raise ValueError("entry_order_id_missing")
+                pos.verify_current(uid)
+                if not _exiting.renew(key):
+                    raise RuntimeError("exit_lease_expired")
                 try:
                     from app.services.snapback_family_mode import (
                         INTENT_CANCEL,
@@ -1622,7 +1625,8 @@ async def _exit_position(client, uid: str, p: pos.OpenPosition, ltp: float,
     # second SELL and book the same loss twice, which trips the INR daily-loss breaker
     # at half the configured limit.
     live = pos.get(uid, p.symbol)
-    if live is None or live.status not in (pos.OPEN, pos.PENDING):
+    if (live is not p or live.status not in (pos.OPEN, pos.PENDING)
+            or live.exit_order_id or live.gtt_id or live.protection_pending):
         _exiting.discard(key)
         state.log(uid, "info",
                   f"{p.symbol}: closed by a fill that landed while this exit was being "
@@ -1709,6 +1713,9 @@ async def _exit_position(client, uid: str, p: pos.OpenPosition, ltp: float,
                 # because this REST await also raised.
                 _exiting.discard(key)
                 forget_holdings(uid)
+                if current.status == pos.OPEN and not current.exit_order_id and not current.gtt_id:
+                    from app.services.kite_engine import execution_lifecycle as _life
+                    await _life._protect(client, current)
                 state.log(
                     uid,
                     "order_failed",
@@ -1760,6 +1767,9 @@ async def _exit_position(client, uid: str, p: pos.OpenPosition, ltp: float,
         if postback_already_projected:
             _exiting.discard(key)
             forget_holdings(uid)
+            if current.status == pos.OPEN and not current.exit_order_id and not current.gtt_id:
+                from app.services.kite_engine import execution_lifecycle as _life
+                await _life._protect(client, current)
             state.log(
                 uid,
                 "info",
@@ -1845,6 +1855,12 @@ async def resolve_resting_exit(client, uid: str, p: "pos.OpenPosition", *,
     if not _exiting.claim(key, account_id=account_id):
         return False
     try:
+        if account_id:
+            pos.verify_current(uid)
+            if not _exiting.renew(key):
+                return False
+        if pos.get(uid, p.symbol) is not p or p.exit_order_id != oid:
+            return False
         from app.services.snapback_family_mode import (
             INTENT_CANCEL,
             canonical_broker_capability,
