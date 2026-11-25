@@ -50,7 +50,8 @@ describe('GammaMoveSettings / Gamma Unwind', () => {
     expect(text).toContain('5m signal');
     expect(text).toContain('15m display');
     expect(text).toContain('Fixed at 1 in this version');
-    expect(text).toContain('strategy.yaml top_n_oi');
+    expect(text).toContain('Highest open-interest strikes');
+    expect(text).not.toContain('strategy.yaml top_n_oi');
   });
 
   it('exposes the reference watch, gate, hold and schedule settings', () => {
@@ -138,4 +139,15 @@ describe('GammaMoveSettings / automatic entry is read-only here', () => {
     render(<GammaMoveSettings />);
     expect(screen.getByTestId('gamma-algo-mode-chip').textContent).toBe('ALGO · LIVE (real money)');
   });
+});
+
+
+it('explains reference checks without opaque gate identifiers', () => {
+  render(<GammaMoveSettings />);
+  const text = document.body.textContent ?? '';
+  expect(text).toContain('Maximum consolidation width as a multiple of ATR');
+  expect(text).toContain('percentage-point tolerance');
+  expect(text).toContain('Minimum consolidation price range');
+  expect(text).not.toContain('D68');
+  expect(text).not.toContain('C primary range limit');
 });
