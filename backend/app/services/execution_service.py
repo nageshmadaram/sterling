@@ -758,6 +758,13 @@ class CanonicalExecutionService:
         payload["product"] = request_product
         payload["exposure_effect"] = effective_effect.value
         payload["intent_type"] = "EXIT" if effective_effect in (ExposureEffect.CLOSE_POSITION, ExposureEffect.REDUCE_EXPOSURE) else "ENTRY"
+        # This provenance cannot be supplied or overwritten by a strategy caller.
+        payload.pop("calibration_mode", None)
+        if is_exposure_increasing and request.strategy_id == "sterling-kite":
+            from app.services.calibration import canonical_calibration_mode
+            calibration_mode = canonical_calibration_mode(broker_client, request.uid, request.account_id)
+            if calibration_mode is not None:
+                payload["calibration_mode"] = calibration_mode
         if request.tag:
             payload["user_tag"] = request.tag
 

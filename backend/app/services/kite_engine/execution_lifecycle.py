@@ -552,7 +552,7 @@ async def _recover_missing_charges(client, uid: str, aid: str) -> None:
             state.log(uid, "info", f"{intent.symbol}: deferred charge quote unavailable ({exc})")
 
 
-def _record_canonical_close(p) -> bool:
+def _record_canonical_close(p, client) -> bool:
     """Record full-generation gross return only from attributed signed increments."""
     import math
     if not p.calibration_close_event or p.qty != 0 or p.status != positions.CLOSED:
@@ -583,8 +583,23 @@ def _record_canonical_close(p) -> bool:
     entry = values[p.order_id]
     exit_value = math.fsum(values[oid] for oid in p.exit_fills)
     pnl_pct = direction * (exit_value - entry) / entry * 100.0
-    return bool(positions._calibration_provider().record_trade_once(
-        p.calibration_close_event, pnl_pct, str(p.vehicle or "unknown")))
+    provider = positions._calibration_provider()
+    entry_intent = journal.find(uid=p.uid, account_id=p.account_id, order_id=p.order_id)
+    if entry_intent is None or entry_intent.strategy_id != "sterling-kite" or entry_intent.symbol != p.symbol or entry_intent.exchange != p.exchange:
+        return False
+    mode = entry_intent.payload.get("calibration_mode")
+    if mode is None:
+        # Older canonical rows remain explicitly unscoped; never relabel them
+        # based on today's transport or a user-selected workspace.
+        return bool(provider.record_trade_once(p.calibration_close_event, pnl_pct,
+                                               str(p.vehicle or "unknown")))
+    from app.services.calibration import canonical_calibration_mode
+    if mode != canonical_calibration_mode(client, p.uid, p.account_id):
+        return False
+    return bool(provider.record_scoped_trade_once(
+        p.calibration_close_event, pnl_pct, str(p.vehicle or "unknown"),
+        uid=p.uid, account_id=p.account_id, mode=mode,
+        generation_id=entry_intent.generation_id))
 
 
 def _book_entry(uid: str, account_id: str, intent, order: dict) -> bool:
@@ -954,7 +969,7 @@ async def consume_order(client, uid: str, order: dict, *, recovering: bool = Fal
                 await apply_broker_charges(client, uid, p, oid, order)
             if p and p.calibration_close_event and p.status == positions.CLOSED:
                 try:
-                    if not _record_canonical_close(p):
+                    if not _record_canonical_close(p, client):
                         raise ValueError("calibration_generation_evidence_incomplete")
                 except Exception as exc:
                     state.log(uid, "order_failed", f"{symbol}: calibration settlement pending ({exc})")
