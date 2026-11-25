@@ -23,6 +23,8 @@ import time
 from typing import Dict, Optional, Tuple
 
 from app.core.logging import get_logger
+from app.core.quantities import exact_quantity
+from math import isfinite
 from app.engines.common.exit_counter import exit_needs_counter_signal, get_exit_threshold
 from app.engines.common.exit_counter import (
     exit_needs_counter_signal,
@@ -192,6 +194,8 @@ def _ledger_holding(uid: str, p: "pos.OpenPosition"):
         return UNKNOWN, None
     if holding is None:
         return ABSENT, None
+    if holding.reconciliation_required or holding.exchange != p.exchange:
+        return UNKNOWN, holding
     if holding.net_quantity == 0:
         # The ledger knows this holding and says it is already flat. Whatever this
         # event is, the legacy accumulator must not invent a second closure for it.
@@ -214,7 +218,7 @@ def _book_exit(uid: str, p: "pos.OpenPosition", *, order_id: str,
     restart cannot book the same exit twice.
     """
     outcome, _holding = _ledger_holding(uid, p)
-    if outcome != BOOKED:
+    if outcome not in (BOOKED, ALREADY):
         return outcome, None
     try:
         applied = fill_ledger.record(
@@ -223,7 +227,7 @@ def _book_exit(uid: str, p: "pos.OpenPosition", *, order_id: str,
             cumulative_quantity=int(cumulative_quantity),
             cumulative_value=int(cumulative_quantity) * float(average_price),
             source=source, lot_size=int(getattr(p, "lot_size", 0) or 0),
-            exchange_ts_ms=int(exchange_ts_ms))
+            exchange_ts_ms=int(exchange_ts_ms), reduce_only=True)
     except Exception as exc:  # noqa: BLE001
         state.log(uid, "order_failed",
                   f"{p.symbol}: exit fill could not be booked to the ledger ({exc}); "
@@ -300,8 +304,17 @@ async def _resize_broker_stop(client, uid: str, p: pos.OpenPosition, old_qty: in
     than the position still owns, so mark protection reconciliation pending and
     let the normal preflight block new exposure until it is resolved.
     """
-    if client is None or not p.gtt_id or p.qty <= 0 or p.qty == old_qty or p.stop_premium <= 0:
+    if not p.gtt_id or p.qty <= 0 or p.qty == old_qty or p.stop_premium <= 0:
         return True
+    # Persist uncertainty before any broker await. A crash or lost response
+    # must not leave a mismatched trigger looking confirmed on restart.
+    p.protection_pending = True
+    p.protection_pending_ms = int(time.time() * 1000)
+    durable = bool(p.account_id) or (client is not None and _live_like(client))
+    persist = pos.persist_strict if durable else pos._persist
+    persist(uid)
+    if client is None:
+        return False
     product = pos.broker_product(p.product)
     if not product:
         p.protection_pending = True
@@ -313,6 +326,8 @@ async def _resize_broker_stop(client, uid: str, p: pos.OpenPosition, old_qty: in
         canonical_broker_capability,
     )
 
+    requested = (p.account_id, p.order_id, p.opened_ms, p.gtt_id, p.qty,
+                 p.stop_premium, p.target_premium, p.direction, product)
     with canonical_broker_capability(
         f"resize-protection:{p.account_id or 'paper'}:{p.symbol}",
         intent=INTENT_PROTECT,
@@ -324,15 +339,22 @@ async def _resize_broker_stop(client, uid: str, p: pos.OpenPosition, old_qty: in
             direction=p.direction,
             target_premium=float(getattr(p, "target_premium", 0.0) or 0.0),
             product=product)
-    if moved:
+    current = pos.get(uid, p.symbol)
+    if current is not p or current.status != pos.OPEN or requested != (
+            p.account_id, p.order_id, p.opened_ms, p.gtt_id, p.qty,
+            p.stop_premium, p.target_premium, p.direction, pos.broker_product(p.product)):
+        # A late acknowledgement is not confirmation of a newer quantity.
+        return False
+    if moved is True:
         p.protection_pending = False
-        pos._persist(uid)
+        p.protection_pending_ms = 0
+        persist(uid)
         state.log(uid, "info",
                   f"Protective GTT #{p.gtt_id} resized {old_qty} → {p.qty} qty for {p.symbol}")
         return True
 
     p.protection_pending = True
-    pos._persist(uid)
+    persist(uid)
     if p.qty < old_qty:
         state.log(uid, "order_failed",
                   f"⚠ {p.symbol}: only {p.qty} of {old_qty} remains but GTT #{p.gtt_id} still "
@@ -401,10 +423,7 @@ async def on_order_update(
         # sells require broker-position reconciliation; a symbol match is insufficient.
         tag_identity_matches = False
         if p.exit_order_id in {"submitting", "unknown"} and p.exit_tag:
-            try:
-                reported_qty = int(float(order.get("quantity") or 0))
-            except (TypeError, ValueError):
-                reported_qty = 0
+            reported_qty = exact_quantity(order.get("quantity"))
             requested_qty = int(getattr(p, "exit_requested_qty", 0) or 0)
             tag_identity_matches = (
                 requested_qty > 0
@@ -428,7 +447,7 @@ async def on_order_update(
                 and status == _FILLED_STATUS and p.gtt_id and client is not None
                 and _live_like(client)
                 and p.status in (pos.PENDING, pos.OPEN)
-                and int(order.get("filled_quantity") or 0) > 0):
+                and (exact_quantity(order.get("filled_quantity")) or 0) > 0):
             if await _attribute_trigger_fill(client, uid, p, order):
                 p.exit_order_id = oid
                 p.exit_reason = p.exit_reason or "broker GTT triggered"
@@ -448,7 +467,41 @@ async def on_order_update(
                           f"attributed to this position — reconcile at Zerodha before "
                           f"trading it again")
                 return
-        if matched_exit and status in _DEAD_STATUSES and not order.get("filled_quantity"):
+        if matched_exit and not is_entry and p.status in (pos.PENDING, pos.OPEN):
+            filled = exact_quantity(order.get("filled_quantity"))
+            prior = p.exit_fills.get(oid, 0)
+            raw_price = order.get("average_price")
+            try:
+                avg = float(raw_price) if raw_price is not None else 0.0
+            except (TypeError, ValueError, OverflowError):
+                avg = float("nan")
+            invalid = (
+                txn != exit_side or filled is None
+                or (status in _DEAD_STATUSES | {_FILLED_STATUS} and filled < prior)
+                or (filled is not None and filled > prior + p.qty)
+                or (p.exit_requested_qty > 0 and filled is not None and filled > p.exit_requested_qty)
+                or ("exchange" in order and order["exchange"] != p.exchange)
+                or ("product" in order and order["product"] != p.product)
+                or isinstance(raw_price, bool) or not isfinite(avg) or avg < 0
+                or (filled and (avg <= 0 or not isfinite(filled * avg)))
+                or (filled == 0 and avg != 0)
+                or (status == "REJECTED" and bool(filled))
+                or (status == _FILLED_STATUS and (
+                    not filled or (p.exit_requested_qty > 0 and filled != p.exit_requested_qty)))
+            )
+            if invalid:
+                p.pnl_reconciliation_required = True
+                if p.account_id or strict:
+                    pos.persist_strict(uid)
+                else:
+                    pos._persist(uid)
+                state.log(uid, "order_failed", f"{symbol}: invalid matched exit evidence; claim retained")
+                if strict:
+                    raise ValueError("invalid_matched_exit_evidence")
+                return
+        if (matched_exit and txn == exit_side and not is_entry
+                and p.status in (pos.PENDING, pos.OPEN)
+                and status in _DEAD_STATUSES and filled == 0):
             # The exit path cancels a broker GTT before submitting its own SELL.
             # If that SELL is then rejected/cancelled with zero fills, the position
             # remains live but the old GTT is gone. Restore protection before
@@ -520,8 +573,7 @@ async def on_order_update(
                 and p.status in (pos.PENDING, pos.OPEN)):
             from math import isfinite
             from app.services.kite_engine import execution_lifecycle as _life
-            filled = int(order.get("filled_quantity") or 0)
-            avg = float(order.get("average_price") or 0)
+            # Validated above before any terminal claim release.
             prior = p.exit_fills.get(oid, 0)
             delta = filled - prior
             if status in _DEAD_STATUSES and delta <= 0:
@@ -578,6 +630,17 @@ async def on_order_update(
                 uid, p, order_id=oid, cumulative_quantity=filled, average_price=avg,
                 source="gtt" if via_trigger else "exit",
                 exchange_ts_ms=_life.exchange_ms(order))
+            if ledger_outcome == UNKNOWN or (
+                    booked is not None and (booked.reason == "older_cumulative"
+                    or abs(booked.inventory.net_quantity) != p.qty - delta)):
+                p.pnl_reconciliation_required = True
+                if p.account_id or strict:
+                    pos.persist_strict(uid)
+                else:
+                    pos._persist(uid)
+                if strict:
+                    raise ValueError("signed_exit_projection_unverified")
+                return
             p.exit_fills[oid] = filled
             if delta < p.qty:
                 old_qty = p.qty
@@ -587,12 +650,18 @@ async def on_order_update(
                 # flagged. It is now settled at the price it actually filled at, so
                 # the flag is only for exits the ledger could not account for — and
                 # the legacy accumulator still cannot book a partial at all.
-                if ledger_outcome != BOOKED:
+                if ledger_outcome not in (BOOKED, ALREADY):
                     p.pnl_reconciliation_required = True
                 terminal_partial = status in _DEAD_STATUSES
                 if terminal_partial or status == _FILLED_STATUS:
                     p.exit_order_id = ""
-                pos._persist(uid)
+                if p.gtt_id:
+                    p.protection_pending = True
+                    p.protection_pending_ms = int(time.time() * 1000)
+                if p.account_id or strict:
+                    pos.persist_strict(uid)
+                else:
+                    pos._persist(uid)
 
                 broker_required = (
                     p.stop_mode in {"broker", "both"}
