@@ -38,7 +38,7 @@ async def _resolve_underlying_token(client, symbol: str) -> Optional[tuple]:
         s = symbol.strip().upper()
         for it in uni:
             if it.name.upper() == s or it.tradingsymbol.upper() == s:
-                return it.token, it.name
+                return it.token, it.name, it.option_exchange
     except Exception as exc:  # noqa: BLE001
         log.warning("backtest underlying resolve failed for %s: %s", symbol, exc)
     return None
@@ -57,7 +57,8 @@ async def _resolve_option_token(client, option_symbol: str) -> Optional[tuple]:
                         and r.get("instrument_type") in {"CE", "PE"}):
                     token = int(r.get("instrument_token") or r.get("token") or 0)
                     if token > 0:
-                        matches.add((token, exch))
+                        expiry = str(r.get("expiry") or "")[:10] or None
+                        matches.add((token, exch, expiry))
         except Exception as exc:
             log.warning("Backtest option identity unavailable: %s", type(exc).__name__)
             return None
@@ -92,8 +93,10 @@ async def run_backtest(client, req) -> dict:
     costs = _costs(req)
     runs: List[dict] = []
     notes: List[str] = [
-        f"{req.horizon_mode} / {minutes}m signal research only. Holding deadlines, "
-        "entry caps, account risk, expiry selection and execution-timeframe fills are not replayed.",
+        f"{req.horizon_mode} / {minutes}m policy-constrained research only. Frozen holding deadlines "
+        "and per-instrument session entry caps are applied; scheduled exits use the available signal-grid "
+        "open at or before the deadline. Account risk, portfolio caps, historical contract selection "
+        "and execution-timeframe fills are not replayed.",
         "History is returned by the configured candle adapter; per-bar provider provenance is not attested.",
     ]
 
@@ -112,7 +115,7 @@ async def run_backtest(client, req) -> dict:
             notes.append(f"Synthetic mode skipped — could not resolve underlying '{req.symbol}'. "
                          "For synthetic/both pass the UNDERLYING name (e.g. 'NIFTY 50').")
         else:
-            token, name = resolved
+            token, name, exchange = resolved
             candles = drop_forming(await client.get_candles(_inst(token, name), interval, req.lookback_bars),
                                    timeframe_ms=minutes * 60000)
             if len(candles) <= cfg.warmup + 2:
@@ -125,7 +128,7 @@ async def run_backtest(client, req) -> dict:
                     iv=req.iv, dte_days=req.dte_days,
                     bars_per_day=375 / minutes, moneyness_offset_pct=req.moneyness_offset_pct,
                     qty=req.qty, costs=costs, starting_capital=req.starting_capital,
-                    is_stock=is_stock)
+                    is_stock=is_stock, enforce_horizon=True, policy_exchange=exchange)
                 runs.append(_run_dict(run))
 
     # ── real: ST on an actual option-premium series ───────────────────────────
@@ -137,7 +140,7 @@ async def run_backtest(client, req) -> dict:
             notes.append(f"Real mode skipped — '{option_symbol or '(missing option symbol)'}' is not a currently-listed option "
                          "tradingsymbol (expired strikes have no fetchable premium history).")
         else:
-            token, exch = resolved
+            token, exch, expiry = resolved
             real_candles = drop_forming(await client.get_candles(_inst(token, option_symbol), interval, req.lookback_bars),
                                         timeframe_ms=minutes * 60000)
             if len(real_candles) <= cfg.warmup + 2:
@@ -149,7 +152,8 @@ async def run_backtest(client, req) -> dict:
                     premium_close=c, cfg=cfg, trail_target=req.trail_target,
                     exit_mode=req.exit_mode, qty=req.qty,
                     costs=costs, starting_capital=req.starting_capital, direction_label="long",
-                    is_stock=is_stock)
+                    is_stock=is_stock, enforce_horizon=True, policy_exchange=exch,
+                    contract_expiry=expiry)
                 run.mode = "real"
                 run.caveat = (f"Fetched premium history for {exch}:{option_symbol}; currently-listed contract only. "
                               "OHLC execution estimates, not broker fills; provider provenance not attested.")
@@ -167,7 +171,7 @@ async def run_backtest(client, req) -> dict:
         "bs_vs_real_drift_pct": None,
         "horizon_mode": req.horizon_mode,
         "signal_timeframe_minutes": minutes,
-        "replay_scope": "signal_research_only",
+        "replay_scope": "policy_constrained_signal_research",
         "notes": notes,
     }
 
@@ -185,4 +189,5 @@ def _run_dict(run: bt.BacktestRun) -> dict:
         "trades": [t.__dict__ for t in run.trades],
         "equity_curve": run.equity_curve,
         "stats": stats,
+        "policy_rejections": run.policy_rejections,
     }
