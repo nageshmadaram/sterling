@@ -135,8 +135,23 @@ export function UnifiedBacktestPane() {
     setSlippagePoints(p.slippage_points);
   };
 
+  const configurationError =
+    !Number.isInteger(numLots) || numLots < 1 || numLots > 100
+      ? 'Use a whole number from 1 to 100 lots.'
+      : !Number.isInteger(lookbackDays) || lookbackDays < 3 || lookbackDays > 365
+        ? 'Use a whole-number lookback from 3 to 365 days.'
+        : !Number.isFinite(startingCapital) || startingCapital < 1000
+          ? 'Starting capital must be at least ₹1,000.'
+          : !Number.isFinite(slippagePoints) || slippagePoints < 0 || slippagePoints > 20 ||
+            !Number.isFinite(brokerage) || brokerage < 0
+            ? 'Use valid nonnegative costs and slippage from 0 to 20 points.'
+            : !dynamicMode && [stopPoints, targetPoints, trailPoints].some(
+                (value) => value !== undefined && (!Number.isFinite(value) || value <= 0))
+              ? 'Use positive stop, target and trail distances, or leave blank for defaults.'
+              : '';
+
   const handleRunBacktest = () => {
-    if (runMutation.isPending || instrumentScope !== 'single') return;
+    if (runMutation.isPending || instrumentScope !== 'single' || configurationError) return;
     setResult(null);
     const activeSymbol = singleSymbol;
 
@@ -646,6 +661,7 @@ export function UnifiedBacktestPane() {
               </label>
               <input
                 type="number"
+                aria-label="Lots"
                 min={1}
                 max={100}
                 value={numLots}
@@ -674,6 +690,7 @@ export function UnifiedBacktestPane() {
                   <label style={{ display: 'block', fontSize: 10, fontWeight: 700, color: 'var(--k-ink-6)', marginBottom: 2 }}>Stop (SL)</label>
                   <input
                     type="number"
+                    aria-label="Stop distance"
                     value={stopPoints ?? ''}
                     placeholder="Points"
                     onChange={(e) => setStopPoints(e.target.value ? Number(e.target.value) : undefined)}
@@ -736,9 +753,10 @@ export function UnifiedBacktestPane() {
           </div>
 
           {/* Run Button */}
+          {configurationError && <div role="alert" style={{ marginBottom: 8, fontSize: 12 }}>{configurationError}</div>}
           <button
             onClick={handleRunBacktest}
-            disabled={runMutation.isPending}
+            disabled={runMutation.isPending || !!configurationError || instrumentScope !== 'single'}
             style={{
               width: '100%', padding: '12px', background: runMutation.isPending ? 'var(--k-faint-5)' : 'var(--k-brand)',
               color: 'var(--k-bg)', border: 'none', borderRadius: 'var(--sdl-radius-sm)', fontSize: 14, fontWeight: 700,
@@ -847,7 +865,7 @@ export function UnifiedBacktestPane() {
                     { id: 'equity' as const, label: 'Equity Curve', icon: 'line-chart' },
                     { id: 'drawdown' as const, label: 'Underwater Drawdown', icon: 'shield' },
                     { id: 'trades' as const, label: `Trade Ledger (${result.trades.length})`, icon: 'changelog' },
-                    { id: 'monte_carlo' as const, label: 'Monte Carlo (500 Paths)', icon: 'shuffle' },
+                    { id: 'monte_carlo' as const, label: 'Monte Carlo stress', icon: 'shuffle' },
                   ].map((t) => {
                     const active = activeTab === t.id;
                     return (
@@ -1071,10 +1089,12 @@ export function UnifiedBacktestPane() {
                 {activeTab === 'monte_carlo' && (
                   <div>
                     <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--k-ink-1)', marginBottom: 6 }}>
-                      🎲 Monte Carlo resampling (500 paths)
+                      🎲 Monte Carlo resampling{result.monte_carlo ? ` (${result.monte_carlo.simulations} paths)` : ''}
                     </div>
                     <div style={{ fontSize: 12, color: 'var(--k-ink-5)', marginBottom: 16 }}>
-                      Resamples contiguous blocks of completed trade P&L and modelled entry funding. Unaffordable trades are skipped; nonpositive equity stops further trading. These are conditional stress scenarios, not forecasts or confidence bounds. Intratrade risk and actual margin are not modelled.
+                      {result.monte_carlo?.method === 'moving_block_funding_aware_v1'
+                        ? 'Resamples contiguous blocks of completed trade P&L and modelled entry funding. Unaffordable trades are skipped; nonpositive equity stops further trading. These are conditional stress scenarios, not forecasts or confidence bounds. Intratrade risk and actual margin are not modelled.'
+                        : 'Resampling method and funding constraints are unverified for this result. Do not interpret these statistics as a forecast.'}
                     </div>
 
                     {result.monte_carlo ? (

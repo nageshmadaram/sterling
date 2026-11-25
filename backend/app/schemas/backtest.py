@@ -90,6 +90,22 @@ class UnifiedBacktestRequest(BaseModel):
             raise ValueError("contract_type is unsupported for the selected strategy")
         if self.expiry_cycle not in REPLAY_EXPIRIES:
             raise ValueError("expiry_cycle is unsupported")
+        if self.strategy == "adaptive_edge":
+            params = dict(self.strategy_params)
+            canonical = params.pop("strategy_version", None)
+            alias = params.pop("version", None)
+            if canonical is not None and alias is not None and canonical != alias:
+                raise ValueError("Conflicting Adaptive Edge strategy versions")
+            version = canonical if canonical is not None else alias
+            if version is not None and version not in ("v1_baseline", "v2_hardened"):
+                raise ValueError("Unsupported Adaptive Edge strategy version")
+            if version == "v1_baseline":
+                if params:
+                    raise ValueError("Unsupported Adaptive Edge V1 parameters")
+            else:
+                AdaptiveEdgeV2ReplayParameters.model_validate(params)
+            self.strategy_params = ({"strategy_version": version, **params}
+                                    if version is not None else params)
         return self
 
 
