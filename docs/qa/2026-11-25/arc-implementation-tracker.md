@@ -18,9 +18,12 @@ The [pinned audit package](https://github.com/nageshmadaram/sterling/tree/d21423
 | CV-55 Adaptive Edge parameters and version alias | 2 passed, 14 failed | 16 passed |
 | Existing Snapback intraday replay | Baseline not rerun | 54 passed |
 | HTTP route contracts with isolated providers and auth fixture | Baseline not rerun | 13 passed, 4 TrueData/EMA cases deselected |
-| Combined targeted run | Separate baseline runs per group | 202 passed, 4 deselected, 661 warnings |
+| Combined targeted backend run | Separate baseline runs per group | 202 passed, 4 deselected, 661 warnings |
+| Unified Backtest operator UI | 3 passed, 2 stale expectations failed | 7 passed |
+| Price Rules operator UI | Baseline not rerun | 13 passed |
+| Combined targeted frontend run | Separate baseline run for Unified Backtest | 20 passed |
 
-The tests imported pinned repository Python modules from a reconstructed source slice. They used a disposable SQLite database, fixture broker histories and synthetic candles for software checks. Python 3.12.14, SQLite 3.53.1, pytest 9.1.1, pandas 3.1.0 and NumPy 2.5.3. The 23 Python paths from the original candidates also passed byte-compilation using their verified Git blob contents. The targeted suite used the actual repository loader and router with fixture providers and test authentication. Pandas emitted pre-existing boolean inversion warnings.
+The tests imported pinned repository Python modules from a reconstructed source slice. They used a disposable SQLite database, fixture broker histories and synthetic candles for software checks. Python 3.12.14, SQLite 3.53.1, pytest 9.1.1, pandas 3.1.0 and NumPy 2.5.3. The 23 Python paths from the original candidates also passed byte-compilation using their verified Git blob contents. The focused frontend run used the repository lockfile with Node 24.22.3 and Vitest 5.0.3. It imported both UI components with their existing query and API fixtures. The targeted backend suite used the actual repository loader and router with fixture providers and test authentication. Pandas emitted pre-existing boolean inversion warnings.
 
 Kite requests use IST bounds. The loader rejects out-of-window and off-session candles or timestamps off the requested interval grid. It skips a current candle until its configured session-relative close. Kite candle validation uses Sterling's versioned cash-market calendar, which currently verifies 2026 only. Sparse coverage and exact provider interval attribution still need authentic evidence. TrueData now requests documented index aliases for index symbols and uses bounded IST dates. Its completed-bar labeling, account entitlement, coverage, and transport tests remain open. [Kite history contract](https://kite.trade/docs/connect/v3/historical/). [TrueData index aliases](https://feedback.truedata.in/knowledge-base/article/list-of-all-indices). [TrueData continuous futures symbols](https://feedback.truedata.in/knowledge-base/article/symbols-format-truedata-velocity).
 
@@ -53,6 +56,8 @@ npx tsc --noEmit
 VITE_API_BASE_URL=http://localhost:8000 npm run build
 npm run media:styles
 VITE_API_BASE_URL=http://localhost:8000 npx vitest run --coverage=false
+npx vitest run src/components/backtest/__tests__/UnifiedBacktestPane.test.tsx \
+  src/components/kite/__tests__/PriceRulesPanel.test.tsx
 ```
 
 ## Verification packages
@@ -63,7 +68,7 @@ VITE_API_BASE_URL=http://localhost:8000 npx vitest run --coverage=false
 | E2 | Exercise Gamma, Intraday and Adaptive Edge integration from durable exit identity through ledger, inventory and protection under partial fills, restart and late evidence. |
 | E3 | Verify account bindings, full funding and risk policies, final authority, crash recovery and broker-state reconciliation. Targeted reservation and projection version interleavings pass. |
 | E4 | Authenticated provider entitlement, exact instrument and session replay, historical contract and fees, and independent result accounting. Targeted causality and validation pass. |
-| E5 | Authenticated owner and revision workflows, frontend verification on desktop and mobile, and live Arc To-do reconciliation. |
+| E5 | Backend owner and revision workflows, full desktop and mobile verification, and live Arc To-do reconciliation. Focused component coverage passes for numeric input, disabled scopes and draft Price Rules editing. |
 | E6 | Frozen matched datasets, walk-forward, untouched holdouts and forward paper results before comparing measured economics. |
 
 Full checkout is blocked here by missing private Git credentials and the exhausted cloud runner wallet. Historical candidate CI reports failures. One retried backend job exposes no steps and its logs return `BlobNotFound`. The CI failure cause remains unknown. No broker writes or production changes were performed. Zero canonical records, zero complete packages and zero readiness gates are verified closed.
@@ -120,8 +125,8 @@ Full checkout is blocked here by missing private Git credentials and the exhaust
 | ARC-RCA-044 | W4 | P1 | Unbound scalp knobs | Open. No new targeted verification. |
 | ARC-RCA-045 | W4 | P1 | ADX configuration | Open. No new targeted verification. |
 | ARC-RCA-046 | W4 | P1 | Unsupported live settings | Open. No new targeted verification. |
-| ARC-RCA-055 | W4 | P1 | Price Rules edit | #833 integrated. Evidence package pending. |
-| ARC-RCA-014 | W4 | P2 | Duplicate run UI | #830 integrated. Provider, route and operator acceptance pending. |
+| ARC-RCA-055 | W4 | P1 | Price Rules edit | #833 integrated. 13 UI contract tests pass. Runtime owner and revision acceptance pending. |
+| ARC-RCA-014 | W4 | P2 | Duplicate run UI | Single Run and invalid configuration refusal verified by component tests. Full operator acceptance pending. |
 | ARC-RCA-039 | W4 | P2 | Simulation alerts | Open. No new targeted verification. |
 | ARC-RCA-042 | W4 | P2 | Heuristic score | Open. No new targeted verification. |
 | ARC-RCA-047 | W4 | P2 | Mode default/documentation | Open. No new targeted verification. |

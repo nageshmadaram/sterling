@@ -103,6 +103,18 @@ export function UnifiedBacktestPane() {
   const [trailPoints, setTrailPoints] = useState<number | undefined>(25);
   const [slippagePoints, setSlippagePoints] = useState(0.5);
   const [brokerage, setBrokerage] = useState(20.0);
+  const invalidManualDistance = !dynamicMode && [stopPoints, targetPoints, trailPoints].some(
+    (value) => value !== undefined && (!Number.isFinite(value) || value <= 0),
+  );
+  const inputError = ([
+    [!Number.isInteger(lookbackDays) || lookbackDays < 3 || lookbackDays > 365, 'Enter a whole-number lookback from 3 to 365 days.'],
+    [!Number.isFinite(startingCapital) || startingCapital < 1000, 'Starting capital must be at least ₹1,000.'],
+    [!Number.isInteger(numLots) || numLots < 1 || numLots > 100, 'Enter a whole number from 1 to 100 lots.'],
+    [invalidManualDistance, 'Use positive stop, target and trail distances, or leave them blank.'],
+    [!Number.isFinite(slippagePoints) || slippagePoints < 0 || slippagePoints > 20, 'Slippage must be between 0 and 20 points.'],
+    [!Number.isFinite(brokerage) || brokerage < 0, 'Brokerage must be zero or greater.'],
+  ] as const).find(([invalid]) => invalid)?.[1];
+  const runDisabled = runMutation.isPending || instrumentScope !== 'single' || Boolean(inputError);
 
   // View state
   const [activeTab, setActiveTab] = useState<'equity' | 'drawdown' | 'trades' | 'monte_carlo'>('equity');
@@ -136,7 +148,7 @@ export function UnifiedBacktestPane() {
   };
 
   const handleRunBacktest = () => {
-    if (runMutation.isPending || instrumentScope !== 'single') return;
+    if (runDisabled) return;
     setResult(null);
     const activeSymbol = singleSymbol;
 
@@ -427,6 +439,9 @@ export function UnifiedBacktestPane() {
                 </button>
               ))}
             </div>
+            <div style={{ fontSize: 11, color: 'var(--k-ink-6)', marginBottom: 10 }}>
+              Historical replay supports one instrument per run.
+            </div>
 
             <div style={{ fontSize: 11, marginBottom: 8 }}>Portfolio replay is unavailable; select one instrument with exact historical coverage.</div>
             {/* Single Symbol View */}
@@ -617,6 +632,7 @@ export function UnifiedBacktestPane() {
               </label>
               <input
                 type="number"
+                aria-label="Lookback days"
                 min={3}
                 max={365}
                 value={lookbackDays}
@@ -634,6 +650,8 @@ export function UnifiedBacktestPane() {
               </label>
               <input
                 type="number"
+                aria-label="Starting capital"
+                min={1000}
                 step={10000}
                 value={startingCapital}
                 onChange={(e) => setStartingCapital(Number(e.target.value))}
@@ -646,6 +664,7 @@ export function UnifiedBacktestPane() {
               </label>
               <input
                 type="number"
+                aria-label="Lots"
                 min={1}
                 max={100}
                 value={numLots}
@@ -674,6 +693,8 @@ export function UnifiedBacktestPane() {
                   <label style={{ display: 'block', fontSize: 10, fontWeight: 700, color: 'var(--k-ink-6)', marginBottom: 2 }}>Stop (SL)</label>
                   <input
                     type="number"
+                    aria-label="Stop distance"
+                    step="any"
                     value={stopPoints ?? ''}
                     placeholder="Points"
                     onChange={(e) => setStopPoints(e.target.value ? Number(e.target.value) : undefined)}
@@ -684,6 +705,8 @@ export function UnifiedBacktestPane() {
                   <label style={{ display: 'block', fontSize: 10, fontWeight: 700, color: 'var(--k-ink-6)', marginBottom: 2 }}>Target (TP)</label>
                   <input
                     type="number"
+                    aria-label="Target distance"
+                    step="any"
                     value={targetPoints ?? ''}
                     placeholder="Points"
                     onChange={(e) => setTargetPoints(e.target.value ? Number(e.target.value) : undefined)}
@@ -694,6 +717,8 @@ export function UnifiedBacktestPane() {
                   <label style={{ display: 'block', fontSize: 10, fontWeight: 700, color: 'var(--k-ink-6)', marginBottom: 2 }}>Trail (TSL)</label>
                   <input
                     type="number"
+                    aria-label="Trailing stop distance"
+                    step="any"
                     value={trailPoints ?? ''}
                     placeholder="Points"
                     onChange={(e) => setTrailPoints(e.target.value ? Number(e.target.value) : undefined)}
@@ -714,6 +739,9 @@ export function UnifiedBacktestPane() {
                 <label style={{ display: 'block', fontSize: 10, fontWeight: 700, color: 'var(--k-ink-6)', marginBottom: 2 }}>Slippage (pts)</label>
                 <input
                   type="number"
+                  aria-label="Slippage points"
+                  min={0}
+                  max={20}
                   step={0.1}
                   value={slippagePoints}
                   onChange={(e) => setSlippagePoints(Number(e.target.value))}
@@ -724,6 +752,9 @@ export function UnifiedBacktestPane() {
                 <label style={{ display: 'block', fontSize: 10, fontWeight: 700, color: 'var(--k-ink-6)', marginBottom: 2 }}>Brokerage (₹/ord)</label>
                 <input
                   type="number"
+                  aria-label="Brokerage per order"
+                  min={0}
+                  step="any"
                   value={brokerage}
                   onChange={(e) => setBrokerage(Number(e.target.value))}
                   style={{ width: '100%', padding: '6px 8px', fontSize: 12, borderRadius: 'var(--sdl-radius-sm)', border: `1px solid ${k.border}`, boxSizing: 'border-box' }}
@@ -736,13 +767,18 @@ export function UnifiedBacktestPane() {
           </div>
 
           {/* Run Button */}
+          {inputError && (
+            <div role="alert" style={{ color: 'var(--k-text)', fontSize: 12, marginBottom: 8 }}>
+              {inputError}
+            </div>
+          )}
           <button
             onClick={handleRunBacktest}
-            disabled={runMutation.isPending}
+            disabled={runDisabled}
             style={{
-              width: '100%', padding: '12px', background: runMutation.isPending ? 'var(--k-faint-5)' : 'var(--k-brand)',
+              width: '100%', padding: '12px', background: runDisabled ? 'var(--k-faint-5)' : 'var(--k-brand)',
               color: 'var(--k-bg)', border: 'none', borderRadius: 'var(--sdl-radius-sm)', fontSize: 14, fontWeight: 700,
-              cursor: runMutation.isPending ? 'not-allowed' : 'pointer', transition: 'background 0.15s ease',
+              cursor: runDisabled ? 'not-allowed' : 'pointer', transition: 'background 0.15s ease',
             }}
           >
             {runMutation.isPending ? 'Fetching and validating history…' : '⚡ Run Backtest'}

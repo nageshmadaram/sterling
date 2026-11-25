@@ -616,6 +616,7 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
   ],
   "validation": [
     "Draft PR #835 https://github.com/nageshmadaram/sterling/pull/835. Initial implementation eb434b13356d3d86ad0b3e5221b684ac0c90c052.",
+    "20 targeted frontend tests passed across Unified Backtest and Price Rules. The Unified Backtest baseline had 2 stale assertions and 3 passing cases.",
     "202 targeted tests passed, including 54 Snapback intraday tests. Four existing TrueData and EMA route cases were deselected from the reconstructed source slice. All 23 candidate Python paths compiled by verified Git blob contents.",
     "Baseline reproductions include 24 exit evidence failures, 3 projection funding failures, 6 causal-signal failures, 18 request validation failures, 6 Kite candle boundary failures, 4 replay candle evidence failures, and 14 Adaptive Edge parameter or alias failures.",
     "CI health, full regression, runtime access, actual market replay, and economic acceptance remain open. No canonical closures, complete evidence packages or readiness gates verified."
