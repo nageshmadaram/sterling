@@ -296,3 +296,76 @@ def test_synthetic_rejects_duplicate_timestamps(monkeypatch):
             cfg=SterlingKiteEngineConfig(), trail_target="fast", qty=1,
             costs=bt.OptionCosts(), starting_capital=1000, iv=0.18,
             dte_days=7, bars_per_day=6, moneyness_offset_pct=0)
+
+
+@pytest.mark.parametrize("mode,minutes,deadline_minutes,expected_index", [
+    ("ultra_scalping", 1, 20, 21),
+    ("scalping", 3, 90, 31),
+    ("intraday", 30, 65, 3),
+])
+def test_policy_exit_uses_scheduled_open_at_or_before_deadline(monkeypatch, mode, minutes, deadline_minutes, expected_index):
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
+    from app.core import mode_execution, session_calendar
+    from app.services.kite_engine import market_hours
+    start = datetime(2026, 11, 23, 9, 15, tzinfo=ZoneInfo("Asia/Kolkata"))
+    ts = [int((start + timedelta(minutes=i * minutes)).timestamp() * 1000) for i in range(120)]
+    monkeypatch.setattr(session_calendar, "is_trading_session", lambda *a: True)
+    monkeypatch.setattr(market_hours, "entry_block_reason", lambda *a, **kw: "")
+    monkeypatch.setattr(mode_execution, "freeze_policy", lambda strategy, mode, now, **kw: {
+        "hard_exit_ms": int((now + timedelta(minutes=deadline_minutes)).timestamp()*1000),
+        "no_weekend_carry": False})
+    cfg = SterlingKiteEngineConfig(horizon_mode=mode, signal_timeframe_minutes=minutes)
+    assert bt._policy_exit_open(ts, 0, 1, cfg, exchange="NFO", expiry=None, cash_signal=False) == (expected_index, "")
+
+
+def test_policy_refuses_missing_scheduled_observation(monkeypatch):
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
+    from app.core import mode_execution, session_calendar
+    from app.services.kite_engine import market_hours
+    start = datetime(2026, 11, 23, 9, 15, tzinfo=ZoneInfo("Asia/Kolkata"))
+    ts = [int((start + timedelta(minutes=i)).timestamp()*1000) for i in range(40) if i != 21]
+    monkeypatch.setattr(session_calendar, "is_trading_session", lambda *a: True)
+    monkeypatch.setattr(market_hours, "entry_block_reason", lambda *a, **kw: "")
+    monkeypatch.setattr(mode_execution, "freeze_policy", lambda strategy, mode, now, **kw: {
+        "hard_exit_ms": int((now + timedelta(minutes=20)).timestamp()*1000),
+        "no_weekend_carry": False})
+    cfg = SterlingKiteEngineConfig(horizon_mode="ultra_scalping", signal_timeframe_minutes=1)
+    with pytest.raises(ValueError, match="Missing scheduled policy-exit candle"):
+        bt._policy_exit_open(ts, 0, 1, cfg, exchange="NFO", expiry=None, cash_signal=False)
+
+
+def test_synthetic_overnight_without_listed_expiry_is_refused(monkeypatch):
+    ts, o, h, l, c, _ = _controlled_replay(monkeypatch)
+    result = bt.run_synthetic(
+        timestamps_ms=ts, u_open=o, u_high=h, u_low=l, u_close=c,
+        cfg=SterlingKiteEngineConfig(horizon_mode="overnight", signal_timeframe_minutes=60),
+        trail_target="fast", qty=1, costs=bt.OptionCosts(), starting_capital=1000,
+        iv=0.18, dte_days=7, bars_per_day=6, moneyness_offset_pct=0, enforce_horizon=True)
+    assert not result.trades
+    assert result.policy_rejections == {"overnight_listed_expiry_unavailable": 1}
+
+
+def test_real_carry_missing_expiry_refuses_entry(monkeypatch):
+    ts, o, h, l, c, _ = _controlled_replay(monkeypatch)
+    result = bt.replay_premium_series(
+        timestamps_ms=ts, premium_open=o, premium_high=h, premium_low=l, premium_close=c,
+        cfg=SterlingKiteEngineConfig(horizon_mode="swing"), trail_target="fast",
+        qty=1, costs=bt.OptionCosts(), starting_capital=1000, enforce_horizon=True)
+    assert not result.trades
+    assert result.policy_rejections == {"listed_expiry_unavailable": 1}
+
+
+def test_policy_session_cap_refuses_without_inspecting_prices():
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    now = datetime(2026, 11, 23, 10, 0, tzinfo=ZoneInfo("Asia/Kolkata"))
+    ms = int(now.timestamp() * 1000)
+    cfg = SterlingKiteEngineConfig(horizon_mode="intraday", signal_timeframe_minutes=15)
+    rejections = {}
+    index, reason, day = bt._policy_admission(
+        [ms-900000, ms], 0, 1, cfg, exchange="NFO", expiry=None,
+        cash_signal=False, entries_by_day={now.date(): 3}, rejections=rejections)
+    assert (index, reason, day) == (None, "mode_daily_entry_cap", now.date())
+    assert rejections == {"mode_daily_entry_cap": 1}
