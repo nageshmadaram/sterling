@@ -16,12 +16,11 @@ Two invariants hold throughout:
   recorded observation, the same one admission reads. An operator refreshing a
   dashboard must not put a network call between a strategy and its order.
 
-Sterling is a live product with one execution mode. The release-certification,
-forward-sample and rehearsal gates are waived for this release: they are still
-read and shown (status values are unchanged) but each is marked advisory and
-none of them contributes to ``new_risk_allowed`` or to a lane's blockers. What
-does block is the real safety state -- the SafetySupervisor, the broker account
-binding, the kill switch and the lane's own live state.
+This aggregator reports legacy operational diagnostics, not final entry
+authorization. The authenticated API additionally binds the current strategy
+and mode to canonical release-entry permission. Legacy advisory evidence does
+not waive canonical certification. Real safety, broker binding and the
+master switch remain separate requirements.
 """
 from __future__ import annotations
 
@@ -515,7 +514,7 @@ def _originator_rows(permissions: dict[Any, dict[str, Any]]) -> list[dict[str, A
         rows.append({
             "lane_key": key,
             "family": key,
-            "mode": "gamma_unwind",
+            "mode": {"gamma_move": "gamma_native", "price_rules": "manual_plan"}[key],
             "lifecycle_state": "LIVE_MINIMUM" if origin.get("live_capable") else "BLOCKED",
             "identity_verdict": UNKNOWN,
             "shadow_verdict": UNKNOWN,
