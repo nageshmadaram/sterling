@@ -51,3 +51,22 @@ Readback and exact Git comparison are repository integrity evidence, not tests. 
 On an isolated disposable checkout, run existing CI commands (backend compile and pytest, frontend generated media styles, typecheck, Vitest, build, and regression gate). Capture actual collection counts, failures, environment, SHA, and log artifacts. Do not run against production DB or credentials. Resolve every divergent path and update the canonical issue register before claiming completeness. Do not merge, deploy, or enable trading without applicable release gates.
 
 Actual strategy profitability, cost settlement and cross-store crash recovery remain uncertified.
+
+
+## Consolidated continuation checkpoints
+
+The following commits are on the same draft PR #861. These are source-level repairs, not integrated test results.
+
+| Commit | Source repair | Verification |
+| --- | --- | --- |
+| 88e2dee5 | Strict dynamic-mode admission and frontend request type parity | GitHub readback; regression cases not executed |
+| 24ed9cb5 | Contradictory broker field aliases, zero-fill pricing and cancellation authority | GitHub readback; regression cases not executed |
+| 1b3b2195 | Timestamped capital evidence and account holds rechecked inside submission claim | GitHub readback; regression cases not executed |
+| b3ce5bcc | Strict broker ACK identity; quarantined replay; account-bound recovery and persistent uncertainty fences | GitHub readback; 13 regression cases added, not executed |
+| 9c072da8 | Strict shared risk commitment, reservation JSON and lot-sizing evidence | GitHub readback; 20 regression cases added, not executed |
+
+The reservation-first inventory read order and terminal-fill hold through exact-version projection acknowledgement were confirmed in source. Cross-store crash injection, durable recovery under I/O failure, stale process fencing and actual broker reconciliation remain unverified. No claim that all 14 divergent paths or 61 canonical records have been closed.
+
+Six workflow runs on 1b3b2195 reported failure; their root causes are unverified. At the initial readback of 9c072da8, no PR-triggered workflow runs were returned. Neither is a green regression result. Do not advance a readiness gate based on these observations.
+
+Remaining work should proceed as a single consolidated implementation and regression campaign, preserving the candidate branch and the original canonical issue register. In particular: complete semantic comparisons for the remaining overlapping files; verify cross-store recovery, identity and stale-fence behavior with fault injection; execute full backend/frontend suites and investigate actual CI failure logs; verify authentic historical datasets, cost settlement and paired out-of-sample research before making strategy-effectiveness claims. Keep live trading and production release unchanged.
