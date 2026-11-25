@@ -128,3 +128,30 @@ Additional candidate lifecycle findings, map to existing master execution/reconc
 - CV-10 P0/P1 conditional: persist CLOSED before calling calibration; failure/crash between steps, then replay sees was_closed=True and skips calibration. Fault injected after persistence and before calibration call; normal duplicate control records once. Need actual process-kill/restart and calibration store dedup verification. Durable idempotent close event/outbox or independently reconciled calibration projection; track actual vs proxy price separately.
 
 Cumulative targeted candidate defect probes across last three batches: 25 comparisons, 11 passes, 14 failures (6/14 before this batch; 5/11 now). Not overall application reliability; prior 20 isolated admission checks and earlier implementation tests are separate. No new exact-checkout test result, authentic data replay or broker-runtime verification. All G0–G9 gates remain unpassed; preserve 61 canonical investigation records until deduplicated reconciliation. Arc To-do live readback unavailable. No executable code changes, deployment or live actions.
+
+
+## Continuation — calibration durability, account identity and protection reconciliation
+
+Reopened the uploaded master DOCX (section 3 audit-only; sections 9 and 13 execution/reconciliation). No executable source changes. #833 pinned head 861c05c1fcdf63112bfc9facca635c5bb11a5e6e unchanged. Executed `python -m pytest -q -s /tmp/arc-audit-1125/test_lifecycle.py --tb=short`: **3 failed, 3 passed in 0.11s**. Four copied fragments matched remote FNV-1a and length before execution:
+- calibration.py blob 8d6c5f3863dab49e133c934b4df6b7b850da4826: record_trade 200/f76c344a, _persist_trade 389/6f40c585, record_position_close 883/8b6c687b.
+- positions.py blob 4388e4e12f564cbcfce020b34f535e4fd8fc15cc: register/get 289/ed49266b.
+Calibration used real temporary SQLite and a controlled in-memory deque; registry used stubbed load/persist. No production DB, broker, real account or external mutation.
+
+| Probe | Expected | Observed | Outcome |
+|---|---|---|---|
+| Successful calibration write | one row, True | one row, True | PASS |
+| Missing calibration table / write error | no false durable success | True, one volatile memory record; warning logged | FAIL |
+| Same logical close submitted twice to calibration boundary | one durable record | two identical rows | FAIL |
+| Nonfinite exit price | refuse, no row | refused, no row | PASS |
+| Same uid/symbol, distinct account IDs, direct register twice | both identities retained or collision refused | second record replaces first | FAIL |
+| Distinct users, same symbol | separate records | separate records | PASS |
+
+CV-10 extension (maps ARC-RCA-030/ST-01): persistence catches and logs SQLite errors without propagating a failure; record_position_close returns True anyway. A restart can lose the memory-only calibration sample. Repeated logical close input has no event key and inserts duplicates; does NOT prove that normal journal delivery calls the function twice. Existing caller's CLOSED transition guard reduces duplicates but has a crash gap already reproduced. Acceptance: explicit durable result, event-key uniqueness, replay idempotence and process restart recovery.
+
+CV-11 (map to ARC-RCA-038/ST-10): calibration service singleton uses one app DB; schema and record API carry pnl_pct/regime but no uid/account/mode or live-vs-simulation identity; source-level pooled sample confirmed, policy/consumer impact unverified. Require explicit approved pooling policy, per-tenant/track provenance, and sizing-consumer verification. Do not claim cross-tenant data exposure.
+
+CV-12 (conditional account-identity boundary): direct register/get key by uid+symbol, not account. Canonical register_pending in execution_lifecycle.py 48–69 explicitly rejects prior OPEN/PENDING account collision; consume_order also checks account/exchange/product and recover filters account. Therefore direct registry overwrite is reproduced, not a demonstrated canonical order bypass. Need trace all register callers, concurrency and account-switching behavior, especially closed/rejected replacement and historical reconciliation. Require account-qualified key or enforced single-owner invariant at storage boundary.
+
+CV-13 (protection recovery source-level review): _protect acquires account/user/symbol PROTECTION lease before _place_protection. _reconcile_pending_protection STOP_ACTIVE path invokes _place_protection directly despite its caller-owns-lease contract; recover calls it for account-owned pending rows. Possible same-trigger concurrent MODIFY with stale quantities or stop values, not confirmed duplicate creation. STOP_ABSENT path clears id/pending and calls lease-protected _protect. Unknown-id path retains uncertainty and requests halt; do not weaken it. Verify actual lower-level serialization, lease ownership, active exit claim, stale snapshot and partial-fill quantity before any repair. No broker fault-injection result yet.
+
+Cumulative targeted defect probes across four audit batches: 31 total, 14 pass, 17 fail. No overall app pass-rate claim, no new independent canonical defect count. Exact checkout/CI root cause, protection race integration, actual account isolation, and economic evidence remain unverified. Preserve all G0–G9 gates as not fully passed and the 61 canonical investigation records pending deduplicated reconciliation.
