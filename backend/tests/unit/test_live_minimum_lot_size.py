@@ -143,3 +143,36 @@ _AVG_SELL = SimpleNamespace(symbol="X", exchange="NFO", side="SELL")
 ])
 def test_averaging_down_requires_unambiguous_inventory(rows, request_obj, price, expected):
     assert gate._averaging_down(rows, request_obj, price) is expected
+
+
+@pytest.mark.parametrize("quantity,price,payload,capital,expected", [
+    (75, 100, {}, 7500, 100),
+    (75, 0, {"limit_price": 90}, 7500, 90),
+    (75, 0, {"price": 90}, None, 90),
+    (75, 0, {"entry_price": 90}, None, 90),
+    (75, 0, {"limit_price": 0, "price": 90}, None, 90),
+    (75, 0, None, None, None),
+    (75, 0, {}, 7500, None),
+    (75, None, {}, 7500, None),
+    (75, True, {}, 7500, None),
+    (75, "100", {}, 7500, None),
+    (75, float("nan"), {"price": 90}, 7500, None),
+    (75, float("inf"), {}, 7500, None),
+    (75, -1, {"price": 90}, 7500, None),
+    (75, 10**400, {}, 7500, None),
+    (75, 0, {"limit_price": "bad", "price": 90}, 7500, None),
+    (75, 0, {"price": True}, 7500, None),
+    (75, 0, {"price": float("inf")}, 7500, None),
+    (75, 0, ["bad"], 7500, None),
+    (75, 0, {}, True, None),
+    (True, 100, {}, 7500, None),
+    (75.5, 100, {}, 7500, None),
+    ("75", 100, {}, 7500, None),
+    (0, 100, {}, 7500, None),
+    (2**63, 100, {}, 7500, None),
+    (75, 100, {"entry_price": 90}, 7500, 100),
+])
+def test_unit_price_requires_explicit_finite_price_evidence(
+        quantity, price, payload, capital, expected):
+    request = SimpleNamespace(quantity=quantity, price=price, payload=payload)
+    assert gate._unit_price(request, capital) == expected

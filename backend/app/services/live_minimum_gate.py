@@ -141,16 +141,30 @@ def _order_value(request: Any, order_value: float | None) -> float | None:
 
 
 def _unit_price(request: Any, order_value: float | None) -> float | None:
-    for candidate in (getattr(request, "price", 0.0),
-                      *((request.payload or {}).get(k) for k in _PRICE_KEYS)):
-        try:
-            if candidate is not None and float(candidate) > 0:
-                return float(candidate)
-        except (TypeError, ValueError):
+    """Read explicit unit-price evidence; committed margin is not a price."""
+    quantity = getattr(request, "quantity", None)
+    if type(quantity) is not int or not 0 < quantity <= 2**63 - 1:
+        return None
+    payload = getattr(request, "payload", None)
+    if payload is not None and not isinstance(payload, Mapping):
+        return None
+    payload = payload or {}
+    for candidate in (getattr(request, "price", None),
+                      *(payload.get(k) for k in _PRICE_KEYS)):
+        if candidate is None:
             continue
-    quantity = int(getattr(request, "quantity", 0) or 0)
-    if order_value is not None and order_value > 0 and quantity > 0:
-        return order_value / quantity
+        if type(candidate) not in (int, float):
+            return None
+        try:
+            price = float(candidate)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        if not math.isfinite(price) or price < 0:
+            return None
+        if price > 0:
+            return price
+    # Capital can be margin, not the per-unit transaction value. Do not
+    # invent a price from that value when evaluating an existing position.
     return None
 
 
