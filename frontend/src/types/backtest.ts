@@ -64,6 +64,7 @@ export interface BacktestTrade {
   qty: number;
   lot_size?: number | null;
   lot_size_source?: string | null;
+  required_entry_capital?: number | null;
   sl_points?: number;
   tp_points?: number;
   reward_to_risk?: number;
@@ -113,6 +114,12 @@ export interface EquityPoint {
 
 export interface MonteCarloSummary {
   simulations: number;
+  method?: string | null;
+  seed?: number | null;
+  sample_trades?: number | null;
+  block_length?: number | null;
+  funding_rejection_path_pct?: number | null;
+  capital_exhaustion_path_pct?: number | null;
   mean_return_pct: number;
   median_return_pct: number;
   p5_return_pct: number;

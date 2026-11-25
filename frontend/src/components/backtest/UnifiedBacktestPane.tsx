@@ -1074,11 +1074,28 @@ export function UnifiedBacktestPane() {
                       🎲 Monte Carlo resampling (500 paths)
                     </div>
                     <div style={{ fontSize: 12, color: 'var(--k-ink-5)', marginBottom: 16 }}>
-                      Resamples completed trade P&L with replacement using a fixed seed. These are conditional scenario percentiles, not forecast probabilities or confidence bounds. Serial dependence, position sizing and margin constraints are not replayed.
+                      Resamples contiguous blocks of completed trade P&L and modelled entry funding. Unaffordable trades are skipped; nonpositive equity stops further trading. These are conditional stress scenarios, not forecasts or confidence bounds. Intratrade risk and actual margin are not modelled.
                     </div>
 
                     {result.monte_carlo ? (
                       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14 }}>
+                        {result.monte_carlo.block_length != null && (
+                          <div style={{ gridColumn: '1 / -1', fontSize: 12, color: 'var(--k-ink-6)' }}>
+                            {result.monte_carlo.sample_trades} sample trades · Block length {result.monte_carlo.block_length} · Seed {result.monte_carlo.seed}
+                          </div>
+                        )}
+                        {result.monte_carlo.funding_rejection_path_pct != null && (
+                          <div style={{ background: 'var(--k-surface-2)', padding: 14, borderRadius: 6 }}>
+                            <div style={{ fontSize: 11, fontWeight: 700 }}>Paths with funding rejection</div>
+                            <div style={{ fontSize: 20, fontWeight: 800 }}>{fmt(result.monte_carlo.funding_rejection_path_pct)}%</div>
+                          </div>
+                        )}
+                        {result.monte_carlo.capital_exhaustion_path_pct != null && (
+                          <div style={{ background: 'var(--k-surface-2)', padding: 14, borderRadius: 6 }}>
+                            <div style={{ fontSize: 11, fontWeight: 700 }}>Paths with capital exhaustion</div>
+                            <div style={{ fontSize: 20, fontWeight: 800 }}>{fmt(result.monte_carlo.capital_exhaustion_path_pct)}%</div>
+                          </div>
+                        )}
                         <div style={{ background: 'var(--k-surface-2)', padding: 14, borderRadius: 6, border: '1px solid var(--k-hairline-3)' }}>
                           <div style={{ fontSize: 11, color: 'var(--k-ink-6)', textTransform: 'uppercase', fontWeight: 700 }}>Mean Resampled Return</div>
                           <div style={{ fontSize: 20, fontWeight: 800, color: result.monte_carlo.mean_return_pct >= 0 ? 'var(--k-green-deep)' : 'var(--k-red-crimson)', marginTop: 4 }}>

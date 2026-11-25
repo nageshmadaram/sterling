@@ -616,6 +616,7 @@ def run_unified_backtest(
                     "lot_size": trade_lot,
                     "lot_size_source": trade_src,
                     "entry_fee": entry_fee,
+                    "required_entry_capital": required,
                     "exit_legs": [],
                 }
             else:
@@ -791,6 +792,7 @@ def run_unified_backtest(
                         qty=total_qty,
                         lot_size=current_trade["lot_size"],
                         lot_size_source=current_trade["lot_size_source"],
+                        required_entry_capital=current_trade["required_entry_capital"],
                         sl_points=round(sl_d, 2),
                         tp_points=round(tp_d, 2),
                         reward_to_risk=rr_achieved,
@@ -914,8 +916,10 @@ def run_unified_backtest(
             "CAGR uses actual elapsed time (unrepresentable annualization is not reported as a gain).",
             "Sharpe/Sortino use observed session-end equity and a zero benchmark. Undefined ratios "
             "are null, not zero. Missing sessions are not reconstructed. Break-even trades are separate.",
-            "Monte Carlo is an IID fixed-quantity P&L bootstrap with replacement, not a forecast or "
-            "confidence interval; serial dependence, changing position size and margin constraints are not modelled.",
+            "Monte Carlo resamples contiguous blocks of paired fixed-quantity P&L and modelled entry funding. "
+            "Unaffordable entries are skipped; nonpositive equity stops new trades, retaining debt. "
+            "Block length is heuristic; these are conditional stress scenarios, not forecasts. "
+            "Intratrade risk, changing position sizes, unobserved signals and historical margin are not modelled.",
             f"Funding admission rejected {rejected_funding} entries; leverage was not assumed.",
             (f"{expired_entries} intraday entries expired before a contiguous same-day opening "
              "within the exit deadline." if bar_interval is not None else None),
@@ -1095,36 +1099,70 @@ def _compute_metrics(
     )
 
 
-def _run_monte_carlo(trades: List[BacktestTradeLog], starting_capital: float, n_sims: int = 500) -> MonteCarloResult:
-    pnls = np.array([t.net_pnl for t in trades])
+def _bootstrap_indices(rng, n_trades: int, block_length: int) -> np.ndarray:
+    """Sample overlapping contiguous blocks without inventing end-to-start adjacency."""
+    n_blocks = (n_trades + block_length - 1) // block_length
+    starts = rng.integers(0, n_trades - block_length + 1, size=n_blocks)
+    return (starts[:, None] + np.arange(block_length)).reshape(-1)[:n_trades]
+
+
+def _stress_path(pnls: np.ndarray, funding: np.ndarray, indices: np.ndarray,
+                 starting_capital: float) -> tuple[float, float, bool, bool]:
+    equity = hwm = starting_capital
+    max_drawdown = 0.0
+    funding_rejected = False
+    for index in indices:
+        if equity <= 0:
+            break  # no further exposure once capital is exhausted
+        if equity < funding[index]:
+            funding_rejected = True
+            continue
+        equity += pnls[index]
+        if not math.isfinite(equity):
+            raise ValueError("Nonfinite resampled equity")
+        hwm = max(hwm, equity)
+        max_drawdown = max(max_drawdown, (hwm - equity) / hwm * 100.0)
+    # Do not clip debt at zero. A gap on a short future can exceed deposited funds.
+    return ((equity - starting_capital) / starting_capital * 100.0,
+            max_drawdown, funding_rejected, equity <= 0)
+
+
+def _run_monte_carlo(trades: List[BacktestTradeLog], starting_capital: float,
+                     n_sims: int = 500, *, block_length: Optional[int] = None) -> MonteCarloResult:
+    pnls = np.asarray([t.net_pnl for t in trades], dtype=float)
+    requirements = [t.required_entry_capital for t in trades]
+    if any(value is None for value in requirements):
+        raise ValueError("Missing resampled entry funding evidence")
+    funding = np.asarray(requirements, dtype=float)
     n_trades = len(pnls)
-    final_returns = []
-    max_dds = []
+    if (not n_trades or type(n_sims) is not int or n_sims <= 0
+            or not math.isfinite(starting_capital) or starting_capital <= 0
+            or not np.isfinite(pnls).all() or not np.isfinite(funding).all()
+            or (funding <= 0).any()):
+        raise ValueError("Invalid resampling evidence")
+    if block_length is None:
+        block_length = min(n_trades, max(1, math.ceil(math.sqrt(n_trades))))
+    if type(block_length) is not int or not 1 <= block_length <= n_trades:
+        raise ValueError("Invalid bootstrap block length")
 
-    # Isolated RNG keeps replay deterministic without mutating global NumPy state.
     rng = np.random.default_rng(42)
-    for _ in range(n_sims):
-        resampled_pnl = rng.choice(pnls, size=n_trades, replace=True)
-        # Opening equity is a real high-water mark even if the first trade loses.
-        equity_path = np.concatenate(([starting_capital], np.cumsum(resampled_pnl) + starting_capital))
-        ret_pct = ((equity_path[-1] - starting_capital) / starting_capital) * 100.0
-        final_returns.append(ret_pct)
-
-        hwm = np.maximum.accumulate(equity_path)
-        dd = (hwm - equity_path) / hwm * 100.0
-        max_dds.append(np.max(dd))
-
-    final_returns = np.array(final_returns)
-    max_dds = np.array(max_dds)
-
+    outcomes = [_stress_path(pnls, funding, _bootstrap_indices(rng, n_trades, block_length),
+                             starting_capital) for _ in range(n_sims)]
+    final_returns, max_dds, funding_rejected, exhausted = np.asarray(outcomes, dtype=float).T
     return MonteCarloResult(
         simulations=n_sims,
+        method="moving_block_funding_aware_v1",
+        seed=42,
+        sample_trades=n_trades,
+        block_length=block_length,
         mean_return_pct=round(float(np.mean(final_returns)), 2),
         median_return_pct=round(float(np.median(final_returns)), 2),
         p5_return_pct=round(float(np.percentile(final_returns, 5)), 2),
         p95_return_pct=round(float(np.percentile(final_returns, 95)), 2),
         p95_max_drawdown_pct=round(float(np.percentile(max_dds, 95)), 2),
         prob_profit_pct=round(float(np.mean(final_returns > 0) * 100.0), 2),
+        funding_rejection_path_pct=round(float(np.mean(funding_rejected) * 100.0), 2),
+        capital_exhaustion_path_pct=round(float(np.mean(exhausted) * 100.0), 2),
     )
 
 

@@ -104,6 +104,7 @@ class BacktestTradeLog(BaseModel):
     qty: int
     lot_size: Optional[int] = None
     lot_size_source: Optional[str] = None
+    required_entry_capital: Optional[float] = None
     sl_points: Optional[float] = None
     tp_points: Optional[float] = None
     reward_to_risk: Optional[float] = None
@@ -153,6 +154,12 @@ class EquityPoint(BaseModel):
 
 class MonteCarloResult(BaseModel):
     simulations: int
+    method: Optional[str] = None
+    seed: Optional[int] = None
+    sample_trades: Optional[int] = None
+    block_length: Optional[int] = None
+    funding_rejection_path_pct: Optional[float] = None
+    capital_exhaustion_path_pct: Optional[float] = None
     mean_return_pct: float
     median_return_pct: float
     p5_return_pct: float

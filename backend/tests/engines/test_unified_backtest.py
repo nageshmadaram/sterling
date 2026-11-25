@@ -218,7 +218,7 @@ def test_monte_carlo_drawdown_includes_starting_equity():
     from types import SimpleNamespace
     from app.engines.backtest.unified_engine import _run_monte_carlo
 
-    trades = [SimpleNamespace(net_pnl=-10.0) for _ in range(5)]
+    trades = [SimpleNamespace(net_pnl=-10.0, required_entry_capital=1.0) for _ in range(5)]
     result = _run_monte_carlo(trades, 100.0, n_sims=10)
     assert result.p95_max_drawdown_pct == 50.0
     assert result.mean_return_pct == -50.0
@@ -229,7 +229,7 @@ def test_monte_carlo_does_not_mutate_numpy_global_rng():
     import numpy as np
     from app.engines.backtest.unified_engine import _run_monte_carlo
 
-    trades = [SimpleNamespace(net_pnl=float(x)) for x in (-10, 5, 20, -2, 1)]
+    trades = [SimpleNamespace(net_pnl=float(x), required_entry_capital=1.0) for x in (-10, 5, 20, -2, 1)]
     before = np.random.get_state()
     first = _run_monte_carlo(trades, 100.0, n_sims=10)
     second = _run_monte_carlo(trades, 100.0, n_sims=10)
@@ -504,3 +504,46 @@ def test_cagr_overflow_is_not_false_zero():
     result = _compute_metrics([SimpleNamespace(net_pnl=100.0, friction_cost=0.0)], 100.0, 200.0,
                               start_dt=pd.Timestamp("2026-05-04 09:15"), end_dt=pd.Timestamp("2026-05-04 09:16"))
     assert result.cagr_pct is None and result.calmar_ratio is None
+
+
+def test_bootstrap_resamples_contiguous_nonwrapping_blocks():
+    from app.engines.backtest.unified_engine import _bootstrap_indices
+    indices = _bootstrap_indices(np.random.default_rng(42), 10, 3)
+    assert len(indices) == 10
+    assert np.all((indices >= 0) & (indices < 10))
+    assert np.all(np.diff(indices[:9].reshape(3, 3), axis=1) == 1)
+
+
+def test_stress_path_skips_unaffordable_trade_without_crediting_profit():
+    from app.engines.backtest.unified_engine import _stress_path
+    result = _stress_path(np.array([-30., 200., 5.]), np.array([100., 80., 50.]),
+                          np.arange(3), 100.)
+    assert result == (-25., 30., True, False)
+
+
+def test_stress_path_stops_at_exhaustion_and_preserves_debt():
+    from app.engines.backtest.unified_engine import _stress_path
+    result = _stress_path(np.array([-120., 300.]), np.array([100., 1.]),
+                          np.arange(2), 100.)
+    assert result == (-120., 120., False, True)
+
+
+def test_monte_carlo_reports_exhaustion_and_funding_rejection_paths():
+    from types import SimpleNamespace
+    from app.engines.backtest.unified_engine import _run_monte_carlo
+    insolvent = [SimpleNamespace(net_pnl=-120., required_entry_capital=100.)] * 5
+    report = _run_monte_carlo(insolvent, 100., n_sims=10)
+    assert report.capital_exhaustion_path_pct == 100.
+    assert report.mean_return_pct == -120.
+    unfunded = [SimpleNamespace(net_pnl=10., required_entry_capital=200.)] * 5
+    report = _run_monte_carlo(unfunded, 100., n_sims=10)
+    assert report.funding_rejection_path_pct == 100.
+    assert report.mean_return_pct == 0.
+
+
+@pytest.mark.parametrize("funding", [None, 0., float("nan"), -1.])
+def test_monte_carlo_requires_positive_finite_funding(funding):
+    from types import SimpleNamespace
+    from app.engines.backtest.unified_engine import _run_monte_carlo
+    with pytest.raises(ValueError):
+        _run_monte_carlo([SimpleNamespace(net_pnl=10., required_entry_capital=funding)], 100.)
