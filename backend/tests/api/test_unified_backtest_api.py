@@ -2,15 +2,29 @@
 API endpoint tests for the Unified Multi-Strategy Backtesting route.
 """
 
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from app.api.v1.endpoints.backtest import router
+from app.api.v1.endpoints import backtest
+from app.core.auth import UserContext, get_current_user
+
+
+@pytest.fixture(autouse=True)
+def history_clock(monkeypatch):
+    as_of = datetime(2026, 11, 25, 16, tzinfo=ZoneInfo("Asia/Kolkata"))
+    monkeypatch.setattr(backtest, "_historical_now", lambda: as_of)
 
 
 def get_client() -> TestClient:
     app = FastAPI()
-    app.include_router(router, prefix="/api/v1")
+    app.include_router(backtest.router, prefix="/api/v1")
+    app.dependency_overrides[get_current_user] = lambda: UserContext(
+        user_id="test-backtest-owner", username="test-backtest-owner", role="user"
+    )
     return TestClient(app)
 
 
@@ -46,7 +60,7 @@ def _history_bars():
 
     start = datetime(2026, 11, 19, 9, 15)
     candles = []
-    for i in range(120):
+    for i in range(60):
         price = 24500.0 + (i % 13) * 1.5 + i * 0.3
         candles.append({
             "timestamp": (start + timedelta(minutes=5 * i)).isoformat(),
@@ -101,7 +115,7 @@ def test_unified_truedata_source_with_explicit_stub_provider(monkeypatch):
             assert kwargs["username"] == "test-account"
 
         async def get_bars(self, symbol, *, start, end, interval):
-            assert symbol == "BANKNIFTY-I"
+            assert symbol == "BANKNIFTY"
             assert interval == "5min"
             return _history_bars()
 
@@ -215,6 +229,18 @@ def test_adaptive_edge_comparison_rejects_provider_outage():
     })
     assert response.status_code == 503
     assert "HISTORICAL_DATA_UNAVAILABLE" in response.json()["detail"]
+
+
+def test_adaptive_edge_comparison_rejects_another_strategy_before_history(monkeypatch):
+    async def forbidden(*args, **kwargs):
+        raise AssertionError("invalid comparison reached the history loader")
+
+    monkeypatch.setattr(backtest, "_load_backtest_candles", forbidden)
+    response = get_client().post("/api/v1/backtest/adaptive-edge/compare", json={
+        "strategy": "supertrend",
+    })
+    assert response.status_code == 422
+    assert "requires the adaptive_edge strategy" in response.json()["detail"]
 
 
 def test_unknown_strategy_rejected_before_any_data_loader(monkeypatch):

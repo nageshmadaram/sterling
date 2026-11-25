@@ -12,6 +12,34 @@ _UNIFIED_CONTRACT_TYPES = {
     "options_otm_1", "options_otm_2", "options_deep_otm",
 }
 
+
+class AdaptiveEdgeBacktestParams(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
+
+    strategy_version: Literal["v1_baseline", "v2_hardened"] = "v2_hardened"
+    vol_surge_mult: float = Field(default=1.8, gt=0)
+    atr_mult: float = Field(default=1.35, gt=0)
+    min_body_ratio: float = Field(default=0.70, ge=0, le=1)
+    tranche_a_r: float = Field(default=1.0, gt=0)
+    stagnation_bars: int = Field(default=6, ge=1)
+
+    @model_validator(mode="before")
+    @classmethod
+    def normalize_version_alias(cls, value):
+        if isinstance(value, dict) and "version" in value:
+            value = dict(value)
+            version = value.pop("version")
+            if value.setdefault("strategy_version", version) != version:
+                raise ValueError("Adaptive Edge strategy_version and version disagree")
+        return value
+
+    @model_validator(mode="after")
+    def validate_version_parameters(self):
+        if self.strategy_version == "v1_baseline" and self.model_fields_set - {"strategy_version"}:
+            raise ValueError("Adaptive Edge V1 accepts only its fixed baseline parameters")
+        return self
+
+
 class UnifiedBacktestRequest(BaseModel):
     model_config = ConfigDict(allow_inf_nan=False, revalidate_instances="always")
 
@@ -69,12 +97,15 @@ class UnifiedBacktestRequest(BaseModel):
     strategy_params: Dict[str, Any] = Field(default_factory=dict, description="Custom hyperparameters for selected strategy")
 
     @model_validator(mode="after")
-    def validate_contract_type(self):
+    def validate_strategy_configuration(self):
         supported = (
             _EMA_CONTRACT_TYPES if self.strategy == "ema_trend" else _UNIFIED_CONTRACT_TYPES
         )
         if self.contract_type not in supported:
             raise ValueError(f"Unsupported contract_type for {self.strategy}: {self.contract_type}")
+        if self.strategy == "adaptive_edge":
+            params = AdaptiveEdgeBacktestParams.model_validate(self.strategy_params)
+            self.strategy_params = params.model_dump(exclude_unset=True)
         return self
 
 

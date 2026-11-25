@@ -603,7 +603,7 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
   "title": "Sterling Arc integrated strategy implementation",
   "branch": "candidate/arc-implementation-20261125",
   "goal": "Integrate the three verified candidates and close the Arc canonical backlog with test evidence.",
-  "scope": "W0–W5 and E1–E6 from audit PR #829, starting with candidate integration and CV-61 exit evidence. Candidate validation is recorded in docs/qa/2026-11-25/arc-implementation-tracker.md.",
+  "scope": "W0–W5 and E1–E6 from audit PR #829, starting with candidate integration and CV-61 exit evidence. Evidence and canonical worklist at docs/qa/2026-11-25/arc-implementation-tracker.md.",
   "blocker": "The configured Sterling runtime and authenticated To-do database are unavailable. The cloud box reports an empty wallet. Direct private Git access has no credentials here. CI job logs return BlobNotFound and CI failure cause is unknown.",
   "plan": [
     "Create a branch from verified main with the exact three candidate trees combined.",
@@ -615,10 +615,10 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
     "Run the exit resolution regression on the isolated checkout and check that incomplete broker evidence stays unresolved."
   ],
   "validation": [
-    "Integration commit c53216e5bb62d6f2b8304adbb34a4b15b0792f65, based on main b535eca9bbcfc840f6f421404b0b447d9b925552, has 30 exact candidate code paths plus this deferred work record.",
-    "Exit evidence tests: 11 passed and 24 failed before the change. All 35 new exit cases and 4 existing entry/exit cases pass after it.",
-    "Projection handoff tests: 1 passed and 3 failed before the change, then 4 passed. Causal-signal cases: 10 passed and 6 failed before the change, then 16 passed. Request validation: 1 passed and 18 failed before the change, then 19 passed.",
-    "Combined targeted regression: 108 passed, including 30 existing unified backtest tests and 4 existing fill-reconciliation tests. All 23 candidate Python paths compiled. Full app checkout, CI failure diagnosis, actual broker and market data, frontend workflows and economic validation are pending."
+    "Draft PR #835 https://github.com/nageshmadaram/sterling/pull/835. Initial implementation eb434b13356d3d86ad0b3e5221b684ac0c90c052.",
+    "202 targeted tests passed, including 54 Snapback intraday tests. Four existing TrueData and EMA route cases were deselected from the reconstructed source slice. All 23 candidate Python paths compiled by verified Git blob contents.",
+    "Baseline reproductions include 24 exit evidence failures, 3 projection funding failures, 6 causal-signal failures, 18 request validation failures, 6 Kite candle boundary failures, 4 replay candle evidence failures, and 14 Adaptive Edge parameter or alias failures.",
+    "CI health, full regression, runtime access, actual market replay, and economic acceptance remain open. No canonical closures, complete evidence packages or readiness gates verified."
   ],
   "reconciliation": "Find or create the live Arc To-do item, save implementation progress and verification results, and read back the real ID."
 }

@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import math
 import time
-from datetime import date, datetime, timezone
+from datetime import date, datetime
 from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
@@ -31,6 +31,7 @@ from app.services import lot_sizes as _lot_sizes
 from app.services import snapback_costs_v2 as _v2
 from app.services.simulation import charges as _charges
 from app.schemas.backtest import (
+    AdaptiveEdgeBacktestParams,
     BacktestTradeLog,
     EquityPoint,
     MonteCarloResult,
@@ -162,7 +163,7 @@ def generate_strategy_signals(
 
     elif strategy == "adaptive_edge":
         # Multi-Regime Microstructure: Daily-Anchored VWAP + Value Area High/Low Breakout + Dynamic Volatility Surge
-        version = (params or {}).get("strategy_version") or (params or {}).get("version") or "v2_hardened"
+        config = AdaptiveEdgeBacktestParams.model_validate(params)
         atr = calculate_atr(df, 14)
         bar_range = high - low
 
@@ -185,7 +186,7 @@ def generate_strategy_signals(
         vwap = (session_value / session_volume.where(session_volume.gt(0))).fillna(ema20)
         vol_ma = volume.rolling(20, min_periods=5).mean()
 
-        if version == "v1_baseline":
+        if config.strategy_version == "v1_baseline":
             # Legacy V1: Standard volume surge, unrestricted morning hours, no wick filter
             vol_surge = (volume > vol_ma * 1.25) | (bar_range > atr * 1.2)
 
@@ -195,9 +196,9 @@ def generate_strategy_signals(
         else:
             # Production-Hardened V2:
             # Tuned parameters with empirical defaults from 4,528 permutation sweep:
-            vol_mult = float((params or {}).get("vol_surge_mult", 1.8))
-            atr_mult = float((params or {}).get("atr_mult", 1.35))
-            min_body = float((params or {}).get("min_body_ratio", 0.70))
+            vol_mult = config.vol_surge_mult
+            atr_mult = config.atr_mult
+            min_body = config.min_body_ratio
 
             # 1. Volume Surge + Expansion
             vol_surge = (volume > vol_ma * vol_mult) | (bar_range > atr * atr_mult)
@@ -449,19 +450,20 @@ def run_unified_backtest(
     if "volume" in df.columns:
         df["volume"] = pd.to_numeric(df["volume"], errors="coerce").fillna(0.0)
     else:
-        df["volume"] = 1000.0
+        df["volume"] = 0.0
 
     if "timestamp" in df.columns:
         df["dt"] = pd.to_datetime(df["timestamp"])
     elif "date" in df.columns:
         df["dt"] = pd.to_datetime(df["date"])
     else:
-        tf_offset_map = {"1m": "1min", "3m": "3min", "5m": "5min", "15m": "15min", "30m": "30min", "1h": "1h", "day": "1D"}
-        pd_freq = tf_offset_map.get(req.timeframe, "5min")
-        df["dt"] = pd.date_range(end=pd.Timestamp.now(tz=timezone.utc), periods=len(df), freq=pd_freq)
+        raise ValueError("Missing candle timestamps")
+    if df["dt"].isna().any():
+        raise ValueError("Missing candle timestamps")
+    if df["dt"].duplicated().any():
+        raise ValueError("Duplicate candle timestamps")
 
-    df.sort_values("dt", inplace=True)
-    df.reset_index(drop=True, inplace=True)
+    df = df.sort_values("dt", ignore_index=True)
 
     # Lot size is resolved per trade by ENTRY date (exchange revisions mid-range), so
     # ``total_qty`` is set when a position opens. Validate up front so an unknown symbol
@@ -1026,9 +1028,12 @@ def run_adaptive_edge_comparison(
 
     Returns side-by-side backtest results and attribution deltas.
     """
-    # 1. Run V1 Legacy Baseline
-    v1_params = dict(req.strategy_params or {})
-    v1_params["strategy_version"] = "v1_baseline"
+    req = UnifiedBacktestRequest.model_validate(req)
+    if req.strategy != "adaptive_edge":
+        raise ValueError("Adaptive Edge comparison requires the adaptive_edge strategy")
+
+    # V1 has a fixed baseline. V2 retains the request's validated tuning.
+    v1_params = {"strategy_version": "v1_baseline"}
     req_v1 = req.model_copy(update={"strategy_params": v1_params})
     res_v1 = run_unified_backtest(candles, req_v1, data_source_label=data_source_label)
 

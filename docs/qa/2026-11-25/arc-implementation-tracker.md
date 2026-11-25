@@ -1,6 +1,6 @@
 # Sterling Arc implementation tracker
 
-Snapshot 25 November 2026. Branch `candidate/arc-implementation-20261125`. Verified main `b535eca9bbcfc840f6f421404b0b447d9b925552`. Integration commit `c53216e5bb62d6f2b8304adbb34a4b15b0792f65`. The working change set is the commit containing this file.
+Snapshot 25 November 2026. Branch `candidate/arc-implementation-20261125`. Verified main `b535eca9bbcfc840f6f421404b0b447d9b925552`. Integration commit `c53216e5bb62d6f2b8304adbb34a4b15b0792f65`. The working change set is the commit containing this file. [Draft PR #835](https://github.com/nageshmadaram/sterling/pull/835).
 
 ## Baseline and evidence
 
@@ -13,9 +13,16 @@ The [pinned audit package](https://github.com/nageshmadaram/sterling/tree/d21423
 | CV-28/29 signal causality | 10 passed, 6 failed | 16 passed |
 | CV-52/53/54 request validation | 1 passed, 18 failed | 19 passed |
 | Existing fill reconciliation and unified backtest modules | Baseline existing unified backtest 30 passed. Existing fill module not completely run at baseline. | 34 passed |
-| Combined targeted run | Separate baseline runs per group | 108 passed, 624 warnings |
+| CV-51 Kite historical candle boundaries | 1 passed, 6 failed | 7 passed |
+| Direct replay candle evidence | 0 passed, 4 failed | 4 passed |
+| CV-55 Adaptive Edge parameters and version alias | 2 passed, 14 failed | 16 passed |
+| Existing Snapback intraday replay | Baseline not rerun | 54 passed |
+| HTTP route contracts with isolated providers and auth fixture | Baseline not rerun | 13 passed, 4 TrueData/EMA cases deselected |
+| Combined targeted run | Separate baseline runs per group | 202 passed, 4 deselected, 661 warnings |
 
-The tests imported pinned repository Python modules from a reconstructed source slice. They used a disposable SQLite database, fixture broker histories and synthetic candles for software checks. Python 3.12.14, SQLite 3.53.1, pytest 9.1.1, pandas 3.1.0 and NumPy 2.5.3. The 23 Python paths from the original candidates also passed byte-compilation using their verified Git blob contents. The pandas deprecation warnings were present in the baseline unified-backtest run.
+The tests imported pinned repository Python modules from a reconstructed source slice. They used a disposable SQLite database, fixture broker histories and synthetic candles for software checks. Python 3.12.14, SQLite 3.53.1, pytest 9.1.1, pandas 3.1.0 and NumPy 2.5.3. The 23 Python paths from the original candidates also passed byte-compilation using their verified Git blob contents. The targeted suite used the actual repository loader and router with fixture providers and test authentication. Pandas emitted pre-existing boolean inversion warnings.
+
+Kite requests use IST bounds. The loader rejects out-of-window and off-session candles or timestamps off the requested interval grid. It skips a current candle until its configured session-relative close. Kite candle validation uses Sterling's versioned cash-market calendar, which currently verifies 2026 only. Sparse coverage and exact provider interval attribution still need authentic evidence. TrueData now requests documented index aliases for index symbols and uses bounded IST dates. Its completed-bar labeling, account entitlement, coverage, and transport tests remain open. [Kite history contract](https://kite.trade/docs/connect/v3/historical/). [TrueData index aliases](https://feedback.truedata.in/knowledge-base/article/list-of-all-indices). [TrueData continuous futures symbols](https://feedback.truedata.in/knowledge-base/article/symbols-format-truedata-velocity).
 
 The shared allocation handoff reads reservations ahead of inventory and conservatively double-counts during overlap. The physical account versus owner allocation policy stays open pending binding checks in the actual runtime. The exact order endpoint supplies the scope for history fixtures omitting order ID. Supplied trades require order ID and unique trade ID. History average and weighted execution price are compared with a half-paise absolute tolerance for rounding. The V1/V2 volume-free VWAP path retains the prior EMA proxy until the current session has positive cumulative volume.
 
@@ -31,7 +38,10 @@ python -m pytest -q tests/services/test_canonical_fill_reconciliation.py \
   tests/services/test_exit_settlement_evidence.py \
   tests/services/test_reservation_projection_capital.py \
   tests/engines/test_unified_backtest.py tests/engines/test_unified_signal_causality.py \
-  tests/engines/test_unified_backtest_request_validation.py
+  tests/engines/test_unified_backtest_request_validation.py tests/engines/test_unified_candle_evidence.py \
+  tests/engines/test_adaptive_edge_backtest_parameters.py tests/engines/snapback/test_intraday.py \
+  tests/api/test_kite_history_boundaries.py
+python -m pytest -q tests/api/test_unified_backtest_api.py -k 'not truedata and not ema_provider_mismatch and not ema_unified_backtest'
 python -m pytest tests/ -q --tb=short
 ```
 
@@ -84,7 +94,7 @@ Full checkout is blocked here by missing private Git credentials and the exhaust
 | ARC-RCA-061 | W2 | P0 | Cross-day loss and cooldown | #831 integrated. Evidence package pending. |
 | ARC-RCA-032 | W2 | P2 | Risk UI cap | Open. No new targeted verification. |
 | ARC-RCA-053 | W2 | P2 | EMA risk units | Strict backtest request tests pass. Fill-projection capital handoff also verified with isolated SQLite. Full risk and operator acceptance pending. |
-| ARC-RCA-001 | W3 | P0 | Data provenance / shared loader | #830 integrated. Provider, route and operator acceptance pending. |
+| ARC-RCA-001 | W3 | P0 | Data provenance / shared loader | #830 integrated. CV-51 Kite time bounds and completed-bar fixture tests pass. Authentic provider evidence pending. |
 | ARC-RCA-002 | W3 | P0 | Instrument identity | #830 integrated. Provider, route and operator acceptance pending. |
 | ARC-RCA-003 | W3 | P0 | Portfolio semantics | #830 integrated. Provider, route and operator acceptance pending. |
 | ARC-RCA-004 | W3 | P0 | Provenance display | #830 integrated. Provider, route and operator acceptance pending. |
@@ -92,7 +102,7 @@ Full checkout is blocked here by missing private Git credentials and the exhaust
 | ARC-RCA-016 | W3 | P0 | Trailing chronology | #831 integrated. Evidence package pending. |
 | ARC-RCA-017 | W3 | P0 | Tranche accounting | #831 integrated. Evidence package pending. |
 | ARC-RCA-018 | W3 | P0 | Equity and terminal exposure | #831 integrated. Evidence package pending. |
-| ARC-RCA-019 | W3 | P0 | Fabricated volume | CV-28/29 signal causality checks pass. Provider semantics, inferred input removal and live parity pending. |
+| ARC-RCA-019 | W3 | P0 | Fabricated volume | Causal signal and missing-volume tests pass. Provider volume capability and full research validation pending. |
 | ARC-RCA-020 | W3 | P0 | Inferred timestamps | CV-28/29 signal causality checks pass. Provider semantics, inferred input removal and live parity pending. |
 | ARC-RCA-007 | W3 | P1 | Signal definitions and parity | CV-28/29 signal causality checks pass. Provider semantics, inferred input removal and live parity pending. |
 | ARC-RCA-008 | W3 | P1 | Determinism | Open. No new targeted verification. |
