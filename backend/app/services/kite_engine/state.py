@@ -85,14 +85,29 @@ def get_effective_config(uid: str) -> EngineConfigModel:
     from app.services.shared_risk import supertrend_config
     return supertrend_config(uid, get_config(uid))
 
-def set_config(uid: str, cfg: EngineConfigModel) -> EngineConfigModel:
+def config_for_mutation(uid: str) -> tuple[EngineConfigModel, str]:
+    """Read durable configuration for an authenticated authoring operation."""
+    from fastapi import HTTPException
+
+    try:
+        raw = db.get_config_strict(f"kite_engine_config_{uid}")
+        current = EngineConfigModel.model_validate_json(raw) if raw else EngineConfigModel()
+    except Exception as exc:
+        raise HTTPException(503, "Stored SuperTrend configuration unavailable; save refused") from exc
+    return current, raw
+
+
+def set_config(uid: str, cfg: EngineConfigModel, *,
+               expected_raw: str | None = None) -> EngineConfigModel:
     """Persist engine configuration before publishing it in memory.
 
     Safety controls such as AUTO, engine enabled, daily-loss limits and stop mode
     must survive restart exactly as acknowledged to the operator. A failed write
     therefore leaves the previous in-memory configuration unchanged and raises.
     """
-    previous = get_config(uid)
+    previous = (get_config(uid) if expected_raw is None
+                else EngineConfigModel.model_validate_json(expected_raw)
+                if expected_raw else EngineConfigModel())
     changed_mode = (previous.horizon_mode, previous.signal_timeframe_minutes) != (cfg.horizon_mode, cfg.signal_timeframe_minutes)
     if changed_mode:
         from app.services.kite_engine.positions import open_positions
@@ -101,7 +116,25 @@ def set_config(uid: str, cfg: EngineConfigModel) -> EngineConfigModel:
             raise HTTPException(409, 'Close existing SuperTrend positions before changing their signal mode or timeframe')
     key = f"kite_engine_config_{uid}"
     payload = cfg.model_dump_json()
-    db.set_config_strict(key, payload)
+    if expected_raw is None:
+        db.set_config_strict(key, payload)
+    else:
+        from fastapi import HTTPException
+
+        try:
+            if not db.is_available():
+                raise RuntimeError("database unavailable")
+            with db.connection() as conn:
+                conn.execute("BEGIN IMMEDIATE")
+                row = conn.execute("SELECT value FROM system_config WHERE key=?", (key,)).fetchone()
+                if (row["value"] if row else "") != expected_raw:
+                    raise HTTPException(409, "Configuration changed during save; reload and retry")
+                conn.execute("INSERT OR REPLACE INTO system_config (key,value) VALUES (?,?)", (key, payload))
+        except HTTPException:
+            _config.pop(uid, None)
+            raise
+        except Exception as exc:
+            raise HTTPException(503, "SuperTrend configuration could not be saved") from exc
     _config[uid] = cfg
     return cfg
 

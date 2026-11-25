@@ -405,3 +405,20 @@ async def test_preset_refuses_stale_cached_config():
         await apply_production_config(user=user)
     assert error.value.status_code == 409
     assert EngineConfigModel.model_validate_json(db.get_config_strict(key)) == newer
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("capital", [float("nan"), float("inf"), True])
+async def test_readiness_never_certifies_invalid_capital(monkeypatch, capital):
+    from types import SimpleNamespace
+    from app.services.exchanges.kite import accounts, auth
+
+    uid = "invalid-capital-readiness"
+    monkeypatch.setattr(accounts, "get_active", lambda _: SimpleNamespace(
+        id="acct", label="Live", is_paper=False, has_credentials=True, kite_user_id="KU1"))
+    monkeypatch.setattr(auth, "ensure_session", AsyncMock(return_value=SimpleNamespace(
+        connected=True, user_name="Trader", expires_at_ms=9999999999999)))
+    monkeypatch.setattr(service, "available_fo_capital", AsyncMock(return_value=capital))
+    report = await service.check_live_readiness(object(), uid)
+    assert report["checks"]["capital"]["status"] == "blocked"
+    assert report["ready_for_live"] is False

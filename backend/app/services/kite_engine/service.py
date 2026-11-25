@@ -3628,6 +3628,11 @@ async def check_live_readiness(client, uid: str) -> dict:
             cap = await available_fo_capital(client)
         except Exception:
             cap = 0.0
+    # An invalid numerical result is not an available capital observation.
+    # In particular NaN passes neither <= nor < and formerly reached "ok".
+    from math import isfinite
+    if type(cap) not in (int, float) or not isfinite(cap):
+        cap = 0.0
     min_capital = MIN_LIVE_CAPITAL_INR
     if cap <= 0:
         if is_live:
@@ -3771,8 +3776,16 @@ async def check_live_readiness(client, uid: str) -> dict:
                 "detail": f"Halted: Realized loss ₹{-day_pnl:,.2f} reached {loss_pct}% limit.",
                 "data": {"day_pnl_inr": day_pnl, "max_daily_loss_pct": loss_pct, "limit_inr": loss_limit_inr},
             }
+        elif loss_limit_inr is None or not isfinite(loss_limit_inr) or loss_limit_inr <= 0:
+            msg = "Effective daily-loss limit cannot be established from current evidence."
+            (blockers if is_live else warnings).append(msg)
+            checks["circuit_breaker"] = {
+                "name": "Daily Loss Circuit Breaker",
+                "status": "blocked" if is_live else "warning",
+                "detail": msg,
+                "data": {"day_pnl_inr": day_pnl, "max_daily_loss_pct": loss_pct, "limit_inr": None},
+            }
         else:
-            # With no readable capital the rupee figure is a placeholder, not 3% of anything.
             cap_text = (f"-₹{loss_limit_inr:,.0f}" if loss_limit_inr is not None
                         else "rupee amount shown once Zerodha funds are readable")
             checks["circuit_breaker"] = {
@@ -3895,7 +3908,7 @@ async def check_live_readiness(client, uid: str) -> dict:
         checks["strategy_tuning"] = {
             "name": "Production Tuning",
             "status": "ok",
-            "detail": "ADX filter (25.0), time-stop (48 bars), and risk infrastructure wired.",
+            "detail": f"ADX filter ({cfg.adx_min}), time-stop ({cfg.time_stop_bars} bars), and risk infrastructure wired.",
             "data": {"adx_min": cfg.adx_min, "time_stop_bars": cfg.time_stop_bars, "wire_risk_infra": cfg.wire_risk_infra},
         }
 

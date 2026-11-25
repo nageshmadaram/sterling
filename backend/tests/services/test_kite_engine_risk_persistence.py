@@ -382,3 +382,37 @@ def test_corrupt_durable_record_after_cache_warmup_blocks_entries(uid, monkeypat
         0.0, "storage_unavailable"
     )
     assert seen == [uid]
+
+
+def test_partial_authoring_merges_latest_durable_config_not_stale_cache(uid):
+    old = state.set_config(uid, EngineConfigModel(risk_pct=0.8, max_lots=5))
+    newer = old.model_copy(update={"risk_pct": 0.4})
+    db.set_config_strict(f"kite_engine_config_{uid}", newer.model_dump_json())
+    user = UserContext(user_id=uid, username="trader", role="user")
+    result = asyncio.run(ep.patch_config({"max_lots": 2}, user=user))
+    assert result.risk_pct == 0.4 and result.max_lots == 2
+    assert _stored_cfg(uid)["risk_pct"] == 0.4
+
+
+def test_authoring_cas_refuses_concurrent_change(uid, monkeypatch):
+    old = state.set_config(uid, EngineConfigModel(risk_pct=0.8, max_lots=5))
+    newer = old.model_copy(update={"risk_pct": 0.4})
+    def concurrent_write(*args, **kwargs):
+        db.set_config_strict(f"kite_engine_config_{uid}", newer.model_dump_json())
+    monkeypatch.setattr(ep, "_gate_arming", concurrent_write)
+    user = UserContext(user_id=uid, username="trader", role="user")
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(ep.patch_config({"max_lots": 2}, user=user))
+    assert exc.value.status_code == 409
+    assert _stored_cfg(uid)["risk_pct"] == 0.4
+    assert _stored_cfg(uid)["max_lots"] == 5
+
+
+def test_authoring_refuses_corrupt_durable_config(uid):
+    key = f"kite_engine_config_{uid}"
+    db.set_config_strict(key, "{invalid")
+    user = UserContext(user_id=uid, username="trader", role="user")
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(ep.patch_config({"max_lots": 2}, user=user))
+    assert exc.value.status_code == 503
+    assert db.get_config_strict(key) == "{invalid"
