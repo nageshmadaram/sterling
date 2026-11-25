@@ -197,3 +197,57 @@ def test_unknown_price_non_stop_exit_is_skipped_and_logged(caplog):
     assert r.trades == []                                         # never a fabricated return
     assert any("calibration skipped" in m for m in caplog.messages)
     positions.reset("cal")
+
+
+_MTM_NOW = 1800000000000
+
+
+@pytest.mark.parametrize("stamp,value,now,expected", [
+    (_MTM_NOW-1, -20, _MTM_NOW, -20),
+    (_MTM_NOW-300000, -20, _MTM_NOW, -20),
+    (_MTM_NOW-300001, -20, _MTM_NOW, None),
+    (_MTM_NOW+1, -20, _MTM_NOW, None),
+    (_MTM_NOW, True, _MTM_NOW, None),
+    (_MTM_NOW, float("nan"), _MTM_NOW, None),
+    (_MTM_NOW, float("inf"), _MTM_NOW, None),
+    (_MTM_NOW, "-20", _MTM_NOW, None),
+    (_MTM_NOW, 10**400, _MTM_NOW, None),
+    (_MTM_NOW-.5, -20, _MTM_NOW, None),
+    (_MTM_NOW, -20, _MTM_NOW+.5, None),
+    (_MTM_NOW, -20, True, None),
+    (0, -20, 0, None),
+    (_MTM_NOW, 0, _MTM_NOW, 0),
+])
+def test_mtm_cache_requires_finite_nonfuture_evidence(monkeypatch, stamp, value, now, expected):
+    monkeypatch.setattr(live_safety, "_OPEN_MTM", {"u": (stamp, value)})
+    assert live_safety.open_mtm_inr("u", now_ms=now) == expected
+
+
+@pytest.mark.parametrize("stamp,value", [
+    (_MTM_NOW+1, -20), (_MTM_NOW, True), (_MTM_NOW, float("nan")),
+    (_MTM_NOW, float("inf")), (_MTM_NOW, "-20"), (_MTM_NOW, 10**400),
+    (_MTM_NOW-.5, -20), (str(_MTM_NOW), -20), (True, -20),
+])
+def test_invalid_mtm_write_invalidates_cached_mark(monkeypatch, stamp, value):
+    from types import SimpleNamespace
+    monkeypatch.setattr(live_safety, "time", SimpleNamespace(time=lambda: _MTM_NOW/1000))
+    monkeypatch.setattr(live_safety, "_OPEN_MTM", {})
+    live_safety.record_open_mtm("u", -100, ts_ms=_MTM_NOW-100)
+    with pytest.raises(ValueError, match="invalid MTM snapshot"):
+        live_safety.record_open_mtm("u", value, ts_ms=stamp)
+    assert live_safety.open_mtm_inr("u") is None
+
+
+@pytest.mark.parametrize("stamp,expected", [(_MTM_NOW-200, -100), (_MTM_NOW, -20)])
+def test_delayed_mtm_cannot_replace_newer_observation(monkeypatch, stamp, expected):
+    from types import SimpleNamespace
+    monkeypatch.setattr(live_safety, "time", SimpleNamespace(time=lambda: _MTM_NOW/1000))
+    monkeypatch.setattr(live_safety, "_OPEN_MTM", {})
+    live_safety.record_open_mtm("u", -100, ts_ms=_MTM_NOW-100)
+    live_safety.record_open_mtm("u", -20, ts_ms=stamp)
+    assert live_safety.open_mtm_inr("u") == expected
+
+
+def test_absent_mtm_is_unknown(monkeypatch):
+    monkeypatch.setattr(live_safety, "_OPEN_MTM", {})
+    assert live_safety.open_mtm_inr("u") is None

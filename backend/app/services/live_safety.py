@@ -339,19 +339,40 @@ _OPEN_MTM:Dict[str,tuple]={}
 #: A snapshot older than this is not a mark: it is treated as absent.
 OPEN_MTM_MAX_AGE_MS=5*60*1000
 
+def _valid_mtm(value) -> bool:
+    try:
+        return type(value) in (int, float) and math.isfinite(value)
+    except OverflowError:
+        return False
+
 def record_open_mtm(uid:str,mtm_inr:float,*,ts_ms:int|None=None)->None:
-    if not uid:return
-    _OPEN_MTM[uid]=(int(ts_ms if ts_ms is not None else time.time()*1000),float(mtm_inr))
+    if not uid:
+        return
+    now = int(time.time()*1000)
+    stamp = now if ts_ms is None else ts_ms
+    if (type(stamp) is not int or not 0 < stamp <= now
+            or not _valid_mtm(mtm_inr)):
+        _OPEN_MTM.pop(uid, None)
+        raise ValueError("invalid MTM snapshot")
+    previous = _OPEN_MTM.get(uid)
+    if previous is not None and stamp < previous[0]:
+        return  # a delayed observation must not replace a newer mark
+    _OPEN_MTM[uid] = (stamp, float(mtm_inr))
 
 def open_mtm_inr(uid:str|None,*,now_ms:int|None=None)->float|None:
-    """Latest unrealized MTM (INR) of the account's open positions, or None when no
-    fresh snapshot exists."""
-    if not uid:return None
-    e=_OPEN_MTM.get(uid)
-    if not e:return None
-    now=int(now_ms if now_ms is not None else time.time()*1000)
-    if now-e[0]>OPEN_MTM_MAX_AGE_MS:return None
-    return e[1]
+    """Return a finite mark only within the nonnegative freshness window."""
+    if not uid:
+        return None
+    e = _OPEN_MTM.get(uid)
+    if not isinstance(e, tuple) or len(e) != 2:
+        return None
+    stamp, value = e
+    now = int(time.time()*1000) if now_ms is None else now_ms
+    if (type(now) is not int or type(stamp) is not int or stamp <= 0
+            or not 0 <= now-stamp <= OPEN_MTM_MAX_AGE_MS
+            or not _valid_mtm(value)):
+        return None
+    return float(value)
 
 def unrealized_from_net_positions(net)->float:
     """Sum the unrealized MTM of OPEN rows (quantity != 0) in a Kite ``net`` book.
