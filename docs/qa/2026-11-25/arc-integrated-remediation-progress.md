@@ -25,7 +25,7 @@ Changed Python sources and tests compiled on Python 3.13.5. These comparisons do
 | W0 · Release and evidence | 005, 058, 010, 059 | CV-49 contract corrected. Full baseline, runner and release evidence open. |
 | W1 · Execution | 012, 049, 050, 030, 038, 060, 043, 041 | CV-61 candidate and isolated evidence. Signed exits, recovery, full identity and projection integration open. |
 | W2 · Risk | 028, 029, 031, 033, 034, 037, 056, 061, 032, 053 | Snapback candidate and pending-projection holds. Account policy and runtime funding/protection integration open. |
-| W3 · Research | 001, 002, 003, 004, 015, 016, 017, 018, 019, 020, 007, 008, 009, 013, 021, 022, 023, 024, 057 | History, replay and statistics candidates integrated. CV-50 strengthened. Authentic data and remaining causal replay checks open. |
+| W3 · Research | 001, 002, 003, 004, 015, 016, 017, 018, 019, 020, 007, 008, 009, 013, 021, 022, 023, 024, 057 | CV-26/28–31 and CV-46/48 candidates tested in isolation. CV-50 strengthened. Authentic data, execution chronology and other replay checks open. |
 | W4 · Configuration and UX | 006, 011, 036, 040, 044, 045, 046, 055, 014, 039, 042, 047, 051, 035, 048, 054 | Price Rules candidate integrated. Full frontend and operator workflows open. |
 | W5 · Economics | 025, 026, 027, 052 | Authentic paired replay, holdout, paper trading and interactive measured dashboard open. |
 
@@ -43,6 +43,7 @@ python -m pip install -r backend/requirements.lock.txt
     tests/services/test_exit_settlement_evidence.py \
     tests/services/test_projection_reservation.py \
     tests/unit/test_backtest_sim_alignment_20261101.py \
+    tests/engines/test_arc_replay_causality.py \
     tests/engines/test_unified_backtest.py -q --tb=short
   ENVIRONMENT=test PAPER_TRADING=true REAL_PUBLIC_DATA=false python -m pytest tests/ -q --tb=short
 )
@@ -55,3 +56,11 @@ python -m pip install -r backend/requirements.lock.txt
 ```
 
 The inspected schema includes the baseline Alembic revision `efe2cc0f2c21` and additive journal columns in `db.py`. An installed schema and migrations were not verified. The direct Git endpoint now reaches authentication, but this runner has no GitHub CLI credentials and the GitHub connector does not return the private archive. The cloud box reports insufficient machine-time credits. The #833 CI backend job’s log returned `BlobNotFound`. Its failure cause remains unknown. The live Arc To-do was unavailable. See the [pending tracking record](../../ai/pending-tracking-updates.md).
+
+## Replay causality and comparison continuation
+
+- CV-26/28/29: appending future positive volume cannot switch an earlier signal's volume model. Adaptive Edge uses a session VWAP when positive volume exists and an explicitly disclosed EMA fallback before that. Directional replay uses a range fallback until positive volume is observed. The 15-observation warmup applies to each signal bar. No constant volume or generated timestamps are inserted into direct unified replay. Missing and duplicate candle times are refused.
+- CV-30/31: aware timestamps are evaluated in Asia/Kolkata. Existing naive timestamps are interpreted as Kolkata time for compatibility. The same resolved Adaptive Edge variant governs signals and exits. The legacy `version` name is honored, null is treated as omitted, and unknown, empty or conflicting values are refused. This does not settle the entry cutoff policy or session continuity.
+- CV-46/48: Adaptive Edge's comparison route refuses another strategy before fetching candles. Single and paired replay use the same normalized symbol and lot-size lookup. The paired runs use the same master map. Historical lot-master provenance, provider coverage and per-contract dates still need validation.
+- Focused before/after against repo replay sources and synthetic fixtures: 3/21 passed before and 21/21 passed after. All 30 cases in the unified backtest test file passed via the isolated test shim. Three HTTP contract checks passed in a miniature app using the exact route methods, real replay engine and stubbed authentication, rate limiting and provider history. No full app regression claim.
+- Draft [PR #834](https://github.com/nageshmadaram/sterling/pull/834). First integrated commit `eadbc5d6adaaad1c7c476286edfbed2d2826f06f`. No release or live strategy activation.

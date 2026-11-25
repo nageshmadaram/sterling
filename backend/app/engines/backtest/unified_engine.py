@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import math
 import time
-from datetime import date, datetime, timezone
+from datetime import date
 from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
@@ -124,6 +124,34 @@ def calculate_bollinger_bands(
     return upper, mid, lower
 
 
+_SIGNAL_WARMUP_BARS = 15
+
+
+def _exchange_clock(timestamps: pd.Series) -> pd.Series:
+    """Use Kolkata session time for offset-aware bars; legacy naive bars are IST."""
+    parsed = pd.to_datetime(timestamps)
+    if parsed.dt.tz is not None:
+        return parsed.dt.tz_convert("Asia/Kolkata")
+    return parsed
+
+
+class AdaptiveEdgeVersionError(ValueError):
+    """Raised when a requested Adaptive Edge variant cannot be selected."""
+
+
+def _adaptive_edge_version(params: Dict[str, Any]) -> str:
+    canonical = params.get("strategy_version")
+    alias = params.get("version")
+    if canonical is not None and alias is not None and canonical != alias:
+        raise AdaptiveEdgeVersionError("Conflicting Adaptive Edge strategy versions")
+    version = canonical if canonical is not None else alias
+    if version is None:
+        return "v2_hardened"
+    if version not in ("v1_baseline", "v2_hardened"):
+        raise AdaptiveEdgeVersionError("Unsupported Adaptive Edge strategy version")
+    return version
+
+
 def generate_strategy_signals(
     df: pd.DataFrame, strategy: str, params: Optional[Dict[str, Any]] = None
 ) -> Tuple[pd.Series, pd.Series]:
@@ -131,35 +159,18 @@ def generate_strategy_signals(
     Returns (long_signals: pd.Series[bool], short_signals: pd.Series[bool])
     """
     params = params or {}
-    n = len(df)
+    version = _adaptive_edge_version(params) if strategy == "adaptive_edge" else None
     long_signals = pd.Series(False, index=df.index)
     short_signals = pd.Series(False, index=df.index)
 
-    if n < 15:
+    if len(df) < _SIGNAL_WARMUP_BARS:
         return long_signals, short_signals
 
     close = df["close"]
     high = df["high"]
     low = df["low"]
-    has_vol = "volume" in df.columns and (df["volume"] > 0).any()
-    volume = df["volume"] if has_vol else pd.Series(0.0, index=df.index)
-
-    # Intraday Date Series for Anchoring
-    if "dt" in df.columns:
-        date_series = df["dt"].dt.date
-    elif "timestamp" in df.columns:
-        date_series = pd.to_datetime(df["timestamp"]).dt.date
-    else:
-        date_series = pd.Series(0, index=df.index)
-
-    # Intraday Daily-Anchored VWAP
-    if has_vol:
-        pv_series = df["close"] * df["volume"]
-        cum_pv = pv_series.groupby(date_series).cumsum()
-        cum_vol = df["volume"].groupby(date_series).cumsum()
-        vwap = cum_pv / (cum_vol + 1e-9)
-    else:
-        vwap = close.ewm(span=20, adjust=False).mean()
+    volume = pd.to_numeric(df.get("volume", pd.Series(0.0, index=df.index)), errors="coerce")
+    volume = volume.where(np.isfinite(volume) & (volume >= 0), 0.0)
 
     if strategy == "supertrend":
         period1 = params.get("period1", 10)
@@ -172,15 +183,17 @@ def generate_strategy_signals(
         ema50 = close.ewm(span=50, adjust=False).mean()
 
         # Confluence: Fast SuperTrend flips + Slow SuperTrend aligns + Price above EMA50
-        st1_flipped_long = trend1 & (~trend1.shift(1).fillna(False))
-        st1_flipped_short = (~trend1) & (trend1.shift(1).fillna(True))
+        st1_flipped_long = trend1 & (~trend1.shift(1, fill_value=False))
+        st1_flipped_short = (~trend1) & (trend1.shift(1, fill_value=True))
 
         long_signals = st1_flipped_long & trend2 & (close > ema50)
         short_signals = st1_flipped_short & (~trend2) & (close < ema50)
 
     elif strategy == "adaptive_edge":
         # Multi-Regime Microstructure: Daily-Anchored VWAP + Value Area High/Low Breakout + Dynamic Volatility Surge
-        version = (params or {}).get("strategy_version") or (params or {}).get("version") or "v2_hardened"
+        timestamps = df.get("dt", df.get("timestamp"))
+        clock = _exchange_clock(timestamps) if timestamps is not None else None
+        session = clock.dt.date if clock is not None else pd.Series(0, index=df.index)
         atr = calculate_atr(df, 14)
         bar_range = high - low
 
@@ -188,14 +201,15 @@ def generate_strategy_signals(
         vah = high.rolling(20, min_periods=5).max().shift(1)
         val = low.rolling(20, min_periods=5).min().shift(1)
         ema20 = close.ewm(span=20, adjust=False).mean()
+        cumulative_volume = volume.groupby(session).cumsum()
+        cumulative_value = (close * volume).groupby(session).cumsum()
+        # Until session volume has been observed, the research proxy is EMA.
+        vwap = (cumulative_value / cumulative_volume.where(cumulative_volume > 0)).combine_first(ema20)
+        vol_ma = volume.rolling(20, min_periods=5).mean()
 
         if version == "v1_baseline":
             # Legacy V1: Standard volume surge, unrestricted morning hours, no wick filter
-            if has_vol:
-                vol_ma = volume.rolling(20, min_periods=5).mean()
-                vol_surge = (volume > vol_ma * 1.25) | (bar_range > atr * 1.2)
-            else:
-                vol_surge = bar_range > (atr * 1.2)
+            vol_surge = (volume > vol_ma * 1.25) | (bar_range > atr * 1.2)
 
             long_signals = (close > vah) & (close > vwap) & (close > ema20) & vol_surge
             short_signals = (close < val) & (close < vwap) & (close < ema20) & vol_surge
@@ -208,11 +222,7 @@ def generate_strategy_signals(
             min_body = float((params or {}).get("min_body_ratio", 0.70))
 
             # 1. Volume Surge + Expansion
-            if has_vol:
-                vol_ma = volume.rolling(20, min_periods=5).mean()
-                vol_surge = (volume > vol_ma * vol_mult) | (bar_range > atr * atr_mult)
-            else:
-                vol_surge = bar_range > (atr * atr_mult)
+            vol_surge = (volume > vol_ma * vol_mult) | (bar_range > atr * atr_mult)
 
             # 2. Candle Body & Rejection Filter (Close near extreme, avoid exhaustion wicks)
             denom = bar_range.replace(0, 1e-9)
@@ -221,9 +231,8 @@ def generate_strategy_signals(
 
             # 3. Opening Toxic Window Lockout (09:15 - 09:28 IST)
             is_toxic_window = pd.Series(False, index=df.index)
-            if "dt" in df.columns:
-                dts = df["dt"]
-                is_toxic_window = (dts.dt.hour == 9) & (dts.dt.minute < 28)
+            if clock is not None:
+                is_toxic_window = (clock.dt.hour == 9) & (clock.dt.minute < 28)
 
             long_signals = (close > vah) & (close > vwap) & (close > ema20) & vol_surge & long_body_ok & (~is_toxic_window)
             short_signals = (close < val) & (close < vwap) & (close < ema20) & vol_surge & short_body_ok & (~is_toxic_window)
@@ -239,8 +248,8 @@ def generate_strategy_signals(
         squeeze_release_long = (close > bb_upper) & (bb_upper > keltner_upper)
         squeeze_release_short = (close < bb_lower) & (bb_lower < keltner_lower)
 
-        long_signals = squeeze_release_long & (~squeeze_release_long.shift(1).fillna(False))
-        short_signals = squeeze_release_short & (~squeeze_release_short.shift(1).fillna(False))
+        long_signals = squeeze_release_long & (~squeeze_release_long.shift(1, fill_value=False))
+        short_signals = squeeze_release_short & (~squeeze_release_short.shift(1, fill_value=False))
 
     elif strategy == "directional":
         # High-Momentum VCP (Volatility Contraction Pattern) + Volume/Range Breakout
@@ -251,10 +260,9 @@ def generate_strategy_signals(
         breakout_high = (close > high_20) & (close.shift(1) <= high_20)
         breakdown_low = (close < low_20) & (close.shift(1) >= low_20)
 
-        if has_vol:
-            vol_surge = volume > (volume.rolling(20, min_periods=5).mean() * 1.3)
-        else:
-            vol_surge = (high - low) > (atr * 1.1)
+        has_observed_volume = volume.gt(0).cummax()
+        observed_surge = volume > (volume.rolling(20, min_periods=5).mean() * 1.3)
+        vol_surge = observed_surge.where(has_observed_volume, (high - low) > (atr * 1.1))
 
         long_signals = breakout_high & vol_surge
         short_signals = breakdown_low & vol_surge
@@ -271,7 +279,8 @@ def generate_strategy_signals(
     else:
         raise ValueError(f"Unsupported strategy {strategy!r}; no fallback strategy is permitted")
 
-    return long_signals.fillna(False), short_signals.fillna(False)
+    warmed_up = pd.Series(np.arange(len(df)) >= _SIGNAL_WARMUP_BARS - 1, index=df.index)
+    return warmed_up & long_signals.fillna(False), warmed_up & short_signals.fillna(False)
 
 
 def _bar_date(ts: Any) -> Optional[date]:
@@ -442,8 +451,6 @@ def run_unified_backtest(
     """
     Executes a high-fidelity bar-by-bar backtest simulation on real historical candles.
     """
-    if not candles or len(candles) < 20:
-        raise ValueError(f"Insufficient candle history ({len(candles)} bars). Need at least 20 bars.")
     if candles is None or len(candles) < 20:
         count = len(candles) if candles is not None else 0
         raise ValueError(f"Insufficient candle history ({count} bars). Need at least 20 bars.")
@@ -455,19 +462,14 @@ def run_unified_backtest(
             raise ValueError(f"Missing required candle column: {col}")
         df[col] = pd.to_numeric(df[col], errors="coerce")
 
-    if "volume" in df.columns:
-        df["volume"] = pd.to_numeric(df["volume"], errors="coerce").fillna(0.0)
-    else:
-        df["volume"] = 1000.0
-
     if "timestamp" in df.columns:
-        df["dt"] = pd.to_datetime(df["timestamp"])
+        df["dt"] = _exchange_clock(df["timestamp"])
     elif "date" in df.columns:
-        df["dt"] = pd.to_datetime(df["date"])
+        df["dt"] = _exchange_clock(df["date"])
     else:
-        tf_offset_map = {"1m": "1min", "3m": "3min", "5m": "5min", "15m": "15min", "30m": "30min", "1h": "1h", "day": "1D"}
-        pd_freq = tf_offset_map.get(req.timeframe, "5min")
-        df["dt"] = pd.date_range(end=pd.Timestamp.now(tz=timezone.utc), periods=len(df), freq=pd_freq)
+        raise ValueError("Missing candle timestamps")
+    if df["dt"].isna().any() or df["dt"].duplicated().any():
+        raise ValueError("Missing or duplicate candle timestamps")
 
     df.sort_values("dt", inplace=True)
     df.reset_index(drop=True, inplace=True)
@@ -484,9 +486,12 @@ def run_unified_backtest(
     capital = req.starting_capital
     initial_capital = capital
 
-    long_signals, short_signals = generate_strategy_signals(
-        df, req.strategy, req.strategy_params
-    )
+    strategy_params = dict(req.strategy_params or {})
+    version = _adaptive_edge_version(strategy_params) if req.strategy == "adaptive_edge" else None
+    if version is not None:
+        strategy_params.pop("version", None)
+        strategy_params["strategy_version"] = version
+    long_signals, short_signals = generate_strategy_signals(df, req.strategy, strategy_params)
 
     trades: List[BacktestTradeLog] = []
     equity_curve: List[EquityPoint] = []
@@ -497,7 +502,7 @@ def run_unified_backtest(
     # Default stop/target ATR buffers if not explicitly supplied
     atr_series = calculate_atr(df, 14)
 
-    is_ae_v2 = (req.strategy == "adaptive_edge" and (req.strategy_params or {}).get("strategy_version", "v2_hardened") == "v2_hardened")
+    is_ae_v2 = version == "v2_hardened"
     eff_slippage = req.slippage_points  # identical friction for V1/V2 comparisons
 
     for i in range(len(df)):
@@ -592,8 +597,8 @@ def run_unified_backtest(
             # V2 Hardened: 50/50 Partial Profit Scaling & Stagnation Stop
             sl_d = current_trade.get("sl_dist", curr_atr * 1.5)
             if is_ae_v2 and (exit_price is None or exit_reason == "TARGET"):
-                tranche_a_r = float((req.strategy_params or {}).get("tranche_a_r", 1.0))
-                stag_bars = int((req.strategy_params or {}).get("stagnation_bars", 6))
+                tranche_a_r = float(strategy_params.get("tranche_a_r", 1.0))
+                stag_bars = int(strategy_params.get("stagnation_bars", 6))
 
                 # 1. Tranche A (50%) scale-out at configurable R (empirical sweet spot 1.0R) + Breakeven ratchet
                 partial_qty = (total_qty // current_trade["lot_size"] // 2) * current_trade["lot_size"]
@@ -817,6 +822,10 @@ def run_unified_backtest(
         model_notes=[n for n in (
             OPTIONS_MODEL_NOTE if "options" in getattr(req, "contract_type", "futures") else None,
             EXIT_MODEL_NOTE, FILL_MODEL_NOTE,
+            (f"Adaptive Edge research version: {version}. VWAP uses an EMA proxy until "
+             "positive volume is observed in that session." if version else None),
+            ("Directional research uses a range proxy until positive volume is observed."
+             if req.strategy == "directional" else None),
             "Exit-bar MAE/MFE omit extrema whose ordering cannot be established; "
             "equity is bar-close modelled net liquidation value, including fees and frozen partial exits. "
             "It is not intrabar or broker mark-to-market. Funding admission uses full modelled premium "
@@ -1030,22 +1039,32 @@ def run_adaptive_edge_comparison(
     candles: List[Dict[str, Any]],
     req: UnifiedBacktestRequest,
     data_source_label: Optional[str] = None,
+    master_lot_sizes: Optional[Dict[str, int]] = None,
 ) -> Dict[str, Any]:
     """Runs both V1 Legacy Baseline and V2 Production-Hardened models over identical candles
 
     Returns side-by-side backtest results and attribution deltas.
     """
-    # 1. Run V1 Legacy Baseline
-    v1_params = dict(req.strategy_params or {})
+    if req.strategy != "adaptive_edge":
+        raise ValueError("Adaptive Edge comparison requires the Adaptive Edge strategy")
+
+    # Comparison chooses both versions explicitly.
+    params = dict(req.strategy_params or {})
+    params.pop("version", None)
+    v1_params = dict(params)
     v1_params["strategy_version"] = "v1_baseline"
     req_v1 = req.model_copy(update={"strategy_params": v1_params})
-    res_v1 = run_unified_backtest(candles, req_v1, data_source_label=data_source_label)
+    res_v1 = run_unified_backtest(
+        candles, req_v1, data_source_label=data_source_label, master_lot_sizes=master_lot_sizes,
+    )
 
     # 2. Run V2 Production Hardened
-    v2_params = dict(req.strategy_params or {})
+    v2_params = dict(params)
     v2_params["strategy_version"] = "v2_hardened"
     req_v2 = req.model_copy(update={"strategy_params": v2_params})
-    res_v2 = run_unified_backtest(candles, req_v2, data_source_label=data_source_label)
+    res_v2 = run_unified_backtest(
+        candles, req_v2, data_source_label=data_source_label, master_lot_sizes=master_lot_sizes,
+    )
 
     # 3. Compute Comparative Delta Attribution
     stagnation_exits = sum(1 for t in res_v2.trades if t.exit_reason == "STAGNATION_DECAY")

@@ -1,0 +1,146 @@
+"""Causality and configuration contracts for the unified research replay."""
+import pandas as pd
+import pytest
+
+from app.engines.backtest import unified_engine as replay
+from app.schemas.backtest import UnifiedBacktestRequest
+
+
+def _prices(length, side, volume=0):
+    bars = [dict(open=100, high=101, low=99, close=100, volume=volume) for _ in range(length)]
+    if side == "long":
+        bars[-1].update(high=113, low=98, close=112)
+    else:
+        bars[-1].update(high=102, low=87, close=88)
+    return bars
+
+
+@pytest.mark.parametrize("strategy,params", [
+    ("directional", {}),
+    ("adaptive_edge", {"strategy_version": "v1_baseline"}),
+    ("adaptive_edge", {"strategy_version": "v2_hardened"}),
+])
+@pytest.mark.parametrize("side", ["long", "short"])
+def test_future_volume_does_not_change_earlier_signals(strategy, params, side):
+    bars = _prices(21, side)
+    last = bars[-1]["close"]
+    future = dict(open=last, high=last + 1, low=last - 1, close=last, volume=100)
+    before = replay.generate_strategy_signals(pd.DataFrame(bars), strategy, params)
+    after = replay.generate_strategy_signals(pd.DataFrame([*bars, future]), strategy, params)
+    assert before[0 if side == "long" else 1].iloc[-1]
+    for old, new in zip(before, after):
+        pd.testing.assert_series_equal(old, new.iloc[:len(old)])
+
+
+@pytest.mark.parametrize("version", ["v1_baseline", "v2_hardened"])
+@pytest.mark.parametrize("side", ["long", "short"])
+def test_warmup_requires_fifteen_observations_at_signal_time(version, side):
+    bars = _prices(14, side)
+    last = bars[-1]["close"]
+    future = dict(open=last, high=last + 1, low=last - 1, close=last, volume=0)
+    params = {"strategy_version": version}
+    for length in range(1, 16):
+        history = pd.DataFrame([*bars, future][:length])
+        long, short = replay.generate_strategy_signals(history, "adaptive_edge", params)
+        assert not long.iloc[:14].any()
+        assert not short.iloc[:14].any()
+    eligible = replay.generate_strategy_signals(pd.DataFrame(_prices(15, side)), "adaptive_edge", params)
+    assert eligible[0 if side == "long" else 1].iloc[-1]
+
+
+@pytest.mark.parametrize("field", ["version", "strategy_version"])
+def test_v1_version_alias_disables_v2_partial_exits(field, monkeypatch):
+    timestamps = pd.date_range("2026-05-04 10:00", periods=22, freq="5min")
+    candles = [dict(timestamp=ts.isoformat(), open=100, high=101, low=99, close=100)
+               for ts in timestamps]
+    candles[17].update(high=110, close=110)
+
+    def signals(df, strategy, params):
+        long = pd.Series(False, index=df.index)
+        long.iloc[16] = True
+        return long, pd.Series(False, index=df.index)
+
+    monkeypatch.setattr(replay, "generate_strategy_signals", signals)
+    request = UnifiedBacktestRequest(
+        strategy="adaptive_edge", symbol="NIFTY 50", num_lots=2, lot_size=1,
+        dynamic_mode=False, stop_points=5, target_points=8, slippage_points=0,
+        strategy_params={field: "v1_baseline"},
+    )
+    v1 = replay.run_unified_backtest(candles, request)
+    assert len(v1.trades) == 1
+    assert v1.trades[0].exit_reason == "TARGET"
+    assert v1.trades[0].partial_exit_qty == 0
+    v2 = replay.run_unified_backtest(
+        candles, request.model_copy(update={"strategy_params": {"strategy_version": "v2_hardened"}}),
+    )
+    assert len(v2.trades) == 1
+    assert v2.trades[0].partial_exit_qty == 1
+
+
+@pytest.mark.parametrize("params", [
+    {"version": "v3_unknown"}, {"strategy_version": ""},
+    {"version": "v1_baseline", "strategy_version": "v2_hardened"},
+])
+def test_invalid_or_conflicting_adaptive_edge_versions_fail_closed(params):
+    with pytest.raises(ValueError, match="Adaptive Edge"):
+        replay.generate_strategy_signals(pd.DataFrame(_prices(21, "long")), "adaptive_edge", params)
+
+
+def test_adaptive_edge_comparison_requires_the_adaptive_edge_strategy():
+    request = UnifiedBacktestRequest(strategy="supertrend", symbol="NIFTY 50")
+    with pytest.raises(ValueError, match="Adaptive Edge"):
+        replay.run_adaptive_edge_comparison([], request)
+
+
+def test_session_exit_is_identical_for_kolkata_and_utc_candles(monkeypatch):
+    dates = pd.date_range("2026-05-04 12:00", periods=41, freq="5min", tz="Asia/Kolkata")
+
+    def bars(timestamps):
+        return [dict(timestamp=ts.isoformat(), open=100, high=101, low=99, close=100)
+                for ts in timestamps]
+
+    def signals(df, strategy, params):
+        long = pd.Series(False, index=df.index)
+        long.iloc[15] = True
+        return long, pd.Series(False, index=df.index)
+
+    monkeypatch.setattr(replay, "generate_strategy_signals", signals)
+    request = UnifiedBacktestRequest(
+        strategy="supertrend", symbol="NIFTY 50", lot_size=1, dynamic_mode=False,
+        stop_points=10, target_points=20, trail_points=None, slippage_points=0,
+        session_cutoff_hour=14, session_cutoff_min=45,
+    )
+    ist = replay.run_unified_backtest(bars(dates), request)
+    utc = replay.run_unified_backtest(bars(dates.tz_convert("UTC")), request)
+    assert len(ist.trades) == len(utc.trades) == 1
+    assert ist.trades[0].exit_reason == utc.trades[0].exit_reason == "SESSION_CUTOFF"
+    assert pd.Timestamp(ist.trades[0].exit_time) == pd.Timestamp(utc.trades[0].exit_time) == dates[33]
+
+
+def test_comparison_uses_same_master_lot_size_for_both_versions():
+    timestamps = pd.date_range("2026-05-04 10:00", periods=21, freq="5min")
+    candles = [dict(timestamp=ts.isoformat(), open=100, high=101, low=99, close=100)
+               for ts in timestamps]
+    request = UnifiedBacktestRequest(strategy="adaptive_edge", symbol="NIFTY 50")
+    master = {"NIFTY": 75}
+    single = replay.run_unified_backtest(candles, request, master_lot_sizes=master)
+    pair = replay.run_adaptive_edge_comparison(candles, request, master_lot_sizes=master)
+    assert single.lot_size == pair["v1"].lot_size == pair["v2"].lot_size == 75
+    assert single.lot_size_source == pair["v1"].lot_size_source == pair["v2"].lot_size_source
+
+
+@pytest.mark.parametrize("defect", ["missing", "null", "duplicate"])
+def test_replay_refuses_unverifiable_bar_chronology(defect):
+    bars = _prices(21, "long", volume=100)
+    for row, timestamp in zip(bars, pd.date_range("2026-05-04 10:00", periods=len(bars), freq="5min")):
+        row["timestamp"] = timestamp.isoformat()
+    if defect == "missing":
+        for row in bars:
+            row.pop("timestamp")
+    elif defect == "null":
+        bars[1]["timestamp"] = None
+    else:
+        bars[1]["timestamp"] = bars[0]["timestamp"]
+    request = UnifiedBacktestRequest(strategy="supertrend", symbol="NIFTY 50")
+    with pytest.raises(ValueError, match="candle timestamps"):
+        replay.run_unified_backtest(bars, request)

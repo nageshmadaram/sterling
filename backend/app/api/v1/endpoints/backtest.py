@@ -322,26 +322,9 @@ async def _load_backtest_candles(
     return candles, resolved_source
 
 
-@router.post("/unified/run")
-async def run_unified_backtest_endpoint(
-    body: UnifiedBacktestRequest,
-    request: Request,
-    _user: UserContext = Depends(get_current_user),
-) -> UnifiedBacktestResult | Dict[str, Any]:
-    """Executes an institutional backtest on real historical market data."""
-    from app.core.rate_limit import check_backtest
-    check_backtest(request)
-
-    from app.engines.backtest.unified_engine import run_unified_backtest
-
-    known = {"adaptive_edge", "supertrend", "navigator", "directional", "mean_reversion", "ema_trend"}
-    if body.strategy not in known:
-        raise HTTPException(status_code=422, detail="Unsupported strategy; no EMA fallback is permitted")
-    if body.strategy == "ema_trend":
-        return await _run_ema_trend_backtest(body, _user)
-
-    candles, resolved_source = await _load_backtest_candles(body, _user)
-    from app.engines.backtest.unified_engine import LotSizeUnavailable
+async def _sized_replay_request(
+    body: UnifiedBacktestRequest, user: UserContext,
+) -> tuple[UnifiedBacktestRequest, Dict[str, int]]:
     from app.services import lot_sizes
 
     # Historical lookup was already constrained to one exact instrument.
@@ -352,14 +335,39 @@ async def run_unified_backtest_endpoint(
     if not body.lot_size:
         try:  # best effort: the instrument master is the truth for current contracts
             master = await lot_sizes.master_lot_sizes(
-                await _history_kite_client(_user), [sized])
+                await _history_kite_client(user), [sized])
         except Exception:
             master = {}
+    return run_req, master
+
+
+@router.post("/unified/run")
+async def run_unified_backtest_endpoint(
+    body: UnifiedBacktestRequest,
+    request: Request,
+    _user: UserContext = Depends(get_current_user),
+) -> UnifiedBacktestResult | Dict[str, Any]:
+    """Executes an institutional backtest on real historical market data."""
+    from app.core.rate_limit import check_backtest
+    check_backtest(request)
+
+    from app.engines.backtest.unified_engine import (
+        AdaptiveEdgeVersionError, LotSizeUnavailable, run_unified_backtest,
+    )
+
+    known = {"adaptive_edge", "supertrend", "navigator", "directional", "mean_reversion", "ema_trend"}
+    if body.strategy not in known:
+        raise HTTPException(status_code=422, detail="Unsupported strategy; no EMA fallback is permitted")
+    if body.strategy == "ema_trend":
+        return await _run_ema_trend_backtest(body, _user)
+
+    candles, resolved_source = await _load_backtest_candles(body, _user)
+    run_req, master = await _sized_replay_request(body, _user)
     try:
         result = run_unified_backtest(candles=candles, req=run_req, data_source_label=resolved_source,
                                       master_lot_sizes=master)
         return result
-    except LotSizeUnavailable as exc:
+    except (AdaptiveEdgeVersionError, LotSizeUnavailable) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
         log.warning("Backtest calculation failed (%s)", type(exc).__name__)
@@ -427,11 +435,19 @@ async def run_adaptive_edge_comparison_endpoint(
     from app.core.rate_limit import check_backtest
     check_backtest(request)
 
-    from app.engines.backtest.unified_engine import run_adaptive_edge_comparison
+    from app.engines.backtest.unified_engine import LotSizeUnavailable, run_adaptive_edge_comparison
+
+    if body.strategy != "adaptive_edge":
+        raise HTTPException(status_code=422, detail="Adaptive Edge comparison requires the Adaptive Edge strategy")
 
     candles, resolved_source = await _load_backtest_candles(body, _user)
+    run_req, master = await _sized_replay_request(body, _user)
     try:
-        return run_adaptive_edge_comparison(candles=candles, req=body, data_source_label=resolved_source)
+        return run_adaptive_edge_comparison(
+            candles=candles, req=run_req, data_source_label=resolved_source, master_lot_sizes=master,
+        )
+    except LotSizeUnavailable as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
         log.warning("Adaptive Edge comparison failed (%s)", type(exc).__name__)
         raise HTTPException(status_code=500, detail="Adaptive Edge comparison failed") from None

@@ -359,3 +359,17 @@ def test_truedata_refuses_unverified_index_identity_before_provider_access(monke
         "strategy": "supertrend", "symbol": "NIFTY BANK", "data_source": "truedata", "lot_size": 30})
     assert res.status_code == 422
     assert res.json()["detail"] == "TRUEDATA_INDEX_IDENTITY_UNVERIFIED"
+
+
+def test_adaptive_edge_comparison_binds_strategy_before_loading_market_data(monkeypatch):
+    from app.api.v1.endpoints import backtest
+
+    async def forbidden(*args):
+        raise AssertionError("a wrong strategy must not reach the data loader")
+
+    monkeypatch.setattr(backtest, "_load_backtest_candles", forbidden)
+    response = get_client().post("/api/v1/backtest/adaptive-edge/compare", json={
+        "strategy": "supertrend", "symbol": "NIFTY 50", "lot_size": 65,
+    })
+    assert response.status_code == 422, response.text
+    assert "requires the Adaptive Edge strategy" in response.json()["detail"]
