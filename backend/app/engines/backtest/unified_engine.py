@@ -322,7 +322,39 @@ EXIT_MODEL_NOTE = (
     "at 1R, 0.8x ATR trail beyond 1.8R), NOT the live SuperTrend red-counter exit. For live-exit "
     "parity use the Kite Engine backtest."
 )
-FILL_MODEL_NOTE = "Entries fill at the next bar's open after the signal bar closes (no same-bar fill)."
+FILL_MODEL_NOTE = (
+    "Entries fill at the next bar's open after the signal bar closes. Existing stop/target "
+    "orders are evaluated at the open before intrabar touches. If both are touched and "
+    "the order is unknown, stop wins; trailing upgrades become active on the next bar. "
+    "Any remaining position is closed at the final bar close, an assumed liquidation."
+)
+
+
+def _standing_bar_exit(direction: str, bar_open: float, bar_high: float, bar_low: float,
+                       sl_price: float, tsl_price: float, tp_price: Optional[float],
+                       slippage: float) -> Tuple[Optional[float], Optional[str]]:
+    """Evaluate only orders that were already active at this bar's open.
+
+    Open gaps have known chronology. Intrabar OHLC touches have unknown order,
+    so the stop takes precedence over the target if both are reachable.
+    """
+    is_long = direction == "LONG"
+    stop = max(sl_price, tsl_price) if is_long else min(sl_price, tsl_price)
+    stop_reason = "STOP_LOSS" if stop == sl_price else "TRAILING_STOP"
+    slip = slippage if is_long else -slippage
+    if (is_long and bar_open <= stop) or (not is_long and bar_open >= stop):
+        return bar_open - slip, stop_reason
+    if tp_price is not None and (
+        (is_long and bar_open >= tp_price) or (not is_long and bar_open <= tp_price)
+    ):
+        return bar_open - slip, "TARGET"
+    if (is_long and bar_low <= stop) or (not is_long and bar_high >= stop):
+        return stop - slip, stop_reason
+    if tp_price is not None and (
+        (is_long and bar_high >= tp_price) or (not is_long and bar_low <= tp_price)
+    ):
+        return tp_price - slip, "TARGET"
+    return None, None
 
 
 def run_unified_backtest(
@@ -441,22 +473,31 @@ def run_unified_backtest(
             bars_held = i - current_trade["entry_bar_idx"]
             total_qty = current_trade["qty"]
 
-            # Update MAE & MFE
+            # Standing orders must be evaluated before reading this bar's high/low
+            # for trailing upgrades. Otherwise a future excursion can move a stop
+            # retroactively to a price crossed earlier in the same bar.
+            exit_price, exit_reason = _standing_bar_exit(
+                direction, bar_open, bar_high, bar_low, sl_price, tsl_price,
+                tp_price, eff_slippage)
+            if exit_price is None:
+                excursion_low, excursion_high = bar_low, bar_high
+            else:
+                # OHLC cannot establish which other extrema occurred before exit.
+                # Retain only observed/assumed open and exit prices for that bar.
+                excursion_low = min(bar_open, exit_price)
+                excursion_high = max(bar_open, exit_price)
             if direction == "LONG":
-                adverse = max(0.0, entry_price - bar_low)
-                favorable = max(0.0, bar_high - entry_price)
-            else:  # SHORT
-                adverse = max(0.0, bar_high - entry_price)
-                favorable = max(0.0, entry_price - bar_low)
+                adverse = max(0.0, entry_price - excursion_low)
+                favorable = max(0.0, excursion_high - entry_price)
+            else:
+                adverse = max(0.0, excursion_high - entry_price)
+                favorable = max(0.0, entry_price - excursion_low)
             current_trade["mae"] = max(current_trade["mae"], adverse)
             current_trade["mfe"] = max(current_trade["mfe"], favorable)
 
-            exit_price = None
-            exit_reason = None
-
             # V2 Hardened: 50/50 Partial Profit Scaling & Stagnation Stop
             sl_d = current_trade.get("sl_dist", curr_atr * 1.5)
-            if is_ae_v2:
+            if is_ae_v2 and exit_price is None:
                 tranche_a_r = float((req.strategy_params or {}).get("tranche_a_r", 1.0))
                 stag_bars = int((req.strategy_params or {}).get("stagnation_bars", 6))
 
@@ -478,7 +519,7 @@ def run_unified_backtest(
                     exit_reason = "STAGNATION_DECAY"
 
             # Dynamic or manual trailing stop upgrade
-            if getattr(req, "dynamic_mode", True):
+            if exit_price is None and getattr(req, "dynamic_mode", True):
                 # Step 1: Break-even lock at 1.0R
                 sl_d = current_trade.get("sl_dist", curr_atr * 1.5)
                 if current_trade["mfe"] >= sl_d * 1.0:
@@ -503,38 +544,11 @@ def run_unified_backtest(
                             current_trade["tsl_price"] = dyn_tsl
                             tsl_price = dyn_tsl
 
-            elif req.trail_points and (bar_close - entry_price if direction == "LONG" else entry_price - bar_close) >= req.trail_points:
+            elif exit_price is None and not getattr(req, "dynamic_mode", True) and req.trail_points and (bar_close - entry_price if direction == "LONG" else entry_price - bar_close) >= req.trail_points:
                 new_tsl = (bar_close - req.trail_points) if direction == "LONG" else (bar_close + req.trail_points)
                 if (direction == "LONG" and new_tsl > tsl_price) or (direction == "SHORT" and new_tsl < tsl_price):
                     current_trade["tsl_price"] = new_tsl
                     tsl_price = new_tsl
-
-            # Check exits (if not already triggered by stagnation stop)
-            if exit_price is None:
-                # A. Hard Stop Loss hit
-                if direction == "LONG" and bar_low <= sl_price:
-                    exit_price = min(bar_open, sl_price) - eff_slippage
-                    exit_reason = "STOP_LOSS"
-                elif direction == "SHORT" and bar_high >= sl_price:
-                    exit_price = max(bar_open, sl_price) + eff_slippage
-                    exit_reason = "STOP_LOSS"
-
-                # B. Trailing Stop hit
-                elif direction == "LONG" and tsl_price > sl_price and bar_low <= tsl_price:
-                    exit_price = min(bar_open, tsl_price) - eff_slippage
-                    exit_reason = "TRAILING_STOP"
-                elif direction == "SHORT" and tsl_price < sl_price and bar_high >= tsl_price:
-                    exit_price = max(bar_open, tsl_price) + eff_slippage
-                    exit_reason = "TRAILING_STOP"
-
-                # C. Profit Target hit
-                elif tp_price is not None:
-                    if direction == "LONG" and bar_high >= tp_price:
-                        exit_price = max(bar_open, tp_price) - eff_slippage
-                        exit_reason = "TARGET"
-                    elif direction == "SHORT" and bar_low <= tp_price:
-                        exit_price = min(bar_open, tp_price) + eff_slippage
-                        exit_reason = "TARGET"
 
             # D. Intraday Session Cutoff (14:45 or 15:15 IST)
             bar_time = bar["dt"]
@@ -554,6 +568,12 @@ def run_unified_backtest(
                 elif direction == "SHORT" and long_signals.iloc[i]:
                     exit_price = bar_close + eff_slippage
                     exit_reason = "SIGNAL_REVERSAL"
+
+            # A finite replay must reconcile every opened position. This is an
+            # explicit modelled terminal liquidation, not an exchange fill.
+            if exit_price is None and i == len(df) - 1:
+                exit_price = bar_close - (eff_slippage if direction == "LONG" else -eff_slippage)
+                exit_reason = "END_OF_DATA"
 
             # Process Trade Exit
             if exit_price is not None:
@@ -695,7 +715,9 @@ def run_unified_backtest(
         )
 
     # ── 4. Compute Comprehensive Performance Metrics ──────────────────────────
-    metrics = _compute_metrics(trades, initial_capital, capital, len(df))
+    metrics = _compute_metrics(
+        trades, initial_capital, capital,
+        start_dt=df["dt"].iloc[0], end_dt=df["dt"].iloc[-1])
 
     # ── 5. Run Monte Carlo Resampling ─────────────────────────────────────────
     monte_carlo = _run_monte_carlo(trades, initial_capital) if len(trades) >= 5 else None
@@ -727,6 +749,9 @@ def run_unified_backtest(
         model_notes=[n for n in (
             OPTIONS_MODEL_NOTE if "options" in getattr(req, "contract_type", "futures") else None,
             EXIT_MODEL_NOTE, FILL_MODEL_NOTE,
+            "Exit-bar MAE/MFE omit extrema whose ordering cannot be established; "
+            "equity is realised-only, not mark-to-market. CAGR uses actual elapsed time "
+            "(unrepresentable annualization is not reported as a gain).",
             ("Some trades predate the dated lot-size table; their lot size is the oldest known band."
              if _lot_sizes.SOURCE_TABLE_PRE in lot_sources else None),
         ) if n],
@@ -737,7 +762,9 @@ def _compute_metrics(
     trades: List[BacktestTradeLog],
     initial_capital: float,
     ending_capital: float,
-    total_bars: int,
+    *,
+    start_dt: Any,
+    end_dt: Any,
 ) -> PerformanceMetrics:
     total_trades = len(trades)
     if total_trades == 0:
@@ -839,20 +866,16 @@ def _compute_metrics(
     total_friction = round(sum(t.friction_cost for t in trades), 2)
     friction_drag_pct = round((total_friction / initial_capital) * 100.0, 2)
 
-    # True compound CAGR based on elapsed calendar days
-    try:
-        start_dt = df["dt"].iloc[0]
-        end_dt = df["dt"].iloc[-1]
-        delta_days = max(1.0, abs((pd.to_datetime(end_dt) - pd.to_datetime(start_dt)).total_seconds() / 86400.0))
-    except Exception:
-        delta_days = max(1.0, float(total_bars) / 75.0)
-
-    elapsed_years = max(1.0 / 252.0, delta_days / 365.25)
-    end_cap = max(0.01, ending_capital)
-    if initial_capital > 0 and end_cap > 0:
-        cagr_val = ((end_cap / initial_capital) ** (1.0 / elapsed_years) - 1.0) * 100.0
+    # Actual elapsed calendar time, not a timeframe-dependent bar-count proxy.
+    elapsed_years = (pd.Timestamp(end_dt) - pd.Timestamp(start_dt)).total_seconds() / (365.25 * 86400.0)
+    if elapsed_years <= 0:
+        cagr_val = 0.0
+    elif ending_capital <= 0:
+        cagr_val = -100.0  # total loss; no positive capital remains to compound
     else:
-        cagr_val = total_return_pct
+        log_growth = math.log(ending_capital / initial_capital) / elapsed_years
+        # Extreme annualizations over very short samples are not representable.
+        cagr_val = math.expm1(log_growth) * 100.0 if log_growth < 700 else 0.0
     cagr_pct = round(cagr_val, 2)
 
     return PerformanceMetrics(
