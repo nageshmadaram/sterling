@@ -408,7 +408,7 @@ def _load_daily_pnl(uid:str)->tuple|None:
     return _daily_pnl.get(uid)
 
 def _persist_daily_pnl(uid:str)->None:
-    cur=_daily_pnl.get(uid);db.set_config(f"kite_engine_daily_pnl_{uid}",json.dumps([cur[0],cur[1]]) if cur else "")
+    cur=_daily_pnl.get(uid);db.set_config_strict(f"kite_engine_daily_pnl_{uid}",json.dumps([cur[0],cur[1]]) if cur else "")
 
 def record_realized_pnl(uid:str,pnl:float,*,day_iso:str|None=None)->float:
     day=day_iso or _ist_today_iso();cur=_load_daily_pnl(uid);old=cur
@@ -536,14 +536,27 @@ def daily_realized_pnl(uid:str,*,day_iso:str|None=None)->float:
     return paper+_event_realized(uid,day)+_ledger_realized(uid,day)
 
 def daily_realized_pnl_strict(uid:str,*,day_iso:str|None=None)->float:
-    day=day_iso or _ist_today_iso()
-    if uid not in _daily_pnl:
-        raw=db.get_config(f"kite_engine_daily_pnl_{uid}")
-        if raw:
-            d=json.loads(raw);_daily_pnl[uid]=(str(d[0]),float(d[1]))
-    cur=_daily_pnl.get(uid)
-    paper=cur[1] if cur and cur[0]==day else 0.0
-    return paper+_event_realized(uid,day)+_ledger_realized(uid,day)
+    """Read durable user-level realized P&L; never substitute a cached loss."""
+    day = day_iso or _ist_today_iso()
+    raw = db.get_config_strict(f"kite_engine_daily_pnl_{uid}")
+    paper = 0.0
+    if raw != "":
+        d = json.loads(raw)
+        if (not isinstance(d, list) or len(d) != 2
+                or not isinstance(d[0], str) or type(d[1]) not in (int, float)):
+            raise ValueError("Invalid durable daily P&L")
+        if date.fromisoformat(d[0]).isoformat() != d[0] or not isfinite(d[1]):
+            raise ValueError("Invalid durable daily P&L")
+        if d[0] == day:
+            paper = float(d[1])
+    event = _event_realized(uid, day)
+    ledger = _ledger_realized(uid, day)
+    if any(type(v) not in (int, float) or not isfinite(v) for v in (event, ledger)):
+        raise ValueError("Invalid realized P&L evidence")
+    total = paper + event + ledger
+    if not isfinite(total):
+        raise ValueError("Realized P&L overflow")
+    return total
 
 def feed_correlation(uid:str,asset:str,close:float,*,bar_ts_ms:int|None=None)->None:
     """Append one FINALIZED 1H close. With ``bar_ts_ms`` a bar already fed (or an
