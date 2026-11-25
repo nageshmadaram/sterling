@@ -73,6 +73,6 @@ it('stays quiet while Sterling restarts, then explains calmly without an alert',
  await screen.findByText('Owner preferences restored');
  const notice=screen.getByTestId('sterling-preference-save-error');
  expect(notice).toHaveAttribute('role','status');
- expect(notice).toHaveTextContent('Settings will sync when Sterling is back');
+ expect(notice).toHaveTextContent('Settings will sync when SterlingHQ is back');
  expect(notice).not.toHaveTextContent(/database storage/i);
 });

@@ -21,14 +21,15 @@ afterEach(()=>{cleanup();vi.restoreAllMocks();vi.unstubAllGlobals();});
 function shell(options:Partial<React.ComponentProps<typeof StellarAppShell>>={}) {
   return <StellarAppShell current="kite" session={policy} allowed verifiedAt={Date.now()} onNavigate={()=>true} onChoose={()=>{}} {...options}><main id="sterling-main">Domain content</main></StellarAppShell>;
 }
-it('keeps configured PCR Home in the breadcrumb trail rather than hiding navigation',()=>{
+it('delegates the PCR breadcrumb to its desk while keeping shell navigation reachable',()=>{
   const previous=useKiteSettings.getState().defaultSection;
   useKiteSettings.setState({defaultSection:'pcr'});
   try {
     render(shell());
-    const trail=screen.getByRole('navigation',{name:'Breadcrumb'});
-    expect(within(trail).getByRole('button',{name:'Home'})).toBeInTheDocument();
-    expect(within(trail).getByText('PCR',{exact:true})).toHaveAttribute('aria-current','page');
+    // PcrPane owns the single PCR breadcrumb; this standalone shell has no desk.
+    expect(screen.queryByRole('navigation',{name:'Breadcrumb'})).toBeNull();
+    expect(screen.getByRole('button',{name:'Collapse navigation'})).toBeVisible();
+    expect(screen.getByTestId('workspace-active-name')).toHaveTextContent('Arc');
   } finally {
     cleanup();
     useKiteSettings.setState({defaultSection:previous});

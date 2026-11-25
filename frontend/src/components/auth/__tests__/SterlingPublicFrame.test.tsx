@@ -15,10 +15,13 @@ it.each(['classic','experience'] as const)('keeps the %s presentation for login,
   expect(screen.getByRole('main')).toHaveAttribute('data-auth-phase',phase);
   expect(screen.getByRole('main')).toHaveAttribute('data-login-presentation',presentation);
   expect(screen.getByRole('form',{name:'Credential form'})).toBeVisible();
-  expect(screen.queryByText(/NIFTY|options|broker|KITE/i)).toBeNull();
-  expect(screen.getByRole('button',{name:'Classic'})).toHaveAttribute('aria-pressed',String(presentation==='classic'));
-  expect(screen.getByRole('button',{name:'New'})).toHaveAttribute('aria-pressed',String(presentation==='experience'));
-  fireEvent.click(screen.getByRole('button',{name:presentation==='classic'?'New':'Classic'}));
+  // PR802 deliberately describes the workspace product; it grants no access.
+  expect(screen.queryByRole('button',{name:/Open (?:Kite|Arc|Echo|Space)/i})).toBeNull();
+  expect(screen.queryByText(/NIFTY|positions|funds|portfolio|balance/i)).toBeNull();
+  if(presentation==='experience')expect(screen.getByText(/only the workspaces enabled for your account/)).toBeVisible();
+  expect(screen.getByRole('button',{name:'Classic design'})).toHaveAttribute('aria-pressed',String(presentation==='classic'));
+  expect(screen.getByRole('button',{name:'New design'})).toHaveAttribute('aria-pressed',String(presentation==='experience'));
+  fireEvent.click(screen.getByRole('button',{name:presentation==='classic'?'New design':'Classic design'}));
   expect(choose).toHaveBeenCalledWith(presentation==='classic'?'experience':'classic');
   view.unmount();
  }

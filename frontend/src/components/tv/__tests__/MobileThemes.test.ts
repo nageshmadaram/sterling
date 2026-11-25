@@ -9,16 +9,16 @@ let documentEvents: ReturnType<typeof vi.spyOn>, windowEvents: ReturnType<typeof
 function click(selector:string){(document.querySelector(selector) as HTMLButtonElement).click();}
 beforeEach(()=>{
   document.body.className='theme-library';
-  document.body.innerHTML=`<div id="app-workspace"><main id="main-scroll"><div id="catalog-section"><div id="catalog-lang-select"><option value="All">All</option></div><div id="catalog-genre-select"></div></div><video id="video-player"></video></main></div><input id="search-input"/>`;
+  document.body.innerHTML=`<div id="app-workspace"><main id="main-scroll"><div id="catalog-section"><div id="catalog-lang-select"><option value="All">All</option></div><div id="catalog-genre-select"></div></div><div id="player-stage"><video id="video-player"></video></div></main></div><input id="search-input"/>`;
   const media=new EventTarget() as EventTarget & {matches:boolean};media.matches=true;
   vi.stubGlobal('matchMedia',()=>media);
   vi.stubGlobal('requestAnimationFrame',(fn:()=>void)=>{fn();return 1;});
   vi.stubGlobal('innerWidth',390);vi.stubGlobal('innerHeight',844);
   (document.getElementById('main-scroll') as any).scrollTo=vi.fn();
   localStorage.clear();
-  env={tvHostActive:true,getRankedSearchMatches:vi.fn(()=>[]),preferredTvMuted:false,hideUnavailableChannels:false,unavailableChannels:new Set(),isChannelVisible:()=>true,openSourceManagerModal:vi.fn(),rebuildCombinedChannelCatalog:vi.fn(),currentTheme:'library',activeChannel:channel,allChannels:[channel,other],VERIFIED_STREAMS:[channel,other],recentHistory:[channel],favorites:[],INDIAN_LANG_IDS:['Indian'],catalogScope:'all',catalogCategory:'All',catalogLanguage:'All',hls:null,searchInputEl:document.getElementById('search-input'),
+  env={tvHostActive:true,getRankedSearchMatches:vi.fn(()=>[]),preferredTvMuted:false,playbackQueue:[],playQueuedChannel:vi.fn((ch:typeof channel)=>env.playStream(ch,0)),hideUnavailableChannels:false,unavailableChannels:new Set(),isChannelVisible:()=>true,openSourceManagerModal:vi.fn(),rebuildCombinedChannelCatalog:vi.fn(),currentTheme:'library',activeChannel:channel,allChannels:[channel,other],VERIFIED_STREAMS:[channel,other],recentHistory:[channel],favorites:[],INDIAN_LANG_IDS:['Indian'],catalogScope:'all',catalogCategory:'All',catalogLanguage:'All',hls:null,searchInputEl:document.getElementById('search-input'),
     escapeAttr:(v:string)=>v.replaceAll('&','&amp;').replaceAll('"','&quot;'),escapeHtml:(v:string)=>v.replaceAll('&','&amp;').replaceAll('<','&lt;'),
-    applyLibrarySkin:vi.fn(()=>{document.body.className='theme-library';}),playStream:vi.fn((ch:typeof channel)=>{env.activeChannel=ch;}),renderViewport:vi.fn(),renderNextBatch:vi.fn(),filteredChannels:[channel,other],renderCatalogControls:vi.fn(),dockVideoToTopLeftMini:vi.fn(),closeSearchDropdown:vi.fn(),computeRightRailPool:()=>[other],hasNativeHls:()=>false,
+    applyLibrarySkin:vi.fn(()=>{document.body.className='theme-library';}),playStream:vi.fn((ch:typeof channel)=>{env.activeChannel=ch;}),renderViewport:vi.fn(),renderNextBatch:vi.fn(),filteredChannels:[channel,other],renderCatalogControls:vi.fn(),dockVideoToTopLeftMini:vi.fn(),closeSearchDropdown:vi.fn(),computeRightRailPool:()=>[other],hasNativeHls:()=>false,preferNativeHls:()=>false,
     toggleSubscribeAndFavorite:vi.fn(()=>{env.favorites=env.favorites.length?[]:[env.activeChannel];}),EQ_PRESETS:{flat:{label:'Flat'},voice:{label:'Vocal'}},applyAudioPreset:vi.fn(),setHlsQualityLevel:vi.fn(),handleCatalogLanguageChange:vi.fn(),handleCatalogGenreChange:vi.fn()};
   originalPlay=env.playStream;originalRender=env.renderViewport;
   documentEvents=vi.spyOn(document,'addEventListener');windowEvents=vi.spyOn(window,'addEventListener');

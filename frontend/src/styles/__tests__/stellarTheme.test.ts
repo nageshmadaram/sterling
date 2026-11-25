@@ -27,10 +27,10 @@ afterEach(() => applyAppearance({...DEFAULT_APPEARANCE,preset:''}, 'light', 'kit
 describe('Stellar registration and licensing isolation', () => {
   it('registers both original Sterling variants without duplicate preset IDs', () => {
     expect(THEME_PRESETS.find(p => p.id === 'stellar')).toMatchObject({
-      name: 'Stellar', family: 'Sterling', dark: false, font: 'stellar',
+      name: 'Stellar', family: 'SterlingHQ', dark: false, font: 'stellar',
     });
     expect(THEME_PRESETS.find(p => p.id === 'stellar-dark')).toMatchObject({
-      name: 'Stellar Dark', family: 'Sterling', dark: true, font: 'stellar',
+      name: 'Stellar Dark', family: 'SterlingHQ', dark: true, font: 'stellar',
     });
     expect(new Set(THEME_PRESETS.map(p => p.id)).size).toBe(THEME_PRESETS.length);
     expect(FONTS.stellar).toContain('-apple-system');

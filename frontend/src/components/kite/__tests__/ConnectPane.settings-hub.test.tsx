@@ -116,7 +116,7 @@ describe('ConnectPane settings hub', () => {
     // "Settings" eyebrow — so the heading tracks where you are rather than
     // restating the hub on every page.
     expect(screen.getByRole('heading',{name:'Broker accounts'})).toBeInTheDocument();
-    expect(screen.getByRole('navigation', { name: 'Kite settings sections' })).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Arc settings sections' })).toBeInTheDocument();
     expect(screen.queryAllByRole('tab')).toHaveLength(0);
     expect(screen.getByRole('heading', { name: 'Broker accounts' })).toBeInTheDocument();
 

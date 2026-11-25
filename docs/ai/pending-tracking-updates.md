@@ -661,12 +661,14 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
   "branch": "fix/pr808-regression-repairs-20261125",
   "goal": "Reproduce and repair the remaining frontend regressions on exact current PR808 source and prepare a compatible, validated release.",
   "scope": "Frontend UI, permissions, tests and deterministic media/design artifacts. Preserve backend execution, source provenance, credentials and live safety controls.",
-  "blocker": "Live KITE To-do runtime and operator SD log are not mounted in this session. Historical 58-failure log is on /mnt/sterling-qa-sd/pr808-qa-YKsBvO1R/full-after-media-repair.log. Download exact repository sources through the authorized GitHub connection and run isolated checks here.",
+  "blocker": "Live KITE To-do and the actual Sterling host remain unavailable in this session. All 58 recorded frontend regressions are repaired and the current full suite passes. Actual-host fingerprinted staging/publication, full media/browser acceptance and physical-device checks remain distinct release work.",
   "plan": [
     "Verify current PR808 ancestry and generated-media/artifact setup fixes.",
     "Materialize exact GitHub source blobs with hash verification and install isolated locked dependencies.",
     "Run frontend regressions, classify failures, repair source defects and stale assertions without weakening permission or safety contracts.",
-    "Run affected tests and the full required suite/build; retain exact results before integration or publication."
+    "Run affected tests and the full required suite/build; retain exact results before integration or publication.",
+    "Record code, source hashes and actual test evidence; fast-forward the existing PR808 source only if its exact expected head is unchanged.",
+    "Complete the separate media checks and obtain a full-Git immutable build on the operator host before any later private-template/frontend publication."
   ],
   "verification": [
     "For each changed UI or access boundary, run the regression covering the original failing scenario and the expected authorized/denied behavior.",
@@ -677,7 +679,15 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
     "PR808 remains draft/unmerged at 256a986972c32c57d9a8d95e157e754e74e4e030; media export cd22bea is included.",
     "Fresh user preservation receipt proves local TV blob b0b1d6f60afc69cf0dde5bab9fc2e5d594d30e6c equals published c8c30e39 TV; generated manager blob 6b9c8b0aa393de7ae278c3fdb2b9f7af203f8f14 preserved. Originals stable.",
     "GitHub graph tools are unavailable. Historical 4031/58 regression predates latest generated-artifact setup correction and is not an exact-current-head pass.",
-    "Registry access succeeded; direct Git clone requires unavailable credentials. Use authorized repository file reads rather than inventing access."
+    "Registry access succeeded; direct Git clone requires unavailable credentials. Use authorized repository file reads rather than inventing access.",
+    "Materialized 1,446 text blobs and all 66 binary assets/fixtures through authorized GitHub file access, with original Git blob hash verification; used the pinned package-lock with isolated npm dependencies.",
+    "Baseline at PR808 source 256a986: 4030 passed/59 failed, exactly 58 recorded regressions plus one unavailable media asset. Downloading the remaining asset by its authorized file link resolved the environment-only failure.",
+    "Final frontend regression: 4090 passed/0 failed across 443 files, including a new command-selection visibility race regression. TypeScript and production frontend compilation passed.",
+    "Fixed command discovery: navHidden is now applied to palette results and eligibility/visibility is checked again when selection executes. Kept authorized deep-link semantics, server authorization and trading controls unchanged.",
+    "Migrated legacy CSS values to 225 fixed SDL tokens. Verified equivalence of 5896 declarations, retained 41 literal variable fallbacks, preserved core scales and all existing literal budgets. Counts now 1295 hex, 359 RGB/HSL, 1861 numeric font size, 156 z-index, 1024 radius.",
+    "Updated stale brand, section/route ownership, collapsed/pinned navigation and TV DOM/engine fixtures. Resolved leaked PCR default state between layout tests. No failing tests skipped or marked passing.",
+    "Offline Chromium 158: navigation/account/gesture/PCR 10/10 and responsive public login/pointer/keyboard/remember-choice 5/5 passed. Browser security settings use normal isolation; only container sandbox flags needed.",
+    "Full media browser suite is running separately. No actual-host deployment, backend restart, safety change or broker operation performed. This environment's compiled artifacts lack the backend source fingerprint and are not promotion artifacts."
   ],
   "reconciliation": "Find/reuse the actual PR808 repair KITE item when its configured live runtime becomes accessible; save findings, branch/PR/commit refs and results, read back and retain this record history."
 }

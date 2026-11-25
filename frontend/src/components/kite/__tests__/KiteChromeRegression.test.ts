@@ -36,10 +36,13 @@ it('never auto-focuses watchlist search on mount', () => {
 });
 
 it('keeps Profile & Security visible, scrollable and functional on mobile', () => {
-  // The tabbed Account settings redesign (55a9bf203) replaced the single
-  // "Profile & security" page and its <details> sections with tab panels.
+  // PR764 keeps one selected account region mounted, reached from its overview.
   expect(profileSource).toContain('Account settings');
-  expect(profileSource).toContain("['profile', 'appearance', 'security', 'sessions'] as const");
+  for (const section of ['profile', 'appearance', 'security', 'sessions']) {
+    expect(profileSource).toContain(`id="sterling-profile-panel-${section}"`);
+    expect(profileSource).toContain(`activeSection === '${section}'`);
+  }
+  expect(profileSource).toContain('aria-label="Back to account settings"');
   expect(profileSource).toContain('id="sterling-profile-panel-security"');
   expect(profileSource).toContain('id="sterling-profile-panel-sessions"');
   expect(profileSource).toContain('Username &amp; Password');

@@ -18,7 +18,7 @@ afterEach(()=>{cleanup();vi.unstubAllGlobals();});
 function mount(){render(<QueryClientProvider client={new QueryClient({defaultOptions:{queries:{retry:false}}})}><PushSettings/></QueryClientProvider>);}
 it('checks device display independently of server push and uses a same-origin read-only destination',async()=>{
  mount();fireEvent.click(await screen.findByRole('button',{name:'Check notification display'}));
- await waitFor(()=>expect(mocks.show).toHaveBeenCalledWith('Sterling · device display check',expect.objectContaining({data:{url:new URL('/kite?view=live&notification=alerts',window.location.origin).href}})));
+ await waitFor(()=>expect(mocks.show).toHaveBeenCalledWith('SterlingHQ · device display check',expect.objectContaining({data:{url:new URL('/kite?view=live&notification=alerts',window.location.origin).href}})));
  expect(await screen.findByText(/The browser created the device check/)).toBeInTheDocument();
  expect(mocks.post).not.toHaveBeenCalled();
 });

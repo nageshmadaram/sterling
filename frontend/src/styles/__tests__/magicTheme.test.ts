@@ -44,8 +44,8 @@ afterEach(() => {
 
 describe('Magic theme registration', () => {
   it('registers Magic (light) and Magic Dark presets beside Europe', () => {
-    expect(THEME_PRESETS.find(p => p.id === 'magic')).toMatchObject({ name: 'Magic', family: 'Sterling', dark: false });
-    expect(THEME_PRESETS.find(p => p.id === 'magic-dark')).toMatchObject({ name: 'Magic Dark', family: 'Sterling', dark: true });
+    expect(THEME_PRESETS.find(p => p.id === 'magic')).toMatchObject({ name: 'Magic', family: 'SterlingHQ', dark: false });
+    expect(THEME_PRESETS.find(p => p.id === 'magic-dark')).toMatchObject({ name: 'Magic Dark', family: 'SterlingHQ', dark: true });
     expect(THEME_PRESETS.find(p => p.id === 'europe')).toBeTruthy();
   });
 

@@ -24,9 +24,14 @@ it('shows KITE only when assigned',()=>{
 });
 
 it('keeps information links separate from sensitive account operations',()=>{
+ const information=vi.fn();
+ window.addEventListener('sterling-open-information',information);
+ try{
  render(<SterlingFooter granted={[]} onNavigate={vi.fn()} onChoose={vi.fn()}/>);
- expect(screen.getByRole('link',{name:'About SterlingHQ'})).toHaveAttribute('href','/about');
- expect(screen.getByRole('link',{name:'Help & access'})).toHaveAttribute('href','/help');
+ fireEvent.click(screen.getByRole('button',{name:'About SterlingHQ'}));
+ fireEvent.click(screen.getByRole('button',{name:'Help & access'}));
+ expect(information.mock.calls.map(([event])=>(event as CustomEvent).detail)).toEqual(['about','help']);
+ }finally{window.removeEventListener('sterling-open-information',information);}
 });
 
 it('keeps administration and delivery tools in the footer only for authorized accounts',()=>{

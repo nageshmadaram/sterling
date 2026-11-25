@@ -124,7 +124,15 @@ for(const width of [375,430]){
     await swipeWithBrowserTouch(page,{x:48,y:180},{x:181,y:184});
     const drawer=page.getByRole('dialog',{name:'SterlingHQ navigation'});
     await expect(drawer).toBeVisible();
-    await swipeWithBrowserTouch(page,{x:210,y:180},{x:58,y:184});
+    // Start on passive brand text. The old fixed point landed on a Pinned
+    // destination button, which correctly owns its own interaction.
+    const surface=drawer.locator('.st-brand > div');
+    await surface.click({trial:true});
+    const area=await surface.boundingBox();
+    expect(area).not.toBeNull();
+    const start={x:area!.x+area!.width/2,y:area!.y+area!.height/2};
+    expect(await page.evaluate(point=>Boolean(document.elementFromPoint(point.x,point.y)?.closest('button,a,input,svg')),start)).toBe(false);
+    await swipeWithBrowserTouch(page,start,{x:Math.max(8,start.x-125),y:start.y+4});
     await expect(drawer).toHaveCount(0);
   });
 }

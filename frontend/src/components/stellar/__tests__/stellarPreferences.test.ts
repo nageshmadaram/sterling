@@ -7,7 +7,7 @@ afterEach(()=>localStorage.clear());
 it('gives existing installations a collapsed System group while preserving their saved layout',async()=>{
   localStorage.setItem(KEY,JSON.stringify({collapsed:true,density:'compact',research:false,researchTab:'watchlist',terminal:true}));
   const {useStellarPreferences}=await import('../stellarPreferences');
-  expect(useStellarPreferences.getState()).toMatchObject({collapsed:true,density:'compact',research:false,researchTab:'watchlist',terminal:true,expandedGroups:{Trading:true,Research:true,System:false}});
+  expect(useStellarPreferences.getState()).toMatchObject({collapsed:true,density:'compact',research:false,researchTab:'watchlist',terminal:true,expandedGroups:{Trading:false,Research:false,System:false}});
 });
 
 it('restores chosen section states after a fresh store load',async()=>{

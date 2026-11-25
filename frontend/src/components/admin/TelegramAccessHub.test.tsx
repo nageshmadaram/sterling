@@ -48,7 +48,7 @@ it('shows active migration without offering a silent legacy fallback',async()=>{
   api.get.mockResolvedValue({...base,users:[{...base.users[0],
     delivery:{mode:'user_bot',confirmed_ms:now-10000,activated_ms:now,revision:2}}]});
   show();
-  expect(await screen.findByText(/Sterling-user bot active/)).toBeVisible();
+  expect(await screen.findByText(/SterlingHQ-user bot active/)).toBeVisible();
   expect(screen.getByText(/not selected/)).toBeVisible();
   expect(screen.queryByRole('button',{name:'Activate user-bot alerts'})).toBeNull();
 });
@@ -71,7 +71,7 @@ it('routes the administrator to user-bot setup when enrollment is blocked',async
     : {...base,users:[{...base.users[0],binding:{status:'unlinked',telegram_id:'',features:[],verified:false,revision:0,expires_ms:null}}]}));
   show(onOpenBotSetup);
   expect(await screen.findByText(/Enrollment blocked: an administrator must connect/)).toBeVisible();
-  fireEvent.click(screen.getByRole('button',{name:'Open Sterling-user bot setup'}));
+  fireEvent.click(screen.getByRole('button',{name:'Open SterlingHQ-user bot setup'}));
   expect(onOpenBotSetup).toHaveBeenCalledTimes(1);
 });
 
@@ -83,7 +83,7 @@ it('offers an explicit read-only dashboard preset without saving it automaticall
   show();
   fireEvent.click(await screen.findByRole('button',{name:'Select standard read-only dashboard access'}));
   expect(screen.getByRole('checkbox',{name:/Kite funds, positions & orders/})).toBeChecked();
-  expect(screen.getByRole('checkbox',{name:/Sterling signals/})).toBeChecked();
+  expect(screen.getByRole('checkbox',{name:/SterlingHQ signals/})).toBeChecked();
   expect(screen.getByRole('checkbox',{name:/Kite connection/})).toBeChecked();
   expect(api.put).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button',{name:'Approve Telegram access'}));
@@ -99,7 +99,7 @@ it('identifies a verified member requesting the standard dashboard without grant
     binding:{status:'verified',telegram_id:'1234567890',features:[],verified:true,
       requested_ms:now,approved_ms:null,revision:2,expires_ms:null}}]});
   show();
-  expect(await screen.findByText(/This Sterling user requested Kite and signals dashboard access/)).toBeVisible();
+  expect(await screen.findByText(/This SterlingHQ user requested Kite and signals dashboard access/)).toBeVisible();
   expect(screen.getByRole('button',{name:'Select standard read-only dashboard access'})).toBeVisible();
   expect(api.put).not.toHaveBeenCalled();
 });
@@ -111,7 +111,7 @@ it('surfaces approved alert-only members in dashboard request review filter',asy
   render(<QueryClientProvider client={q}><TelegramAccessHub /></QueryClientProvider>);
   fireEvent.click(screen.getByRole('button',{name:/User access/}));
   fireEvent.change(screen.getByRole('combobox',{name:'Access state'}),{target:{value:'requests'}});
-  expect(await screen.findByText(/This Sterling user requested Kite and signals dashboard access/)).toBeVisible();
+  expect(await screen.findByText(/This SterlingHQ user requested Kite and signals dashboard access/)).toBeVisible();
   expect(screen.getByRole('button',{name:'Select standard read-only dashboard access'})).toBeVisible();
   expect(api.put).not.toHaveBeenCalled();
 });
@@ -121,7 +121,7 @@ it.each(['preset', 'checkbox', 'expiry'])('blocks stale %s permission edits afte
   const q = show();
   const preset = await screen.findByRole('button', {name:'Select standard read-only dashboard access'});
   if (edit === 'preset') fireEvent.click(preset);
-  if (edit === 'checkbox') fireEvent.click(screen.getByRole('checkbox', {name:/Sterling signals/}));
+  if (edit === 'checkbox') fireEvent.click(screen.getByRole('checkbox', {name:/SterlingHQ signals/}));
   if (edit === 'expiry') fireEvent.change(screen.getByLabelText('Permission expiration (optional)'),
     {target:{value:'2099-01-01T12:00'}});
   await act(async () => {q.setQueryData(['admin-user-telegram'], {...base, users:[{...base.users[0],
@@ -133,7 +133,7 @@ it.each(['preset', 'checkbox', 'expiry'])('blocks stale %s permission edits afte
   expect(api.put).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', {name:'Discard stale permission edits'}));
   expect(save).toBeEnabled();
-  expect(screen.getByRole('checkbox', {name:/Sterling signals/})).not.toBeChecked();
+  expect(screen.getByRole('checkbox', {name:/SterlingHQ signals/})).not.toBeChecked();
   expect(screen.getByRole('checkbox', {name:/Kite connection/})).toBeChecked();
   fireEvent.click(save);
   await waitFor(() => expect(api.put).toHaveBeenCalledWith(

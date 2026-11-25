@@ -1,3 +1,4 @@
+import {useKiteSettings} from '../../../store/useKiteSettings';
 import {StellarRail} from '../../stellar/StellarRail';
 import {useAppearance,DEFAULT_APPEARANCE} from '../../../appearance/store';
 import {useStore} from '../../../store/useStore';
@@ -68,6 +69,8 @@ const props = {
 
 beforeEach(() => {
   mockTerminalActivity = undefined;
+  props.onNavClick.mockClear();
+  useKiteSettings.setState({defaultSection:'dashboard'});
   useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:''});
   localStorage.clear();sessionStorage.clear();
   useExperienceOptions.setState({options:readExperienceOptions()});
@@ -274,7 +277,7 @@ describe('Compact screenshot-style terminal console', () => {
       { ts_ms: 1793357002674, kind: 'order_blocked', message: 'Risk control rejected entry' },
     ] };
     renderTerminal();
-    const log = screen.getByRole('log', { name: 'Sterling terminal events' });
+    const log = screen.getByRole('log', { name: 'SterlingHQ terminal events' });
     expect(within(log).getByText('Scanning new contracts')).toBeInTheDocument();
     expect(within(log).getByText('Risk control rejected entry')).toBeInTheDocument();
     // #345 folded the category column into the source/type tags.
@@ -560,13 +563,13 @@ describe('mobile workspace', () => {
     expect(listener.mock.calls[0][0].detail).toBe('normal');
     window.removeEventListener('kite-terminal-mode',listener);
   });
-  it('Home preserves the current page instead of resetting navigation', async () => {
+  it('Home requests the configured landing page', async () => {
     const {useKiteSettings}=await import('../../../store/useKiteSettings');
     vi.stubGlobal('innerWidth',390);
     useKiteSettings.setState({defaultSection:'pcr'});
     renderLayout(props);
     fireEvent.click(screen.getByRole('tab',{name:/^Home$/}));
-    expect(props.onNavClick).not.toHaveBeenCalled();
+    expect(props.onNavClick).toHaveBeenCalledWith('pcr');
     useKiteSettings.setState({defaultSection:'dashboard'});
   });
   it('reveals chart and detail content requested from another pane', () => {
@@ -598,7 +601,8 @@ describe('mobile workspace', () => {
     const { rerender } = render(<QueryClientProvider client={qc}><KiteLayout {...props}/></QueryClientProvider>);
     fireEvent.click(screen.getByRole('tab', { name: /^Signals$/ }));
     rerender(<QueryClientProvider client={qc}><KiteLayout {...props} activeNav="connect"/></QueryClientProvider>);
-    expect(screen.getByRole('tab', {name:'Home'})).toHaveAttribute('aria-selected','true');
+    expect(document.querySelector('.sterling-workspace-shell')).toHaveAttribute('data-mobile-pane','dashboard');
+    expect(screen.getByRole('tab', {name:'Home'})).toHaveAttribute('aria-selected','false');
     expect(JSON.parse(localStorage.getItem(WORKSPACE_LAYOUT_KEY)!).minimized).toEqual([]);
   });
 });
@@ -660,7 +664,8 @@ it('keeps mobile navigation on settings and restores Signals after leaving',()=>
 });
 
 
-it('consolidates Stellar workspace and Kite workflow links into one sidebar', () => {
+it('consolidates Stellar workspace and Kite workflow links into one sidebar', async () => {
+  vi.stubGlobal('innerWidth',1440);
   useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'stellar',base:'light'});
   useStore.getState().setTheme('light');
   const choose=vi.fn();
@@ -673,7 +678,7 @@ it('consolidates Stellar workspace and Kite workflow links into one sidebar', ()
     </QueryClientProvider>);
     expect(container.querySelector('.sterling-workspace-shell > aside')).toBeNull();
     const sidebar=screen.getByTestId('stellar-navigation-rail');
-    fireEvent.click(within(sidebar).getByRole('button',{name:'Positions'}));
+    fireEvent.click(await within(sidebar).findByRole('button',{name:'Pinned Positions'}));
     expect(choose).toHaveBeenCalledWith('positions');
     expect(within(sidebar).getByRole('button',{name:'Echo'})).toBeInTheDocument();
     expect(within(sidebar).getByRole('button',{name:'Search and commands'})).toBeInTheDocument();

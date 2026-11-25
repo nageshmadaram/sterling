@@ -39,7 +39,7 @@ it('presents a searchable multi-user broker inventory without admin broker owner
   expect(screen.getByRole('article',{name:'Broker connection My Kite'})).toBeVisible();
   expect(screen.queryByRole('article',{name:'Broker connection Other Kite'})).toBeNull();
   fireEvent.change(within(picker).getByRole('searchbox',{name:'Search connections'}),{target:{value:''}});
-  fireEvent.change(within(picker).getByRole('combobox',{name:'Sterling user'}),{target:{value:'other'}});
+  fireEvent.change(within(picker).getByRole('combobox',{name:'SterlingHQ user'}),{target:{value:'other'}});
   expect(screen.getByRole('article',{name:'Broker connection Other Kite'})).toBeVisible();
   expect(screen.queryByRole('article',{name:'Broker connection My Kite'})).toBeNull();
   const createForm=screen.getByRole('heading',{name:'Add a broker connection'}).closest('form') as HTMLElement;

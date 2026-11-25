@@ -115,7 +115,9 @@ export function KiteCommandPalette({
     onSelect: () => onOpenChart?.(s.symbol),
   }));
 
-  const allItems = [...symbolCommands, ...commands.filter(command=>!command.id.startsWith('nav-')||canOpenKiteNavigation(command.id.slice(4),navigation)).map(command=>command.id.startsWith('nav-')?{...command,title:NAV_OPTIONS.find(([id])=>id===command.id.slice(4))?.[1]||command.title,subtitle:undefined}:command)];
+  const allItems = [...symbolCommands, ...commands.filter(command=>!command.id.startsWith('nav-')||
+    (!navigation.navHidden.includes(command.id.slice(4))&&canOpenKiteNavigation(command.id.slice(4),navigation)))
+    .map(command=>command.id.startsWith('nav-')?{...command,title:NAV_OPTIONS.find(([id])=>id===command.id.slice(4))?.[1]||command.title,subtitle:undefined}:command)];
   const q = query.trim().toLowerCase();
 
   const filtered = q === ''
@@ -129,6 +131,11 @@ export function KiteCommandPalette({
 
   const handleSelect = (item: CommandItem) => {
     onClose();
+    if(item.id.startsWith('nav-')){
+      const current=useExperienceOptions.getState().options;
+      const destination=item.id.slice(4);
+      if(current.navHidden.includes(destination)||!canOpenKiteNavigation(destination,current))return;
+    }
     item.onSelect();
   };
 

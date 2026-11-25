@@ -17,3 +17,16 @@ it('closes on Escape before delayed input focus and offers a touch close control
   fireEvent.keyDown(document,{key:'Escape'});expect(close).toHaveBeenCalledOnce();
   fireEvent.click(screen.getByRole('button',{name:'Close command palette'}));expect(close).toHaveBeenCalledTimes(2);
 });
+
+it('rechecks destination visibility when selection executes',()=>{
+  const navigate=vi.fn();
+  render(<KiteCommandPalette open onClose={()=>{
+    const options=useExperienceOptions.getState().options;
+    useExperienceOptions.setState({options:{...options,navHidden:[...options.navHidden,'orders']}});
+  }} onNavClick={navigate}/>);
+  const search=screen.getByRole('textbox');
+  fireEvent.change(search,{target:{value:'Orders'}});
+  expect(screen.getByText('Orders',{exact:true})).toBeInTheDocument();
+  fireEvent.keyDown(search,{key:'Enter'});
+  expect(navigate).not.toHaveBeenCalled();
+});

@@ -200,7 +200,7 @@ describe('Sterling icon browser', () => {
     expect(screen.getByRole('button', { name: 'Trading' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'Copy icon name candlestick' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Copy icon name music' })).toBeNull();
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search Sterling icon names' }), { target: { value: 'chevron' } });
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search SterlingHQ icon names' }), { target: { value: 'chevron' } });
     const results = screen.getAllByRole('button', { name: /^Copy icon name / });
     expect(results.map(button => button.getAttribute('aria-label'))).toEqual(
       GLYPH_NAMES.filter(name => name.includes('chevron')).map(name => `Copy icon name ${name}`),
@@ -226,11 +226,11 @@ describe('Sterling icon browser', () => {
 
   it('replaces the old vendor explorer in Profile > Appearance', () => {
     const { container } = render(<Icons8ProfileSection />);
-    expect(screen.getByText('Sterling icons')).toBeInTheDocument();
-    expect(screen.getByText(`${GLYPH_NAMES.length} Sterling glyphs`)).toBeInTheDocument();
+    expect(screen.getByText('SterlingHQ icons')).toBeInTheDocument();
+    expect(screen.getByText(`${GLYPH_NAMES.length} SterlingHQ glyphs`)).toBeInTheDocument();
     expect(container.textContent).not.toMatch(/Line Awesome|1,544|1,393|Icons8/);
     expect(screen.queryAllByRole('button', { name: /^Copy icon name la-/ })).toHaveLength(0);
-    const styles = ['Sterling standard', 'Rounded vectors', 'Square strokes', 'Fine line'].map(name =>
+    const styles = ['SterlingHQ standard', 'Rounded vectors', 'Square strokes', 'Fine line'].map(name =>
       screen.getByRole('button', { name: new RegExp(name) }));
     expect(styles[0]).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(styles[3]);

@@ -26,10 +26,18 @@ for(const width of [320,390,768,1024,1440]){
   await expect(page.getByRole('link',{name:'Forgot password?'})).toHaveAttribute('href','/help');
   await expect(page.locator('.sx-submit-arrow')).toBeVisible();
   await expect(page.locator('.sx-checkbox-ui')).toBeVisible();
-  await expect(page.getByRole('checkbox')).toBeChecked();
-  await page.getByRole('checkbox').uncheck();
-  await expect(page.getByRole('checkbox')).not.toBeChecked();
-  await page.getByRole('checkbox').check();
+  // The native input is visually hidden; users activate its visible label.
+  // Exercise real pointer and keyboard interaction without forcing a click
+  // through the decorative checkbox span.
+  const remember=page.getByRole('checkbox',{name:'Remember this device'});
+  await expect(remember).not.toBeChecked();
+  await page.getByText('Remember this device',{exact:true}).click();
+  await expect(remember).toBeChecked();
+  await remember.focus();
+  await page.keyboard.press('Space');
+  await expect(remember).not.toBeChecked();
+  await page.getByText('Remember this device',{exact:true}).click();
+  await expect(remember).toBeChecked();
   await expect(page.getByRole('main')).toHaveAttribute('data-login-presentation','experience');
   await expect(page.getByRole('heading',{name:/Your workspaces/})).toBeVisible();
   await expect(page.getByText('Markets, radio and TV share one home.',{exact:false})).toBeVisible();
@@ -51,6 +59,7 @@ for(const width of [320,390,768,1024,1440]){
   // The preference must survive navigation without any account tokens.
   await page.reload();
   await expect(page.getByRole('main')).toHaveAttribute('data-login-presentation','experience');
+  await expect(page.getByRole('checkbox')).toBeChecked();
   await expect(page.locator('.sx-public-header a[href="/about"],.sx-public-header a[href="/help"]')).toHaveCount(0);
   await expect(page.getByRole('button',{name:'New design'})).toHaveAttribute('aria-pressed','true');
   const current=await page.evaluate(()=>{
