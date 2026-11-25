@@ -593,3 +593,31 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
   "reconciliation": "Find or create the live KITE item, save branch and verification details, and read the item back."
 }
 ```
+
+### Sterling Arc integrated implementation
+
+```sterling-work-record
+{
+  "id": "pending:arc-implementation-20261125",
+  "status": "pending",
+  "title": "Sterling Arc integrated strategy implementation",
+  "branch": "candidate/arc-implementation-20261125",
+  "goal": "Integrate the three verified candidates and close the Arc canonical backlog with test evidence.",
+  "scope": "W0–W5 and E1–E6 from audit PR #829, starting with candidate integration and CV-61 exit evidence.",
+  "blocker": "The configured Sterling runtime and authenticated To-do database are unavailable. The cloud box reports an empty wallet. Direct private Git access has no credentials here. CI job logs return BlobNotFound and CI failure cause is unknown.",
+  "plan": [
+    "Create a branch from verified main with the exact three candidate trees combined.",
+    "Reproduce CV-61 against the shared resolver and verify its correction without actual broker writes.",
+    "Track all 61 canonical IDs using the audit register and complete E1–E6 after integrated and authentic-data verification."
+  ],
+  "verification": [
+    "Open the candidate diff against main and confirm the 30 source paths match the three draft PRs.",
+    "Run the exit resolution regression on the isolated checkout and check that incomplete broker evidence stays unresolved."
+  ],
+  "validation": [
+    "Main and the four draft heads match the audit pins. Tree comparison verified 30 disjoint candidate paths using Git blob IDs and modes.",
+    "Historical CI jobs report failure with missing log evidence. Full backend and frontend baseline regression has not run."
+  ],
+  "reconciliation": "Find or create the live Arc To-do item, save implementation progress and verification results, and read back the real ID."
+}
+```

@@ -394,11 +394,20 @@ async def _place_live_manual_buy(client, uid, symbol, quantity, exchange, order_
             raise ValueError("broker_capital_unavailable_or_insufficient")
         from app.services.shared_risk import sizing_inputs, daily_loss_limit
         risk_capital, effective_risk_pct = sizing_inputs(uid, available, cfg.risk_pct)
-        if (ceiling - plan.stop_premium) * quantity > risk_capital * effective_risk_pct / 100:
+        if sizing.fill_envelope_refusal(ceiling, plan.stop_premium, quantity,
+                                        risk_capital, effective_risk_pct, direction="long"):
             raise ValueError("manual_entry_exceeds_risk_budget")
         if cfg.max_daily_loss_pct is not None:
-            day_pnl = state.daily_realized_pnl(uid)
-            if day_pnl < 0 and -day_pnl >= daily_loss_limit(uid, available, cfg.max_daily_loss_pct):
+            # Do not treat an absent/stale MTM snapshot as zero for a live BUY.
+            try:
+                mtm = await live_safety.refresh_open_mtm(uid, client)
+                day_pnl = float(state.daily_realized_pnl(uid)) + float(mtm)
+                loss_limit = float(daily_loss_limit(uid, available, cfg.max_daily_loss_pct))
+            except Exception as exc:
+                raise ValueError("manual_daily_loss_evidence_unavailable") from exc
+            if not isfinite(day_pnl) or not isfinite(loss_limit) or loss_limit <= 0:
+                raise ValueError("manual_daily_loss_evidence_unavailable")
+            if day_pnl <= -loss_limit:
                 raise ValueError("daily_loss_limit")
         # A strategy signal authorizes this session only. Queuing next-session
         # exposure requires a separately reviewed, persisted AMO policy.
@@ -1471,8 +1480,17 @@ def _make_place_cb(client, uid: str):
                 return
         if live_evidence:
             risk_price = live_evidence.sell_limit if pos_direction == "short" else live_evidence.buy_limit
-            if abs(risk_price - stop_px) * qty > available * cfg.risk_pct / 100:
-                state.log(uid, "order_blocked", f"{trade_symbol}: live fill envelope exceeds risk budget")
+            # Reapply the effective shared allocation and INR risk cap to the
+            # executable limit, not raw broker buying power or the signal LTP.
+            try:
+                from app.services.shared_risk import sizing_inputs
+                risk_capital, risk_pct = sizing_inputs(uid, available, cfg.risk_pct)
+                refusal = sizing.fill_envelope_refusal(
+                    risk_price, stop_px, qty, risk_capital, risk_pct, direction=pos_direction)
+            except Exception:
+                refusal = "risk_budget_unavailable"
+            if refusal:
+                state.log(uid, "order_blocked", f"{trade_symbol}: live fill envelope {refusal}")
                 return
         session_reason = entry_data_block_reason(row, exchange=trade_exchange, buffer_minutes=blk,
                                                  scan_started_at=pass_started_at)

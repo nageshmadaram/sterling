@@ -578,3 +578,43 @@ async def test_exit_refused_while_market_closed_keeps_the_broker_stop(env,monkey
  monkeypatch.setattr(market_hours,'is_market_open',lambda **kwargs:False)
  with pytest.raises(ValueError,match='market_closed'):await runtime.exit_position(UID,r['id'],100)
  assert env.gtts[gid]['status']=='active' and env.sends==1
+
+
+@pytest.mark.asyncio
+async def test_edit_draft_revision_and_ownership(env):
+    body = dict(exchange="NFO", symbol=SYMBOL, lots=2, stop_points=20, target_points=40)
+    rule = await runtime.create(UID, body)
+    edited = await runtime.edit(UID, rule["id"], rule["revision"],
+                                dict(body, lots=3, stop_points=15))
+    assert edited["id"] == rule["id"]
+    assert edited["revision"] == rule["revision"] + 1
+    assert edited["state"] == "DRAFT" and edited["quantity"] == 150
+    assert store.load(UID)["rules"][rule["id"]]["stop_points"] == 15
+    with pytest.raises(ValueError, match="stale_rule_revision"):
+        await runtime.edit(UID, rule["id"], rule["revision"], body)
+    with pytest.raises(KeyError):
+        await runtime.edit("other", rule["id"], edited["revision"], body)
+    assert env.sends == 0
+
+
+@pytest.mark.asyncio
+async def test_edit_armed_or_filled_rule_refused(env):
+    rule = await armed()
+    body = dict(exchange="NFO", symbol=SYMBOL, lots=1, stop_points=15)
+    with pytest.raises(ValueError, match="rule_has_execution"):
+        await runtime.edit(UID, rule["id"], rule["revision"], body)
+    await runtime.cycle(UID)
+    current = store.load(UID)["rules"][rule["id"]]
+    with pytest.raises(ValueError, match="rule_has_execution"):
+        await runtime.edit(UID, rule["id"], current["revision"], body)
+
+
+@pytest.mark.asyncio
+async def test_paused_edit_does_not_arm(env):
+    rule = await armed()
+    paused = runtime.command(UID, rule["id"], rule["revision"], "pause")
+    edited = await runtime.edit(UID, paused["id"], paused["revision"],
+                                dict(exchange="NFO", symbol=SYMBOL, lots=1, stop_points=10))
+    assert edited["state"] == "PAUSED"
+    await runtime.cycle(UID)
+    assert env.sends == 0

@@ -592,6 +592,28 @@ def entry_gate(cfg: GammaMoveConfig, *, tier: str, dte: int | None, at_ms: int,
     return {"eligible": False, "hold": hold, **blocked}
 
 
+def gamma_entry_book_refusal(*, bid: float, ask: float, ask_qty: int, quantity: int,
+                            limit: float, stop: float, capital: float, risk_pct: float,
+                            max_spread_pct: float) -> str:
+    """Fail closed on unknown book, unfundable limit or excessive planned risk."""
+    values = (bid, ask, ask_qty, quantity, limit, stop, capital, risk_pct, max_spread_pct)
+    if any(isinstance(v, bool) or not isinstance(v, (int, float))
+           or not math.isfinite(v) or v <= 0 for v in values):
+        return "gamma_entry_evidence_invalid"
+    if ask < bid or ask_qty < quantity:
+        return "gamma_entry_depth_unavailable"
+    if (ask - bid) / ((ask + bid) / 2) * 100 > max_spread_pct:
+        return "gamma_entry_spread_exceeded"
+    if ask > limit:
+        return "gamma_entry_ask_above_limit"
+    if ask <= stop:
+        return "invalid_stop_direction"
+    if limit * quantity > capital:
+        return "gamma_entry_capital_insufficient"
+    from app.services.kite_engine.sizing import fill_envelope_refusal
+    return fill_envelope_refusal(limit, stop, quantity, capital, risk_pct, direction="long")
+
+
 async def arm(uid: str, signal_id: str) -> dict:
     cfg = get_config(uid)
     if not cfg.enabled:
@@ -701,6 +723,55 @@ async def arm(uid: str, signal_id: str) -> dict:
             return {"ok": False, "message": reason}
 
         limit = align_to_tick(sig.entry, inst.tick_size, side="buy")
+        # For live-like admission, retain the frozen E1 limit and require fresh
+        # executable evidence instead of increasing the price or forcing a lot.
+        if is_live_like(client) or getattr(client, "_is_paper", None) is False:
+            from app.services.kite_engine import market_hours
+            from app.services.kite_engine.execution_evidence import entry_evidence
+            from app.services.canonical_strategy_entry import available_entry_capital
+            from app.services.shared_risk import selected
+            from app.engines.sterling_kite_engine.schemas import MAX_RISK_PCT, DEFAULT_MAX_SPREAD_PCT
+            try:
+                session_reason = market_hours.entry_block_reason(exchange=inst.exchange, cash_signal=True)
+                if session_reason:
+                    return {"ok": False, "code": session_reason, "message": "Gamma entry session is closed"}
+                evidence = await entry_evidence(client, inst.tradingsymbol, inst.exchange, qty)
+                if evidence.lot_size != lot_size or evidence.tick_size != float(inst.tick_size):
+                    raise ValueError("gamma_entry_contract_changed")
+                if limit > evidence.buy_limit:
+                    raise ValueError("gamma_entry_limit_outside_fresh_envelope")
+                # Read the actual exchange book; require timestamped bid/ask and
+                # adequate best-ask quantity, not merely an LTP.
+                from app.services.simulation.quotes import QuoteSource
+                book = await QuoteSource(lambda: client, owner=uid).book(
+                    inst.exchange, inst.tradingsymbol, fresh=True)
+                quote_age = time.time() - float(book.quote_ts or 0)
+                if not 0 <= quote_age <= 60:
+                    raise ValueError("gamma_entry_quote_stale")
+                capital = await available_entry_capital(client)
+                shared = selected(uid, STRATEGY_ID)
+                if shared and shared.allocation_inr is not None:
+                    capital = min(capital, shared.allocation_inr)
+                risk_pct = MAX_RISK_PCT
+                if shared and shared.per_trade_risk_inr is not None and capital > 0:
+                    risk_pct = min(risk_pct, shared.per_trade_risk_inr / capital * 100)
+                reason = gamma_entry_book_refusal(
+                    bid=book.bid, ask=book.ask, ask_qty=book.ask_qty, quantity=qty,
+                    limit=float(limit), stop=float(sig.base_low), capital=capital,
+                    risk_pct=risk_pct, max_spread_pct=DEFAULT_MAX_SPREAD_PCT)
+                if reason:
+                    return {"ok": False, "code": reason, "message": reason}
+                # Network reads may cross the cutoff or age the original signal.
+                blocked = stale_signal_gate(sig.at_ms) or hold_gate(cfg, hold, False)
+                if blocked:
+                    return {"ok": False, "code": blocked["code"], "message": blocked["reason"]}
+                session_reason = market_hours.entry_block_reason(exchange=inst.exchange, cash_signal=True)
+                if session_reason:
+                    return {"ok": False, "code": session_reason, "message": "Gamma entry session is closed"}
+            except Exception as exc:
+                log.warning("Gamma entry evidence rejected: %s", type(exc).__name__)
+                return {"ok": False, "code": "gamma_entry_evidence_unavailable",
+                        "message": "Fresh contract, book or risk evidence unavailable"}
         from app.services.canonical_strategy_entry import submit_entry
         execution = await submit_entry(
             client=client,

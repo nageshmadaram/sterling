@@ -269,3 +269,23 @@ def size_future_position(
         lot_size=lot_size, underlying=underlying, freeze_qty=freeze_qty,
         per_lot_outlay=margin_per_lot)
 
+
+
+def fill_envelope_refusal(price: float, stop: float, qty: int,
+                          capital: float, risk_pct: float, *, direction: str) -> str:
+    """Validate actual executable stop distance against effective risk budget.
+
+    This is planned stop risk, not a guarantee against gaps or slippage.
+    """
+    if direction not in {"long", "short"}:
+        return "invalid_direction"
+    values = (price, stop, qty, capital, risk_pct)
+    if any(isinstance(v, bool) or not isinstance(v, (int, float))
+           or not isfinite(v) or v <= 0 for v in values) or int(qty) != qty:
+        return "invalid_risk_evidence"
+    distance = price - stop if direction == "long" else stop - price
+    if distance <= 0:
+        return "invalid_stop_direction"
+    if distance * qty > capital * risk_pct / 100:
+        return "exceeds_risk_budget"
+    return ""
