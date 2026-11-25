@@ -13,6 +13,11 @@ from app.services import db
 
 TERMINAL = {"FILLED", "REJECTED", "CANCELLED"}
 UNRESOLVED = {"RESERVED", "SUBMITTING", "UNKNOWN", "SUBMITTED", "PARTIAL"}
+CAPITAL_HOLDING_STATES = tuple(sorted(UNRESOLVED))
+CAPITAL_HOLDING_PREDICATE = (
+    f"(state IN ({','.join('?' for _ in CAPITAL_HOLDING_STATES)}) "
+    "OR reconciliation_required=1 OR (projection_pending=1 AND observed_quantity>0))"
+)
 
 
 @dataclass(frozen=True)
@@ -189,8 +194,8 @@ def reserve(*, uid: str, account_id: str, strategy_id: str, generation_id: str,
             available_capital: Optional[float] = None) -> Intent:
     """Reserve immutable intent and pending account capital atomically.
 
-    available_capital must be fresh broker evidence. Unresolved reservations are
-    deducted conservatively while holding SQLite's account-wide write lock.
+    available_capital must be fresh broker evidence. Unresolved reservations and
+    fills awaiting inventory projection retain capital under the SQLite write lock.
     """
     _quantity(quantity)
     _text(generation_id, "generation_id")
@@ -222,11 +227,10 @@ def reserve(*, uid: str, account_id: str, strategy_id: str, generation_id: str,
         _mode_admission(conn, uid=uid, account_id=account_id, strategy_id=strategy_id,
                         payload=payload, now=now)
         if capital_required:
-            marks = ",".join("?" for _ in UNRESOLVED)
             held = conn.execute(f"""SELECT COALESCE(SUM(capital_required),0)
                 FROM kite_order_intents WHERE account_id=?
-                AND (state IN ({marks}) OR reconciliation_required=1)""",
-                (account_id, *sorted(UNRESOLVED))).fetchone()[0]
+                AND {CAPITAL_HOLDING_PREDICATE}""",
+                (account_id, *CAPITAL_HOLDING_STATES)).fetchone()[0]
             if capital_required + held > available_capital:
                 raise ValueError("insufficient_unreserved_capital")
         conn.execute("""INSERT INTO kite_order_intents

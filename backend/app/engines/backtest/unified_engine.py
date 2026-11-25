@@ -141,25 +141,7 @@ def generate_strategy_signals(
     close = df["close"]
     high = df["high"]
     low = df["low"]
-    has_vol = "volume" in df.columns and (df["volume"] > 0).any()
-    volume = df["volume"] if has_vol else pd.Series(0.0, index=df.index)
-
-    # Intraday Date Series for Anchoring
-    if "dt" in df.columns:
-        date_series = df["dt"].dt.date
-    elif "timestamp" in df.columns:
-        date_series = pd.to_datetime(df["timestamp"]).dt.date
-    else:
-        date_series = pd.Series(0, index=df.index)
-
-    # Intraday Daily-Anchored VWAP
-    if has_vol:
-        pv_series = df["close"] * df["volume"]
-        cum_pv = pv_series.groupby(date_series).cumsum()
-        cum_vol = df["volume"].groupby(date_series).cumsum()
-        vwap = cum_pv / (cum_vol + 1e-9)
-    else:
-        vwap = close.ewm(span=20, adjust=False).mean()
+    volume = df.get("volume", pd.Series(0.0, index=df.index))
 
     if strategy == "supertrend":
         period1 = params.get("period1", 10)
@@ -189,13 +171,23 @@ def generate_strategy_signals(
         val = low.rolling(20, min_periods=5).min().shift(1)
         ema20 = close.ewm(span=20, adjust=False).mean()
 
+        if "dt" in df.columns:
+            date_series = df["dt"].dt.date
+        elif "timestamp" in df.columns:
+            date_series = pd.to_datetime(df["timestamp"]).dt.date
+        else:
+            date_series = pd.Series(0, index=df.index)
+
+        # Use the existing EMA proxy while the current session has no
+        # positive-volume observation. Future bars cannot change this choice.
+        session_volume = volume.groupby(date_series).cumsum()
+        session_value = (close * volume).groupby(date_series).cumsum()
+        vwap = (session_value / session_volume.where(session_volume.gt(0))).fillna(ema20)
+        vol_ma = volume.rolling(20, min_periods=5).mean()
+
         if version == "v1_baseline":
             # Legacy V1: Standard volume surge, unrestricted morning hours, no wick filter
-            if has_vol:
-                vol_ma = volume.rolling(20, min_periods=5).mean()
-                vol_surge = (volume > vol_ma * 1.25) | (bar_range > atr * 1.2)
-            else:
-                vol_surge = bar_range > (atr * 1.2)
+            vol_surge = (volume > vol_ma * 1.25) | (bar_range > atr * 1.2)
 
             long_signals = (close > vah) & (close > vwap) & (close > ema20) & vol_surge
             short_signals = (close < val) & (close < vwap) & (close < ema20) & vol_surge
@@ -208,11 +200,7 @@ def generate_strategy_signals(
             min_body = float((params or {}).get("min_body_ratio", 0.70))
 
             # 1. Volume Surge + Expansion
-            if has_vol:
-                vol_ma = volume.rolling(20, min_periods=5).mean()
-                vol_surge = (volume > vol_ma * vol_mult) | (bar_range > atr * atr_mult)
-            else:
-                vol_surge = bar_range > (atr * atr_mult)
+            vol_surge = (volume > vol_ma * vol_mult) | (bar_range > atr * atr_mult)
 
             # 2. Candle Body & Rejection Filter (Close near extreme, avoid exhaustion wicks)
             denom = bar_range.replace(0, 1e-9)
@@ -251,10 +239,10 @@ def generate_strategy_signals(
         breakout_high = (close > high_20) & (close.shift(1) <= high_20)
         breakdown_low = (close < low_20) & (close.shift(1) >= low_20)
 
-        if has_vol:
-            vol_surge = volume > (volume.rolling(20, min_periods=5).mean() * 1.3)
-        else:
-            vol_surge = (high - low) > (atr * 1.1)
+        volume_seen = volume.gt(0).cummax()
+        vol_surge = (volume > volume.rolling(20, min_periods=5).mean() * 1.3).where(
+            volume_seen, (high - low) > atr * 1.1,
+        )
 
         long_signals = breakout_high & vol_surge
         short_signals = breakdown_low & vol_surge
@@ -271,7 +259,11 @@ def generate_strategy_signals(
     else:
         raise ValueError(f"Unsupported strategy {strategy!r}; no fallback strategy is permitted")
 
-    return long_signals.fillna(False), short_signals.fillna(False)
+    warmed_up = np.arange(n) >= 14
+    return (
+        long_signals.fillna(False) & warmed_up,
+        short_signals.fillna(False) & warmed_up,
+    )
 
 
 def _bar_date(ts: Any) -> Optional[date]:
@@ -442,8 +434,7 @@ def run_unified_backtest(
     """
     Executes a high-fidelity bar-by-bar backtest simulation on real historical candles.
     """
-    if not candles or len(candles) < 20:
-        raise ValueError(f"Insufficient candle history ({len(candles)} bars). Need at least 20 bars.")
+    req = UnifiedBacktestRequest.model_validate(req)
     if candles is None or len(candles) < 20:
         count = len(candles) if candles is not None else 0
         raise ValueError(f"Insufficient candle history ({count} bars). Need at least 20 bars.")
@@ -753,8 +744,8 @@ def run_unified_backtest(
                     stop_dist = max(curr_atr * 1.5, structure_sl, ref_px * 0.003)
                     target_dist = stop_dist * 2.2
                 else:
-                    stop_dist = req.stop_points if req.stop_points and req.stop_points > 0 else (curr_atr * 1.5)
-                    target_dist = req.target_points if req.target_points and req.target_points > 0 else (stop_dist * 2.0)
+                    stop_dist = req.stop_points if req.stop_points is not None else curr_atr * 1.5
+                    target_dist = req.target_points if req.target_points is not None else stop_dist * 2.0
 
                 pending_entry = {
                     "direction": direction,

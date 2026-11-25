@@ -603,7 +603,7 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
   "title": "Sterling Arc integrated strategy implementation",
   "branch": "candidate/arc-implementation-20261125",
   "goal": "Integrate the three verified candidates and close the Arc canonical backlog with test evidence.",
-  "scope": "W0–W5 and E1–E6 from audit PR #829, starting with candidate integration and CV-61 exit evidence.",
+  "scope": "W0–W5 and E1–E6 from audit PR #829, starting with candidate integration and CV-61 exit evidence. Candidate validation is recorded in docs/qa/2026-11-25/arc-implementation-tracker.md.",
   "blocker": "The configured Sterling runtime and authenticated To-do database are unavailable. The cloud box reports an empty wallet. Direct private Git access has no credentials here. CI job logs return BlobNotFound and CI failure cause is unknown.",
   "plan": [
     "Create a branch from verified main with the exact three candidate trees combined.",
@@ -615,8 +615,10 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
     "Run the exit resolution regression on the isolated checkout and check that incomplete broker evidence stays unresolved."
   ],
   "validation": [
-    "Main and the four draft heads match the audit pins. Tree comparison verified 30 disjoint candidate paths using Git blob IDs and modes.",
-    "Historical CI jobs report failure with missing log evidence. Full backend and frontend baseline regression has not run."
+    "Integration commit c53216e5bb62d6f2b8304adbb34a4b15b0792f65, based on main b535eca9bbcfc840f6f421404b0b447d9b925552, has 30 exact candidate code paths plus this deferred work record.",
+    "Exit evidence tests: 11 passed and 24 failed before the change. All 35 new exit cases and 4 existing entry/exit cases pass after it.",
+    "Projection handoff tests: 1 passed and 3 failed before the change, then 4 passed. Causal-signal cases: 10 passed and 6 failed before the change, then 16 passed. Request validation: 1 passed and 18 failed before the change, then 19 passed.",
+    "Combined targeted regression: 108 passed, including 30 existing unified backtest tests and 4 existing fill-reconciliation tests. All 23 candidate Python paths compiled. Full app checkout, CI failure diagnosis, actual broker and market data, frontend workflows and economic validation are pending."
   ],
   "reconciliation": "Find or create the live Arc To-do item, save implementation progress and verification results, and read back the real ID."
 }
