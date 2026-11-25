@@ -690,17 +690,18 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
   "id": "pending:arc-integrated-remediation-20261125",
   "status": "pending",
   "title": "Arc candidate integration and execution evidence",
-  "branch": "arc/integrated-remediation-20261125",
+  "branch": "arc/integrated-regression-candidate-20261125",
   "goal": "Integrate Sterling Arc remediation candidates and verify order settlement, capital continuity, research integrity and readiness.",
-  "scope": "Sterling Arc E1–E6. This draft integrates audit #829 and implementation #830, #831, stacked #832, and #833. First source changes cover CV-49/50, CV-61 and the reservation-to-inventory boundary. Replay continuation covers CV-26/28–31 and CV-46/48 on draft PR #834. Risk evidence CV-59/60 and research configuration CV-45/55 are now covered. CV-32/33 now cover intraday pending expiry and reversal chronology. CV-37/38 correct standing modelled option valuation and validate partial exit quantities. CV-34/36 and CV-52–54 add strict unified request, candle and funding validation.",
-  "blocker": "Configured To-do runtime and authenticated database access could not be verified. Cloud machine-time credits are exhausted. The private Git checkout lacks credentials in this runner, and GitHub CI logs return BlobNotFound.",
+  "scope": "Sterling Arc consolidated draft PR #861, retaining integrated candidates #834–#860 and subsequent remediation. 57/61 canonical records have individually mapped candidate evidence; four economics records and all formal acceptances remain open.",
+  "blocker": "Authenticated disposable checkout and live To-do tracker unavailable; cloud machine-time credits previously exhausted. Latest six GitHub workflows failed; no job steps or artifacts were supplied and connector refuses check annotation URLs. Full regression and economic evidence not certified.",
   "plan": [
-    "Integrate the verified trees and retain every audit and candidate change with branch ancestry.",
-    "Run isolated regression, then finish execution, funding, data, configuration and economic acceptance from the canonical backlog."
+    "Preserve isolated candidate and all existing release checks; correct required work-record metadata.",
+    "Obtain exact-head test logs or isolated checkout, reproduce and resolve actual regression failures.",
+    "Validate all 61 acceptance records with independent risk, execution and authentic historical/forward evidence."
   ],
   "verification": [
-    "Inspect the isolated GitHub branch and compare its source tree against the audit and candidate heads.",
-    "Run the targeted backend contracts and full regression in an authenticated disposable test environment. This draft is not deployed."
+    "Verify PR #861 exact head and its committed pending tracking record.",
+    "Run work-record validation, then full isolated backend, frontend, migration, build and integration gates; failures remain blockers."
   ],
   "validation": [
     "Focused exit contract: 60 passing after 13 passing and 47 failing against the prior module with broker doubles.",
@@ -711,8 +712,9 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
     "Risk evidence 29/29, replay 37/37, unified backtest file 30/30, and miniature HTTP contracts 3/3 in isolation. Candidate CI reported failures without accessible steps or logs.",
     "Focused replay 45/45 and unified backtest file 30/30 passed in isolation after the CV-32/33 chronology correction.",
     "CV-37/38 passed 9/9 after 2/9 on the earlier engine. Focused replay 54/54 and unified replay file 30/30 passed in isolation.",
-    "Focused replay 76/76, unified replay file 30/30 and five funding/chronology cases passed in isolation."
+    "Focused replay 76/76, unified replay file 30/30 and five funding/chronology cases passed in isolation.",
+    "At b35cded8: 180 commits and 147 modified files; candidate coverage 57/61, formal closure 0/61. All six Actions workflows failed. No current integrated pass evidence."
   ],
-  "reconciliation": "Reconcile this record to the actual KITE To-do, attach draft PR #834 and its commits, then read back the saved task."
+  "reconciliation": "Locate the actual Arc KITE To-do, save PR #861, exact branch and verification evidence, then read back the saved task; do not fabricate a saved ID."
 }
 ```
