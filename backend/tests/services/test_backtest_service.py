@@ -90,3 +90,17 @@ async def test_both_without_option_identity_never_fetches_proxy(monkeypatch):
     assert not result["runs"]
     assert result["bs_vs_real_drift_pct"] is None
     assert any("missing option symbol" in note for note in result["notes"])
+
+
+@pytest.mark.parametrize("rows,expected", [
+    ([dict(tradingsymbol="TESTCE", exchange="NFO", instrument_type="CE", instrument_token=123)], (123, "NFO")),
+    ([dict(tradingsymbol="TESTCE", exchange="NFO", instrument_type="FUT", instrument_token=123)], None),
+    ([dict(tradingsymbol="TESTCE", exchange="NFO", instrument_type="CE", instrument_token=123),
+      dict(tradingsymbol="TESTCE", exchange="BFO", instrument_type="CE", instrument_token=456)], None),
+    ([dict(tradingsymbol="OTHERCE", exchange="NFO", instrument_type="CE", instrument_token=123)], None),
+])
+async def test_exact_option_identity(rows, expected):
+    class Client:
+        async def search_instruments(self, symbol, exchange, limit):
+            return [row for row in rows if row["exchange"] == exchange]
+    assert await service._resolve_option_token(Client(), "TESTCE") == expected
