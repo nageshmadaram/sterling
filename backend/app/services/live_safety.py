@@ -375,34 +375,61 @@ def open_mtm_inr(uid:str|None,*,now_ms:int|None=None)->float|None:
     return float(value)
 
 def unrealized_from_net_positions(net)->float:
-    """Sum the unrealized MTM of OPEN rows (quantity != 0) in a Kite ``net`` book.
-
-    Kite's ``pnl``/``m2m`` include the day's realized leg, which the realized
-    accumulator already counts, so only ``unrealised`` is used; when a row lacks
-    it, it is derived from ``(last_price - average_price) * quantity * multiplier``.
-    """
-    total=0.0
-    for r in net or []:
-        try:
-            qty=int(r.get("quantity") or 0)
-            if qty==0:continue
-            u=r.get("unrealised")
-            if u is None:
-                mult=float(r.get("multiplier") or 1.0)
-                u=(float(r.get("last_price") or 0.0)-float(r.get("average_price") or 0.0))*qty*mult
-            total+=float(u)
-        except (TypeError,ValueError,AttributeError):
+    """Calculate open-position MTM; incomplete broker evidence is not zero."""
+    if not isinstance(net, list):
+        raise ValueError("invalid broker net position book")
+    total = 0.0
+    for row in net:
+        if not isinstance(row, dict):
+            raise ValueError("invalid broker position row")
+        qty = row.get("quantity")
+        if type(qty) is not int or abs(qty) > 2**63 - 1:
+            raise ValueError("invalid broker position quantity")
+        if qty == 0:
             continue
-    return round(total,2)
+        # P&L/m2m include realised P&L. Use only the unrealised leg.
+        value = row.get("unrealised")
+        if value is None:
+            last = row.get("last_price")
+            average = row.get("average_price")
+            multiplier = row.get("multiplier", 1.0)
+            if (not all(_valid_mtm(v) for v in (last, average, multiplier))
+                    or last < 0 or average <= 0 or multiplier <= 0):
+                raise ValueError("incomplete broker position mark")
+            value = (float(last) - float(average)) * qty * float(multiplier)
+        if not _valid_mtm(value):
+            raise ValueError("invalid broker unrealised MTM")
+        total += float(value)
+        if not math.isfinite(total):
+            raise ValueError("broker MTM total overflow")
+    return round(total, 2)
 
 async def refresh_open_book(uid:str,client)->tuple:
-    """``(unrealized_mtm, net_rows)``: read the broker book once, record the MTM
-    snapshot and hand the rows back. Raises on a failed read."""
-    raw=await client.get_positions_raw()
-    net=(raw or {}).get("net") or []
-    mtm=unrealized_from_net_positions(net)
-    record_open_mtm(uid,mtm)
-    return mtm,net
+    """Read one complete book; invalidate failed evidence without erasing newer marks."""
+    import inspect
+
+    started = int(time.time()*1000)
+    try:
+        reader = client.get_positions_raw
+        # Real Kite clients expose strict=True; retain legacy typed doubles.
+        parameters = inspect.signature(reader).parameters
+        raw = await (reader(strict=True) if "strict" in parameters else reader())
+        if not isinstance(raw, dict) or not isinstance(raw.get("net"), list):
+            raise ValueError("invalid broker net position book")
+        net = raw["net"]
+        mtm = unrealized_from_net_positions(net)
+        if not 0 <= int(time.time()*1000) - started <= OPEN_MTM_MAX_AGE_MS:
+            raise ValueError("broker position read expired")
+        previous = _OPEN_MTM.get(uid)
+        if previous is not None and previous[0] > started:
+            raise ValueError("broker position read superseded")
+        record_open_mtm(uid, mtm, ts_ms=started)
+        return mtm, net
+    except Exception:
+        previous = _OPEN_MTM.get(uid)
+        if previous is None or previous[0] <= started:
+            _OPEN_MTM.pop(uid, None)
+        raise
 
 async def refresh_open_mtm(uid:str,client)->float:
     """Read the broker book and record the account's unrealized MTM. Raises on a

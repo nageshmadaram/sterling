@@ -251,3 +251,97 @@ def test_delayed_mtm_cannot_replace_newer_observation(monkeypatch, stamp, expect
 def test_absent_mtm_is_unknown(monkeypatch):
     monkeypatch.setattr(live_safety, "_OPEN_MTM", {})
     assert live_safety.open_mtm_inr("u") is None
+
+
+@pytest.mark.parametrize("net,expected", [
+    ([], 0.0),
+    ([{"quantity": 0}], 0.0),
+    ([{"quantity": 75, "unrealised": -400.0, "pnl": -900.0},
+      {"quantity": 0, "unrealised": -10000.0},
+      {"quantity": -50, "last_price": 110.0, "average_price": 100.0}], -900.0),
+    ([{"quantity": 2, "last_price": 110, "average_price": 100, "multiplier": 3}], 60.0),
+    ([{"quantity": 2, "last_price": 0, "average_price": 100}], -200.0),
+    (None, None), ({}, None), ("", None), ([None], None), ([{}], None),
+    ([{"quantity": True, "unrealised": -50}], None),
+    ([{"quantity": .5, "unrealised": -50}], None),
+    ([{"quantity": "2", "unrealised": -50}], None),
+    ([{"quantity": 2**63, "unrealised": -50}], None),
+    ([{"quantity": 2, "unrealised": True}], None),
+    ([{"quantity": 2, "unrealised": "-50"}], None),
+    ([{"quantity": 2, "unrealised": float("nan")}], None),
+    ([{"quantity": 2, "unrealised": float("inf")}], None),
+    ([{"quantity": 2, "unrealised": 10**400}], None),
+    ([{"quantity": 2}], None),
+    ([{"quantity": 2, "last_price": 100}], None),
+    ([{"quantity": 2, "last_price": -1, "average_price": 100}], None),
+    ([{"quantity": 2, "last_price": 100, "average_price": 0}], None),
+    ([{"quantity": 2, "last_price": 100, "average_price": 90, "multiplier": 0}], None),
+    ([{"quantity": 2, "last_price": 100, "average_price": 90, "multiplier": True}], None),
+    ([{"quantity": 2, "last_price": 100, "average_price": 90, "multiplier": float("nan")}], None),
+    ([{"quantity": 2, "last_price": 1e308, "average_price": 1}], None),
+    ([{"quantity": 2, "unrealised": 1e308}, {"quantity": 2, "unrealised": 1e308}], None),
+    ([{"quantity": 2, "unrealised": -500}, {"quantity": 2, "unrealised": "bad"}], None),
+])
+def test_unrealized_mtm_requires_complete_position_book(net, expected):
+    if expected is None:
+        with pytest.raises(ValueError):
+            live_safety.unrealized_from_net_positions(net)
+    else:
+        assert live_safety.unrealized_from_net_positions(net) == expected
+
+
+@pytest.mark.parametrize("raw,strict_api,delay,raises,newer,expected", [
+    ({"net": [{"quantity": 1, "unrealised": -55}]}, True, 0, False, False, -55),
+    ({"net": []}, True, 0, False, False, 0),
+    ({"net": [{"quantity": 1, "unrealised": -55}]}, False, 0, False, False, -55),
+    ({}, True, 0, False, False, None),
+    (None, True, 0, False, False, None),
+    ({"net": None}, True, 0, False, False, None),
+    ({"net": {}}, True, 0, False, False, None),
+    ({"net": [{}]}, True, 0, False, False, None),
+    ({"net": [{"quantity": 2, "unrealised": -500},
+              {"quantity": 2, "unrealised": "bad"}]}, True, 0, False, False, None),
+    (None, True, 0, True, False, None),
+    ({"net": None}, False, 0, False, False, None),
+    ({"net": []}, True, 300001, False, False, None),
+    ({"net": []}, True, 10, False, True, None),
+    (None, True, 10, True, True, None),
+    ({"net": []}, True, -10, False, False, None),
+])
+def test_refresh_open_book_rejects_incomplete_or_stale_evidence(
+        monkeypatch, raw, strict_api, delay, raises, newer, expected):
+    from types import SimpleNamespace
+    clock = SimpleNamespace(ms=_MTM_NOW)
+    clock.time = lambda: clock.ms / 1000
+    monkeypatch.setattr(live_safety, "time", clock)
+    monkeypatch.setattr(live_safety, "_OPEN_MTM", {})
+    live_safety.record_open_mtm("u", -100, ts_ms=_MTM_NOW-100)
+    flags = []
+
+    async def read():
+        clock.ms += delay
+        if newer:
+            live_safety.record_open_mtm("u", -200, ts_ms=clock.ms)
+        if raises:
+            raise RuntimeError("failed")
+        return raw
+
+    class Strict:
+        async def get_positions_raw(self, *, strict=False):
+            flags.append(strict)
+            return await read()
+
+    class Legacy:
+        async def get_positions_raw(self):
+            return await read()
+
+    client = Strict() if strict_api else Legacy()
+    if expected is None:
+        with pytest.raises((ValueError, RuntimeError)):
+            asyncio.run(live_safety.refresh_open_book("u", client))
+        assert live_safety.open_mtm_inr("u") == (-200 if newer else None)
+    else:
+        assert asyncio.run(live_safety.refresh_open_book("u", client)) == (expected, raw["net"])
+        assert live_safety.open_mtm_inr("u") == expected
+    if strict_api:
+        assert flags == [True]
