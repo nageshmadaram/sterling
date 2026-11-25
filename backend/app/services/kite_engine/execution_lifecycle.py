@@ -97,6 +97,8 @@ async def _protect(client, p) -> None:
         # the claim first and re-arms from there.
         return
     account_id = str(getattr(p, "account_id", "") or "")
+    if account_id and _unsettled_exit_exists(p.uid, account_id, p.symbol, p.exchange):
+        return  # canonical exit may be live before the registry claim is projected
     if not account_id:
         await _place_protection(client, p)   # paper: no broker to race for
         return
@@ -980,60 +982,69 @@ def _settles_without_broker_evidence(intent) -> bool:
             == datetime.fromtimestamp(now, _IST_OFFSET).date())
 
 
+def _unsettled_exit_exists(uid: str, aid: str, symbol: str, exchange: str) -> bool:
+    intents = journal.unresolved(uid, account_id=aid) + journal.pending_projection(uid, aid)
+    return any(i.symbol == symbol and i.exchange == exchange and (
+        i.payload.get("intent_type") == "EXIT" or
+        i.payload.get("exposure_effect") in ("CLOSE_POSITION", "REDUCE_EXPOSURE")
+    ) for i in intents)
+
+
 async def recover(client, uid: str) -> None:
-    """Find accepted/unknown entries even when the registry was never written."""
+    """Replay unresolved broker evidence before re-arming protection."""
     aid = account_id(client)
+    # An obsolete process must not discard potentially uncommitted local state
+    # and resume broker writes. A quiescent restart loads the durable revision.
+    positions.verify_current(uid)
     candidates = {i.intent_key: i for i in
                   journal.unresolved(uid, account_id=aid) + journal.pending_projection(uid, aid)}
-    # Terminal rows can still own an active or unverified broker trigger.
-    for p in list(positions._load(uid).values()):
-        if p.account_id == aid and p.status in (positions.CLOSED, positions.REJECTED) and p.gtt_id:
-            await cleanup_terminal_protection(client, p)
-    # Restore monitoring for every owned open position first. A broker GTT can
-    # survive a restart while the process-owned ticker subscription cannot.
+    # Restore read-only monitoring independently of broker order repair.
     for p in positions.open_positions(uid):
         if p.account_id == aid:
             await _restore_monitor_subscription(p)
 
-    # Then reconcile an unknown protection outcome from broker evidence.
-    # A lost acknowledgement must never be repaired by blind placement.
-    for p in positions.open_positions(uid):
-        if p.account_id == aid and p.protection_pending:
-            await _reconcile_pending_protection(client, p)
+    if candidates:
+        book = await client.get_orders()
+        if not isinstance(book, list):
+            raise ValueError("malformed_broker_order_book")
+        for intent in candidates.values():
+            if intent.state == "RESERVED":
+                continue  # no send claim; only the originating validated request may claim
+            matches = [o for o in book if isinstance(o, dict) and
+                       ((intent.order_id and o.get("order_id") == intent.order_id)
+                        or o.get("tag") == intent.tag
+                        or intent.tag in (o.get("tags") or ()))]
+            if not matches and intent.order_id:
+                history = await client.get_order_history(intent.order_id)
+                matches = [history[-1]] if history and isinstance(history[-1], dict) else []
+            if len(matches) == 1:
+                await consume_order(client, uid, matches[0], recovering=True)
+            elif not matches and getattr(client, "_is_simulated", False) is True and _settles_without_broker_evidence(intent):
+                try:
+                    journal.transition(
+                        intent.intent_key, "REJECTED",
+                        error="not found in the broker day order book; settled as not sent")
+                except ValueError:
+                    continue  # concurrent evidence moved it; the next pass reads that
+                state.log(uid, "info",
+                          f"{intent.symbol}: no broker order for an unanswered submit; "
+                          "settled as not sent")
+            else:
+                state.log(uid, "order_failed", f"{intent.symbol}: broker entry unresolved; no resubmission")
 
-    # Repair a known missing trigger after restart/cancel, never an unknown submit and
-    # never over a live exit: the exit cancels the stop before its SELL, so a missing id
-    # alongside an exit claim is expected, not damage (see ``_protect``).
-    for p in positions.open_positions(uid):
-        if (p.account_id == aid and not p.gtt_id and not p.protection_pending
-                and not p.exit_order_id):
+    # Re-read outstanding exit and projection state after replay, rather than
+    # using the pre-recovery snapshot to decide whether another stop is safe.
+    positions.verify_current(uid)
+    for p in list(positions._load(uid).values()):
+        if p.account_id != aid:
+            continue
+        if p.status in (positions.CLOSED, positions.REJECTED):
+            if p.gtt_id:
+                await cleanup_terminal_protection(client, p)
+            continue
+        if p.exit_order_id or _unsettled_exit_exists(uid, aid, p.symbol, p.exchange):
+            continue
+        if p.protection_pending:
+            await _reconcile_pending_protection(client, p)
+        elif not p.gtt_id:
             await _protect(client, p)
-    if not candidates:
-        return
-    book = await client.get_orders()
-    if not isinstance(book, list):
-        raise ValueError("malformed_broker_order_book")
-    for intent in candidates.values():
-        if intent.state == "RESERVED":
-            continue  # no send claim; only the originating validated request may claim
-        matches = [o for o in book if isinstance(o, dict) and
-                   ((intent.order_id and o.get("order_id") == intent.order_id)
-                    or o.get("tag") == intent.tag
-                    or intent.tag in (o.get("tags") or ()))]
-        if not matches and intent.order_id:
-            history = await client.get_order_history(intent.order_id)
-            matches = [history[-1]] if history and isinstance(history[-1], dict) else []
-        if len(matches) == 1:
-            await consume_order(client, uid, matches[0], recovering=True)
-        elif not matches and getattr(client, "_is_simulated", False) is True and _settles_without_broker_evidence(intent):
-            try:
-                journal.transition(
-                    intent.intent_key, "REJECTED",
-                    error="not found in the broker day order book; settled as not sent")
-            except ValueError:
-                continue  # concurrent evidence moved it; the next pass reads that
-            state.log(uid, "info",
-                      f"{intent.symbol}: no broker order for an unanswered submit; "
-                      "settled as not sent")
-        else:
-            state.log(uid, "order_failed", f"{intent.symbol}: broker entry unresolved; no resubmission")

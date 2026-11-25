@@ -534,3 +534,34 @@ async def test_terminal_cleanup_does_not_cancel_when_protection_lease_held(setup
         assert not await life.cleanup_terminal_protection(client, p)
     cancel.assert_not_awaited()
     assert p.gtt_id == 42 and p.protection_pending
+
+
+@pytest.mark.asyncio
+async def test_recovery_does_not_rearm_over_unresolved_canonical_exit(setup, monkeypatch):
+    _, entry, client, _ = setup
+    await life.consume_order(client, "u", entry)
+    p = positions.get("u", "OPT")
+    p.gtt_id = 0
+    p.protection_pending = False
+    positions.persist_strict("u")
+    intent, _ = _exit_intent_order()
+    assert journal.get(intent.intent_key).state == "SUBMITTING"
+    client.get_orders = AsyncMock(return_value=[])
+    protect = AsyncMock()
+    monkeypatch.setattr(life, "_protect", protect)
+    await life.recover(client, "u")
+    protect.assert_not_awaited()
+    assert journal.get(intent.intent_key).state == "SUBMITTING"
+
+
+@pytest.mark.asyncio
+async def test_recovery_refuses_stale_registry_before_broker_reads(setup, monkeypatch):
+    _, entry, client, _ = setup
+    await life.consume_order(client, "u", entry)
+    from app.services import db
+    raw = db.get_config_strict("kite_engine_positions_u")
+    db.set_config_strict("kite_engine_positions_u", raw)
+    client.get_orders = AsyncMock(return_value=[])
+    with pytest.raises(positions.RegistryUnreadable):
+        await life.recover(client, "u")
+    client.get_orders.assert_not_awaited()
