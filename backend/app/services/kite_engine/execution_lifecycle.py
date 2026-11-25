@@ -204,6 +204,18 @@ def _halt_new_entries_after_protection_failure(client, p, reason: str) -> None:
         )
 
 
+def _protection_snapshot(p) -> tuple:
+    """Broker request identity, including pending and exit state."""
+    return (p.uid, p.account_id, p.symbol, p.exchange, positions.broker_product(p.product),
+            p.order_id, p.opened_ms, p.status, p.gtt_id, p.qty, p.direction,
+            p.stop_premium, p.target_premium, p.stop_mode, p.exit_order_id,
+            p.protection_pending, p.protection_pending_ms)
+
+
+def _protection_current(p, expected) -> bool:
+    return positions.get(p.uid, p.symbol) is p and _protection_snapshot(p) == expected
+
+
 async def _place_protection(client, p, *, lease_token=None) -> None:
     """Arm or resize the broker trigger. Caller owns the protection lease."""
     from app.services.kite_engine import protective_stop as stops
@@ -213,13 +225,25 @@ async def _place_protection(client, p, *, lease_token=None) -> None:
         state.log(p.uid, "order_failed", f"{p.symbol}: protection product identity unknown; no trigger sent")
         return
 
+    if (client is None or p.status != positions.OPEN or p.qty <= 0
+            or p.exit_order_id or (p.account_id and account_id(client) != p.account_id)):
+        return
+    generation = (p.account_id, p.order_id, p.opened_ms, p.exchange, product)
+    requested = _protection_snapshot(p)
+
     def check_lease():
         if p.account_id:
             positions.verify_current(p.uid)
             if not execution_lease.renew(execution_lease.PROTECTION, account_id=p.account_id,
                                          uid=p.uid, symbol=p.symbol, owner=lease_token):
                 raise RuntimeError("protection_lease_expired")
-    check_lease()
+    def check_request(expected):
+        check_lease()
+        if (not _protection_current(p, expected) or p.exit_order_id
+                or (p.account_id and _unsettled_exit_exists(p.uid, p.account_id, p.symbol, p.exchange))):
+            raise RuntimeError("protection_request_stale")
+
+    check_request(requested)
     ref_last_price = float(getattr(p, "current_price", None) or p.fill_price or p.entry_premium or 0.0)
 
     kwargs = dict(
@@ -247,9 +271,10 @@ async def _place_protection(client, p, *, lease_token=None) -> None:
             p.protection_pending = True
             p.protection_pending_ms = int(time.time() * 1000)
             positions.persist_strict(p.uid)
-            check_lease()
+            submitted = _protection_snapshot(p)
+            check_request(submitted)
             moved = await stops.move_stop(client, trigger_id=p.gtt_id, **kwargs)
-            check_lease()
+            check_request(submitted)
             if moved is not True:
                 p.protection_pending = True
                 positions.persist_strict(p.uid)
@@ -269,6 +294,7 @@ async def _place_protection(client, p, *, lease_token=None) -> None:
                 )
             else:
                 p.protection_pending = False
+                p.protection_pending_ms = 0
                 positions.persist_strict(p.uid)
                 _alerts.emit(
                     p.uid,
@@ -285,24 +311,49 @@ async def _place_protection(client, p, *, lease_token=None) -> None:
                         notes=[f"GTT #{int(p.gtt_id)}"]),
                 )
             return
+        submitted = None
+
         def record_submission():
+            nonlocal submitted
+            check_request(requested)
             p.protection_pending = True
             p.protection_pending_ms = int(time.time() * 1000)
             positions.persist_strict(p.uid)  # durable before the broker write
-            check_lease()
+            submitted = _protection_snapshot(p)
+            check_request(submitted)
 
         recorder = _PlaceGttRecorder(client)
         gid = await stops.place_stop(recorder, **kwargs, before_submit=record_submission)
-        check_lease()
+        try:
+            check_request(submitted if submitted is not None else requested)
+            if gid and submitted is None:
+                raise RuntimeError("protection_ack_without_durable_submission")
+        except RuntimeError:
+            # A known late id may still act. Keep it attached only to the
+            # same position generation; never call a stale acknowledgement healthy.
+            try:
+                check_lease()
+                if (gid and submitted is not None and positions.get(p.uid, p.symbol) is p
+                        and not p.gtt_id and generation == (p.account_id, p.order_id,
+                            p.opened_ms, p.exchange, positions.broker_product(p.product))):
+                    p.gtt_id = int(gid)
+                    p.protection_pending = True
+                    p.protection_pending_ms = p.protection_pending_ms or int(time.time() * 1000)
+                    positions.persist_strict(p.uid)
+            finally:
+                _halt_new_entries_after_protection_failure(client, p, "stale protection acknowledgement")
+            raise
         if not gid and recorder.error is not None and _is_definitive_refusal(recorder.error):
             # The broker provably created nothing (a 4xx, or the request never left
             # this process): there is no unknown outcome to protect against, and a
             # latched flag would block every exit and every retry for good.
             p.protection_pending = False
+            p.protection_pending_ms = 0
             positions.persist_strict(p.uid)
         if gid:
             p.gtt_id = int(gid)
             p.protection_pending = False
+            p.protection_pending_ms = 0
             positions.persist_strict(p.uid)
             _journal.st_protection(p.uid, p)
             _alerts.emit(
@@ -928,36 +979,45 @@ async def _reconcile_pending_protection(client, p) -> None:
         return
 
     if p.gtt_id:
-        verdict = await stops.stop_status(
-            client,
-            int(p.gtt_id),
-            tradingsymbol=p.symbol,
-            direction=p.direction,
-            exchange=p.exchange,
-            product=product,
-            qty=int(p.qty),
-        )
-        if verdict == stops.STOP_ACTIVE:
-            # The exact trigger still exists. Retrying a MODIFY on this known id
-            # cannot create a second trigger, so synchronize it to current state.
-            # Keep protection_pending=True until _place_protection confirms the
-            # modify. A crash before that confirmation must remain recoverable.
-            if p.account_id:
-                with execution_lease.guard(execution_lease.PROTECTION, account_id=p.account_id,
-                                           uid=p.uid, symbol=p.symbol) as token:
-                    if token is not None:
-                        await _place_protection(client, p, lease_token=token)
-            else:
-                await _place_protection(client, p)
+        from contextlib import nullcontext
+
+        if client is None or (p.account_id and account_id(client) != p.account_id):
             return
-        if verdict == stops.STOP_ABSENT:
-            # Positive broker evidence proves the old id cannot act and no exact
-            # exit order is working. It is safe to place replacement protection.
-            p.gtt_id = 0
-            p.protection_pending = False
-            positions.persist_strict(p.uid)
-            await _protect(client, p)
-            return
+        lease = (execution_lease.guard(execution_lease.PROTECTION, account_id=p.account_id,
+                                       uid=p.uid, symbol=p.symbol) if p.account_id
+                 else nullcontext("paper"))
+        with lease as token:
+            if token is None:
+                return
+
+            def still_current(expected):
+                if p.account_id:
+                    positions.verify_current(p.uid)
+                    if not execution_lease.renew(execution_lease.PROTECTION, account_id=p.account_id,
+                                                 uid=p.uid, symbol=p.symbol, owner=token):
+                        return False
+                    if _unsettled_exit_exists(p.uid, p.account_id, p.symbol, p.exchange):
+                        return False
+                return _protection_current(p, expected) and not p.exit_order_id
+
+            expected = _protection_snapshot(p)
+            if not still_current(expected):
+                return
+            verdict = await stops.stop_status(
+                client, int(p.gtt_id), tradingsymbol=p.symbol, direction=p.direction,
+                exchange=p.exchange, product=product, qty=int(p.qty))
+            if not still_current(expected):
+                return
+            if verdict == stops.STOP_ACTIVE:
+                await _place_protection(client, p, lease_token=token if p.account_id else None)
+            elif verdict == stops.STOP_ABSENT:
+                # The exact snapshot was confirmed inert while owning the lease.
+                # Keep the lease through replacement rather than opening a gap.
+                p.gtt_id = 0
+                p.protection_pending = False
+                p.protection_pending_ms = 0
+                positions.persist_strict(p.uid)
+                await _place_protection(client, p, lease_token=token if p.account_id else None)
         return
 
     # No persisted GTT id means Sterling cannot prove ownership of any broker

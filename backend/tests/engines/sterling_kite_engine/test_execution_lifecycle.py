@@ -605,3 +605,67 @@ async def test_canonical_partial_exit_fences_stale_protection_quantity(setup):
     assert p.qty == 60
     assert p.gtt_id == 42 and p.protection_pending
     assert journal.get(intent.intent_key).state == "PARTIAL"
+
+
+@pytest.mark.asyncio
+async def test_stale_placement_ack_retains_trigger_and_pending_fence(setup):
+    _, order, client, place = setup
+    async def late(_client, **kwargs):
+        kwargs["before_submit"]()
+        p = positions.get("u", "OPT")
+        p.qty = 60
+        positions.persist_strict("u")
+        return 42
+    place.side_effect = late
+    await life.consume_order(client, "u", order)
+    p = positions.get("u", "OPT")
+    assert p.qty == 60 and p.gtt_id == 42 and p.protection_pending
+
+
+@pytest.mark.asyncio
+async def test_recovery_does_not_probe_while_other_protection_owner_holds_lease(setup, monkeypatch):
+    _, order, client, _ = setup
+    await life.consume_order(client, "u", order)
+    p = positions.get("u", "OPT")
+    p.protection_pending = True
+    positions.persist_strict("u")
+    probe = AsyncMock(return_value=protective_stop.STOP_ABSENT)
+    monkeypatch.setattr(protective_stop, "stop_status", probe)
+    with life.execution_lease.guard(life.execution_lease.PROTECTION,
+            account_id="account", uid="u", symbol="OPT") as token:
+        assert token
+        await life._reconcile_pending_protection(client, p)
+    probe.assert_not_awaited()
+    assert p.gtt_id == 42 and p.protection_pending
+
+
+@pytest.mark.asyncio
+async def test_recovery_rejects_stale_absence_after_quantity_change(setup, monkeypatch):
+    _, order, client, place = setup
+    await life.consume_order(client, "u", order)
+    p = positions.get("u", "OPT")
+    p.protection_pending = True
+    positions.persist_strict("u")
+    async def stale_probe(*args, **kwargs):
+        p.qty = 60
+        positions.persist_strict("u")
+        return protective_stop.STOP_ABSENT
+    monkeypatch.setattr(protective_stop, "stop_status", stale_probe)
+    await life._reconcile_pending_protection(client, p)
+    assert p.gtt_id == 42 and p.protection_pending
+    assert place.await_count == 1
+
+
+@pytest.mark.asyncio
+async def test_recovery_rejects_wrong_account_before_probe(setup, monkeypatch):
+    _, order, client, _ = setup
+    await life.consume_order(client, "u", order)
+    p = positions.get("u", "OPT")
+    p.protection_pending = True
+    positions.persist_strict("u")
+    probe = AsyncMock(return_value=protective_stop.STOP_ABSENT)
+    monkeypatch.setattr(protective_stop, "stop_status", probe)
+    client._account_id = "other"
+    await life._reconcile_pending_protection(client, p)
+    probe.assert_not_awaited()
+    assert p.gtt_id == 42 and p.protection_pending

@@ -328,7 +328,7 @@ async def _resize_broker_stop(client, uid: str, p: pos.OpenPosition, old_qty: in
     durable = bool(p.account_id) or (client is not None and _live_like(client))
     persist = pos.persist_strict if durable else pos._persist
     persist(uid)
-    if client is None:
+    if client is None or (p.account_id and str(getattr(client, "_account_id", "")) != p.account_id):
         return False
     product = pos.broker_product(p.product)
     if not product:
@@ -341,8 +341,8 @@ async def _resize_broker_stop(client, uid: str, p: pos.OpenPosition, old_qty: in
         canonical_broker_capability,
     )
 
-    requested = (p.account_id, p.order_id, p.opened_ms, p.gtt_id, p.qty,
-                 p.stop_premium, p.target_premium, p.direction, product)
+    from app.services.kite_engine import execution_lifecycle as life
+    requested = life._protection_snapshot(p)
     from contextlib import nullcontext
     lease = (execution_lease.guard(execution_lease.PROTECTION, account_id=p.account_id,
                                    uid=uid, symbol=p.symbol) if p.account_id
@@ -355,6 +355,10 @@ async def _resize_broker_stop(client, uid: str, p: pos.OpenPosition, old_qty: in
             if not execution_lease.renew(execution_lease.PROTECTION, account_id=p.account_id,
                                          uid=uid, symbol=p.symbol, owner=token):
                 return False
+        if (not life._protection_current(p, requested) or p.status != pos.OPEN
+                or p.exit_order_id or (p.account_id and life._unsettled_exit_exists(
+                    uid, p.account_id, p.symbol, p.exchange))):
+            return False
         with canonical_broker_capability(
             f"resize-protection:{p.account_id or 'paper'}:{p.symbol}",
             intent=INTENT_PROTECT,
@@ -370,30 +374,25 @@ async def _resize_broker_stop(client, uid: str, p: pos.OpenPosition, old_qty: in
                 execution_lease.PROTECTION, account_id=p.account_id,
                 uid=uid, symbol=p.symbol, owner=token):
             return False
-    current = pos.get(uid, p.symbol)
-    if current is not p or current.status != pos.OPEN or requested != (
-            p.account_id, p.order_id, p.opened_ms, p.gtt_id, p.qty,
-            p.stop_premium, p.target_premium, p.direction, pos.broker_product(p.product)):
-        # A late acknowledgement is not confirmation of a newer quantity.
-        return False
-    if moved is True:
-        p.protection_pending = False
-        p.protection_pending_ms = 0
-        persist(uid)
-        state.log(uid, "info",
-                  f"Protective GTT #{p.gtt_id} resized {old_qty} → {p.qty} qty for {p.symbol}")
-        return True
+        if p.account_id:
+            pos.verify_current(uid)
+        if (not life._protection_current(p, requested) or p.status != pos.OPEN
+                or p.exit_order_id or (p.account_id and life._unsettled_exit_exists(
+                    uid, p.account_id, p.symbol, p.exchange))):
+            return False
+        if moved is True:
+            p.protection_pending = False
+            p.protection_pending_ms = 0
+            persist(uid)
+            state.log(uid, "info",
+                      f"Protective GTT #{p.gtt_id} resized {old_qty} → {p.qty} qty for {p.symbol}")
+            return True
 
-    p.protection_pending = True
-    persist(uid)
-    if p.qty < old_qty:
+        p.protection_pending = True
+        persist(uid)
         state.log(uid, "order_failed",
-                  f"⚠ {p.symbol}: only {p.qty} of {old_qty} remains but GTT #{p.gtt_id} still "
-                  f"sells {old_qty} — protection reconciliation required before new risk")
-    else:
-        state.log(uid, "order_failed",
-                  f"{p.symbol}: protective GTT resize could not be confirmed")
-    return False
+                  f"{p.symbol}: protective GTT resize not confirmed; reconciliation required")
+        return False
 
 
 async def on_order_update(
