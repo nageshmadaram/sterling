@@ -37,7 +37,7 @@ export function PriceRulesPanel() {
   const [validMinutes, setValidMinutes] = useState(60);
   const [editing, setEditing] = useState<{ id: string; revision: number; account: string } | null>(null);
   // Arm and Exit send real-money instructions: each needs a second, explicit click.
-  const [confirming, setConfirming] = useState<{ id: string; action: 'arm' | 'exit' } | null>(null);
+  const [confirming, setConfirming] = useState<{ id: string; action: 'arm' | 'exit'; revision: number; quantity: number; size: number } | null>(null);
   const exportCsv = () => {
     const records = [['Rule', 'Account', 'Exchange', 'Symbol', 'State', 'Requested', 'Filled', 'Remaining', 'Entry', 'Gross realized P&L', 'GTT', 'Protected units']];
     for (const r of query.data?.rules || []) {
@@ -162,16 +162,21 @@ export function PriceRulesPanel() {
         <td>{confirming?.id === r.id ? <div role="group" aria-label="Confirm action">
             <p>{confirming.action === 'arm'
               ? `Arm ${formatInstrument(r.symbol)}: buy ${r.quantity} units ${r.comparison === 'MANUAL' ? 'now' : `when ${r.watch} ${r.comparison} ${r.level}`}?`
-              : `Sell ${percent}% of ${left} owned units of ${formatInstrument(r.symbol)} at market? The broker stop is removed first.`}</p>
-            <button disabled={busy} onClick={() => { setConfirming(null); if (confirming.action === 'arm') command.mutate({ rule: r, action: 'arm' }); else exit.mutate({ id: r.id, size: percent }); }}>
+              : `Sell ${confirming.size}% of ${confirming.quantity} owned units of ${formatInstrument(r.symbol)} at market? The broker stop is removed first.`}</p>
+            <button disabled={busy || query.isError || confirming.revision !== r.revision ||
+              (confirming.action === 'arm' ? !ready || !['DRAFT', 'PAUSED'].includes(r.state) || confirming.quantity !== r.quantity
+                : confirming.quantity !== left || left <= 0)}
+              onClick={() => { setConfirming(null); if (confirming.action === 'arm') command.mutate({ rule: r, action: 'arm' }); else exit.mutate({ id: r.id, size: confirming.size }); }}>
               {confirming.action === 'arm' ? 'Confirm arm' : 'Confirm exit'}</button>
+            {(confirming.revision !== r.revision || confirming.quantity !== (confirming.action === 'arm' ? r.quantity : left)) &&
+              <p role="alert">Plan changed. Go back and review the latest version before confirming.</p>}
             <button onClick={() => setConfirming(null)}>Back</button>
           </div> : <>
           {canEdit(r) && <button disabled={busy || query.isError || !!editing} onClick={() => beginEdit(r)}>Edit revision {r.revision}</button>}
-          {['DRAFT', 'PAUSED'].includes(r.state) && <button disabled={!ready || busy || editing?.id === r.id} onClick={() => setConfirming({ id: r.id, action: 'arm' })}>Arm revision {r.revision}</button>}
+          {['DRAFT', 'PAUSED'].includes(r.state) && <button disabled={!ready || busy || editing?.id === r.id} onClick={() => setConfirming({ id: r.id, action: 'arm', revision: r.revision, quantity: r.quantity, size: 0 })}>Arm revision {r.revision}</button>}
           {r.state === 'ARMED' && <button disabled={busy} onClick={() => command.mutate({ rule: r, action: 'pause' })}>Pause</button>}
           {['DRAFT', 'PAUSED', 'ARMED'].includes(r.state) && <button disabled={busy} onClick={() => command.mutate({ rule: r, action: 'cancel' })}>Cancel plan</button>}
-          {left > 0 && <button disabled={busy || query.isError} onClick={() => setConfirming({ id: r.id, action: 'exit' })}>Exit owned {percent}%</button>}</>}</td>
+          {left > 0 && <button disabled={busy || query.isError} onClick={() => setConfirming({ id: r.id, action: 'exit', revision: r.revision, quantity: left, size: percent })}>Exit owned {percent}%</button>}</>}</td>
       </tr>; })}
     </tbody></table></div>
     {!query.isLoading && !query.isError && !query.data?.rules.length && <p role="status">No plans yet. Publish an entry plan above to see it here and in Signals → Price Rules.</p>}
