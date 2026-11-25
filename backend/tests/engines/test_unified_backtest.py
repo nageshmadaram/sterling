@@ -111,7 +111,7 @@ def test_unified_backtest_execution_and_frictions(sample_real_candles):
         assert t.gross_pnl != 0.0
         assert t.friction_cost > 0.0
         assert t.net_pnl == round(t.gross_pnl - t.friction_cost, 2)
-        assert t.exit_reason in ["TARGET", "STOP_LOSS", "TRAILING_STOP", "SESSION_CUTOFF", "SIGNAL_REVERSAL", "MANUAL_EXIT"]
+        assert t.exit_reason in ["TARGET", "STOP_LOSS", "TRAILING_STOP", "SESSION_CUTOFF", "SIGNAL_REVERSAL", "MANUAL_EXIT", "END_OF_DATA", "STAGNATION_DECAY"]
 
 
 def test_unified_backtest_dynamic_mode(sample_real_candles):
@@ -219,3 +219,84 @@ def test_monte_carlo_does_not_mutate_numpy_global_rng():
     assert before[0] == after[0] and np.array_equal(before[1], after[1])
     assert before[2:] == after[2:]
     assert first == second
+
+
+@pytest.mark.parametrize("direction,opening,high,low,stop,trail,target,expected", [
+    ("LONG", 100, 115, 85, 90, 95, 110, (94.5, "TRAILING_STOP")),
+    ("SHORT", 100, 115, 85, 110, 105, 90, (105.5, "TRAILING_STOP")),
+    ("LONG", 85, 115, 80, 90, 95, 110, (84.5, "TRAILING_STOP")),
+    ("SHORT", 115, 120, 85, 110, 105, 90, (115.5, "TRAILING_STOP")),
+    ("LONG", 112, 115, 85, 90, 95, 110, (111.5, "TARGET")),
+    ("SHORT", 88, 115, 85, 110, 105, 90, (88.5, "TARGET")),
+    ("LONG", 100, 105, 97, 90, 95, 110, (None, None)),
+    ("LONG", 100, 115, 85, 90, 90, 110, (89.5, "STOP_LOSS")),
+])
+def test_standing_order_chronology(direction, opening, high, low, stop, trail, target, expected):
+    from app.engines.backtest.unified_engine import _standing_bar_exit
+
+    assert _standing_bar_exit(direction, opening, high, low, stop, trail, target, 0.5) == expected
+
+
+def _controlled_candles():
+    return [
+        dict(timestamp=t.isoformat(), open=100.0, high=101.0, low=99.0,
+             close=100.0, volume=1000.0)
+        for t in pd.date_range("2026-05-04 09:15", periods=20, freq="5min")
+    ]
+
+
+def _controlled_request():
+    return UnifiedBacktestRequest(
+        strategy="supertrend", symbol="NIFTY 50", lot_size=1,
+        dynamic_mode=False, stop_points=10.0, target_points=30.0,
+        trail_points=5.0, slippage_points=0, brokerage_per_order=0)
+
+
+def test_new_trailing_stop_not_retroactive(monkeypatch):
+    from app.engines.backtest import unified_engine as engine
+
+    def signals(df, *_):
+        long = pd.Series(False, index=df.index)
+        long.iloc[0] = True
+        return long, pd.Series(False, index=df.index)
+
+    monkeypatch.setattr(engine, "generate_strategy_signals", signals)
+    bars = _controlled_candles()
+    bars[1].update(high=112.0, low=99.0, close=110.0)
+    bars[2].update(open=110.0, high=111.0, low=104.0, close=106.0)
+    result = engine.run_unified_backtest(bars, _controlled_request())
+    assert len(result.trades) == 1
+    assert result.trades[0].exit_time == bars[2]["timestamp"]
+    assert result.trades[0].exit_price == 105.0
+    assert result.trades[0].exit_reason == "TRAILING_STOP"
+
+
+def test_end_of_data_reconciles_remaining_position(monkeypatch):
+    from app.engines.backtest import unified_engine as engine
+
+    def signals(df, *_):
+        long = pd.Series(False, index=df.index)
+        long.iloc[0] = True
+        return long, pd.Series(False, index=df.index)
+
+    monkeypatch.setattr(engine, "generate_strategy_signals", signals)
+    bars = _controlled_candles()
+    bars[-1].update(high=104.0, close=103.0)
+    result = engine.run_unified_backtest(bars, _controlled_request())
+    assert len(result.trades) == 1
+    trade = result.trades[0]
+    assert trade.exit_reason == "END_OF_DATA"
+    assert trade.exit_time == bars[-1]["timestamp"]
+    assert result.ending_capital == pytest.approx(result.starting_capital + trade.net_pnl)
+    assert result.equity_curve[-1].equity == result.ending_capital
+
+
+def test_cagr_uses_actual_calendar_duration():
+    from types import SimpleNamespace
+    from app.engines.backtest.unified_engine import _compute_metrics
+
+    trade = SimpleNamespace(net_pnl=100.0, return_pct=10.0, friction_cost=0.0)
+    result = _compute_metrics(
+        [trade], 1000.0, 1100.0,
+        start_dt=pd.Timestamp("2025-01-01"), end_dt=pd.Timestamp("2026-01-01"))
+    assert result.cagr_pct == pytest.approx(10.01, abs=0.02)
