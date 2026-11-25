@@ -26,7 +26,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 from typing import List, Optional
-from datetime import date, datetime
+from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 import numpy as np
@@ -155,6 +155,7 @@ class BacktestRun:
     trades: List[BacktestTrade] = field(default_factory=list)
     equity_curve: List[float] = field(default_factory=list)
     stats: BacktestStats = field(default_factory=BacktestStats)
+    policy_rejections: dict = field(default_factory=dict)
 
 
 def _stats_from_trades(trades: List[BacktestTrade], starting_capital: float) -> tuple:
@@ -220,6 +221,86 @@ def _exit_bar(r, entry_i: int, want: int, longs, shorts, exit_mode: str, n: int,
     return int(exit_i), reason
 
 
+def _policy_exit_open(timestamps_ms, signal_i, entry_i, cfg, *, exchange, expiry, cash_signal):
+    """Return a scheduled early-exit bar index, or None if the tape ends first.
+
+    Use the live frozen deadline and a regular-session grid. For coarse OHLC,
+    exit at the scheduled bar OPEN at/before the deadline, never its later close.
+    A missing scheduled observation with subsequent data is an unresolved replay,
+    not a fill at the last available price. No price enters this calculation.
+    """
+    from app.core import mode_execution as policy
+    from app.core.session_calendar import is_trading_session, next_trading_session
+    from app.services.kite_engine.market_hours import entry_block_reason
+
+    ist = ZoneInfo("Asia/Kolkata")
+    now = datetime.fromtimestamp(timestamps_ms[entry_i] / 1000, ist)
+    signal = datetime.fromtimestamp(timestamps_ms[signal_i] / 1000, ist)
+    minutes = policy.timeframe_minutes(cfg.horizon_mode, cfg.signal_timeframe_minutes)
+    if now.date() != signal.date() or timestamps_ms[entry_i] - timestamps_ms[signal_i] != minutes * 60000:
+        return None, "signal_not_contiguous"
+    if not is_trading_session(now.date(), exchange):
+        return None, "entry_not_trading_session"
+    reason = entry_block_reason(now, exchange=exchange, cash_signal=cash_signal)
+    if reason:
+        return None, reason
+    plan = policy.freeze_policy("sterling-kite", cfg.horizon_mode, now, exchange=exchange)
+    if cfg.horizon_mode == "overnight":
+        reason = policy.carry_entry_refusal(plan, expiry=expiry or "", now=now, stop_mode="both")
+        if reason:
+            return None, reason
+    deadline = datetime.fromtimestamp(plan["hard_exit_ms"] / 1000, ist)
+    # Never carry an exact listed contract beyond its final session. Synthetic
+    # expiry remains a separate modeled horizon, not a listed expiry.
+    if expiry:
+        expiration = date.fromisoformat(str(expiry)[:10])
+        if expiration < now.date() or not is_trading_session(expiration, exchange):
+            return None, "invalid_expiry_session"
+        deadline = min(deadline, datetime.combine(expiration, time(15, 15), tzinfo=ist))
+    if plan["no_weekend_carry"]:
+        day = now.date()
+        while day <= deadline.date():
+            following = next_trading_session(day, exchange)
+            if (following - day).days > 1:
+                deadline = min(deadline, datetime.combine(day, time(15, 20), tzinfo=ist))
+                break
+            day = following
+    session_open = datetime.combine(deadline.date(), time(9, 15), tzinfo=ist)
+    # A deadline outside the regular grid is not safe to extrapolate.
+    if deadline < session_open:
+        return None, "deadline_outside_regular_session"
+    grid_minutes = int((deadline - session_open).total_seconds() // (60 * minutes)) * minutes
+    target = session_open + timedelta(minutes=grid_minutes)
+    target_ms = int(target.timestamp() * 1000)
+    if target_ms <= timestamps_ms[entry_i]:
+        return None, "holding_window_below_replay_resolution"
+    index = int(np.searchsorted(timestamps_ms, target_ms, side="left"))
+    if index >= len(timestamps_ms):
+        return None, ""  # explicit terminal mark; deadline not observed
+    if timestamps_ms[index] != target_ms:
+        raise ValueError("Missing scheduled policy-exit candle; replay cannot establish liquidation")
+    return index, ""
+
+
+def _policy_admission(timestamps_ms, signal_i, entry_i, cfg, *, exchange, expiry, cash_signal,
+                      entries_by_day, rejections):
+    from app.core.horizon import timeline_for
+    from app.core.session_calendar import CalendarUnavailable
+    from app.core.trade_horizon import HorizonUnavailable
+    day = datetime.fromtimestamp(timestamps_ms[entry_i] / 1000, ZoneInfo("Asia/Kolkata")).date()
+    if entries_by_day.get(day, 0) >= timeline_for(cfg.horizon_mode).max_new_entries_per_session:
+        reason, index = "mode_daily_entry_cap", None
+    else:
+        try:
+            index, reason = _policy_exit_open(timestamps_ms, signal_i, entry_i, cfg,
+                                               exchange=exchange, expiry=expiry, cash_signal=cash_signal)
+        except (CalendarUnavailable, HorizonUnavailable):
+            index, reason = None, "mode_calendar_or_horizon_unavailable"
+    if reason:
+        rejections[reason] = rejections.get(reason, 0) + 1
+    return index, reason, day
+
+
 def replay_premium_series(
     *,
     timestamps_ms: List[int],
@@ -237,6 +318,9 @@ def replay_premium_series(
     side: str = "long",
     entry_from: Optional[str] = None,
     is_stock: bool = False,
+    enforce_horizon: bool = False,
+    policy_exchange: str = "NFO",
+    contract_expiry: Optional[str] = None,
 ) -> BacktestRun:
     """Replay the ST on a PREMIUM series (the 'real' mode, and the inner loop the
     'synthetic' mode reuses on its modeled premium series). BUY on a fresh up-
@@ -284,6 +368,7 @@ def replay_premium_series(
     # Exits still resolve for the side actually held.
     entries = (longs if is_long else shorts) if entry_from is None else (
         longs if entry_from == "long" else shorts)
+    entries_by_day, rejections = {}, {}
 
     i = 0
     while i < n:
@@ -295,9 +380,23 @@ def replay_premium_series(
         entry_i = i + 1
         if entry_i >= n:
             break
+        policy_i, day = None, None
+        if enforce_horizon:
+            policy_i, refusal, day = _policy_admission(
+                timestamps_ms, signal_i, entry_i, cfg, exchange=policy_exchange,
+                expiry=contract_expiry, cash_signal=False, entries_by_day=entries_by_day, rejections=rejections)
+            if refusal:
+                i += 1
+                continue
         entry_px = float(o[entry_i])
-        exit_signal_i, reason = _exit_bar(r, signal_i, want, longs, shorts, exit_mode, n, cfg, trail_target, is_stock)
-        if reason.startswith("trail breach"):
+        # Scheduled policy exit is at open; do not inspect that bar's later extrema.
+        exit_limit = policy_i if policy_i is not None else n
+        exit_signal_i, reason = _exit_bar(r, signal_i, want, longs, shorts, exit_mode, exit_limit, cfg, trail_target, is_stock)
+        if policy_i is not None and (reason == "series end" or
+                                     (not reason.startswith("trail breach") and exit_signal_i + 1 >= policy_i)):
+            exit_i, exit_px = policy_i, float(o[policy_i])
+            reason = "scheduled policy exit (OHLC open estimate)"
+        elif reason.startswith("trail breach"):
             exit_i = exit_signal_i
             # Gap-aware stop: resting stop fills no better than the opening gap.
             # For a short the stop is ABOVE price, so "no better" is the MAXIMUM.
@@ -327,10 +426,13 @@ def replay_premium_series(
             exit_premium=round(exit_px, 2), qty=qty,
             gross_pnl=round(gross, 2), costs=round(ch, 2), net_pnl=round(gross - ch, 2),
             bars_held=exit_i - entry_i, exit_reason=reason))
+        if enforce_horizon:
+            entries_by_day[day] = entries_by_day.get(day, 0) + 1
         i = exit_i + 1   # no overlapping positions
 
     run = BacktestRun(mode="", caveat="Raw next-open entries; gap-aware stops; OHLC execution/slippage estimates, not observed fills.")
     run.trades = trades
+    run.policy_rejections = rejections
     run.stats, run.equity_curve = _stats_from_trades(trades, starting_capital)
     return run
 
@@ -370,6 +472,8 @@ def run_synthetic(
     costs: OptionCosts,
     starting_capital: float,
     is_stock: bool = False,
+    enforce_horizon: bool = False,
+    policy_exchange: str = "NFO",
 ) -> BacktestRun:
     """Synthetic mode: ST on the UNDERLYING decides direction/entries; the option
     premium each bar is modeled with BS. For each entry we pick an ATM(+offset)
@@ -395,6 +499,7 @@ def run_synthetic(
 
     r = compute_regime(o, h, l, c, cfg)
     longs, shorts = entry_transitions(r)
+    entries_by_day, rejections = {}, {}
 
     i = 0
     while i < n:
@@ -419,12 +524,32 @@ def run_synthetic(
         # Model a calendar-time horizon, NOT a listed exchange expiry. Never
         # keep pricing a zero-DTE contract through later market sessions.
         expiry_ms = timestamps_ms[entry_i] + dte_days * 86400000
+        policy_i, day = None, None
+        if enforce_horizon:
+            # A synthetic expiry cannot establish listed-contract eligibility.
+            if cfg.horizon_mode == "overnight":
+                rejections["overnight_listed_expiry_unavailable"] = rejections.get("overnight_listed_expiry_unavailable", 0) + 1
+                i += 1
+                continue
+            policy_i, refusal, day = _policy_admission(
+                timestamps_ms, signal_i, entry_i, cfg, exchange=policy_exchange,
+                expiry=None, cash_signal=True, entries_by_day=entries_by_day, rejections=rejections)
+            if refusal:
+                i += 1
+                continue
         last_valid_i = int(np.searchsorted(timestamps_ms, expiry_ms, side="right")) - 1
         last_valid_i = min(last_valid_i, n - 1)
+        if policy_i is not None and policy_i > last_valid_i:
+            policy_i = None
+        exit_limit = policy_i if policy_i is not None else last_valid_i + 1
         exit_signal_i, reason = _exit_bar(
-            r, signal_i, want, longs, shorts, exit_mode, last_valid_i + 1,
+            r, signal_i, want, longs, shorts, exit_mode, exit_limit,
             cfg, trail_target, is_stock)
-        if reason.startswith("trail breach"):
+        if policy_i is not None and (reason == "series end" or
+                                     (not reason.startswith("trail breach") and exit_signal_i + 1 >= policy_i)):
+            exit_i, exit_spot = policy_i, float(o[policy_i])
+            reason = "scheduled policy exit (OHLC open estimate)"
+        elif reason.startswith("trail breach"):
             exit_i = exit_signal_i
             effective = replace(cfg, exit_mode=exit_mode, trail_target=trail_target)
             level = exits.ratcheted_trail_level(r, "long" if is_long else "short",
@@ -452,6 +577,8 @@ def run_synthetic(
             entry_premium=round(entry_px, 2), exit_premium=round(exit_px, 2), qty=qty,
             gross_pnl=round(gross, 2), costs=round(ch, 2), net_pnl=round(gross - ch, 2),
             bars_held=held, exit_reason=reason))
+        if enforce_horizon:
+            entries_by_day[day] = entries_by_day.get(day, 0) + 1
         i = exit_i + 1
 
     run = BacktestRun(
@@ -462,5 +589,6 @@ def run_synthetic(
                 "proxy, horizon/series-end exits are marks. Model horizon is not a listed expiry. "
                 "Tests the SIGNAL over underlying history; not live-contract premium evidence."))
     run.trades = trades
+    run.policy_rejections = rejections
     run.stats, run.equity_curve = _stats_from_trades(trades, starting_capital)
     return run
