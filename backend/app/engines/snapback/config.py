@@ -48,6 +48,9 @@ UNIVERSE_MODES: frozenset[str] = frozenset({"curated", "fno"})
 STOP_MODES: frozenset[str] = frozenset({"broker", "monitor", "both"})
 TRADING_MODES: frozenset[str] = frozenset({"swing", "scalp", "intraday", "ultra_scalping", "overnight"})
 MODE_DEFAULTS = {
+    # Swing does not consume the intraday timeframe, but its persisted
+    # inactive fields must still be valid when returning from overnight.
+    'swing': dict(scalp_timeframe_minutes=1, scalp_max_hold_bars=20, scalp_runner_max_bars=60),
     'ultra_scalping': dict(scalp_timeframe_minutes=1, scalp_max_hold_bars=20, scalp_runner_max_bars=20),
     'scalp': dict(scalp_timeframe_minutes=1, scalp_max_hold_bars=20, scalp_runner_max_bars=60),
     'intraday': dict(scalp_timeframe_minutes=15, scalp_max_hold_bars=16, scalp_runner_max_bars=24),

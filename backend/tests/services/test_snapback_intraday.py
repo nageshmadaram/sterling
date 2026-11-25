@@ -315,3 +315,17 @@ def test_unsupported_spread_is_refused_at_dispatcher_boundary(monkeypatch):
     reasons = dispatcher.origination_blockers("scalp-test", cfg, auto=False,
                                              positions=SimpleNamespace(list=lambda *a, **k: []))
     assert "spreads_not_supported_live" in reasons
+
+
+@pytest.mark.parametrize("mode,tf,hold,runner", [
+    ("swing", 1, 20, 60), ("scalp", 1, 20, 60),
+    ("ultra_scalping", 1, 20, 20), ("intraday", 15, 16, 24),
+    ("overnight", 60, 18, 18),
+])
+def test_mode_transition_restores_valid_timeframe_and_holding_defaults(mode, tf, hold, runner):
+    initial = validate({"trading_mode": "overnight" if mode != "overnight" else "swing"}, SnapbackConfig())
+    updated = validate({"trading_mode": mode}, initial)
+    assert (updated.scalp_timeframe_minutes, updated.scalp_max_hold_bars,
+            updated.scalp_runner_max_bars) == (tf, hold, runner)
+    assert updated.min_dte == initial.min_dte
+    assert updated.max_dte == initial.max_dte

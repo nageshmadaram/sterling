@@ -215,9 +215,10 @@ export function SnapbackSettings() {
 
       <Section title="Trading mode" description="Pick a style. Each loads its own candle and hold settings."
         summary={TRADING_MODES.find((mode) => mode.value === (cfg.trading_mode ?? 'swing'))?.label ?? 'Daily swing'} defaultOpen persistKey="snapback-mode">
-        <Field label="Mode" hint="Scalp and intraday have their own rules. Saving does not start trading.">
+        <Field label="Mode" hint="Changing mode sets its default timeframe and holding limits. Expiry range is shared: review it for the selected mode before applying. Saving does not start trading.">
           <ChoiceRow value={cfg.trading_mode ?? 'swing'} options={TRADING_MODES} onChange={(mode) => patch({
             trading_mode: mode,
+            ...(mode === 'swing' ? { scalp_timeframe_minutes: 1, scalp_max_hold_bars: 20, scalp_runner_max_bars: 60 } : {}),
             ...(mode === 'scalp' ? { scalp_timeframe_minutes: 1, scalp_max_hold_bars: 20, scalp_runner_max_bars: 60 } : {}),
             ...(mode === 'ultra_scalping' ? { scalp_timeframe_minutes: 1, scalp_max_hold_bars: 20, scalp_runner_max_bars: 20 } : {}),
             ...(mode === 'intraday' ? { scalp_timeframe_minutes: 15, scalp_max_hold_bars: 16, scalp_runner_max_bars: 24 } : {}),

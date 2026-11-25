@@ -138,3 +138,10 @@ Remaining work should proceed as a single consolidated implementation and regres
 - ARC-RCA-008 retained candidate evidence: authentic-only backtest route refuses synthetic fallback; dedicated EMA route demands explicit Kite source; unified Monte Carlo uses local default_rng(42), reports seed, and has a global-RNG isolation test. Exact dataset/config repeatability and full replay comparison remain unverified.
 - ARC-RCA-035: corrected simulation documentation of global HALT/master switch versus tenant-local halt and removed unsupported startup/weekly sensitivity sweep claim. No control flag, permission or schedule modified. Other stale evaluate() descriptions remain to be reconciled.
 - Individually mapped coverage 50/61 (47 prior + 043/008/035), two newly addressed source/documentation records plus one retained mapping. All six workflows on f75585b3 failed; no full-regression or economic certification.
+
+
+### Gamma entry diagnostics and Snapback mode transitions (ARC-RCA-051/047)
+
+- Gamma arm now uses the board's entry_gate predicate and actual master-switch state after acquiring the client, and repeats it after network evidence reads. Unknown non-boolean transport modes are refused; the master entry switch applies to instant paper as well as live-like clients, consistent with canonical transport admission. Six parameterized regression cases added; not executed. Full board/arm parity across risk, position and broker evidence remains open.
+- Snapback return-to-swing now resets incompatible inactive intraday timeframe and holding defaults consistently in backend validation and UI draft. The expiry range remains shared deliberately; UI discloses this rather than inventing unvalidated near-expiry defaults. Five mode-transition cases added; not executed. Independent per-lane persisted expiry profiles and authenticated save/reload acceptance remain pending.
+- Candidate mapping 52/61 (50 prior plus 051/047). All 61 formal acceptances remain open. All six workflows on 79d06542 failed; CI run 45678607946 backend 3.13, type-check and Vitest logs returned HTTP 404 BlobNotFound. No production or live permission change.

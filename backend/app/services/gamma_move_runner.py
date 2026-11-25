@@ -547,12 +547,12 @@ def hold_gate(cfg: GammaMoveConfig, hold: str, paper: bool | None,
     now = now or _now()
     if hold == "intraday" and now.time() >= INTRADAY_ENTRY_CUTOFF:
         return {"code": "intraday_entry_cutoff", "reason": _CUTOFF_MESSAGE}
+    if not live_enabled:
+        return {
+            "code": "live_execution_disabled",
+            "reason": "New entries are halted by the operator master switch (STERLING_LIVE_EXECUTION).",
+        }
     if paper is False:
-        if not live_enabled:
-            return {
-                "code": "live_execution_disabled",
-                "reason": "New entries are halted by the operator master switch (STERLING_LIVE_EXECUTION).",
-            }
         if hold == "swing":
             return {
                 "code": "reference_swing_protection_unavailable",
@@ -580,7 +580,7 @@ def entry_gate(cfg: GammaMoveConfig, *, tier: str, dte: int | None, at_ms: int,
             "code": "tier_alert_only",
             "reason": f"Tier {tier} is alert-only; only 4/4 ENTRY can execute.",
         }
-    elif paper is None:
+    elif paper is not True and paper is not False:
         blocked = {"code": "broker_mode_unknown", "reason": "Broker mode is unknown."}
     else:
         blocked = (
@@ -711,11 +711,17 @@ async def arm(uid: str, signal_id: str) -> dict:
             return {"ok": False, "code": "exceeds_freeze_quantity", "message": oversized}
 
         client = await _client(uid)
-        hold = hold_for_dte(sig.contract.dte)
-        # A simulated client is judged by the rules of real money: its results must predict what AUTO would do.
-        block = hold_gate(cfg, hold, False if is_live_like(client) else getattr(client, "_is_paper", None))
-        if block:
-            return {"ok": False, "code": block["code"], "message": block["reason"]}
+        from app.services.gamma_move import _global_live_execution_enabled
+
+        # Use the same predicate and effective master switch as the board.
+        # Virtual clients follow live holding/protection rules.
+        paper = False if is_live_like(client) else getattr(client, "_is_paper", None)
+        gate = entry_gate(cfg, tier=sig.tier, dte=sig.contract.dte,
+                          at_ms=sig.at_ms, paper=paper,
+                          live_enabled=_global_live_execution_enabled())
+        if not gate["eligible"]:
+            return {"ok": False, "code": gate["code"], "message": gate["reason"]}
+        hold = gate["hold"]
 
         idem = f"{STRATEGY_ID}:{uid}:{sig.id}"
         safe, reason = _safety(uid, idem)
@@ -762,9 +768,11 @@ async def arm(uid: str, signal_id: str) -> dict:
                 if reason:
                     return {"ok": False, "code": reason, "message": reason}
                 # Network reads may cross the cutoff or age the original signal.
-                blocked = stale_signal_gate(sig.at_ms) or hold_gate(cfg, hold, False)
-                if blocked:
-                    return {"ok": False, "code": blocked["code"], "message": blocked["reason"]}
+                gate = entry_gate(cfg, tier=sig.tier, dte=sig.contract.dte,
+                                  at_ms=sig.at_ms, paper=paper,
+                                  live_enabled=_global_live_execution_enabled())
+                if not gate["eligible"]:
+                    return {"ok": False, "code": gate["code"], "message": gate["reason"]}
                 session_reason = market_hours.entry_block_reason(exchange=inst.exchange, cash_signal=True)
                 if session_reason:
                     return {"ok": False, "code": session_reason, "message": "Gamma entry session is closed"}
