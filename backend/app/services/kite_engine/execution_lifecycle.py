@@ -534,9 +534,9 @@ def _book_entry(uid: str, account_id: str, intent, order: dict) -> bool:
                   f"{intent.symbol}: entry fill could not be booked to the ledger "
                   f"({exc}); cost basis needs reconciliation")
         return False
-    if applied.reconciliation_required:
+    if applied.reconciliation_required or applied.reason == "older_cumulative":
         state.log(uid, "order_failed",
-                  f"{intent.symbol}: contradictory entry fill evidence quarantined "
+                  f"{intent.symbol}: contradictory or stale entry fill evidence "
                   f"({applied.inventory.reconciliation_reason})")
         return False
     return True
@@ -559,9 +559,9 @@ def _book_exit(uid: str, account_id: str, intent, order: dict) -> bool:
                   f"{intent.symbol}: exit fill could not be booked to the ledger "
                   f"({exc}); cost basis needs reconciliation")
         return False
-    if applied.reconciliation_required:
+    if applied.reconciliation_required or applied.reason == "older_cumulative":
         state.log(uid, "order_failed",
-                  f"{intent.symbol}: contradictory exit fill evidence quarantined "
+                  f"{intent.symbol}: contradictory or stale exit fill evidence "
                   f"({applied.inventory.reconciliation_reason})")
         return False
     return True
@@ -883,19 +883,39 @@ async def consume_order(client, uid: str, order: dict, *, recovering: bool = Fal
             if p and p.order_id == oid and p.account_id == aid and not p.gtt_id:
                 await _protect(client, p)
             return True
-        # Replaying a terminal event for an already closed position must not reopen it.
-        p = register_pending(observed.intent, oid)
-        if p.status in (positions.CLOSED, positions.REJECTED):
-            journal.mark_projected(intent.intent_key, observed.intent.projection_version)
-            return True
         latest = observed.intent
         filled = latest.filled_quantity
-        p.qty = filled
+        p = register_pending(latest, oid)
+        if p.status in (positions.CLOSED, positions.REJECTED):
+            # A late entry observation cannot reopen or silently settle a
+            # terminal holding. Positive unresolved fills require attribution.
+            if filled:
+                p.pnl_reconciliation_required = True
+                positions.persist_strict(uid)
+                state.log(uid, "order_failed", f"{symbol}: terminal entry projection requires reconciliation")
+            elif p.status == positions.REJECTED and latest.state in journal.TERMINAL:
+                journal.mark_projected(intent.intent_key, latest.projection_version)
+            return True
+        previous = p.qty_by_order.get(oid, 0)
+        if (type(previous) is not int or previous < 0 or previous > filled
+                or p.qty < 0 or p.qty > previous
+                or any(key != oid for key in p.qty_by_order)):
+            p.pnl_reconciliation_required = True
+            positions.persist_strict(uid)
+            return True
+        # Registry quantity is the surviving holding, not original entry size.
+        # A committed registry write and a committed ledger write may be
+        # recovered in either order; the cumulative entry cursor is durable.
+        expected_qty = p.qty + filled - previous
+        if filled > previous and p.gtt_id:
+            p.protection_pending = True
+            p.protection_pending_ms = p.protection_pending_ms or int(time.time() * 1000)
+        p.qty = expected_qty
         p.qty_by_order = {oid: filled} if filled else {}
         p.fill_price = latest.filled_value / filled if filled else 0.0
         p.entry_pending = latest.state not in journal.TERMINAL
-        p.status = (positions.OPEN if filled else
-                    positions.PENDING if p.entry_pending else positions.REJECTED)
+        p.status = (positions.OPEN if expected_qty else
+                    positions.PENDING if p.entry_pending else positions.REJECTED if not filled else positions.CLOSED)
         positions.persist_strict(uid)
         if filled > 0:
             _journal.st_filled(uid, p, oid)
@@ -926,12 +946,28 @@ async def consume_order(client, uid: str, order: dict, *, recovering: bool = Fal
             # still requires protection even if accounting is unavailable.
             await _protect(client, p)
             return True
-        if latest.state in journal.TERMINAL:
+        if filled:
+            try:
+                inv = fill_ledger.inventory(aid, uid, symbol)
+                expected_signed = expected_qty if p.direction == "long" else -expected_qty
+                if (inv is None or inv.reconciliation_required or inv.exchange != intent.exchange
+                        or inv.net_quantity != expected_signed):
+                    raise ValueError("entry_inventory_projection_mismatch")
+            except Exception:
+                p.pnl_reconciliation_required = True
+                positions.persist_strict(uid)
+                state.log(uid, "order_failed", f"{symbol}: entry inventory mismatch; projection retained")
+                return True
+        if latest.state in journal.TERMINAL and filled:
             await apply_broker_charges(client, uid, p, oid, order)
-        journal.mark_projected(intent.intent_key, latest.projection_version)
+        if not journal.mark_projected(intent.intent_key, latest.projection_version):
+            return True
         if p.status == positions.REJECTED and p.guard_key:
             state.clear_auto_open(uid, p.guard_key)
-        await _protect(client, p)
+        if p.protection_pending and p.gtt_id and p.status == positions.OPEN:
+            await _reconcile_pending_protection(client, p)
+        else:
+            await _protect(client, p)
     return True
 
 
@@ -1178,8 +1214,20 @@ async def recover(client, uid: str) -> None:
                         or o.get("tag") == intent.tag
                         or intent.tag in (o.get("tags") or ()))]
             if not matches and intent.order_id:
-                history = await client.get_order_history(intent.order_id)
-                matches = [history[-1]] if history and isinstance(history[-1], dict) else []
+                try:
+                    history = await client.get_order_history(intent.order_id)
+                    matches = [history[-1]] if history and isinstance(history[-1], dict) else []
+                except Exception:
+                    # A transient read failure is not broker absence; only a
+                    # durable accepted terminal observation can be replayed.
+                    evidence = journal.durable_projection_evidence(intent.intent_key)
+                    if evidence is None:
+                        continue
+                    matches = [evidence]
+                if not matches:
+                    evidence = journal.durable_projection_evidence(intent.intent_key)
+                    if evidence is not None:
+                        matches = [evidence]
             if len(matches) == 1:
                 await consume_order(client, uid, matches[0], recovering=True)
             elif not matches and getattr(client, "_is_simulated", False) is True and _settles_without_broker_evidence(intent):

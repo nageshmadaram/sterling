@@ -744,3 +744,58 @@ async def test_standalone_admission_refuses_unknown_trigger_without_id(setup):
     positions.persist_strict("u")
     assert await service.disarm_for_manual_exit(client, "u", "OPT")
     assert await service.disarm_for_manual_exit(client, "u", "UNTRACKED") == ""
+
+
+@pytest.mark.asyncio
+async def test_pending_entry_projection_does_not_restore_exited_quantity(setup, monkeypatch):
+    intent, order, client, _ = setup
+    mark = journal.mark_projected
+    monkeypatch.setattr(journal, "mark_projected", lambda *args: False)
+    await life.consume_order(client, "u", order)
+    p = positions.get("u", "OPT")
+    assert journal.get(intent.intent_key).projection_pending
+    life.fill_ledger.record(account_id="account", uid="u", symbol="OPT", exchange="NFO",
+                            side="SELL", order_id="other-exit", cumulative_quantity=40,
+                            cumulative_value=4400., source="exit", reduce_only=True)
+    p.qty = 60
+    positions.persist_strict("u")
+    positions.reset("u")
+    monkeypatch.setattr(journal, "mark_projected", mark)
+    await life.consume_order(client, "u", order)
+    assert positions.get("u", "OPT").qty == 60
+    assert not journal.get(intent.intent_key).projection_pending
+    assert life.fill_ledger.inventory("account", "u", "OPT").net_quantity == 60
+
+
+@pytest.mark.asyncio
+async def test_terminal_entry_pending_cannot_be_silently_acknowledged(setup, monkeypatch):
+    intent, order, client, _ = setup
+    mark = journal.mark_projected
+    monkeypatch.setattr(journal, "mark_projected", lambda *args: False)
+    await life.consume_order(client, "u", order)
+    p = positions.get("u", "OPT")
+    p.status = positions.CLOSED
+    p.qty = 0
+    positions.persist_strict("u")
+    monkeypatch.setattr(journal, "mark_projected", mark)
+    await life.consume_order(client, "u", order)
+    assert journal.get(intent.intent_key).projection_pending
+    assert p.status == positions.CLOSED and p.pnl_reconciliation_required
+
+
+@pytest.mark.asyncio
+async def test_terminal_observation_recovers_after_broker_day_book_rollover(setup, monkeypatch):
+    intent, order, client, _ = setup
+    original = life.register_pending
+    def crash(*args):
+        raise RuntimeError("projection interrupted")
+    monkeypatch.setattr(life, "register_pending", crash)
+    with pytest.raises(RuntimeError):
+        await life.consume_order(client, "u", order)
+    assert journal.durable_projection_evidence(intent.intent_key) == order
+    monkeypatch.setattr(life, "register_pending", original)
+    client.get_orders = AsyncMock(return_value=[])
+    client.get_order_history = AsyncMock(return_value=[])
+    await life.recover(client, "u")
+    assert positions.get("u", "OPT").qty == 100
+    assert not journal.get(intent.intent_key).projection_pending

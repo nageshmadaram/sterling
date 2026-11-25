@@ -447,6 +447,46 @@ def quarantine_evidence(intent_key: str, *, order_id: str, reason: str) -> Inten
         return _get(conn, intent_key)
 
 
+def durable_projection_evidence(intent_key: str) -> Optional[Dict[str, Any]]:
+    """Return original accepted broker evidence for the current pending version.
+
+    Do not synthesize a broker event from journal totals: original identity and
+    status must be present. Quarantined or nonterminal evidence is excluded
+    because the broker may have moved beyond it.
+    """
+    _ready()
+    with db._conn() as conn:
+        current = _get(conn, intent_key)
+        if not current.projection_pending or current.reconciliation_required or current.state not in TERMINAL:
+            return None
+        expected = {"FILLED": "COMPLETE", "CANCELLED": "CANCELLED", "REJECTED": "REJECTED"}.get(current.state)
+        if not expected or not current.order_id:
+            return None
+        row = conn.execute("""SELECT raw_json FROM kite_order_observations
+            WHERE intent_key=? AND order_id=? AND broker_status=?
+              AND filled_quantity=? AND filled_value=? AND disposition='accepted'
+            ORDER BY received_ts_ms DESC LIMIT 1""",
+            (intent_key, current.order_id, expected, current.filled_quantity, current.filled_value)).fetchone()
+        if row is None:
+            return None
+        try:
+            raw = json.loads(row["raw_json"])
+            if (not isinstance(raw, dict) or raw.get("order_id") != current.order_id
+                    or str(raw.get("status", "")).upper() != expected
+                    or raw.get("tradingsymbol") != current.symbol
+                    or raw.get("exchange") != current.exchange
+                    or str(raw.get("transaction_type", "")).upper() != current.side
+                    or _quantity(raw.get("quantity")) != current.quantity
+                    or _quantity(raw.get("filled_quantity"), zero=True) != current.filled_quantity
+                    or not isclose(_amount(raw.get("average_price"), "average_price", zero=not current.filled_quantity)
+                                   * current.filled_quantity, current.filled_value,
+                                   rel_tol=1e-10, abs_tol=1e-8)):
+                return None
+        except (TypeError, ValueError, KeyError, OverflowError):
+            return None
+        return raw
+
+
 def mark_projected(intent_key: str, projection_version: int) -> bool:
     """Acknowledge exactly the saved registry snapshot, never a newer fill."""
     _quantity(projection_version, zero=True)
