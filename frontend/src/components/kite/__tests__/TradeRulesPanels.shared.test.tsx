@@ -158,3 +158,22 @@ describe('arming real money from the Algo page', () => {
     expect(screen.queryByRole('switch', { name: /Algo Trade —/ })).toBeNull();
   });
 });
+
+
+describe('risk percent matches backend policy', () => {
+  it('discloses the existing 2% cap and bounds the staged value', () => {
+    engineCfg = { ...cfg };
+    render(<AutomaticRulesPanel />);
+    const input = screen.getByRole('spinbutton', { name: 'Risk percent' });
+    expect(input.getAttribute('min')).toBe('0.1');
+    expect(input.getAttribute('max')).toBe('2');
+    expect(input.getAttribute('step')).toBe('0.1');
+    expect(screen.getByText(/Allowed range: 0.1–2%/)).toBeTruthy();
+    fireEvent.change(input, { target: { value: '5' } });
+    expect(useEngineConfigDraft.getState().draft).toMatchObject({ risk_pct: 2 });
+    fireEvent.change(input, { target: { value: '0' } });
+    expect(useEngineConfigDraft.getState().draft).toMatchObject({ risk_pct: 0.1 });
+    fireEvent.change(input, { target: { value: '1.3' } });
+    expect(useEngineConfigDraft.getState().draft).toMatchObject({ risk_pct: 1.3 });
+  });
+});

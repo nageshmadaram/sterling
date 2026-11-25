@@ -391,12 +391,17 @@ export function AutomaticRulesPanel() {
           {cfg.risk_sizing && (
             <Field
               label={FIELDS.risk_pct.label}
-              hint={(FIELDS.risk_pct.help || 'Percent of capital risked per trade.') + ' Enter as %.'}
+              hint={(FIELDS.risk_pct.help || 'Percent of capital risked per trade.') + ' Allowed range: 0.1–2% (backend risk-policy cap). Values outside this range are normalized to the nearest limit.'}
             >
               <input
-                aria-label="Risk percent" type="number" min={0.1} max={25} step={0.5}
+                aria-label="Risk percent" type="number" min={0.1} max={2} step={0.1}
                 value={cfg.risk_pct} style={inputStyle}
-                onChange={(e) => patch({ risk_pct: Number(e.target.value) }, 'risk_pct')}
+                onChange={(e) => {
+                  const value = e.currentTarget.valueAsNumber;
+                  if (Number.isFinite(value)) {
+                    patch({ risk_pct: Math.min(2, Math.max(0.1, value)) }, 'risk_pct');
+                  }
+                }}
               />
             </Field>
           )}
