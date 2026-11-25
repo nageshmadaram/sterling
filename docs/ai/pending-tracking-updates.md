@@ -2,6 +2,7 @@
 
 - Status: pending, source-only audit recorded on branch `audit/strategy-backtest-root-causes-20261125`; live Arc > To-do unavailable for authenticated write/read-back.
 - Ledger: `docs/qa/2026-11-25/arc-strategy-backtest-root-cause-ledger.md`
+- Expanded engine/lifecycle/economic diagnosis: `docs/qa/2026-11-25/arc-strategy-engine-root-causes-addendum.md` (ARC-STRAT-015 to ARC-STRAT-033; verified-code vs historical vs unknown status).
 - Product naming: Arc is the user-facing workspace; internal Kite/KITE API and code identifiers retained for compatibility.
 
 ```sterling-work-record
