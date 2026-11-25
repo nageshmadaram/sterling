@@ -148,7 +148,7 @@ async def refresh(client, uid: str, account_id: str) -> None:
                 if total < previous:
                     raise ValueError("broker_fee_cumulative_regression")
                 state.record_realized_pnl_once(uid, f"{prefix}{quantity}", -(total - previous),
-                    day_iso=job["day"], source="broker_calculated_fees")
+                    day_iso=job["day"], source="broker_calculated_fees", account_id=account_id)
         db.set_config_strict(f"fee_reconciliation_fault:{uid}:{account_id}", "")
     except Exception as exc:
         log.error("Broker fee reconciliation remains pending for %s/%s: %s", uid, account_id, exc)

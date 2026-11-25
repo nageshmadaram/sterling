@@ -469,6 +469,7 @@ def record_realized_pnl_once(
     *,
     day_iso: str | None = None,
     source: str = "",
+    account_id: str = "",
 ) -> bool:
     """Durably book one additive realized-PnL event exactly once.
 
@@ -485,6 +486,10 @@ def record_realized_pnl_once(
     key = str(event_key or "").strip()
     user = str(uid or "").strip()
     day = str(day_iso or _ist_today_iso()).strip()
+    if not isinstance(account_id, str) or account_id != account_id.strip():
+        raise ValueError("realized_pnl_account_invalid")
+    if type(pnl) not in (int, float):
+        raise ValueError("realized_pnl_nonfinite")
     value = float(pnl)
     if not user:
         raise ValueError("realized_pnl_uid_required")
@@ -509,13 +514,17 @@ def record_realized_pnl_once(
                 raise RuntimeError("realized_pnl_event_full_sync_unavailable")
             conn.execute("BEGIN IMMEDIATE")
             row = conn.execute(
-                "SELECT day_iso, pnl, source FROM kite_realized_pnl_events "
+                "SELECT day_iso, pnl, source, account_id FROM kite_realized_pnl_events "
                 "WHERE uid=? AND event_key=?",
                 (user, key),
             ).fetchone()
             if row is not None:
                 prior_day = str(row["day_iso"])
                 prior_pnl = float(row["pnl"])
+                prior_account = row["account_id"]
+                if (prior_account and account_id and prior_account != account_id):
+                    raise RuntimeError("realized_pnl_event_account_conflict")
+                # Do not backfill an unattributed historical event on replay.
                 if prior_day == day and abs(prior_pnl - value) <= 1e-9:
                     return False
                 raise RuntimeError(
@@ -524,8 +533,8 @@ def record_realized_pnl_once(
                 )
             conn.execute(
                 "INSERT INTO kite_realized_pnl_events "
-                "(uid,event_key,day_iso,pnl,source,created_ms) VALUES (?,?,?,?,?,?)",
-                (user, key, day, value, str(source or ""), int(time.time() * 1000)),
+                "(uid,event_key,day_iso,pnl,source,created_ms,account_id) VALUES (?,?,?,?,?,?,?)",
+                (user, key, day, value, str(source or ""), int(time.time() * 1000), account_id),
             )
         return True
     except Exception as exc:

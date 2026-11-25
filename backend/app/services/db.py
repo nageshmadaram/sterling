@@ -365,9 +365,15 @@ def _create_tables(conn: sqlite3.Connection) -> None:
             pnl         REAL NOT NULL,
             source      TEXT NOT NULL DEFAULT '',
             created_ms  INTEGER NOT NULL,
+            account_id  TEXT NOT NULL DEFAULT '',
             PRIMARY KEY (uid, event_key)
         )
     """)
+    _ensure_columns(conn, "kite_realized_pnl_events", {"account_id": "TEXT NOT NULL DEFAULT ''"})
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS ix_kite_realized_pnl_events_account_day "
+        "ON kite_realized_pnl_events(uid, account_id, day_iso)"
+    )
     conn.execute(
         "CREATE INDEX IF NOT EXISTS ix_kite_realized_pnl_events_day "
         "ON kite_realized_pnl_events(uid, day_iso)"

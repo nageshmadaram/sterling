@@ -1535,6 +1535,7 @@ def _book_exit_pnl(uid: str, client, pos: PositionState, *, order_id: str,
             float(pnl),
             day_iso=str(day_iso or _today_str()),
             source=f"gamma_unwind:{source}",
+            account_id=account_id,
         )
     except Exception as exc:
         log.error("gamma_unwind: realised P&L not booked for %s: %s",
