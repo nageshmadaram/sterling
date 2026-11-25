@@ -78,8 +78,10 @@ def _candles(n=160, seed=7, start="2026-05-04 09:15:00"):
     for i in range(n):
         o = px
         px = px * (1 + rng.normal(0.0, 0.002))
-        h, l = max(o, px) + abs(rng.normal(0, 8)), min(o, px) - abs(rng.normal(0, 8))
-        out.append({"timestamp": ts[i].isoformat(), "open": round(o + 3.0, 2), "high": round(h + 3, 2),
+        opening = o + 3.0
+        h = max(opening, px) + abs(rng.normal(0, 8))
+        l = min(opening, px) - abs(rng.normal(0, 8))
+        out.append({"timestamp": ts[i].isoformat(), "open": round(opening, 2), "high": round(h, 2),
                     "low": round(l, 2), "close": round(px, 2), "volume": 1000.0})
     return out
 

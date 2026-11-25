@@ -317,3 +317,63 @@ def test_position_valuation_refuses_invalid_partial_exit_legs(quantity):
             trade, _chronology_request(), price=110, atr=2, bar_idx=4,
             day=pd.Timestamp("2026-05-04").date(), bse=False,
         )
+
+
+@pytest.mark.parametrize(("field", "value"), [
+    ("starting_capital", float("inf")),
+    ("brokerage_per_order", float("inf")),
+    ("stt_pct", float("inf")),
+    ("num_lots", True),
+    ("lot_size", 1.5),
+    ("lookback_days", "10"),
+    ("stop_points", 0),
+    ("target_points", -10),
+    ("trail_points", float("inf")),
+    ("contract_type", "futurse"),
+    ("contract_type", "option"),
+    ("expiry_cycle", "weeekly"),
+])
+def test_invalid_replay_requests_fail_before_calculation(field, value):
+    with pytest.raises(ValueError, match=field):
+        UnifiedBacktestRequest.model_validate({field: value})
+
+
+def test_direct_replay_revalidates_request_copied_with_unchecked_updates():
+    request = UnifiedBacktestRequest().model_copy(update={"num_lots": True})
+    with pytest.raises(ValueError, match="num_lots"):
+        replay.run_unified_backtest([], request)
+
+
+def test_ema_exact_instrument_aliases_and_omitted_distances_remain_valid():
+    req = UnifiedBacktestRequest(strategy="ema_trend", contract_type="option")
+    assert req.contract_type == "option"
+    assert req.stop_points is None and req.target_points is None and req.trail_points is None
+
+
+@pytest.mark.parametrize(("field", "value"), [
+    ("open", float("nan")), ("high", float("inf")), ("low", 0), ("close", 1000),
+    ("high", 1), ("volume", -1), ("volume", float("inf")),
+])
+def test_unified_replay_refuses_invalid_historical_bar_values(field, value):
+    dates = pd.date_range("2026-05-04 10:00", periods=21, freq="5min")
+    bars = [dict(timestamp=t.isoformat(), open=100, high=101, low=99, close=100, volume=100) for t in dates]
+    bars[18][field] = value
+    with pytest.raises(ValueError, match="historical candle"):
+        replay.run_unified_backtest(bars, _chronology_request())
+
+
+def test_invalid_funding_evidence_is_distinct_from_insufficient_capital(monkeypatch):
+    dates = pd.date_range("2026-05-04 10:00", periods=21, freq="5min")
+    bars = [dict(timestamp=t.isoformat(), open=100, high=101, low=99, close=100, volume=100) for t in dates]
+
+    def signals(df, strategy, params):
+        return pd.Series(df.index == 15), pd.Series(False, index=df.index)
+
+    monkeypatch.setattr(replay, "generate_strategy_signals", signals)
+    original_fee = replay._order_charge
+    try:
+        monkeypatch.setattr(replay, "_order_charge", lambda *a, **k: float("nan"))
+        with pytest.raises(ValueError, match="funding evidence"):
+            replay.run_unified_backtest(bars, _chronology_request())
+    finally:
+        monkeypatch.setattr(replay, "_order_charge", original_fee)

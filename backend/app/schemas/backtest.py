@@ -2,8 +2,7 @@
 
 from typing import Any, Dict, List, Optional
 
-from pydantic import BaseModel, ConfigDict, Field
-
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class AdaptiveEdgeV2ReplayParameters(BaseModel):
@@ -18,7 +17,18 @@ class AdaptiveEdgeV2ReplayParameters(BaseModel):
     stagnation_bars: int = Field(default=6, gt=0)
 
 
+UNIFIED_REPLAY_CONTRACTS = frozenset({
+    "futures", "spot", "options_atm", "options_itm", "options_otm",
+    "options_itm_1", "options_itm_2", "options_otm_1", "options_otm_2",
+    "options_deep_itm", "options_deep_otm",
+})
+EMA_REPLAY_CONTRACTS = frozenset({"spot", "future", "futures", "option", "options", "auto"})
+REPLAY_EXPIRIES = frozenset({"weekly", "next_week", "monthly"})
+
+
 class UnifiedBacktestRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False, revalidate_instances="always")
+
     strategy: str = Field(
         default="adaptive_edge",
         description="Strategy to backtest: adaptive_edge, supertrend, navigator, directional, mean_reversion",
@@ -58,19 +68,29 @@ class UnifiedBacktestRequest(BaseModel):
         description="Dynamic Autonomous Mode: calculates dynamic ATR Stop Loss, Volatility TP, and Break-Even/TSL upgrades automatically per trade",
     )
     timeframe: str = Field(default="5m", description="Candle timeframe: 1m, 3m, 5m, 15m, 30m, 1h, mtf_confluence")
-    lookback_days: int = Field(default=30, ge=3, le=365, description="Lookback window in calendar days")
-    starting_capital: float = Field(default=100000.0, ge=1000.0, description="Starting capital in INR")
-    lot_size: Optional[int] = Field(default=None, gt=0, description="Lot size override. Default: instrument master, else the dated exchange table for index underlyings")
-    num_lots: int = Field(default=1, ge=1, le=100, description="Number of lots traded per setup")
-    slippage_points: float = Field(default=0.5, ge=0.0, le=20.0, description="Slippage buffer in points per fill")
-    brokerage_per_order: float = Field(default=20.0, ge=0.0, description="Flat brokerage in INR per order")
-    stt_pct: Optional[float] = Field(default=None, ge=0.0, description="Futures STT override on sell turnover. Default None = shared dated statutory schedule (0.05% from 2026-04-01)")
-    stop_points: Optional[float] = Field(default=None, description="Manual hard stop override in points (if dynamic_mode is disabled)")
-    target_points: Optional[float] = Field(default=None, description="Manual profit target override in points (if dynamic_mode is disabled)")
-    trail_points: Optional[float] = Field(default=None, description="Manual trailing stop override in points (if dynamic_mode is disabled)")
-    session_cutoff_hour: int = Field(default=15, ge=9, le=15, description="Intraday session cutoff hour (IST)")
-    session_cutoff_min: int = Field(default=15, ge=0, le=59, description="Intraday session cutoff minute (IST)")
+    lookback_days: int = Field(default=30, ge=3, le=365, strict=True, description="Lookback window in calendar days")
+    starting_capital: float = Field(default=100000.0, ge=1000.0, strict=True, description="Starting capital in INR")
+    lot_size: Optional[int] = Field(default=None, gt=0, strict=True, description="Lot size override. Default: instrument master, else the dated exchange table for index underlyings")
+    num_lots: int = Field(default=1, ge=1, le=100, strict=True, description="Number of lots traded per setup")
+    slippage_points: float = Field(default=0.5, ge=0.0, le=20.0, strict=True, description="Slippage buffer in points per fill")
+    brokerage_per_order: float = Field(default=20.0, ge=0.0, strict=True, description="Flat brokerage in INR per order")
+    stt_pct: Optional[float] = Field(default=None, ge=0.0, strict=True, description="Futures STT override on sell turnover. Default None = shared dated statutory schedule (0.05% from 2026-04-01)")
+    stop_points: Optional[float] = Field(default=None, gt=0, strict=True, description="Manual hard stop override in points (if dynamic_mode is disabled)")
+    target_points: Optional[float] = Field(default=None, gt=0, strict=True, description="Manual profit target override in points (if dynamic_mode is disabled)")
+    trail_points: Optional[float] = Field(default=None, gt=0, strict=True, description="Manual trailing stop override in points (if dynamic_mode is disabled)")
+    session_cutoff_hour: int = Field(default=15, ge=9, le=15, strict=True, description="Intraday session cutoff hour (IST)")
+    session_cutoff_min: int = Field(default=15, ge=0, le=59, strict=True, description="Intraday session cutoff minute (IST)")
     strategy_params: Dict[str, Any] = Field(default_factory=dict, description="Custom hyperparameters for selected strategy")
+
+
+    @model_validator(mode="after")
+    def supported_model(self):
+        contracts = EMA_REPLAY_CONTRACTS if self.strategy == "ema_trend" else UNIFIED_REPLAY_CONTRACTS
+        if self.contract_type not in contracts:
+            raise ValueError("contract_type is unsupported for the selected strategy")
+        if self.expiry_cycle not in REPLAY_EXPIRIES:
+            raise ValueError("expiry_cycle is unsupported")
+        return self
 
 
 class BacktestTradeLog(BaseModel):

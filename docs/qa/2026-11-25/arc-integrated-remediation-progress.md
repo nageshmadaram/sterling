@@ -85,3 +85,11 @@ The inspected schema includes the baseline Alembic revision `efe2cc0f2c21` and a
 CV-37 uses the most recently completed candle's ATR for standing fills and partial exit legs. Close-derived marks use completed current-bar evidence. CV-38 rejects partial exit legs with nonpositive, fractional, Boolean, non-lot-aligned or overcommitted quantities. The proxy remains modelled option pricing. Authentic option quotes, fees and economic performance are unverified.
 
 Two option opening-gap and seven partial-leg checks produced 2 passes and 7 failures before the fix and 9 passes after. The broader focused replay set passed 54/54 and the unified backtest file passed 30/30 with the isolated test shim. Risk evidence 29/29, exit settlement 60/60, projection 3/3 and miniature HTTP 3/3 were also rechecked in isolation. No full application regression claim.
+
+## Unified request, candle and funding validation
+
+CV-52–54: the unified request rejects nonfinite or coercible financial inputs, unsupported contract and expiry values, and invalid explicit manual distances. An omitted distance still follows the existing default behavior. The engine revalidates unchecked request copies at its entry points. Existing EMA instrument aliases and supported modelled strike variants are retained.
+
+CV-34/36: direct replay rejects incoherent or nonfinite OHLC, invalid volume values and invalid funding evidence. Missing volume retains the already disclosed research proxy policy. Invalid calculations raise a distinct error from valid but insufficient funding. The run fixture was corrected so synthetic OHLC contains the actual opening and closing prices.
+
+The 14 request checks passed after 2/14 before. The seven candle checks and one funding check passed after 0/8 before. The complete focused replay set passed 76/76, the unified replay test file 30/30, and five selected funding/chronology cases passed via isolated shims. Provider identity, session coverage, and the full repository regression remain open.

@@ -692,7 +692,7 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
   "title": "Arc candidate integration and execution evidence",
   "branch": "arc/integrated-remediation-20261125",
   "goal": "Integrate Sterling Arc remediation candidates and verify order settlement, capital continuity, research integrity and readiness.",
-  "scope": "Sterling Arc E1–E6. This draft integrates audit #829 and implementation #830, #831, stacked #832, and #833. First source changes cover CV-49/50, CV-61 and the reservation-to-inventory boundary. Replay continuation covers CV-26/28–31 and CV-46/48 on draft PR #834. Risk evidence CV-59/60 and research configuration CV-45/55 are now covered. CV-32/33 now cover intraday pending expiry and reversal chronology. CV-37/38 correct standing modelled option valuation and validate partial exit quantities.",
+  "scope": "Sterling Arc E1–E6. This draft integrates audit #829 and implementation #830, #831, stacked #832, and #833. First source changes cover CV-49/50, CV-61 and the reservation-to-inventory boundary. Replay continuation covers CV-26/28–31 and CV-46/48 on draft PR #834. Risk evidence CV-59/60 and research configuration CV-45/55 are now covered. CV-32/33 now cover intraday pending expiry and reversal chronology. CV-37/38 correct standing modelled option valuation and validate partial exit quantities. CV-34/36 and CV-52–54 add strict unified request, candle and funding validation.",
   "blocker": "Configured To-do runtime and authenticated database access could not be verified. Cloud machine-time credits are exhausted. The private Git checkout lacks credentials in this runner, and GitHub CI logs return BlobNotFound.",
   "plan": [
     "Integrate the verified trees and retain every audit and candidate change with branch ancestry.",
@@ -710,7 +710,8 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
     "Replay continuation passed 21 focused checks, 30 cases from the unified backtest file and 3 isolated HTTP contract checks. The first integrated commit is eadbc5d6adaaad1c7c476286edfbed2d2826f06f.",
     "Risk evidence 29/29, replay 37/37, unified backtest file 30/30, and miniature HTTP contracts 3/3 in isolation. Candidate CI reported failures without accessible steps or logs.",
     "Focused replay 45/45 and unified backtest file 30/30 passed in isolation after the CV-32/33 chronology correction.",
-    "CV-37/38 passed 9/9 after 2/9 on the earlier engine. Focused replay 54/54 and unified replay file 30/30 passed in isolation."
+    "CV-37/38 passed 9/9 after 2/9 on the earlier engine. Focused replay 54/54 and unified replay file 30/30 passed in isolation.",
+    "Focused replay 76/76, unified replay file 30/30 and five funding/chronology cases passed in isolation."
   ],
   "reconciliation": "Reconcile this record to the actual KITE To-do, attach draft PR #834 and its commits, then read back the saved task."
 }

@@ -470,18 +470,33 @@ def run_unified_backtest(
     master_lot_sizes: Optional[Dict[str, int]] = None,
 ) -> UnifiedBacktestResult:
     """
-    Executes a high-fidelity bar-by-bar backtest simulation on real historical candles.
+    Executes a bar-by-bar research replay on historical candles.
     """
+    req = UnifiedBacktestRequest.model_validate(req)
+    if req.strategy == "ema_trend":
+        raise ValueError("EMA Trend requires the dedicated replay engine")
     if candles is None or len(candles) < 20:
         count = len(candles) if candles is not None else 0
         raise ValueError(f"Insufficient candle history ({count} bars). Need at least 20 bars.")
 
     df = pd.DataFrame(candles)
-    # Ensure necessary columns
-    for col in ["open", "high", "low", "close"]:
+    prices = ["open", "high", "low", "close"]
+    for col in prices:
         if col not in df.columns:
-            raise ValueError(f"Missing required candle column: {col}")
+            raise ValueError(f"Missing historical candle column: {col}")
         df[col] = pd.to_numeric(df[col], errors="coerce")
+    if (
+        not np.isfinite(df[prices]).all(axis=None)
+        or (df[prices] <= 0).any(axis=None)
+        or (df["low"] > df[["open", "close"]].min(axis=1)).any()
+        or (df["high"] < df[["open", "close"]].max(axis=1)).any()
+    ):
+        raise ValueError("Invalid historical candle prices")
+    if "volume" in df.columns:
+        volume = pd.to_numeric(df["volume"], errors="coerce")
+        if (df["volume"].notna() & (~np.isfinite(volume) | (volume < 0))).any():
+            raise ValueError("Invalid historical candle volume")
+        df["volume"] = volume
 
     if "timestamp" in df.columns:
         df["dt"] = _exchange_clock(df["timestamp"])
@@ -571,11 +586,14 @@ def run_unified_backtest(
             # Premium is fully paid for bought options. For futures/spot, no
             # historical margin is available: use an explicit unlevered notional
             # reservation rather than inventing leverage or broker margin.
-            if capital < basis * qty + entry_fee or qty <= 0 or entry_fill <= 0:
-                continue_entry = False
-            else:
-                continue_entry = True
-            if continue_entry:
+            required = basis * qty + entry_fee
+            if (
+                type(qty) is not int or qty <= 0
+                or not all(math.isfinite(v) for v in (capital, basis, entry_fill, entry_fee, required))
+                or basis <= 0 or entry_fill <= 0 or entry_fee < 0
+            ):
+                raise ValueError("Invalid replay funding evidence")
+            if capital >= required:
                 lot_sources[trade_src] = lot_sources.get(trade_src, 0) + 1
                 current_trade = {
                     "direction": pe["direction"],
@@ -1103,6 +1121,7 @@ def run_adaptive_edge_comparison(
 
     Returns side-by-side backtest results and attribution deltas.
     """
+    req = UnifiedBacktestRequest.model_validate(req)
     if req.strategy != "adaptive_edge":
         raise ValueError("Adaptive Edge comparison requires the Adaptive Edge strategy")
 
