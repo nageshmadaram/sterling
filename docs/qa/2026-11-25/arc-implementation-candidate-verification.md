@@ -1,0 +1,40 @@
+# Arc implementation candidate verification — 25 November 2026
+
+Scope: read-only candidate review, isolated function checks and documentation. The reattached master audit prohibits declaring source patches verified without execution. No executable changes or broker writes in this batch.
+
+## Exact identities and CI
+
+Main readback: `b535eca9bbcfc840f6f421404b0b447d9b925552`.
+
+| PR | Candidate head | Commits ahead | Changed files | Latest workflow results |
+|---|---|---:|---:|---|
+| #830 | 5ffff987fc56800630b7bdcfaf061f6c912d8709 | 7 | 3 | 6 failed |
+| #831 | f8ef31de48c10d2f143691eeb96d9bb4c672e219 | 21 | 11 | 7 failed |
+| #833 | 861c05c1fcdf63112bfc9facca635c5bb11a5e6e | 29 | 16 | 7 failed |
+
+All draft and unmerged; all 0 commits behind the same main. The 30 changed paths are disjoint across the three implementation PRs; this does not establish semantic integration compatibility. CI runs: [#830](https://github.com/nageshmadaram/sterling/actions/runs/45584238660), [#831](https://github.com/nageshmadaram/sterling/actions/runs/45593534443), [#833](https://github.com/nageshmadaram/sterling/actions/runs/45594585758). Latest #833 backend Python 3.13 job 139137214589 and frontend type-check job 139137214392 logs both return 404 BlobNotFound. Python 3.12 cancelled; E2E and parity matrix skipped. Root cause unknown, not a billing diagnosis. Local git ls-remote reproduced DNS failure.
+
+## Executed evidence
+
+Pinned #833 helper sources copied into local test harness with length and FNV-1a equality checks: sizing.fill_envelope_refusal 853 chars / e35b97a, gamma_move_runner.gamma_entry_book_refusal 1149 chars / bddd15c7. Import seam stubbed only to bind the actual extracted sizing helper. Command: python -m pytest -q /mnt/data/arc-audit/test_admission_pinned.py --tb=short. Result: 20 passed in 0.05s (11 sizing, 9 Gamma). Boundary cases: both directions, exact risk budget, exceeded budget, wrong stop, NaN, infinite risk, zero capital, fractional quantity, invalid direction; Gamma valid book, depth, crossed book, spread, ask above limit, funding, risk, ask at/below stop and NaN. This is isolated function evidence, not repo-imported or runtime integration. Prior 34 isolated checks occurred at earlier heads and were not rerun here.
+
+## Additional candidate findings / acceptance checks
+
+| ID (candidate finding; not a new canonical master count) | Priority | Evidence | Required acceptance |
+|---|---|---|---|
+| CV-01 | P0 | #833 backtest.py 530–575: model expiry cap searches candle OPEN timestamps, then may use full candle CLOSE and label it with opening time. A candle starting exactly at expiry can use prices after expiry. | Explicit event timestamps; no close after expiry; use last eligible observed price or unresolved mark. Prefix invariance tests for expiry inside a candle and exactly at open/close. |
+| CV-02 | P1 | #833 backtest.py 510–514 uses shorts[i] unconditionally, while scanner.py 291 masks entry shorts if cfg.allow_short false. Default config false. | Explicit research override vs production policy, preserve counter-signal exit mask; no unauthorized bear-entry results in parity mode. |
+| CV-03 | P0 review | #833 backtest.py 247 calls freeze_policy with sterling-kite; live service.py 366 and 1548 use supertrend. | Same canonical identity for live-policy evidence; prove plan identity and relevant version/hash match. |
+| CV-04 | P0 review | #833 gamma_move_runner.py arm: separately timestamped book and entry_evidence; capital/shared risk reads occur after quote-age check. Only signal/session refreshed before submit. | At final admission validate coherent quote/contract/size evidence with bounded age; no writes on stale quote or account drift; test delayed capital read, mismatching book metadata and account swap. |
+| CV-05 | P0 policy review | shared_risk.sizing_inputs replaces configured risk_pct with INR cap-derived pct, then caps at MAX_RISK_PCT. E.g. 0.5% configured and INR cap equivalent to 2% becomes 2%. | Establish authoritative precedence; if both are limits use stricter cap. Test simultaneous percentage, allocation and INR cap. Do not change policy absent explicit decision. |
+| CV-06 | P0 | All latest candidate workflows failed; full regression, authentic replay, runtime order lifecycle unavailable. | Exact-head backend/frontend, typecheck, E2E, fault injection, merged-candidate regression and independent approval. |
+| CV-07 | P1 | #833 policy helper may fail on missing scheduled future candle even if earlier stop would close trade; already disclosed. | Evaluate missing scheduled observation only if position survives to deadline, distinguish missing data vs real forced exit. |
+| CV-08 | P0 | #833 replay still uses modeled terminal marks in closed-trade aggregates; marks are not authoritative fills. | Separate unresolved exposure, marked P&L and realized fills; prevent promotion from modeled liquidation. |
+
+Source anchors: [dedicated replay](https://github.com/nageshmadaram/sterling/blob/861c05c1fcdf63112bfc9facca635c5bb11a5e6e/backend/app/services/kite_engine/backtest.py#L510-L585), [scanner](https://github.com/nageshmadaram/sterling/blob/861c05c1fcdf63112bfc9facca635c5bb11a5e6e/backend/app/services/kite_engine/scanner.py#L282-L299), [live service](https://github.com/nageshmadaram/sterling/blob/861c05c1fcdf63112bfc9facca635c5bb11a5e6e/backend/app/services/kite_engine/service.py), [Gamma](https://github.com/nageshmadaram/sterling/blob/861c05c1fcdf63112bfc9facca635c5bb11a5e6e/backend/app/services/gamma_move_runner.py), [shared risk](https://github.com/nageshmadaram/sterling/blob/861c05c1fcdf63112bfc9facca635c5bb11a5e6e/backend/app/services/shared_risk.py). CV-01/02/07/08 source-level findings; CV-03/04/05 integration or policy review, not confirmed live failure. No claims of economic uplift.
+
+## Gate status
+
+G0 provenance: partial candidates, not verified. G1 versioned config: partial candidates, not verified. G2 causal signals: open CV-01/02. G3 eligibility: isolated checks pass, integration open. G4 execution lifecycle: unverified. G5 protective exits: partial, unresolved timing and marks. G6 risk/margin: isolated checks pass, actual historical margin and shared-policy precedence open. G7 P&L: partial, marked-vs-realized separation open. G8 economic evidence: no corrected real-data replay. G9 release: blocked. No G0–G9 gate considered passed.
+
+Arc To-do live synchronization not verified; no fabricated ID. Preserve the master register's 61 canonical investigation records until reconciliation; candidate findings are a supplement, not a blindly incremented total. No merge, deployment or safety flag changes.
