@@ -1,3 +1,44 @@
+## Strategy reliability root-cause register — 25 November 2026
+
+- Status: pending tracking; GitHub documentation committed on an isolated audit branch.
+- Active task: record confirmed defects and unverified symptoms; no production changes.
+- KITE > To-do: not saved, awaiting operator runtime access.
+- Documentation: [Strategy reliability root-cause register](../qa/2026-11-25/strategy-reliability-root-cause-register.md).
+
+```sterling-work-record
+{
+  "id": "pending:strategy-reliability-audit-20261125",
+  "status": "pending",
+  "title": "Document strategy creation, entries/exits and backtest root-cause gaps",
+  "branch": "audit/strategy-backtest-root-causes-20261125",
+  "goal": "Create a source-grounded prioritized issue register for genuine market-data provenance, symbol identity, strategy authoring and signal/entry/exit/economic validation; make it visible for KITE To-do reconciliation.",
+  "scope": "Documentation-only: docs/qa/2026-11-25/strategy-reliability-root-cause-register.md and this deferred KITE To-do work record. No production code, live order, broker state, release, or execution setting changes.",
+  "blocker": "Live operator KITE To-do requires the configured backend runtime and database. The available connected cloud box was inaccessible because its wallet had insufficient credits. GitHub access exists, but it cannot write or read back the operator's local To-do database.",
+  "plan": [
+    "Register confirmed source defects SR-01 to SR-09 and user-reported investigations SR-10 to SR-12 in a dated, linkable document.",
+    "Record concrete root causes, priorities, evidence locations, affected endpoints and failure-mode-specific acceptance checks.",
+    "Prioritize fail-closed real-data sourcing and exact-symbol candle provenance before backtest performance comparisons.",
+    "Reproduce strategy create/edit/save/readback and signal-to-exit lifecycle defects without touching live orders.",
+    "Reconcile pending work into KITE > To-do and read back the saved ID when the actual runtime becomes accessible."
+  ],
+  "verification": [
+    "Open docs/qa/2026-11-25/strategy-reliability-root-cause-register.md on audit/strategy-backtest-root-causes-20261125. Expect a twelve-item severity/status/evidence table plus acceptance gates.",
+    "Inspect this matching pending record and draft PR: expected label 'Documentation only', no modifications of engine or broker controls.",
+    "After KITE To-do runtime access is restored: find or create one To-do item with this goal and document link, save it as in_progress, then read it back; record the actual 12-character ID here.",
+    "Upon remediation, run focused negative tests: offline provider must error without P&L; SBIN must never use NIFTY candles; comparative endpoint must honor authentic data.",
+    "Reproduce reported CRUD and entry/exit flows using test or paper accounts, preserving SAFE_MODE, kill switch and order authorization."
+  ],
+  "validation": [
+    "Confirmed from GitHub source: market-data fallback to generated OHLCV, unknown Kite symbol fallback to NIFTY token, silent provider exception handling, Python hash seeded synthetic output, and permissive API test of SBIN->NIFTY replay.",
+    "Confirmed from GitHub source: Adaptive Edge comparison reuses the same candle loader; unified frontend only exposes SuperTrend and EMA Trend; release-scope restricts normal live originators.",
+    "Strategy authoring defects, bad trade fills and loss root causes remain unverified user reports; no reproducible runtime evidence fetched.",
+    "Audit document committed on isolated GitHub branch and read back.",
+    "Not run: backend pytest, frontend Vitest, live KITE To-do save/readback, real market ingestion, paper/live execution, merge or deployment."
+  ],
+  "reconciliation": "When operator environment is available, query KITE > To-do for existing matching work, create/update the real item with branch, issue register, verification and PR link, read it back to confirm persistence; mark this record reconciled and write the actual saved todo_id, preserving history."
+}
+```
+
 ## Latest main back to green (broker research import cycle) — 18 November 2026
 
 - Status: pending; local implementation and validation complete. Live tracking
