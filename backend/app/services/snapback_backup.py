@@ -136,14 +136,29 @@ def create_backup(
     )
 
 
+def _expected_checksum(checksum_path: Path) -> str | None:
+    """Return a valid recorded SHA-256, or no usable evidence."""
+    try:
+        fields = Path(checksum_path).read_text(encoding="utf-8").split()
+    except (OSError, UnicodeError):
+        return None
+    if not fields:
+        return None
+    expected = fields[0].lower()
+    if len(expected) != 64 or any(c not in "0123456789abcdef" for c in expected):
+        return None
+    return expected
+
+
 def verify_backup(backup_db: Path, checksum_path: Path) -> bool:
-    """Return True when the backup bytes still match the recorded checksum."""
-    backup_db = Path(backup_db)
-    checksum_path = Path(checksum_path)
-    if not backup_db.exists() or not checksum_path.exists():
+    """Return True only when readable backup bytes match a valid recorded checksum."""
+    expected = _expected_checksum(checksum_path)
+    if expected is None:
         return False
-    expected = checksum_path.read_text(encoding="utf-8").strip().split()[0]
-    return sha256_file(backup_db) == expected
+    try:
+        return sha256_file(Path(backup_db)) == expected
+    except OSError:
+        return False
 
 
 def restore_backup(
@@ -160,7 +175,14 @@ def restore_backup(
     backup_db = Path(backup_db)
     destination_db = Path(destination_db)
 
-    if not verify_backup(backup_db, Path(checksum_path)):
+    expected = _expected_checksum(checksum_path)
+    if expected is None:
+        raise BackupIntegrityError("Missing or malformed backup checksum; destination left untouched")
+    try:
+        original_matches = sha256_file(backup_db) == expected
+    except OSError as exc:
+        raise BackupIntegrityError("Backup unreadable; destination left untouched") from exc
+    if not original_matches:
         raise BackupIntegrityError(
             f"Backup {backup_db} failed checksum verification; destination left untouched"
         )
@@ -173,7 +195,11 @@ def restore_backup(
     tmp_path = Path(tmp_name)
     try:
         shutil.copyfile(backup_db, tmp_path)
-        conn = sqlite3.connect(str(tmp_path))
+        # The source can change between its initial verification and copy.
+        # Certify the bytes to be installed against the captured checksum.
+        if sha256_file(tmp_path) != expected:
+            raise BackupIntegrityError("Staged backup checksum mismatch; destination left untouched")
+        conn = sqlite3.connect(tmp_path.resolve().as_uri() + "?mode=ro&immutable=1", uri=True)
         try:
             integrity = conn.execute("PRAGMA integrity_check").fetchone()[0]
         finally:

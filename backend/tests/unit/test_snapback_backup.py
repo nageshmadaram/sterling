@@ -284,3 +284,45 @@ def test_backup_never_modifies_source_database(tmp_path):
     after_hash = _sha256(source)
 
     assert before_hash == after_hash
+
+
+@pytest.mark.parametrize("contents", [b"", b"   ", b"invalid", b"z" * 64, b"\xff"])
+def test_malformed_checksum_refuses_restore_without_touching_destination(tmp_path, contents):
+    source = tmp_path / "backup.db"
+    conn = _create_live_wal_db(source)
+    conn.close()
+    checksum = tmp_path / "backup.sha256"
+    checksum.write_bytes(contents)
+    destination = tmp_path / "existing.db"
+    destination.write_bytes(b"original")
+    assert not verify_backup(source, checksum)
+    with pytest.raises(BackupIntegrityError):
+        restore_backup(backup_db=source, checksum_path=checksum, destination_db=destination)
+    assert destination.read_bytes() == b"original"
+
+
+def test_restore_rejects_valid_sqlite_substituted_during_copy(tmp_path, monkeypatch):
+    from app.services import snapback_backup as backup
+
+    source = tmp_path / "backup.db"
+    replacement = tmp_path / "replacement.db"
+    conn = _create_live_wal_db(source)
+    conn.close()
+    conn = _create_live_wal_db(replacement)
+    conn.execute("INSERT INTO evidence(value) VALUES ('substituted')")
+    conn.commit()
+    conn.close()
+    checksum = tmp_path / "backup.sha256"
+    checksum.write_text(_sha256(source))
+    destination = tmp_path / "existing.db"
+    destination.write_bytes(b"original")
+    real_copy = backup.shutil.copyfile
+
+    def substitute(_source, staged):
+        return real_copy(replacement, staged)
+
+    monkeypatch.setattr(backup.shutil, "copyfile", substitute)
+    with pytest.raises(BackupIntegrityError, match="Staged backup checksum mismatch"):
+        restore_backup(backup_db=source, checksum_path=checksum, destination_db=destination)
+    assert destination.read_bytes() == b"original"
+    assert not list(tmp_path.glob("existing.db.restore.*"))
