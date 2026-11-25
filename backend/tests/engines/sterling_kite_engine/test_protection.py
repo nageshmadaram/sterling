@@ -2742,6 +2742,34 @@ class TestClosedPositionsAreReconciled:
         assert client.cancelled == [555], "our trigger was left resting over nothing"
 
     @pytest.mark.asyncio
+    async def test_flat_unconfirmed_cancellation_retains_trigger_and_guard(self, monkeypatch):
+        from app.services.kite_engine import service as ksvc
+        self._open("flat-cancel-unknown")
+        client = _FakeClient(net_positions=self._net(0), cancel_error="network timeout")
+        cleared = []
+        monkeypatch.setattr(ksvc.state, "clear_auto_open", lambda uid, key: cleared.append(key))
+        await ksvc._reconcile_closed_positions(client, "flat-cancel-unknown")
+        pos.reset("flat-cancel-unknown")
+        held = pos.get("flat-cancel-unknown", "NIFTY24JUN24000CE")
+        assert held.status == pos.CLOSED
+        assert held.gtt_id == 555 and held.protection_pending
+        assert held.pnl_reconciliation_required and cleared == []
+
+    @pytest.mark.asyncio
+    async def test_flat_snapshot_cannot_close_changed_position(self, monkeypatch):
+        from app.services.kite_engine import service as ksvc
+        held = self._open("flat-stale")
+        client = _FakeClient(net_positions=self._net(0))
+        async def changed():
+            held.qty = 100
+            pos.persist_strict("flat-stale")
+            return self._net(0)
+        monkeypatch.setattr(client, "get_positions_raw", changed)
+        await ksvc._reconcile_closed_positions(client, "flat-stale")
+        assert held.status == pos.OPEN and held.qty == 100
+        assert held.gtt_id == 555 and not client.cancelled
+
+    @pytest.mark.asyncio
     async def test_it_never_places_an_order(self, monkeypatch):
         """Reconciliation repairs bookkeeping. Selling on the strength of a positions
         read — which can be stale or wrong — is exactly what must not happen here."""
@@ -2900,7 +2928,7 @@ class TestClosedPositionsAreReconciled:
         assert cleared == [], "guard cleared even though durable close was not proven"
 
     @pytest.mark.asyncio
-    async def test_partial_external_exit_still_resizes_stop_when_persistence_fails(
+    async def test_partial_external_exit_defers_resize_when_persistence_fails(
         self, monkeypatch
     ):
         from app.services.kite_engine import service as ksvc
@@ -2928,10 +2956,8 @@ class TestClosedPositionsAreReconciled:
         assert held.pnl_reconciliation_required is True
         assert halts and halts[-1][0] is True
         assert "broker_partial_quantity_projection" in halts[-1][1]
-        assert client.modified, "risk-reducing stop resize was skipped after DB failure"
-        _trigger_id, payload = client.modified[-1]
-        orders = payload.get("orders") or []
-        assert orders and int(orders[0]["quantity"]) == 50
+        assert not client.modified, "broker mutation sent without durable claim"
+        assert held.protection_pending and held.gtt_id == 555
 
     @pytest.mark.asyncio
     async def test_a_pending_entry_is_left_to_its_own_reconciler(self, monkeypatch):

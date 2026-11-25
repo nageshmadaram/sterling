@@ -529,62 +529,22 @@ async def arm_manual_option_buy(client, uid: str, *, option_symbol: str, exchang
 
 
 async def disarm_for_manual_exit(client, uid: str, option_symbol: str) -> str:
-    """Take the broker stop off a position the user is selling by hand. Returns a note
-    for the caller, or "".
+    """Admission check for generic tickets, not an independent disarm operation.
 
-    A resting GTT plus a hand-placed SELL is the orphan case: once the user's sell
-    fills, the trigger has nothing behind it, and if it later fires the account goes
-    NAKED SHORT an option. Cancelling first is strictly safer than cancelling after —
-    the worst case is a few seconds with only the tick monitor guarding.
+    Releasing a cancellation lease before the caller sends its order leaves a
+    window for the monitor to re-arm. A protected/account-owned position must
+    use the owning exit workflow, which controls disarm and submission together.
+    Live option tickets already route through canonical manual execution.
     """
     held = positions.get(uid, option_symbol)
-    if held is None or held.status not in (positions.OPEN, positions.PENDING) or not held.gtt_id:
+    if held is None:
         return ""
-    from app.services.snapback_family_mode import (
-        INTENT_REDUCE,
-        canonical_broker_capability,
-    )
-    old_gtt = int(held.gtt_id)
-    with canonical_broker_capability(
-        f"manual-exit-disarm:{getattr(held, 'account_id', '') or 'paper'}:{option_symbol}:{old_gtt}",
-        intent=INTENT_REDUCE,
-    ):
-        outcome = await protective_stop.cancel_stop_result(client, old_gtt)
-
-    safe = outcome == protective_stop.CANCELLED
-    status = protective_stop.STOP_ABSENT
-    if not safe:
-        status = await protective_stop.stop_status(
-            client,
-            old_gtt,
-            tradingsymbol=option_symbol,
-            direction=held.direction,
-            exchange=held.exchange,
-            product=str(getattr(held, "product", "") or "NRML").upper(),
-            qty=int(held.qty),
-        )
-        safe = status == protective_stop.STOP_ABSENT
-
-    if safe:
-        positions.update_stop(uid, option_symbol, held.stop_premium, gtt_id=0)
-        state.log(
-            uid,
-            "info",
-            f"{option_symbol}: broker GTT #{old_gtt} is out of the way for a "
-            "hand-placed SELL",
-        )
-        return ""
-
-    state.log(
-        uid,
-        "order_failed",
-        f"⚠ {option_symbol}: broker GTT #{old_gtt} is not proven absent "
-        f"({outcome}/{status}); refusing to forget broker protection",
-    )
-    return (
-        f"broker stop #{old_gtt} is not proven absent "
-        f"({outcome}/{status}) — check Zerodha"
-    )
+    if held.gtt_id or held.protection_pending or held.exit_order_id:
+        return "Tracked position has broker protection or an unresolved order; use the owning exit workflow"
+    if held.status in (positions.OPEN, positions.PENDING) and (
+            held.account_id or _live_like(client) or held.stop_mode in {"broker", "both"}):
+        return "Tracked position requires its owning exit workflow"
+    return ""
 
 
 #: Below this the readiness check warns (and at zero it blocks); doctor fails on it.
@@ -2054,9 +2014,12 @@ async def _reconcile_closed_positions(client, uid: str) -> None:
     engine) is corrected in place rather than closed, so what protection remains is
     sized to what is actually held.
     """
+    from app.services.kite_engine import execution_lifecycle as life
+
     open_now = [p for p in positions.open_positions(uid) if p.status == positions.OPEN]
     if not open_now:
         return
+    snapshots = {p.symbol: life._protection_snapshot(p) for p in open_now}
     try:
         raw = await client.get_positions_raw()
     except Exception as exc:  # noqa: BLE001
@@ -2066,6 +2029,17 @@ async def _reconcile_closed_positions(client, uid: str) -> None:
         return  # a malformed reply is not evidence that anything closed
 
     for p in open_now:
+        if (not life._protection_current(p, snapshots[p.symbol]) or p.entry_pending
+                or p.exit_order_id):
+            continue
+        if p.account_id:
+            try:
+                positions.verify_current(uid)
+                if life._unsettled_exit_exists(uid, p.account_id, p.symbol, p.exchange):
+                    continue
+            except Exception:
+                state.log(uid, "order_failed", f"{p.symbol}: reconciliation ownership unavailable")
+                continue
         if _live_like(client):
             if not p.account_id or p.account_id != str(getattr(client, "_account_id", "")):
                 continue
@@ -2079,8 +2053,10 @@ async def _reconcile_closed_positions(client, uid: str) -> None:
             continue  # never opened today at the broker — not evidence of a close
         try:
             from math import isfinite
+            if isinstance(row["quantity"], bool):
+                continue
             raw_quantity = float(row["quantity"])
-            if not isfinite(raw_quantity) or not raw_quantity.is_integer():
+            if not isfinite(raw_quantity) or not raw_quantity.is_integer() or abs(raw_quantity) > 2**63-1:
                 continue
             held_qty = int(raw_quantity)
         except (KeyError, TypeError, ValueError):
@@ -2108,44 +2084,33 @@ async def _reconcile_closed_positions(client, uid: str) -> None:
                 continue
             held_qty = int(attributed)
 
-        if held_qty == 0:
-            # The broker's average sell price for the day is the honest exit price.
-            # Without it we still close the position — the bookkeeping error is the
-            # dangerous part — but we do NOT invent a realized PnL, because a wrong
-            # number here feeds the daily-loss breaker.
-            exit_px = 0.0
-            try:
-                exit_px = float(row.get("sell_price") or 0.0) if p.direction == "long" \
-                    else float(row.get("buy_price") or 0.0)
-            except (TypeError, ValueError):
-                exit_px = 0.0
-            if p.gtt_id:
-                # Whatever did the selling, our trigger is now resting over nothing.
-                from app.services.snapback_family_mode import (
-                    INTENT_CANCEL,
-                    canonical_broker_capability,
-                )
-                with canonical_broker_capability(
-                    f"reconcile-flat-protection:{getattr(p, 'account_id', '') or 'paper'}:{p.symbol}:{p.gtt_id}",
-                    intent=INTENT_CANCEL,
-                ):
-                    outcome = await protective_stop.cancel_stop_result(client, p.gtt_id)
-                state.log(uid, "info",
-                          f"{p.symbol}: protective GTT #{p.gtt_id} {outcome} (position "
-                          f"already closed at the broker)")
-                positions.update_stop(uid, p.symbol, p.stop_premium, gtt_id=0)
-            positions.close(
-                uid, p.symbol,
-                reason=(f"reconciled closed at broker @ ₹{exit_px:.2f}" if exit_px
-                        else "reconciled closed at broker (exit price unknown)"),
-                exit_price=exit_px)
+        if p.direction == "short":
+            held_qty = -held_qty
+        if held_qty < 0:
             p.pnl_reconciliation_required = True
+            _persist_reconciliation_or_halt(uid, detail="broker_direction_conflict", symbol=p.symbol)
+            continue
+
+        if held_qty == 0:
+            # Flat net quantity does not attribute an exit fill price to this
+            # strategy. Preserve known trigger ownership until explicit cancel.
+            had_trigger = bool(p.gtt_id)
+            if had_trigger:
+                p.protection_pending = True
+                p.protection_pending_ms = p.protection_pending_ms or int(time.time() * 1000)
+            p.pnl_reconciliation_required = True
+            positions.close(uid, p.symbol,
+                            reason="reconciled closed at broker (exit price unknown)",
+                            exit_price=0.0)
             persisted = _persist_reconciliation_or_halt(
-                uid,
-                detail="broker_flat_close_projection",
-                symbol=p.symbol,
-            )
-            if persisted and p.guard_key:
+                uid, detail="broker_flat_close_projection", symbol=p.symbol)
+            if persisted and had_trigger:
+                try:
+                    await life.cleanup_terminal_protection(client, p)
+                except Exception:
+                    state.log(uid, "order_failed",
+                              f"{p.symbol}: terminal protection cleanup remains unresolved")
+            elif persisted and p.guard_key and not p.protection_pending:
                 state.clear_auto_open(uid, p.guard_key)
             if p.token:
                 try:
@@ -2156,11 +2121,8 @@ async def _reconcile_closed_positions(client, uid: str) -> None:
                     )
                 except Exception as exc:  # noqa: BLE001
                     log.debug("suppressed: %s", exc)
-            state.log(uid, "order_placed",
-                      f"{p.symbol}: exit postback never arrived — the broker holds none, "
-                      f"so the position is reconciled CLOSED"
-                      + (f" @ ₹{exit_px:.2f}" if exit_px else
-                         " (no exit price available, realized PnL not recorded)"))
+            state.log(uid, "info",
+                      f"{p.symbol}: broker reports flat; exit fill price and realized PnL require reconciliation")
         elif held_qty < p.qty:
             # Partially exited elsewhere. Shrink to what is held so the trail, the GTT
             # and any later exit are sized to the real position instead of overselling.
@@ -2168,16 +2130,16 @@ async def _reconcile_closed_positions(client, uid: str) -> None:
             # missing quantity, so daily realized PnL is unknown and new entries must
             # remain blocked until that cash outcome is reconciled.
             was = p.qty
-            positions.mark_filled(uid, p.symbol, p.fill_price, filled_qty=held_qty)
             p.pnl_reconciliation_required = True
-            _persist_reconciliation_or_halt(
-                uid,
-                detail="broker_partial_quantity_projection",
-                symbol=p.symbol,
-            )
-            # Risk reduction continues even when durability is unavailable: the
-            # broker stop must still be shrunk to the quantity actually held.
-            await monitor._resize_broker_stop(client, uid, p, was)
+            if p.gtt_id:
+                p.protection_pending = True
+                p.protection_pending_ms = p.protection_pending_ms or int(time.time() * 1000)
+            positions.mark_filled(uid, p.symbol, p.fill_price, filled_qty=held_qty)
+            persisted = _persist_reconciliation_or_halt(
+                uid, detail="broker_partial_quantity_projection", symbol=p.symbol)
+            # Do not issue a mutation on an unpersisted/stale registry.
+            if persisted:
+                await monitor._resize_broker_stop(client, uid, p, was)
             state.log(uid, "order_failed",
                       f"{p.symbol}: broker holds {held_qty} of {was} — position resized "
                       "to match; realized PnL reconciliation required")

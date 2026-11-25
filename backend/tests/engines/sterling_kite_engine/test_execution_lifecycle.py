@@ -718,3 +718,29 @@ async def test_trail_checks_snapshot_at_actual_modify_boundary(setup, monkeypatc
     monkeypatch.setattr(protective_stop, "move_stop", changed)
     assert not await life.tighten_protection(client, p, 105)
     assert not writes and p.protection_pending and p.qty == 60
+
+
+@pytest.mark.asyncio
+async def test_standalone_disarm_never_cancels_tracked_broker_protection(setup, monkeypatch):
+    from app.services.kite_engine import service
+    _, order, client, _ = setup
+    await life.consume_order(client, "u", order)
+    cancel = AsyncMock(return_value=protective_stop.CANCELLED)
+    monkeypatch.setattr(protective_stop, "cancel_stop_result", cancel)
+    assert await service.disarm_for_manual_exit(client, "u", "OPT")
+    cancel.assert_not_awaited()
+    p = positions.get("u", "OPT")
+    assert p.gtt_id == 42 and not p.protection_pending
+
+
+@pytest.mark.asyncio
+async def test_standalone_admission_refuses_unknown_trigger_without_id(setup):
+    from app.services.kite_engine import service
+    _, order, client, _ = setup
+    await life.consume_order(client, "u", order)
+    p = positions.get("u", "OPT")
+    p.gtt_id = 0
+    p.protection_pending = True
+    positions.persist_strict("u")
+    assert await service.disarm_for_manual_exit(client, "u", "OPT")
+    assert await service.disarm_for_manual_exit(client, "u", "UNTRACKED") == ""

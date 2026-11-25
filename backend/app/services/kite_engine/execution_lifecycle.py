@@ -962,13 +962,14 @@ async def cleanup_terminal_protection(client, p) -> bool:
     from app.services.kite_engine import protective_stop as stops
     from app.services.snapback_family_mode import INTENT_CANCEL, canonical_broker_capability
 
-    if p.status not in (positions.CLOSED, positions.REJECTED):
+    if (positions.get(p.uid, p.symbol) is not p
+            or p.status not in (positions.CLOSED, positions.REJECTED)):
         return False
     if not p.gtt_id:
         return not p.protection_pending
     p.protection_pending = True
     p.protection_pending_ms = p.protection_pending_ms or int(time.time() * 1000)
-    persist = positions.persist_strict if p.account_id else positions._persist
+    persist = positions.persist_strict
     persist(p.uid)
     if client is None:
         return False
@@ -985,6 +986,9 @@ async def cleanup_terminal_protection(client, p) -> bool:
             if not execution_lease.renew(execution_lease.PROTECTION, account_id=p.account_id,
                                          uid=p.uid, symbol=p.symbol, owner=token):
                 return False
+        if positions.get(p.uid, p.symbol) is not p or identity != (
+                p.account_id, p.order_id, p.opened_ms, p.gtt_id, p.status):
+            return False
         with canonical_broker_capability(
             f"cleanup-terminal-protection:{p.account_id or 'paper'}:{p.symbol}:{gid}",
             intent=INTENT_CANCEL,
@@ -994,6 +998,8 @@ async def cleanup_terminal_protection(client, p) -> bool:
                 execution_lease.PROTECTION, account_id=p.account_id,
                 uid=p.uid, symbol=p.symbol, owner=token):
             return False
+        if p.account_id:
+            positions.verify_current(p.uid)
         current = positions.get(p.uid, p.symbol)
         if current is not p or identity != (
             p.account_id, p.order_id, p.opened_ms, p.gtt_id, p.status
