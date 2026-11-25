@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.services import intraday_canonical_entry as bridge
+from app.services import canonical_strategy_entry as canonical
 from app.services.execution_service import ExecutionResult
 
 
@@ -52,7 +53,7 @@ async def test_sessionless_paper_uses_adapter_simulated_equity_balance(monkeypat
     monkeypatch.setattr(
         "app.services.kite_engine.service.available_fo_capital", no_live_capital
     )
-    monkeypatch.setattr(bridge.CanonicalExecutionService, "submit_order", submit)
+    monkeypatch.setattr(canonical.CanonicalExecutionService, "submit_order", submit)
 
     result = await bridge.submit_entry(
         client=client, uid="u1", signal_id="sig-paper",
@@ -130,7 +131,7 @@ async def test_request_and_risk_proof_are_bound_to_same_intraday_intent(monkeypa
     monkeypatch.setattr(
         "app.services.kite_engine.service.available_fo_capital", capital
     )
-    monkeypatch.setattr(bridge.CanonicalExecutionService, "submit_order", submit)
+    monkeypatch.setattr(canonical.CanonicalExecutionService, "submit_order", submit)
 
     result = await bridge.submit_entry(
         client=client, uid="u1", signal_id="sig-1", sub_strategy="pivot_break",
@@ -152,3 +153,28 @@ async def test_request_and_risk_proof_are_bound_to_same_intraday_intent(monkeypa
     assert request.payload["sub_strategy"] == "pivot_break"
     assert request.capital_required == approval.capital_required == 7_500.0
     assert approval.available_capital == 500_000.0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("changes", [
+    {"quantity": True}, {"quantity": 2.5},
+    {"quantity": "1.00000000000000001"}, {"quantity": 0},
+    {"quantity": -1}, {"quantity": 2**63},
+    {"limit_price": True}, {"limit_price": 0}, {"limit_price": -1},
+    {"limit_price": float("nan")}, {"limit_price": float("inf")},
+    {"limit_price": 1e308}, {"limit_price": "bad"},
+])
+async def test_intraday_rejects_invalid_intent_before_capital_or_submission(monkeypatch, changes):
+    from unittest.mock import AsyncMock
+
+    capital = AsyncMock(return_value=500000.0)
+    send = AsyncMock(return_value=ExecutionResult(True, "ACKNOWLEDGED"))
+    monkeypatch.setattr(canonical, "available_entry_capital", capital)
+    monkeypatch.setattr(canonical.CanonicalExecutionService, "submit_order", send)
+    params = dict(client=SimpleNamespace(_account_id="acct"), uid="u1", signal_id="sig",
+                  sub_strategy="pivot_break", exchange="NFO", symbol="NIFTYOPT",
+                  quantity=75, limit_price=100.0)
+    result = await bridge.submit_entry(**{**params, **changes})
+    assert not result.success and result.status == "REJECTED"
+    capital.assert_not_awaited()
+    send.assert_not_awaited()
