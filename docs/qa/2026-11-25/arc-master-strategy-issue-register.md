@@ -121,3 +121,8 @@ P0. Reconcile existing pending:strategy-reliability-audit-20261125 and pending:a
 ## Individual active-mode readiness reports (section 16)
 
 [17 A–Q assessments](arc-strategy-mode-aq-assessments.md) — 289 named fields populated with mode-specific evidence and explicit unknowns; [candidate verification and CV crosswalk](arc-implementation-candidate-verification.md) — 20 supplemental findings mapped to investigation families, not 20 extra independent bugs. Active-mode documentation coverage does not imply runtime or economic validation. No gate fully passed. Archived/research inventory, complete call graph, exact integrated regression, actual corrected replay and live Arc To-do remain pending.
+
+
+## Active execution authority and risk crosswalk
+
+[Execution authority and risk crosswalk](arc-execution-authority-risk-crosswalk.md) documents the inspected four-originator entry convergence, selected reduction/protection boundaries, optional shared-risk scope and CV-21/CV-22 acceptance reviews (mapped to existing canonical families). Eight new isolated comparisons: six passed, two mismatches against proposed full-notional invariants. Cumulative reported targeted probes 72 (39 pass/33 fail), not application regression. Complete transport/cancellation/recovery graph and exact integrated proof remain outstanding; 61 canonical records unchanged. No audit gate passed.
