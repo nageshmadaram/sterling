@@ -573,10 +573,37 @@ def daily_realized_pnl(uid:str,*,day_iso:str|None=None)->float:
     paper=cur[1] if cur and cur[0]==day else 0.0
     return paper+_event_realized(uid,day)+_ledger_realized(uid,day)
 
+def _realized_pnl_snapshot(uid: str, day: str) -> tuple:
+    """Read all three durable sources at one SQLite snapshot."""
+    if not db.is_available():
+        raise RuntimeError("realized P&L storage unavailable")
+    with db.connection() as conn:
+        conn.execute("BEGIN")
+        row = conn.execute("SELECT value FROM system_config WHERE key=?",
+                           (f"kite_engine_daily_pnl_{uid}",)).fetchone()
+        raw = row[0] if row is not None else ""
+        totals = []
+        for sql in (
+            "SELECT SUM(pnl), COUNT(*), COUNT(CASE WHEN typeof(pnl) IN ('integer','real') THEN 1 END) "
+            "FROM kite_realized_pnl_events WHERE uid=? AND day_iso=?",
+            "SELECT SUM(realized_delta), COUNT(*), COUNT(CASE WHEN typeof(realized_delta) IN ('integer','real') THEN 1 END) "
+            "FROM kite_execution_increments WHERE uid=? AND day_iso=?",
+        ):
+            value, count, numeric_count = conn.execute(sql, (uid, day)).fetchone()
+            if count != numeric_count or (count and (value is None or not isfinite(value))):
+                raise ValueError("Invalid realized P&L ledger evidence")
+            totals.append(value if count else 0.0)
+    return raw, totals[0], totals[1]
+
+
 def daily_realized_pnl_strict(uid:str,*,day_iso:str|None=None)->float:
-    """Read durable user-level realized P&L; never substitute a cached loss."""
-    day = day_iso or _ist_today_iso()
-    raw = db.get_config_strict(f"kite_engine_daily_pnl_{uid}")
+    """Read durable user-level realized P&L at one consistent snapshot."""
+    day = _ist_today_iso() if day_iso is None else day_iso
+    if not isinstance(uid, str) or not uid.strip():
+        raise ValueError("Invalid realized P&L user identity")
+    if not isinstance(day, str) or date.fromisoformat(day).isoformat() != day:
+        raise ValueError("Invalid realized P&L trading day")
+    raw, event, ledger = _realized_pnl_snapshot(uid, day)
     paper = 0.0
     if raw != "":
         d = json.loads(raw)
@@ -587,8 +614,6 @@ def daily_realized_pnl_strict(uid:str,*,day_iso:str|None=None)->float:
             raise ValueError("Invalid durable daily P&L")
         if d[0] == day:
             paper = float(d[1])
-    event = _event_realized(uid, day)
-    ledger = _ledger_realized(uid, day)
     if any(type(v) not in (int, float) or not isfinite(v) for v in (event, ledger)):
         raise ValueError("Invalid realized P&L evidence")
     total = paper + event + ledger

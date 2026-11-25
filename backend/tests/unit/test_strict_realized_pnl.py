@@ -28,10 +28,7 @@ DAY = "2026-11-26"
 ])
 def test_strict_realized_pnl_reads_durable_validated_values(monkeypatch, raw, cached, event, ledger, expected):
     monkeypatch.setattr(state, "_daily_pnl", {"u": cached} if cached is not None else {})
-    monkeypatch.setattr(state.db, "get_config", lambda *a, **k: raw)
-    monkeypatch.setattr(state.db, "get_config_strict", lambda *a, **k: raw)
-    monkeypatch.setattr(state, "_event_realized", lambda *a: event)
-    monkeypatch.setattr(state, "_ledger_realized", lambda *a: ledger)
+    monkeypatch.setattr(state, "_realized_pnl_snapshot", lambda *a: (raw, event, ledger))
     if expected is None:
         with pytest.raises((ValueError, TypeError, OverflowError)):
             state.daily_realized_pnl_strict("u", day_iso=DAY)
@@ -42,12 +39,9 @@ def test_strict_realized_pnl_reads_durable_validated_values(monkeypatch, raw, ca
 @pytest.mark.parametrize("cached", [None, (DAY, 1000)])
 def test_strict_realized_pnl_propagates_database_failure_even_with_cache(monkeypatch, cached):
     monkeypatch.setattr(state, "_daily_pnl", {"u": cached} if cached is not None else {})
-    monkeypatch.setattr(state.db, "get_config", lambda *a, **k: "")
     def unavailable(*args, **kwargs):
         raise OSError("database unavailable")
-    monkeypatch.setattr(state.db, "get_config_strict", unavailable)
-    monkeypatch.setattr(state, "_event_realized", lambda *a: 0)
-    monkeypatch.setattr(state, "_ledger_realized", lambda *a: 0)
+    monkeypatch.setattr(state, "_realized_pnl_snapshot", unavailable)
     with pytest.raises(OSError, match="database unavailable"):
         state.daily_realized_pnl_strict("u", day_iso=DAY)
 
