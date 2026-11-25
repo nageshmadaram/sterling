@@ -210,3 +210,70 @@ def test_comparison_reports_a_signed_trade_count_delta():
     assert report["trades_v2"] == 0
     assert report["trade_count_delta"] == -1
     assert "toxic_trades_avoided" not in report
+
+
+def _chronology_request():
+    return UnifiedBacktestRequest(
+        strategy="supertrend", symbol="NIFTY 50", lot_size=1, timeframe="5m",
+        starting_capital=100_000, dynamic_mode=False, stop_points=20,
+        target_points=20, slippage_points=1, session_cutoff_hour=14, session_cutoff_min=45,
+    )
+
+
+@pytest.mark.parametrize(("next_bar", "accepted"), [
+    ("2026-05-04 11:20", True),
+    ("2026-05-04 11:25", False),
+    ("2026-05-04 14:50", False),
+    ("2026-05-05 09:15", False),
+])
+def test_pending_entry_requires_contiguous_same_day_open(next_bar, accepted, monkeypatch):
+    dates = [*pd.date_range("2026-05-04 10:00", periods=16, freq="5min"),
+             *pd.date_range(next_bar, periods=5, freq="5min")]
+    candles = [dict(timestamp=ts.isoformat(), open=100, high=101, low=99, close=100) for ts in dates]
+
+    def signals(df, strategy, params):
+        return pd.Series(df.index == 15), pd.Series(False, index=df.index)
+
+    monkeypatch.setattr(replay, "generate_strategy_signals", signals)
+    result = replay.run_unified_backtest(candles, _chronology_request())
+    assert bool(result.trades) is accepted
+    assert result.funding_rejections == 0
+
+
+@pytest.mark.parametrize("side", ["LONG", "SHORT"])
+def test_reversal_executes_at_the_following_open(side, monkeypatch):
+    dates = pd.date_range("2026-05-04 10:00", periods=21, freq="5min")
+    candles = [dict(timestamp=ts.isoformat(), open=100, high=101, low=99, close=100) for ts in dates]
+    price = 90 if side == "LONG" else 110
+    candles[18].update(open=price, high=price + 1, low=price - 1, close=price)
+
+    def signals(df, strategy, params):
+        entry, reversal = pd.Series(df.index == 15), pd.Series(df.index == 17)
+        return (entry, reversal) if side == "LONG" else (reversal, entry)
+
+    monkeypatch.setattr(replay, "generate_strategy_signals", signals)
+    result = replay.run_unified_backtest(candles, _chronology_request())
+    first = result.trades[0]
+    assert first.exit_reason == "SIGNAL_REVERSAL"
+    assert first.exit_time == dates[18].isoformat()
+    assert first.exit_price == (89 if side == "LONG" else 111)
+
+
+@pytest.mark.parametrize(("opening", "expected_reason", "expected_price"), [
+    (90, "SIGNAL_REVERSAL", 89),
+    (75, "STOP_LOSS", 74),
+])
+def test_reversal_open_respects_gap_protection_without_intrabar_lookahead(
+    opening, expected_reason, expected_price, monkeypatch,
+):
+    dates = pd.date_range("2026-05-04 10:00", periods=21, freq="5min")
+    candles = [dict(timestamp=ts.isoformat(), open=100, high=101, low=99, close=100) for ts in dates]
+    candles[18].update(open=opening, high=140, low=70, close=100)
+
+    def signals(df, strategy, params):
+        return pd.Series(df.index == 15), pd.Series(df.index == 17)
+
+    monkeypatch.setattr(replay, "generate_strategy_signals", signals)
+    trade = replay.run_unified_backtest(candles, _chronology_request()).trades[0]
+    assert (trade.exit_reason, trade.exit_price) == (expected_reason, expected_price)
+    assert trade.mfe_points == 0

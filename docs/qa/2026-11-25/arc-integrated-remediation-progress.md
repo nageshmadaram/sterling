@@ -73,3 +73,9 @@ The inspected schema includes the baseline Alembic revision `efe2cc0f2c21` and a
 - CV-45: comparison responses report a signed `trade_count_delta` (V2 minus V1). The legacy `toxic_trades_avoided` field was removed. Repository search found the old field in the engine and two tests. External consumers were not verified.
 - Risk evidence isolated checks passed 29/29 after 7/29 before. Replay checks passed 37/37, the unified backtest file passed 30/30, and three miniature HTTP checks passed. Exit and projection checks passed again (60 and 3). No production orders were used.
 - Draft #834's prior GitHub Actions run 45643820108 reported failed backend and frontend jobs. The step summaries were empty and both fetched logs returned `BlobNotFound`. The failure cause remains unknown.
+
+## Intraday replay execution chronology
+
+- CV-32: for supported intraday bar intervals, a pending entry expires if the next observed open is outside the configured exit deadline, on a different Kolkata calendar day, or separated by missing intervals. The expiry count is reported separately from funding refusals in the result notes. Daily replay retains its existing behavior. The input remains an open-labelled tape assumption; missing exchange session and provider metadata are outside the check.
+- CV-33: a close-derived reversal reduces the position at the following observed open using adverse slippage. Standing stop/target gap execution takes priority. Once the position exits at the open, later bar extrema cannot change the exit or generate additional V2 tranches. A deliberately modelled end-of-data close remains separately labelled.
+- First six chronology checks: 1/6 passed before, 6/6 after; two additional opening-gap and intrabar-excursion checks also passed. The full focused replay set passed 45/45 and the unified backtest file passed 30/30 in isolated harnesses. No market replay, live orders, or complete application verification.

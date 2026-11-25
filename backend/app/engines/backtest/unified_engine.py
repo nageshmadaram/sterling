@@ -518,6 +518,11 @@ def run_unified_backtest(
     current_trade: Optional[Dict[str, Any]] = None
     high_water_mark = capital
     rejected_funding = 0
+    expired_entries = 0
+    interval_minutes = {"1m": 1, "3m": 3, "5m": 5, "15m": 15, "30m": 30, "1h": 60}
+    minutes = interval_minutes.get(req.timeframe)
+    bar_interval = pd.Timedelta(minutes=minutes) if minutes is not None else None
+    cutoff_minutes = req.session_cutoff_hour * 60 + req.session_cutoff_min
 
     # Default stop/target ATR buffers if not explicitly supplied
     atr_series = calculate_atr(df, 14)
@@ -526,7 +531,9 @@ def run_unified_backtest(
 
     for i in range(len(df)):
         bar = df.iloc[i]
-        curr_dt_str = bar["dt"].isoformat()
+        bar_time = bar["dt"]
+        curr_dt_str = bar_time.isoformat()
+        minutes_from_midnight = bar_time.hour * 60 + bar_time.minute
         bar_open = float(bar["open"])
         bar_high = float(bar["high"])
         bar_low = float(bar["low"])
@@ -537,9 +544,15 @@ def run_unified_backtest(
         # The signal is only known once its bar has closed, so the earliest honest
         # fill is the next bar's open. Stop/target distances were sized at the signal
         # bar (from data available then) and are re-anchored to the actual fill.
-        if pending_entry is not None and current_trade is None:
-            pe = pending_entry
-            pending_entry = None
+        pe = pending_entry
+        pending_entry = None
+        if pe is not None and bar_interval is not None:
+            signal_bar = pe["signal_bar"]
+            contiguous = bar_time.date() == signal_bar.date() and bar_time - signal_bar == bar_interval
+            if not contiguous or minutes_from_midnight >= cutoff_minutes:
+                expired_entries += 1
+                pe = None
+        if pe is not None and current_trade is None:
             is_long = pe["direction"] == "LONG"
             entry_fill = bar_open + (eff_slippage if is_long else -eff_slippage)
             stop_dist, target_dist = pe["stop_dist"], pe["target_dist"]
@@ -594,9 +607,23 @@ def run_unified_backtest(
             # Standing orders must be evaluated before reading this bar's high/low
             # for trailing upgrades. Otherwise a future excursion can move a stop
             # retroactively to a price crossed earlier in the same bar.
-            exit_price, exit_reason = _standing_bar_exit(
-                direction, bar_open, bar_high, bar_low, sl_price, tsl_price,
-                tp_price, eff_slippage)
+            reversal_at_open = current_trade.pop("reversal_at_open", False)
+            exit_atr = curr_atr
+            if reversal_at_open:
+                # A standing order triggered by the opening gap takes priority.
+                exit_price, exit_reason = _standing_bar_exit(
+                    direction, bar_open, bar_open, bar_open, sl_price, tsl_price,
+                    tp_price, eff_slippage,
+                )
+                if exit_price is None:
+                    exit_price = bar_open - (eff_slippage if direction == "LONG" else -eff_slippage)
+                    exit_reason = "SIGNAL_REVERSAL"
+                exit_atr = float(atr_series.iloc[i - 1])
+            else:
+                exit_price, exit_reason = _standing_bar_exit(
+                    direction, bar_open, bar_high, bar_low, sl_price, tsl_price,
+                    tp_price, eff_slippage,
+                )
             if exit_price is None:
                 excursion_low, excursion_high = bar_low, bar_high
             else:
@@ -615,7 +642,7 @@ def run_unified_backtest(
 
             # V2 Hardened: 50/50 Partial Profit Scaling & Stagnation Stop
             sl_d = current_trade.get("sl_dist", curr_atr * 1.5)
-            if adaptive_v2 is not None and (exit_price is None or exit_reason == "TARGET"):
+            if adaptive_v2 is not None and not reversal_at_open and (exit_price is None or exit_reason == "TARGET"):
                 tranche_a_r = adaptive_v2.tranche_a_r
                 stag_bars = adaptive_v2.stagnation_bars
 
@@ -691,14 +718,11 @@ def run_unified_backtest(
                     exit_price = bar_close - (eff_slippage if direction == "LONG" else -eff_slippage)
                     exit_reason = "SESSION_CUTOFF"
 
-            # E. Signal Reversal Exit
-            if exit_price is None:
-                if direction == "LONG" and short_signals.iloc[i]:
-                    exit_price = bar_close - eff_slippage
-                    exit_reason = "SIGNAL_REVERSAL"
-                elif direction == "SHORT" and long_signals.iloc[i]:
-                    exit_price = bar_close + eff_slippage
-                    exit_reason = "SIGNAL_REVERSAL"
+            # Queue close-derived reversal for a later executable observation.
+            if exit_price is None and i < len(df) - 1:
+                opposite_signal = short_signals.iloc[i] if direction == "LONG" else long_signals.iloc[i]
+                if opposite_signal:
+                    current_trade["reversal_at_open"] = True
 
             # A finite replay must reconcile every opened position. This is an
             # explicit modelled terminal liquidation, not an exchange fill.
@@ -710,7 +734,7 @@ def run_unified_backtest(
             if exit_price is not None:
                 _, delta, _, _ = _contract_model(req, entry_price)
                 gross_pnl, total_friction = _position_value(
-                    current_trade, req, price=exit_price, atr=curr_atr, bar_idx=i,
+                    current_trade, req, price=exit_price, atr=exit_atr, bar_idx=i,
                     day=_bar_date(bar["dt"]), bse=is_bse)
                 gross_pnl = round(gross_pnl, 2)
                 contract_pts = gross_pnl / total_qty
@@ -783,6 +807,7 @@ def run_unified_backtest(
                 pending_entry = {
                     "direction": direction,
                     "signal_time": curr_dt_str,
+                    "signal_bar": bar_time,
                     "stop_dist": stop_dist,
                     "target_dist": target_dist,
                 }
@@ -856,6 +881,9 @@ def run_unified_backtest(
             "Sharpe/Sortino use observed session-end equity and a zero benchmark; zero may mean "
             "insufficient observations or an undefined denominator. Missing sessions are not reconstructed.",
             f"Funding admission rejected {rejected_funding} entries; leverage was not assumed.",
+            (f"{expired_entries} intraday entries expired before a contiguous same-day opening "
+             "within the exit deadline." if bar_interval is not None else None),
+            "Signal reversals execute on the following observed open after standing opening-gap protection.",
             ("Some trades predate the dated lot-size table; their lot size is the oldest known band."
              if _lot_sizes.SOURCE_TABLE_PRE in lot_sources else None),
         ) if n],
