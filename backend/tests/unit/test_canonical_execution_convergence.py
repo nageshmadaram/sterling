@@ -440,3 +440,57 @@ def test_exit_paths_are_not_covered_by_this_rule():
 def test_allowlist_entries_still_exist(allowed: str):
     """An allowlist entry pointing at a deleted file silently widens the rule."""
     assert (APP / allowed).exists(), f"allowlisted file {allowed} no longer exists"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("updates", [
+    {"quantity": True}, {"quantity": 2.5}, {"quantity": "1.00000000000000001"},
+    {"capital_price": float("nan")}, {"capital_price": float("inf")},
+    {"capital_price": True}, {"capital_price": 1e308}, {"limit_price": float("nan")},
+    {"limit_price": True}, {"limit_price": 0},
+])
+async def test_strategy_bridge_rejects_invalid_attestation_before_capital_read(updates, monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    from app.services import canonical_strategy_entry as bridge
+
+    capital = AsyncMock(return_value=100000.0)
+    monkeypatch.setattr(bridge, "available_entry_capital", capital)
+    params = dict(client=SimpleNamespace(_account_id="account"), uid="u1",
+                  strategy_id="gamma_move", generation_id="g", signal_id="s",
+                  exchange="NFO", symbol="OPT", quantity=75, capital_price=100,
+                  limit_price=100)
+    result = await bridge.submit_entry(**{**params, **updates})
+    assert not result.success and result.status == "REJECTED"
+    capital.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_strategy_bridge_buy_limit_sets_minimum_commitment(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    from app.services import canonical_strategy_entry as bridge
+
+    monkeypatch.setattr(bridge, "available_entry_capital", AsyncMock(return_value=100000.0))
+    submit = AsyncMock(return_value=bridge.ExecutionResult(True, "ACKNOWLEDGED"))
+    monkeypatch.setattr(bridge.CanonicalExecutionService, "submit_order", submit)
+    result = await bridge.submit_entry(client=SimpleNamespace(_account_id="account"),
+        uid="u1", strategy_id="gamma_move", generation_id="g", signal_id="s",
+        exchange="NFO", symbol="OPT", quantity=75, capital_price=100, limit_price=110)
+    assert result.success
+    request = submit.call_args.args[0]
+    approval = submit.call_args.kwargs["risk_approval"]
+    assert request.capital_required == approval.capital_required == 8250
+    assert request.price == 110
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("balance", [float("inf"), float("nan")])
+async def test_strategy_bridge_refuses_nonfinite_capital(balance, monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    from app.services import canonical_strategy_entry as bridge
+    from app.services.kite_engine import service
+
+    monkeypatch.setattr(service, "available_fo_capital", AsyncMock(return_value=balance))
+    assert await bridge.available_entry_capital(SimpleNamespace(_is_paper=False)) == 0.0

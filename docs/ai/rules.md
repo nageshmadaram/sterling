@@ -112,11 +112,11 @@ edge.
 
 ### 1.4 Sensitivity sweep cadence
 
-The sensitivity sweep runs **at startup and weekly thereafter**, with results
-**cached for 7 days**. Do not add a code path that recomputes it more
-frequently without a specific reason (it exists to be cheap to consult, not to
-be recomputed per-request), and do not let a refactor silently drop the startup
-run or the weekly re-run.
+The sensitivity sweep is a research requirement, not a verified scheduled
+runtime feature. The retained audit found storage helpers but no startup or
+weekly producer. Do not report a scheduled sweep as operational without a
+registered caller and executed scheduling evidence. Do not use cached or absent
+sweep results as permission to increase risk.
 
 ### 1.5 Protected singletons
 

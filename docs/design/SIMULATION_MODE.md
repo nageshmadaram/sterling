@@ -36,11 +36,11 @@ Simulation is therefore a **second tenant** that goes through the *same code pat
 2. A sim uid / sim account can never resolve to a live account (`accounts.get_active(sim_uid)`,
    `acquire_client`, `external_positions`, `live_runtime`, Square-Off/Kill switch paths). A live
    uid can never resolve to a sim account.
-3. Live safety machinery is unchanged for live: `live_minimum`, external-exposure admission,
-   live floor kill switch semantics stay live-only. A sim account is treated as non-live
-   (`is_paper`-style seam = "no real money") so those do not apply to it, but the canonical
-   service's journal, idempotency, risk approval, protective stop requirement, daily-loss halt
-   (virtual) still apply to sim so behaviour matches AUTO.
+3. Virtual accounts do not have real-money permissions. Canonical journal, idempotency,
+   risk attestation, protective stops and virtual daily-loss controls remain applicable.
+   The master `STERLING_LIVE_EXECUTION` entry switch and durable global HALT also block
+   Simulation entry. A virtual tenant cannot change those global controls. A virtual-only
+   halt remains tenant-scoped. Full live/virtual risk parity is not yet certified.
 4. Everything user-visible says **Simulation / virtual**, never "paper". Telegram alerts from the
    sim tenant are prefixed `🧪 SIMULATION` and routed to the owner chat; live alerts unchanged.
 5. The global kill switch, safe-mode resume, broker login/logout, account management, live daily-
@@ -146,8 +146,11 @@ avg win/loss, profit factor, expectancy, best/worst, max drawdown, avg hold), `b
 ## Built: how the engines meet the virtual client (the lifecycle seam)
 
 `client._is_paper` keeps meaning "no real money": `False` only for a real broker session, `True` for the
-legacy instant-fill paper double AND for the virtual client. Real-money gates (live-minimum, external exposure,
-family gate, the global kill switch, release scope) key on `is False` and never apply to Simulation.
+legacy instant-fill paper double AND for the virtual client. Real-broker account binding,
+real-money capital evidence and release certification have transport-specific checks.
+Do not infer that every safety control is live-only: the master entry switch and durable
+global HALT apply to virtual entries too. Production strategy scope also restricts
+which archived families may originate in an explicitly enabled virtual tenant.
 
 The order lifecycle is a different question: a virtual order answers first and its fill arrives by postback a
 moment later; a GTT fires by itself and its child fills later; protection is armed against the broker's own book.
