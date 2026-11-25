@@ -300,3 +300,25 @@ def test_cagr_uses_actual_calendar_duration():
         [trade], 1000.0, 1100.0,
         start_dt=pd.Timestamp("2025-01-01"), end_dt=pd.Timestamp("2026-01-01"))
     assert result.cagr_pct == pytest.approx(10.01, abs=0.02)
+
+
+def test_short_futures_stt_follows_sell_entry_date(monkeypatch):
+    from datetime import date
+    from app.engines.backtest import unified_engine as engine
+
+    entry_day, exit_day = date(2026, 3, 31), date(2026, 4, 1)
+    seen = []
+
+    def rate(kind, day):
+        seen.append(day)
+        return 0.001 if day == entry_day else 0.002
+
+    monkeypatch.setattr(engine._charges, "stt_sell_rate", rate)
+    short = engine._futures_charges(
+        100, 80, 10, brokerage_per_order=0, exit_day=exit_day,
+        bse=False, stt_override=None, direction="SHORT", entry_day=entry_day)
+    long = engine._futures_charges(
+        80, 100, 10, brokerage_per_order=0, exit_day=exit_day,
+        bse=False, stt_override=None, direction="LONG", entry_day=entry_day)
+    assert seen == [entry_day, exit_day]
+    assert long - short == pytest.approx(1.0)
