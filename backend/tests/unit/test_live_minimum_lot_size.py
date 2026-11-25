@@ -176,3 +176,59 @@ def test_unit_price_requires_explicit_finite_price_evidence(
         quantity, price, payload, capital, expected):
     request = SimpleNamespace(quantity=quantity, price=price, payload=payload)
     assert gate._unit_price(request, capital) == expected
+
+
+@pytest.mark.parametrize("pnl,halt,expected", [
+    (-100, -1500, (100., 1500.)), (100, -1500, (0., 1500.)),
+    (0, 1500, (0., 1500.)), (0, 0, (0., None)),
+    (True, -1500, (None, None)), (False, -1500, (None, None)),
+    (-100, True, (None, None)), ("0", -1500, (None, None)),
+    (-100, "-1500", (None, None)), (float("nan"), -1500, (None, None)),
+    (float("inf"), -1500, (None, None)), (-100, float("inf"), (None, None)),
+    (10**400, -1500, (None, None)), (0, None, (None, None)),
+])
+def test_daily_loss_rejects_invalid_numeric_evidence(monkeypatch, pnl, halt, expected):
+    from app.services import live_safety
+    monkeypatch.setattr(live_safety, "daily_loss_state",
+                        lambda **kw: dict(pnl_inr=pnl, hard_halt_inr=halt))
+    assert gate._daily_loss("test") == expected
+
+
+@pytest.mark.parametrize("changes,explicit_changes,expected", [
+    ({}, {}, (1500., 6000.)),
+    ({"deployed_pct": 100}, {}, (1500., 12000.)),
+    ({"open_gross": 0}, {}, (1500., 5000.)),
+    ({"deployed_pct": .5}, {}, (1500., 60.)),
+    ({"hard_halt_inr": True}, {}, (None, 6000.)),
+    ({"hard_halt_inr": "1500"}, {}, (None, 6000.)),
+    ({"hard_halt_inr": float("nan")}, {}, (None, 6000.)),
+    ({"hard_halt_inr": -1500}, {}, (None, 6000.)),
+    ({"hard_halt_inr": 10**400}, {}, (None, 6000.)),
+    ({"available_capital": True}, {}, (1500., None)),
+    ({"available_capital": "10000"}, {}, (1500., None)),
+    ({"available_capital": float("inf")}, {}, (1500., None)),
+    ({"available_capital": 10**400}, {}, (1500., None)),
+    ({"available_capital": 0}, {}, (1500., None)),
+    ({"open_gross": True}, {}, (1500., None)),
+    ({"open_gross": -2000}, {}, (1500., None)),
+    ({"open_gross": "2000"}, {}, (1500., None)),
+    ({"open_gross": float("nan")}, {}, (1500., None)),
+    ({"deployed_pct": True}, {}, (1500., None)),
+    ({"deployed_pct": 101}, {}, (1500., None)),
+    ({"deployed_pct": 0}, {}, (1500., None)),
+    ({"deployed_pct": -1}, {}, (1500., None)),
+    ({"deployed_pct": float("nan")}, {}, (1500., None)),
+    ({"deployed_pct": "50"}, {}, (1500., None)),
+    ({"available_capital": 1e308, "open_gross": 1e308}, {}, (1500., None)),
+    ({"available_capital": 1e308, "open_gross": 0, "deployed_pct": 100}, {}, (1500., 1e308)),
+    ({"available_capital": True}, {"daily_loss_budget": 1000, "gross_exposure_limit": 5000}, (1000, 5000)),
+    ({}, {"invalid": (gate.DAILY_LOSS_ENV, gate.GROSS_EXPOSURE_ENV)}, (None, None)),
+])
+def test_derived_envelope_does_not_coerce_invalid_evidence(changes, explicit_changes, expected):
+    from app.core.live_minimum import LiveMinimumEnvelope
+    explicit = LiveMinimumEnvelope(**explicit_changes)
+    inputs = dict(hard_halt_inr=1500, available_capital=10000,
+                  open_gross=2000, deployed_pct=50)
+    result = gate.resolve_envelope(explicit, **(inputs | changes))
+    assert (result.daily_loss_budget, result.gross_exposure_limit) == expected
+    assert result.invalid == explicit.invalid

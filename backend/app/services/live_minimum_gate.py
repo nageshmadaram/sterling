@@ -210,13 +210,16 @@ def _averaging_down(rows: list[dict] | None, request: Any,
 
 
 def _daily_loss(uid: str) -> tuple[float | None, float | None]:
-    """(realised loss today as a positive number, the account's hard-halt size)."""
+    """Read finite numeric daily P&L and the account's hard-halt size."""
     try:
         from app.services import live_safety
 
         state = live_safety.daily_loss_state(uid=uid)
-        pnl = float(state["pnl_inr"])
-        halt = abs(float(state["hard_halt_inr"]))
+        raw_pnl, raw_halt = state["pnl_inr"], state["hard_halt_inr"]
+        if type(raw_pnl) not in (int, float) or type(raw_halt) not in (int, float):
+            return None, None
+        pnl = float(raw_pnl)
+        halt = abs(float(raw_halt))
         if not math.isfinite(pnl) or not math.isfinite(halt):
             return None, None
     except Exception as exc:  # noqa: BLE001 - a failed risk read is never zero loss
@@ -291,20 +294,31 @@ def resolve_envelope(
     A limit the operator set but got wrong is never overwritten by a derived
     one -- ``explicit.invalid`` carries through and refuses the entry.
     """
+    def finite(value):
+        try:
+            return type(value) in (int, float) and math.isfinite(value)
+        except OverflowError:
+            return False
+
     sources = dict(explicit.sources)
 
     daily = explicit.daily_loss_budget
-    if daily is None and DAILY_LOSS_ENV not in explicit.invalid and hard_halt_inr:
+    if (daily is None and DAILY_LOSS_ENV not in explicit.invalid
+            and finite(hard_halt_inr) and hard_halt_inr > 0):
         daily = float(hard_halt_inr)
         sources["daily_loss_budget"] = "derived: the account's daily-loss hard halt"
 
     gross = explicit.gross_exposure_limit
     if (gross is None and GROSS_EXPOSURE_ENV not in explicit.invalid
-            and available_capital and available_capital > 0 and open_gross is not None):
-        gross = round((float(available_capital) + float(open_gross)) * deployed_pct / 100.0, 2)
-        sources["gross_exposure_limit"] = (
-            f"derived: {deployed_pct:g}% of broker-verified capital"
-        )
+            and finite(available_capital) and available_capital > 0
+            and finite(open_gross) and open_gross >= 0
+            and finite(deployed_pct) and 0 < deployed_pct <= 100):
+        candidate = round((float(available_capital) + float(open_gross)) * (deployed_pct / 100.0), 2)
+        if math.isfinite(candidate) and candidate > 0:
+            gross = candidate
+            sources["gross_exposure_limit"] = (
+                f"derived: {deployed_pct:g}% of broker-verified capital"
+            )
 
     return LiveMinimumEnvelope(
         daily_loss_budget=daily,
