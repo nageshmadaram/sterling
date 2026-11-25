@@ -86,3 +86,10 @@ Remaining work should proceed as a single consolidated implementation and regres
 - Executed isolated Python probes against the exact two committed validation helpers (1440 characters; FNV-1a 109accb2): 13/13 passed, including nine malformed/conflicting cases and four valid cases. These probes do not exercise broker calls, SQLite, recovery fencing, or position mutation.
 - All six workflows on `2b283f5f` failed. CI run 45675025138: Python 3.13 backend, Vitest and frontend type-check logs returned HTTP 404 BlobNotFound on 25 November 2026. Python 3.12 backend was cancelled. Root causes and integrated regression remain unverified.
 - Next prioritize actual isolated full checkout and CI evidence; no claim of canonical backlog closure or release certification.
+
+
+### Atomic virtual absence settlement
+
+- `d452f662`: replace generic rejection on virtual-book absence with a transactionally conditional settlement of an unchanged UNKNOWN intent. The update requires the exact tenant/account, projection version, creation/update timestamps, no order ID, no fill, no quarantine and no projection pending. SUBMITTING cannot be settled on elapsed time; the absence age is measured from the last update, not merely reservation creation. No live broker absence settlement was enabled.
+- Executed 18/18 isolated Python/SQLite probes against the two exact committed functions (length/FNV-1a: 1222/3ba70b8e and 897/7aff0266), using SQLite 3.46.1 with a disposable in-memory minimal schema and a transaction shim. Nine cases exercise the conditional SQL update; nine exercise eligibility. Five additional repository pytest cases are present but not executed. This is not full schema, process-concurrency, broker integration or crash-injection certification.
+- CI run 45675923002 on `c2e06da5`: all six workflows failed; backend Python 3.12 cancelled. Backend Python 3.13 job 139423309755, Vitest 139423309723, frontend type check 139423308914 each returned HTTP 404 BlobNotFound on log retrieval. Actual causes remain unverified. No production mutation or release approval.
