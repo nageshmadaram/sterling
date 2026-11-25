@@ -90,3 +90,29 @@ Historical sources: [SuperTrend mode sweep](../../operations/supertrend_mode_swe
 5. Independently review each dossier against attached immutable results; record accepted, rejected or blocked with exact scope, source SHA and evidence hash. No self-certification. Do not merge or deploy without separately authorized release approval.
 
 Coverage: 57/61 candidate records; 0/61 formal closure; 0/4 economic acceptance; 0/6 evidence packages; 0/10 Arc platform gates. These are counts of accepted evidence, not an estimate of profitability.
+
+## 26 November historical artifact reconciliation
+
+Read exact candidate f0235b96e376da1c824bac22e92c461da4b57bed. Repository recursive tree returned 5931 entries, not truncated. Artifact inventory includes research aggregates and historical diagnostic exports; no current exact-head authoritative economic dataset was established by this inspection. This does not assert that the operator's local data stores are empty.
+
+| Source artifact | Git blob | Reconciled observation |
+|---|---|---|
+| docs/operations/supertrend_mode_sweep_2026-10-22.json | 09f675879ced2309b5ad27873e39a666085d8b61 | All five selected configurations rejected; OOS mean bps ultra -2.96 (985 trades), scalp -1.47 (250), intraday -4.82 (85), overnight -13.79 (24), swing -22.41 (24). Each saved all list contains 10 rows, not the entire declared 32-trial sweep. Underlying study, not genuine option execution evidence. |
+| backend/study/adaptive_edge/out/F102_CALIBRATION.json | df2c37fc827db73fbc9645cbbb3e46eec4770db0 | Four stored fold accuracies average .548375; sum of directional calls 0; reported aggregate majority baseline .5601379365. |
+| backend/study/adaptive_edge/out/F102_ORDERFLOW.json | ce2f58a8c1f4cdf1821d2684226166dd9993d73d | One fold, accuracy .7067669173 vs recorded aggregate baseline .7911658654; zero directional calls. |
+| backend/artifacts/snapback_forward/2026-09-16/authoritative_gate.json | e5917f2c08f10d203d4774f2c104a455db40ab1c | INCONCLUSIVE; zero complete sessions and completed trades, older runtime d277fc53; no new current-scope evidence. |
+| backend/artifacts/snapback_forward/2026-09-16/trades.csv | d5bbf77ac462042e9ab0b017304636a796685716 | Header only. |
+| backend/artifacts/snapback_forward/2026-09-16/daily_mtm.csv | ddd6fb8b965de0e1fd0a569fa63a9c7428806d50 | Header only. |
+| docs/operations/ema_modes_backtest_2026-10-22_fee3bps.json | 4e9d835dbb849495c13d99c479a2b663342d269a | Independently aggregated 50 symbol/mode rows; all five trade totals and rounded net sums match published summary. |
+
+EMA historical mode detail (not forward evidence; overnight is an older report category, not an assertion of current mode support):
+
+| Mode | Trades | Net INR | COST_BUDGET_EXCEEDED | OUTSIDE_ENTRY_WINDOW | Tested symbol-bars |
+|---|---:|---:|---:|---:|---:|
+| Swing | 0 | 0 | 0 | 0 | 150 |
+| Overnight | 25 | -15430.90 | 8 | 14 | 26370 |
+| Intraday | 1 | -1545.40 | 80 | 11 | 63728 |
+| Scalping | 0 | 0 | 174 | 39 | 163595 |
+| Ultra-scalping | 0 | 0 | 122 | 14 | 293196 |
+
+No market backtest rerun, no new fills, no independent reviewer attestation and no formal closure. The calculations above are read-only arithmetic over retrieved historical JSON, not proof of the original market data or improved economics. The appropriate next step is a frozen native challenger study using authenticated real data, preserving all historical failures and risk rules. CI at f0235b96: six failed workflows; four queried runs (45682807145, 45682807202, 45682807182, 45682807234) returned no artifacts, CI job steps unavailable; logs for Python 3.13 job 139447462424 and Vitest job 139447461992 returned 404 BlobNotFound. No actionable integrated failure evidence. No production changes or paid activation. Acceptance unchanged: 0/4 economics, 0/61 formal.
