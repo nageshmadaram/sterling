@@ -31,8 +31,10 @@ export interface UnifiedBacktestRequest {
   scan_indices?: string[];
   scan_stocks?: string[];
   scan_all_stocks?: boolean;
-  contract_type?: 'futures' | 'options_atm' | 'options_itm' | 'options_otm' | 'spot' | 'auto' | 'option' | 'future';
-  expiry_cycle?: 'weekly' | 'monthly';
+  contract_type?: 'futures' | 'spot' | 'options_atm' | 'options_itm' | 'options_otm'
+    | 'options_itm_1' | 'options_itm_2' | 'options_otm_1' | 'options_otm_2'
+    | 'options_deep_itm' | 'options_deep_otm' | 'auto' | 'option' | 'options' | 'future';
+  expiry_cycle?: 'weekly' | 'next_week' | 'monthly';
   strike_moneyness?: string[];
   data_source?: 'kite' | 'truedata' | 'auto';
   dynamic_mode?: boolean;

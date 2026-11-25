@@ -64,7 +64,7 @@ class UnifiedBacktestRequest(BaseModel):
         description="Historical data source provider: 'kite' (Zerodha Kite) or 'truedata' (TrueData V2.6)",
     )
     dynamic_mode: bool = Field(
-        default=True,
+        default=True, strict=True,
         description="Dynamic Autonomous Mode: calculates dynamic ATR Stop Loss, Volatility TP, and Break-Even/TSL upgrades automatically per trade",
     )
     timeframe: str = Field(default="5m", description="Candle timeframe: 1m, 3m, 5m, 15m, 30m, 1h, mtf_confluence")
