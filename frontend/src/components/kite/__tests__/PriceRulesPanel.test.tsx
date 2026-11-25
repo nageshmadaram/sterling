@@ -95,3 +95,22 @@ describe('Price Rules revision-bound draft editing', () => {
     expect(screen.queryByRole('button', { name: /Edit revision/ })).not.toBeInTheDocument();
   });
 });
+
+
+it('requires renewed arm confirmation after the revision changes', () => {
+  const { rerender } = render(<PriceRulesPanel />);
+  fireEvent.click(screen.getByRole('button', { name: 'Arm revision 9' }));
+  state.query.data = { ...state.query.data, rules: [{ ...rule, revision: 10 }] };
+  rerender(<PriceRulesPanel />);
+  expect(screen.getByRole('button', { name: 'Confirm arm' })).toBeDisabled();
+  expect(screen.getByText(/Plan changed/)).toBeInTheDocument();
+  expect(state.post).not.toHaveBeenCalled();
+});
+it('preserves the reviewed exit percentage even if the selector changes', () => {
+  state.query.data.rules = [{ ...rule, state: 'OPEN', filled: 50 }];
+  render(<PriceRulesPanel />);
+  fireEvent.click(screen.getByRole('button', { name: 'Exit owned 100%' }));
+  fireEvent.change(screen.getByLabelText('Exit size'), { target: { value: '25' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm exit' }));
+  expect(state.post).toHaveBeenCalledWith('/api/v1/price-rules/positions/rule-1/exit', { percent: 100 });
+});
