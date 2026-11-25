@@ -45,16 +45,23 @@ async def _resolve_underlying_token(client, symbol: str) -> Optional[tuple]:
 
 
 async def _resolve_option_token(client, option_symbol: str) -> Optional[tuple]:
-    """Resolve an option tradingsymbol → (token, exchange)."""
+    """Require one exact listed option identity, not the first search match."""
+    wanted = option_symbol.strip().upper()
+    matches = set()
     for exch in ("NFO", "BFO"):
         try:
             rows = await client.search_instruments(option_symbol, exch, limit=50)
             for r in rows:
-                if str(r.get("tradingsymbol", "")).upper() == option_symbol.strip().upper():
-                    return int(r.get("instrument_token") or r.get("token") or 0), exch
-        except Exception:  # noqa: BLE001
-            continue
-    return None
+                if (str(r.get("tradingsymbol", "")).upper() == wanted
+                        and r.get("exchange") == exch
+                        and r.get("instrument_type") in {"CE", "PE"}):
+                    token = int(r.get("instrument_token") or r.get("token") or 0)
+                    if token > 0:
+                        matches.add((token, exch))
+        except Exception as exc:
+            log.warning("Backtest option identity unavailable: %s", type(exc).__name__)
+            return None
+    return next(iter(matches)) if len(matches) == 1 else None
 
 
 def _costs(req) -> bt.OptionCosts:
