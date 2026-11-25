@@ -322,3 +322,102 @@ def test_short_futures_stt_follows_sell_entry_date(monkeypatch):
         bse=False, stt_override=None, direction="LONG", entry_day=entry_day)
     assert seen == [entry_day, exit_day]
     assert long - short == pytest.approx(1.0)
+
+
+def _one_long_signal(df, *_):
+    long = pd.Series(False, index=df.index)
+    long.iloc[0] = True
+    return long, pd.Series(False, index=df.index)
+
+
+def test_funding_rejection_is_explicit(monkeypatch):
+    from app.engines.backtest import unified_engine as engine
+
+    monkeypatch.setattr(engine, "generate_strategy_signals", _one_long_signal)
+    req = _controlled_request().model_copy(update={"starting_capital": 1000, "lot_size": 100})
+    result = engine.run_unified_backtest(_controlled_candles(), req)
+    assert not result.trades
+    assert result.funding_rejections == 1
+    assert result.ending_capital == 1000
+
+
+def test_open_position_mark_changes_drawdown_before_final_exit(monkeypatch):
+    from app.engines.backtest import unified_engine as engine
+
+    monkeypatch.setattr(engine, "generate_strategy_signals", _one_long_signal)
+    bars = _controlled_candles()
+    bars[2].update(low=94.0, close=95.0)
+    result = engine.run_unified_backtest(bars, _controlled_request())
+    assert result.equity_curve[2].equity < result.equity_curve[1].equity
+    assert result.metrics.max_drawdown_inr >= 5.0
+    assert result.metrics.max_drawdown_pct == max(p.drawdown_pct for p in result.equity_curve)
+    assert result.equity_curve[-1].equity == result.ending_capital
+
+
+@pytest.mark.parametrize("lots,expected_qty", [(1, 0), (2, 1), (3, 1)])
+def test_partial_exit_is_whole_lot_and_reported(monkeypatch, lots, expected_qty):
+    from app.engines.backtest import unified_engine as engine
+
+    monkeypatch.setattr(engine, "generate_strategy_signals", _one_long_signal)
+    bars = _controlled_candles()
+    bars[1].update(high=111.0, close=110.0)
+    for bar in bars[2:]:
+        bar.update(open=110.0, high=111.0, low=109.0, close=110.0)
+    req = _controlled_request().model_copy(update={
+        "strategy": "adaptive_edge", "num_lots": lots, "trail_points": None})
+    result = engine.run_unified_backtest(bars, req)
+    assert len(result.trades) == 1
+    assert result.trades[0].partial_exit_qty == expected_qty
+    assert result.trades[0].qty == lots
+    assert result.ending_capital == pytest.approx(
+        result.starting_capital + result.trades[0].net_pnl)
+
+
+def test_leg_fees_charge_one_entry_and_each_exit(monkeypatch):
+    from datetime import date
+    from app.engines.backtest import unified_engine as engine
+
+    calls = []
+    def fee(price, qty, **kwargs):
+        calls.append((price, qty, kwargs["buy"]))
+        return 20.0
+    monkeypatch.setattr(engine, "_order_charge", fee)
+    req = _controlled_request()
+    trade = dict(direction="LONG", entry_price=100.0, qty=3,
+                 entry_bar_idx=1, entry_fee=20.0, exit_legs=[])
+    day = date(2026, 5, 4)
+    trade["exit_legs"].append(engine._exit_leg(
+        trade, req, price=110.0, qty=1, atr=1.0, bar_idx=2, day=day, bse=False))
+    gross, fees = engine._position_value(
+        trade, req, price=90.0, atr=1.0, bar_idx=3, day=day, bse=False)
+    assert gross == -10.0
+    assert fees == 60.0
+    assert calls == [(110.0, 1, False), (90.0, 2, False)]
+
+
+def test_bought_option_cannot_have_negative_modelled_premium():
+    from datetime import date
+    from app.engines.backtest import unified_engine as engine
+
+    req = _controlled_request().model_copy(update={"contract_type": "options_atm"})
+    trade = dict(direction="LONG", entry_price=100.0, qty=1, entry_bar_idx=0)
+    leg = engine._exit_leg(trade, req, price=1.0, qty=1, atr=100.0,
+                          bar_idx=10, day=date(2026, 5, 4), bse=False)
+    assert leg["gross"] == -5.0
+
+
+def test_session_ratios_use_flat_sessions_and_downside_rms():
+    from types import SimpleNamespace
+    from app.engines.backtest import unified_engine as engine
+
+    points = [SimpleNamespace(timestamp=f"2026-05-0{day}T15:15:00", equity=value)
+              for day, value in [(4, 110.0), (5, 110.0), (6, 99.0)]]
+    sharpe, sortino = engine._session_ratios(100.0, points)
+    assert sharpe == pytest.approx(0.0)
+    assert sortino == pytest.approx(0.0)
+    points[-1].equity = 104.5
+    returns = np.array([0.1, 0.0, -0.05])
+    assert engine._session_ratios(100.0, points) == (
+        round(float(returns.mean() / returns.std(ddof=1) * math.sqrt(252)), 2),
+        round(float(returns.mean() / np.sqrt(np.mean(np.minimum(returns, 0)**2))
+                    * math.sqrt(252)), 2))
