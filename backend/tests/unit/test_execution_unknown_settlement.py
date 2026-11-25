@@ -254,3 +254,53 @@ def test_the_periodic_pass_sees_a_mid_flight_intent_under_a_clean_control_row():
     assert order_journal.claim_submission(intent.intent_key)
     assert db.get_execution_control(uid="u1", account_id="acc1")["recovery_state"] == "CLEAN"
     assert live_runtime._journal_unsettled("u1", "acc1") is True
+
+
+@pytest.mark.kite_features('default', 'u1')
+@pytest.mark.asyncio
+@pytest.mark.parametrize("reply", [None, False, 123, [], {}, {"order_id": None},
+                                  {"order_id": True}, {"order_id": []}, {"order_id": "   "},
+                                  {"order_id": " ORD-1 "}])
+async def test_malformed_submit_ack_never_manufactures_order_identity(reply):
+    req, approval = _entry()
+    broker = Broker()
+    broker.place_order = AsyncMock(return_value=reply)
+    result = await CanonicalExecutionService().submit_order(
+        req, broker_client=broker, risk_approval=approval)
+    assert not result.success and result.status == "UNKNOWN"
+    assert not _intent(req).order_id
+    assert _intent(req).state == "UNKNOWN"
+    assert db.get_execution_control(uid="u1", account_id="acc1")["recovery_state"] == "RECOVERY_REQUIRED"
+    broker.place_order.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_recovery_rejects_wrong_broker_account_before_replay(monkeypatch):
+    replay = AsyncMock()
+    monkeypatch.setattr("app.services.execution_service.recover", replay)
+    client = BookClient([])
+    client._account_id = "foreign-account"
+    result = await CanonicalExecutionService().startup_recovery("u1", "acc1", client)
+    assert result["status"] == "error"
+    assert result["recovery_state"] == "RECOVERY_REQUIRED"
+    replay.assert_not_awaited()
+    assert db.get_execution_control(uid="u1", account_id="acc1")["recovery_state"] == "RECOVERY_REQUIRED"
+
+
+@pytest.mark.asyncio
+async def test_failed_broker_recovery_durably_fences_previously_clean_account(monkeypatch):
+    replay = AsyncMock(side_effect=RuntimeError("broker unavailable"))
+    monkeypatch.setattr("app.services.execution_service.recover", replay)
+    result = await CanonicalExecutionService().startup_recovery("u1", "acc1", BookClient([]))
+    assert result["recovery_state"] == "RECOVERY_REQUIRED"
+    assert "broker unavailable" in result["broker_recovery_error"]
+    assert db.get_execution_control(uid="u1", account_id="acc1")["recovery_state"] == "RECOVERY_REQUIRED"
+
+
+@pytest.mark.asyncio
+async def test_cancelled_recovery_durably_fences_previously_clean_account(monkeypatch):
+    replay = AsyncMock(side_effect=asyncio.CancelledError())
+    monkeypatch.setattr("app.services.execution_service.recover", replay)
+    with pytest.raises(asyncio.CancelledError):
+        await CanonicalExecutionService().startup_recovery("u1", "acc1", BookClient([]))
+    assert db.get_execution_control(uid="u1", account_id="acc1")["recovery_state"] == "RECOVERY_REQUIRED"

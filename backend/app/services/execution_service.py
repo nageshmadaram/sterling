@@ -868,6 +868,12 @@ class CanonicalExecutionService:
         except Exception as reserve_err:
             return ExecutionResult(success=False, status="REJECTED", error=f"Journal reservation failed: {reserve_err}")
 
+        # Quarantined evidence cannot be returned as successful execution.
+        if intent.reconciliation_required:
+            return ExecutionResult(success=False, status="UNKNOWN", intent_key=intent.intent_key,
+                                   order_id=intent.order_id, filled_quantity=intent.filled_quantity,
+                                   error="Canonical intent requires reconciliation")
+
         # If already submitted/acknowledged/filled, return existing status
         if intent.state in ("SUBMITTED", "FILLED", "PARTIAL", "ACKNOWLEDGED"):
             return ExecutionResult(
@@ -1104,13 +1110,13 @@ class CanonicalExecutionService:
                 else:
                     res = place_fn(**kwargs)
 
-            if isinstance(res, dict):
-                order_id = str(res.get("order_id", ""))
-            else:
-                order_id = str(res)
-
-            if not order_id:
-                raise SubmissionOutcomeUnknown("Broker place_order returned empty order_id")
+            raw_order_id = res.get("order_id") if isinstance(res, dict) else res
+            # The Kite and simulation transports return opaque string IDs.
+            # Never manufacture an ID by stringifying None, a bool or a container.
+            if (not isinstance(raw_order_id, str) or not raw_order_id
+                    or raw_order_id != raw_order_id.strip()):
+                raise SubmissionOutcomeUnknown("Broker place_order returned invalid order_id")
+            order_id = raw_order_id
 
         except asyncio.CancelledError:
             # The task was cancelled somewhere inside the send: the request may
@@ -1553,6 +1559,18 @@ class CanonicalExecutionService:
 
         curr_rev = ctrl.get("revision", 0)
 
+        if broker_client is not None and getattr(broker_client, "_account_id", None) != account_id:
+            try:
+                db.set_recovery_state(
+                    recovery_state="RECOVERY_REQUIRED", reason_code="RECOVERY_ACCOUNT_MISMATCH",
+                    reason="Recovery broker account does not match requested account",
+                    uid=uid, account_id=account_id,
+                )
+            except Exception as exc:
+                log.error("Failed to fence mismatched recovery account: %s", exc)
+            return {"status": "error", "recovery_state": "RECOVERY_REQUIRED",
+                    "reason": "Recovery broker account identity missing or mismatched"}
+
         # 1. Clean orphaned RESERVED intents (no submission claim won, no broker request made)
         unresolved_intents = order_journal.unresolved(uid, account_id=account_id)
         for i in unresolved_intents:
@@ -1603,8 +1621,23 @@ class CanonicalExecutionService:
                 log.warning("Failed to set RECOVERY_REQUIRED: %s", exc)
 
         # 3. Broker Reconciliation: OBSERVE ONLY, NEVER RESUBMIT
+        broker_recovery_error = ""
         if broker_client is not None:
-            await recover(broker_client, uid=uid)
+            try:
+                await recover(broker_client, uid=uid)
+            except asyncio.CancelledError:
+                # A cancelled recovery did not finish certifying the account.
+                try:
+                    db.set_recovery_state(
+                        recovery_state="RECOVERY_REQUIRED", reason_code="RECOVERY_INTERRUPTED",
+                        reason="Broker recovery cancelled before certification", uid=uid, account_id=account_id,
+                    )
+                except Exception as exc:
+                    log.error("Failed to fence interrupted recovery: %s", exc)
+                raise
+            except Exception as exc:
+                broker_recovery_error = f"{type(exc).__name__}: {exc}"
+                log.warning("Broker recovery failed: %s", broker_recovery_error)
 
         # 4. Re-read strict state after broker recovery (Item 10)
         unresolved_intents = order_journal.unresolved(uid, account_id=account_id)
@@ -1634,10 +1667,26 @@ class CanonicalExecutionService:
             or positions_read_error
         )
         from app.services.protection_health import admission_blocker
-        protection_fault, _ = admission_blocker(uid, account_id)
-        remaining_uncertain = remaining_uncertain or bool(protection_fault)
+        try:
+            protection_fault, _ = admission_blocker(uid, account_id)
+        except Exception as exc:
+            protection_fault = "protection_health_unavailable"
+            log.warning("Recovery protection health read failed: %s", exc)
+        remaining_uncertain = remaining_uncertain or bool(protection_fault) or bool(broker_recovery_error)
         recovery_write_error = False
-        if not remaining_uncertain:
+        if remaining_uncertain:
+            # Uncertainty can first become visible during broker replay or the
+            # second inventory read. Do not leave the durable row CLEAN.
+            try:
+                ctrl = db.set_recovery_state(
+                    recovery_state="RECOVERY_REQUIRED", reason_code="RECONCILIATION_INCOMPLETE",
+                    reason="Startup recovery has unresolved journal, inventory, protection or broker evidence",
+                    uid=uid, account_id=account_id,
+                )
+            except Exception as exc:
+                log.error("Failed to persist incomplete recovery fence: %s", exc)
+                recovery_write_error = True
+        else:
             try:
                 ctrl = db.set_recovery_state(
                     recovery_state="CLEAN",
@@ -1662,6 +1711,7 @@ class CanonicalExecutionService:
             "protection_pending": protection_pending_present,
             "positions_read_error": positions_read_error,
             "recovery_write_error": recovery_write_error,
+            "broker_recovery_error": broker_recovery_error,
             "protection_fault": protection_fault,
         }
 
