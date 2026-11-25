@@ -121,20 +121,23 @@ def open_gross_exposure(rows: list[dict] | None) -> float | None:
 
 
 def _order_value(request: Any, order_value: float | None) -> float | None:
-    """The capital the order commits: the approved figure, else its own notional.
-
-    A priced order (LIMIT / SL) states what it will spend even when the approval
-    did not carry a figure. A MARKET order with no approved figure has nothing to
-    measure and stays unknown.
-    """
-    if order_value is not None and order_value > 0:
-        return float(order_value)
-    try:
-        price = float(getattr(request, "price", 0.0) or 0.0)
-        quantity = int(getattr(request, "quantity", 0) or 0)
-    except (TypeError, ValueError):
+    """Use valid approved capital, or priced notional only if approval is absent."""
+    quantity = getattr(request, "quantity", None)
+    if type(quantity) is not int or not 0 < quantity <= 2**63 - 1:
         return None
-    return price * quantity if price > 0 and quantity > 0 else None
+    try:
+        if order_value is not None:
+            if type(order_value) not in (int, float):
+                return None
+            value = float(order_value)
+        else:
+            price = getattr(request, "price", None)
+            if type(price) not in (int, float) or not math.isfinite(price) or price <= 0:
+                return None
+            value = float(price) * quantity
+        return value if math.isfinite(value) and value > 0 else None
+    except (TypeError, ValueError, OverflowError):
+        return None
 
 
 def _unit_price(request: Any, order_value: float | None) -> float | None:

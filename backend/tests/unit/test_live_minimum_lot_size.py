@@ -73,3 +73,32 @@ async def test_two_real_lots_are_refused_under_a_one_lot_cap_even_with_a_matchin
 
     assert verdict.allowed is False
     assert "MINIMUM_QUANTITY_UNKNOWN" in verdict.message()
+
+
+@pytest.mark.parametrize("quantity,price,approval,expected", [
+    (75, 100.0, 7500.0, 7500.0),
+    (75, 100.0, None, 7500.0),
+    (75, 100.0, 0, None),
+    (75, 100.0, -1, None),
+    (75, 100.0, True, None),
+    (75, 100.0, float("nan"), None),
+    (75, 100.0, float("inf"), None),
+    (75, 100.0, "7500", None),
+    (75, 100.0, 10**400, None),
+    (True, 100.0, None, None),
+    (75.5, 100.0, None, None),
+    (75.0, 100.0, 7500.0, None),
+    ("75", 100.0, None, None),
+    (2**63, 100.0, None, None),
+    (75, True, None, None),
+    (75, float("inf"), None, None),
+    (75, 1e308, None, None),
+    (75, 0, None, None),
+    (75, None, None, None),
+    (75, "100", None, None),
+    (75, 0, 7500, 7500.0),
+    (0, 100.0, 7500, None),
+])
+def test_order_value_does_not_coerce_or_replace_invalid_capital_evidence(
+        quantity, price, approval, expected):
+    assert gate._order_value(SimpleNamespace(quantity=quantity, price=price), approval) == expected
