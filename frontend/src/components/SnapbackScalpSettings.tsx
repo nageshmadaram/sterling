@@ -35,7 +35,7 @@ const RISK: Control[] = [
 ];
 
 const FILTERS: Control[] = [
-  { key: 'scalp_max_adx', label: 'Maximum entry ADX', fallback: 25, min: 1, max: 100, step: 1, hint: 'Skip trades against a strong trend.' },
+  { key: 'scalp_max_adx', label: 'Maximum entry ADX', fallback: 25, min: 1, max: 100, step: 1, hint: 'Active when ADX is enabled, or when the legacy threshold is below 25.' },
   { key: 'scalp_min_relative_volume', label: 'Minimum relative volume', fallback: 0, min: 0, max: 20, step: 0.1, suffix: 'x', hint: 'Minimum volume. 0 = off.' },
   { key: 'target_delta', label: 'Target delta', fallback: 0.7, min: 0.05, max: 0.95, step: 0.05, hint: 'How close to the money the option is (delta).' },
   { key: 'min_dte', label: 'Minimum days to expiry', fallback: 40, min: 1, max: 365, suffix: 'd', hint: 'Which expiry to trade.' },
@@ -50,6 +50,7 @@ const timeLabel = (minute: number) => `${String(Math.floor(minute / 60)).padStar
 export function SnapbackScalpSettings({ cfg, defaults, patch }: {
   cfg: SnapbackConfig; defaults: SnapbackConfig; patch: (next: Partial<SnapbackConfig>) => void;
 }) {
+  const adxActive = !!cfg.use_adx_filter || (cfg.scalp_max_adx ?? 25) < 25;
   const controls = (items: Control[]) => items.map(({ key, fallback, ...props }) => (
     <NumberField key={key} {...props} value={cfg[key] ?? defaults[key] ?? fallback}
       disabled={(key === 'premium_pct_of_capital' && cfg.sizing_mode !== 'PREMIUM_PCT')
@@ -108,21 +109,18 @@ export function SnapbackScalpSettings({ cfg, defaults, patch }: {
         <Switch checked={!!cfg.use_ema_confirmation} label={cfg.use_ema_confirmation ? 'Enabled' : 'Disabled (Baseline)'}
           onChange={() => patch({ use_ema_confirmation: !cfg.use_ema_confirmation })} />
       </Field>
-      <Field label="ADX14 trend filter" hint="Skip trades when ADX is above this (strong trend).">
-        <Switch checked={!!cfg.use_adx_filter} label={cfg.use_adx_filter ? 'Enabled' : 'Disabled (Baseline)'}
+      <Field label="ADX14 trend filter" hint="A threshold below 25 remains active for legacy configurations. To turn ADX off, set the threshold to at least 25 and disable this switch.">
+        <Switch checked={!!cfg.use_adx_filter} label={adxActive ? (cfg.use_adx_filter ? 'Enabled' : 'Active (legacy threshold)') : 'Disabled (Baseline)'}
           onChange={() => patch({ use_adx_filter: !cfg.use_adx_filter })} />
       </Field>
-      <Field label="PCR option chain filter" hint="Optional synchronized put/call ratio threshold check.">
-        <Switch checked={!!cfg.use_pcr_filter} label={cfg.use_pcr_filter ? 'Enabled' : 'Disabled (Baseline)'}
-          onChange={() => patch({ use_pcr_filter: !cfg.use_pcr_filter })} />
+      <Field label="PCR option chain filter" hint="Unavailable: synchronized filter rules and evidence are not implemented. Existing enabled settings block new entries.">
+        {cfg.use_pcr_filter ? <button type="button" onClick={() => patch({ use_pcr_filter: false })}>Disable unsupported filter</button> : <span>Unavailable</span>}
       </Field>
-      <Field label="OI change filter" hint="Optional contract open interest change filter.">
-        <Switch checked={!!cfg.use_oi_filter} label={cfg.use_oi_filter ? 'Enabled' : 'Disabled (Baseline)'}
-          onChange={() => patch({ use_oi_filter: !cfg.use_oi_filter })} />
+      <Field label="OI change filter" hint="Unavailable: synchronized filter rules and evidence are not implemented. Existing enabled settings block new entries.">
+        {cfg.use_oi_filter ? <button type="button" onClick={() => patch({ use_oi_filter: false })}>Disable unsupported filter</button> : <span>Unavailable</span>}
       </Field>
-      <Field label="VWAP context filter" hint="Optional Volume Weighted Average Price context check.">
-        <Switch checked={!!cfg.use_vwap_filter} label={cfg.use_vwap_filter ? 'Enabled' : 'Disabled (Baseline)'}
-          onChange={() => patch({ use_vwap_filter: !cfg.use_vwap_filter })} />
+      <Field label="VWAP context filter" hint="Unavailable: synchronized filter rules and evidence are not implemented. Existing enabled settings block new entries.">
+        {cfg.use_vwap_filter ? <button type="button" onClick={() => patch({ use_vwap_filter: false })}>Disable unsupported filter</button> : <span>Unavailable</span>}
       </Field>
     </Section>
   </>;
