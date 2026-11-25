@@ -261,10 +261,11 @@ class CanonicalExecutionService:
         exposure and may rely on the local inventory model; live/unknown clients
         must positively prove fresh broker inventory.
         """
-        mode = getattr(broker_client, "_is_paper", None)
-        if mode is True:
+        from app.services.simulation.seam import is_instant_paper, is_live_like
+
+        if is_instant_paper(broker_client):
             return True, "paper"
-        if mode is not False:
+        if not is_live_like(broker_client):
             return False, "Cannot verify broker mode for live reduction"
 
         reader = getattr(broker_client, "get_positions_raw", None)
@@ -290,19 +291,30 @@ class CanonicalExecutionService:
         if not product:
             return False, "Cannot verify broker product for live reduction"
 
+        from app.services.kite_engine.settlement import whole_quantity
+        from app.core.quantities import exact_quantity
+
         net_qty = 0
         matched = False
         for row in rows:
             if not isinstance(row, dict):
-                continue
+                return False, "Fresh broker positions contain an invalid row"
             row_symbol = str(row.get("tradingsymbol") or row.get("symbol") or "").strip().upper()
             row_exchange = str(row.get("exchange") or "").strip().upper()
             row_product = str(row.get("product") or "").strip().upper()
             if row_symbol != symbol or row_exchange != exchange or row_product != product:
                 continue
+            if matched:
+                return False, "Fresh broker position identity is ambiguous"
             try:
-                net_qty += int(row.get("quantity") or row.get("net_quantity") or 0)
-            except (TypeError, ValueError):
+                keys = [key for key in ("quantity", "net_quantity") if key in row]
+                quantities = [whole_quantity(row[key]) for key in keys]
+                if not quantities or any(q != quantities[0] for q in quantities):
+                    raise ValueError("missing or contradictory quantity")
+                net_qty = quantities[0]
+                if abs(net_qty) > 2**63 - 1:
+                    raise ValueError("quantity exceeds journal range")
+            except (TypeError, ValueError, OverflowError):
                 return False, "Fresh broker position quantity is invalid"
             matched = True
 
@@ -310,9 +322,9 @@ class CanonicalExecutionService:
             return False, f"Broker has no {exchange}:{symbol} {product} inventory to reduce"
 
         side = str(request.side or "").upper()
-        qty = int(request.quantity or 0)
-        if qty <= 0:
-            return False, "Reduction quantity must be positive"
+        qty = exact_quantity(request.quantity)
+        if not qty:
+            return False, "Reduction quantity must be positive and integral"
         if side == "SELL" and net_qty > 0 and qty <= net_qty:
             return True, "verified long reduction"
         if side == "BUY" and net_qty < 0 and qty <= abs(net_qty):
@@ -1427,9 +1439,34 @@ class CanonicalExecutionService:
             if token is None:
                 return ExecutionResult(success=False, status="REJECTED", error=f"Protection lease busy for {symbol}")
 
+            # Re-read registry authority inside the mutually exclusive lease.
+            try:
+                positions.verify_current(uid)
+            except Exception:
+                return ExecutionResult(success=False, status="REJECTED",
+                                       error="Position registry is stale or unreadable")
+            if (positions.get(uid, symbol) is not p or p.status != positions.OPEN
+                    or p.account_id != account_id or p.qty <= 0 or p.protection_pending
+                    or p.exit_order_id or p.entry_pending):
+                return ExecutionResult(success=False, status="REJECTED",
+                                       error="Position lifecycle changed; reconcile before protection")
+            if p.gtt_id:
+                return ExecutionResult(success=False, status="REJECTED",
+                                       error="Existing protection must be reconciled or modified; duplicate placement refused")
+
             # Derive GTT parameters strictly from persisted confirmed OpenPosition
-            stop_prem = float(protection_params.get("trigger_price") or protection_params.get("trigger_premium") or protection_params.get("stop_premium") or p.stop_premium or 0.0)
-            target_prem = float(protection_params.get("target_premium") or p.target_premium or 0.0)
+            try:
+                raw_stop = protection_params.get("trigger_price") or protection_params.get("trigger_premium") or protection_params.get("stop_premium") or p.stop_premium or 0.0
+                raw_target = protection_params.get("target_premium") or p.target_premium or 0.0
+                if isinstance(raw_stop, bool) or isinstance(raw_target, bool):
+                    raise ValueError("boolean price")
+                stop_prem, target_prem = float(raw_stop), float(raw_target)
+            except (TypeError, ValueError, OverflowError):
+                return ExecutionResult(success=False, status="REJECTED",
+                                       error="Protection price is invalid")
+            if not math.isfinite(stop_prem) or not math.isfinite(target_prem) or target_prem < 0:
+                return ExecutionResult(success=False, status="REJECTED",
+                                       error="Protection price is invalid")
             if stop_prem <= 0:
                 # A GTT exit leg is a priced LIMIT order derived from its trigger;
                 # without a stop level there is nothing valid to rest at the broker.

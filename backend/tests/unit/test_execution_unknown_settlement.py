@@ -304,3 +304,41 @@ async def test_cancelled_recovery_durably_fences_previously_clean_account(monkey
     with pytest.raises(asyncio.CancelledError):
         await CanonicalExecutionService().startup_recovery("u1", "acc1", BookClient([]))
     assert db.get_execution_control(uid="u1", account_id="acc1")["recovery_state"] == "RECOVERY_REQUIRED"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("row_updates", [
+    {"quantity": 0, "net_quantity": 10}, {"quantity": True},
+    {"quantity": 10.5}, {"quantity": "10.00000000000000001"},
+    {"quantity": None}, {"quantity": float("inf")},
+])
+async def test_reduction_rejects_malformed_or_conflicting_broker_quantity(row_updates):
+    row = {"tradingsymbol": "SBIN", "exchange": "NSE", "product": "NRML", **row_updates}
+    ok, _ = await CanonicalExecutionService().verify_broker_reduction(Broker(rows=[row]), _exit(qty=1))
+    assert not ok
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("extra", [None, "bad", {"tradingsymbol": "SBIN", "exchange": "NSE",
+                                                 "product": "NRML", "quantity": 10}])
+async def test_reduction_rejects_malformed_book_or_duplicate_bucket(extra):
+    row = {"tradingsymbol": "SBIN", "exchange": "NSE", "product": "NRML", "quantity": 10}
+    ok, _ = await CanonicalExecutionService().verify_broker_reduction(Broker(rows=[row, extra]), _exit())
+    assert not ok
+
+
+@pytest.mark.asyncio
+async def test_reduction_accepts_matching_exact_aliases():
+    row = {"tradingsymbol": "SBIN", "exchange": "NSE", "product": "NRML",
+           "quantity": 10, "net_quantity": "10.0"}
+    ok, _ = await CanonicalExecutionService().verify_broker_reduction(Broker(rows=[row]), _exit())
+    assert ok
+
+
+@pytest.mark.asyncio
+async def test_simulated_reduction_requires_actual_virtual_inventory():
+    broker = Broker(rows=[])
+    broker._is_paper = True
+    broker._is_simulated = True
+    ok, _ = await CanonicalExecutionService().verify_broker_reduction(broker, _exit())
+    assert not ok

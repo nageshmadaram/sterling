@@ -252,6 +252,13 @@ async def test_execution_service_cancel_and_protection(monkeypatch):
     )
     assert prot_res.success is True
     assert prot_res.order_id == "999"
+    assert positions.get("u1", "SBIN").gtt_id == 999
+    duplicate = await service.place_protection(
+        uid="u1", account_id="acc1", position_id="ORD_12345",
+        protection_params={"tradingsymbol": "SBIN", "trigger_premium": 90.0},
+        broker_client=MockBrokerClient(),
+    )
+    assert not duplicate.success and "duplicate placement refused" in duplicate.error
 
     # No stop level, no broker stop: refused rather than sent as a malformed GTT.
     positions.register(
