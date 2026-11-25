@@ -54,3 +54,61 @@ def test_terminal_explicit_zero_fill_releases_capital():
     )
     assert terminal.accepted and terminal.intent.projection_pending
     assert reserve("next")
+
+
+def reserve_timestamped(signal, now_ms, *, amount=60, available=100):
+    return journal.reserve(
+        uid="owner", account_id="physical-account", strategy_id="sterling-kite",
+        generation_id="g1", signal_id=signal, exchange="NFO", symbol="OPT",
+        side="BUY", quantity=10, capital_required=amount,
+        available_capital=available, capital_evidence_ms=now_ms,
+    )
+
+
+@pytest.mark.parametrize("elapsed", [60_001, -1])
+def test_claim_refuses_expired_or_future_capital_evidence(monkeypatch, elapsed):
+    clock = [1_800_000_000_000]
+    monkeypatch.setattr(journal.time, "time", lambda: clock[0] / 1000)
+    first = reserve_timestamped("first", clock[0])
+    clock[0] += elapsed
+    assert not journal.claim_submission(first.intent_key)
+    persisted = journal.get(first.intent_key)
+    assert persisted.state == "RESERVED"
+    assert persisted.capital_required == 60
+
+
+def test_fresh_claim_succeeds_exactly_once(monkeypatch):
+    clock = [1_800_000_000_000]
+    monkeypatch.setattr(journal.time, "time", lambda: clock[0] / 1000)
+    first = reserve_timestamped("first", clock[0])
+    clock[0] += 1_000
+    assert journal.claim_submission(first.intent_key)
+    assert not journal.claim_submission(first.intent_key)
+
+
+def test_claim_rechecks_older_snapshot_against_newer_reservation(monkeypatch):
+    clock = [1_800_000_000_000]
+    monkeypatch.setattr(journal.time, "time", lambda: clock[0] / 1000)
+    first = reserve_timestamped("first", clock[0], amount=60, available=100)
+    clock[0] += 1_000
+    second = reserve_timestamped("second", clock[0], amount=60, available=200)
+    assert not journal.claim_submission(first.intent_key)
+    assert journal.get(first.intent_key).state == "RESERVED"
+    assert journal.claim_submission(second.intent_key)
+
+
+def test_claim_includes_fill_projected_after_original_snapshot(monkeypatch):
+    clock = [1_800_000_000_000]
+    monkeypatch.setattr(journal.time, "time", lambda: clock[0] / 1000)
+    first = reserve_timestamped("first", clock[0], amount=60, available=100)
+    clock[0] += 1_000
+    second = reserve_timestamped("second", clock[0], amount=60, available=200)
+    assert journal.claim_submission(second.intent_key)
+    terminal = journal.observe_order(
+        second.intent_key, status="COMPLETE", order_id="second-order",
+        filled_quantity=10, average_price=6,
+    )
+    assert terminal.accepted
+    assert journal.mark_projected(second.intent_key, terminal.intent.projection_version)
+    assert not journal.claim_submission(first.intent_key)
+    assert journal.get(first.intent_key).state == "RESERVED"

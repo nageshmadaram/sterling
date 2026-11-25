@@ -283,10 +283,34 @@ def reserve(*, uid: str, account_id: str, strategy_id: str, generation_id: str,
 def claim_submission(intent_key: str) -> bool:
     """Only the winning durable RESERVED→SUBMITTING CAS may call the broker."""
     with _transaction() as conn:
-        _get(conn, intent_key)
+        current = _get(conn, intent_key)
+        if current.state != "RESERVED" or current.reconciliation_required:
+            return False
+        now = int(time.time() * 1000)
+        # Timestamped live reservations must still be valid at the durable
+        # send-ownership boundary, not just before acquiring the SQLite lock.
+        # Untimestamped paper/legacy reservations retain their existing contract;
+        # live execution_service independently requires timestamped evidence.
+        if current.capital_evidence_ms is not None:
+            evidence_ms = current.capital_evidence_ms
+            available = current.capital_evidence_available
+            if (not 0 < evidence_ms <= now
+                    or now - evidence_ms > CAPITAL_EVIDENCE_MAX_AGE_MS
+                    or available is None or not isfinite(available) or available < 0):
+                return False
+            if current.capital_required:
+                # Include fills projected since this specific capital snapshot,
+                # even if they are no longer in the active reservation set.
+                held = conn.execute(f"""SELECT COALESCE(SUM(capital_required),0)
+                    FROM kite_order_intents WHERE account_id=? AND intent_key<>?
+                    AND ({CAPITAL_HOLD_FILTER} OR (observed_quantity>0 AND updated_ms>=?))""",
+                    (current.account_id, intent_key, *CAPITAL_HOLD_STATES, evidence_ms)).fetchone()[0]
+                if (not isfinite(held) or held < 0
+                        or current.capital_required + held > available):
+                    return False
         changed = conn.execute("""UPDATE kite_order_intents SET state='SUBMITTING',updated_ms=?
             WHERE intent_key=? AND state='RESERVED' AND reconciliation_required=0""",
-            (int(time.time() * 1000), intent_key)).rowcount
+            (now, intent_key)).rowcount
         return changed == 1
 
 
