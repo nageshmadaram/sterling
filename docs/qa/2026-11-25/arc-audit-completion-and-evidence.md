@@ -109,3 +109,26 @@ New executed evidence:
 ## Final verdict
 
 The accessible source-oriented documentation package now includes A–H with H explicitly pending, all 61 expanded dossiers, 45 individual source assessment records and a dependency backlog. The full audit cannot truthfully be declared complete: exact integrated regression and broker/host/market evidence remain inaccessible, historical/current-mode execution validation and exhaustive dynamic call graph are not proved. No G0–G9 gate fully verified. This is a consolidated evidence handoff, **not a recommendation to trade, merge, deploy, optimize or promote**. Further implementation requires explicit authorization outside the attached audit-only phase. Next evidence acquisition must use an authorized exact checkout and authenticated read-only runtime/To-do and data evidence; no request to repeat "continue" merely to restate these blockers.
+
+## Superseding evidence checkpoint — CV-48 and portable rerun
+
+25 November 2026, approximately 19:08 IST. This checkpoint supersedes older cumulative counts in section G without erasing historical evidence. The full audit remains incomplete; source-oriented documentation is consolidated.
+
+- 61 canonical investigation records (23 P0, 26 P1, 8 P2, 4 P3), 78 original aliases, 45 source-oriented strategy/mode assessments, 48 supplemental CV subcases, 274 distinct reported targeted comparisons (160 pass, 114 fail/mismatch). Not an integrated test suite, independent defect count or verified profitability result.
+- [Latest evidence reconciliation](arc-evidence-reverification-and-route-parity.md) links CV-48, source pins and route lot-size mismatch. The [Adaptive Edge](arc-adaptive-edge-causality-followup.md), [session/version](arc-session-version-consistency-followup.md), [chronology](arc-execution-chronology-followup.md), [input/funding](arc-market-data-integrity-followup.md), [option/partial exits](arc-option-valuation-partial-exit-followup.md), [statistics](arc-statistics-cost-followup.md), [lot/fees](arc-lot-cost-arithmetic-followup.md) and [comparison/bootstrap](arc-comparison-monte-carlo-followup.md) follow-ups preserve CV-28–47.
+- Portable conversation artifact sterling_arc_evidence.zip SHA-256 b500a1e403f00ce32a66eeb6cb6ef00270e0716e0e140d0a40f485014e67df38. Includes original 11 harnesses, original logs, prior rerun outputs, requirements, SHA-256 manifest and a fresh aggregate runner. Executed aggregate runner: 185 reproduced comparisons, 110 pass, 75 fail; all 11 counts match recorded outcomes. First runner attempt misparsed a TOTAL line, corrected parser then reran successfully. Archive integrity check passed. Earlier 89 comparisons not rerun. No addition to cumulative distinct counts. Artifact provided in chat, not uploaded to repo.
+- CI recheck: runs 45584238660, 45593534443, 45594585758 returned 36 jobs (19 failed, 2 cancelled, 15 skipped) and no artifacts on returned first pages. Steps empty for jobs 139101647852, 139133590679, 139137214589, 139133590246, 139137248058; all five log calls returned 404 BlobNotFound. CI failure cause unknown. No CI rerun triggered. Local git ls-remote again returned 128, DNS could not resolve github.com. Connected cloud box listed hibernated; not awakened, no billing change or host access claimed.
+- Zero verified canonical closures; 0/10 fully verified readiness gates. Candidate #830/#831/#833 remain separate, unmerged; no application or production changes.
+
+### Finite remaining evidence packages (not new independent defect counts)
+
+| Package | Workstream | Required evidence |
+|---|---|---|
+| E1 Exact candidate integration | W0 | Authorized complete checkout, exact combined SHA and backend/frontend regression, genuine CI logs or local artifacts |
+| E2 Order lifecycle | W1 | Isolated paper/test identities, signal-to-fill-to-exit, partial fills, recovery and broker reconciliation |
+| E3 Risk and funding | W2 | Shared account capital and margin, simultaneous reservations, daily limits, scoped protection and safe refusal |
+| E4 Historical replay | W3 | Authentic provider/contract/calendar history, as-of lot sizes and charges, causal reproducible P&L |
+| E5 Operator workflow | W4 | Create/edit/save/activate/readback, actual runtime mode/refusal and genuine Arc To-do reconciliation |
+| E6 Independent economics | W5 | Frozen walk-forward, holdout and forward evidence, fee/slippage and regime stress; no tuning on holdout |
+
+E1–E6 remain unverified. The inaccessible execution and evidence dependencies, not a finite count of undiscovered bugs, prevent audit closure. The audit-only boundary is unchanged. No new speculative CV IDs added in this checkpoint. Do not treat repeat continuation alone as implementation authorization.
