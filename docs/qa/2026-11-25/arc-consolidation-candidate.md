@@ -78,3 +78,11 @@ Remaining work should proceed as a single consolidated implementation and regres
 - `194c5ad5`: single-instrument SuperTrend shares strict bounded walk-forward parameters, legacy universe flag requires boolean, EMA rejects full-universe requests, and generic strategy catalog identifies research proxies instead of live parity. Added fourteen parameter/API cases. No economic improvement or integrated runtime pass claimed.
 - CI on `8c7e4d4a`: six workflows completed with failure. [CI run 45673833762](https://github.com/nageshmadaram/sterling/actions/runs/45673833762); Python 3.13 backend job 139415943472, Vitest job 139415943524, and frontend type-check job 139415943122 each returned HTTP 404 BlobNotFound on log retrieval. Actual failure cause remains unknown. Existing cloud workspace remains hibernated. No paid workspace activation, real trading or production change.
 - Continue from the remote head of #861; use the 61-record backlog as the completion contract. Prioritize a verified disposable test environment and fix actual failing tests before accumulating additional speculative edits. Do not claim release certification without all acceptance evidence.
+
+
+### Recovery attribution continuation
+
+- `38b517b8`: validate the recovery book shape, exact order identity and tag array before matching; validate every history row against the requested order before forwarding it to the general consumer. A malformed virtual book cannot establish absence; a tag-array-only lost ACK is forwarded with the exact canonical tag. Added eleven pytest cases (not run in the integrated application).
+- Executed isolated Python probes against the exact two committed validation helpers (1440 characters; FNV-1a 109accb2): 13/13 passed, including nine malformed/conflicting cases and four valid cases. These probes do not exercise broker calls, SQLite, recovery fencing, or position mutation.
+- All six workflows on `2b283f5f` failed. CI run 45675025138: Python 3.13 backend, Vitest and frontend type-check logs returned HTTP 404 BlobNotFound on 25 November 2026. Python 3.12 backend was cancelled. Root causes and integrated regression remain unverified.
+- Next prioritize actual isolated full checkout and CI evidence; no claim of canonical backlog closure or release certification.
