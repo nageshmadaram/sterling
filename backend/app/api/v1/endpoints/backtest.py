@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from app.core.auth import UserContext, get_current_user
 from app.core.logging import get_logger
 from app.schemas.backtest import UnifiedBacktestRequest, UnifiedBacktestResult
+from app.services.market_data.replay_history import IST, KITE_INTERVALS, historical_now, validate_history
 
 log = get_logger(__name__)
 router = APIRouter(prefix="/backtest", tags=["backtest"])
@@ -189,7 +190,7 @@ async def _load_backtest_candles(
     user: UserContext,
 ) -> Tuple[List[Dict[str, Any]], str]:
     """Fetch verified provider candles or fail closed. No synthetic or proxy data."""
-    from datetime import datetime, timedelta
+    from datetime import datetime, time, timedelta
 
     if body.instrument_scope != "single" or body.scan_all_stocks:
         raise HTTPException(
@@ -211,6 +212,7 @@ async def _load_backtest_candles(
     resolved_source = "ZERODHA_KITE" if data_provider != "truedata" else "TRUEDATA_V2.6"
 
     owner = _history_owner(user)
+    as_of = historical_now()
     if data_provider == "truedata":
         # The former "-I" aliases are continuous futures, not the requested
         # cash indices. Until exact provider metadata is available, refuse them.
@@ -231,12 +233,13 @@ async def _load_backtest_candles(
                 }
                 if body.timeframe not in tf_map:
                     raise HTTPException(status_code=422, detail="UNSUPPORTED_HISTORICAL_TIMEFRAME")
-                end_dt = datetime.now()
-                start_dt = end_dt - timedelta(days=body.lookback_days + 3)
+                window_start = datetime.combine(
+                    (as_of - timedelta(days=body.lookback_days + 3)).date(), time(9, 15), IST)
+                window_end = min(as_of, datetime.combine(as_of.date(), time(15, 30), IST))
                 bars = await client.get_bars(
                     sym,
-                    start=start_dt.strftime("%y%m%d091500"),
-                    end=end_dt.strftime("%y%m%d153000"),
+                    start=window_start.strftime("%y%m%d%H%M%S"),
+                    end=window_end.strftime("%y%m%d%H%M%S"),
                     interval=tf_map[body.timeframe],
                 )
                 if isinstance(bars, list):
@@ -255,20 +258,17 @@ async def _load_backtest_candles(
             kite_client = None
         if kite_client is not None:
             try:
-                tf_map = {
-                    "1m": "minute", "3m": "3minute", "5m": "5minute",
-                    "15m": "15minute", "30m": "30minute",
-                    "1h": "60minute", "day": "day",
-                }
-                if body.timeframe not in tf_map:
+                if body.timeframe not in KITE_INTERVALS:
                     raise HTTPException(status_code=422, detail="UNSUPPORTED_HISTORICAL_TIMEFRAME")
-                to_date = datetime.now()
-                from_date = to_date - timedelta(days=body.lookback_days + 5)
+                kite_interval, _ = KITE_INTERVALS[body.timeframe]
+                window_start = (as_of - timedelta(days=body.lookback_days + 5)).replace(
+                    hour=0, minute=0, second=0)
+                window_end = as_of
                 payload = await kite_client.get_historical(
                     _KITE_HISTORY_TOKENS[sym],
-                    tf_map[body.timeframe],
-                    from_date.strftime("%Y-%m-%d %H:%M:%S"),
-                    to_date.strftime("%Y-%m-%d %H:%M:%S"),
+                    kite_interval,
+                    window_start.strftime("%Y-%m-%d %H:%M:%S"),
+                    window_end.strftime("%Y-%m-%d %H:%M:%S"),
                 )
                 # KiteClient returns {"candles": [[timestamp, O, H, L, C, V], ...]}.
                 # Reject malformed payloads rather than accepting a partial price series.
@@ -292,34 +292,10 @@ async def _load_backtest_candles(
             status_code=503,
             detail="HISTORICAL_DATA_UNAVAILABLE: provider returned fewer than 20 real bars or could not be reached",
         )
-    # Do not let the engine infer missing timestamps or manufacture volume.
-    import math
-    from zoneinfo import ZoneInfo
-    previous = None
-    for row in candles:
-        try:
-            if not isinstance(row, dict):
-                raise ValueError("invalid candle")
-            raw_ts = row.get("timestamp")
-            if not isinstance(raw_ts, (str, datetime)):
-                raise ValueError("missing timestamp")
-            ts = datetime.fromisoformat(raw_ts.replace("Z", "+00:00")) if isinstance(raw_ts, str) else raw_ts
-            if ts.tzinfo is None:
-                # Both historical adapters request exchange-local dates.
-                ts = ts.replace(tzinfo=ZoneInfo("Asia/Kolkata"))
-            ts = ts.astimezone(ZoneInfo("Asia/Kolkata"))
-            o, h, l, c, v = (float(row[k]) for k in ("open", "high", "low", "close", "volume"))
-            if not all(math.isfinite(x) for x in (o, h, l, c, v)):
-                raise ValueError("non-finite candle")
-            if min(o, h, l, c) <= 0 or l > min(o, c) or h < max(o, c) or v < 0:
-                raise ValueError("invalid OHLCV")
-            if previous is not None and ts <= previous:
-                raise ValueError("duplicate or unordered timestamps")
-            previous = ts
-            row.update(timestamp=ts.isoformat(), open=o, high=h, low=l, close=c, volume=v)
-        except (KeyError, ValueError, TypeError, OverflowError):
-            raise HTTPException(status_code=503, detail="INVALID_HISTORICAL_CANDLE") from None
-    return candles, resolved_source
+    return validate_history(
+        candles, provider=data_provider, symbol=sym, timeframe=body.timeframe,
+        window_start=window_start, window_end=window_end, as_of=as_of,
+    ), resolved_source
 
 
 async def _sized_replay_request(
