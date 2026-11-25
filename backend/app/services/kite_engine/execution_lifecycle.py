@@ -1336,7 +1336,9 @@ async def recover(client, uid: str) -> None:
         if p.account_id == aid:
             await _restore_monitor_subscription(p)
 
-    if candidates:
+    # A real or virtual broker must be observed even when the local journal
+    # is empty; otherwise a failed session can masquerade as clean recovery.
+    if candidates or _live_like(client):
         book = await client.get_orders()
         if not isinstance(book, list) or any(not isinstance(row, dict) for row in book):
             raise ValueError("malformed_broker_order_book")

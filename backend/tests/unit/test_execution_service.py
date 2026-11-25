@@ -341,11 +341,13 @@ async def test_live_generic_cancel_refuses_unknown_order_identity():
 
 
 @pytest.mark.asyncio
-async def test_startup_recovery_clean():
+async def test_startup_recovery_without_broker_cannot_certify_clean():
     service = CanonicalExecutionService()
     res = await service.startup_recovery(uid="u1", account_id="acc1")
     assert res["status"] == "success"
-    assert res["recovery_state"] == "CLEAN"
+    assert res["recovery_state"] == "RECOVERY_REQUIRED"
+    assert "broker observation unavailable" in res["broker_recovery_error"]
+    assert db.get_execution_control(uid="u1", account_id="acc1")["recovery_state"] == "RECOVERY_REQUIRED"
 
 @pytest.mark.asyncio
 async def test_scope_revocation_during_preparation_prevents_broker_send(monkeypatch):

@@ -1608,6 +1608,21 @@ class CanonicalExecutionService:
             return {"status": "error", "recovery_state": "RECOVERY_REQUIRED",
                     "reason": "Recovery broker account identity missing or mismatched"}
 
+        # Establish the durable fence before any recovery read or broker replay.
+        # A locally flat journal is not proof of a reconciled broker account.
+        try:
+            ctrl = db.set_recovery_state(
+                recovery_state="RECOVERY_REQUIRED", reason_code="RECONCILIATION_IN_PROGRESS",
+                reason="Account recovery started; broker evidence not yet certified",
+                uid=uid, account_id=account_id, expected_revision=curr_rev,
+            )
+            curr_rev = ctrl["revision"]
+        except Exception as exc:
+            log.error("Cannot establish startup recovery fence: %s", exc)
+            return {"status": "error", "recovery_state": "RECOVERY_REQUIRED",
+                    "recovery_write_error": True, "reason": "Recovery fence could not be established"}
+        broker_generation = getattr(broker_client, "_account_generation", None)
+
         # 1. Clean orphaned RESERVED intents (no submission claim won, no broker request made)
         unresolved_intents = order_journal.unresolved(uid, account_id=account_id)
         for i in unresolved_intents:
@@ -1615,50 +1630,10 @@ class CanonicalExecutionService:
                 order_journal.cancel_unclaimed_reservation(
                     i.intent_key, reason="Startup recovery expired orphaned reservation")
 
-        # 2. Inspect remaining unresolved journal items, pending projections, protection pending & strict inventory reconciliation state
         from app.services.kite_engine import positions
-        unresolved_intents = order_journal.unresolved(uid, account_id=account_id)
-        pending_projections = order_journal.pending_projection(uid, account_id) if hasattr(order_journal, "pending_projection") else []
-        inventory_reconciliation_required = False
-        try:
-            invs = db.get_inventory_all_strict(account_id, uid)
-            inventory_reconciliation_required = any(inv.get("reconciliation_required") for inv in invs)
-        except Exception as inv_err:
-            log.warning("Strict inventory read failed in startup_recovery: %s", inv_err)
-            inventory_reconciliation_required = True
-
-        protection_pending_present = False
-        positions_read_error = False
-        try:
-            all_positions = positions.open_positions(uid) if hasattr(positions, "open_positions") else []
-            protection_pending_present = any(getattr(p, "protection_pending", False) for p in all_positions)
-        except Exception as pos_err:
-            log.warning("Positions read failed in startup_recovery: %s — treating as recovery required", pos_err)
-            positions_read_error = True
-
-        uncertain = (
-            len(unresolved_intents) > 0
-            or len(pending_projections) > 0
-            or inventory_reconciliation_required
-            or protection_pending_present
-            or positions_read_error
-        )
-
-        if uncertain:
-            try:
-                ctrl = db.set_recovery_state(
-                    recovery_state="RECOVERY_REQUIRED",
-                    reason_code="UNRESOLVED_JOURNAL_INTENTS",
-                    reason=f"Startup found unresolved state: {len(unresolved_intents)} journal intent(s), {len(pending_projections)} pending projection(s), protection_pending={protection_pending_present}, pos_error={positions_read_error}",
-                    uid=uid,
-                    account_id=account_id,
-                )
-                curr_rev = ctrl.get("revision", curr_rev)
-            except Exception as exc:
-                log.warning("Failed to set RECOVERY_REQUIRED: %s", exc)
 
         # 3. Broker Reconciliation: OBSERVE ONLY, NEVER RESUBMIT
-        broker_recovery_error = ""
+        broker_recovery_error = "Authenticated broker observation unavailable" if broker_client is None else ""
         if broker_client is not None:
             try:
                 await recover(broker_client, uid=uid)
@@ -1691,7 +1666,11 @@ class CanonicalExecutionService:
         positions_read_error = False
         try:
             all_positions = positions.open_positions(uid) if hasattr(positions, "open_positions") else []
-            protection_pending_present = any(getattr(p, "protection_pending", False) for p in all_positions)
+            protection_pending_present = any(
+                getattr(p, "protection_pending", False)
+                and getattr(p, "account_id", "") in ("", account_id)
+                for p in all_positions
+            )
         except Exception as pos_err:
             log.warning("Positions read after recover failed in startup_recovery: %s — treating as recovery required", pos_err)
             positions_read_error = True
@@ -1709,6 +1688,11 @@ class CanonicalExecutionService:
         except Exception as exc:
             protection_fault = "protection_health_unavailable"
             log.warning("Recovery protection health read failed: %s", exc)
+        if broker_client is not None and (
+            getattr(broker_client, "_account_id", None) != account_id
+            or getattr(broker_client, "_account_generation", None) != broker_generation
+        ):
+            broker_recovery_error = "Broker account or session changed during recovery"
         remaining_uncertain = remaining_uncertain or bool(protection_fault) or bool(broker_recovery_error)
         recovery_write_error = False
         if remaining_uncertain:

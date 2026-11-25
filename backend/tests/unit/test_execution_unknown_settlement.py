@@ -477,3 +477,45 @@ def test_virtual_absence_cas_refuses_newer_quarantine():
     assert not order_journal.settle_virtual_absence(snapshot)
     current = order_journal.get(intent.intent_key)
     assert current.reconciliation_required and current.order_id == "KNOWN"
+
+
+@pytest.mark.asyncio
+async def test_flat_live_recovery_observes_broker_before_clean():
+    client = BookClient([])
+    result = await CanonicalExecutionService().startup_recovery("u1", "acc1", client)
+    client.get_orders.assert_awaited_once()
+    assert result["recovery_state"] == "CLEAN"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("book", [None, {}, [None]])
+async def test_flat_live_recovery_cannot_certify_malformed_book(book):
+    client = BookClient(book)
+    result = await CanonicalExecutionService().startup_recovery("u1", "acc1", client)
+    assert result["recovery_state"] == "RECOVERY_REQUIRED"
+    assert "malformed_broker_order_book" in result["broker_recovery_error"]
+    assert db.get_execution_control(uid="u1", account_id="acc1")["recovery_state"] == "RECOVERY_REQUIRED"
+
+
+@pytest.mark.asyncio
+async def test_recovery_fence_exists_before_broker_replay(monkeypatch):
+    async def inspect_fence(*args, **kwargs):
+        assert db.get_execution_control(uid="u1", account_id="acc1")["recovery_state"] == "RECOVERY_REQUIRED"
+
+    monkeypatch.setattr("app.services.execution_service.recover", inspect_fence)
+    result = await CanonicalExecutionService().startup_recovery("u1", "acc1", BookClient([]))
+    assert result["recovery_state"] == "CLEAN"
+
+
+@pytest.mark.asyncio
+async def test_recovery_cannot_certify_changed_session(monkeypatch):
+    client = BookClient([])
+    client._account_generation = "old"
+
+    async def change_session(*args, **kwargs):
+        client._account_generation = "new"
+
+    monkeypatch.setattr("app.services.execution_service.recover", change_session)
+    result = await CanonicalExecutionService().startup_recovery("u1", "acc1", client)
+    assert result["recovery_state"] == "RECOVERY_REQUIRED"
+    assert "session changed" in result["broker_recovery_error"]
