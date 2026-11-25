@@ -194,3 +194,28 @@ def test_adaptive_edge_comparison_run(sample_real_candles):
     assert "toxic_trades_avoided" in cmp
     assert "stagnation_exits" in cmp
 
+
+
+def test_monte_carlo_drawdown_includes_starting_equity():
+    from types import SimpleNamespace
+    from app.engines.backtest.unified_engine import _run_monte_carlo
+
+    trades = [SimpleNamespace(net_pnl=-10.0) for _ in range(5)]
+    result = _run_monte_carlo(trades, 100.0, n_sims=10)
+    assert result.p95_max_drawdown_pct == 50.0
+    assert result.mean_return_pct == -50.0
+
+
+def test_monte_carlo_does_not_mutate_numpy_global_rng():
+    from types import SimpleNamespace
+    import numpy as np
+    from app.engines.backtest.unified_engine import _run_monte_carlo
+
+    trades = [SimpleNamespace(net_pnl=float(x)) for x in (-10, 5, 20, -2, 1)]
+    before = np.random.get_state()
+    first = _run_monte_carlo(trades, 100.0, n_sims=10)
+    second = _run_monte_carlo(trades, 100.0, n_sims=10)
+    after = np.random.get_state()
+    assert before[0] == after[0] and np.array_equal(before[1], after[1])
+    assert before[2:] == after[2:]
+    assert first == second
