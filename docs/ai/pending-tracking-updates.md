@@ -617,7 +617,9 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
   ],
   "validation": [
     "Current main and the four historical PR heads rechecked; implementation candidates have 30 distinct changed paths verified using complete repository trees. Candidate CI workflows failed. Backend job log returned BlobNotFound, so cause remains unknown.",
-    "Full suites, database migration and active runtime verification are pending."
+    "Full suites, database migration and active runtime verification are pending.",
+    "The new acknowledged-exit fixture suite went from 9 passed / 28 failed to 37 passed. The reference files were imported directly in a source slice using broker fixtures, an inert unused entry-journal module and a no-op cancellation capability context; full regression is pending.",
+    "Discovered open draft #832 stacked on #830. Verified its two owner-scoped history paths independently and incorporated them without reverting #830."
   ],
   "reconciliation": "Find and update the existing Sterling Arc To-do through the configured Sterling runtime, preserve its history, attach this branch and audit PR #829, save and read back the actual 12-character ID."
 }
