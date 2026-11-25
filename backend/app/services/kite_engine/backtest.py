@@ -311,8 +311,10 @@ def replay_premium_series(
         else:
             exit_i = exit_signal_i + 1
             if exit_i >= n:
-                break  # no subsequent observation to fill a close-derived exit
-            exit_px = float(o[exit_i])
+                exit_i, exit_px = n - 1, float(c[-1])
+                reason = "series-end mark (not a verified executable exit)"
+            else:
+                exit_px = float(o[exit_i])
         if entry_px * qty > starting_capital + sum(t.net_pnl for t in trades):
             i += 1
             continue
@@ -377,9 +379,17 @@ def run_synthetic(
     l = np.asarray(u_low, float)
     c = np.asarray(u_close, float)
     n = len(c)
+    if (not all(len(x) == n for x in (o, h, l, timestamps_ms))
+            or not all(np.isfinite(x).all() for x in (o, h, l, c))
+            or any(np.any(x <= 0) for x in (o, h, l, c))
+            or np.any(l > np.minimum(o, c)) or np.any(h < np.maximum(o, c))
+            or np.any(np.diff(timestamps_ms) <= 0)
+            or not np.isfinite([starting_capital, iv, dte_days, bars_per_day, moneyness_offset_pct]).all()
+            or qty <= 0 or starting_capital <= 0 or iv <= 0 or dte_days <= 0 or bars_per_day <= 0):
+        raise ValueError("invalid synthetic replay inputs")
     trades: List[BacktestTrade] = []
     if n <= cfg.warmup + 2:
-        run = BacktestRun(mode="synthetic", caveat="")
+        run = BacktestRun(mode="synthetic", caveat="Insufficient history for warmed-up signals")
         run.stats, run.equity_curve = _stats_from_trades(trades, starting_capital)
         return run
 
@@ -394,23 +404,50 @@ def run_synthetic(
             i += 1
             continue
         opt_type = "CE" if is_long else "PE"
-        spot0 = float(c[i])
-        # ATM strike shifted by the moneyness offset (signed by direction).
+        signal_i = i
+        entry_i = signal_i + 1
+        if entry_i >= n:
+            break
+        # Strike selection uses the completed signal bar. Execution is at the
+        # next observed open, not the close that generated the signal.
+        spot0 = float(o[entry_i])
         sign = 1.0 if is_long else -1.0
-        strike = round(spot0 * (1.0 + sign * moneyness_offset_pct / 100.0), 0)
-        # exit bar = red-count over the 3 STs (the live exit_mode rule)
+        strike = round(float(c[signal_i]) * (1.0 + sign * moneyness_offset_pct / 100.0), 0)
+        if strike <= 0:
+            raise ValueError("invalid synthetic strike")
         want = 1 if is_long else -1
-        exit_i, reason = _exit_bar(r, i, want, longs, shorts, exit_mode, n, cfg, trail_target, is_stock)
-        # model premium at entry and exit
-        held = exit_i - i
-        entry_dte = dte_days
-        exit_dte = max(0.0, dte_days - held / max(bars_per_day, 1e-9))
-        entry_px = bs_price(spot=spot0, strike=strike, dte_days=entry_dte, iv=iv, option_type=opt_type)
-        exit_px = bs_price(spot=float(c[exit_i]), strike=strike, dte_days=exit_dte, iv=iv, option_type=opt_type)
+        # Model a calendar-time horizon, NOT a listed exchange expiry. Never
+        # keep pricing a zero-DTE contract through later market sessions.
+        expiry_ms = timestamps_ms[entry_i] + dte_days * 86400000
+        last_valid_i = int(np.searchsorted(timestamps_ms, expiry_ms, side="right")) - 1
+        last_valid_i = min(last_valid_i, n - 1)
+        exit_signal_i, reason = _exit_bar(
+            r, signal_i, want, longs, shorts, exit_mode, last_valid_i + 1,
+            cfg, trail_target, is_stock)
+        if reason.startswith("trail breach"):
+            exit_i = exit_signal_i
+            effective = replace(cfg, exit_mode=exit_mode, trail_target=trail_target)
+            level = exits.ratcheted_trail_level(r, "long" if is_long else "short",
+                                              signal_i, exit_i - 1, effective)
+            exit_spot = min(float(o[exit_i]), level) if is_long else max(float(o[exit_i]), level)
+        elif reason == "series end" or exit_signal_i + 1 > last_valid_i:
+            exit_i = last_valid_i
+            exit_spot = float(c[exit_i])
+            reason = "model horizon mark" if last_valid_i < n - 1 else "series-end mark"
+        else:
+            exit_i = exit_signal_i + 1
+            exit_spot = float(o[exit_i])
+        held = exit_i - entry_i
+        exit_dte = max(0.0, (expiry_ms - timestamps_ms[exit_i]) / 86400000)
+        entry_px = bs_price(spot=spot0, strike=strike, dte_days=dte_days, iv=iv, option_type=opt_type)
+        if not np.isfinite(entry_px) or entry_px <= 0 or entry_px * qty > starting_capital + sum(t.net_pnl for t in trades):
+            i += 1
+            continue
+        exit_px = bs_price(spot=exit_spot, strike=strike, dte_days=exit_dte, iv=iv, option_type=opt_type)
         gross = (exit_px - entry_px) * qty
         ch = costs.round_trip(entry_px, exit_px, qty, exit_ms=int(timestamps_ms[exit_i]))
         trades.append(BacktestTrade(
-            entry_ms=int(timestamps_ms[i]), exit_ms=int(timestamps_ms[exit_i]),
+            entry_ms=int(timestamps_ms[entry_i]), exit_ms=int(timestamps_ms[exit_i]),
             direction="long-call" if is_long else "long-put",
             entry_premium=round(entry_px, 2), exit_premium=round(exit_px, 2), qty=qty,
             gross_pnl=round(gross, 2), costs=round(ch, 2), net_pnl=round(gross - ch, 2),
@@ -420,8 +457,10 @@ def run_synthetic(
     run = BacktestRun(
         mode="synthetic",
         caveat=("Premium is MODELED (Black-Scholes, fixed IV "
-                f"{iv:.0%}, theta decay) — not real fills. Tests the SIGNAL over real "
-                "underlying history; not a substitute for live-contract premium."))
+                f"{iv:.0%}, calendar-time theta decay) — not real fills. Next-open entry; "
+                "close-derived exits fill at next open, trail breaches use a gap-aware underlying "
+                "proxy, horizon/series-end exits are marks. Model horizon is not a listed expiry. "
+                "Tests the SIGNAL over underlying history; not live-contract premium evidence."))
     run.trades = trades
     run.stats, run.equity_curve = _stats_from_trades(trades, starting_capital)
     return run
