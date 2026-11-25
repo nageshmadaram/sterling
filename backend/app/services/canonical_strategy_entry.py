@@ -21,35 +21,40 @@ from app.services.execution_service import (
 
 
 async def available_entry_capital(client: Any) -> float:
-    """Fresh F&O capital, with a simulated-balance fallback for paper clients."""
+    """Fresh margins; only legacy instant paper may use its own balance fallback."""
     from app.services.kite_engine.service import available_fo_capital
+    from app.services.simulation.seam import is_instant_paper
 
     try:
-        available = float(await available_fo_capital(client))
+        raw = await available_fo_capital(client)
+        available = 0.0 if isinstance(raw, bool) else float(raw)
     except Exception:
         available = 0.0
     if math.isfinite(available) and available > 0:
         return available
 
-    if getattr(client, "_is_paper", None) is not True:
+    # A virtual exchange has an authoritative margin book, just like live.
+    # Do not replace zero or unreadable margins with a separate observation.
+    if not is_instant_paper(client):
         return 0.0
     reader = getattr(client, "get_balances", None)
     if not callable(reader):
         return 0.0
     try:
         balances = await reader()
+        if not isinstance(balances, (list, tuple)):
+            return 0.0
+        matches = [balance for balance in balances
+                   if str(getattr(balance, "asset", "") or "").strip().lower() == "inr (equity)"]
+        if len(matches) != 1:
+            return 0.0
+        raw = getattr(matches[0], "available", None)
+        if isinstance(raw, bool):
+            return 0.0
+        value = float(raw)
+        return value if math.isfinite(value) and value > 0 else 0.0
     except Exception:
         return 0.0
-    for balance in balances or []:
-        asset = str(getattr(balance, "asset", "") or "").strip().lower()
-        if not asset.startswith("inr (equity)"):
-            continue
-        try:
-            value = float(getattr(balance, "available", 0.0) or 0.0)
-        except (TypeError, ValueError):
-            return 0.0
-        return value if math.isfinite(value) and value > 0 else 0.0
-    return 0.0
 
 
 async def submit_entry(

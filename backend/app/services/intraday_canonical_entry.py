@@ -25,38 +25,10 @@ from app.services.execution_service import (
 
 
 async def _available_entry_capital(client: Any) -> float:
-    """Return capital evidence appropriate to the transport mode.
+    """Share the canonical transport-specific capital evidence contract."""
+    from app.services.canonical_strategy_entry import available_entry_capital
 
-    Live clients must provide fresh broker F&O margins. Explicit paper clients may
-    use the adapter's own simulated equity balance when no authenticated broker
-    session exists; no configured/operator number is accepted as a substitute.
-    """
-    from app.services.kite_engine.service import available_fo_capital
-
-    available = float(await available_fo_capital(client))
-    if available > 0:
-        return available
-
-    if getattr(client, "_is_paper", None) is not True:
-        return 0.0
-
-    get_balances = getattr(client, "get_balances", None)
-    if not callable(get_balances):
-        return 0.0
-    try:
-        balances = await get_balances()
-    except Exception:
-        return 0.0
-
-    for balance in balances or []:
-        asset = str(getattr(balance, "asset", "") or "").strip().lower()
-        if asset.startswith("inr (equity)"):
-            try:
-                simulated = float(getattr(balance, "available", 0.0) or 0.0)
-            except (TypeError, ValueError):
-                return 0.0
-            return simulated if simulated > 0 else 0.0
-    return 0.0
+    return await available_entry_capital(client)
 
 
 async def submit_entry(

@@ -494,3 +494,36 @@ async def test_strategy_bridge_refuses_nonfinite_capital(balance, monkeypatch):
 
     monkeypatch.setattr(service, "available_fo_capital", AsyncMock(return_value=balance))
     assert await bridge.available_entry_capital(SimpleNamespace(_is_paper=False)) == 0.0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("paper,sim,margin,rows,expected,fallback", [
+    (True, True, 0, [("INR (equity)", 100)], 0, False),
+    (True, True, float("nan"), [("INR (equity)", 100)], 0, False),
+    (True, False, 0, [("INR (equity)", 100)], 100, True),
+    (True, False, 0, [("INR (equity)", True)], 0, True),
+    (True, False, 0, [("INR (equity)", 100), ("INR (equity)", 200)], 0, True),
+    (True, False, 0, [("INR (equity) invalid", 100)], 0, True),
+    (True, False, 0, [("INR (equity)", float("inf"))], 0, True),
+    (True, False, 0, 123, 0, True),
+    (False, False, 0, [("INR (equity)", 100)], 0, False),
+    (None, False, 0, [("INR (equity)", 100)], 0, False),
+    (False, False, 100, [("INR (equity)", 200)], 100, False),
+    (True, True, 100, [("INR (equity)", 200)], 100, False),
+    (False, False, True, [("INR (equity)", 200)], 0, False),
+    (True, False, 0, [("INR (commodity)", 100)], 0, True),
+])
+async def test_entry_capital_contract_across_strategy_bridges(
+        monkeypatch, paper, sim, margin, rows, expected, fallback):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    from app.services import canonical_strategy_entry as canonical, intraday_canonical_entry as intraday
+    from app.services.kite_engine import service
+
+    monkeypatch.setattr(service, "available_fo_capital", AsyncMock(return_value=margin))
+    balances = [SimpleNamespace(asset=asset, available=value) for asset, value in rows] if isinstance(rows, list) else rows
+    for reader in (canonical.available_entry_capital, intraday._available_entry_capital):
+        client = SimpleNamespace(_is_paper=paper, _is_simulated=sim,
+                                 get_balances=AsyncMock(return_value=balances))
+        assert await reader(client) == expected
+        assert client.get_balances.await_count == int(fallback)
