@@ -422,3 +422,24 @@ async def test_readiness_never_certifies_invalid_capital(monkeypatch, capital):
     report = await service.check_live_readiness(object(), uid)
     assert report["checks"]["capital"]["status"] == "blocked"
     assert report["ready_for_live"] is False
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("available,expected", [
+    ({"live_balance": True}, 0.0),
+    ({"live_balance": 0, "cash": 10000}, 0.0),
+    ({"live_balance": float("nan")}, 0.0),
+    ({"live_balance": float("inf")}, 0.0),
+    ({"live_balance": -10}, 0.0),
+    ({"live_balance": 1200}, 1200.0),
+    ({"cash": "1200.25"}, 1200.25),
+    ({"live_balance": None, "cash": 100}, 0.0),
+    ({"live_balance": "bad"}, 0.0),
+    ({"cash": True}, 0.0),
+])
+async def test_available_capital_rejects_invalid_or_nonpositive_evidence(available, expected):
+    from types import SimpleNamespace
+
+    client = SimpleNamespace(get_margins=AsyncMock(return_value={"available": available}))
+    assert await service.available_fo_capital(client) == expected
+    client.get_margins.assert_awaited_once_with("equity")

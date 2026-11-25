@@ -552,13 +552,21 @@ MIN_LIVE_CAPITAL_INR = 25000.0  # 1-lot index options
 
 
 async def available_fo_capital(client) -> float:
-    """Available F&O-segment capital (INR) for risk sizing. Falls back to 0 on
-    error — sizing then floors to 1 lot."""
+    """Return finite positive available capital, or zero on invalid evidence.
+
+    A present live_balance is authoritative even when zero. Only an absent
+    live_balance permits the legacy cash-field fallback.
+    """
     try:
         margins = await client.get_margins("equity")
-        # Kite nests available cash under available.live_balance / available.cash.
-        avail = (margins or {}).get("available", {}) if isinstance(margins, dict) else {}
-        return float(avail.get("live_balance") or avail.get("cash") or 0.0)
+        avail = margins.get("available") if isinstance(margins, dict) else None
+        if not isinstance(avail, dict):
+            return 0.0
+        raw = avail["live_balance"] if "live_balance" in avail else avail.get("cash")
+        if isinstance(raw, bool):
+            return 0.0
+        value = float(raw)
+        return value if math.isfinite(value) and value > 0 else 0.0
     except Exception:  # noqa: BLE001
         return 0.0
 
