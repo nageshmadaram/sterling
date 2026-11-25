@@ -24,7 +24,13 @@ def _stub_kite(monkeypatch, client):
 
 @pytest.fixture(autouse=True)
 def _no_real_broker(monkeypatch):
+    from datetime import datetime
+    from app.api.v1.endpoints import backtest
+    from app.services.market_data.replay_history import IST
+
     _stub_kite(monkeypatch, None)
+    monkeypatch.setattr(backtest, "historical_now",
+                        lambda: datetime(2026, 11, 25, 15, 30, tzinfo=IST))
 
 
 def get_client() -> TestClient:
@@ -65,10 +71,11 @@ def _history_bars():
 
     start = datetime(2026, 11, 19, 9, 15)
     candles = []
+    # Two ordinary sessions; never create overnight or post-close fixture bars.
     for i in range(120):
         price = 24500.0 + (i % 13) * 1.5 + i * 0.3
         candles.append({
-            "timestamp": (start + timedelta(minutes=5 * i)).isoformat(),
+            "timestamp": (start + timedelta(days=i // 60, minutes=5 * (i % 60))).isoformat(),
             "open": round(price, 2),
             "high": round(price + 8, 2),
             "low": round(price - 6, 2),
@@ -373,3 +380,32 @@ def test_adaptive_edge_comparison_binds_strategy_before_loading_market_data(monk
     })
     assert response.status_code == 422, response.text
     assert "requires the Adaptive Edge strategy" in response.json()["detail"]
+
+
+@pytest.mark.parametrize("shift,expected", [
+    (-60, "HISTORICAL_CANDLE_OUTSIDE_REQUEST_WINDOW"),
+    (10, "HISTORICAL_CANDLE_OUTSIDE_REQUEST_WINDOW"),
+])
+def test_owner_scoped_loader_rejects_wrong_history_window(monkeypatch, shift, expected):
+    from datetime import datetime, timedelta
+
+    class FakeKite:
+        async def get_historical(self, token, interval, frm, to):
+            assert token == 256265
+            assert interval == "5minute"
+            assert to == "2026-11-25 15:30:00"
+            assert frm == "2026-11-13 00:00:00"
+            rows = _history_bars()
+            for row in rows:
+                row["timestamp"] = (datetime.fromisoformat(row["timestamp"])
+                                    + timedelta(days=shift)).isoformat()
+            return {"candles": [[r[k] for k in ("timestamp", "open", "high", "low", "close", "volume")]
+                                for r in rows]}
+
+    _stub_kite(monkeypatch, FakeKite())
+    response = get_client().post("/api/v1/backtest/unified/run", json={
+        "strategy": "supertrend", "symbol": "NIFTY 50", "data_source": "kite",
+        "timeframe": "5m", "lookback_days": 7, "lot_size": 65})
+    assert response.status_code == 503, response.text
+    assert response.json()["detail"] == expected
+    assert "metrics" not in response.json()
