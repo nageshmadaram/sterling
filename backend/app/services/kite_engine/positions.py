@@ -72,6 +72,7 @@ class OpenPosition:
     mode_policy: dict = field(default_factory=dict)
     opened_ms: int = field(default_factory=lambda: int(time.time() * 1000))
     closed_ms: int = 0
+    calibration_close_event: str = ""  # durable canonical close identity; no legacy backfill
     exit_reason: str = ""
     exit_mode: str = "one_red"  # exit counter chosen at entry time (one_red/two_red/three_red/three_red_signal)
     current_red_count: int = 0  # latest computed red ST lines against this position (updated on scans)

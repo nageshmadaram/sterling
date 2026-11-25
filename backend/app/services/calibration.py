@@ -53,6 +53,41 @@ class CalibrationService:
         self._closed_trades.append({'pnl': pnl_pct, 'regime': regime, 'ts': time.time()})
         self._persist_trade(pnl_pct, regime)
 
+    def record_trade_once(self, event_key: str, pnl_pct: float, regime: str) -> bool:
+        """Atomic durable deduplication of canonical position-close samples.
+
+        Existing legacy records have no event identity and are not backfilled.
+        """
+        if not event_key or not math.isfinite(pnl_pct) or not regime:
+            raise ValueError("invalid_calibration_event")
+        with self._conn() as c:
+            c.execute("PRAGMA synchronous=FULL")
+            c.execute("BEGIN IMMEDIATE")
+            c.execute("""CREATE TABLE IF NOT EXISTS calibration_close_events (
+                event_key TEXT PRIMARY KEY, pnl_pct REAL NOT NULL, regime TEXT NOT NULL
+            )""")
+            prior = c.execute("SELECT pnl_pct,regime FROM calibration_close_events WHERE event_key=?",
+                              (event_key,)).fetchone()
+            if prior is not None:
+                if prior["pnl_pct"] != pnl_pct or prior["regime"] != regime:
+                    raise ValueError("calibration_event_conflict")
+            else:
+                c.execute("INSERT INTO calibration_close_events VALUES (?,?,?)",
+                          (event_key, pnl_pct, regime))
+                c.execute("INSERT INTO calibration_trades (pnl_pct,regime) VALUES (?,?)",
+                          (pnl_pct, regime))
+        # Refresh from committed rows rather than appending a duplicate on replay.
+        self._refresh_closed_trades()
+        return True
+
+    def _refresh_closed_trades(self) -> None:
+        with self._conn() as c:
+            rows = c.execute("SELECT pnl_pct,regime FROM calibration_trades ORDER BY id DESC LIMIT ?",
+                             (self.WIN_RATE_N,)).fetchall()
+        self._closed_trades = deque(
+            ({"pnl": row["pnl_pct"], "regime": row["regime"], "ts": 0} for row in reversed(rows)),
+            maxlen=self.WIN_RATE_N)
+
     MIN_TRADES_FOR_WIN_RATE = 10
 
     def win_rate(

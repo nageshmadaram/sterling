@@ -447,7 +447,24 @@ def quarantine_evidence(intent_key: str, *, order_id: str, reason: str) -> Inten
         return _get(conn, intent_key)
 
 
-def durable_projection_evidence(intent_key: str) -> Optional[Dict[str, Any]]:
+def pending_charge_quotes(uid: str, account_id: str, limit: int = 50) -> list[Intent]:
+    """Bounded terminal journal orders with ledger increments lacking a cost quote."""
+    _ready()
+    with db._conn() as conn:
+        rows = conn.execute("""SELECT i.* FROM kite_order_intents i
+            WHERE i.uid=? AND i.account_id=? AND i.strategy_id='sterling-kite'
+              AND i.state IN ('FILLED','CANCELLED') AND i.reconciliation_required=0
+              AND i.observed_quantity>0 AND EXISTS (
+                  SELECT 1 FROM kite_execution_increments f
+                  WHERE f.account_id=i.account_id AND f.uid=i.uid
+                    AND f.symbol=i.symbol AND f.exchange=i.exchange AND f.order_id=i.order_id
+                    AND (f.fees_source IS NULL OR f.fees_source=''))
+            ORDER BY i.updated_ms DESC, i.intent_key LIMIT ?""",
+            (uid, account_id, limit)).fetchall()
+    return [_row(row) for row in rows]
+
+
+def durable_projection_evidence(intent_key: str, *, require_pending: bool = True) -> Optional[Dict[str, Any]]:
     """Return original accepted broker evidence for the current pending version.
 
     Do not synthesize a broker event from journal totals: original identity and
@@ -457,7 +474,7 @@ def durable_projection_evidence(intent_key: str) -> Optional[Dict[str, Any]]:
     _ready()
     with db._conn() as conn:
         current = _get(conn, intent_key)
-        if not current.projection_pending or current.reconciliation_required or current.state not in TERMINAL:
+        if (require_pending and not current.projection_pending) or current.reconciliation_required or current.state not in TERMINAL:
             return None
         expected = {"FILLED": "COMPLETE", "CANCELLED": "CANCELLED", "REJECTED": "REJECTED"}.get(current.state)
         if not expected or not current.order_id:

@@ -472,6 +472,51 @@ def exchange_ms(order: dict) -> int:
         return 0
 
 
+async def _settle_order_charge_quote(client, *, uid: str, aid: str, symbol: str,
+                                    exchange: str, order_id: str, order: dict):
+    """One order-scoped broker cost quote, not a contract note or cash debit."""
+    import math
+    if client is None or not _live_like(client) or account_id(client) != aid:
+        return None
+    charges = getattr(client, "order_charges", None)
+    if not callable(charges):
+        return None
+    qty = exact_quantity(order.get("filled_quantity"))
+    price = float(order.get("average_price") or 0)
+    if not qty or not math.isfinite(price) or price <= 0:
+        return None
+    req = {
+        "order_id": order_id, "exchange": exchange, "tradingsymbol": symbol,
+        "transaction_type": str(order.get("transaction_type") or "").upper(),
+        "variety": str(order.get("variety") or "regular"),
+        "product": str(order.get("product") or "NRML"),
+        "order_type": str(order.get("order_type") or "MARKET"),
+        "quantity": qty, "average_price": price,
+    }
+    if req["transaction_type"] not in ("BUY", "SELL") or not positions.broker_product(req["product"]):
+        return None
+    generation = str(getattr(client, "_account_generation", "") or "")
+    rows = await charges([req])
+    if (account_id(client) != aid or str(getattr(client, "_account_generation", "") or "") != generation
+            or not isinstance(rows, list) or len(rows) != 1 or not isinstance(rows[0], dict)):
+        return None
+    row = rows[0]
+    for key in ("order_id", "exchange", "tradingsymbol", "transaction_type", "product"):
+        if key in row and str(row[key]) != str(req[key]):
+            return None
+    if "quantity" in row and exact_quantity(row["quantity"]) != qty:
+        return None
+    if "average_price" in row and float(row["average_price"]) != price:
+        return None
+    raw_total = row["charges"]["total"]
+    if type(raw_total) not in (int, float) or not math.isfinite(raw_total) or raw_total < 0:
+        return None
+    total = float(raw_total)
+    inv = fill_ledger.apply_fees(account_id=aid, uid=uid, symbol=symbol, order_id=order_id,
+                                 fees=total, source="broker", expected_quantity=qty)
+    return total if inv is not None else None
+
+
 async def apply_broker_charges(client, uid: str, p,
                                 order_id: str, order: dict) -> None:
     """Ask the broker what this order actually cost and record it against the fills.
@@ -482,30 +527,64 @@ async def apply_broker_charges(client, uid: str, p,
     must not disturb an exit that has already happened. ``Inventory.fees_complete``
     is what says whether the figure is net.
     """
-    if client is None or not _live_like(client):
-        return
-    charges = getattr(client, "order_charges", None)
-    if charges is None:
-        return
     try:
-        rows = await charges([{
-            "order_id": order_id, "exchange": p.exchange, "tradingsymbol": p.symbol,
-            "transaction_type": str(order.get("transaction_type") or "").upper(),
-            "variety": str(order.get("variety") or "regular"),
-            "product": str(order.get("product") or "NRML"),
-            "order_type": str(order.get("order_type") or "MARKET"),
-            "quantity": int(order.get("filled_quantity") or 0),
-            "average_price": float(order.get("average_price") or 0.0)}])
-        total = float((rows or [{}])[0].get("charges", {}).get("total") or 0.0)
-        if total <= 0:
-            return
-        fill_ledger.apply_fees(account_id=p.account_id, uid=uid, symbol=p.symbol,
-                               order_id=order_id, fees=total, source="broker")
-        _journal.st_charges(uid, p, order_id, total, str(order_id) == str(p.order_id))
+        total = await _settle_order_charge_quote(
+            client, uid=uid, aid=p.account_id, symbol=p.symbol, exchange=p.exchange,
+            order_id=order_id, order=order)
+        if total is not None:
+            _journal.st_charges(uid, p, order_id, total, str(order_id) == str(p.order_id))
     except Exception as exc:  # noqa: BLE001
-        state.log(uid, "info",
-                  f"{p.symbol}: broker charges for #{order_id} unavailable ({exc}); "
-                  f"realized PnL stays gross of costs")
+        state.log(uid, "info", f"{p.symbol}: broker charge quote for #{order_id} unavailable ({exc})")
+
+
+async def _recover_missing_charges(client, uid: str, aid: str) -> None:
+    """Retry canonical terminal cost quotes independently of position projection."""
+    if not _live_like(client) or not callable(getattr(client, "order_charges", None)):
+        return
+    for intent in journal.pending_charge_quotes(uid, aid):
+        try:
+            raw = journal.durable_projection_evidence(intent.intent_key, require_pending=False)
+            if raw is None or positions.broker_product(raw.get("product")) != _intent_product(intent):
+                continue
+            await _settle_order_charge_quote(client, uid=uid, aid=aid, symbol=intent.symbol,
+                exchange=intent.exchange, order_id=intent.order_id, order=raw)
+        except Exception as exc:
+            state.log(uid, "info", f"{intent.symbol}: deferred charge quote unavailable ({exc})")
+
+
+def _record_canonical_close(p) -> bool:
+    """Record full-generation gross return only from attributed signed increments."""
+    import math
+    if not p.calibration_close_event or p.qty != 0 or p.status != positions.CLOSED:
+        return False
+    if not p.order_id or set(p.qty_by_order) != {p.order_id} or not p.exit_fills:
+        return False
+    entry_qty = p.qty_by_order[p.order_id]
+    if entry_qty <= 0 or sum(p.exit_fills.values()) != entry_qty:
+        return False
+    increments = fill_ledger.increments(p.uid, account_id=p.account_id, symbol=p.symbol)
+    expected = {p.order_id: entry_qty, **p.exit_fills}
+    if p.order_id in p.exit_fills:
+        return False
+    values = {}
+    direction = 1 if p.direction == "long" else -1 if p.direction == "short" else 0
+    if not direction:
+        return False
+    for oid, qty in expected.items():
+        rows = [r for r in increments if r["order_id"] == oid]
+        sign = direction if oid == p.order_id else -direction
+        if (not rows or any(r["exchange"] != p.exchange or r["signed_quantity"] * sign <= 0 for r in rows)
+                or sum(r["signed_quantity"] for r in rows) != qty * sign):
+            return False
+        value = math.fsum(abs(r["signed_quantity"]) * r["price"] for r in rows)
+        if not math.isfinite(value) or value <= 0:
+            return False
+        values[oid] = value
+    entry = values[p.order_id]
+    exit_value = math.fsum(values[oid] for oid in p.exit_fills)
+    pnl_pct = direction * (exit_value - entry) / entry * 100.0
+    return bool(positions._calibration_provider().record_trade_once(
+        p.calibration_close_event, pnl_pct, str(p.vehicle or "unknown")))
 
 
 def _book_entry(uid: str, account_id: str, intent, order: dict) -> bool:
@@ -810,15 +889,13 @@ async def consume_order(client, uid: str, order: dict, *, recovering: bool = Fal
                         p.protection_pending_ms = p.protection_pending_ms or int(time.time() * 1000)
                     if not p.closed_ms:
                         p.closed_ms = int(time.time() * 1000)
+                    if not was_closed and filled:
+                        from hashlib import sha256
+                        import json
+                        p.calibration_close_event = sha256(json.dumps(
+                            ["supertrend-close-v1", uid, aid, p.exchange, p.symbol,
+                             p.order_id, p.opened_ms], separators=(",", ":")).encode()).hexdigest()
                 positions.persist_strict(uid)
-                if not was_closed and p.status == positions.CLOSED:
-                    # CLAUDE.md invariant: record_trade() on EVERY SuperTrend close.
-                    # This journal-owned close never passes through positions.close().
-                    total = int(latest.filled_quantity or 0)
-                    exit_avg = float(latest.filled_value) / total if total > 0 else 0.0
-                    positions.record_calibration(
-                        p, float(p.fill_price or p.entry_premium or 0.0), exit_avg,
-                        str(p.exit_reason or "broker exit"))
 
                 if filled > 0:
                     avg_exit = (
@@ -875,6 +952,13 @@ async def consume_order(client, uid: str, order: dict, *, recovering: bool = Fal
                             )
             if latest.state in journal.TERMINAL and p and filled > 0:
                 await apply_broker_charges(client, uid, p, oid, order)
+            if p and p.calibration_close_event and p.status == positions.CLOSED:
+                try:
+                    if not _record_canonical_close(p):
+                        raise ValueError("calibration_generation_evidence_incomplete")
+                except Exception as exc:
+                    state.log(uid, "order_failed", f"{symbol}: calibration settlement pending ({exc})")
+                    return True
             journal.mark_projected(intent.intent_key, latest.projection_version)
             return True
 
@@ -1242,6 +1326,8 @@ async def recover(client, uid: str) -> None:
                           "settled as not sent")
             else:
                 state.log(uid, "order_failed", f"{intent.symbol}: broker entry unresolved; no resubmission")
+
+    await _recover_missing_charges(client, uid, aid)
 
     # Re-read outstanding exit and projection state after replay, rather than
     # using the pre-recovery snapshot to decide whether another stop is safe.

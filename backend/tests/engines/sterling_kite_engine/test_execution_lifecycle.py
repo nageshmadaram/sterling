@@ -382,6 +382,14 @@ class _CalibrationRecorder:
     def record_trade(self, pnl_pct, regime):
         self.trades.append((pnl_pct, regime))
 
+    def record_trade_once(self, event_key, pnl_pct, regime):
+        if not hasattr(self, "events"):
+            self.events = set()
+        if event_key not in self.events:
+            self.events.add(event_key)
+            self.record_trade(pnl_pct, regime)
+        return True
+
 
 @pytest.mark.asyncio
 async def test_journal_owned_exit_records_calibration_exactly_once(setup):
@@ -799,3 +807,46 @@ async def test_terminal_observation_recovers_after_broker_day_book_rollover(setu
     await life.recover(client, "u")
     assert positions.get("u", "OPT").qty == 100
     assert not journal.get(intent.intent_key).projection_pending
+
+
+@pytest.mark.asyncio
+async def test_missing_terminal_fee_quote_recovered_after_projection(setup):
+    intent, order, client, _ = setup
+    client.order_charges = AsyncMock(side_effect=RuntimeError("temporary quote failure"))
+    await life.consume_order(client, "u", order)
+    assert not journal.get(intent.intent_key).projection_pending
+    assert life.fill_ledger.inventory("account", "u", "OPT").realized_is_gross
+    client.order_charges = AsyncMock(return_value=[{"charges": {"total": 21.5}}])
+    await life.recover(client, "u")
+    inv = life.fill_ledger.inventory("account", "u", "OPT")
+    assert inv.fees == pytest.approx(21.5) and inv.fees_complete
+    await life.recover(client, "u")
+    assert client.order_charges.await_count == 1
+
+
+@pytest.mark.asyncio
+async def test_canonical_close_calibration_retry_after_persisted_close(setup, monkeypatch, tmp_path):
+    from app.services.calibration import CalibrationService
+    _, entry, client, _ = setup
+    await life.consume_order(client, "u", entry)
+    intent, order = _exit_intent_order()
+    order = {**order, "status": "COMPLETE", "filled_quantity": 100}
+    recorder = CalibrationService(str(tmp_path / "calibration.db"))
+    original = recorder.record_trade_once
+    def unavailable(*args):
+        raise RuntimeError("calibration store unavailable")
+    monkeypatch.setattr(recorder, "record_trade_once", unavailable)
+    positions.set_calibration_provider(lambda: recorder)
+    try:
+        await life.consume_order(client, "u", order)
+        assert positions.get("u", "OPT").status == positions.CLOSED
+        assert journal.get(intent.intent_key).projection_pending
+        positions.reset("u")
+        monkeypatch.setattr(recorder, "record_trade_once", original)
+        await life.consume_order(client, "u", order)
+        assert not journal.get(intent.intent_key).projection_pending
+        assert recorder.trade_count() == 1
+        await life.consume_order(client, "u", order)
+        assert recorder.trade_count() == 1
+    finally:
+        positions.set_calibration_provider(None)
