@@ -63,10 +63,10 @@ def test_unified_kite_source_with_explicit_stub_provider():
     client = get_client()
 
     class FakeKite:
-        async def get_historical(self, *, token, interval, from_date, to_date):
+        async def get_historical(self, token, interval, frm, to):
             assert token == 256265
             assert interval == "5minute"
-            return _history_bars()
+            return {"candles": [[r[k] for k in ("timestamp", "open", "high", "low", "close", "volume")] for r in _history_bars()]}
 
     client.app.state.kite_client = FakeKite()
     payload = {
@@ -187,9 +187,9 @@ def test_run_adaptive_edge_compare_endpoint_with_stub_market_history():
     client = get_client()
 
     class FakeKite:
-        async def get_historical(self, *, token, interval, from_date, to_date):
+        async def get_historical(self, token, interval, frm, to):
             assert token == 256265
-            return _history_bars()
+            return {"candles": [[r[k] for k in ("timestamp", "open", "high", "low", "close", "volume")] for r in _history_bars()]}
 
     client.app.state.kite_client = FakeKite()
     payload = {
@@ -261,3 +261,36 @@ def test_ema_unified_backtest_rejects_added_modes_before_market_access(monkeypat
         assert 'EMA_ORIGINAL_DAILY_WEEKLY_ONLY' in response.text
 
 
+
+
+def test_kite_malformed_history_rejected_without_metrics():
+    class FakeKite:
+        async def get_historical(self, token, interval, frm, to):
+            rows = [[r[k] for k in ("timestamp", "open", "high", "low", "close", "volume")]
+                    for r in _history_bars()]
+            rows[10] = rows[10][:5]
+            return {"candles": rows}
+
+    client = get_client()
+    client.app.state.kite_client = FakeKite()
+    response = client.post("/api/v1/backtest/unified/run", json={
+        "strategy": "supertrend", "symbol": "NIFTY 50", "data_source": "kite", "lot_size": 65})
+    assert response.status_code == 503, response.text
+    assert response.json()["detail"] == "INVALID_HISTORICAL_CANDLE"
+    assert "metrics" not in response.json()
+
+
+def test_kite_duplicate_history_rejected_without_metrics():
+    class FakeKite:
+        async def get_historical(self, token, interval, frm, to):
+            rows = [[r[k] for k in ("timestamp", "open", "high", "low", "close", "volume")]
+                    for r in _history_bars()]
+            rows[10][0] = rows[9][0]
+            return {"candles": rows}
+
+    client = get_client()
+    client.app.state.kite_client = FakeKite()
+    response = client.post("/api/v1/backtest/unified/run", json={
+        "strategy": "supertrend", "symbol": "NIFTY 50", "data_source": "kite", "lot_size": 65})
+    assert response.status_code == 503, response.text
+    assert response.json()["detail"] == "INVALID_HISTORICAL_CANDLE"
