@@ -155,3 +155,57 @@ CV-12 (conditional account-identity boundary): direct register/get key by uid+sy
 CV-13 (protection recovery source-level review): _protect acquires account/user/symbol PROTECTION lease before _place_protection. _reconcile_pending_protection STOP_ACTIVE path invokes _place_protection directly despite its caller-owns-lease contract; recover calls it for account-owned pending rows. Possible same-trigger concurrent MODIFY with stale quantities or stop values, not confirmed duplicate creation. STOP_ABSENT path clears id/pending and calls lease-protected _protect. Unknown-id path retains uncertainty and requests halt; do not weaken it. Verify actual lower-level serialization, lease ownership, active exit claim, stale snapshot and partial-fill quantity before any repair. No broker fault-injection result yet.
 
 Cumulative targeted defect probes across four audit batches: 31 total, 14 pass, 17 fail. No overall app pass-rate claim, no new independent canonical defect count. Exact checkout/CI root cause, protection race integration, actual account isolation, and economic evidence remain unverified. Preserve all G0–G9 gates as not fully passed and the 61 canonical investigation records pending deduplicated reconciliation.
+
+
+## Continuation — CV-13 protection serialization and lease behavior
+
+Reopened actual sterlingaudit.docx with python-docx. Section 3 remains audit/discovery/documentation only. Main b535eca9bbcfc840f6f421404b0b447d9b925552 and implementation PR heads #830 5ffff987fc56800630b7bdcfaf061f6c912d8709, #831 f8ef31de48c10d2f143691eeb96d9bb4c672e219, #833 861c05c1fcdf63112bfc9facca635c5bb11a5e6e unchanged.
+
+Executed ten controlled comparisons in Python using an isolated temporary SQLite database and a simulated recovery callback, **8 passed, 2 failed against proposed serialization invariants**. No real broker call, production DB, actual concurrent process test or production state mutation. Three fragments matched exact character counts/FNV-1a:
+- execution_lease.py acquire 1610/7e811b7c; release 459/b5e43e79. Local transaction adapter reproduces BEGIN IMMEDIATE, SQLite FULL synchronous, separate connections; clock and owner generator injected.
+- execution_lifecycle.py blob 44e9fcd79a999d4f7ccd52b1a83c3fdef99fcef2, STOP_ACTIVE/STOP_ABSENT branch 815/7cc77ef8. Callback stubs record intended route, not actual GTT writes.
+
+| Test | Observed | Outcome |
+|---|---|---|
+| First protection acquisition | Owner acquired | PASS |
+| Second same-scope acquisition before expiry | None | PASS |
+| Wrong owner release | False | PASS |
+| EXIT acquisition with existing PROTECTION lease, same account/user/symbol | Both leases granted | FAIL against proposed mutual exclusion |
+| Expired lease takeover | New owner | PASS |
+| Old owner release after takeover | False | PASS |
+| STOP_ACTIVE recovery while protection lease held elsewhere (fixture exit claim also present) | Direct modification callback invoked with trigger 17, qty 40 | FAIL against proposed recovery serialization |
+| Unknown stop verdict | No write callback | PASS |
+| STOP_ABSENT verdict | Clears id, invokes normal protection route | PASS |
+| New owner's release | True | PASS |
+
+CV-13 extension: exact scope-key SQL permits EXIT and PROTECTION independently. This may be deliberate architecture with separate durable exit claims; it is not itself a proven defect. Recovery STOP_ACTIVE path skips the normal _protect lease and exit-claim checks before _place_protection, whose contract requires ownership. protective_stop.move_stop independently verifies broker inventory and fresh reference price, then calls modify_gtt; inspected Kite transport and capability guard validate operation authority, not this lease. These controls reduce risk but do not by themselves establish serialization of recovery vs concurrent exit or stale snapshot updates. No claim of actual concurrent broker mutation. Lease expiry takeover works as designed; if old holder continues after TTL, stale-owner release prevention alone is not fencing of subsequent sends. Require actual concurrent workers, durable revision/fence, final ownership and residual-quantity checks, lost acknowledgement and active-exit scenarios. Verify remaining broker transport and state guards before changing policy. Keep unknown-trigger refusal and reduction paths intact. Map to existing execution/protection reconciliation findings; no new canonical count.
+
+Prior four reported targeted probe batches 31 (14 pass, 17 fail); latest ten (8 pass, 2 failed proposed invariants). Cumulative reported targeted comparisons 41 (22 pass, 19 fail), not overall regression rate and not all failures proven bugs. Earlier results not rerun in this turn.
+
+## Mode-specific acceptance evidence matrix (active originators only)
+
+Verified source declaration in lane_registry.py: five SuperTrend and five Snapback LIVE_MINIMUM lanes, not live authorization. Gamma scenarios in historical report are research configurations, not evidence of live support across all horizons. Price Rules documented live-only exact long index option plans, NFO/BFO NRML; no generic five-mode declaration. Do not manufacture lane counts or economic performance.
+
+| Originator / mode | Historical report evidence (not corrected replay) | Required mode-specific acceptance beyond shared G0–G9 | Status |
+|---|---|---|---|
+| SuperTrend ultra | OOS 985, -2.96 bps mean | 1m closed HA, 20m deadline; minute/tick execution and fees | Not verified |
+| SuperTrend scalp | OOS 250, -1.47 bps mean | 1/3/5m, 90m, daily caps and partial-stop resize | Not verified |
+| SuperTrend intraday | OOS 85, -4.82 bps mean | 5/15/30m, 15:20 deadline, no carry; exact close/cost proof | Not verified |
+| SuperTrend overnight | OOS 24, -13.79 bps mean | 30/60m, listed expiry, 3-session limit, no closed-session gap; broker stop | Not verified |
+| SuperTrend swing | OOS 24, -22.41 bps mean | 60m, session deadline, trailing/expiry; crash-safe calibration | Not verified |
+| Snapback ultra | 8 option contracts, 190 trades, INR 19944 modeled execution net | 1m reversal, 20m deadline, causal synchronized candles and actual costs | Not verified |
+| Snapback scalp | 8 contracts, 190 trades, INR 19630 modeled execution net | 1/3/5m reversal, daily-loss/cooldown/cap, partial fills | Not verified |
+| Snapback intraday | 11 contracts, 0 trades | 5/15/30m, warmup, refusal waterfall, intraday deadline | Not verified |
+| Snapback overnight | 9 contracts, 0 trades | 30/60m, expiry/gap and 3-session limit, actual option data | Not verified |
+| Snapback swing | Modeled gate-on/no-hedge 69 trades, INR 323144 one-lot aggregate | Daily signal, paired hedge fills, margin, separate modeled and observed evidence | Not verified |
+| Gamma auto | One signal, INR -530.4 | Resolve actual hold policy and ENTRY eligibility; exact contract/OI/quote evidence | Not verified |
+| Gamma ultra | Same signal, INR -1362 | Verify live support/refusal, no assumed parity | Not verified |
+| Gamma scalp | Same signal, INR -1362 | Verify live support/refusal and protection | Not verified |
+| Gamma intraday | Same signal, INR -1362 | Entry cutoff, actual depth/funding, broker stop/exit, forced flat | Not verified |
+| Gamma overnight | Same signal, INR 3469.2 | Prove carry eligibility or explicit refusal; not evidence of positive expectancy | Not verified |
+| Gamma swing | Same signal, INR -530.4 | Verify declared capability/refusal and calendar | Not verified |
+| Price Rules manual/conditional | No comparable strategy replay verified | Revision/account/condition, one-shot dispatch, partial exit 25/50/75/100, owned GTT cancellation/recovery | Not verified |
+
+Sources pinned main: [SuperTrend mode report](https://github.com/nageshmadaram/sterling/blob/b535eca9bbcfc840f6f421404b0b447d9b925552/docs/operations/supertrend_mode_sweep_2026-10-22.json) (3 bps modeled costs; all five accepted=false; underlying returns, not option account returns); [Snapback mode report](https://github.com/nageshmadaram/sterling/blob/b535eca9bbcfc840f6f421404b0b447d9b925552/docs/operations/snapback_timeframes_backtest_2026-10-22.json) (observed option candles with modeled fills; no-trade is not proof of no opportunity); [Gamma report](https://github.com/nageshmadaram/sterling/blob/b535eca9bbcfc840f6f421404b0b447d9b925552/docs/operations/gamma_modes_backtest_2026-10-21.json) (15 listed sessions, one signal reused across six cases, incomplete coverage, 1% each-leg slippage and INR60 fixed charge); [Price Rules](https://github.com/nageshmadaram/sterling/blob/b535eca9bbcfc840f6f421404b0b447d9b925552/docs/price-rules.md). These are historical reports; no new market replay, no new actual realized returns.
+
+Shared acceptance for every applicable row: immutable data/config identity, causal chronology, exact contract, no unauthorized exposure, partial-fill delta/idempotence, loss budget/margin/costs, stop ownership, reconciliation/recovery, per-tenant isolation, marked vs realized results, statistical sufficiency, exact-head integrated tests. 17 assessment rows, not 17 live lanes; none verified. Per-mode complete A–Q reports and live Arc To-do reconciliation still pending. No executable changes, no merge, deployment or production orders.
