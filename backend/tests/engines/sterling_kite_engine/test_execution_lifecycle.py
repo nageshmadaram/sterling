@@ -669,3 +669,52 @@ async def test_recovery_rejects_wrong_account_before_probe(setup, monkeypatch):
     await life._reconcile_pending_protection(client, p)
     probe.assert_not_awaited()
     assert p.gtt_id == 42 and p.protection_pending
+
+
+@pytest.mark.asyncio
+async def test_trail_refuses_while_exit_owns_contract(setup, monkeypatch):
+    _, order, client, _ = setup
+    await life.consume_order(client, "u", order)
+    p = positions.get("u", "OPT")
+    move = AsyncMock(return_value=True)
+    monkeypatch.setattr(protective_stop, "move_stop", move)
+    with life.execution_lease.guard(life.execution_lease.EXIT,
+            account_id="account", uid="u", symbol="OPT") as token:
+        assert token
+        assert not await life.tighten_protection(client, p, 105)
+    move.assert_not_awaited()
+    assert p.stop_premium == 100 and not p.protection_pending
+
+
+@pytest.mark.asyncio
+async def test_unconfirmed_trail_keeps_durable_pending_fence(setup, monkeypatch):
+    _, order, client, _ = setup
+    await life.consume_order(client, "u", order)
+    p = positions.get("u", "OPT")
+    async def refused(*args, **kwargs):
+        kwargs["before_submit"]()
+        assert p.protection_pending and p.stop_premium == 105
+        return False
+    monkeypatch.setattr(protective_stop, "move_stop", refused)
+    assert not await life.tighten_protection(client, p, 105)
+    assert p.protection_pending and p.stop_premium == 105
+    positions.reset("u")
+    loaded = positions.get("u", "OPT")
+    assert loaded.protection_pending and loaded.stop_premium == 105 and loaded.gtt_id == 42
+
+
+@pytest.mark.asyncio
+async def test_trail_checks_snapshot_at_actual_modify_boundary(setup, monkeypatch):
+    _, order, client, _ = setup
+    await life.consume_order(client, "u", order)
+    p = positions.get("u", "OPT")
+    writes = []
+    async def changed(*args, **kwargs):
+        p.qty = 60
+        positions.persist_strict("u")
+        kwargs["before_submit"]()
+        writes.append(True)
+        return True
+    monkeypatch.setattr(protective_stop, "move_stop", changed)
+    assert not await life.tighten_protection(client, p, 105)
+    assert not writes and p.protection_pending and p.qty == 60

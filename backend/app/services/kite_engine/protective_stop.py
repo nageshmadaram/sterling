@@ -496,7 +496,8 @@ async def place_stop(client, *, tradingsymbol: str, exchange: str, qty: int,
 async def move_stop(client, *, trigger_id: int, tradingsymbol: str, exchange: str,
                     qty: int, trigger_premium: float, last_price: float,
                     direction: str = "long", target_premium: float = 0.0,
-                    product: str = "", tick_size: float = 0.05) -> bool:
+                    product: str = "", tick_size: float = 0.05,
+                    before_submit: Optional[Callable[[], None]] = None) -> bool:
     """Trail a GTT only while its full exit quantity still exists at the broker."""
     if trigger_id <= 0 or trigger_premium <= 0:
         return False
@@ -527,6 +528,8 @@ async def move_stop(client, *, trigger_id: int, tradingsymbol: str, exchange: st
         log.warning("kite protective GTT modify refused for %s: rounded stop or target already breached; exit reconciliation required", tradingsymbol)
         return False
     try:
+        if before_submit is not None:
+            before_submit()
         await client.modify_gtt(trigger_id, **request)
         return True
     except Exception as exc:  # noqa: BLE001

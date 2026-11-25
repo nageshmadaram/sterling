@@ -359,6 +359,17 @@ async def _resize_broker_stop(client, uid: str, p: pos.OpenPosition, old_qty: in
                 or p.exit_order_id or (p.account_id and life._unsettled_exit_exists(
                     uid, p.account_id, p.symbol, p.exchange))):
             return False
+        def before_submit():
+            if p.account_id:
+                pos.verify_current(uid)
+                if not execution_lease.renew(execution_lease.PROTECTION, account_id=p.account_id,
+                                             uid=uid, symbol=p.symbol, owner=token):
+                    raise RuntimeError("protection_lease_expired")
+            if (not life._protection_current(p, requested) or p.status != pos.OPEN
+                    or p.exit_order_id or (p.account_id and life._unsettled_exit_exists(
+                        uid, p.account_id, p.symbol, p.exchange))):
+                raise RuntimeError("protection_request_stale")
+
         with canonical_broker_capability(
             f"resize-protection:{p.account_id or 'paper'}:{p.symbol}",
             intent=INTENT_PROTECT,
@@ -369,7 +380,7 @@ async def _resize_broker_stop(client, uid: str, p: pos.OpenPosition, old_qty: in
                 last_price=float(p.fill_price or p.entry_premium or p.stop_premium),
                 direction=p.direction,
                 target_premium=float(getattr(p, "target_premium", 0.0) or 0.0),
-                product=product)
+                product=product, before_submit=before_submit)
         if p.account_id and not execution_lease.renew(
                 execution_lease.PROTECTION, account_id=p.account_id,
                 uid=uid, symbol=p.symbol, owner=token):

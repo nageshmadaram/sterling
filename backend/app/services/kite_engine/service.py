@@ -2758,86 +2758,46 @@ async def _update_open_position_trails(client, uid: str) -> None:
     every 5 min but the original entry stop was never updated.  This pass:
       1. Reads the freshly-computed signal rows from the scanner snapshot.
       2. For each open position, computes whether the trail has tightened.
-      3. Updates the in-memory stop (positions.update_stop).
-      4. Moves the broker GTT if one is registered (protective_stop.move_stop).
-      5. Re-subscribes the tick subscription (no-op if already subscribed).
+      3. Ratchets monitor-only stops locally.
+      4. Routes known broker triggers through the shared protection lease.
+      5. Refreshes position health only on the surviving generation.
     """
     open_pos = positions.open_positions(uid)
     if not open_pos:
         return
     snap = scanner.snapshot(uid)
     rows = snap.rows
-    cfg = state.get_effective_config(uid)
     for p in open_pos:
         if p.status != positions.OPEN:
             continue
         new_sl = _new_trail_for_open(p, rows)
         if new_sl is not None:
             old_sl = p.stop_premium
-            # The alert is sent below, once the BROKER stop's fate is known.
-            positions.update_stop(uid, p.symbol, new_sl, notify=False)
-            state.log(uid, "info",
-                      f"Trail updated {p.symbol} ({p.vehicle}): "
-                      f"₹{old_sl:.2f} → ₹{new_sl:.2f}")
-            broker_trail = bool(p.gtt_id and cfg.stop_mode in ("broker", "both"))
-            trail_alert = dict(
-                dedupe_key=positions.stop_alert_key(p, new_sl), title=p.symbol,
-                detail=_lifecycle_alerts.build_detail(
-                    tsl=new_sl, tsl_from=old_sl, qty=p.qty,
-                    notes=[f"GTT #{int(p.gtt_id)}"] if broker_trail else ()))
-            if not broker_trail:
-                # Monitor-only stop: the registry level IS the protection.
-                _lifecycle_alerts.emit(uid, event_type="TSL UPDATED", **trail_alert)
-            if broker_trail:
-                product = positions.broker_product(p.product)
-                if not product:
-                    state.log(uid, "order_failed", f"{p.symbol}: trail product identity unknown; no trigger changed")
-                    continue
-                try:
-                    ltp_key = f"{p.exchange}:{p.symbol}"
-                    ltp_data = await client.get_ltp([ltp_key])
-                    ltp = float((ltp_data or {}).get(ltp_key, {}).get("last_price") or new_sl)
-                except Exception:  # noqa: BLE001
-                    ltp = new_sl
-                from app.services.snapback_family_mode import (
-                    INTENT_PROTECT,
-                    canonical_broker_capability,
-                )
-                with canonical_broker_capability(
-                    f"trail-protection:{getattr(p, 'account_id', '') or 'paper'}:{p.symbol}:{p.gtt_id}",
-                    intent=INTENT_PROTECT,
-                ):
-                    moved = await protective_stop.move_stop(
-                        client, trigger_id=p.gtt_id,
-                        tradingsymbol=p.symbol, exchange=p.exchange,
-                        qty=p.qty, trigger_premium=new_sl, last_price=ltp,
-                        direction=p.direction,
-                        # Carried on every move: a GTT modify rewrites the whole trigger,
-                        # so omitting the target would quietly turn the OCO into a bare
-                        # stop the first time the trail ratcheted.
-                        target_premium=float(getattr(p, "target_premium", 0.0) or 0.0),
-                        product=product)
+            # A persisted trigger remains a broker obligation even if the
+            # current scanner configuration has since changed to monitor-only.
+            if p.gtt_id:
+                from app.services.kite_engine import execution_lifecycle as life
+                moved = await life.tighten_protection(client, p, new_sl)
                 if moved:
-                    state.log(uid, "info",
-                              f"Broker GTT #{p.gtt_id} trailed to ₹{new_sl:.2f} for {p.symbol}")
-                    _lifecycle_alerts.emit(uid, event_type="TSL UPDATED", **trail_alert)
-                else:
                     _lifecycle_alerts.emit(
-                        uid, event_type="PROTECTION FAILED", severity="CRITICAL",
-                        dedupe_key=f"supertrend:trail-failed:{positions.stop_alert_key(p, new_sl)}",
-                        title=p.symbol,
+                        uid, event_type="TSL UPDATED",
+                        dedupe_key=positions.stop_alert_key(p, new_sl), title=p.symbol,
                         detail=_lifecycle_alerts.build_detail(
-                            sl=old_sl, tsl=new_sl, qty=p.qty,
-                            reason=(f"Broker GTT #{int(p.gtt_id)} NOT moved: Zerodha still holds "
-                                    f"{_lifecycle_alerts.inr(old_sl)}; only the tick monitor "
-                                    f"enforces {_lifecycle_alerts.inr(new_sl)}")))
-                    # The registry now says ₹new_sl while the broker still holds ₹old_sl.
-                    # The tick monitor enforces the tighter one, so the position is not
-                    # unguarded — but a silent failure here is how the two drift apart.
+                            tsl=new_sl, tsl_from=old_sl, qty=p.qty,
+                            notes=[f"GTT #{int(p.gtt_id)}"]))
+                else:
                     state.log(uid, "order_failed",
-                              f"⚠ {p.symbol}: broker GTT #{p.gtt_id} could NOT be trailed to "
-                              f"₹{new_sl:.2f} — the stop at Zerodha is still ₹{old_sl:.2f}; "
-                              f"only the tick monitor is enforcing the tighter level")
+                              f"{p.symbol}: broker trail not confirmed; protection repair required")
+            elif not p.protection_pending and not p.exit_order_id:
+                positions.update_stop(uid, p.symbol, new_sl, notify=False)
+                _lifecycle_alerts.emit(
+                    uid, event_type="TSL UPDATED",
+                    dedupe_key=positions.stop_alert_key(p, new_sl), title=p.symbol,
+                    detail=_lifecycle_alerts.build_detail(tsl=new_sl, tsl_from=old_sl, qty=p.qty))
+
+        # Never apply scan health to a replacement position after a broker await.
+        if positions.get(uid, p.symbol) is not p or p.status != positions.OPEN:
+            continue
 
         # ── red-count awareness (scan driven) ─────────────────────────────────
         # The monitor exits on current_red_count >= the exit_mode threshold, so what is

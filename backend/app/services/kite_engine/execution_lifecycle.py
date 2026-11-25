@@ -216,7 +216,7 @@ def _protection_current(p, expected) -> bool:
     return positions.get(p.uid, p.symbol) is p and _protection_snapshot(p) == expected
 
 
-async def _place_protection(client, p, *, lease_token=None) -> None:
+async def _place_protection(client, p, *, lease_token=None, reference_price=None) -> None:
     """Arm or resize the broker trigger. Caller owns the protection lease."""
     from app.services.kite_engine import protective_stop as stops
 
@@ -244,7 +244,8 @@ async def _place_protection(client, p, *, lease_token=None) -> None:
             raise RuntimeError("protection_request_stale")
 
     check_request(requested)
-    ref_last_price = float(getattr(p, "current_price", None) or p.fill_price or p.entry_premium or 0.0)
+    ref_last_price = float(reference_price if reference_price is not None else
+                           getattr(p, "current_price", None) or p.fill_price or p.entry_premium or 0.0)
 
     kwargs = dict(
         tradingsymbol=p.symbol,
@@ -273,7 +274,8 @@ async def _place_protection(client, p, *, lease_token=None) -> None:
             positions.persist_strict(p.uid)
             submitted = _protection_snapshot(p)
             check_request(submitted)
-            moved = await stops.move_stop(client, trigger_id=p.gtt_id, **kwargs)
+            moved = await stops.move_stop(client, trigger_id=p.gtt_id,
+                                          before_submit=lambda: check_request(submitted), **kwargs)
             check_request(submitted)
             if moved is not True:
                 p.protection_pending = True
@@ -387,6 +389,68 @@ async def _place_protection(client, p, *, lease_token=None) -> None:
                     reason="Broker protection unavailable; reconciliation required"),
                 severity="CRITICAL",
             )
+
+
+async def tighten_protection(client, p, new_stop: float) -> bool:
+    """Ratchet a known trigger through the same authority as placement and recovery.
+
+    A desired stop and the uncertainty fence are persisted together. A failed
+    modify leaves reconciliation pending, not a claim that the new level is live.
+    No unknown trigger is adopted and no replacement is placed by this path.
+    """
+    from contextlib import nullcontext
+    from math import isfinite
+
+    if (client is None or not isfinite(new_stop) or new_stop <= 0
+            or not p.gtt_id or p.status != positions.OPEN or p.qty <= 0
+            or p.protection_pending or p.exit_order_id):
+        return False
+    if _live_like(client) and not p.account_id:
+        return False
+    if p.account_id and str(getattr(client, "_account_id", "")) != p.account_id:
+        return False
+    lease = (execution_lease.guard(execution_lease.PROTECTION, account_id=p.account_id,
+                                   uid=p.uid, symbol=p.symbol) if p.account_id
+             else nullcontext("paper"))
+    try:
+        with lease as token:
+            if token is None:
+                return False
+            if p.account_id:
+                positions.verify_current(p.uid)
+                if (_unsettled_exit_exists(p.uid, p.account_id, p.symbol, p.exchange)
+                        or not execution_lease.renew(execution_lease.PROTECTION,
+                            account_id=p.account_id, uid=p.uid, symbol=p.symbol, owner=token)):
+                    return False
+            if (positions.get(p.uid, p.symbol) is not p or p.status != positions.OPEN
+                    or p.exit_order_id or p.protection_pending or not p.gtt_id
+                    or p.qty <= 0 or not positions.broker_product(p.product)):
+                return False
+            if not (new_stop < p.stop_premium if p.direction == "short"
+                    else new_stop > p.stop_premium):
+                return False
+            p.stop_premium = float(new_stop)
+            p.protection_pending = True
+            p.protection_pending_ms = int(time.time() * 1000)
+            positions.persist_strict(p.uid)
+            # Paper transport uses the caller's quote as reference; real
+            # transport always obtains its own fresh quote before sending.
+            ref = None
+            if not _live_like(client):
+                key = f"{p.exchange}:{p.symbol}"
+                quotes = await client.get_ltp([key])
+                ref = float((quotes.get(key) or {}).get("last_price") or 0)
+                if not isfinite(ref) or ref <= 0:
+                    return False
+            await _place_protection(client, p, lease_token=token if p.account_id else None,
+                                    reference_price=ref)
+            return (positions.get(p.uid, p.symbol) is p and p.status == positions.OPEN
+                    and p.stop_premium == new_stop and bool(p.gtt_id)
+                    and not p.protection_pending and not p.exit_order_id)
+    except Exception as exc:
+        state.log(p.uid, "order_failed", f"{p.symbol}: trail reconciliation required ({exc})")
+        _halt_new_entries_after_protection_failure(client, p, "trail update unconfirmed")
+        return False
 
 
 def exchange_ms(order: dict) -> int:
