@@ -519,3 +519,43 @@ async def test_recovery_cannot_certify_changed_session(monkeypatch):
     result = await CanonicalExecutionService().startup_recovery("u1", "acc1", client)
     assert result["recovery_state"] == "RECOVERY_REQUIRED"
     assert "session changed" in result["broker_recovery_error"]
+
+
+@pytest.mark.asyncio
+async def test_recovery_requests_strict_order_book_when_adapter_supports_it():
+    class StrictBookClient(BookClient):
+        def __init__(self):
+            self.get_order_history = AsyncMock(return_value=[])
+            self.strict_reads = []
+
+        async def get_orders(self, *, strict=False):
+            self.strict_reads.append(strict)
+            if strict:
+                raise ValueError("A current Kite session is required")
+            return []
+
+    client = StrictBookClient()
+    result = await CanonicalExecutionService().startup_recovery("u1", "acc1", client)
+    assert client.strict_reads == [True]
+    assert result["recovery_state"] == "RECOVERY_REQUIRED"
+    assert "current Kite session" in result["broker_recovery_error"]
+
+
+@pytest.mark.asyncio
+async def test_reduction_requests_strict_positions_when_adapter_supports_it():
+    class StrictPositionClient(Broker):
+        def __init__(self):
+            super().__init__(rows=[])
+            self.strict_reads = []
+
+        async def get_positions_raw(self, *, strict=False):
+            self.strict_reads.append(strict)
+            if strict:
+                raise ValueError("A current Kite session is required")
+            return {"net": [{"tradingsymbol": "SBIN", "exchange": "NSE",
+                             "product": "NRML", "quantity": 10}]}
+
+    broker = StrictPositionClient()
+    ok, reason = await CanonicalExecutionService().verify_broker_reduction(broker, _exit())
+    assert not ok and "current Kite session" in reason
+    assert broker.strict_reads == [True]

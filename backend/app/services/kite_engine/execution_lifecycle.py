@@ -8,6 +8,7 @@ that is a protection question, not an accounting one.
 from __future__ import annotations
 
 import asyncio
+import inspect
 import time
 from dataclasses import fields
 from datetime import datetime, timedelta, timezone
@@ -1339,7 +1340,12 @@ async def recover(client, uid: str) -> None:
     # A real or virtual broker must be observed even when the local journal
     # is empty; otherwise a failed session can masquerade as clean recovery.
     if candidates or _live_like(client):
-        book = await client.get_orders()
+        reader = client.get_orders
+        # The real Kite adapter exposes strict=True: its ordinary reader
+        # intentionally normalizes some unavailable responses to an empty book.
+        # Virtual clients and historical broker doubles may not expose strict.
+        kwargs = {"strict": True} if "strict" in inspect.signature(reader).parameters else {}
+        book = await reader(**kwargs)
         if not isinstance(book, list) or any(not isinstance(row, dict) for row in book):
             raise ValueError("malformed_broker_order_book")
         indexed_book = [(row, _recovery_order_tags(row)) for row in book]

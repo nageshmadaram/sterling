@@ -273,7 +273,8 @@ class CanonicalExecutionService:
             return False, "Live reduction requires fresh broker positions"
 
         try:
-            raw = await reader() if inspect.iscoroutinefunction(reader) else reader()
+            kwargs = {"strict": True} if "strict" in inspect.signature(reader).parameters else {}
+            raw = await reader(**kwargs) if inspect.iscoroutinefunction(reader) else reader(**kwargs)
         except Exception as exc:
             return False, f"Fresh broker positions unavailable: {exc}"
 
