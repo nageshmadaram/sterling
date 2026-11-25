@@ -22,6 +22,9 @@ CAPITAL_HOLD_FILTER = (
 )
 
 
+CAPITAL_EVIDENCE_MAX_AGE_MS = 60_000
+
+
 @dataclass(frozen=True)
 class Intent:
     intent_key: str
@@ -47,6 +50,8 @@ class Intent:
     reconciliation_required: bool = False
     projection_pending: bool = False
     projection_version: int = 0
+    capital_evidence_ms: Optional[int] = None
+    capital_evidence_available: Optional[float] = None
 
 
 @dataclass(frozen=True)
@@ -117,7 +122,9 @@ def _row(row) -> Intent:
         error=row["error"], created_ms=int(row["created_ms"]), updated_ms=int(row["updated_ms"]),
         capital_required=float(row["capital_required"]), filled_quantity=int(row["observed_quantity"]),
         filled_value=float(row["observed_value"]), reconciliation_required=bool(row["reconciliation_required"]),
-        projection_pending=bool(row["projection_pending"]), projection_version=int(row["projection_version"]))
+        projection_pending=bool(row["projection_pending"]), projection_version=int(row["projection_version"]),
+        capital_evidence_ms=row["capital_evidence_ms"],
+        capital_evidence_available=row["capital_evidence_available"])
 
 
 def _get(conn, key: str) -> Intent:
@@ -217,8 +224,12 @@ def reserve(*, uid: str, account_id: str, strategy_id: str, generation_id: str,
     key = make_key(uid=uid, account_id=account_id, strategy_id=strategy_id,
                    generation_id=generation_id, signal_id=signal_id, exchange=exchange,
                    symbol=symbol, side=side)
-    now = int(time.time() * 1000)
     with _transaction() as conn:
+        now = int(time.time() * 1000)
+        if capital_evidence_ms is not None and not (
+                0 < capital_evidence_ms <= now
+                and now - capital_evidence_ms <= CAPITAL_EVIDENCE_MAX_AGE_MS):
+            raise ValueError("capital_evidence_expired")
         # Match legacy draft identities too; changing key encoding must not resend.
         rows = conn.execute("""SELECT * FROM kite_order_intents WHERE uid=? AND account_id=?
             AND strategy_id=? AND signal_id=? AND exchange=? AND symbol=? AND side=?""",
@@ -230,9 +241,16 @@ def reserve(*, uid: str, account_id: str, strategy_id: str, generation_id: str,
             if (existing.quantity != quantity or _json(existing.payload) != encoded
                     or existing.capital_required != capital_required):
                 raise ValueError("immutable_intent_conflict")
-            return existing
-        _mode_admission(conn, uid=uid, account_id=account_id, strategy_id=strategy_id,
-                        payload=payload, now=now)
+            if existing.state != "RESERVED" or capital_evidence_ms is None:
+                return existing
+            if (existing.capital_evidence_ms is None
+                    or not 0 < existing.capital_evidence_ms <= now
+                    or now - existing.capital_evidence_ms > CAPITAL_EVIDENCE_MAX_AGE_MS):
+                raise ValueError("reserved_capital_evidence_expired")
+        else:
+            existing = None
+            _mode_admission(conn, uid=uid, account_id=account_id, strategy_id=strategy_id,
+                            payload=payload, now=now)
         if capital_required:
             # A projection can finish after this worker's capital snapshot.
             # Keep such fills in the admission sum even if another process has
@@ -244,16 +262,21 @@ def reserve(*, uid: str, account_id: str, strategy_id: str, generation_id: str,
                 params.append(capital_evidence_ms)
             held = conn.execute(f"""SELECT COALESCE(SUM(capital_required),0)
                 FROM kite_order_intents WHERE account_id=?
-                AND {filter_sql}""", params).fetchone()[0]
-            if capital_required + held > available_capital:
+                AND {filter_sql} AND intent_key<>?""",
+                [*params, existing.intent_key if existing is not None else key]).fetchone()[0]
+            if not isfinite(held) or capital_required + held > available_capital:
                 raise ValueError("insufficient_unreserved_capital")
+        if existing is not None:
+            return existing
         conn.execute("""INSERT INTO kite_order_intents
             (intent_key,uid,account_id,strategy_id,generation_id,signal_id,exchange,symbol,
-             side,quantity,tag,state,payload_json,capital_required,created_ms,updated_ms)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+             side,quantity,tag,state,payload_json,capital_required,created_ms,updated_ms,
+             capital_evidence_ms,capital_evidence_available)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (key, uid, account_id, strategy_id, generation_id, signal_id, exchange,
              symbol, side, quantity, "ke" + key[:18], "RESERVED", encoded,
-             capital_required, now, now))
+             capital_required, now, now, capital_evidence_ms,
+             available_capital if capital_evidence_ms is not None else None))
         return _get(conn, key)
 
 

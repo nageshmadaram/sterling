@@ -276,6 +276,8 @@ def _create_tables(conn: sqlite3.Connection) -> None:
     journal_columns = {r[1] for r in conn.execute("PRAGMA table_info(kite_order_intents)")}
     for name, declaration in (
         ("capital_required", "REAL NOT NULL DEFAULT 0"),
+        ("capital_evidence_ms", "INTEGER"),
+        ("capital_evidence_available", "REAL"),
         ("observed_quantity", "INTEGER NOT NULL DEFAULT 0"),
         ("observed_value", "REAL NOT NULL DEFAULT 0"),
         ("reconciliation_required", "INTEGER NOT NULL DEFAULT 0"),

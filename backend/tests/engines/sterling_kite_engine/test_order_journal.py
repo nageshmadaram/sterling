@@ -196,3 +196,27 @@ def test_invalid_terminal_fill_cannot_release_reconciliation_hold(status, quanti
     assert journal.get(r.intent_key).projection_pending
     with pytest.raises(ValueError, match="insufficient_unreserved_capital"):
         journal.reserve(**{**args(), "signal_id": "other"}, capital_required=60, available_capital=100)
+
+
+def test_capital_snapshot_provenance_persisted_and_reserved_retry_rechecked(monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(journal.time, "time", lambda: clock[0])
+    intent = journal.reserve(**args(), capital_required=60, available_capital=100,
+                             capital_evidence_ms=1000000)
+    assert journal.get(intent.intent_key).capital_evidence_ms == 1000000
+    assert journal.get(intent.intent_key).capital_evidence_available == 100
+    clock[0] += 1
+    with pytest.raises(ValueError, match="insufficient_unreserved_capital"):
+        journal.reserve(**args(), capital_required=60, available_capital=50,
+                        capital_evidence_ms=1001000)
+    clock[0] += 61
+    with pytest.raises(ValueError, match="reserved_capital_evidence_expired"):
+        journal.reserve(**args(), capital_required=60, available_capital=100,
+                        capital_evidence_ms=1062000)
+
+
+def test_expired_capital_snapshot_refused_before_reservation(monkeypatch):
+    monkeypatch.setattr(journal.time, "time", lambda: 1000.0)
+    with pytest.raises(ValueError, match="capital_evidence_expired"):
+        journal.reserve(**args(), capital_required=60, available_capital=100,
+                        capital_evidence_ms=900000)

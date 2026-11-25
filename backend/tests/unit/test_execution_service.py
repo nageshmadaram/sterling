@@ -377,3 +377,44 @@ async def test_scope_revocation_during_preparation_prevents_broker_send(monkeypa
     assert not result.success
     assert "disabled before broker send" in result.error
     assert not broker.sent
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("value", [0, -1, True, float("nan"), "100"])
+async def test_live_capital_snapshot_rejects_invalid_available_balance(value):
+    from app.services.execution_service import _read_live_capital
+    class Broker:
+        _is_paper = False
+        _account_id = "acc1"
+        async def get_margins(self, segment):
+            assert segment == "equity"
+            return {"available": {"live_balance": value, "cash": 100000}}
+    with pytest.raises(ValueError):
+        await _read_live_capital(Broker(), "acc1")
+
+
+@pytest.mark.asyncio
+async def test_live_capital_snapshot_records_request_start_not_response(monkeypatch):
+    from app.services import execution_service as execution
+    clock = [1000.0]
+    monkeypatch.setattr(execution.time, "time", lambda: clock[0])
+    class Broker:
+        _is_paper = False
+        _account_id = "acc1"
+        async def get_margins(self, segment):
+            clock[0] += 3
+            return {"available": {"live_balance": 4000}}
+    assert await execution._read_live_capital(Broker(), "acc1") == (4000., 1000000)
+
+
+@pytest.mark.asyncio
+async def test_live_capital_snapshot_refuses_account_change():
+    from app.services.execution_service import _read_live_capital
+    class Broker:
+        _is_paper = False
+        _account_id = "acc1"
+        async def get_margins(self, segment):
+            self._account_id = "acc2"
+            return {"available": {"live_balance": 4000}}
+    with pytest.raises(ValueError, match="account_changed"):
+        await _read_live_capital(Broker(), "acc1")

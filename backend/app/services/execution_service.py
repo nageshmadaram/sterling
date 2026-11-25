@@ -32,6 +32,35 @@ from app.services.kite_engine.execution_lifecycle import recover
 log = get_logger(__name__)
 
 
+def _capital_snapshot_current(observed_ms: int | None, now_ms: int) -> bool:
+    return (type(observed_ms) is int and 0 < observed_ms <= now_ms
+            and now_ms - observed_ms <= order_journal.CAPITAL_EVIDENCE_MAX_AGE_MS)
+
+
+async def _read_live_capital(client, account_id: str) -> tuple[float, int]:
+    """Read uncached equity available margin; timestamp before the broker await.
+
+    The timestamp is local request-start evidence, not an exchange watermark.
+    Never treat an approval timestamp or another cash field as a margin reading.
+    """
+    def identity():
+        return (str(getattr(client, "_account_id", "") or ""),
+                str(getattr(client, "_account_generation", "") or ""))
+    before = identity()
+    if before[0] != account_id or getattr(client, "_is_paper", None) is not False:
+        raise ValueError("capital_snapshot_account_mismatch")
+    started = int(time.time() * 1000)
+    raw = await client.get_margins("equity")
+    if identity() != before or getattr(client, "_is_paper", None) is not False:
+        raise ValueError("capital_snapshot_account_changed")
+    if not _capital_snapshot_current(started, int(time.time() * 1000)):
+        raise ValueError("capital_snapshot_expired")
+    value = raw["available"]["live_balance"]
+    if type(value) not in (int, float) or not math.isfinite(value) or value <= 0:
+        raise ValueError("capital_snapshot_invalid_balance")
+    return float(value), started
+
+
 class BrokerRejected(Exception):
     """Order explicitly rejected by broker API."""
     pass
@@ -735,14 +764,23 @@ class CanonicalExecutionService:
         # Capital evidence: for exposure increases, NEVER fall back to caller-supplied request capital!
         avail_cap = None
         capital_evidence_ms = None
-        if risk_approval and risk_approval.available_capital is not None:
+        live_capital_required = is_exposure_increasing and getattr(broker_client, "_is_paper", None) is False
+        if live_capital_required:
+            try:
+                avail_cap, capital_evidence_ms = await _read_live_capital(broker_client, request.account_id)
+                # Earlier approval may impose a stricter budget but cannot increase
+                # the amount the fresh broker observation permits.
+                if risk_approval and risk_approval.available_capital is not None:
+                    avail_cap = min(avail_cap, risk_approval.available_capital)
+            except Exception:
+                return ExecutionResult(success=False, status="REJECTED",
+                    error="Fresh account-bound broker margin evidence unavailable")
+        elif risk_approval and risk_approval.available_capital is not None:
             avail_cap = risk_approval.available_capital
-            capital_evidence_ms = risk_approval.timestamp_ms
         elif broker_client and hasattr(broker_client, "get_margins"):
             try:
                 m_fn = getattr(broker_client, "get_margins")
                 if callable(m_fn):
-                    capital_evidence_ms = int(time.time() * 1000)
                     if inspect.iscoroutinefunction(m_fn):
                         m = await m_fn()
                     else:
@@ -856,6 +894,11 @@ class CanonicalExecutionService:
                     intent_key=intent.intent_key,
                     error=reduction_reason,
                 )
+
+        if live_capital_required and not _capital_snapshot_current(
+                intent.capital_evidence_ms, int(time.time() * 1000)):
+            return ExecutionResult(success=False, status="REJECTED", intent_key=intent.intent_key,
+                error="Reserved live capital evidence expired or unavailable; reconcile reservation")
 
         # 2. Claim submission state
         claimed = order_journal.claim_submission(intent.intent_key)
@@ -1023,6 +1066,10 @@ class CanonicalExecutionService:
                 now_ms = int(time.time() * 1000)
                 if not risk_approval or not 0 < risk_approval.timestamp_ms <= now_ms or now_ms - risk_approval.timestamp_ms > 60000:
                     raise PermissionError("Risk approval expired or invalid before broker send")
+                if live_capital_required and (not _capital_snapshot_current(
+                        intent.capital_evidence_ms, now_ms) or not _capital_snapshot_current(
+                        capital_evidence_ms, now_ms)):
+                    raise PermissionError("Broker capital evidence expired before send")
                 if getattr(broker_client, "_account_generation", ""):
                     from app.services.exchanges.kite import accounts
                     account = accounts.get(request.uid, request.account_id)
