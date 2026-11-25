@@ -1,3 +1,49 @@
+## Arc strategy and backtest reliability RCA — 25 November 2026
+
+- Status: pending, source-only audit recorded on branch `audit/strategy-backtest-root-causes-20261125`; live Arc > To-do unavailable for authenticated write/read-back.
+- Ledger: `docs/qa/2026-11-25/arc-strategy-backtest-root-cause-ledger.md`
+- Product naming: Arc is the user-facing workspace; internal Kite/KITE API and code identifiers retained for compatibility.
+
+```sterling-work-record
+{
+  "id": "pending:arc-strategy-reliability-audit-20261125",
+  "status": "pending",
+  "title": "Arc strategy creation, entry/exit and backtest reliability root-cause audit",
+  "branch": "audit/strategy-backtest-root-causes-20261125",
+  "goal": "List evidence-backed Arc strategy, backtest and execution defects; distinguish confirmed source findings from reported unverified failures; prepare remediation without impacting live broker operations.",
+  "scope": "Documentation only: historical data provenance, exact instrument identity, multi-symbol scope, research strategy mapping, synthetic tests, CRUD/entry-exit runtime investigation, and verification plan. No live trading or broker mutations.",
+  "blocker": "Authenticated Sterling operator backend/database required by scripts/sterling_todo.py is not attached to this chat; therefore live Arc > To-do create/update and read-back cannot be verified.",
+  "plan": [
+    "Document code-confirmed problems and their source references in the Arc RCA ledger.",
+    "Prevent real-data historical performance reports from silently using synthetic or NIFTY 50 proxy candles; implement on a separate reviewed code branch.",
+    "Investigate user-reported strategy create, edit, save and version activation with real redacted API and database evidence.",
+    "Trace sample signal, entry, fill, protective exits and realized P&L through research and paper journals; validate exact instrument metadata.",
+    "Add negative tests and walk-forward out-of-sample research acceptance before suggesting profitable configurations."
+  ],
+  "verification": [
+    "1. On GitHub, inspect docs/qa/2026-11-25/arc-strategy-backtest-root-cause-ledger.md and verify the evidence classification.",
+    "2. In Arc > To-do, locate or create the real item with this goal, issue list, plan and current state; read back its genuine saved ID.",
+    "3. Run missing-provider and unsupported-instrument backtest cases in a sandbox; expect fail-closed errors rather than invented results.",
+    "4. Use simulated credentials and deterministic fixtures to verify create, edit, versioning, entry and exit state without live orders."
+  ],
+  "validation": [
+    "Reviewed committed source on main SHA b535eca9bbcfc840f6f421404b0b447d9b925552 for historical source fallbacks, instrument proxy, multi-instrument UI payload, strategy filter, and tests.",
+    "Confirmed source findings and separately marked user symptoms and hypotheses in the RCA ledger. No tests have been run for this audit.",
+    "No production merge, deployment, broker access, order action, credential change or SAFE_MODE mutation performed."
+  ],
+  "reconciliation": "Once authenticated Sterling operator runtime is available, search Arc > To-do for existing matching entry; create or update, save full ledger references and checks, read back real 12-character ID, then mark record reconciled with todo_id. Do not invent success or an ID."
+}
+```
+
+User summary: Document Arc strategy and backtest reliability defects, with verified source causes and user-reported gaps.
+User detail: Identify synthetic replay, wrong-instrument proxy, misleading real-data labels and incomplete multi-asset research.
+User detail: Track strategy create/edit, entry/exit and reported P&L gaps separately until reproduced.
+Why it matters: Research results must reflect verified instruments, historical prices and actual trade behavior.
+
+Delivery status: Source-only documentation on an audit branch. Live Arc > To-do reconciliation, tests, review, merge and deployment remain pending.
+Verification: 1. Read ledger and compare linked source SHA. 2. Reconcile Arc To-do on authenticated host. 3. Run isolated negative and full regression checks before any code release.
+Validation: Source inspection only; no claimed executed tests, production deployment or broker verification.
+
 ## Strategy reliability root-cause register — 25 November 2026
 
 - Status: pending tracking; GitHub documentation committed on an isolated audit branch.
