@@ -188,6 +188,40 @@ def _create_tables(conn: sqlite3.Connection) -> None:
             value TEXT NOT NULL
         )
     """)
+    # Monotonic registry revisions survive value ABA, DELETE and REPLACE.
+    # Triggers also cover legacy binaries using system_config directly.
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS kite_position_registry_revisions (
+            key TEXT PRIMARY KEY,
+            revision INTEGER NOT NULL CHECK (revision > 0)
+        )
+    """)
+    for event, ref in (("INSERT", "NEW"), ("UPDATE", "NEW"), ("DELETE", "OLD")):
+        conn.execute(f"""
+            CREATE TRIGGER IF NOT EXISTS kite_registry_revision_{event.lower()}
+            AFTER {event} ON system_config
+            WHEN {ref}.key GLOB 'kite_engine_positions_*'
+            BEGIN
+                INSERT INTO kite_position_registry_revisions(key, revision)
+                VALUES ({ref}.key, 1)
+                ON CONFLICT(key) DO UPDATE SET revision=revision+1;
+            END
+        """)
+    # A key-changing UPDATE must also invalidate the old registry identity.
+    conn.execute("""
+        CREATE TRIGGER IF NOT EXISTS kite_registry_revision_rename
+        AFTER UPDATE OF key ON system_config
+        WHEN OLD.key <> NEW.key AND OLD.key GLOB 'kite_engine_positions_*'
+        BEGIN
+            INSERT INTO kite_position_registry_revisions(key, revision)
+            VALUES (OLD.key, 1)
+            ON CONFLICT(key) DO UPDATE SET revision=revision+1;
+        END
+    """)
+    conn.execute("""
+        INSERT OR IGNORE INTO kite_position_registry_revisions(key, revision)
+        SELECT key, 1 FROM system_config WHERE key GLOB 'kite_engine_positions_*'
+    """)
     conn.execute("INSERT OR IGNORE INTO system_config VALUES ('trading_mode', 'swing')")
     conn.execute("""
         CREATE TABLE IF NOT EXISTS kite_order_intents (

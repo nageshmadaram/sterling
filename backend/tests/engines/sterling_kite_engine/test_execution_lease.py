@@ -230,3 +230,66 @@ def test_preflight_refuses_stale_registry_even_without_local_write():
     db.set_config_strict(key, json.dumps(saved))
     assert service.autoexec_preflight(uid)[0].startswith("Position registry unreadable")
     positions.reset(uid)
+
+
+def test_registry_revision_rejects_value_aba():
+    import json
+    uid = "registry-aba"
+    positions.reset(uid)
+    p = positions.register(positions.OpenPosition(uid=uid, symbol="OPT", exchange="NFO",
+                                                   qty=100, account_id="account"))
+    key = f"kite_engine_positions_{uid}"
+    original = db.get_config_strict(key)
+    changed = json.loads(original)
+    changed[0]["qty"] = 60
+    db.set_config_strict(key, json.dumps(changed))
+    db.set_config_strict(key, original)
+    p.qty = 80
+    with pytest.raises(positions.RegistryUnreadable):
+        positions.persist_strict(uid)
+    assert db.get_config_strict(key) == original
+    positions.reset(uid)
+
+
+def test_registry_revision_survives_delete_and_reinsert():
+    uid = "registry-delete-aba"
+    positions.reset(uid)
+    positions.register(positions.OpenPosition(uid=uid, symbol="OPT", exchange="NFO",
+                                              qty=100, account_id="account"))
+    key = f"kite_engine_positions_{uid}"
+    original = db.get_config_strict(key)
+    with db._conn() as conn:
+        conn.execute("DELETE FROM system_config WHERE key=?", (key,))
+    db.set_config_strict(key, original)
+    with pytest.raises(positions.RegistryUnreadable):
+        positions.verify_current(uid)
+    positions.reset(uid)
+
+
+def test_registry_own_writes_advance_baseline_and_restart_loads_current():
+    uid = "registry-revision-own"
+    positions.reset(uid)
+    p = positions.register(positions.OpenPosition(uid=uid, symbol="OPT", exchange="NFO",
+                                                   qty=100, account_id="account"))
+    before = positions._registry_base[uid][1]
+    p.qty = 60
+    positions.persist_strict(uid)
+    assert positions._registry_base[uid][1] > before
+    positions.verify_current(uid)
+    positions.reset(uid)
+    assert positions.get(uid, "OPT").qty == 60
+    positions.verify_current(uid)
+    positions.reset(uid)
+
+
+def test_registry_direct_update_advances_revision():
+    uid = "registry-direct-update"
+    positions.reset(uid)
+    positions.register(positions.OpenPosition(uid=uid, symbol="OPT", exchange="NFO",
+                                              qty=100, account_id="account"))
+    key = f"kite_engine_positions_{uid}"
+    with db._conn() as conn:
+        conn.execute("UPDATE system_config SET value=value WHERE key=?", (key,))
+    with pytest.raises(positions.RegistryUnreadable):
+        positions.verify_current(uid)
+    positions.reset(uid)

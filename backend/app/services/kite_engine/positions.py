@@ -154,7 +154,7 @@ class RegistryUnreadable(RuntimeError):
 
 _positions: Dict[str, Dict[str, OpenPosition]] = {}   # uid → {symbol → OpenPosition}
 _unreadable: Dict[str, str] = {}                      # uid → why the registry failed to load
-_registry_base: Dict[str, str] = {}                   # exact durable snapshot read by this worker
+_registry_base: Dict[str, tuple[str, int]] = {}       # raw snapshot + monotonic revision
 
 
 def broker_product(value: object) -> str:
@@ -209,13 +209,32 @@ def should_exit(stop_premium: float, ltp: float, direction: str = "long") -> boo
 
 
 # ── persistence ──────────────────────────────────────────────────────────────
+def _registry_snapshot(conn, uid: str) -> tuple[str, int]:
+    key = f"kite_engine_positions_{uid}"
+    row = conn.execute("""
+        SELECT (SELECT value FROM system_config WHERE key=?) AS value,
+               (SELECT revision FROM kite_position_registry_revisions WHERE key=?) AS revision
+    """, (key, key)).fetchone()
+    if row["value"] is not None and row["revision"] is None:
+        raise RuntimeError("position_registry_revision_missing")
+    return (row["value"] if row["value"] is not None else "",
+            int(row["revision"] or 0))
+
+
+def _read_registry_snapshot(uid: str) -> tuple[str, int]:
+    if not db.is_available():
+        raise RuntimeError("position_store_unavailable")
+    with db._conn() as conn:
+        return _registry_snapshot(conn, uid)
+
+
 def _load(uid: str) -> Dict[str, OpenPosition]:
     if uid in _positions and uid in _unreadable:
         raise RegistryUnreadable(uid)
     if uid not in _positions:
         out: Dict[str, OpenPosition] = {}
         try:
-            raw = db.get_config_strict(f"kite_engine_positions_{uid}")
+            raw, revision = _read_registry_snapshot(uid)
             if raw:
                 known = {f.name for f in fields(OpenPosition)}
                 decoded = json.loads(raw)
@@ -262,7 +281,7 @@ def _load(uid: str) -> Dict[str, OpenPosition]:
             raise RegistryUnreadable(uid) from exc
         _unreadable.pop(uid, None)
         _positions[uid] = out
-        _registry_base[uid] = raw
+        _registry_base[uid] = (raw, revision)
     return _positions[uid]
 
 
@@ -280,10 +299,10 @@ def verify_current(uid: str) -> None:
     """Reject stale cached state before admission or broker mutation."""
     _load(uid)
     try:
-        raw = db.get_config_strict(f"kite_engine_positions_{uid}")
+        snapshot = _read_registry_snapshot(uid)
     except Exception as exc:
         raise RegistryUnreadable(uid) from exc
-    if raw != _registry_base.get(uid):
+    if snapshot != _registry_base.get(uid):
         _fence_stale_registry(uid)
 
 
@@ -297,7 +316,7 @@ def _persist(uid: str) -> None:
 
 
 def persist_strict(uid: str) -> None:
-    """Compare the exact loaded snapshot and write atomically across workers."""
+    """Compare the loaded revision and value, then write atomically."""
     if not db.is_available():
         raise RuntimeError("position_store_unavailable")
     rows = [asdict(p) for p in _load(uid).values()]
@@ -308,14 +327,16 @@ def persist_strict(uid: str) -> None:
         if conn.execute("PRAGMA synchronous").fetchone()[0] != 2:
             raise RuntimeError("position_store_full_sync_unavailable")
         conn.execute("BEGIN IMMEDIATE")
-        row = conn.execute("SELECT value FROM system_config WHERE key=?", (key,)).fetchone()
-        current = row["value"] if row is not None else ""
+        current = _registry_snapshot(conn, uid)
         if current != _registry_base.get(uid):
             _fence_stale_registry(uid)
         conn.execute("INSERT OR REPLACE INTO system_config (key, value) VALUES (?, ?)",
                      (key, encoded))
+        written = _registry_snapshot(conn, uid)
+        if written[0] != encoded or written[1] <= current[1]:
+            raise RuntimeError("position_registry_revision_not_advanced")
     # Only advance the local baseline after the transaction has committed.
-    _registry_base[uid] = encoded
+    _registry_base[uid] = written
 
 
 # ── registry API ─────────────────────────────────────────────────────────────
