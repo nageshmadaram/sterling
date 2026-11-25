@@ -68,3 +68,30 @@ CV-02 now **REPRODUCED (isolated direction branch)** for parity acceptance; scan
 No new canonical IDs or revised 61-record count. CV-03–08 remain as previously documented, full application tests and authentic market data unavailable. G2 causal signals remains open; G5/G7 also open for valuation timestamp and terminal mark distinction. No acceptance gate fully verified.
 
 Next: validate exact event-time handling across shared unified and dedicated engines, trace final Gamma quote age/contract/account identity, resolve risk-policy precedence with explicit owner-approved contract, and recover exact-checkout tests. Preserve all draft PRs and do not implement in this audit phase.
+
+
+## Continuation: executed CV-04 / CV-05 / CV-08 acceptance probes
+
+Reopened attached master DOCX; section 3 expressly prohibits implementation, risk limit changes, merging, and deployment. Pinned #833 head remains 861c05c1fcdf63112bfc9facca635c5bb11a5e6e. Executed local isolated harness `python -m pytest -q /tmp/arc-audit-current/test_candidate.py --tb=short`: **3 failed, 5 passed in 0.08s**. Three copied fragments verified against remote character counts and FNV-1a fingerprints before execution:
+- shared_risk.py blob 458f774d730bf7eb50ba23ab0d8c452e341cb643, sizing_inputs: 799 / 2b62c7b5.
+- gamma_move_runner.py blob af234674b48be5086593b9e04739296d544743ab, quote-age through evidence exception-handler block: 1869 / 5518a8c7.
+- backtest.py blob f7d4c04460ae99f63cdba51ee445871b52021fa6, _stats_from_trades: 1806 / 2723343d.
+
+| Probe | Expected acceptance | Observed | Result |
+|---|---|---|---|
+| CV-04 initial quote age 59s, funding delay 2s | Refuse stale book at 61s | Local block returns normally (harness ok=True) | FAIL |
+| CV-04 initial age 61s | Refuse | Refused | PASS |
+| CV-04 initial age 10s, delay 2s | Pass freshness check | Passed | PASS |
+| CV-05 configured 0.5%, allocation 50,000, INR cap 1,000 | 0.5% / INR 250 if both are ceilings | 2% / INR 1,000 | FAIL against proposed minimum-of-limits contract |
+| CV-05 configured 1.5%, INR cap 500 | 1% | 1% | PASS |
+| CV-05 configured 2%, INR cap 1,000 | 2% | 2% | PASS |
+| CV-08 completed INR 100 plus terminal mark INR 500 | Completed-only count 1, P&L 100; mark separate | Count 2, P&L 600 | FAIL |
+| CV-08 two modeled completed exits | Count 2, P&L 600 | Count 2, P&L 600 | PASS |
+
+CV-04 reproduced **local admission freshness gap only**: funding latency was simulated with an injected clock, unrelated gates stubbed as passing, no actual broker calls. Canonical submit_entry independently fetches capital and constructs new RiskApproval timestamp, then execution_service.py lines 986–1048 rechecks release/shared risk, approval age, account generation and safety before send. The checked final block does not explicitly bind the original Gamma quote timestamp; RiskApproval freshness is not equivalent to quote freshness. Need trace other release/broker checks before claiming end-to-end bypass. Acceptance: immutable contract/book/source timestamp binding, age revalidation at final send, delayed funds/fee reads, stale/missing/changed evidence, zero exposure increase on refusal; preserve downstream safeguards.
+
+CV-05 reproduced **policy behavior, not established bug**: current helper replaces percentage with INR-derived rate and applies 2% global cap; the tested min-of-both contract is an audit hypothesis, not an approved policy. 4x planned stop-risk budget in the fixture, not actual loss. Resolve UI/config precedence with owner, test both overrides and simultaneous caps, reject unknown/nonfinite evidence; do not modify configuration during audit.
+
+CV-08 reproduced **statistical classification gap**: aggregation does not inspect exit_reason, counts terminal marks as wins/losses and includes their modeled P&L in net and expectancy. Marked equity is useful, but separate completed modeled exits, unresolved terminal marks and actual fills; no claim of authoritative realized P&L from any research fill. Stub stats constructor used, arithmetic is pinned source. No market-data or broker runtime proof.
+
+Prior targeted CV-01/02: 5 failed/1 passed. This batch: 3 failed/5 passed. Across these two defect-reproduction batches only: 8 failures/6 passes of 14 tests; not overall application pass rate. No change to 61 canonical records, no new canonical defect count, no G0–G9 gate fully verified. Full exact checkout, CI root cause, historical performance, independent release review and Arc To-do live readback remain unavailable. CV-03/CV-07 still source-level review. No executable source changes.
