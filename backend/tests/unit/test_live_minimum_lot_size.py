@@ -268,3 +268,51 @@ async def test_lot_size_requires_unambiguous_reconciled_inventory(rows, payload,
     request = SimpleNamespace(**(dict(symbol="X", exchange="NFO", payload=payload) | overrides))
     broker = _Lookup(size) if size is not None else object()
     assert await gate._lot_size(request, rows, broker) == expected
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("account,client_account,uid,mark,known,pnl,halt,fail,expected", [
+    ("A", "A", "u", 0, True, -100, -1500, False, (100., 1500.)),
+    ("A", "A", "u", -1600, True, -100, -1500, False, (1700., 1500.)),
+    ("A", "A", "u", 200, True, -100, -1500, False, (0., 1500.)),
+    ("A", "A", "u", None, True, -100, -1500, False, (None, None)),
+    ("A", "A", "u", 0, False, -100, -1500, False, (None, None)),
+    ("A", "A", "u", 0, None, -100, -1500, False, (None, None)),
+    ("A", "A", "u", 0, 1, -100, -1500, False, (None, None)),
+    ("A", "A", "u", 0, True, -100, -1500, True, (None, None)),
+    ("A", "B", "u", 0, True, -100, -1500, False, (None, None)),
+    ("A", None, "u", 0, True, -100, -1500, False, (None, None)),
+    ("", "", "u", 0, True, -100, -1500, False, (None, None)),
+    ("A", "A", "", 0, True, -100, -1500, False, (None, None)),
+    ("A", "A", "u", True, True, -100, -1500, False, (None, None)),
+    ("A", "A", "u", "0", True, -100, -1500, False, (None, None)),
+    ("A", "A", "u", float("nan"), True, -100, -1500, False, (None, None)),
+    ("A", "A", "u", float("inf"), True, -100, -1500, False, (None, None)),
+    ("A", "A", "u", 10**400, True, -100, -1500, False, (None, None)),
+    ("A", "A", "u", 0, True, True, -1500, False, (None, None)),
+    ("A", "A", "u", 0, True, -100, True, False, (None, None)),
+    ("A", "A", "u", 0, True, -100, 0, False, (100., None)),
+])
+async def test_live_loss_uses_fresh_account_matched_mtm(
+        monkeypatch, account, client_account, uid, mark, known, pnl, halt, fail, expected):
+    from app.services import live_safety
+
+    async def refresh(uid, client):
+        if fail:
+            raise RuntimeError("broker read unavailable")
+        return mark
+
+    def loss_state(**kw):
+        effective_pnl = pnl
+        if "unrealized_inr" in kw and type(pnl) in (int, float):
+            effective_pnl = pnl + kw["unrealized_inr"]
+        result = dict(pnl_inr=effective_pnl, hard_halt_inr=halt)
+        if known is not None:
+            result["mtm_known"] = known
+        return result
+
+    monkeypatch.setattr(live_safety, "refresh_open_mtm", refresh)
+    monkeypatch.setattr(live_safety, "daily_loss_state", loss_state)
+    request = SimpleNamespace(uid=uid, account_id=account)
+    client = SimpleNamespace(_account_id=client_account)
+    assert await gate._fresh_daily_loss(request, client) == expected

@@ -209,12 +209,19 @@ def _averaging_down(rows: list[dict] | None, request: Any,
     return price < cost if side == "BUY" else price > cost
 
 
-def _daily_loss(uid: str) -> tuple[float | None, float | None]:
+def _daily_loss(uid: str, *, unrealized_inr: float | None = None, require_mtm: bool = False) -> tuple[float | None, float | None]:
     """Read finite numeric daily P&L and the account's hard-halt size."""
     try:
         from app.services import live_safety
 
-        state = live_safety.daily_loss_state(uid=uid)
+        if require_mtm:
+            if type(unrealized_inr) not in (int, float) or not math.isfinite(unrealized_inr):
+                return None, None
+            state = live_safety.daily_loss_state(uid=uid, unrealized_inr=unrealized_inr)
+            if state.get("mtm_known") is not True:
+                return None, None
+        else:
+            state = live_safety.daily_loss_state(uid=uid)
         raw_pnl, raw_halt = state["pnl_inr"], state["hard_halt_inr"]
         if type(raw_pnl) not in (int, float) or type(raw_halt) not in (int, float):
             return None, None
@@ -226,6 +233,24 @@ def _daily_loss(uid: str) -> tuple[float | None, float | None]:
         log.warning("live-minimum: daily loss unreadable: %s", exc)
         return None, None
     return max(0.0, -pnl), (halt if halt > 0 else None)
+
+
+async def _fresh_daily_loss(request: Any, broker_client: Any) -> tuple[float | None, float | None]:
+    """Live entry must measure loss using its own account's fresh broker book."""
+    try:
+        from app.services import live_safety
+
+        account = getattr(request, "account_id", None)
+        uid = getattr(request, "uid", None)
+        if (not isinstance(account, str) or not account.strip()
+                or not isinstance(uid, str) or not uid.strip()
+                or getattr(broker_client, "_account_id", None) != account):
+            return None, None
+        mtm = await live_safety.refresh_open_mtm(uid, broker_client)
+        return _daily_loss(uid, unrealized_inr=mtm, require_mtm=True)
+    except Exception as exc:
+        log.warning("live-minimum: fresh broker MTM unavailable: %s", exc)
+        return None, None
 
 
 async def _lot_size(request: Any, rows: list[dict] | None, broker_client: Any) -> int | None:
@@ -362,7 +387,7 @@ async def evaluate_entry(
     explicit = configured_envelope(env)
     rows = _read_inventory(request)
     gross = open_gross_exposure(rows)
-    loss, hard_halt = _daily_loss(request.uid)
+    loss, hard_halt = await _fresh_daily_loss(request, broker_client)
     envelope = resolve_envelope(
         explicit,
         hard_halt_inr=hard_halt,
