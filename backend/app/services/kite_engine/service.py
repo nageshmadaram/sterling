@@ -588,6 +588,15 @@ async def account_equity_inr(client, uid: str, *, strict: bool = True) -> tuple:
     Raises when the margins cannot be read, and (``strict``, i.e. live) when the
     position book cannot; a paper account without a book counts its MTM as 0.
     """
+    if getattr(client, "_is_simulated", False) is True:
+        if getattr(client, "_owner_user_id", None) != uid:
+            raise RuntimeError("virtual equity owner mismatch")
+        equity, mtm = await client._risk_equity_inr()
+        if any(isinstance(v, bool) or not math.isfinite(v) for v in (equity, mtm)):
+            raise RuntimeError("virtual equity unreadable")
+        live_safety.record_open_mtm(uid, mtm)
+        return equity, "virtual_cash+fresh_unrealized"
+
     margins = await client.get_margins("equity")
     if not isinstance(margins, dict):
         raise RuntimeError("margins unreadable")
@@ -1018,11 +1027,11 @@ def _make_place_cb(client, uid: str):
         if cfg.wire_risk_infra:
             try:
                 equity, eq_src = await account_equity_inr(
-                    client, uid, strict=client_mode is False)
+                    client, uid, strict=_live_like(client))
             except Exception as exc:  # noqa: BLE001
                 equity, eq_src = None, f"unreadable: {exc}"
             if equity is None or not math.isfinite(equity) or equity <= 0:
-                if client_mode is False:
+                if _live_like(client):
                     state.log(uid, "order_blocked",
                               f"{row.underlying}: account equity unavailable ({eq_src}) — "
                               f"drawdown breaker cannot run, auto-entry skipped")
