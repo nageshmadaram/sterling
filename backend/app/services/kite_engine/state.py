@@ -410,18 +410,56 @@ def _load_daily_pnl(uid:str)->tuple|None:
 def _persist_daily_pnl(uid:str)->None:
     cur=_daily_pnl.get(uid);db.set_config_strict(f"kite_engine_daily_pnl_{uid}",json.dumps([cur[0],cur[1]]) if cur else "")
 
+def _increment_daily_pnl(uid: str, pnl: float, day: str) -> float:
+    """Serialize each read/modify/write against the durable accumulator."""
+    if not isinstance(uid, str) or not uid.strip():
+        raise ValueError("realized P&L requires a user identity")
+    if not isinstance(day, str) or date.fromisoformat(day).isoformat() != day:
+        raise ValueError("invalid realized P&L trading day")
+    if type(pnl) not in (int, float) or not isfinite(pnl):
+        raise ValueError("invalid realized P&L increment")
+    if not db.is_available():
+        raise RuntimeError("realized P&L storage unavailable")
+    key = f"kite_engine_daily_pnl_{uid}"
+    with db.connection() as conn:
+        conn.execute("PRAGMA synchronous=FULL")
+        if conn.execute("PRAGMA synchronous").fetchone()[0] != 2:
+            raise RuntimeError("realized P&L full sync unavailable")
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT value FROM system_config WHERE key=?", (key,)).fetchone()
+        prior = 0.0
+        if row is not None and row[0] != "":
+            stored = json.loads(row[0])
+            if (not isinstance(stored, list) or len(stored) != 2
+                    or not isinstance(stored[0], str)
+                    or date.fromisoformat(stored[0]).isoformat() != stored[0]
+                    or type(stored[1]) not in (int, float) or not isfinite(stored[1])):
+                raise ValueError("invalid durable daily P&L")
+            if stored[0] > day:
+                raise ValueError("cannot overwrite a newer P&L trading day")
+            if stored[0] == day:
+                prior = float(stored[1])
+        total = prior + float(pnl)
+        if not isfinite(total):
+            raise ValueError("realized P&L total overflow")
+        conn.execute("INSERT OR REPLACE INTO system_config (key, value) VALUES (?, ?)",
+                     (key, json.dumps([day, total], allow_nan=False)))
+    return total
+
+
 def record_realized_pnl(uid:str,pnl:float,*,day_iso:str|None=None)->float:
-    day=day_iso or _ist_today_iso();cur=_load_daily_pnl(uid);old=cur
-    total=(cur[1]+float(pnl)) if cur and cur[0]==day else float(pnl);_daily_pnl[uid]=(day,total)
-    try:_persist_daily_pnl(uid)
+    day = _ist_today_iso() if day_iso is None else day_iso
+    try:
+        total = _increment_daily_pnl(uid, pnl, day)
     except Exception as exc:
-        if old is None:_daily_pnl.pop(uid,None)
-        else:_daily_pnl[uid]=old
+        _daily_pnl.pop(uid, None)
         try:
             from app.services.simulation.halt import engage_kill_switch
             engage_kill_switch(uid,f"Kite realized PnL persistence failed for {uid}: {exc}")
         except Exception:pass
         raise RuntimeError(f"daily PnL persistence failed: {exc}") from exc
+    # Cache is only a display optimization, never the next writer's input.
+    _daily_pnl.pop(uid, None)
     return total
 
 def record_realized_pnl_once(
