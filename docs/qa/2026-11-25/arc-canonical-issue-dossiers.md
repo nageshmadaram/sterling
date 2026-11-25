@@ -1603,7 +1603,7 @@ Every dossier contains the 22 fields requested by the attachment. Where evidence
 
 **Affected strategies:** sterling-kite / supertrend and shared virtual account
 
-**Affected components:** [backend/app/services/simulation](https://github.com/nageshmadaram/sterling/blob/b535eca9bbcfc840f6f421404b0b447d9b925552/backend/app/services/simulation)
+**Affected components:** [backend/app/services/simulation](https://github.com/nageshmadaram/sterling/tree/b535eca9bbcfc840f6f421404b0b447d9b925552/backend/app/services/simulation)
 
 **User symptom:** Potential: Previous-day losses ignored by simulated equity/breaker. Exact authenticated user incident not established.
 
@@ -1617,7 +1617,7 @@ Every dossier contains the 22 fields requested by the attachment. Where evidence
 
 **Evidence classification:** HISTORICAL at master baseline; current source status separately below.
 
-**Code references:** [backend/app/services/simulation](https://github.com/nageshmadaram/sterling/blob/b535eca9bbcfc840f6f421404b0b447d9b925552/backend/app/services/simulation); [ST-03](https://github.com/nageshmadaram/sterling/blob/b535eca9bbcfc840f6f421404b0b447d9b925552/docs/audits/2026-11-13-e2e-audit/cards/strategy-supertrend-and-invariants.md#L163)
+**Code references:** [backend/app/services/simulation](https://github.com/nageshmadaram/sterling/tree/b535eca9bbcfc840f6f421404b0b447d9b925552/backend/app/services/simulation); [ST-03](https://github.com/nageshmadaram/sterling/blob/b535eca9bbcfc840f6f421404b0b447d9b925552/docs/audits/2026-11-13-e2e-audit/cards/strategy-supertrend-and-invariants.md#L163)
 
 **Test evidence:** No independently executed new check for this record in this continuation; original/historical evidence retained.
 
@@ -1916,7 +1916,7 @@ Every dossier contains the 22 fields requested by the attachment. Where evidence
 
 **Affected strategies:** sterling-kite, snapback, gamma_move, price_rules where shared authority applies; mode-specific reachability unverified verified sim
 
-**Affected components:** [backend/app/services/execution_service.py](https://github.com/nageshmadaram/sterling/blob/b535eca9bbcfc840f6f421404b0b447d9b925552/backend/app/services/execution_service.py); [backend/app/services/simulation](https://github.com/nageshmadaram/sterling/blob/b535eca9bbcfc840f6f421404b0b447d9b925552/backend/app/services/simulation)
+**Affected components:** [backend/app/services/execution_service.py](https://github.com/nageshmadaram/sterling/blob/b535eca9bbcfc840f6f421404b0b447d9b925552/backend/app/services/execution_service.py); [backend/app/services/simulation](https://github.com/nageshmadaram/sterling/tree/b535eca9bbcfc840f6f421404b0b447d9b925552/backend/app/services/simulation)
 
 **User symptom:** Potential: Sim risk and lot caps can differ from live. Exact authenticated user incident not established.
 
@@ -1930,7 +1930,7 @@ Every dossier contains the 22 fields requested by the attachment. Where evidence
 
 **Evidence classification:** HISTORICAL at master baseline; current source status separately below.
 
-**Code references:** [backend/app/services/execution_service.py](https://github.com/nageshmadaram/sterling/blob/b535eca9bbcfc840f6f421404b0b447d9b925552/backend/app/services/execution_service.py); [backend/app/services/simulation](https://github.com/nageshmadaram/sterling/blob/b535eca9bbcfc840f6f421404b0b447d9b925552/backend/app/services/simulation); [ST-09](https://github.com/nageshmadaram/sterling/blob/b535eca9bbcfc840f6f421404b0b447d9b925552/docs/audits/2026-11-13-e2e-audit/cards/strategy-supertrend-and-invariants.md#L169)
+**Code references:** [backend/app/services/execution_service.py](https://github.com/nageshmadaram/sterling/blob/b535eca9bbcfc840f6f421404b0b447d9b925552/backend/app/services/execution_service.py); [backend/app/services/simulation](https://github.com/nageshmadaram/sterling/tree/b535eca9bbcfc840f6f421404b0b447d9b925552/backend/app/services/simulation); [ST-09](https://github.com/nageshmadaram/sterling/blob/b535eca9bbcfc840f6f421404b0b447d9b925552/docs/audits/2026-11-13-e2e-audit/cards/strategy-supertrend-and-invariants.md#L169)
 
 **Test evidence:** No independently executed new check for this record in this continuation; original/historical evidence retained.
 
