@@ -912,8 +912,10 @@ def run_unified_backtest(
             "It is not intrabar or broker mark-to-market. Funding admission uses full modelled premium "
             "or unlevered underlying notional, not historical exchange margin. "
             "CAGR uses actual elapsed time (unrepresentable annualization is not reported as a gain).",
-            "Sharpe/Sortino use observed session-end equity and a zero benchmark; zero may mean "
-            "insufficient observations or an undefined denominator. Missing sessions are not reconstructed.",
+            "Sharpe/Sortino use observed session-end equity and a zero benchmark. Undefined ratios "
+            "are null, not zero. Missing sessions are not reconstructed. Break-even trades are separate.",
+            "Monte Carlo is an IID fixed-quantity P&L bootstrap with replacement, not a forecast or "
+            "confidence interval; serial dependence, changing position size and margin constraints are not modelled.",
             f"Funding admission rejected {rejected_funding} entries; leverage was not assumed.",
             (f"{expired_entries} intraday entries expired before a contiguous same-day opening "
              "within the exit deadline." if bar_interval is not None else None),
@@ -926,26 +928,25 @@ def run_unified_backtest(
     )
 
 
-def _session_ratios(initial_capital: float, equity_curve: List[EquityPoint]) -> Tuple[float, float]:
+def _session_ratios(initial_capital: float, equity_curve: List[EquityPoint]) -> Tuple[Optional[float], Optional[float]]:
     """Annualized observed-session returns, zero risk-free/target rate.
 
-    Missing market sessions are not reconstructed. Zero indicates an undefined
-    ratio (insufficient returns or zero denominator) for legacy numeric clients.
+    Missing market sessions are not reconstructed. Undefined ratios are null.
     """
     by_day: Dict[date, float] = {}
     for point in equity_curve:
         by_day[_bar_date(point.timestamp)] = point.equity
     if len(by_day) < 2:
-        return 0.0, 0.0
-    equity = np.array([initial_capital, *by_day.values()], dtype=float)
+        return None, None
+    equity = np.array([initial_capital, *(by_day[d] for d in sorted(by_day))], dtype=float)
     if np.any(equity[:-1] <= 0) or np.any(~np.isfinite(equity)):
-        return 0.0, 0.0
+        return None, None
     returns = np.diff(equity) / equity[:-1]
     mean = float(np.mean(returns))
     sd = float(np.std(returns, ddof=1))
     downside = float(np.sqrt(np.mean(np.minimum(returns, 0.0) ** 2)))
-    return (round(mean / sd * math.sqrt(252), 2) if sd > 1e-12 else 0.0,
-            round(mean / downside * math.sqrt(252), 2) if downside > 1e-12 else 0.0)
+    return (round(mean / sd * math.sqrt(252), 2) if sd > 1e-12 else None,
+            round(mean / downside * math.sqrt(252), 2) if downside > 1e-12 else None)
 
 
 def _compute_metrics(
@@ -964,17 +965,17 @@ def _compute_metrics(
             winning_trades=0,
             losing_trades=0,
             win_rate_pct=0.0,
-            profit_factor=0.0,
+            profit_factor=None,
             net_pnl_inr=0.0,
             total_return_pct=0.0,
-            cagr_pct=0.0,
+            cagr_pct=0.0 if pd.Timestamp(end_dt) > pd.Timestamp(start_dt) else None,
             max_drawdown_inr=0.0,
             max_drawdown_pct=0.0,
             max_drawdown_duration_bars=0,
-            sharpe_ratio=0.0,
-            sortino_ratio=0.0,
-            calmar_ratio=0.0,
-            payoff_ratio=0.0,
+            sharpe_ratio=None,
+            sortino_ratio=None,
+            calmar_ratio=None,
+            payoff_ratio=None,
             avg_win_inr=0.0,
             avg_loss_inr=0.0,
             expectancy_inr=0.0,
@@ -986,15 +987,16 @@ def _compute_metrics(
 
     pnls = [t.net_pnl for t in trades]
     wins = [p for p in pnls if p > 0]
-    losses = [p for p in pnls if p <= 0]
+    losses = [p for p in pnls if p < 0]
 
     winning_trades = len(wins)
     losing_trades = len(losses)
+    breakeven_trades = total_trades - winning_trades - losing_trades
     win_rate_pct = round((winning_trades / total_trades) * 100.0, 2)
 
     gross_profit = sum(wins) if wins else 0.0
     gross_loss = abs(sum(losses)) if losses else 0.0
-    profit_factor = round(gross_profit / gross_loss, 2) if gross_loss > 0 else (99.0 if gross_profit > 0 else 0.0)
+    profit_factor = round(gross_profit / gross_loss, 2) if gross_loss > 0 else None
 
     net_pnl = round(ending_capital - initial_capital, 2)
     total_return_pct = round((net_pnl / initial_capital) * 100.0, 2)
@@ -1009,10 +1011,12 @@ def _compute_metrics(
             cw += 1
             cl = 0
             max_cw = max(max_cw, cw)
-        else:
+        elif p < 0:
             cl += 1
             cw = 0
             max_cl = max(max_cl, cl)
+        else:
+            cw = cl = 0
 
     # Max Drawdown
     equity = initial_capital
@@ -1036,11 +1040,13 @@ def _compute_metrics(
             dd_duration += 1
             max_dd_duration = max(max_dd_duration, dd_duration)
 
-    avg_win = round(gross_profit / winning_trades, 2) if winning_trades > 0 else 0.0
-    avg_loss = round(gross_loss / losing_trades, 2) if losing_trades > 0 else 0.0
-    payoff_ratio = round(avg_win / avg_loss, 2) if avg_loss > 0 else (avg_win if avg_win > 0 else 0.0)
+    avg_win_raw = gross_profit / winning_trades if winning_trades else 0.0
+    avg_loss_raw = gross_loss / losing_trades if losing_trades else 0.0
+    avg_win = round(avg_win_raw, 2)
+    avg_loss = round(avg_loss_raw, 2)
+    payoff_ratio = round(avg_win_raw / avg_loss_raw, 2) if winning_trades and losing_trades else None
 
-    expectancy = round((avg_win * (winning_trades / total_trades)) - (avg_loss * (losing_trades / total_trades)), 2)
+    expectancy = round(math.fsum(pnls) / total_trades, 2)
 
     # Session-end equity returns, including observed sessions with no trades.
     # Do not annualize an arbitrary series of individual trades as daily returns.
@@ -1051,21 +1057,22 @@ def _compute_metrics(
 
     # Actual elapsed calendar time, not a timeframe-dependent bar-count proxy.
     elapsed_years = (pd.Timestamp(end_dt) - pd.Timestamp(start_dt)).total_seconds() / (365.25 * 86400.0)
-    if elapsed_years <= 0:
-        cagr_val = 0.0
-    elif ending_capital <= 0:
-        cagr_val = -100.0  # total loss; no positive capital remains to compound
+    if elapsed_years <= 0 or ending_capital < 0:
+        cagr_val = None
+    elif ending_capital == 0:
+        cagr_val = -100.0
     else:
-        log_growth = math.log(ending_capital / initial_capital) / elapsed_years
-        # Extreme annualizations over very short samples are not representable.
-        cagr_val = math.expm1(log_growth) * 100.0 if log_growth < 700 else 0.0
-    cagr_pct = round(cagr_val, 2)
-    calmar = round(cagr_pct / max_dd_pct, 2) if max_dd_pct > 0 else 0.0
+        log_growth = (math.log(ending_capital) - math.log(initial_capital)) / elapsed_years
+        # Extreme annualizations are undefined in finite response precision.
+        cagr_val = math.expm1(log_growth) * 100.0 if log_growth < 700 else None
+    cagr_pct = round(cagr_val, 2) if cagr_val is not None else None
+    calmar = round(cagr_val / max_dd_pct, 2) if cagr_val is not None and max_dd_pct > 0 else None
 
     return PerformanceMetrics(
         total_trades=total_trades,
         winning_trades=winning_trades,
         losing_trades=losing_trades,
+        breakeven_trades=breakeven_trades,
         win_rate_pct=win_rate_pct,
         profit_factor=profit_factor,
         net_pnl_inr=net_pnl,
@@ -1164,8 +1171,10 @@ def run_adaptive_edge_comparison(
         "profit_factor_v1": res_v1.metrics.profit_factor,
         "profit_factor_v2": res_v2.metrics.profit_factor,
         "max_drawdown_reduction_pct": round(res_v1.metrics.max_drawdown_pct - res_v2.metrics.max_drawdown_pct, 2),
-        "sharpe_delta": round(res_v2.metrics.sharpe_ratio - res_v1.metrics.sharpe_ratio, 2),
-        "sortino_delta": round(res_v2.metrics.sortino_ratio - res_v1.metrics.sortino_ratio, 2),
+        "sharpe_delta": (round(res_v2.metrics.sharpe_ratio - res_v1.metrics.sharpe_ratio, 2)
+                         if res_v2.metrics.sharpe_ratio is not None and res_v1.metrics.sharpe_ratio is not None else None),
+        "sortino_delta": (round(res_v2.metrics.sortino_ratio - res_v1.metrics.sortino_ratio, 2)
+                          if res_v2.metrics.sortino_ratio is not None and res_v1.metrics.sortino_ratio is not None else None),
         "trades_v1": res_v1.metrics.total_trades,
         "trades_v2": res_v2.metrics.total_trades,
         "trade_count_delta": res_v2.metrics.total_trades - res_v1.metrics.total_trades,

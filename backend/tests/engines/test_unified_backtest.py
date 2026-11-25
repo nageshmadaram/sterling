@@ -471,3 +471,36 @@ def test_trade_reports_lot_size_assumption(synthetic_candles, monkeypatch):
     assert result.lot_size == 5
     assert all(t.qty == 10 and t.lot_size == 5 and t.lot_size_source == "override"
                for t in result.trades)
+
+
+@pytest.mark.parametrize("pnls,expected", [
+    ([100.0, 0.0, -50.0, 0.0, -25.0], (1, 2, 2, 1.33, 2.67, 5.0, 1)),
+    ([100.0, 0.0, 25.0], (2, 0, 1, None, None, 41.67, 0)),
+    ([0.0, 0.0], (0, 0, 2, None, None, 0.0, 0)),
+    ([-20.0, -10.0], (0, 2, 0, 0.0, None, -15.0, 2)),
+])
+def test_metrics_distinguish_break_even_and_undefined_ratios(pnls, expected):
+    from types import SimpleNamespace
+    from app.engines.backtest.unified_engine import _compute_metrics
+    trades = [SimpleNamespace(net_pnl=p, friction_cost=0.0) for p in pnls]
+    result = _compute_metrics(trades, 1000.0, 1000.0 + sum(pnls),
+                              start_dt=pd.Timestamp("2025-01-01"), end_dt=pd.Timestamp("2026-01-01"))
+    assert (result.winning_trades, result.losing_trades, result.breakeven_trades,
+            result.profit_factor, result.payoff_ratio, result.expectancy_inr,
+            result.max_consecutive_losses) == expected
+
+
+def test_undefined_session_ratios_are_null():
+    from types import SimpleNamespace
+    from app.engines.backtest.unified_engine import _session_ratios
+    assert _session_ratios(100.0, []) == (None, None)
+    flat = [SimpleNamespace(timestamp=f"2026-05-0{d}T15:15:00", equity=100.0) for d in (4, 5)]
+    assert _session_ratios(100.0, flat) == (None, None)
+
+
+def test_cagr_overflow_is_not_false_zero():
+    from types import SimpleNamespace
+    from app.engines.backtest.unified_engine import _compute_metrics
+    result = _compute_metrics([SimpleNamespace(net_pnl=100.0, friction_cost=0.0)], 100.0, 200.0,
+                              start_dt=pd.Timestamp("2026-05-04 09:15"), end_dt=pd.Timestamp("2026-05-04 09:16"))
+    assert result.cagr_pct is None and result.calmar_ratio is None

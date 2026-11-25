@@ -122,18 +122,19 @@ class PerformanceMetrics(BaseModel):
     total_trades: int
     winning_trades: int
     losing_trades: int
+    breakeven_trades: int = 0
     win_rate_pct: float
-    profit_factor: float
+    profit_factor: Optional[float]
     net_pnl_inr: float
     total_return_pct: float
-    cagr_pct: float
+    cagr_pct: Optional[float]
     max_drawdown_inr: float
     max_drawdown_pct: float
     max_drawdown_duration_bars: int
-    sharpe_ratio: float
-    sortino_ratio: float
-    calmar_ratio: float
-    payoff_ratio: float
+    sharpe_ratio: Optional[float]
+    sortino_ratio: Optional[float]
+    calmar_ratio: Optional[float]
+    payoff_ratio: Optional[float]
     avg_win_inr: float
     avg_loss_inr: float
     expectancy_inr: float

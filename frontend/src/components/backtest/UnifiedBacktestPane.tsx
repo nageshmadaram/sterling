@@ -15,8 +15,8 @@ import type {
 } from '../../types/backtest';
 import { k } from '../../styles/kiteUI';
 
-function fmt(n: number, dp = 2): string {
-  if (!isFinite(n)) return '0.00';
+function fmt(n: number | null | undefined, dp = 2): string {
+  if (n == null || !Number.isFinite(n)) return 'N/A';
   return n.toLocaleString('en-IN', { maximumFractionDigits: dp, minimumFractionDigits: dp });
 }
 
@@ -793,7 +793,7 @@ export function UnifiedBacktestPane() {
 
                 <div style={{ background: 'var(--k-bg)', padding: '12px 14px', borderRadius: 6, border: `1px solid ${k.border}` }}>
                   <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--k-ink-6)', textTransform: 'uppercase' }}>Sharpe Ratio</div>
-                  <div style={{ fontSize: 18, fontWeight: 800, color: result.metrics.sharpe_ratio >= 1.5 ? 'var(--k-green-deep)' : 'var(--k-ink-1)', marginTop: 2 }}>
+                  <div style={{ fontSize: 18, fontWeight: 800, color: (result.metrics.sharpe_ratio ?? -Infinity) >= 1.5 ? 'var(--k-green-deep)' : 'var(--k-ink-1)', marginTop: 2 }}>
                     {fmt(result.metrics.sharpe_ratio)}
                   </div>
                   <div style={{ fontSize: 11, color: 'var(--k-ink-6)' }}>Sortino: {fmt(result.metrics.sortino_ratio)}</div>
@@ -804,15 +804,15 @@ export function UnifiedBacktestPane() {
                   <div style={{ fontSize: 18, fontWeight: 800, color: result.metrics.win_rate_pct >= 50 ? 'var(--k-green-deep)' : 'var(--k-red-crimson)', marginTop: 2 }}>
                     {result.metrics.win_rate_pct}%
                   </div>
-                  <div style={{ fontSize: 11, color: 'var(--k-ink-6)' }}>{result.metrics.winning_trades}W / {result.metrics.losing_trades}L</div>
+                  <div style={{ fontSize: 11, color: 'var(--k-ink-6)' }}>{result.metrics.winning_trades}W / {result.metrics.losing_trades}L / {result.metrics.breakeven_trades ?? 0} BE</div>
                 </div>
 
                 <div style={{ background: 'var(--k-bg)', padding: '12px 14px', borderRadius: 6, border: `1px solid ${k.border}` }}>
                   <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--k-ink-6)', textTransform: 'uppercase' }}>Profit Factor</div>
-                  <div style={{ fontSize: 18, fontWeight: 800, color: result.metrics.profit_factor >= 1.5 ? 'var(--k-green-deep)' : 'var(--k-ink-1)', marginTop: 2 }}>
+                  <div style={{ fontSize: 18, fontWeight: 800, color: (result.metrics.profit_factor ?? -Infinity) >= 1.5 ? 'var(--k-green-deep)' : 'var(--k-ink-1)', marginTop: 2 }}>
                     {fmt(result.metrics.profit_factor)}
                   </div>
-                  <div style={{ fontSize: 11, color: 'var(--k-ink-6)' }}>Payoff: {fmt(result.metrics.payoff_ratio)}x</div>
+                  <div style={{ fontSize: 11, color: 'var(--k-ink-6)' }}>Payoff: {result.metrics.payoff_ratio == null ? 'N/A' : `${fmt(result.metrics.payoff_ratio)}x`}</div>
                 </div>
 
                 <div style={{ background: 'var(--k-bg)', padding: '12px 14px', borderRadius: 6, border: `1px solid ${k.border}` }}>
@@ -1074,13 +1074,13 @@ export function UnifiedBacktestPane() {
                       🎲 Monte Carlo resampling (500 paths)
                     </div>
                     <div style={{ fontSize: 12, color: 'var(--k-ink-5)', marginBottom: 16 }}>
-                      Randomizes trade sequencing 500 times to compute statistical confidence bounds and evaluate drawdowns under unfavorable streak orderings.
+                      Resamples completed trade P&L with replacement using a fixed seed. These are conditional scenario percentiles, not forecast probabilities or confidence bounds. Serial dependence, position sizing and margin constraints are not replayed.
                     </div>
 
                     {result.monte_carlo ? (
                       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14 }}>
                         <div style={{ background: 'var(--k-surface-2)', padding: 14, borderRadius: 6, border: '1px solid var(--k-hairline-3)' }}>
-                          <div style={{ fontSize: 11, color: 'var(--k-ink-6)', textTransform: 'uppercase', fontWeight: 700 }}>Mean Expected Return</div>
+                          <div style={{ fontSize: 11, color: 'var(--k-ink-6)', textTransform: 'uppercase', fontWeight: 700 }}>Mean Resampled Return</div>
                           <div style={{ fontSize: 20, fontWeight: 800, color: result.monte_carlo.mean_return_pct >= 0 ? 'var(--k-green-deep)' : 'var(--k-red-crimson)', marginTop: 4 }}>
                             {result.monte_carlo.mean_return_pct}%
                           </div>
@@ -1096,7 +1096,7 @@ export function UnifiedBacktestPane() {
                         <div style={{ background: 'var(--k-surface-2)', padding: 14, borderRadius: 6, border: '1px solid var(--k-hairline-3)' }}>
                           <div style={{ fontSize: 11, color: 'var(--k-ink-6)', textTransform: 'uppercase', fontWeight: 700 }}>95th Percentile (Best 5%)</div>
                           <div style={{ fontSize: 20, fontWeight: 800, color: 'var(--k-green-deep)', marginTop: 4 }}>
-                            +{result.monte_carlo.p95_return_pct}%
+                            {result.monte_carlo.p95_return_pct}%
                           </div>
                         </div>
 
@@ -1108,7 +1108,7 @@ export function UnifiedBacktestPane() {
                         </div>
 
                         <div style={{ background: 'var(--k-surface-2)', padding: 14, borderRadius: 6, border: '1px solid var(--k-hairline-3)' }}>
-                          <div style={{ fontSize: 11, color: 'var(--k-ink-6)', textTransform: 'uppercase', fontWeight: 700 }}>Probability of Profit</div>
+                          <div style={{ fontSize: 11, color: 'var(--k-ink-6)', textTransform: 'uppercase', fontWeight: 700 }}>Profitable Resampled Paths</div>
                           <div style={{ fontSize: 20, fontWeight: 800, color: result.monte_carlo.prob_profit_pct >= 70 ? 'var(--k-green-deep)' : 'var(--k-brand)', marginTop: 4 }}>
                             {result.monte_carlo.prob_profit_pct}%
                           </div>
@@ -1116,7 +1116,7 @@ export function UnifiedBacktestPane() {
                       </div>
                     ) : (
                       <div style={{ color: 'var(--k-ink-6)', fontSize: 13 }}>
-                        Requires at least 5 completed trades to run Monte Carlo permutation analysis.
+                        Requires at least 5 completed trades to run Monte Carlo resampling.
                       </div>
                     )}
                   </div>
