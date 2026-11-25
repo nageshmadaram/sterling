@@ -88,7 +88,7 @@ export function UnifiedBacktestPane() {
   const [singleSymbol, setSingleSymbol] = useState('NIFTY 50');
   const [scanIndices, setScanIndices] = useState<string[]>(['NIFTY 50', 'NIFTY BANK']);
   const [scanStocks, setScanStocks] = useState<string[]>(['RELIANCE', 'HDFCBANK', 'INFY', 'ICICIBANK', 'SBIN', 'TCS']);
-  const [scanAllStocks, setScanAllStocks] = useState(false);
+  const [, setScanAllStocks] = useState(false);
 
   // Contracts & Derivatives
   const [contractType, setContractType] = useState<'futures' | 'options_atm' | 'options_itm' | 'options_otm' | 'spot'>('futures');
@@ -137,6 +137,8 @@ export function UnifiedBacktestPane() {
   };
 
   const handleRunBacktest = () => {
+    if (runMutation.isPending || instrumentScope !== 'single') return;
+    setResult(null);
     const activeSymbol =
       instrumentScope === 'single'
         ? singleSymbol
@@ -152,7 +154,7 @@ export function UnifiedBacktestPane() {
       instrument_scope: instrumentScope,
       scan_indices: scanIndices,
       scan_stocks: scanStocks,
-      scan_all_stocks: instrumentScope === 'fno_all' || scanAllStocks,
+      scan_all_stocks: false,
       contract_type: contractType,
       expiry_cycle: expiryCycle,
       data_source: dataSource,
@@ -264,11 +266,13 @@ export function UnifiedBacktestPane() {
             </button>
           ))}
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, fontWeight: 600, color: 'var(--k-green-deep)', background: 'rgba(46,125,50,0.08)', padding: '4px 10px', borderRadius: 'var(--sdl-radius-sm)' }}>
-          <span style={{ width: 7, height: 7, borderRadius: '50%', background: 'var(--k-green-deep)' }} />
-          {result?.data_source?.includes('REPLAY_SIM')
-            ? `SYNTHETIC DATA (provider offline): ${result.data_source}`
-            : `REAL DATA: ${result?.data_source ?? (dataSource === 'kite' ? 'ZERODHA KITE ENGINE' : 'TRUEDATA V2.6 ENGINE')}`}
+        <div role="status" style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, fontWeight: 600, color: 'var(--k-text)', background: 'var(--k-surface-2)', padding: '4px 10px', borderRadius: 'var(--sdl-radius-sm)' }}>
+          {runMutation.isPending ? 'FETCHING HISTORICAL DATA'
+            : runMutation.isError ? 'HISTORICAL BACKTEST FAILED'
+            : result?.data_source?.includes('REPLAY_SIM')
+            ? `SYNTHETIC DATA — NOT MARKET PERFORMANCE: ${result.data_source}`
+            : result ? `REPORTED HISTORICAL SOURCE: ${result.data_source}`
+            : 'DATA NOT YET VERIFIED'}
         </div>
       </div>
 
@@ -413,6 +417,8 @@ export function UnifiedBacktestPane() {
                 <button
                   key={tab.id}
                   type="button"
+                  disabled={tab.id !== 'single'}
+                  title={tab.id !== 'single' ? 'Portfolio replay is not supported by this endpoint' : 'Single instrument'}
                   onClick={() => setInstrumentScope(tab.id)}
                   style={{
                     padding: '5px 2px',
@@ -430,6 +436,7 @@ export function UnifiedBacktestPane() {
               ))}
             </div>
 
+            <div style={{ fontSize: 11, marginBottom: 8 }}>Portfolio replay is unavailable; select one instrument with exact historical coverage.</div>
             {/* Single Symbol View */}
             {instrumentScope === 'single' && (
               <div style={{ marginBottom: 8 }}>
@@ -746,31 +753,23 @@ export function UnifiedBacktestPane() {
               cursor: runMutation.isPending ? 'not-allowed' : 'pointer', transition: 'background 0.15s ease',
             }}
           >
-            {runMutation.isPending ? 'Replaying Real Market Bars…' : '⚡ Run Backtest'}
+            {runMutation.isPending ? 'Fetching and validating history…' : '⚡ Run Backtest'}
           </button>
-          {/* Run Button & A/B Comparison */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <button
-              onClick={handleRunBacktest}
-              disabled={runMutation.isPending}
-              style={{
-                width: '100%', padding: '12px', background: runMutation.isPending ? 'var(--k-faint-5)' : 'var(--k-brand)',
-                color: 'var(--k-bg)', border: 'none', borderRadius: 'var(--sdl-radius-sm)', fontSize: 14, fontWeight: 700,
-                cursor: runMutation.isPending ? 'not-allowed' : 'pointer', transition: 'background 0.15s ease',
-              }}
-            >
-              {runMutation.isPending ? 'Replaying Real Market Bars…' : '⚡ Run Backtest'}
-            </button>
-          </div>
+
         </div>
 
         {/* ── Right Main Surface: Metrics, Charts, Trades, Monte Carlo ── */}
         <div className="st-backtest-results" style={{ flex: 1, display: 'flex', flexDirection: 'column', overflowY: 'auto', padding: 20 }}>
-          {!result && !runMutation.isPending && (
+          {runMutation.isError && !runMutation.isPending && (
+            <div role="alert" style={{ padding: 16, color: 'var(--k-text)' }}>
+              Backtest failed. No performance result was produced. {runMutation.error instanceof Error ? runMutation.error.message : 'Check provider availability and instrument coverage.'}
+            </div>
+          )}
+          {!result && !runMutation.isPending && !runMutation.isError && (
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', color: 'var(--k-ink-6)' }}>
               <Icons8Illustration motif="market-analysis" width={140} height={140} animated />
               <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--k-text)', marginTop: 12, marginBottom: 4 }}>
-                Ready to Run Real-Data Backtest
+                Ready to Request Historical Data
               </div>
               <div style={{ fontSize: 13, maxWidth: 460, textAlign: 'center', lineHeight: 1.5 }}>
                 Select your <strong>Instruments</strong> (Indices / F&O Stocks), <strong>Contracts</strong> (Futures / Options ATM), and Strategy on the left, then click <strong>Run Backtest</strong>. Results include ATR-based risk and trading costs.
