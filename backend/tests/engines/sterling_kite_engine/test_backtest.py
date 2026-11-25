@@ -225,3 +225,74 @@ class TestShortSideReplay:
             for t in breaches:
                 level = float(re.search(r"([0-9.]+)\)", t.exit_reason).group(1))
                 assert ok(t.exit_premium, level), (side, t.exit_premium, level)
+
+
+def _controlled_replay(monkeypatch, *, last_signal=False, exit_at_end=False):
+    from types import SimpleNamespace
+    ts, o, h, l, c = _ohlc([100.0] * 120)
+    signal_i = len(c) - 1 if last_signal else 80
+    if not last_signal:
+        o[signal_i + 1] = 105.0
+        h[signal_i + 1] = 106.0
+    longs = np.zeros(len(c), dtype=bool)
+    longs[signal_i] = True
+    monkeypatch.setattr(bt, "compute_regime", lambda *a: SimpleNamespace())
+    monkeypatch.setattr(bt, "entry_transitions", lambda r: (longs, np.zeros_like(longs)))
+    monkeypatch.setattr(bt, "_exit_bar", lambda r, i, want, ls, ss, mode, n, cfg, trail, stock:
+                        (n - 1, "red count exit" if exit_at_end else "series end"))
+    return ts, o, h, l, c, signal_i
+
+
+def test_synthetic_enters_next_open_and_marks_at_calendar_horizon(monkeypatch):
+    ts, o, h, l, c, signal_i = _controlled_replay(monkeypatch)
+    calls = []
+    def price(**kw):
+        calls.append(kw)
+        return 10.0
+    monkeypatch.setattr(bt, "bs_price", price)
+    result = bt.run_synthetic(
+        timestamps_ms=ts, u_open=o, u_high=h, u_low=l, u_close=c,
+        cfg=SterlingKiteEngineConfig(), trail_target="fast", qty=1,
+        costs=bt.OptionCosts(), starting_capital=1000, iv=0.18,
+        dte_days=0.5, bars_per_day=6, moneyness_offset_pct=0)
+    assert len(result.trades) == 1
+    trade = result.trades[0]
+    assert trade.entry_ms == ts[signal_i + 1]
+    assert calls[0]["spot"] == 105.0 and calls[0]["strike"] == 100.0
+    assert trade.exit_ms == ts[signal_i + 1] + 12 * 3600000
+    assert trade.exit_reason == "model horizon mark"
+    assert calls[1]["dte_days"] == 0.0
+
+
+def test_synthetic_does_not_fill_final_signal(monkeypatch):
+    ts, o, h, l, c, _ = _controlled_replay(monkeypatch, last_signal=True)
+    result = bt.run_synthetic(
+        timestamps_ms=ts, u_open=o, u_high=h, u_low=l, u_close=c,
+        cfg=SterlingKiteEngineConfig(), trail_target="fast", qty=1,
+        costs=bt.OptionCosts(), starting_capital=1000, iv=0.18,
+        dte_days=7, bars_per_day=6, moneyness_offset_pct=0)
+    assert not result.trades
+
+
+def test_premium_replay_final_close_signal_retains_terminal_mark(monkeypatch):
+    ts, o, h, l, c, signal_i = _controlled_replay(monkeypatch, exit_at_end=True)
+    result = bt.replay_premium_series(
+        timestamps_ms=ts, premium_open=o, premium_high=h, premium_low=l, premium_close=c,
+        cfg=SterlingKiteEngineConfig(), trail_target="fast", qty=1,
+        costs=bt.OptionCosts(), starting_capital=1000)
+    assert len(result.trades) == 1
+    assert result.trades[0].entry_ms == ts[signal_i + 1]
+    assert result.trades[0].exit_ms == ts[-1]
+    assert "series-end mark" in result.trades[0].exit_reason
+    assert result.stats.final_capital == pytest.approx(1000 + result.trades[0].net_pnl)
+
+
+def test_synthetic_rejects_duplicate_timestamps(monkeypatch):
+    ts, o, h, l, c, _ = _controlled_replay(monkeypatch)
+    ts[10] = ts[9]
+    with pytest.raises(ValueError, match="invalid synthetic replay"):
+        bt.run_synthetic(
+            timestamps_ms=ts, u_open=o, u_high=h, u_low=l, u_close=c,
+            cfg=SterlingKiteEngineConfig(), trail_target="fast", qty=1,
+            costs=bt.OptionCosts(), starting_capital=1000, iv=0.18,
+            dte_days=7, bars_per_day=6, moneyness_offset_pct=0)
