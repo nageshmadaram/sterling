@@ -47,6 +47,10 @@ log = get_logger(__name__)
 # Kite order "status" values that mean the entry will never fill.
 _DEAD_STATUSES = {"REJECTED", "CANCELLED"}
 _FILLED_STATUS = "COMPLETE"
+_EXIT_PENDING_STATUSES = {"OPEN", "UPDATE", "PARTIAL", "PARTIALLY FILLED",
+                          "TRIGGER PENDING", "PUT ORDER REQ RECEIVED",
+                          "VALIDATION PENDING", "OPEN PENDING", "MODIFY VALIDATION PENDING",
+                          "MODIFY PENDING", "CANCEL PENDING", "AMO REQ RECEIVED"}
 
 # (uid, symbol) whose market exit order is mid-flight. The exit paths — the WS tick
 # monitor (on_tick) and the scan loop (_square_off_expiring / _time_stop_positions) —
@@ -477,6 +481,7 @@ async def on_order_update(
                 avg = float("nan")
             invalid = (
                 txn != exit_side or filled is None
+                or status not in _DEAD_STATUSES | {_FILLED_STATUS} | _EXIT_PENDING_STATUSES
                 or (status in _DEAD_STATUSES | {_FILLED_STATUS} and filled < prior)
                 or (filled is not None and filled > prior + p.qty)
                 or (p.exit_requested_qty > 0 and filled is not None and filled > p.exit_requested_qty)
@@ -571,7 +576,6 @@ async def on_order_update(
             return
         if (matched_exit and txn == exit_side and not is_entry
                 and p.status in (pos.PENDING, pos.OPEN)):
-            from math import isfinite
             from app.services.kite_engine import execution_lifecycle as _life
             # Validated above before any terminal claim release.
             prior = p.exit_fills.get(oid, 0)
@@ -1110,12 +1114,14 @@ async def _book_stop_child_fill(client, uid: str, p: "pos.OpenPosition",
 
     from app.services.kite_engine import execution_lifecycle as _life
 
-    filled = int(done.filled_quantity)
-    if filled <= 0:
-        return True
-    prior = int(p.exit_fills.get(done.order_id, 0))
+    filled = exact_quantity(done.filled_quantity)
+    prior = p.exit_fills.get(done.order_id, 0)
+    if filled is None or filled < prior:
+        p.pnl_reconciliation_required = True
+        pos.persist_strict(uid) if p.account_id else pos._persist(uid)
+        return False
     delta = filled - prior
-    if delta <= 0:
+    if delta == 0:
         return True
     if delta >= int(p.qty):
         # A child that filled everything is COMPLETE, never cancelled; whatever this
@@ -1133,9 +1139,15 @@ async def _book_stop_child_fill(client, uid: str, p: "pos.OpenPosition",
             uid, p, order_id=done.order_id, cumulative_quantity=filled,
             average_price=average, source="gtt",
             exchange_ts_ms=_life.exchange_ms(done.order or {}))
+    if ledger_outcome == UNKNOWN or (
+            booked is not None and (booked.reason == "older_cumulative"
+            or abs(booked.inventory.net_quantity) != p.qty - delta)):
+        p.pnl_reconciliation_required = True
+        pos.persist_strict(uid) if p.account_id else pos._persist(uid)
+        return False
     p.exit_fills[done.order_id] = filled
     p.qty -= delta
-    if ledger_outcome != BOOKED:
+    if ledger_outcome not in (BOOKED, ALREADY):
         p.pnl_reconciliation_required = True
     try:
         if _live_like(client):
