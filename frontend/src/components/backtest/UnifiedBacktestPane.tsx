@@ -139,14 +139,7 @@ export function UnifiedBacktestPane() {
   const handleRunBacktest = () => {
     if (runMutation.isPending || instrumentScope !== 'single') return;
     setResult(null);
-    const activeSymbol =
-      instrumentScope === 'single'
-        ? singleSymbol
-        : instrumentScope === 'indices'
-        ? `INDICES (${scanIndices.join(', ')})`
-        : instrumentScope === 'fno_all'
-        ? 'ALL_FNO_STOCKS (~180+)'
-        : `FNO_PORTFOLIO (${scanStocks.slice(0, 4).join(', ')}${scanStocks.length > 4 ? ` +${scanStocks.length - 4}` : ''})`;
+    const activeSymbol = singleSymbol;
 
     const payload: UnifiedBacktestRequest = {
       strategy,
