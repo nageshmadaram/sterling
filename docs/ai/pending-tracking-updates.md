@@ -717,12 +717,14 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
     "At b35cded8: 180 commits and 147 modified files; candidate coverage 57/61, formal closure 0/61. All six Actions workflows failed. No current integrated pass evidence.",
     "26 November continuation: recovered remote PR #861 head 7bee1ef5, main b535eca9 and divergent integration branch 28bf3d44 (6 commits absent by ancestry, 148 candidate-only commits). Graph tools unavailable; source comparison fallback required. No production state accessed.",
     "26 November: reproduced and repaired conditional-config wrapper integration, consumed protective trigger cleanup, owner-bound virtual Gamma quote reads, effective Gamma labels and stale fixtures. 2018 scoped backend cases passed before final terminal/Gamma changes; 62 terminal/Gamma cases and 72 lifecycle/simulation cases passed after those changes (overlap; do not sum). 46 changed frontend cases and production build passed. Full frontend diagnostic: 4061 passed/34 failed; Gamma failures subsequently repaired. Full locked backend diagnostic still running.",
-    "Source 89c8670e: all 868 backend test files assigned once across four isolated locked-Python groups: 14900 passed, 107 failed, 30 skipped. Exact full frontend: 4064 passed, 32 failed; the same 32 failed nodeids reproduce on frozen main b535eca9. Repaired strict-margin/MTM, registry revision, expiry/clock and tenant-protection fixture contracts and previous-stop failure detail; all original 107 failed backend nodeids now pass. Full resulting-source grouped rerun pending. Logs and hashes saved under docs/qa/2026-11-26/arc-verification-89c8670e."
+    "Source 89c8670e: all 868 backend test files assigned once across four isolated locked-Python groups: 14900 passed, 107 failed, 30 skipped. Exact full frontend: 4064 passed, 32 failed; the same 32 failed nodeids reproduce on frozen main b535eca9. Repaired strict-margin/MTM, registry revision, expiry/clock and tenant-protection fixture contracts and previous-stop failure detail; all original 107 failed backend nodeids now pass. Full resulting-source grouped rerun pending. Logs and hashes saved under docs/qa/2026-11-26/arc-verification-89c8670e.",
+    "Final b7eeed2c grouped verification: 15006 passed, one stale release-hardening cache-injection test failed, 30 skipped. Three groups passed completely. Correct the remaining fixture to use positions.register and rerun its whole module and affected group; retain old failure logs. Production code is unchanged by this final fixture correction."
   ],
   "reconciliation": "Locate the actual Arc KITE To-do, save PR #861, exact branch and verification evidence, then read back the saved task; do not fabricate a saved ID.",
   "pr_url": "https://github.com/nageshmadaram/sterling/pull/861",
   "commits": [
-    "89c8670e77f79751d3de1398b284c5ee943f4346"
+    "89c8670e77f79751d3de1398b284c5ee943f4346",
+    "b7eeed2c6476ee417a52da29d15d12a2251afaca"
   ]
 }
 ```

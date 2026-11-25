@@ -352,7 +352,7 @@ async def test_missing_protection_ack_cannot_clear_the_durable_fence(isolated, m
     from app.services.kite_engine import protective_stop
     p = positions.OpenPosition(uid="u", account_id="a", symbol="OPT", exchange="NFO", qty=40,
         order_id="entry", status=positions.OPEN, fill_price=100, stop_premium=80, product="NRML")
-    positions._positions["u"] = {"OPT":p}
+    positions.register(p)
     positions.persist_strict("u")
     monkeypatch.setattr(protective_stop, "verify_protection_inventory", AsyncMock(return_value=(True,"", "NRML")))
     monkeypatch.setattr(protective_stop, "_reference_price", AsyncMock(return_value=100))
