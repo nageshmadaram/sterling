@@ -247,6 +247,8 @@ def origination_blockers(uid: str, cfg: Any, *, account_id: str = "", auto: bool
         out.append(f"book_unreadable:{type(exc).__name__}")
 
     if lane is not None and lane != "swing":
+        from app.engines.snapback.intraday import unsupported_entry_filters
+        out.extend(f"unsupported_entry_filter:{name}" for name in unsupported_entry_filters(cfg))
         try:
             from app.services import snapback_live_positions
 
