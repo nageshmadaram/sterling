@@ -429,6 +429,8 @@ async def run_adaptive_edge_comparison_endpoint(
 
     from app.engines.backtest.unified_engine import run_adaptive_edge_comparison
 
+    if body.strategy != "adaptive_edge":
+        raise HTTPException(status_code=422, detail="Adaptive Edge comparison requires the adaptive_edge strategy")
     candles, resolved_source = await _load_backtest_candles(body, _user)
     try:
         return run_adaptive_edge_comparison(candles=candles, req=body, data_source_label=resolved_source)

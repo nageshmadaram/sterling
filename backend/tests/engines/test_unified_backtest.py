@@ -506,3 +506,47 @@ def test_option_opening_stop_gap_ignores_later_price_extrema(monkeypatch, direct
     assert trades[0].exit_reason == trades[1].exit_reason == "STOP_LOSS"
     assert trades[0].gross_pnl == trades[1].gross_pnl
     assert trades[0].friction_cost == trades[1].friction_cost
+
+
+@pytest.mark.parametrize("update", [
+    {"starting_capital": float("inf")},
+    {"brokerage_per_order": float("inf")},
+    {"stt_pct": float("inf")},
+    {"num_lots": True},
+    {"lot_size": 1.5},
+    {"num_lots": "2"},
+    {"slippage_points": True},
+    {"session_cutoff_min": True},
+    {"dynamic_mode": False, "stop_points": 0},
+    {"dynamic_mode": False, "target_points": -5},
+    {"dynamic_mode": False, "trail_points": float("nan")},
+    {"contract_type": "futurse"},
+    {"contract_type": "option"},
+    {"expiry_cycle": "weakly"},
+    {"strategy_params": {"vol_surge_mult": -1}},
+    {"strategy_params": {"atr_mult": 0}},
+    {"strategy_params": {"min_body_ratio": True}},
+    {"strategy_params": {"min_body_ratio": 1.1}},
+    {"strategy_params": {"min_body_rato": 0.95}},
+])
+def test_backtest_rejects_invalid_configuration(update):
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        UnifiedBacktestRequest.model_validate(update)
+
+
+def test_valid_configuration_preserves_explicit_and_default_inputs():
+    valid = UnifiedBacktestRequest(
+        num_lots=2, starting_capital=150_000, contract_type="options_atm",
+        expiry_cycle="next_week", dynamic_mode=False, stop_points=4,
+        strategy_params={"min_body_ratio": 0},
+    )
+    assert valid.num_lots == 2 and valid.target_points is None
+    assert UnifiedBacktestRequest(strategy="ema_trend", contract_type="option").contract_type == "option"
+
+
+def test_engine_revalidates_modified_request():
+    req = _controlled_request().model_copy(update={"starting_capital": float("inf")})
+    with pytest.raises(ValueError, match="starting_capital"):
+        run_unified_backtest(_controlled_candles(), req)

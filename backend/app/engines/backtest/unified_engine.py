@@ -35,6 +35,7 @@ from app.schemas.backtest import (
     EquityPoint,
     MonteCarloResult,
     PerformanceMetrics,
+    AdaptiveEdgeBacktestParams,
     UnifiedBacktestRequest,
     UnifiedBacktestResult,
 )
@@ -124,17 +125,6 @@ def calculate_bollinger_bands(
     return upper, mid, lower
 
 
-def _adaptive_edge_version(params: Dict[str, Any]) -> str:
-    primary = params.get("strategy_version")
-    alias = params.get("version")
-    supplied = [version for version in (primary, alias) if version is not None and version != ""]
-    if any(version not in ("v1_baseline", "v2_hardened") for version in supplied):
-        raise ValueError("Unsupported Adaptive Edge strategy version")
-    if len(supplied) == 2 and supplied[0] != supplied[1]:
-        raise ValueError("Conflicting Adaptive Edge strategy versions")
-    return supplied[0] if supplied else "v2_hardened"
-
-
 def generate_strategy_signals(
     df: pd.DataFrame, strategy: str, params: Optional[Dict[str, Any]] = None
 ) -> Tuple[pd.Series, pd.Series]:
@@ -142,7 +132,7 @@ def generate_strategy_signals(
     Returns (long_signals: pd.Series[bool], short_signals: pd.Series[bool])
     """
     params = params or {}
-    adaptive_version = _adaptive_edge_version(params) if strategy == "adaptive_edge" else None
+    adaptive = AdaptiveEdgeBacktestParams.model_validate(params) if strategy == "adaptive_edge" else None
     long_signals = pd.Series(False, index=df.index)
     short_signals = pd.Series(False, index=df.index)
 
@@ -199,7 +189,7 @@ def generate_strategy_signals(
         val = low.rolling(20, min_periods=5).min().shift(1)
         ema20 = close.ewm(span=20, adjust=False).mean()
 
-        if adaptive_version == "v1_baseline":
+        if adaptive.effective_version == "v1_baseline":
             # Legacy V1: Standard volume surge, unrestricted morning hours, no wick filter
             vol_surge = (volume > vol_ma * 1.25) | (bar_range > atr * 1.2)
 
@@ -209,9 +199,9 @@ def generate_strategy_signals(
         else:
             # Production-Hardened V2:
             # Tuned parameters with empirical defaults from 4,528 permutation sweep:
-            vol_mult = float((params or {}).get("vol_surge_mult", 1.8))
-            atr_mult = float((params or {}).get("atr_mult", 1.35))
-            min_body = float((params or {}).get("min_body_ratio", 0.70))
+            vol_mult = adaptive.vol_surge_mult
+            atr_mult = adaptive.atr_mult
+            min_body = adaptive.min_body_ratio
 
             # 1. Volume Surge + Expansion
             vol_surge = (volume > vol_ma * vol_mult) | (bar_range > atr * atr_mult)
@@ -445,8 +435,7 @@ def run_unified_backtest(
     """
     Executes a high-fidelity bar-by-bar backtest simulation on real historical candles.
     """
-    if not candles or len(candles) < 20:
-        raise ValueError(f"Insufficient candle history ({len(candles)} bars). Need at least 20 bars.")
+    req = UnifiedBacktestRequest.model_validate(req)
     if candles is None or len(candles) < 20:
         count = len(candles) if candles is not None else 0
         raise ValueError(f"Insufficient candle history ({count} bars). Need at least 20 bars.")
@@ -489,8 +478,9 @@ def run_unified_backtest(
 
     strategy_params = dict(req.strategy_params or {})
     if req.strategy == "adaptive_edge":
-        strategy_params["strategy_version"] = _adaptive_edge_version(strategy_params)
-        strategy_params.pop("version", None)
+        adaptive = AdaptiveEdgeBacktestParams.model_validate(strategy_params)
+        strategy_params = adaptive.model_dump(exclude={"version"})
+        strategy_params["strategy_version"] = adaptive.effective_version
     long_signals, short_signals = generate_strategy_signals(df, req.strategy, strategy_params)
 
     trades: List[BacktestTradeLog] = []
@@ -602,8 +592,8 @@ def run_unified_backtest(
             # V2 Hardened: 50/50 Partial Profit Scaling & Stagnation Stop
             sl_d = current_trade.get("sl_dist", curr_atr * 1.5)
             if is_ae_v2 and (exit_price is None or exit_reason == "TARGET"):
-                tranche_a_r = float((req.strategy_params or {}).get("tranche_a_r", 1.0))
-                stag_bars = int((req.strategy_params or {}).get("stagnation_bars", 6))
+                tranche_a_r = strategy_params["tranche_a_r"]
+                stag_bars = strategy_params["stagnation_bars"]
 
                 # 1. Tranche A (50%) scale-out at configurable R (empirical sweet spot 1.0R) + Breakeven ratchet
                 partial_qty = (total_qty // current_trade["lot_size"] // 2) * current_trade["lot_size"]
@@ -1047,8 +1037,8 @@ def run_adaptive_edge_comparison(
     """
     if req.strategy != "adaptive_edge":
         raise ValueError("Adaptive Edge comparison requires the adaptive_edge strategy")
+    req = UnifiedBacktestRequest.model_validate(req)
     comparison_params = dict(req.strategy_params or {})
-    _adaptive_edge_version(comparison_params)
     comparison_params.pop("version", None)
 
     # 1. Run V1 Legacy Baseline
