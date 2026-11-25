@@ -335,7 +335,7 @@ def _account_daily_pnl_inr(uid:str|None)->float|None:
 # the same source the /kite/positions panel shows) is the MTM source. Reading it
 # needs the async client, so callers that hold one refresh a per-account snapshot
 # (``refresh_open_mtm``) and the synchronous safety check reads it back.
-_OPEN_MTM:Dict[str,tuple]={}
+_OPEN_MTM:Dict[str | tuple[str, str],tuple]={}
 #: A snapshot older than this is not a mark: it is treated as absent.
 OPEN_MTM_MAX_AGE_MS=5*60*1000
 
@@ -345,25 +345,33 @@ def _valid_mtm(value) -> bool:
     except OverflowError:
         return False
 
-def record_open_mtm(uid:str,mtm_inr:float,*,ts_ms:int|None=None)->None:
+def _mtm_key(uid: str, account_id: str | None = None):
+    if account_id is None:
+        return uid
+    if not isinstance(account_id, str) or not account_id.strip() or account_id != account_id.strip():
+        raise ValueError("invalid MTM account identity")
+    return (uid, account_id)
+
+def record_open_mtm(uid:str,mtm_inr:float,*,ts_ms:int|None=None,account_id:str|None=None)->None:
     if not uid:
         return
+    key = _mtm_key(uid, account_id)
     now = int(time.time()*1000)
     stamp = now if ts_ms is None else ts_ms
     if (type(stamp) is not int or not 0 < stamp <= now
             or not _valid_mtm(mtm_inr)):
-        _OPEN_MTM.pop(uid, None)
+        _OPEN_MTM.pop(key, None)
         raise ValueError("invalid MTM snapshot")
-    previous = _OPEN_MTM.get(uid)
+    previous = _OPEN_MTM.get(key)
     if previous is not None and stamp < previous[0]:
         return  # a delayed observation must not replace a newer mark
-    _OPEN_MTM[uid] = (stamp, float(mtm_inr))
+    _OPEN_MTM[key] = (stamp, float(mtm_inr))
 
-def open_mtm_inr(uid:str|None,*,now_ms:int|None=None)->float|None:
-    """Return a finite mark only within the nonnegative freshness window."""
+def open_mtm_inr(uid:str|None,*,now_ms:int|None=None,account_id:str|None=None)->float|None:
+    """Return a fresh mark for the exact scope, never falling back across accounts."""
     if not uid:
         return None
-    e = _OPEN_MTM.get(uid)
+    e = _OPEN_MTM.get(_mtm_key(uid, account_id))
     if not isinstance(e, tuple) or len(e) != 2:
         return None
     stamp, value = e
@@ -408,6 +416,8 @@ async def refresh_open_book(uid:str,client)->tuple:
     """Read one complete book; invalidate failed evidence without erasing newer marks."""
     import inspect
 
+    account_id = getattr(client, "_account_id", None)
+    key = _mtm_key(uid, account_id)
     started = int(time.time()*1000)
     try:
         reader = client.get_positions_raw
@@ -420,15 +430,22 @@ async def refresh_open_book(uid:str,client)->tuple:
         mtm = unrealized_from_net_positions(net)
         if not 0 <= int(time.time()*1000) - started <= OPEN_MTM_MAX_AGE_MS:
             raise ValueError("broker position read expired")
-        previous = _OPEN_MTM.get(uid)
+        previous = _OPEN_MTM.get(key)
         if previous is not None and previous[0] > started:
             raise ValueError("broker position read superseded")
-        record_open_mtm(uid, mtm, ts_ms=started)
+        record_open_mtm(uid, mtm, ts_ms=started, account_id=account_id)
+        if account_id is not None:
+            # Legacy UID view remains for unmigrated monitoring callers.
+            record_open_mtm(uid, mtm, ts_ms=started)
         return mtm, net
     except Exception:
-        previous = _OPEN_MTM.get(uid)
+        previous = _OPEN_MTM.get(key)
         if previous is None or previous[0] <= started:
-            _OPEN_MTM.pop(uid, None)
+            _OPEN_MTM.pop(key, None)
+        if account_id is not None:
+            legacy = _OPEN_MTM.get(uid)
+            if legacy is None or legacy[0] <= started:
+                _OPEN_MTM.pop(uid, None)
         raise
 
 async def refresh_open_mtm(uid:str,client)->float:
