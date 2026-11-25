@@ -606,6 +606,8 @@ def gamma_entry_book_refusal(*, bid: float, ask: float, ask_qty: int, quantity: 
         return "gamma_entry_spread_exceeded"
     if ask > limit:
         return "gamma_entry_ask_above_limit"
+    if ask <= stop:
+        return "invalid_stop_direction"
     if limit * quantity > capital:
         return "gamma_entry_capital_insufficient"
     from app.services.kite_engine.sizing import fill_envelope_refusal
