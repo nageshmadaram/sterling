@@ -342,3 +342,59 @@ async def test_simulated_reduction_requires_actual_virtual_inventory():
     broker._is_simulated = True
     ok, _ = await CanonicalExecutionService().verify_broker_reduction(broker, _exit())
     assert not ok
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("book", [[None], [{"status": "OPEN"}],
+                                  [{"order_id": "OTHER", "tags": "not-a-list"}],
+                                  [{"order_id": True}], [{"order_id": "OTHER", "tags": [1]}]])
+async def test_malformed_virtual_book_never_settles_unknown_as_absent(book):
+    intent = _unknown_intent(age_s=600)
+    client = BookClient(book)
+    client._is_paper = True
+    client._is_simulated = True
+    with pytest.raises(ValueError):
+        await life.recover(client, "u1")
+    assert order_journal.get(intent.intent_key).state == "UNKNOWN"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("history", [
+    [{"order_id": "FOREIGN"}],
+    [{"order_id": "FOREIGN"}, {"order_id": "KNOWN"}],
+    {"order_id": "KNOWN"},
+    [None],
+])
+async def test_order_scoped_recovery_refuses_foreign_or_malformed_history(history, monkeypatch):
+    intent = _unknown_intent(age_s=600)
+    order_journal.acknowledge(intent.intent_key, "KNOWN")
+    client = BookClient([])
+    client.get_order_history.return_value = history
+    consume = AsyncMock()
+    monkeypatch.setattr(life, "consume_order", consume)
+    with pytest.raises(ValueError):
+        await life.recover(client, "u1")
+    consume.assert_not_awaited()
+    assert order_journal.get(intent.intent_key).state == "SUBMITTED"
+
+
+@pytest.mark.asyncio
+async def test_recovery_adapts_exact_tag_array_for_lost_ack(monkeypatch):
+    intent = _unknown_intent(age_s=30)
+    row = {"order_id": "KNOWN", "tags": [intent.tag]}
+    consume = AsyncMock(return_value=True)
+    monkeypatch.setattr(life, "consume_order", consume)
+    await life.recover(BookClient([row]), "u1")
+    consume.assert_awaited_once_with(
+        consume.call_args.args[0], "u1", {**row, "tag": intent.tag}, recovering=True)
+
+
+@pytest.mark.asyncio
+async def test_recovery_rejects_tag_match_with_conflicting_known_order_id(monkeypatch):
+    intent = _unknown_intent(age_s=30)
+    order_journal.acknowledge(intent.intent_key, "KNOWN")
+    consume = AsyncMock()
+    monkeypatch.setattr(life, "consume_order", consume)
+    with pytest.raises(ValueError, match="recovery_order_identity_mismatch"):
+        await life.recover(BookClient([{"order_id": "FOREIGN", "tag": intent.tag}]), "u1")
+    consume.assert_not_awaited()

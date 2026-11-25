@@ -1288,6 +1288,39 @@ def _unsettled_exit_exists(uid: str, aid: str, symbol: str, exchange: str) -> bo
     ) for i in intents)
 
 
+def _recovery_order_tags(row: dict) -> set[str]:
+    """An incomplete or malformed book cannot establish order absence."""
+    oid = row.get("order_id")
+    if not isinstance(oid, str) or not oid or oid != oid.strip():
+        raise ValueError("malformed_recovery_order_identity")
+    tag = row.get("tag")
+    tags = row.get("tags")
+    if tag is not None and not isinstance(tag, str):
+        raise ValueError("malformed_recovery_order_tag")
+    if tags is not None and (
+        not isinstance(tags, list) or any(not isinstance(t, str) for t in tags)
+    ):
+        raise ValueError("malformed_recovery_order_tags")
+    return {t for t in [tag, *(tags or [])] if t}
+
+
+def _attributed_recovery_order(intent, row: dict) -> dict:
+    """A history lookup cannot redirect recovery onto a different intent."""
+    tags = _recovery_order_tags(row)
+    if intent.order_id:
+        if row["order_id"] != intent.order_id:
+            raise ValueError("recovery_order_identity_mismatch")
+    elif intent.tag not in tags:
+        raise ValueError("recovery_order_tag_missing")
+    if row.get("tag") and row["tag"] != intent.tag:
+        raise ValueError("recovery_order_tag_conflict")
+    # The general consumer accepts a singular tag. Recover a lost ACK from
+    # the provider's tag array only when the canonical tag is explicitly present.
+    if intent.tag in tags and not row.get("tag"):
+        row = {**row, "tag": intent.tag}
+    return row
+
+
 async def recover(client, uid: str) -> None:
     """Replay unresolved broker evidence before re-arming protection."""
     aid = account_id(client)
@@ -1303,32 +1336,37 @@ async def recover(client, uid: str) -> None:
 
     if candidates:
         book = await client.get_orders()
-        if not isinstance(book, list):
+        if not isinstance(book, list) or any(not isinstance(row, dict) for row in book):
             raise ValueError("malformed_broker_order_book")
+        indexed_book = [(row, _recovery_order_tags(row)) for row in book]
         for intent in candidates.values():
             if intent.state == "RESERVED":
                 continue  # no send claim; only the originating validated request may claim
-            matches = [o for o in book if isinstance(o, dict) and
-                       ((intent.order_id and o.get("order_id") == intent.order_id)
-                        or o.get("tag") == intent.tag
-                        or intent.tag in (o.get("tags") or ()))]
+            matches = [row for row, tags in indexed_book
+                       if (intent.order_id and row["order_id"] == intent.order_id)
+                       or intent.tag in tags]
             if not matches and intent.order_id:
                 try:
                     history = await client.get_order_history(intent.order_id)
-                    matches = [history[-1]] if history and isinstance(history[-1], dict) else []
                 except Exception:
                     # A transient read failure is not broker absence; only a
                     # durable accepted terminal observation can be replayed.
-                    evidence = journal.durable_projection_evidence(intent.intent_key)
-                    if evidence is None:
-                        continue
-                    matches = [evidence]
-                if not matches:
+                    history = []
+                if not isinstance(history, list) or any(not isinstance(row, dict) for row in history):
+                    raise ValueError("malformed_recovery_order_history")
+                if history:
+                    # Every observation in this order-scoped response must
+                    # belong to the requested order, not merely its last row.
+                    for row in history:
+                        _attributed_recovery_order(intent, row)
+                    matches = [history[-1]]
+                else:
                     evidence = journal.durable_projection_evidence(intent.intent_key)
                     if evidence is not None:
                         matches = [evidence]
             if len(matches) == 1:
-                await consume_order(client, uid, matches[0], recovering=True)
+                evidence = _attributed_recovery_order(intent, matches[0])
+                await consume_order(client, uid, evidence, recovering=True)
             elif not matches and getattr(client, "_is_simulated", False) is True and _settles_without_broker_evidence(intent):
                 try:
                     journal.transition(
