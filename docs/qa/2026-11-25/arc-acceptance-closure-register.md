@@ -116,3 +116,25 @@ EMA historical mode detail (not forward evidence; overnight is an older report c
 | Ultra-scalping | 0 | 0 | 122 | 14 | 293196 |
 
 No market backtest rerun, no new fills, no independent reviewer attestation and no formal closure. The calculations above are read-only arithmetic over retrieved historical JSON, not proof of the original market data or improved economics. The appropriate next step is a frozen native challenger study using authenticated real data, preserving all historical failures and risk rules. CI at f0235b96: six failed workflows; four queried runs (45682807145, 45682807202, 45682807182, 45682807234) returned no artifacts, CI job steps unavailable; logs for Python 3.13 job 139447462424 and Vitest job 139447461992 returned 404 BlobNotFound. No actionable integrated failure evidence. No production changes or paid activation. Acceptance unchanged: 0/4 economics, 0/61 formal.
+
+
+## 26 November — executed repository acceptance-evidence test module
+
+Exact source checkpoint: `2780a0e9185e97a6926a3d0109726e812d0da7ee`. Reconstructed a disposable Python source slice using GitHub file reads, then verified all four local files with `git hash-object` before execution. All matched:
+
+| Repository file | Git blob SHA-1 |
+|---|---|
+| backend/app/core/state_paths.py | 3ccaabcca600cb27b1b9cc5984ddc757f27da752 |
+| backend/app/core/acceptance_evidence.py | 2fba0f3adc5fe73c580593c510653630df359e92 |
+| backend/app/core/economic_acceptance.py | 3bba7c9cd33ad7ce0f34bab166227affa7838c84 |
+| backend/tests/unit/test_acceptance_evidence.py | a10f49bab5c8c4acad95f13f7db2f6c550eaa57e |
+
+Command in the isolated slice, with only the four files, test renamed to tests/test_acceptance_evidence.py, no repository conftest or package initialization, environment cleared, PYTEST_DISABLE_PLUGIN_AUTOLOAD=1, STERLING_STATE_ROOT set to disposable directory and PYTHONPATH to slice:
+
+```bash
+python -m pytest -q -p no:cacheprovider tests/test_acceptance_evidence.py
+```
+
+Python 3.13.5, SQLite 3.46.1, pytest 9.0.2. Actual result: 54 passed in 0.27s, no failures. Exact captured log retained in [arc-acceptance-evidence-pytest.log](arc-acceptance-evidence-pytest.log), SHA-256 32153e6e43e57a505bdfba77db1c41eb97e9ded34d6a5c1cc6fff1bf67696590. The real module exercises temporary SQLite, concurrent appends, tampering, sealed artifacts, expiry and policy receipts. Synthetic positive economic fixtures are not authentic profitability results. No mocked module dependencies were needed for this source slice. This is additional component evidence, not a full repository test or independent acceptance signature. No production state accessed.
+
+Current six workflows on 2780a0e9 failed; CI run 45683192671 reports Python 3.12 failed, Python 3.13 cancelled, Vitest and type check failed, no job steps supplied. Three queried runs (45683192671, 45683192625, 45683192620) supplied no artifacts. Cloud box hibernated. Full integration and authentic economic data still blocked. 0/61 formal acceptance, 0/4 economic acceptance; no changes to release authority or strategy parameters.
