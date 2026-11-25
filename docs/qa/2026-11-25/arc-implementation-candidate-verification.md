@@ -95,3 +95,36 @@ CV-05 reproduced **policy behavior, not established bug**: current helper replac
 CV-08 reproduced **statistical classification gap**: aggregation does not inspect exit_reason, counts terminal marks as wins/losses and includes their modeled P&L in net and expectancy. Marked equity is useful, but separate completed modeled exits, unresolved terminal marks and actual fills; no claim of authoritative realized P&L from any research fill. Stub stats constructor used, arithmetic is pinned source. No market-data or broker runtime proof.
 
 Prior targeted CV-01/02: 5 failed/1 passed. This batch: 3 failed/5 passed. Across these two defect-reproduction batches only: 8 failures/6 passes of 14 tests; not overall application pass rate. No change to 61 canonical records, no new canonical defect count, no G0–G9 gate fully verified. Full exact checkout, CI root cause, historical performance, independent release review and Arc To-do live readback remain unavailable. CV-03/CV-07 still source-level review. No executable source changes.
+
+
+## Continuation — CV-03, CV-07 and SuperTrend exit projection boundaries
+
+Reopened the actual attached DOCX section 3: audit/discovery/documentation only; no executable changes. Current main readback b535eca9bbcfc840f6f421404b0b447d9b925552; all three implementation candidate heads unchanged. Candidate #833 head 861c05c1fcdf63112bfc9facca635c5bb11a5e6e.
+
+Executed 11 controlled Python assertion comparisons in an isolated harness (not pytest or full repo import): **5 passed, 6 failed**. Copied source matched remote character counts and FNV-1a before execution:
+- backtest.py blob f7d4c04460ae99f63cdba51ee445871b52021fa6, _policy_exit_open and _policy_admission: 4389 / 5d3c8f23. Calendar, mode freeze, market-hours and cap dependencies stubbed; fixed 20-minute deadline.
+- execution_lifecycle.py blob 44e9fcd79a999d4f7ccd52b1a83c3fdef99fcef2, exit quantity projection through calibration call: 1320 / af28333e. Inventory, journal state, persistence and calibration dependencies stubbed; fragment executed in isolation.
+
+| Probe | Expected | Observed | Result |
+|---|---|---|---|
+| CV-03 canonical strategy identifier | supertrend | sterling-kite | FAIL |
+| Scheduled deadline present | index 21 | index 21 | PASS |
+| CV-07 deadline missing with later tape observations | Earlier completed exit can be resolved first | ValueError before exit resolver | FAIL |
+| Tape ends before deadline | None, empty refusal | None, empty refusal | PASS |
+| Noncontiguous signal/entry | signal_not_contiguous | signal_not_contiguous | PASS |
+| Exit projection: no inventory; 100 units, cumulative 40 twice | 60 OPEN, 0 calibration | 20 OPEN, 0 calibration | FAIL |
+| Exit projection: no inventory; cumulative 40 then 70 | 30 OPEN, 0 calibration | 0 OPEN, 0 calibration | FAIL |
+| Inventory-backed repeat: net 60 | 60 OPEN, 0 calibration | 60 OPEN, 0 calibration | PASS |
+| Exit projection: no inventory; terminal cumulative 40 repeated 3 times | 60 OPEN, 0 calibration | 0 CLOSED, 1 calibration | FAIL |
+| Crash after durable close before calibration, followed by replay | 0 CLOSED, 1 calibration | 0 CLOSED, 0 calibration | FAIL |
+| Normal inventory-backed terminal duplicate | 0 CLOSED, 1 calibration | 0 CLOSED, 1 calibration | PASS |
+
+CV-03: source-level call mismatch reproduced at the replay helper boundary. Live service.py lines 366 and 1548 call freeze_policy("supertrend", ...); candidate replay backtest.py line 247 passes "sterling-kite". trade_horizon.py plan_id hashes strategy_id as well as mode, entry_at, mode/calendar/config versions and exchange. Therefore identity payload differs even when holding deadline agrees. No evidence of different actual deadline for the same parameters. Acceptance: canonical strategy identity and matching frozen plan evidence.
+
+CV-07: missing-scheduled-observation exception reproduced from the helper. Source caller backtest.py 379–398 invokes _policy_admission before _exit_bar; the helper receives no price series, so cannot decide whether earlier exit already eliminated exposure. Earlier-stop scenario is an acceptance hypothesis supported by caller ordering, not a full executed end-to-end replay. Acceptance: process causal exits first, only require deadline observation if exposure survives; missing intervening prices must remain explicit unresolved evidence, not invented fills.
+
+Additional candidate lifecycle findings, map to existing master execution/reconciliation/calibration categories, not new canonical count:
+- CV-09 P0 conditional: fallback subtracts the order's cumulative filled quantity from the already-decremented position on each observation when authoritative inventory row is absent. Duplicate and increasing cumulative fills understate residual exposure; repeated terminal partial observations can mark the registry closed and trigger calibration while residual quantity remains. db.get_inventory_strict can return None for absent rows and raises on DB failure. Actual _book_exit success normally supplies ledger inventory; reachability under ledger failure/legacy migration/restart and journal dedup must be tested end-to-end. In the inspected exit path _book_exit return is acted on after local projection; no equivalent of the subsequent non-exit accepted/projection_pending guard is visible before the fallback. Do not claim a live incident. Require authoritative inventory or durable per-order delta, idempotent version tracking, reconciliation state before closure, never clear protection/guard for unresolved residual exposure; test duplicate/out-of-order terminal partials and missing/failed ledger.
+- CV-10 P0/P1 conditional: persist CLOSED before calling calibration; failure/crash between steps, then replay sees was_closed=True and skips calibration. Fault injected after persistence and before calibration call; normal duplicate control records once. Need actual process-kill/restart and calibration store dedup verification. Durable idempotent close event/outbox or independently reconciled calibration projection; track actual vs proxy price separately.
+
+Cumulative targeted candidate defect probes across last three batches: 25 comparisons, 11 passes, 14 failures (6/14 before this batch; 5/11 now). Not overall application reliability; prior 20 isolated admission checks and earlier implementation tests are separate. No new exact-checkout test result, authentic data replay or broker-runtime verification. All G0–G9 gates remain unpassed; preserve 61 canonical investigation records until deduplicated reconciliation. Arc To-do live readback unavailable. No executable code changes, deployment or live actions.
