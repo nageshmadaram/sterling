@@ -862,6 +862,7 @@ class BacktestRunModel(BaseModel):
     trades: List[BacktestTradeModel] = []
     equity_curve: List[float] = []
     stats: BacktestStatsModel
+    policy_rejections: Dict[str, int] = Field(default_factory=dict)
 
 
 class BacktestResponse(BaseModel):
@@ -869,7 +870,7 @@ class BacktestResponse(BaseModel):
     data_mode: str
     horizon_mode: str = "swing"
     signal_timeframe_minutes: int = 60
-    replay_scope: str = "signal_research_only"
+    replay_scope: str = "policy_constrained_signal_research"
     generated_ms: int
     runs: List[BacktestRunModel]          # one per executed mode (synthetic / real)
     # When data_mode="both": mean abs % drift of the live contract's modeled-vs-real
