@@ -401,7 +401,7 @@ def test_leg_fees_charge_one_entry_and_each_exit(monkeypatch):
         return 20.0
     monkeypatch.setattr(engine, "_order_charge", fee)
     req = _controlled_request()
-    trade = dict(direction="LONG", entry_price=100.0, qty=3,
+    trade = dict(direction="LONG", entry_price=100.0, qty=3, lot_size=1,
                  entry_bar_idx=1, entry_fee=20.0, exit_legs=[])
     day = date(2026, 5, 4)
     trade["exit_legs"].append(engine._exit_leg(

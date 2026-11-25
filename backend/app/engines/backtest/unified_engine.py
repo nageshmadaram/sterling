@@ -451,7 +451,11 @@ def _position_value(trade: Dict[str, Any], req: UnifiedBacktestRequest, *, price
                     atr: float, bar_idx: int, day: date, bse: bool) -> Tuple[float, float]:
     """Net liquidation value contribution including frozen exits and one entry fee."""
     legs = list(trade["exit_legs"])
-    remaining = trade["qty"] - sum(leg["qty"] for leg in legs)
+    lot_size = trade["lot_size"]
+    leg_quantities = [leg.get("qty") for leg in legs]
+    if any(type(qty) is not int or qty <= 0 or qty % lot_size for qty in leg_quantities):
+        raise ValueError("Invalid partial exit quantity")
+    remaining = trade["qty"] - sum(leg_quantities)
     if remaining <= 0:
         raise ValueError("Position has no remaining quantity")
     legs.append(_exit_leg(trade, req, price=price, qty=remaining,
@@ -608,6 +612,7 @@ def run_unified_backtest(
             # for trailing upgrades. Otherwise a future excursion can move a stop
             # retroactively to a price crossed earlier in the same bar.
             reversal_at_open = current_trade.pop("reversal_at_open", False)
+            pre_bar_atr = float(atr_series.iloc[i - 1])
             exit_atr = curr_atr
             if reversal_at_open:
                 # A standing order triggered by the opening gap takes priority.
@@ -618,12 +623,15 @@ def run_unified_backtest(
                 if exit_price is None:
                     exit_price = bar_open - (eff_slippage if direction == "LONG" else -eff_slippage)
                     exit_reason = "SIGNAL_REVERSAL"
-                exit_atr = float(atr_series.iloc[i - 1])
+                exit_atr = pre_bar_atr
             else:
                 exit_price, exit_reason = _standing_bar_exit(
                     direction, bar_open, bar_high, bar_low, sl_price, tsl_price,
                     tp_price, eff_slippage,
                 )
+                if exit_price is not None:
+                    # Standing orders can execute before this candle completes.
+                    exit_atr = pre_bar_atr
             if exit_price is None:
                 excursion_low, excursion_high = bar_low, bar_high
             else:
@@ -664,7 +672,7 @@ def run_unified_backtest(
                         )
                         current_trade["exit_legs"].append(_exit_leg(
                             current_trade, req, price=current_trade["tranche_a_exit_price"],
-                            qty=partial_qty, atr=curr_atr, bar_idx=i, day=_bar_date(bar["dt"]), bse=is_bse))
+                            qty=partial_qty, atr=pre_bar_atr, bar_idx=i, day=_bar_date(bar["dt"]), bse=is_bse))
                         # Ratchet Tranche B stop to Breakeven + 0.15R friction buffer
                         be_price = (entry_price + sl_d * 0.15) if direction == "LONG" else (entry_price - sl_d * 0.15)
                         if (direction == "LONG" and be_price > tsl_price) or (direction == "SHORT" and be_price < tsl_price):

@@ -277,3 +277,43 @@ def test_reversal_open_respects_gap_protection_without_intrabar_lookahead(
     trade = replay.run_unified_backtest(candles, _chronology_request()).trades[0]
     assert (trade.exit_reason, trade.exit_price) == (expected_reason, expected_price)
     assert trade.mfe_points == 0
+
+
+@pytest.mark.parametrize("side", ["LONG", "SHORT"])
+def test_option_opening_gap_valuation_ignores_later_bar_extrema(side, monkeypatch):
+    dates = pd.date_range("2026-05-04 10:00", periods=21, freq="5min")
+
+    def run(width):
+        candles = [dict(timestamp=ts.isoformat(), open=1000, high=1001, low=999, close=1000)
+                   for ts in dates]
+        gap = 1030 if side == "LONG" else 970
+        candles[17].update(high=1015, low=985, close=1000)
+        candles[18].update(open=gap, high=gap + width, low=gap - width, close=gap)
+
+        def signals(df, strategy, params):
+            signal = pd.Series(df.index == 15)
+            empty = pd.Series(False, index=df.index)
+            return (signal, empty) if side == "LONG" else (empty, signal)
+
+        monkeypatch.setattr(replay, "generate_strategy_signals", signals)
+        request = _chronology_request().model_copy(update={"contract_type": "options_atm"})
+        return replay.run_unified_backtest(candles, request).trades[0]
+
+    narrow, wide = run(1), run(50)
+    assert narrow.exit_time == wide.exit_time == dates[18].isoformat()
+    assert narrow.exit_price == wide.exit_price
+    assert narrow.net_pnl == wide.net_pnl
+
+
+@pytest.mark.parametrize("quantity", [-1, 0, 1.5, True, 3, 10, 12])
+def test_position_valuation_refuses_invalid_partial_exit_legs(quantity):
+    trade = {
+        "qty": 10, "lot_size": 2, "entry_price": 100, "direction": "LONG",
+        "entry_fee": 2, "entry_bar_idx": 0,
+        "exit_legs": [{"qty": quantity, "gross": 5, "fee": 2}],
+    }
+    with pytest.raises(ValueError, match="quantity"):
+        replay._position_value(
+            trade, _chronology_request(), price=110, atr=2, bar_idx=4,
+            day=pd.Timestamp("2026-05-04").date(), bse=False,
+        )
