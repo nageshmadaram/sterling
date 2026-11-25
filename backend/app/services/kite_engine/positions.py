@@ -154,6 +154,7 @@ class RegistryUnreadable(RuntimeError):
 
 _positions: Dict[str, Dict[str, OpenPosition]] = {}   # uid → {symbol → OpenPosition}
 _unreadable: Dict[str, str] = {}                      # uid → why the registry failed to load
+_registry_base: Dict[str, str] = {}                   # exact durable snapshot read by this worker
 
 
 def broker_product(value: object) -> str:
@@ -209,6 +210,8 @@ def should_exit(stop_premium: float, ltp: float, direction: str = "long") -> boo
 
 # ── persistence ──────────────────────────────────────────────────────────────
 def _load(uid: str) -> Dict[str, OpenPosition]:
+    if uid in _positions and uid in _unreadable:
+        raise RegistryUnreadable(uid)
     if uid not in _positions:
         out: Dict[str, OpenPosition] = {}
         try:
@@ -259,6 +262,7 @@ def _load(uid: str) -> Dict[str, OpenPosition]:
             raise RegistryUnreadable(uid) from exc
         _unreadable.pop(uid, None)
         _positions[uid] = out
+        _registry_base[uid] = raw
     return _positions[uid]
 
 
@@ -267,33 +271,51 @@ def unreadable_reason(uid: str) -> str:
     return _unreadable.get(uid, "")
 
 
-def _persist(uid: str) -> None:
-    if uid in _unreadable:
-        # Writing what we have in memory over a blob we failed to parse would
-        # destroy the only copy of the positions we cannot currently see.
-        log.error("kite positions: refusing to overwrite the unreadable registry for %s", uid)
-        return
+def _fence_stale_registry(uid: str) -> None:
+    _unreadable[uid] = "position_registry_concurrent_write; reload and reconcile durable state"
+    raise RegistryUnreadable(uid)
+
+
+def verify_current(uid: str) -> None:
+    """Reject stale cached state before admission or broker mutation."""
+    _load(uid)
     try:
-        rows = [asdict(p) for p in _positions.get(uid, {}).values()]
-        db.set_config(f"kite_engine_positions_{uid}", json.dumps(rows))
-    except Exception as exc:  # noqa: BLE001 - legacy best-effort callers exist
-        # Best-effort callers are deliberately not made fatal here, but a failed
-        # live-state write must never disappear silently. Critical broker-derived
-        # mutations immediately follow this with persist_strict().
+        raw = db.get_config_strict(f"kite_engine_positions_{uid}")
+    except Exception as exc:
+        raise RegistryUnreadable(uid) from exc
+    if raw != _registry_base.get(uid):
+        _fence_stale_registry(uid)
+
+
+def _persist(uid: str) -> None:
+    # Best-effort callers retain their legacy error behaviour, but must never
+    # bypass the compare-and-swap used by strict live-state writers.
+    try:
+        persist_strict(uid)
+    except Exception as exc:
         log.error("kite positions: best-effort persistence failed for %s: %s", uid, exc)
 
 
 def persist_strict(uid: str) -> None:
-    """Durably project live execution state; failure must block follow-on effects."""
+    """Compare the exact loaded snapshot and write atomically across workers."""
     if not db.is_available():
         raise RuntimeError("position_store_unavailable")
     rows = [asdict(p) for p in _load(uid).values()]
-    if uid in _unreadable:
-        raise RegistryUnreadable(uid)
+    encoded = json.dumps(rows, allow_nan=False)
+    key = f"kite_engine_positions_{uid}"
     with db._conn() as conn:
         conn.execute("PRAGMA synchronous=FULL")
+        if conn.execute("PRAGMA synchronous").fetchone()[0] != 2:
+            raise RuntimeError("position_store_full_sync_unavailable")
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT value FROM system_config WHERE key=?", (key,)).fetchone()
+        current = row["value"] if row is not None else ""
+        if current != _registry_base.get(uid):
+            _fence_stale_registry(uid)
         conn.execute("INSERT OR REPLACE INTO system_config (key, value) VALUES (?, ?)",
-                     (f"kite_engine_positions_{uid}", json.dumps(rows, allow_nan=False)))
+                     (key, encoded))
+    # Only advance the local baseline after the transaction has committed.
+    _registry_base[uid] = encoded
 
 
 # ── registry API ─────────────────────────────────────────────────────────────
@@ -620,6 +642,8 @@ def reset(uid: str = "") -> None:
     if uid:
         _positions.pop(uid, None)
         _unreadable.pop(uid, None)
+        _registry_base.pop(uid, None)
     else:
         _positions.clear()
         _unreadable.clear()
+        _registry_base.clear()

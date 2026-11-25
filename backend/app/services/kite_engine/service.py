@@ -2578,7 +2578,7 @@ def autoexec_preflight(uid: str) -> List[str]:
     # parsed must not look flat to a process about to open more, and every check
     # below reads it — so establish that it is readable before trusting any of them.
     try:
-        positions._load(uid)
+        positions.verify_current(uid)
     except positions.RegistryUnreadable:
         return [f"Position registry unreadable ({positions.unreadable_reason(uid)}); "
                 f"reconcile at Zerodha before trading"]

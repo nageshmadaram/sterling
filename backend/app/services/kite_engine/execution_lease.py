@@ -104,6 +104,20 @@ def acquire(scope: str, *, account_id: str, uid: str, symbol: str,
         return owner
 
 
+def renew(scope: str, *, account_id: str, uid: str, symbol: str, owner: str,
+          ttl_s: float = DEFAULT_TTL_S) -> bool:
+    """Extend only a currently valid token; expired owners cannot revive it."""
+    from math import isfinite
+    if not owner or not isfinite(ttl_s) or ttl_s <= 0:
+        return False
+    with _transaction() as conn:
+        now = int(time.time() * 1000)
+        return conn.execute("""UPDATE kite_execution_leases SET expires_ms=?
+            WHERE scope=? AND account_id=? AND uid=? AND symbol=? AND owner=?
+            AND expires_ms>?""", (now + int(ttl_s * 1000), scope, account_id,
+                                  uid, symbol, owner, now)).rowcount == 1
+
+
 def release(scope: str, *, account_id: str, uid: str, symbol: str, owner: str) -> bool:
     """Give the lease up. False means someone else holds it now."""
     if not owner:

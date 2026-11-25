@@ -100,6 +100,17 @@ class _ExitClaims:
         self._local.add(key)
         return True
 
+    def renew(self, key) -> bool:
+        held = self._tokens.get(key)
+        if held is None:
+            return False
+        account_id, token = held
+        try:
+            return execution_lease.renew(execution_lease.EXIT, account_id=account_id,
+                                         uid=key[0], symbol=key[1], owner=token)
+        except Exception:
+            return False
+
     def __contains__(self, key) -> bool:
         return key in self._local
 
@@ -339,6 +350,11 @@ async def _resize_broker_stop(client, uid: str, p: pos.OpenPosition, old_qty: in
     with lease as token:
         if token is None:
             return False
+        if p.account_id:
+            pos.verify_current(uid)
+            if not execution_lease.renew(execution_lease.PROTECTION, account_id=p.account_id,
+                                         uid=uid, symbol=p.symbol, owner=token):
+                return False
         with canonical_broker_capability(
             f"resize-protection:{p.account_id or 'paper'}:{p.symbol}",
             intent=INTENT_PROTECT,
@@ -350,6 +366,10 @@ async def _resize_broker_stop(client, uid: str, p: pos.OpenPosition, old_qty: in
                 direction=p.direction,
                 target_premium=float(getattr(p, "target_premium", 0.0) or 0.0),
                 product=product)
+        if p.account_id and not execution_lease.renew(
+                execution_lease.PROTECTION, account_id=p.account_id,
+                uid=uid, symbol=p.symbol, owner=token):
+            return False
     current = pos.get(uid, p.symbol)
     if current is not p or current.status != pos.OPEN or requested != (
             p.account_id, p.order_id, p.opened_ms, p.gtt_id, p.qty,
@@ -1396,6 +1416,15 @@ async def _exit_position(client, uid: str, p: pos.OpenPosition, ltp: float,
     # manual/red-count intent does not make an unconfirmed cancellation safe.
     old_gtt = int(p.gtt_id or 0)
     outcome = pstop.CANCELLED
+    if is_live:
+        try:
+            pos.verify_current(uid)
+            if not _exiting.renew(key):
+                raise RuntimeError("exit_lease_expired")
+        except Exception:
+            _exiting.discard(key)
+            state.log(uid, "order_failed", f"{p.symbol}: stale exit ownership; no disarm sent")
+            return False
     if p.gtt_id:
         from app.services.snapback_family_mode import (
             INTENT_REDUCE,
@@ -1628,6 +1657,17 @@ async def _exit_position(client, uid: str, p: pos.OpenPosition, ltp: float,
         _exiting.discard(key)
         state.log(uid, "order_failed", f"{p.symbol}: exit intent persistence failed; no order sent")
         return False
+    if is_live:
+        try:
+            pos.verify_current(uid)
+            if not _exiting.renew(key):
+                raise RuntimeError("exit_lease_expired")
+        except Exception:
+            # The persisted claim remains unresolved; never retry the send from
+            # an obsolete worker. Broker reconciliation owns the next decision.
+            _exiting.discard(key)
+            state.log(uid, "order_failed", f"{p.symbol}: stale exit ownership; no order sent")
+            return False
     try:
         from app.services.snapback_family_mode import (
             INTENT_REDUCE,

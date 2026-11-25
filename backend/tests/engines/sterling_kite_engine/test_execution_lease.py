@@ -172,3 +172,61 @@ def test_an_unreadable_registry_is_never_overwritten_by_what_is_in_memory():
     assert db.get_config("kite_engine_positions_u") == "{ this is not json"
     with pytest.raises(positions.RegistryUnreadable):
         positions.persist_strict("u")
+
+
+def test_expired_owner_cannot_renew_after_takeover(monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(lease.time, "time", lambda: clock[0])
+    old = lease.acquire(lease.EXIT, ttl_s=1, **KEY)
+    clock[0] += 2
+    new = lease.acquire(lease.EXIT, **KEY)
+    assert new and new != old
+    assert not lease.renew(lease.EXIT, owner=old, **KEY)
+    assert lease.renew(lease.EXIT, owner=new, **KEY)
+    assert not lease.release(lease.EXIT, owner=old, **KEY)
+
+
+def test_expired_owner_cannot_renew_even_without_takeover(monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(lease.time, "time", lambda: clock[0])
+    owner = lease.acquire(lease.PROTECTION, ttl_s=1, **KEY)
+    clock[0] += 2
+    assert not lease.renew(lease.PROTECTION, owner=owner, **KEY)
+
+
+def test_stale_registry_write_cannot_overwrite_newer_position():
+    import json
+    uid = "registry-cas"
+    positions.reset(uid)
+    p = positions.register(positions.OpenPosition(uid=uid, symbol="OPT", exchange="NFO",
+                                                   qty=100, account_id="account"))
+    key = f"kite_engine_positions_{uid}"
+    saved = json.loads(db.get_config_strict(key))
+    saved[0]["qty"] = 60
+    newer = json.dumps(saved)
+    db.set_config_strict(key, newer)
+    p.qty = 80
+    with pytest.raises(positions.RegistryUnreadable):
+        positions.persist_strict(uid)
+    assert db.get_config_strict(key) == newer
+    positions._persist(uid)
+    assert db.get_config_strict(key) == newer
+    with pytest.raises(positions.RegistryUnreadable):
+        positions.get(uid, "OPT")
+    positions.reset(uid)
+    assert positions.get(uid, "OPT").qty == 60
+
+
+def test_preflight_refuses_stale_registry_even_without_local_write():
+    import json
+    from app.services.kite_engine import service
+    uid = "registry-preflight"
+    positions.reset(uid)
+    positions.register(positions.OpenPosition(uid=uid, symbol="OPT", exchange="NFO",
+                                              qty=100, account_id="account"))
+    key = f"kite_engine_positions_{uid}"
+    saved = json.loads(db.get_config_strict(key))
+    saved[0]["protection_pending"] = True
+    db.set_config_strict(key, json.dumps(saved))
+    assert service.autoexec_preflight(uid)[0].startswith("Position registry unreadable")
+    positions.reset(uid)
