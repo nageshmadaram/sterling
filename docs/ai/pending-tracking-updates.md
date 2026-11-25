@@ -649,3 +649,36 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
 - Fix: exact `SterlingHQ` in customer-facing web text with no new backend or transport changes; static casing regression test.
 - Validation: source consistency checked; runtime Node/Vite/browser tests and post-deployment publication proof remain pending.
 - No change to broker backend, execution admission, MFA issuer, PWA ID, theme IDs or stored auth.
+
+
+## PR808 remaining regression repairs — 25 November 2026
+
+```sterling-work-record
+{
+  "id": "pending:pr808-regression-repairs-20261125",
+  "status": "pending",
+  "title": "Repair remaining PR808 frontend regressions",
+  "branch": "fix/pr808-regression-repairs-20261125",
+  "goal": "Reproduce and repair the remaining frontend regressions on exact current PR808 source and prepare a compatible, validated release.",
+  "scope": "Frontend UI, permissions, tests and deterministic media/design artifacts. Preserve backend execution, source provenance, credentials and live safety controls.",
+  "blocker": "Live KITE To-do runtime and operator SD log are not mounted in this session. Historical 58-failure log is on /mnt/sterling-qa-sd/pr808-qa-YKsBvO1R/full-after-media-repair.log. Download exact repository sources through the authorized GitHub connection and run isolated checks here.",
+  "plan": [
+    "Verify current PR808 ancestry and generated-media/artifact setup fixes.",
+    "Materialize exact GitHub source blobs with hash verification and install isolated locked dependencies.",
+    "Run frontend regressions, classify failures, repair source defects and stale assertions without weakening permission or safety contracts.",
+    "Run affected tests and the full required suite/build; retain exact results before integration or publication."
+  ],
+  "verification": [
+    "For each changed UI or access boundary, run the regression covering the original failing scenario and the expected authorized/denied behavior.",
+    "Verify generated media and SDL token artifacts are deterministic and literal budgets are not increased.",
+    "After a future compatible publication, verify signed local/dev/public identities and preserve the backend runtime and safety controls."
+  ],
+  "validation": [
+    "PR808 remains draft/unmerged at 256a986972c32c57d9a8d95e157e754e74e4e030; media export cd22bea is included.",
+    "Fresh user preservation receipt proves local TV blob b0b1d6f60afc69cf0dde5bab9fc2e5d594d30e6c equals published c8c30e39 TV; generated manager blob 6b9c8b0aa393de7ae278c3fdb2b9f7af203f8f14 preserved. Originals stable.",
+    "GitHub graph tools are unavailable. Historical 4031/58 regression predates latest generated-artifact setup correction and is not an exact-current-head pass.",
+    "Registry access succeeded; direct Git clone requires unavailable credentials. Use authorized repository file reads rather than inventing access."
+  ],
+  "reconciliation": "Find/reuse the actual PR808 repair KITE item when its configured live runtime becomes accessible; save findings, branch/PR/commit refs and results, read back and retain this record history."
+}
+```
