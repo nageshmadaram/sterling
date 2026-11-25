@@ -239,3 +239,62 @@ CV-16 P1 candidate finding (ARC-RCA-055 revision workflow): exact duplicate incr
 CV-17 P0 candidate finding (Gamma partial-fill/protection family ARC-RCA-012/049/050): _ensure_protection early returns True when old broker stop is tighter than proposed stop, without requiring gtt_qty==quantity. This preserves a valid no-loosening invariant but can report protection success with stale size (both under- and over-coverage). Source _protection_due checks quantity mismatch elsewhere; _ensure_protection still returns early on this branch. Require retain tighter trigger, verify/resize exact owned remainder, fresh broker inventory and account, pending exit fences, no competing stop; prove actual callers cannot treat stale quantity as confirmed protection. Existing move_stop inventory and broker guards remain; no claim of actual over-sell.
 
 Prior five reported targeted batches 41 (22 pass, 19 fail); current 11 (5 pass, 6 fail): reported cumulative 52, 27 pass, 25 fail. Earlier batches not rerun and these are not full regression statistics. CV IDs supplement existing canonical categories; no claim of 17 independent new bugs. Keep 61 canonical records pending deduplicated reconciliation; no G0–G9 gate fully verified. Full exact-checkout regression, live runtime, authenticated Arc To-do, actual historical corrected replay and release remain unverified. No executable application changes.
+
+
+## Continuation — Snapback hedge and shared reconciliation boundaries
+
+Reopened uploaded sterlingaudit.docx at /mnt/data/sterlingaudit.docx (544 paragraphs); paragraphs 41,57,471,511,541 retain audit-only scope. PR #831 pinned f8ef31de48c10d2f143691eeb96d9bb4c672e219, #833 861c05c1fcdf63112bfc9facca635c5bb11a5e6e, both draft. No executable application changes.
+
+Executed `python /tmp/arc-audit-1125-snapback/probes.py` in an isolated container: **12 checks, 6 passed, 6 failed**. Four source fragments matched exact remote FNV-1a and character counts: snapback_reconciliation.py blob 2a7b5e731fe90b4754e35f735dec900e80ac08d2, _int 124/7b257b02 and protection comparison 1047/d62d6f7f; snapback_dispatcher.py blob 9f12f9a32c57d94c92db41e2b659d97685d4cadf hedge_incomplete 1420/defcd04f; snapback_live_positions.py blob 257221b629549c0763be13d534c9d787293c47ce has_hedge 109/d3144659. Stubbed module imports, in-memory plans/book and protection callbacks; no repository import or broker interaction.
+
+| Probe | Expected | Actual | Result |
+|---|---|---|---|
+| ACTIVE stop qty 100, broker 100 | clean for this check | clean | PASS |
+| ACTIVE stop qty 50, broker 100 | mismatch | clean | FAIL |
+| ACTIVE stop qty 150, broker 100 | mismatch | clean | FAIL |
+| RECONCILING stop qty 100 | mismatch | mismatch | PASS |
+| No hedge, plan target 100 | incomplete | incomplete | PASS |
+| Hedge 25, target 100 | incomplete | not incomplete | FAIL |
+| Hedge 100, target 100 | complete | complete | PASS |
+| No planned hedge | not incomplete | not incomplete | PASS |
+| Missing in-flight lister | fail closed | not incomplete | FAIL |
+| Whole quantity string 100 | 100 | 100 | PASS |
+| Fractional string 100.5 | reject | coerced to 100 | FAIL |
+| Malformed string bad | reject | coerced to 0 | FAIL |
+
+CV-18 P0 shared reconciliation: ACTIVE label is checked, quantity returned by protection callback ignored. Also callback is symbol-only, while broker inventory is keyed exchange/product/symbol; source _protection_state searches positions by uid/symbol without account argument. For SuperTrend it substitutes position qty, not confirmed trigger qty. Snapback live position protection_pending property separately demands actual id, positive stop, exact remaining quantity. Canonical/live admission and fresh broker checks may catch mismatches; no end-to-end bypass established. Require exact account, exchange, product, symbol, trigger ownership, side and quantity and fresh broker state; no clean result for incomplete evidence. Reproduced quantity check boundary; identity ambiguity source-level only.
+
+CV-19 P0 hedge completeness: has_hedge means nonempty symbol and any positive qty; hedge_incomplete excludes positive partial hedge and returns false for missing lister. Fixture target equals assumed required hedge, not proof that original target is always correct after partial option fill. Actual executor scales planned hedge to confirmed option fill and checks exact hedge_qty mismatch (lines 966–1100); downstream stop_new_entries/reconcile controls exist. No proven admission bypass. Require durable scaled required target vs confirmed quantity, incomplete evidence as explicit blocker, preserving hedge reduction/recovery.
+
+CV-20 P0 quantity parsing: _int converts fractional to truncated integer and invalid string to 0 in shared reconciliation. The direct local parser failure is reproduced, not a full account reconciliation result. Inputs must be strict finite whole quantities, typed invalid evidence; no silent zero or truncation. Test malformed, bool, NaN, infinity, fractional, missing fields, large ints; preserve signed short hedge identity.
+
+Cumulative reported targeted probes 64 (33 pass,31 fail), includes earlier 52 not rerun. Not overall app pass rate. No new acceptance gate passed.
+
+### Supplemental CV-to-canonical crosswalk (deduplication pass)
+
+These are investigation-family links, not a declaration that every candidate is identical to an existing root cause. Preserve distinct acceptance subcases, 61 canonical records unchanged until formal classification; no arbitrary addition or closure.
+
+| CV | Canonical parent(s) | Distinct acceptance subcase |
+|---|---|---|
+| 01 | ARC-RCA-015/020 | Expiry price availability and event timestamps |
+| 02 | ARC-RCA-007/059 | Direction configuration parity |
+| 03 | ARC-RCA-007/059 | Frozen canonical strategy identity |
+| 04 | ARC-RCA-049/033 | Quote age at final send |
+| 05 | ARC-RCA-033/029 | Explicit INR vs percentage precedence |
+| 06 | ARC-RCA-005/058 | Exact candidate and integrated regression |
+| 07 | ARC-RCA-015/020/059 | Require scheduled observation only for surviving exposure |
+| 08 | ARC-RCA-018/013/022 | Terminal marks distinct from completed results |
+| 09 | ARC-RCA-012/030 | Durable exit delta and residual |
+| 10 | ARC-RCA-030 | Idempotent durable calibration and recovery |
+| 11 | ARC-RCA-038 | Tenant/account/track sample identity |
+| 12 | ARC-RCA-012/041 | Storage account collision boundary |
+| 13 | ARC-RCA-012 | Protection and exit serialization |
+| 14 | ARC-RCA-012/017 | Monotonic price/status/quantity projection |
+| 15 | ARC-RCA-012 | Quarantine verdict propagation |
+| 16 | ARC-RCA-011/055 | Observation versus configuration revision |
+| 17 | ARC-RCA-012/049/050 | Tighter stop with stale quantity |
+| 18 | ARC-RCA-012/041 | Quantity-aware, account-qualified protection reconciliation |
+| 19 | ARC-RCA-012/029 | Confirmed hedge completion relative to scaled target |
+| 20 | ARC-RCA-012/002 | Strict broker quantity evidence |
+
+No live To-do synchronization verified. No changes to actual trading rules or promotion policy. Exact checkout, complete A–Q per-mode reports, authenticated runtime, historical corrected replay and independent release approval remain pending.
