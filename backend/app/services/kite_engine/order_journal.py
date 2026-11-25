@@ -324,6 +324,27 @@ def cancel_unclaimed_reservation(intent_key: str, *, reason: str) -> bool:
             (reason, int(time.time() * 1000), intent_key)).rowcount == 1
 
 
+def settle_virtual_absence(snapshot: Intent) -> bool:
+    """CAS a virtual UNKNOWN only; callers must prove complete virtual-book absence.
+
+    Never settle a potentially in-flight SUBMITTING intent by elapsed time,
+    or overwrite an ACK/fill/quarantine committed after the book read.
+    """
+    if (snapshot.state != "UNKNOWN" or snapshot.order_id
+            or snapshot.filled_quantity or snapshot.filled_value
+            or snapshot.reconciliation_required or snapshot.projection_pending):
+        return False
+    with _transaction() as conn:
+        return conn.execute("""UPDATE kite_order_intents SET state='REJECTED',
+            error=?,updated_ms=? WHERE intent_key=? AND uid=? AND account_id=?
+            AND state='UNKNOWN' AND order_id='' AND observed_quantity=0
+            AND observed_value=0 AND reconciliation_required=0 AND projection_pending=0
+            AND projection_version=? AND updated_ms=? AND created_ms=?""",
+            ("not found in the complete virtual order book; settled as not sent",
+             int(time.time() * 1000), snapshot.intent_key, snapshot.uid, snapshot.account_id,
+             snapshot.projection_version, snapshot.updated_ms, snapshot.created_ms)).rowcount == 1
+
+
 def _check_order_id(conn, intent: Intent, order_id: str) -> str:
     if order_id:
         _text(order_id, "order_id")

@@ -398,3 +398,82 @@ async def test_recovery_rejects_tag_match_with_conflicting_known_order_id(monkey
     with pytest.raises(ValueError, match="recovery_order_identity_mismatch"):
         await life.recover(BookClient([{"order_id": "FOREIGN", "tag": intent.tag}]), "u1")
     consume.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_virtual_absence_cannot_overwrite_concurrent_ack(monkeypatch):
+    # Use a fixed local time, away from the IST day boundary.
+    from datetime import datetime, timezone
+
+    now = datetime(2026, 11, 25, 7, tzinfo=timezone.utc).timestamp()
+    monkeypatch.setattr(life.time, "time", lambda: now)
+    intent = _unknown_intent(age_s=600)
+    client = BookClient([])
+    client._is_paper = True
+    client._is_simulated = True
+
+    async def book_after_ack():
+        order_journal.acknowledge(intent.intent_key, "CONCURRENT-ACK")
+        return []
+
+    client.get_orders = book_after_ack
+    await life.recover(client, "u1")
+    current = order_journal.get(intent.intent_key)
+    assert current.state == "SUBMITTED" and current.order_id == "CONCURRENT-ACK"
+
+
+@pytest.mark.asyncio
+async def test_complete_virtual_book_can_settle_unchanged_aged_unknown(monkeypatch):
+    from datetime import datetime, timezone
+
+    now = datetime(2026, 11, 25, 7, tzinfo=timezone.utc).timestamp()
+    monkeypatch.setattr(life.time, "time", lambda: now)
+    intent = _unknown_intent(age_s=600)
+    client = BookClient([])
+    client._is_paper = True
+    client._is_simulated = True
+    await life.recover(client, "u1")
+    assert order_journal.get(intent.intent_key).state == "REJECTED"
+
+
+@pytest.mark.asyncio
+async def test_virtual_book_cannot_settle_old_submitting_claim(monkeypatch):
+    from datetime import datetime, timezone
+
+    now = datetime(2026, 11, 25, 7, tzinfo=timezone.utc).timestamp()
+    monkeypatch.setattr(life.time, "time", lambda: now)
+    intent = order_journal.reserve(
+        uid="u1", account_id="acc1", strategy_id="sterling-kite", generation_id="gen1",
+        signal_id="sig-submitting", exchange="NFO", symbol="OPT", side="BUY",
+        quantity=75, payload={"product": "NRML"})
+    assert order_journal.claim_submission(intent.intent_key)
+    with db._conn() as conn:
+        conn.execute("UPDATE kite_order_intents SET created_ms=?, updated_ms=? WHERE intent_key=?",
+                     (int((now - 600) * 1000), int((now - 600) * 1000), intent.intent_key))
+    client = BookClient([])
+    client._is_paper = True
+    client._is_simulated = True
+    await life.recover(client, "u1")
+    assert order_journal.get(intent.intent_key).state == "SUBMITTING"
+
+
+def test_virtual_absence_age_is_measured_from_uncertainty_not_reservation(monkeypatch):
+    from dataclasses import replace
+    from datetime import datetime, timezone
+
+    now = datetime(2026, 11, 25, 7, tzinfo=timezone.utc).timestamp()
+    monkeypatch.setattr(life.time, "time", lambda: now)
+    intent = _unknown_intent(age_s=600)
+    snapshot = order_journal.get(intent.intent_key)
+    assert life._settles_without_broker_evidence(snapshot)
+    assert not life._settles_without_broker_evidence(replace(snapshot, updated_ms=int((now - 30) * 1000)))
+
+
+def test_virtual_absence_cas_refuses_newer_quarantine():
+    intent = _unknown_intent(age_s=600)
+    snapshot = order_journal.get(intent.intent_key)
+    order_journal.acknowledge(intent.intent_key, "KNOWN")
+    order_journal.quarantine_evidence(intent.intent_key, order_id="KNOWN", reason="test-conflict")
+    assert not order_journal.settle_virtual_absence(snapshot)
+    current = order_journal.get(intent.intent_key)
+    assert current.reconciliation_required and current.order_id == "KNOWN"

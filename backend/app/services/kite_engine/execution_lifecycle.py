@@ -1268,13 +1268,15 @@ def _settles_without_broker_evidence(intent) -> bool:
     A real broker's empty response and elapsed time do not certify completeness
     or nonacceptance. Real UNKNOWN submissions require positive broker evidence.
     """
-    if intent.state not in ("SUBMITTING", "UNKNOWN") or intent.order_id:
+    if intent.state != "UNKNOWN" or intent.order_id:
         return False
-    if intent.reconciliation_required:
+    if (intent.reconciliation_required or intent.projection_pending
+            or intent.filled_quantity or intent.filled_value):
         return False
     now = time.time()
     created = float(intent.created_ms or 0) / 1000.0
-    if created <= 0 or now - created < _NO_EVIDENCE_SETTLE_AFTER_S:
+    updated = float(intent.updated_ms or 0) / 1000.0
+    if not 0 < created <= updated <= now or now - updated < _NO_EVIDENCE_SETTLE_AFTER_S:
         return False
     return (datetime.fromtimestamp(created, _IST_OFFSET).date()
             == datetime.fromtimestamp(now, _IST_OFFSET).date())
@@ -1368,11 +1370,7 @@ async def recover(client, uid: str) -> None:
                 evidence = _attributed_recovery_order(intent, matches[0])
                 await consume_order(client, uid, evidence, recovering=True)
             elif not matches and getattr(client, "_is_simulated", False) is True and _settles_without_broker_evidence(intent):
-                try:
-                    journal.transition(
-                        intent.intent_key, "REJECTED",
-                        error="not found in the broker day order book; settled as not sent")
-                except ValueError:
+                if not journal.settle_virtual_absence(intent):
                     continue  # concurrent evidence moved it; the next pass reads that
                 state.log(uid, "info",
                           f"{intent.symbol}: no broker order for an unanswered submit; "
