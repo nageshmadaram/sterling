@@ -14,6 +14,7 @@ import pandas as pd
 
 from app.schemas.backtest import UnifiedWalkForwardRequest
 from app.engines.backtest import unified_engine as engine
+from app.engines.backtest.research_economics import summarize_holdout_family
 
 
 def _digest(value: Any) -> str:
@@ -109,6 +110,7 @@ def run_supertrend_walk_forward(candles: list[dict], plan: UnifiedWalkForwardReq
     selection_counts = {str(i): selected_indices.count(i) for i, _ in candidates}
     return {
         "scope": "research_only",
+        "economic_diagnostics": summarize_holdout_family(results),
         "selection_counts": selection_counts,
         "selection_eligible_folds": len(selected_indices),
         "dominant_selection_fraction": (max(selection_counts.values()) / len(selected_indices)

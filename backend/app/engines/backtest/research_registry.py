@@ -70,6 +70,7 @@ def complete(owner: str, experiment_id: str, report: dict) -> None:
         "selection_counts": report["selection_counts"],
         "selection_eligible_folds": report["selection_eligible_folds"],
         "dominant_selection_fraction": report["dominant_selection_fraction"],
+        "economic_diagnostics": report.get("economic_diagnostics"),
         "folds": [{"fold": f["fold"], "selected_candidate_index": f["selected_candidate_index"],
                    "validation": f["validation"],
                    "holdout_metrics": f["holdout"]["metrics"] if f["holdout"] is not None else None}
