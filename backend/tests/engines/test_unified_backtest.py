@@ -19,7 +19,7 @@ from app.engines.backtest.unified_engine import (
 
 
 @pytest.fixture
-def sample_real_candles():
+def sample_synthetic_candles():
     """Generates 150 realistic 5-minute OHLCV candles."""
     np.random.seed(42)
     n = 150
@@ -45,8 +45,8 @@ def sample_real_candles():
     return candles
 
 
-def test_indicator_calculations(sample_real_candles):
-    df = pd.DataFrame(sample_real_candles)
+def test_indicator_calculations(sample_synthetic_candles):
+    df = pd.DataFrame(sample_synthetic_candles)
     df["open"] = pd.to_numeric(df["open"])
     df["high"] = pd.to_numeric(df["high"])
     df["low"] = pd.to_numeric(df["low"])
@@ -68,8 +68,8 @@ def test_indicator_calculations(sample_real_candles):
     assert (upper.dropna() >= lower.dropna()).all()
 
 
-def test_generate_strategy_signals_all_strategies(sample_real_candles):
-    df = pd.DataFrame(sample_real_candles)
+def test_generate_strategy_signals_all_strategies(sample_synthetic_candles):
+    df = pd.DataFrame(sample_synthetic_candles)
     strategies = ["adaptive_edge", "supertrend", "navigator", "directional", "mean_reversion"]
     for strat in strategies:
         long_sigs, short_sigs = generate_strategy_signals(df, strat)
@@ -79,13 +79,16 @@ def test_generate_strategy_signals_all_strategies(sample_real_candles):
         assert isinstance(short_sigs.iloc[0], (bool, np.bool_))
 
 
-def test_unified_backtest_execution_and_frictions(sample_real_candles):
+def test_unified_backtest_execution_and_frictions(sample_synthetic_candles, monkeypatch):
+    from app.engines.backtest import unified_engine as engine
+
+    monkeypatch.setattr(engine, "generate_strategy_signals", _one_long_signal)
     req = UnifiedBacktestRequest(
         strategy="adaptive_edge",
         symbol="NIFTY 50",
         timeframe="5m",
         lookback_days=10,
-        starting_capital=100000.0,
+        starting_capital=4_000_000.0,
         num_lots=2,
         slippage_points=0.5,
         brokerage_per_order=20.0,
@@ -95,43 +98,44 @@ def test_unified_backtest_execution_and_frictions(sample_real_candles):
         trail_points=25.0,
     )
 
-    result = run_unified_backtest(sample_real_candles, req)
+    result = run_unified_backtest(sample_synthetic_candles, req)
     assert isinstance(result, UnifiedBacktestResult)
     assert result.strategy == "adaptive_edge"
     assert result.symbol == "NIFTY 50"
-    assert result.candles_evaluated == len(sample_real_candles)
-    assert len(result.equity_curve) == len(sample_real_candles)
-    assert result.starting_capital == 100000.0
+    assert result.candles_evaluated == len(sample_synthetic_candles)
+    assert len(result.equity_curve) == len(sample_synthetic_candles)
+    assert result.starting_capital == 4_000_000.0
 
     # Friction is strictly deducted
     metrics = result.metrics
-    assert metrics.total_friction_inr >= 0.0
-    if len(result.trades) > 0:
-        t = result.trades[0]
-        assert t.gross_pnl != 0.0
-        assert t.friction_cost > 0.0
-        assert t.net_pnl == round(t.gross_pnl - t.friction_cost, 2)
-        assert t.exit_reason in ["TARGET", "STOP_LOSS", "TRAILING_STOP", "SESSION_CUTOFF", "SIGNAL_REVERSAL", "MANUAL_EXIT", "END_OF_DATA", "STAGNATION_DECAY"]
+    assert metrics.total_friction_inr > 0
+    assert len(result.trades) == 1
+    t = result.trades[0]
+    assert t.gross_pnl != 0.0
+    assert t.friction_cost > 0.0
+    assert t.net_pnl == pytest.approx(t.gross_pnl - t.friction_cost, abs=0.011)
+    assert t.exit_reason in {"TARGET", "STOP_LOSS", "TRAILING_STOP", "SESSION_CUTOFF", "END_OF_DATA", "STAGNATION_DECAY"}
 
 
-def test_unified_backtest_dynamic_mode(sample_real_candles):
+def test_unified_backtest_dynamic_mode(sample_synthetic_candles, monkeypatch):
+    from app.engines.backtest import unified_engine as engine
+
+    monkeypatch.setattr(engine, "generate_strategy_signals", _one_long_signal)
     req = UnifiedBacktestRequest(
         strategy="supertrend",
         symbol="NIFTY 50",
         dynamic_mode=True,
         timeframe="5m",
         lookback_days=10,
-        starting_capital=100000.0,
+        starting_capital=4_000_000.0,
         num_lots=2,
     )
-    result = run_unified_backtest(sample_real_candles, req)
+    result = run_unified_backtest(sample_synthetic_candles, req)
     assert isinstance(result, UnifiedBacktestResult)
-    if len(result.trades) > 0:
-        t = result.trades[0]
-        assert t.sl_points is not None
-        assert t.sl_points > 0
-        assert t.tp_points is not None
-        assert t.tp_points > t.sl_points
+    assert len(result.trades) == 1
+    t = result.trades[0]
+    assert t.sl_points is not None and t.sl_points > 0
+    assert t.tp_points is not None and t.tp_points > t.sl_points
 
 
 def test_unified_backtest_insufficient_candles():
@@ -140,22 +144,28 @@ def test_unified_backtest_insufficient_candles():
         run_unified_backtest([], req)
 
 
-def test_monte_carlo_resampling_on_sufficient_trades(sample_real_candles):
-    req = UnifiedBacktestRequest(
-        strategy="mean_reversion",
-        symbol="NIFTY 50",
-        timeframe="5m",
-        lookback_days=10,
-        starting_capital=100000.0,
-        stop_points=10.0,
-        target_points=15.0,
-    )
-    result = run_unified_backtest(sample_real_candles, req)
-    if len(result.trades) >= 5:
-        assert result.monte_carlo is not None
-        assert result.monte_carlo.simulations == 500
-        assert isinstance(result.monte_carlo.mean_return_pct, float)
-        assert 0.0 <= result.monte_carlo.prob_profit_pct <= 100.0
+def test_monte_carlo_resampling_on_sufficient_trades(monkeypatch):
+    from app.engines.backtest import unified_engine as engine
+
+    entries = [0, 3, 6, 9, 12]
+
+    def signals(df, *_):
+        longs = pd.Series(False, index=df.index)
+        longs.iloc[entries] = True
+        return longs, pd.Series(False, index=df.index)
+
+    monkeypatch.setattr(engine, "generate_strategy_signals", signals)
+    bars = _controlled_candles()
+    for i in entries:
+        bars[i + 1].update(high=116.0)
+    req = _controlled_request().model_copy(update={"strategy": "mean_reversion", "target_points": 15.0})
+    result = run_unified_backtest(bars, req)
+    assert len(result.trades) == len(entries)
+    assert all(trade.exit_reason == "TARGET" for trade in result.trades)
+    assert result.monte_carlo is not None
+    assert result.monte_carlo.simulations == 500
+    assert isinstance(result.monte_carlo.mean_return_pct, float)
+    assert result.monte_carlo.prob_profit_pct == 100.0
 
 
 def test_adaptive_edge_v1_vs_v2_signals():
@@ -176,7 +186,7 @@ def test_adaptive_edge_v1_vs_v2_signals():
     assert not bool(long_v2.iloc[0])
 
 
-def test_adaptive_edge_comparison_run(sample_real_candles):
+def test_adaptive_edge_comparison_run(sample_synthetic_candles):
     from app.engines.backtest.unified_engine import run_adaptive_edge_comparison
     req = UnifiedBacktestRequest(
         strategy="adaptive_edge",
@@ -185,7 +195,7 @@ def test_adaptive_edge_comparison_run(sample_real_candles):
         starting_capital=150000.0,
         num_lots=2,
     )
-    res = run_adaptive_edge_comparison(sample_real_candles, req, data_source_label="TEST")
+    res = run_adaptive_edge_comparison(sample_synthetic_candles, req, data_source_label="TEST")
     assert "v1" in res
     assert "v2" in res
     assert "comparison" in res
@@ -421,3 +431,78 @@ def test_session_ratios_use_flat_sessions_and_downside_rms():
         round(float(returns.mean() / returns.std(ddof=1) * math.sqrt(252)), 2),
         round(float(returns.mean() / np.sqrt(np.mean(np.minimum(returns, 0)**2))
                     * math.sqrt(252)), 2))
+
+
+@pytest.mark.parametrize("version", ["v1_baseline", "v2_hardened"])
+@pytest.mark.parametrize("direction", ["LONG", "SHORT"])
+def test_adaptive_edge_signals_are_prefix_invariant(version, direction):
+    for n, future_volume in [(14, 0), (16, 100)]:
+        rows = [[100, 101, 99, 100, 0] for _ in range(n - 1)]
+        rows.append([100, 113, 98, 112, 0] if direction == "LONG" else [100, 102, 87, 88, 0])
+        close = rows[-1][3]
+        rows.append([close, close + 1, close - 1, close, future_volume])
+        df = pd.DataFrame(rows, columns=["open", "high", "low", "close", "volume"])
+        df["dt"] = pd.date_range("2026-05-04 09:30", periods=len(df), freq="5min")
+        params = {"strategy_version": version}
+        before = generate_strategy_signals(df.iloc[:n], "adaptive_edge", params)
+        after = generate_strategy_signals(df, "adaptive_edge", params)
+        for prefix, full in zip(before, after):
+            pd.testing.assert_series_equal(prefix, full.iloc[:n])
+        chosen = before[0 if direction == "LONG" else 1]
+        assert bool(chosen.iloc[-1]) == (n >= 15)
+
+
+@pytest.mark.parametrize("params,partial", [
+    ({"version": "v1_baseline"}, 0),
+    ({"strategy_version": None}, 1),
+    ({"strategy_version": "v2_hardened", "version": "v2_hardened"}, 1),
+])
+def test_adaptive_edge_signal_version_and_partial_exit_use_same_config(monkeypatch, params, partial):
+    from app.engines.backtest import unified_engine as engine
+
+    def signal(df, _strategy, effective):
+        assert effective["strategy_version"] == ("v2_hardened" if partial else "v1_baseline")
+        return _one_long_signal(df)
+
+    monkeypatch.setattr(engine, "generate_strategy_signals", signal)
+    bars = _controlled_candles()
+    bars[1].update(high=111.0, close=110.0)
+    req = _controlled_request().model_copy(update={
+        "strategy": "adaptive_edge", "strategy_params": params, "num_lots": 2, "trail_points": None,
+    })
+    result = run_unified_backtest(bars, req)
+    assert len(result.trades) == 1 and result.trades[0].partial_exit_qty == partial
+
+
+@pytest.mark.parametrize("params", [
+    {"strategy_version": "unknown"},
+    {"strategy_version": "v1_baseline", "version": "v2_hardened"},
+])
+def test_adaptive_edge_refuses_unsupported_or_conflicting_versions(params):
+    req = _controlled_request().model_copy(update={"strategy": "adaptive_edge", "strategy_params": params})
+    with pytest.raises(ValueError, match="Adaptive Edge strategy version"):
+        run_unified_backtest(_controlled_candles(), req)
+
+
+@pytest.mark.parametrize("direction", ["LONG", "SHORT"])
+def test_option_opening_stop_gap_ignores_later_price_extrema(monkeypatch, direction):
+    from app.engines.backtest import unified_engine as engine
+
+    def signal(df, *_):
+        longs, shorts = _one_long_signal(df)
+        return (longs, shorts) if direction == "LONG" else (shorts, longs)
+
+    monkeypatch.setattr(engine, "generate_strategy_signals", signal)
+    req = _controlled_request().model_copy(update={"contract_type": "options_atm", "stop_points": 2.0})
+    opening = 95 if direction == "LONG" else 105
+    trades = []
+    for later_range in (1, 45):
+        bars = _controlled_candles()
+        bars[13].update(open=opening, close=opening, high=opening + later_range, low=opening - later_range)
+        result = run_unified_backtest(bars, req)
+        assert len(result.trades) == 1
+        trades.append(result.trades[0])
+    assert trades[0].exit_price == trades[1].exit_price == opening
+    assert trades[0].exit_reason == trades[1].exit_reason == "STOP_LOSS"
+    assert trades[0].gross_pnl == trades[1].gross_pnl
+    assert trades[0].friction_cost == trades[1].friction_cost

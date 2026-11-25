@@ -98,7 +98,7 @@ def test_entry_fills_at_next_bar_open_not_signal_close(monkeypatch):
     candles = _candles()
     _force_signals(monkeypatch, len(candles), [20])
     req = UnifiedBacktestRequest(strategy="supertrend", symbol="NIFTY 50", contract_type="futures",
-                                 slippage_points=0.0, num_lots=1)
+                                 slippage_points=0.0, num_lots=1, starting_capital=2_000_000)
     res = ue.run_unified_backtest(candles, req)
     assert res.trades, "expected the forced signal to trade"
     t = res.trades[0]
@@ -114,8 +114,10 @@ def test_entry_fills_at_next_bar_open_not_signal_close(monkeypatch):
 def test_signal_on_last_bar_never_fills(monkeypatch):
     candles = _candles(n=40)
     _force_signals(monkeypatch, len(candles), [39])
-    res = ue.run_unified_backtest(candles, UnifiedBacktestRequest(strategy="supertrend", symbol="NIFTY 50"))
+    req = UnifiedBacktestRequest(strategy="supertrend", symbol="NIFTY 50", starting_capital=2_000_000)
+    res = ue.run_unified_backtest(candles, req)
     assert res.trades == []
+    assert res.funding_rejections == 0
 
 
 def test_options_results_are_labelled_modelled_and_use_shared_stt(monkeypatch):
