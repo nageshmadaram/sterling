@@ -51,3 +51,23 @@ def test_engine_revalidates_copied_request_before_using_candle_data():
     request = UnifiedBacktestRequest().model_copy(update={"stop_points": -5})
     with pytest.raises(ValidationError, match="stop_points"):
         run_unified_backtest([], request)
+
+
+@pytest.mark.parametrize("params", [
+    {"period1": 0}, {"period2": 101}, {"period1": True}, {"period2": 2.5},
+    {"mult1": -1}, {"mult2": float("inf")}, {"mult1": "1.5"}, {"peroid1": 10},
+])
+def test_single_supertrend_replay_uses_bounded_research_parameter_contract(params):
+    with pytest.raises(ValidationError):
+        UnifiedBacktestRequest(strategy="supertrend", strategy_params=params)
+
+
+def test_supertrend_parameter_defaults_stay_implicit_for_walk_forward():
+    assert UnifiedBacktestRequest(strategy="supertrend").strategy_params == {}
+    assert UnifiedBacktestRequest(strategy="supertrend", strategy_params={"period1": 12}).strategy_params == {"period1": 12}
+
+
+@pytest.mark.parametrize("flag", ["false", 0, 1])
+def test_universe_flag_must_be_a_real_boolean(flag):
+    with pytest.raises(ValidationError):
+        UnifiedBacktestRequest(scan_all_stocks=flag)

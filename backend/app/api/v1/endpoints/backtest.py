@@ -21,7 +21,7 @@ async def get_unified_strategies() -> List[Dict[str, Any]]:
             "id": "adaptive_edge",
             "name": "Adaptive Edge",
             "category": "Microstructure & Order Flow",
-            "description": "Exploits institutional Volume Profile POC rejections, VWAP anchor acceptance, and aggressive order flow imbalances.",
+            "description": "Research proxy: rolling price-range breakout, session VWAP or EMA fallback, and volume/ATR expansion. Not order-flow or live-strategy parity.",
             "default_timeframe": "5m",
             "default_stop_points": 40.0,
             "default_target_points": 80.0,
@@ -31,7 +31,7 @@ async def get_unified_strategies() -> List[Dict[str, Any]]:
             "id": "supertrend",
             "name": "Triple SuperTrend Confluence",
             "category": "Trend Following",
-            "description": "Multi-timeframe SuperTrend alignment with Hull Moving Average filter and ATR-based dynamic trailing stops.",
+            "description": "Research proxy: two SuperTrend directions and EMA50 on the selected candle interval. Not the live multi-timeframe strategy.",
             "default_timeframe": "5m",
             "default_stop_points": 50.0,
             "default_target_points": 100.0,
@@ -41,7 +41,7 @@ async def get_unified_strategies() -> List[Dict[str, Any]]:
             "id": "navigator",
             "name": "Value-Flow Navigator",
             "category": "Volatility & Range Expansion",
-            "description": "Anchored VWAP (AVWAP) bands, institutional gamma walls, and volatility squeeze breakout triggers.",
+            "description": "Research proxy: Bollinger/Keltner expansion breakout; no verified gamma-wall or anchored-VWAP inputs.",
             "default_timeframe": "15m",
             "default_stop_points": 60.0,
             "default_target_points": 120.0,
@@ -51,7 +51,7 @@ async def get_unified_strategies() -> List[Dict[str, Any]]:
             "id": "directional",
             "name": "Directional Momentum Scalper",
             "category": "Momentum & Breakouts",
-            "description": "High-velocity Volatility Contraction Pattern (VCP) breakouts with aggressive volume surge confirmation.",
+            "description": "Research proxy: prior rolling range breakout with observed volume surge or ATR range fallback.",
             "default_timeframe": "5m",
             "default_stop_points": 35.0,
             "default_target_points": 70.0,
@@ -61,7 +61,7 @@ async def get_unified_strategies() -> List[Dict[str, Any]]:
             "id": "mean_reversion",
             "name": "Mean Reversion / SMC",
             "category": "Liquidity Sweeps & Fades",
-            "description": "Fades extreme Bollinger Band extensions and RSI oversold/overbought divergences at key liquidity levels.",
+            "description": "Research proxy: Bollinger-band touch with RSI extreme and reversal slope; no verified liquidity or divergence model.",
             "default_timeframe": "5m",
             "default_stop_points": 30.0,
             "default_target_points": 60.0,
@@ -353,7 +353,8 @@ async def _run_ema_trend_backtest(body: UnifiedBacktestRequest, user: UserContex
     uid = getattr(user, "user_id", None) or getattr(user, "uid", None)
     if not uid:
         raise HTTPException(status_code=401, detail="Authenticated owner required")
-    if body.contract_type not in {"spot","future","futures","option","options","auto"} or body.instrument_scope != "single":
+    if (body.contract_type not in {"spot","future","futures","option","options","auto"}
+            or body.instrument_scope != "single" or body.scan_all_stocks):
         raise HTTPException(status_code=422, detail="EMA Trend requires a single exact listed instrument")
     if body.data_source != "kite":
         raise HTTPException(status_code=422, detail="EMA Trend requires explicit Kite data; no synthetic/provider fallback")

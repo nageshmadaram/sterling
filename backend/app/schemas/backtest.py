@@ -46,7 +46,7 @@ class UnifiedBacktestRequest(BaseModel):
         default_factory=lambda: ["RELIANCE", "HDFCBANK", "INFY", "ICICIBANK", "SBIN", "TCS"],
         description="List of selected F&O stock symbols",
     )
-    scan_all_stocks: bool = Field(default=False, description="Scan full eligible ~180+ F&O universe")
+    scan_all_stocks: bool = Field(default=False, strict=True, description="Legacy universe flag; multi-instrument replay is unsupported")
     contract_type: str = Field(
         default="futures",
         description="Contract type to simulate: 'futures', 'options_atm', 'options_itm', 'options_otm', 'spot'; EMA exact instruments also accept 'auto', 'future', 'option'",
@@ -106,6 +106,10 @@ class UnifiedBacktestRequest(BaseModel):
                 AdaptiveEdgeV2ReplayParameters.model_validate(params)
             self.strategy_params = ({"strategy_version": version, **params}
                                     if version is not None else params)
+        elif self.strategy == "supertrend":
+            # The single replay and walk-forward must admit the same bounded
+            # parameters. Keep omitted fields omitted for the walk-forward grid.
+            SupertrendResearchCandidate.model_validate(self.strategy_params)
         return self
 
 

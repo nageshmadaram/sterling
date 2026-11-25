@@ -409,3 +409,31 @@ def test_owner_scoped_loader_rejects_wrong_history_window(monkeypatch, shift, ex
     assert response.status_code == 503, response.text
     assert response.json()["detail"] == expected
     assert "metrics" not in response.json()
+
+
+def test_ema_rejects_all_stock_flag_before_market_access(monkeypatch):
+    from types import SimpleNamespace
+    from app.core.auth import get_current_user
+    from app.services.ema_trend import scanner
+
+    async def forbidden(*args, **kwargs):
+        pytest.fail("unsupported universe request accessed market data")
+
+    monkeypatch.setattr(scanner, "market_client", forbidden)
+    client = get_client()
+    client.app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(user_id="alice")
+    response = client.post("/api/v1/backtest/unified/run", json={
+        "strategy": "ema_trend", "symbol": "NSE:TCS", "contract_type": "spot",
+        "instrument_scope": "single", "scan_all_stocks": True,
+        "data_source": "kite", "timeframe": "day",
+    })
+    assert response.status_code == 422
+    assert "single exact listed instrument" in response.json()["detail"]
+
+
+def test_generic_research_catalog_discloses_proxy_not_live_strategy():
+    response = get_client().get("/api/v1/backtest/unified/strategies")
+    assert response.status_code == 200
+    descriptors = {row["id"]: row for row in response.json()}
+    for strategy in ("adaptive_edge", "supertrend", "navigator", "directional", "mean_reversion"):
+        assert descriptors[strategy]["description"].startswith("Research proxy:")
