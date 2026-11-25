@@ -169,9 +169,24 @@ def _candle_symbol(body: UnifiedBacktestRequest) -> str:
     return sym
 
 
+def _history_owner(user: UserContext) -> str:
+    """Resolve the authenticated owner, never an ambient/default credential."""
+    uid = user.owner_uid if getattr(user, "view", "") == "simulation" else user.user_id
+    if not uid:
+        raise HTTPException(status_code=401, detail="Authenticated history owner required")
+    return uid
+
+
+async def _history_kite_client(user: UserContext):
+    # This existing provider permits only the owner's real, connected account.
+    # It is used for historical market data, never for order submission.
+    from app.services.exchanges.kite.accounts import owner_live_client_provider
+    return await owner_live_client_provider(_history_owner(user))()
+
+
 async def _load_backtest_candles(
     body: UnifiedBacktestRequest,
-    request: Request,
+    user: UserContext,
 ) -> Tuple[List[Dict[str, Any]], str]:
     """Fetch verified provider candles or fail closed. No synthetic or proxy data."""
     from datetime import datetime, timedelta
@@ -195,23 +210,21 @@ async def _load_backtest_candles(
     candles: List[Dict[str, Any]] = []
     resolved_source = "ZERODHA_KITE" if data_provider != "truedata" else "TRUEDATA_V2.6"
 
+    owner = _history_owner(user)
     if data_provider == "truedata":
+        # The former "-I" aliases are continuous futures, not the requested
+        # cash indices. Until exact provider metadata is available, refuse them.
+        if sym in {"NIFTY", "NIFTY 50", "BANKNIFTY", "NIFTY BANK",
+                   "FINNIFTY", "NIFTY FIN SERVICE"}:
+            raise HTTPException(status_code=422, detail="TRUEDATA_INDEX_IDENTITY_UNVERIFIED")
+        _candle_symbol(body)
         try:
             from app.services.providers import truedata as truedata_service
             from app.services.market_data.truedata import TrueDataHistoricalClient
 
-            acct = truedata_service.get_active("default")
+            acct = truedata_service.get_active(owner)
             if acct and acct.username and acct.password:
                 client = TrueDataHistoricalClient(username=acct.username, password=acct.password)
-                td_symbol_map = {
-                    "NIFTY 50": "NIFTY-I",
-                    "NIFTY": "NIFTY-I",
-                    "NIFTY BANK": "BANKNIFTY-I",
-                    "BANKNIFTY": "BANKNIFTY-I",
-                    "NIFTY FIN SERVICE": "FINNIFTY-I",
-                    "FINNIFTY": "FINNIFTY-I",
-                    "SENSEX": "SENSEX",
-                }
                 tf_map = {
                     "1m": "1min", "3m": "3min", "5m": "5min",
                     "15m": "15min", "30m": "30min", "1h": "60min",
@@ -221,7 +234,7 @@ async def _load_backtest_candles(
                 end_dt = datetime.now()
                 start_dt = end_dt - timedelta(days=body.lookback_days + 3)
                 bars = await client.get_bars(
-                    td_symbol_map.get(sym, sym),
+                    sym,
                     start=start_dt.strftime("%y%m%d091500"),
                     end=end_dt.strftime("%y%m%d153000"),
                     interval=tf_map[body.timeframe],
@@ -233,7 +246,13 @@ async def _load_backtest_candles(
         except Exception as exc:
             log.warning("TrueData history lookup failed (%s)", type(exc).__name__)
     else:
-        kite_client = getattr(request.app.state, "kite_client", None)
+        try:
+            kite_client = await _history_kite_client(user)
+        except HTTPException:
+            raise
+        except Exception as exc:
+            log.warning("Owner Kite history unavailable (%s)", type(exc).__name__)
+            kite_client = None
         if kite_client is not None:
             try:
                 tf_map = {
@@ -321,7 +340,7 @@ async def run_unified_backtest_endpoint(
     if body.strategy == "ema_trend":
         return await _run_ema_trend_backtest(body, _user)
 
-    candles, resolved_source = await _load_backtest_candles(body, request)
+    candles, resolved_source = await _load_backtest_candles(body, _user)
     from app.engines.backtest.unified_engine import LotSizeUnavailable
     from app.services import lot_sizes
 
@@ -333,7 +352,7 @@ async def run_unified_backtest_endpoint(
     if not body.lot_size:
         try:  # best effort: the instrument master is the truth for current contracts
             master = await lot_sizes.master_lot_sizes(
-                getattr(request.app.state, "kite_client", None), [sized])
+                await _history_kite_client(_user), [sized])
         except Exception:
             master = {}
     try:
@@ -410,7 +429,7 @@ async def run_adaptive_edge_comparison_endpoint(
 
     from app.engines.backtest.unified_engine import run_adaptive_edge_comparison
 
-    candles, resolved_source = await _load_backtest_candles(body, request)
+    candles, resolved_source = await _load_backtest_candles(body, _user)
     try:
         return run_adaptive_edge_comparison(candles=candles, req=body, data_source_label=resolved_source)
     except Exception as exc:
