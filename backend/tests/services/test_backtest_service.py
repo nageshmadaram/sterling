@@ -14,10 +14,10 @@ from app.services.kite_engine import backtest_service as service
 ])
 async def test_requested_modes_execute_and_serialize(monkeypatch, mode, expected):
     async def underlying(_client, _symbol):
-        return 111, "NIFTY 50"
+        return 111, "NIFTY 50", "NFO"
 
     async def option(_client, _symbol):
-        return 222, "NFO"
+        return 222, "NFO", "2026-12-31"
 
     class Client:
         calls = []
@@ -56,7 +56,7 @@ async def test_requested_modes_execute_and_serialize(monkeypatch, mode, expected
 ])
 async def test_horizon_requests_exact_interval(monkeypatch, horizon, minutes, interval):
     async def resolve(client, symbol):
-        return 111, "NIFTY 50"
+        return 111, "NIFTY 50", "NFO"
     monkeypatch.setattr(service, "_resolve_underlying_token", resolve)
     calls = []
     class Client:
@@ -69,7 +69,7 @@ async def test_horizon_requests_exact_interval(monkeypatch, horizon, minutes, in
     assert calls == [interval]
     assert result["horizon_mode"] == horizon
     assert result["signal_timeframe_minutes"] == minutes
-    assert result["replay_scope"] == "signal_research_only"
+    assert result["replay_scope"] == "policy_constrained_signal_research"
     assert not result["runs"]
 
 
@@ -93,7 +93,7 @@ async def test_both_without_option_identity_never_fetches_proxy(monkeypatch):
 
 
 @pytest.mark.parametrize("rows,expected", [
-    ([dict(tradingsymbol="TESTCE", exchange="NFO", instrument_type="CE", instrument_token=123)], (123, "NFO")),
+    ([dict(tradingsymbol="TESTCE", exchange="NFO", instrument_type="CE", instrument_token=123)], (123, "NFO", None)),
     ([dict(tradingsymbol="TESTCE", exchange="NFO", instrument_type="FUT", instrument_token=123)], None),
     ([dict(tradingsymbol="TESTCE", exchange="NFO", instrument_type="CE", instrument_token=123),
       dict(tradingsymbol="TESTCE", exchange="BFO", instrument_type="CE", instrument_token=456)], None),
