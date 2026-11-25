@@ -843,6 +843,8 @@ async def cleanup_terminal_protection(client, p) -> bool:
             p.protection_pending = True
             p.protection_pending_ms = int(time.time() * 1000)
             raise
+        if p.guard_key:
+            state.clear_auto_open(p.uid, p.guard_key)
         return True
 
     if not p.account_id:
@@ -884,7 +886,13 @@ async def _reconcile_pending_protection(client, p) -> None:
             # cannot create a second trigger, so synchronize it to current state.
             # Keep protection_pending=True until _place_protection confirms the
             # modify. A crash before that confirmation must remain recoverable.
-            await _place_protection(client, p)
+            if p.account_id:
+                with execution_lease.guard(execution_lease.PROTECTION, account_id=p.account_id,
+                                           uid=p.uid, symbol=p.symbol) as token:
+                    if token is not None:
+                        await _place_protection(client, p)
+            else:
+                await _place_protection(client, p)
             return
         if verdict == stops.STOP_ABSENT:
             # Positive broker evidence proves the old id cannot act and no exact

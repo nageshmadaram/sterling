@@ -517,3 +517,20 @@ async def test_terminal_cleanup_clears_only_confirmed_cancel(setup, monkeypatch)
                         AsyncMock(return_value=protective_stop.CANCELLED))
     assert await life.cleanup_terminal_protection(client, p)
     assert p.gtt_id == 0 and not p.protection_pending
+
+
+@pytest.mark.asyncio
+async def test_terminal_cleanup_does_not_cancel_when_protection_lease_held(setup, monkeypatch):
+    _, entry, client, _ = setup
+    await life.consume_order(client, "u", entry)
+    p = positions.get("u", "OPT")
+    p.status = positions.CLOSED
+    p.gtt_id = 42
+    cancel = AsyncMock(return_value=protective_stop.CANCELLED)
+    monkeypatch.setattr(protective_stop, "cancel_stop_result", cancel)
+    lease = life.execution_lease
+    with lease.guard(lease.PROTECTION, account_id="account", uid="u", symbol="OPT") as token:
+        assert token
+        assert not await life.cleanup_terminal_protection(client, p)
+    cancel.assert_not_awaited()
+    assert p.gtt_id == 42 and p.protection_pending

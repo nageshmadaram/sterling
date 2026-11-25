@@ -332,17 +332,24 @@ async def _resize_broker_stop(client, uid: str, p: pos.OpenPosition, old_qty: in
 
     requested = (p.account_id, p.order_id, p.opened_ms, p.gtt_id, p.qty,
                  p.stop_premium, p.target_premium, p.direction, product)
-    with canonical_broker_capability(
-        f"resize-protection:{p.account_id or 'paper'}:{p.symbol}",
-        intent=INTENT_PROTECT,
-    ):
-        moved = await pstop.move_stop(
-            client, trigger_id=p.gtt_id, tradingsymbol=p.symbol, exchange=p.exchange,
-            qty=p.qty, trigger_premium=p.stop_premium,
-            last_price=float(p.fill_price or p.entry_premium or p.stop_premium),
-            direction=p.direction,
-            target_premium=float(getattr(p, "target_premium", 0.0) or 0.0),
-            product=product)
+    from contextlib import nullcontext
+    lease = (execution_lease.guard(execution_lease.PROTECTION, account_id=p.account_id,
+                                   uid=uid, symbol=p.symbol) if p.account_id
+             else nullcontext("paper"))
+    with lease as token:
+        if token is None:
+            return False
+        with canonical_broker_capability(
+            f"resize-protection:{p.account_id or 'paper'}:{p.symbol}",
+            intent=INTENT_PROTECT,
+        ):
+            moved = await pstop.move_stop(
+                client, trigger_id=p.gtt_id, tradingsymbol=p.symbol, exchange=p.exchange,
+                qty=p.qty, trigger_premium=p.stop_premium,
+                last_price=float(p.fill_price or p.entry_premium or p.stop_premium),
+                direction=p.direction,
+                target_premium=float(getattr(p, "target_premium", 0.0) or 0.0),
+                product=product)
     current = pos.get(uid, p.symbol)
     if current is not p or current.status != pos.OPEN or requested != (
             p.account_id, p.order_id, p.opened_ms, p.gtt_id, p.qty,
