@@ -110,6 +110,7 @@ function RunCard({ run }: { run: BacktestRun }) {
         <span style={{ fontSize: 11, color: 'var(--k-dim)' }}>{s.trades} trades</span>
       </div>
       {run.caveat && <div style={S.caveat}>⚠ {run.caveat}</div>}
+      {!!Object.keys(run.policy_rejections ?? {}).length && <div role="status" style={S.caveat}>Policy-rejected entry signals: {Object.entries(run.policy_rejections ?? {}).map(([reason, count]) => `${reason.replaceAll('_', ' ')}: ${count}`).join(' · ')}</div>}
       <Sparkline curve={run.equity_curve} />
       <div style={S.statGrid}>
         <StatBox label="Net P&L" value={`₹${fmt(s.net_pnl)}`} color={pnlColor} />
@@ -172,7 +173,7 @@ export function BacktestPane() {
       <div style={S.h1}>Options Backtest</div>
       <div style={S.sub}>
         Replays the SuperTrend signal with F&amp;O costs (STT, brokerage, GST, slippage). Pick how
-        option prices are sourced. This is signal research, not a complete live-lane replay. Holding limits, execution-timeframe fills and portfolio risk are not enforced.
+        option prices are sourced. Policy-constrained signal research, not a complete live-lane replay. Holding limits and per-instrument entry caps use the signal candle grid; execution-timeframe fills and portfolio risk are not enforced.
       </div>
 
       <div style={S.card}>
@@ -255,7 +256,7 @@ export function BacktestPane() {
       {res && (
         <>
           <div style={S.card} role="status">
-            Result: {res.horizon_mode ? HORIZONS[res.horizon_mode]?.label : 'Legacy / unspecified horizon'} · {res.signal_timeframe_minutes ?? '—'}m · signal research only
+            Result: {res.horizon_mode ? HORIZONS[res.horizon_mode]?.label : 'Legacy / unspecified horizon'} · {res.signal_timeframe_minutes ?? '—'}m · {res.replay_scope === 'policy_constrained_signal_research' ? 'policy-constrained signal research' : 'signal research only'}
           </div>
           {res.notes?.length > 0 && (
             <div style={{ ...S.card, background: 'var(--k-surface-2)' }}>
