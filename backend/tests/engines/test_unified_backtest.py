@@ -439,3 +439,35 @@ def test_session_ratios_use_flat_sessions_and_downside_rms():
         round(float(returns.mean() / returns.std(ddof=1) * math.sqrt(252)), 2),
         round(float(returns.mean() / np.sqrt(np.mean(np.minimum(returns, 0)**2))
                     * math.sqrt(252)), 2))
+
+
+@pytest.mark.parametrize("symbol,day,master", [
+    ("RELIANCE", "2024-06-01", {"RELIANCE": 999}),
+    ("NIFTY", "2020-01-01", {"NIFTY": 999}),
+])
+def test_historical_lot_requires_coverage_or_override(symbol, day, master):
+    from datetime import date
+    from app.engines.backtest.unified_engine import _resolve_lot_size, LotSizeUnavailable
+    with pytest.raises(LotSizeUnavailable, match="No historical lot-size coverage"):
+        _resolve_lot_size(symbol, day=date.fromisoformat(day), master=master)
+
+
+def test_current_master_never_overrides_historical_band():
+    from datetime import date
+    from app.engines.backtest.unified_engine import _resolve_lot_size
+    from app.services import lot_sizes
+    day = date(2026, 5, 1)
+    assert _resolve_lot_size("NIFTY", day=day, master={"NIFTY": 999}) == (
+        lot_sizes.dated_lot_size("NIFTY", day))
+    assert _resolve_lot_size("RELIANCE", 25, day=day, master={"RELIANCE": 999}) == (25, "override")
+
+
+def test_trade_reports_lot_size_assumption(synthetic_candles, monkeypatch):
+    _force_long_signals(monkeypatch, [20])
+    req = UnifiedBacktestRequest(strategy="supertrend", symbol="NIFTY 50",
+                                 starting_capital=4_000_000, lot_size=5, num_lots=2)
+    result = run_unified_backtest(synthetic_candles, req, master_lot_sizes={"NIFTY": 999})
+    assert result.trades
+    assert result.lot_size == 5
+    assert all(t.qty == 10 and t.lot_size == 5 and t.lot_size_source == "override"
+               for t in result.trades)

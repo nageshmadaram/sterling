@@ -108,6 +108,28 @@ def resolve_lot_size(symbol: str, day: Optional[date] = None, *,
     return None, ""
 
 
+def resolve_historical_lot_size(symbol: str, day: date, *,
+                                override: Optional[int] = None) -> Tuple[Optional[int], str]:
+    """Modelled underlying-level sizing only; never infer old contracts from today's master.
+
+    The dated table is indicative, not a contract-level archive. During exchange
+    revision transitions, expiry-specific lots can coexist. Pre-coverage and
+    untracked symbols require an explicit research assumption.
+    """
+    from app.core.quantities import exact_quantity
+    if override is not None:
+        size = exact_quantity(override)
+        if not size:
+            raise ValueError("invalid_historical_lot_override")
+        return size, SOURCE_OVERRIDE
+    if type(day) is not date:
+        raise ValueError("historical_lot_date_required")
+    size, source = dated_lot_size(symbol, day)
+    if source != SOURCE_TABLE:
+        return None, source
+    return size, source
+
+
 async def master_lot_sizes(kite_client: Any, symbols: Iterable[str]) -> Dict[str, int]:
     """Canonical underlying -> lot size from the Kite NFO/BFO derivatives dump.
 
@@ -144,5 +166,5 @@ async def master_lot_sizes(kite_client: Any, symbols: Iterable[str]) -> Dict[str
 __all__ = [
     "LOT_SIZE_HISTORY", "SOURCE_OVERRIDE", "SOURCE_MASTER", "SOURCE_TABLE", "SOURCE_TABLE_PRE",
     "canonical_underlying", "latest_revision", "dated_lot_size", "resolve_lot_size",
-    "master_lot_sizes",
+    "master_lot_sizes", "resolve_historical_lot_size",
 ]

@@ -70,7 +70,7 @@ class UnifiedBacktestRequest(BaseModel):
     timeframe: str = Field(default="5m", description="Candle timeframe: 1m, 3m, 5m, 15m, 30m, 1h, mtf_confluence")
     lookback_days: int = Field(default=30, ge=3, le=365, strict=True, description="Lookback window in calendar days")
     starting_capital: float = Field(default=100000.0, ge=1000.0, strict=True, description="Starting capital in INR")
-    lot_size: Optional[int] = Field(default=None, gt=0, strict=True, description="Lot size override. Default: instrument master, else the dated exchange table for index underlyings")
+    lot_size: Optional[int] = Field(default=None, gt=0, strict=True, description="Explicit research lot-size assumption. Default: indicative dated index bands; no current-master historical fallback")
     num_lots: int = Field(default=1, ge=1, le=100, strict=True, description="Number of lots traded per setup")
     slippage_points: float = Field(default=0.5, ge=0.0, le=20.0, strict=True, description="Slippage buffer in points per fill")
     brokerage_per_order: float = Field(default=20.0, ge=0.0, strict=True, description="Flat brokerage in INR per order")
@@ -102,6 +102,8 @@ class BacktestTradeLog(BaseModel):
     entry_price: float
     exit_price: float
     qty: int
+    lot_size: Optional[int] = None
+    lot_size_source: Optional[str] = None
     sl_points: Optional[float] = None
     tp_points: Optional[float] = None
     reward_to_risk: Optional[float] = None

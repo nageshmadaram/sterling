@@ -48,15 +48,17 @@ class LotSizeUnavailable(ValueError):
 
 def _resolve_lot_size(symbol: str, override: Optional[int] = None, *, day: Optional[date] = None,
                       master: Optional[Dict[str, int]] = None) -> Tuple[int, str]:
-    """``(lot_size, source)`` for ``symbol`` on ``day``: override > instrument master (current
-    contracts) > dated exchange table (index underlyings). No guessed default: the old
-    literal table (NIFTY 25, BANKNIFTY 15, ...) and its "unknown symbol = 25" fallback
-    mis-scaled every result once the exchange revised lot sizes."""
-    size, source = _lot_sizes.resolve_lot_size(symbol, day, master=master, override=override)
+    """Historical underlying-model sizing; current master is never historical evidence.
+
+    The master argument is retained for compatibility with existing callers.
+    """
+    if day is None:
+        raise LotSizeUnavailable("Historical lot sizing requires an entry date.")
+    size, source = _lot_sizes.resolve_historical_lot_size(symbol, day, override=override)
     if not size:
         raise LotSizeUnavailable(
-            f"No lot size for {symbol!r}: the instrument master did not answer and it is not a "
-            "tracked index. Enter the lot size explicitly.")
+            f"No historical lot-size coverage for {symbol!r} on {day.isoformat()}. "
+            "Supply an explicit research lot-size assumption; today's master is not historical evidence.")
     return int(size), source
 
 
@@ -516,6 +518,7 @@ def run_unified_backtest(
     _first_day = _bar_date(df["dt"].iloc[0])
     lot_size, _lot_src = _resolve_lot_size(req.symbol, req.lot_size, day=_first_day, master=master_lot_sizes)
     lot_sources: Dict[str, int] = {}
+    executed_lot_sizes: set[int] = set()
     total_qty = lot_size * req.num_lots
     is_bse = _lot_sizes.canonical_underlying(req.symbol) in ("SENSEX", "BANKEX", "SENSEX50")
     pending_entry: Optional[Dict[str, Any]] = None
@@ -595,6 +598,7 @@ def run_unified_backtest(
                 raise ValueError("Invalid replay funding evidence")
             if capital >= required:
                 lot_sources[trade_src] = lot_sources.get(trade_src, 0) + 1
+                executed_lot_sizes.add(trade_lot)
                 current_trade = {
                     "direction": pe["direction"],
                     "entry_price": entry_fill,
@@ -610,6 +614,7 @@ def run_unified_backtest(
                     "mfe": 0.0,
                     "qty": qty,
                     "lot_size": trade_lot,
+                    "lot_size_source": trade_src,
                     "entry_fee": entry_fee,
                     "exit_legs": [],
                 }
@@ -784,6 +789,8 @@ def run_unified_backtest(
                         entry_price=round(entry_price, 2),
                         exit_price=round(exit_price, 2),
                         qty=total_qty,
+                        lot_size=current_trade["lot_size"],
+                        lot_size_source=current_trade["lot_size_source"],
                         sl_points=round(sl_d, 2),
                         tp_points=round(tp_d, 2),
                         reward_to_risk=rr_achieved,
@@ -887,7 +894,8 @@ def run_unified_backtest(
         timestamp_ms=int(time.time() * 1000),
         pricing_model=("modelled_premium" if "options" in getattr(req, "contract_type", "futures")
                        else "underlying_points"),
-        lot_size=lot_size,
+        lot_size=(next(iter(executed_lot_sizes)) if len(executed_lot_sizes) == 1
+                  else None if executed_lot_sizes else lot_size),
         lot_size_source=",".join(sorted(lot_sources)) or _lot_src,
         model_notes=[n for n in (
             OPTIONS_MODEL_NOTE if "options" in getattr(req, "contract_type", "futures") else None,
@@ -910,8 +918,10 @@ def run_unified_backtest(
             (f"{expired_entries} intraday entries expired before a contiguous same-day opening "
              "within the exit deadline." if bar_interval is not None else None),
             "Signal reversals execute on the following observed open after standing opening-gap protection.",
-            ("Some trades predate the dated lot-size table; their lot size is the oldest known band."
-             if _lot_sizes.SOURCE_TABLE_PRE in lot_sources else None),
+            "Lot sizing is a research assumption: dated underlying bands or an explicit override, "
+            "not archived expiry-specific contract metadata. Current instrument master is not used.",
+            ("Multiple entry-date lot sizes were used; inspect each trade's lot size."
+             if len(executed_lot_sizes) > 1 else None),
         ) if n],
     )
 

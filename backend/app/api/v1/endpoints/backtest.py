@@ -301,20 +301,11 @@ async def _load_backtest_candles(
 async def _sized_replay_request(
     body: UnifiedBacktestRequest, user: UserContext,
 ) -> tuple[UnifiedBacktestRequest, Dict[str, int]]:
-    from app.services import lot_sizes
-
-    # Historical lookup was already constrained to one exact instrument.
-    # Preserve that identity through lot sizing, engine evaluation and reporting.
+    # Today's derivatives dump cannot attest a historical contract's lot size.
+    # Preserve identity and size from dated research assumptions in the engine.
     sized = body.symbol.strip().upper()
     run_req = body if sized == body.symbol else body.model_copy(update={"symbol": sized})
-    master: Dict[str, int] = {}
-    if not body.lot_size:
-        try:  # best effort: the instrument master is the truth for current contracts
-            master = await lot_sizes.master_lot_sizes(
-                await _history_kite_client(user), [sized])
-        except Exception:
-            master = {}
-    return run_req, master
+    return run_req, {}
 
 
 @router.post("/unified/run")
