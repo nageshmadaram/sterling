@@ -44,7 +44,7 @@ Arc To-do live synchronization not verified; no fabricated ID. Preserve the mast
 
 Reattached master specification was read from the actual DOCX; section 3 (audit/discovery/documentation only) prohibits executable fixes, production changes and deployment. PR heads #830, #831, #833 unchanged. Local git remote again fails DNS. No new full regression result.
 
-Pinned candidate #833 `861c05c1fcdf63112bfc9facca635c5bb11a5e6e`, backtest.py blob `727e2483cdabea617dcf864c5c0889e6463b29cc`. Four source fragments copied and matched to remote FNV-1a (character count/hash):
+Pinned candidate #833 `861c05c1fcdf63112bfc9facca635c5bb11a5e6e`, backtest.py blob `f7d4c04460ae99f63cdba51ee445871b52021fa6`. Four source fragments copied and matched to remote FNV-1a (character count/hash):
 - Entry direction branch: 179 / 0bc904fb.
 - Modeled expiry calculation: 65 / 333009c6.
 - Exit-selection and DTE calculation: 1624 / a6b15d2b.
@@ -298,3 +298,23 @@ These are investigation-family links, not a declaration that every candidate is 
 | 20 | ARC-RCA-012/002 | Strict broker quantity evidence |
 
 No live To-do synchronization verified. No changes to actual trading rules or promotion policy. Exact checkout, complete A–Q per-mode reports, authenticated runtime, historical corrected replay and independent release approval remain pending.
+
+
+## Continuation — CV-26 causal volume mode selection and CV-27 provider identity review
+
+Pinned #831 f8ef31de48c10d2f143691eeb96d9bb4c672e219, unified_engine.py blob aa6a6ef7816d0ebfb5557e20af911307d37229a2. Executed actual local command `python -m pytest -q -s test_volume_causality.py --tb=short` in /mnt/data/arc-audit/20261125-final: **2 failed, 4 passed in 0.10s**. Exact copied fragments checked before execution: calculate_atr 373/ddf1d5a0, has_vol+volume 139/2c424f15, directional branch 696/7e3efcc9 (character count/FNV-1a). Wrapper sets the original price series and executes the unchanged branch; actual pandas ATR, rolling and boolean operations, no indicator stubs; not a full engine import.
+
+| Test | Observed | Acceptance |
+|---|---|---|
+| 21-bar zero-volume long breakout prefix; append one future positive-volume bar | Prior signal True -> False | FAIL |
+| Same short breakdown | Prior signal True -> False | FAIL |
+| Append zero-volume future bar, long and short | Prior signals identical | PASS x2 |
+| Prefix already has positive-volume observations, append positive-volume bar, long and short | Prior signals identical | PASS x2 |
+
+CV-26 (P0 research causality; ARC-RCA-007/019/020): has_vol uses .any() across the whole supplied tape; adding future positive-volume evidence changes the branch selected for earlier rows. Prefix fixture consists of 20 flat OHLC bars (100 open/close, high 101 low 99, volume 0) followed by breakout (100,113,98,112,0) or breakdown (100,102,87,88,0). Append a same-price future bar with volume 100. This is an actual noncausal change of earlier directional signal, not market profitability evidence; common has_vol and fallback VWAP also affect Adaptive Edge surrogate but its signal outcomes were not executed here. The entire strategy may intentionally refuse unavailable volume; any allowed proxy must be explicit and causal, never future-dependent. Test all prefixes, missing/zero/mixed volume and explicit provider capabilities. Not an active live directional engine failure.
+
+CV-27 (P0 source review; ARC-RCA-001/002/009/019/020/041): #830 backtest.py still maps NIFTY 50/NIFTY to NIFTY-I and similar index aliases for TrueData; exact economic instrument and provider symbology not verified, potential continuous-futures proxy vs spot. It uses get_active("default") rather than the request user; Kite history uses app.state.kite_client. This might be intended shared market-data entitlement, not demonstrated data leakage. Source returns provider labels but not exact returned contract identity, bar coverage, candle closure or observed provider receipt; merely >=20 finite monotonically timed candles is insufficient. Require explicit provenance (provider, authorized account/market-data scope, requested/resolved exact symbol and vehicle, timestamps/coverage, data version, complete-bar validation, typed refusal); no claim of actual wrong instrument or privacy breach. Candidate has removed synthetic generation and Kite wrong-symbol fallback in inspected path; no closure claim.
+
+Provenance erratum: earlier expiry section incorrectly listed backtest.py blob 727e2483cdabea617dcf864c5c0889e6463b29cc. Direct current readback at the same immutable #833 head verifies f7d4c04460ae99f63cdba51ee445871b52021fa6; corrected the reference in that section. Prior fragment evidence not rerun; full function hash discrepancy remains as originally qualified.
+
+Current reported targeted probe batches: earlier 83 (46 pass /37 fail or mismatch), not rerun; new 6 (4 pass/2 fail) -> 89 (50 pass/39 fail or mismatch). These counts are reported comparisons across different isolated scopes, not full application regression or independent defects. CV-26/27 are additional evidence subcases linked to existing 61 canonical investigation records; no automatic count inflation. No executable application changes.
