@@ -110,7 +110,7 @@ async def _protect(client, p) -> None:
                           f"{p.symbol}: another engine process is arming protection; "
                           f"not placing a second trigger")
                 return
-            await _place_protection(client, p)
+            await _place_protection(client, p, lease_token=token)
     except Exception as exc:  # noqa: BLE001
         state.log(p.uid, "order_failed",
                   f"{p.symbol}: protection ownership cannot be established ({exc}); "
@@ -199,7 +199,7 @@ def _halt_new_entries_after_protection_failure(client, p, reason: str) -> None:
         )
 
 
-async def _place_protection(client, p) -> None:
+async def _place_protection(client, p, *, lease_token=None) -> None:
     """Arm or resize the broker trigger. Caller owns the protection lease."""
     from app.services.kite_engine import protective_stop as stops
 
@@ -208,6 +208,13 @@ async def _place_protection(client, p) -> None:
         state.log(p.uid, "order_failed", f"{p.symbol}: protection product identity unknown; no trigger sent")
         return
 
+    def check_lease():
+        if p.account_id:
+            positions.verify_current(p.uid)
+            if not execution_lease.renew(execution_lease.PROTECTION, account_id=p.account_id,
+                                         uid=p.uid, symbol=p.symbol, owner=lease_token):
+                raise RuntimeError("protection_lease_expired")
+    check_lease()
     ref_last_price = float(getattr(p, "current_price", None) or p.fill_price or p.entry_premium or 0.0)
 
     kwargs = dict(
@@ -235,7 +242,10 @@ async def _place_protection(client, p) -> None:
             p.protection_pending = True
             p.protection_pending_ms = int(time.time() * 1000)
             positions.persist_strict(p.uid)
-            if not await stops.move_stop(client, trigger_id=p.gtt_id, **kwargs):
+            check_lease()
+            moved = await stops.move_stop(client, trigger_id=p.gtt_id, **kwargs)
+            check_lease()
+            if moved is not True:
                 p.protection_pending = True
                 positions.persist_strict(p.uid)
                 _alerts.emit(
@@ -274,9 +284,11 @@ async def _place_protection(client, p) -> None:
             p.protection_pending = True
             p.protection_pending_ms = int(time.time() * 1000)
             positions.persist_strict(p.uid)  # durable before the broker write
+            check_lease()
 
         recorder = _PlaceGttRecorder(client)
         gid = await stops.place_stop(recorder, **kwargs, before_submit=record_submission)
+        check_lease()
         if not gid and recorder.error is not None and _is_definitive_refusal(recorder.error):
             # The broker provably created nothing (a 4xx, or the request never left
             # this process): there is no unknown outcome to protect against, and a
@@ -817,12 +829,21 @@ async def cleanup_terminal_protection(client, p) -> bool:
     gid = int(p.gtt_id)
     identity = (p.account_id, p.order_id, p.opened_ms, gid, p.status)
 
-    async def cancel_known() -> bool:
+    async def cancel_known(token=None) -> bool:
+        if p.account_id:
+            positions.verify_current(p.uid)
+            if not execution_lease.renew(execution_lease.PROTECTION, account_id=p.account_id,
+                                         uid=p.uid, symbol=p.symbol, owner=token):
+                return False
         with canonical_broker_capability(
             f"cleanup-terminal-protection:{p.account_id or 'paper'}:{p.symbol}:{gid}",
             intent=INTENT_CANCEL,
         ):
             outcome = await stops.cancel_stop_result(client, gid)
+        if p.account_id and not execution_lease.renew(
+                execution_lease.PROTECTION, account_id=p.account_id,
+                uid=p.uid, symbol=p.symbol, owner=token):
+            return False
         current = positions.get(p.uid, p.symbol)
         if current is not p or identity != (
             p.account_id, p.order_id, p.opened_ms, p.gtt_id, p.status
@@ -853,7 +874,7 @@ async def cleanup_terminal_protection(client, p) -> bool:
                                uid=p.uid, symbol=p.symbol) as token:
         if token is None:
             return False
-        return await cancel_known()
+        return await cancel_known(token)
 
 
 async def _reconcile_pending_protection(client, p) -> None:
@@ -890,7 +911,7 @@ async def _reconcile_pending_protection(client, p) -> None:
                 with execution_lease.guard(execution_lease.PROTECTION, account_id=p.account_id,
                                            uid=p.uid, symbol=p.symbol) as token:
                     if token is not None:
-                        await _place_protection(client, p)
+                        await _place_protection(client, p, lease_token=token)
             else:
                 await _place_protection(client, p)
             return
