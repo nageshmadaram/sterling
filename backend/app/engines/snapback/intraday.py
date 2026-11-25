@@ -383,6 +383,9 @@ def replay_intraday(underlying: Bars, premium_bars: Bars, cfg: SnapbackConfig,
     """
     if cfg.trading_mode not in ("scalp", "intraday", "ultra_scalping", "overnight"):
         raise ValueError("Select scalp or intraday mode for option-candle replay")
+    unsupported = unsupported_entry_filters(cfg)
+    if unsupported:
+        raise ValueError("Unsupported entry filters: " + ", ".join(unsupported))
     from .challenger import CHALLENGER_ID, assess_cost_feasible_plan
     if candidate_policy not in {"baseline", CHALLENGER_ID}:
         raise ValueError("Unknown Snapback challenger identity")
