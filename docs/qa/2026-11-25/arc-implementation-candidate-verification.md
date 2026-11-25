@@ -38,3 +38,33 @@ Source anchors: [dedicated replay](https://github.com/nageshmadaram/sterling/blo
 G0 provenance: partial candidates, not verified. G1 versioned config: partial candidates, not verified. G2 causal signals: open CV-01/02. G3 eligibility: isolated checks pass, integration open. G4 execution lifecycle: unverified. G5 protective exits: partial, unresolved timing and marks. G6 risk/margin: isolated checks pass, actual historical margin and shared-policy precedence open. G7 P&L: partial, marked-vs-realized separation open. G8 economic evidence: no corrected real-data replay. G9 release: blocked. No G0–G9 gate considered passed.
 
 Arc To-do live synchronization not verified; no fabricated ID. Preserve the master register's 61 canonical investigation records until reconciliation; candidate findings are a supplement, not a blindly incremented total. No merge, deployment or safety flag changes.
+
+
+## Continuation: executed CV-01 / CV-02 acceptance probes
+
+Reattached master specification was read from the actual DOCX; section 3 (audit/discovery/documentation only) prohibits executable fixes, production changes and deployment. PR heads #830, #831, #833 unchanged. Local git remote again fails DNS. No new full regression result.
+
+Pinned candidate #833 `861c05c1fcdf63112bfc9facca635c5bb11a5e6e`, backtest.py blob `727e2483cdabea617dcf864c5c0889e6463b29cc`. Four source fragments copied and matched to remote FNV-1a (character count/hash):
+- Entry direction branch: 179 / 0bc904fb.
+- Modeled expiry calculation: 65 / 333009c6.
+- Exit-selection and DTE calculation: 1624 / a6b15d2b.
+- BacktestTrade construction: 410 / c4783a1c.
+
+Executed `python -m pytest -q test_expiry_candidate.py --tb=short` in local isolated harness: **5 failed, 1 passed in 0.07s**. Source fragments individually fingerprint-verified; not a repository import. No full-function equivalence claim: full manually copied function did not match the remote fingerprint and was not executed. Exit resolver was stubbed to return series-end (no strategy exit), trade constructor captures fields. No actual BS pricing, broker or market history was used.
+
+| Probe | Expected | Observed | Result |
+|---|---|---|---|
+| CV-01 expiry exactly at hourly bar open | Post-expiry candle close cannot alter selected exit spot | Changing only post-expiry close 101 -> 200 changed exit spot 101 -> 200 | FAIL |
+| CV-01 expiry 30 min into bar | Same prefix invariance | 101 -> 200 | FAIL |
+| CV-01 expiry 59 min into bar | Same prefix invariance | 101 -> 200 | FAIL |
+| CV-01 mark time | Trade exit timestamp cannot precede the availability of the selected close | exit_ms 7200000 vs available 10800000 (relative fixture timestamps) | FAIL |
+| CV-02 long-only configuration | Bear transition cannot open PE when allow_short=False in parity context | Entry fragment selects PE | FAIL |
+| Positive control | Bull transition selects CE | CE | PASS |
+
+CV-01 now **REPRODUCED (isolated fragments, controlled OHLC)**. Root cause: cutoff searches bar OPEN timestamps with right-inclusive search; fallback uses close of that bar, then trade record uses open timestamp. This allows future information and misdated theta/cost estimates. Do not infer magnitude of aggregate financial effect.
+
+CV-02 now **REPRODUCED (isolated direction branch)** for parity acceptance; scanner masks short entries when allow_short=False. The research runner may legitimately support a separate two-sided hypothesis; it must be explicitly identified and not presented as production parity. Directional exit masks must remain intact.
+
+No new canonical IDs or revised 61-record count. CV-03–08 remain as previously documented, full application tests and authentic market data unavailable. G2 causal signals remains open; G5/G7 also open for valuation timestamp and terminal mark distinction. No acceptance gate fully verified.
+
+Next: validate exact event-time handling across shared unified and dedicated engines, trace final Gamma quote age/contract/account identity, resolve risk-policy precedence with explicit owner-approved contract, and recover exact-checkout tests. Preserve all draft PRs and do not implement in this audit phase.
