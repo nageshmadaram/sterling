@@ -88,7 +88,6 @@ export function UnifiedBacktestPane() {
   const [singleSymbol, setSingleSymbol] = useState('NIFTY 50');
   const [scanIndices, setScanIndices] = useState<string[]>(['NIFTY 50', 'NIFTY BANK']);
   const [scanStocks, setScanStocks] = useState<string[]>(['RELIANCE', 'HDFCBANK', 'INFY', 'ICICIBANK', 'SBIN', 'TCS']);
-  const [, setScanAllStocks] = useState(false);
 
   // Contracts & Derivatives
   const [contractType, setContractType] = useState<'futures' | 'options_atm' | 'options_itm' | 'options_otm' | 'spot'>('futures');
