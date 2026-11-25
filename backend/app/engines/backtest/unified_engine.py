@@ -365,6 +365,74 @@ def _standing_bar_exit(direction: str, bar_open: float, bar_high: float, bar_low
     return None, None
 
 
+def _contract_model(req: UnifiedBacktestRequest, entry: float) -> Tuple[bool, float, float, float]:
+    """Explicit indicative option model; futures/spot use underlying points."""
+    kind = req.contract_type
+    if "options" not in kind:
+        return False, 1.0, 0.0, entry
+    delta, theta = {
+        "options_itm_2": (0.80, 0.015), "options_deep_itm": (0.80, 0.015),
+        "options_itm_1": (0.65, 0.025), "options_itm": (0.65, 0.025),
+        "options_atm": (0.50, 0.045),
+        "options_otm_1": (0.35, 0.075), "options_otm": (0.35, 0.075),
+        "options_otm_2": (0.20, 0.110), "options_deep_otm": (0.20, 0.110),
+    }[kind]
+    cycle = 0.55 if req.expiry_cycle in ("next_week", "monthly") else 1.0
+    return True, delta, theta * cycle, max(5.0, entry * 0.010 * (delta / 0.50))
+
+
+def _order_charge(price: float, qty: int, *, buy: bool, option: bool,
+                  day: date, req: UnifiedBacktestRequest, bse: bool) -> float:
+    """Charge each modeled order once, including dated sell STT and buy stamp."""
+    turnover = price * qty
+    brokerage = (req.brokerage_per_order if option else
+                 min(req.brokerage_per_order, turnover * _v2.BROKERAGE_FUTURES_PCT))
+    venue = _v2.EXCHANGE_BFO if bse else _v2.EXCHANGE_NFO
+    segment = "OPTIONS" if option else "FUTURES"
+    exchange = turnover * _v2.EXCHANGE_TXN[(venue, segment)]
+    sebi = turnover * _v2.SEBI_CHARGES
+    stt = 0.0
+    stamp = 0.0
+    if buy:
+        stamp = turnover * (_v2.STAMP_DUTY_BUY_OPTIONS if option else _v2.STAMP_DUTY_BUY_FUTURES)
+    else:
+        rate = (req.stt_pct if not option and req.stt_pct is not None else
+                _charges.stt_sell_rate(_charges.KIND_OPTION if option else _charges.KIND_FUTURE, day))
+        stt = turnover * rate
+    return brokerage + exchange + sebi + stt + stamp + (brokerage + exchange + sebi) * _v2.GST_RATE
+
+
+def _exit_leg(trade: Dict[str, Any], req: UnifiedBacktestRequest, *, price: float,
+              qty: int, atr: float, bar_idx: int, day: date, bse: bool) -> Dict[str, Any]:
+    """Freeze quantity, premium decay, gross P&L and costs at this leg's exit."""
+    option, delta, theta, basis = _contract_model(req, trade["entry_price"])
+    long = trade["direction"] == "LONG"
+    move = (price - trade["entry_price"]) * (1 if long else -1)
+    if option:
+        # A bought option cannot have a negative premium or lose more than premium
+        # before fees. This remains a proxy, never a historical option quote.
+        model_price = max(0.0, basis + move * delta - atr * theta * max(1, bar_idx - trade["entry_bar_idx"]))
+        gross = (model_price - basis) * qty
+    else:
+        model_price = price
+        gross = move * qty
+    fee = _order_charge(model_price, qty, buy=not option and not long,
+                        option=option, day=day, req=req, bse=bse)
+    return {"qty": qty, "price": price, "gross": gross, "fee": fee, "day": day}
+
+
+def _position_value(trade: Dict[str, Any], req: UnifiedBacktestRequest, *, price: float,
+                    atr: float, bar_idx: int, day: date, bse: bool) -> Tuple[float, float]:
+    """Net liquidation value contribution including frozen exits and one entry fee."""
+    legs = list(trade["exit_legs"])
+    remaining = trade["qty"] - sum(leg["qty"] for leg in legs)
+    if remaining <= 0:
+        raise ValueError("Position has no remaining quantity")
+    legs.append(_exit_leg(trade, req, price=price, qty=remaining,
+                          atr=atr, bar_idx=bar_idx, day=day, bse=bse))
+    return sum(leg["gross"] for leg in legs), round(trade["entry_fee"] + sum(leg["fee"] for leg in legs), 2)
+
+
 def run_unified_backtest(
     candles: List[Dict[str, Any]],
     req: UnifiedBacktestRequest,
@@ -424,6 +492,7 @@ def run_unified_backtest(
     equity_curve: List[EquityPoint] = []
     current_trade: Optional[Dict[str, Any]] = None
     high_water_mark = capital
+    rejected_funding = 0
 
     # Default stop/target ATR buffers if not explicitly supplied
     atr_series = calculate_atr(df, 14)
@@ -454,22 +523,39 @@ def run_unified_backtest(
             tp_price = (entry_fill + target_dist) if is_long else (entry_fill - target_dist)
             trade_lot, trade_src = _resolve_lot_size(req.symbol, req.lot_size, day=_bar_date(bar["dt"]),
                                                      master=master_lot_sizes)
-            lot_sources[trade_src] = lot_sources.get(trade_src, 0) + 1
-            current_trade = {
-                "direction": pe["direction"],
-                "entry_price": entry_fill,
-                "entry_time": curr_dt_str,
-                "entry_bar_idx": i,
-                "signal_time": pe["signal_time"],
-                "sl_price": sl_price,
-                "tp_price": tp_price,
-                "tsl_price": sl_price,
-                "sl_dist": stop_dist,
-                "tp_dist": target_dist,
-                "mae": 0.0,
-                "mfe": 0.0,
-                "qty": trade_lot * req.num_lots,
-            }
+            qty = trade_lot * req.num_lots
+            option, _, _, basis = _contract_model(req, entry_fill)
+            entry_fee = _order_charge(basis, qty, buy=option or is_long, option=option,
+                                      day=_bar_date(bar["dt"]), req=req, bse=is_bse)
+            # Premium is fully paid for bought options. For futures/spot, no
+            # historical margin is available: use an explicit unlevered notional
+            # reservation rather than inventing leverage or broker margin.
+            if capital < basis * qty + entry_fee or qty <= 0 or entry_fill <= 0:
+                continue_entry = False
+            else:
+                continue_entry = True
+            if continue_entry:
+                lot_sources[trade_src] = lot_sources.get(trade_src, 0) + 1
+                current_trade = {
+                    "direction": pe["direction"],
+                    "entry_price": entry_fill,
+                    "entry_time": curr_dt_str,
+                    "entry_bar_idx": i,
+                    "signal_time": pe["signal_time"],
+                    "sl_price": sl_price,
+                    "tp_price": tp_price,
+                    "tsl_price": sl_price,
+                    "sl_dist": stop_dist,
+                    "tp_dist": target_dist,
+                    "mae": 0.0,
+                    "mfe": 0.0,
+                    "qty": qty,
+                    "lot_size": trade_lot,
+                    "entry_fee": entry_fee,
+                    "exit_legs": [],
+                }
+            else:
+                rejected_funding += 1
 
         # ── 1. Check open position exit triggers ──────────────────────────────
         if current_trade is not None:
@@ -510,7 +596,8 @@ def run_unified_backtest(
                 stag_bars = int((req.strategy_params or {}).get("stagnation_bars", 6))
 
                 # 1. Tranche A (50%) scale-out at configurable R (empirical sweet spot 1.0R) + Breakeven ratchet
-                if not current_trade.get("tranche_a_closed", False):
+                partial_qty = (total_qty // current_trade["lot_size"] // 2) * current_trade["lot_size"]
+                if partial_qty > 0 and not current_trade.get("tranche_a_closed", False):
                     tranche_level = entry_price + sl_d * tranche_a_r if direction == "LONG" else entry_price - sl_d * tranche_a_r
                     # If the final target also trades, a closer tranche can fill
                     # first; a more distant tranche cannot fill after the full exit.
@@ -524,6 +611,9 @@ def run_unified_backtest(
                             max(bar_open, tranche_level) - eff_slippage if direction == "LONG"
                             else min(bar_open, tranche_level) + eff_slippage
                         )
+                        current_trade["exit_legs"].append(_exit_leg(
+                            current_trade, req, price=current_trade["tranche_a_exit_price"],
+                            qty=partial_qty, atr=curr_atr, bar_idx=i, day=_bar_date(bar["dt"]), bse=is_bse))
                         # Ratchet Tranche B stop to Breakeven + 0.15R friction buffer
                         be_price = (entry_price + sl_d * 0.15) if direction == "LONG" else (entry_price - sl_d * 0.15)
                         if (direction == "LONG" and be_price > tsl_price) or (direction == "SHORT" and be_price < tsl_price):
@@ -594,66 +684,16 @@ def run_unified_backtest(
 
             # Process Trade Exit
             if exit_price is not None:
-                # Option Greeks & Contract Model
-                delta = 1.0
-                theta_decay_pts = 0.0
-                c_type = getattr(req, "contract_type", "futures")
-                is_option = "options" in c_type
-                expiry_c = getattr(req, "expiry_cycle", "weekly")
-                theta_cycle_mult = 0.55 if expiry_c in ["next_week", "monthly"] else 1.0
-
-                if c_type in ["options_itm_2", "options_deep_itm"]:
-                    delta = 0.80
-                    theta_decay_pts = (curr_atr * 0.015) * max(1, bars_held) * theta_cycle_mult
-                elif c_type in ["options_itm_1", "options_itm"]:
-                    delta = 0.65
-                    theta_decay_pts = (curr_atr * 0.025) * max(1, bars_held) * theta_cycle_mult
-                elif c_type == "options_atm":
-                    delta = 0.50
-                    theta_decay_pts = (curr_atr * 0.045) * max(1, bars_held) * theta_cycle_mult
-                elif c_type in ["options_otm_1", "options_otm"]:
-                    delta = 0.35
-                    theta_decay_pts = (curr_atr * 0.075) * max(1, bars_held) * theta_cycle_mult
-                elif c_type in ["options_otm_2", "options_deep_otm"]:
-                    delta = 0.20
-                    theta_decay_pts = (curr_atr * 0.110) * max(1, bars_held) * theta_cycle_mult
-
-                pts_move = (exit_price - entry_price) if direction == "LONG" else (entry_price - exit_price)
-                if is_ae_v2 and current_trade.get("tranche_a_closed", False):
-                    tranche_a_exit = current_trade["tranche_a_exit_price"]
-                    move_a = (tranche_a_exit - entry_price) if direction == "LONG" else (entry_price - tranche_a_exit)
-                    move_b = (exit_price - entry_price) if direction == "LONG" else (entry_price - exit_price)
-                    pts_move = (move_a * 0.5) + (move_b * 0.5)
-                else:
-                    pts_move = (exit_price - entry_price) if direction == "LONG" else (entry_price - exit_price)
-
-                if is_option:
-                    contract_pts = (pts_move * delta) - theta_decay_pts
-                else:
-                    contract_pts = pts_move
-
-                gross_pnl = contract_pts * total_qty
-
-                # Indian F&O charges from the shared schedule (STT by exit date).
-                exit_day = _bar_date(bar["dt"])
-                if is_option:
-                    est_premium_entry = max(5.0, (entry_price * 0.010 * (delta / 0.50)))
-                    est_premium_exit = max(1.0, est_premium_entry + contract_pts)
-                    total_friction = _option_charges(
-                        est_premium_entry, est_premium_exit, total_qty,
-                        brokerage_per_order=req.brokerage_per_order, exit_day=exit_day, bse=is_bse)
-                else:
-                    total_friction = _futures_charges(
-                        entry_price, exit_price, total_qty,
-                        brokerage_per_order=req.brokerage_per_order, exit_day=exit_day, bse=is_bse,
-                        stt_override=req.stt_pct, direction=direction,
-                        entry_day=_bar_date(pd.Timestamp(current_trade["entry_time"])))
+                _, delta, _, _ = _contract_model(req, entry_price)
+                gross_pnl, total_friction = _position_value(
+                    current_trade, req, price=exit_price, atr=curr_atr, bar_idx=i,
+                    day=_bar_date(bar["dt"]), bse=is_bse)
+                contract_pts = gross_pnl / total_qty
 
                 net_pnl = round(gross_pnl - total_friction, 2)
                 return_pct = round((net_pnl / capital) * 100.0, 2) if capital > 0 else 0.0
 
                 capital = round(capital + net_pnl, 2)
-                high_water_mark = max(high_water_mark, capital)
 
                 sl_d = current_trade.get("sl_dist", round(abs(entry_price - sl_price), 2))
                 tp_d = current_trade.get("tp_dist", round(abs(tp_price - entry_price), 2))
@@ -680,6 +720,7 @@ def run_unified_backtest(
                         mfe_points=round(current_trade["mfe"], 2),
                         holding_bars=bars_held + 1,
                         exit_reason=exit_reason or "MANUAL_EXIT",
+                        partial_exit_qty=sum(leg["qty"] for leg in current_trade["exit_legs"]),
                     )
                 )
                 current_trade = None
@@ -722,11 +763,18 @@ def run_unified_backtest(
                 }
 
         # ── 3. Record Equity Curve ────────────────────────────────────────────
-        drawdown_pct = round(((high_water_mark - capital) / high_water_mark) * 100.0, 2) if high_water_mark > 0 else 0.0
+        marked_equity = capital
+        if current_trade is not None:
+            mark = bar_close - (eff_slippage if current_trade["direction"] == "LONG" else -eff_slippage)
+            gross, fees = _position_value(current_trade, req, price=mark,
+                                          atr=curr_atr, bar_idx=i, day=_bar_date(bar["dt"]), bse=is_bse)
+            marked_equity = round(capital + gross - fees, 2)
+        high_water_mark = max(high_water_mark, marked_equity)
+        drawdown_pct = round(((high_water_mark - marked_equity) / high_water_mark) * 100.0, 2) if high_water_mark > 0 else 0.0
         equity_curve.append(
             EquityPoint(
                 timestamp=curr_dt_str,
-                equity=capital,
+                equity=marked_equity,
                 drawdown_pct=drawdown_pct,
                 high_water_mark=high_water_mark,
             )
@@ -735,7 +783,7 @@ def run_unified_backtest(
     # ── 4. Compute Comprehensive Performance Metrics ──────────────────────────
     metrics = _compute_metrics(
         trades, initial_capital, capital,
-        start_dt=df["dt"].iloc[0], end_dt=df["dt"].iloc[-1])
+        start_dt=df["dt"].iloc[0], end_dt=df["dt"].iloc[-1], equity_curve=equity_curve)
 
     # ── 5. Run Monte Carlo Resampling ─────────────────────────────────────────
     monte_carlo = _run_monte_carlo(trades, initial_capital) if len(trades) >= 5 else None
@@ -751,6 +799,7 @@ def run_unified_backtest(
         timeframe=req.timeframe,
         data_source=source_name,
         candles_evaluated=len(df),
+        funding_rejections=rejected_funding,
         start_date=df["dt"].iloc[0].isoformat(),
         end_date=df["dt"].iloc[-1].isoformat(),
         starting_capital=initial_capital,
@@ -768,12 +817,36 @@ def run_unified_backtest(
             OPTIONS_MODEL_NOTE if "options" in getattr(req, "contract_type", "futures") else None,
             EXIT_MODEL_NOTE, FILL_MODEL_NOTE,
             "Exit-bar MAE/MFE omit extrema whose ordering cannot be established; "
-            "equity is realised-only, not mark-to-market. CAGR uses actual elapsed time "
-            "(unrepresentable annualization is not reported as a gain).",
+            "equity is bar-close modelled net liquidation value, including fees and frozen partial exits. "
+            "It is not intrabar or broker mark-to-market. Funding admission uses full modelled premium "
+            "or unlevered underlying notional, not historical exchange margin. "
+            "CAGR uses actual elapsed time (unrepresentable annualization is not reported as a gain).",
             ("Some trades predate the dated lot-size table; their lot size is the oldest known band."
              if _lot_sizes.SOURCE_TABLE_PRE in lot_sources else None),
         ) if n],
     )
+
+
+def _session_ratios(initial_capital: float, equity_curve: List[EquityPoint]) -> Tuple[float, float]:
+    """Annualized observed-session returns, zero risk-free/target rate.
+
+    Missing market sessions are not reconstructed. Zero indicates an undefined
+    ratio (insufficient returns or zero denominator) for legacy numeric clients.
+    """
+    by_day: Dict[date, float] = {}
+    for point in equity_curve:
+        by_day[_bar_date(point.timestamp)] = point.equity
+    if len(by_day) < 2:
+        return 0.0, 0.0
+    equity = np.array([initial_capital, *by_day.values()], dtype=float)
+    if np.any(equity[:-1] <= 0) or np.any(~np.isfinite(equity)):
+        return 0.0, 0.0
+    returns = np.diff(equity) / equity[:-1]
+    mean = float(np.mean(returns))
+    sd = float(np.std(returns, ddof=1))
+    downside = float(np.sqrt(np.mean(np.minimum(returns, 0.0) ** 2)))
+    return (round(mean / sd * math.sqrt(252), 2) if sd > 1e-12 else 0.0,
+            round(mean / downside * math.sqrt(252), 2) if downside > 1e-12 else 0.0)
 
 
 def _compute_metrics(
@@ -783,6 +856,7 @@ def _compute_metrics(
     *,
     start_dt: Any,
     end_dt: Any,
+    equity_curve: Optional[List[EquityPoint]] = None,
 ) -> PerformanceMetrics:
     total_trades = len(trades)
     if total_trades == 0:
@@ -849,9 +923,10 @@ def _compute_metrics(
     dd_duration = 0
     max_dd_duration = 0
 
-    for p in pnls:
-        equity += p
-        if equity > hwm:
+    values = ([point.equity for point in equity_curve] if equity_curve is not None
+              else (initial_capital + np.cumsum(pnls)).tolist())
+    for equity in values:
+        if equity >= hwm:
             hwm = equity
             dd_duration = 0
         else:
@@ -868,18 +943,9 @@ def _compute_metrics(
 
     expectancy = round((avg_win * (winning_trades / total_trades)) - (avg_loss * (losing_trades / total_trades)), 2)
 
-    # Annualized Sharpe & Sortino (assumes daily trade returns)
-    returns = np.array([t.return_pct / 100.0 for t in trades])
-    mean_ret = np.mean(returns)
-    std_ret = np.std(returns) if len(returns) > 1 else 0.0
-
-    sharpe = round(float((mean_ret / (std_ret + 1e-9)) * math.sqrt(252)), 2) if std_ret > 0 else 0.0
-
-    downside_returns = returns[returns < 0]
-    downside_std = np.std(downside_returns) if len(downside_returns) > 1 else 0.0
-    sortino = round(float((mean_ret / (downside_std + 1e-9)) * math.sqrt(252)), 2) if downside_std > 0 else (sharpe * 1.5)
-
-    calmar = round(total_return_pct / max_dd_pct, 2) if max_dd_pct > 0 else (total_return_pct if total_return_pct > 0 else 0.0)
+    # Session-end equity returns, including observed sessions with no trades.
+    # Do not annualize an arbitrary series of individual trades as daily returns.
+    sharpe, sortino = _session_ratios(initial_capital, equity_curve or [])
 
     total_friction = round(sum(t.friction_cost for t in trades), 2)
     friction_drag_pct = round((total_friction / initial_capital) * 100.0, 2)
@@ -895,6 +961,7 @@ def _compute_metrics(
         # Extreme annualizations over very short samples are not representable.
         cagr_val = math.expm1(log_growth) * 100.0 if log_growth < 700 else 0.0
     cagr_pct = round(cagr_val, 2)
+    calmar = round(cagr_pct / max_dd_pct, 2) if max_dd_pct > 0 else 0.0
 
     return PerformanceMetrics(
         total_trades=total_trades,
@@ -977,10 +1044,8 @@ def run_adaptive_edge_comparison(
     res_v2 = run_unified_backtest(candles, req_v2, data_source_label=data_source_label)
 
     # 3. Compute Comparative Delta Attribution
-    tranche_a_r = float((v2_params or {}).get("tranche_a_r", 1.0))
     stagnation_exits = sum(1 for t in res_v2.trades if t.exit_reason == "STAGNATION_DECAY")
-    tranche_a_scaled = sum(1 for t in res_v2.trades if getattr(t, "reward_to_risk", 0.0) and getattr(t, "reward_to_risk", 0.0) >= 1.45)
-    tranche_a_scaled = sum(1 for t in res_v2.trades if getattr(t, "reward_to_risk", 0.0) and getattr(t, "reward_to_risk", 0.0) >= (tranche_a_r - 0.05))
+    tranche_a_scaled = sum(1 for t in res_v2.trades if t.partial_exit_qty > 0)
 
     comparison = {
         "net_pnl_delta_inr": round(res_v2.metrics.net_pnl_inr - res_v1.metrics.net_pnl_inr, 2),
