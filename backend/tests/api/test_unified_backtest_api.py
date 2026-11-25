@@ -2,10 +2,29 @@
 API endpoint tests for the Unified Multi-Strategy Backtesting route.
 """
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api.v1.endpoints.backtest import router
+
+
+def _stub_kite(monkeypatch, client):
+    from app.services.exchanges.kite import accounts
+
+    def provider(owner):
+        async def acquire():
+            if client is None:
+                raise RuntimeError("test history unavailable")
+            return client
+        return acquire
+
+    monkeypatch.setattr(accounts, "owner_live_client_provider", provider)
+
+
+@pytest.fixture(autouse=True)
+def _no_real_broker(monkeypatch):
+    _stub_kite(monkeypatch, None)
 
 
 def get_client() -> TestClient:
@@ -59,7 +78,7 @@ def _history_bars():
     return candles
 
 
-def test_unified_kite_source_with_explicit_stub_provider():
+def test_unified_kite_source_with_explicit_stub_provider(monkeypatch):
     client = get_client()
 
     class FakeKite:
@@ -68,7 +87,7 @@ def test_unified_kite_source_with_explicit_stub_provider():
             assert interval == "5minute"
             return {"candles": [[r[k] for k in ("timestamp", "open", "high", "low", "close", "volume")] for r in _history_bars()]}
 
-    client.app.state.kite_client = FakeKite()
+    _stub_kite(monkeypatch, FakeKite())
     payload = {
         "strategy": "supertrend",
         "symbol": "NIFTY 50",
@@ -101,18 +120,22 @@ def test_unified_truedata_source_with_explicit_stub_provider(monkeypatch):
             assert kwargs["username"] == "test-account"
 
         async def get_bars(self, symbol, *, start, end, interval):
-            assert symbol == "BANKNIFTY-I"
+            assert symbol == "RELIANCE"
             assert interval == "5min"
             return _history_bars()
 
-    monkeypatch.setattr(provider, "get_active", lambda user: SimpleNamespace(
-        username="test-account", password="test-only-secret",
-    ))
+    def own_account(user):
+        assert user == "alice"
+        return SimpleNamespace(username="test-account", password="test-only-secret")
+
+    monkeypatch.setattr(provider, "get_active", own_account)
     monkeypatch.setattr(history_module, "TrueDataHistoricalClient", FakeTrueDataHistoricalClient)
     client = get_client()
+    from app.core.auth import get_current_user
+    client.app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(user_id="alice")
     response = client.post("/api/v1/backtest/unified/run", json={
         "strategy": "adaptive_edge",
-        "symbol": "NIFTY BANK",
+        "symbol": "RELIANCE",
         "data_source": "truedata",
         "timeframe": "5m",
         "lookback_days": 7,
@@ -123,7 +146,7 @@ def test_unified_truedata_source_with_explicit_stub_provider(monkeypatch):
     assert response.status_code == 200, response.text
     data = response.json()
     assert data["data_source"] == "TRUEDATA_V2.6"
-    assert data["symbol"] == "NIFTY BANK"
+    assert data["symbol"] == "RELIANCE"
     assert "metrics" in data and "trades" in data
 
 
@@ -142,7 +165,7 @@ def test_unified_offline_truedata_returns_503_not_synthetic_pnl(monkeypatch):
     from app.services.providers import truedata as provider
     monkeypatch.setattr(provider, "get_active", lambda user: None)
     response = get_client().post("/api/v1/backtest/unified/run", json={
-        "strategy": "supertrend", "symbol": "NIFTY BANK",
+        "strategy": "supertrend", "symbol": "RELIANCE",
         "data_source": "truedata", "lot_size": 30,
     })
     assert response.status_code == 503, response.text
@@ -158,14 +181,14 @@ def test_unified_rejects_fake_multi_instrument_run():
     assert "MULTI_INSTRUMENT_BACKTEST_UNAVAILABLE" in response.json()["detail"]
 
 
-def test_unified_does_not_substitute_nifty_for_unknown_stock():
+def test_unified_does_not_substitute_nifty_for_unknown_stock(monkeypatch):
     client = get_client()
 
     class ForbiddenKite:
         async def get_historical(self, **kwargs):
             raise AssertionError("unsupported symbol unexpectedly accessed Kite")
 
-    client.app.state.kite_client = ForbiddenKite()
+    _stub_kite(monkeypatch, ForbiddenKite())
     response = client.post("/api/v1/backtest/unified/run", json={
         "strategy": "supertrend", "symbol": "SBIN",
         "data_source": "kite", "lot_size": 65,
@@ -183,7 +206,7 @@ def test_unified_rejects_unsupported_data_source():
     assert "UNSUPPORTED_HISTORICAL_PROVIDER" in response.json()["detail"]
 
 
-def test_run_adaptive_edge_compare_endpoint_with_stub_market_history():
+def test_run_adaptive_edge_compare_endpoint_with_stub_market_history(monkeypatch):
     client = get_client()
 
     class FakeKite:
@@ -191,7 +214,7 @@ def test_run_adaptive_edge_compare_endpoint_with_stub_market_history():
             assert token == 256265
             return {"candles": [[r[k] for k in ("timestamp", "open", "high", "low", "close", "volume")] for r in _history_bars()]}
 
-    client.app.state.kite_client = FakeKite()
+    _stub_kite(monkeypatch, FakeKite())
     payload = {
         "strategy": "adaptive_edge", "symbol": "NIFTY 50",
         "data_source": "kite", "timeframe": "5m",
@@ -263,7 +286,7 @@ def test_ema_unified_backtest_rejects_added_modes_before_market_access(monkeypat
 
 
 
-def test_kite_malformed_history_rejected_without_metrics():
+def test_kite_malformed_history_rejected_without_metrics(monkeypatch):
     class FakeKite:
         async def get_historical(self, token, interval, frm, to):
             rows = [[r[k] for k in ("timestamp", "open", "high", "low", "close", "volume")]
@@ -272,7 +295,7 @@ def test_kite_malformed_history_rejected_without_metrics():
             return {"candles": rows}
 
     client = get_client()
-    client.app.state.kite_client = FakeKite()
+    _stub_kite(monkeypatch, FakeKite())
     response = client.post("/api/v1/backtest/unified/run", json={
         "strategy": "supertrend", "symbol": "NIFTY 50", "data_source": "kite", "lot_size": 65})
     assert response.status_code == 503, response.text
@@ -280,7 +303,7 @@ def test_kite_malformed_history_rejected_without_metrics():
     assert "metrics" not in response.json()
 
 
-def test_kite_duplicate_history_rejected_without_metrics():
+def test_kite_duplicate_history_rejected_without_metrics(monkeypatch):
     class FakeKite:
         async def get_historical(self, token, interval, frm, to):
             rows = [[r[k] for k in ("timestamp", "open", "high", "low", "close", "volume")]
@@ -289,8 +312,50 @@ def test_kite_duplicate_history_rejected_without_metrics():
             return {"candles": rows}
 
     client = get_client()
-    client.app.state.kite_client = FakeKite()
+    _stub_kite(monkeypatch, FakeKite())
     response = client.post("/api/v1/backtest/unified/run", json={
         "strategy": "supertrend", "symbol": "NIFTY 50", "data_source": "kite", "lot_size": 65})
     assert response.status_code == 503, response.text
     assert response.json()["detail"] == "INVALID_HISTORICAL_CANDLE"
+
+
+@pytest.mark.parametrize("view,uid,owner_uid,expected", [
+    ("", "alice", "", "alice"),
+    ("simulation", "virtual-alice", "alice", "alice"),
+])
+def test_kite_history_uses_authenticated_owner_not_global_client(monkeypatch, view, uid, owner_uid, expected):
+    from types import SimpleNamespace
+    from app.core.auth import get_current_user
+    from app.services.exchanges.kite import accounts
+
+    seen = []
+
+    def provider(owner):
+        seen.append(owner)
+        async def acquire():
+            raise RuntimeError("no connected history account")
+        return acquire
+
+    monkeypatch.setattr(accounts, "owner_live_client_provider", provider)
+    client = get_client()
+    client.app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
+        user_id=uid, view=view, owner_uid=owner_uid)
+    client.app.state.kite_client = object()  # Must not be used as a fallback.
+    res = client.post("/api/v1/backtest/unified/run", json={
+        "strategy": "supertrend", "symbol": "NIFTY 50", "data_source": "kite", "lot_size": 65})
+    assert res.status_code == 503, res.text
+    assert seen == [expected]
+    assert "metrics" not in res.json()
+
+
+def test_truedata_refuses_unverified_index_identity_before_provider_access(monkeypatch):
+    from app.services.providers import truedata as provider
+
+    def forbidden(*args):
+        pytest.fail("unverified index accessed TrueData credentials")
+
+    monkeypatch.setattr(provider, "get_active", forbidden)
+    res = get_client().post("/api/v1/backtest/unified/run", json={
+        "strategy": "supertrend", "symbol": "NIFTY BANK", "data_source": "truedata", "lot_size": 30})
+    assert res.status_code == 422
+    assert res.json()["detail"] == "TRUEDATA_INDEX_IDENTITY_UNVERIFIED"
