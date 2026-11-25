@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app.core.auth import UserContext, get_current_user
 from app.core.logging import get_logger
-from app.schemas.backtest import UnifiedBacktestRequest, UnifiedBacktestResult
+from app.schemas.backtest import UnifiedBacktestRequest, UnifiedBacktestResult, UnifiedWalkForwardRequest
 from app.services.market_data.replay_history import IST, KITE_INTERVALS, historical_now, validate_history
 
 log = get_logger(__name__)
@@ -421,3 +421,24 @@ async def run_adaptive_edge_comparison_endpoint(
         log.warning("Adaptive Edge comparison failed (%s)", type(exc).__name__)
         raise HTTPException(status_code=500, detail="Adaptive Edge comparison failed") from None
 
+
+
+@router.post("/unified/walk-forward")
+async def run_unified_walk_forward_endpoint(
+    body: UnifiedWalkForwardRequest,
+    request: Request,
+    user: UserContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """Owner-scoped historical research only; never a promotion authority."""
+    from app.core.rate_limit import check_backtest
+    from app.engines.backtest.walk_forward import run_supertrend_walk_forward
+
+    check_backtest(request)
+    candles, source = await _load_backtest_candles(body.replay, user)
+    try:
+        return run_supertrend_walk_forward(candles, body, data_source_label=source)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        log.warning("Walk-forward calculation failed (%s)", type(exc).__name__)
+        raise HTTPException(status_code=500, detail="Walk-forward calculation failed") from None

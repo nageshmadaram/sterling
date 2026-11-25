@@ -470,6 +470,8 @@ def run_unified_backtest(
     req: UnifiedBacktestRequest,
     data_source_label: Optional[str] = None,
     master_lot_sizes: Optional[Dict[str, int]] = None,
+    *,
+    evaluation_start: Optional[date] = None,
 ) -> UnifiedBacktestResult:
     """
     Executes a bar-by-bar research replay on historical candles.
@@ -515,7 +517,15 @@ def run_unified_backtest(
     # Lot size is resolved per trade by ENTRY date (exchange revisions mid-range), so
     # ``total_qty`` is set when a position opens. Validate up front so an unknown symbol
     # fails before any work, not on the first signal.
-    _first_day = _bar_date(df["dt"].iloc[0])
+    evaluation_index = 0
+    if evaluation_start is not None:
+        if type(evaluation_start) is not date:
+            raise ValueError("Evaluation start must be an exchange session date")
+        indices = np.flatnonzero(df["dt"].dt.date >= evaluation_start)
+        if not len(indices):
+            raise ValueError("Evaluation window contains no bars")
+        evaluation_index = int(indices[0])
+    _first_day = _bar_date(df["dt"].iloc[evaluation_index])
     lot_size, _lot_src = _resolve_lot_size(req.symbol, req.lot_size, day=_first_day, master=master_lot_sizes)
     lot_sources: Dict[str, int] = {}
     executed_lot_sizes: set[int] = set()
@@ -551,7 +561,9 @@ def run_unified_backtest(
 
     eff_slippage = req.slippage_points  # identical friction for V1/V2 comparisons
 
-    for i in range(len(df)):
+    # The prefix initializes causal indicators only: no positions, funding,
+    # signals awaiting execution, or equity observations carry into evaluation.
+    for i in range(evaluation_index, len(df)):
         bar = df.iloc[i]
         bar_time = bar["dt"]
         curr_dt_str = bar_time.isoformat()
@@ -868,7 +880,7 @@ def run_unified_backtest(
     # ── 4. Compute Comprehensive Performance Metrics ──────────────────────────
     metrics = _compute_metrics(
         trades, initial_capital, capital,
-        start_dt=df["dt"].iloc[0], end_dt=df["dt"].iloc[-1], equity_curve=equity_curve)
+        start_dt=df["dt"].iloc[evaluation_index], end_dt=df["dt"].iloc[-1], equity_curve=equity_curve)
 
     # ── 5. Run Monte Carlo Resampling ─────────────────────────────────────────
     monte_carlo = _run_monte_carlo(trades, initial_capital) if len(trades) >= 5 else None
@@ -883,9 +895,9 @@ def run_unified_backtest(
         symbol=req.symbol,
         timeframe=req.timeframe,
         data_source=source_name,
-        candles_evaluated=len(df),
+        candles_evaluated=len(df) - evaluation_index,
         funding_rejections=rejected_funding,
-        start_date=df["dt"].iloc[0].isoformat(),
+        start_date=df["dt"].iloc[evaluation_index].isoformat(),
         end_date=df["dt"].iloc[-1].isoformat(),
         starting_capital=initial_capital,
         ending_capital=capital,

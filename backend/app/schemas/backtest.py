@@ -193,3 +193,35 @@ class UnifiedBacktestResult(BaseModel):
     model_notes: List[str] = Field(default_factory=list)
 
 
+
+
+class SupertrendResearchCandidate(BaseModel):
+    """Explicit finite parameter grid; no implicit optimization."""
+    model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False, frozen=True)
+    period1: int = Field(default=10, ge=2, le=100)
+    mult1: float = Field(default=1.5, gt=0, le=20)
+    period2: int = Field(default=14, ge=2, le=100)
+    mult2: float = Field(default=3.0, gt=0, le=20)
+
+
+class UnifiedWalkForwardRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+    replay: UnifiedBacktestRequest
+    candidates: List[SupertrendResearchCandidate] = Field(min_length=1, max_length=12)
+    warmup_sessions: int = Field(ge=1, le=120, strict=True)
+    validation_sessions: int = Field(ge=1, le=120, strict=True)
+    embargo_sessions: int = Field(ge=0, le=30, strict=True)
+    holdout_sessions: int = Field(ge=1, le=120, strict=True)
+    folds: int = Field(ge=1, le=8, strict=True)
+    min_validation_trades: int = Field(ge=1, strict=True)
+
+    @model_validator(mode="after")
+    def supported_research(self):
+        if (self.replay.strategy != "supertrend" or self.replay.instrument_scope != "single"
+                or self.replay.timeframe not in {"1m", "3m", "5m", "15m", "30m", "1h"}):
+            raise ValueError("Walk-forward requires single-instrument intraday SuperTrend research")
+        if self.replay.strategy_params:
+            raise ValueError("Specify SuperTrend parameters only through the candidate grid")
+        if len({tuple(c.model_dump().items()) for c in self.candidates}) != len(self.candidates):
+            raise ValueError("Duplicate research candidates")
+        return self
