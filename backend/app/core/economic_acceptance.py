@@ -27,7 +27,7 @@ def validate_economic_report(report: Mapping[str, Any], identity: Mapping[str, s
     for key in ("dataset_id", "strategy_id", "mode", "strategy_version", "config_hash", "runtime_release_sha"):
         if not identity.get(key) or report.get(key) != identity[key]:
             raise ValueError(f"economic report identity mismatch: {key}")
-    if report.get("schema_version") != 1:
+    if type(report.get("schema_version")) is not int or report["schema_version"] != 1:
         raise ValueError("unsupported economic report schema")
     for key in ("data_integrity", "sessions_complete", "no_lookahead", "purge_and_embargo",
                 "multiple_testing_recorded", "holdout_unused", "sample_adequacy_reviewed",
@@ -56,21 +56,31 @@ def validate_economic_report(report: Mapping[str, Any], identity: Mapping[str, s
     if report.get("confidence_method") != "session_cluster_bootstrap":
         raise ValueError("a dependence-aware session-clustered confidence estimate is required")
     confidence = _number(report.get("confidence_level"))
-    if not 0 < confidence < 1:
-        raise ValueError("confidence_level must be between zero and one")
+    if not 0.95 <= confidence < 1:
+        raise ValueError("confidence_level must be at least 95% and below one")
     _number(report.get("net_expectancy"), positive=True)
     _number(report.get("expectancy_lower_bound"), positive=True)
-    # Limits are preregistered inputs. No default trade count or post-hoc
-    # drawdown allowance is chosen by this validator.
-    for metric in ("sessions", "trades"):
+    # The declared policy floors cannot be reduced by receipt fields.
+    # No approved alternative sample design is currently registered.
+    for metric, floor in (("sessions", 60), ("trades", 300)):
         required, observed = report.get(f"required_{metric}"), report.get(f"observed_{metric}")
-        if type(required) is not int or required <= 0 or type(observed) is not int or observed < required:
+        if type(required) is not int or required < floor or type(observed) is not int or observed < required:
             raise ValueError(f"pre-registered {metric} sample is incomplete")
     for metric in ("drawdown", "expected_shortfall", "turnover", "capital_use"):
         observed = _number(report.get(metric))
         limit = _number(report.get(f"max_{metric}"), positive=True)
+        if metric == "drawdown" and limit > 10:
+            raise ValueError("MTM drawdown ceiling exceeds policy limit of 10 percent")
         if observed < 0 or observed > limit:
             raise ValueError(f"economic risk budget exceeded: {metric}")
+    coverage = _number(report.get("quote_coverage_pct"))
+    if not 95 <= coverage <= 100:
+        raise ValueError("quote/evidence coverage must be between 95 and 100 percent")
+    unresolved = report.get("unresolved_exposures_count")
+    if type(unresolved) is not int or unresolved != 0:
+        raise ValueError("unresolved exposure count must be an observed integer zero")
+    for metric in ("expectancy_2x_cost", "expectancy_3x_cost", "expectancy_without_top_1pct"):
+        _number(report.get(metric), positive=True)
     stress = report.get("stress_expectancy", {})
     if not isinstance(stress, Mapping):
         raise ValueError("economic stress scenarios must be an object")

@@ -112,6 +112,8 @@ def economic_report(**changes):
                   confidence_method="session_cluster_bootstrap", confidence_level=.95,
                   net_expectancy=1, expectancy_lower_bound=.01, required_sessions=60, observed_sessions=90,
                   required_trades=300, observed_trades=500, forward_evidence_type="REAL_MARKET_SIM",
+                  quote_coverage_pct=95, unresolved_exposures_count=0,
+                  expectancy_2x_cost=.5, expectancy_3x_cost=.25, expectancy_without_top_1pct=.2,
                   stress_expectancy={k: .01 for k in ("fees", "latency", "stop_slippage", "liquidity", "adverse_regime", "best_trade_removed", "best_symbol_removed")})
     report.update({key: True for key in ("data_integrity", "sessions_complete", "no_lookahead", "purge_and_embargo",
                    "multiple_testing_recorded", "holdout_unused", "sample_adequacy_reviewed", "forward_quote_reconciled",
@@ -164,3 +166,26 @@ def test_economic_contract_rejects_incomplete_negative_and_modelled_evidence(cha
     identity = economic_report()
     with pytest.raises(ValueError):
         validate_economic_report(economic_report(**changes), identity)
+
+
+@pytest.mark.parametrize("changes", [
+    {"required_sessions": 1, "observed_sessions": 1},
+    {"required_trades": 1, "observed_trades": 1},
+    {"confidence_level": .5}, {"max_drawdown": 20, "drawdown": 15},
+    {"quote_coverage_pct": None}, {"quote_coverage_pct": 94.99},
+    {"quote_coverage_pct": 101}, {"quote_coverage_pct": float("nan")},
+    {"unresolved_exposures_count": 1}, {"unresolved_exposures_count": False},
+    {"unresolved_exposures_count": None}, {"expectancy_2x_cost": 0},
+    {"expectancy_3x_cost": -1}, {"expectancy_without_top_1pct": None},
+    {"expectancy_without_top_1pct": 0}, {"schema_version": True},
+])
+def test_economic_receipt_cannot_weaken_declared_policy(changes):
+    from app.core.economic_acceptance import validate_economic_report
+    with pytest.raises(ValueError):
+        validate_economic_report(economic_report(**changes), economic_report())
+
+
+def test_economic_receipt_accepts_exact_policy_boundary():
+    from app.core.economic_acceptance import validate_economic_report
+    report = economic_report(observed_sessions=60, observed_trades=300, drawdown=10)
+    validate_economic_report(report, report)
