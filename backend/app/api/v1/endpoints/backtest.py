@@ -432,13 +432,49 @@ async def run_unified_walk_forward_endpoint(
     """Owner-scoped historical research only; never a promotion authority."""
     from app.core.rate_limit import check_backtest
     from app.engines.backtest.walk_forward import run_supertrend_walk_forward
+    from app.engines.backtest import research_registry as registry
+    from starlette.concurrency import run_in_threadpool
 
     check_backtest(request)
+    owner = _history_owner(user)
     candles, source = await _load_backtest_candles(body.replay, user)
+    experiment_id = None
+
+    def register_exposure(**evidence):
+        nonlocal experiment_id
+        experiment_id = registry.start(owner, body.replay.symbol, **evidence)
+
+    def evaluate():
+        report = run_supertrend_walk_forward(candles, body, data_source_label=source,
+                                            register_exposure=register_exposure)
+        registry.complete(owner, experiment_id, report)
+        report["experiment"] = registry.status(owner, experiment_id)
+        return report
+
     try:
-        return run_supertrend_walk_forward(candles, body, data_source_label=source)
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return await run_in_threadpool(evaluate)
     except Exception as exc:
+        if experiment_id:
+            try:
+                registry.fail(owner, experiment_id)
+            except Exception:
+                log.exception("Research experiment failure could not be recorded")
+        if isinstance(exc, ValueError):
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
         log.warning("Walk-forward calculation failed (%s)", type(exc).__name__)
-        raise HTTPException(status_code=500, detail="Walk-forward calculation failed") from None
+        raise HTTPException(status_code=503, detail="Walk-forward research unavailable") from None
+
+
+@router.get("/unified/walk-forward/{experiment_id}")
+async def get_unified_walk_forward_status(
+    experiment_id: str, user: UserContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    from app.engines.backtest import research_registry as registry
+    try:
+        return registry.status(_history_owner(user), experiment_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Research experiment not found") from exc
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Research registry unavailable") from exc

@@ -222,6 +222,27 @@ def _create_tables(conn: sqlite3.Connection) -> None:
         INSERT OR IGNORE INTO kite_position_registry_revisions(key, revision)
         SELECT key, 1 FROM system_config WHERE key GLOB 'kite_engine_positions_*'
     """)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS unified_research_experiments (
+            experiment_id TEXT PRIMARY KEY,
+            owner_uid TEXT NOT NULL,
+            symbol TEXT NOT NULL,
+            plan_sha256 TEXT NOT NULL,
+            dataset_sha256 TEXT NOT NULL,
+            exposure_start TEXT NOT NULL,
+            exposure_end TEXT NOT NULL,
+            holdout_dates_json TEXT NOT NULL,
+            state TEXT NOT NULL CHECK (state IN ('STARTED','COMPLETED','FAILED')),
+            prior_overlap_count INTEGER NOT NULL,
+            started_ms INTEGER NOT NULL,
+            finished_ms INTEGER,
+            summary_json TEXT
+        )
+    """)
+    conn.execute("""
+        CREATE INDEX IF NOT EXISTS ix_unified_research_exposure
+        ON unified_research_experiments(owner_uid, symbol, exposure_start, exposure_end)
+    """)
     conn.execute("INSERT OR IGNORE INTO system_config VALUES ('trading_mode', 'swing')")
     conn.execute("""
         CREATE TABLE IF NOT EXISTS kite_order_intents (

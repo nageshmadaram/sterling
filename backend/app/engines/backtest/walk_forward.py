@@ -22,7 +22,8 @@ def _digest(value: Any) -> str:
 
 
 def run_supertrend_walk_forward(candles: list[dict], plan: UnifiedWalkForwardRequest, *,
-                                data_source_label: str | None = None) -> dict:
+                                data_source_label: str | None = None,
+                                register_exposure=None) -> dict:
     plan = UnifiedWalkForwardRequest.model_validate(plan.model_dump())
     if not candles:
         raise ValueError("No historical bars for walk-forward")
@@ -44,6 +45,25 @@ def run_supertrend_walk_forward(candles: list[dict], plan: UnifiedWalkForwardReq
     # Canonical provider-returned rows; provenance/completeness still not independently attested.
     data_hash = _digest(candles)
     results = []
+    # Bound the repeated full-prefix replay cost before any computation.
+    estimated_bar_evaluations = 0
+    holdout_dates = []
+    for fold in range(plan.folds):
+        start = fold * width
+        val_end = start + plan.warmup_sessions + plan.validation_sessions
+        hold = val_end + plan.embargo_sessions
+        end = hold + plan.holdout_sessions
+        begin_index = first[sessions[start]]
+        val_end_index = first[sessions[val_end]]
+        end_index = first[sessions[end]] if end < len(sessions) else len(candles)
+        estimated_bar_evaluations += len(candidates) * (val_end_index - begin_index) + end_index - begin_index
+        holdout_dates.extend(d.isoformat() for d in sessions[hold:end])
+    if estimated_bar_evaluations > 500_000:
+        raise ValueError("Walk-forward replay exceeds research computation budget")
+    if register_exposure is not None:
+        register_exposure(plan_hash=plan_hash, data_hash=data_hash,
+                          start=sessions[0].isoformat(), end=sessions[width * plan.folds - 1].isoformat(),
+                          holdout_dates=holdout_dates)
 
     def run(candidate: dict, prefix_start: int, score_start: int, score_end: int):
         req = plan.replay.model_copy(update={"strategy_params": candidate})
@@ -85,8 +105,15 @@ def run_supertrend_walk_forward(candles: list[dict], plan: UnifiedWalkForwardReq
             "selected_candidate_index": winner["candidate_index"] if winner is not None else None,
             "holdout": report,
         })
+    selected_indices = [f["selected_candidate_index"] for f in results if f["selected_candidate_index"] is not None]
+    selection_counts = {str(i): selected_indices.count(i) for i, _ in candidates}
     return {
         "scope": "research_only",
+        "selection_counts": selection_counts,
+        "selection_eligible_folds": len(selected_indices),
+        "dominant_selection_fraction": (max(selection_counts.values()) / len(selected_indices)
+                                        if selected_indices else None),
+        "estimated_bar_evaluations": estimated_bar_evaluations,
         "promotion_authorized": False,
         "holdout_independence_attested": False,
         "selection_rule": "max_validation_net_pnl_then_grid_order",
