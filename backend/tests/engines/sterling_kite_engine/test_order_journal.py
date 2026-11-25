@@ -149,3 +149,50 @@ async def test_confirmed_entry_fill_closes_durable_intent():
     assert journal.find(uid='u',account_id='a',order_id='O4').state == 'FILLED'
     p = positions.get('u', args()['symbol'])
     assert p.status == positions.OPEN and p.qty == 65
+
+
+def test_old_capital_evidence_still_holds_projected_fill(monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(journal.time, "time", lambda: clock[0])
+    r = journal.reserve(**args(), capital_required=60, available_capital=100)
+    assert journal.claim_submission(r.intent_key)
+    clock[0] += 1
+    observed = journal.observe_order(r.intent_key, status="COMPLETE", order_id="o",
+                                     filled_quantity=65, average_price=100)
+    clock[0] += 1
+    assert journal.mark_projected(r.intent_key, observed.intent.projection_version)
+    with pytest.raises(ValueError, match="insufficient_unreserved_capital"):
+        journal.reserve(**{**args(), "signal_id": "old-evidence"}, capital_required=60,
+                        available_capital=100, capital_evidence_ms=1000000)
+    clock[0] += 1
+    assert journal.reserve(**{**args(), "signal_id": "new-evidence"}, capital_required=60,
+                           available_capital=100, capital_evidence_ms=1003000).state == "RESERVED"
+
+
+def test_recovery_cannot_cancel_claimed_reservation():
+    r = journal.reserve(**args(), capital_required=60, available_capital=100)
+    assert journal.claim_submission(r.intent_key)
+    assert not journal.cancel_unclaimed_reservation(r.intent_key, reason="recovery")
+    assert journal.get(r.intent_key).state == "SUBMITTING"
+
+
+def test_recovery_can_cancel_only_unclaimed_reservation():
+    r = journal.reserve(**args(), capital_required=60, available_capital=100)
+    assert journal.cancel_unclaimed_reservation(r.intent_key, reason="recovery")
+    assert not journal.claim_submission(r.intent_key)
+    assert journal.get(r.intent_key).state == "CANCELLED"
+
+
+@pytest.mark.parametrize("status,quantity,price", [
+    ("REJECTED", 20, 100), ("CANCELLED", 0, 100),
+])
+def test_invalid_terminal_fill_cannot_release_reconciliation_hold(status, quantity, price):
+    r = journal.reserve(**args(), capital_required=60, available_capital=100)
+    assert journal.claim_submission(r.intent_key)
+    observed = journal.observe_order(r.intent_key, status=status, order_id="o",
+                                     filled_quantity=quantity, average_price=price)
+    assert observed.reconciliation_required
+    assert not journal.mark_projected(r.intent_key, observed.intent.projection_version)
+    assert journal.get(r.intent_key).projection_pending
+    with pytest.raises(ValueError, match="insufficient_unreserved_capital"):
+        journal.reserve(**{**args(), "signal_id": "other"}, capital_required=60, available_capital=100)

@@ -734,12 +734,15 @@ class CanonicalExecutionService:
 
         # Capital evidence: for exposure increases, NEVER fall back to caller-supplied request capital!
         avail_cap = None
+        capital_evidence_ms = None
         if risk_approval and risk_approval.available_capital is not None:
             avail_cap = risk_approval.available_capital
+            capital_evidence_ms = risk_approval.timestamp_ms
         elif broker_client and hasattr(broker_client, "get_margins"):
             try:
                 m_fn = getattr(broker_client, "get_margins")
                 if callable(m_fn):
+                    capital_evidence_ms = int(time.time() * 1000)
                     if inspect.iscoroutinefunction(m_fn):
                         m = await m_fn()
                     else:
@@ -757,6 +760,9 @@ class CanonicalExecutionService:
                     error="Missing verified capital evidence for exposure increase (caller-supplied capital fallback forbidden)",
                 )
             cap_req = risk_approval.capital_required if (risk_approval and risk_approval.capital_required is not None) else 0.0
+            if getattr(broker_client, "_is_paper", None) is False and cap_req <= 0.0:
+                return ExecutionResult(success=False, status="REJECTED",
+                    error="Positive capital commitment required for live exposure increase")
         else:
             avail_cap = avail_cap if avail_cap is not None else request.available_capital
             cap_req = request.capital_required if (risk_approval is None or risk_approval.capital_required is None) else risk_approval.capital_required
@@ -811,6 +817,7 @@ class CanonicalExecutionService:
                 quantity=request.quantity,
                 capital_required=cap_req,
                 available_capital=avail_cap,
+                capital_evidence_ms=capital_evidence_ms if is_exposure_increasing else None,
                 payload=payload,
             )
         except Exception as reserve_err:
@@ -1496,7 +1503,8 @@ class CanonicalExecutionService:
         unresolved_intents = order_journal.unresolved(uid, account_id=account_id)
         for i in unresolved_intents:
             if i.state == "RESERVED":
-                order_journal.transition(i.intent_key, "CANCELLED", error="Startup recovery expired orphaned reservation")
+                order_journal.cancel_unclaimed_reservation(
+                    i.intent_key, reason="Startup recovery expired orphaned reservation")
 
         # 2. Inspect remaining unresolved journal items, pending projections, protection pending & strict inventory reconciliation state
         from app.services.kite_engine import positions
