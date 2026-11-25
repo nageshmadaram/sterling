@@ -389,7 +389,7 @@ def run_unified_backtest(
     atr_series = calculate_atr(df, 14)
 
     is_ae_v2 = (req.strategy == "adaptive_edge" and (req.strategy_params or {}).get("strategy_version", "v2_hardened") == "v2_hardened")
-    eff_slippage = req.slippage_points * 0.5 if is_ae_v2 else req.slippage_points
+    eff_slippage = req.slippage_points  # identical friction for V1/V2 comparisons
 
     for i in range(len(df)):
         bar = df.iloc[i]
@@ -887,10 +887,12 @@ def _run_monte_carlo(trades: List[BacktestTradeLog], starting_capital: float, n_
     final_returns = []
     max_dds = []
 
-    np.random.seed(42)
+    # Isolated RNG keeps replay deterministic without mutating global NumPy state.
+    rng = np.random.default_rng(42)
     for _ in range(n_sims):
-        resampled_pnl = np.random.choice(pnls, size=n_trades, replace=True)
-        equity_path = np.cumsum(resampled_pnl) + starting_capital
+        resampled_pnl = rng.choice(pnls, size=n_trades, replace=True)
+        # Opening equity is a real high-water mark even if the first trade loses.
+        equity_path = np.concatenate(([starting_capital], np.cumsum(resampled_pnl) + starting_capital))
         ret_pct = ((equity_path[-1] - starting_capital) / starting_capital) * 100.0
         final_returns.append(ret_pct)
 
