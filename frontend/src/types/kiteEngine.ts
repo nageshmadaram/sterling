@@ -419,6 +419,7 @@ export interface BacktestRun {
   trades: BacktestTrade[];
   equity_curve: number[];
   stats: BacktestStats;
+  policy_rejections?: Record<string, number>;
 }
 
 export interface BacktestResponse {
