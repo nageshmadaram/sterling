@@ -352,7 +352,7 @@ async def run_unified_backtest_endpoint(
     check_backtest(request)
 
     from app.engines.backtest.unified_engine import (
-        AdaptiveEdgeVersionError, LotSizeUnavailable, run_unified_backtest,
+        AdaptiveEdgeConfigError, LotSizeUnavailable, run_unified_backtest,
     )
 
     known = {"adaptive_edge", "supertrend", "navigator", "directional", "mean_reversion", "ema_trend"}
@@ -367,7 +367,7 @@ async def run_unified_backtest_endpoint(
         result = run_unified_backtest(candles=candles, req=run_req, data_source_label=resolved_source,
                                       master_lot_sizes=master)
         return result
-    except (AdaptiveEdgeVersionError, LotSizeUnavailable) as exc:
+    except (AdaptiveEdgeConfigError, LotSizeUnavailable) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
         log.warning("Backtest calculation failed (%s)", type(exc).__name__)
@@ -435,7 +435,9 @@ async def run_adaptive_edge_comparison_endpoint(
     from app.core.rate_limit import check_backtest
     check_backtest(request)
 
-    from app.engines.backtest.unified_engine import LotSizeUnavailable, run_adaptive_edge_comparison
+    from app.engines.backtest.unified_engine import (
+        AdaptiveEdgeConfigError, LotSizeUnavailable, run_adaptive_edge_comparison,
+    )
 
     if body.strategy != "adaptive_edge":
         raise HTTPException(status_code=422, detail="Adaptive Edge comparison requires the Adaptive Edge strategy")
@@ -446,7 +448,7 @@ async def run_adaptive_edge_comparison_endpoint(
         return run_adaptive_edge_comparison(
             candles=candles, req=run_req, data_source_label=resolved_source, master_lot_sizes=master,
         )
-    except LotSizeUnavailable as exc:
+    except (AdaptiveEdgeConfigError, LotSizeUnavailable) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
         log.warning("Adaptive Edge comparison failed (%s)", type(exc).__name__)

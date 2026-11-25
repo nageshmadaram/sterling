@@ -38,6 +38,8 @@ from app.core.live_minimum import (
     configured_envelope,
 )
 
+from app.core.quantities import exact_quantity
+
 log = logging.getLogger(__name__)
 
 __all__ = [
@@ -96,19 +98,26 @@ def open_gross_exposure(rows: list[dict] | None) -> float | None:
         return None
     total = 0.0
     for row in rows:
+        if not isinstance(row, Mapping):
+            return None
+        quantity = row.get("net_quantity")
+        reconciliation = row.get("reconciliation_required", 0)
+        if type(quantity) is not int or type(reconciliation) not in (int, bool) or reconciliation:
+            return None
+        if not quantity:
+            continue
+        raw_cost = row.get("average_cost")
+        if isinstance(raw_cost, bool):
+            return None
         try:
-            quantity = int(row.get("net_quantity") or 0)
-            if quantity == 0:
-                continue
-            if row.get("reconciliation_required"):
-                return None
-            cost = float(row.get("average_cost") or 0.0)
-        except (TypeError, ValueError):
+            cost = float(raw_cost)
+            value = abs(quantity) * cost
+        except (TypeError, ValueError, OverflowError):
             return None
-        if cost <= 0:
+        if not math.isfinite(value) or value <= 0:
             return None
-        total += abs(quantity) * cost
-    return round(total, 2)
+        total += value
+    return round(total, 2) if math.isfinite(total) else None
 
 
 def _order_value(request: Any, order_value: float | None) -> float | None:
@@ -178,14 +187,6 @@ def _daily_loss(uid: str) -> tuple[float | None, float | None]:
     return max(0.0, -pnl), (halt if halt > 0 else None)
 
 
-def _positive_int(value: Any) -> int | None:
-    try:
-        number = int(value or 0)
-    except (TypeError, ValueError):
-        return None
-    return number if number > 0 else None
-
-
 async def _lot_size(request: Any, rows: list[dict] | None, broker_client: Any) -> int | None:
     """Lot size, only asked for when the operator capped lots.
 
@@ -196,9 +197,22 @@ async def _lot_size(request: Any, rows: list[dict] | None, broker_client: Any) -
     known and disagree, a lookup that fails, and a lookup that does not know the
     instrument are all UNKNOWN, which refuses the entry.
     """
-    declared = _positive_int((request.payload or {}).get("lot_size"))
+    raw_declared = (request.payload or {}).get("lot_size")
+    declared = exact_quantity(raw_declared)
+    if raw_declared is not None and not declared:
+        return None
+
     held_row = next((r for r in (rows or []) if str(r.get("symbol") or "") == request.symbol), None)
-    held = _positive_int(held_row.get("lot_size")) if held_row else None
+    held = None
+    if held_row is not None:
+        if held_row.get("exchange") not in (None, "", request.exchange):
+            return None
+        raw_held = held_row.get("lot_size")
+        # Zero is the ledger schema's sentinel for an unrecorded lot size.
+        if raw_held is not None and not (type(raw_held) is int and raw_held == 0):
+            held = exact_quantity(raw_held)
+            if not held:
+                return None
 
     lookup = getattr(broker_client, "instrument_lot_sizes", None)
     if callable(lookup):
@@ -207,11 +221,11 @@ async def _lot_size(request: Any, rows: list[dict] | None, broker_client: Any) -
             found = lookup([key])
             if inspect.isawaitable(found):
                 found = await found
-            broker = _positive_int((found or {}).get(key))
+            broker = exact_quantity((found or {}).get(key))
         except Exception as exc:  # noqa: BLE001
             log.warning("live-minimum: lot size lookup failed for %s: %s", request.symbol, exc)
             return None
-        if broker is None:
+        if not broker:
             return None
         if any(other is not None and other != broker for other in (declared, held)):
             log.warning(

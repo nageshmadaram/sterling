@@ -209,7 +209,7 @@ def test_adaptive_edge_comparison_run(synthetic_candles):
     assert "comparison" in res
     cmp = res["comparison"]
     assert "net_pnl_delta_inr" in cmp
-    assert "toxic_trades_avoided" in cmp
+    assert "trade_count_delta" in cmp
     assert "stagnation_exits" in cmp
 
 

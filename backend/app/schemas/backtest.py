@@ -2,8 +2,20 @@
 
 from typing import Any, Dict, List, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
+
+
+class AdaptiveEdgeV2ReplayParameters(BaseModel):
+    """Parameters consumed by the V2 unified research replay."""
+
+    model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False, frozen=True)
+
+    vol_surge_mult: float = Field(default=1.8, gt=0)
+    atr_mult: float = Field(default=1.35, gt=0)
+    min_body_ratio: float = Field(default=0.70, ge=0, le=1)
+    tranche_a_r: float = Field(default=1.0, gt=0)
+    stagnation_bars: int = Field(default=6, gt=0)
 
 
 class UnifiedBacktestRequest(BaseModel):

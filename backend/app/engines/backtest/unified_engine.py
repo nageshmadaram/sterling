@@ -26,11 +26,13 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
+from pydantic import ValidationError
 
 from app.services import lot_sizes as _lot_sizes
 from app.services import snapback_costs_v2 as _v2
 from app.services.simulation import charges as _charges
 from app.schemas.backtest import (
+    AdaptiveEdgeV2ReplayParameters,
     BacktestTradeLog,
     EquityPoint,
     MonteCarloResult,
@@ -135,21 +137,39 @@ def _exchange_clock(timestamps: pd.Series) -> pd.Series:
     return parsed
 
 
-class AdaptiveEdgeVersionError(ValueError):
-    """Raised when a requested Adaptive Edge variant cannot be selected."""
+class AdaptiveEdgeConfigError(ValueError):
+    """Raised when the Adaptive Edge replay configuration is unsupported."""
 
 
 def _adaptive_edge_version(params: Dict[str, Any]) -> str:
     canonical = params.get("strategy_version")
     alias = params.get("version")
     if canonical is not None and alias is not None and canonical != alias:
-        raise AdaptiveEdgeVersionError("Conflicting Adaptive Edge strategy versions")
+        raise AdaptiveEdgeConfigError("Conflicting Adaptive Edge strategy versions")
     version = canonical if canonical is not None else alias
     if version is None:
         return "v2_hardened"
-    if version not in ("v1_baseline", "v2_hardened"):
-        raise AdaptiveEdgeVersionError("Unsupported Adaptive Edge strategy version")
+    if not isinstance(version, str) or version not in ("v1_baseline", "v2_hardened"):
+        raise AdaptiveEdgeConfigError("Unsupported Adaptive Edge strategy version")
     return version
+
+
+def _adaptive_edge_config(
+    params: Dict[str, Any],
+) -> tuple[str, AdaptiveEdgeV2ReplayParameters | None]:
+    version = _adaptive_edge_version(params)
+    overrides = {key: value for key, value in params.items() if key not in {"strategy_version", "version"}}
+    if version == "v1_baseline":
+        if overrides:
+            raise AdaptiveEdgeConfigError(
+                f"Unsupported Adaptive Edge V1 parameters: {', '.join(sorted(overrides))}"
+            )
+        return version, None
+    try:
+        return version, AdaptiveEdgeV2ReplayParameters.model_validate(overrides)
+    except ValidationError as exc:
+        names = ", ".join(str(error["loc"][0]) for error in exc.errors(include_input=False))
+        raise AdaptiveEdgeConfigError(f"Invalid Adaptive Edge V2 parameters: {names}") from exc
 
 
 def generate_strategy_signals(
@@ -159,7 +179,7 @@ def generate_strategy_signals(
     Returns (long_signals: pd.Series[bool], short_signals: pd.Series[bool])
     """
     params = params or {}
-    version = _adaptive_edge_version(params) if strategy == "adaptive_edge" else None
+    _, adaptive_v2 = _adaptive_edge_config(params) if strategy == "adaptive_edge" else (None, None)
     long_signals = pd.Series(False, index=df.index)
     short_signals = pd.Series(False, index=df.index)
 
@@ -207,7 +227,7 @@ def generate_strategy_signals(
         vwap = (cumulative_value / cumulative_volume.where(cumulative_volume > 0)).combine_first(ema20)
         vol_ma = volume.rolling(20, min_periods=5).mean()
 
-        if version == "v1_baseline":
+        if adaptive_v2 is None:
             # Legacy V1: Standard volume surge, unrestricted morning hours, no wick filter
             vol_surge = (volume > vol_ma * 1.25) | (bar_range > atr * 1.2)
 
@@ -215,19 +235,16 @@ def generate_strategy_signals(
             short_signals = (close < val) & (close < vwap) & (close < ema20) & vol_surge
 
         else:
-            # Production-Hardened V2:
-            # Tuned parameters with empirical defaults from 4,528 permutation sweep:
-            vol_mult = float((params or {}).get("vol_surge_mult", 1.8))
-            atr_mult = float((params or {}).get("atr_mult", 1.35))
-            min_body = float((params or {}).get("min_body_ratio", 0.70))
-
             # 1. Volume Surge + Expansion
-            vol_surge = (volume > vol_ma * vol_mult) | (bar_range > atr * atr_mult)
+            vol_surge = (
+                (volume > vol_ma * adaptive_v2.vol_surge_mult)
+                | (bar_range > atr * adaptive_v2.atr_mult)
+            )
 
             # 2. Candle Body & Rejection Filter (Close near extreme, avoid exhaustion wicks)
             denom = bar_range.replace(0, 1e-9)
-            long_body_ok = ((close - low) / denom) >= min_body
-            short_body_ok = ((high - close) / denom) >= min_body
+            long_body_ok = ((close - low) / denom) >= adaptive_v2.min_body_ratio
+            short_body_ok = ((high - close) / denom) >= adaptive_v2.min_body_ratio
 
             # 3. Opening Toxic Window Lockout (09:15 - 09:28 IST)
             is_toxic_window = pd.Series(False, index=df.index)
@@ -487,10 +504,13 @@ def run_unified_backtest(
     initial_capital = capital
 
     strategy_params = dict(req.strategy_params or {})
-    version = _adaptive_edge_version(strategy_params) if req.strategy == "adaptive_edge" else None
-    if version is not None:
-        strategy_params.pop("version", None)
-        strategy_params["strategy_version"] = version
+    version, adaptive_v2 = (
+        _adaptive_edge_config(strategy_params) if req.strategy == "adaptive_edge" else (None, None)
+    )
+    if version:
+        strategy_params = {"strategy_version": version}
+        if adaptive_v2 is not None:
+            strategy_params.update(adaptive_v2.model_dump())
     long_signals, short_signals = generate_strategy_signals(df, req.strategy, strategy_params)
 
     trades: List[BacktestTradeLog] = []
@@ -502,7 +522,6 @@ def run_unified_backtest(
     # Default stop/target ATR buffers if not explicitly supplied
     atr_series = calculate_atr(df, 14)
 
-    is_ae_v2 = version == "v2_hardened"
     eff_slippage = req.slippage_points  # identical friction for V1/V2 comparisons
 
     for i in range(len(df)):
@@ -596,9 +615,9 @@ def run_unified_backtest(
 
             # V2 Hardened: 50/50 Partial Profit Scaling & Stagnation Stop
             sl_d = current_trade.get("sl_dist", curr_atr * 1.5)
-            if is_ae_v2 and (exit_price is None or exit_reason == "TARGET"):
-                tranche_a_r = float(strategy_params.get("tranche_a_r", 1.0))
-                stag_bars = int(strategy_params.get("stagnation_bars", 6))
+            if adaptive_v2 is not None and (exit_price is None or exit_reason == "TARGET"):
+                tranche_a_r = adaptive_v2.tranche_a_r
+                stag_bars = adaptive_v2.stagnation_bars
 
                 # 1. Tranche A (50%) scale-out at configurable R (empirical sweet spot 1.0R) + Breakeven ratchet
                 partial_qty = (total_qty // current_trade["lot_size"] // 2) * current_trade["lot_size"]
@@ -824,6 +843,9 @@ def run_unified_backtest(
             EXIT_MODEL_NOTE, FILL_MODEL_NOTE,
             (f"Adaptive Edge research version: {version}. VWAP uses an EMA proxy until "
              "positive volume is observed in that session." if version else None),
+            ("Effective Adaptive Edge V2 parameters: "
+             + ", ".join(f"{name}={value}" for name, value in adaptive_v2.model_dump().items())
+             if adaptive_v2 is not None else None),
             ("Directional research uses a range proxy until positive volume is observed."
              if req.strategy == "directional" else None),
             "Exit-bar MAE/MFE omit extrema whose ordering cannot be established; "
@@ -1050,9 +1072,9 @@ def run_adaptive_edge_comparison(
 
     # Comparison chooses both versions explicitly.
     params = dict(req.strategy_params or {})
+    _adaptive_edge_version(params)
     params.pop("version", None)
-    v1_params = dict(params)
-    v1_params["strategy_version"] = "v1_baseline"
+    v1_params = {"strategy_version": "v1_baseline"}
     req_v1 = req.model_copy(update={"strategy_params": v1_params})
     res_v1 = run_unified_backtest(
         candles, req_v1, data_source_label=data_source_label, master_lot_sizes=master_lot_sizes,
@@ -1081,7 +1103,7 @@ def run_adaptive_edge_comparison(
         "sortino_delta": round(res_v2.metrics.sortino_ratio - res_v1.metrics.sortino_ratio, 2),
         "trades_v1": res_v1.metrics.total_trades,
         "trades_v2": res_v2.metrics.total_trades,
-        "toxic_trades_avoided": max(0, res_v1.metrics.total_trades - res_v2.metrics.total_trades),
+        "trade_count_delta": res_v2.metrics.total_trades - res_v1.metrics.total_trades,
         "stagnation_exits": stagnation_exits,
         "tranche_a_scaled": tranche_a_scaled,
         "friction_saved_inr": round(res_v1.metrics.total_friction_inr - res_v2.metrics.total_friction_inr, 2),

@@ -692,7 +692,7 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
   "title": "Arc candidate integration and execution evidence",
   "branch": "arc/integrated-remediation-20261125",
   "goal": "Integrate Sterling Arc remediation candidates and verify order settlement, capital continuity, research integrity and readiness.",
-  "scope": "Sterling Arc E1–E6. This draft integrates audit #829 and implementation #830, #831, stacked #832, and #833. First source changes cover CV-49/50, CV-61 and the reservation-to-inventory boundary. Replay continuation covers CV-26/28–31 and CV-46/48 on draft PR #834.",
+  "scope": "Sterling Arc E1–E6. This draft integrates audit #829 and implementation #830, #831, stacked #832, and #833. First source changes cover CV-49/50, CV-61 and the reservation-to-inventory boundary. Replay continuation covers CV-26/28–31 and CV-46/48 on draft PR #834. Risk evidence CV-59/60 and research configuration CV-45/55 are now covered.",
   "blocker": "Configured To-do runtime and authenticated database access could not be verified. Cloud machine-time credits are exhausted. The private Git checkout lacks credentials in this runner, and GitHub CI logs return BlobNotFound.",
   "plan": [
     "Integrate the verified trees and retain every audit and candidate change with branch ancestry.",
@@ -707,7 +707,8 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
     "Projection continuity: 3 passing after 1 passing and 2 failing with disposable SQLite and stubbed inventory.",
     "Five selected backtest tests passed against repo engine sources with synthetic fixtures. The original funded-chronology expectation was reproduced failing.",
     "Full regression, runtime account binding, migrations and economics are pending.",
-    "Replay continuation passed 21 focused checks, 30 cases from the unified backtest file and 3 isolated HTTP contract checks. The first integrated commit is eadbc5d6adaaad1c7c476286edfbed2d2826f06f."
+    "Replay continuation passed 21 focused checks, 30 cases from the unified backtest file and 3 isolated HTTP contract checks. The first integrated commit is eadbc5d6adaaad1c7c476286edfbed2d2826f06f.",
+    "Risk evidence 29/29, replay 37/37, unified backtest file 30/30, and miniature HTTP contracts 3/3 in isolation. Candidate CI reported failures without accessible steps or logs."
   ],
   "reconciliation": "Reconcile this record to the actual KITE To-do, attach draft PR #834 and its commits, then read back the saved task."
 }

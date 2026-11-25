@@ -227,7 +227,7 @@ def test_run_adaptive_edge_compare_endpoint_with_stub_market_history(monkeypatch
     assert "v1" in data and "v2" in data and "comparison" in data
     cmp = data["comparison"]
     for key in ("net_pnl_delta_inr", "win_rate_delta_pct", "profit_factor_v1",
-                "profit_factor_v2", "max_drawdown_reduction_pct", "toxic_trades_avoided"):
+                "profit_factor_v2", "max_drawdown_reduction_pct", "trade_count_delta"):
         assert key in cmp
 
 

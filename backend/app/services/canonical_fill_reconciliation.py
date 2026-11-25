@@ -19,10 +19,10 @@ from __future__ import annotations
 import asyncio
 import logging
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation
 from math import fsum, isclose, isfinite
 from typing import Any
 
+from app.core.quantities import exact_quantity
 from app.services.kite_engine import order_journal
 from app.services.simulation.seam import is_instant_paper, is_live_like
 
@@ -434,19 +434,6 @@ class BrokerOrderResolution:
         return self.filled_quantity > 0 and self.average_price > 0
 
 
-def _exact_quantity(value: Any) -> int | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float, str, Decimal)):
-        return None
-    try:
-        number = Decimal(str(value))
-    except (InvalidOperation, ValueError):
-        return None
-    # Bound conversion to the quantity range supported by the durable journal.
-    if not number.is_finite() or not 0 <= number <= 2**63 - 1:
-        return None
-    return int(number) if number == number.to_integral_value() else None
-
-
 def _execution_price(value: Any) -> float | None:
     if isinstance(value, bool):
         return None
@@ -465,7 +452,7 @@ def _execution_totals(trades: list, order_id: str, expected: int) -> tuple[int, 
         trade_id = trade.get("trade_id")
         if not isinstance(trade_id, str) or not trade_id.strip():
             raise ValueError("trade_identity_missing")
-        quantity = _exact_quantity(trade.get("quantity"))
+        quantity = exact_quantity(trade.get("quantity"))
         price = _execution_price(trade.get("average_price", trade.get("price")))
         if not quantity or quantity > expected or not price:
             raise ValueError("invalid_trade_execution")
@@ -500,12 +487,12 @@ async def _exit_snapshot(client: Any, order_id: str, expected: int) -> BrokerOrd
 
     if row.get("order_id", order_id) != order_id:
         return unresolved("order_identity_mismatch")
-    if "quantity" in row and _exact_quantity(row["quantity"]) != expected:
+    if "quantity" in row and exact_quantity(row["quantity"]) != expected:
         return unresolved("order_quantity_mismatch")
     if status not in _TERMINAL | _PENDING:
         return unresolved("order_status_unconfirmed")
 
-    filled = _exact_quantity(row.get("filled_quantity", row.get("filled_qty")))
+    filled = exact_quantity(row.get("filled_quantity", row.get("filled_qty")))
     if filled is None or filled > expected:
         return unresolved("invalid_cumulative_fill_quantity")
 
@@ -561,7 +548,7 @@ async def resolve_acknowledged_order(
     cancel_unfilled: bool = True,
 ) -> BrokerOrderResolution:
     """Settle an acknowledged reduction only from consistent terminal broker evidence."""
-    expected = _exact_quantity(expected_quantity)
+    expected = exact_quantity(expected_quantity)
     oid = str(order_id or "").strip()
     if not expected:
         raise ValueError("expected_quantity_must_be_positive")

@@ -144,3 +144,69 @@ def test_replay_refuses_unverifiable_bar_chronology(defect):
     request = UnifiedBacktestRequest(strategy="supertrend", symbol="NIFTY 50")
     with pytest.raises(ValueError, match="candle timestamps"):
         replay.run_unified_backtest(bars, request)
+
+
+@pytest.mark.parametrize("name,value", [
+    ("vol_surge_mult", -1),
+    ("atr_mult", 0),
+    ("atr_mult", float("inf")),
+    ("min_body_ratio", -0.5),
+    ("min_body_ratio", 1.1),
+    ("min_body_ratio", float("nan")),
+    ("min_body_ratio", True),
+    ("min_body_rato", 0.95),
+    ("tranche_a_r", 0),
+    ("stagnation_bars", 1.5),
+    ("stagnation_bars", True),
+])
+def test_invalid_adaptive_edge_v2_parameters_are_refused(name, value):
+    with pytest.raises(ValueError, match="Adaptive Edge"):
+        replay.generate_strategy_signals(
+            pd.DataFrame(_prices(21, "long", volume=100)),
+            "adaptive_edge", {"strategy_version": "v2_hardened", name: value},
+        )
+
+
+@pytest.mark.parametrize("ratio", [0, 1])
+def test_adaptive_edge_v2_accepts_closed_body_ratio_boundaries(ratio):
+    long, short = replay.generate_strategy_signals(
+        pd.DataFrame(_prices(21, "long", volume=100)),
+        "adaptive_edge", {"min_body_ratio": ratio, "stagnation_bars": 1, "atr_mult": 0.5},
+    )
+    assert len(long) == len(short) == 21
+
+
+def test_v1_refuses_parameters_that_only_v2_can_use():
+    with pytest.raises(ValueError, match="Adaptive Edge"):
+        replay.generate_strategy_signals(
+            pd.DataFrame(_prices(21, "long", volume=100)),
+            "adaptive_edge", {"strategy_version": "v1_baseline", "tranche_a_r": 2},
+        )
+
+
+def test_comparison_applies_v2_overrides_only_to_v2():
+    dates = pd.date_range("2026-05-04 10:00", periods=21, freq="5min")
+    candles = [dict(timestamp=ts.isoformat(), **row) for ts, row in zip(dates, _prices(21, "long"))]
+    req = UnifiedBacktestRequest(
+        strategy="adaptive_edge", symbol="NIFTY 50", strategy_params={"min_body_ratio": 0.95},
+    )
+    result = replay.run_adaptive_edge_comparison(candles, req)
+    assert any("v1_baseline" in note for note in result["v1"].model_notes)
+    assert any("v2_hardened" in note for note in result["v2"].model_notes)
+
+
+def test_comparison_reports_a_signed_trade_count_delta():
+    dates = pd.date_range("2026-05-04 10:00", periods=22, freq="5min")
+    bars = _prices(21, "long", volume=100)
+    bars[-1].update(high=120, low=90, close=112)
+    bars.append(dict(open=112, close=112, high=113, low=111, volume=100))
+    candles = [dict(timestamp=ts.isoformat(), **row) for ts, row in zip(dates, bars)]
+    req = UnifiedBacktestRequest(
+        strategy="adaptive_edge", symbol="NIFTY 50", lot_size=1,
+        strategy_params={"min_body_ratio": 1},
+    )
+    report = replay.run_adaptive_edge_comparison(candles, req)["comparison"]
+    assert report["trades_v1"] == 1
+    assert report["trades_v2"] == 0
+    assert report["trade_count_delta"] == -1
+    assert "toxic_trades_avoided" not in report

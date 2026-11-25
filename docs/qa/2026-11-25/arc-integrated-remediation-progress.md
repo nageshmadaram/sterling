@@ -64,3 +64,12 @@ The inspected schema includes the baseline Alembic revision `efe2cc0f2c21` and a
 - CV-46/48: Adaptive Edge's comparison route refuses another strategy before fetching candles. Single and paired replay use the same normalized symbol and lot-size lookup. The paired runs use the same master map. Historical lot-master provenance, provider coverage and per-contract dates still need validation.
 - Focused before/after against repo replay sources and synthetic fixtures: 3/21 passed before and 21/21 passed after. All 30 cases in the unified backtest test file passed via the isolated test shim. Three HTTP contract checks passed in a miniature app using the exact route methods, real replay engine and stubbed authentication, rate limiting and provider history. No full app regression claim.
 - Draft [PR #834](https://github.com/nageshmadaram/sterling/pull/834). First integrated commit `eadbc5d6adaaad1c7c476286edfbed2d2826f06f`. No release or live strategy activation.
+
+## Risk evidence and strict replay configuration
+
+- CV-59: gross exposure refuses unreadable or malformed quantities, reconciliation flags even on flat rows, invalid cost bases and nonfinite totals.
+- CV-60: lot-size inputs require exact whole quantities. Missing or malformed broker lots are omitted by the Kite master lookup. An explicitly absent payload lot and the persisted integer-zero ledger sentinel retain their existing missing-evidence semantics.
+- CV-55: Adaptive Edge V2 research parameters are frozen and validated against strict numeric domains. V1 refuses V2-only options. The paired comparison applies valid overrides to V2 and reports its effective settings.
+- CV-45: comparison responses report a signed `trade_count_delta` (V2 minus V1). The legacy `toxic_trades_avoided` field was removed. Repository search found the old field in the engine and two tests. External consumers were not verified.
+- Risk evidence isolated checks passed 29/29 after 7/29 before. Replay checks passed 37/37, the unified backtest file passed 30/30, and three miniature HTTP checks passed. Exit and projection checks passed again (60 and 3). No production orders were used.
+- Draft #834's prior GitHub Actions run 45643820108 reported failed backend and frontend jobs. The step summaries were empty and both fetched logs returned `BlobNotFound`. The failure cause remains unknown.
