@@ -154,7 +154,7 @@ export function TradingModeControls() {
     applyProduction.mutate(undefined, {
       onSuccess: () => {
         setConfirm(null);
-        const msg = 'Preset applied: fast trail, exit on 1 red line, ADX 25, 48-hour limit, 2% daily loss.';
+        const msg = 'Preset applied to disclosed fields; existing tighter limits and unrelated settings preserved.';
         setFeedback(msg);
         notifyOrder({ kind: 'info', title: 'Preset applied', message: msg });
         setTimeout(() => setFeedback(null), 5000);
@@ -448,13 +448,15 @@ export function TradingModeControls() {
           title="Apply Production Preset" accent="var(--k-brand)" busy={applyProduction.isPending}
           confirmLabel={applyProduction.isPending ? 'Applying…' : 'Apply Preset'}
           onCancel={() => setConfirm(null)} onConfirm={handleApplyProductionPreset}
-          body={<>Sets SuperTrend to:<br />
-          • Fast trail (1.0 mult)<br />
-          • One-Red exit<br />
-          • ADX ≥ 25<br />
-          • 48-bar time stop<br />
-          • 2.0% daily-loss limit<br />
-          • Dual stop (broker GTT + monitor)
+          body={<>Applies only these SuperTrend settings. AUTO must be off and existing SuperTrend positions closed.<br />
+          • Fast trail (1.0 mult), One-Red exit, aligned trail off, price-stop exit on<br />
+          • ADX ≥ 25, time stop at most 48 bars<br />
+          • Daily-loss limit at most 2%<br />
+          • Dual stop (broker GTT + monitor), portfolio risk guards on<br />
+          • No new entries in the final 15 minutes or longer<br />
+          • Max spread 5% or tighter, minimum OI 100 or higher<br />
+          • Risk sizing on, risk at most 1%, maximum 10 lots, no minimum-lot risk override<br />
+          <strong>Preserves:</strong> tighter existing numeric limits, vehicle, universe, timeframe, mode, AUTO state and all other settings.
           <div role="note" data-testid="preset-evidence" style={{ marginTop: 10, padding: '8px 10px', borderRadius: 6, border: '1px solid var(--k-border-strong-2)', background: 'var(--k-surface-sunken-2)', color: 'var(--k-text)', fontSize: 11.5, lineHeight: 1.45 }}>
             <strong>Evidence:</strong> {SUPERTREND_EVIDENCE_DETAIL}
           </div></>}

@@ -105,6 +105,51 @@ def set_config(uid: str, cfg: EngineConfigModel) -> EngineConfigModel:
     _config[uid] = cfg
     return cfg
 
+def apply_production_preset(uid: str) -> EngineConfigModel:
+    """Apply only disclosed preset fields; never reset the entire operator config.
+
+    The preset is not an arming operation. Preserve tighter existing numerical
+    limits, and reject a stale durable snapshot rather than overwrite it.
+    """
+    from fastapi import HTTPException
+    from app.services.kite_engine.positions import open_positions
+
+    current = get_config(uid)
+    key = f"kite_engine_config_{uid}"
+    raw = db.get_config_strict(key)
+    persisted = EngineConfigModel.model_validate_json(raw) if raw else EngineConfigModel()
+    if persisted.model_dump() != current.model_dump():
+        _config.pop(uid, None)
+        raise HTTPException(409, "Configuration changed; reload before applying preset")
+    if current.auto_execute or open_positions(uid):
+        raise HTTPException(409, "Disarm AUTO and close existing SuperTrend positions before applying preset")
+
+    preset = EngineConfigModel.production()
+    fields = ("trail_target", "exit_mode", "exit_aligned_trail", "price_stop_exit",
+              "wire_risk_infra", "stop_mode", "risk_sizing", "allow_min_lot_over_risk")
+    changes = {name: getattr(preset, name) for name in fields}
+    for name in ("max_daily_loss_pct", "max_spread_pct", "time_stop_bars"):
+        old, new = getattr(current, name), getattr(preset, name)
+        changes[name] = min(old, new) if old is not None and old > 0 else new
+    for name in ("risk_pct", "max_lots"):
+        changes[name] = min(getattr(current, name), getattr(preset, name))
+    for name in ("adx_min", "min_oi", "block_entry_minutes_before_close"):
+        changes[name] = max(getattr(current, name) or 0, getattr(preset, name))
+    updated = EngineConfigModel.model_validate({**current.model_dump(), **changes})
+
+    # Compare the exact stored bytes under the SQLite writer lock. No cached
+    # browser state or later in-process read may substitute for this check.
+    with db.connection() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT value FROM system_config WHERE key=?", (key,)).fetchone()
+        if (row["value"] if row else "") != raw:
+            _config.pop(uid, None)
+            raise HTTPException(409, "Configuration changed; reload before applying preset")
+        conn.execute("INSERT OR REPLACE INTO system_config (key, value) VALUES (?, ?)",
+                     (key, updated.model_dump_json()))
+    _config[uid] = updated
+    return updated
+
 def log(uid: str, kind: str, message: str) -> None:
     _activity.setdefault(uid,deque(maxlen=_ACTIVITY_MAX)).append(ActivityEvent(ts_ms=int(time.time()*1000),kind=kind,message=message))
     _journal.st_note_log(uid, kind, message)  # trade journal: a refusal logged while a signal is decided becomes a skip

@@ -295,9 +295,8 @@ async def reset_config(user: UserContext = Depends(get_current_user)) -> EngineC
 
 @router.post("/config/production")
 async def apply_production_config(user: UserContext = Depends(get_current_user)) -> EngineConfigModel:
-    """Apply the risk-hardened production preset (tighter stops and limits; not evidence of profit, audit ST-02)."""
-    prod_cfg = EngineConfigModel.production()
-    return state.set_config(user.user_id, prod_cfg)
+    """Apply the disclosed preset overlay without resetting or arming the strategy."""
+    return state.apply_production_preset(user.user_id)
 
 
 @router.get("/risk/drawdown-breaker")
