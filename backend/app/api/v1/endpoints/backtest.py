@@ -142,8 +142,7 @@ async def get_unified_presets() -> List[Dict[str, Any]]:
     ]
 
 
-# Kite history tokens the unified backtest can fetch. Any other symbol is replayed on NIFTY 50
-# candles (legacy behaviour), so lot sizing must follow the CANDLES, not the label.
+# Supported exact Kite historical instruments. Unknown symbols must fail closed.
 _KITE_HISTORY_TOKENS = {
     "NIFTY 50": 256265,
     "NIFTY": 256265,
@@ -161,32 +160,50 @@ _KITE_HISTORY_TOKENS = {
 
 
 def _candle_symbol(body: UnifiedBacktestRequest) -> str:
-    """The instrument whose candles a Kite-sourced unified backtest actually replays."""
-    sym = body.symbol.upper()
-    return sym if sym in _KITE_HISTORY_TOKENS else "NIFTY 50"
+    """Resolve exact Kite history identity; never substitute another instrument."""
+    sym = body.symbol.strip().upper()
+    if sym not in _KITE_HISTORY_TOKENS:
+        raise HTTPException(
+            status_code=422,
+            detail="INSTRUMENT_HISTORY_UNSUPPORTED: exact Kite history token not configured for the requested symbol",
+        )
+    return sym
 
 
 async def _load_backtest_candles(
     body: UnifiedBacktestRequest,
     request: Request,
 ) -> Tuple[List[Dict[str, Any]], str]:
-    """Resolves real historical candles or deterministically replayed series."""
-    import numpy as np
-    import pandas as pd
+    """Fetch verified provider candles or fail closed. No synthetic or proxy data."""
+    from datetime import datetime, timedelta
 
-    sym = body.symbol.upper()
+    if body.instrument_scope != "single" or body.scan_all_stocks:
+        raise HTTPException(
+            status_code=422,
+            detail="MULTI_INSTRUMENT_BACKTEST_UNAVAILABLE: use a single exact instrument",
+        )
+
+    sym = body.symbol.strip().upper()
+    data_provider = body.data_source.lower()
+    if data_provider not in {"kite", "auto", "truedata"}:
+        raise HTTPException(status_code=422, detail="UNSUPPORTED_HISTORICAL_PROVIDER")
+
+    # The historical Kite API cannot resolve a symbol without a known exact token.
+    # Never silently fetch NIFTY 50 on behalf of an unrelated stock or universe label.
+    if data_provider in {"kite", "auto"}:
+        _candle_symbol(body)
+
     candles: List[Dict[str, Any]] = []
-    data_provider = getattr(body, "data_source", "kite").lower()
-    resolved_source = "ZERODHA_KITE" if data_provider == "kite" else ("TRUEDATA_V2.6" if data_provider == "truedata" else "REAL_DATALAKE")
+    resolved_source = "ZERODHA_KITE" if data_provider != "truedata" else "TRUEDATA_V2.6"
 
-    # 1. TrueData Historical API Fetch (if selected)
     if data_provider == "truedata":
         try:
             from app.services.providers import truedata as truedata_service
             from app.services.market_data.truedata import TrueDataHistoricalClient
+
             acct = truedata_service.get_active("default")
             if acct and acct.username and acct.password:
-                td_client = TrueDataHistoricalClient(username=acct.username, password=acct.password)
+                client = TrueDataHistoricalClient(username=acct.username, password=acct.password)
                 td_symbol_map = {
                     "NIFTY 50": "NIFTY-I",
                     "NIFTY": "NIFTY-I",
@@ -196,77 +213,59 @@ async def _load_backtest_candles(
                     "FINNIFTY": "FINNIFTY-I",
                     "SENSEX": "SENSEX",
                 }
-                td_sym = td_symbol_map.get(sym, sym)
-                td_tf_map = {"1m": "1min", "3m": "3min", "5m": "5min", "15m": "15min", "30m": "30min", "1h": "60min"}
-                td_interval = td_tf_map.get(body.timeframe, "5min")
-                from datetime import datetime, timedelta
+                tf_map = {
+                    "1m": "1min", "3m": "3min", "5m": "5min",
+                    "15m": "15min", "30m": "30min", "1h": "60min",
+                }
+                if body.timeframe not in tf_map:
+                    raise HTTPException(status_code=422, detail="UNSUPPORTED_HISTORICAL_TIMEFRAME")
                 end_dt = datetime.now()
                 start_dt = end_dt - timedelta(days=body.lookback_days + 3)
-                start_str = start_dt.strftime("%y%m%d091500")
-                end_str = end_dt.strftime("%y%m%d153000")
-                bars = await td_client.get_bars(td_sym, start=start_str, end=end_str, interval=td_interval)
-                if bars and len(bars) >= 20:
+                bars = await client.get_bars(
+                    td_symbol_map.get(sym, sym),
+                    start=start_dt.strftime("%y%m%d091500"),
+                    end=end_dt.strftime("%y%m%d153000"),
+                    interval=tf_map[body.timeframe],
+                )
+                if isinstance(bars, list):
                     candles = bars
-                    resolved_source = "TRUEDATA_V2.6"
-        except Exception:
-            pass
-
-    # 2. Kite Historical API Fetch (if selected or fallback)
-    if not candles and data_provider in ["kite", "auto"]:
-        from datetime import datetime, timedelta
-        to_date = datetime.now()
-        from_date = to_date - timedelta(days=body.lookback_days + 5)
-
-        token = _KITE_HISTORY_TOKENS.get(sym, _KITE_HISTORY_TOKENS["NIFTY 50"])
-
+        except HTTPException:
+            raise
+        except Exception as exc:
+            log.warning("TrueData history lookup failed (%s)", type(exc).__name__)
+    else:
         kite_client = getattr(request.app.state, "kite_client", None)
         if kite_client is not None:
             try:
-                interval_map = {"1m": "minute", "3m": "3minute", "5m": "5minute", "15m": "15minute", "30m": "30minute", "1h": "60minute", "day": "day"}
-                k_interval = interval_map.get(body.timeframe, "5minute")
-                raw = await kite_client.get_historical(
-                    token=token,
-                    interval=k_interval,
+                tf_map = {
+                    "1m": "minute", "3m": "3minute", "5m": "5minute",
+                    "15m": "15minute", "30m": "30minute",
+                    "1h": "60minute", "day": "day",
+                }
+                if body.timeframe not in tf_map:
+                    raise HTTPException(status_code=422, detail="UNSUPPORTED_HISTORICAL_TIMEFRAME")
+                to_date = datetime.now()
+                from_date = to_date - timedelta(days=body.lookback_days + 5)
+                bars = await kite_client.get_historical(
+                    token=_KITE_HISTORY_TOKENS[sym],
+                    interval=tf_map[body.timeframe],
                     from_date=from_date.strftime("%Y-%m-%d %H:%M:%S"),
                     to_date=to_date.strftime("%Y-%m-%d %H:%M:%S"),
                 )
-                if raw and isinstance(raw, list) and len(raw) >= 20:
-                    candles = raw
-                    resolved_source = "ZERODHA_KITE"
-            except Exception:
-                pass
+                if isinstance(bars, list):
+                    candles = bars
+            except HTTPException:
+                raise
+            except Exception as exc:
+                log.warning("Kite history lookup failed (%s)", type(exc).__name__)
 
-    # 3. Fallback: replay an Indian-market-shaped series if providers are offline.
-    if not candles or len(candles) < 20:
-        resolved_source = f"{data_provider.upper()} (REPLAY_SIM)"
-        np.random.seed(hash(sym + body.timeframe + data_provider) % (2**32 - 1))
-        n_bars = max(100, body.lookback_days * (75 if body.timeframe in ["5m", "3m"] else 25))
-        base_price = 24500.0 if "NIFTY" in sym else (52000.0 if "BANK" in sym else (80000.0 if "SENSEX" in sym else 2800.0))
-        
-        tf_offset_map = {"1m": "1min", "3m": "3min", "5m": "5min", "15m": "15min", "30m": "30min", "1h": "1h", "day": "1D"}
-        pd_freq = tf_offset_map.get(body.timeframe, "5min")
-        timestamps = pd.date_range(end=pd.Timestamp.now(), periods=n_bars, freq=pd_freq)
-        returns = np.random.normal(loc=0.0001, scale=0.003, size=n_bars)
-        price_series = base_price * np.exp(np.cumsum(returns))
-        
-        sim_candles = []
-        for j in range(n_bars):
-            c = price_series[j]
-            spread = c * 0.002
-            o = c + np.random.uniform(-spread, spread)
-            h = max(o, c) + abs(np.random.normal(0, spread))
-            l = min(o, c) - abs(np.random.normal(0, spread))
-            v = float(np.random.randint(5000, 50000))
-            sim_candles.append({
-                "timestamp": timestamps[j].isoformat(),
-                "open": round(o, 2),
-                "high": round(h, 2),
-                "low": round(l, 2),
-                "close": round(c, 2),
-                "volume": v,
-            })
-        candles = sim_candles
-
+    if len(candles) < 20:
+        # Synthetic fixtures are permitted in unit tests of the engine only.
+        # This API must never present simulated bars as historical performance.
+        raise HTTPException(
+            status_code=503,
+            detail="HISTORICAL_DATA_UNAVAILABLE: provider returned fewer than 20 real bars or could not be reached",
+        )
     return candles, resolved_source
 
 
@@ -292,11 +291,10 @@ async def run_unified_backtest_endpoint(
     from app.engines.backtest.unified_engine import LotSizeUnavailable
     from app.services import lot_sizes
 
-    # Size by the instrument whose candles are replayed. A portfolio label or a stock with no
-    # history token is replayed on NIFTY 50 candles; sizing it with that stock's lot size
-    # (the old fuzzy literal table) mis-scaled the result.
-    sized = body.symbol.upper() if resolved_source == "TRUEDATA_V2.6" else _candle_symbol(body)
-    run_req = body if sized == body.symbol.upper() else body.model_copy(update={"symbol": sized})
+    # Historical lookup was already constrained to one exact instrument.
+    # Preserve that identity through lot sizing, engine evaluation and reporting.
+    sized = body.symbol.strip().upper()
+    run_req = body if sized == body.symbol else body.model_copy(update={"symbol": sized})
     master: Dict[str, int] = {}
     if not body.lot_size:
         try:  # best effort: the instrument master is the truth for current contracts
@@ -307,10 +305,6 @@ async def run_unified_backtest_endpoint(
     try:
         result = run_unified_backtest(candles=candles, req=run_req, data_source_label=resolved_source,
                                       master_lot_sizes=master)
-        if sized != body.symbol.upper():
-            result.symbol = body.symbol
-            result.model_notes.insert(0, f"{body.symbol} has no history feed here; the run replayed "
-                                         f"{sized} candles and is sized as {sized}.")
         return result
     except LotSizeUnavailable as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
