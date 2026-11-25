@@ -386,6 +386,10 @@ def _execution_totals(trades: list, order_id: str, expected: int) -> tuple[int, 
             raise ValueError("trade_identity_missing")
         quantity = exact_quantity(trade.get("quantity"))
         price = _execution_price(trade.get("average_price", trade.get("price")))
+        if "average_price" in trade and "price" in trade:
+            alternate = _execution_price(trade["price"])
+            if price is None or alternate is None or price != alternate:
+                raise ValueError("conflicting_trade_price_fields")
         if not quantity or quantity > expected or not price:
             raise ValueError("invalid_trade_execution")
         execution = (quantity, price)
@@ -431,11 +435,18 @@ async def _validated_snapshot(client: Any, order_id: str, expected: int, row: di
     filled = exact_quantity(row.get("filled_quantity", row.get("filled_qty")))
     if filled is None or filled > expected:
         return unresolved("invalid_cumulative_fill_quantity")
+    if "filled_quantity" in row and "filled_qty" in row:
+        if exact_quantity(row["filled_qty"]) != filled:
+            return unresolved("conflicting_cumulative_fill_fields")
 
     raw_average = row.get("average_price", row.get("average_price_filled"))
     average = _execution_price(raw_average)
     if raw_average is not None and average is None:
         return unresolved("invalid_order_average_price")
+    if "average_price" in row and "average_price_filled" in row:
+        alternate = _execution_price(row["average_price_filled"])
+        if average is None or alternate is None or not _same_execution_price(average, alternate):
+            return unresolved("conflicting_order_price_fields")
     trades_fn = getattr(client, "get_order_trades", None)
     trades = []
     if callable(trades_fn):
@@ -458,7 +469,7 @@ async def _validated_snapshot(client: Any, order_id: str, expected: int, row: di
 
     if filled and (not average or not isfinite(filled * average)):
         return unresolved("invalid_cumulative_execution_price")
-    if terminal and not filled and average:
+    if not filled and average:
         return unresolved("zero_fill_has_execution_price")
     if status == "REJECTED" and filled:
         return unresolved("rejected_order_has_execution")
@@ -525,7 +536,9 @@ async def resolve_acknowledged_order(
                     )
                 confirmed_quantity = result.filled_quantity
                 confirmed_price = result.average_price
-            if result.terminal or loop.time() >= deadline:
+            if (result.terminal or loop.time() >= deadline
+                    or result.reason not in {"order_status_unconfirmed",
+                                             "broker_order_unresolved_after_bounded_reconciliation"}):
                 return BrokerOrderResolution(
                     oid, result.status, confirmed_quantity, confirmed_price,
                     result.terminal, result.settled, result.reason,

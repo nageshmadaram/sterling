@@ -175,3 +175,30 @@ async def test_instant_paper_preserves_explicit_simulated_fill():
 async def test_invalid_expected_quantity_is_refused(expected):
     with pytest.raises(ValueError, match="expected_quantity_must_be_positive"):
         await resolve(Broker(snapshot("COMPLETE", 10)), expected=expected)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("row,trades,reason", [
+    (snapshot("COMPLETE", 10, filled_qty=9), [], "conflicting_cumulative_fill_fields"),
+    (snapshot("COMPLETE", 10, filled_qty=True), [], "conflicting_cumulative_fill_fields"),
+    (snapshot("COMPLETE", 10, average_price_filled=101), [], "conflicting_order_price_fields"),
+    (snapshot("COMPLETE", 10), [dict(trade(), price=101)], "conflicting_trade_price_fields"),
+    (snapshot("OPEN", 0, 100), [], "zero_fill_has_execution_price"),
+    (snapshot("OPEN", 4, filled_qty=5), [], "conflicting_cumulative_fill_fields"),
+])
+async def test_contradictory_aliases_and_zero_fill_price_fail_closed(row, trades, reason, monkeypatch):
+    async def cancel(*_args):
+        pytest.fail("contradictory evidence cannot authorize cancellation")
+
+    monkeypatch.setattr(fills, "_cancel_remaining", cancel)
+    resolution = await resolve(Broker(row, trades), cancel_unfilled=True)
+    assert not resolution.settled
+    assert resolution.filled_quantity == 0
+    assert resolution.reason == reason
+
+
+@pytest.mark.asyncio
+async def test_consistent_legacy_aliases_are_accepted():
+    row = snapshot("COMPLETE", 10, filled_qty="10.0", average_price_filled="100")
+    result = await resolve(Broker(row, [dict(trade(), price=100)]))
+    assert result.settled and result.filled_quantity == 10
