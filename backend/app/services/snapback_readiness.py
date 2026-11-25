@@ -6,8 +6,9 @@
     HALTED        stopped on purpose; protective actions only
     RECONCILING   state is unknown and must be resolved before new exposure
 
-The recorded evidence verdict is reported alongside the state but does not decide
-it: the owner has waived the evidence/promotion requirement for this release.
+The family health verdict is advisory at this layer. The separate dispatcher
+AUTO promotion check and canonical release-entry authority still apply.
+LIVE_ELIGIBLE here is health/reconciliation readiness, not permission to send.
 Every input is derived on the server. Nothing here trusts a caller.
 """
 
@@ -173,7 +174,7 @@ def readiness_state(uid: str = "default") -> ReadinessState:
     elif halted_by_family or system_status == "HALTED":
         state = HALTED
     elif system_status == "HEALTHY" and broker_reconciled:
-        # Evidence is waived: a healthy, reconciled, un-halted system is eligible.
+        # Family health only: dispatcher and canonical entry gates still apply.
         state = LIVE_ELIGIBLE
     elif system_status in ("HEALTHY", "DEGRADED"):
         state = DEGRADED
@@ -355,8 +356,9 @@ REASON_TEXT: Dict[str, str] = {
     "unsupported_entry_filter:use_pcr_filter": "PCR filter is not implemented for this lane. Disable the unsupported experiment before opening new positions.",
     "unsupported_entry_filter:use_oi_filter": "OI-change filter is not implemented for this lane. Disable the unsupported experiment before opening new positions.",
     "unsupported_entry_filter:use_vwap_filter": "VWAP filter is not implemented for this lane. Disable the unsupported experiment before opening new positions.",
-    "evidence_not_promoted": ("Automatic Snapback entries need a current walk-forward promotion "
-                              "(set STERLING_SNAPBACK_EVIDENCE_WAIVED=1 to waive); manual entries still work."),
+    "evidence_not_promoted": ("Automatic Snapback entries require current walk-forward promotion "
+                              "unless an authorized AUTO waiver is configured. Manual entries remain subject "
+                              "to canonical release, risk and safety checks."),
     "exceeds_freeze_quantity": "The order would exceed the exchange freeze quantity for one order; lower the lots.",
     "underlying_already_open": "This underlying already has an open or pending Snapback position.",
     "dispatcher_not_running": "The Snapback live loop is not running, so a new position would not be managed.",

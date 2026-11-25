@@ -118,6 +118,14 @@ def _controlled_order_authorized(store: AcceptanceRegister, claims: list, scope:
 def release_permission(scope: dict[str, str], *, register: AcceptanceRegister | None = None, request: Any = None, capital_required: float | None = None) -> dict[str, Any]:
     """R1, R2 and R3 stay separate; UNKNOWN and BLOCKED never grant permission."""
     try:
+        from app.core.release_scope import RELEASE_ORIGINATORS
+
+        # Price Rules is the only supported manual-plan exception. An unknown
+        # strategy must not inherit its exemption from the economic gate.
+        if scope.get("strategy_id") not in RELEASE_ORIGINATORS:
+            return {"r1_verified": False, "r2_verified": False, "r3_verified": False,
+                    "new_entries_allowed": False, "gates": {},
+                    "blockers": ["UNSUPPORTED_RELEASE_ORIGINATOR"]}
         if not scope.get("deployment_id") or not scope.get("account_id"):
             raise ValueError("deployment and account identity are required")
         store = register or AcceptanceRegister()
@@ -141,6 +149,8 @@ def release_permission(scope: dict[str, str], *, register: AcceptanceRegister | 
         r1 = all(gates[g] == "VERIFIED" for g in ("G0", "G1", "G2", "G3", "G5", "G6", "G8"))
         r2 = all(gates[g] == "VERIFIED" for g in OPERATIONAL_GATES)
         economic_required = scope["strategy_id"] in ECONOMIC_STRATEGIES
+        if not economic_required and scope["strategy_id"] != "price_rules":
+            raise ValueError("release originator economic policy is undefined")
         r3 = r2 and economic_required and gates["G7"] == "VERIFIED"
         blocked = [g for g in OPERATIONAL_GATES if gates[g] != "VERIFIED"]
         if economic_required and gates["G7"] != "VERIFIED":

@@ -249,3 +249,22 @@ async def test_verified_reduction_does_not_consult_entry_release_authority(tmp_p
                            exposure_effect=ExposureEffect.REDUCE_EXPOSURE)
     result = await service.submit_order(req, broker_client=Broker())
     assert result.success and result.order_id == "exit-1"
+
+
+@pytest.mark.parametrize("strategy", ["navigator", "ema_trend", "adaptive_edge", "", "unknown"])
+def test_unsupported_strategy_never_inherits_manual_plan_exemption(tmp_path, scope, strategy):
+    candidate = {**scope, "strategy_id": strategy}
+    store = AcceptanceRegister(tmp_path / "register.db")
+    approve(tmp_path, store, candidate, authority.OPERATIONAL_GATES)
+    report = authority.release_permission(candidate, register=store)
+    assert report["new_entries_allowed"] is False
+    assert report["blockers"] == ["UNSUPPORTED_RELEASE_ORIGINATOR"]
+
+
+def test_price_rules_remains_explicit_manual_plan_contract(tmp_path, scope):
+    candidate = {**scope, "strategy_id": "price_rules", "mode": "manual_plan"}
+    store = AcceptanceRegister(tmp_path / "register.db")
+    approve(tmp_path, store, candidate, authority.OPERATIONAL_GATES)
+    report = authority.release_permission(candidate, register=store)
+    assert report["manual_plan"] and report["r2_verified"]
+    assert report["new_entries_allowed"] and not report["r3_verified"]

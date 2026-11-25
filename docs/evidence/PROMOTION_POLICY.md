@@ -100,16 +100,37 @@ RESEARCH -> PAPER -> SHADOW -> PROMOTION_REVIEW
 | LIVE_MINIMUM → SMALL_FIXED | Observed live fills, slippage and protection consistent with the shadow model |
 | SMALL_FIXED → SCALE | Sufficient live history; drawdown and execution inside predeclared limits |
 
-**Status for this release.** The promotion and release-certification gates
-described on this page are *waived by the owner* for this release. They are still
-measured and reported (`sterlingctl certify`, `sterlingctl permission`, the
-operator payload) as advisory results, but a lane that is declared live
-(`app/core/lane_registry.py`) originates without them. What stays enforced is
-the real safety state: the SafetySupervisor, the broker account binding, fresh
-broker capital evidence, the day-one exposure caps and the operator kill switch
-(`STERLING_LIVE_EXECUTION=0`), which turns new entries off while exits keep
-working. Treat the table above as the standard a lane is measured against, not
-a gate it must clear to trade.
+**Historical waiver and current source contract.** An earlier release recorded an
+owner waiver of promotion and certification. Do not interpret that historical
+statement as current authority to bypass the canonical execution service.
+
+The current candidate's `app.services.release_entry_authority.entry_refusal`
+checks server-resolved strategy/config identity, exact release evidence, clean
+source and current-SHA CI before reservation and again before transport.
+SuperTrend, Snapback and Gamma-Unwind require operational and economic
+certification; Price Rules is an individually armed manual-plan execution
+contract, not an alpha claim. The separate, scoped controlled-certification-order
+exception requires a verified, expiring owner receipt and remains bounded by
+the existing safety checks. It is not general automation permission.
+
+Snapback's dispatcher additionally evaluates AUTO promotion. A verified virtual
+tenant or an explicitly configured `STERLING_SNAPBACK_EVIDENCE_WAIVED` can
+exempt that particular AUTO check; neither grants real-money permission under
+canonical release authority. Manual entry is not exempt from canonical checks.
+The family health readiness label is not a broker-send authorization.
+
+The runtime evidence register's G0–G9 labels refer to its own acceptance
+contract (`app.core.acceptance_evidence.GATE_SOURCES`); the Arc audit's
+G0–G9 requirements in the 25 November strategy-readiness specification are a
+separate numbering system. Do not equate their identifiers or infer economic
+certification from a source-level audit gate.
+
+Actual deployed SHA, environment flags, owner approvals and current account
+permissions must be independently read back. This clarification neither revokes
+nor creates an approval, changes a flag, nor authorizes a broker order. The
+SafetySupervisor, account binding, fresh capital, exposure caps and kill switch
+remain independent of certification. Exits and protective actions retain their
+existing authority.
 
 ## 5. The shadow requirement
 
