@@ -622,8 +622,9 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
     "Discovered open draft #832 stacked on #830. Verified its two owner-scoped history paths independently and incorporated them without reverting #830.",
     "In the isolated source slice, the official unified backtest test file plus new causal fixtures passed 41 cases after the fix (31 passed, 10 failed before). The stale next-bar chronology test was reproduced and repaired by supplying explicit funds. Ten alignment checks passed; three depend on application simulation modules that were excluded from this source slice.",
     "Real disposable SQLite and imported journal/shared guard source: 12 selected tests passed. Before the patch, two terminal capital-hold cases and the shared inventory/acknowledgement interleaving failed. Remaining tests require the full runtime. Positive-fill terminal reservations hold until exact projection acknowledgement, with existing physical-account and per-owner scopes retained.",
-    "Schema/engine contract tests added for finite inputs, whole lots, expiry, contract identity, manual distances and typed Adaptive Edge parameters. The combined research slice passed 72 selected cases after correction; before correction, 19 of the 21 new configuration cases failed."
+    "Schema/engine contract tests added for finite inputs, whole lots, expiry, contract identity, manual distances and typed Adaptive Edge parameters. The combined research slice passed 72 selected cases after correction; before correction, 19 of the 21 new configuration cases failed.",
+    "Verified Git blob hashes and Python compilation for 30 changed Python files. A fresh local dependency resolution failed at alembic==1.20.0. See docs/qa/2026-11-25/arc-integration-evidence.md for the entire path inventory, 61 canonical records, exact reproduction commands and unresolved E1–E6 gates."
   ],
   "reconciliation": "Find and update the existing Sterling Arc To-do through the configured Sterling runtime, preserve its history, attach this branch and audit PR #829, save and read back the actual 12-character ID."
 }
-``
+```
