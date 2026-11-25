@@ -100,7 +100,11 @@ async def _entry_snapshot(client: Any, intent, order_id: str, expected: int):
                 order_id, status, 0, 0.0, status in _TERMINAL, False,
                 "entry_order_identity_mismatch",
             ), row
-    return await _validated_snapshot(client, order_id, expected, row), row
+    result = await _validated_snapshot(client, order_id, expected, row)
+    if result.status in _PENDING and result.filled_quantity == 0 and result.average_price > 0:
+        result = BrokerOrderResolution(order_id, status, 0, 0.0, False, False,
+                                       "zero_fill_has_execution_price")
+    return result, row
 
 
 def _find_intent(uid: str, client: Any, order_id: str):
@@ -295,13 +299,14 @@ async def resolve_entry_fill(
                 if latest.reconciliation_required:
                     _halt_uncertain_live(client, f"entry reconciliation required for {oid}")
                     return _resolution(latest, oid, status=result.status), False
-                if observed.reason == "older_cumulative_observation":
+                if result.filled_quantity < latest.filled_quantity:
                     if result.terminal:
                         return await quarantine(latest, result.status, "terminal_cumulative_quantity_regression"), False
                     # Stale pending evidence cannot authorize a cancel.
                     valid_pending = False
                 if latest.state in order_journal.TERMINAL:
-                    return _resolution(latest, oid), False
+                    status = "COMPLETE" if latest.state == "FILLED" else latest.state
+                    return _resolution(latest, oid, status=status), False
                 if latest.filled_quantity >= expected:
                     return _resolution(latest, oid, status=result.status), False
             elif result.reason != "order_status_unconfirmed":
@@ -340,7 +345,7 @@ async def resolve_known_entry(
         client=client,
         order_id=str(order_id or ""),
         expected_quantity=int(intent.quantity),
-        reference_price=float(reference_price),
+        reference_price=reference_price,
         timeout_s=timeout_s,
         cancel_unfilled=cancel_unfilled,
     )
