@@ -126,3 +126,8 @@ P0. Reconcile existing pending:strategy-reliability-audit-20261125 and pending:a
 ## Active execution authority and risk crosswalk
 
 [Execution authority and risk crosswalk](arc-execution-authority-risk-crosswalk.md) documents the inspected four-originator entry convergence, selected reduction/protection boundaries, optional shared-risk scope and CV-21/CV-22 acceptance reviews (mapped to existing canonical families). Eight new isolated comparisons: six passed, two mismatches against proposed full-notional invariants. Cumulative reported targeted probes 72 (39 pass/33 fail), not application regression. Complete transport/cancellation/recovery graph and exact integrated proof remain outstanding; 61 canonical records unchanged. No audit gate passed.
+
+
+## Prioritized investigation backlog and remaining authority boundaries
+
+[Prioritized investigation backlog](arc-prioritized-investigation-backlog.md) assigns all 61 canonical records exactly once to six dependency-ordered workstreams; priorities and existing evidence states preserved. CV-23 malformed reduction evidence reproduced in 11 isolated probes (7 pass, 4 fail); CV-24 recovery CLEAN evidence and CV-25 generic protection idempotence remain source reviews. Total supplemental candidate findings 25 (not independent canonical count). Cumulative reported probes 83 (46 pass/37 fail or mismatch); prior batches not rerun. Reduction/cancellation/recovery source boundaries traced, but full repository graph and runtime fault injection outstanding. No audit gate passed, no live To-do synchronization.
