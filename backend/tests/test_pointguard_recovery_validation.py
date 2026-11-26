@@ -52,3 +52,17 @@ def test_holdout_is_separated_by_session():
     assert r["holdout"]["net_observed_inr"] == "-1100"
     with pytest.raises(ValueError):
         summarize([a,a])
+
+
+def test_full_journal_evidence_counts_unmatched_signals(tmp_path):
+    j = Journal(tmp_path/"apex.sqlite")
+    run = j.create_run("u","a",config())
+    for seq in (1,2):
+        j.event(run,"u","a",str(seq),{"kind":"PAPER_SIGNAL","token":100,"signal_sequence":seq})
+    j.event(run,"u","a","3",{"kind":"PAPER_RESULT","token":100,"signal_sequence":1,
+                                "status":"CLOSED","gross_points":"1.2","net_inr":"1100"})
+    e = j.report(run,"u","a",limit=1)["evidence"]
+    assert e["signals"] == 2
+    assert e["unresolved"] == 1
+    assert e["one_point_closed"] == 1
+    assert e["observed_net_per_signal_inr"] is None
