@@ -27,7 +27,7 @@ from typing import Any, Final
 __all__ = [
     "DeploymentObservation", "DeploymentIdentityStore", "IdentityVerdict",
     "RegistrationUnreadable", "resolve_registered", "verify_deployment_identity",
-    "MAX_OBSERVATION_AGE",
+    "MAX_OBSERVATION_AGE", "accept_observed_registration",
     "IDENTITY_FILE", "REGISTRATION_FILE", "EXPECTED_ENV",
 ]
 
@@ -449,8 +449,8 @@ def verify_deployment_identity(
                 f"(after Zerodha confirms the whitelist, update {EXPECTED_ENV} "
                 "in the effective backend configuration and perform a controlled restart)"
                 if source == "environment"
-                else "(after Zerodha confirms the whitelist, reconcile the registered "
-                     "address through the authorized deployment configuration)"
+                else f"(after Zerodha confirms the whitelist: sterlingctl egress accept "
+                     f"{observed_ip} --ack-broker-whitelist)"
             ),
             latest, registered_ip, changed_from, source)
 
@@ -468,3 +468,43 @@ def verify_deployment_identity(
 
     return IdentityVerdict(True, f"{observed_ip} matches the registered address",
                            latest, registered_ip, source=source)
+
+
+def accept_observed_registration(
+    ip: str,
+    *,
+    acknowledged: bool,
+    runtime_sha: str,
+    host_id: str,
+    by: str,
+    store: DeploymentIdentityStore | None = None,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """Record an operator-approved address, never infer broker approval.
+
+    This does not change environment declarations, execution controls, or
+    certify the broker whitelist. A recent exact-release observation from
+    this host and explicit acknowledgement are necessary, not sufficient,
+    for live entry. The caller must independently enforce the operator halt.
+    """
+    if not acknowledged:
+        raise ValueError("explicit broker whitelist acknowledgement required")
+    if os.environ.get(EXPECTED_ENV, "").strip():
+        raise ValueError(f"{EXPECTED_ENV} is authoritative; update its approved value instead")
+    identity_store = store or DeploymentIdentityStore()
+    # Refuse to overwrite an unreadable prior registration.
+    identity_store.registration()
+    verdict = verify_deployment_identity(
+        expected_ip=ip, store=identity_store, now=now, max_age=timedelta(minutes=5)
+    )
+    observation = verdict.observation
+    if verdict.verified is not True or observation is None:
+        raise ValueError("fresh matching public egress observation required")
+    if (not runtime_sha or runtime_sha.upper() == "UNKNOWN"
+            or observation.runtime_sha != runtime_sha
+            or not host_id or observation.host_id != host_id):
+        raise ValueError("observation must belong to this host and exact runtime release")
+    return identity_store.register(
+        ip, source="operator-whitelist-acknowledgement", by=by,
+        note="Operator confirmed broker allowlist; no live execution authorization",
+    )
