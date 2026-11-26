@@ -107,7 +107,7 @@ def test_no_lifecycle_site_that_can_run_for_the_simulation_calls_the_global_swit
 
 def test_a_persistence_failure_while_booking_simulated_pnl_does_not_halt_live_trading(no_global_switch, monkeypatch):
     from app.services.kite_engine import state
-    monkeypatch.setattr(state, "_persist_daily_pnl", lambda uid: (_ for _ in ()).throw(OSError("disk")))
+    monkeypatch.setattr(state, "_increment_daily_pnl", lambda *args: (_ for _ in ()).throw(OSError("disk")))
     with pytest.raises(RuntimeError):
         state.record_realized_pnl(SIM, -100.0)
     assert _control()["operator_state"] == "HALTED"

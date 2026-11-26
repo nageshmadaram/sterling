@@ -27,20 +27,20 @@ def test_replay_has_no_synthetic_timestamp_fallback():
 def test_replay_rejects_missing_timestamp_with_other_rows_dated():
     tape = candles()
     del tape[-1]["timestamp"]
-    with pytest.raises(ValueError, match="Missing candle timestamps"):
+    with pytest.raises(ValueError, match="Missing or duplicate candle timestamps"):
         unified_engine.run_unified_backtest(tape, UnifiedBacktestRequest())
 
 
 def test_replay_rejects_duplicate_timestamps():
     tape = candles()
     tape[-1]["timestamp"] = tape[-2]["timestamp"]
-    with pytest.raises(ValueError, match="Duplicate candle timestamps"):
+    with pytest.raises(ValueError, match="Missing or duplicate candle timestamps"):
         unified_engine.run_unified_backtest(tape, UnifiedBacktestRequest())
 
 
 def test_replay_marks_absent_volume_without_fabricating_trading_activity(monkeypatch):
     def capture_volume(frame, strategy, params):
-        assert frame["volume"].eq(0).all()
+        assert "volume" not in frame  # absent evidence is not a synthetic volume column
         no_signal = pd.Series(False, index=frame.index)
         return no_signal, no_signal
 

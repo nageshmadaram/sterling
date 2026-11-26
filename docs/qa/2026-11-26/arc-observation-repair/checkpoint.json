@@ -1,0 +1,27 @@
+{
+  "parent": "0d75f954c4347195eb51b0c46841f06f5382fcc9",
+  "source_sha256": {
+    "backend/app/api/v1/endpoints/backtest.py": "436023cdd6b0a28ea165dff9cea7d5cac887a93866d9301c115eb77100c47ec1",
+    "backend/app/engines/backtest/unified_engine.py": "1c486c190b7e0e49f8fababf25413a4672a1e8573a6c9b8bdccb65305a679c1b",
+    "backend/app/schemas/backtest.py": "b772b375d194fd2ecf46f6c62ecb61c4945b4e06295e2085464b266c03565b35",
+    "backend/app/services/market_data/replay_history.py": "96108687b1e63cce7216490f63e57fb86f55868b43df2768bbf28b57a4f4b478",
+    "frontend/src/components/backtest/UnifiedBacktestPane.tsx": "a367bb9491fa99ddddfe7e0ee5674517b6757d0ab987c3845c12613e8ef3da09",
+    "frontend/src/types/backtest.ts": "5d801bbc618a3704c0c2ec1abcfce33b1a9106771bca6c022076c73028504812"
+  },
+  "new_observation_probe_before": {
+    "failed": 12,
+    "passed": 1
+  },
+  "focused_backend": {
+    "passed": 203,
+    "failed": 0
+  },
+  "focused_frontend": {
+    "passed": 10,
+    "failed": 0
+  },
+  "build_typecheck": "PASS",
+  "full_regression": "PENDING",
+  "deployment": "NOT PERFORMED; user excludes candidate deployment",
+  "economic_acceptance": "NOT CLAIMED"
+}

@@ -67,7 +67,10 @@ class FakeClient:
 
     async def get_order_history(self, order_id):
         status = "REJECTED" if self.reject else "COMPLETE"
-        return [{"status": status, "average_price": self.premium}]
+        order = self.orders[int(order_id[1:]) - 1]
+        return [{"order_id": order_id, "status": status, "average_price": self.premium,
+                 "filled_quantity": 0 if self.reject else order["qty"],
+                 "quantity": order["qty"]}]
 
     async def place_gtt(self, **kw):
         self.gtts.append(kw)

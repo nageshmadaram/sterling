@@ -1,3 +1,92 @@
+## Arc strategy and backtest reliability RCA — 25 November 2026
+
+- Status: pending, source-only audit recorded on branch `audit/strategy-backtest-root-causes-20261125`; live Arc > To-do unavailable for authenticated write/read-back.
+- Ledger: `docs/qa/2026-11-25/arc-strategy-backtest-root-cause-ledger.md`
+- Expanded engine/lifecycle/economic diagnosis: `docs/qa/2026-11-25/arc-strategy-engine-root-causes-addendum.md` (ARC-STRAT-015 to ARC-STRAT-033; verified-code vs historical vs unknown status).
+- Product naming: Arc is the user-facing workspace; internal Kite/KITE API and code identifiers retained for compatibility.
+
+```sterling-work-record
+{
+  "id": "pending:arc-strategy-reliability-audit-20261125",
+  "status": "pending",
+  "title": "Arc strategy creation, entry/exit and backtest reliability root-cause audit",
+  "branch": "audit/strategy-backtest-root-causes-20261125",
+  "goal": "List evidence-backed Arc strategy, backtest and execution defects; distinguish confirmed source findings from reported unverified failures; prepare remediation without impacting live broker operations.",
+  "scope": "Documentation only: historical data provenance, exact instrument identity, multi-symbol scope, research strategy mapping, synthetic tests, CRUD/entry-exit runtime investigation, and verification plan. No live trading or broker mutations.",
+  "blocker": "Authenticated Sterling operator backend/database required by scripts/sterling_todo.py is not attached to this chat; therefore live Arc > To-do create/update and read-back cannot be verified.",
+  "plan": [
+    "Document code-confirmed problems and their source references in the Arc RCA ledger.",
+    "Prevent real-data historical performance reports from silently using synthetic or NIFTY 50 proxy candles; implement on a separate reviewed code branch.",
+    "Investigate user-reported strategy create, edit, save and version activation with real redacted API and database evidence.",
+    "Trace sample signal, entry, fill, protective exits and realized P&L through research and paper journals; validate exact instrument metadata.",
+    "Add negative tests and walk-forward out-of-sample research acceptance before suggesting profitable configurations."
+  ],
+  "verification": [
+    "1. On GitHub, inspect docs/qa/2026-11-25/arc-strategy-backtest-root-cause-ledger.md and verify the evidence classification.",
+    "2. In Arc > To-do, locate or create the real item with this goal, issue list, plan and current state; read back its genuine saved ID.",
+    "3. Run missing-provider and unsupported-instrument backtest cases in a sandbox; expect fail-closed errors rather than invented results.",
+    "4. Use simulated credentials and deterministic fixtures to verify create, edit, versioning, entry and exit state without live orders."
+  ],
+  "validation": [
+    "Reviewed committed source on main SHA b535eca9bbcfc840f6f421404b0b447d9b925552 for historical source fallbacks, instrument proxy, multi-instrument UI payload, strategy filter, and tests.",
+    "Confirmed source findings and separately marked user symptoms and hypotheses in the RCA ledger. No tests have been run for this audit.",
+    "No production merge, deployment, broker access, order action, credential change or SAFE_MODE mutation performed."
+  ],
+  "reconciliation": "Once authenticated Sterling operator runtime is available, search Arc > To-do for existing matching entry; create or update, save full ledger references and checks, read back real 12-character ID, then mark record reconciled with todo_id. Do not invent success or an ID."
+}
+```
+
+User summary: Document Arc strategy and backtest reliability defects, with verified source causes and user-reported gaps.
+User detail: Identify synthetic replay, wrong-instrument proxy, misleading real-data labels and incomplete multi-asset research.
+User detail: Track strategy create/edit, entry/exit and reported P&L gaps separately until reproduced.
+Why it matters: Research results must reflect verified instruments, historical prices and actual trade behavior.
+
+Delivery status: Source-only documentation on an audit branch. Live Arc > To-do reconciliation, tests, review, merge and deployment remain pending.
+Verification: 1. Read ledger and compare linked source SHA. 2. Reconcile Arc To-do on authenticated host. 3. Run isolated negative and full regression checks before any code release.
+Validation: Source inspection only; no claimed executed tests, production deployment or broker verification.
+
+## Strategy reliability root-cause register — 25 November 2026
+
+- Status: pending tracking; GitHub documentation committed on an isolated audit branch.
+- Active task: record confirmed defects and unverified symptoms; no production changes.
+- KITE > To-do: not saved, awaiting operator runtime access.
+- Draft PR: [#829](https://github.com/nageshmadaram/sterling/pull/829), open and not merged.
+- Documentation: [Strategy reliability root-cause register](../qa/2026-11-25/strategy-reliability-root-cause-register.md).
+
+```sterling-work-record
+{
+  "id": "pending:strategy-reliability-audit-20261125",
+  "status": "pending",
+  "title": "Document strategy creation, entries/exits and backtest root-cause gaps",
+  "branch": "audit/strategy-backtest-root-causes-20261125",
+  "goal": "Create a source-grounded prioritized issue register for genuine market-data provenance, symbol identity, strategy authoring and signal/entry/exit/economic validation; make it visible for KITE To-do reconciliation.",
+  "scope": "Documentation-only: docs/qa/2026-11-25/strategy-reliability-root-cause-register.md and this deferred KITE To-do work record. No production code, live order, broker state, release, or execution setting changes.",
+  "blocker": "Live operator KITE To-do requires the configured backend runtime and database. The available connected cloud box was inaccessible because its wallet had insufficient credits. GitHub access exists, but it cannot write or read back the operator's local To-do database.",
+  "plan": [
+    "Register confirmed source defects SR-01 to SR-09 and user-reported investigations SR-10 to SR-12 in a dated, linkable document.",
+    "Record concrete root causes, priorities, evidence locations, affected endpoints and failure-mode-specific acceptance checks.",
+    "Prioritize fail-closed real-data sourcing and exact-symbol candle provenance before backtest performance comparisons.",
+    "Reproduce strategy create/edit/save/readback and signal-to-exit lifecycle defects without touching live orders.",
+    "Reconcile pending work into KITE > To-do and read back the saved ID when the actual runtime becomes accessible."
+  ],
+  "verification": [
+    "Open docs/qa/2026-11-25/strategy-reliability-root-cause-register.md on audit/strategy-backtest-root-causes-20261125. Expect a twelve-item severity/status/evidence table plus acceptance gates.",
+    "Inspect this matching pending record and draft PR: expected label 'Documentation only', no modifications of engine or broker controls.",
+    "After KITE To-do runtime access is restored: find or create one To-do item with this goal and document link, save it as in_progress, then read it back; record the actual 12-character ID here.",
+    "Upon remediation, run focused negative tests: offline provider must error without P&L; SBIN must never use NIFTY candles; comparative endpoint must honor authentic data.",
+    "Reproduce reported CRUD and entry/exit flows using test or paper accounts, preserving SAFE_MODE, kill switch and order authorization."
+  ],
+  "validation": [
+    "Confirmed from GitHub source: market-data fallback to generated OHLCV, unknown Kite symbol fallback to NIFTY token, silent provider exception handling, Python hash seeded synthetic output, and permissive API test of SBIN->NIFTY replay.",
+    "Confirmed from GitHub source: Adaptive Edge comparison reuses the same candle loader; unified frontend only exposes SuperTrend and EMA Trend; release-scope restricts normal live originators.",
+    "Strategy authoring defects, bad trade fills and loss root causes remain unverified user reports; no reproducible runtime evidence fetched.",
+    "Audit document committed on isolated GitHub branch and read back.",
+    "Not run: backend pytest, frontend Vitest, live KITE To-do save/readback, real market ingestion, paper/live execution, merge or deployment."
+  ],
+  "reconciliation": "When operator environment is available, query KITE > To-do for existing matching work, create/update the real item with branch, issue register, verification and PR link, read it back to confirm persistence; mark this record reconciled and write the actual saved todo_id, preserving history."
+}
+```
+
 ## Latest main back to green (broker research import cycle) — 18 November 2026
 
 - Status: pending; local implementation and validation complete. Live tracking
@@ -594,33 +683,86 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
 }
 ```
 
-### Sterling Arc integrated implementation
+## Arc integrated remediation — 25 November 2026
 
 ```sterling-work-record
 {
-  "id": "pending:arc-implementation-20261125",
-  "status": "pending",
-  "title": "Sterling Arc integrated strategy implementation",
-  "branch": "candidate/arc-implementation-20261125",
-  "goal": "Integrate the three verified candidates and close the Arc canonical backlog with test evidence.",
-  "scope": "W0–W5 and E1–E6 from audit PR #829, starting with candidate integration and CV-61 exit evidence. Evidence and canonical worklist at docs/qa/2026-11-25/arc-implementation-tracker.md.",
-  "blocker": "The configured Sterling runtime and authenticated To-do database are unavailable. The cloud box reports an empty wallet. Direct private Git access has no credentials here. CI job logs return BlobNotFound and CI failure cause is unknown.",
+  "id": "pending:arc-integrated-remediation-20261125",
+  "status": "reconciled",
+  "work_status": "in_progress",
+  "title": "Arc candidate integration and execution evidence",
+  "branch": "arc/integrated-regression-candidate-20261125",
+  "goal": "Complete Arc implementation/evidence, copy Sterling to card storage with the original retained as backup, and deploy only through applicable maintenance gates.",
+  "scope": "Sterling Arc consolidated draft PR #861, retaining integrated candidates #834\u2013#860 and subsequent remediation. 57/61 canonical records have individually mapped candidate evidence; four economics records and all formal acceptances remain open.",
+  "blocker": "Card migration, storage, reconnected-broker inventory and rollback prerequisites resolved. Exact candidate host/operator acceptance is not performed (latest user instruction excludes candidate deployment); full physical-device, broker lifecycle/incident and authentic native/forward economics remain unverified.",
   "plan": [
-    "Create a branch from verified main with the exact three candidate trees combined.",
-    "Reproduce CV-61 against the shared resolver and verify its correction without actual broker writes.",
-    "Track all 61 canonical IDs using the audit register and complete E1–E6 after integrated and authentic-data verification."
+    "Preserve original installation while operating same installed release and new backups on card; final backup restore proof in progress.",
+    "Retain exact source/nodeid/hash receipts and the unchanged formal/strategy acceptance requirements.",
+    "Await genuine forward/native premium, target-host/operator, physical-device and actual broker/incident evidence; never manufacture acceptance or enable trading."
   ],
   "verification": [
-    "Open the candidate diff against main and confirm the 30 source paths match the three draft PRs.",
-    "Run the exit resolution regression on the isolated checkout and check that incomplete broker evidence stays unresolved."
+    "Verify PR #861 exact head and its committed pending tracking record.",
+    "Run work-record validation, then full isolated backend, frontend, migration, build and integration gates; failures remain blockers."
   ],
   "validation": [
-    "Draft PR #835 https://github.com/nageshmadaram/sterling/pull/835. Initial implementation eb434b13356d3d86ad0b3e5221b684ac0c90c052.",
-    "20 targeted frontend tests passed across Unified Backtest and Price Rules. The Unified Backtest baseline had 2 stale assertions and 3 passing cases.",
-    "202 targeted tests passed, including 54 Snapback intraday tests. Four existing TrueData and EMA route cases were deselected from the reconstructed source slice. All 23 candidate Python paths compiled by verified Git blob contents.",
-    "Baseline reproductions include 24 exit evidence failures, 3 projection funding failures, 6 causal-signal failures, 18 request validation failures, 6 Kite candle boundary failures, 4 replay candle evidence failures, and 14 Adaptive Edge parameter or alias failures.",
-    "CI health, full regression, runtime access, actual market replay, and economic acceptance remain open. No canonical closures, complete evidence packages or readiness gates verified."
+    "Focused exit contract: 60 passing after 13 passing and 47 failing against the prior module with broker doubles.",
+    "Projection continuity: 3 passing after 1 passing and 2 failing with disposable SQLite and stubbed inventory.",
+    "Five selected backtest tests passed against repo engine sources with synthetic fixtures. The original funded-chronology expectation was reproduced failing.",
+    "Full regression, runtime account binding, migrations and economics are pending.",
+    "Replay continuation passed 21 focused checks, 30 cases from the unified backtest file and 3 isolated HTTP contract checks. The first integrated commit is eadbc5d6adaaad1c7c476286edfbed2d2826f06f.",
+    "Risk evidence 29/29, replay 37/37, unified backtest file 30/30, and miniature HTTP contracts 3/3 in isolation. Candidate CI reported failures without accessible steps or logs.",
+    "Focused replay 45/45 and unified backtest file 30/30 passed in isolation after the CV-32/33 chronology correction.",
+    "CV-37/38 passed 9/9 after 2/9 on the earlier engine. Focused replay 54/54 and unified replay file 30/30 passed in isolation.",
+    "Focused replay 76/76, unified replay file 30/30 and five funding/chronology cases passed in isolation.",
+    "At b35cded8: 180 commits and 147 modified files; candidate coverage 57/61, formal closure 0/61. All six Actions workflows failed. No current integrated pass evidence.",
+    "26 November continuation: recovered remote PR #861 head 7bee1ef5, main b535eca9 and divergent integration branch 28bf3d44 (6 commits absent by ancestry, 148 candidate-only commits). Graph tools unavailable; source comparison fallback required. No production state accessed.",
+    "26 November: reproduced and repaired conditional-config wrapper integration, consumed protective trigger cleanup, owner-bound virtual Gamma quote reads, effective Gamma labels and stale fixtures. 2018 scoped backend cases passed before final terminal/Gamma changes; 62 terminal/Gamma cases and 72 lifecycle/simulation cases passed after those changes (overlap; do not sum). 46 changed frontend cases and production build passed. Full frontend diagnostic: 4061 passed/34 failed; Gamma failures subsequently repaired. Full locked backend diagnostic still running.",
+    "Source 89c8670e: all 868 backend test files assigned once across four isolated locked-Python groups: 14900 passed, 107 failed, 30 skipped. Exact full frontend: 4064 passed, 32 failed; the same 32 failed nodeids reproduce on frozen main b535eca9. Repaired strict-margin/MTM, registry revision, expiry/clock and tenant-protection fixture contracts and previous-stop failure detail; all original 107 failed backend nodeids now pass. Full resulting-source grouped rerun pending. Logs and hashes saved under docs/qa/2026-11-26/arc-verification-89c8670e.",
+    "Final b7eeed2c grouped verification: 15006 passed, one stale release-hardening cache-injection test failed, 30 skipped. Three groups passed completely. Correct the remaining fixture to use positions.register and rerun its whole module and affected group; retain old failure logs. Production code is unchanged by this final fixture correction.",
+    "Final selected backend groups: 15007 passed, 30 skipped across all 868 files; group 0 passed at 84c84017 after the final fixture correction, unchanged groups 1\u20133 passed at b7eeed2c. Preserved remote CSP commit 473162cc; backend tree unchanged. Full frontend at 473162cc: 4065 passed/31 failed, no candidate-only failure versus main; current build passed. Static gateway 6 passed, release compatibility 100 passed. Logs/hashes and exact source boundaries saved in arc-verification-final. Formal 0/61, economic 0/4; no qualifying receipts created.",
+    "Live tracker f4b6a29494f7 created on the configured host; user authorizes development deployment, waiving CI/CD and independent review only.",
+    "26 November host checks: backend da354780 healthy, frontend-only compatibility refused SOURCE_OR_CONTRACT_CHANGED_backend; existing rollback 2026-11-25 restore FAILED three checksum checks. Local exposure 0 positions/0 unresolved intents; live broker UNKNOWN due missing/expired token. Existing SAFE_MODE and initialized global HALTED preserved. Publisher exited 2 below 2 GiB reserve. Browser Chromium 18 passed; current production build passed.",
+    "Final full frontend source: 4096 passed in 445 files, zero failures; build/typecheck passed; 18 Chromium browser cases passed; exact-value stylesheet equivalence passed and design budgets unchanged. Full logs/hashes in arc-deployment-readiness. Host refusal is genuine external recovery work; not deployed.",
+    "Follow-up: reproduced 4 terminal-mark/economic-scoring failures and rapid-click duplicate request. Repaired terminal open-position accounting and synchronous request dedup; full current worktree backend 15011 passed/30 skipped over all 868 files in four groups, frontend 4098 passed/445 files, build/typecheck passed, Chromium18 and WebKit18 passed. New storage bootstrap security8 passed, real card SQLite concurrent/crash and lock/unlock/remount checks passed. User reconnected Kite; host local/broker exposure0, SAFE_MODE+HALTED preserved. Fresh rollback restore PASSED3184885 rows/2 databases, maintenance_restart_allowedtrue. Card copy in progress; no service switch or updated-source deployment yet.",
+    "Card same-version migration verified with all four services and actual DB/Python on encrypted volume; original installation/local TV edit retained. Stopped DB copies matched SHA256/integrity,5428tracked files matched; authenticated PCR Desk reload and public/local health passed. Actual wrong-volume systemd start refused. Both Dockerfiles at933dc59b built and runtime smoke passed; backend productionauth401 and clean shutdown with loopback-only/no realcredentials; nginx served exact index/build bytes. Seven exact source software criterion receipts and seven CAGR boundary checks saved; full formal0/61, economics0/4 INCONCLUSIVE freshly reconciled. CI/review waived; no candidate merge/deploy/live activation."
   ],
-  "reconciliation": "Find or create the live Arc To-do item, save implementation progress and verification results, and read back the real ID."
+  "reconciliation": "Reconciled: created and read back live KITE To-do f4b6a29494f7 on the actual configured host. Continue saving this task and PR #861; preserve pending-reference history.",
+  "pr_url": "https://github.com/nageshmadaram/sterling/pull/861",
+  "commits": [
+    "89c8670e77f79751d3de1398b284c5ee943f4346",
+    "b7eeed2c6476ee417a52da29d15d12a2251afaca",
+    "84c84017a72b9a69a787d51f34aeed1848be56f7",
+    "473162cc724507401467f100a56192da1a58eb3b"
+  ],
+  "todo_id": "f4b6a29494f7"
+}
+```
+
+
+## Isolated observation verification — 26 November 2026
+
+```sterling-work-record
+{
+  "id": "pending:arc-isolated-observation-verification-20261126",
+  "status": "pending",
+  "title": "Independently verify replay observation chronology at PR 861",
+  "branch": "arc/integrated-regression-candidate-20261125",
+  "goal": "Run contained exact-source observation tests and repair reproduced chronology defects.",
+  "scope": "Generic research replay validation and disposable regression fixtures; draft PR #861 only.",
+  "blocker": "Current user prohibits production storage access; live To-do f4b6a29494f7 cannot be updated without accessing its production database. Cloud workspace is not included in free plan and will not be woken.",
+  "plan": [
+    "Recover remote source and canonical registers.",
+    "Run network-isolated tests with synthetic fixtures and temporary state.",
+    "Repair only reproduced source gaps; publish with expected-head protection and verify readback."
+  ],
+  "verification": [
+    "1. Inspect PR #861 source SHA and attached test log hashes.",
+    "2. Run observation fixtures with isolated temporary state; overlapping observation windows must refuse."
+  ],
+  "validation": [
+    "Recovered remote head 1ae03bf5d251bfd3b3a2127182a8b51779496e17. Actual Python3.14 isolated tests: before18passed/2failed, after123passed, final253passed in9modules. Logs/source hashes committed in arc-overlap-verification. Formal0/61, economics0/4 unchanged. PR861 draft; no merge/deployment. Counts overlap; historical locked3.12 results not rerun.",
+    "Existing local checkout is active in another run; independent shared-object clone created without changing that checkout. No production storage, broker, service or safety access."
+  ],
+  "reconciliation": "When production tracker access is explicitly authorized, update existing f4b6a29494f7 with these results and read back. Preserve this deferred record."
 }
 ```

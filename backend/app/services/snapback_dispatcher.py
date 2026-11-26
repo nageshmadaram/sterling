@@ -210,7 +210,7 @@ def origination_blockers(uid: str, cfg: Any, *, account_id: str = "", auto: bool
     Empty means origination may proceed. Reads durable state only; never the broker.
     """
     from app.core import lane_registry
-    from app.services.snapback_plan_producer import _HORIZON_OF_LANE, lane_for
+    from app.services.snapback_plan_producer import _HORIZON_OF_LANE, lane_for, unsupported_config_reasons
 
     out: List[str] = []
     if not bool(getattr(cfg, "enabled", False)):
@@ -223,9 +223,8 @@ def origination_blockers(uid: str, cfg: Any, *, account_id: str = "", auto: bool
         out.append("kill_switch")
 
     lane = lane_for(cfg)
-    if lane is None:
-        out.append("lane_not_supported")
-    else:
+    out.extend(reason for reason in unsupported_config_reasons(cfg) if reason not in out)
+    if lane is not None:
         try:
             decision = lane_registry.may_originate("snapback", _HORIZON_OF_LANE[lane])
             if not decision.allowed:
@@ -247,8 +246,6 @@ def origination_blockers(uid: str, cfg: Any, *, account_id: str = "", auto: bool
         out.append(f"book_unreadable:{type(exc).__name__}")
 
     if lane is not None and lane != "swing":
-        from app.engines.snapback.intraday import unsupported_entry_filters
-        out.extend(f"unsupported_entry_filter:{name}" for name in unsupported_entry_filters(cfg))
         try:
             from app.services import snapback_live_positions
 

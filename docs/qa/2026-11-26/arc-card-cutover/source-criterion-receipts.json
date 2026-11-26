@@ -1,0 +1,338 @@
+{
+  "schema_version": 1,
+  "candidate_commit": "933dc59be686e7873b78e3a5ecfdb8f32d0920ee",
+  "local_criteria_verified": 7,
+  "full_formal_closures": 0,
+  "economic_acceptances": 0,
+  "receipts": [
+    {
+      "record": "ARC-RCA-003",
+      "canonical_acceptance_criterion": "Per-instrument ledger and aggregate exposure; otherwise unsupported.",
+      "source_commit": "933dc59be686e7873b78e3a5ecfdb8f32d0920ee",
+      "source_sha256": {
+        "backend/app/api/v1/endpoints/backtest.py": "977ce34bfa7ef1a1da7adf00dc984fadf13b183564f1bca274a5fe7bdd76b9c4"
+      },
+      "scope": "LOCAL_SOFTWARE_CRITERION",
+      "result": "VERIFIED_LOCAL_CRITERION",
+      "review": "WAIVED_BY_USER; no independent attestation",
+      "test_cases": [
+        {
+          "classname": "tests.api.test_unified_backtest_api",
+          "name": "test_unified_rejects_fake_multi_instrument_run",
+          "outcome": "PASSED",
+          "evidence": "backend-shard-3.xml",
+          "evidence_sha256": "52a773ef2f29d1e4248dc55d9c334d20fa622d895c8c04a4e26ea4af3d623aac",
+          "committed_evidence_path": "docs/qa/2026-11-26/arc-followup-verification/backend-shard-3.xml.gz"
+        },
+        {
+          "file": "frontend/src/components/backtest/__tests__/UnifiedBacktestPane.test.tsx",
+          "name": "UnifiedBacktestPane keeps unsupported portfolio scopes unavailable",
+          "outcome": "PASSED",
+          "evidence": "closure-ui-results.json",
+          "evidence_sha256": "f029327560e5db4f084a15413b50cbb88252b47498578682ad87ee43e10f45e4",
+          "committed_evidence_path": "docs/qa/2026-11-26/arc-followup-verification/closure-ui-results.json"
+        }
+      ],
+      "conclusion": "Unsupported portfolio requests fail explicitly; no per-instrument portfolio implementation is claimed.",
+      "full_formal_issue_closure": false,
+      "remaining": "Exact candidate target-host/operator acceptance remains unperformed; current authenticated host runs older backend da354780. No runtime AcceptanceRegister import or deployment/trading authorization."
+    },
+    {
+      "record": "ARC-RCA-014",
+      "canonical_acceptance_criterion": "One obvious action and in-flight dedup.",
+      "source_commit": "933dc59be686e7873b78e3a5ecfdb8f32d0920ee",
+      "source_sha256": {
+        "frontend/src/components/backtest/UnifiedBacktestPane.tsx": "c82bd157ad7367e11ecc7acc75bc9c271650a21c7b83823df1d016e606a3494c"
+      },
+      "scope": "LOCAL_SOFTWARE_CRITERION",
+      "result": "VERIFIED_LOCAL_CRITERION",
+      "review": "WAIVED_BY_USER; no independent attestation",
+      "test_cases": [
+        {
+          "file": "frontend/src/components/backtest/__tests__/UnifiedBacktestPane.test.tsx",
+          "name": "UnifiedBacktestPane renders strategy selector, universe scopes, contracts options, and run button",
+          "outcome": "PASSED",
+          "evidence": "closure-ui-results.json",
+          "evidence_sha256": "f029327560e5db4f084a15413b50cbb88252b47498578682ad87ee43e10f45e4",
+          "committed_evidence_path": "docs/qa/2026-11-26/arc-followup-verification/closure-ui-results.json"
+        },
+        {
+          "file": "frontend/src/components/backtest/__tests__/UnifiedBacktestPane.test.tsx",
+          "name": "UnifiedBacktestPane deduplicates rapid submissions until the request settles",
+          "outcome": "PASSED",
+          "evidence": "closure-ui-results.json",
+          "evidence_sha256": "f029327560e5db4f084a15413b50cbb88252b47498578682ad87ee43e10f45e4",
+          "committed_evidence_path": "docs/qa/2026-11-26/arc-followup-verification/closure-ui-results.json"
+        }
+      ],
+      "conclusion": "One run action; synchronous in-flight ownership prevents rapid duplicate submissions through request settlement.",
+      "full_formal_issue_closure": false,
+      "remaining": "Exact candidate target-host/operator acceptance remains unperformed; current authenticated host runs older backend da354780. No runtime AcceptanceRegister import or deployment/trading authorization."
+    },
+    {
+      "record": "ARC-RCA-021",
+      "canonical_acceptance_criterion": "True elapsed calendar dates, no out-of-scope df.",
+      "source_commit": "933dc59be686e7873b78e3a5ecfdb8f32d0920ee",
+      "source_sha256": {
+        "backend/app/engines/backtest/unified_engine.py": "795014debff72b0eb312bf5b3a58d4c4f0a6c02d357cce57b7f43071acf3e9cb"
+      },
+      "scope": "LOCAL_SOFTWARE_CRITERION",
+      "result": "VERIFIED_LOCAL_CRITERION",
+      "review": "WAIVED_BY_USER; no independent attestation",
+      "test_cases": [
+        {
+          "classname": "tests.engines.test_unified_backtest",
+          "name": "test_cagr_uses_actual_calendar_duration",
+          "outcome": "PASSED",
+          "evidence": "backend-shard-1.xml",
+          "evidence_sha256": "5ae0c8c28ab3cefaf1515460e494376e7d16267715f089a8c79f81cb9a48d17f",
+          "committed_evidence_path": "docs/qa/2026-11-26/arc-followup-verification/backend-shard-1.xml.gz"
+        },
+        {
+          "classname": "tests.engines.test_unified_backtest",
+          "name": "test_cagr_overflow_is_not_false_zero",
+          "outcome": "PASSED",
+          "evidence": "backend-shard-1.xml",
+          "evidence_sha256": "5ae0c8c28ab3cefaf1515460e494376e7d16267715f089a8c79f81cb9a48d17f",
+          "committed_evidence_path": "docs/qa/2026-11-26/arc-followup-verification/backend-shard-1.xml.gz"
+        }
+      ],
+      "conclusion": "Actual elapsed calendar dates; finite annualization or null. Seven additional date/exhaustion/public-input boundary probes passed.",
+      "full_formal_issue_closure": false,
+      "remaining": "Exact candidate target-host/operator acceptance remains unperformed; current authenticated host runs older backend da354780. No runtime AcceptanceRegister import or deployment/trading authorization."
+    },
+    {
+      "record": "ARC-RCA-022",
+      "canonical_acceptance_criterion": "Correct sample frequency; undefined ratios not sentinels.",
+      "source_commit": "933dc59be686e7873b78e3a5ecfdb8f32d0920ee",
+      "source_sha256": {
+        "backend/app/engines/backtest/unified_engine.py": "795014debff72b0eb312bf5b3a58d4c4f0a6c02d357cce57b7f43071acf3e9cb"
+      },
+      "scope": "LOCAL_SOFTWARE_CRITERION",
+      "result": "VERIFIED_LOCAL_CRITERION",
+      "review": "WAIVED_BY_USER; no independent attestation",
+      "test_cases": [
+        {
+          "classname": "tests.engines.test_unified_backtest",
+          "name": "test_session_ratios_use_flat_sessions_and_downside_rms",
+          "outcome": "PASSED",
+          "evidence": "backend-shard-1.xml",
+          "evidence_sha256": "5ae0c8c28ab3cefaf1515460e494376e7d16267715f089a8c79f81cb9a48d17f",
+          "committed_evidence_path": "docs/qa/2026-11-26/arc-followup-verification/backend-shard-1.xml.gz"
+        },
+        {
+          "classname": "tests.engines.test_unified_backtest",
+          "name": "test_metrics_distinguish_break_even_and_undefined_ratios[pnls0-expected0]",
+          "outcome": "PASSED",
+          "evidence": "backend-shard-1.xml",
+          "evidence_sha256": "5ae0c8c28ab3cefaf1515460e494376e7d16267715f089a8c79f81cb9a48d17f",
+          "committed_evidence_path": "docs/qa/2026-11-26/arc-followup-verification/backend-shard-1.xml.gz"
+        },
+        {
+          "classname": "tests.engines.test_unified_backtest",
+          "name": "test_metrics_distinguish_break_even_and_undefined_ratios[pnls1-expected1]",
+          "outcome": "PASSED",
+          "evidence": "backend-shard-1.xml",
+          "evidence_sha256": "5ae0c8c28ab3cefaf1515460e494376e7d16267715f089a8c79f81cb9a48d17f",
+          "committed_evidence_path": "docs/qa/2026-11-26/arc-followup-verification/backend-shard-1.xml.gz"
+        },
+        {
+          "classname": "tests.engines.test_unified_backtest",
+          "name": "test_metrics_distinguish_break_even_and_undefined_ratios[pnls2-expected2]",
+          "outcome": "PASSED",
+          "evidence": "backend-shard-1.xml",
+          "evidence_sha256": "5ae0c8c28ab3cefaf1515460e494376e7d16267715f089a8c79f81cb9a48d17f",
+          "committed_evidence_path": "docs/qa/2026-11-26/arc-followup-verification/backend-shard-1.xml.gz"
+        },
+        {
+          "classname": "tests.engines.test_unified_backtest",
+          "name": "test_metrics_distinguish_break_even_and_undefined_ratios[pnls3-expected3]",
+          "outcome": "PASSED",
+          "evidence": "backend-shard-1.xml",
+          "evidence_sha256": "5ae0c8c28ab3cefaf1515460e494376e7d16267715f089a8c79f81cb9a48d17f",
+          "committed_evidence_path": "docs/qa/2026-11-26/arc-followup-verification/backend-shard-1.xml.gz"
+        },
+        {
+          "classname": "tests.engines.test_unified_backtest",
+          "name": "test_undefined_session_ratios_are_null",
+          "outcome": "PASSED",
+          "evidence": "backend-shard-1.xml",
+          "evidence_sha256": "5ae0c8c28ab3cefaf1515460e494376e7d16267715f089a8c79f81cb9a48d17f",
+          "committed_evidence_path": "docs/qa/2026-11-26/arc-followup-verification/backend-shard-1.xml.gz"
+        }
+      ],
+      "conclusion": "Session-end equity sampling includes flat sessions, downside RMS and explicit null undefined ratios; break-even trades remain separate.",
+      "full_formal_issue_closure": false,
+      "remaining": "Exact candidate target-host/operator acceptance remains unperformed; current authenticated host runs older backend da354780. No runtime AcceptanceRegister import or deployment/trading authorization."
+    },
+    {
+      "record": "ARC-RCA-048",
+      "canonical_acceptance_criterion": "Trader-readable labels.",
+      "source_commit": "933dc59be686e7873b78e3a5ecfdb8f32d0920ee",
+      "source_sha256": {
+        "frontend/src/components/GammaMoveSettings.tsx": "12476ec96350160b8f25062972ae35611165aaaceca42c310fc4a01cfad3a8fe"
+      },
+      "scope": "LOCAL_SOFTWARE_CRITERION",
+      "result": "VERIFIED_LOCAL_CRITERION",
+      "review": "WAIVED_BY_USER; no independent attestation",
+      "test_cases": [
+        {
+          "file": "frontend/src/components/__tests__/GammaMoveSettings.test.tsx",
+          "name": "explains reference checks without opaque gate identifiers",
+          "outcome": "PASSED",
+          "evidence": "closure-ui-results.json",
+          "evidence_sha256": "f029327560e5db4f084a15413b50cbb88252b47498578682ad87ee43e10f45e4",
+          "committed_evidence_path": "docs/qa/2026-11-26/arc-followup-verification/closure-ui-results.json"
+        },
+        {
+          "file": "frontend/src/components/__tests__/GammaMoveSettings.test.tsx",
+          "name": "displays the server effective strike count instead of a conflicting saved value",
+          "outcome": "PASSED",
+          "evidence": "closure-ui-results.json",
+          "evidence_sha256": "f029327560e5db4f084a15413b50cbb88252b47498578682ad87ee43e10f45e4",
+          "committed_evidence_path": "docs/qa/2026-11-26/arc-followup-verification/closure-ui-results.json"
+        }
+      ],
+      "conclusion": "Rendered component labels explain reference checks in trader language and show server-effective fixed strike count.",
+      "full_formal_issue_closure": false,
+      "remaining": "Exact candidate target-host/operator acceptance remains unperformed; current authenticated host runs older backend da354780. No runtime AcceptanceRegister import or deployment/trading authorization."
+    },
+    {
+      "record": "ARC-RCA-054",
+      "canonical_acceptance_criterion": "Rerun fixture failure; retain fail-closed behavior.",
+      "source_commit": "933dc59be686e7873b78e3a5ecfdb8f32d0920ee",
+      "source_sha256": {
+        "backend/app/services/snapback_backup.py": "38107a2388b3624b9d853cf87b8c7e41eedfd908aa0b1e9d3f55cd4cfda0ce7d"
+      },
+      "scope": "LOCAL_SOFTWARE_CRITERION",
+      "result": "VERIFIED_LOCAL_CRITERION",
+      "review": "WAIVED_BY_USER; no independent attestation",
+      "test_cases": [
+        {
+          "classname": "tests.unit.test_snapback_backup",
+          "name": "test_backup_uses_sqlite_consistent_snapshot_while_wal_db_is_open",
+          "outcome": "PASSED",
+          "evidence": "backend-shard-1.xml",
+          "evidence_sha256": "5ae0c8c28ab3cefaf1515460e494376e7d16267715f089a8c79f81cb9a48d17f",
+          "committed_evidence_path": "docs/qa/2026-11-26/arc-followup-verification/backend-shard-1.xml.gz"
+        },
+        {
+          "classname": "tests.unit.test_snapback_backup",
+          "name": "test_restore_round_trip_recovers_complete_database",
+          "outcome": "PASSED",
+          "evidence": "backend-shard-1.xml",
+          "evidence_sha256": "5ae0c8c28ab3cefaf1515460e494376e7d16267715f089a8c79f81cb9a48d17f",
+          "committed_evidence_path": "docs/qa/2026-11-26/arc-followup-verification/backend-shard-1.xml.gz"
+        },
+        {
+          "classname": "tests.unit.test_snapback_backup",
+          "name": "test_restore_rejects_corrupted_backup_and_does_not_replace_destination",
+          "outcome": "PASSED",
+          "evidence": "backend-shard-1.xml",
+          "evidence_sha256": "5ae0c8c28ab3cefaf1515460e494376e7d16267715f089a8c79f81cb9a48d17f",
+          "committed_evidence_path": "docs/qa/2026-11-26/arc-followup-verification/backend-shard-1.xml.gz"
+        },
+        {
+          "classname": "tests.unit.test_snapback_backup",
+          "name": "test_missing_source_database_fails_closed",
+          "outcome": "PASSED",
+          "evidence": "backend-shard-1.xml",
+          "evidence_sha256": "5ae0c8c28ab3cefaf1515460e494376e7d16267715f089a8c79f81cb9a48d17f",
+          "committed_evidence_path": "docs/qa/2026-11-26/arc-followup-verification/backend-shard-1.xml.gz"
+        },
+        {
+          "classname": "tests.unit.test_snapback_backup",
+          "name": "test_malformed_checksum_refuses_restore_without_touching_destination[]",
+          "outcome": "PASSED",
+          "evidence": "backend-shard-1.xml",
+          "evidence_sha256": "5ae0c8c28ab3cefaf1515460e494376e7d16267715f089a8c79f81cb9a48d17f",
+          "committed_evidence_path": "docs/qa/2026-11-26/arc-followup-verification/backend-shard-1.xml.gz"
+        },
+        {
+          "classname": "tests.unit.test_snapback_backup",
+          "name": "test_malformed_checksum_refuses_restore_without_touching_destination[   ]",
+          "outcome": "PASSED",
+          "evidence": "backend-shard-1.xml",
+          "evidence_sha256": "5ae0c8c28ab3cefaf1515460e494376e7d16267715f089a8c79f81cb9a48d17f",
+          "committed_evidence_path": "docs/qa/2026-11-26/arc-followup-verification/backend-shard-1.xml.gz"
+        },
+        {
+          "classname": "tests.unit.test_snapback_backup",
+          "name": "test_malformed_checksum_refuses_restore_without_touching_destination[invalid]",
+          "outcome": "PASSED",
+          "evidence": "backend-shard-1.xml",
+          "evidence_sha256": "5ae0c8c28ab3cefaf1515460e494376e7d16267715f089a8c79f81cb9a48d17f",
+          "committed_evidence_path": "docs/qa/2026-11-26/arc-followup-verification/backend-shard-1.xml.gz"
+        },
+        {
+          "classname": "tests.unit.test_snapback_backup",
+          "name": "test_malformed_checksum_refuses_restore_without_touching_destination[zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz]",
+          "outcome": "PASSED",
+          "evidence": "backend-shard-1.xml",
+          "evidence_sha256": "5ae0c8c28ab3cefaf1515460e494376e7d16267715f089a8c79f81cb9a48d17f",
+          "committed_evidence_path": "docs/qa/2026-11-26/arc-followup-verification/backend-shard-1.xml.gz"
+        },
+        {
+          "classname": "tests.unit.test_snapback_backup",
+          "name": "test_malformed_checksum_refuses_restore_without_touching_destination[\\xff]",
+          "outcome": "PASSED",
+          "evidence": "backend-shard-1.xml",
+          "evidence_sha256": "5ae0c8c28ab3cefaf1515460e494376e7d16267715f089a8c79f81cb9a48d17f",
+          "committed_evidence_path": "docs/qa/2026-11-26/arc-followup-verification/backend-shard-1.xml.gz"
+        },
+        {
+          "classname": "tests.unit.test_snapback_backup",
+          "name": "test_restore_rejects_valid_sqlite_substituted_during_copy",
+          "outcome": "PASSED",
+          "evidence": "backend-shard-1.xml",
+          "evidence_sha256": "5ae0c8c28ab3cefaf1515460e494376e7d16267715f089a8c79f81cb9a48d17f",
+          "committed_evidence_path": "docs/qa/2026-11-26/arc-followup-verification/backend-shard-1.xml.gz"
+        }
+      ],
+      "conclusion": "Actual imported fixture suite proves consistent WAL snapshot, round-trip restore and refusal of corrupt/missing/substituted input without replacing destination.",
+      "full_formal_issue_closure": false,
+      "remaining": "Exact candidate target-host/operator acceptance remains unperformed; current authenticated host runs older backend da354780. No runtime AcceptanceRegister import or deployment/trading authorization."
+    },
+    {
+      "record": "ARC-RCA-057",
+      "canonical_acceptance_criterion": "Five -10 losses on 100: reported 44.44% vs 50%. Include opening equity; block/cluster resampling or qualify IID.",
+      "source_commit": "933dc59be686e7873b78e3a5ecfdb8f32d0920ee",
+      "source_sha256": {
+        "backend/app/engines/backtest/unified_engine.py": "795014debff72b0eb312bf5b3a58d4c4f0a6c02d357cce57b7f43071acf3e9cb"
+      },
+      "scope": "LOCAL_SOFTWARE_CRITERION",
+      "result": "VERIFIED_LOCAL_CRITERION",
+      "review": "WAIVED_BY_USER; no independent attestation",
+      "test_cases": [
+        {
+          "classname": "tests.engines.test_unified_backtest",
+          "name": "test_monte_carlo_drawdown_includes_starting_equity",
+          "outcome": "PASSED",
+          "evidence": "backend-shard-1.xml",
+          "evidence_sha256": "5ae0c8c28ab3cefaf1515460e494376e7d16267715f089a8c79f81cb9a48d17f",
+          "committed_evidence_path": "docs/qa/2026-11-26/arc-followup-verification/backend-shard-1.xml.gz"
+        },
+        {
+          "classname": "tests.engines.test_unified_backtest",
+          "name": "test_bootstrap_resamples_contiguous_nonwrapping_blocks",
+          "outcome": "PASSED",
+          "evidence": "backend-shard-1.xml",
+          "evidence_sha256": "5ae0c8c28ab3cefaf1515460e494376e7d16267715f089a8c79f81cb9a48d17f",
+          "committed_evidence_path": "docs/qa/2026-11-26/arc-followup-verification/backend-shard-1.xml.gz"
+        },
+        {
+          "classname": "tests.engines.test_unified_backtest",
+          "name": "test_monte_carlo_does_not_mutate_numpy_global_rng",
+          "outcome": "PASSED",
+          "evidence": "backend-shard-1.xml",
+          "evidence_sha256": "5ae0c8c28ab3cefaf1515460e494376e7d16267715f089a8c79f81cb9a48d17f",
+          "committed_evidence_path": "docs/qa/2026-11-26/arc-followup-verification/backend-shard-1.xml.gz"
+        }
+      ],
+      "conclusion": "Five -10 losses on 100 report 50% drawdown; resampling uses contiguous nonwrapping blocks and a deterministic local RNG.",
+      "full_formal_issue_closure": false,
+      "remaining": "Exact candidate target-host/operator acceptance remains unperformed; current authenticated host runs older backend da354780. No runtime AcceptanceRegister import or deployment/trading authorization."
+    }
+  ],
+  "scope_boundary": "Per-criterion local software evidence; deliberately not a fabricated full dossier, G0-G9 or economic VERIFIED receipt. No actual broker fills, incident lineage, physical-device or target deployment proof inferred from fixture results."
+}

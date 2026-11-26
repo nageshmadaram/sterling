@@ -122,3 +122,15 @@ def test_watch_rows_carry_no_entry_gate_and_held_contracts_are_blocked(monkeypat
     )
     assert "entry_gate" not in rows[0]
     assert rows[1]["entry_gate"]["code"] in {"already_holding", "signal_stale"}
+
+
+@pytest.mark.parametrize("paper", [True, False])
+def test_master_entry_switch_blocks_all_gamma_transports(paper):
+    gate = _gate(1, paper=paper, live_enabled=False)
+    assert gate["eligible"] is False
+    assert gate["code"] == "live_execution_disabled"
+
+
+@pytest.mark.parametrize("mode", [0, 1, "false", "true"])
+def test_non_boolean_gamma_transport_mode_is_unknown(mode):
+    assert _gate(1, paper=mode)["code"] == "broker_mode_unknown"

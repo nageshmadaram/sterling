@@ -1,0 +1,15 @@
+{
+  "source_sha": "84c84017a72b9a69a787d51f34aeed1848be56f7",
+  "runtime_source_unchanged_from": "b7eeed2c6476ee417a52da29d15d12a2251afaca",
+  "changed_paths": [
+    "backend/tests/unit/test_release_hardening_contracts.py",
+    "docs/ai/pending-tracking-updates.md"
+  ],
+  "rerun_group": 0,
+  "unchanged_groups": [
+    1,
+    2,
+    3
+  ],
+  "file_count": 217
+}

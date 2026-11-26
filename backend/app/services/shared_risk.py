@@ -168,14 +168,23 @@ def sizing_inputs(uid, capital, risk_pct):
 
 def committed_value(request, capital_required):
     """Margin is not a notional cap; retain the order's executable ceiling."""
-    capital = float(capital_required or 0)
-    price = float(getattr(request, "price", 0) or 0)
-    quantity = float(request.quantity)
-    if not all(isfinite(v) and v >= 0 for v in (capital, price, quantity)):
+    from app.core.quantities import exact_quantity
+
+    raw_price = getattr(request, "price", 0)
+    if isinstance(capital_required, bool) or isinstance(raw_price, bool):
+        return float("nan")
+    try:
+        capital = float(0 if capital_required is None else capital_required)
+        price = float(0 if raw_price is None else raw_price)
+    except (TypeError, ValueError, OverflowError):
+        return float("nan")
+    quantity = exact_quantity(request.quantity)
+    if not quantity or not all(isfinite(v) and v >= 0 for v in (capital, price)):
         return float("nan")
     if str(request.symbol).upper().endswith("FUT") and price <= 0:
         return float("nan")
-    return max(capital, price * quantity)
+    notional = price * quantity
+    return max(capital, notional) if isfinite(notional) else float("nan")
 
 
 def entry_refusal(request, order_value, *, ignore_intent_key=""):
@@ -215,23 +224,21 @@ def entry_refusal(request, order_value, *, ignore_intent_key=""):
         return "Shared per-trade risk cap exceeded"
     if cfg.allocation_inr is not None:
         from app.services.kite_engine.order_journal import (
-            CAPITAL_HOLDING_PREDICATE,
-            CAPITAL_HOLDING_STATES,
+            CAPITAL_HOLD_FILTER,
+            CAPITAL_HOLD_STATES,
         )
 
-        # Projection persists inventory before acknowledging its journal version.
-        # Read reservations first so a concurrent acknowledgement cannot put a
-        # fill outside both snapshots. Brief overlap is counted conservatively.
+        # Read holds before inventory. A projection acknowledged between reads
+        # can conservatively count twice, but must never disappear from both.
         with db._conn() as conn:
             reservations = conn.execute(
                 f"""SELECT capital_required,payload_json,symbol FROM kite_order_intents
-                WHERE uid=? AND account_id=? AND intent_key<>?
-                AND {CAPITAL_HOLDING_PREDICATE}""",
+                    WHERE uid=? AND account_id=? AND intent_key<>? AND {CAPITAL_HOLD_FILTER}""",
                 (
                     request.uid,
                     request.account_id,
                     ignore_intent_key,
-                    *CAPITAL_HOLDING_STATES,
+                    *CAPITAL_HOLD_STATES,
                 ),
             ).fetchall()
         gross = open_gross_exposure(_read_inventory(request))
@@ -239,7 +246,12 @@ def entry_refusal(request, order_value, *, ignore_intent_key=""):
             return "Shared allocation: account exposure is unreadable"
         pending = 0.0
         for row in reservations:
-            payload = json.loads(row[1] or "{}")
+            try:
+                payload = json.loads(row[1] or "{}")
+            except (TypeError, ValueError):
+                return "Shared allocation: reservations are unreadable"
+            if not isinstance(payload, dict):
+                return "Shared allocation: reservations are unreadable"
             # Legacy futures reservations lack a verified notional ceiling.
             # Reconcile them before authorizing more exposure under a new cap.
             if (
@@ -247,8 +259,16 @@ def entry_refusal(request, order_value, *, ignore_intent_key=""):
                 and "_shared_committed_value" not in payload
             ):
                 return "Shared allocation: futures reservation notional is unreadable"
-            capital = float(row[0] or 0)
-            notional = float(payload.get("_shared_committed_value", capital))
+            try:
+                if row[0] is None or isinstance(row[0], bool):
+                    return "Shared allocation: reservations are unreadable"
+                capital = float(row[0])
+                raw_notional = payload.get("_shared_committed_value", capital)
+                if isinstance(raw_notional, bool):
+                    return "Shared allocation: reservations are unreadable"
+                notional = float(raw_notional)
+            except (TypeError, ValueError, OverflowError):
+                return "Shared allocation: reservations are unreadable"
             if not all(isfinite(v) and v >= 0 for v in (capital, notional)):
                 return "Shared allocation: reservations are unreadable"
             pending += max(capital, notional)
@@ -272,10 +292,24 @@ def bounded_quantity(uid, strategy, quantity, unit_price, lot_size):
     caps = [v for v in (cfg.allocation_inr, cfg.per_trade_risk_inr) if v is not None]
     if not caps:
         return quantity
-    if not isfinite(unit_price) or unit_price <= 0 or lot_size <= 0:
+    from app.core.quantities import exact_quantity
+
+    quantity = exact_quantity(quantity)
+    lot_size = exact_quantity(lot_size)
+    if not quantity or not lot_size or isinstance(unit_price, bool):
         return 0
-    maximum = int(min(caps) // (unit_price * lot_size)) * lot_size
-    return min(int(quantity) // lot_size * lot_size, maximum)
+    try:
+        lot_cost = float(unit_price) * lot_size
+    except (TypeError, ValueError, OverflowError):
+        return 0
+    if not isfinite(lot_cost) or lot_cost <= 0:
+        return 0
+    # Bound by requested lots first, avoiding overflow of cap / tiny lot cost.
+    requested_lots = quantity // lot_size
+    if requested_lots * lot_cost <= min(caps):
+        return requested_lots * lot_size
+    maximum_lots = int(min(caps) // lot_cost)
+    return min(requested_lots, maximum_lots) * lot_size
 
 
 def daily_loss_limit(uid, capital, local_pct):

@@ -3,7 +3,7 @@
 # the two versions disagree about what `include_router` puts in app.routes.
 # Tested pair: fastapi 0.141.1 + starlette 1.6.0 (CI) and 0.136.1 + 1.0.0.
 fastapi>=0.115.0,<0.142.0
-starlette>=1.0.0,<1.7.0
+starlette>=1.10.0,<1.11.0
 uvicorn[standard]>=0.30.0
 pydantic>=2.7.0
 pydantic-settings>=2.3.0
@@ -13,7 +13,7 @@ numpy>=1.26.0
 python-dotenv>=1.0.0
 pytest>=8.0.0
 pytest-asyncio>=1.5.0
-anyio>=4.0.0
+anyio>=4.16.0
 scipy>=1.12.0
 freezegun>=1.4.0
 smartmoneyconcepts>=0.0.27

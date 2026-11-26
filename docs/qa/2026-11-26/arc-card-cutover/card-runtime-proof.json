@@ -1,0 +1,333 @@
+{
+  "executable": "/run/media/nageshmadaram/STERLING-CARD/Runtime/runtimes/py312-20261019-5dd83443/bin/python",
+  "prefix": "/run/media/nageshmadaram/STERLING-CARD/Runtime/runtimes/py312-20261019-5dd83443",
+  "base_prefix": "/run/media/nageshmadaram/STERLING-CARD/Runtime/recovered-python-312/cpython-3.12.13-linux-x86_64-gnu",
+  "locked_packages_verified": 73,
+  "packages": [
+    {
+      "package": "alembic",
+      "version": "1.20.0"
+    },
+    {
+      "package": "annotated-doc",
+      "version": "0.0.5"
+    },
+    {
+      "package": "annotated-types",
+      "version": "0.8.0"
+    },
+    {
+      "package": "anyio",
+      "version": "4.15.1"
+    },
+    {
+      "package": "argon2-cffi",
+      "version": "25.1.0"
+    },
+    {
+      "package": "argon2-cffi-bindings",
+      "version": "26.1.0"
+    },
+    {
+      "package": "asyncpg",
+      "version": "0.32.0"
+    },
+    {
+      "package": "attrs",
+      "version": "26.1.0"
+    },
+    {
+      "package": "certifi",
+      "version": "2026.10.23"
+    },
+    {
+      "package": "cffi",
+      "version": "2.1.1"
+    },
+    {
+      "package": "charset-normalizer",
+      "version": "3.5.2"
+    },
+    {
+      "package": "click",
+      "version": "8.5.1"
+    },
+    {
+      "package": "cryptography",
+      "version": "50.0.2"
+    },
+    {
+      "package": "fastapi",
+      "version": "0.141.1"
+    },
+    {
+      "package": "freezegun",
+      "version": "1.5.5"
+    },
+    {
+      "package": "h11",
+      "version": "0.16.0"
+    },
+    {
+      "package": "httpcore",
+      "version": "1.0.9"
+    },
+    {
+      "package": "httptools",
+      "version": "0.9.0"
+    },
+    {
+      "package": "httpx",
+      "version": "0.28.1"
+    },
+    {
+      "package": "idna",
+      "version": "3.20"
+    },
+    {
+      "package": "iniconfig",
+      "version": "2.3.1"
+    },
+    {
+      "package": "llvmlite",
+      "version": "0.50.0"
+    },
+    {
+      "package": "mako",
+      "version": "1.4.3"
+    },
+    {
+      "package": "markupsafe",
+      "version": "3.0.4"
+    },
+    {
+      "package": "numba",
+      "version": "0.68.1"
+    },
+    {
+      "package": "numpy",
+      "version": "2.5.3"
+    },
+    {
+      "package": "packaging",
+      "version": "26.3"
+    },
+    {
+      "package": "pandas",
+      "version": "3.1.0"
+    },
+    {
+      "package": "pluggy",
+      "version": "1.7.0"
+    },
+    {
+      "package": "pyarrow",
+      "version": "26.0.0"
+    },
+    {
+      "package": "pycparser",
+      "version": "3.0"
+    },
+    {
+      "package": "pydantic",
+      "version": "2.13.5"
+    },
+    {
+      "package": "pydantic-core",
+      "version": "2.46.5"
+    },
+    {
+      "package": "pydantic-settings",
+      "version": "2.15.0"
+    },
+    {
+      "package": "pygments",
+      "version": "2.21.0"
+    },
+    {
+      "package": "pyjwt",
+      "version": "2.15.1"
+    },
+    {
+      "package": "pytest",
+      "version": "9.1.1"
+    },
+    {
+      "package": "pytest-asyncio",
+      "version": "1.5.0"
+    },
+    {
+      "package": "python-dateutil",
+      "version": "2.9.0.post0"
+    },
+    {
+      "package": "python-dotenv",
+      "version": "1.2.4"
+    },
+    {
+      "package": "python-multipart",
+      "version": "0.0.33"
+    },
+    {
+      "package": "pyyaml",
+      "version": "6.0.3"
+    },
+    {
+      "package": "requests",
+      "version": "2.34.2"
+    },
+    {
+      "package": "scipy",
+      "version": "1.18.1"
+    },
+    {
+      "package": "six",
+      "version": "1.17.0"
+    },
+    {
+      "package": "smartmoneyconcepts",
+      "version": "0.0.27"
+    },
+    {
+      "package": "sqlalchemy",
+      "version": "2.1.8"
+    },
+    {
+      "package": "starlette",
+      "version": "1.6.0"
+    },
+    {
+      "package": "ta",
+      "version": "0.11.0"
+    },
+    {
+      "package": "typing-extensions",
+      "version": "4.16.0"
+    },
+    {
+      "package": "typing-inspection",
+      "version": "0.4.4"
+    },
+    {
+      "package": "urllib3",
+      "version": "2.8.0"
+    },
+    {
+      "package": "uvicorn",
+      "version": "0.54.0"
+    },
+    {
+      "package": "uvloop",
+      "version": "0.23.0"
+    },
+    {
+      "package": "watchfiles",
+      "version": "1.3.0"
+    },
+    {
+      "package": "websockets",
+      "version": "17.4"
+    },
+    {
+      "package": "pywebpush",
+      "version": "2.5.0"
+    },
+    {
+      "package": "py-vapid",
+      "version": "1.9.6"
+    },
+    {
+      "package": "http-ece",
+      "version": "1.2.1"
+    },
+    {
+      "package": "aiohttp",
+      "version": "3.14.5"
+    },
+    {
+      "package": "aiohappyeyeballs",
+      "version": "2.7.1"
+    },
+    {
+      "package": "aiosignal",
+      "version": "1.4.0"
+    },
+    {
+      "package": "frozenlist",
+      "version": "1.8.0"
+    },
+    {
+      "package": "multidict",
+      "version": "7.1.0"
+    },
+    {
+      "package": "propcache",
+      "version": "0.5.4"
+    },
+    {
+      "package": "yarl",
+      "version": "1.25.1"
+    },
+    {
+      "package": "apprise",
+      "version": "2.1.0"
+    },
+    {
+      "package": "markdown",
+      "version": "3.11.3"
+    },
+    {
+      "package": "oauthlib",
+      "version": "4.0.1"
+    },
+    {
+      "package": "requests-oauthlib",
+      "version": "2.0.0"
+    },
+    {
+      "package": "playwright",
+      "version": "1.65.2"
+    },
+    {
+      "package": "pyee",
+      "version": "16.0.2"
+    },
+    {
+      "package": "greenlet",
+      "version": "3.5.6"
+    }
+  ],
+  "relocated_path_files": [
+    "runtimes/py312-20261019-5dd83443/pyvenv.cfg",
+    "runtimes/py312-20261019-5dd83443/bin/py.test",
+    "runtimes/py312-20261019-5dd83443/bin/uvicorn",
+    "runtimes/py312-20261019-5dd83443/bin/cffi-gen-src",
+    "runtimes/py312-20261019-5dd83443/bin/playwright",
+    "runtimes/py312-20261019-5dd83443/bin/activate.nu",
+    "runtimes/py312-20261019-5dd83443/bin/dotenv",
+    "runtimes/py312-20261019-5dd83443/bin/websockets",
+    "runtimes/py312-20261019-5dd83443/bin/alembic",
+    "runtimes/py312-20261019-5dd83443/bin/markdown_py",
+    "runtimes/py312-20261019-5dd83443/bin/watchfiles",
+    "runtimes/py312-20261019-5dd83443/bin/f2py",
+    "runtimes/py312-20261019-5dd83443/bin/activate",
+    "runtimes/py312-20261019-5dd83443/bin/pygmentize",
+    "runtimes/py312-20261019-5dd83443/bin/fastapi",
+    "runtimes/py312-20261019-5dd83443/bin/idna",
+    "runtimes/py312-20261019-5dd83443/bin/pywebpush",
+    "runtimes/py312-20261019-5dd83443/bin/httpx",
+    "runtimes/py312-20261019-5dd83443/bin/mako-render",
+    "runtimes/py312-20261019-5dd83443/bin/normalizer",
+    "runtimes/py312-20261019-5dd83443/bin/numba",
+    "runtimes/py312-20261019-5dd83443/bin/pytest",
+    "runtimes/py312-20261019-5dd83443/bin/activate.bat",
+    "runtimes/py312-20261019-5dd83443/bin/python",
+    "runtimes/py312-20261019-5dd83443/bin/vapid",
+    "runtimes/py312-20261019-5dd83443/bin/activate.fish",
+    "runtimes/py312-20261019-5dd83443/bin/activate.csh",
+    "runtimes/py312-20261019-5dd83443/bin/apprise",
+    "runtimes/py312-20261019-5dd83443/bin/numpy-config",
+    "recovered-python-312/cpython-3.12-linux-x86_64-gnu",
+    "recovered-python-312/bin-shims/python3.12"
+  ]
+}

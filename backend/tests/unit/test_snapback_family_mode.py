@@ -167,8 +167,9 @@ async def test_snapback_stop_resize_holds_protection_capability(monkeypatch):
     monkeypatch.setattr(monitor.pstop, "move_stop", guarded_move)
     monkeypatch.setattr(monitor.state, "log", lambda *args, **kwargs: None)
 
-    p = SimpleNamespace(
-        account_id="acct-1",
+    from app.services.kite_engine import positions
+    p = positions.OpenPosition(
+        uid="u1", status=positions.OPEN, account_id="acct-1",
         gtt_id=99,
         qty=5,
         stop_premium=90.0,
@@ -180,7 +181,8 @@ async def test_snapback_stop_resize_holds_protection_capability(monkeypatch):
         target_premium=120.0,
         product="NRML",
     )
-    await monitor._resize_broker_stop(object(), "u1", p, 10)
+    positions.register(p)
+    await monitor._resize_broker_stop(SimpleNamespace(_account_id="acct-1", _is_paper=False), "u1", p, 10)
     assert seen["calls"] == 1
 
 
@@ -223,8 +225,8 @@ def test_snapback_lifecycle_declares_narrow_protection_intents():
     assert "arm-protection:" in arm
 
     manual_disarm = inspect.getsource(service.disarm_for_manual_exit)
-    assert "INTENT_REDUCE" in manual_disarm
-    assert "manual-exit-disarm:" in manual_disarm
+    assert "owning exit workflow" in manual_disarm
+    assert "cancel_stop" not in manual_disarm
 
 
 def test_family_mode_no_longer_suppresses_any_strategy_runner():

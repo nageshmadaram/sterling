@@ -376,7 +376,9 @@ class TestRejectedEntryLeavesNothingArmed:
         finally:
             kstate.log = original
 
-        assert any("could NOT be" in m for m in logged)
+        assert any("removal unconfirmed" in m for m in logged)
+        retained = pos.get("r2", "NIFTY24JUN24000CE")
+        assert retained.gtt_id == 555 and retained.protection_pending
 
 
 # ── 3. partial fills ─────────────────────────────────────────────────────────
@@ -2232,7 +2234,7 @@ class TestThePositionStoreSurvivesAnUnknownField:
             {"uid": "z1", "symbol": "NIFTY24JUN24100CE", "exchange": "NFO", "qty": 75,
              "status": _pos.OPEN},
         ])
-        monkeypatch.setattr(_pos.db, "get_config_strict", lambda k: saved)
+        _pos.db.set_config_strict("kite_engine_positions_z1", saved)
         _pos._positions.pop("z1", None)
 
         loaded = _pos._load("z1")
@@ -2247,7 +2249,7 @@ class TestThePositionStoreSurvivesAnUnknownField:
             "not a dict at all",
             {"uid": "z2", "symbol": "NIFTY24JUN24000CE", "exchange": "NFO", "qty": 75},
         ])
-        monkeypatch.setattr(_pos.db, "get_config_strict", lambda k: saved)
+        _pos.db.set_config_strict("kite_engine_positions_z2", saved)
         _pos._positions.pop("z2", None)
         _pos._unreadable.pop("z2", None)
 
@@ -2265,7 +2267,7 @@ class TestThePositionStoreSurvivesAnUnknownField:
             {"uid": "z2dup", "symbol": "NIFTY24JUN24000CE", "exchange": "NFO", "qty": 75},
             {"uid": "z2dup", "symbol": "NIFTY24JUN24000CE", "exchange": "NFO", "qty": 25},
         ])
-        monkeypatch.setattr(_pos.db, "get_config_strict", lambda k: saved)
+        _pos.db.set_config_strict("kite_engine_positions_z2dup", saved)
         _pos._positions.pop("z2dup", None)
         _pos._unreadable.pop("z2dup", None)
 
@@ -2742,6 +2744,34 @@ class TestClosedPositionsAreReconciled:
         assert client.cancelled == [555], "our trigger was left resting over nothing"
 
     @pytest.mark.asyncio
+    async def test_flat_unconfirmed_cancellation_retains_trigger_and_guard(self, monkeypatch):
+        from app.services.kite_engine import service as ksvc
+        self._open("flat-cancel-unknown")
+        client = _FakeClient(net_positions=self._net(0), cancel_error="network timeout")
+        cleared = []
+        monkeypatch.setattr(ksvc.state, "clear_auto_open", lambda uid, key: cleared.append(key))
+        await ksvc._reconcile_closed_positions(client, "flat-cancel-unknown")
+        pos.reset("flat-cancel-unknown")
+        held = pos.get("flat-cancel-unknown", "NIFTY24JUN24000CE")
+        assert held.status == pos.CLOSED
+        assert held.gtt_id == 555 and held.protection_pending
+        assert held.pnl_reconciliation_required and cleared == []
+
+    @pytest.mark.asyncio
+    async def test_flat_snapshot_cannot_close_changed_position(self, monkeypatch):
+        from app.services.kite_engine import service as ksvc
+        held = self._open("flat-stale")
+        client = _FakeClient(net_positions=self._net(0))
+        async def changed():
+            held.qty = 100
+            pos.persist_strict("flat-stale")
+            return self._net(0)
+        monkeypatch.setattr(client, "get_positions_raw", changed)
+        await ksvc._reconcile_closed_positions(client, "flat-stale")
+        assert held.status == pos.OPEN and held.qty == 100
+        assert held.gtt_id == 555 and not client.cancelled
+
+    @pytest.mark.asyncio
     async def test_it_never_places_an_order(self, monkeypatch):
         """Reconciliation repairs bookkeeping. Selling on the strength of a positions
         read — which can be stale or wrong — is exactly what must not happen here."""
@@ -2900,7 +2930,7 @@ class TestClosedPositionsAreReconciled:
         assert cleared == [], "guard cleared even though durable close was not proven"
 
     @pytest.mark.asyncio
-    async def test_partial_external_exit_still_resizes_stop_when_persistence_fails(
+    async def test_partial_external_exit_defers_resize_when_persistence_fails(
         self, monkeypatch
     ):
         from app.services.kite_engine import service as ksvc
@@ -2928,10 +2958,8 @@ class TestClosedPositionsAreReconciled:
         assert held.pnl_reconciliation_required is True
         assert halts and halts[-1][0] is True
         assert "broker_partial_quantity_projection" in halts[-1][1]
-        assert client.modified, "risk-reducing stop resize was skipped after DB failure"
-        _trigger_id, payload = client.modified[-1]
-        orders = payload.get("orders") or []
-        assert orders and int(orders[0]["quantity"]) == 50
+        assert not client.modified, "broker mutation sent without durable claim"
+        assert held.protection_pending and held.gtt_id == 555
 
     @pytest.mark.asyncio
     async def test_a_pending_entry_is_left_to_its_own_reconciler(self, monkeypatch):
@@ -3211,3 +3239,73 @@ async def test_rejected_exit_without_client_marks_broker_protection_uncertain():
     assert current.exit_order_id == ""
     assert current.gtt_id == 0
     assert current.protection_pending is True
+
+
+_PROTECTION_ROW = {"tradingsymbol": "X", "exchange": "NFO", "product": "NRML", "quantity": 50}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("book", [
+    {"net": [{**_PROTECTION_ROW, "quantity": 25}, {**_PROTECTION_ROW, "quantity": 25}]},
+    {"net": [{**_PROTECTION_ROW, "net_quantity": 0}]},
+    {"net": [{**_PROTECTION_ROW, "quantity": None, "net_quantity": 50}]},
+    {"net": [{**_PROTECTION_ROW, "size": 0}]},
+    {"net": [None, _PROTECTION_ROW]},
+    {}, {"net": None}, [_PROTECTION_ROW],
+    {"net": [{k: v for k, v in _PROTECTION_ROW.items() if k != "quantity"}]},
+    {"net": [{**_PROTECTION_ROW, "product": ""}, _PROTECTION_ROW]},
+    {"net": [{**_PROTECTION_ROW, "quantity": True}]},
+    {"net": [{**_PROTECTION_ROW, "quantity": 1.5}]},
+    {"net": [{**_PROTECTION_ROW, "quantity": 2**63}]},
+])
+async def test_protection_inventory_refuses_invalid_or_ambiguous_raw_book(book):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    client = SimpleNamespace(_is_paper=False, get_positions_raw=AsyncMock(return_value=book))
+    ok, _, product = await protective_stop.verify_protection_inventory(
+        client, tradingsymbol="X", exchange="NFO", qty=50, product="NRML")
+    assert not ok and product == ""
+
+
+@pytest.mark.asyncio
+async def test_protection_inventory_requires_strict_raw_read_when_supported():
+    from types import SimpleNamespace
+
+    calls = []
+    async def read(*, strict=False):
+        calls.append(strict)
+        if strict:
+            raise ValueError("session unavailable")
+        return {"net": [_PROTECTION_ROW]}
+
+    client = SimpleNamespace(_is_paper=False, get_positions_raw=read)
+    ok, reason, _ = await protective_stop.verify_protection_inventory(
+        client, tradingsymbol="X", exchange="NFO", qty=50, product="NRML")
+    assert not ok and "session unavailable" in reason
+    assert calls == [True]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("direction,quantity", [("long", 50), ("short", -50)])
+async def test_protection_inventory_accepts_consistent_signed_aliases(direction, quantity):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    row = {**_PROTECTION_ROW, "quantity": quantity, "net_quantity": str(quantity), "size": quantity}
+    client = SimpleNamespace(_is_paper=False, get_positions_raw=AsyncMock(return_value={"net": [row]}))
+    ok, _, product = await protective_stop.verify_protection_inventory(
+        client, tradingsymbol="X", exchange="NFO", qty=50, product="NRML", direction=direction)
+    assert ok and product == "NRML"
+
+
+@pytest.mark.asyncio
+async def test_protection_inventory_preserves_legacy_typed_adapter():
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    client = SimpleNamespace(_is_paper=False, get_positions=AsyncMock(return_value=[
+        SimpleNamespace(symbol="X", underlying="NFO:X", position_type="NRML", size=50)]))
+    ok, _, product = await protective_stop.verify_protection_inventory(
+        client, tradingsymbol="X", exchange="NFO", qty=50, product="NRML")
+    assert ok and product == "NRML"

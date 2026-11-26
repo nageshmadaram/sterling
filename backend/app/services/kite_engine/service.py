@@ -529,62 +529,22 @@ async def arm_manual_option_buy(client, uid: str, *, option_symbol: str, exchang
 
 
 async def disarm_for_manual_exit(client, uid: str, option_symbol: str) -> str:
-    """Take the broker stop off a position the user is selling by hand. Returns a note
-    for the caller, or "".
+    """Admission check for generic tickets, not an independent disarm operation.
 
-    A resting GTT plus a hand-placed SELL is the orphan case: once the user's sell
-    fills, the trigger has nothing behind it, and if it later fires the account goes
-    NAKED SHORT an option. Cancelling first is strictly safer than cancelling after —
-    the worst case is a few seconds with only the tick monitor guarding.
+    Releasing a cancellation lease before the caller sends its order leaves a
+    window for the monitor to re-arm. A protected/account-owned position must
+    use the owning exit workflow, which controls disarm and submission together.
+    Live option tickets already route through canonical manual execution.
     """
     held = positions.get(uid, option_symbol)
-    if held is None or held.status not in (positions.OPEN, positions.PENDING) or not held.gtt_id:
+    if held is None:
         return ""
-    from app.services.snapback_family_mode import (
-        INTENT_REDUCE,
-        canonical_broker_capability,
-    )
-    old_gtt = int(held.gtt_id)
-    with canonical_broker_capability(
-        f"manual-exit-disarm:{getattr(held, 'account_id', '') or 'paper'}:{option_symbol}:{old_gtt}",
-        intent=INTENT_REDUCE,
-    ):
-        outcome = await protective_stop.cancel_stop_result(client, old_gtt)
-
-    safe = outcome == protective_stop.CANCELLED
-    status = protective_stop.STOP_ABSENT
-    if not safe:
-        status = await protective_stop.stop_status(
-            client,
-            old_gtt,
-            tradingsymbol=option_symbol,
-            direction=held.direction,
-            exchange=held.exchange,
-            product=str(getattr(held, "product", "") or "NRML").upper(),
-            qty=int(held.qty),
-        )
-        safe = status == protective_stop.STOP_ABSENT
-
-    if safe:
-        positions.update_stop(uid, option_symbol, held.stop_premium, gtt_id=0)
-        state.log(
-            uid,
-            "info",
-            f"{option_symbol}: broker GTT #{old_gtt} is out of the way for a "
-            "hand-placed SELL",
-        )
-        return ""
-
-    state.log(
-        uid,
-        "order_failed",
-        f"⚠ {option_symbol}: broker GTT #{old_gtt} is not proven absent "
-        f"({outcome}/{status}); refusing to forget broker protection",
-    )
-    return (
-        f"broker stop #{old_gtt} is not proven absent "
-        f"({outcome}/{status}) — check Zerodha"
-    )
+    if held.gtt_id or held.protection_pending or held.exit_order_id:
+        return "Tracked position has broker protection or an unresolved order; use the owning exit workflow"
+    if held.status in (positions.OPEN, positions.PENDING) and (
+            held.account_id or _live_like(client) or held.stop_mode in {"broker", "both"}):
+        return "Tracked position requires its owning exit workflow"
+    return ""
 
 
 #: Below this the readiness check warns (and at zero it blocks); doctor fails on it.
@@ -592,13 +552,21 @@ MIN_LIVE_CAPITAL_INR = 25000.0  # 1-lot index options
 
 
 async def available_fo_capital(client) -> float:
-    """Available F&O-segment capital (INR) for risk sizing. Falls back to 0 on
-    error — sizing then floors to 1 lot."""
+    """Return finite positive available capital, or zero on invalid evidence.
+
+    A present live_balance is authoritative even when zero. Only an absent
+    live_balance permits the legacy cash-field fallback.
+    """
     try:
         margins = await client.get_margins("equity")
-        # Kite nests available cash under available.live_balance / available.cash.
-        avail = (margins or {}).get("available", {}) if isinstance(margins, dict) else {}
-        return float(avail.get("live_balance") or avail.get("cash") or 0.0)
+        avail = margins.get("available") if isinstance(margins, dict) else None
+        if not isinstance(avail, dict):
+            return 0.0
+        raw = avail["live_balance"] if "live_balance" in avail else avail.get("cash")
+        if isinstance(raw, bool):
+            return 0.0
+        value = float(raw)
+        return value if math.isfinite(value) and value > 0 else 0.0
     except Exception:  # noqa: BLE001
         return 0.0
 
@@ -628,6 +596,15 @@ async def account_equity_inr(client, uid: str, *, strict: bool = True) -> tuple:
     Raises when the margins cannot be read, and (``strict``, i.e. live) when the
     position book cannot; a paper account without a book counts its MTM as 0.
     """
+    if getattr(client, "_is_simulated", False) is True:
+        if getattr(client, "_owner_user_id", None) != uid:
+            raise RuntimeError("virtual equity owner mismatch")
+        equity, mtm = await client._risk_equity_inr()
+        if any(isinstance(v, bool) or not math.isfinite(v) for v in (equity, mtm)):
+            raise RuntimeError("virtual equity unreadable")
+        live_safety.record_open_mtm(uid, mtm)
+        return equity, "virtual_cash+fresh_unrealized"
+
     margins = await client.get_margins("equity")
     if not isinstance(margins, dict):
         raise RuntimeError("margins unreadable")
@@ -1058,11 +1035,11 @@ def _make_place_cb(client, uid: str):
         if cfg.wire_risk_infra:
             try:
                 equity, eq_src = await account_equity_inr(
-                    client, uid, strict=client_mode is False)
+                    client, uid, strict=_live_like(client))
             except Exception as exc:  # noqa: BLE001
                 equity, eq_src = None, f"unreadable: {exc}"
             if equity is None or not math.isfinite(equity) or equity <= 0:
-                if client_mode is False:
+                if _live_like(client):
                     state.log(uid, "order_blocked",
                               f"{row.underlying}: account equity unavailable ({eq_src}) — "
                               f"drawdown breaker cannot run, auto-entry skipped")
@@ -1110,7 +1087,9 @@ def _make_place_cb(client, uid: str):
             # Realized + unrealized: an open book deep in MTM loss is a loss. The
             # MTM snapshot is the one the breaker above just refreshed; without a
             # fresh one, a live entry re-reads it and refuses if it cannot.
-            mtm = live_safety.open_mtm_inr(uid)
+            account_id = getattr(client, "_account_id", None)
+            mtm = (live_safety.open_mtm_inr(uid, account_id=account_id)
+                   if account_id is not None else None)
             if mtm is None:
                 try:
                     mtm = await live_safety.refresh_open_mtm(uid, client)
@@ -2054,9 +2033,12 @@ async def _reconcile_closed_positions(client, uid: str) -> None:
     engine) is corrected in place rather than closed, so what protection remains is
     sized to what is actually held.
     """
+    from app.services.kite_engine import execution_lifecycle as life
+
     open_now = [p for p in positions.open_positions(uid) if p.status == positions.OPEN]
     if not open_now:
         return
+    snapshots = {p.symbol: life._protection_snapshot(p) for p in open_now}
     try:
         raw = await client.get_positions_raw()
     except Exception as exc:  # noqa: BLE001
@@ -2066,6 +2048,17 @@ async def _reconcile_closed_positions(client, uid: str) -> None:
         return  # a malformed reply is not evidence that anything closed
 
     for p in open_now:
+        if (not life._protection_current(p, snapshots[p.symbol]) or p.entry_pending
+                or p.exit_order_id):
+            continue
+        if p.account_id:
+            try:
+                positions.verify_current(uid)
+                if life._unsettled_exit_exists(uid, p.account_id, p.symbol, p.exchange):
+                    continue
+            except Exception:
+                state.log(uid, "order_failed", f"{p.symbol}: reconciliation ownership unavailable")
+                continue
         if _live_like(client):
             if not p.account_id or p.account_id != str(getattr(client, "_account_id", "")):
                 continue
@@ -2079,8 +2072,10 @@ async def _reconcile_closed_positions(client, uid: str) -> None:
             continue  # never opened today at the broker — not evidence of a close
         try:
             from math import isfinite
+            if isinstance(row["quantity"], bool):
+                continue
             raw_quantity = float(row["quantity"])
-            if not isfinite(raw_quantity) or not raw_quantity.is_integer():
+            if not isfinite(raw_quantity) or not raw_quantity.is_integer() or abs(raw_quantity) > 2**63-1:
                 continue
             held_qty = int(raw_quantity)
         except (KeyError, TypeError, ValueError):
@@ -2108,44 +2103,33 @@ async def _reconcile_closed_positions(client, uid: str) -> None:
                 continue
             held_qty = int(attributed)
 
-        if held_qty == 0:
-            # The broker's average sell price for the day is the honest exit price.
-            # Without it we still close the position — the bookkeeping error is the
-            # dangerous part — but we do NOT invent a realized PnL, because a wrong
-            # number here feeds the daily-loss breaker.
-            exit_px = 0.0
-            try:
-                exit_px = float(row.get("sell_price") or 0.0) if p.direction == "long" \
-                    else float(row.get("buy_price") or 0.0)
-            except (TypeError, ValueError):
-                exit_px = 0.0
-            if p.gtt_id:
-                # Whatever did the selling, our trigger is now resting over nothing.
-                from app.services.snapback_family_mode import (
-                    INTENT_CANCEL,
-                    canonical_broker_capability,
-                )
-                with canonical_broker_capability(
-                    f"reconcile-flat-protection:{getattr(p, 'account_id', '') or 'paper'}:{p.symbol}:{p.gtt_id}",
-                    intent=INTENT_CANCEL,
-                ):
-                    outcome = await protective_stop.cancel_stop_result(client, p.gtt_id)
-                state.log(uid, "info",
-                          f"{p.symbol}: protective GTT #{p.gtt_id} {outcome} (position "
-                          f"already closed at the broker)")
-                positions.update_stop(uid, p.symbol, p.stop_premium, gtt_id=0)
-            positions.close(
-                uid, p.symbol,
-                reason=(f"reconciled closed at broker @ ₹{exit_px:.2f}" if exit_px
-                        else "reconciled closed at broker (exit price unknown)"),
-                exit_price=exit_px)
+        if p.direction == "short":
+            held_qty = -held_qty
+        if held_qty < 0:
             p.pnl_reconciliation_required = True
+            _persist_reconciliation_or_halt(uid, detail="broker_direction_conflict", symbol=p.symbol)
+            continue
+
+        if held_qty == 0:
+            # Flat net quantity does not attribute an exit fill price to this
+            # strategy. Preserve known trigger ownership until explicit cancel.
+            had_trigger = bool(p.gtt_id)
+            if had_trigger:
+                p.protection_pending = True
+                p.protection_pending_ms = p.protection_pending_ms or int(time.time() * 1000)
+            p.pnl_reconciliation_required = True
+            positions.close(uid, p.symbol,
+                            reason="reconciled closed at broker (exit price unknown)",
+                            exit_price=0.0)
             persisted = _persist_reconciliation_or_halt(
-                uid,
-                detail="broker_flat_close_projection",
-                symbol=p.symbol,
-            )
-            if persisted and p.guard_key:
+                uid, detail="broker_flat_close_projection", symbol=p.symbol)
+            if persisted and had_trigger:
+                try:
+                    await life.cleanup_terminal_protection(client, p)
+                except Exception:
+                    state.log(uid, "order_failed",
+                              f"{p.symbol}: terminal protection cleanup remains unresolved")
+            elif persisted and p.guard_key and not p.protection_pending:
                 state.clear_auto_open(uid, p.guard_key)
             if p.token:
                 try:
@@ -2156,11 +2140,8 @@ async def _reconcile_closed_positions(client, uid: str) -> None:
                     )
                 except Exception as exc:  # noqa: BLE001
                     log.debug("suppressed: %s", exc)
-            state.log(uid, "order_placed",
-                      f"{p.symbol}: exit postback never arrived — the broker holds none, "
-                      f"so the position is reconciled CLOSED"
-                      + (f" @ ₹{exit_px:.2f}" if exit_px else
-                         " (no exit price available, realized PnL not recorded)"))
+            state.log(uid, "info",
+                      f"{p.symbol}: broker reports flat; exit fill price and realized PnL require reconciliation")
         elif held_qty < p.qty:
             # Partially exited elsewhere. Shrink to what is held so the trail, the GTT
             # and any later exit are sized to the real position instead of overselling.
@@ -2168,16 +2149,16 @@ async def _reconcile_closed_positions(client, uid: str) -> None:
             # missing quantity, so daily realized PnL is unknown and new entries must
             # remain blocked until that cash outcome is reconciled.
             was = p.qty
-            positions.mark_filled(uid, p.symbol, p.fill_price, filled_qty=held_qty)
             p.pnl_reconciliation_required = True
-            _persist_reconciliation_or_halt(
-                uid,
-                detail="broker_partial_quantity_projection",
-                symbol=p.symbol,
-            )
-            # Risk reduction continues even when durability is unavailable: the
-            # broker stop must still be shrunk to the quantity actually held.
-            await monitor._resize_broker_stop(client, uid, p, was)
+            if p.gtt_id:
+                p.protection_pending = True
+                p.protection_pending_ms = p.protection_pending_ms or int(time.time() * 1000)
+            positions.mark_filled(uid, p.symbol, p.fill_price, filled_qty=held_qty)
+            persisted = _persist_reconciliation_or_halt(
+                uid, detail="broker_partial_quantity_projection", symbol=p.symbol)
+            # Do not issue a mutation on an unpersisted/stale registry.
+            if persisted:
+                await monitor._resize_broker_stop(client, uid, p, was)
             state.log(uid, "order_failed",
                       f"{p.symbol}: broker holds {held_qty} of {was} — position resized "
                       "to match; realized PnL reconciliation required")
@@ -2578,7 +2559,7 @@ def autoexec_preflight(uid: str) -> List[str]:
     # parsed must not look flat to a process about to open more, and every check
     # below reads it — so establish that it is readable before trusting any of them.
     try:
-        positions._load(uid)
+        positions.verify_current(uid)
     except positions.RegistryUnreadable:
         return [f"Position registry unreadable ({positions.unreadable_reason(uid)}); "
                 f"reconcile at Zerodha before trading"]
@@ -2612,7 +2593,9 @@ def autoexec_preflight(uid: str) -> List[str]:
     uncertain_exits = [p.symbol for p in live if p.exit_order_id]
     if uncertain_exits:
         reasons.append("Exit confirmation pending: " + ", ".join(uncertain_exits))
-    unknown_protection = [p.symbol for p in positions._load(uid).values() if p.protection_pending]
+    unknown_protection = [p.symbol for p in positions._load(uid).values()
+                          if p.protection_pending or
+                          (p.status in (positions.CLOSED, positions.REJECTED) and p.gtt_id)]
     if unknown_protection:
         reasons.append("Broker protection reconciliation required: " + ", ".join(unknown_protection))
     missing_broker_protection = [p.symbol for p in live if p.account_id and p.status == positions.OPEN
@@ -2756,86 +2739,46 @@ async def _update_open_position_trails(client, uid: str) -> None:
     every 5 min but the original entry stop was never updated.  This pass:
       1. Reads the freshly-computed signal rows from the scanner snapshot.
       2. For each open position, computes whether the trail has tightened.
-      3. Updates the in-memory stop (positions.update_stop).
-      4. Moves the broker GTT if one is registered (protective_stop.move_stop).
-      5. Re-subscribes the tick subscription (no-op if already subscribed).
+      3. Ratchets monitor-only stops locally.
+      4. Routes known broker triggers through the shared protection lease.
+      5. Refreshes position health only on the surviving generation.
     """
     open_pos = positions.open_positions(uid)
     if not open_pos:
         return
     snap = scanner.snapshot(uid)
     rows = snap.rows
-    cfg = state.get_effective_config(uid)
     for p in open_pos:
         if p.status != positions.OPEN:
             continue
         new_sl = _new_trail_for_open(p, rows)
         if new_sl is not None:
             old_sl = p.stop_premium
-            # The alert is sent below, once the BROKER stop's fate is known.
-            positions.update_stop(uid, p.symbol, new_sl, notify=False)
-            state.log(uid, "info",
-                      f"Trail updated {p.symbol} ({p.vehicle}): "
-                      f"₹{old_sl:.2f} → ₹{new_sl:.2f}")
-            broker_trail = bool(p.gtt_id and cfg.stop_mode in ("broker", "both"))
-            trail_alert = dict(
-                dedupe_key=positions.stop_alert_key(p, new_sl), title=p.symbol,
-                detail=_lifecycle_alerts.build_detail(
-                    tsl=new_sl, tsl_from=old_sl, qty=p.qty,
-                    notes=[f"GTT #{int(p.gtt_id)}"] if broker_trail else ()))
-            if not broker_trail:
-                # Monitor-only stop: the registry level IS the protection.
-                _lifecycle_alerts.emit(uid, event_type="TSL UPDATED", **trail_alert)
-            if broker_trail:
-                product = positions.broker_product(p.product)
-                if not product:
-                    state.log(uid, "order_failed", f"{p.symbol}: trail product identity unknown; no trigger changed")
-                    continue
-                try:
-                    ltp_key = f"{p.exchange}:{p.symbol}"
-                    ltp_data = await client.get_ltp([ltp_key])
-                    ltp = float((ltp_data or {}).get(ltp_key, {}).get("last_price") or new_sl)
-                except Exception:  # noqa: BLE001
-                    ltp = new_sl
-                from app.services.snapback_family_mode import (
-                    INTENT_PROTECT,
-                    canonical_broker_capability,
-                )
-                with canonical_broker_capability(
-                    f"trail-protection:{getattr(p, 'account_id', '') or 'paper'}:{p.symbol}:{p.gtt_id}",
-                    intent=INTENT_PROTECT,
-                ):
-                    moved = await protective_stop.move_stop(
-                        client, trigger_id=p.gtt_id,
-                        tradingsymbol=p.symbol, exchange=p.exchange,
-                        qty=p.qty, trigger_premium=new_sl, last_price=ltp,
-                        direction=p.direction,
-                        # Carried on every move: a GTT modify rewrites the whole trigger,
-                        # so omitting the target would quietly turn the OCO into a bare
-                        # stop the first time the trail ratcheted.
-                        target_premium=float(getattr(p, "target_premium", 0.0) or 0.0),
-                        product=product)
+            # A persisted trigger remains a broker obligation even if the
+            # current scanner configuration has since changed to monitor-only.
+            if p.gtt_id:
+                from app.services.kite_engine import execution_lifecycle as life
+                moved = await life.tighten_protection(client, p, new_sl)
                 if moved:
-                    state.log(uid, "info",
-                              f"Broker GTT #{p.gtt_id} trailed to ₹{new_sl:.2f} for {p.symbol}")
-                    _lifecycle_alerts.emit(uid, event_type="TSL UPDATED", **trail_alert)
-                else:
                     _lifecycle_alerts.emit(
-                        uid, event_type="PROTECTION FAILED", severity="CRITICAL",
-                        dedupe_key=f"supertrend:trail-failed:{positions.stop_alert_key(p, new_sl)}",
-                        title=p.symbol,
+                        uid, event_type="TSL UPDATED",
+                        dedupe_key=positions.stop_alert_key(p, new_sl), title=p.symbol,
                         detail=_lifecycle_alerts.build_detail(
-                            sl=old_sl, tsl=new_sl, qty=p.qty,
-                            reason=(f"Broker GTT #{int(p.gtt_id)} NOT moved: Zerodha still holds "
-                                    f"{_lifecycle_alerts.inr(old_sl)}; only the tick monitor "
-                                    f"enforces {_lifecycle_alerts.inr(new_sl)}")))
-                    # The registry now says ₹new_sl while the broker still holds ₹old_sl.
-                    # The tick monitor enforces the tighter one, so the position is not
-                    # unguarded — but a silent failure here is how the two drift apart.
+                            tsl=new_sl, tsl_from=old_sl, qty=p.qty,
+                            notes=[f"GTT #{int(p.gtt_id)}"]))
+                else:
                     state.log(uid, "order_failed",
-                              f"⚠ {p.symbol}: broker GTT #{p.gtt_id} could NOT be trailed to "
-                              f"₹{new_sl:.2f} — the stop at Zerodha is still ₹{old_sl:.2f}; "
-                              f"only the tick monitor is enforcing the tighter level")
+                              f"{p.symbol}: broker trail not confirmed; protection repair required")
+            elif not p.protection_pending and not p.exit_order_id:
+                positions.update_stop(uid, p.symbol, new_sl, notify=False)
+                _lifecycle_alerts.emit(
+                    uid, event_type="TSL UPDATED",
+                    dedupe_key=positions.stop_alert_key(p, new_sl), title=p.symbol,
+                    detail=_lifecycle_alerts.build_detail(tsl=new_sl, tsl_from=old_sl, qty=p.qty))
+
+        # Never apply scan health to a replacement position after a broker await.
+        if positions.get(uid, p.symbol) is not p or p.status != positions.OPEN:
+            continue
 
         # ── red-count awareness (scan driven) ─────────────────────────────────
         # The monitor exits on current_red_count >= the exit_mode threshold, so what is
@@ -3695,6 +3638,11 @@ async def check_live_readiness(client, uid: str) -> dict:
             cap = await available_fo_capital(client)
         except Exception:
             cap = 0.0
+    # An invalid numerical result is not an available capital observation.
+    # In particular NaN passes neither <= nor < and formerly reached "ok".
+    from math import isfinite
+    if type(cap) not in (int, float) or not isfinite(cap):
+        cap = 0.0
     min_capital = MIN_LIVE_CAPITAL_INR
     if cap <= 0:
         if is_live:
@@ -3838,8 +3786,16 @@ async def check_live_readiness(client, uid: str) -> dict:
                 "detail": f"Halted: Realized loss ₹{-day_pnl:,.2f} reached {loss_pct}% limit.",
                 "data": {"day_pnl_inr": day_pnl, "max_daily_loss_pct": loss_pct, "limit_inr": loss_limit_inr},
             }
+        elif loss_limit_inr is None or not isfinite(loss_limit_inr) or loss_limit_inr <= 0:
+            msg = "Effective daily-loss limit cannot be established from current evidence."
+            (blockers if is_live else warnings).append(msg)
+            checks["circuit_breaker"] = {
+                "name": "Daily Loss Circuit Breaker",
+                "status": "blocked" if is_live else "warning",
+                "detail": msg,
+                "data": {"day_pnl_inr": day_pnl, "max_daily_loss_pct": loss_pct, "limit_inr": None},
+            }
         else:
-            # With no readable capital the rupee figure is a placeholder, not 3% of anything.
             cap_text = (f"-₹{loss_limit_inr:,.0f}" if loss_limit_inr is not None
                         else "rupee amount shown once Zerodha funds are readable")
             checks["circuit_breaker"] = {
@@ -3962,7 +3918,7 @@ async def check_live_readiness(client, uid: str) -> dict:
         checks["strategy_tuning"] = {
             "name": "Production Tuning",
             "status": "ok",
-            "detail": "ADX filter (25.0), time-stop (48 bars), and risk infrastructure wired.",
+            "detail": f"ADX filter ({cfg.adx_min}), time-stop ({cfg.time_stop_bars} bars), and risk infrastructure wired.",
             "data": {"adx_min": cfg.adx_min, "time_stop_bars": cfg.time_stop_bars, "wire_risk_infra": cfg.wire_risk_infra},
         }
 

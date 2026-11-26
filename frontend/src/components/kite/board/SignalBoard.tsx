@@ -137,7 +137,7 @@ const COLUMNS: readonly ColumnDef[] = [
   { id: 'pnl', label: 'P&L', width: 70, align: 'right', hint: 'Profit or loss in rupees: open trades at the live price, closed trades at the exit' },
   { id: 'qty', label: 'Qty', width: 52, align: 'right', hint: 'Units, not lots' },
   { id: 'risk', label: 'Risk', width: 70, align: 'right', hint: 'Rupees lost if the stop is honoured' },
-  { id: 'score', label: 'Score', width: 44, align: 'right', hint: 'Engine conviction. Not comparable across engines' },
+  { id: 'score', label: 'Score', width: 44, align: 'right', hint: 'Engine-specific heuristic setup score, not a calibrated probability of profit or a win rate. Not comparable across engines.' },
   { id: 'ltp', label: SIGNAL_RIGHT_COLUMNS.ltp.label, width: SIGNAL_RIGHT_COLUMNS.ltp.width, align: 'right', hint: 'Last traded price of the instrument' },
   { id: 'chg', label: SIGNAL_RIGHT_COLUMNS.chg.label, width: SIGNAL_RIGHT_COLUMNS.chg.width, align: 'right', hint: "Rupees the instrument has moved today" },
   { id: 'chgPct', label: SIGNAL_RIGHT_COLUMNS.chgPct.label, width: SIGNAL_RIGHT_COLUMNS.chgPct.width, align: 'right', hint: 'Percent the instrument has moved today' },

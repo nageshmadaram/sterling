@@ -1,5 +1,10 @@
 # Sterling Arc implementation tracker
 
+**Current status — 26 November:** The original baseline inventory below is historical. Continue from draft [PR #861](https://github.com/nageshmadaram/sterling/pull/861), candidate `933dc59b`, with [current criterion dispositions](arc-acceptance-closure-register.md) and [current implementation / host evidence](../2026-11-26/arc-engineering-continuation.md). Local regression is green; same-version card migration and exact candidate container checks are verified. Seven local software criteria have exact-source receipts; full formal0/61 and economic0/4 remain unaccepted for the documented reasons. The old unavailable checkout/runner/storage/session descriptions below are superseded where resolved. CI/CD and independent review waived by user; candidate deployment excluded by later instruction.
+
+## Historical baseline snapshot
+
+
 Snapshot 25 November 2026. Branch `candidate/arc-implementation-20261125`. Verified main `b535eca9bbcfc840f6f421404b0b447d9b925552`. Integration commit `c53216e5bb62d6f2b8304adbb34a4b15b0792f65`. The working change set is the commit containing this file. [Draft PR #835](https://github.com/nageshmadaram/sterling/pull/835).
 
 ## Baseline and evidence
@@ -181,3 +186,7 @@ The combined Git commit has the original 30 disjoint implementation paths below 
 - `frontend/src/components/kite/PriceRulesPanel.tsx`
 - `frontend/src/components/kite/__tests__/PriceRulesPanel.test.tsx`
 - `frontend/src/types/kiteEngine.ts`
+
+## Current 26 November reconciliation
+
+Exact candidate `933dc59b`: full backend 15011 passed/30 skipped, frontend4098 passed, typecheck/build passed, Chromium18 + WebKit18, both actual container builds/runtime smoke passed. Existing host migrated to encrypted card with original machine installation retained; current installed backend remains da354780, frontend c8c30e39. Seven local source criteria (003/014/021/022/048/054/057) now have immutable byte/nodeid/hash receipts, not full dossier or runtime VERIFIED closure. CI/CD and independent review waived by user. Full formal0/61 and economic0/4 re-evaluated; current four economic assessments INCONCLUSIVE because authoritative forward/native provenance is absent. Latest user excludes Arc deployment; no candidate promotion is claimed. See [current continuation](../2026-11-26/arc-engineering-continuation.md#verified-card-cutover-and-exact-source-container-checks) and `arc-card-cutover/` receipts. Old failures and unavailable-check descriptions above are retained as historical checkpoints.

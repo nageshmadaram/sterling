@@ -1,0 +1,8 @@
+{
+  "lock_unlock_remount_verified": true,
+  "verified": true,
+  "mountpoint": "/run/media/nageshmadaram/STERLING-CARD",
+  "filesystem_uuid": "2bc3f1c6-4c17-49cb-ae27-4f524fb95cb5",
+  "application_dir": "/run/media/nageshmadaram/STERLING-CARD/Sterling",
+  "original_backup": "/home/nageshmadaram/Sterling"
+}

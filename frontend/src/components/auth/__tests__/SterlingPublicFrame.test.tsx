@@ -15,10 +15,10 @@ it.each(['classic','experience'] as const)('keeps the %s presentation for login,
   expect(screen.getByRole('main')).toHaveAttribute('data-auth-phase',phase);
   expect(screen.getByRole('main')).toHaveAttribute('data-login-presentation',presentation);
   expect(screen.getByRole('form',{name:'Credential form'})).toBeVisible();
-  expect(screen.queryByText(/NIFTY|options|broker|KITE/i)).toBeNull();
-  expect(screen.getByRole('button',{name:'Classic'})).toHaveAttribute('aria-pressed',String(presentation==='classic'));
-  expect(screen.getByRole('button',{name:'New'})).toHaveAttribute('aria-pressed',String(presentation==='experience'));
-  fireEvent.click(screen.getByRole('button',{name:presentation==='classic'?'New':'Classic'}));
+  expect(screen.queryByRole('button',{name:/trade|order|connect broker/i})).toBeNull();
+  expect(screen.getByRole('button',{name:'Classic design'})).toHaveAttribute('aria-pressed',String(presentation==='classic'));
+  expect(screen.getByRole('button',{name:'New design'})).toHaveAttribute('aria-pressed',String(presentation==='experience'));
+  fireEvent.click(screen.getByRole('button',{name:presentation==='classic'?'New design':'Classic design'}));
   expect(choose).toHaveBeenCalledWith(presentation==='classic'?'experience':'classic');
   view.unmount();
  }

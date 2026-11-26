@@ -188,6 +188,61 @@ def _create_tables(conn: sqlite3.Connection) -> None:
             value TEXT NOT NULL
         )
     """)
+    # Monotonic registry revisions survive value ABA, DELETE and REPLACE.
+    # Triggers also cover legacy binaries using system_config directly.
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS kite_position_registry_revisions (
+            key TEXT PRIMARY KEY,
+            revision INTEGER NOT NULL CHECK (revision > 0)
+        )
+    """)
+    for event, ref in (("INSERT", "NEW"), ("UPDATE", "NEW"), ("DELETE", "OLD")):
+        conn.execute(f"""
+            CREATE TRIGGER IF NOT EXISTS kite_registry_revision_{event.lower()}
+            AFTER {event} ON system_config
+            WHEN {ref}.key GLOB 'kite_engine_positions_*'
+            BEGIN
+                INSERT INTO kite_position_registry_revisions(key, revision)
+                VALUES ({ref}.key, 1)
+                ON CONFLICT(key) DO UPDATE SET revision=revision+1;
+            END
+        """)
+    # A key-changing UPDATE must also invalidate the old registry identity.
+    conn.execute("""
+        CREATE TRIGGER IF NOT EXISTS kite_registry_revision_rename
+        AFTER UPDATE OF key ON system_config
+        WHEN OLD.key <> NEW.key AND OLD.key GLOB 'kite_engine_positions_*'
+        BEGIN
+            INSERT INTO kite_position_registry_revisions(key, revision)
+            VALUES (OLD.key, 1)
+            ON CONFLICT(key) DO UPDATE SET revision=revision+1;
+        END
+    """)
+    conn.execute("""
+        INSERT OR IGNORE INTO kite_position_registry_revisions(key, revision)
+        SELECT key, 1 FROM system_config WHERE key GLOB 'kite_engine_positions_*'
+    """)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS unified_research_experiments (
+            experiment_id TEXT PRIMARY KEY,
+            owner_uid TEXT NOT NULL,
+            symbol TEXT NOT NULL,
+            plan_sha256 TEXT NOT NULL,
+            dataset_sha256 TEXT NOT NULL,
+            exposure_start TEXT NOT NULL,
+            exposure_end TEXT NOT NULL,
+            holdout_dates_json TEXT NOT NULL,
+            state TEXT NOT NULL CHECK (state IN ('STARTED','COMPLETED','FAILED')),
+            prior_overlap_count INTEGER NOT NULL,
+            started_ms INTEGER NOT NULL,
+            finished_ms INTEGER,
+            summary_json TEXT
+        )
+    """)
+    conn.execute("""
+        CREATE INDEX IF NOT EXISTS ix_unified_research_exposure
+        ON unified_research_experiments(owner_uid, symbol, exposure_start, exposure_end)
+    """)
     conn.execute("INSERT OR IGNORE INTO system_config VALUES ('trading_mode', 'swing')")
     conn.execute("""
         CREATE TABLE IF NOT EXISTS kite_order_intents (
@@ -221,6 +276,8 @@ def _create_tables(conn: sqlite3.Connection) -> None:
     journal_columns = {r[1] for r in conn.execute("PRAGMA table_info(kite_order_intents)")}
     for name, declaration in (
         ("capital_required", "REAL NOT NULL DEFAULT 0"),
+        ("capital_evidence_ms", "INTEGER"),
+        ("capital_evidence_available", "REAL"),
         ("observed_quantity", "INTEGER NOT NULL DEFAULT 0"),
         ("observed_value", "REAL NOT NULL DEFAULT 0"),
         ("reconciliation_required", "INTEGER NOT NULL DEFAULT 0"),
@@ -308,9 +365,15 @@ def _create_tables(conn: sqlite3.Connection) -> None:
             pnl         REAL NOT NULL,
             source      TEXT NOT NULL DEFAULT '',
             created_ms  INTEGER NOT NULL,
+            account_id  TEXT NOT NULL DEFAULT '',
             PRIMARY KEY (uid, event_key)
         )
     """)
+    _ensure_columns(conn, "kite_realized_pnl_events", {"account_id": "TEXT NOT NULL DEFAULT ''"})
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS ix_kite_realized_pnl_events_account_day "
+        "ON kite_realized_pnl_events(uid, account_id, day_iso)"
+    )
     conn.execute(
         "CREATE INDEX IF NOT EXISTS ix_kite_realized_pnl_events_day "
         "ON kite_realized_pnl_events(uid, day_iso)"

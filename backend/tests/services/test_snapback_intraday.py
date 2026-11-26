@@ -283,3 +283,49 @@ async def test_readiness_flags_a_configuration_the_live_path_cannot_run(monkeypa
     assert body["is_live_eligible"] is False
     assert "spreads_not_supported_live" in body["blockers"]
     assert body["auto_execution_blocker"].startswith("Spread")
+
+
+@pytest.mark.parametrize("flag", ["use_pcr_filter", "use_oi_filter", "use_vwap_filter"])
+def test_unsupported_intraday_filter_reaches_manual_plan_and_dispatcher(flag, monkeypatch):
+    from app.services import snapback_dispatcher as dispatcher
+    from app.services.snapback_plan_producer import unsupported_config_reasons
+    from app.services import snapback_readiness
+
+    cfg = replace(CFG, **{flag: True})
+    reason = f"unsupported_entry_filter:{flag}"
+    assert reason in unsupported_config_reasons(cfg)
+    monkeypatch.setattr(snapback_readiness, "safety_blockers", lambda *a, **k: [])
+    monkeypatch.setattr(snapback_readiness, "gate_blockers", lambda *a, **k: [])
+    monkeypatch.setattr(dispatcher, "hedge_incomplete", lambda *a, **k: False)
+    positions = SimpleNamespace(list=lambda *a, **k: [])
+    for auto in (True, False):
+        reasons = dispatcher.origination_blockers("scalp-test", cfg, auto=auto, positions=positions)
+        assert reasons.count(reason) == 1
+    assert reason not in unsupported_config_reasons(replace(cfg, **{flag: False}))
+
+
+def test_unsupported_spread_is_refused_at_dispatcher_boundary(monkeypatch):
+    from app.services import snapback_dispatcher as dispatcher
+    from app.services import snapback_readiness
+
+    monkeypatch.setattr(snapback_readiness, "safety_blockers", lambda *a, **k: [])
+    monkeypatch.setattr(snapback_readiness, "gate_blockers", lambda *a, **k: [])
+    monkeypatch.setattr(dispatcher, "hedge_incomplete", lambda *a, **k: False)
+    cfg = replace(CFG, short_leg_delta=0.3)
+    reasons = dispatcher.origination_blockers("scalp-test", cfg, auto=False,
+                                             positions=SimpleNamespace(list=lambda *a, **k: []))
+    assert "spreads_not_supported_live" in reasons
+
+
+@pytest.mark.parametrize("mode,tf,hold,runner", [
+    ("swing", 1, 20, 60), ("scalp", 1, 20, 60),
+    ("ultra_scalping", 1, 20, 20), ("intraday", 15, 16, 24),
+    ("overnight", 60, 18, 18),
+])
+def test_mode_transition_restores_valid_timeframe_and_holding_defaults(mode, tf, hold, runner):
+    initial = validate({"trading_mode": "overnight" if mode != "overnight" else "swing"}, SnapbackConfig())
+    updated = validate({"trading_mode": mode}, initial)
+    assert (updated.scalp_timeframe_minutes, updated.scalp_max_hold_bars,
+            updated.scalp_runner_max_bars) == (tf, hold, runner)
+    assert updated.min_dte == initial.min_dte
+    assert updated.max_dte == initial.max_dte

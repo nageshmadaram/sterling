@@ -1,0 +1,41 @@
+{
+  "frontend": {
+    "files": 445,
+    "passed": 4096,
+    "failed": 0,
+    "exit_code": 0,
+    "duration_seconds": 151.52
+  },
+  "build": {
+    "passed": true,
+    "typecheck": true
+  },
+  "browser": {
+    "engine": "Chromium headless",
+    "passed": 18,
+    "failed": 0,
+    "scope": "15 mobile header cases at widths 320/360/390/412/768 plus three application navigation cases; built assets and fixture API, no live broker"
+  },
+  "backend": {
+    "unchanged_since": "3b7eb08e7a252f527ff65523056e932600d5338e",
+    "retained_grouped_passes": 15007,
+    "skipped": 30,
+    "source_boundaries": [
+      "b7eeed2c",
+      "84c84017"
+    ],
+    "new_backend_test_run": false
+  },
+  "secret_scan_exit_code": 0,
+  "frontend_source_aggregate_sha256": "9d4c1ee233a0baa60b5183c60b74cbe1ec97ad5acbc39eac1edce810e4d4b150",
+  "style_literals": {
+    "hexColour": 1422,
+    "rgbHslColour": 355,
+    "numericFontSize": 1890,
+    "numericZIndex": 179,
+    "numericRadius": 1039
+  },
+  "ci_cd": "waived by user; not a pass",
+  "independent_review": "waived by user; not a review receipt",
+  "deployed": false
+}

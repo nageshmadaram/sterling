@@ -7,6 +7,7 @@ authority. It never weakens the global live-entry floor.
 """
 from __future__ import annotations
 
+import math
 import time
 from typing import Any, Mapping, Optional
 
@@ -20,35 +21,40 @@ from app.services.execution_service import (
 
 
 async def available_entry_capital(client: Any) -> float:
-    """Fresh F&O capital, with a simulated-balance fallback for paper clients."""
+    """Fresh margins; only legacy instant paper may use its own balance fallback."""
     from app.services.kite_engine.service import available_fo_capital
+    from app.services.simulation.seam import is_instant_paper
 
     try:
-        available = float(await available_fo_capital(client))
+        raw = await available_fo_capital(client)
+        available = 0.0 if isinstance(raw, bool) else float(raw)
     except Exception:
         available = 0.0
-    if available > 0:
+    if math.isfinite(available) and available > 0:
         return available
 
-    if getattr(client, "_is_paper", None) is not True:
+    # A virtual exchange has an authoritative margin book, just like live.
+    # Do not replace zero or unreadable margins with a separate observation.
+    if not is_instant_paper(client):
         return 0.0
     reader = getattr(client, "get_balances", None)
     if not callable(reader):
         return 0.0
     try:
         balances = await reader()
+        if not isinstance(balances, (list, tuple)):
+            return 0.0
+        matches = [balance for balance in balances
+                   if str(getattr(balance, "asset", "") or "").strip().lower() == "inr (equity)"]
+        if len(matches) != 1:
+            return 0.0
+        raw = getattr(matches[0], "available", None)
+        if isinstance(raw, bool):
+            return 0.0
+        value = float(raw)
+        return value if math.isfinite(value) and value > 0 else 0.0
     except Exception:
         return 0.0
-    for balance in balances or []:
-        asset = str(getattr(balance, "asset", "") or "").strip().lower()
-        if not asset.startswith("inr (equity)"):
-            continue
-        try:
-            value = float(getattr(balance, "available", 0.0) or 0.0)
-        except (TypeError, ValueError):
-            return 0.0
-        return value if value > 0 else 0.0
-    return 0.0
 
 
 async def submit_entry(
@@ -78,24 +84,42 @@ async def submit_entry(
             error="Authenticated broker account identity is unavailable",
         )
 
-    qty = int(quantity)
-    price = float(capital_price)
-    if qty <= 0 or price <= 0:
+    # This bridge issues a strategy attestation, not independent risk proof.
+    # Validate before coercion: a fractional or boolean quantity must not
+    # silently become a different executable order.
+    from app.core.quantities import exact_quantity
+
+    qty = exact_quantity(quantity)
+    try:
+        if isinstance(capital_price, bool) or isinstance(limit_price, bool):
+            raise ValueError("boolean price")
+        price = float(capital_price)
+        limit = float(limit_price)
+        if not qty or not math.isfinite(price) or price <= 0 or not math.isfinite(limit) or limit < 0:
+            raise ValueError("invalid quantity or price")
+        if str(order_type).strip().upper() in {"LIMIT", "LIMIT_ORDER", "SL", "STOP_LOSS"}:
+            if limit <= 0:
+                raise ValueError("priced order requires positive limit")
+            # A BUY limit bounds the premium payable; do not reserve less.
+            price = max(price, limit)
+        required = price * qty
+        if not math.isfinite(required) or required <= 0:
+            raise ValueError("invalid commitment")
+    except (TypeError, ValueError, OverflowError):
         return ExecutionResult(
             success=False,
             status="REJECTED",
-            error="Canonical entry requires positive quantity and capital price",
+            error="Canonical entry requires exact positive quantity and finite positive commitment",
         )
 
     available = await available_entry_capital(client)
-    if available <= 0:
+    if not math.isfinite(available) or available <= 0:
         return ExecutionResult(
             success=False,
             status="REJECTED",
             error="Fresh broker F&O capital is unavailable",
         )
 
-    required = price * qty
     now_ms = int(time.time() * 1000)
     request_payload = dict(payload or {})
     request_payload.setdefault("product", product)
@@ -114,7 +138,7 @@ async def submit_entry(
         tag=str(tag or strategy_id)[:20],
         exposure_effect=ExposureEffect.INCREASE_EXPOSURE,
         order_type=str(order_type),
-        price=float(limit_price or 0.0),
+        price=limit,
         capital_required=required,
         available_capital=available,
         payload=request_payload,

@@ -68,12 +68,15 @@ def test_a_second_process_is_refused_while_the_holder_is_alive():
     assert lease.holder(lease.EXIT, **KEY) is not None
 
 
+def _leave_short_lease():
+    assert lease.acquire(lease.EXIT, ttl_s=0.05, **KEY)
+
+
 def test_a_lease_left_behind_by_a_dead_process_can_be_taken_over():
-    """A crashed worker must not strand a real position with no way to exit it.
-    The durable fence against a duplicate SELL is the position's own
-    ``exit_order_id``, persisted before the network call; this only closes the
-    window in which two LIVE processes are inside the same preparation."""
-    assert lease.acquire(lease.EXIT, ttl_s=0.05, **KEY) is not None
+    child = mp.get_context("fork").Process(target=_leave_short_lease)
+    child.start()
+    child.join(10)
+    assert child.exitcode == 0
     time.sleep(0.1)
     assert lease.holder(lease.EXIT, **KEY) is None
     assert sum(_race(_try_acquire, 0)) == 1
@@ -87,9 +90,13 @@ def test_a_lease_is_released_only_by_the_process_that_holds_it():
     assert lease.holder(lease.EXIT, **KEY) is None
 
 
-def test_exiting_and_arming_protection_are_separate_ownerships():
-    assert lease.acquire(lease.EXIT, **KEY) is not None
-    assert lease.acquire(lease.PROTECTION, **KEY) is not None
+@pytest.mark.parametrize("first,second", [(lease.EXIT, lease.PROTECTION), (lease.PROTECTION, lease.EXIT)])
+def test_exit_and_protection_are_mutually_exclusive(first, second):
+    owner = lease.acquire(first, **KEY)
+    assert owner is not None
+    assert lease.acquire(second, **KEY) is None
+    assert lease.release(first, owner=owner, **KEY)
+    assert lease.acquire(second, **KEY) is not None
 
 
 def test_dropping_the_claim_frees_it_for_another_process():
@@ -172,3 +179,156 @@ def test_an_unreadable_registry_is_never_overwritten_by_what_is_in_memory():
     assert db.get_config("kite_engine_positions_u") == "{ this is not json"
     with pytest.raises(positions.RegistryUnreadable):
         positions.persist_strict("u")
+
+
+def test_expired_owner_cannot_renew_after_takeover(monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(lease.time, "time", lambda: clock[0])
+    old = lease.acquire(lease.EXIT, ttl_s=1, **KEY)
+    clock[0] += 2
+    monkeypatch.setattr(lease, "_owner_provably_dead", lambda token: token == old)
+    new = lease.acquire(lease.EXIT, **KEY)
+    assert new and new != old
+    assert not lease.renew(lease.EXIT, owner=old, **KEY)
+    assert lease.renew(lease.EXIT, owner=new, **KEY)
+    assert not lease.release(lease.EXIT, owner=old, **KEY)
+
+
+def test_expired_owner_cannot_renew_even_without_takeover(monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(lease.time, "time", lambda: clock[0])
+    owner = lease.acquire(lease.PROTECTION, ttl_s=1, **KEY)
+    clock[0] += 2
+    assert not lease.renew(lease.PROTECTION, owner=owner, **KEY)
+
+
+def test_stale_registry_write_cannot_overwrite_newer_position():
+    import json
+    uid = "registry-cas"
+    positions.reset(uid)
+    p = positions.register(positions.OpenPosition(uid=uid, symbol="OPT", exchange="NFO",
+                                                   qty=100, account_id="account"))
+    key = f"kite_engine_positions_{uid}"
+    saved = json.loads(db.get_config_strict(key))
+    saved[0]["qty"] = 60
+    newer = json.dumps(saved)
+    db.set_config_strict(key, newer)
+    p.qty = 80
+    with pytest.raises(positions.RegistryUnreadable):
+        positions.persist_strict(uid)
+    assert db.get_config_strict(key) == newer
+    positions._persist(uid)
+    assert db.get_config_strict(key) == newer
+    with pytest.raises(positions.RegistryUnreadable):
+        positions.get(uid, "OPT")
+    positions.reset(uid)
+    assert positions.get(uid, "OPT").qty == 60
+
+
+def test_preflight_refuses_stale_registry_even_without_local_write():
+    import json
+    from app.services.kite_engine import service
+    uid = "registry-preflight"
+    positions.reset(uid)
+    positions.register(positions.OpenPosition(uid=uid, symbol="OPT", exchange="NFO",
+                                              qty=100, account_id="account"))
+    key = f"kite_engine_positions_{uid}"
+    saved = json.loads(db.get_config_strict(key))
+    saved[0]["protection_pending"] = True
+    db.set_config_strict(key, json.dumps(saved))
+    assert service.autoexec_preflight(uid)[0].startswith("Position registry unreadable")
+    positions.reset(uid)
+
+
+def test_registry_revision_rejects_value_aba():
+    import json
+    uid = "registry-aba"
+    positions.reset(uid)
+    p = positions.register(positions.OpenPosition(uid=uid, symbol="OPT", exchange="NFO",
+                                                   qty=100, account_id="account"))
+    key = f"kite_engine_positions_{uid}"
+    original = db.get_config_strict(key)
+    changed = json.loads(original)
+    changed[0]["qty"] = 60
+    db.set_config_strict(key, json.dumps(changed))
+    db.set_config_strict(key, original)
+    p.qty = 80
+    with pytest.raises(positions.RegistryUnreadable):
+        positions.persist_strict(uid)
+    assert db.get_config_strict(key) == original
+    positions.reset(uid)
+
+
+def test_registry_revision_survives_delete_and_reinsert():
+    uid = "registry-delete-aba"
+    positions.reset(uid)
+    positions.register(positions.OpenPosition(uid=uid, symbol="OPT", exchange="NFO",
+                                              qty=100, account_id="account"))
+    key = f"kite_engine_positions_{uid}"
+    original = db.get_config_strict(key)
+    with db._conn() as conn:
+        conn.execute("DELETE FROM system_config WHERE key=?", (key,))
+    db.set_config_strict(key, original)
+    with pytest.raises(positions.RegistryUnreadable):
+        positions.verify_current(uid)
+    positions.reset(uid)
+
+
+def test_registry_own_writes_advance_baseline_and_restart_loads_current():
+    uid = "registry-revision-own"
+    positions.reset(uid)
+    p = positions.register(positions.OpenPosition(uid=uid, symbol="OPT", exchange="NFO",
+                                                   qty=100, account_id="account"))
+    before = positions._registry_base[uid][1]
+    p.qty = 60
+    positions.persist_strict(uid)
+    assert positions._registry_base[uid][1] > before
+    positions.verify_current(uid)
+    positions.reset(uid)
+    assert positions.get(uid, "OPT").qty == 60
+    positions.verify_current(uid)
+    positions.reset(uid)
+
+
+def test_registry_direct_update_advances_revision():
+    uid = "registry-direct-update"
+    positions.reset(uid)
+    positions.register(positions.OpenPosition(uid=uid, symbol="OPT", exchange="NFO",
+                                              qty=100, account_id="account"))
+    key = f"kite_engine_positions_{uid}"
+    with db._conn() as conn:
+        conn.execute("UPDATE system_config SET value=value WHERE key=?", (key,))
+    with pytest.raises(positions.RegistryUnreadable):
+        positions.verify_current(uid)
+    positions.reset(uid)
+
+
+def test_expired_living_owner_blocks_both_scopes(monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(lease.time, "time", lambda: clock[0])
+    owner = lease.acquire(lease.PROTECTION, ttl_s=1, **KEY)
+    clock[0] += 2
+    assert lease.holder(lease.PROTECTION, **KEY).owner == owner
+    assert lease.acquire(lease.EXIT, **KEY) is None
+    assert lease.acquire(lease.PROTECTION, **KEY) is None
+    assert lease.release(lease.PROTECTION, owner=owner, **KEY)
+    assert lease.acquire(lease.EXIT, **KEY)
+
+
+def test_unknown_remote_owner_never_reclaimed_by_expiry(monkeypatch):
+    clock = [1000.0]
+    monkeypatch.setattr(lease.time, "time", lambda: clock[0])
+    monkeypatch.setattr(lease, "_owner", lambda: "unverified-other-host:123:nonce")
+    assert lease.acquire(lease.EXIT, ttl_s=1, **KEY)
+    clock[0] += 2
+    assert lease.acquire(lease.PROTECTION, **KEY) is None
+    assert lease.acquire(lease.EXIT, **KEY) is None
+
+
+def test_cross_scope_contention_has_exactly_one_winner():
+    results = _race(_try_scope, [lease.EXIT, lease.PROTECTION] * 4)
+    assert sum(results) == 1
+
+
+def _try_scope(scope):
+    return lease.acquire(scope, **KEY) is not None

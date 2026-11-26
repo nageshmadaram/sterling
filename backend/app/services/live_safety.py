@@ -335,53 +335,118 @@ def _account_daily_pnl_inr(uid:str|None)->float|None:
 # the same source the /kite/positions panel shows) is the MTM source. Reading it
 # needs the async client, so callers that hold one refresh a per-account snapshot
 # (``refresh_open_mtm``) and the synchronous safety check reads it back.
-_OPEN_MTM:Dict[str,tuple]={}
+_OPEN_MTM:Dict[str | tuple[str, str],tuple]={}
 #: A snapshot older than this is not a mark: it is treated as absent.
 OPEN_MTM_MAX_AGE_MS=5*60*1000
 
-def record_open_mtm(uid:str,mtm_inr:float,*,ts_ms:int|None=None)->None:
-    if not uid:return
-    _OPEN_MTM[uid]=(int(ts_ms if ts_ms is not None else time.time()*1000),float(mtm_inr))
+def _valid_mtm(value) -> bool:
+    try:
+        return type(value) in (int, float) and math.isfinite(value)
+    except OverflowError:
+        return False
 
-def open_mtm_inr(uid:str|None,*,now_ms:int|None=None)->float|None:
-    """Latest unrealized MTM (INR) of the account's open positions, or None when no
-    fresh snapshot exists."""
-    if not uid:return None
-    e=_OPEN_MTM.get(uid)
-    if not e:return None
-    now=int(now_ms if now_ms is not None else time.time()*1000)
-    if now-e[0]>OPEN_MTM_MAX_AGE_MS:return None
-    return e[1]
+def _mtm_key(uid: str, account_id: str | None = None):
+    if account_id is None:
+        return uid
+    if not isinstance(account_id, str) or not account_id.strip() or account_id != account_id.strip():
+        raise ValueError("invalid MTM account identity")
+    return (uid, account_id)
+
+def record_open_mtm(uid:str,mtm_inr:float,*,ts_ms:int|None=None,account_id:str|None=None)->None:
+    if not uid:
+        return
+    key = _mtm_key(uid, account_id)
+    now = int(time.time()*1000)
+    stamp = now if ts_ms is None else ts_ms
+    if (type(stamp) is not int or not 0 < stamp <= now
+            or not _valid_mtm(mtm_inr)):
+        _OPEN_MTM.pop(key, None)
+        raise ValueError("invalid MTM snapshot")
+    previous = _OPEN_MTM.get(key)
+    if previous is not None and stamp < previous[0]:
+        return  # a delayed observation must not replace a newer mark
+    _OPEN_MTM[key] = (stamp, float(mtm_inr))
+
+def open_mtm_inr(uid:str|None,*,now_ms:int|None=None,account_id:str|None=None)->float|None:
+    """Return a fresh mark for the exact scope, never falling back across accounts."""
+    if not uid:
+        return None
+    e = _OPEN_MTM.get(_mtm_key(uid, account_id))
+    if not isinstance(e, tuple) or len(e) != 2:
+        return None
+    stamp, value = e
+    now = int(time.time()*1000) if now_ms is None else now_ms
+    if (type(now) is not int or type(stamp) is not int or stamp <= 0
+            or not 0 <= now-stamp <= OPEN_MTM_MAX_AGE_MS
+            or not _valid_mtm(value)):
+        return None
+    return float(value)
 
 def unrealized_from_net_positions(net)->float:
-    """Sum the unrealized MTM of OPEN rows (quantity != 0) in a Kite ``net`` book.
-
-    Kite's ``pnl``/``m2m`` include the day's realized leg, which the realized
-    accumulator already counts, so only ``unrealised`` is used; when a row lacks
-    it, it is derived from ``(last_price - average_price) * quantity * multiplier``.
-    """
-    total=0.0
-    for r in net or []:
-        try:
-            qty=int(r.get("quantity") or 0)
-            if qty==0:continue
-            u=r.get("unrealised")
-            if u is None:
-                mult=float(r.get("multiplier") or 1.0)
-                u=(float(r.get("last_price") or 0.0)-float(r.get("average_price") or 0.0))*qty*mult
-            total+=float(u)
-        except (TypeError,ValueError,AttributeError):
+    """Calculate open-position MTM; incomplete broker evidence is not zero."""
+    if not isinstance(net, list):
+        raise ValueError("invalid broker net position book")
+    total = 0.0
+    for row in net:
+        if not isinstance(row, dict):
+            raise ValueError("invalid broker position row")
+        qty = row.get("quantity")
+        if type(qty) is not int or abs(qty) > 2**63 - 1:
+            raise ValueError("invalid broker position quantity")
+        if qty == 0:
             continue
-    return round(total,2)
+        # P&L/m2m include realised P&L. Use only the unrealised leg.
+        value = row.get("unrealised")
+        if value is None:
+            last = row.get("last_price")
+            average = row.get("average_price")
+            multiplier = row.get("multiplier", 1.0)
+            if (not all(_valid_mtm(v) for v in (last, average, multiplier))
+                    or last < 0 or average <= 0 or multiplier <= 0):
+                raise ValueError("incomplete broker position mark")
+            value = (float(last) - float(average)) * qty * float(multiplier)
+        if not _valid_mtm(value):
+            raise ValueError("invalid broker unrealised MTM")
+        total += float(value)
+        if not math.isfinite(total):
+            raise ValueError("broker MTM total overflow")
+    return round(total, 2)
 
 async def refresh_open_book(uid:str,client)->tuple:
-    """``(unrealized_mtm, net_rows)``: read the broker book once, record the MTM
-    snapshot and hand the rows back. Raises on a failed read."""
-    raw=await client.get_positions_raw()
-    net=(raw or {}).get("net") or []
-    mtm=unrealized_from_net_positions(net)
-    record_open_mtm(uid,mtm)
-    return mtm,net
+    """Read one complete book; invalidate failed evidence without erasing newer marks."""
+    import inspect
+
+    account_id = getattr(client, "_account_id", None)
+    key = _mtm_key(uid, account_id)
+    started = int(time.time()*1000)
+    try:
+        reader = client.get_positions_raw
+        # Real Kite clients expose strict=True; retain legacy typed doubles.
+        parameters = inspect.signature(reader).parameters
+        raw = await (reader(strict=True) if "strict" in parameters else reader())
+        if not isinstance(raw, dict) or not isinstance(raw.get("net"), list):
+            raise ValueError("invalid broker net position book")
+        net = raw["net"]
+        mtm = unrealized_from_net_positions(net)
+        if not 0 <= int(time.time()*1000) - started <= OPEN_MTM_MAX_AGE_MS:
+            raise ValueError("broker position read expired")
+        previous = _OPEN_MTM.get(key)
+        if previous is not None and previous[0] > started:
+            raise ValueError("broker position read superseded")
+        record_open_mtm(uid, mtm, ts_ms=started, account_id=account_id)
+        if account_id is not None:
+            # Legacy UID view remains for unmigrated monitoring callers.
+            record_open_mtm(uid, mtm, ts_ms=started)
+        return mtm, net
+    except Exception:
+        previous = _OPEN_MTM.get(key)
+        if previous is None or previous[0] <= started:
+            _OPEN_MTM.pop(key, None)
+        if account_id is not None:
+            legacy = _OPEN_MTM.get(uid)
+            if legacy is None or legacy[0] <= started:
+                _OPEN_MTM.pop(uid, None)
+        raise
 
 async def refresh_open_mtm(uid:str,client)->float:
     """Read the broker book and record the account's unrealized MTM. Raises on a
@@ -434,12 +499,13 @@ def carried_equity_adjustment_inr(net)->float:
             continue
     return round(total,2)
 
-def daily_loss_state(positions=None, *, uid:str|None=None, unrealized_inr:float|None=None):
+def daily_loss_state(positions=None, *, uid:str|None=None, unrealized_inr:float|None=None, account_id:str|None=None):
     """Today's loss level from realized P&L PLUS unrealized MTM of open positions.
 
     ``unrealized_inr`` is the caller's fresh MTM when it has one; otherwise the
-    account's latest snapshot (``refresh_open_mtm``) is used, and with neither the
-    MTM leg is 0 and ``mtm_known`` is False.
+    selected account's latest snapshot is used when account_id is supplied.
+    Realized P&L and the daily halt remain UID-wide. Missing MTM is reported
+    by mtm_known=False; live entry admission requires separate fresh evidence.
     """
     pnl_pos = daily_realized_pnl_inr(positions or [])
     if uid:
@@ -447,7 +513,11 @@ def daily_loss_state(positions=None, *, uid:str|None=None, unrealized_inr:float|
         realized = min(pnl_acct, pnl_pos) if pnl_acct is not None else pnl_pos
     else:
         realized = pnl_pos
-    mtm = unrealized_inr if unrealized_inr is not None else open_mtm_inr(uid)
+    if account_id is not None:
+        _mtm_key(uid, account_id)  # validate even when an explicit mark is supplied
+    mtm = unrealized_inr
+    if mtm is None:
+        mtm = open_mtm_inr(uid) if account_id is None else open_mtm_inr(uid, account_id=account_id)
     mtm_known = mtm is not None
     pnl = round(float(realized) + float(mtm or 0.0), 2)
     # The account's own thresholds when it has any, the process default otherwise.
@@ -604,7 +674,9 @@ def assert_safe_to_trade(positions, idempotency_key=None, *, check_daily_loss=Tr
             if kill_switch_state().get("enabled"):
                 return SafetyDecision(False, f"Kill switch active: {kill_switch_state().get('reason') or 'manual halt'}", "kill_switch")
             if check_daily_loss:
-                dl = daily_loss_state(positions, uid=uid)
+                dl = (daily_loss_state(positions, uid=uid, account_id=account_id)
+                      if account_id not in (None, "default")
+                      else daily_loss_state(positions, uid=uid))
                 if dl["level"] == "halt":
                     try:  # once per account per IST day; never affects the decision
                         from app.services.notifications import system_alerts

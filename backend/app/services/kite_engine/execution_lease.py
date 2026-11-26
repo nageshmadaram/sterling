@@ -13,12 +13,12 @@ mutex:
 
 * **Only live positions take one.** A paper position has no broker to race for,
   and requiring a database for it would make simulation depend on storage.
-* **A stale lease may be taken over.** The durable fence against a duplicate
-  exit is the position's own ``exit_order_id``, which is persisted BEFORE the
-  network call and survives a restart; the lease only closes the window in which
-  two live processes are inside that same preparation at once. Refusing to ever
-  take over would let one crashed worker strand a real position with no way to
-  exit it, which is the worse failure.
+* **EXIT and PROTECTION exclude each other.** A trigger must not be placed or
+  modified while an exit is disarming it.
+* **Expiry alone does not prove death.** An expired lease can be reclaimed only
+  when the local owner PID is provably absent. Unknown remote owners, reused PIDs
+  and permission failures remain fenced pending operator reconciliation. The
+  durable order/trigger claims remain necessary even after owner death.
 * **Only the holder may release.** The owner token is unique per acquisition, so
   a restarted process that happens to reuse a pid cannot release the lease that
   a different process is currently holding.
@@ -38,9 +38,7 @@ from app.services import db
 EXIT = "exit"
 PROTECTION = "protection"
 
-#: Long enough to cover the slowest exit preparation we actually make — a GTT
-#: cancel, a trigger-status probe, a fresh holdings read and the order itself —
-#: so a lease only ever looks stale when its holder really is gone.
+#: Freshness deadline, not evidence of process death.
 DEFAULT_TTL_S = 120.0
 
 
@@ -56,6 +54,21 @@ class Lease:
 
 def _owner() -> str:
     return f"{socket.gethostname()}:{os.getpid()}:{uuid4().hex[:12]}"
+
+
+def _owner_provably_dead(owner: str) -> bool:
+    """Single-host PID namespace only; unknown identity is never death proof."""
+    try:
+        host, pid_text, nonce = owner.rsplit(":", 2)
+        pid = int(pid_text)
+        if host != socket.gethostname() or pid <= 0 or not nonce:
+            return False
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    except (ValueError, TypeError, OSError):
+        return False
+    return False
 
 
 @contextmanager
@@ -78,23 +91,29 @@ def acquire(scope: str, *, account_id: str, uid: str, symbol: str,
         raise ValueError("invalid_lease_scope")
     if not account_id or not uid or not symbol:
         raise ValueError("invalid_lease_key")
-    now = int(time.time() * 1000)
-    expires = now + int(ttl_s * 1000)
+    from math import isfinite
+    if isinstance(ttl_s, bool) or not isfinite(ttl_s) or ttl_s < 0.001:
+        raise ValueError("invalid_lease_ttl")
     owner = _owner()
     with _transaction() as conn:
-        # Steal only an expired row. A bare ON CONFLICT UPDATE overwrote a live
-        # holder when two processes both saw an empty SELECT.
-        cur = conn.execute(
-            """INSERT INTO kite_execution_leases
-                 (scope,account_id,uid,symbol,owner,acquired_ms,expires_ms)
-               VALUES (?,?,?,?,?,?,?)
-               ON CONFLICT(scope,account_id,uid,symbol) DO UPDATE SET
-                 owner=excluded.owner, acquired_ms=excluded.acquired_ms,
-                 expires_ms=excluded.expires_ms
-               WHERE kite_execution_leases.expires_ms <= excluded.acquired_ms""",
-            (scope, account_id, uid, symbol, owner, now, expires))
-        if cur.rowcount != 1:
+        now = int(time.time() * 1000)
+        expires = now + int(ttl_s * 1000)
+        # The two scopes share the same broker mutation domain. Check both in
+        # one write transaction; even expired living holders exclude new work.
+        rows = conn.execute("""SELECT scope,owner,expires_ms FROM kite_execution_leases
+            WHERE account_id=? AND uid=? AND symbol=? AND scope IN (?,?)""",
+            (account_id, uid, symbol, EXIT, PROTECTION)).fetchall()
+        if any(int(row["expires_ms"]) > now or not _owner_provably_dead(row["owner"])
+               for row in rows):
             return None
+        for row in rows:
+            conn.execute("""DELETE FROM kite_execution_leases
+                WHERE scope=? AND account_id=? AND uid=? AND symbol=? AND owner=?""",
+                (row["scope"], account_id, uid, symbol, row["owner"]))
+        conn.execute("""INSERT INTO kite_execution_leases
+            (scope,account_id,uid,symbol,owner,acquired_ms,expires_ms)
+            VALUES (?,?,?,?,?,?,?)""",
+            (scope, account_id, uid, symbol, owner, now, expires))
         held = conn.execute(
             """SELECT owner FROM kite_execution_leases
                 WHERE scope=? AND account_id=? AND uid=? AND symbol=?""",
@@ -102,6 +121,20 @@ def acquire(scope: str, *, account_id: str, uid: str, symbol: str,
         if held is None or str(held["owner"]) != owner:
             return None
         return owner
+
+
+def renew(scope: str, *, account_id: str, uid: str, symbol: str, owner: str,
+          ttl_s: float = DEFAULT_TTL_S) -> bool:
+    """Extend only a currently valid token; expired owners cannot revive it."""
+    from math import isfinite
+    if not owner or not isfinite(ttl_s) or ttl_s <= 0:
+        return False
+    with _transaction() as conn:
+        now = int(time.time() * 1000)
+        return conn.execute("""UPDATE kite_execution_leases SET expires_ms=?
+            WHERE scope=? AND account_id=? AND uid=? AND symbol=? AND owner=?
+            AND expires_ms>?""", (now + int(ttl_s * 1000), scope, account_id,
+                                  uid, symbol, owner, now)).rowcount == 1
 
 
 def release(scope: str, *, account_id: str, uid: str, symbol: str, owner: str) -> bool:
@@ -116,7 +149,7 @@ def release(scope: str, *, account_id: str, uid: str, symbol: str, owner: str) -
 
 
 def holder(scope: str, *, account_id: str, uid: str, symbol: str) -> Optional[Lease]:
-    """The current live holder, or None when the lease is free or expired."""
+    """The unexpired or unreclaimable holder, even after its freshness deadline."""
     if not db.is_available():
         return None
     now = int(time.time() * 1000)
@@ -125,7 +158,7 @@ def holder(scope: str, *, account_id: str, uid: str, symbol: str) -> Optional[Le
             """SELECT * FROM kite_execution_leases
                 WHERE scope=? AND account_id=? AND uid=? AND symbol=?""",
             (scope, account_id, uid, symbol)).fetchone()
-    if row is None or int(row["expires_ms"]) <= now:
+    if row is None or (int(row["expires_ms"]) <= now and _owner_provably_dead(row["owner"])):
         return None
     return Lease(scope=row["scope"], account_id=row["account_id"], uid=row["uid"],
                  symbol=row["symbol"], owner=row["owner"],

@@ -1,0 +1,16 @@
+{
+  "backend": {
+    "build_sha": "933dc59be686e7873b78e3a5ecfdb8f32d0920ee",
+    "release_tag": "arc-development",
+    "schema_version": 1,
+    "source_file_count": 935,
+    "source_sha256": "9c627e9223fdb9b2076c7da7ac45d3f106644958373ca388af1b55192cf8759f"
+  },
+  "frontend": {
+    "sha": "933dc59be686e7873b78e3a5ecfdb8f32d0920ee",
+    "backendSourceSha256": ""
+  },
+  "nginx_fetched_index_sha256": "745388d2aa0e001d2a319b134908e9a72adb1ee01a89c1ea0e0be895e4b74f6a",
+  "nginx_http_build_json_equal": true,
+  "backend_clean_shutdown": true
+}

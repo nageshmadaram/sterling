@@ -72,6 +72,7 @@ class OpenPosition:
     mode_policy: dict = field(default_factory=dict)
     opened_ms: int = field(default_factory=lambda: int(time.time() * 1000))
     closed_ms: int = 0
+    calibration_close_event: str = ""  # durable canonical close identity; no legacy backfill
     exit_reason: str = ""
     exit_mode: str = "one_red"  # exit counter chosen at entry time (one_red/two_red/three_red/three_red_signal)
     current_red_count: int = 0  # latest computed red ST lines against this position (updated on scans)
@@ -154,6 +155,7 @@ class RegistryUnreadable(RuntimeError):
 
 _positions: Dict[str, Dict[str, OpenPosition]] = {}   # uid → {symbol → OpenPosition}
 _unreadable: Dict[str, str] = {}                      # uid → why the registry failed to load
+_registry_base: Dict[str, tuple[str, int]] = {}       # raw snapshot + monotonic revision
 
 
 def broker_product(value: object) -> str:
@@ -208,11 +210,32 @@ def should_exit(stop_premium: float, ltp: float, direction: str = "long") -> boo
 
 
 # ── persistence ──────────────────────────────────────────────────────────────
+def _registry_snapshot(conn, uid: str) -> tuple[str, int]:
+    key = f"kite_engine_positions_{uid}"
+    row = conn.execute("""
+        SELECT (SELECT value FROM system_config WHERE key=?) AS value,
+               (SELECT revision FROM kite_position_registry_revisions WHERE key=?) AS revision
+    """, (key, key)).fetchone()
+    if row["value"] is not None and row["revision"] is None:
+        raise RuntimeError("position_registry_revision_missing")
+    return (row["value"] if row["value"] is not None else "",
+            int(row["revision"] or 0))
+
+
+def _read_registry_snapshot(uid: str) -> tuple[str, int]:
+    if not db.is_available():
+        raise RuntimeError("position_store_unavailable")
+    with db._conn() as conn:
+        return _registry_snapshot(conn, uid)
+
+
 def _load(uid: str) -> Dict[str, OpenPosition]:
+    if uid in _positions and uid in _unreadable:
+        raise RegistryUnreadable(uid)
     if uid not in _positions:
         out: Dict[str, OpenPosition] = {}
         try:
-            raw = db.get_config_strict(f"kite_engine_positions_{uid}")
+            raw, revision = _read_registry_snapshot(uid)
             if raw:
                 known = {f.name for f in fields(OpenPosition)}
                 decoded = json.loads(raw)
@@ -259,6 +282,7 @@ def _load(uid: str) -> Dict[str, OpenPosition]:
             raise RegistryUnreadable(uid) from exc
         _unreadable.pop(uid, None)
         _positions[uid] = out
+        _registry_base[uid] = (raw, revision)
     return _positions[uid]
 
 
@@ -267,33 +291,53 @@ def unreadable_reason(uid: str) -> str:
     return _unreadable.get(uid, "")
 
 
-def _persist(uid: str) -> None:
-    if uid in _unreadable:
-        # Writing what we have in memory over a blob we failed to parse would
-        # destroy the only copy of the positions we cannot currently see.
-        log.error("kite positions: refusing to overwrite the unreadable registry for %s", uid)
-        return
+def _fence_stale_registry(uid: str) -> None:
+    _unreadable[uid] = "position_registry_concurrent_write; reload and reconcile durable state"
+    raise RegistryUnreadable(uid)
+
+
+def verify_current(uid: str) -> None:
+    """Reject stale cached state before admission or broker mutation."""
+    _load(uid)
     try:
-        rows = [asdict(p) for p in _positions.get(uid, {}).values()]
-        db.set_config(f"kite_engine_positions_{uid}", json.dumps(rows))
-    except Exception as exc:  # noqa: BLE001 - legacy best-effort callers exist
-        # Best-effort callers are deliberately not made fatal here, but a failed
-        # live-state write must never disappear silently. Critical broker-derived
-        # mutations immediately follow this with persist_strict().
+        snapshot = _read_registry_snapshot(uid)
+    except Exception as exc:
+        raise RegistryUnreadable(uid) from exc
+    if snapshot != _registry_base.get(uid):
+        _fence_stale_registry(uid)
+
+
+def _persist(uid: str) -> None:
+    # Best-effort callers retain their legacy error behaviour, but must never
+    # bypass the compare-and-swap used by strict live-state writers.
+    try:
+        persist_strict(uid)
+    except Exception as exc:
         log.error("kite positions: best-effort persistence failed for %s: %s", uid, exc)
 
 
 def persist_strict(uid: str) -> None:
-    """Durably project live execution state; failure must block follow-on effects."""
+    """Compare the loaded revision and value, then write atomically."""
     if not db.is_available():
         raise RuntimeError("position_store_unavailable")
     rows = [asdict(p) for p in _load(uid).values()]
-    if uid in _unreadable:
-        raise RegistryUnreadable(uid)
+    encoded = json.dumps(rows, allow_nan=False)
+    key = f"kite_engine_positions_{uid}"
     with db._conn() as conn:
         conn.execute("PRAGMA synchronous=FULL")
+        if conn.execute("PRAGMA synchronous").fetchone()[0] != 2:
+            raise RuntimeError("position_store_full_sync_unavailable")
+        conn.execute("BEGIN IMMEDIATE")
+        current = _registry_snapshot(conn, uid)
+        if current != _registry_base.get(uid):
+            _fence_stale_registry(uid)
         conn.execute("INSERT OR REPLACE INTO system_config (key, value) VALUES (?, ?)",
-                     (f"kite_engine_positions_{uid}", json.dumps(rows, allow_nan=False)))
+                     (key, encoded))
+        written = _registry_snapshot(conn, uid)
+        if written[0] != encoded or written[1] <= current[1]:
+            raise RuntimeError("position_registry_revision_not_advanced")
+    # Only advance the local baseline after the transaction has committed.
+    _registry_base[uid] = written
 
 
 # ── registry API ─────────────────────────────────────────────────────────────
@@ -620,6 +664,8 @@ def reset(uid: str = "") -> None:
     if uid:
         _positions.pop(uid, None)
         _unreadable.pop(uid, None)
+        _registry_base.pop(uid, None)
     else:
         _positions.clear()
         _unreadable.clear()
+        _registry_base.clear()

@@ -1,0 +1,32 @@
+{
+  "candidate_commit": "933dc59be686e7873b78e3a5ecfdb8f32d0920ee",
+  "files": {
+    "card-backup-proof.json": "12b2c0890009dd2dca593443595e3a9381f578d8f629fc28524ec7383fdf2fca",
+    "card-cutover-resume.log.gz": "32d7ff118eb4989ffe0b8112dc1eaf3e9b2b0e52fb03ad36d31b53396953b41f",
+    "card-exposure.log.gz": "5ecde6056798c440f3be1fc93997dd68ea231e40225faf8bcb523e862ccf15e3",
+    "card-filesystem-proof.json": "1db74628cf2a91681cadebff8794f3480729c91476b406d5013dd94822340753",
+    "card-final-maintenance.json": "886cfaf5ade45c4ee4ecb3247b44149298c3d43fe53abc4a4a201720c0f9fa83",
+    "card-fresh-restore-check.log": "06e3fc84d2f446467edd3213aa4983e0bf81cc2dbdb26f8df96818a82ecb12d5",
+    "card-live-verification.json": "407f97a6bfd37e99633a494596c8c4e5c3528455ceb0b22e354d632d00cb0f7b",
+    "card-remount-proof.json": "83712aa9798d345f32723d8864f9481ede7d0200a192cf597e6fdb4866bc7742",
+    "card-runtime-proof.json": "3a55d1bb4cdc64697a60600a6835f827f1e738332b79f855b38b8750e23a2aa2",
+    "card-systemd-negative-proof.json": "0f04a47e9e36b3b87be09c207ecf8a889d04a8fd3aa77f3fdb5ac2a15bd70933",
+    "card-todo-readback.json": "405f14711b6859a24186f8f92db387ac2d6557411739d8b5f42c7a1c04ed7b03",
+    "card-unit-validation.log": "2b92b393d3a1026b139cbf2005d8c38aa53e2b35f296aa4f6fb39870d8cea591",
+    "closure-boundaries.json": "676f6efc9309570a88c3703f75acbdc42b9999f3e271ea9a476409f39a5e4560",
+    "container-artifact-proof.json": "f0017e5d2375d56ef037ecd267e0f527bbab50b4af7b4db1696613d97e1de077",
+    "container-backend-933dc59b-tar.log.gz": "c6d651a0220a5411ae1cd988907eb18ab1d6fa80b4bae48d567bb9994d0667e9",
+    "container-backend-card-export.log.gz": "77857336e40e8ada7d8c04673ff2f68ab28a5ef3e9a367246bdcca5dfa6e2f77",
+    "container-backend-smoke-card.log.gz": "972d044d780c731f6e9d292aa7454aa88012ac17453e5d87bf8c43c08bf0f01e",
+    "container-frontend-933dc59b.log.gz": "82e2d43a515e7c4ff8f8d71ed66529f008064a49d7ec57fce7591ca30fe83b6e",
+    "container-frontend-smoke-proof.json": "e920feb659037f5fee26ef2181cb46debb5305e2ea19186bc37901d7f6632695",
+    "container-frontend-smoke.log.gz": "c8a48334ed8821dccf9be42d250717070bf64282ff321da0ed8f37e65c26b435",
+    "economic-evidence-assessment.json": "cbae230d8cff55aaf4e4e459cac4e43afd1483e2ffdea652c2e3b5339cb68857",
+    "local-publication-checks.json": "74ef8b7a14b6758802035da62093aefcea5bbe4037d81fe87f1d63423dc19989",
+    "secret-scan.log": "c2d56a8f417b06f100be4cd3774762ad94861000892b6467e0c8227f8a05402f",
+    "source-criterion-receipts.json": "b9a7b7727220f624f59dfbe1748b8abbc929f2d427ff1d2e677c26eea05dd16b",
+    "stopped-copy-proof.json": "2534b30f03306fceffefc490d4a67202602b30a8825e96bedca93c31e275ccc1",
+    "summary.json": "f1388eab70ca1c8d10243f1e101ac08b6c42fd6c63c0f1b558fc1fa28e35937a",
+    "verify_closure_boundaries.py": "c24796f617b15421d25bc57acd5ddfaf0d0cd1fe2bb1b3c10cc0c9674ade8552"
+  }
+}
