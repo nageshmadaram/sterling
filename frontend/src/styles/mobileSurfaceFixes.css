@@ -1667,3 +1667,25 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
   .kite-pcr .kp-desk-route .sx-route-breadcrumb__link,
   .kite-pcr .kp-desk-route .sx-route-breadcrumb__current{font-size:11px}
 }
+
+
+/* Arc's top-left burger is the same trigger in every Classic workspace.
+   The brand remains the independent workspace chooser. */
+.workspace-shell .workspace-header > .sterling-classic-nav-trigger{
+  display:inline-flex!important;align-items:center;justify-content:center;
+  flex:0 0 42px;width:42px;height:42px;min-width:42px;min-height:42px;
+  padding:0;border:0;border-radius:9px;background:transparent;
+  color:var(--sterling-nav-ink,var(--k-text));touch-action:manipulation;
+}
+.workspace-shell .workspace-header > .sterling-classic-nav-trigger:is(:hover,:focus-visible){
+  color:var(--sterling-nav-accent,var(--k-brand));background:var(--sterling-nav-hover,var(--k-surface-2));
+}
+@media(max-width:760px){
+  .workspace-shell .workspace-header:has(>.sterling-classic-nav-trigger){gap:4px;padding-inline:8px}
+  .workspace-shell .workspace-header:has(>.sterling-classic-nav-trigger)>.workspace-wordmark{
+    min-width:0;padding-inline:0;flex:0 1 auto;overflow:hidden;
+  }
+  .workspace-shell .workspace-header:has(>.sterling-classic-nav-trigger)>.workspace-wordmark>.sterling-brand-text{
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  }
+}

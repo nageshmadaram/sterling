@@ -51,9 +51,12 @@ export function measureClassicDrawerViewport():DrawerViewport{
 
 /** Classic/Magic/Meridian mobile-only discovery drawer. The route owner,
  * authorization gates, desktop docks and bottom navigation are unchanged. */
-export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
-  activeNav:NavItem;onNavClick:(nav:NavItem)=>boolean|void;onSearch?:()=>void;
-}){
+export type WorkspaceDrawerDestination={id:string;label:string;icon:string;current?:boolean;onSelect:()=>boolean|void};
+type ClassicNavigationProps=
+  | {activeNav:NavItem;onNavClick:(nav:NavItem)=>boolean|void;onSearch?:()=>void;workspaceDestinations?:never}
+  | {workspaceDestinations:readonly WorkspaceDrawerDestination[];activeNav?:never;onNavClick?:never;onSearch?:never};
+export function ClassicMobileNavigation({activeNav,onNavClick,onSearch,workspaceDestinations}:ClassicNavigationProps){
+  const workspaceMode=workspaceDestinations!==undefined;
   const [open,setOpen]=useState(false);
   const [leaving,setLeaving]=useState(false);
   const [query,setQuery]=useState('');
@@ -69,7 +72,7 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
   const options=useExperienceOptions(s=>s.options);
   const updateOptions=useExperienceOptions(s=>s.update);
   const eligible=NAV_OPTIONS
-    .filter(([id])=>id!=='release-tracker'&&canOpenKiteNavigation(id,options))
+    .filter(([id])=>!workspaceMode&&id!=='release-tracker'&&canOpenKiteNavigation(id,options))
     .map(([id,label])=>({id,label}));
   // A hidden shortcut remains discoverable. Never turn a preference into a grant.
   const pinned=options.pinnedNavigation
@@ -152,7 +155,7 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
     const destination=eligible.find(item=>item.id===id);
     if(!destination)return;
     // Unsaved trading drafts can veto a route change; retain the drawer.
-    if(onNavClick(destination.id)!==false)close();
+    if(onNavClick?.(destination.id)!==false)close();
   };
   const togglePin=(id:string)=>{
     const saved=options.pinnedNavigation;
@@ -217,6 +220,8 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
     </section>;
   };
   const footer=eligible.filter(page=>FOOTER_IDS.has(page.id));
+  const workspaceResults=workspaceDestinations?.filter(item=>!trimmed||item.label.toLocaleLowerCase().includes(trimmed))||[];
+  const selectWorkspace=(item:WorkspaceDrawerDestination)=>{if(item.onSelect()!==false)close();};
   return <>
     <button type="button" className="sterling-classic-nav-trigger"
       aria-label={open?'Close navigation':'Open navigation'}
@@ -232,7 +237,7 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
         onClick={event=>{if(event.target===event.currentTarget)close();}}>
         <aside ref={drawerRef} id="sterling-classic-mobile-navigation"
           role="dialog" aria-modal="true" tabIndex={-1}
-          aria-label="Arc navigation" className="sterling-classic-nav-drawer"
+          aria-label={workspaceMode?'Workspace navigation':'Arc navigation'} className="sterling-classic-nav-drawer"
           data-search-focused={searchFocused}
           data-compact-height={drawerViewport.height<550}>
           <header className="sterling-classic-nav-header">
@@ -256,13 +261,14 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
           <div className="sterling-classic-nav-search">
             <Glyph name="search" size={17} weight={1.75}/>
             <input type="search" value={query} aria-label="Search navigation pages"
-              placeholder="Search pages, symbols..." autoComplete="off"
+              placeholder={workspaceMode?'Search workspaces...':'Search pages, symbols...'} autoComplete="off"
               autoCapitalize="off" spellCheck={false}
               onFocus={()=>setSearchFocused(true)}
               onBlur={()=>setSearchFocused(false)}
               onChange={event=>setQuery(event.currentTarget.value)}
               onKeyDown={event=>{
                 if(event.key!=='Enter')return;
+                if(workspaceMode){if(workspaceResults.length===1)selectWorkspace(workspaceResults[0]);return;}
                 if(results.length===1)navigate(results[0].id);
                 else if(trimmed&&results.length===0)searchSymbols();
               }}/>
@@ -270,8 +276,17 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
               <Glyph name="close" size={14}/>
             </button>}
           </div>
-          <nav className="sterling-classic-nav-main" aria-label="Arc destinations">
-            {trimmed?<div className="sterling-classic-nav-results">
+          <nav className="sterling-classic-nav-main" aria-label={workspaceMode?'Workspace destinations':'Arc destinations'}>
+            {workspaceMode?<div className="sterling-classic-nav-results">
+              <p className="sterling-classic-nav-caption">{trimmed?(workspaceResults.length?workspaceResults.length+' matching destinations':'No matching destinations'):'Workspaces'}</p>
+              {workspaceResults.map(item=><div className="sterling-classic-nav-item" data-current={!!item.current} key={item.id}>
+                <button type="button" className="sterling-classic-nav-link" aria-current={item.current?'page':undefined} onClick={()=>selectWorkspace(item)}>
+                  {item.current&&<span className="sterling-classic-nav-indicator" aria-hidden="true"/>}
+                  <span className="sterling-classic-nav-icon"><Glyph name={item.icon} size={18}/></span>
+                  <span className="sterling-classic-nav-label">{item.label}</span>
+                </button>
+              </div>)}
+            </div>:trimmed?<div className="sterling-classic-nav-results">
               <p className="sterling-classic-nav-caption" role="status">
                 {results.length===0?'No matching pages':results.length===1?'1 matching page':
                   results.length+' matching pages'}
@@ -289,7 +304,7 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
             </>}
           </nav>
           <footer className="sterling-classic-nav-footer" aria-label="Navigation and account settings">
-            <div className="sterling-classic-nav-footer-primary">
+            {!workspaceMode&&<div className="sterling-classic-nav-footer-primary">
               {footer.map(({id,label})=><button type="button" key={id}
                 aria-current={id===activeNav && !(trimmed && results.some(page=>page.id===id))?'page':undefined}
                 onClick={()=>navigate(id)}>
@@ -297,7 +312,7 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
                   <NavigationIcon id={id} size={18}/>}
                 <span>{label}</span>
               </button>)}
-            </div>
+            </div>}
             <div className="sterling-classic-nav-footer-utilities">
               <button type="button" aria-label="Customize navigation & shortcuts"
                 title="Customize navigation & shortcuts" onClick={()=>account('navigation')}>

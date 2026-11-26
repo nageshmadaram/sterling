@@ -568,3 +568,25 @@ it('fresh admin chooser is mandatory even with Meridian/overview preferences',as
   expect(window.history.state?.sterlingFreshLoginChooser).not.toBe(true);
   expect(screen.queryByRole('dialog',{name:'Choose your workspace'})).toBeNull();
 });
+
+
+for(const [route,label,other] of [['tv','Space','Echo'],['radio','Echo','Space']] as const){
+  it(`uses Arc's top-left navigation trigger in ${label} and exposes only permitted workspaces`,async()=>{
+    window.history.replaceState({},'',`/${route}`);
+    show({...base,features:{kite:false,tv:true,radio:true}});
+    await screen.findByText(`${route} runtime mounted`);
+    const header=document.querySelector('.workspace-header')!;
+    const trigger=within(header as HTMLElement).getByRole('button',{name:'Open navigation'});
+    expect(header.firstElementChild).toBe(trigger);
+    expect(trigger.querySelector('.sg-glyph--nav-breadcrumb')).not.toBeNull();
+    expect(screen.getByTestId('workspace-active-name')).toHaveTextContent(label);
+    fireEvent.click(trigger);
+    const dialog=screen.getByRole('dialog',{name:'Workspace navigation'});
+    expect(within(dialog).getByRole('button',{name:label})).toHaveAttribute('aria-current','page');
+    expect(within(dialog).queryByRole('button',{name:'Kite'})).toBeNull();
+    expect(within(dialog).queryByRole('button',{name:'Administration'})).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button',{name:other}));
+    await screen.findByText(`${route==='tv'?'radio':'tv'} runtime mounted`);
+    expect(screen.queryByRole('dialog',{name:'Workspace navigation'})).toBeNull();
+  });
+}
