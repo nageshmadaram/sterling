@@ -70,3 +70,15 @@ def test_first_passage_and_censoring():
     assert label([Mark(200,D("11"),3)]).outcome is Outcome.CENSORED
     assert label([Mark(200,D("10"),2)]).outcome is Outcome.CENSORED
     assert label([Mark(200,D("10"),2),Mark(300,D("10"),2),Mark(400,D("10.2"),2)]).outcome is Outcome.TIMEOUT
+
+def test_pipeline_binds_features_to_current_snapshot():
+    from app.engines.pointguard.pipeline import evaluate_snapshot
+    c, s, args = fixtures()
+    s = replace(s, received_ms=300, tick={**s.tick, "volume_traded": 400})
+    args["now_ms"] = 310
+    rules = Rules(D(".5"), D(".001"), 100, D(".10"), D(".50"), D("1000"), D(".5"))
+    assert evaluate_snapshot(c, s, tape(), rules, max_gap_ms=150, **args).entry.eligible
+    rows = tape()
+    rows[-1] = replace(rows[-1], bid_vwap=D("9.95"))
+    with pytest.raises(ValueError, match="does not match"):
+        evaluate_snapshot(c, s, rows, rules, max_gap_ms=150, **args)
