@@ -445,7 +445,13 @@ def verify_deployment_identity(
             False,
             f"this host answers from {observed_ip}, not the registered "
             f"{registered_ip}; broker automation must stay blocked until it is re-approved "
-            f"(after the Zerodha whitelist is updated: sterlingctl egress accept {observed_ip})",
+            + (
+                f"(after Zerodha confirms the whitelist, update {EXPECTED_ENV} "
+                "in the effective backend configuration and perform a controlled restart)"
+                if source == "environment"
+                else "(after Zerodha confirms the whitelist, reconcile the registered "
+                     "address through the authorized deployment configuration)"
+            ),
             latest, registered_ip, changed_from, source)
 
     if age > limit:
