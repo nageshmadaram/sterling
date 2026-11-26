@@ -1,0 +1,44 @@
+{
+  "command": "./sterling.sh up",
+  "cwd": "/run/media/nageshmadaram/STERLING-CARD/Sterling",
+  "exit_code": 0,
+  "stdout": "Sterling services started.\n",
+  "before": {
+    "sterling-backend.service": {
+      "ActiveState": "active",
+      "MainPID": "1437854",
+      "ExecMainStartTimestampMonotonic": "96477888773",
+      "WorkingDirectory": "/run/media/nageshmadaram/STERLING-CARD/Sterling/backend"
+    },
+    "sterling-web.service": {
+      "ActiveState": "active",
+      "MainPID": "1461900",
+      "ExecMainStartTimestampMonotonic": "98436465988",
+      "WorkingDirectory": "/run/media/nageshmadaram/STERLING-CARD/Sterling"
+    }
+  },
+  "after": {
+    "sterling-backend.service": {
+      "ActiveState": "active",
+      "MainPID": "1437854",
+      "ExecMainStartTimestampMonotonic": "96477888773",
+      "WorkingDirectory": "/run/media/nageshmadaram/STERLING-CARD/Sterling/backend"
+    },
+    "sterling-web.service": {
+      "ActiveState": "active",
+      "MainPID": "1461900",
+      "ExecMainStartTimestampMonotonic": "98436465988",
+      "WorkingDirectory": "/run/media/nageshmadaram/STERLING-CARD/Sterling"
+    }
+  },
+  "already_running_service_pids_and_start_times_unchanged": true,
+  "backend_health": {
+    "alive": true,
+    "checked_at": "2026-11-26T10:02:12.006682+00:00",
+    "backend_sha": "da35478086d324173b2033c01e79681c234f8845"
+  },
+  "installed_launcher_sha256": "80acf3516646f31a6d7013fa93eae3897c9f4604c28c6d9012fc6e6aad15342b",
+  "original_machine_launcher_unchanged": true,
+  "original_machine_launcher_sha256": "3b5ebf9403ba1141f4db66c531c1e709922c172001fc6d3476323923bc9bb53e",
+  "arc_application_deployed": false
+}

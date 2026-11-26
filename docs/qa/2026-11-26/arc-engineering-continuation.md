@@ -141,3 +141,23 @@ See `arc-card-cutover/` for sanitized copies, source-bound receipts and SHA-256 
 The active card installation created its new configured rollback backup on the card at `Backups/2026-11-26T092221.924313Z`, matching installed backend `da354780`. The supported restore check **PASSED 3,268,795 rows across two databases**. Secret-bearing state/file manifests stay private; sanitized result and full restore-check output are committed. This supersedes the earlier in-progress card-backup status. Historical machine backups remain untouched.
 
 The final supported maintenance check was re-run **from the card installation against its fresh card backup**: allowed=true, no blockers, matching running/backup SHA, restore passed, broker/local positions and intents zero, SAFE_MODE active, operator HALTED, authorizes_new_entries=false. This read-only gate check did not deploy or restart Arc.
+
+## Familiar card startup command
+
+The user requested keeping the simple `./sterling.sh up` workflow. The card's
+launcher now routes plain `up` to the existing matching backend/web services.
+It does not restart active services or spawn a competing presentation manager.
+Wrong-checkout, partial service configuration, failed service start and extra
+managed options refuse; a configured local unit with an unavailable user bus
+cannot silently bypass services. Standalone installations retain their old
+launcher and status routing remains unchanged.
+
+Before the repair, the new behavioral fixtures reproduced six failures/two
+passes. Afterward all eight launcher cases and eight unchanged storage-security
+cases passed (16 total); shell syntax passed. The exact reviewed wrapper was
+installed atomically on the card and `./sterling.sh up` executed successfully.
+Backend/web PIDs and start timestamps were identical before/after and backend
+health stayed alive at the retained installed SHA `da354780`. The original
+machine launcher checksum remained unchanged. This is a launcher-only update,
+not the deferred Arc application deployment or trading activation. Actual logs,
+source hash and host proof are in `simple-card-up/`.

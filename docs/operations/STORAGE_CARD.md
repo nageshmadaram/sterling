@@ -5,6 +5,20 @@ as a backup and runs the same installed release from the encrypted Linux volume
 on the 256 GB card. The Arc draft source is not thereby deployed.
 
 Active application: `/run/media/nageshmadaram/STERLING-CARD/Sterling`.
+
+The familiar startup command is supported from the active card folder:
+
+```sh
+cd /run/media/nageshmadaram/STERLING-CARD/Sterling
+./sterling.sh up
+```
+
+It starts the configured backend/web user services instead of creating a second
+manager. Already-running services are retained. A different checkout, incomplete
+managed setup or service-start failure refuses without falling back to another
+manager. Plain `up` uses the reviewed service settings; extra launcher flags are
+refused on managed hosts. Standalone installations without those services retain
+the original Python launcher. `./sterling.sh status` remains available.
 Python/base runtime: the volume's `Runtime/` directory. Future rollback backups:
 the volume's `Backups/` directory. Original backup: `/home/nageshmadaram/Sterling`.
 Existing unrelated card files remain untouched. The Linux volume occupies a
