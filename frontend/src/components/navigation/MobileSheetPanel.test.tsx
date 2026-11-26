@@ -5,7 +5,7 @@ import '@testing-library/jest-dom/vitest';
 import {useRef} from 'react';
 import {MobileSheetPanel,nearestSheetSnap,snapHeight,obscuredViewportBottom,shouldDismissSheetFromPeek,measureSheetHeaderClearance} from './MobileSheetPanel';
 
-afterEach(cleanup);
+afterEach(()=>{cleanup();vi.restoreAllMocks();vi.unstubAllGlobals();});
 
 function Fixture({onDismiss=()=>{return undefined;},mobile=true}:{
   onDismiss?:()=>void|boolean;mobile?:boolean;
@@ -101,6 +101,14 @@ describe('shared mobile sheet geometry',()=>{
 
   it('collapses an expanded sheet first; only a second long pull from Peek can request dismissal',()=>{
     const dismiss=vi.fn();
+    // jsdom has no PointerEvent constructor; provide pointer coordinates and ID.
+    class TestPointerEvent extends MouseEvent {
+      pointerId:number; pointerType:string;
+      constructor(type:string,init:PointerEventInit={}) {
+        super(type,init);this.pointerId=init.pointerId??0;this.pointerType=init.pointerType??'touch';
+      }
+    }
+    vi.stubGlobal('PointerEvent',TestPointerEvent);
     render(<Fixture onDismiss={dismiss}/>);
     const handle=screen.getByRole('slider',{name:'Resize account sheet'});
     const form=screen.getByRole('textbox',{name:'Name'});

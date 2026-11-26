@@ -234,31 +234,31 @@
    scoped: Classic mode and the login/MFA/recovery state machines are unchanged. */
 .sterling-signin.sx-auth:not(.sx-auth--classic){
  --sx-editorial-ivory:#f6efe7;--sx-editorial-muted:#9c9893;--sx-editorial-peach:#e69d78;
- background:radial-gradient(620px circle at 12% 91%,rgba(217,122,84,.15),transparent 65%),
-            radial-gradient(520px circle at 88% 12%,rgba(230,157,120,.07),transparent 60%),#0a0a0c!important;
+ background:radial-gradient(620px circle at 12% 91%,var(--sdl-fixed-color-034),transparent 65%),
+            radial-gradient(520px circle at 88% 12%,var(--sdl-fixed-color-035),transparent 60%),#0a0a0c!important;
  color:var(--sx-editorial-ivory);-webkit-font-smoothing:antialiased
 }
 .sx-public-header .sx-public-brand{gap:10px;font-weight:650;letter-spacing:-.03em}
 .sx-brand-mark{
  display:grid;place-items:center;flex:none;width:30px;height:30px;
- border:1px solid rgba(230,157,120,.3);border-radius:9px;
- background:linear-gradient(135deg,rgba(230,157,120,.23),rgba(230,157,120,.05));
+ border:1px solid var(--sdl-fixed-color-036);border-radius:9px;
+ background:linear-gradient(135deg,var(--sdl-fixed-color-037),var(--sdl-fixed-color-038));
  color:#e69d78;font:italic 20px/1 Georgia,serif
 }
 .sx-brand-name{color:#f6efe7}
 .sterling-signin.sx-auth:not(.sx-auth--classic) .sx-public-header{
- border-bottom-color:rgba(255,248,240,.10);padding-bottom:18px
+ border-bottom-color:var(--sdl-fixed-color-039);padding-bottom:18px
 }
 .sterling-signin.sx-auth:not(.sx-auth--classic) .sx-presentation-picker{
  gap:2px;padding:3px;border-radius:12px;
- border-color:rgba(255,248,240,.10);background:rgba(255,255,255,.035)
+ border-color:var(--sdl-fixed-color-039);background:var(--sdl-fixed-color-040)
 }
 .sterling-signin.sx-auth:not(.sx-auth--classic) .sx-presentation-picker button{
  color:#98938f;opacity:1;border-radius:9px;transition:background .18s,color .18s
 }
 .sterling-signin.sx-auth:not(.sx-auth--classic) .sx-presentation-picker button[aria-pressed=true]{
- color:#e69d78;background:rgba(255,248,240,.11);
- box-shadow:inset 0 1px rgba(255,255,255,.07)
+ color:#e69d78;background:var(--sdl-fixed-color-041);
+ box-shadow:inset 0 1px var(--sdl-fixed-color-042)
 }
 .sterling-signin.sx-auth:not(.sx-auth--classic) .sx-presentation-picker button:hover{color:#f6efe7}
 .sterling-signin.sx-auth:not(.sx-auth--classic) .sx-auth-story h2{
@@ -272,21 +272,21 @@
 .sterling-signin.sx-auth:not(.sx-auth--classic) .sx-eyebrow{color:#e69d78}
 .sterling-signin.sx-auth:not(.sx-auth--classic) .sx-auth-panel{
  position:relative;isolation:isolate;border-radius:24px;
- border:1px solid rgba(255,248,240,.105);
- background:linear-gradient(130deg,rgba(25,25,29,.94),rgba(16,16,20,.91));
+ border:1px solid var(--sdl-fixed-color-043);
+ background:linear-gradient(130deg,var(--sdl-fixed-color-044),var(--sdl-fixed-color-045));
  backdrop-filter:blur(16px);
- box-shadow:0 24px 48px -16px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,248,240,.07)
+ box-shadow:0 24px 48px -16px var(--sdl-fixed-color-046),inset 0 1px 0 var(--sdl-fixed-color-047)
 }
 .sterling-signin.sx-auth:not(.sx-auth--classic) .sx-auth-panel::before{
  content:"";pointer-events:none;position:absolute;top:-1px;left:24px;right:24px;height:1px;
- background:linear-gradient(90deg,transparent,rgba(230,157,120,.42),transparent)
+ background:linear-gradient(90deg,transparent,var(--sdl-fixed-color-048),transparent)
 }
 .sterling-signin.sx-auth:not(.sx-auth--classic) .sx-auth-panel-heading{
  justify-content:flex-end;margin-bottom:10px
 }
 .sterling-signin.sx-auth:not(.sx-auth--classic) .sx-access-badge{
- display:inline-block;padding:5px 10px;border:1px solid rgba(255,248,240,.1);
- background:rgba(255,255,255,.045);border-radius:999px;
+ display:inline-block;padding:5px 10px;border:1px solid var(--sdl-fixed-color-049);
+ background:var(--sdl-fixed-color-050);border-radius:999px;
  font-size:11px;font-weight:500;color:#9c9893
 }
 .sterling-signin.sx-auth:not(.sx-auth--classic) .signin-card h1{
@@ -298,14 +298,14 @@
  font-weight:600
 }
 .sterling-signin.sx-auth:not(.sx-auth--classic) .signin-card input:not([type=checkbox]){
- border-radius:14px!important;border:1px solid rgba(255,248,240,.16)!important;
- background:rgba(10,10,13,.82)!important;color:#f6efe7!important;min-height:52px!important
+ border-radius:14px!important;border:1px solid var(--sdl-fixed-color-051)!important;
+ background:var(--sdl-fixed-color-052)!important;color:#f6efe7!important;min-height:52px!important
 }
 .sterling-signin.sx-auth:not(.sx-auth--classic) .signin-card input:not([type=checkbox]):is(:focus,:focus-visible){
- outline:0!important;outline-offset:0!important;border-color:rgba(230,157,120,.75)!important;
- box-shadow:0 0 0 4px rgba(230,157,120,.16)!important
+ outline:0!important;outline-offset:0!important;border-color:var(--sdl-fixed-color-053)!important;
+ box-shadow:0 0 0 4px var(--sdl-fixed-color-054)!important
 }
-.sterling-signin.sx-auth:not(.sx-auth--classic) .signin-password{background:rgba(10,10,13,.82)!important;border-radius:14px!important}
+.sterling-signin.sx-auth:not(.sx-auth--classic) .signin-password{background:var(--sdl-fixed-color-052)!important;border-radius:14px!important}
 .sx-password-label-row{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
 .sx-password-label-row label{margin-bottom:9px}
 .sx-password-help{color:var(--sdl-v3-ca5531);font-size:12px;white-space:nowrap;text-decoration:none}
@@ -322,8 +322,8 @@
 }
 .sterling-signin.sx-auth:not(.sx-auth--classic) .sx-checkbox-ui{
  width:19px;height:19px;display:grid;place-items:center;flex:none;
- border:1.5px solid rgba(255,248,240,.27);border-radius:6px;
- background:rgba(10,10,13,.8);transition:background .18s,border-color .18s
+ border:1.5px solid var(--sdl-fixed-color-055);border-radius:6px;
+ background:var(--sdl-fixed-color-056);transition:background .18s,border-color .18s
 }
 .sterling-signin.sx-auth:not(.sx-auth--classic) .sx-checkbox-ui svg{
  opacity:0;width:13px;height:13px;transition:opacity .18s
@@ -339,12 +339,12 @@
  display:flex;align-items:center;justify-content:center;gap:10px;
  min-height:54px;border:1px solid #f5e5d6!important;border-radius:14px!important;
  background:linear-gradient(180deg,#fbf3ea,#efe0cf)!important;color:#1a120d!important;
- box-shadow:0 10px 28px -8px rgba(230,157,120,.35),inset 0 1px 0 #fff!important;
+ box-shadow:0 10px 28px -8px var(--sdl-fixed-color-057),inset 0 1px 0 var(--sdl-v3-fff)!important;
  font-weight:750;transition:transform .18s,box-shadow .18s,filter .18s
 }
 .sterling-signin.sx-auth:not(.sx-auth--classic) .signin-submit:hover:not(:disabled){
  background:linear-gradient(180deg,#fff8f0,#efe0cf)!important;filter:brightness(1.03);
- box-shadow:0 14px 32px -8px rgba(230,157,120,.42),inset 0 1px 0 #fff!important
+ box-shadow:0 14px 32px -8px var(--sdl-fixed-color-048),inset 0 1px 0 var(--sdl-v3-fff)!important
 }
 .sx-submit-arrow{display:none}
 .sterling-signin.sx-auth:not(.sx-auth--classic) .sx-submit-arrow{display:block;width:17px;height:17px;transition:transform .18s}
@@ -374,17 +374,17 @@
   grid-template-rows:auto minmax(0,1fr) auto auto;align-items:center;
   column-gap:clamp(36px,6vw,96px);row-gap:clamp(14px,2vw,24px)!important;
   padding:clamp(16px,3vw,38px) clamp(16px,4vw,56px) max(22px,env(safe-area-inset-bottom))!important;
-  background:radial-gradient(ellipse 48% 62% at 11% 81%,rgba(185,97,65,.13),transparent 72%),
-             radial-gradient(ellipse 32% 40% at 91% 12%,rgba(235,163,125,.045),transparent 76%),#0b0c10!important
+  background:radial-gradient(ellipse 48% 62% at 11% 81%,var(--sdl-fixed-color-058),transparent 72%),
+             radial-gradient(ellipse 32% 40% at 91% 12%,var(--sdl-fixed-color-059),transparent 76%),#0b0c10!important
 }
 .sterling-signin.sx-auth:not(.sx-auth--classic) .sx-public-header{
-  grid-column:1/-1;width:100%;margin:0;padding:0 0 19px;border-bottom:1px solid rgba(255,248,240,.11)
+  grid-column:1/-1;width:100%;margin:0;padding:0 0 19px;border-bottom:1px solid var(--sdl-fixed-color-041)
 }
 .sterling-signin.sx-auth:not(.sx-auth--classic) .sx-public-brand{font-size:clamp(17px,1.7vw,20px);letter-spacing:-.03em}
 .sterling-signin.sx-auth:not(.sx-auth--classic) .sx-brand-mark{
   width:34px;height:34px;border-radius:10px;
-  background:linear-gradient(145deg,rgba(230,157,120,.23),rgba(230,157,120,.045));
-  box-shadow:inset 0 1px rgba(255,255,255,.07)
+  background:linear-gradient(145deg,var(--sdl-fixed-color-037),var(--sdl-fixed-color-060));
+  box-shadow:inset 0 1px var(--sdl-fixed-color-042)
 }
 .sterling-signin.sx-auth:not(.sx-auth--classic) .sx-auth-story{
   grid-column:1;min-width:0;align-self:center;width:100%;max-width:650px;padding:clamp(20px,4vw,48px) 0
@@ -403,8 +403,8 @@
 }
 .sterling-signin.sx-auth:not(.sx-auth--classic) .sx-workspace-rail span{
   display:flex;flex-direction:column;min-width:0;gap:5px;padding:14px 13px 13px;
-  border:1px solid rgba(255,248,240,.10);border-radius:13px;
-  background:rgba(255,255,255,.025);color:#ebe4dc
+  border:1px solid var(--sdl-fixed-color-039);border-radius:13px;
+  background:var(--sdl-fixed-color-061);color:#ebe4dc
 }
 .sterling-signin.sx-auth:not(.sx-auth--classic) .sx-workspace-rail span::before{
   content:"";width:18px;height:3px;border-radius:4px;margin-bottom:7px;background:#cf937a
@@ -417,9 +417,9 @@
 }
 .sterling-signin.sx-auth:not(.sx-auth--classic) .sx-auth-panel{
   grid-column:2;min-width:0;align-self:center;width:100%;max-width:500px;justify-self:end;
-  padding:clamp(28px,3vw,42px);border:1px solid rgba(255,248,240,.11);border-radius:22px;
-  background:linear-gradient(145deg,rgba(27,28,33,.96),rgba(15,17,22,.96));
-  box-shadow:0 26px 64px -22px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,248,240,.06)
+  padding:clamp(28px,3vw,42px);border:1px solid var(--sdl-fixed-color-041);border-radius:22px;
+  background:linear-gradient(145deg,var(--sdl-fixed-color-062),var(--sdl-fixed-color-063));
+  box-shadow:0 26px 64px -22px var(--sdl-fixed-color-046),inset 0 1px 0 var(--sdl-fixed-color-064)
 }
 .sterling-signin.sx-auth:not(.sx-auth--classic) .sx-auth-panel-heading{margin-bottom:15px}
 .sterling-signin.sx-auth:not(.sx-auth--classic) .sx-public-footer{

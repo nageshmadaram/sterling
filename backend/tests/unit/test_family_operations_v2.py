@@ -295,3 +295,41 @@ def test_a_durable_kill_switch_reads_as_live_halted_not_live():
     safety = {"safety_state": "HALTED", "execution_control_state": "CLEAN",
               "new_risk_allowed": False, "live_execution_enabled": True}
     assert agg._production_mode(safety, {}) == "LIVE_HALTED"
+
+
+def test_lane_less_originators_have_distinct_native_modes(monkeypatch):
+    monkeypatch.setattr("app.core.lane_registry.LIVE_EXECUTION_ENABLED", True)
+    rows = {row["family"]: row for row in agg._originator_rows({})}
+    assert rows["gamma_move"]["mode"] == "gamma_native"
+    assert rows["price_rules"]["mode"] == "manual_plan"
+
+
+@pytest.mark.parametrize("legacy", [True, False, None])
+def test_displayed_lane_permission_requires_exact_release_scope(legacy):
+    from app.api.v1.endpoints.family_operations import _bind_lane_release_permissions
+
+    lanes = [{"family": "supertrend", "mode": mode,
+              "live_minimum_eligible": legacy, "blockers": []}
+             for mode in ("swing", "intraday")]
+    permission = {"new_entries_allowed": True, "strategies": [
+        {"strategy_id": "sterling-kite", "mode": "swing", "new_entries_allowed": True}]}
+    result = _bind_lane_release_permissions(lanes, permission)
+    assert result[0]["live_minimum_eligible"] is legacy
+    assert result[1]["live_minimum_eligible"] is False
+    assert "RELEASE_MODE_NOT_AUTHORIZED" in result[1]["blockers"]
+    assert lanes[1]["blockers"] == []
+
+
+@pytest.mark.parametrize("permission", [
+    {"new_entries_allowed": False, "strategies": []},
+    {"new_entries_allowed": True, "strategies": [
+        {"strategy_id": "price_rules", "mode": "manual_plan", "new_entries_allowed": True},
+        {"strategy_id": "price_rules", "mode": "manual_plan", "new_entries_allowed": False}]},
+])
+def test_missing_or_ambiguous_scope_cannot_authorize_lane(permission):
+    from app.api.v1.endpoints.family_operations import _bind_lane_release_permissions
+
+    rows = _bind_lane_release_permissions(
+        [{"family": "price_rules", "mode": "manual_plan", "live_minimum_eligible": True}], permission)
+    assert rows[0]["live_minimum_eligible"] is False
+    assert rows[0]["blockers"] == ["RELEASE_MODE_NOT_AUTHORIZED"]

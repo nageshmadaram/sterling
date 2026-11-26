@@ -1991,16 +1991,16 @@ async def place_order(body: PlaceOrderRequest, user: UserContext = Depends(get_c
                 "live_ticket_unsupported",
                 "Unsupported live order; use the validated canonical strategy path. Live "
                 f"tickets support {_LIVE_TICKET_ALLOWED}. Place equity and other segments in Kite.")
-        disarm_note = ""
         if is_opt_sell:
-            # Before the sell, not after: a GTT left resting once the user is flat is a
-            # naked short waiting to happen.
+            # Do not separate protected-position disarm from order ownership.
+            from app.services.kite_engine import service as engine_service
             try:
-                from app.services.kite_engine import service as engine_service
-                disarm_note = await engine_service.disarm_for_manual_exit(
+                refusal = await engine_service.disarm_for_manual_exit(
                     c, user.user_id, body.tradingsymbol)
             except Exception as exc:  # noqa: BLE001
-                log.warning("kite manual-exit disarm failed for %s: %s", body.tradingsymbol, exc)
+                raise HTTPException(423, detail="Position protection could not be verified") from exc
+            if refusal:
+                raise HTTPException(409, detail=refusal)
         res = await c._place(
             variety=body.variety, exchange=body.exchange, tradingsymbol=body.tradingsymbol,
             transaction_type=body.transaction_type, quantity=body.quantity, product=body.product,
@@ -2009,8 +2009,6 @@ async def place_order(body: PlaceOrderRequest, user: UserContext = Depends(get_c
             validity_ttl=body.validity_ttl, iceberg_legs=body.iceberg_legs,
             iceberg_quantity=body.iceberg_quantity, tag=body.tag or idem_key,
         )
-        if disarm_note:
-            res = {**(res or {}), "protection": disarm_note}
         placed_id = (res or {}).get("order_id", "")
         if placed_id and is_opt_buy:
             try:

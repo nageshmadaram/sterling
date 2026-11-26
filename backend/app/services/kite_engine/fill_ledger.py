@@ -308,7 +308,10 @@ def _quarantine(conn, *, account_id: str, uid: str, symbol: str, exchange: str,
               reason,received_ts_ms,raw_json) VALUES (?,?,?,?,?,?,?,?,?,?)""",
         (account_id, uid, symbol, order_id, side, cumulative_quantity, cumulative_value,
          reason, int(time.time() * 1000), raw))
-    return _project(conn, account_id, uid, symbol, exchange, flag=reason)
+    # Quarantine must never overwrite the venue of already-booked inventory.
+    existing = _read_inventory(conn, account_id, uid, symbol)
+    return _project(conn, account_id, uid, symbol,
+                    existing.exchange if existing else exchange, flag=reason)
 
 
 # ── the write path ───────────────────────────────────────────────────────────
@@ -317,7 +320,7 @@ def record(*, account_id: str, uid: str, symbol: str, exchange: str, side: str,
            order_id: str, cumulative_quantity: int, cumulative_value: float,
            source: str, lot_size: int = 0, fees: float = 0.0,
            fees_source: str = "", exchange_ts_ms: int = 0,
-           raw: Optional[Dict[str, Any]] = None) -> Applied:
+           raw: Optional[Dict[str, Any]] = None, reduce_only: bool = False) -> Applied:
     """Apply one piece of cumulative broker evidence for ``order_id``.
 
     Callers forward whatever the broker last said about the order — cumulative
@@ -349,21 +352,43 @@ def record(*, account_id: str, uid: str, symbol: str, exchange: str, side: str,
 
     with _transaction() as conn:
         prior = conn.execute(
-            """SELECT uid, symbol, side, cumulative_quantity, cumulative_value
+            """SELECT uid, symbol, exchange, side, cumulative_quantity, cumulative_value
                  FROM kite_execution_increments WHERE account_id=? AND order_id=?
                 ORDER BY cumulative_quantity DESC LIMIT 1""",
             (account_id, order_id)).fetchone()
         prior_qty = int(prior["cumulative_quantity"]) if prior else 0
         if prior is not None and (prior["uid"] != uid or prior["symbol"] != symbol
-                                  or prior["side"] != side):
-            # One order id cannot belong to two contracts, two users, or change
-            # side. Accepting it would attribute someone else's fill to this holding.
+                                  or prior["exchange"] != exchange or prior["side"] != side):
+            # Both holdings are implicated, including the one that originally
+            # booked the order. Fence both in the same transaction. Do not expose
+            # a different owner's incoming raw broker payload in the prior scope.
+            if (prior["uid"], prior["symbol"]) != (uid, symbol):
+                _quarantine(conn, account_id=account_id, uid=prior["uid"],
+                            symbol=prior["symbol"], exchange=prior["exchange"],
+                            order_id=order_id, side=prior["side"],
+                            cumulative_quantity=prior_qty,
+                            cumulative_value=float(prior["cumulative_value"]),
+                            reason="order_identity_conflict",
+                            raw=_json({"conflicting_identity": True}))
             inv = _quarantine(conn, account_id=account_id, uid=uid, symbol=symbol,
                               exchange=exchange, order_id=order_id, side=side,
                               cumulative_quantity=cumulative_quantity,
                               cumulative_value=cumulative_value,
-                              reason="order_identity_conflict", raw=encoded_raw)
+                              reason="order_identity_conflict",
+                              raw=_json({"reported_exchange": exchange, "evidence": raw or {}}))
             return Applied(False, "order_identity_conflict", 0, 0.0, 0.0, inv)
+
+        holding = _read_inventory(conn, account_id, uid, symbol)
+        if holding is not None and holding.exchange != exchange:
+            # The current inventory primary key omits exchange. Do not merge
+            # two venues or overwrite the established venue under that key.
+            inv = _quarantine(conn, account_id=account_id, uid=uid, symbol=symbol,
+                              exchange=exchange, order_id=order_id, side=side,
+                              cumulative_quantity=cumulative_quantity,
+                              cumulative_value=cumulative_value,
+                              reason="inventory_exchange_conflict",
+                              raw=_json({"reported_exchange": exchange, "evidence": raw or {}}))
+            return Applied(False, "inventory_exchange_conflict", 0, 0.0, 0.0, inv)
 
         if cumulative_quantity == 0:
             inv = (_read_inventory(conn, account_id, uid, symbol)
@@ -423,6 +448,18 @@ def record(*, account_id: str, uid: str, symbol: str, exchange: str, side: str,
             return Applied(False, "invalid_incremental_price", 0, 0.0, 0.0, inv)
 
         signed = delta_qty if side == "BUY" else -delta_qty
+        if reduce_only and (
+            holding is None or holding.reconciliation_required
+            or holding.net_quantity * signed >= 0
+            or abs(signed) > abs(holding.net_quantity)
+        ):
+            # Test and insert share BEGIN IMMEDIATE across processes.
+            inv = _quarantine(conn, account_id=account_id, uid=uid, symbol=symbol,
+                              exchange=exchange, order_id=order_id, side=side,
+                              cumulative_quantity=cumulative_quantity,
+                              cumulative_value=cumulative_value,
+                              reason="reduce_only_inventory_conflict", raw=encoded_raw)
+            return Applied(False, "reduce_only_inventory_conflict", 0, 0.0, 0.0, inv)
         effective_ms = exchange_ts_ms or now
         conn.execute(
             """INSERT INTO kite_execution_increments

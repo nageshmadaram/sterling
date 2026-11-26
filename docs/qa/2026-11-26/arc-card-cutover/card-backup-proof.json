@@ -1,0 +1,9 @@
+{
+  "backup_directory": "/run/media/nageshmadaram/STERLING-CARD/Backups/2026-11-26T092221.924313Z",
+  "release_sha": "da35478086d324173b2033c01e79681c234f8845",
+  "restore_test_status": "PASSED",
+  "restored_rows": 3268795,
+  "databases": 2,
+  "secret_state_files_exported": false,
+  "original_backup_preserved": true
+}

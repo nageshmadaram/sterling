@@ -36,10 +36,10 @@ it('never auto-focuses watchlist search on mount', () => {
 });
 
 it('keeps Profile & Security visible, scrollable and functional on mobile', () => {
-  // The tabbed Account settings redesign (55a9bf203) replaced the single
-  // "Profile & security" page and its <details> sections with tab panels.
+  // Each overview destination mounts its own account region.
   expect(profileSource).toContain('Account settings');
-  expect(profileSource).toContain("['profile','appearance','navigation','security','sessions']");
+  expect(profileSource).toContain('aria-label="Account destinations"');
+  expect(profileSource).toContain("['profile','My profile','user']");
   expect(profileSource).toContain('id="sterling-profile-panel-security"');
   expect(profileSource).toContain('id="sterling-profile-panel-sessions"');
   expect(profileSource).toContain('Username &amp; Password');

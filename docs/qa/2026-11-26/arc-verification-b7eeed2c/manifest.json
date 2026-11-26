@@ -1,0 +1,49 @@
+{
+  "source_sha": "b7eeed2c6476ee417a52da29d15d12a2251afaca",
+  "artifacts": [
+    {
+      "path": "backend-shard-0.log.gz",
+      "raw_sha256": "76654d7b619f2e52524d0578053271d5063ef2615222eb683cc740056d98abe1",
+      "raw_bytes": 7486,
+      "gzip_sha256": "46d99e0828c522136da5ffd4a7999107f97b28a2ae15513ed3e5c267bfc7572e"
+    },
+    {
+      "path": "backend-shard-1.log.gz",
+      "raw_sha256": "2bd9067da878bbb60824761f2ccec5e2e0bed19f00e4f1107c83e6a7b4662370",
+      "raw_bytes": 11092,
+      "gzip_sha256": "682b01c54aa1222c040bbeaf8268e3f2fa4dc922653f32abbefe0421cf3345e3"
+    },
+    {
+      "path": "backend-shard-2.log.gz",
+      "raw_sha256": "cae612604e4e895b2d3e4ad87dfd7fb5c66f1553a8d9461334f4806a1acb1651",
+      "raw_bytes": 10030,
+      "gzip_sha256": "3331fa41c9625c6948a68c0f8e0ef850293122933a94522678d998f72ea03030"
+    },
+    {
+      "path": "backend-shard-3.log.gz",
+      "raw_sha256": "5286e59ea22b639c3b6f48af45437bc1713682c4eb2954242a261a3649c3fc06",
+      "raw_bytes": 8841,
+      "gzip_sha256": "29ae0dbb4d5ebbbe2a1883e35e68a2cd20ad34cac2a47a84228edbab1e1f8b22"
+    },
+    {
+      "path": "frontend-build-b7eeed2c.log.gz",
+      "raw_sha256": "96951cd4583a5ca1560c56c8320be41fd23f8a976e829bea8f8602e86076e43d",
+      "raw_bytes": 24811
+    },
+    {
+      "path": "failed-nodeids-final-fixed.log.gz",
+      "raw_sha256": "e794a3cb3a3f55f75cc478666c0acccc46aec1d89c1fe142dfcfe455986afa47",
+      "raw_bytes": 1201
+    },
+    {
+      "path": "release-hardening-final.log.gz",
+      "raw_sha256": "9429dbd386b004c5b3aba9c183d5b8b966f370286d4faecc2c21de77ab0707a9",
+      "raw_bytes": 99
+    },
+    {
+      "path": "final-secret-scan.log.gz",
+      "raw_sha256": "c2d56a8f417b06f100be4cd3774762ad94861000892b6467e0c8227f8a05402f",
+      "raw_bytes": 32
+    }
+  ]
+}

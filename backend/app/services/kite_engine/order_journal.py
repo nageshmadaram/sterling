@@ -14,6 +14,16 @@ from app.services import db
 TERMINAL = {"FILLED", "REJECTED", "CANCELLED"}
 UNRESOLVED = {"RESERVED", "SUBMITTING", "UNKNOWN", "SUBMITTED", "PARTIAL"}
 
+CAPITAL_HOLD_STATES = tuple(sorted(UNRESOLVED))
+_capital_hold_marks = ",".join("?" for _ in CAPITAL_HOLD_STATES)
+CAPITAL_HOLD_FILTER = (
+    f"(state IN ({_capital_hold_marks}) OR reconciliation_required=1 "
+    "OR (projection_pending=1 AND observed_quantity>0))"
+)
+
+
+CAPITAL_EVIDENCE_MAX_AGE_MS = 60_000
+
 
 @dataclass(frozen=True)
 class Intent:
@@ -40,6 +50,8 @@ class Intent:
     reconciliation_required: bool = False
     projection_pending: bool = False
     projection_version: int = 0
+    capital_evidence_ms: Optional[int] = None
+    capital_evidence_available: Optional[float] = None
 
 
 @dataclass(frozen=True)
@@ -110,7 +122,9 @@ def _row(row) -> Intent:
         error=row["error"], created_ms=int(row["created_ms"]), updated_ms=int(row["updated_ms"]),
         capital_required=float(row["capital_required"]), filled_quantity=int(row["observed_quantity"]),
         filled_value=float(row["observed_value"]), reconciliation_required=bool(row["reconciliation_required"]),
-        projection_pending=bool(row["projection_pending"]), projection_version=int(row["projection_version"]))
+        projection_pending=bool(row["projection_pending"]), projection_version=int(row["projection_version"]),
+        capital_evidence_ms=row["capital_evidence_ms"],
+        capital_evidence_available=row["capital_evidence_available"])
 
 
 def _get(conn, key: str) -> Intent:
@@ -186,7 +200,8 @@ def _mode_admission(conn, *, uid, account_id, strategy_id, payload, now):
 def reserve(*, uid: str, account_id: str, strategy_id: str, generation_id: str,
             signal_id: str, exchange: str, symbol: str, side: str, quantity: int,
             payload: Optional[Dict[str, Any]] = None, capital_required: float = 0,
-            available_capital: Optional[float] = None) -> Intent:
+            available_capital: Optional[float] = None,
+            capital_evidence_ms: Optional[int] = None) -> Intent:
     """Reserve immutable intent and pending account capital atomically.
 
     available_capital must be fresh broker evidence. Unresolved reservations are
@@ -199,14 +214,22 @@ def reserve(*, uid: str, account_id: str, strategy_id: str, generation_id: str,
         raise ValueError("available_capital_required")
     if available_capital is not None:
         available_capital = _amount(available_capital, "available_capital", zero=True)
+    if capital_evidence_ms is not None:
+        _quantity(capital_evidence_ms)
+        if capital_evidence_ms > int(time.time() * 1000):
+            raise ValueError("capital_evidence_from_future")
     if payload is not None and not isinstance(payload, dict):
         raise ValueError("invalid_payload")
     encoded = _json(payload or {})
     key = make_key(uid=uid, account_id=account_id, strategy_id=strategy_id,
                    generation_id=generation_id, signal_id=signal_id, exchange=exchange,
                    symbol=symbol, side=side)
-    now = int(time.time() * 1000)
     with _transaction() as conn:
+        now = int(time.time() * 1000)
+        if capital_evidence_ms is not None and not (
+                0 < capital_evidence_ms <= now
+                and now - capital_evidence_ms <= CAPITAL_EVIDENCE_MAX_AGE_MS):
+            raise ValueError("capital_evidence_expired")
         # Match legacy draft identities too; changing key encoding must not resend.
         rows = conn.execute("""SELECT * FROM kite_order_intents WHERE uid=? AND account_id=?
             AND strategy_id=? AND signal_id=? AND exchange=? AND symbol=? AND side=?""",
@@ -218,35 +241,108 @@ def reserve(*, uid: str, account_id: str, strategy_id: str, generation_id: str,
             if (existing.quantity != quantity or _json(existing.payload) != encoded
                     or existing.capital_required != capital_required):
                 raise ValueError("immutable_intent_conflict")
-            return existing
-        _mode_admission(conn, uid=uid, account_id=account_id, strategy_id=strategy_id,
-                        payload=payload, now=now)
+            if existing.state != "RESERVED" or capital_evidence_ms is None:
+                return existing
+            if (existing.capital_evidence_ms is None
+                    or not 0 < existing.capital_evidence_ms <= now
+                    or now - existing.capital_evidence_ms > CAPITAL_EVIDENCE_MAX_AGE_MS):
+                raise ValueError("reserved_capital_evidence_expired")
+        else:
+            existing = None
+            _mode_admission(conn, uid=uid, account_id=account_id, strategy_id=strategy_id,
+                            payload=payload, now=now)
         if capital_required:
-            marks = ",".join("?" for _ in UNRESOLVED)
+            # A projection can finish after this worker's capital snapshot.
+            # Keep such fills in the admission sum even if another process has
+            # already acknowledged projection. Same-ms evidence is ambiguous.
+            filter_sql = CAPITAL_HOLD_FILTER
+            params = [account_id, *CAPITAL_HOLD_STATES]
+            if capital_evidence_ms is not None:
+                filter_sql = f"({filter_sql} OR (observed_quantity>0 AND updated_ms>=?))"
+                params.append(capital_evidence_ms)
             held = conn.execute(f"""SELECT COALESCE(SUM(capital_required),0)
                 FROM kite_order_intents WHERE account_id=?
-                AND (state IN ({marks}) OR reconciliation_required=1)""",
-                (account_id, *sorted(UNRESOLVED))).fetchone()[0]
-            if capital_required + held > available_capital:
+                AND {filter_sql} AND intent_key<>?""",
+                [*params, existing.intent_key if existing is not None else key]).fetchone()[0]
+            if not isfinite(held) or capital_required + held > available_capital:
                 raise ValueError("insufficient_unreserved_capital")
+        if existing is not None:
+            return existing
         conn.execute("""INSERT INTO kite_order_intents
             (intent_key,uid,account_id,strategy_id,generation_id,signal_id,exchange,symbol,
-             side,quantity,tag,state,payload_json,capital_required,created_ms,updated_ms)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+             side,quantity,tag,state,payload_json,capital_required,created_ms,updated_ms,
+             capital_evidence_ms,capital_evidence_available)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (key, uid, account_id, strategy_id, generation_id, signal_id, exchange,
              symbol, side, quantity, "ke" + key[:18], "RESERVED", encoded,
-             capital_required, now, now))
+             capital_required, now, now, capital_evidence_ms,
+             available_capital if capital_evidence_ms is not None else None))
         return _get(conn, key)
 
 
 def claim_submission(intent_key: str) -> bool:
     """Only the winning durable RESERVED→SUBMITTING CAS may call the broker."""
     with _transaction() as conn:
-        _get(conn, intent_key)
+        current = _get(conn, intent_key)
+        if current.state != "RESERVED" or current.reconciliation_required:
+            return False
+        now = int(time.time() * 1000)
+        # Timestamped live reservations must still be valid at the durable
+        # send-ownership boundary, not just before acquiring the SQLite lock.
+        # Untimestamped paper/legacy reservations retain their existing contract;
+        # live execution_service independently requires timestamped evidence.
+        if current.capital_evidence_ms is not None:
+            evidence_ms = current.capital_evidence_ms
+            available = current.capital_evidence_available
+            if (not 0 < evidence_ms <= now
+                    or now - evidence_ms > CAPITAL_EVIDENCE_MAX_AGE_MS
+                    or available is None or not isfinite(available) or available < 0):
+                return False
+            if current.capital_required:
+                # Include fills projected since this specific capital snapshot,
+                # even if they are no longer in the active reservation set.
+                held = conn.execute(f"""SELECT COALESCE(SUM(capital_required),0)
+                    FROM kite_order_intents WHERE account_id=? AND intent_key<>?
+                    AND ({CAPITAL_HOLD_FILTER} OR (observed_quantity>0 AND updated_ms>=?))""",
+                    (current.account_id, intent_key, *CAPITAL_HOLD_STATES, evidence_ms)).fetchone()[0]
+                if (not isfinite(held) or held < 0
+                        or current.capital_required + held > available):
+                    return False
         changed = conn.execute("""UPDATE kite_order_intents SET state='SUBMITTING',updated_ms=?
             WHERE intent_key=? AND state='RESERVED' AND reconciliation_required=0""",
-            (int(time.time() * 1000), intent_key)).rowcount
+            (now, intent_key)).rowcount
         return changed == 1
+
+
+def cancel_unclaimed_reservation(intent_key: str, *, reason: str) -> bool:
+    """Recovery may release only a reservation that no worker has claimed."""
+    _text(reason, "reason")
+    with _transaction() as conn:
+        return conn.execute("""UPDATE kite_order_intents SET state='CANCELLED',
+            error=?,updated_ms=? WHERE intent_key=? AND state='RESERVED'
+            AND order_id='' AND observed_quantity=0 AND reconciliation_required=0""",
+            (reason, int(time.time() * 1000), intent_key)).rowcount == 1
+
+
+def settle_virtual_absence(snapshot: Intent) -> bool:
+    """CAS a virtual UNKNOWN only; callers must prove complete virtual-book absence.
+
+    Never settle a potentially in-flight SUBMITTING intent by elapsed time,
+    or overwrite an ACK/fill/quarantine committed after the book read.
+    """
+    if (snapshot.state != "UNKNOWN" or snapshot.order_id
+            or snapshot.filled_quantity or snapshot.filled_value
+            or snapshot.reconciliation_required or snapshot.projection_pending):
+        return False
+    with _transaction() as conn:
+        return conn.execute("""UPDATE kite_order_intents SET state='REJECTED',
+            error=?,updated_ms=? WHERE intent_key=? AND uid=? AND account_id=?
+            AND state='UNKNOWN' AND order_id='' AND observed_quantity=0
+            AND observed_value=0 AND reconciliation_required=0 AND projection_pending=0
+            AND projection_version=? AND updated_ms=? AND created_ms=?""",
+            ("not found in the complete virtual order book; settled as not sent",
+             int(time.time() * 1000), snapshot.intent_key, snapshot.uid, snapshot.account_id,
+             snapshot.projection_version, snapshot.updated_ms, snapshot.created_ms)).rowcount == 1
 
 
 def _check_order_id(conn, intent: Intent, order_id: str) -> str:
@@ -380,14 +476,89 @@ def pending_projection(uid: str, account_id: Optional[str] = None) -> List[Inten
         return [_row(r) for r in conn.execute(query + " ORDER BY created_ms", args).fetchall()]
 
 
+def quarantine_evidence(intent_key: str, *, order_id: str, reason: str) -> Intent:
+    """Durably fence malformed evidence without manufacturing an observation."""
+    _text(order_id, "order_id")
+    _text(reason, "reason")
+    with _transaction() as conn:
+        current = _get(conn, intent_key)
+        if current.order_id != order_id:
+            raise ValueError("conflicting_broker_order_id")
+        if not current.reconciliation_required:
+            conn.execute("""UPDATE kite_order_intents
+                SET reconciliation_required=1,error=?,projection_pending=1,
+                    projection_version=projection_version+1,updated_ms=?
+                WHERE intent_key=?""", (reason, int(time.time()*1000), intent_key))
+        return _get(conn, intent_key)
+
+
+def pending_charge_quotes(uid: str, account_id: str, limit: int = 50) -> list[Intent]:
+    """Bounded terminal journal orders with ledger increments lacking a cost quote."""
+    _ready()
+    with db._conn() as conn:
+        rows = conn.execute("""SELECT i.* FROM kite_order_intents i
+            WHERE i.uid=? AND i.account_id=? AND i.strategy_id='sterling-kite'
+              AND i.state IN ('FILLED','CANCELLED') AND i.reconciliation_required=0
+              AND i.observed_quantity>0 AND EXISTS (
+                  SELECT 1 FROM kite_execution_increments f
+                  WHERE f.account_id=i.account_id AND f.uid=i.uid
+                    AND f.symbol=i.symbol AND f.exchange=i.exchange AND f.order_id=i.order_id
+                    AND (f.fees_source IS NULL OR f.fees_source=''))
+            ORDER BY i.updated_ms DESC, i.intent_key LIMIT ?""",
+            (uid, account_id, limit)).fetchall()
+    return [_row(row) for row in rows]
+
+
+def durable_projection_evidence(intent_key: str, *, require_pending: bool = True) -> Optional[Dict[str, Any]]:
+    """Return original accepted broker evidence for the current pending version.
+
+    Do not synthesize a broker event from journal totals: original identity and
+    status must be present. Quarantined or nonterminal evidence is excluded
+    because the broker may have moved beyond it.
+    """
+    _ready()
+    with db._conn() as conn:
+        current = _get(conn, intent_key)
+        if (require_pending and not current.projection_pending) or current.reconciliation_required or current.state not in TERMINAL:
+            return None
+        expected = {"FILLED": "COMPLETE", "CANCELLED": "CANCELLED", "REJECTED": "REJECTED"}.get(current.state)
+        if not expected or not current.order_id:
+            return None
+        row = conn.execute("""SELECT raw_json FROM kite_order_observations
+            WHERE intent_key=? AND order_id=? AND broker_status=?
+              AND filled_quantity=? AND filled_value=? AND disposition='accepted'
+            ORDER BY received_ts_ms DESC LIMIT 1""",
+            (intent_key, current.order_id, expected, current.filled_quantity, current.filled_value)).fetchone()
+        if row is None:
+            return None
+        try:
+            raw = json.loads(row["raw_json"])
+            if (not isinstance(raw, dict) or raw.get("order_id") != current.order_id
+                    or str(raw.get("status", "")).upper() != expected
+                    or raw.get("tradingsymbol") != current.symbol
+                    or raw.get("exchange") != current.exchange
+                    or str(raw.get("transaction_type", "")).upper() != current.side
+                    or _quantity(raw.get("quantity")) != current.quantity
+                    or _quantity(raw.get("filled_quantity"), zero=True) != current.filled_quantity
+                    or not isclose(_amount(raw.get("average_price"), "average_price", zero=not current.filled_quantity)
+                                   * current.filled_quantity, current.filled_value,
+                                   rel_tol=1e-10, abs_tol=1e-8)):
+                return None
+        except (TypeError, ValueError, KeyError, OverflowError):
+            return None
+        return raw
+
+
 def mark_projected(intent_key: str, projection_version: int) -> bool:
     """Acknowledge exactly the saved registry snapshot, never a newer fill."""
     _quantity(projection_version, zero=True)
     with _transaction() as conn:
         _get(conn, intent_key)
-        changed = conn.execute("""UPDATE kite_order_intents SET projection_pending=0
-            WHERE intent_key=? AND projection_version=? AND projection_pending=1""",
-            (intent_key, projection_version)).rowcount
+        changed = conn.execute("""UPDATE kite_order_intents SET projection_pending=0,
+            updated_ms=MAX(updated_ms,?)
+            WHERE intent_key=? AND projection_version=? AND projection_pending=1
+            AND reconciliation_required=0""",
+            (int(time.time() * 1000), intent_key, projection_version)).rowcount
         return changed == 1
 
 
@@ -446,6 +617,12 @@ def _observe_order(intent_key: str, *, status: str, order_id: str,
             reason = "overfilled_order"
         elif status == "COMPLETE" and filled_quantity != current.quantity:
             reason = "incomplete_complete_status"
+        elif status == "REJECTED" and filled_quantity:
+            reason = "rejected_order_has_execution"
+        elif not filled_quantity and average_price:
+            reason = "zero_fill_has_execution_price"
+        elif status in {"CANCELLED", "REJECTED"} and delta_qty < 0:
+            reason = "terminal_cumulative_quantity_regression"
         elif delta_qty < 0:
             reason = "older_cumulative_observation"
         elif delta_qty == 0 and not isclose(value, current.filled_value, rel_tol=1e-10, abs_tol=1e-8):

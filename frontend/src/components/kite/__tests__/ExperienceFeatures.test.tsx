@@ -24,7 +24,7 @@ describe('Experience controls',()=>{
   expect(screen.queryByRole('checkbox',{name:'Options Intelligence'})).toBeNull();
   expect(useExperienceOptions.getState().options.navHidden).not.toContain('options-intelligence');
  });
- it('opens the SterlingHQ profile, not the broker identity, and does not mutate on render',async()=>{get.mockResolvedValue({username:'sterling-user',display_name:'Operator',photo:'',role:'user',user_id:'user'});wrap(<ProfileMenu/>);await screen.findByText('Operator');fireEvent.click(screen.getByRole('button',{name:'SterlingHQ account profile'}));expect(await screen.findByRole('dialog',{name:'SterlingHQ profile'})).toBeInTheDocument();expect(post).not.toHaveBeenCalled();expect(patch).not.toHaveBeenCalled();});
+ it('opens the SterlingHQ profile, not the broker identity, and does not mutate on render',async()=>{get.mockResolvedValue({username:'sterling-user',display_name:'Operator',photo:'',role:'user',user_id:'user'});wrap(<ProfileMenu/>);await screen.findByText('Operator');fireEvent.click(screen.getByRole('button',{name:'SterlingHQ account profile'}));fireEvent.click(screen.getByRole('button',{name:'My profile'}));expect(await screen.findByRole('dialog',{name:'SterlingHQ profile'})).toBeInTheDocument();expect(post).not.toHaveBeenCalled();expect(patch).not.toHaveBeenCalled();});
  it('edits a picture with a grid, circular preview and zoom before saving',async()=>{
   const profile={username:'sterling-user',display_name:'Operator',photo:'',role:'user',user_id:'user'};
   const encoded='data:image/jpeg;base64,/9j/AA==';
@@ -38,7 +38,7 @@ describe('Experience controls',()=>{
   vi.spyOn(HTMLCanvasElement.prototype,'toDataURL').mockReturnValue(encoded);
   wrap(<ProfileMenu/>);
   await screen.findByText('Operator');
-  fireEvent.click(screen.getByRole('button',{name:'SterlingHQ account profile'}));
+  fireEvent.click(screen.getByRole('button',{name:'SterlingHQ account profile'}));fireEvent.click(screen.getByRole('button',{name:'My profile'}));
   expect(screen.getByLabelText('Choose profile picture')).toBeEnabled();
   expect(screen.getByText('Add picture')).toBeInTheDocument();
   expect(screen.getByRole('button',{name:'Remove picture'})).toBeDisabled();
@@ -74,7 +74,7 @@ describe('Experience controls',()=>{
     static revokeObjectURL=vi.fn();
   });
   wrap(<ProfileMenu/>);await screen.findByText('Operator');
-  fireEvent.click(screen.getByRole('button',{name:'SterlingHQ account profile'}));
+  fireEvent.click(screen.getByRole('button',{name:'SterlingHQ account profile'}));fireEvent.click(screen.getByRole('button',{name:'My profile'}));
   fireEvent.change(screen.getByLabelText('Choose profile picture'),{target:{files:[new File(['new'],'replacement.png',{type:'image/png'})]}});
   expect(await screen.findByRole('dialog',{name:'Crop profile picture'})).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button',{name:'Cancel'}));
@@ -87,7 +87,7 @@ describe('Experience controls',()=>{
   const profile={username:'sterling-user',display_name:'Operator',photo,role:'user',user_id:'user'};
   get.mockResolvedValue(profile);patch.mockResolvedValue({...profile,photo:''});
   wrap(<ProfileMenu/>);await screen.findByText('Operator');
-  fireEvent.click(screen.getByRole('button',{name:'SterlingHQ account profile'}));
+  fireEvent.click(screen.getByRole('button',{name:'SterlingHQ account profile'}));fireEvent.click(screen.getByRole('button',{name:'My profile'}));
   expect(screen.getByRole('img',{name:'Profile picture'})).toHaveAttribute('src',photo);
   fireEvent.click(screen.getByRole('button',{name:'Remove picture'}));
   expect(screen.getByRole('img',{name:'No profile picture'})).toBeInTheDocument();
@@ -99,7 +99,7 @@ describe('Experience controls',()=>{
  it('rejects unsupported and oversized profile pictures without changing the preview',async()=>{
   get.mockResolvedValue({username:'operator',display_name:'Operator',photo:'',role:'user',user_id:'user'});
   wrap(<ProfileMenu/>);await screen.findByText('Operator');
-  fireEvent.click(screen.getByRole('button',{name:'SterlingHQ account profile'}));
+  fireEvent.click(screen.getByRole('button',{name:'SterlingHQ account profile'}));fireEvent.click(screen.getByRole('button',{name:'My profile'}));
   const input=screen.getByLabelText('Choose profile picture');
   fireEvent.change(input,{target:{files:[new File(['<svg />'],'unsafe.svg',{type:'image/svg+xml'})]}});
   expect(await screen.findByText('Choose a PNG, JPEG or WebP up to 10 MB.')).toBeInTheDocument();

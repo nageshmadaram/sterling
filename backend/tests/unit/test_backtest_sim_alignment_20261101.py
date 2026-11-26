@@ -78,8 +78,10 @@ def _candles(n=160, seed=7, start="2026-05-04 09:15:00"):
     for i in range(n):
         o = px
         px = px * (1 + rng.normal(0.0, 0.002))
-        h, l = max(o, px) + abs(rng.normal(0, 8)), min(o, px) - abs(rng.normal(0, 8))
-        out.append({"timestamp": ts[i].isoformat(), "open": round(o + 3.0, 2), "high": round(h + 3, 2),
+        opening = o + 3.0
+        h = max(opening, px) + abs(rng.normal(0, 8))
+        l = min(opening, px) - abs(rng.normal(0, 8))
+        out.append({"timestamp": ts[i].isoformat(), "open": round(opening, 2), "high": round(h, 2),
                     "low": round(l, 2), "close": round(px, 2), "volume": 1000.0})
     return out
 
@@ -98,7 +100,7 @@ def test_entry_fills_at_next_bar_open_not_signal_close(monkeypatch):
     candles = _candles()
     _force_signals(monkeypatch, len(candles), [20])
     req = UnifiedBacktestRequest(strategy="supertrend", symbol="NIFTY 50", contract_type="futures",
-                                 slippage_points=0.0, num_lots=1)
+                                 slippage_points=0.0, num_lots=1, starting_capital=2_000_000.0)
     res = ue.run_unified_backtest(candles, req)
     assert res.trades, "expected the forced signal to trade"
     t = res.trades[0]
@@ -111,11 +113,24 @@ def test_entry_fills_at_next_bar_open_not_signal_close(monkeypatch):
     assert any("NOT the live SuperTrend" in n for n in res.model_notes)
 
 
+def test_underfunded_futures_signal_counts_as_funding_rejection(monkeypatch):
+    candles = _candles()
+    _force_signals(monkeypatch, len(candles), [20])
+    req = UnifiedBacktestRequest(strategy="supertrend", symbol="NIFTY 50", contract_type="futures",
+                                 slippage_points=0.0, num_lots=1, starting_capital=100_000.0)
+    res = ue.run_unified_backtest(candles, req)
+    assert res.trades == []
+    assert res.funding_rejections == 1
+    assert res.ending_capital == req.starting_capital
+
+
 def test_signal_on_last_bar_never_fills(monkeypatch):
     candles = _candles(n=40)
     _force_signals(monkeypatch, len(candles), [39])
-    res = ue.run_unified_backtest(candles, UnifiedBacktestRequest(strategy="supertrend", symbol="NIFTY 50"))
+    req = UnifiedBacktestRequest(strategy="supertrend", symbol="NIFTY 50", starting_capital=2_000_000.0)
+    res = ue.run_unified_backtest(candles, req)
     assert res.trades == []
+    assert res.funding_rejections == 0
 
 
 def test_options_results_are_labelled_modelled_and_use_shared_stt(monkeypatch):

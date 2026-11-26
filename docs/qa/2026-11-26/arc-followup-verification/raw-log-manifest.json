@@ -1,0 +1,102 @@
+[
+  {
+    "name": "terminal-marks-before.log",
+    "raw_bytes": 4656,
+    "sha256": "156b9f9085f6714c543df3875de2d0c68b4cf24d3549528b28290022c0c02bf7"
+  },
+  {
+    "name": "terminal-marks-after.log",
+    "raw_bytes": 7827,
+    "sha256": "9d86860cbc7e24c53176e885ff1da4110d9aea68522f91dd5524c7f2c62d3304"
+  },
+  {
+    "name": "terminal-marks-after2.log",
+    "raw_bytes": 2617,
+    "sha256": "c5de7c249d09c6d9902f9f8385ea9a32875d6c930e03b911e6c66683d33e4cd2"
+  },
+  {
+    "name": "backtest-dedup-before.log",
+    "raw_bytes": 1554,
+    "sha256": "9f3885cae2cd94e4bd2dec0602d6dc5ab427a506d6ad4ae8f427501e626f7a0c"
+  },
+  {
+    "name": "backtest-dedup-after.log",
+    "raw_bytes": 648,
+    "sha256": "c794b2f7ba689a05888ededb550a1b80deee325a5bb5cfcc13b522fb297326ec"
+  },
+  {
+    "name": "frontend-terminal-final.log",
+    "raw_bytes": 18574,
+    "sha256": "00e0fe5de1b5d041eb4725b99dad8216a1586bd1dbd1eb824006322ec76ec531"
+  },
+  {
+    "name": "frontend-terminal-build.log",
+    "raw_bytes": 24811,
+    "sha256": "4a68b9f6aa935be8c005fb1515bc488e7e3018cef2d4d09bd991e31bb8aa6f74"
+  },
+  {
+    "name": "browser-arc-webkit.log",
+    "raw_bytes": 43317,
+    "sha256": "2c548143869dc769b90851c21f5ede451fac6f4b65d530dba671e4c2441adc54"
+  },
+  {
+    "name": "browser-arc-webkit-fixed.log",
+    "raw_bytes": 2530,
+    "sha256": "f58e47aa17a8f80fa7fa0735d8f0fafee07aab2ec63e7021304d65a35947b17d"
+  },
+  {
+    "name": "browser-arc-chromium-terminal.log",
+    "raw_bytes": 2530,
+    "sha256": "2280a2d7d898aa73f5070d94d90e9e33322ef766bcf12adb4b383b94a7507997"
+  },
+  {
+    "name": "browser-arc-webkit-terminal.log",
+    "raw_bytes": 2516,
+    "sha256": "c46bb69c19d47f3e47208d23e22fff5abb7a9adee848a1aa9d5ce9bc1b66c314"
+  },
+  {
+    "name": "storage-card-unit.log",
+    "raw_bytes": 98,
+    "sha256": "0699f27a57117a61856dac022656af0fc9d7e745c5c8f8af3ea444beaf9036c6"
+  },
+  {
+    "name": "backend-shard-0.log",
+    "raw_bytes": 7240,
+    "sha256": "eb4b5ea6db46a477278c89730344b455c546032d990d7fb45e1c960d9ac76cab"
+  },
+  {
+    "name": "backend-shard-1.log",
+    "raw_bytes": 12311,
+    "sha256": "765955b7fe933e5100c1a246b451da2357c3a50f3702e0328e13175c1d745cef"
+  },
+  {
+    "name": "backend-shard-2.log",
+    "raw_bytes": 11112,
+    "sha256": "4374bde4fa7213f551a528649d4109d042548cfb1a6d0308014c77a63cf7c659"
+  },
+  {
+    "name": "backend-shard-3.log",
+    "raw_bytes": 9430,
+    "sha256": "af2f937e2cb372cdea2498df11b58b940aabcb769869e99bf7e514b112eb4d74"
+  },
+  {
+    "name": "backend-shard-0.xml",
+    "raw_bytes": 477034,
+    "sha256": "511510102008c548be7c1dcd6fcf607b43a9c68fbf1dd9a560db8c17c84c4f56"
+  },
+  {
+    "name": "backend-shard-1.xml",
+    "raw_bytes": 762391,
+    "sha256": "5ae0c8c28ab3cefaf1515460e494376e7d16267715f089a8c79f81cb9a48d17f"
+  },
+  {
+    "name": "backend-shard-2.xml",
+    "raw_bytes": 511211,
+    "sha256": "7b5f0dae4e0bae1cbcc6d6ac93606110489677cef34c3c2d76083fba851c9d94"
+  },
+  {
+    "name": "backend-shard-3.xml",
+    "raw_bytes": 454047,
+    "sha256": "52a773ef2f29d1e4248dc55d9c334d20fa622d895c8c04a4e26ea4af3d623aac"
+  }
+]

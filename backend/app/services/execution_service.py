@@ -32,6 +32,35 @@ from app.services.kite_engine.execution_lifecycle import recover
 log = get_logger(__name__)
 
 
+def _capital_snapshot_current(observed_ms: int | None, now_ms: int) -> bool:
+    return (type(observed_ms) is int and 0 < observed_ms <= now_ms
+            and now_ms - observed_ms <= order_journal.CAPITAL_EVIDENCE_MAX_AGE_MS)
+
+
+async def _read_live_capital(client, account_id: str) -> tuple[float, int]:
+    """Read uncached equity available margin; timestamp before the broker await.
+
+    The timestamp is local request-start evidence, not an exchange watermark.
+    Never treat an approval timestamp or another cash field as a margin reading.
+    """
+    def identity():
+        return (str(getattr(client, "_account_id", "") or ""),
+                str(getattr(client, "_account_generation", "") or ""))
+    before = identity()
+    if before[0] != account_id or getattr(client, "_is_paper", None) is not False:
+        raise ValueError("capital_snapshot_account_mismatch")
+    started = int(time.time() * 1000)
+    raw = await client.get_margins("equity")
+    if identity() != before or getattr(client, "_is_paper", None) is not False:
+        raise ValueError("capital_snapshot_account_changed")
+    if not _capital_snapshot_current(started, int(time.time() * 1000)):
+        raise ValueError("capital_snapshot_expired")
+    value = raw["available"]["live_balance"]
+    if type(value) not in (int, float) or not math.isfinite(value) or value <= 0:
+        raise ValueError("capital_snapshot_invalid_balance")
+    return float(value), started
+
+
 class BrokerRejected(Exception):
     """Order explicitly rejected by broker API."""
     pass
@@ -232,10 +261,11 @@ class CanonicalExecutionService:
         exposure and may rely on the local inventory model; live/unknown clients
         must positively prove fresh broker inventory.
         """
-        mode = getattr(broker_client, "_is_paper", None)
-        if mode is True:
+        from app.services.simulation.seam import is_instant_paper, is_live_like
+
+        if is_instant_paper(broker_client):
             return True, "paper"
-        if mode is not False:
+        if not is_live_like(broker_client):
             return False, "Cannot verify broker mode for live reduction"
 
         reader = getattr(broker_client, "get_positions_raw", None)
@@ -243,7 +273,8 @@ class CanonicalExecutionService:
             return False, "Live reduction requires fresh broker positions"
 
         try:
-            raw = await reader() if inspect.iscoroutinefunction(reader) else reader()
+            kwargs = {"strict": True} if "strict" in inspect.signature(reader).parameters else {}
+            raw = await reader(**kwargs) if inspect.iscoroutinefunction(reader) else reader(**kwargs)
         except Exception as exc:
             return False, f"Fresh broker positions unavailable: {exc}"
 
@@ -261,19 +292,30 @@ class CanonicalExecutionService:
         if not product:
             return False, "Cannot verify broker product for live reduction"
 
+        from app.services.kite_engine.settlement import whole_quantity
+        from app.core.quantities import exact_quantity
+
         net_qty = 0
         matched = False
         for row in rows:
             if not isinstance(row, dict):
-                continue
+                return False, "Fresh broker positions contain an invalid row"
             row_symbol = str(row.get("tradingsymbol") or row.get("symbol") or "").strip().upper()
             row_exchange = str(row.get("exchange") or "").strip().upper()
             row_product = str(row.get("product") or "").strip().upper()
             if row_symbol != symbol or row_exchange != exchange or row_product != product:
                 continue
+            if matched:
+                return False, "Fresh broker position identity is ambiguous"
             try:
-                net_qty += int(row.get("quantity") or row.get("net_quantity") or 0)
-            except (TypeError, ValueError):
+                keys = [key for key in ("quantity", "net_quantity") if key in row]
+                quantities = [whole_quantity(row[key]) for key in keys]
+                if not quantities or any(q != quantities[0] for q in quantities):
+                    raise ValueError("missing or contradictory quantity")
+                net_qty = quantities[0]
+                if abs(net_qty) > 2**63 - 1:
+                    raise ValueError("quantity exceeds journal range")
+            except (TypeError, ValueError, OverflowError):
                 return False, "Fresh broker position quantity is invalid"
             matched = True
 
@@ -281,9 +323,9 @@ class CanonicalExecutionService:
             return False, f"Broker has no {exchange}:{symbol} {product} inventory to reduce"
 
         side = str(request.side or "").upper()
-        qty = int(request.quantity or 0)
-        if qty <= 0:
-            return False, "Reduction quantity must be positive"
+        qty = exact_quantity(request.quantity)
+        if not qty:
+            return False, "Reduction quantity must be positive and integral"
         if side == "SELL" and net_qty > 0 and qty <= net_qty:
             return True, "verified long reduction"
         if side == "BUY" and net_qty < 0 and qty <= abs(net_qty):
@@ -729,12 +771,31 @@ class CanonicalExecutionService:
         payload["product"] = request_product
         payload["exposure_effect"] = effective_effect.value
         payload["intent_type"] = "EXIT" if effective_effect in (ExposureEffect.CLOSE_POSITION, ExposureEffect.REDUCE_EXPOSURE) else "ENTRY"
+        # This provenance cannot be supplied or overwritten by a strategy caller.
+        payload.pop("calibration_mode", None)
+        if is_exposure_increasing and request.strategy_id == "sterling-kite":
+            from app.services.calibration import canonical_calibration_mode
+            calibration_mode = canonical_calibration_mode(broker_client, request.uid, request.account_id)
+            if calibration_mode is not None:
+                payload["calibration_mode"] = calibration_mode
         if request.tag:
             payload["user_tag"] = request.tag
 
         # Capital evidence: for exposure increases, NEVER fall back to caller-supplied request capital!
         avail_cap = None
-        if risk_approval and risk_approval.available_capital is not None:
+        capital_evidence_ms = None
+        live_capital_required = is_exposure_increasing and getattr(broker_client, "_is_paper", None) is False
+        if live_capital_required:
+            try:
+                avail_cap, capital_evidence_ms = await _read_live_capital(broker_client, request.account_id)
+                # Earlier approval may impose a stricter budget but cannot increase
+                # the amount the fresh broker observation permits.
+                if risk_approval and risk_approval.available_capital is not None:
+                    avail_cap = min(avail_cap, risk_approval.available_capital)
+            except Exception:
+                return ExecutionResult(success=False, status="REJECTED",
+                    error="Fresh account-bound broker margin evidence unavailable")
+        elif risk_approval and risk_approval.available_capital is not None:
             avail_cap = risk_approval.available_capital
         elif broker_client and hasattr(broker_client, "get_margins"):
             try:
@@ -757,6 +818,9 @@ class CanonicalExecutionService:
                     error="Missing verified capital evidence for exposure increase (caller-supplied capital fallback forbidden)",
                 )
             cap_req = risk_approval.capital_required if (risk_approval and risk_approval.capital_required is not None) else 0.0
+            if getattr(broker_client, "_is_paper", None) is False and cap_req <= 0.0:
+                return ExecutionResult(success=False, status="REJECTED",
+                    error="Positive capital commitment required for live exposure increase")
         else:
             avail_cap = avail_cap if avail_cap is not None else request.available_capital
             cap_req = request.capital_required if (risk_approval is None or risk_approval.capital_required is None) else risk_approval.capital_required
@@ -811,10 +875,17 @@ class CanonicalExecutionService:
                 quantity=request.quantity,
                 capital_required=cap_req,
                 available_capital=avail_cap,
+                capital_evidence_ms=capital_evidence_ms if is_exposure_increasing else None,
                 payload=payload,
             )
         except Exception as reserve_err:
             return ExecutionResult(success=False, status="REJECTED", error=f"Journal reservation failed: {reserve_err}")
+
+        # Quarantined evidence cannot be returned as successful execution.
+        if intent.reconciliation_required:
+            return ExecutionResult(success=False, status="UNKNOWN", intent_key=intent.intent_key,
+                                   order_id=intent.order_id, filled_quantity=intent.filled_quantity,
+                                   error="Canonical intent requires reconciliation")
 
         # If already submitted/acknowledged/filled, return existing status
         if intent.state in ("SUBMITTED", "FILLED", "PARTIAL", "ACKNOWLEDGED"):
@@ -849,6 +920,11 @@ class CanonicalExecutionService:
                     intent_key=intent.intent_key,
                     error=reduction_reason,
                 )
+
+        if live_capital_required and not _capital_snapshot_current(
+                intent.capital_evidence_ms, int(time.time() * 1000)):
+            return ExecutionResult(success=False, status="REJECTED", intent_key=intent.intent_key,
+                error="Reserved live capital evidence expired or unavailable; reconcile reservation")
 
         # 2. Claim submission state
         claimed = order_journal.claim_submission(intent.intent_key)
@@ -1016,6 +1092,10 @@ class CanonicalExecutionService:
                 now_ms = int(time.time() * 1000)
                 if not risk_approval or not 0 < risk_approval.timestamp_ms <= now_ms or now_ms - risk_approval.timestamp_ms > 60000:
                     raise PermissionError("Risk approval expired or invalid before broker send")
+                if live_capital_required and (not _capital_snapshot_current(
+                        intent.capital_evidence_ms, now_ms) or not _capital_snapshot_current(
+                        capital_evidence_ms, now_ms)):
+                    raise PermissionError("Broker capital evidence expired before send")
                 if getattr(broker_client, "_account_generation", ""):
                     from app.services.exchanges.kite import accounts
                     account = accounts.get(request.uid, request.account_id)
@@ -1043,13 +1123,13 @@ class CanonicalExecutionService:
                 else:
                     res = place_fn(**kwargs)
 
-            if isinstance(res, dict):
-                order_id = str(res.get("order_id", ""))
-            else:
-                order_id = str(res)
-
-            if not order_id:
-                raise SubmissionOutcomeUnknown("Broker place_order returned empty order_id")
+            raw_order_id = res.get("order_id") if isinstance(res, dict) else res
+            # The Kite and simulation transports return opaque string IDs.
+            # Never manufacture an ID by stringifying None, a bool or a container.
+            if (not isinstance(raw_order_id, str) or not raw_order_id
+                    or raw_order_id != raw_order_id.strip()):
+                raise SubmissionOutcomeUnknown("Broker place_order returned invalid order_id")
+            order_id = raw_order_id
 
         except asyncio.CancelledError:
             # The task was cancelled somewhere inside the send: the request may
@@ -1360,9 +1440,34 @@ class CanonicalExecutionService:
             if token is None:
                 return ExecutionResult(success=False, status="REJECTED", error=f"Protection lease busy for {symbol}")
 
+            # Re-read registry authority inside the mutually exclusive lease.
+            try:
+                positions.verify_current(uid)
+            except Exception:
+                return ExecutionResult(success=False, status="REJECTED",
+                                       error="Position registry is stale or unreadable")
+            if (positions.get(uid, symbol) is not p or p.status != positions.OPEN
+                    or p.account_id != account_id or p.qty <= 0 or p.protection_pending
+                    or p.exit_order_id or p.entry_pending):
+                return ExecutionResult(success=False, status="REJECTED",
+                                       error="Position lifecycle changed; reconcile before protection")
+            if p.gtt_id:
+                return ExecutionResult(success=False, status="REJECTED",
+                                       error="Existing protection must be reconciled or modified; duplicate placement refused")
+
             # Derive GTT parameters strictly from persisted confirmed OpenPosition
-            stop_prem = float(protection_params.get("trigger_price") or protection_params.get("trigger_premium") or protection_params.get("stop_premium") or p.stop_premium or 0.0)
-            target_prem = float(protection_params.get("target_premium") or p.target_premium or 0.0)
+            try:
+                raw_stop = protection_params.get("trigger_price") or protection_params.get("trigger_premium") or protection_params.get("stop_premium") or p.stop_premium or 0.0
+                raw_target = protection_params.get("target_premium") or p.target_premium or 0.0
+                if isinstance(raw_stop, bool) or isinstance(raw_target, bool):
+                    raise ValueError("boolean price")
+                stop_prem, target_prem = float(raw_stop), float(raw_target)
+            except (TypeError, ValueError, OverflowError):
+                return ExecutionResult(success=False, status="REJECTED",
+                                       error="Protection price is invalid")
+            if not math.isfinite(stop_prem) or not math.isfinite(target_prem) or target_prem < 0:
+                return ExecutionResult(success=False, status="REJECTED",
+                                       error="Protection price is invalid")
             if stop_prem <= 0:
                 # A GTT exit leg is a priced LIMIT order derived from its trigger;
                 # without a stop level there is nothing valid to rest at the broker.
@@ -1492,57 +1597,60 @@ class CanonicalExecutionService:
 
         curr_rev = ctrl.get("revision", 0)
 
+        if broker_client is not None and getattr(broker_client, "_account_id", None) != account_id:
+            try:
+                db.set_recovery_state(
+                    recovery_state="RECOVERY_REQUIRED", reason_code="RECOVERY_ACCOUNT_MISMATCH",
+                    reason="Recovery broker account does not match requested account",
+                    uid=uid, account_id=account_id,
+                )
+            except Exception as exc:
+                log.error("Failed to fence mismatched recovery account: %s", exc)
+            return {"status": "error", "recovery_state": "RECOVERY_REQUIRED",
+                    "reason": "Recovery broker account identity missing or mismatched"}
+
+        # Establish the durable fence before any recovery read or broker replay.
+        # A locally flat journal is not proof of a reconciled broker account.
+        try:
+            ctrl = db.set_recovery_state(
+                recovery_state="RECOVERY_REQUIRED", reason_code="RECONCILIATION_IN_PROGRESS",
+                reason="Account recovery started; broker evidence not yet certified",
+                uid=uid, account_id=account_id, expected_revision=curr_rev,
+            )
+            curr_rev = ctrl["revision"]
+        except Exception as exc:
+            log.error("Cannot establish startup recovery fence: %s", exc)
+            return {"status": "error", "recovery_state": "RECOVERY_REQUIRED",
+                    "recovery_write_error": True, "reason": "Recovery fence could not be established"}
+        broker_generation = getattr(broker_client, "_account_generation", None)
+
         # 1. Clean orphaned RESERVED intents (no submission claim won, no broker request made)
         unresolved_intents = order_journal.unresolved(uid, account_id=account_id)
         for i in unresolved_intents:
             if i.state == "RESERVED":
-                order_journal.transition(i.intent_key, "CANCELLED", error="Startup recovery expired orphaned reservation")
+                order_journal.cancel_unclaimed_reservation(
+                    i.intent_key, reason="Startup recovery expired orphaned reservation")
 
-        # 2. Inspect remaining unresolved journal items, pending projections, protection pending & strict inventory reconciliation state
         from app.services.kite_engine import positions
-        unresolved_intents = order_journal.unresolved(uid, account_id=account_id)
-        pending_projections = order_journal.pending_projection(uid, account_id) if hasattr(order_journal, "pending_projection") else []
-        inventory_reconciliation_required = False
-        try:
-            invs = db.get_inventory_all_strict(account_id, uid)
-            inventory_reconciliation_required = any(inv.get("reconciliation_required") for inv in invs)
-        except Exception as inv_err:
-            log.warning("Strict inventory read failed in startup_recovery: %s", inv_err)
-            inventory_reconciliation_required = True
-
-        protection_pending_present = False
-        positions_read_error = False
-        try:
-            all_positions = positions.open_positions(uid) if hasattr(positions, "open_positions") else []
-            protection_pending_present = any(getattr(p, "protection_pending", False) for p in all_positions)
-        except Exception as pos_err:
-            log.warning("Positions read failed in startup_recovery: %s — treating as recovery required", pos_err)
-            positions_read_error = True
-
-        uncertain = (
-            len(unresolved_intents) > 0
-            or len(pending_projections) > 0
-            or inventory_reconciliation_required
-            or protection_pending_present
-            or positions_read_error
-        )
-
-        if uncertain:
-            try:
-                ctrl = db.set_recovery_state(
-                    recovery_state="RECOVERY_REQUIRED",
-                    reason_code="UNRESOLVED_JOURNAL_INTENTS",
-                    reason=f"Startup found unresolved state: {len(unresolved_intents)} journal intent(s), {len(pending_projections)} pending projection(s), protection_pending={protection_pending_present}, pos_error={positions_read_error}",
-                    uid=uid,
-                    account_id=account_id,
-                )
-                curr_rev = ctrl.get("revision", curr_rev)
-            except Exception as exc:
-                log.warning("Failed to set RECOVERY_REQUIRED: %s", exc)
 
         # 3. Broker Reconciliation: OBSERVE ONLY, NEVER RESUBMIT
+        broker_recovery_error = "Authenticated broker observation unavailable" if broker_client is None else ""
         if broker_client is not None:
-            await recover(broker_client, uid=uid)
+            try:
+                await recover(broker_client, uid=uid)
+            except asyncio.CancelledError:
+                # A cancelled recovery did not finish certifying the account.
+                try:
+                    db.set_recovery_state(
+                        recovery_state="RECOVERY_REQUIRED", reason_code="RECOVERY_INTERRUPTED",
+                        reason="Broker recovery cancelled before certification", uid=uid, account_id=account_id,
+                    )
+                except Exception as exc:
+                    log.error("Failed to fence interrupted recovery: %s", exc)
+                raise
+            except Exception as exc:
+                broker_recovery_error = f"{type(exc).__name__}: {exc}"
+                log.warning("Broker recovery failed: %s", broker_recovery_error)
 
         # 4. Re-read strict state after broker recovery (Item 10)
         unresolved_intents = order_journal.unresolved(uid, account_id=account_id)
@@ -1559,7 +1667,11 @@ class CanonicalExecutionService:
         positions_read_error = False
         try:
             all_positions = positions.open_positions(uid) if hasattr(positions, "open_positions") else []
-            protection_pending_present = any(getattr(p, "protection_pending", False) for p in all_positions)
+            protection_pending_present = any(
+                getattr(p, "protection_pending", False)
+                and getattr(p, "account_id", "") in ("", account_id)
+                for p in all_positions
+            )
         except Exception as pos_err:
             log.warning("Positions read after recover failed in startup_recovery: %s — treating as recovery required", pos_err)
             positions_read_error = True
@@ -1572,10 +1684,31 @@ class CanonicalExecutionService:
             or positions_read_error
         )
         from app.services.protection_health import admission_blocker
-        protection_fault, _ = admission_blocker(uid, account_id)
-        remaining_uncertain = remaining_uncertain or bool(protection_fault)
+        try:
+            protection_fault, _ = admission_blocker(uid, account_id)
+        except Exception as exc:
+            protection_fault = "protection_health_unavailable"
+            log.warning("Recovery protection health read failed: %s", exc)
+        if broker_client is not None and (
+            getattr(broker_client, "_account_id", None) != account_id
+            or getattr(broker_client, "_account_generation", None) != broker_generation
+        ):
+            broker_recovery_error = "Broker account or session changed during recovery"
+        remaining_uncertain = remaining_uncertain or bool(protection_fault) or bool(broker_recovery_error)
         recovery_write_error = False
-        if not remaining_uncertain:
+        if remaining_uncertain:
+            # Uncertainty can first become visible during broker replay or the
+            # second inventory read. Do not leave the durable row CLEAN.
+            try:
+                ctrl = db.set_recovery_state(
+                    recovery_state="RECOVERY_REQUIRED", reason_code="RECONCILIATION_INCOMPLETE",
+                    reason="Startup recovery has unresolved journal, inventory, protection or broker evidence",
+                    uid=uid, account_id=account_id,
+                )
+            except Exception as exc:
+                log.error("Failed to persist incomplete recovery fence: %s", exc)
+                recovery_write_error = True
+        else:
             try:
                 ctrl = db.set_recovery_state(
                     recovery_state="CLEAN",
@@ -1600,6 +1733,7 @@ class CanonicalExecutionService:
             "protection_pending": protection_pending_present,
             "positions_read_error": positions_read_error,
             "recovery_write_error": recovery_write_error,
+            "broker_recovery_error": broker_recovery_error,
             "protection_fault": protection_fault,
         }
 

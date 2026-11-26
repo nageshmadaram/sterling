@@ -1,5 +1,5 @@
 import { EmaTrendBacktestPanel } from './EmaTrendBacktestPanel';
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import { Icons8Icon } from '../icons8/Icons8Icon';
 import { Icons8Loader } from '../icons8/Icons8Loader';
 import { Icons8Illustration } from '../icons8/Icons8Illustration';
@@ -10,13 +10,14 @@ import {
 } from '../../hooks/useUnifiedBacktest';
 import type {
   BacktestTrade,
+  BacktestOpenPosition,
   UnifiedBacktestRequest,
   UnifiedBacktestResult,
 } from '../../types/backtest';
 import { k } from '../../styles/kiteUI';
 
-function fmt(n: number, dp = 2): string {
-  if (!isFinite(n)) return '0.00';
+function fmt(n: number | null | undefined, dp = 2): string {
+  if (n == null || !Number.isFinite(n)) return 'N/A';
   return n.toLocaleString('en-IN', { maximumFractionDigits: dp, minimumFractionDigits: dp });
 }
 
@@ -70,6 +71,17 @@ export function BacktestModelNotes({ result }: { result: UnifiedBacktestResult }
   );
 }
 
+export function BacktestOpenPositions({positions}: {positions:BacktestOpenPosition[]}) {
+  if (!positions.length) return null;
+  return <section aria-label="Open positions at replay end" className="sdl-type-footnote">
+    <strong>Unresolved positions at the end of the data</strong>
+    <p>These marks contribute to modelled equity. They are excluded from completed trades, win rates and Monte Carlo samples.</p>
+    {positions.map(position=><p key={position.trade_id}>
+      {position.symbol} · {position.direction} · {position.qty} units still open · {position.partial_exit_qty} units exited earlier · modelled contribution {fmtCurr(position.modelled_equity_pnl_inr)}
+    </p>)}
+  </section>;
+}
+
 export function UnifiedBacktestPane() {
   const { data: allStrategies = [] } = useUnifiedStrategies();
   // The backtester replays SuperTrend, the one release strategy with a historical engine.
@@ -88,7 +100,6 @@ export function UnifiedBacktestPane() {
   const [singleSymbol, setSingleSymbol] = useState('NIFTY 50');
   const [scanIndices, setScanIndices] = useState<string[]>(['NIFTY 50', 'NIFTY BANK']);
   const [scanStocks, setScanStocks] = useState<string[]>(['RELIANCE', 'HDFCBANK', 'INFY', 'ICICIBANK', 'SBIN', 'TCS']);
-  const [scanAllStocks, setScanAllStocks] = useState(false);
 
   // Contracts & Derivatives
   const [contractType, setContractType] = useState<'futures' | 'options_atm' | 'options_itm' | 'options_otm' | 'spot'>('futures');
@@ -136,15 +147,31 @@ export function UnifiedBacktestPane() {
     setSlippagePoints(p.slippage_points);
   };
 
+  const configurationError =
+    !['1m', '3m', '5m', '15m', '30m', '1h'].includes(timeframe)
+      ? 'Choose a supported intraday timeframe; positional replay is unavailable here.'
+      :
+    !Number.isInteger(numLots) || numLots < 1 || numLots > 100
+      ? 'Use a whole number from 1 to 100 lots.'
+      : !Number.isInteger(lookbackDays) || lookbackDays < 3 || lookbackDays > 365
+        ? 'Use a whole-number lookback from 3 to 365 days.'
+        : !Number.isFinite(startingCapital) || startingCapital < 1000
+          ? 'Starting capital must be at least ₹1,000.'
+          : !Number.isFinite(slippagePoints) || slippagePoints < 0 || slippagePoints > 20 ||
+            !Number.isFinite(brokerage) || brokerage < 0
+            ? 'Use valid nonnegative costs and slippage from 0 to 20 points.'
+            : !dynamicMode && [stopPoints, targetPoints, trailPoints].some(
+                (value) => value !== undefined && (!Number.isFinite(value) || value <= 0))
+              ? 'Use positive stop, target and trail distances, or leave blank for defaults.'
+              : '';
+
+  // Mutation observers update asynchronously; claim the request before another
+  // click can run through the same render. Settlement permits an explicit retry.
+  const runInFlight=useRef(false);
   const handleRunBacktest = () => {
-    const activeSymbol =
-      instrumentScope === 'single'
-        ? singleSymbol
-        : instrumentScope === 'indices'
-        ? `INDICES (${scanIndices.join(', ')})`
-        : instrumentScope === 'fno_all'
-        ? 'ALL_FNO_STOCKS (~180+)'
-        : `FNO_PORTFOLIO (${scanStocks.slice(0, 4).join(', ')}${scanStocks.length > 4 ? ` +${scanStocks.length - 4}` : ''})`;
+    if (runInFlight.current || runMutation.isPending || instrumentScope !== 'single' || configurationError) return;
+    setResult(null);
+    const activeSymbol = singleSymbol;
 
     const payload: UnifiedBacktestRequest = {
       strategy,
@@ -152,7 +179,7 @@ export function UnifiedBacktestPane() {
       instrument_scope: instrumentScope,
       scan_indices: scanIndices,
       scan_stocks: scanStocks,
-      scan_all_stocks: instrumentScope === 'fno_all' || scanAllStocks,
+      scan_all_stocks: false,
       contract_type: contractType,
       expiry_cycle: expiryCycle,
       data_source: dataSource,
@@ -170,7 +197,9 @@ export function UnifiedBacktestPane() {
       session_cutoff_min: 15,
     };
 
+    runInFlight.current=true;
     runMutation.mutate(payload, {
+      onSettled: () => { runInFlight.current=false; },
       onSuccess: (res) => {
         if (!('format' in res)) setResult(res);
       },
@@ -190,6 +219,9 @@ export function UnifiedBacktestPane() {
       'Trade ID',
       'Entry Time',
       'Exit Time',
+      'Exit Time Basis',
+      'Earliest Exit Time',
+      'Latest Exit Time',
       'Symbol',
       'Direction',
       'Contract',
@@ -211,6 +243,9 @@ export function UnifiedBacktestPane() {
       t.trade_id,
       t.entry_time,
       t.exit_time,
+      t.exit_time_kind ?? 'UNSPECIFIED',
+      t.exit_time_lower_bound ?? '',
+      t.exit_time_upper_bound ?? '',
       t.symbol || result.symbol,
       t.direction,
       contractType.toUpperCase(),
@@ -264,11 +299,15 @@ export function UnifiedBacktestPane() {
             </button>
           ))}
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, fontWeight: 600, color: 'var(--k-green-deep)', background: 'rgba(46,125,50,0.08)', padding: '4px 10px', borderRadius: 'var(--sdl-radius-sm)' }}>
-          <span style={{ width: 7, height: 7, borderRadius: '50%', background: 'var(--k-green-deep)' }} />
-          {result?.data_source?.includes('REPLAY_SIM')
-            ? `SYNTHETIC DATA (provider offline): ${result.data_source}`
-            : `REAL DATA: ${result?.data_source ?? (dataSource === 'kite' ? 'ZERODHA KITE ENGINE' : 'TRUEDATA V2.6 ENGINE')}`}
+        <div role="status" style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, fontWeight: 600, color: 'var(--k-text)', background: 'var(--k-surface-2)', padding: '4px 10px', borderRadius: 'var(--sdl-radius-sm)' }}>
+          {runMutation.isPending ? 'FETCHING HISTORICAL DATA'
+            : runMutation.isError ? 'HISTORICAL BACKTEST FAILED'
+            : result?.data_source === 'UNVERIFIED_INPUT'
+            ? 'UNVERIFIED INPUT — NOT MARKET PERFORMANCE'
+            : result?.data_source?.includes('REPLAY_SIM')
+            ? `SYNTHETIC DATA — NOT MARKET PERFORMANCE: ${result.data_source}`
+            : result ? `REPORTED HISTORICAL SOURCE: ${result.data_source}`
+            : 'DATA NOT YET VERIFIED'}
         </div>
       </div>
 
@@ -279,6 +318,9 @@ export function UnifiedBacktestPane() {
           <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--k-ink-1)', marginBottom: 14, display: 'flex', alignItems: 'center', gap: 6 }}>
             ⚙️ Strategy & Universe Config
           </div>
+
+          <p role="note" aria-label="Research scope">{strategies.find((item) => item.id === strategy)?.description
+            || 'Research proxy only; this does not establish live-strategy parity or arm trading.'}</p>
 
           {/* Execution Mode: Dynamic vs Manual */}
           <div style={{ marginBottom: 14 }}>
@@ -305,7 +347,7 @@ export function UnifiedBacktestPane() {
                   gap: 4,
                 }}
               >
-                <span>⚡</span> Dynamic (Live)
+                <span>⚡</span> Dynamic (Research)
               </button>
               <button
                 type="button"
@@ -413,6 +455,8 @@ export function UnifiedBacktestPane() {
                 <button
                   key={tab.id}
                   type="button"
+                  disabled={tab.id !== 'single'}
+                  title={tab.id !== 'single' ? 'Portfolio replay is not supported by this endpoint' : 'Single instrument'}
                   onClick={() => setInstrumentScope(tab.id)}
                   style={{
                     padding: '5px 2px',
@@ -430,6 +474,7 @@ export function UnifiedBacktestPane() {
               ))}
             </div>
 
+            <div style={{ fontSize: 11, marginBottom: 8 }}>Portfolio replay is unavailable; select one instrument with exact historical coverage.</div>
             {/* Single Symbol View */}
             {instrumentScope === 'single' && (
               <div style={{ marginBottom: 8 }}>
@@ -608,7 +653,7 @@ export function UnifiedBacktestPane() {
                 <option value="1m">1 Minute</option>
                 <option value="30m">30 Minute</option>
                 <option value="1h">1 Hour (Trend)</option>
-                <option value="day">1 Day (Positional)</option>
+                <option value="day" disabled>1 Day (Positional replay unavailable)</option>
               </select>
             </div>
 
@@ -647,6 +692,7 @@ export function UnifiedBacktestPane() {
               </label>
               <input
                 type="number"
+                aria-label="Lots"
                 min={1}
                 max={100}
                 value={numLots}
@@ -664,10 +710,10 @@ export function UnifiedBacktestPane() {
 
             {dynamicMode ? (
               <div style={{ background: 'rgba(240,100,40,0.06)', border: '1px solid rgba(240,100,40,0.2)', borderRadius: 'var(--sdl-radius-sm)', padding: '8px 10px', fontSize: 11, color: 'var(--k-text)', lineHeight: 1.45 }}>
-                <div style={{ fontWeight: 700, color: 'var(--k-brand)', marginBottom: 3 }}>⚡ Dynamic Risk Engine Active</div>
-                <div>• <strong>Stop Loss (SL)</strong>: Auto-calculated per bar via Dynamic ATR & Swing Pivots.</div>
+                <div style={{ fontWeight: 700, color: 'var(--k-brand)', marginBottom: 3 }}>⚡ Modelled Risk Settings</div>
+                <div>• <strong>Stop Loss (SL)</strong>: Sized from completed signal bars using ATR and swing pivots.</div>
                 <div>• <strong>Profit Target (TP)</strong>: Auto-expanded to 1:2.2+ R:R.</div>
-                <div>• <strong>Trailing SL (TSL)</strong>: Auto-locks Break-Even at 1.0R and trails at 0.8×ATR for 1:3–1:6+ runners.</div>
+                <div>• <strong>Trailing SL (TSL)</strong>: Moves on later bars using the replay rules; no live trading is armed.</div>
               </div>
             ) : (
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
@@ -675,6 +721,7 @@ export function UnifiedBacktestPane() {
                   <label style={{ display: 'block', fontSize: 10, fontWeight: 700, color: 'var(--k-ink-6)', marginBottom: 2 }}>Stop (SL)</label>
                   <input
                     type="number"
+                    aria-label="Stop distance"
                     value={stopPoints ?? ''}
                     placeholder="Points"
                     onChange={(e) => setStopPoints(e.target.value ? Number(e.target.value) : undefined)}
@@ -737,40 +784,33 @@ export function UnifiedBacktestPane() {
           </div>
 
           {/* Run Button */}
+          {configurationError && <div role="alert" style={{ marginBottom: 8, fontSize: 12 }}>{configurationError}</div>}
           <button
             onClick={handleRunBacktest}
-            disabled={runMutation.isPending}
+            disabled={runMutation.isPending || !!configurationError || instrumentScope !== 'single'}
             style={{
               width: '100%', padding: '12px', background: runMutation.isPending ? 'var(--k-faint-5)' : 'var(--k-brand)',
               color: 'var(--k-bg)', border: 'none', borderRadius: 'var(--sdl-radius-sm)', fontSize: 14, fontWeight: 700,
               cursor: runMutation.isPending ? 'not-allowed' : 'pointer', transition: 'background 0.15s ease',
             }}
           >
-            {runMutation.isPending ? 'Replaying Real Market Bars…' : '⚡ Run Backtest'}
+            {runMutation.isPending ? 'Fetching and validating history…' : '⚡ Run Backtest'}
           </button>
-          {/* Run Button & A/B Comparison */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <button
-              onClick={handleRunBacktest}
-              disabled={runMutation.isPending}
-              style={{
-                width: '100%', padding: '12px', background: runMutation.isPending ? 'var(--k-faint-5)' : 'var(--k-brand)',
-                color: 'var(--k-bg)', border: 'none', borderRadius: 'var(--sdl-radius-sm)', fontSize: 14, fontWeight: 700,
-                cursor: runMutation.isPending ? 'not-allowed' : 'pointer', transition: 'background 0.15s ease',
-              }}
-            >
-              {runMutation.isPending ? 'Replaying Real Market Bars…' : '⚡ Run Backtest'}
-            </button>
-          </div>
+
         </div>
 
         {/* ── Right Main Surface: Metrics, Charts, Trades, Monte Carlo ── */}
         <div className="st-backtest-results" style={{ flex: 1, display: 'flex', flexDirection: 'column', overflowY: 'auto', padding: 20 }}>
-          {!result && !runMutation.isPending && (
+          {runMutation.isError && !runMutation.isPending && (
+            <div role="alert" style={{ padding: 16, color: 'var(--k-text)' }}>
+              Backtest failed. No performance result was produced. {runMutation.error instanceof Error ? runMutation.error.message : 'Check provider availability and instrument coverage.'}
+            </div>
+          )}
+          {!result && !runMutation.isPending && !runMutation.isError && (
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', color: 'var(--k-ink-6)' }}>
               <Icons8Illustration motif="market-analysis" width={140} height={140} animated />
               <div style={{ fontSize: 16, fontWeight: 700, color: 'var(--k-text)', marginTop: 12, marginBottom: 4 }}>
-                Ready to Run Real-Data Backtest
+                Ready to Request Historical Data
               </div>
               <div style={{ fontSize: 13, maxWidth: 460, textAlign: 'center', lineHeight: 1.5 }}>
                 Select your <strong>Instruments</strong> (Indices / F&O Stocks), <strong>Contracts</strong> (Futures / Options ATM), and Strategy on the left, then click <strong>Run Backtest</strong>. Results include ATR-based risk and trading costs.
@@ -788,6 +828,7 @@ export function UnifiedBacktestPane() {
           {result && !runMutation.isPending && (
             <>
               <BacktestModelNotes result={result} />
+              <BacktestOpenPositions positions={result.open_positions ?? []} />
               {/* ── KPI Metric Scorecard ── */}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 12, marginBottom: 18 }}>
                 <div style={{ background: 'var(--k-bg)', padding: '12px 14px', borderRadius: 6, border: `1px solid ${k.border}` }}>
@@ -802,7 +843,7 @@ export function UnifiedBacktestPane() {
 
                 <div style={{ background: 'var(--k-bg)', padding: '12px 14px', borderRadius: 6, border: `1px solid ${k.border}` }}>
                   <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--k-ink-6)', textTransform: 'uppercase' }}>Sharpe Ratio</div>
-                  <div style={{ fontSize: 18, fontWeight: 800, color: result.metrics.sharpe_ratio >= 1.5 ? 'var(--k-green-deep)' : 'var(--k-ink-1)', marginTop: 2 }}>
+                  <div style={{ fontSize: 18, fontWeight: 800, color: (result.metrics.sharpe_ratio ?? -Infinity) >= 1.5 ? 'var(--k-green-deep)' : 'var(--k-ink-1)', marginTop: 2 }}>
                     {fmt(result.metrics.sharpe_ratio)}
                   </div>
                   <div style={{ fontSize: 11, color: 'var(--k-ink-6)' }}>Sortino: {fmt(result.metrics.sortino_ratio)}</div>
@@ -813,15 +854,15 @@ export function UnifiedBacktestPane() {
                   <div style={{ fontSize: 18, fontWeight: 800, color: result.metrics.win_rate_pct >= 50 ? 'var(--k-green-deep)' : 'var(--k-red-crimson)', marginTop: 2 }}>
                     {result.metrics.win_rate_pct}%
                   </div>
-                  <div style={{ fontSize: 11, color: 'var(--k-ink-6)' }}>{result.metrics.winning_trades}W / {result.metrics.losing_trades}L</div>
+                  <div style={{ fontSize: 11, color: 'var(--k-ink-6)' }}>{result.metrics.winning_trades}W / {result.metrics.losing_trades}L / {result.metrics.breakeven_trades ?? 0} BE</div>
                 </div>
 
                 <div style={{ background: 'var(--k-bg)', padding: '12px 14px', borderRadius: 6, border: `1px solid ${k.border}` }}>
                   <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--k-ink-6)', textTransform: 'uppercase' }}>Profit Factor</div>
-                  <div style={{ fontSize: 18, fontWeight: 800, color: result.metrics.profit_factor >= 1.5 ? 'var(--k-green-deep)' : 'var(--k-ink-1)', marginTop: 2 }}>
+                  <div style={{ fontSize: 18, fontWeight: 800, color: (result.metrics.profit_factor ?? -Infinity) >= 1.5 ? 'var(--k-green-deep)' : 'var(--k-ink-1)', marginTop: 2 }}>
                     {fmt(result.metrics.profit_factor)}
                   </div>
-                  <div style={{ fontSize: 11, color: 'var(--k-ink-6)' }}>Payoff: {fmt(result.metrics.payoff_ratio)}x</div>
+                  <div style={{ fontSize: 11, color: 'var(--k-ink-6)' }}>Payoff: {result.metrics.payoff_ratio == null ? 'N/A' : `${fmt(result.metrics.payoff_ratio)}x`}</div>
                 </div>
 
                 <div style={{ background: 'var(--k-bg)', padding: '12px 14px', borderRadius: 6, border: `1px solid ${k.border}` }}>
@@ -856,7 +897,7 @@ export function UnifiedBacktestPane() {
                     { id: 'equity' as const, label: 'Equity Curve', icon: 'line-chart' },
                     { id: 'drawdown' as const, label: 'Underwater Drawdown', icon: 'shield' },
                     { id: 'trades' as const, label: `Trade Ledger (${result.trades.length})`, icon: 'changelog' },
-                    { id: 'monte_carlo' as const, label: 'Monte Carlo (500 Paths)', icon: 'shuffle' },
+                    { id: 'monte_carlo' as const, label: 'Monte Carlo stress', icon: 'shuffle' },
                   ].map((t) => {
                     const active = activeTab === t.id;
                     return (
@@ -1041,7 +1082,9 @@ export function UnifiedBacktestPane() {
                             <tr key={t.trade_id} style={{ borderBottom: '1px solid var(--k-hairline-3)' }}>
                               <td style={{ padding: '8px 10px', color: 'var(--k-ink-6)' }}>{t.trade_id}</td>
                               <td style={{ padding: '8px 10px' }}>{t.entry_time.replace('T', ' ').substring(5, 16)}</td>
-                              <td style={{ padding: '8px 10px' }}>{t.exit_time.replace('T', ' ').substring(5, 16)}</td>
+                              <td style={{ padding: '8px 10px' }} title={t.exit_time_kind === 'INTRABAR_ASSUMED'
+                                ? `Estimated exit between ${t.exit_time_lower_bound} and ${t.exit_time_upper_bound}; exact time is unknown.`
+                                : undefined}>{t.exit_time_kind === 'INTRABAR_ASSUMED' ? '~ ' : ''}{t.exit_time.replace('T', ' ').substring(5, 16)}</td>
                               <td style={{ padding: '8px 10px', fontWeight: 600, color: 'var(--k-text)' }}>{t.symbol || result.symbol}</td>
                               <td style={{ padding: '8px 10px', fontWeight: 700, color: t.direction === 'LONG' ? 'var(--k-green-deep)' : 'var(--k-red-crimson)' }}>
                                 {t.direction}
@@ -1080,16 +1123,35 @@ export function UnifiedBacktestPane() {
                 {activeTab === 'monte_carlo' && (
                   <div>
                     <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--k-ink-1)', marginBottom: 6 }}>
-                      🎲 Monte Carlo resampling (500 paths)
+                      🎲 Monte Carlo resampling{result.monte_carlo ? ` (${result.monte_carlo.simulations} paths)` : ''}
                     </div>
                     <div style={{ fontSize: 12, color: 'var(--k-ink-5)', marginBottom: 16 }}>
-                      Randomizes trade sequencing 500 times to compute statistical confidence bounds and evaluate drawdowns under unfavorable streak orderings.
+                      {result.monte_carlo?.method === 'moving_block_funding_aware_v1'
+                        ? 'Resamples contiguous blocks of completed trade P&L and modelled entry funding. Unaffordable trades are skipped; nonpositive equity stops further trading. These are conditional stress scenarios, not forecasts or confidence bounds. Intratrade risk and actual margin are not modelled.'
+                        : 'Resampling method and funding constraints are unverified for this result. Do not interpret these statistics as a forecast.'}
                     </div>
 
                     {result.monte_carlo ? (
                       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 14 }}>
+                        {result.monte_carlo.block_length != null && (
+                          <div style={{ gridColumn: '1 / -1', fontSize: 12, color: 'var(--k-ink-6)' }}>
+                            {result.monte_carlo.sample_trades} sample trades · Block length {result.monte_carlo.block_length} · Seed {result.monte_carlo.seed}
+                          </div>
+                        )}
+                        {result.monte_carlo.funding_rejection_path_pct != null && (
+                          <div style={{ background: 'var(--k-surface-2)', padding: 14, borderRadius: 6 }}>
+                            <div style={{ fontSize: 11, fontWeight: 700 }}>Paths with funding rejection</div>
+                            <div style={{ fontSize: 20, fontWeight: 800 }}>{fmt(result.monte_carlo.funding_rejection_path_pct)}%</div>
+                          </div>
+                        )}
+                        {result.monte_carlo.capital_exhaustion_path_pct != null && (
+                          <div style={{ background: 'var(--k-surface-2)', padding: 14, borderRadius: 6 }}>
+                            <div style={{ fontSize: 11, fontWeight: 700 }}>Paths with capital exhaustion</div>
+                            <div style={{ fontSize: 20, fontWeight: 800 }}>{fmt(result.monte_carlo.capital_exhaustion_path_pct)}%</div>
+                          </div>
+                        )}
                         <div style={{ background: 'var(--k-surface-2)', padding: 14, borderRadius: 6, border: '1px solid var(--k-hairline-3)' }}>
-                          <div style={{ fontSize: 11, color: 'var(--k-ink-6)', textTransform: 'uppercase', fontWeight: 700 }}>Mean Expected Return</div>
+                          <div style={{ fontSize: 11, color: 'var(--k-ink-6)', textTransform: 'uppercase', fontWeight: 700 }}>Mean Resampled Return</div>
                           <div style={{ fontSize: 20, fontWeight: 800, color: result.monte_carlo.mean_return_pct >= 0 ? 'var(--k-green-deep)' : 'var(--k-red-crimson)', marginTop: 4 }}>
                             {result.monte_carlo.mean_return_pct}%
                           </div>
@@ -1105,7 +1167,7 @@ export function UnifiedBacktestPane() {
                         <div style={{ background: 'var(--k-surface-2)', padding: 14, borderRadius: 6, border: '1px solid var(--k-hairline-3)' }}>
                           <div style={{ fontSize: 11, color: 'var(--k-ink-6)', textTransform: 'uppercase', fontWeight: 700 }}>95th Percentile (Best 5%)</div>
                           <div style={{ fontSize: 20, fontWeight: 800, color: 'var(--k-green-deep)', marginTop: 4 }}>
-                            +{result.monte_carlo.p95_return_pct}%
+                            {result.monte_carlo.p95_return_pct}%
                           </div>
                         </div>
 
@@ -1117,7 +1179,7 @@ export function UnifiedBacktestPane() {
                         </div>
 
                         <div style={{ background: 'var(--k-surface-2)', padding: 14, borderRadius: 6, border: '1px solid var(--k-hairline-3)' }}>
-                          <div style={{ fontSize: 11, color: 'var(--k-ink-6)', textTransform: 'uppercase', fontWeight: 700 }}>Probability of Profit</div>
+                          <div style={{ fontSize: 11, color: 'var(--k-ink-6)', textTransform: 'uppercase', fontWeight: 700 }}>Profitable Resampled Paths</div>
                           <div style={{ fontSize: 20, fontWeight: 800, color: result.monte_carlo.prob_profit_pct >= 70 ? 'var(--k-green-deep)' : 'var(--k-brand)', marginTop: 4 }}>
                             {result.monte_carlo.prob_profit_pct}%
                           </div>
@@ -1125,7 +1187,7 @@ export function UnifiedBacktestPane() {
                       </div>
                     ) : (
                       <div style={{ color: 'var(--k-ink-6)', fontSize: 13 }}>
-                        Requires at least 5 completed trades to run Monte Carlo permutation analysis.
+                        Requires at least 5 completed trades to run Monte Carlo resampling.
                       </div>
                     )}
                   </div>

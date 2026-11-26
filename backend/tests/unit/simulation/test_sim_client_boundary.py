@@ -432,3 +432,43 @@ async def test_no_http_write_is_ever_issued_through_a_simulated_client(ledger, c
     assert paths <= {"quote", "instruments"}, paths                       # market data only: no /orders, /gtt, /portfolio
     assert fake.order_posts == [] and fake.gtt_posts == [] and fake.orders == {} and fake.gtts == {}
     assert _no_sockets == []
+
+
+async def test_virtual_risk_equity_carries_prior_day_loss_and_today_charges(sim, ledger, clock, real, monkeypatch):
+    from app.services.kite_engine.service import account_equity_inr
+    from app.services import live_safety
+    monkeypatch.setattr(live_safety, "record_open_mtm", lambda *args: None)
+
+    await buy(sim)
+    with canonical_broker_capability("exit", intent=INTENT_REDUCE,
+                                     bound=ReduceBound("NFO", SYM, "SELL", 75)):
+        await sim.place_order_option(SYM, "sell", 75, exchange="NFO")
+    day_one_cash = ledger.cash("default")
+    assert day_one_cash < 1_000_000
+    clock.advance(days=1)
+    equity, source = await account_equity_inr(sim, sim_uid("default"))
+    assert equity == pytest.approx(day_one_cash)
+    assert source == "virtual_cash+fresh_unrealized"
+    await buy(sim)
+    equity, _ = await account_equity_inr(sim, sim_uid("default"))
+    assert equity == pytest.approx(ledger.account_view("default", sim.exchange.today())["equity"])
+    assert equity < day_one_cash
+    assert real.writes == []
+
+
+async def test_virtual_risk_equity_requires_fresh_mark(sim, monkeypatch):
+    await buy(sim)
+
+    async def unavailable(keys, *, strict, fresh):
+        assert strict is True and fresh is True
+        raise MarketDataUnavailable("mark unavailable")
+
+    monkeypatch.setattr(sim._quotes, "books", unavailable)
+    with pytest.raises(MarketDataUnavailable):
+        await sim._risk_equity_inr()
+
+
+async def test_virtual_risk_equity_rejects_other_owner(sim):
+    from app.services.kite_engine.service import account_equity_inr
+    with pytest.raises(RuntimeError, match="owner mismatch"):
+        await account_equity_inr(sim, sim_uid("foreign"))

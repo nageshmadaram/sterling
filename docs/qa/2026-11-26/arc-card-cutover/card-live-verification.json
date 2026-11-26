@@ -1,0 +1,53 @@
+{
+  "timestamp": 1795684476.0943427,
+  "same_version_card_migration_verified": true,
+  "units": {
+    "sterling-backend.service": {
+      "main_pid": "1437854",
+      "cwd": "/run/media/nageshmadaram/STERLING-CARD/Sterling/backend",
+      "exec_on_card": true,
+      "executable": "/usr/bin/bash",
+      "worker_pid": "1437876",
+      "worker_executable": "/run/media/nageshmadaram/STERLING-CARD/Runtime/recovered-python-312/cpython-3.12.13-linux-x86_64-gnu/bin/python3.12",
+      "database_path": "/run/media/nageshmadaram/STERLING-CARD/Sterling/backend/sterling_paper.db",
+      "environment": "production"
+    },
+    "sterling-web.service": {
+      "main_pid": "1461900",
+      "cwd": "/run/media/nageshmadaram/STERLING-CARD/Sterling",
+      "exec_on_card": true,
+      "executable": "/run/media/nageshmadaram/STERLING-CARD/Runtime/recovered-python-312/cpython-3.12.13-linux-x86_64-gnu/bin/python3.12"
+    },
+    "sterling-qa-session-probe.service": {
+      "main_pid": "1460357",
+      "cwd": "/run/media/nageshmadaram/STERLING-CARD/Sterling",
+      "exec_on_card": true,
+      "executable": "/run/media/nageshmadaram/STERLING-CARD/Runtime/recovered-python-312/cpython-3.12.13-linux-x86_64-gnu/bin/python3.12"
+    },
+    "sterling-keep-awake.service": {
+      "main_pid": "1437889",
+      "cwd": "/home/nageshmadaram",
+      "exec_on_card": true,
+      "executable": "/usr/bin/bash"
+    }
+  },
+  "backend_health": {
+    "alive": true,
+    "checked_at": "2026-11-26T09:14:35.180656+00:00",
+    "backend_sha": "da35478086d324173b2033c01e79681c234f8845"
+  },
+  "web_health": {
+    "service": "sterling-web",
+    "ready": true,
+    "release_commit": "c8c30e39cdf85073c0dc7a14f2ff610e9bec1111"
+  },
+  "public_health": {
+    "service": "sterling-web",
+    "ready": true
+  },
+  "public_assets_equal_card_release": null,
+  "public_asset_probe": "Authentication required; no auth token extracted",
+  "authenticated_browser_reload": "PASS: existing Sterling PCR Desk loaded current forming market interval after reload",
+  "original_backup_preserved": true,
+  "updated_arc_source_deployed": false
+}

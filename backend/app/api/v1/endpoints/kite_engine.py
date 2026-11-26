@@ -252,10 +252,10 @@ def _gate_risk_infra(user: UserContext, was_on: bool, now_on: bool) -> None:
 async def set_config(body: EngineConfigModel,
                      force: bool = False,
                      user: UserContext = Depends(get_current_user)) -> EngineConfigModel:
-    current = state.get_config(user.user_id)
+    current, raw = state.config_for_mutation(user.user_id)
     _gate_arming(user.user_id, current, body, force)
     _gate_risk_infra(user, bool(current.wire_risk_infra), bool(body.wire_risk_infra))
-    return state.set_config(user.user_id, body)
+    return state.set_config(user.user_id, body, expected_raw=raw)
 
 
 @router.patch("/config")
@@ -279,25 +279,28 @@ async def patch_config(body: dict,
     unknown = sorted(set(body) - set(EngineConfigModel.model_fields))
     if unknown:
         raise HTTPException(422, f"Unknown engine config field(s): {', '.join(unknown)}")
-    current = state.get_config(user.user_id).model_dump()
-    merged = EngineConfigModel(**{**current, **body})
-    _gate_arming(user.user_id, state.get_config(user.user_id), merged, force)
-    _gate_risk_infra(user, bool(current.get("wire_risk_infra")), bool(merged.wire_risk_infra))
+    current, raw = state.config_for_mutation(user.user_id)
+    merged = EngineConfigModel(**{**current.model_dump(), **body})
+    _gate_arming(user.user_id, current, merged, force)
+    _gate_risk_infra(user, bool(current.wire_risk_infra), bool(merged.wire_risk_infra))
     # Re-validate through the model so field validators still run on the merged
     # result (scan_expiries_stocks is forced to monthly, target_delta is bounded).
-    return state.set_config(user.user_id, merged)
+    return state.set_config(user.user_id, merged, expected_raw=raw)
 
 
 @router.post("/config/reset")
 async def reset_config(user: UserContext = Depends(get_current_user)) -> EngineConfigModel:
-    return state.set_config(user.user_id, EngineConfigModel())
+    current, raw = state.config_for_mutation(user.user_id)
+    reset = EngineConfigModel()
+    _gate_arming(user.user_id, current, reset, False)
+    _gate_risk_infra(user, bool(current.wire_risk_infra), bool(reset.wire_risk_infra))
+    return state.set_config(user.user_id, reset, expected_raw=raw)
 
 
 @router.post("/config/production")
 async def apply_production_config(user: UserContext = Depends(get_current_user)) -> EngineConfigModel:
-    """Apply the risk-hardened production preset (tighter stops and limits; not evidence of profit, audit ST-02)."""
-    prod_cfg = EngineConfigModel.production()
-    return state.set_config(user.user_id, prod_cfg)
+    """Apply the disclosed preset overlay without resetting or arming the strategy."""
+    return state.apply_production_preset(user.user_id)
 
 
 @router.get("/risk/drawdown-breaker")

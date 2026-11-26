@@ -322,3 +322,74 @@ def test_future_without_execution_price_cannot_use_margin_as_notional(store):
     req.symbol = "NIFTY26OCTFUT"
     req.price = 0
     assert "unavailable" in store.entry_refusal(req, 250)
+
+
+def test_shared_cap_keeps_terminal_fill_while_inventory_is_projecting(store, monkeypatch):
+    from app.services import live_minimum_gate as gate
+    from app.services.kite_engine import order_journal
+
+    profile(store, allocation_inr=10_000)
+    intent = order_journal.reserve(
+        uid="owner", account_id="account", strategy_id="sterling-kite", generation_id="g1",
+        signal_id="projecting", exchange="NFO", symbol="OTHER", side="BUY", quantity=25,
+        capital_required=9_000, available_capital=20_000,
+    )
+    assert order_journal.claim_submission(intent.intent_key)
+    terminal = order_journal.observe_order(
+        intent.intent_key, status="COMPLETE", order_id="known", filled_quantity=25, average_price=360,
+    )
+    assert terminal.accepted and terminal.intent.projection_pending
+
+    def inventory_with_interleaved_ack(_request):
+        # Simulate an inventory read that took its snapshot just before projection
+        # became visible and returned only after the projection acknowledgement.
+        assert order_journal.mark_projected(intent.intent_key, terminal.intent.projection_version)
+        return []
+
+    monkeypatch.setattr(gate, "_read_inventory", inventory_with_interleaved_ack)
+    assert "allocation" in store.entry_refusal(request(), 2500)
+    monkeypatch.setattr(gate, "_read_inventory", lambda _request: [])
+    monkeypatch.setattr(gate, "open_gross_exposure", lambda _inventory: 9000)
+    assert "allocation" in store.entry_refusal(request(), 2500)
+
+
+@pytest.mark.parametrize("field,value", [
+    ("quantity", True), ("quantity", 0), ("quantity", 2.5),
+    ("quantity", float("inf")), ("price", True), ("price", float("nan")),
+    ("price", "bad"), ("price", 1e308),
+])
+def test_invalid_commitment_evidence_is_refused(store, field, value):
+    profile(store, per_trade_risk_inr=10000)
+    req = request()
+    setattr(req, field, value)
+    assert store.entry_refusal(req, 2500) == "Shared risk: committed capital is unavailable"
+
+
+@pytest.mark.parametrize("qty,price,lot", [
+    (True, 100, 25), (25.5, 100, 25), (25, True, 25),
+    (25, float("nan"), 25), (25, 100, 2.5), (25, 1e308, 25),
+])
+def test_bounded_quantity_refuses_malformed_inputs(store, qty, price, lot):
+    profile(store, per_trade_risk_inr=2500)
+    assert store.bounded_quantity("owner", "supertrend", qty, price, lot) == 0
+
+
+@pytest.mark.parametrize("payload", [
+    "broken", "[]", "null", '{"_shared_committed_value":true}',
+    '{"_shared_committed_value":"invalid"}', '{"_shared_committed_value":null}',
+])
+def test_malformed_reservation_evidence_refuses_entry(store, monkeypatch, payload):
+    from app.services import live_minimum_gate as gate
+    from app.services.kite_engine import order_journal
+
+    profile(store, allocation_inr=10000)
+    monkeypatch.setattr(gate, "_read_inventory", lambda r: [])
+    intent = order_journal.reserve(
+        uid="owner", account_id="account", strategy_id="sterling-kite",
+        generation_id="g1", signal_id="corrupt", exchange="NFO", symbol="OTHER",
+        side="BUY", quantity=25, capital_required=1000, available_capital=20000,
+    )
+    with db._conn() as conn:
+        conn.execute("UPDATE kite_order_intents SET payload_json=? WHERE intent_key=?",
+                     (payload, intent.intent_key))
+    assert store.entry_refusal(request(), 2500) == "Shared allocation: reservations are unreadable"

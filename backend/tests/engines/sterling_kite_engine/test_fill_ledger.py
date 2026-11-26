@@ -237,6 +237,7 @@ def test_one_order_id_cannot_carry_two_contracts():
     assert applied.reason == 'order_identity_conflict'
     assert ledger.inventory('a', 'u', 'NIFTY26SEP25100CE').net_quantity == 0
     assert inv().net_quantity == 65
+    assert inv().reconciliation_required
 
 
 def test_a_cumulative_increase_that_adds_no_value_is_quarantined():
@@ -304,3 +305,52 @@ def test_a_smaller_quantity_worth_more_money_is_quarantined():
     assert applied.reason == 'nonmonotonic_cumulative_value'
     assert inv().net_quantity == 100 and inv().reconciliation_required
     assert inv().average_cost == pytest.approx(100.0)
+
+
+@pytest.mark.parametrize("changed", [{"exchange": "BFO"}, {"side": "SELL"}])
+def test_same_order_identity_conflict_keeps_original_holding(changed):
+    fill("o1", 65, 6500.0)
+    args = dict(account_id="a", uid="u", symbol=SYMBOL, exchange="NFO",
+                side="BUY", order_id="o1", cumulative_quantity=65,
+                cumulative_value=6500.0, source="entry")
+    result = ledger.record(**{**args, **changed})
+    assert result.reason == "order_identity_conflict"
+    assert not result.accepted
+    assert inv().exchange == "NFO"
+    assert inv().net_quantity == 65
+    assert inv().reconciliation_required
+    assert len(ledger.increments("u")) == 1
+
+
+def test_different_orders_cannot_merge_inventory_across_venues():
+    fill("o1", 65, 6500.0)
+    result = ledger.record(account_id="a", uid="u", symbol=SYMBOL,
+                           exchange="BFO", side="BUY", order_id="o2",
+                           cumulative_quantity=65, cumulative_value=6500.0,
+                           source="entry")
+    assert result.reason == "inventory_exchange_conflict"
+    assert not result.accepted
+    assert inv().exchange == "NFO"
+    assert inv().net_quantity == 65
+    assert inv().reconciliation_required
+    assert len(ledger.increments("u")) == 1
+
+
+def test_cross_owner_conflict_fences_both_without_copying_incoming_payload():
+    other = "ledger-conflicting-owner"
+    ledger.clear_for_tests(other)
+    try:
+        fill("o1", 65, 6500.0)
+        result = ledger.record(account_id="a", uid=other, symbol=SYMBOL,
+                               exchange="NFO", side="BUY", order_id="o1",
+                               cumulative_quantity=65, cumulative_value=6500.0,
+                               source="recovery", raw={"private": "other-owner-only"})
+        assert result.reason == "order_identity_conflict"
+        assert inv().net_quantity == 65 and inv().reconciliation_required
+        assert result.inventory.net_quantity == 0 and result.reconciliation_required
+        assert ledger.increments(other) == []
+        assert len(ledger.conflicts("u")) == 1
+        assert "other-owner-only" not in ledger.conflicts("u")[0]["raw_json"]
+        assert "other-owner-only" in ledger.conflicts(other)[0]["raw_json"]
+    finally:
+        ledger.clear_for_tests(other)
