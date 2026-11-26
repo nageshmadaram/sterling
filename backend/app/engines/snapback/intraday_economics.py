@@ -11,10 +11,33 @@ from __future__ import annotations
 
 import math
 from decimal import Decimal, ROUND_CEILING
+from dataclasses import replace
+from datetime import date
 from typing import Any, Dict, Optional, Tuple
 
 from app.engines.snapback.config import SnapbackConfig
 from app.engines.snapback.intraday_models import CostEstimate, SetupDecision, TradePlan
+
+
+def modeled_option_order_charges(exchange: str, side: str, quantity: int,
+                                 price: float, trade_date: date):
+    """Shared itemized order charges; only STT has historical rates here."""
+    from app.services.simulation.charges import (
+        DEFAULT_SCHEDULE, KIND_OPTION, compute_charges, stt_sell_rate,
+    )
+
+    if exchange not in {"NFO", "BFO"} or side not in {"BUY", "SELL"}:
+        raise ValueError("Explicit derivative venue and side required")
+    if not isinstance(trade_date, date) or not math.isfinite(price) or price <= 0:
+        raise ValueError("Explicit trade date and positive premium required")
+    schedule = replace(
+        DEFAULT_SCHEDULE,
+        stt_option_sell=Decimal(str(stt_sell_rate(KIND_OPTION, trade_date))),
+    )
+    return compute_charges(
+        exchange=exchange, tradingsymbol="", instrument_type="CE",
+        side=side, quantity=quantity, price=price, schedule=schedule,
+    )
 
 
 def calculate_cost_estimate(
@@ -24,6 +47,9 @@ def calculate_cost_estimate(
     cfg: SnapbackConfig,
     *,
     tick_size: float = 0.05,
+    exchange: str | None = None,
+    trade_date: date | None = None,
+    sell_price_bound: float | None = None,
 ) -> CostEstimate:
     """Calculate detailed transaction costs and effective entry/exit prices."""
     if quantity <= 0 or ask_entry <= 0 or bid_exit <= 0:
@@ -41,17 +67,31 @@ def calculate_cost_estimate(
         )
 
     spread = max(0.0, ask_entry - bid_exit)
-    # Brokerage: default min(₹20 per order, 0.03%) or fixed config
-    brokerage_per_order = min(20.0, ask_entry * quantity * 0.0003)
-    round_trip_brokerage = 2.0 * brokerage_per_order
-
-    # STT & Taxes: 0.125% STT on sell side for options premium + GST/stamp duty
-    stt_sell = bid_exit * quantity * 0.00125
-    other_taxes = (ask_entry + bid_exit) * quantity * 0.0005
-    total_taxes = stt_sell + other_taxes + float(cfg.scalp_fixed_cost_inr)
-
-    total_fees = round_trip_brokerage + total_taxes
-    cost_per_unit = (total_fees / float(quantity)) + (spread if spread > 0 else float(cfg.scalp_round_trip_cost_points))
+    if (exchange is None) != (trade_date is None):
+        raise ValueError("Exchange and trade date must be supplied together")
+    if exchange is not None:
+        buy = modeled_option_order_charges(exchange, "BUY", quantity, ask_entry, trade_date)
+        sell = modeled_option_order_charges(
+            exchange, "SELL", quantity,
+            max(bid_exit, sell_price_bound) if sell_price_bound is not None else bid_exit,
+            trade_date,
+        )
+        round_trip_brokerage = buy.brokerage + sell.brokerage
+        total_fees = buy.total + sell.total
+        total_taxes = total_fees - round_trip_brokerage
+        # Reserve an observed spread for conservative planning, but do not
+        # deduct it again from modeled realized bid/ask fill P&L.
+        cost_per_unit = total_fees / quantity + spread
+    else:
+        # Legacy standalone fixture/diagnostic estimate, never used by the
+        # contract-aware replay. Preserve historical caller behavior.
+        brokerage_per_order = min(20.0, ask_entry * quantity * 0.0003)
+        round_trip_brokerage = 2.0 * brokerage_per_order
+        stt_sell = bid_exit * quantity * 0.00125
+        other_taxes = (ask_entry + bid_exit) * quantity * 0.0005
+        total_taxes = stt_sell + other_taxes + float(cfg.scalp_fixed_cost_inr)
+        total_fees = round_trip_brokerage + total_taxes
+        cost_per_unit = total_fees / quantity + (spread if spread > 0 else float(cfg.scalp_round_trip_cost_points))
 
     return CostEstimate(
         quantity=quantity,
@@ -106,6 +146,8 @@ def build_trade_plan(
     feasible_ceiling: float = 15.0,
     tick_size: float = 0.05,
     now_ms: int = 0,
+    exchange: str | None = None,
+    trade_date: date | None = None,
 ) -> TradePlan:
     """Build a cost-aware TradePlan subject to cash and session risk constraints."""
     if (
@@ -131,7 +173,11 @@ def build_trade_plan(
         )
 
     # 1. Determine cost estimate for 1 lot
-    cost_1lot = calculate_cost_estimate(lot_size, ask_entry, bid_exit, cfg, tick_size=tick_size)
+    cost_1lot = calculate_cost_estimate(
+        lot_size, ask_entry, bid_exit, cfg, tick_size=tick_size,
+        exchange=exchange, trade_date=trade_date,
+        sell_price_bound=ask_entry + max(0.0, feasible_ceiling),
+    )
     stop_points = cfg.scalp_stop_points
     req_target = calculate_required_target(stop_points, cost_1lot.cost_per_unit_points, cfg.scalp_min_net_rr)
     # A nearest-tick round can reduce required net reward/risk. Round the
@@ -169,7 +215,7 @@ def build_trade_plan(
     # Compute allowed lots (default 1 lot in initial phase)
     max_lots = 1
     quantity = max_lots * lot_size
-    cost_total = calculate_cost_estimate(quantity, ask_entry, bid_exit, cfg, tick_size=tick_size)
+    cost_total = cost_1lot  # one-lot cap is intentional
 
     cash_req = (ask_entry * quantity) + cost_total.total_round_trip_cost
     risk_amt = (stop_points * quantity) + cost_total.total_round_trip_cost
@@ -187,6 +233,6 @@ def build_trade_plan(
         cash_required=round(cash_req, 2),
         risk_amount=round(risk_amt, 2),
         validity_time_ms=now_ms + 60000,
-        policy_hash="v1_baseline",
+        policy_hash="v2_shared_order_costs" if exchange is not None else "v1_baseline",
         feasibility_status=feasibility,
     )
