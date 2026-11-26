@@ -80,6 +80,29 @@ describe('passive navigation gestures',()=>{
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it('retains touchend handling when native scrolling cancels a pointer',()=>{
+    const onOpen=vi.fn();
+    render(<Harness onOpen={onOpen} onClose={vi.fn()}/>);
+    const surface=screen.getByTestId('surface');
+    const point=(x:number)=>({identifier:7,clientX:x,clientY:150});
+    fireEvent.touchStart(surface,{touches:[point(48)],changedTouches:[point(48)]});
+    fireEvent.pointerCancel(surface,{pointerType:'touch',pointerId:7});
+    fireEvent.touchEnd(surface,{touches:[],changedTouches:[point(180)]});
+    expect(onOpen).toHaveBeenCalledOnce();
+  });
+
+  it('does not claim a swipe while another modal owns the surface',()=>{
+    const onOpen=vi.fn();
+    render(<Harness onOpen={onOpen} onClose={vi.fn()}/>);
+    const modal=document.createElement('div');
+    modal.setAttribute('aria-modal','true');
+    document.body.append(modal);
+    try{
+      swipe(screen.getByTestId('surface'),{x:48,y:150},{x:180,y:150});
+      expect(onOpen).not.toHaveBeenCalled();
+    }finally{modal.remove();}
+  });
+
   it('ignores a touch cancelled by the browser',()=>{
     const onOpen=vi.fn();
     render(<Harness onOpen={onOpen} onClose={vi.fn()}/>);

@@ -136,12 +136,16 @@ for(const width of [390,1440]){
     await page.goto('/kite?page=pcr');
     await expect(page.locator('html')).toHaveAttribute('data-startup','ready',{timeout:30000});
     const header=page.locator('.sterling-header-row');
-    const trigger=header.getByRole('button',{name:'Open navigation'});
+    // Compact mobile actions own the Classic drawer; the desktop header keeps its trigger.
+    const trigger=page.getByRole('button',{name:'Open navigation',exact:true});
+    await expect(trigger).toHaveCount(1);
     await expect(trigger).toBeVisible();
     await expect(header.getByRole('button',{name:'SterlingHQ choose workspace'})).toBeVisible();
-    expect(await trigger.evaluate(node=>Boolean(node.compareDocumentPosition(
-      document.querySelector('.sterling-header-row .workspace-wordmark')!)&
-      Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
+    if(width===1440){
+      expect(await trigger.evaluate(node=>Boolean(node.compareDocumentPosition(
+        document.querySelector('.sterling-header-row .workspace-wordmark')!)&
+        Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
+    }
     const desk=page.locator('.kite-pcr .kp-head');
     await expect(desk).toBeVisible();
     await expect(desk.locator('.kp-desk-route .sx-route-breadcrumb')).toContainText('Home');
