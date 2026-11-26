@@ -740,6 +740,8 @@ def create_app() -> FastAPI:
     # Snapback prospective operations (health only; no strategy or execution surface).
     from app.api.v1.endpoints.snapback_ops import router as snapback_ops_router
     app.include_router(snapback_ops_router, prefix="/api/v1")
+    from app.api.v1.endpoints.pointguard import router as pointguard_router
+    app.include_router(pointguard_router, prefix="/api/v1")
 
     from app.api.v1.endpoints.family_operations import router as family_operations_router
     app.include_router(family_operations_router, prefix="/api/v1")
