@@ -26,7 +26,12 @@ CATALOG = {
 
 def public_origin():
     from app.core import runtime_env
-    value = os.environ.get('STERLING_BROKER_PUBLIC_ORIGIN', '').rstrip('/')
+    # A named Sterling deployment already declares its canonical public origin.
+    # Never send its broker consent back to a development-only loopback address.
+    # Both settings are operator-controlled; request Host/forwarded headers are
+    # deliberately not used to construct credential-bearing redirects.
+    value = (os.environ.get('STERLING_BROKER_PUBLIC_ORIGIN')
+             or os.environ.get('STERLING_CLOUDFLARE_HOSTNAME') or '').rstrip('/')
     if not value and not runtime_env.is_production():
         value = 'http://127.0.0.1:5173'
     try:
