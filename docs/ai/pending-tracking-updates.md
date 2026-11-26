@@ -635,3 +635,36 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
   "reconciliation": "Find/reuse the relevant live KITE release item when its configured runtime becomes accessible; save these findings, exact commits and fresh host evidence, read back, and retain this record's history."
 }
 ```
+
+
+## Release identity preflight — 25 November 2026
+
+```sterling-work-record
+{
+  "id": "pending:release-identity-preflight-20261125",
+  "status": "pending",
+  "title": "Reject mismatched release identities and unavailable services",
+  "branch": "fix/release-identity-preflight-20261125",
+  "goal": "Make the read-only release diagnostic reject stale or mismatched immutable identities.",
+  "scope": "Release diagnostic and isolated regression tests only; no deployment, runtime or trading changes.",
+  "blocker": "Host systemd and network socket access denied by the execution sandbox; root has 1.7 GiB available, below deployment minimum; live KITE tracking unavailable.",
+  "plan": [
+    "Require explicit expected backend and frontend SHAs.",
+    "Reject malformed or mismatched health/build receipts.",
+    "Propagate unavailable or inactive service failures.",
+    "Verify the fix offline and preserve production edits."
+  ],
+  "verification": [
+    "Run python3 -m unittest scripts.tests.test_release_identity_validation -v.",
+    "On the operator host, set EXPECTED_BACKEND_SHA and EXPECTED_FRONTEND_SHA to selected full identities before running the diagnostic; mismatched surfaces must return nonzero."
+  ],
+  "validation": [
+    "Five offline tests passed, including active/inactive/denied service execution fixtures; shell syntax and git diff whitespace checks passed.",
+    "Observed checkout da354780 and main b535eca9; both Phase 1 and Phase 2 are ancestors of main.",
+    "Preserved TV blob b0b1d6f60afc69cf0dde5bab9fc2e5d594d30e6c matches recorded published UI c8c30e39. This is source evidence, not a fresh live receipt.",
+    "Retained pr808-final logs report 138 failures, including missing sibling backend templates and standalone exports in incomplete QA trees. They do not establish the separate reported 58-failure baseline.",
+    "Full app regression, browser/mobile, current runtime identity and deployment remain unverified."
+  ],
+  "reconciliation": "Find/reuse the live release task when host access returns; save these findings and commit references, then read back."
+}
+```
