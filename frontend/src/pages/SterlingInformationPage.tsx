@@ -4,10 +4,15 @@ import '../styles/sterlingExperienceV3.css';
 export type InformationPage = 'about'|'help';
 
 /** Public, non-sensitive information; does not claim to be a legal privacy notice. */
-export function SterlingInformationPage({page}:{page:InformationPage}) {
+export function SterlingInformationPage({page,embedded=false,onBack}:{page:InformationPage;embedded?:boolean;onBack?:()=>void}) {
   const about=page==='about';
   return <main id="sterling-main" className="sx-information">
-    <header className="sx-info-header"><a className="sx-public-brand" href="/" aria-label="Sterling home"><SterlingLogo size={29}/><span>Sterling</span></a><a className="sx-info-signin" href="/login">Open Sterling <span aria-hidden="true">↗</span></a></header>
+    <header className="sx-info-header">
+      {embedded?<button type="button" className="sx-public-brand sx-info-inapp-back" onClick={onBack} aria-label={`Close ${about?'About Sterling':'Help & access'} and return to Sterling`}><SterlingLogo size={29}/><span>Sterling</span></button>
+        :<a className="sx-public-brand" href="/" aria-label="Sterling home"><SterlingLogo size={29}/><span>Sterling</span></a>}
+      {embedded?<button type="button" className="sx-info-signin sx-info-inapp-back" onClick={onBack}>← Back to Sterling</button>
+        :<a className="sx-info-signin" href="/login">Open Sterling <span aria-hidden="true">↗</span></a>}
+    </header>
     <article className="sx-info-content">
       <p className="sx-eyebrow">{about?'ABOUT THE EXPERIENCE':'HELP & ACCOUNT ACCESS'}</p>
       <h1>{about?'A space that adapts to you.':'Find your way back in.'}</h1>
@@ -23,8 +28,9 @@ export function SterlingInformationPage({page}:{page:InformationPage}) {
           <section><span>03</span><h2>Lost recovery codes?</h2><p>Ask your Sterling administrator about account recovery. Never share your password or authentication codes in support messages.</p></section>
         </>}
       </div>
-      <a className="sx-info-cta" href="/login">{about?'Enter your workspace':'Return to sign in'} <span aria-hidden="true">↗</span></a>
+      {embedded?<button type="button" className="sx-info-cta sx-info-inapp-back" onClick={onBack}>Back to your workspace</button>:
+        <a className="sx-info-cta" href="/login">{about?'Enter your workspace':'Return to sign in'} <span aria-hidden="true">↗</span></a>}
     </article>
-    <footer className="sx-public-footer"><span>© Sterling {new Date().getFullYear()}</span><nav><a href="/about" aria-current={about?'page':undefined}>About</a><a href="/help" aria-current={!about?'page':undefined}>Help</a></nav></footer>
+    {!embedded&&<footer className="sx-public-footer"><span>© Sterling {new Date().getFullYear()}</span><nav><a href="/about" aria-current={about?'page':undefined}>About</a><a href="/help" aria-current={!about?'page':undefined}>Help</a></nav></footer>}
   </main>;
 }

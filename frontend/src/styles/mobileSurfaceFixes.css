@@ -546,3 +546,93 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
     padding-bottom:calc(85px + env(safe-area-inset-bottom));
   }
 }
+
+/* Every KITE menu page offers a deterministic close action without history
+   traversal. The header is part of the page content, not a modal. */
+.kite-page-exit{
+  display:flex;justify-content:space-between;align-items:center;gap:12px;
+  width:100%;min-width:0;padding:9px 13px;
+  background:var(--st-ui-surface,var(--k-bg,#fff));
+  border-bottom:1px solid var(--st-ui-line,var(--k-border,#d5dce5));
+  color:var(--k-text,var(--text-primary,#202b3a));
+}
+.kite-page-exit span{font-size:12px;font-weight:650;overflow:hidden;text-overflow:ellipsis}
+.kite-page-exit button{
+  min-height:44px;flex:0 0 auto;padding:8px 12px;border-radius:9px;
+  border:1px solid var(--st-ui-line,var(--k-border,#d5dce5));
+  background:transparent;color:inherit;font:inherit;font-size:12px;font-weight:700;
+  touch-action:manipulation;
+}
+.kite-page-exit button:focus-visible{outline:2px solid var(--k-brand,#db5c20);outline-offset:2px}
+
+@media(max-width:960px){
+  /* Match the configured KITE footer order without reducing 10+ destinations
+     to untappable columns. The bar remains inside the safe-area boundary. */
+  .st-utility-mobile-nav{
+    display:flex;align-items:stretch;justify-content:flex-start;
+    overflow:hidden;
+  }
+  .st-utility-mobile-nav-scroll{
+    display:flex;align-items:stretch;gap:2px;
+    min-width:0;flex:1 1 auto;
+    overflow-x:auto;overflow-y:hidden;scrollbar-width:none;
+    overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;
+  }
+  .st-utility-mobile-nav-scroll::-webkit-scrollbar{display:none}
+  .st-utility-mobile-nav button{flex:0 0 72px;max-width:92px}
+  .st-utility-mobile-nav button.st-utility-mobile-nav-current{
+    flex:0 0 76px;max-width:76px;
+    border-left:1px solid var(--st-ui-line,var(--k-border,#d5dce5));
+  }
+  .st-utility-mobile-nav button[aria-current=page]{font-weight:800}
+  /* Stellar KITE pages have a scrollable workbench. Reserve dock space within
+     the workbench; classic and LightV2 already own their native KITE footer. */
+  .stellar-app[data-workspace="kite"]:not([data-light-v2]) .st-kite{
+    box-sizing:border-box;
+    padding-bottom:calc(70px + env(safe-area-inset-bottom));
+  }
+  .stellar-app[data-workspace="administration"] .st-stage{
+    box-sizing:border-box;
+    padding-bottom:calc(70px + env(safe-area-inset-bottom));
+  }
+}
+
+/* An authenticated information view must never masquerade as the public login
+   entry. Its visible Back actions remain in the application router. */
+.sx-information .sx-info-inapp-back{
+  cursor:pointer;font-family:inherit;
+}
+.sx-information button.sx-public-brand{
+  border:0;background:transparent;padding:0;text-align:left;
+}
+.sx-information button.sx-info-signin{background:transparent}
+.sx-information button.sx-info-cta{border:0}
+.sx-information .sx-info-inapp-back:focus-visible{
+  outline:2px solid var(--k-brand,#db5c20);outline-offset:3px;
+}
+.account-menu.sdl-account .sx-account-info button{
+  display:inline-flex;align-items:center;min-height:44px;
+  background:none;border:0;padding:0;color:var(--k-dim);
+  font:inherit;font-size:var(--sdl-type-footnote-size);cursor:pointer;
+}
+.account-menu.sdl-account .sx-account-info button:hover{text-decoration:underline;text-underline-offset:4px}
+.account-menu.sdl-account .sx-account-info button:focus-visible{
+  outline:2px solid var(--k-brand,#db5c20);outline-offset:3px;
+}
+.releases-home button.releases-home__notes{
+  cursor:pointer;font-family:inherit;
+}
+@media(max-width:960px){
+  .stellar-app[data-workspace="home"] .st-stage:has(.sx-information),
+  .workspace-shell .workspace-content-owner:has(.sx-information){
+    box-sizing:border-box;
+    padding-bottom:calc(85px + env(safe-area-inset-bottom));
+  }
+  .sx-information:has(.sx-info-inapp-back){
+    min-height:0;
+  }
+  .sx-information .sx-info-content{
+    padding-top:clamp(20px,5vw,48px);
+    padding-bottom:35px;
+  }
+}

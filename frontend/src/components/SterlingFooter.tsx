@@ -26,7 +26,10 @@ export function SterlingFooter({granted,administrator=false,githubAllowed=false,
           {administrator&&<button type="button" onClick={()=>onNavigate('administration')}>Administration</button>}
           {githubAllowed&&<button type="button" onClick={()=>onNavigate('github')}>GitHub delivery</button>}
         </section>}
-        <section aria-label="Information"><h2>Information</h2><a href="/about">About Sterling</a><a href="/help">Help &amp; access</a></section>
+        <section aria-label="Information"><h2>Information</h2>
+          <button type="button" onClick={()=>window.dispatchEvent(new CustomEvent('sterling-open-information',{detail:'about'}))}>About Sterling</button>
+          <button type="button" onClick={()=>window.dispatchEvent(new CustomEvent('sterling-open-information',{detail:'help'}))}>Help &amp; access</button>
+        </section>
       </div>
     </div>
     <div className="sx-footer-bottom"><span>© Sterling {new Date().getFullYear()}</span><span>Access and available features are account-specific.</span></div>

@@ -110,6 +110,9 @@ export default function Administration(){
   if(capabilities.isError)return <main className="administration"><p role="alert">Administration unavailable.</p><button className="bac-btn" onClick={()=>void capabilities.refetch()}>Retry</button></main>;
   if(!allowed)return <main className="administration"><p role="alert">Administrator access required.</p></main>;
   return <main id="sterling-main" tabIndex={-1} data-page-kind="directory" className="administration admin-directory" data-person-open={personOpen}>
+    <div className="admin-back-row"><button type="button" className="bac-btn"
+      aria-label="Close Administration and return to workspaces"
+      onClick={()=>window.dispatchEvent(new CustomEvent('sterling-navigate',{detail:'hub'}))}>← Back to workspaces</button></div>
     {control ? <PageHeader title="People & access" description="Manage people, scoped permissions and service connections." context="Administration" actions={<button className="sdl-btn sdl-btn--primary sdl-btn--regular" onClick={()=>void openCreate()}>Add user</button>}/> : (<header className="directory-heading"><div><span className="admin-brand">STERLING · ADMINISTRATOR</span><h1>Administration</h1><p>Manage people, permissions and service connections.</p></div><button className="bac-btn bac-btn-primary" onClick={()=>void openCreate()}>Add user</button></header>)}
     <div className="admin-workspace">
     <nav className="admin-tabs admin-sections" aria-label="Administration sections">

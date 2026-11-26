@@ -17,7 +17,7 @@ vi.mock('../ReleaseTrackerPane',()=>({ReleaseTrackerPane:()=> <div data-testid="
 vi.mock('../ReleaseControlPanel',()=>({ReleaseControlPanel:()=> <div data-testid="release-control">Control body</div>}));
 
 let client:QueryClient;
-function show(){return render(<QueryClientProvider client={client}><ReleasesWorkspace/></QueryClientProvider>);}
+function show(kiteAllowed=false){return render(<QueryClientProvider client={client}><ReleasesWorkspace kiteAllowed={kiteAllowed}/></QueryClientProvider>);}
 beforeEach(()=>{
  client=new QueryClient({defaultOptions:{queries:{retry:false}}});
  mock.get.mockReset();
@@ -25,17 +25,29 @@ beforeEach(()=>{
  mock.capabilities.mockReturnValue({sections:{integrations:{visible:true},releases:{visible:true}}});
  window.history.replaceState({},'','/github');
 });
-afterEach(()=>{cleanup();client.clear();window.history.replaceState({},'','/');});
+afterEach(()=>{cleanup();client.clear();window.history.replaceState({},'','/');sessionStorage.removeItem('sterling.page.workspace.nav');});
 
 it('shows one obvious administrator setup instead of an empty PR list when disconnected',async()=>{
  mock.get.mockResolvedValue({connected:false,configured:false,can_configure:true,access_allowed:true});
- show();
+ show(true);
  expect(await screen.findByRole('heading',{name:'Connect GitHub once'})).toBeVisible();
  expect(screen.getByRole('button',{name:'Connection'})).toHaveAttribute('aria-current','page');
  expect(screen.getByTestId('single-github-setup')).toBeInTheDocument();
  expect(screen.queryByTestId('pr-list')).toBeNull();
- expect(screen.getByRole('link',{name:'Release notes'})).toHaveAttribute('href','/kite?page=changelog');
+ const navigate=vi.fn((_event:Event)=>{});
+ window.addEventListener('sterling-navigate',navigate,{once:true});
+ fireEvent.click(screen.getByRole('button',{name:'Release notes'}));
+ expect(sessionStorage.getItem('sterling.page.workspace.nav')).toBe(JSON.stringify('changelog'));
+ expect(navigate).toHaveBeenCalledTimes(1);
+ expect((navigate.mock.calls[0][0] as CustomEvent).detail).toBe('kite');
  expect(mock.get).toHaveBeenCalledWith('/api/v1/ops/github-connection');
+});
+it('hides KITE release notes when only Releases viewing is granted',async()=>{
+ mock.get.mockResolvedValue({connected:false,configured:false,can_configure:false,access_allowed:true});
+ show(false);
+ expect(await screen.findByRole('heading',{name:'Connect GitHub once'})).toBeVisible();
+ expect(screen.queryByRole('button',{name:'Release notes'})).toBeNull();
+ expect(screen.queryByRole('link',{name:'Release notes'})).toBeNull();
 });
 it('explains the administrator dependency to viewers without exposing setup permission',async()=>{
  mock.get.mockResolvedValue({connected:false,configured:false,can_configure:false,access_allowed:true});
