@@ -1,0 +1,55 @@
+import React from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { api } from '../../../utils/api';
+import { k } from '../../../styles/kiteUI';
+
+type Runtime = { signals: number; rejected: number; active_paths: number; reserved_positions: number; net_inr: string; halted: boolean; admissions: number; last_sequence: number | null };
+type Capture = { started: boolean; connected?: boolean; dropped?: number; buffered?: number };
+type Status = { phase: string; mode: 'PAPER'; live_execution: false; configured: boolean; run: string | null; error?: string | null; runtime: Runtime | null; capture: Capture | null };
+type Event = { kind: string; token: number; symbol?: string; signal_sequence: number; status?: string; reason?: string; entry?: string; exit?: string; entry_cap?: string; initial_stop?: string; target?: string; net_inr?: string | null };
+type Report = { recorded_frames: number | null; recent_events: Event[] };
+const base = '/api/v1/pointguard';
+const money = (value: string | null | undefined) => value == null ? '—' : Number.isFinite(Number(value)) ? new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(Number(value)) : '—';
+
+export function ApexBoard() {
+  const qc = useQueryClient();
+  const status = useQuery({ queryKey: ['apex-status'], queryFn: () => api.get<Status>(base + '/status'), refetchInterval: 2000, retry: false });
+  const report = useQuery({ queryKey: ['apex-report'], queryFn: () => api.get<Report>(base + '/report'), refetchInterval: 5000, retry: false });
+  const control = useMutation({ mutationFn: (action: 'start' | 'stop') => api.post<Status>(base + '/' + action, {}), onSettled: () => { void qc.invalidateQueries({queryKey:['apex-status']}); void qc.invalidateQueries({queryKey:['apex-report']}); } });
+  const data = status.isError ? undefined : status.data;
+  const rt = data?.runtime;
+  const running = data?.phase === 'RUNNING';
+  const cards = [
+    ['Net paper P&L', money(rt?.net_inr)],
+    ['Signals', rt?.signals ?? '—'],
+    ['Active paths', rt?.active_paths ?? '—'],
+    ['Risk reservations', rt?.reserved_positions ?? '—'],
+    ['Rejected', rt?.rejected ?? '—'],
+    ['Recorded frames', report.isError ? '—' : report.data?.recorded_frames ?? '—'],
+  ];
+  const cell: React.CSSProperties = { padding: '8px 6px', textAlign: 'left', borderBottom: '1px solid ' + k.border, verticalAlign: 'top' };
+  return <section aria-label="Apex automated strategy" style={{height:'100%',overflow:'auto',padding:12,color:k.text,background:k.bg,fontSize:12}}>
+    <header style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:12,flexWrap:'wrap'}}>
+      <div><h2 style={{fontSize:18,margin:'0 0 5px'}}>Apex</h2><div style={{color:k.dim}}>Automated stock-option scalping · adaptive exits</div></div>
+      <span style={{border:'1px solid '+k.border,padding:'5px 8px'}}>PAPER ONLY</span>
+    </header>
+    <p role="status" style={{color:data?.error||rt?.halted?k.red:k.text}}>Engine: {status.isError?'Unavailable':data?.phase??'Loading'} · Feed: {data?.capture?.connected?'Connected':data?.capture?.started?'Disconnected':'Not active'} · Risk: {rt?rt.halted?'HALTED':'Monitoring':'Unknown'}</p>
+    <div style={{display:'flex',gap:8,flexWrap:'wrap',marginBottom:12}}>
+      <button type="button" disabled={!data?.configured||running||control.isPending||status.isError} onClick={()=>control.mutate('start')}>Start paper algo</button>
+      <button type="button" disabled={!running||control.isPending} onClick={()=>control.mutate('stop')}>Stop &amp; finalize paper run</button>
+      <button type="button" onClick={()=>{void status.refetch();void report.refetch();}}>Refresh</button>
+    </div>
+    {data&&!data.configured&&<p>Server research configuration is not provisioned.</p>}
+    {data?.error&&<p role="alert">Worker error: {data.error}</p>}
+    {(status.isError||report.isError||control.isError)&&<p role="alert">Apex request failed: {String((control.error||status.error||report.error)?.message??'Unknown error')}</p>}
+    <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(120px,1fr))',gap:8,marginBottom:12}}>
+      {cards.map(([label,value])=><div key={label} style={{border:'1px solid '+k.border,padding:9,minWidth:0}}><div style={{color:k.dim,fontSize:11}}>{label}</div><strong style={{fontSize:16}}>{value}</strong></div>)}
+    </div>
+    <h3 style={{fontSize:13,margin:'12px 0 5px'}}>Decision &amp; execution journal</h3>
+    <div style={{overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse',whiteSpace:'nowrap',fontSize:11}}><thead><tr>{['Instrument','Event','Entry / cap','Exit / target','Net P&L','Reason'].map(x=><th key={x} scope="col" style={cell}>{x}</th>)}</tr></thead><tbody>
+      {!report.isError&&report.data?.recent_events.map((e,i)=><tr key={e.kind+':'+e.signal_sequence+':'+e.token+':'+i}><td style={cell}>{e.symbol??e.token}</td><td style={cell}>{e.status??e.kind}</td><td style={cell}>{e.entry??e.entry_cap??'—'}</td><td style={cell}>{e.exit??e.target??'—'}</td><td style={cell}>{money(e.net_inr)}</td><td style={cell}>{e.reason??'—'}</td></tr>)}
+    </tbody></table></div>
+    {!report.isError&&!report.data?.recent_events.length&&<p style={{color:k.dim}}>No recorded decisions yet.</p>}
+    <p style={{color:k.dim,fontSize:11,lineHeight:1.5}}>One premium point is a research milestone, not a guaranteed fill or profit ceiling. Results include modeled costs and latency; live order submission is unavailable.</p>
+  </section>;
+}
