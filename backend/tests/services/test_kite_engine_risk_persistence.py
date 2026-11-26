@@ -416,3 +416,57 @@ def test_authoring_refuses_corrupt_durable_config(uid):
         asyncio.run(ep.patch_config({"max_lots": 2}, user=user))
     assert exc.value.status_code == 503
     assert db.get_config_strict(key) == "{invalid"
+
+
+@pytest.mark.parametrize("failure", ["missing", "read_error"])
+def test_initial_breaker_requires_verified_readback(uid, monkeypatch, failure):
+    from app.services.simulation import halt
+    seen = []
+    monkeypatch.setattr(halt, "engage_kill_switch",
+                        lambda user, reason: seen.append(user))
+    original_read = db.get_config_strict
+    original_write = db.set_config_strict
+    key = f"kite_engine_drawdown_{uid}"
+    written = False
+
+    def write_then_fault(k, value):
+        nonlocal written
+        original_write(k, value)
+        if k == key:
+            written = True
+
+    def read(k, default=""):
+        if k == key and written:
+            if failure == "read_error":
+                raise OSError("read-back unavailable")
+            return None
+        return original_read(k, default)
+
+    monkeypatch.setattr(state.db, "set_config_strict", write_then_fault)
+    monkeypatch.setattr(state.db, "get_config_strict", read)
+    assert state.drawdown_multiplier(uid, 1_000_000.0) == (
+        0.0, "storage_unavailable"
+    )
+    assert uid not in state._breakers
+    assert seen == [uid]
+
+
+def test_unconfirmed_peak_update_blocks_new_entries(uid, monkeypatch):
+    from app.services.simulation import halt
+    seen = []
+    monkeypatch.setattr(halt, "engage_kill_switch",
+                        lambda user, reason: seen.append(user))
+    assert state.drawdown_multiplier(uid, 500_000.0) == (1.0, "clear")
+    original_write = db.set_config_strict
+    key = f"kite_engine_drawdown_{uid}"
+
+    def silently_lose_write(k, value):
+        if k != key:
+            original_write(k, value)
+
+    monkeypatch.setattr(state.db, "set_config_strict", silently_lose_write)
+    assert state.drawdown_multiplier(uid, 600_000.0) == (
+        0.0, "storage_unavailable"
+    )
+    assert seen == [uid]
+    assert state.drawdown_status(uid)["peak"] == pytest.approx(500_000.0)
