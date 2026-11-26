@@ -1,5 +1,7 @@
 # Arc engineering continuation — 26 November 2026 IST
 
+**Latest checkpoint:** preserved remote CSP commit `473162cc724507401467f100a56192da1a58eb3b`; backend grouped verification totals **15,007 passed / 30 skipped**, frontend **4,065 passed / 31 baseline failures**. Draft only; no formal acceptance or production release. Detailed source boundaries and limitations are below.
+
 Draft PR: https://github.com/nageshmadaram/sterling/pull/861
 Recovered head: `7bee1ef5b60ac57606e51ea3e7009a1e6dc84ceb`.
 Main: `b535eca9bbcfc840f6f421404b0b447d9b925552`.
@@ -55,3 +57,36 @@ The backend failures were grouped by their actual traceback. A shared Snapback b
 Failed trailing-stop alerts now retain the previous stop alongside the desired, unconfirmed stop. The uncertainty fence and failure severity remain in place.
 
 The selected failing-nodeid rerun progressed **62 passed / 45 failed**, then **99 passed / 8 failed**, then **105 passed / 2 failed**, finally **107 passed**. The final two failures exposed test isolation: a corruption fixture left a durable bad registry available to later tests, and quote-time defaults depended on import order. The corruption tests now have isolated cache cleanup and quote evidence is explicit. These reruns overlap: they are not additional unique test totals. Full affected-module and resulting-source verification remains pending for this batch.
+
+
+## Provider contract cross-check
+
+The [official Kite GTT API documentation](https://kite.trade/docs/connect/v3/gtt/) distinguishes a triggered parent from the resulting exchange order and describes the dormant other leg of a two-leg OCO. The recovery repair therefore does not treat the parent status alone as execution proof: it requires exact child identity, complete quantities, prior attribution and current ownership before releasing the local fence. This documentation check is not a live broker acceptance receipt.
+
+
+## Final verified development checkpoint
+
+Preserved the newer remote commit `473162cc` (exact iOS bootstrap CSP hash) by fast-forward; no remote work was overwritten. It changes only `frontend/nginx.conf` relative to `84c84017`. The backend tree is byte-identical to the last tested backend fixture commit.
+
+| Disjoint backend group | Source commit | Result |
+|---|---|---|
+| 0, 217 files | `84c84017a72b9a69a787d51f34aeed1848be56f7` | 3,285 passed, 2 skipped |
+| 1, 217 files | `b7eeed2c6476ee417a52da29d15d12a2251afaca` | 5,139 passed, 17 skipped |
+| 2, 217 files | `b7eeed2c6476ee417a52da29d15d12a2251afaca` | 3,447 passed, 8 skipped |
+| 3, 217 files | `b7eeed2c6476ee417a52da29d15d12a2251afaca` | 3,136 passed, 3 skipped |
+
+Total: **868 files, 15,007 passed, 30 skipped**, with zero failures in the selected final runs. Only group 0 was repeated after its cache-only recovery fixture was corrected to use `positions.register`. The other three groups' files and all application code were unchanged. This is explicitly a partitioned local regression campaign across these source checkpoints, not a claimed single-process exact-PR-head CI pass. The final recovery module itself passed all 50 cases.
+
+At preserved source `473162cc`, full frontend execution: **4,065 passed, 31 failed**, in 445 files. The remaining 31 failure nodeids are a subset of the 32 reproduced on main `b535eca9`; no new candidate-only failure. The remote CSP correction resolves the remaining baseline CSP failure. Current-source frontend build/typecheck passed. Gateway static containment: **6 passed**. Frontend-only release compatibility: **100 passed**. Data-lake suite: **298 passed** in the earlier unchanged component run. Credential scan returned exit 0. Backend compile and work-record structure checks passed. These overlapping/independent component results are reported separately, not added to a unique-test total.
+
+Artifacts: `arc-verification-final/` includes exact group/source identities, complete compressed logs, summaries, CI annotations and SHA-256 hashes. Earlier red runs remain in the two prior evidence folders; they were not relabelled as passes.
+
+### Remaining gates and external blockers
+
+- Frontend baseline remains red with 31 reproduced failures. Its expected UI contracts require reconciliation before a repository release; this task does not waive that gate.
+- Current-source GitHub Python 3.12, frontend typecheck and Vitest jobs have no steps; annotations explicitly report account payment/spending-limit failure. Python 3.13 was cancelled by the matrix after the other job failed. No remote pass is asserted.
+- Docker daemon is available, but its volume had only about 1.4 GB free at the latest check. Container build/smoke was not run; no user images, caches or runtime data were deleted to create space. Real-browser/device and authenticated target-host/broker acceptance are not established.
+- No qualifying independent review was returned for PR #861. No new authentic frozen native/forward economic dataset or reviewed receipt was recovered. Formal closure remains **0/61**, economic acceptance **0/4**. Full tenant/account attribution, actual incident lineage and economic conclusions cannot be inferred from synthetic fixtures.
+- Live KITE tracking is unavailable in this isolated checkout; the committed pending work record is the durable fallback, not a saved live To-do ID. It remains pending for reconciliation.
+
+No merge, production deployment, broker transaction, live-control change, gate waiver or economic promotion was performed. Continue acceptance only with the actual required evidence; do not convert this engineering checkpoint into VERIFIED receipts.

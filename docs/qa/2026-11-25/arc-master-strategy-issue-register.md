@@ -144,3 +144,8 @@ This section supersedes stale scope/progress statements above without changing h
 - [Authority/risk crosswalk](arc-execution-authority-risk-crosswalk.md) and [61-record prioritized backlog](arc-prioritized-investigation-backlog.md).
 
 **Disposition:** accessible source documentation consolidated; full audit incomplete. Exact checkout DNS failure reproduced, candidate CI reports 20 failed workflows and no recovered test artifacts; selected failed job log reads return 404 BlobNotFound. Authenticated runtime/broker/market data and live Arc To-do unavailable. No G0–G9 gate fully passed; no verified defect closure. No code changes, merges, deployments or live operations in this audit continuation. Preserve draft PR #829 and existing pending To-do records; no duplicate or fabricated ID.
+
+
+## 26 November implementation evidence checkpoint
+
+Acceptance criteria and all canonical IDs above are unchanged. See [final engineering verification](../2026-11-26/arc-engineering-continuation.md#final-verified-development-checkpoint) for executed, source-bound regression results and remaining gates. All 868 backend test files were covered in disjoint groups; 15,007 cases passed, 30 skipped. Latest frontend has 31 failures reproduced on main. These are mechanical development observations, not independent closure or authentic economics. Formal acceptance remains 0/61 and economics 0/4; no source-only mapping was promoted to VERIFIED.

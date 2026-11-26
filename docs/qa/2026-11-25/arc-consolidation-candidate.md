@@ -228,3 +228,8 @@ Executed the exact retrieved economic_acceptance.py source (4715 characters, FNV
 ### Authenticated local checkout and executed integration — 26 November 2026
 
 Continued on PR #861 from `7bee1ef5`, source repair `89c8670e`. The prior checkout blocker is resolved. Actual locked dependency versions were verified locally; GitHub check annotations now definitively identify account billing/spending-limit failure before runner steps. See [current engineering continuation](../2026-11-26/arc-engineering-continuation.md) and its immutable logs for executed tests, initial failures, baseline comparisons and repaired fixture contracts. Historical isolated test counts above are retained, not newly summed. No independent closure, economic promotion or production action.
+
+
+### Final grouped execution checkpoint
+
+The [current continuation](../2026-11-26/arc-engineering-continuation.md#final-verified-development-checkpoint) contains the final selected disjoint backend groups: **15,007 passed / 30 skipped**, with source boundaries `b7eeed2c` and `84c84017` and unchanged application code. Preserved newer remote `473162cc` CSP repair; its frontend run has **4,065 passed / 31 failures**, all remaining failures reproduced on main. Build passes. Raw failures, subsequent corrections, final logs and hashes are committed. No standalone exact-head CI pass, formal closure, economic certification, merge or deployment is asserted.

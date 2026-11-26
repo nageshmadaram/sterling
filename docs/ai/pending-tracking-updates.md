@@ -689,16 +689,16 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
 {
   "id": "pending:arc-integrated-remediation-20261125",
   "status": "pending",
-  "work_status": "in_progress",
+  "work_status": "awaiting_external_acceptance",
   "title": "Arc candidate integration and execution evidence",
   "branch": "arc/integrated-regression-candidate-20261125",
   "goal": "Integrate Sterling Arc remediation candidates and verify order settlement, capital continuity, research integrity and readiness.",
   "scope": "Sterling Arc consolidated draft PR #861, retaining integrated candidates #834\u2013#860 and subsequent remediation. 57/61 canonical records have individually mapped candidate evidence; four economics records and all formal acceptances remain open.",
-  "blocker": "Live To-do database/authenticated tracker configuration unavailable in the isolated checkout; no substitute initialized. GitHub jobs cannot start because of billing/spending-limit failure. Existing recovered Python 3.12 runtime matches locked packages. Independent acceptance and authentic economic receipts remain absent; full regression is not green.",
+  "blocker": "Independent formal review, authentic frozen economic/forward data and authenticated host/broker receipts are unavailable. GitHub jobs cannot start because of account billing/spending limits. Frontend has 31 failures reproduced on main. Docker build/smoke and device acceptance remain unverified. Live To-do configuration unavailable; no substitute database initialized.",
   "plan": [
-    "Preserve isolated candidate and all existing release checks; correct required work-record metadata.",
-    "Obtain exact-head test logs or isolated checkout, reproduce and resolve actual regression failures.",
-    "Validate all 61 acceptance records with independent risk, execution and authentic historical/forward evidence."
+    "Reconcile the actual live KITE item when authenticated tracker access returns; retain these complete records.",
+    "Restore CI billing and complete container, browser/device and authenticated target-host/broker acceptance without changing live trading controls.",
+    "Obtain genuine frozen native/forward economic data and independent per-record review; retain negative and inconclusive results."
   ],
   "verification": [
     "Verify PR #861 exact head and its committed pending tracking record.",
@@ -718,13 +718,16 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
     "26 November continuation: recovered remote PR #861 head 7bee1ef5, main b535eca9 and divergent integration branch 28bf3d44 (6 commits absent by ancestry, 148 candidate-only commits). Graph tools unavailable; source comparison fallback required. No production state accessed.",
     "26 November: reproduced and repaired conditional-config wrapper integration, consumed protective trigger cleanup, owner-bound virtual Gamma quote reads, effective Gamma labels and stale fixtures. 2018 scoped backend cases passed before final terminal/Gamma changes; 62 terminal/Gamma cases and 72 lifecycle/simulation cases passed after those changes (overlap; do not sum). 46 changed frontend cases and production build passed. Full frontend diagnostic: 4061 passed/34 failed; Gamma failures subsequently repaired. Full locked backend diagnostic still running.",
     "Source 89c8670e: all 868 backend test files assigned once across four isolated locked-Python groups: 14900 passed, 107 failed, 30 skipped. Exact full frontend: 4064 passed, 32 failed; the same 32 failed nodeids reproduce on frozen main b535eca9. Repaired strict-margin/MTM, registry revision, expiry/clock and tenant-protection fixture contracts and previous-stop failure detail; all original 107 failed backend nodeids now pass. Full resulting-source grouped rerun pending. Logs and hashes saved under docs/qa/2026-11-26/arc-verification-89c8670e.",
-    "Final b7eeed2c grouped verification: 15006 passed, one stale release-hardening cache-injection test failed, 30 skipped. Three groups passed completely. Correct the remaining fixture to use positions.register and rerun its whole module and affected group; retain old failure logs. Production code is unchanged by this final fixture correction."
+    "Final b7eeed2c grouped verification: 15006 passed, one stale release-hardening cache-injection test failed, 30 skipped. Three groups passed completely. Correct the remaining fixture to use positions.register and rerun its whole module and affected group; retain old failure logs. Production code is unchanged by this final fixture correction.",
+    "Final selected backend groups: 15007 passed, 30 skipped across all 868 files; group 0 passed at 84c84017 after the final fixture correction, unchanged groups 1\u20133 passed at b7eeed2c. Preserved remote CSP commit 473162cc; backend tree unchanged. Full frontend at 473162cc: 4065 passed/31 failed, no candidate-only failure versus main; current build passed. Static gateway 6 passed, release compatibility 100 passed. Logs/hashes and exact source boundaries saved in arc-verification-final. Formal 0/61, economic 0/4; no qualifying receipts created."
   ],
   "reconciliation": "Locate the actual Arc KITE To-do, save PR #861, exact branch and verification evidence, then read back the saved task; do not fabricate a saved ID.",
   "pr_url": "https://github.com/nageshmadaram/sterling/pull/861",
   "commits": [
     "89c8670e77f79751d3de1398b284c5ee943f4346",
-    "b7eeed2c6476ee417a52da29d15d12a2251afaca"
+    "b7eeed2c6476ee417a52da29d15d12a2251afaca",
+    "84c84017a72b9a69a787d51f34aeed1848be56f7",
+    "473162cc724507401467f100a56192da1a58eb3b"
   ]
 }
 ```
