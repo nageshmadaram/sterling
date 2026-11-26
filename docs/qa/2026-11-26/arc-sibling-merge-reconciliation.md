@@ -24,3 +24,7 @@ The historical sibling branches contain additional distinct commits, not additio
 ## Verification boundary
 
 Remote Git tree/source comparisons only; five restored parameterized cases are **not run**. CI/CD, independent review and full testing waived for this merge by the owner. No production, live broker, risk-limit, trading permission, or deployment change. Formal Arc acceptance and authentic economic certification remain pending; merging is not release certification.
+
+## Final #835 comparison after #836 merge
+
+Target: `f23f9d9cb2d425eddf59fcbd7150229b4f857a57`. #835's eight identical paths and nineteen differing overlaps were rechecked against the exact target; zero head-only paths. The current implementation tracker includes every nonblank historical tracker line. The earlier wrong-strategy-before-history API regression is represented by `test_adaptive_edge_comparison_binds_strategy_before_loading_market_data`; the frontend test file retains the earlier named regression cases and adds positional refusal, duplicate submission and open-exposure checks. Retain current owner-bound candle validation and settlement reason contracts rather than reverting to the earlier ambient Kite client, earlier fill parser or terminal marks as closed trades. Preserve #835's complete history via merge parent. Historical work-record evidence remains retrievable from both original immutable heads; no duplicate pending tracker is created. No application source or test code changes in this second reconciliation, and no runtime tests newly executed.
