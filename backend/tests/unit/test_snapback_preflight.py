@@ -301,3 +301,34 @@ def test_preflight_accepts_a_real_positive_finite_capital(monkeypatch):
     passed, detail = _default_allocation_capital()
     assert passed is True
     assert detail["allocation_capital"] == 50000
+
+
+def test_default_evidence_meta_rejects_matching_label_with_wrong_config(monkeypatch):
+    from app.services import snapback_preflight as preflight
+    from app.services import snapback_prospective_collector as collector
+
+    class Warehouse:
+        def read_evidence_meta(self):
+            return {"experiment_id": "exp", "strategy_config_hash": "old"}
+
+    monkeypatch.setattr(collector, "SnapbackObservationWarehouse", Warehouse)
+    monkeypatch.setattr(preflight, "expected_evidence_identity", lambda: {
+        "experiment_id": "exp", "strategy_config_hash": "new",
+    })
+    passed, detail = preflight._default_evidence_meta()
+    assert not passed
+    assert detail["mismatches"]["strategy_config_hash"] == {
+        "expected": "new", "actual": "old",
+    }
+
+
+def test_default_evidence_meta_fails_when_identity_unavailable(monkeypatch):
+    from app.services import snapback_preflight as preflight
+
+    def unavailable():
+        raise ValueError("allocation unavailable")
+
+    monkeypatch.setattr(preflight, "expected_evidence_identity", unavailable)
+    passed, detail = preflight._default_evidence_meta()
+    assert not passed
+    assert detail["error"] == "evidence_identity_unavailable:ValueError"

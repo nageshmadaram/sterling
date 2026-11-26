@@ -152,3 +152,17 @@ it('renders compact dialog arrows only for the two visible media choices',()=>{
  expect(screen.getByText('Echo')).toBeInTheDocument();
  expect(screen.getByText('Space')).toBeInTheDocument();
 });
+
+it('marks only the active workspace in the full overview',()=>{
+  const {container,rerender}=render(
+    <WorkspaceChooser features={{kite:true,radio:true,tv:true}} administrator={false}
+      onSelect={vi.fn()} onAdmin={vi.fn()} currentWorkspace="kite"/>
+  );
+  expect(container.querySelector('.chooser-kite')).toHaveAttribute('aria-current','page');
+  expect(container.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+  rerender(<WorkspaceChooser features={{kite:true,radio:true,tv:true}} administrator={false}
+    onSelect={vi.fn()} onAdmin={vi.fn()} currentWorkspace="tv"/>);
+  expect(container.querySelector('.chooser-kite')).not.toHaveAttribute('aria-current');
+  expect(container.querySelector('.chooser-tv')).toHaveAttribute('aria-current','page');
+  expect(container.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+});

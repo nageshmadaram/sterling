@@ -321,16 +321,53 @@ def _default_database() -> Tuple[bool, Dict[str, Any]]:
     return check_database()
 
 
+def expected_evidence_identity() -> Dict[str, Any]:
+    """Identity of the actual prospective scanner, not an arbitrary label.
+
+    Build SHA is recorded separately because a compatible runtime release may
+    change during an experiment. Strategy, schema, policy, calendar and
+    allocation changes must never be silently absorbed into its sample.
+    """
+    from app.engines.snapback.manifest import compute_config_hash, compute_rule_hash
+    from app.engines.snapback.policy import EXECUTION_POLICY
+    from app.services.snapback import get_effective_config
+    from app.services.snapback_costs import COST_SCHEDULE_VERSION
+    from app.services.snapback_observation_warehouse import EVIDENCE_SCHEMA_VERSION
+    from app.services.navigator.calendar import CALENDAR_VERSION
+
+    experiment = (os.environ.get("STERLING_EXPERIMENT_ID") or "").strip()
+    if not experiment:
+        raise ValueError("STERLING_EXPERIMENT_ID_not_set")
+    capital_ok, capital = _default_allocation_capital()
+    if not capital_ok:
+        raise ValueError("allocation_capital_invalid")
+    calendar = str(CALENDAR_VERSION).strip()
+    if not calendar or calendar == "UNKNOWN":
+        raise ValueError("calendar_version_unknown")
+    cfg = get_effective_config("default")
+    return {
+        "experiment_id": experiment,
+        "schema_version": EVIDENCE_SCHEMA_VERSION,
+        "strategy_config_hash": compute_config_hash(cfg),
+        "strategy_rule_hash": compute_rule_hash(cfg),
+        "execution_policy_hash": EXECUTION_POLICY.policy_hash(),
+        "execution_cost_schedule_hash": COST_SCHEDULE_VERSION,
+        "calendar_version": calendar,
+        "allocation_capital_inr": capital["allocation_capital"],
+    }
+
+
 def _default_evidence_meta() -> Tuple[bool, Dict[str, Any]]:
     from app.services.snapback_prospective_collector import SnapbackObservationWarehouse
 
-    expected_experiment = os.environ.get("STERLING_EXPERIMENT_ID")
-    if not expected_experiment:
-        return False, {"error": "STERLING_EXPERIMENT_ID_not_set"}
+    try:
+        expected = expected_evidence_identity()
+    except Exception as exc:
+        return False, {"error": f"evidence_identity_unavailable:{type(exc).__name__}"}
 
     return check_evidence_meta(
         warehouse=SnapbackObservationWarehouse(),
-        expected={"experiment_id": expected_experiment},
+        expected=expected,
     )
 
 

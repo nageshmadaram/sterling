@@ -73,7 +73,7 @@ export function WorkspaceChooser({ features, visibility, administrator, onSelect
       <div className="chooser-options">
         {options.filter(option => (option.id !== 'kite' || !!features.kite) && visibility?.[option.id] !== false).map(option => {
           const isAllowed = !!features[option.id];
-          if(!dialogMode) return <article key={option.id} className={`chooser-workspace-card chooser-${option.id} ${isAllowed?'is-available':'is-restricted'}${currentWorkspace===option.id?' is-current':''}`}>
+          if(!dialogMode) return <article key={option.id} aria-current={currentWorkspace===option.id?'page':undefined} className={`chooser-workspace-card chooser-${option.id} ${isAllowed?'is-available':'is-restricted'}${currentWorkspace===option.id?' is-current':''}`}>
             <header className="chooser-card-top"><span className={`chooser-icon chooser-icon-${option.id}`} aria-hidden="true"><Glyph name={WORKSPACE_GLYPHS[option.id]} size={24}/></span><strong>{WORKSPACE_NAMES[option.id]}</strong></header>
             {isAllowed?<WorkspaceModel workspace={option.id}/>:<div className="chooser-unavailable-art" aria-hidden="true"><Glyph name="shield" size={48}/></div>}
             <div className="chooser-copy"><small className={`chooser-detail${option.id==='kite'&&!isAllowed?' chooser-detail--blurred':''}`} aria-hidden={option.id==='kite'&&!isAllowed?true:undefined}>{option.detail}</small>{!isAllowed&&<span className="chooser-status">{administrator?'Manage access':'Request access'}</span>}</div>
