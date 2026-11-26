@@ -88,10 +88,18 @@ def validate_history(candles: list, *, provider: str, symbol: str, timeframe: st
             raise HTTPException(status_code=503, detail="INVALID_HISTORICAL_CANDLE") from None
         if not window_start <= ts <= min(window_end, as_of):
             raise HTTPException(status_code=503, detail="HISTORICAL_CANDLE_OUTSIDE_REQUEST_WINDOW")
-        if kite and _kite_candle_close(ts, exchange, minutes) > as_of:
+        closing = _kite_candle_close(ts, exchange, minutes) if kite else None
+        if closing is not None and closing > as_of:
             continue
-        complete.append({**row, "timestamp": ts.isoformat(), "open": o, "high": h,
-                         "low": l, "close": c, "volume": v})
+        normalized = {**row, "timestamp": ts.isoformat(), "open": o, "high": h,
+                      "low": l, "close": c, "volume": v}
+        if closing is not None:
+            normalized["bar_close_timestamp"] = closing.isoformat()
+        else:
+            # Do not retain an unverified caller/provider assertion as validated
+            # closing-time metadata; TrueData label semantics remain unestablished.
+            normalized.pop("bar_close_timestamp", None)
+        complete.append(normalized)
     if len(complete) < 20:
         raise HTTPException(status_code=503, detail="HISTORICAL_DATA_UNAVAILABLE: fewer than 20 usable bars")
     return complete

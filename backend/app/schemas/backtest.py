@@ -85,6 +85,8 @@ class UnifiedBacktestRequest(BaseModel):
 
     @model_validator(mode="after")
     def supported_model(self):
+        if self.strategy != "ema_trend" and self.timeframe not in {"1m", "3m", "5m", "15m", "30m", "1h"}:
+            raise ValueError("timeframe is unsupported by the intraday research replay")
         contracts = EMA_REPLAY_CONTRACTS if self.strategy == "ema_trend" else UNIFIED_REPLAY_CONTRACTS
         if self.contract_type not in contracts:
             raise ValueError("contract_type is unsupported for the selected strategy")
@@ -117,6 +119,9 @@ class BacktestTradeLog(BaseModel):
     trade_id: int
     entry_time: str
     exit_time: str
+    exit_time_kind: Optional[Literal["BAR_OPEN", "BAR_CLOSE", "INTRABAR_ASSUMED"]] = None
+    exit_time_lower_bound: Optional[str] = None
+    exit_time_upper_bound: Optional[str] = None
     symbol: Optional[str] = None
     direction: str   # LONG or SHORT
     entry_price: float

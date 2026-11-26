@@ -59,6 +59,9 @@ export interface BacktestTrade {
   trade_id: number;
   entry_time: string;
   exit_time: string;
+  exit_time_kind?: 'BAR_OPEN' | 'BAR_CLOSE' | 'INTRABAR_ASSUMED' | null;
+  exit_time_lower_bound?: string | null;
+  exit_time_upper_bound?: string | null;
   symbol?: string;
   direction: 'LONG' | 'SHORT';
   entry_price: number;

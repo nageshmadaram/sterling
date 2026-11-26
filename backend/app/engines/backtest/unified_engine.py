@@ -1,20 +1,11 @@
-"""
-Unified Multi-Strategy Backtesting Engine (Institutional Grade).
+"""Intraday OHLCV research proxies with modelled fills, funding and costs.
 
-Replays genuine historical market data across 5 institutional trading strategies:
-1. Adaptive Edge (Microstructure TBT, POC/VWAP rejections, Imbalance Modes)
-2. Triple SuperTrend (Multi-Timeframe Confluence + Hull MA + Trailing Stops)
-3. Value-Flow Navigator (AVWAP Confluence + Gamma Walls + Volatility Squeeze)
-4. Directional Momentum (VCP Contractions + Volume Expansion Sweeps)
-5. Mean Reversion (RSI Extreme Rejection + Bollinger Band Sweeps)
-
-Indian F&O transaction costs come from the SHARED schedule the simulator and the Snapback
-ledger use (``app.services.simulation.charges`` / ``snapback_costs_v2``): STT from the dated
-statutory history by exit date, venue-aware exchange charges, stamp, SEBI and GST on
-(brokerage + exchange + SEBI). Plus:
-- Configurable Slippage Buffer
-- Maximum Adverse / Favorable Excursion (MAE / MFE)
-- 500-iteration Monte Carlo bootstrap confidence intervals
+The five generic signal variants (Adaptive Edge, SuperTrend, Navigator,
+Directional and Mean Reversion) do not establish live-strategy parity. Caller
+input is unverified unless its loader supplies a source label. Options use a
+premium surrogate, not native executable quotes. Shared dated costs, explicit
+open exposure, conservative OHLC execution and conditional block-bootstrap
+stress scenarios do not establish authoritative fills or economic acceptance.
 """
 
 from __future__ import annotations
@@ -41,6 +32,10 @@ from app.schemas.backtest import (
     UnifiedBacktestRequest,
     UnifiedBacktestResult,
 )
+
+
+class ReplayObservationUnavailable(ValueError):
+    """A required execution observation is absent; never invent a fill."""
 
 
 class LotSizeUnavailable(ValueError):
@@ -555,8 +550,21 @@ def run_unified_backtest(
     rejected_funding = 0
     expired_entries = 0
     interval_minutes = {"1m": 1, "3m": 3, "5m": 5, "15m": 15, "30m": 30, "1h": 60}
-    minutes = interval_minutes.get(req.timeframe)
-    bar_interval = pd.Timedelta(minutes=minutes) if minutes is not None else None
+    bar_interval = pd.Timedelta(minutes=interval_minutes[req.timeframe])
+    if "bar_close_timestamp" in df.columns:
+        try:
+            df["close_dt"] = _exchange_clock(df["bar_close_timestamp"])
+            invalid_close = (df["close_dt"].isna().any()
+                or (df["close_dt"] <= df["dt"]).any()
+                or (df["close_dt"] > df["dt"] + bar_interval).any())
+        except (TypeError, ValueError, OverflowError):
+            invalid_close = True
+        if invalid_close:
+            raise ReplayObservationUnavailable("Invalid historical bar closing observation")
+    else:
+        # Direct research input has no provider attestation. Its time labels are
+        # an explicit bar-open assumption, not verified provider timestamps.
+        df["close_dt"] = df["dt"] + bar_interval
     cutoff_minutes = req.session_cutoff_hour * 60 + req.session_cutoff_min
 
     # Default stop/target ATR buffers if not explicitly supplied
@@ -570,6 +578,9 @@ def run_unified_backtest(
         bar = df.iloc[i]
         bar_time = bar["dt"]
         curr_dt_str = bar_time.isoformat()
+        close_time = bar["close_dt"]
+        close_dt_str = close_time.isoformat()
+        cutoff_time = bar_time.normalize() + pd.Timedelta(minutes=cutoff_minutes)
         minutes_from_midnight = bar_time.hour * 60 + bar_time.minute
         bar_open = float(bar["open"])
         bar_high = float(bar["high"])
@@ -651,26 +662,32 @@ def run_unified_backtest(
             # for trailing upgrades. Otherwise a future excursion can move a stop
             # retroactively to a price crossed earlier in the same bar.
             reversal_at_open = current_trade.pop("reversal_at_open", False)
+            if (pd.Timestamp(current_trade["entry_time"]).date() != bar_time.date()
+                    or bar_time > cutoff_time):
+                raise ReplayObservationUnavailable("Missing cutoff observation for open replay position")
+            coarse_cutoff = bar_time == cutoff_time or bar_time < cutoff_time < close_time
             pre_bar_atr = float(atr_series.iloc[i - 1])
             exit_atr = curr_atr
-            if reversal_at_open:
-                # A standing order triggered by the opening gap takes priority.
-                exit_price, exit_reason = _standing_bar_exit(
-                    direction, bar_open, bar_open, bar_open, sl_price, tsl_price,
-                    tp_price, eff_slippage,
-                )
-                if exit_price is None:
-                    exit_price = bar_open - (eff_slippage if direction == "LONG" else -eff_slippage)
-                    exit_reason = "SIGNAL_REVERSAL"
-                exit_atr = pre_bar_atr
-            else:
+            # Opening gaps are known before later extrema. A coarse candle that
+            # straddles the deadline can supply only its earlier OPEN, not a close
+            # or target/stop reached after the permitted execution window.
+            exit_price, exit_reason = _standing_bar_exit(
+                direction, bar_open, bar_open, bar_open, sl_price, tsl_price,
+                tp_price, eff_slippage,
+            )
+            exit_at_open = exit_price is not None
+            if exit_price is None and (reversal_at_open or coarse_cutoff):
+                exit_price = bar_open - (eff_slippage if direction == "LONG" else -eff_slippage)
+                exit_reason = "SESSION_CUTOFF" if coarse_cutoff else "SIGNAL_REVERSAL"
+                exit_at_open = True
+            elif exit_price is None:
                 exit_price, exit_reason = _standing_bar_exit(
                     direction, bar_open, bar_high, bar_low, sl_price, tsl_price,
                     tp_price, eff_slippage,
                 )
-                if exit_price is not None:
-                    # Standing orders can execute before this candle completes.
-                    exit_atr = pre_bar_atr
+            intrabar_exit = exit_price is not None and not exit_at_open
+            if exit_price is not None:
+                exit_atr = pre_bar_atr
             if exit_price is None:
                 excursion_low, excursion_high = bar_low, bar_high
             else:
@@ -755,15 +772,11 @@ def run_unified_backtest(
                     current_trade["tsl_price"] = new_tsl
                     tsl_price = new_tsl
 
-            # D. Intraday Session Cutoff (14:45 or 15:15 IST)
-            bar_time = bar["dt"]
-            if hasattr(bar_time, "hour") and (
-                bar_time.hour > req.session_cutoff_hour
-                or (bar_time.hour == req.session_cutoff_hour and bar_time.minute >= req.session_cutoff_min)
-            ):
-                if exit_price is None:
-                    exit_price = bar_close - (eff_slippage if direction == "LONG" else -eff_slippage)
-                    exit_reason = "SESSION_CUTOFF"
+            # A close observed exactly at the cutoff is eligible. A candle
+            # spanning it has already exited at its earlier opening observation.
+            if exit_price is None and close_time == cutoff_time:
+                exit_price = bar_close - (eff_slippage if direction == "LONG" else -eff_slippage)
+                exit_reason = "SESSION_CUTOFF"
 
             # Queue close-derived reversal for a later executable observation.
             if exit_price is None and i < len(df) - 1:
@@ -801,7 +814,7 @@ def run_unified_backtest(
                     realized = round(partial_gross - paid_fees, 2)
                     open_positions.append(BacktestOpenPosition(
                         trade_id=len(trades) + 1,
-                        entry_time=current_trade["entry_time"], mark_time=curr_dt_str,
+                        entry_time=current_trade["entry_time"], mark_time=close_dt_str,
                         symbol=req.symbol, direction=direction,
                         entry_price=round(entry_price, 2), mark_price=round(bar_close, 2),
                         estimated_liquidation_price=round(exit_price, 2),
@@ -819,7 +832,11 @@ def run_unified_backtest(
                         BacktestTradeLog(
                             trade_id=len(trades) + 1,
                             entry_time=current_trade["entry_time"],
-                            exit_time=curr_dt_str,
+                            exit_time=curr_dt_str if exit_at_open else close_dt_str,
+                            exit_time_kind=("BAR_OPEN" if exit_at_open else
+                                            "INTRABAR_ASSUMED" if intrabar_exit else "BAR_CLOSE"),
+                            exit_time_lower_bound=curr_dt_str if exit_at_open or intrabar_exit else close_dt_str,
+                            exit_time_upper_bound=curr_dt_str if exit_at_open else close_dt_str,
                             symbol=req.symbol,
                             direction=direction,
                             entry_price=round(entry_price, 2),
@@ -876,7 +893,7 @@ def run_unified_backtest(
 
                 pending_entry = {
                     "direction": direction,
-                    "signal_time": curr_dt_str,
+                    "signal_time": close_dt_str,
                     "signal_bar": bar_time,
                     "stop_dist": stop_dist,
                     "target_dist": target_dist,
@@ -893,7 +910,7 @@ def run_unified_backtest(
         drawdown_pct = round(((high_water_mark - marked_equity) / high_water_mark) * 100.0, 2) if high_water_mark > 0 else 0.0
         equity_curve.append(
             EquityPoint(
-                timestamp=curr_dt_str,
+                timestamp=close_dt_str,
                 equity=marked_equity,
                 drawdown_pct=drawdown_pct,
                 high_water_mark=high_water_mark,
@@ -903,16 +920,13 @@ def run_unified_backtest(
     # ── 4. Compute Comprehensive Performance Metrics ──────────────────────────
     metrics = _compute_metrics(
         trades, initial_capital, capital,
-        start_dt=df["dt"].iloc[evaluation_index], end_dt=df["dt"].iloc[-1], equity_curve=equity_curve,
+        start_dt=df["dt"].iloc[evaluation_index], end_dt=df["close_dt"].iloc[-1], equity_curve=equity_curve,
         terminal_friction=sum(p.total_modelled_friction_inr for p in open_positions))
 
     # ── 5. Run Monte Carlo Resampling ─────────────────────────────────────────
     monte_carlo = _run_monte_carlo(trades, initial_capital) if len(trades) >= 5 else None
 
-    source_name = data_source_label or (
-        "ZERODHA_KITE" if getattr(req, "data_source", "").lower() == "kite"
-        else ("TRUEDATA_V2.6" if getattr(req, "data_source", "").lower() == "truedata" else "REAL_HISTORICAL_DATA")
-    )
+    source_name = data_source_label or "UNVERIFIED_INPUT"
 
     return UnifiedBacktestResult(
         strategy=req.strategy,
@@ -922,7 +936,7 @@ def run_unified_backtest(
         candles_evaluated=len(df) - evaluation_index,
         funding_rejections=rejected_funding,
         start_date=df["dt"].iloc[evaluation_index].isoformat(),
-        end_date=df["dt"].iloc[-1].isoformat(),
+        end_date=df["close_dt"].iloc[-1].isoformat(),
         starting_capital=initial_capital,
         ending_capital=capital,
         metrics=metrics,
@@ -961,6 +975,12 @@ def run_unified_backtest(
             (f"{expired_entries} intraday entries expired before a contiguous same-day opening "
              "within the exit deadline." if bar_interval is not None else None),
             "Signal reversals execute on the following observed open after standing opening-gap protection.",
+            "Timestamps use the Asia/Kolkata exchange clock (naive direct input assumes IST). "
+            "Candle labels are assumed opens; equity and terminal marks are dated at their closing observation. "
+            "Intrabar fills have an assumed observation window, not an exact tick timestamp. "
+            "A deadline inside a candle uses its earlier open; a missing required cutoff observation refuses.",
+            ("Provider closing timestamps were not supplied; interval-derived close times and provider "
+             "timestamp semantics remain research assumptions." if "bar_close_timestamp" not in df.columns else None),
             "Lot sizing is a research assumption: dated underlying bands or an explicit override, "
             "not archived expiry-specific contract metadata. Current instrument master is not used.",
             ("Multiple entry-date lot sizes were used; inspect each trade's lot size."

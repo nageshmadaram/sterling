@@ -11,7 +11,7 @@ from app.services.market_data.replay_history import IST, KITE_INTERVALS, histori
 log = get_logger(__name__)
 router = APIRouter(prefix="/backtest", tags=["backtest"])
 
-# ── Unified Institutional Multi-Strategy Backtest (Real Data Only) ────────────
+# ── Provider-backed history and explicitly qualified research replay ────────────
 
 @router.get("/unified/strategies")
 async def get_unified_strategies() -> List[Dict[str, Any]]:
@@ -314,12 +314,12 @@ async def run_unified_backtest_endpoint(
     request: Request,
     _user: UserContext = Depends(get_current_user),
 ) -> UnifiedBacktestResult | Dict[str, Any]:
-    """Executes an institutional backtest on real historical market data."""
+    """Runs a qualified research replay after authenticated provider history validation."""
     from app.core.rate_limit import check_backtest
     check_backtest(request)
 
     from app.engines.backtest.unified_engine import (
-        AdaptiveEdgeConfigError, LotSizeUnavailable, run_unified_backtest,
+        AdaptiveEdgeConfigError, LotSizeUnavailable, ReplayObservationUnavailable, run_unified_backtest,
     )
 
     known = {"adaptive_edge", "supertrend", "navigator", "directional", "mean_reversion", "ema_trend"}
@@ -334,6 +334,8 @@ async def run_unified_backtest_endpoint(
         result = run_unified_backtest(candles=candles, req=run_req, data_source_label=resolved_source,
                                       master_lot_sizes=master)
         return result
+    except ReplayObservationUnavailable:
+        raise HTTPException(status_code=503, detail="HISTORICAL_EXECUTION_OBSERVATION_UNAVAILABLE") from None
     except (AdaptiveEdgeConfigError, LotSizeUnavailable) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
@@ -404,7 +406,7 @@ async def run_adaptive_edge_comparison_endpoint(
     check_backtest(request)
 
     from app.engines.backtest.unified_engine import (
-        AdaptiveEdgeConfigError, LotSizeUnavailable, run_adaptive_edge_comparison,
+        AdaptiveEdgeConfigError, LotSizeUnavailable, ReplayObservationUnavailable, run_adaptive_edge_comparison,
     )
 
     if body.strategy != "adaptive_edge":
@@ -416,6 +418,8 @@ async def run_adaptive_edge_comparison_endpoint(
         return run_adaptive_edge_comparison(
             candles=candles, req=run_req, data_source_label=resolved_source, master_lot_sizes=master,
         )
+    except ReplayObservationUnavailable:
+        raise HTTPException(status_code=503, detail="HISTORICAL_EXECUTION_OBSERVATION_UNAVAILABLE") from None
     except (AdaptiveEdgeConfigError, LotSizeUnavailable) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
@@ -460,10 +464,15 @@ async def run_unified_walk_forward_endpoint(
                 registry.fail(owner, experiment_id)
             except Exception:
                 log.exception("Research experiment failure could not be recorded")
+        from app.engines.backtest.unified_engine import ReplayObservationUnavailable
+        headers = {"X-Sterling-Research-Experiment": experiment_id} if experiment_id else None
+        if isinstance(exc, ReplayObservationUnavailable):
+            raise HTTPException(status_code=503,
+                detail="HISTORICAL_EXECUTION_OBSERVATION_UNAVAILABLE", headers=headers) from None
         if isinstance(exc, ValueError):
-            raise HTTPException(status_code=422, detail=str(exc)) from exc
+            raise HTTPException(status_code=422, detail=str(exc), headers=headers) from exc
         log.warning("Walk-forward calculation failed (%s)", type(exc).__name__)
-        raise HTTPException(status_code=503, detail="Walk-forward research unavailable") from None
+        raise HTTPException(status_code=503, detail="Walk-forward research unavailable", headers=headers) from None
 
 
 @router.get("/unified/walk-forward/{experiment_id}")

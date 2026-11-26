@@ -161,3 +161,34 @@ health stayed alive at the retained installed SHA `da354780`. The original
 machine launcher checksum remained unchanged. This is a launcher-only update,
 not the deferred Arc application deployment or trading activation. Actual logs,
 source hash and host proof are in `simple-card-up/`.
+
+## Remaining implementation — observation-time and provenance repair
+
+At parent0d75f954, thirteen new canonical004/006/015/018/020/023 probes
+reproduced12fail/1pass. The generic replay consumed cutoff-candle extrema after
+its allowed boundary, used missing/next-session observations as if they supplied
+a required cutoff, timestamped close-dependent marks/equity before observation,
+accepted unsupported positional/timeframe settings and assigned the requested
+provider name to unattested directly supplied candles. These are new reproduced
+software gaps, not an assertion that all remaining work was paperwork.
+
+The replay now exits a boundary-aligned bar at its eligible close; a deadline
+inside a coarse candle uses the earlier observed open, with opening-gap standing
+protection still first. A missing required cutoff observation refuses; a stop
+that already closed before a gap remains valid. Opening, closing and assumed
+intrabar exit windows are explicit. Marks and equity use closing observations,
+including provider-validated shortened session bars. Unsupported generic
+positional/unknown frames refuse before history access; the UI disables the
+unsupported daily option, qualifies research risk instead of saying Live, and
+exports assumed exit bounds. Direct engine input defaults to UNVERIFIED_INPUT
+rather than claiming the requested provider. TrueData label semantics remain
+unestablished; no validated closing-time metadata is fabricated for it.
+
+Run/comparison/walk-forward return typed503 on missing execution observations.
+Failed walk-forward exposure remains durable in the temporary SQLite registry;
+its returned owner-bound experiment ID permits readback while another owner
+gets404. This is disposable fault-injection proof, not a broker incident receipt.
+Focused results:203backend passed,10frontend passed,production build/typecheck
+passed. Current full regression is pending. Actual repro/final logs and source
+hashes are in `arc-observation-repair/`. Existing card services, original backup,
+installed launcher and live controls were not modified by this candidate batch.

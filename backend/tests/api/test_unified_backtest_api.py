@@ -437,3 +437,61 @@ def test_generic_research_catalog_discloses_proxy_not_live_strategy():
     descriptors = {row["id"]: row for row in response.json()}
     for strategy in ("adaptive_edge", "supertrend", "navigator", "directional", "mean_reversion"):
         assert descriptors[strategy]["description"].startswith("Research proxy:")
+
+
+@pytest.mark.parametrize('route',['unified/run','adaptive-edge/compare'])
+def test_missing_replay_execution_observation_is_typed_unavailable(monkeypatch,route):
+    import pandas as pd
+    from app.api.v1.endpoints import backtest as endpoint
+    from app.engines.backtest import unified_engine as engine
+    dates=list(pd.date_range('2026-05-04 13:00',periods=20,freq='5min'))+list(pd.date_range('2026-05-04 14:50',periods=5,freq='5min'))
+    bars=[dict(timestamp=t.isoformat(),open=100.,high=101.,low=99.,close=100.,volume=1000.) for t in dates]
+    async def history(*_):return bars,'TEST_FIXTURE'
+    monkeypatch.setattr(endpoint,'_load_backtest_candles',history)
+    monkeypatch.setattr(engine,'generate_strategy_signals',lambda f,*_: (pd.Series(f.index==0),pd.Series(False,index=f.index)))
+    response=get_client().post('/api/v1/backtest/'+route,json={
+        'strategy':'adaptive_edge','symbol':'NIFTY 50','lot_size':1,'dynamic_mode':False,
+        'stop_points':20.,'target_points':20.,'session_cutoff_hour':14,'session_cutoff_min':45,
+        'strategy_params':{'strategy_version':'v1_baseline'}})
+    assert response.status_code==503,response.text
+    assert response.json()['detail']=='HISTORICAL_EXECUTION_OBSERVATION_UNAVAILABLE'
+    assert 'metrics' not in response.json()
+
+
+@pytest.mark.parametrize('timeframe',['day','mtf_confluence','unrecognised'])
+def test_generic_unsupported_timeframe_refused_before_history(monkeypatch,timeframe):
+    from app.api.v1.endpoints import backtest as endpoint
+    async def forbidden(*_):raise AssertionError('unsupported timeframe reached market access')
+    monkeypatch.setattr(endpoint,'_load_backtest_candles',forbidden)
+    response=get_client().post('/api/v1/backtest/unified/run',json={'strategy':'supertrend','timeframe':timeframe})
+    assert response.status_code==422,response.text
+
+
+def test_walk_forward_missing_observation_remains_a_failed_owner_bound_exposure(monkeypatch):
+    from uuid import uuid4
+    from app.api.v1.endpoints import backtest as endpoint
+    from app.engines.backtest import walk_forward, research_registry as registry
+    from app.engines.backtest.unified_engine import ReplayObservationUnavailable
+    from app.services import db
+    assert db.init()
+    owner=uuid4().hex
+    async def history(*_):return [],'TEST_FIXTURE'
+    def fail_after_registration(candles,body,**kwargs):
+        kwargs['register_exposure'](plan_hash='a'*64,data_hash='b'*64,
+            start='2026-05-04',end='2026-05-08',holdout_dates=['2026-05-08'])
+        raise ReplayObservationUnavailable('Missing cutoff observation for open replay position')
+    monkeypatch.setattr(endpoint,'_load_backtest_candles',history)
+    monkeypatch.setattr(walk_forward,'run_supertrend_walk_forward',fail_after_registration)
+    body=dict(replay=dict(strategy='supertrend',symbol='NIFTY',timeframe='5m',lot_size=1),
+        candidates=[dict(period1=10,mult1=1.5)],warmup_sessions=1,validation_sessions=1,
+        embargo_sessions=1,holdout_sessions=1,folds=1,min_validation_trades=1)
+    client=get_client();response=client.post('/api/v1/backtest/unified/walk-forward',json=body,headers={'X-User-Id':owner})
+    assert response.status_code==503,response.text
+    assert response.json()['detail']=='HISTORICAL_EXECUTION_OBSERVATION_UNAVAILABLE'
+    experiment=response.headers['X-Sterling-Research-Experiment']
+    saved=registry.status(owner,experiment)
+    assert saved['state']=='FAILED' and not saved['promotion_authorized']
+    readback=client.get('/api/v1/backtest/unified/walk-forward/'+experiment,headers={'X-User-Id':owner})
+    assert readback.status_code==200 and readback.json()['state']=='FAILED'
+    other=client.get('/api/v1/backtest/unified/walk-forward/'+experiment,headers={'X-User-Id':uuid4().hex})
+    assert other.status_code==404

@@ -73,3 +73,16 @@ async def test_excludes_current_unfinished_bar():
     rows, _ = await fetch(KiteHistory(today, count=22))
     assert rows[-1]["timestamp"] == today.replace(hour=10, minute=55).isoformat()
     assert len(rows) == 21
+
+
+def test_history_retains_validated_shortened_session_close_not_a_full_hour():
+    from app.services.market_data.replay_history import validate_history
+    days=[datetime(2026,11,19,9,15,tzinfo=IST),datetime(2026,11,20,9,15,tzinfo=IST),datetime(2026,11,23,9,15,tzinfo=IST)]
+    rows=[dict(timestamp=(day+timedelta(hours=i)).isoformat(),open=100,high=102,low=99,close=101,volume=10)
+          for day in days for i in range(7)]
+    result=validate_history(rows,provider='kite',symbol='NIFTY 50',timeframe='1h',
+        window_start=days[0],window_end=datetime(2026,11,23,15,30,tzinfo=IST),
+        as_of=datetime(2026,11,23,16,0,tzinfo=IST))
+    assert len(result)==21
+    assert result[-1]['timestamp']=='2026-11-23T15:15:00+05:30'
+    assert result[-1]['bar_close_timestamp']=='2026-11-23T15:30:00+05:30'

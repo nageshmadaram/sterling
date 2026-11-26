@@ -56,9 +56,10 @@ describe('UnifiedBacktestPane', () => {
     expect(screen.getByRole('status')).toHaveTextContent('DATA NOT YET VERIFIED');
     expect(screen.getByText('NIFTY 50 • SuperTrend Intraday')).toBeInTheDocument();
     expect(screen.getByText(/Execution & Risk Mode/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Dynamic \(Live\)/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Dynamic \(Research\)/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Manual Override/i })).toBeInTheDocument();
-    expect(screen.getByText(/⚡ Dynamic Risk Engine Active/i)).toBeInTheDocument();
+    expect(screen.getByText(/⚡ Modelled Risk Settings/i)).toBeInTheDocument();
+    expect(screen.getByRole('note', { name: 'Research scope' })).toHaveTextContent(/does not establish live-strategy parity or arm trading/);
     expect(screen.getByText(/Instruments & Universe Scope/i)).toBeInTheDocument();
     expect(screen.getByText(/Contracts & Expiry Specs/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Single/i })).toBeInTheDocument();
@@ -66,6 +67,17 @@ describe('UnifiedBacktestPane', () => {
     expect(screen.getByRole('button', { name: /Selected F&O/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /All F&O/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Run Backtest/i })).toBeEnabled();
+  });
+
+  it('refuses positional replay instead of submitting an unsupported timeframe', () => {
+    renderComponent();
+    const option = screen.getByRole('option', { name: '1 Day (Positional replay unavailable)' });
+    expect(option).toBeDisabled();
+    const select = option.closest('select')!;
+    fireEvent.change(select, { target: { value: 'day' } });
+    expect(screen.getByRole('button', { name: /Run Backtest/i })).toBeDisabled();
+    expect(screen.getByText(/positional replay is unavailable here/)).toBeInTheDocument();
+    expect(mockMutate).not.toHaveBeenCalled();
   });
 
   it('keeps unsupported portfolio scopes unavailable', () => {

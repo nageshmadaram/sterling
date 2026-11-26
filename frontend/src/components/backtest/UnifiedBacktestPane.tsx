@@ -148,6 +148,9 @@ export function UnifiedBacktestPane() {
   };
 
   const configurationError =
+    !['1m', '3m', '5m', '15m', '30m', '1h'].includes(timeframe)
+      ? 'Choose a supported intraday timeframe; positional replay is unavailable here.'
+      :
     !Number.isInteger(numLots) || numLots < 1 || numLots > 100
       ? 'Use a whole number from 1 to 100 lots.'
       : !Number.isInteger(lookbackDays) || lookbackDays < 3 || lookbackDays > 365
@@ -216,6 +219,9 @@ export function UnifiedBacktestPane() {
       'Trade ID',
       'Entry Time',
       'Exit Time',
+      'Exit Time Basis',
+      'Earliest Exit Time',
+      'Latest Exit Time',
       'Symbol',
       'Direction',
       'Contract',
@@ -237,6 +243,9 @@ export function UnifiedBacktestPane() {
       t.trade_id,
       t.entry_time,
       t.exit_time,
+      t.exit_time_kind ?? 'UNSPECIFIED',
+      t.exit_time_lower_bound ?? '',
+      t.exit_time_upper_bound ?? '',
       t.symbol || result.symbol,
       t.direction,
       contractType.toUpperCase(),
@@ -293,6 +302,8 @@ export function UnifiedBacktestPane() {
         <div role="status" style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, fontWeight: 600, color: 'var(--k-text)', background: 'var(--k-surface-2)', padding: '4px 10px', borderRadius: 'var(--sdl-radius-sm)' }}>
           {runMutation.isPending ? 'FETCHING HISTORICAL DATA'
             : runMutation.isError ? 'HISTORICAL BACKTEST FAILED'
+            : result?.data_source === 'UNVERIFIED_INPUT'
+            ? 'UNVERIFIED INPUT — NOT MARKET PERFORMANCE'
             : result?.data_source?.includes('REPLAY_SIM')
             ? `SYNTHETIC DATA — NOT MARKET PERFORMANCE: ${result.data_source}`
             : result ? `REPORTED HISTORICAL SOURCE: ${result.data_source}`
@@ -307,6 +318,9 @@ export function UnifiedBacktestPane() {
           <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--k-ink-1)', marginBottom: 14, display: 'flex', alignItems: 'center', gap: 6 }}>
             ⚙️ Strategy & Universe Config
           </div>
+
+          <p role="note" aria-label="Research scope">{strategies.find((item) => item.id === strategy)?.description
+            || 'Research proxy only; this does not establish live-strategy parity or arm trading.'}</p>
 
           {/* Execution Mode: Dynamic vs Manual */}
           <div style={{ marginBottom: 14 }}>
@@ -333,7 +347,7 @@ export function UnifiedBacktestPane() {
                   gap: 4,
                 }}
               >
-                <span>⚡</span> Dynamic (Live)
+                <span>⚡</span> Dynamic (Research)
               </button>
               <button
                 type="button"
@@ -639,7 +653,7 @@ export function UnifiedBacktestPane() {
                 <option value="1m">1 Minute</option>
                 <option value="30m">30 Minute</option>
                 <option value="1h">1 Hour (Trend)</option>
-                <option value="day">1 Day (Positional)</option>
+                <option value="day" disabled>1 Day (Positional replay unavailable)</option>
               </select>
             </div>
 
@@ -696,10 +710,10 @@ export function UnifiedBacktestPane() {
 
             {dynamicMode ? (
               <div style={{ background: 'rgba(240,100,40,0.06)', border: '1px solid rgba(240,100,40,0.2)', borderRadius: 'var(--sdl-radius-sm)', padding: '8px 10px', fontSize: 11, color: 'var(--k-text)', lineHeight: 1.45 }}>
-                <div style={{ fontWeight: 700, color: 'var(--k-brand)', marginBottom: 3 }}>⚡ Dynamic Risk Engine Active</div>
-                <div>• <strong>Stop Loss (SL)</strong>: Auto-calculated per bar via Dynamic ATR & Swing Pivots.</div>
+                <div style={{ fontWeight: 700, color: 'var(--k-brand)', marginBottom: 3 }}>⚡ Modelled Risk Settings</div>
+                <div>• <strong>Stop Loss (SL)</strong>: Sized from completed signal bars using ATR and swing pivots.</div>
                 <div>• <strong>Profit Target (TP)</strong>: Auto-expanded to 1:2.2+ R:R.</div>
-                <div>• <strong>Trailing SL (TSL)</strong>: Auto-locks Break-Even at 1.0R and trails at 0.8×ATR for 1:3–1:6+ runners.</div>
+                <div>• <strong>Trailing SL (TSL)</strong>: Moves on later bars using the replay rules; no live trading is armed.</div>
               </div>
             ) : (
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
@@ -1068,7 +1082,9 @@ export function UnifiedBacktestPane() {
                             <tr key={t.trade_id} style={{ borderBottom: '1px solid var(--k-hairline-3)' }}>
                               <td style={{ padding: '8px 10px', color: 'var(--k-ink-6)' }}>{t.trade_id}</td>
                               <td style={{ padding: '8px 10px' }}>{t.entry_time.replace('T', ' ').substring(5, 16)}</td>
-                              <td style={{ padding: '8px 10px' }}>{t.exit_time.replace('T', ' ').substring(5, 16)}</td>
+                              <td style={{ padding: '8px 10px' }} title={t.exit_time_kind === 'INTRABAR_ASSUMED'
+                                ? `Estimated exit between ${t.exit_time_lower_bound} and ${t.exit_time_upper_bound}; exact time is unknown.`
+                                : undefined}>{t.exit_time_kind === 'INTRABAR_ASSUMED' ? '~ ' : ''}{t.exit_time.replace('T', ' ').substring(5, 16)}</td>
                               <td style={{ padding: '8px 10px', fontWeight: 600, color: 'var(--k-text)' }}>{t.symbol || result.symbol}</td>
                               <td style={{ padding: '8px 10px', fontWeight: 700, color: t.direction === 'LONG' ? 'var(--k-green-deep)' : 'var(--k-red-crimson)' }}>
                                 {t.direction}

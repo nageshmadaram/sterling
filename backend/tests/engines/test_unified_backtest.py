@@ -284,7 +284,11 @@ def test_new_trailing_stop_not_retroactive(monkeypatch):
     bars[2].update(open=110.0, high=111.0, low=104.0, close=106.0)
     result = engine.run_unified_backtest(bars, _controlled_request())
     assert len(result.trades) == 1
-    assert result.trades[0].exit_time == bars[2]["timestamp"]
+    trade = result.trades[0]
+    assert trade.exit_time_kind == "INTRABAR_ASSUMED"
+    assert trade.exit_time_lower_bound == bars[2]["timestamp"]
+    assert pd.Timestamp(trade.exit_time) == pd.Timestamp(bars[2]["timestamp"]) + pd.Timedelta(minutes=5)
+    assert trade.exit_time_upper_bound == trade.exit_time
     assert result.trades[0].exit_price == 105.0
     assert result.trades[0].exit_reason == "TRAILING_STOP"
 
@@ -303,7 +307,7 @@ def test_end_of_data_reconciles_remaining_position(monkeypatch):
     result = engine.run_unified_backtest(bars, _controlled_request())
     assert result.trades == [] and result.metrics.total_trades == 0
     position = result.open_positions[0]
-    assert position.mark_time == bars[-1]["timestamp"]
+    assert pd.Timestamp(position.mark_time) == pd.Timestamp(bars[-1]["timestamp"]) + pd.Timedelta(minutes=5)
     assert result.ending_capital == pytest.approx(result.starting_capital + position.modelled_equity_pnl_inr)
     assert result.equity_curve[-1].equity == result.ending_capital
 
@@ -561,7 +565,7 @@ def test_terminal_mark_is_open_exposure_not_a_completed_win(monkeypatch):
     assert len(result.open_positions) == 1
     position = result.open_positions[0]
     assert position.qty == 1 and position.partial_exit_qty == 0
-    assert position.mark_time == bars[-1]['timestamp']
+    assert pd.Timestamp(position.mark_time) == pd.Timestamp(bars[-1]['timestamp']) + pd.Timedelta(minutes=5)
     assert position.modelled_realized_pnl_inr + position.modelled_unrealized_pnl_inr == pytest.approx(position.modelled_equity_pnl_inr)
     assert result.ending_capital == pytest.approx(result.starting_capital + position.modelled_equity_pnl_inr)
     assert result.metrics.net_pnl_inr == pytest.approx(position.modelled_equity_pnl_inr)
