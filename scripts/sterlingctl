@@ -131,7 +131,24 @@ USAGE
 }
 
 run_py() {
-  "$PYTHON" -c "import os, sys; sys.path.insert(0, os.path.join(os.environ['STERLING_ROOT'], 'backend')); from app.core.runtime_env import load_sterling_env; load_sterling_env(); exec(sys.stdin.read())"
+  # Pydantic's settings use a relative .env. Resolve it in the same
+  # directory as the deployed backend, irrespective of the caller's cwd.
+  # Restore cwd before executing the command so relative operator arguments
+  # retain their original meaning (e.g. maintenance-check paths).
+  "$PYTHON" -c '
+import os, sys
+backend = os.path.abspath(os.path.join(os.environ["STERLING_ROOT"], "backend"))
+sys.path.insert(0, backend)
+from app.core.runtime_env import load_sterling_env
+load_sterling_env()
+cwd = os.getcwd()
+try:
+    os.chdir(backend)
+    from app.core.config import settings
+finally:
+    os.chdir(cwd)
+exec(sys.stdin.read())
+'
 }
 
 cmd_status() {
