@@ -163,3 +163,36 @@ test('Map search Escape returns to its visible toolbar after choosing a country'
  await expect(trigger).toHaveAttribute('aria-expanded','true');await input.press('Escape');
  await expect(trigger).toBeFocused();await expect(trigger).toHaveAttribute('aria-expanded','false');
 });
+
+
+// Reproduce the hosted mobile failure: a large blank area above Explore,
+// navigation buttons that leave the previous surface visible, and the map
+// controls being covered by the mini-player.
+for(const width of [360,390,412])test(`Space TV navigation and map viewport ${width}`,async({page})=>{
+ await page.setViewportSize({width,height:800});const frame=await openPlayer(page,'tv');
+ const main=frame.locator('#main-scroll'),nav=frame.locator('.sd-discovery-nav'),explore=frame.locator('#tv-explore');
+ const send=async(action:string,value?:string)=>page.locator('#player').evaluate((el,data)=>(el as HTMLIFrameElement).contentWindow!.postMessage({type:'sterling.tv.command',...data},'*'),{action,value});
+ await send('explore');await expect(explore).toBeVisible();await expect(nav).toBeVisible();
+ await expect(nav.locator('[data-discovery-open]')).toHaveAttribute('aria-pressed','true');
+ await expect.poll(async()=>main.evaluate(el=>el.scrollTop)).toBeLessThanOrEqual(1);
+ await expect.poll(async()=>explore.evaluate(el=>{
+  const map=el.getBoundingClientRect(),bar=document.querySelector('.sd-discovery-nav')!.getBoundingClientRect();
+  return Math.abs(map.top-bar.bottom);
+ })).toBeLessThanOrEqual(12);
+ await expect.poll(async()=>explore.evaluate(el=>{
+  const map=el.getBoundingClientRect(),mini=document.querySelector('#tv-mobile-mini')!.getBoundingClientRect();
+  return map.bottom-mini.top;
+ })).toBeLessThanOrEqual(0);
+ await chooseCountry(explore,'India','in');await expect(explore.locator('.sd-detail-head h3')).toHaveText('India');
+ await nav.locator('[data-discovery-route=home]').click();await expect(explore).toBeHidden();
+ await expect(frame.locator('#catalog-section')).toBeVisible();await expect(frame.locator('.tm-feed-heading')).toHaveText('All channels');
+ await expect(nav.locator('[data-discovery-route=home]')).toHaveAttribute('aria-pressed','true');
+ await nav.locator('[data-discovery-route=telugu]').click();await expect(frame.locator('#catalog-lang-select')).toHaveValue('Telugu');
+ await send('explore');await expect(explore).toBeVisible();await send('search','BBC');
+ await expect(explore).toBeHidden();await expect(frame.locator('body')).toHaveAttribute('data-media-view','search');
+ await send('explore');await expect(explore).toBeVisible();
+ await frame.locator('#tv-mobile-nav [data-tm-action=library]').click();await expect(explore).toBeHidden();
+ await expect(frame.locator('.sps-root[data-kind=tv]')).toBeVisible();
+ await send('explore');await expect(explore).toBeVisible();await expect(frame.locator('.sps-root[data-kind=tv]')).toBeHidden();
+ await send('back');await expect(explore).toBeHidden();
+});
