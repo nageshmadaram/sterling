@@ -1,0 +1,12 @@
+{
+  "linux_permissions": true,
+  "symlinks": true,
+  "hardlinks": true,
+  "directory_fsync_and_rename": true,
+  "sqlite_wal": true,
+  "concurrent_committed_rows": 50,
+  "killed_uncommitted_write_rolled_back": true,
+  "integrity_check": "ok",
+  "two_writer_50_commit_seconds": 0.43061659899831284,
+  "filesystem_uuid": "2bc3f1c6-4c17-49cb-ae27-4f524fb95cb5"
+}

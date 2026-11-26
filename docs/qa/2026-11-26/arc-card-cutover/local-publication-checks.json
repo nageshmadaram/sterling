@@ -1,0 +1,10 @@
+{
+  "work_record_index": "PASS",
+  "git_diff_whitespace": "PASS",
+  "systemd_unit_verification": "PASS (pre-existing unrelated spice unit warning retained)",
+  "bashrc_syntax": "PASS",
+  "seven_cagr_boundary_probes": "PASS",
+  "application_source_unchanged_since_tested_933dc59b": true,
+  "canonical_register_rows": 61,
+  "secret_scan": "PASS"
+}

@@ -1,0 +1,17 @@
+{
+  "maintenance_restart_allowed": true,
+  "blockers": [],
+  "dev_simulation_only_exception": false,
+  "dev_exception_audit_file": null,
+  "running_sha": "da35478086d324173b2033c01e79681c234f8845",
+  "backup_sha": "da35478086d324173b2033c01e79681c234f8845",
+  "backup": "/run/media/nageshmadaram/STERLING-CARD/Backups/2026-11-26T092221.924313Z",
+  "restore_passed": true,
+  "restore_failures": [],
+  "local_positions": 0,
+  "unresolved_intents": 0,
+  "broker_positions": 0,
+  "safe_mode_active": true,
+  "operator_state": "HALTED",
+  "authorizes_new_entries": false
+}

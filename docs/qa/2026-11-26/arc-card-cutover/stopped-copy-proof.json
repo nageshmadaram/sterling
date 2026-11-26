@@ -1,0 +1,62 @@
+{
+  "same_version": "da35478086d324173b2033c01e79681c234f8845",
+  "original_backup": "/home/nageshmadaram/Sterling",
+  "application_dir": "/run/media/nageshmadaram/STERLING-CARD/Sterling",
+  "rebased_symlinks": [
+    ".runtime/maintenance-evidence/pr781-publish-5r4wkrvK/frontend/node_modules",
+    ".runtime/maintenance-evidence/pr808-recheck-HOlx105M/frontend/node_modules",
+    ".runtime/maintenance-evidence/pr808-Iv5coyBS/frontend/node_modules",
+    ".runtime/maintenance-evidence/candidate-9dN2a2o3/frontend/node_modules",
+    ".runtime/maintenance-evidence/candidate-9dN2a2o3/tmp/pytest-of-nageshmadaram/pytest-current",
+    ".runtime/maintenance-evidence/candidate-9dN2a2o3/tmp/pytest-of-nageshmadaram/pytest-0/test_administrator_permission_current",
+    ".runtime/maintenance-evidence/candidate-9dN2a2o3/tmp/pytest-of-nageshmadaram/pytest-0/test_native_oauth_roundtrip_ancurrent",
+    ".runtime/maintenance-evidence/candidate-9dN2a2o3/tmp/pytest-of-nageshmadaram/pytest-0/test_regrant_does_not_resurreccurrent",
+    ".runtime/maintenance-evidence/candidate-9dN2a2o3/tmp/pytest-of-nageshmadaram/pytest-0/test_connection_edit_cannot_recurrent",
+    ".runtime/maintenance-evidence/candidate-9dN2a2o3/tmp/pytest-of-nageshmadaram/pytest-0/test_expired_attempt_and_newercurrent",
+    ".runtime/maintenance-evidence/candidate-9dN2a2o3/tmp/pytest-of-nageshmadaram/pytest-0/test_native_credentials_particcurrent",
+    ".runtime/maintenance-evidence/candidate-9dN2a2o3/tmp/pytest-of-nageshmadaram/pytest-0/test_verification_rate_budget_current",
+    ".runtime/maintenance-evidence/candidate-9dN2a2o3/tmp/pytest-of-nageshmadaram/pytest-0/test_dhan_profile_verified_andcurrent",
+    ".runtime/maintenance-evidence/candidate-9dN2a2o3/tmp/pytest-of-nageshmadaram/pytest-0/test_rotating_credentials_keepcurrent",
+    ".runtime/maintenance-evidence/candidate-9dN2a2o3/tmp/pytest-of-nageshmadaram/pytest-0/test_native_authority_requirescurrent",
+    ".runtime/maintenance-evidence/candidate-9dN2a2o3/tmp/pytest-of-nageshmadaram/pytest-0/gamma-history-cachecurrent",
+    ".runtime/maintenance-evidence/candidate-9dN2a2o3/tmp/pytest-of-nageshmadaram/pytest-0/test_integration_allowlist_andcurrent",
+    ".runtime/maintenance-evidence/candidate-9dN2a2o3/tmp/pytest-of-nageshmadaram/pytest-0/test_grants_are_separate_from_current",
+    ".runtime/maintenance-evidence/candidate-9dN2a2o3/tmp/pytest-of-nageshmadaram/pytest-0/test_strong_secret_required_ancurrent",
+    ".runtime/maintenance-evidence/candidate-9dN2a2o3/tmp/pytest-of-nageshmadaram/pytest-0/test_validation_and_provider_ecurrent",
+    ".runtime/maintenance-evidence/candidate-9dN2a2o3/tmp/pytest-of-nageshmadaram/pytest-0/test_cookie_and_state_are_bothcurrent",
+    ".runtime/maintenance-evidence/candidate-9dN2a2o3/tmp/pytest-of-nageshmadaram/pytest-0/test_administrator_and_simulatcurrent",
+    ".runtime/maintenance-evidence/candidate-9dN2a2o3/tmp/pytest-of-nageshmadaram/pytest-0/test_mismatched_client_never_scurrent",
+    ".runtime/maintenance-evidence/pr781-final-2LqKLaht/frontend/node_modules",
+    ".runtime/maintenance-evidence/pr808-final-wCqYutmn/frontend/node_modules",
+    ".runtime/maintenance-evidence/pr808-final-rA3fICVG/frontend/node_modules",
+    ".runtime/maintenance-evidence/nav-visibility-YxiueG5f/frontend/node_modules",
+    ".runtime/maintenance-evidence/mobile-nav-release-ZzbeEAry/frontend/node_modules",
+    ".runtime/maintenance-evidence/mobile-final-20261124T021422Z/frontend/node_modules",
+    ".runtime/stack/published",
+    "backend/.venv"
+  ],
+  "configuration_rebased_without_settings_changes": true,
+  "units": [
+    "sterling-web.service",
+    "sterling-qa-session-probe.service",
+    "sterling-keep-awake.service",
+    "sterling-backend.service"
+  ],
+  "original_source_head": "da35478086d324173b2033c01e79681c234f8845",
+  "databases": {
+    "backend/sterling_paper.db": {
+      "sha256": "66323c549f4499f9c1e15021fadaec4c7e496bd4b06e9a0ff0a5c5ebe1ca40c5",
+      "integrity": "ok",
+      "table_count": 98,
+      "total_rows": 3247362
+    },
+    "data/snapback/prospective_main.db": {
+      "sha256": "3a90263bc68d9e7293eac2cdaa55c0c34a589053e72de55a520e2c0cff91bdf0",
+      "integrity": "ok",
+      "table_count": 25,
+      "total_rows": 766
+    }
+  },
+  "original_tracked_files_verified": 5428,
+  "source_copy_private_proof_sha256": "feb3f738398756c0461d079600b5271fda4aeb70ec9df5410f6b40ae85a2b8b8"
+}
