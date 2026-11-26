@@ -306,6 +306,13 @@ def run_intraday_causal_replay(
     trades: list[dict] = []
     opportunities = 0
     rejections: list[str] = []
+    # The baseline requires 30 contiguous completed bars, plus a subsequent
+    # bar for re-entry. Coarse intervals cannot meet that requirement before
+    # the configured entry window closes. Never label the empty tape a
+    # completed zero-opportunity economic experiment.
+    warmup_window_possible = 555 + 31 * minutes < cfg.scalp_entry_end_minute
+    if not warmup_window_possible:
+        rejections.append("SAME_SESSION_WARMUP_EXCEEDS_ENTRY_WINDOW")
     active_position = None
     active_plan = None
     active_key = None
@@ -321,7 +328,7 @@ def run_intraday_causal_replay(
     last_exit_index: dict[str, int] = {}
     cash = available_cash
 
-    for i in range(30, len(spot_bars)):
+    for i in range(30, len(spot_bars) if warmup_window_possible else 30):
         feat = build_feature_snapshot(spot_bars[: i + 1], cfg, min_warmup_bars=30)
         if feat is None:
             if active_position is not None:
@@ -565,4 +572,5 @@ def run_intraday_causal_replay(
         "target_ceiling_status": "ASSUMPTION_ONLY" if assumed_target_ceiling is not None else "UNMEASURED",
         "premium_continuation_status": "NOT_OBSERVED_RUNNER_DISABLED",
         "session_entries": session_entries,
+        "warmup_status": "POSSIBLE_NOT_DATA_CERTIFIED" if warmup_window_possible else "UNSUPPORTED_SESSION_WARMUP",
     }
