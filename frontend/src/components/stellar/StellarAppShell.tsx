@@ -14,6 +14,7 @@ import {openKiteStatusCard} from '../../store/useKiteStatusCardStore';
 import {AccountMenu} from '../AccountMenu';
 import {SterlingLogo} from '../SterlingLogo';
 import {SterlingFooter} from '../SterlingFooter';
+import {MobileWorkspaceNavigation} from './MobileWorkspaceNavigation';
 import {WORKSPACE_GLYPHS, WORKSPACE_NAMES, type Workspace} from '../WorkspaceChooser';
 import type {SessionPolicy} from '../../pages/WorkspaceRouter';
 import type {NavItem} from '../kite/KiteLayout';
@@ -22,7 +23,7 @@ import {useStellarPreferences} from './stellarPreferences';
 import {StellarCommandPalette, type StellarCommand} from './StellarCommandPalette';
 
 export type StellarDestination = Workspace | 'home' | 'hub' | 'administration' | 'github';
-type Props = {enabled?: boolean; legacyHeader?: ReactNode; current: string; session?: SessionPolicy; allowed: boolean; githubAllowed?:boolean; verifiedAt: number; onNavigate: (next: StellarDestination) => boolean | void; onChoose: () => void; children: ReactNode};
+type Props = {enabled?: boolean; legacyHeader?: ReactNode; current: string; session?: SessionPolicy; allowed: boolean; githubAllowed?:boolean; utilityInfo?:boolean; verifiedAt: number; onNavigate: (next: StellarDestination) => boolean | void; onChoose: () => void; children: ReactNode};
 const workspaceOrder: Workspace[] = ['kite','radio','tv'];
 function initialModule(): NavItem {
   const routePage=readControlPage(); if(routePage&&canOpenKiteNavigation(routePage,useExperienceOptions.getState().options))return routePage;
@@ -30,7 +31,7 @@ function initialModule(): NavItem {
   const saved=useKiteSettings.getState().defaultSection || 'dashboard';
   return canOpenKiteNavigation(saved,useExperienceOptions.getState().options)?saved:'dashboard';
 }
-export function StellarAppShell({enabled = true, legacyHeader, current, session, allowed, githubAllowed=false, verifiedAt, onNavigate, onChoose, children}: Props) {
+export function StellarAppShell({enabled = true, legacyHeader, current, session, allowed, githubAllowed=false, utilityInfo=false, verifiedAt, onNavigate, onChoose, children}: Props) {
   const preferences = useStellarPreferences();
   const navId = useId();
   const hidden = useExperienceOptions(state => state.options.navHidden);
@@ -188,14 +189,14 @@ export function StellarAppShell({enabled = true, legacyHeader, current, session,
       <div className="st-system-pulse" id="stellar-pulse-slot" role="region" tabIndex={0} aria-label="System and data status">{(current !== 'kite' || !allowed) && <><span><i className="st-status-dot" data-tone={session ? 'positive' : 'warning'}/>{session ? 'Session verified' : 'Access unverified'}</span><span>{granted.length} workspaces available</span><span className="st-pulse-tail">{verifiedAt ? `Policy checked ${Math.max(0, Math.floor((now - verifiedAt) / 1000))}s ago` : 'Awaiting policy response'}</span></>}</div>
       <div id="workspace-toolbar" className="st-media-toolbar"/>
     </header> : legacyHeader}
-    <div key="workspace-content" id={lightV2 ? 'sterling-lightv2-stage' : undefined} tabIndex={lightV2 ? -1 : undefined} className={enabled ? "st-stage" : "workspace-content-owner"}>{children}{session && (current==='home' || current==='hub') && <SterlingFooter granted={granted} administrator={session.administrator} githubAllowed={githubAllowed} onNavigate={onNavigate} onChoose={onChoose}/>}</div>
-    {current==='github'&&session&&allowed&&githubAllowed&&<nav className="st-releases-mobile-nav" aria-label="Mobile workspace navigation">
-      <button type="button" onClick={()=>navigate('hub')} aria-label="Go to workspace overview"><Glyph name="home" size={19}/><span>Home</span></button>
-      {granted.map(workspace=><button type="button" key={workspace} onClick={()=>navigate(workspace)} aria-label={`Go to ${WORKSPACE_NAMES[workspace]}`}>
-        <Glyph name={WORKSPACE_GLYPHS[workspace]} size={19}/><span>{workspace==='kite'?'KITE':workspace==='radio'?'Echo':'Space'}</span>
-      </button>)}
-      <button type="button" aria-current="page" aria-label="Releases, current page"><Glyph name="connect" size={19}/><span>Releases</span></button>
-    </nav>}
+    <div key="workspace-content" id={lightV2 ? 'sterling-lightv2-stage' : undefined} tabIndex={lightV2 ? -1 : undefined} className={enabled ? "st-stage" : "workspace-content-owner"}>{children}{session && !utilityInfo && (current==='home' || current==='hub') && <SterlingFooter granted={granted} administrator={session.administrator} githubAllowed={githubAllowed} onNavigate={onNavigate} onChoose={onChoose}/>}</div>
+    {/* One persistent footer for standalone protected pages and Stellar KITE.
+        Classic/LightV2 KITE keeps its native dock; denied pages get no nav. */}
+    {session&&allowed&&((current==='github'&&githubAllowed)||
+      current==='administration'||(current==='home'&&utilityInfo)||(current==='kite'&&enabled&&!lightV2))&&
+      <MobileWorkspaceNavigation current={current} canKite={canKite}
+        granted={granted} githubAllowed={githubAllowed}
+        activeModule={activeModule} onNavigate={navigate}/>}
     {enabled && <StellarCommandPalette open={palette} onClose={() => setPalette(false)} commands={activeCommands}/>}
   </div>;
 }

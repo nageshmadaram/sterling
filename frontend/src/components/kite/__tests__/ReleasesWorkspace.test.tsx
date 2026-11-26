@@ -17,7 +17,7 @@ vi.mock('../ReleaseTrackerPane',()=>({ReleaseTrackerPane:()=> <div data-testid="
 vi.mock('../ReleaseControlPanel',()=>({ReleaseControlPanel:()=> <div data-testid="release-control">Control body</div>}));
 
 let client:QueryClient;
-function show(){return render(<QueryClientProvider client={client}><ReleasesWorkspace/></QueryClientProvider>);}
+function show(kiteAllowed=false){return render(<QueryClientProvider client={client}><ReleasesWorkspace kiteAllowed={kiteAllowed}/></QueryClientProvider>);}
 beforeEach(()=>{
  client=new QueryClient({defaultOptions:{queries:{retry:false}}});
  mock.get.mockReset();
@@ -25,17 +25,30 @@ beforeEach(()=>{
  mock.capabilities.mockReturnValue({sections:{integrations:{visible:true},releases:{visible:true}}});
  window.history.replaceState({},'','/github');
 });
-afterEach(()=>{cleanup();client.clear();window.history.replaceState({},'','/');});
+afterEach(()=>{cleanup();client.clear();window.history.replaceState({},'','/');sessionStorage.removeItem('sterling.page.workspace.nav');});
 
 it('shows personal GitHub authorization instead of an empty PR list when disconnected',async()=>{
  mock.get.mockResolvedValue({connected:false,configured:true,can_connect:true,access_allowed:true});
- show();
+ show(true);
  expect(await screen.findByRole('heading',{name:'Connect GitHub'})).toBeVisible();
  expect(screen.getByRole('button',{name:'Connection'})).toHaveAttribute('aria-current','page');
  expect(screen.getByTestId('single-github-setup')).toBeInTheDocument();
  expect(screen.queryByTestId('pr-list')).toBeNull();
- expect(screen.getByRole('link',{name:'Release notes'})).toHaveAttribute('href','/kite?page=changelog');
+ const navigate=vi.fn((_event:Event)=>{});
+ window.addEventListener('sterling-navigate',navigate,{once:true});
+ fireEvent.click(screen.getByRole('button',{name:'Release notes'}));
+ expect(sessionStorage.getItem('sterling.page.workspace.nav')).toBe(JSON.stringify('changelog'));
+ expect(navigate).toHaveBeenCalledTimes(1);
+ expect((navigate.mock.calls[0][0] as CustomEvent).detail).toBe('kite');
  expect(mock.get).toHaveBeenCalledWith('/api/v1/ops/github-connection');
+});
+
+it('does not offer KITE release notes to a Releases-only viewer',async()=>{
+ mock.get.mockResolvedValue({connected:false,configured:true,can_connect:true,access_allowed:true});
+ show(false);
+ expect(await screen.findByRole('heading',{name:'Connect GitHub'})).toBeVisible();
+ expect(screen.queryByRole('button',{name:'Release notes'})).toBeNull();
+ expect(screen.queryByRole('link',{name:'Release notes'})).toBeNull();
 });
 it('explains that each viewer authorizes their own account without shared administrator credentials',async()=>{
  mock.get.mockResolvedValue({connected:false,configured:false,can_configure:false,access_allowed:true});

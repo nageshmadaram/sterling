@@ -1,7 +1,7 @@
 import {PageHeader} from '../../control/PageTemplate';
 import {isControlPreset} from '../../styles/controlTheme';
 import {useAppearance} from '../../appearance/store';
-import {useEffect} from 'react';
+import {useEffect,useRef} from 'react';
 import {useQueryClient} from '@tanstack/react-query';
 import {Glyph} from '../../art/glyphs/Glyph';
 import {useView, useViewStore} from '../../store/useViewStore';
@@ -18,6 +18,10 @@ import {StellarKitePulse} from './StellarKitePulse';
 import {moduleLabel, stellarModule} from './stellarNavigation';
 import {useStellarPreferences, WORKBENCH_VIEWS, type WorkbenchView} from './stellarPreferences';
 import {StellarBadge, StellarSegmented} from './StellarUI';
+import {MOBILE_BAR_ITEMS,canOpenKiteNavigation,useExperienceOptions} from '../../store/useExperienceOptions';
+import {FOOTER_TARGET_EVENT,PENDING_FOOTER_TARGET} from './MobileWorkspaceNavigation';
+import {useMobileBackLayer} from '../../hooks/useMobileBackLayer';
+import type {NavItem} from '../kite/KiteLayout';
 
 
 const views = [
@@ -41,9 +45,23 @@ export function StellarKiteLayout({activeNav, mainViewTitle, onNavClick, sidebar
   const simulation = useSimStatus();
   const replayOpen = useReplayStore(state => state.open);
   const view = mainViewTitle ? 'overview' : preferences.view;
+  // A workbench tab is a nested view, not a workspace exit. Android/browser
+  // Back from Signals/Watchlist/Terminal/Replay returns to KITE Home first.
+  useMobileBackLayer(!mainViewTitle&&view!=='overview',()=>{
+    if(view==='replay')useReplayStore.getState().setOpen(false);
+    useStellarPreferences.getState().update({view:'overview'});
+  },`stellar-workbench-${view}`);
   const title = mainViewTitle || moduleLabel(activeNav);
   const module = stellarModule(activeNav);
-  useEffect(() => {preferences.update({view:'overview'});}, [activeNav]);
+  const pendingFooterView=useRef<WorkbenchView|null>(null);
+  useEffect(() => {
+    // A KITE module change normally selects Overview; a footer shortcut from
+    // a utility page explicitly asks for a different, named KITE workbench view.
+    const requested=pendingFooterView.current;
+    pendingFooterView.current=null;
+    preferences.update({view:requested&&activeNav==='dashboard'?requested:'overview'});
+    if(requested==='replay'&&activeNav==='dashboard')useReplayStore.getState().setOpen(true);
+  }, [activeNav]);
   useEffect(() => {
     const change = (event: Event) => {
       const next = (event as CustomEvent).detail;
@@ -59,6 +77,40 @@ export function StellarKiteLayout({activeNav, mainViewTitle, onNavClick, sidebar
     return () => {window.removeEventListener('stellar-workbench-view', change);window.removeEventListener('stellar-refresh-workspace', refresh);window.removeEventListener('kite-focus-main-pane', focus);window.removeEventListener('kite-toggle-replay-dock', replay);};
   }, [queryClient]);
   useEffect(() => {if (!replayOpen && useStellarPreferences.getState().view === 'replay') preferences.update({view:'overview'});}, [replayOpen]);
+  // The shared footer is outside KITE's scroll surface. Route its intents
+  // into the already-mounted KITE owner; no full-page navigation or reload.
+  useEffect(()=>{
+    const supported=new Set<string>(MOBILE_BAR_ITEMS.map(([id])=>id));
+    const go=(event:Event)=>{
+      const target=(event as CustomEvent<string>).detail;
+      if(!supported.has(target))return;
+      if(target==='dashboard'){
+        onNavClick('dashboard');
+        useStellarPreferences.getState().update({view:'overview'});
+      }else if(WORKBENCH_VIEWS.includes(target as WorkbenchView)){
+        const next=target as WorkbenchView;
+        if(activeNav!=='dashboard'){
+          pendingFooterView.current=next;
+          if(onNavClick('dashboard')===false)pendingFooterView.current=null;
+        }else{
+          useStellarPreferences.getState().update({view:next});
+          if(next==='replay')useReplayStore.getState().setOpen(true);
+        }
+      }else if(canOpenKiteNavigation(target,useExperienceOptions.getState().options)){
+        onNavClick(target as NavItem);
+        useStellarPreferences.getState().update({view:'overview'});
+      }
+    };
+    window.addEventListener(FOOTER_TARGET_EVENT,go);
+    // A user arriving from Releases selected a footer destination before
+    // the KITE module was mounted. Consume once, after registration.
+    try{
+      const pending=sessionStorage.getItem(PENDING_FOOTER_TARGET);
+      sessionStorage.removeItem(PENDING_FOOTER_TARGET);
+      if(pending)go(new CustomEvent(FOOTER_TARGET_EVENT,{detail:pending}));
+    }catch{}
+    return()=>window.removeEventListener(FOOTER_TARGET_EVENT,go);
+  },[onNavClick,activeNav]);
   const selectView = (next: WorkbenchView) => {preferences.update({view:next}); if (next === 'replay') useReplayStore.getState().setOpen(true);};
   const selectBook = (next: 'live' | 'simulation') => {
     if (next === book || (next === 'simulation' && !simulation.isSuccess)) return;
