@@ -10,6 +10,7 @@ Implements Specification 02:
 from __future__ import annotations
 
 import math
+from decimal import Decimal, ROUND_CEILING
 from typing import Any, Dict, Optional, Tuple
 
 from app.engines.snapback.config import SnapbackConfig
@@ -107,7 +108,11 @@ def build_trade_plan(
     now_ms: int = 0,
 ) -> TradePlan:
     """Build a cost-aware TradePlan subject to cash and session risk constraints."""
-    if not setup.is_eligible or lot_size <= 0 or ask_entry <= 0:
+    if (
+        not setup.is_eligible or lot_size <= 0
+        or not all(math.isfinite(value) for value in (ask_entry, bid_exit, tick_size))
+        or not 0 < bid_exit <= ask_entry or tick_size <= 0
+    ):
         return TradePlan(
             plan_id=f"plan_rejected_{now_ms}",
             setup_id=setup.setup_id,
@@ -129,7 +134,11 @@ def build_trade_plan(
     cost_1lot = calculate_cost_estimate(lot_size, ask_entry, bid_exit, cfg, tick_size=tick_size)
     stop_points = cfg.scalp_stop_points
     req_target = calculate_required_target(stop_points, cost_1lot.cost_per_unit_points, cfg.scalp_min_net_rr)
-    effective_target = max(cfg.scalp_target_points, req_target)
+    # A nearest-tick round can reduce required net reward/risk. Round the
+    # minimum distance up, then check the ceiling against the executable grid.
+    tick = Decimal(str(tick_size))
+    minimum = Decimal(str(max(cfg.scalp_target_points, req_target)))
+    effective_target = float((minimum / tick).to_integral_value(rounding=ROUND_CEILING) * tick)
     feasibility = evaluate_feasibility(effective_target, feasible_ceiling)
 
     # 2. Risk per trade calculation
@@ -139,7 +148,7 @@ def build_trade_plan(
     single_lot_risk = (stop_points * lot_size) + cost_1lot.total_round_trip_cost
     single_lot_cash = (ask_entry * lot_size) + cost_1lot.total_round_trip_cost
 
-    if single_lot_risk > allowed_risk or single_lot_cash > available_cash or feasibility == "UNATTAINABLE":
+    if single_lot_risk > allowed_risk or single_lot_cash > available_cash or feasibility != "FEASIBLE":
         return TradePlan(
             plan_id=f"plan_unaffordable_{now_ms}",
             setup_id=setup.setup_id,
@@ -170,7 +179,7 @@ def build_trade_plan(
         setup_id=setup.setup_id,
         selected_contract_symbol=contract_symbol,
         requested_target_points=cfg.scalp_target_points,
-        effective_target_points=round(effective_target / tick_size) * tick_size,
+        effective_target_points=effective_target,
         feasible_target_ceiling=feasible_ceiling,
         initial_stop_points=stop_points,
         quantity=quantity,
