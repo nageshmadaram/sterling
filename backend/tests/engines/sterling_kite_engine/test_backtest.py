@@ -255,12 +255,15 @@ def test_synthetic_enters_next_open_and_marks_at_calendar_horizon(monkeypatch):
         cfg=SterlingKiteEngineConfig(), trail_target="fast", qty=1,
         costs=bt.OptionCosts(), starting_capital=1000, iv=0.18,
         dte_days=0.5, bars_per_day=6, moneyness_offset_pct=0)
-    assert len(result.trades) == 1
-    trade = result.trades[0]
-    assert trade.entry_ms == ts[signal_i + 1]
+    assert result.trades == []
+    assert result.stats.trades == 0
+    assert len(result.unresolved_positions) == 1
+    mark = result.unresolved_positions[0]
+    assert mark["entry_ms"] == ts[signal_i + 1]
     assert calls[0]["spot"] == 105.0 and calls[0]["strike"] == 100.0
-    assert trade.exit_ms == ts[signal_i + 1] + 12 * 3600000
-    assert trade.exit_reason == "model horizon mark"
+    assert mark["mark_ms"] == ts[signal_i + 1] + 12 * 3600000
+    assert mark["reason"] == "model horizon mark"
+    assert mark["verified_fill"] is False
     assert calls[1]["dte_days"] == 0.0
 
 
@@ -280,11 +283,16 @@ def test_premium_replay_final_close_signal_retains_terminal_mark(monkeypatch):
         timestamps_ms=ts, premium_open=o, premium_high=h, premium_low=l, premium_close=c,
         cfg=SterlingKiteEngineConfig(), trail_target="fast", qty=1,
         costs=bt.OptionCosts(), starting_capital=1000)
-    assert len(result.trades) == 1
-    assert result.trades[0].entry_ms == ts[signal_i + 1]
-    assert result.trades[0].exit_ms == ts[-1]
-    assert "series-end mark" in result.trades[0].exit_reason
-    assert result.stats.final_capital == pytest.approx(1000 + result.trades[0].net_pnl)
+    assert result.trades == []
+    assert result.stats.trades == 0
+    assert len(result.unresolved_positions) == 1
+    mark = result.unresolved_positions[0]
+    assert mark["entry_ms"] == ts[signal_i + 1]
+    assert mark["mark_ms"] == ts[-1]
+    assert "series-end mark" in mark["reason"]
+    assert mark["modeled_liquidation_pnl"] < 0
+    assert result.stats.final_capital == pytest.approx(1000)
+    assert result.authoritative_profitability is False
 
 
 def test_synthetic_rejects_duplicate_timestamps(monkeypatch):
@@ -369,3 +377,30 @@ def test_policy_session_cap_refuses_without_inspecting_prices():
         cash_signal=False, entries_by_day={now.date(): 3}, rejections=rejections)
     assert (index, reason, day) == (None, "mode_daily_entry_cap", now.date())
     assert rejections == {"mode_daily_entry_cap": 1}
+
+
+def test_native_replay_cost_schedule_uses_resolved_exchange():
+    from types import SimpleNamespace
+    from app.services.kite_engine.backtest_service import _costs
+    from app.services.snapback_costs_v2 import EXCHANGE_TXN
+
+    req = SimpleNamespace(slippage_pct=None, brokerage_per_order=None)
+    nfo, bfo = _costs(req, "NFO"), _costs(req, "BFO")
+    assert nfo.exchange_txn_pct == EXCHANGE_TXN[("NFO", "OPTIONS")]
+    assert bfo.exchange_txn_pct == EXCHANGE_TXN[("BFO", "OPTIONS")]
+    assert nfo.round_trip(100, 110, 50) != bfo.round_trip(100, 110, 50)
+    with pytest.raises(KeyError):
+        _costs(req, "UNKNOWN")
+
+
+def test_terminal_valuation_survives_api_model():
+    from app.services.kite_engine.backtest_service import _run_dict
+    from app.engines.sterling_kite_engine.schemas import BacktestRunModel
+
+    trade = bt.BacktestTrade(1000, 2000, "long", 100, 90, 1, -10, 40, -50, 1, "series-end mark")
+    run = bt.BacktestRun(mode="real", caveat="", unresolved_positions=[bt._terminal_valuation(trade)])
+    result = BacktestRunModel.model_validate(_run_dict(run))
+    assert result.trades == []
+    assert result.unresolved_positions[0].modeled_liquidation_pnl == -50
+    assert result.unresolved_positions[0].verified_fill is False
+    assert result.authoritative_profitability is False
