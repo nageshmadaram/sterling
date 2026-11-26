@@ -286,6 +286,7 @@ def run_intraday_causal_replay(
     active_plan = None
     active_key = None
     active_session = None
+    last_quote_ms = None
     unresolved_reason = None
     quote_gaps = 0
     session_losses: dict[str, float] = {}
@@ -306,6 +307,8 @@ def run_intraday_causal_replay(
             quote, reason = _replay_observed_quote(
                 option_quotes, ts_ms, symbol, active_position.side, active_key
             )
+            if quote is not None and quote["timestamp_ms"] <= last_quote_ms:
+                quote, reason = None, "QUOTE_NOT_NEW_SINCE_PREVIOUS_OBSERVATION"
             if quote is None:
                 quote_gaps += 1
                 unresolved_reason = reason
@@ -313,6 +316,7 @@ def run_intraday_causal_replay(
                 # A gap can hide a stop/target crossing. Do not continue a
                 # falsely precise trajectory from a later quote.
                 break
+            last_quote_ms = quote["timestamp_ms"]
             current_bid = float(quote["bid"])
             active_position, exit_reason = advance_position_lifecycle(
                 active_position, current_bid, bar, cfg, now_ms=ts_ms,
@@ -411,6 +415,7 @@ def run_intraday_causal_replay(
             active_position, target_price=ask_entry + plan.effective_target_points
         )
         active_plan, active_key, active_session = plan, key, session
+        last_quote_ms = quote["timestamp_ms"]
         # The single-position replay now owns the exposure; the pending
         # reservation is no longer needed. No additional entries while open.
         risk_mgr.release_reservation(res.reservation_id)
