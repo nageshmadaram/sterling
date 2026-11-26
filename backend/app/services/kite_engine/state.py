@@ -277,7 +277,13 @@ def _persist_breaker(uid: str, brk: DrawdownCircuitBreaker,
         "updated_ms": int(time.time() * 1000),
     })
     try:
-        db.set_config_strict(_BREAKER_KEY.format(uid=uid), payload)
+        key = _BREAKER_KEY.format(uid=uid)
+        db.set_config_strict(key, payload)
+        # A successful write call is insufficient if the record is absent,
+        # stale, or unreadable on immediate read-back. Do not admit exposure
+        # until the exact durable safety state has been observed.
+        if db.get_config_strict(key, default=None) != payload:
+            raise ValueError("drawdown breaker write could not be verified")
     except Exception as exc:  # noqa: BLE001 - caller MUST block new entries
         raise BreakerStorageError("drawdown breaker persistence failed") from exc
 
