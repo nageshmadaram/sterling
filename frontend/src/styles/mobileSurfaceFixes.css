@@ -1667,3 +1667,44 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
   .kite-pcr .kp-desk-route .sx-route-breadcrumb__link,
   .kite-pcr .kp-desk-route .sx-route-breadcrumb__current{font-size:11px}
 }
+
+
+/* One Arc-derived breadcrumb treatment for Classic workspace surfaces.
+   Keep the existing header height and media toolbar/iframe ownership. */
+.workspace-shell .workspace-header > .workspace-header-route {
+  display:flex!important;flex:1 1 auto!important;min-width:0!important;max-width:none!important;
+  padding:0!important;overflow:hidden!important;align-items:center;
+}
+.workspace-shell .workspace-header-route > .sx-route-breadcrumb {
+  flex:1 1 auto;min-width:0;max-width:100%;flex-wrap:nowrap;overflow-x:auto;
+  order:0;white-space:nowrap;scrollbar-width:none;
+}
+.workspace-shell .workspace-header-route .sx-route-breadcrumb__link {
+  border:0;background:transparent;color:inherit;font-weight:550;
+  padding:8px 5px;min-height:38px;border-radius:3px;
+}
+.workspace-shell .workspace-header-route .sx-route-breadcrumb__link:hover {text-decoration:underline}
+.workspace-shell .workspace-header-route .sx-route-breadcrumb__current {font-weight:750}
+@media(max-width:900px){
+  /* Match Arc's compact, icon-only Home crumb. The accessible name remains Home. */
+  .workspace-shell .sx-route-breadcrumb{gap:2px;min-height:36px}
+  .workspace-shell .sx-route-breadcrumb :is(.sx-route-breadcrumb__link,.sx-route-breadcrumb__current){
+    display:inline-flex;align-items:center;gap:5px;min-height:36px;padding:6px 3px;
+    font-family:inherit;font-size:12px;font-weight:600;line-height:18px;white-space:nowrap;
+  }
+  .workspace-shell .sx-route-breadcrumb__separator{margin-inline:3px;opacity:.55}
+  .workspace-shell .sx-route-breadcrumb__link:has(.sx-route-breadcrumb__home-label){
+    justify-content:center;min-width:40px;min-height:40px;padding:6px 9px;
+  }
+  .workspace-shell .sx-route-breadcrumb :is(.sx-route-breadcrumb__link,.sx-route-breadcrumb__current) svg{
+    width:16px;height:16px;flex:0 0 auto;
+  }
+  .workspace-shell .sx-route-breadcrumb__home-label{
+    position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;
+    clip:rect(0,0,0,0);white-space:nowrap;border:0;
+  }
+  .workspace-shell .workspace-header-route .sx-route-breadcrumb{flex-basis:auto}
+}
+@media(max-width:700px){
+  .workspace-shell .sx-route-breadcrumb :is(.sx-route-breadcrumb__link,.sx-route-breadcrumb__current){font-size:11px}
+}
