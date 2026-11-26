@@ -331,7 +331,7 @@ async def observe_once(
              severity="WARNING",
              detail=f"Observed outbound IP {ip}. New entries remain blocked until the operator "
                     "confirms this address is whitelisted at Zerodha and registers it with "
-                    "sterlingctl egress accept <ip>.")
+                    "sterlingctl egress accept <ip> --ack-broker-whitelist.")
         return ObservationOutcome('awaiting_registration', ip, '', _STATE.last_detail)
 
     await asyncio.to_thread(record)
@@ -352,8 +352,8 @@ async def observe_once(
     _STATE.last_ip, _STATE.last_ok_at = ip, moment.isoformat()
     _STATE.consecutive_failures = 0
     _STATE.mismatch_alerted = True
-    how = ("Update STERLING_STATIC_EGRESS_IP and restart"
-           if source == "environment" else f"Run: sterlingctl egress accept {ip}")
+    how = ("Update the broker-approved STERLING_STATIC_EGRESS_IP and perform a controlled restart"
+           if source == "environment" else f"Run: sterlingctl egress accept {ip} --ack-broker-whitelist")
     emit(key=f"egress-changed:{registered}:{ip}:{_ist_day(moment)}", event_type="STATIC IP",
          title="ALL STRATEGIES", severity="CRITICAL",
          detail=f"Outbound IP changed: {registered} -> {ip}. Kite will refuse orders until the "
