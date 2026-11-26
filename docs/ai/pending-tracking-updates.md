@@ -766,3 +766,46 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
   "reconciliation": "When production tracker access is explicitly authorized, update existing f4b6a29494f7 with these results and read back. Preserve this deferred record."
 }
 ```
+
+## Arc breaker durable read-back — 27 November 2026
+
+```sterling-work-record
+{
+  "id": "pending:arc-breaker-durable-readback-20261127",
+  "status": "pending",
+  "title": "Arc drawdown breaker durable read-back",
+  "branch": "fix/arc-breaker-durable-readback-20261127",
+  "goal": "Prevent new entry admission when persistence of drawdown safety state cannot be verified.",
+  "scope": "SuperTrend breaker state and regression cases, temporary SQLite component probe. No production or broker changes.",
+  "blocker": "Authenticated Sterling tracker and exact application execution environment are unavailable; GitHub jobs have no recorded steps.",
+  "plan": [
+    "Verify exact persisted payload before admitting new exposure.",
+    "Exercise initial, peak and HALT storage failures and normal restart paths.",
+    "Run full application acceptance before closure."
+  ],
+  "verification": [
+    "Inspect immutable before/after receipt and regression cases.",
+    "Execute locked application suite and verify protective exit continuity.",
+    "Reconcile the actual live To-do when authorized host access is available."
+  ],
+  "validation": [
+    "Isolated probe: before 3/8, after 8/8; actual risk class, matched source fragments and temporary SQLite adapter.",
+    "Five new full application parameter cases authored, not executed.",
+    "CI log retrieval returned BlobNotFound; no release certification."
+  ],
+  "reconciliation": "Find or create matching Arc To-do on authenticated host, save the evidence and actual status, read back genuine ID and update this record without inventing a tracker receipt."
+}
+```
+
+Todo ID: pending:arc-breaker-durable-readback-20261127
+Tracking status: unavailable
+Tracking record: docs/ai/pending-tracking-updates.md
+User summary: Require verified persistent drawdown state before admitting new SuperTrend exposure.
+User detail: Missing, stale or unreadable read-back refuses new entries and invokes the existing storage fault halt path.
+User detail: Eight isolated before/after cases: 3/8 before, 8/8 after; five application regression parameter cases authored.
+Why it matters: A silently lost peak or HALT write must not grant new exposure after a storage failure.
+Verification: 1. Inspect the before/after receipt and immutable source refs. 2. Run backend/tests/services/test_kite_engine_risk_persistence.py in an isolated, locked checkout and expect no failures. 3. Verify actual durable halt and protective exits under fault injection without live orders.
+Validation: Executed isolated Python 3.13.5/SQLite 3.46.1 component probe: 8/8 pass after versus 3/8 before; halt requests spied, actual durable halt and full application suite not executed. CI jobs have no reported steps; log unavailable.
+Delivery status: Draft PR #867; no deployment or live-entry authorization. Issue #383 stays open pending integrated acceptance.
+
+Evidence: [before-after probe](https://github.com/nageshmadaram/sterling/blob/8aed4f40088d1a7c208e041895908bf182b2822f/docs/qa/2026-11-27/arc-breaker-readback-verification.md).
