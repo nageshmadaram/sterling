@@ -8,11 +8,13 @@ that is a protection question, not an accounting one.
 from __future__ import annotations
 
 import asyncio
+import inspect
 import time
 from dataclasses import fields
 from datetime import datetime, timedelta, timezone
 
 from app.core.logging import get_logger
+from app.core.quantities import exact_quantity
 from app.services.kite_engine import execution_lease, fill_ledger
 from app.services.kite_engine import lifecycle_alerts as _alerts
 from app.services.kite_engine import order_journal as journal, positions, state
@@ -53,8 +55,12 @@ def register_pending(intent, order_id: str) -> positions.OpenPosition:
         if prior.exchange != intent.exchange or positions.broker_product(prior.product) != product:
             raise ValueError("position_journal_identity_mismatch")
         return prior
+    if prior and prior.opened_ms > intent.created_ms:
+        raise ValueError("position_journal_generation_mismatch")
     if prior and prior.status in (positions.OPEN, positions.PENDING):
         raise ValueError("live_scale_in_or_account_collision")
+    if prior and (prior.gtt_id or prior.protection_pending):
+        raise ValueError("previous_position_protection_unresolved")
     allowed = {f.name for f in fields(positions.OpenPosition)}
     payload = {k: v for k, v in intent.payload.items() if k in allowed}
     payload.update(uid=intent.uid, account_id=intent.account_id, product=product,
@@ -95,6 +101,8 @@ async def _protect(client, p) -> None:
         # the claim first and re-arms from there.
         return
     account_id = str(getattr(p, "account_id", "") or "")
+    if account_id and _unsettled_exit_exists(p.uid, account_id, p.symbol, p.exchange):
+        return  # canonical exit may be live before the registry claim is projected
     if not account_id:
         await _place_protection(client, p)   # paper: no broker to race for
         return
@@ -108,7 +116,7 @@ async def _protect(client, p) -> None:
                           f"{p.symbol}: another engine process is arming protection; "
                           f"not placing a second trigger")
                 return
-            await _place_protection(client, p)
+            await _place_protection(client, p, lease_token=token)
     except Exception as exc:  # noqa: BLE001
         state.log(p.uid, "order_failed",
                   f"{p.symbol}: protection ownership cannot be established ({exc}); "
@@ -197,7 +205,19 @@ def _halt_new_entries_after_protection_failure(client, p, reason: str) -> None:
         )
 
 
-async def _place_protection(client, p) -> None:
+def _protection_snapshot(p) -> tuple:
+    """Broker request identity, including pending and exit state."""
+    return (p.uid, p.account_id, p.symbol, p.exchange, positions.broker_product(p.product),
+            p.order_id, p.opened_ms, p.status, p.gtt_id, p.qty, p.direction,
+            p.stop_premium, p.target_premium, p.stop_mode, p.exit_order_id,
+            p.protection_pending, p.protection_pending_ms)
+
+
+def _protection_current(p, expected) -> bool:
+    return positions.get(p.uid, p.symbol) is p and _protection_snapshot(p) == expected
+
+
+async def _place_protection(client, p, *, lease_token=None, reference_price=None, previous_stop=None) -> None:
     """Arm or resize the broker trigger. Caller owns the protection lease."""
     from app.services.kite_engine import protective_stop as stops
 
@@ -206,7 +226,27 @@ async def _place_protection(client, p) -> None:
         state.log(p.uid, "order_failed", f"{p.symbol}: protection product identity unknown; no trigger sent")
         return
 
-    ref_last_price = float(getattr(p, "current_price", None) or p.fill_price or p.entry_premium or 0.0)
+    if (client is None or p.status != positions.OPEN or p.qty <= 0
+            or p.exit_order_id or (p.account_id and account_id(client) != p.account_id)):
+        return
+    generation = (p.account_id, p.order_id, p.opened_ms, p.exchange, product)
+    requested = _protection_snapshot(p)
+
+    def check_lease():
+        if p.account_id:
+            positions.verify_current(p.uid)
+            if not execution_lease.renew(execution_lease.PROTECTION, account_id=p.account_id,
+                                         uid=p.uid, symbol=p.symbol, owner=lease_token):
+                raise RuntimeError("protection_lease_expired")
+    def check_request(expected):
+        check_lease()
+        if (not _protection_current(p, expected) or p.exit_order_id
+                or (p.account_id and _unsettled_exit_exists(p.uid, p.account_id, p.symbol, p.exchange))):
+            raise RuntimeError("protection_request_stale")
+
+    check_request(requested)
+    ref_last_price = float(reference_price if reference_price is not None else
+                           getattr(p, "current_price", None) or p.fill_price or p.entry_premium or 0.0)
 
     kwargs = dict(
         tradingsymbol=p.symbol,
@@ -233,7 +273,12 @@ async def _place_protection(client, p) -> None:
             p.protection_pending = True
             p.protection_pending_ms = int(time.time() * 1000)
             positions.persist_strict(p.uid)
-            if not await stops.move_stop(client, trigger_id=p.gtt_id, **kwargs):
+            submitted = _protection_snapshot(p)
+            check_request(submitted)
+            moved = await stops.move_stop(client, trigger_id=p.gtt_id,
+                                          before_submit=lambda: check_request(submitted), **kwargs)
+            check_request(submitted)
+            if moved is not True:
                 p.protection_pending = True
                 positions.persist_strict(p.uid)
                 _alerts.emit(
@@ -245,13 +290,14 @@ async def _place_protection(client, p) -> None:
                     event_type="PROTECTION FAILED",
                     title=p.symbol,
                     detail=_alerts.build_detail(
-                        **_alerts.stop_fields(p), qty=p.qty,
+                        **_alerts.stop_fields(p), qty=p.qty, tsl_from=previous_stop,
                         reason=(f"Broker GTT #{int(p.gtt_id)} update not confirmed; "
                                 "new entries must remain halted")),
                     severity="CRITICAL",
                 )
             else:
                 p.protection_pending = False
+                p.protection_pending_ms = 0
                 positions.persist_strict(p.uid)
                 _alerts.emit(
                     p.uid,
@@ -268,22 +314,49 @@ async def _place_protection(client, p) -> None:
                         notes=[f"GTT #{int(p.gtt_id)}"]),
                 )
             return
+        submitted = None
+
         def record_submission():
+            nonlocal submitted
+            check_request(requested)
             p.protection_pending = True
             p.protection_pending_ms = int(time.time() * 1000)
             positions.persist_strict(p.uid)  # durable before the broker write
+            submitted = _protection_snapshot(p)
+            check_request(submitted)
 
         recorder = _PlaceGttRecorder(client)
         gid = await stops.place_stop(recorder, **kwargs, before_submit=record_submission)
+        try:
+            check_request(submitted if submitted is not None else requested)
+            if gid and submitted is None:
+                raise RuntimeError("protection_ack_without_durable_submission")
+        except RuntimeError:
+            # A known late id may still act. Keep it attached only to the
+            # same position generation; never call a stale acknowledgement healthy.
+            try:
+                check_lease()
+                if (gid and submitted is not None and positions.get(p.uid, p.symbol) is p
+                        and not p.gtt_id and generation == (p.account_id, p.order_id,
+                            p.opened_ms, p.exchange, positions.broker_product(p.product))):
+                    p.gtt_id = int(gid)
+                    p.protection_pending = True
+                    p.protection_pending_ms = p.protection_pending_ms or int(time.time() * 1000)
+                    positions.persist_strict(p.uid)
+            finally:
+                _halt_new_entries_after_protection_failure(client, p, "stale protection acknowledgement")
+            raise
         if not gid and recorder.error is not None and _is_definitive_refusal(recorder.error):
             # The broker provably created nothing (a 4xx, or the request never left
             # this process): there is no unknown outcome to protect against, and a
             # latched flag would block every exit and every retry for good.
             p.protection_pending = False
+            p.protection_pending_ms = 0
             positions.persist_strict(p.uid)
         if gid:
             p.gtt_id = int(gid)
             p.protection_pending = False
+            p.protection_pending_ms = 0
             positions.persist_strict(p.uid)
             _journal.st_protection(p.uid, p)
             _alerts.emit(
@@ -319,6 +392,69 @@ async def _place_protection(client, p) -> None:
             )
 
 
+async def tighten_protection(client, p, new_stop: float) -> bool:
+    """Ratchet a known trigger through the same authority as placement and recovery.
+
+    A desired stop and the uncertainty fence are persisted together. A failed
+    modify leaves reconciliation pending, not a claim that the new level is live.
+    No unknown trigger is adopted and no replacement is placed by this path.
+    """
+    from contextlib import nullcontext
+    from math import isfinite
+
+    if (client is None or not isfinite(new_stop) or new_stop <= 0
+            or not p.gtt_id or p.status != positions.OPEN or p.qty <= 0
+            or p.protection_pending or p.exit_order_id):
+        return False
+    if _live_like(client) and not p.account_id:
+        return False
+    if p.account_id and str(getattr(client, "_account_id", "")) != p.account_id:
+        return False
+    lease = (execution_lease.guard(execution_lease.PROTECTION, account_id=p.account_id,
+                                   uid=p.uid, symbol=p.symbol) if p.account_id
+             else nullcontext("paper"))
+    try:
+        with lease as token:
+            if token is None:
+                return False
+            if p.account_id:
+                positions.verify_current(p.uid)
+                if (_unsettled_exit_exists(p.uid, p.account_id, p.symbol, p.exchange)
+                        or not execution_lease.renew(execution_lease.PROTECTION,
+                            account_id=p.account_id, uid=p.uid, symbol=p.symbol, owner=token)):
+                    return False
+            if (positions.get(p.uid, p.symbol) is not p or p.status != positions.OPEN
+                    or p.exit_order_id or p.protection_pending or not p.gtt_id
+                    or p.qty <= 0 or not positions.broker_product(p.product)):
+                return False
+            if not (new_stop < p.stop_premium if p.direction == "short"
+                    else new_stop > p.stop_premium):
+                return False
+            previous_stop = p.stop_premium
+            p.stop_premium = float(new_stop)
+            p.protection_pending = True
+            p.protection_pending_ms = int(time.time() * 1000)
+            positions.persist_strict(p.uid)
+            # Paper transport uses the caller's quote as reference; real
+            # transport always obtains its own fresh quote before sending.
+            ref = None
+            if not _live_like(client):
+                key = f"{p.exchange}:{p.symbol}"
+                quotes = await client.get_ltp([key])
+                ref = float((quotes.get(key) or {}).get("last_price") or 0)
+                if not isfinite(ref) or ref <= 0:
+                    return False
+            await _place_protection(client, p, lease_token=token if p.account_id else None,
+                                    reference_price=ref, previous_stop=previous_stop)
+            return (positions.get(p.uid, p.symbol) is p and p.status == positions.OPEN
+                    and p.stop_premium == new_stop and bool(p.gtt_id)
+                    and not p.protection_pending and not p.exit_order_id)
+    except Exception as exc:
+        state.log(p.uid, "order_failed", f"{p.symbol}: trail reconciliation required ({exc})")
+        _halt_new_entries_after_protection_failure(client, p, "trail update unconfirmed")
+        return False
+
+
 def exchange_ms(order: dict) -> int:
     """Epoch ms the EXCHANGE stamped on this event, or 0 when it did not.
 
@@ -338,6 +474,51 @@ def exchange_ms(order: dict) -> int:
         return 0
 
 
+async def _settle_order_charge_quote(client, *, uid: str, aid: str, symbol: str,
+                                    exchange: str, order_id: str, order: dict):
+    """One order-scoped broker cost quote, not a contract note or cash debit."""
+    import math
+    if client is None or not _live_like(client) or account_id(client) != aid:
+        return None
+    charges = getattr(client, "order_charges", None)
+    if not callable(charges):
+        return None
+    qty = exact_quantity(order.get("filled_quantity"))
+    price = float(order.get("average_price") or 0)
+    if not qty or not math.isfinite(price) or price <= 0:
+        return None
+    req = {
+        "order_id": order_id, "exchange": exchange, "tradingsymbol": symbol,
+        "transaction_type": str(order.get("transaction_type") or "").upper(),
+        "variety": str(order.get("variety") or "regular"),
+        "product": str(order.get("product") or "NRML"),
+        "order_type": str(order.get("order_type") or "MARKET"),
+        "quantity": qty, "average_price": price,
+    }
+    if req["transaction_type"] not in ("BUY", "SELL") or not positions.broker_product(req["product"]):
+        return None
+    generation = str(getattr(client, "_account_generation", "") or "")
+    rows = await charges([req])
+    if (account_id(client) != aid or str(getattr(client, "_account_generation", "") or "") != generation
+            or not isinstance(rows, list) or len(rows) != 1 or not isinstance(rows[0], dict)):
+        return None
+    row = rows[0]
+    for key in ("order_id", "exchange", "tradingsymbol", "transaction_type", "product"):
+        if key in row and str(row[key]) != str(req[key]):
+            return None
+    if "quantity" in row and exact_quantity(row["quantity"]) != qty:
+        return None
+    if "average_price" in row and float(row["average_price"]) != price:
+        return None
+    raw_total = row["charges"]["total"]
+    if type(raw_total) not in (int, float) or not math.isfinite(raw_total) or raw_total < 0:
+        return None
+    total = float(raw_total)
+    inv = fill_ledger.apply_fees(account_id=aid, uid=uid, symbol=symbol, order_id=order_id,
+                                 fees=total, source="broker", expected_quantity=qty)
+    return total if inv is not None else None
+
+
 async def apply_broker_charges(client, uid: str, p,
                                 order_id: str, order: dict) -> None:
     """Ask the broker what this order actually cost and record it against the fills.
@@ -348,30 +529,79 @@ async def apply_broker_charges(client, uid: str, p,
     must not disturb an exit that has already happened. ``Inventory.fees_complete``
     is what says whether the figure is net.
     """
-    if client is None or not _live_like(client):
-        return
-    charges = getattr(client, "order_charges", None)
-    if charges is None:
-        return
     try:
-        rows = await charges([{
-            "order_id": order_id, "exchange": p.exchange, "tradingsymbol": p.symbol,
-            "transaction_type": str(order.get("transaction_type") or "").upper(),
-            "variety": str(order.get("variety") or "regular"),
-            "product": str(order.get("product") or "NRML"),
-            "order_type": str(order.get("order_type") or "MARKET"),
-            "quantity": int(order.get("filled_quantity") or 0),
-            "average_price": float(order.get("average_price") or 0.0)}])
-        total = float((rows or [{}])[0].get("charges", {}).get("total") or 0.0)
-        if total <= 0:
-            return
-        fill_ledger.apply_fees(account_id=p.account_id, uid=uid, symbol=p.symbol,
-                               order_id=order_id, fees=total, source="broker")
-        _journal.st_charges(uid, p, order_id, total, str(order_id) == str(p.order_id))
+        total = await _settle_order_charge_quote(
+            client, uid=uid, aid=p.account_id, symbol=p.symbol, exchange=p.exchange,
+            order_id=order_id, order=order)
+        if total is not None:
+            _journal.st_charges(uid, p, order_id, total, str(order_id) == str(p.order_id))
     except Exception as exc:  # noqa: BLE001
-        state.log(uid, "info",
-                  f"{p.symbol}: broker charges for #{order_id} unavailable ({exc}); "
-                  f"realized PnL stays gross of costs")
+        state.log(uid, "info", f"{p.symbol}: broker charge quote for #{order_id} unavailable ({exc})")
+
+
+async def _recover_missing_charges(client, uid: str, aid: str) -> None:
+    """Retry canonical terminal cost quotes independently of position projection."""
+    if not _live_like(client) or not callable(getattr(client, "order_charges", None)):
+        return
+    for intent in journal.pending_charge_quotes(uid, aid):
+        try:
+            raw = journal.durable_projection_evidence(intent.intent_key, require_pending=False)
+            if raw is None or positions.broker_product(raw.get("product")) != _intent_product(intent):
+                continue
+            await _settle_order_charge_quote(client, uid=uid, aid=aid, symbol=intent.symbol,
+                exchange=intent.exchange, order_id=intent.order_id, order=raw)
+        except Exception as exc:
+            state.log(uid, "info", f"{intent.symbol}: deferred charge quote unavailable ({exc})")
+
+
+def _record_canonical_close(p, client) -> bool:
+    """Record full-generation gross return only from attributed signed increments."""
+    import math
+    if not p.calibration_close_event or p.qty != 0 or p.status != positions.CLOSED:
+        return False
+    if not p.order_id or set(p.qty_by_order) != {p.order_id} or not p.exit_fills:
+        return False
+    entry_qty = p.qty_by_order[p.order_id]
+    if entry_qty <= 0 or sum(p.exit_fills.values()) != entry_qty:
+        return False
+    increments = fill_ledger.increments(p.uid, account_id=p.account_id, symbol=p.symbol)
+    expected = {p.order_id: entry_qty, **p.exit_fills}
+    if p.order_id in p.exit_fills:
+        return False
+    values = {}
+    direction = 1 if p.direction == "long" else -1 if p.direction == "short" else 0
+    if not direction:
+        return False
+    for oid, qty in expected.items():
+        rows = [r for r in increments if r["order_id"] == oid]
+        sign = direction if oid == p.order_id else -direction
+        if (not rows or any(r["exchange"] != p.exchange or r["signed_quantity"] * sign <= 0 for r in rows)
+                or sum(r["signed_quantity"] for r in rows) != qty * sign):
+            return False
+        value = math.fsum(abs(r["signed_quantity"]) * r["price"] for r in rows)
+        if not math.isfinite(value) or value <= 0:
+            return False
+        values[oid] = value
+    entry = values[p.order_id]
+    exit_value = math.fsum(values[oid] for oid in p.exit_fills)
+    pnl_pct = direction * (exit_value - entry) / entry * 100.0
+    provider = positions._calibration_provider()
+    entry_intent = journal.find(uid=p.uid, account_id=p.account_id, order_id=p.order_id)
+    if entry_intent is None or entry_intent.strategy_id != "sterling-kite" or entry_intent.symbol != p.symbol or entry_intent.exchange != p.exchange:
+        return False
+    mode = entry_intent.payload.get("calibration_mode")
+    if mode is None:
+        # Older canonical rows remain explicitly unscoped; never relabel them
+        # based on today's transport or a user-selected workspace.
+        return bool(provider.record_trade_once(p.calibration_close_event, pnl_pct,
+                                               str(p.vehicle or "unknown")))
+    from app.services.calibration import canonical_calibration_mode
+    if mode != canonical_calibration_mode(client, p.uid, p.account_id):
+        return False
+    return bool(provider.record_scoped_trade_once(
+        p.calibration_close_event, pnl_pct, str(p.vehicle or "unknown"),
+        uid=p.uid, account_id=p.account_id, mode=mode,
+        generation_id=entry_intent.generation_id))
 
 
 def _book_entry(uid: str, account_id: str, intent, order: dict) -> bool:
@@ -400,9 +630,9 @@ def _book_entry(uid: str, account_id: str, intent, order: dict) -> bool:
                   f"{intent.symbol}: entry fill could not be booked to the ledger "
                   f"({exc}); cost basis needs reconciliation")
         return False
-    if applied.reconciliation_required:
+    if applied.reconciliation_required or applied.reason == "older_cumulative":
         state.log(uid, "order_failed",
-                  f"{intent.symbol}: contradictory entry fill evidence quarantined "
+                  f"{intent.symbol}: contradictory or stale entry fill evidence "
                   f"({applied.inventory.reconciliation_reason})")
         return False
     return True
@@ -419,15 +649,15 @@ def _book_exit(uid: str, account_id: str, intent, order: dict) -> bool:
             order_id=intent.order_id, cumulative_quantity=intent.filled_quantity,
             cumulative_value=intent.filled_value, source="exit",
             lot_size=int(intent.payload.get("lot_size") or 0),
-            exchange_ts_ms=exchange_ms(order))
+            exchange_ts_ms=exchange_ms(order), reduce_only=True)
     except Exception as exc:  # noqa: BLE001
         state.log(uid, "order_failed",
                   f"{intent.symbol}: exit fill could not be booked to the ledger "
                   f"({exc}); cost basis needs reconciliation")
         return False
-    if applied.reconciliation_required:
+    if applied.reconciliation_required or applied.reason == "older_cumulative":
         state.log(uid, "order_failed",
-                  f"{intent.symbol}: contradictory exit fill evidence quarantined "
+                  f"{intent.symbol}: contradictory or stale exit fill evidence "
                   f"({applied.inventory.reconciliation_reason})")
         return False
     return True
@@ -562,12 +792,32 @@ async def consume_order(client, uid: str, order: dict, *, recovering: bool = Fal
     except ValueError:
         state.log(uid, "order_failed", f"{intent.symbol}: journal product identity unknown")
         return True
-    if (symbol != intent.symbol or order.get("exchange") != intent.exchange
+    if (not oid or symbol != intent.symbol or order.get("exchange") != intent.exchange
             or str(order.get("transaction_type") or "").upper() != intent.side.upper()
             or str(order.get("product") or "").strip().upper() != product
-            or int(order.get("quantity") or 0) != intent.quantity):
+            or exact_quantity(order.get("quantity")) != intent.quantity):
         state.log(uid, "order_failed", f"{intent.symbol}: journal/broker identity mismatch")
         return True
+
+    # An omitted fill count is not evidence of zero. Validate before either
+    # foreign or SuperTrend projection, including malformed terminal events.
+    import math
+    filled_quantity = exact_quantity(order.get("filled_quantity"))
+    try:
+        raw_price = order["average_price"]
+        if isinstance(raw_price, bool):
+            raise ValueError("boolean execution price")
+        average_price = float(raw_price)
+        if (filled_quantity is None or not math.isfinite(average_price)
+                or average_price < 0 or (filled_quantity == 0) != (average_price == 0)):
+            raise ValueError("invalid cumulative fill")
+    except (KeyError, TypeError, ValueError, OverflowError):
+        if intent.order_id and intent.order_id == oid:
+            journal.quarantine_evidence(intent.intent_key, order_id=oid,
+                                        reason="invalid_postback_fill_evidence")
+        state.log(uid, "order_failed", f"{intent.symbol}: malformed broker cumulative fill; unresolved")
+        return True
+    order = {**order, "filled_quantity": filled_quantity, "average_price": average_price}
 
     # Every other strategy (Snapback, Gamma Unwind, ...) owns its own position
     # schema. Their broker evidence is observed in the canonical journal so that
@@ -601,31 +851,68 @@ async def consume_order(client, uid: str, order: dict, *, recovering: bool = Fal
             p = positions.get(uid, symbol)
             latest = observed.intent
             filled = latest.filled_quantity
-            booked_ok = _book_exit(uid, aid, latest, order)
+            if not latest.projection_pending:
+                return True  # settled replay cannot mutate a newer registry row
+
+            def projection_blocked(reason: str) -> None:
+                state.log(uid, "order_failed", f"{symbol}: exit projection pending: {reason}")
+                if p is not None and p.account_id == aid and p.exchange == intent.exchange:
+                    p.pnl_reconciliation_required = True
+                    positions.persist_strict(uid)
+
+            if (p is None or p.account_id != aid or p.exchange != intent.exchange
+                    or positions.broker_product(p.product) != product
+                    or p.direction not in ("long", "short")
+                    or intent.side != ("SELL" if p.direction == "long" else "BUY")):
+                projection_blocked("position_identity_unverified")
+                return True
+            if p.opened_ms > intent.created_ms:
+                projection_blocked("position_generation_mismatch")
+                return True
+            if filled > 0:
+                if not _book_exit(uid, aid, latest, order):
+                    projection_blocked("signed_exit_booking_failed")
+                    return True
+                try:
+                    inv = fill_ledger.inventory(aid, uid, symbol)
+                except Exception:
+                    projection_blocked("signed_inventory_unavailable")
+                    return True
+                if (inv is None or inv.reconciliation_required or inv.exchange != intent.exchange
+                        or (inv.net_quantity != 0 and
+                            (inv.net_quantity > 0) != (p.direction == "long"))):
+                    projection_blocked("signed_inventory_unverified")
+                    return True
             if p:
-                from app.services import db
                 was_closed = p.status == positions.CLOSED
-                inv = db.get_inventory_strict(aid, uid, symbol) if hasattr(db, "get_inventory_strict") else None
-                if inv and "net_quantity" in inv:
-                    p.qty = abs(inv["net_quantity"])
-                elif filled > 0:
-                    p.qty = max(0, p.qty - filled) if p.qty > 0 else 0
+                if filled > 0:
+                    # Absolute signed inventory; never subtract cumulative fills.
+                    p.qty = abs(inv.net_quantity)
+                    p.exit_fills[oid] = filled
+                    if p.gtt_id:
+                        # The previously armed quantity may now exceed holdings.
+                        # Keep the fence until a broker-confirmed repair, never
+                        # resize while a canonical exit is still outstanding.
+                        p.protection_pending = True
+                        p.protection_pending_ms = p.protection_pending_ms or int(time.time() * 1000)
 
                 if p.qty == 0 and latest.state in journal.TERMINAL:
                     p.status = positions.CLOSED
                     p.entry_pending = False
-                    p.protection_pending = False
+                    p.realized_booked = True
+                    # Flat inventory does not prove a broker trigger is absent.
+                    if p.gtt_id:
+                        p.protection_pending = True
+                        p.protection_pending_ms = p.protection_pending_ms or int(time.time() * 1000)
                     if not p.closed_ms:
                         p.closed_ms = int(time.time() * 1000)
+                    if not was_closed and filled:
+                        from hashlib import sha256
+                        import json
+                        p.calibration_close_event = sha256(json.dumps(
+                            ["supertrend-close-v1", uid, aid, p.exchange, p.symbol,
+                             p.order_id, p.opened_ms], separators=(",", ":")).encode()).hexdigest()
                 positions.persist_strict(uid)
-                if not was_closed and p.status == positions.CLOSED:
-                    # CLAUDE.md invariant: record_trade() on EVERY SuperTrend close.
-                    # This journal-owned close never passes through positions.close().
-                    total = int(latest.filled_quantity or 0)
-                    exit_avg = float(latest.filled_value) / total if total > 0 else 0.0
-                    positions.record_calibration(
-                        p, float(p.fill_price or p.entry_premium or 0.0), exit_avg,
-                        str(p.exit_reason or "broker exit"))
 
                 if filled > 0:
                     avg_exit = (
@@ -663,7 +950,9 @@ async def consume_order(client, uid: str, order: dict, *, recovering: bool = Fal
                     )
 
                 if p.qty == 0 and latest.state in journal.TERMINAL:
-                    if p.guard_key:
+                    if p.gtt_id:
+                        await cleanup_terminal_protection(client, p)
+                    if p.guard_key and not p.protection_pending:
                         state.clear_auto_open(uid, p.guard_key)
                     if p.token:
                         try:
@@ -678,12 +967,15 @@ async def consume_order(client, uid: str, order: dict, *, recovering: bool = Fal
                                 "SuperTrend exit ticker release failed for %s: %s",
                                 p.symbol, exc,
                             )
-            if not booked_ok:
-                if p:
-                    p.pnl_reconciliation_required = True
-                    positions.persist_strict(uid)
-            elif latest.state in journal.TERMINAL and p:
+            if latest.state in journal.TERMINAL and p and filled > 0:
                 await apply_broker_charges(client, uid, p, oid, order)
+            if p and p.calibration_close_event and p.status == positions.CLOSED:
+                try:
+                    if not _record_canonical_close(p, client):
+                        raise ValueError("calibration_generation_evidence_incomplete")
+                except Exception as exc:
+                    state.log(uid, "order_failed", f"{symbol}: calibration settlement pending ({exc})")
+                    return True
             journal.mark_projected(intent.intent_key, latest.projection_version)
             return True
 
@@ -692,19 +984,39 @@ async def consume_order(client, uid: str, order: dict, *, recovering: bool = Fal
             if p and p.order_id == oid and p.account_id == aid and not p.gtt_id:
                 await _protect(client, p)
             return True
-        # Replaying a terminal event for an already closed position must not reopen it.
-        p = register_pending(observed.intent, oid)
-        if p.status in (positions.CLOSED, positions.REJECTED):
-            journal.mark_projected(intent.intent_key, observed.intent.projection_version)
-            return True
         latest = observed.intent
         filled = latest.filled_quantity
-        p.qty = filled
+        p = register_pending(latest, oid)
+        if p.status in (positions.CLOSED, positions.REJECTED):
+            # A late entry observation cannot reopen or silently settle a
+            # terminal holding. Positive unresolved fills require attribution.
+            if filled:
+                p.pnl_reconciliation_required = True
+                positions.persist_strict(uid)
+                state.log(uid, "order_failed", f"{symbol}: terminal entry projection requires reconciliation")
+            elif p.status == positions.REJECTED and latest.state in journal.TERMINAL:
+                journal.mark_projected(intent.intent_key, latest.projection_version)
+            return True
+        previous = p.qty_by_order.get(oid, 0)
+        if (type(previous) is not int or previous < 0 or previous > filled
+                or p.qty < 0 or p.qty > previous
+                or any(key != oid for key in p.qty_by_order)):
+            p.pnl_reconciliation_required = True
+            positions.persist_strict(uid)
+            return True
+        # Registry quantity is the surviving holding, not original entry size.
+        # A committed registry write and a committed ledger write may be
+        # recovered in either order; the cumulative entry cursor is durable.
+        expected_qty = p.qty + filled - previous
+        if filled > previous and p.gtt_id:
+            p.protection_pending = True
+            p.protection_pending_ms = p.protection_pending_ms or int(time.time() * 1000)
+        p.qty = expected_qty
         p.qty_by_order = {oid: filled} if filled else {}
         p.fill_price = latest.filled_value / filled if filled else 0.0
         p.entry_pending = latest.state not in journal.TERMINAL
-        p.status = (positions.OPEN if filled else
-                    positions.PENDING if p.entry_pending else positions.REJECTED)
+        p.status = (positions.OPEN if expected_qty else
+                    positions.PENDING if p.entry_pending else positions.REJECTED if not filled else positions.CLOSED)
         positions.persist_strict(uid)
         if filled > 0:
             _journal.st_filled(uid, p, oid)
@@ -731,12 +1043,32 @@ async def consume_order(client, uid: str, order: dict, *, recovering: bool = Fal
         if not _book_entry(uid, aid, latest, order):
             p.pnl_reconciliation_required = True
             positions.persist_strict(uid)
-        elif latest.state in journal.TERMINAL:
+            # Preserve journal replay eligibility. Broker-confirmed exposure
+            # still requires protection even if accounting is unavailable.
+            await _protect(client, p)
+            return True
+        if filled:
+            try:
+                inv = fill_ledger.inventory(aid, uid, symbol)
+                expected_signed = expected_qty if p.direction == "long" else -expected_qty
+                if (inv is None or inv.reconciliation_required or inv.exchange != intent.exchange
+                        or inv.net_quantity != expected_signed):
+                    raise ValueError("entry_inventory_projection_mismatch")
+            except Exception:
+                p.pnl_reconciliation_required = True
+                positions.persist_strict(uid)
+                state.log(uid, "order_failed", f"{symbol}: entry inventory mismatch; projection retained")
+                return True
+        if latest.state in journal.TERMINAL and filled:
             await apply_broker_charges(client, uid, p, oid, order)
-        journal.mark_projected(intent.intent_key, latest.projection_version)
+        if not journal.mark_projected(intent.intent_key, latest.projection_version):
+            return True
         if p.status == positions.REJECTED and p.guard_key:
             state.clear_auto_open(uid, p.guard_key)
-        await _protect(client, p)
+        if p.protection_pending and p.gtt_id and p.status == positions.OPEN:
+            await _reconcile_pending_protection(client, p)
+        else:
+            await _protect(client, p)
     return True
 
 
@@ -762,6 +1094,145 @@ async def _restore_monitor_subscription(p) -> None:
         )
 
 
+async def _terminal_trigger_consumed(client, p, gid: int) -> bool:
+    """Prove a fired trigger's children are complete and already attributed.
+
+    Absence, a terminal position or a flat account alone does not prove that a
+    trigger has no working child. Never clear ownership on those observations.
+    """
+    from app.core.quantities import exact_quantity
+
+    try:
+        row = await client.get_gtt(gid)
+        if (not isinstance(row, dict) or exact_quantity(row.get("id")) != gid
+                or row.get("status") != "triggered"):
+            return False
+        condition = row.get("condition")
+        legs = row.get("orders")
+        if (not isinstance(condition, dict) or condition.get("tradingsymbol") != p.symbol
+                or condition.get("exchange") != p.exchange
+                or not isinstance(legs, list) or not 1 <= len(legs) <= 2):
+            return False
+        side = "SELL" if p.direction == "long" else "BUY"
+        children = {}
+        for leg in legs:
+            if (not isinstance(leg, dict) or leg.get("tradingsymbol") != p.symbol
+                    or leg.get("exchange") != p.exchange or leg.get("product") != p.product
+                    or leg.get("transaction_type") != side):
+                return False
+            quantity = exact_quantity(leg.get("quantity"))
+            if not quantity:
+                return False
+            result = leg.get("result")
+            if result is None:
+                continue  # The other OCO leg did not submit a child.
+            if not isinstance(result, dict) or not isinstance(result.get("order_result"), dict):
+                return False
+            oid = result["order_result"].get("order_id")
+            if (not isinstance(oid, str) or not oid or oid in children
+                    or exact_quantity(p.exit_fills.get(oid)) != quantity):
+                return False
+            children[oid] = quantity
+        if not children:
+            return False
+        for oid, quantity in children.items():
+            rows = await client.get_order_history(oid)
+            if not isinstance(rows, list) or not rows or any(
+                    not isinstance(item, dict) or item.get("order_id") != oid for item in rows):
+                return False
+            order = rows[-1]
+            if (order.get("status") != "COMPLETE" or order.get("tradingsymbol") != p.symbol
+                    or order.get("exchange") != p.exchange or order.get("product") != p.product
+                    or order.get("transaction_type") != side
+                    or exact_quantity(order.get("quantity")) != quantity
+                    or exact_quantity(order.get("filled_quantity")) != quantity):
+                return False
+        return True
+    except Exception:
+        return False
+
+
+async def cleanup_terminal_protection(client, p) -> bool:
+    """Remove only a known terminal position's trigger; retain uncertainty."""
+    from app.services.kite_engine import protective_stop as stops
+    from app.services.snapback_family_mode import INTENT_CANCEL, canonical_broker_capability
+
+    if (positions.get(p.uid, p.symbol) is not p
+            or p.status not in (positions.CLOSED, positions.REJECTED)):
+        return False
+    if not p.gtt_id:
+        return not p.protection_pending
+    p.protection_pending = True
+    p.protection_pending_ms = p.protection_pending_ms or int(time.time() * 1000)
+    persist = positions.persist_strict
+    persist(p.uid)
+    if client is None:
+        return False
+    if p.account_id and str(getattr(client, "_account_id", "")) != p.account_id:
+        return False
+    if _live_like(client) and not p.account_id:
+        return False
+    gid = int(p.gtt_id)
+    def current_identity():
+        return (p.account_id, p.order_id, p.opened_ms, p.gtt_id, p.status,
+                p.symbol, p.exchange, p.product, p.direction, p.qty, dict(p.exit_fills))
+    identity = current_identity()
+    session_generation = getattr(client, "_account_generation", None)
+
+    async def cancel_known(token=None) -> bool:
+        if p.account_id:
+            positions.verify_current(p.uid)
+            if not execution_lease.renew(execution_lease.PROTECTION, account_id=p.account_id,
+                                         uid=p.uid, symbol=p.symbol, owner=token):
+                return False
+        if positions.get(p.uid, p.symbol) is not p or identity != current_identity():
+            return False
+        with canonical_broker_capability(
+            f"cleanup-terminal-protection:{p.account_id or 'paper'}:{p.symbol}:{gid}",
+            intent=INTENT_CANCEL,
+        ):
+            outcome = await stops.cancel_stop_result(client, gid)
+        consumed = outcome != stops.CANCELLED and await _terminal_trigger_consumed(client, p, gid)
+        if ((p.account_id and str(getattr(client, "_account_id", "")) != p.account_id)
+                or getattr(client, "_account_generation", None) != session_generation):
+            return False
+        if p.account_id and not execution_lease.renew(
+                execution_lease.PROTECTION, account_id=p.account_id,
+                uid=p.uid, symbol=p.symbol, owner=token):
+            return False
+        if p.account_id:
+            positions.verify_current(p.uid)
+        current = positions.get(p.uid, p.symbol)
+        if current is not p or identity != current_identity():
+            return False
+        # GONE is heuristic and could mean a fired child is still working.
+        if outcome != stops.CANCELLED and not consumed:
+            state.log(p.uid, "order_failed",
+                      f"{p.symbol}: terminal GTT #{gid} removal unconfirmed; reconciliation retained")
+            return False
+        p.gtt_id = 0
+        p.protection_pending = False
+        p.protection_pending_ms = 0
+        try:
+            persist(p.uid)
+        except Exception:
+            p.gtt_id = gid
+            p.protection_pending = True
+            p.protection_pending_ms = int(time.time() * 1000)
+            raise
+        if p.guard_key:
+            state.clear_auto_open(p.uid, p.guard_key)
+        return True
+
+    if not p.account_id:
+        return await cancel_known()
+    with execution_lease.guard(execution_lease.PROTECTION, account_id=p.account_id,
+                               uid=p.uid, symbol=p.symbol) as token:
+        if token is None:
+            return False
+        return await cancel_known(token)
+
+
 async def _reconcile_pending_protection(client, p) -> None:
     """Resolve protection uncertainty from positive broker evidence only."""
     from app.services.kite_engine import protective_stop as stops
@@ -778,30 +1249,45 @@ async def _reconcile_pending_protection(client, p) -> None:
         return
 
     if p.gtt_id:
-        verdict = await stops.stop_status(
-            client,
-            int(p.gtt_id),
-            tradingsymbol=p.symbol,
-            direction=p.direction,
-            exchange=p.exchange,
-            product=product,
-            qty=int(p.qty),
-        )
-        if verdict == stops.STOP_ACTIVE:
-            # The exact trigger still exists. Retrying a MODIFY on this known id
-            # cannot create a second trigger, so synchronize it to current state.
-            # Keep protection_pending=True until _place_protection confirms the
-            # modify. A crash before that confirmation must remain recoverable.
-            await _place_protection(client, p)
+        from contextlib import nullcontext
+
+        if client is None or (p.account_id and account_id(client) != p.account_id):
             return
-        if verdict == stops.STOP_ABSENT:
-            # Positive broker evidence proves the old id cannot act and no exact
-            # exit order is working. It is safe to place replacement protection.
-            p.gtt_id = 0
-            p.protection_pending = False
-            positions.persist_strict(p.uid)
-            await _protect(client, p)
-            return
+        lease = (execution_lease.guard(execution_lease.PROTECTION, account_id=p.account_id,
+                                       uid=p.uid, symbol=p.symbol) if p.account_id
+                 else nullcontext("paper"))
+        with lease as token:
+            if token is None:
+                return
+
+            def still_current(expected):
+                if p.account_id:
+                    positions.verify_current(p.uid)
+                    if not execution_lease.renew(execution_lease.PROTECTION, account_id=p.account_id,
+                                                 uid=p.uid, symbol=p.symbol, owner=token):
+                        return False
+                    if _unsettled_exit_exists(p.uid, p.account_id, p.symbol, p.exchange):
+                        return False
+                return _protection_current(p, expected) and not p.exit_order_id
+
+            expected = _protection_snapshot(p)
+            if not still_current(expected):
+                return
+            verdict = await stops.stop_status(
+                client, int(p.gtt_id), tradingsymbol=p.symbol, direction=p.direction,
+                exchange=p.exchange, product=product, qty=int(p.qty))
+            if not still_current(expected):
+                return
+            if verdict == stops.STOP_ACTIVE:
+                await _place_protection(client, p, lease_token=token if p.account_id else None)
+            elif verdict == stops.STOP_ABSENT:
+                # The exact snapshot was confirmed inert while owning the lease.
+                # Keep the lease through replacement rather than opening a gap.
+                p.gtt_id = 0
+                p.protection_pending = False
+                p.protection_pending_ms = 0
+                positions.persist_strict(p.uid)
+                await _place_protection(client, p, lease_token=token if p.account_id else None)
         return
 
     # No persisted GTT id means Sterling cannot prove ownership of any broker
@@ -847,68 +1333,138 @@ def _settles_without_broker_evidence(intent) -> bool:
     A real broker's empty response and elapsed time do not certify completeness
     or nonacceptance. Real UNKNOWN submissions require positive broker evidence.
     """
-    if intent.state not in ("SUBMITTING", "UNKNOWN") or intent.order_id:
+    if intent.state != "UNKNOWN" or intent.order_id:
         return False
-    if intent.reconciliation_required:
+    if (intent.reconciliation_required or intent.projection_pending
+            or intent.filled_quantity or intent.filled_value):
         return False
     now = time.time()
     created = float(intent.created_ms or 0) / 1000.0
-    if created <= 0 or now - created < _NO_EVIDENCE_SETTLE_AFTER_S:
+    updated = float(intent.updated_ms or 0) / 1000.0
+    if not 0 < created <= updated <= now or now - updated < _NO_EVIDENCE_SETTLE_AFTER_S:
         return False
     return (datetime.fromtimestamp(created, _IST_OFFSET).date()
             == datetime.fromtimestamp(now, _IST_OFFSET).date())
 
 
+def _unsettled_exit_exists(uid: str, aid: str, symbol: str, exchange: str) -> bool:
+    intents = journal.unresolved(uid, account_id=aid) + journal.pending_projection(uid, aid)
+    return any(i.symbol == symbol and i.exchange == exchange and (
+        i.payload.get("intent_type") == "EXIT" or
+        i.payload.get("exposure_effect") in ("CLOSE_POSITION", "REDUCE_EXPOSURE")
+    ) for i in intents)
+
+
+def _recovery_order_tags(row: dict) -> set[str]:
+    """An incomplete or malformed book cannot establish order absence."""
+    oid = row.get("order_id")
+    if not isinstance(oid, str) or not oid or oid != oid.strip():
+        raise ValueError("malformed_recovery_order_identity")
+    tag = row.get("tag")
+    tags = row.get("tags")
+    if tag is not None and not isinstance(tag, str):
+        raise ValueError("malformed_recovery_order_tag")
+    if tags is not None and (
+        not isinstance(tags, list) or any(not isinstance(t, str) for t in tags)
+    ):
+        raise ValueError("malformed_recovery_order_tags")
+    return {t for t in [tag, *(tags or [])] if t}
+
+
+def _attributed_recovery_order(intent, row: dict) -> dict:
+    """A history lookup cannot redirect recovery onto a different intent."""
+    tags = _recovery_order_tags(row)
+    if intent.order_id:
+        if row["order_id"] != intent.order_id:
+            raise ValueError("recovery_order_identity_mismatch")
+    elif intent.tag not in tags:
+        raise ValueError("recovery_order_tag_missing")
+    if row.get("tag") and row["tag"] != intent.tag:
+        raise ValueError("recovery_order_tag_conflict")
+    # The general consumer accepts a singular tag. Recover a lost ACK from
+    # the provider's tag array only when the canonical tag is explicitly present.
+    if intent.tag in tags and not row.get("tag"):
+        row = {**row, "tag": intent.tag}
+    return row
+
+
 async def recover(client, uid: str) -> None:
-    """Find accepted/unknown entries even when the registry was never written."""
+    """Replay unresolved broker evidence before re-arming protection."""
     aid = account_id(client)
+    # An obsolete process must not discard potentially uncommitted local state
+    # and resume broker writes. A quiescent restart loads the durable revision.
+    positions.verify_current(uid)
     candidates = {i.intent_key: i for i in
                   journal.unresolved(uid, account_id=aid) + journal.pending_projection(uid, aid)}
-    # Restore monitoring for every owned open position first. A broker GTT can
-    # survive a restart while the process-owned ticker subscription cannot.
+    # Restore read-only monitoring independently of broker order repair.
     for p in positions.open_positions(uid):
         if p.account_id == aid:
             await _restore_monitor_subscription(p)
 
-    # Then reconcile an unknown protection outcome from broker evidence.
-    # A lost acknowledgement must never be repaired by blind placement.
-    for p in positions.open_positions(uid):
-        if p.account_id == aid and p.protection_pending:
-            await _reconcile_pending_protection(client, p)
+    # A real or virtual broker must be observed even when the local journal
+    # is empty; otherwise a failed session can masquerade as clean recovery.
+    if candidates or _live_like(client):
+        reader = client.get_orders
+        # The real Kite adapter exposes strict=True: its ordinary reader
+        # intentionally normalizes some unavailable responses to an empty book.
+        # Virtual clients and historical broker doubles may not expose strict.
+        kwargs = {"strict": True} if "strict" in inspect.signature(reader).parameters else {}
+        book = await reader(**kwargs)
+        if not isinstance(book, list) or any(not isinstance(row, dict) for row in book):
+            raise ValueError("malformed_broker_order_book")
+        indexed_book = [(row, _recovery_order_tags(row)) for row in book]
+        for intent in candidates.values():
+            if intent.state == "RESERVED":
+                continue  # no send claim; only the originating validated request may claim
+            matches = [row for row, tags in indexed_book
+                       if (intent.order_id and row["order_id"] == intent.order_id)
+                       or intent.tag in tags]
+            if not matches and intent.order_id:
+                try:
+                    history = await client.get_order_history(intent.order_id)
+                except Exception:
+                    # A transient read failure is not broker absence; only a
+                    # durable accepted terminal observation can be replayed.
+                    history = []
+                if not isinstance(history, list) or any(not isinstance(row, dict) for row in history):
+                    raise ValueError("malformed_recovery_order_history")
+                if history:
+                    # Every observation in this order-scoped response must
+                    # belong to the requested order, not merely its last row.
+                    for row in history:
+                        _attributed_recovery_order(intent, row)
+                    matches = [history[-1]]
+                else:
+                    evidence = journal.durable_projection_evidence(intent.intent_key)
+                    if evidence is not None:
+                        matches = [evidence]
+            if len(matches) == 1:
+                evidence = _attributed_recovery_order(intent, matches[0])
+                await consume_order(client, uid, evidence, recovering=True)
+            elif not matches and getattr(client, "_is_simulated", False) is True and _settles_without_broker_evidence(intent):
+                if not journal.settle_virtual_absence(intent):
+                    continue  # concurrent evidence moved it; the next pass reads that
+                state.log(uid, "info",
+                          f"{intent.symbol}: no broker order for an unanswered submit; "
+                          "settled as not sent")
+            else:
+                state.log(uid, "order_failed", f"{intent.symbol}: broker entry unresolved; no resubmission")
 
-    # Repair a known missing trigger after restart/cancel, never an unknown submit and
-    # never over a live exit: the exit cancels the stop before its SELL, so a missing id
-    # alongside an exit claim is expected, not damage (see ``_protect``).
-    for p in positions.open_positions(uid):
-        if (p.account_id == aid and not p.gtt_id and not p.protection_pending
-                and not p.exit_order_id):
+    await _recover_missing_charges(client, uid, aid)
+
+    # Re-read outstanding exit and projection state after replay, rather than
+    # using the pre-recovery snapshot to decide whether another stop is safe.
+    positions.verify_current(uid)
+    for p in list(positions._load(uid).values()):
+        if p.account_id != aid:
+            continue
+        if p.status in (positions.CLOSED, positions.REJECTED):
+            if p.gtt_id:
+                await cleanup_terminal_protection(client, p)
+            continue
+        if p.exit_order_id or _unsettled_exit_exists(uid, aid, p.symbol, p.exchange):
+            continue
+        if p.protection_pending:
+            await _reconcile_pending_protection(client, p)
+        elif not p.gtt_id:
             await _protect(client, p)
-    if not candidates:
-        return
-    book = await client.get_orders()
-    if not isinstance(book, list):
-        raise ValueError("malformed_broker_order_book")
-    for intent in candidates.values():
-        if intent.state == "RESERVED":
-            continue  # no send claim; only the originating validated request may claim
-        matches = [o for o in book if isinstance(o, dict) and
-                   ((intent.order_id and o.get("order_id") == intent.order_id)
-                    or o.get("tag") == intent.tag
-                    or intent.tag in (o.get("tags") or ()))]
-        if not matches and intent.order_id:
-            history = await client.get_order_history(intent.order_id)
-            matches = [history[-1]] if history and isinstance(history[-1], dict) else []
-        if len(matches) == 1:
-            await consume_order(client, uid, matches[0], recovering=True)
-        elif not matches and getattr(client, "_is_simulated", False) is True and _settles_without_broker_evidence(intent):
-            try:
-                journal.transition(
-                    intent.intent_key, "REJECTED",
-                    error="not found in the broker day order book; settled as not sent")
-            except ValueError:
-                continue  # concurrent evidence moved it; the next pass reads that
-            state.log(uid, "info",
-                      f"{intent.symbol}: no broker order for an unanswered submit; "
-                      "settled as not sent")
-        else:
-            state.log(uid, "order_failed", f"{intent.symbol}: broker entry unresolved; no resubmission")

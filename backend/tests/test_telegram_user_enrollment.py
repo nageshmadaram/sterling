@@ -380,7 +380,7 @@ async def test_approved_alert_only_user_requests_dashboard_from_private_bot(peop
         'data':'user:requestdashboard'}})
     assert policy.dashboard_request_status('owner')['status']=='pending'
     assert set(policy.for_user('owner').features)=={'alerts'}
-    assert 'awaiting Sterling administrator approval' in send.await_args.args[2]
+    assert 'awaiting SterlingHQ administrator approval' in send.await_args.args[2]
     assert any('Dashboard approval pending' in label for label,_ in bot._menu(policy.for_user('owner')))
     send.reset_mock()
     await bot.handle_update('mock-user-bot',{'callback_query':{

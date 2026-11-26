@@ -101,11 +101,11 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
     media?.addEventListener?.('change',sync);
     return()=>media?.removeEventListener?.('change',sync);
   },[]);
-  // Keep the full-screen overlay aligned to the visual viewport when mobile
+  // Keep the full-screen overlay aligned on desktop and when mobile
   // browser chrome, orientation or the soft keyboard changes. The underlying
   // bottom bar is deliberately not measured and remains untouchable while open.
   useEffect(()=>{
-    if(!showing||!mobile)return;
+    if(!showing)return;
     let frame=0;
     const measure=()=>{
       const next=measureClassicDrawerViewport();

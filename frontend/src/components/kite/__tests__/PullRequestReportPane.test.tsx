@@ -204,3 +204,37 @@ it('rejects malformed and oversized PR selectors without trusting URL parameters
  expect(safeReportTarget('720')).toBe('720');
  expect(safeReportTarget(null)).toBe('main');
 });
+
+
+it('shares selected PR status with the simple deployment planner and never deploys inside the browser',async()=>{
+ view();
+ await screen.findByRole('link',{name:'Open PR #437 on GitHub'});
+ const selector=screen.getByRole('combobox',{name:'Select PR to visualize'});
+ fireEvent.change(selector,{target:{value:'437'}});
+ const section=screen.getByRole('region',{name:'Simple deployment planner'});
+ expect(within(section).getByText(/PR #437 · Draft/)).toBeInTheDocument();
+ expect(within(section).getByText(/failed/)).toBeInTheDocument();
+ fireEvent.change(within(section).getByRole('combobox',{name:'Deployment action'}),{target:{value:'deploy'}});
+ expect(within(section).getByText(/This PR is not merged/)).toBeInTheDocument();
+ expect(within(section).queryByRole('button',{name:'Copy command'})).toBeNull();
+ fireEvent.change(selector,{target:{value:'main'}});
+ expect(within(section).getByText(/main HEAD · Main/)).toBeInTheDocument();
+ expect(within(section).getByRole('button',{name:'Copy command'})).toBeInTheDocument();
+});
+it('allows independent operator options but keeps publisher invariants and target SHA explicit',async()=>{
+ view();await screen.findByRole('link',{name:'Open PR #437 on GitHub'});
+ const region=screen.getByRole('region',{name:'Simple deployment planner'});
+ fireEvent.change(within(region).getByRole('combobox',{name:'Deployment source'}),{target:{value:'compatible'}});
+ fireEvent.change(within(region).getByRole('textbox',{name:'Compatible release branch'}),{target:{value:'release/frontend-only'}});
+ fireEvent.change(within(region).getByRole('textbox',{name:'Expected release SHA'}),{target:{value:'b'.repeat(40)}});
+ fireEvent.change(within(region).getByRole('combobox',{name:'CI deployment policy'}),{target:{value:'required'}});
+ fireEvent.change(within(region).getByRole('combobox',{name:'Public verification policy'}),{target:{value:'required'}});
+ fireEvent.click(within(region).getByRole('button',{name:'Modify additional options'}));
+ fireEvent.change(within(region).getByRole('combobox',{name:'Deployment notification policy'}),{target:{value:'off'}});
+ const generated=within(region).getByLabelText('Generated deployment command');
+ expect(generated).toHaveTextContent('refs/remotes/origin/release/frontend-only');
+ expect(generated).toHaveTextContent('--ci required --public required --updates pinned --notify off');
+ expect(generated).toHaveTextContent('--sha '+'b'.repeat(40));
+ expect(within(region).getByText('Always enforced')).toBeInTheDocument();
+ expect(within(region).getByRole('combobox',{name:'Automatic update policy'})).toBeDisabled();
+});

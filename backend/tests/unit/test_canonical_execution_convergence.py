@@ -347,11 +347,13 @@ def test_all_shared_live_gtt_mutations_propagate_position_product():
     for rel in (
         "services/kite_engine/execution_lifecycle.py",
         "services/kite_engine/monitor.py",
-        "services/kite_engine/service.py",
     ):
         source = (APP / rel).read_text(encoding="utf-8")
         assert "broker_product(p.product)" in source
         assert "product=product" in source
+    service = (APP / "services/kite_engine/service.py").read_text()
+    assert "await life.tighten_protection(client, p, new_sl)" in service
+    assert "client.modify_gtt(" not in service
 
 
 def test_broker_protection_proves_inventory_and_product_before_gtt_mutation():
@@ -440,3 +442,90 @@ def test_exit_paths_are_not_covered_by_this_rule():
 def test_allowlist_entries_still_exist(allowed: str):
     """An allowlist entry pointing at a deleted file silently widens the rule."""
     assert (APP / allowed).exists(), f"allowlisted file {allowed} no longer exists"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("updates", [
+    {"quantity": True}, {"quantity": 2.5}, {"quantity": "1.00000000000000001"},
+    {"capital_price": float("nan")}, {"capital_price": float("inf")},
+    {"capital_price": True}, {"capital_price": 1e308}, {"limit_price": float("nan")},
+    {"limit_price": True}, {"limit_price": 0},
+])
+async def test_strategy_bridge_rejects_invalid_attestation_before_capital_read(updates, monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    from app.services import canonical_strategy_entry as bridge
+
+    capital = AsyncMock(return_value=100000.0)
+    monkeypatch.setattr(bridge, "available_entry_capital", capital)
+    params = dict(client=SimpleNamespace(_account_id="account"), uid="u1",
+                  strategy_id="gamma_move", generation_id="g", signal_id="s",
+                  exchange="NFO", symbol="OPT", quantity=75, capital_price=100,
+                  limit_price=100)
+    result = await bridge.submit_entry(**{**params, **updates})
+    assert not result.success and result.status == "REJECTED"
+    capital.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_strategy_bridge_buy_limit_sets_minimum_commitment(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    from app.services import canonical_strategy_entry as bridge
+
+    monkeypatch.setattr(bridge, "available_entry_capital", AsyncMock(return_value=100000.0))
+    submit = AsyncMock(return_value=bridge.ExecutionResult(True, "ACKNOWLEDGED"))
+    monkeypatch.setattr(bridge.CanonicalExecutionService, "submit_order", submit)
+    result = await bridge.submit_entry(client=SimpleNamespace(_account_id="account"),
+        uid="u1", strategy_id="gamma_move", generation_id="g", signal_id="s",
+        exchange="NFO", symbol="OPT", quantity=75, capital_price=100, limit_price=110)
+    assert result.success
+    request = submit.call_args.args[0]
+    approval = submit.call_args.kwargs["risk_approval"]
+    assert request.capital_required == approval.capital_required == 8250
+    assert request.price == 110
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("balance", [float("inf"), float("nan")])
+async def test_strategy_bridge_refuses_nonfinite_capital(balance, monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    from app.services import canonical_strategy_entry as bridge
+    from app.services.kite_engine import service
+
+    monkeypatch.setattr(service, "available_fo_capital", AsyncMock(return_value=balance))
+    assert await bridge.available_entry_capital(SimpleNamespace(_is_paper=False)) == 0.0
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("paper,sim,margin,rows,expected,fallback", [
+    (True, True, 0, [("INR (equity)", 100)], 0, False),
+    (True, True, float("nan"), [("INR (equity)", 100)], 0, False),
+    (True, False, 0, [("INR (equity)", 100)], 100, True),
+    (True, False, 0, [("INR (equity)", True)], 0, True),
+    (True, False, 0, [("INR (equity)", 100), ("INR (equity)", 200)], 0, True),
+    (True, False, 0, [("INR (equity) invalid", 100)], 0, True),
+    (True, False, 0, [("INR (equity)", float("inf"))], 0, True),
+    (True, False, 0, 123, 0, True),
+    (False, False, 0, [("INR (equity)", 100)], 0, False),
+    (None, False, 0, [("INR (equity)", 100)], 0, False),
+    (False, False, 100, [("INR (equity)", 200)], 100, False),
+    (True, True, 100, [("INR (equity)", 200)], 100, False),
+    (False, False, True, [("INR (equity)", 200)], 0, False),
+    (True, False, 0, [("INR (commodity)", 100)], 0, True),
+])
+async def test_entry_capital_contract_across_strategy_bridges(
+        monkeypatch, paper, sim, margin, rows, expected, fallback):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    from app.services import canonical_strategy_entry as canonical, intraday_canonical_entry as intraday
+    from app.services.kite_engine import service
+
+    monkeypatch.setattr(service, "available_fo_capital", AsyncMock(return_value=margin))
+    balances = [SimpleNamespace(asset=asset, available=value) for asset, value in rows] if isinstance(rows, list) else rows
+    for reader in (canonical.available_entry_capital, intraday._available_entry_capital):
+        client = SimpleNamespace(_is_paper=paper, _is_simulated=sim,
+                                 get_balances=AsyncMock(return_value=balances))
+        assert await reader(client) == expected
+        assert client.get_balances.await_count == int(fallback)

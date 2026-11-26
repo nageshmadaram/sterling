@@ -130,12 +130,16 @@ async def verify_protection_inventory(
     if not callable(reader):
         return False, "fresh broker positions unavailable for protection", ""
 
+    import inspect
+
     try:
-        raw = await reader()
+        strict = {"strict": True} if "strict" in inspect.signature(reader).parameters else {}
+        raw = await reader(**strict)
     except Exception as exc:  # noqa: BLE001
         return False, f"fresh broker positions unavailable for protection: {exc}", ""
 
-    rows = (raw.get("net") or []) if isinstance(raw, dict) else (raw or [])
+    raw_reader = callable(getattr(client, "get_positions_raw", None))
+    rows = raw.get("net") if isinstance(raw, dict) else (None if raw_reader else raw)
     if not isinstance(rows, list):
         return False, "fresh broker positions returned invalid payload", ""
 
@@ -145,49 +149,43 @@ async def verify_protection_inventory(
 
     for row in rows:
         if isinstance(row, dict):
-            symbol = str(
-                row.get("tradingsymbol") or row.get("symbol") or ""
-            ).strip().upper()
+            fields = row
+            symbol = str(row.get("tradingsymbol") or row.get("symbol") or "").strip().upper()
             row_exchange = str(row.get("exchange") or "").strip().upper()
-            row_product = str(
-                row.get("product") or row.get("position_type") or ""
-            ).strip().upper()
-            raw_qty = row.get("quantity")
-            if raw_qty is None:
-                raw_qty = row.get("net_quantity")
-            if raw_qty is None:
-                raw_qty = row.get("size")
-        else:
+            row_product = str(row.get("product") or row.get("position_type") or "").strip().upper()
+        elif not raw_reader and hasattr(row, "symbol") and hasattr(row, "size"):
+            fields = {key: getattr(row, key) for key in ("quantity", "net_quantity", "size")
+                      if hasattr(row, key)}
             symbol = str(getattr(row, "symbol", "") or "").strip().upper()
             row_exchange = str(getattr(row, "exchange", "") or "").strip().upper()
             if not row_exchange:
                 underlying = str(getattr(row, "underlying", "") or "")
-                row_exchange = (
-                    underlying.split(":", 1)[0].strip().upper()
-                    if ":" in underlying else ""
-                )
-            row_product = str(
-                getattr(row, "product", "")
-                or getattr(row, "position_type", "")
-                or ""
-            ).strip().upper()
-            raw_qty = getattr(row, "quantity", None)
-            if raw_qty is None:
-                raw_qty = getattr(row, "size", 0)
+                row_exchange = underlying.split(":", 1)[0].strip().upper() if ":" in underlying else ""
+            row_product = str(getattr(row, "product", "") or getattr(row, "position_type", "") or "").strip().upper()
+        else:
+            return False, "fresh broker positions contain an invalid row", ""
 
         if symbol != wanted_symbol:
             continue
         if wanted_exchange and row_exchange != wanted_exchange:
             continue
         if not row_product:
-            continue
+            return False, "fresh broker position product is unavailable", ""
         if requested_product and row_product != requested_product:
             continue
+        if row_product in by_product:
+            return False, "ambiguous broker product bucket for protection", ""
         try:
-            net_qty = whole_quantity(0 if raw_qty is None else raw_qty)
-        except (TypeError, ValueError):
+            quantities = [whole_quantity(fields[key]) for key in ("quantity", "net_quantity", "size")
+                          if key in fields]
+            if not quantities or any(value != quantities[0] for value in quantities):
+                raise ValueError("missing or contradictory quantity")
+            net_qty = quantities[0]
+            if abs(net_qty) > 2**63 - 1:
+                raise ValueError("quantity exceeds journal range")
+        except (TypeError, ValueError, OverflowError):
             return False, "fresh broker position quantity is invalid", ""
-        by_product[row_product] = by_product.get(row_product, 0) + net_qty
+        by_product[row_product] = net_qty
 
     qualifying = []
     for row_product, net_qty in by_product.items():
@@ -496,7 +494,8 @@ async def place_stop(client, *, tradingsymbol: str, exchange: str, qty: int,
 async def move_stop(client, *, trigger_id: int, tradingsymbol: str, exchange: str,
                     qty: int, trigger_premium: float, last_price: float,
                     direction: str = "long", target_premium: float = 0.0,
-                    product: str = "", tick_size: float = 0.05) -> bool:
+                    product: str = "", tick_size: float = 0.05,
+                    before_submit: Optional[Callable[[], None]] = None) -> bool:
     """Trail a GTT only while its full exit quantity still exists at the broker."""
     if trigger_id <= 0 or trigger_premium <= 0:
         return False
@@ -527,6 +526,8 @@ async def move_stop(client, *, trigger_id: int, tradingsymbol: str, exchange: st
         log.warning("kite protective GTT modify refused for %s: rounded stop or target already breached; exit reconciliation required", tradingsymbol)
         return False
     try:
+        if before_submit is not None:
+            before_submit()
         await client.modify_gtt(trigger_id, **request)
         return True
     except Exception as exc:  # noqa: BLE001

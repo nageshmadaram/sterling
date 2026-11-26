@@ -333,6 +333,7 @@ async def _run_trail(uid, client, *, new_stop=105.0, stop_mode="both"):
 
 class _TrailClient:
     _is_paper = True
+    _account_id = "acct"
 
     def __init__(self, *, modify_ok=True):
         self.modify_ok = modify_ok

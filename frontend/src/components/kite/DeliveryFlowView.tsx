@@ -52,7 +52,7 @@ function safeSiteUrl(site:Site){
  try{
   const url=new URL(site.url);
   return !url.username&&!url.password&&url.pathname==='/'&&!url.search&&!url.hash&&
-   (site.id==='cloudflare'?url.protocol==='https:'&&/^[a-z0-9-]+\.trycloudflare\.com$/.test(url.hostname)&&!url.port:
+   (site.id==='cloudflare'?url.protocol==='https:'&&(/^[a-z0-9-]+\.trycloudflare\.com$/.test(url.hostname)||url.hostname==='www.sterlinghq.me')&&!url.port:
     url.protocol==='http:'&&url.hostname==='127.0.0.1'&&url.port===(site.id==='local'?'5180':'5174'));
  }catch{return false;}
 }

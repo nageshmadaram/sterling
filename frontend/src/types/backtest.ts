@@ -31,8 +31,10 @@ export interface UnifiedBacktestRequest {
   scan_indices?: string[];
   scan_stocks?: string[];
   scan_all_stocks?: boolean;
-  contract_type?: 'futures' | 'options_atm' | 'options_itm' | 'options_otm' | 'spot' | 'auto' | 'option' | 'future';
-  expiry_cycle?: 'weekly' | 'monthly';
+  contract_type?: 'futures' | 'spot' | 'options_atm' | 'options_itm' | 'options_otm'
+    | 'options_itm_1' | 'options_itm_2' | 'options_otm_1' | 'options_otm_2'
+    | 'options_deep_itm' | 'options_deep_otm' | 'auto' | 'option' | 'options' | 'future';
+  expiry_cycle?: 'weekly' | 'next_week' | 'monthly';
   strike_moneyness?: string[];
   data_source?: 'kite' | 'truedata' | 'auto';
   dynamic_mode?: boolean;
@@ -57,11 +59,17 @@ export interface BacktestTrade {
   trade_id: number;
   entry_time: string;
   exit_time: string;
+  exit_time_kind?: 'BAR_OPEN' | 'BAR_CLOSE' | 'INTRABAR_ASSUMED' | null;
+  exit_time_lower_bound?: string | null;
+  exit_time_upper_bound?: string | null;
   symbol?: string;
   direction: 'LONG' | 'SHORT';
   entry_price: number;
   exit_price: number;
   qty: number;
+  lot_size?: number | null;
+  lot_size_source?: string | null;
+  required_entry_capital?: number | null;
   sl_points?: number;
   tp_points?: number;
   reward_to_risk?: number;
@@ -76,22 +84,44 @@ export interface BacktestTrade {
   partial_exit_qty?: number;
 }
 
+export interface BacktestOpenPosition {
+  status: 'OPEN_AT_END';
+  trade_id: number;
+  entry_time: string;
+  mark_time: string;
+  symbol: string;
+  direction: string;
+  entry_price: number;
+  mark_price: number;
+  estimated_liquidation_price: number;
+  qty: number;
+  partial_exit_qty: number;
+  modelled_realized_pnl_inr: number;
+  modelled_unrealized_pnl_inr: number;
+  modelled_equity_pnl_inr: number;
+  estimated_exit_cost_inr: number;
+  total_modelled_friction_inr: number;
+  mae_points: number;
+  mfe_points: number;
+}
+
 export interface PerformanceMetrics {
   total_trades: number;
   winning_trades: number;
   losing_trades: number;
+  breakeven_trades?: number;
   win_rate_pct: number;
-  profit_factor: number;
+  profit_factor: number | null;
   net_pnl_inr: number;
   total_return_pct: number;
-  cagr_pct: number;
+  cagr_pct: number | null;
   max_drawdown_inr: number;
   max_drawdown_pct: number;
   max_drawdown_duration_bars: number;
-  sharpe_ratio: number;
-  sortino_ratio: number;
-  calmar_ratio: number;
-  payoff_ratio: number;
+  sharpe_ratio: number | null;
+  sortino_ratio: number | null;
+  calmar_ratio: number | null;
+  payoff_ratio: number | null;
   avg_win_inr: number;
   avg_loss_inr: number;
   expectancy_inr: number;
@@ -110,6 +140,12 @@ export interface EquityPoint {
 
 export interface MonteCarloSummary {
   simulations: number;
+  method?: string | null;
+  seed?: number | null;
+  sample_trades?: number | null;
+  block_length?: number | null;
+  funding_rejection_path_pct?: number | null;
+  capital_exhaustion_path_pct?: number | null;
   mean_return_pct: number;
   median_return_pct: number;
   p5_return_pct: number;
@@ -132,6 +168,7 @@ export interface UnifiedBacktestResult {
   metrics: PerformanceMetrics;
   equity_curve: EquityPoint[];
   trades: BacktestTrade[];
+  open_positions?: BacktestOpenPosition[];
   monte_carlo?: MonteCarloSummary;
   timestamp_ms: number;
   /** "modelled_premium" (options P&L from a delta/theta model) or "underlying_points". */

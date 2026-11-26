@@ -170,6 +170,11 @@ class SimulatedKiteClient:
         return ""
 
     @property
+    def market_data_source(self) -> QuoteSource:
+        """Owner-bound real market reads; virtual orders stay on the exchange."""
+        return self._quotes
+
+    @property
     def exchange(self) -> VirtualExchange:
         return self._exchange
 
@@ -367,6 +372,32 @@ class SimulatedKiteClient:
 
     async def get_auctions(self) -> list:
         return []
+
+    async def _risk_equity_inr(self) -> tuple[float, float]:
+        """Virtual account cash plus fresh unrealised P&L, including all charges.
+
+        Do not reconstruct virtual equity from broker opening balance, the
+        strategy-local realised ledger, or real-broker overnight adjustments.
+        A missing mark is not proof of flat or unchanged equity.
+        """
+        from math import isfinite
+
+        held = self._ledger.positions(self._owner, open_only=True)
+        keys = list(dict.fromkeys(f"{p['exchange']}:{p['tradingsymbol']}" for p in held))
+        books = await self._quotes.books(keys, strict=True, fresh=True) if keys else {}
+        # Re-read after the awaited quote request: another fill might have
+        # opened a bucket during the request. Require a mark for every bucket.
+        current = self._ledger.positions(self._owner, open_only=True)
+        for p in current:
+            book = books.get(f"{p['exchange']}:{p['tradingsymbol']}")
+            if book is None or not isfinite(book.ltp) or book.ltp <= 0:
+                raise MarketDataUnavailable("Fresh virtual inventory mark unavailable")
+            self._ledger.set_mark(self._owner, p["exchange"], p["tradingsymbol"], p["product"], book.ltp)
+        view = self._ledger.account_view(self._owner, self._exchange.today())
+        equity, unrealised = view["equity"], view["unrealised"]
+        if any(isinstance(v, bool) or not isfinite(v) for v in (equity, unrealised)):
+            raise ValueError("Virtual account equity is invalid")
+        return equity, unrealised
 
     async def get_margins(self, segment: Optional[str] = None) -> dict:
         return self._exchange.margins(segment)

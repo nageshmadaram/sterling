@@ -9,6 +9,7 @@ import './ChangelogPane.css';
 import './PullRequestReportPane.css';
 import {DeliveryFlowView} from './DeliveryFlowView';
 import {ReleaseControlSection} from './ReleaseControlSection';
+import {DeploymentConsole} from './DeploymentConsole';
 
 export type ReportCi={
  status:'completed'|'failed'|'in_progress'|'no_runs'|'unavailable'|'incomplete'|'not_checked';
@@ -132,7 +133,7 @@ export function PullRequestReportPane({compact=false}:{compact?:boolean}={}){
     <div className="release-hero-title">
      <div>
       <h2>Pull Request Report</h2>
-      <p>Follow changes from GitHub to your local app, dev address and changing Cloudflare tunnel. Check the evidence at every step; merging needs separate permission and confirmation; deployment stays separate.</p>
+      <p>Select a PR, see its GitHub-to-site status, and configure a single operator deployment plan. The host still independently checks build identity and broker compatibility.</p>
      </div>
      <div className="release-version"><small>REPOSITORY</small><strong>sterling</strong>
       <span><a href="https://github.com/nageshmadaram/sterling/pulls" target="_blank" rel="noopener noreferrer">View GitHub pull requests</a></span>
@@ -155,6 +156,7 @@ export function PullRequestReportPane({compact=false}:{compact?:boolean}={}){
     <p role="status">{selectedTarget==='main'?'Tracing the latest main commit; this is not production deployment evidence.':selectedPr?`Tracing PR #${selectedPr.number} · ${selectedPr.draft?'Draft':selectedPr.state==='merged'?'Merged':'Open'} · ${selectedPr.head_sha.slice(0,12)}`:'The selected PR is absent from the latest report; its stages remain unverified.'} {!data&&'PR inventory is unavailable until the server returns a valid report.'}</p>
    </div>
    <DeliveryFlowView selectedTarget={selectedTarget} onSelectTarget={chooseTarget}/>
+   <DeploymentConsole report={data||null} selectedTarget={selectedTarget} selectedPr={selectedPr}/>
    <ReleaseControlSection report={data||null} reportStale={!!data?.stale||query.isError} selectedTarget={selectedTarget} onSelectTarget={chooseTarget}/>
    {query.isLoading&&!data&&<div role="status" className="release-message">Loading GitHub pull requests…</div>}
    {query.isError&&!data&&<div role="alert" className="release-message">

@@ -1,0 +1,8 @@
+{
+  "wrong_volume_systemd_start_refused": true,
+  "application_command_executed": false,
+  "existing_services_stopped": false,
+  "real_card_modified": false,
+  "verified_config_replaced": false,
+  "exit_code": 1
+}

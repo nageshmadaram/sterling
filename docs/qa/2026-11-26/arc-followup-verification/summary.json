@@ -1,0 +1,28 @@
+{
+  "parent_commit": "59585e4a607d5956a3d517196e260b5c14cfd52d",
+  "backend_full": {
+    "files": 868,
+    "passed": 15011,
+    "skipped": 30,
+    "failed": 0,
+    "groups": 4
+  },
+  "frontend_full": {
+    "files": 445,
+    "passed": 4098,
+    "failed": 0
+  },
+  "build_typecheck_passed": true,
+  "browser": {
+    "chromium": 18,
+    "webkit": 18,
+    "fixture_api_only": true
+  },
+  "storage_security_tests": 8,
+  "card_real_filesystem_checks": "PASSED",
+  "card_lock_unlock_remount": "PASSED",
+  "production_trading_controls_changed": false,
+  "card_service_cutover": "not yet performed; copy in progress",
+  "independent_review": "WAIVED_BY_USER",
+  "ci_cd": "WAIVED_BY_USER"
+}

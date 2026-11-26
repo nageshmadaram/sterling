@@ -1,5 +1,5 @@
 import {beforeEach,afterEach,it,expect,vi} from 'vitest';
-import {render,screen,fireEvent,cleanup} from '@testing-library/react';
+import {render,screen,fireEvent,cleanup,waitFor} from '@testing-library/react';
 import {MobileExperienceMenu} from '../MobileExperienceMenu';
 import {readExperienceOptions,useExperienceOptions} from '../../../store/useExperienceOptions';
 import {useAppearance, DEFAULT_APPEARANCE} from '../../../appearance/store';
@@ -7,7 +7,7 @@ import {useStore} from '../../../store/useStore';
 vi.mock('../ProfileMenu',()=>({useSterlingProfile:()=>({data:{username:'Member',photo:''}})}));
 beforeEach(()=>{useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:''});localStorage.clear();useExperienceOptions.setState({options:readExperienceOptions()});HTMLDialogElement.prototype.showModal=function(){this.setAttribute('open','');};HTMLDialogElement.prototype.close=function(){this.removeAttribute('open');};});
 afterEach(()=>{cleanup();useAppearance.getState().replace(DEFAULT_APPEARANCE);useStore.getState().setTheme('light');});
-it('separates account options from the navigation drawer',()=>{
+it('separates account options from the navigation drawer',async()=>{
   const options=useExperienceOptions.getState().options;useExperienceOptions.setState({options:{...options,navHidden:['astro']}});
   const navigate=vi.fn();
   render(<><div id="sterling-mobile-header-actions"/><MobileExperienceMenu activeNav="dashboard" onNavClick={navigate} tools={[{id:'astro',label:'Astrology'},{id:'orders',label:'Orders'}]}/></>);
@@ -21,7 +21,8 @@ it('separates account options from the navigation drawer',()=>{
   fireEvent.click(screen.getByRole('button',{name:'Open navigation'}));
   fireEvent.click(screen.getAllByRole('button',{name:'Orders'})[0]);
   expect(navigate).toHaveBeenCalledWith('orders');
-  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(document.querySelector('.sterling-classic-nav-backdrop')).toHaveAttribute('data-state','closing');
+  await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
 });
 it('closes the menu when Home is activated',()=>{
   render(<><div id="sterling-mobile-header-actions"/><MobileExperienceMenu activeNav="dashboard" onNavClick={vi.fn()}/></>);

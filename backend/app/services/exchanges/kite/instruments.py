@@ -19,6 +19,9 @@ import time
 from typing import Awaitable, Callable, Dict, List, Optional, Tuple
 
 
+from app.core.quantities import exact_quantity
+
+
 _MONTHS = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"}
 _DERIVATIVE_TYPES = {"CE", "PE", "FUT"}
 
@@ -26,18 +29,21 @@ _DERIVATIVE_TYPES = {"CE", "PE", "FUT"}
 def parse_instruments_csv(text: str) -> List[dict]:
     """Parse a Kite instruments CSV dump into a list of row dicts.
 
-    Numeric columns (instrument_token, exchange_token, strike, lot_size,
-    tick_size) are coerced; everything else is left as text.
+    Numeric token, strike and tick columns are coerced. Lot size is
+    converted only when the source supplies an exact supported integer.
     """
     rows: List[dict] = []
     reader = csv.DictReader(io.StringIO(text))
     for row in reader:
-        for int_col in ("instrument_token", "exchange_token", "lot_size"):
+        for int_col in ("instrument_token", "exchange_token"):
             if row.get(int_col):
                 try:
                     row[int_col] = int(float(row[int_col]))
                 except (TypeError, ValueError):
                     pass
+        size = exact_quantity(row.get("lot_size"))
+        if size is not None:
+            row["lot_size"] = size
         for float_col in ("strike", "tick_size", "last_price"):
             if row.get(float_col):
                 try:
@@ -328,8 +334,9 @@ class InstrumentCache:
                 r = idx.get(ts)
                 if r is None:
                     continue
-                ls = int(r.get("lot_size") or 0)
-                out[sym] = ls if ls > 0 else 1
+                size = exact_quantity(r.get("lot_size"))
+                if size:
+                    out[sym] = size
         return out
 
     async def expiries(self, symbols: List[str]) -> Dict[str, str]:

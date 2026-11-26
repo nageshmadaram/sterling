@@ -21,7 +21,10 @@ class Client:
 def entered(monkeypatch):
     """One live entry, 100 @ 121, confirmed through the journal and the ledger."""
     life._locks.clear()
-    monkeypatch.setattr(protective_stop, "place_stop", AsyncMock(return_value=42))
+    async def place_with_durable_claim(_client, **kwargs):
+        kwargs["before_submit"]()
+        return 42
+    monkeypatch.setattr(protective_stop, "place_stop", AsyncMock(side_effect=place_with_durable_claim))
     monkeypatch.setattr(protective_stop, "move_stop", AsyncMock(return_value=True))
     intent = journal.reserve(uid="u", account_id="account", strategy_id="sterling-kite",
         generation_id="v1", signal_id="signal", exchange="NFO", symbol="OPT", side="BUY",
@@ -248,3 +251,57 @@ async def test_a_charges_failure_leaves_the_exit_booked_and_gross(entered):
     await exit_event("u", "X1", filled=100, price=101.0, client=client)
     assert holding().realized_pnl == pytest.approx(-2000.0)
     assert holding().realized_is_gross
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("quantity,price,status", [
+    (None, 0, "CANCELLED"),
+    (40.5, 100, "OPEN"),
+    (True, 100, "OPEN"),
+    (40, float("inf"), "OPEN"),
+    (0, 100, "CANCELLED"),
+])
+async def test_invalid_matched_exit_preserves_claim_and_signed_inventory(entered, quantity, price, status):
+    intent, client = entered
+    await life.consume_order(client, "u", order(tag=intent.tag))
+    p = positions.get("u", "OPT")
+    p.exit_order_id = "X1"
+    await exit_event("u", "X1", filled=quantity, price=price, status=status)
+    assert p.exit_order_id == "X1"
+    assert p.qty == 100 and p.pnl_reconciliation_required
+    assert holding().net_quantity == 100
+
+
+@pytest.mark.asyncio
+async def test_partial_exit_without_client_retains_protection_resize_fence(entered):
+    intent, client = entered
+    await life.consume_order(client, "u", order(tag=intent.tag))
+    p = positions.get("u", "OPT")
+    p.gtt_id = 42
+    p.exit_order_id = "X1"
+    await exit_event("u", "X1", filled=40, price=110, status="OPEN")
+    assert p.qty == 60 and p.gtt_id == 42
+    assert p.protection_pending
+    assert holding().net_quantity == 60
+
+
+@pytest.mark.asyncio
+async def test_resize_exception_keeps_durable_pending_fence(entered, monkeypatch):
+    intent, client = entered
+    await life.consume_order(client, "u", order(tag=intent.tag))
+    p = positions.get("u", "OPT")
+    p.gtt_id = 42
+    p.qty = 60
+
+    async def uncertain(*args, **kwargs):
+        assert p.protection_pending
+        raise TimeoutError("modify acknowledgement lost")
+
+    monkeypatch.setattr(protective_stop, "move_stop", uncertain)
+    with pytest.raises(TimeoutError):
+        await monitor._resize_broker_stop(client, "u", p, 100)
+    assert p.protection_pending and p.gtt_id == 42
+    from app.services import db
+    import json
+    saved = json.loads(db.get_config_strict("kite_engine_positions_u"))
+    assert saved[0]["protection_pending"] is True

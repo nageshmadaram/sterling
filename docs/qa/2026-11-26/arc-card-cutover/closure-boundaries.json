@@ -1,0 +1,39 @@
+{
+  "source_commit": "933dc59be686e7873b78e3a5ecfdb8f32d0920ee",
+  "passed": 7,
+  "results": [
+    {
+      "case": "same-day",
+      "cagr_pct": null,
+      "passed": true
+    },
+    {
+      "case": "reversed",
+      "cagr_pct": null,
+      "passed": true
+    },
+    {
+      "case": "exhausted",
+      "cagr_pct": -100.0,
+      "passed": true
+    },
+    {
+      "case": "debt",
+      "cagr_pct": null,
+      "passed": true
+    },
+    {
+      "case": "calendar",
+      "cagr_pct": 10.01,
+      "passed": true
+    },
+    {
+      "case": "invalid-initial-capital-0",
+      "passed": true
+    },
+    {
+      "case": "invalid-initial-capital--1",
+      "passed": true
+    }
+  ]
+}

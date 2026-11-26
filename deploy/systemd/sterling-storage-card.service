@@ -1,0 +1,9 @@
+[Unit]
+Description=Verify and unlock the configured Sterling card
+
+[Service]
+Type=oneshot
+WorkingDirectory=/
+ExecStart=/usr/bin/python3 %h/.local/libexec/sterling_storage_card.py --config %h/.config/sterling/storage-card.json --ensure
+TimeoutStartSec=180
+# Deliberately no RemainAfterExit: verify again for each service start.

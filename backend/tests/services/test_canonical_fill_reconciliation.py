@@ -8,13 +8,14 @@ from app.services.kite_engine import order_journal
 
 
 @pytest.fixture(autouse=True)
-def _journal():
+def _journal(monkeypatch):
+    monkeypatch.setattr(fills, "_halt_uncertain_live", lambda *args: None)
     prior = db._available
     db.init()
     for uid in ("fill-paper", "fill-partial", "fill-unknown", "fill-mismatch"):
         order_journal.clear_for_tests(uid)
     yield
-    for uid in ("fill-paper", "fill-partial", "fill-unknown"):
+    for uid in ("fill-paper", "fill-partial", "fill-unknown", "fill-mismatch"):
         order_journal.clear_for_tests(uid)
     db._available = prior
 
@@ -148,7 +149,7 @@ async def test_ambiguous_live_remainder_is_not_resubmitted_or_invented_as_fill()
         timeout_s=0,
     )
 
-    assert client.cancel_calls == 1
+    assert client.cancel_calls == 0
     assert resolution.filled_quantity == 0
     assert resolution.settled is False
     assert resolution.status in {"SUBMITTED", "UNKNOWN"}
@@ -188,3 +189,82 @@ async def test_complete_with_partial_quantity_is_not_treated_as_settled_reductio
     assert resolution.terminal is True
     assert resolution.settled is False
     assert resolution.reason == "complete_quantity_mismatch"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("row,trades,reason", [
+    ({"status": "COMPLETE", "average_price": 100}, [], "invalid_cumulative_fill_quantity"),
+    ({"status": "COMPLETE", "filled_quantity": 0, "average_price": 100}, [], "zero_fill_has_execution_price"),
+    ({"status": "COMPLETE", "filled_quantity": 40, "average_price": 100}, [], "complete_quantity_mismatch"),
+    ({"status": "OPEN", "filled_quantity": 40.5, "average_price": 100}, [], "invalid_cumulative_fill_quantity"),
+    ({"status": "OPEN", "filled_quantity": True, "average_price": 100}, [], "invalid_cumulative_fill_quantity"),
+    ({"status": "OPEN", "filled_quantity": 0, "average_price": 100}, [], "zero_fill_has_execution_price"),
+    ({"status": "OPEN", "filled_quantity": 40, "average_price": float("inf")}, [], "invalid_order_average_price"),
+    ({"status": "OPEN", "filled_quantity": 40, "average_price": 100, "exchange": "BFO"}, [], "entry_order_identity_mismatch"),
+    ({"status": "OPEN", "filled_quantity": 40, "average_price": 100},
+     [{"trade_id": "t", "order_id": "OTHER", "quantity": 40, "price": 100}], "trade_order_identity_mismatch"),
+    ({"status": "OPEN", "filled_quantity": 40, "average_price": 100},
+     [{"trade_id": "t", "order_id": "LIVE-X", "quantity": 50, "price": 100}], "trade_and_history_quantity_mismatch"),
+])
+async def test_malformed_entry_evidence_fences_intent_without_fill_or_cancel(row, trades, reason):
+    intent = _intent("fill-mismatch", "live-account", "LIVE-X")
+
+    class Client:
+        _is_paper = False
+        _account_id = "live-account"
+        async def get_order_history(self, order_id):
+            return [row]
+        async def get_order_trades(self, order_id):
+            return trades
+        async def cancel_order(self, order_id):
+            pytest.fail("malformed evidence must not authorize cancellation")
+
+    result = await fills.resolve_entry_fill(uid="fill-mismatch", client=Client(),
+        order_id="LIVE-X", expected_quantity=100, reference_price=100, timeout_s=0)
+    assert result.reason == reason
+    assert not result.settled and result.reconciliation_required
+    assert result.filled_quantity == 0
+    saved = order_journal.get(intent.intent_key)
+    assert saved.state == "SUBMITTED" and saved.reconciliation_required
+    assert saved.filled_quantity == 0 and saved.projection_pending
+    assert saved.error == reason
+
+
+@pytest.mark.asyncio
+async def test_regressed_terminal_snapshot_preserves_confirmed_partial_fill():
+    intent = _intent("fill-mismatch", "live-account", "LIVE-X")
+    order_journal.observe_order(intent.intent_key, status="OPEN", order_id="LIVE-X",
+                               filled_quantity=40, average_price=100)
+
+    class Client:
+        _is_paper = False
+        _account_id = "live-account"
+        async def get_order_history(self, order_id):
+            return [{"status": "CANCELLED", "filled_quantity": 20, "average_price": 100}]
+
+    result = await fills.resolve_entry_fill(uid="fill-mismatch", client=Client(),
+        order_id="LIVE-X", expected_quantity=100, reference_price=100, timeout_s=0)
+    assert result.reason == "terminal_cumulative_quantity_regression"
+    assert not result.settled and result.reconciliation_required
+    assert result.filled_quantity == 40
+    assert order_journal.get(intent.intent_key).filled_quantity == 40
+
+
+@pytest.mark.asyncio
+async def test_complete_entry_deduplicates_identical_trade_rows():
+    intent = _intent("fill-mismatch", "live-account", "LIVE-X")
+    trade = {"trade_id": "trade-1", "order_id": "LIVE-X", "quantity": 100, "price": 100}
+
+    class Client:
+        _is_paper = False
+        _account_id = "live-account"
+        async def get_order_history(self, order_id):
+            return [{"status": "COMPLETE", "filled_quantity": 100, "average_price": 100}]
+        async def get_order_trades(self, order_id):
+            return [trade, dict(trade)]
+
+    result = await fills.resolve_entry_fill(uid="fill-mismatch", client=Client(),
+        order_id="LIVE-X", expected_quantity=100, reference_price=100, timeout_s=0)
+    assert result.status == "COMPLETE" and result.settled and result.terminal
+    assert result.filled_quantity == 100 and not result.reconciliation_required
+    assert order_journal.get(intent.intent_key).filled_quantity == 100

@@ -1816,7 +1816,7 @@ ${v}
 ,group:
 ,groupList(
 ,height+
-,height===95?
+,height===100?
 ,hosted);
 ,hosted:()=
 ,icon(glyph));more.dataset.glyph=glyph;more.setAttribute(
@@ -3025,7 +3025,6 @@ ${v}
 720
 720;
 720}p
-72dvh
 73
 7375
 7375,
@@ -3103,7 +3102,6 @@ ${v}
 92vw);
 9410
 9410,
-95
 95.8K
 96
 96)stationArtworkChecked.delete(stationArtworkChecked.keys().next().value);
@@ -3249,7 +3247,7 @@ ${v}
 =500000)
 =600){cache[key]={url:cover,at:Date.now()};appConfig.stationArtworkCache=Object.fromEntries(Object.entries(cache).sort((a,b)=
 =80)catalogCategory=saved.category;
-=90?72:95;sheet.style.setProperty(
+=90?72:100;sheet.style.setProperty(
 ===
 ===============================================================
 =================================================================
@@ -3273,6 +3271,7 @@ ${v}
 =score)position++;
 ?
 ?(pool.length===1?
+?100:Number(handle.getAttribute(
 ?10:-10));}});
 ?12:20);
 ?14:8)
@@ -3280,7 +3279,6 @@ ${v}
 ?35:appConfig.qualityProfile===
 ?40:e.key===
 ?4:8))if(count
-?95:Number(handle.getAttribute(
 ??
 ?Object.fromEntries(Object.entries(value).filter(([,entry])=
 ?[...list.filter(isHyderabadStation),...list.filter(s=
@@ -7596,6 +7594,7 @@ from=new
 frontend-only
 frozen.
 fuji
+fulfilled
 full
 full-height
 fullScreenVideo
@@ -8285,7 +8284,6 @@ if(!value&&nowNav){if(!tvNav?.isRestoring())tvNav?.drop(nowNav);nowNav=null;}
 if(!value){now.scrollTop=0;document.body.style.setProperty(
 if(!values||typeof
 if(!value||typeof
-if(!video.paused)played();
 if(!window.SterlingRadioCatalog)appendLiveLanguageStations(
 if(!window.SterlingRadioCatalog||!window.SterlingRadioDirectory)return;
 if(++edits
@@ -10043,6 +10041,7 @@ playbackQueue.length?playbackQueue:computeFilteredCatalogPool();
 playbackQueue=[...new
 playbackRevision
 played
+played();
 played.
 played:
 played=()
@@ -11483,6 +11482,7 @@ sidebarFilter
 sideways
 sig=rows[i].items.map(item=
 signal)
+signal.
 signature
 signature;
 signature=items.map(ch=
@@ -11830,6 +11830,7 @@ stage
 stage;
 stage=document.getElementById(
 stageBottom
+stale
 stalled
 standalone
 standard
@@ -12614,11 +12615,13 @@ transform:
 transform:translateY(calc(-1
 transform;
 transform=
+transiently
 transition
 transition-all
 transition-opacity
 transition-transform
 transition:
+transitions.
 translate(-75,
 translate(300,
 translate(40,
@@ -13289,6 +13292,7 @@ zoom.
 {band:t.band,freqKhz:s.freqKhz||t.khz};})()});
 {bandListShown+=80;renderBandList(false);});
 {bottom:calc(60px
+{box-sizing:border-box;height:var(--tm-sheet-height,100dvh);max-height:100dvh;overscroll-behavior:contain;}
 {box-sizing:border-box;width:100%;max-width:100%;
 {catalog(
 {catalogCategory=cat;})});}}
@@ -13329,7 +13333,6 @@ zoom.
 {gesture=null;},{passive:true});
 {gestureResumeArmed=false;[
 {height:calc(58px
-{height:var(--tm-sheet-height,72dvh);max-height:95dvh;overscroll-behavior:contain;}
 {id:
 {id:s.id,title:s.title,subtitle:s.subtitle,art:getStationIdentityThumbnail(s),type:
 {if(!document.hidden)pumpStationArtworkQueue();});
@@ -13389,7 +13392,7 @@ zoom.
 {padding-bottom:calc(20px
 {padding:14px;background:#f47a3a12;border-radius:10px;}
 {panel.querySelector(
-{pending=Math.max(40,Math.min(95,height));if(frame)return;frame=requestAnimationFrame(()=
+{pending=Math.max(40,Math.min(100,height));if(frame)return;frame=requestAnimationFrame(()=
 {playStats=value;}]
 {playStream(ch,0);clearSelectionSearch();setExpanded(true);});list.append(button);}
 {radioAppendPending=false;if(view===radioGridView)appendRadioCatalogBatch();});},{rootMargin:

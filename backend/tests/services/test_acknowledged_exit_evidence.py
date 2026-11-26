@@ -133,7 +133,7 @@ async def test_explicit_instant_paper_contract():
     assert result.settled and (result.filled_quantity, result.average_price) == (10, 100)
     with pytest.raises(ValueError, match="expected_quantity_must_be_positive"):
         await resolve(Paper(), quantity=10.5)
-    with pytest.raises(ValueError, match="invalid_paper_reference_price"):
+    with pytest.raises(ValueError, match="reference_price_must_be_positive_finite"):
         await resolve(Paper(), reference_price=float("nan"))
 
 

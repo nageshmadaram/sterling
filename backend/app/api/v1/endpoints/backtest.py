@@ -5,12 +5,13 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app.core.auth import UserContext, get_current_user
 from app.core.logging import get_logger
-from app.schemas.backtest import UnifiedBacktestRequest, UnifiedBacktestResult
+from app.schemas.backtest import UnifiedBacktestRequest, UnifiedBacktestResult, UnifiedWalkForwardRequest
+from app.services.market_data.replay_history import IST, KITE_INTERVALS, historical_now, validate_history
 
 log = get_logger(__name__)
 router = APIRouter(prefix="/backtest", tags=["backtest"])
 
-# ── Unified Institutional Multi-Strategy Backtest (Real Data Only) ────────────
+# ── Provider-backed history and explicitly qualified research replay ────────────
 
 @router.get("/unified/strategies")
 async def get_unified_strategies() -> List[Dict[str, Any]]:
@@ -20,7 +21,7 @@ async def get_unified_strategies() -> List[Dict[str, Any]]:
             "id": "adaptive_edge",
             "name": "Adaptive Edge",
             "category": "Microstructure & Order Flow",
-            "description": "Exploits institutional Volume Profile POC rejections, VWAP anchor acceptance, and aggressive order flow imbalances.",
+            "description": "Research proxy: rolling price-range breakout, session VWAP or EMA fallback, and volume/ATR expansion. Not order-flow or live-strategy parity.",
             "default_timeframe": "5m",
             "default_stop_points": 40.0,
             "default_target_points": 80.0,
@@ -30,7 +31,7 @@ async def get_unified_strategies() -> List[Dict[str, Any]]:
             "id": "supertrend",
             "name": "Triple SuperTrend Confluence",
             "category": "Trend Following",
-            "description": "Multi-timeframe SuperTrend alignment with Hull Moving Average filter and ATR-based dynamic trailing stops.",
+            "description": "Research proxy: two SuperTrend directions and EMA50 on the selected candle interval. Not the live multi-timeframe strategy.",
             "default_timeframe": "5m",
             "default_stop_points": 50.0,
             "default_target_points": 100.0,
@@ -40,7 +41,7 @@ async def get_unified_strategies() -> List[Dict[str, Any]]:
             "id": "navigator",
             "name": "Value-Flow Navigator",
             "category": "Volatility & Range Expansion",
-            "description": "Anchored VWAP (AVWAP) bands, institutional gamma walls, and volatility squeeze breakout triggers.",
+            "description": "Research proxy: Bollinger/Keltner expansion breakout; no verified gamma-wall or anchored-VWAP inputs.",
             "default_timeframe": "15m",
             "default_stop_points": 60.0,
             "default_target_points": 120.0,
@@ -50,7 +51,7 @@ async def get_unified_strategies() -> List[Dict[str, Any]]:
             "id": "directional",
             "name": "Directional Momentum Scalper",
             "category": "Momentum & Breakouts",
-            "description": "High-velocity Volatility Contraction Pattern (VCP) breakouts with aggressive volume surge confirmation.",
+            "description": "Research proxy: prior rolling range breakout with observed volume surge or ATR range fallback.",
             "default_timeframe": "5m",
             "default_stop_points": 35.0,
             "default_target_points": 70.0,
@@ -60,7 +61,7 @@ async def get_unified_strategies() -> List[Dict[str, Any]]:
             "id": "mean_reversion",
             "name": "Mean Reversion / SMC",
             "category": "Liquidity Sweeps & Fades",
-            "description": "Fades extreme Bollinger Band extensions and RSI oversold/overbought divergences at key liquidity levels.",
+            "description": "Research proxy: Bollinger-band touch with RSI extreme and reversal slope; no verified liquidity or divergence model.",
             "default_timeframe": "5m",
             "default_stop_points": 30.0,
             "default_target_points": 60.0,
@@ -189,7 +190,7 @@ async def _load_backtest_candles(
     user: UserContext,
 ) -> Tuple[List[Dict[str, Any]], str]:
     """Fetch verified provider candles or fail closed. No synthetic or proxy data."""
-    from datetime import datetime, timedelta
+    from datetime import datetime, time, timedelta
 
     if body.instrument_scope != "single" or body.scan_all_stocks:
         raise HTTPException(
@@ -211,6 +212,7 @@ async def _load_backtest_candles(
     resolved_source = "ZERODHA_KITE" if data_provider != "truedata" else "TRUEDATA_V2.6"
 
     owner = _history_owner(user)
+    as_of = historical_now()
     if data_provider == "truedata":
         # The former "-I" aliases are continuous futures, not the requested
         # cash indices. Until exact provider metadata is available, refuse them.
@@ -231,12 +233,13 @@ async def _load_backtest_candles(
                 }
                 if body.timeframe not in tf_map:
                     raise HTTPException(status_code=422, detail="UNSUPPORTED_HISTORICAL_TIMEFRAME")
-                end_dt = datetime.now()
-                start_dt = end_dt - timedelta(days=body.lookback_days + 3)
+                window_start = datetime.combine(
+                    (as_of - timedelta(days=body.lookback_days + 3)).date(), time(9, 15), IST)
+                window_end = min(as_of, datetime.combine(as_of.date(), time(15, 30), IST))
                 bars = await client.get_bars(
                     sym,
-                    start=start_dt.strftime("%y%m%d091500"),
-                    end=end_dt.strftime("%y%m%d153000"),
+                    start=window_start.strftime("%y%m%d%H%M%S"),
+                    end=window_end.strftime("%y%m%d%H%M%S"),
                     interval=tf_map[body.timeframe],
                 )
                 if isinstance(bars, list):
@@ -255,20 +258,17 @@ async def _load_backtest_candles(
             kite_client = None
         if kite_client is not None:
             try:
-                tf_map = {
-                    "1m": "minute", "3m": "3minute", "5m": "5minute",
-                    "15m": "15minute", "30m": "30minute",
-                    "1h": "60minute", "day": "day",
-                }
-                if body.timeframe not in tf_map:
+                if body.timeframe not in KITE_INTERVALS:
                     raise HTTPException(status_code=422, detail="UNSUPPORTED_HISTORICAL_TIMEFRAME")
-                to_date = datetime.now()
-                from_date = to_date - timedelta(days=body.lookback_days + 5)
+                kite_interval, _ = KITE_INTERVALS[body.timeframe]
+                window_start = (as_of - timedelta(days=body.lookback_days + 5)).replace(
+                    hour=0, minute=0, second=0)
+                window_end = as_of
                 payload = await kite_client.get_historical(
                     _KITE_HISTORY_TOKENS[sym],
-                    tf_map[body.timeframe],
-                    from_date.strftime("%Y-%m-%d %H:%M:%S"),
-                    to_date.strftime("%Y-%m-%d %H:%M:%S"),
+                    kite_interval,
+                    window_start.strftime("%Y-%m-%d %H:%M:%S"),
+                    window_end.strftime("%Y-%m-%d %H:%M:%S"),
                 )
                 # KiteClient returns {"candles": [[timestamp, O, H, L, C, V], ...]}.
                 # Reject malformed payloads rather than accepting a partial price series.
@@ -292,34 +292,20 @@ async def _load_backtest_candles(
             status_code=503,
             detail="HISTORICAL_DATA_UNAVAILABLE: provider returned fewer than 20 real bars or could not be reached",
         )
-    # Do not let the engine infer missing timestamps or manufacture volume.
-    import math
-    from zoneinfo import ZoneInfo
-    previous = None
-    for row in candles:
-        try:
-            if not isinstance(row, dict):
-                raise ValueError("invalid candle")
-            raw_ts = row.get("timestamp")
-            if not isinstance(raw_ts, (str, datetime)):
-                raise ValueError("missing timestamp")
-            ts = datetime.fromisoformat(raw_ts.replace("Z", "+00:00")) if isinstance(raw_ts, str) else raw_ts
-            if ts.tzinfo is None:
-                # Both historical adapters request exchange-local dates.
-                ts = ts.replace(tzinfo=ZoneInfo("Asia/Kolkata"))
-            ts = ts.astimezone(ZoneInfo("Asia/Kolkata"))
-            o, h, l, c, v = (float(row[k]) for k in ("open", "high", "low", "close", "volume"))
-            if not all(math.isfinite(x) for x in (o, h, l, c, v)):
-                raise ValueError("non-finite candle")
-            if min(o, h, l, c) <= 0 or l > min(o, c) or h < max(o, c) or v < 0:
-                raise ValueError("invalid OHLCV")
-            if previous is not None and ts <= previous:
-                raise ValueError("duplicate or unordered timestamps")
-            previous = ts
-            row.update(timestamp=ts.isoformat(), open=o, high=h, low=l, close=c, volume=v)
-        except (KeyError, ValueError, TypeError, OverflowError):
-            raise HTTPException(status_code=503, detail="INVALID_HISTORICAL_CANDLE") from None
-    return candles, resolved_source
+    return validate_history(
+        candles, provider=data_provider, symbol=sym, timeframe=body.timeframe,
+        window_start=window_start, window_end=window_end, as_of=as_of,
+    ), resolved_source
+
+
+async def _sized_replay_request(
+    body: UnifiedBacktestRequest, user: UserContext,
+) -> tuple[UnifiedBacktestRequest, Dict[str, int]]:
+    # Today's derivatives dump cannot attest a historical contract's lot size.
+    # Preserve identity and size from dated research assumptions in the engine.
+    sized = body.symbol.strip().upper()
+    run_req = body if sized == body.symbol else body.model_copy(update={"symbol": sized})
+    return run_req, {}
 
 
 @router.post("/unified/run")
@@ -328,11 +314,13 @@ async def run_unified_backtest_endpoint(
     request: Request,
     _user: UserContext = Depends(get_current_user),
 ) -> UnifiedBacktestResult | Dict[str, Any]:
-    """Executes an institutional backtest on real historical market data."""
+    """Runs a qualified research replay after authenticated provider history validation."""
     from app.core.rate_limit import check_backtest
     check_backtest(request)
 
-    from app.engines.backtest.unified_engine import run_unified_backtest
+    from app.engines.backtest.unified_engine import (
+        AdaptiveEdgeConfigError, LotSizeUnavailable, ReplayObservationUnavailable, run_unified_backtest,
+    )
 
     known = {"adaptive_edge", "supertrend", "navigator", "directional", "mean_reversion", "ema_trend"}
     if body.strategy not in known:
@@ -341,25 +329,14 @@ async def run_unified_backtest_endpoint(
         return await _run_ema_trend_backtest(body, _user)
 
     candles, resolved_source = await _load_backtest_candles(body, _user)
-    from app.engines.backtest.unified_engine import LotSizeUnavailable
-    from app.services import lot_sizes
-
-    # Historical lookup was already constrained to one exact instrument.
-    # Preserve that identity through lot sizing, engine evaluation and reporting.
-    sized = body.symbol.strip().upper()
-    run_req = body if sized == body.symbol else body.model_copy(update={"symbol": sized})
-    master: Dict[str, int] = {}
-    if not body.lot_size:
-        try:  # best effort: the instrument master is the truth for current contracts
-            master = await lot_sizes.master_lot_sizes(
-                await _history_kite_client(_user), [sized])
-        except Exception:
-            master = {}
+    run_req, master = await _sized_replay_request(body, _user)
     try:
         result = run_unified_backtest(candles=candles, req=run_req, data_source_label=resolved_source,
                                       master_lot_sizes=master)
         return result
-    except LotSizeUnavailable as exc:
+    except ReplayObservationUnavailable:
+        raise HTTPException(status_code=503, detail="HISTORICAL_EXECUTION_OBSERVATION_UNAVAILABLE") from None
+    except (AdaptiveEdgeConfigError, LotSizeUnavailable) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
         log.warning("Backtest calculation failed (%s)", type(exc).__name__)
@@ -378,7 +355,8 @@ async def _run_ema_trend_backtest(body: UnifiedBacktestRequest, user: UserContex
     uid = getattr(user, "user_id", None) or getattr(user, "uid", None)
     if not uid:
         raise HTTPException(status_code=401, detail="Authenticated owner required")
-    if body.contract_type not in {"spot","future","futures","option","options","auto"} or body.instrument_scope != "single":
+    if (body.contract_type not in {"spot","future","futures","option","options","auto"}
+            or body.instrument_scope != "single" or body.scan_all_stocks):
         raise HTTPException(status_code=422, detail="EMA Trend requires a single exact listed instrument")
     if body.data_source != "kite":
         raise HTTPException(status_code=422, detail="EMA Trend requires explicit Kite data; no synthetic/provider fallback")
@@ -427,14 +405,86 @@ async def run_adaptive_edge_comparison_endpoint(
     from app.core.rate_limit import check_backtest
     check_backtest(request)
 
-    from app.engines.backtest.unified_engine import run_adaptive_edge_comparison
+    from app.engines.backtest.unified_engine import (
+        AdaptiveEdgeConfigError, LotSizeUnavailable, ReplayObservationUnavailable, run_adaptive_edge_comparison,
+    )
 
     if body.strategy != "adaptive_edge":
-        raise HTTPException(status_code=422, detail="Adaptive Edge comparison requires the adaptive_edge strategy")
+        raise HTTPException(status_code=422, detail="Adaptive Edge comparison requires the Adaptive Edge strategy")
+
     candles, resolved_source = await _load_backtest_candles(body, _user)
+    run_req, master = await _sized_replay_request(body, _user)
     try:
-        return run_adaptive_edge_comparison(candles=candles, req=body, data_source_label=resolved_source)
+        return run_adaptive_edge_comparison(
+            candles=candles, req=run_req, data_source_label=resolved_source, master_lot_sizes=master,
+        )
+    except ReplayObservationUnavailable:
+        raise HTTPException(status_code=503, detail="HISTORICAL_EXECUTION_OBSERVATION_UNAVAILABLE") from None
+    except (AdaptiveEdgeConfigError, LotSizeUnavailable) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
         log.warning("Adaptive Edge comparison failed (%s)", type(exc).__name__)
         raise HTTPException(status_code=500, detail="Adaptive Edge comparison failed") from None
 
+
+
+@router.post("/unified/walk-forward")
+async def run_unified_walk_forward_endpoint(
+    body: UnifiedWalkForwardRequest,
+    request: Request,
+    user: UserContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """Owner-scoped historical research only; never a promotion authority."""
+    from app.core.rate_limit import check_backtest
+    from app.engines.backtest.walk_forward import run_supertrend_walk_forward
+    from app.engines.backtest import research_registry as registry
+    from starlette.concurrency import run_in_threadpool
+
+    check_backtest(request)
+    owner = _history_owner(user)
+    candles, source = await _load_backtest_candles(body.replay, user)
+    experiment_id = None
+
+    def register_exposure(**evidence):
+        nonlocal experiment_id
+        experiment_id = registry.start(owner, body.replay.symbol, **evidence)
+
+    def evaluate():
+        report = run_supertrend_walk_forward(candles, body, data_source_label=source,
+                                            register_exposure=register_exposure)
+        registry.complete(owner, experiment_id, report)
+        report["experiment"] = registry.status(owner, experiment_id)
+        return report
+
+    try:
+        return await run_in_threadpool(evaluate)
+    except Exception as exc:
+        if experiment_id:
+            try:
+                registry.fail(owner, experiment_id)
+            except Exception:
+                log.exception("Research experiment failure could not be recorded")
+        from app.engines.backtest.unified_engine import ReplayObservationUnavailable
+        headers = {"X-Sterling-Research-Experiment": experiment_id} if experiment_id else None
+        if isinstance(exc, ReplayObservationUnavailable):
+            raise HTTPException(status_code=503,
+                detail="HISTORICAL_EXECUTION_OBSERVATION_UNAVAILABLE", headers=headers) from None
+        if isinstance(exc, ValueError):
+            raise HTTPException(status_code=422, detail=str(exc), headers=headers) from exc
+        log.warning("Walk-forward calculation failed (%s)", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Walk-forward research unavailable", headers=headers) from None
+
+
+@router.get("/unified/walk-forward/{experiment_id}")
+async def get_unified_walk_forward_status(
+    experiment_id: str, user: UserContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    from app.engines.backtest import research_registry as registry
+    try:
+        return registry.status(_history_owner(user), experiment_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Research experiment not found") from exc
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Research registry unavailable") from exc

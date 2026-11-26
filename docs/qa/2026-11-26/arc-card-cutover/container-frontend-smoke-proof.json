@@ -1,0 +1,9 @@
+{
+  "frontend_container_build": "PASS",
+  "artifact_sha": "933dc59be686e7873b78e3a5ecfdb8f32d0920ee",
+  "nginx_config_test": "PASS",
+  "nginx_real_http_static": "PASS",
+  "network": "isolated namespace; loopback only",
+  "docker_frontend_backend_fingerprint": "",
+  "limitation": "Docker frontend context excludes Git/backend; generated changelog is build-only and backend compatibility fingerprint is blank. This is a container smoke, not a host publication proof."
+}

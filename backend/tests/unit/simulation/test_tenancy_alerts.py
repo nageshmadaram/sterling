@@ -30,6 +30,11 @@ def alerts_db(tmp_path, monkeypatch):
     from app.services.auth import user_store
 
     user_store._init_table()
+    # The route fixture needs an explicit persisted synthetic owner and an
+    # isolated account registry, not state inherited from other test modules.
+    from tests.feature_grants import grant_kite
+    grant_kite(OWNER)
+    monkeypatch.setattr(kite_accounts, "_accounts", {})
     outbox.clear_for_tests()
     sa.reset_for_tests()
     yield
@@ -183,3 +188,33 @@ async def test_sim_alerts_use_the_legacy_bot_only_through_the_owner(monkeypatch)
     drained.clear()
     await tk._push_user("someone-else", kts, True, True)   # a real non-owner tenant never gets the legacy bot
     assert drained == []
+
+
+@pytest.mark.parametrize("route_unavailable", [True, False])
+async def test_sim_alert_never_falls_back_when_owner_route_unavailable_or_revoked(
+        monkeypatch, route_unavailable):
+    from unittest.mock import AsyncMock
+    from app.services.notifications import telegram_user_alert_route as route
+
+    kts = _Kts([])
+    asked = []
+
+    def effective_targets(owner, store):
+        assert owner == OWNER
+        asked.append(owner)
+        if route_unavailable:
+            raise RuntimeError("route storage unavailable")
+        return [], True, 123  # user-bot cutover, but grant/target unavailable
+
+    monkeypatch.setattr(route, "effective_targets", effective_targets)
+    monkeypatch.setattr(tk, "_control_chat_uids", lambda: {OWNER})
+    drain = AsyncMock()
+    monkeypatch.setattr(tk, "_drain_lifecycle", drain)
+    outbox.enqueue(SIM_UID, dedupe_key="pending", strategy="sterling-kite",
+                   event_type="ENTRY FILLED", title="VIRTUAL", detail="test")
+    await tk._push_user(SIM_UID, kts, True, True)
+    assert asked == [OWNER]
+    drain.assert_not_awaited()
+    assert kts.asked == []
+    assert len(_rows(SIM_UID)) == 1
+    assert _rows(OWNER) == []

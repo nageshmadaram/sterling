@@ -15,8 +15,10 @@ def env(tmp_path,monkeypatch):
  class Client:
   _account_id='A';_is_paper=False
   def __init__(self):self.orders={};self.gtts={};self.qty=0;self.sends=0;self.gtt_sends=0;self.quote=dict(ltp=100,ask=100,ask_qty=1000);self.watch={};self.cancels=[];self.events=[]
-  async def get_margins(self):return {'equity':{'available':{'live_balance':1000000}}}
-  async def get_positions_raw(self):return {'net':[dict(exchange='NFO',tradingsymbol=SYMBOL,product='NRML',quantity=self.qty)]}
+  async def get_margins(self, segment=None):
+   equity={'available':{'live_balance':1000000}}
+   return equity if segment=='equity' else {'equity':equity}
+  async def get_positions_raw(self):return {'net':[dict(exchange='NFO',tradingsymbol=SYMBOL,product='NRML',quantity=self.qty,unrealised=0.0)]}
   async def get_order_history(self,oid):return [self.orders[oid]]
   async def place_gtt(self,**p):
    self.gtt_sends+=1;gid=self.gtt_sends;self.gtts[gid]=dict(id=gid,status='active',condition={'exchange':p['exchange'],'tradingsymbol':p['tradingsymbol'],'trigger_values':p['trigger_values']},orders=[dict(o,result=None) for o in p['orders']]);return {'trigger_id':gid}

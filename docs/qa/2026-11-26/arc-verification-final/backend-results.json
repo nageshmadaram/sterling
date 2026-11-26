@@ -1,0 +1,58 @@
+{
+  "latest_inspected_commit": "473162cc724507401467f100a56192da1a58eb3b",
+  "backend_files": 868,
+  "parts": [
+    {
+      "group": 0,
+      "source_sha": "84c84017a72b9a69a787d51f34aeed1848be56f7",
+      "passed": 3285,
+      "skipped": 2,
+      "summary": "3285 passed, 2 skipped, 78 warnings in 384.95s (0:06:24)",
+      "log": {
+        "path": "final-group0-84c84017.log.gz",
+        "raw_sha256": "658b0e9069f184ed95680e633956009e2027da19ce270e58304bf4e6a39bbaba",
+        "raw_bytes": 6869
+      }
+    },
+    {
+      "group": 1,
+      "source_sha": "b7eeed2c6476ee417a52da29d15d12a2251afaca",
+      "passed": 5139,
+      "skipped": 17,
+      "summary": "5139 passed, 17 skipped, 151 warnings in 362.06s (0:06:02)",
+      "log": {
+        "path": "backend-shard-1.log.gz",
+        "raw_sha256": "2bd9067da878bbb60824761f2ccec5e2e0bed19f00e4f1107c83e6a7b4662370",
+        "raw_bytes": 11092
+      }
+    },
+    {
+      "group": 2,
+      "source_sha": "b7eeed2c6476ee417a52da29d15d12a2251afaca",
+      "passed": 3447,
+      "skipped": 8,
+      "summary": "3447 passed, 8 skipped, 27 warnings in 259.90s (0:04:19)",
+      "log": {
+        "path": "backend-shard-2.log.gz",
+        "raw_sha256": "cae612604e4e895b2d3e4ad87dfd7fb5c66f1553a8d9461334f4806a1acb1651",
+        "raw_bytes": 10030
+      }
+    },
+    {
+      "group": 3,
+      "source_sha": "b7eeed2c6476ee417a52da29d15d12a2251afaca",
+      "passed": 3136,
+      "skipped": 3,
+      "summary": "3136 passed, 3 skipped, 51 warnings in 256.42s (0:04:16)",
+      "log": {
+        "path": "backend-shard-3.log.gz",
+        "raw_sha256": "5286e59ea22b639c3b6f48af45437bc1713682c4eb2954242a261a3649c3fc06",
+        "raw_bytes": 8841
+      }
+    }
+  ],
+  "passed": 15007,
+  "skipped": 30,
+  "execution": "Four disjoint file groups; only group 0 rerun after its local fixture correction. Other groups and application code unchanged; not a single-process CI execution.",
+  "backend_tree_unchanged_since": "84c84017a72b9a69a787d51f34aeed1848be56f7"
+}

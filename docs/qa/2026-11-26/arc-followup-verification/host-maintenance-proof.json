@@ -1,0 +1,19 @@
+{
+  "maintenance_restart_allowed": true,
+  "blockers": [],
+  "dev_simulation_only_exception": false,
+  "dev_exception_audit_file": null,
+  "running_sha": "da35478086d324173b2033c01e79681c234f8845",
+  "backup_sha": "da35478086d324173b2033c01e79681c234f8845",
+  "restore_passed": true,
+  "restore_failures": [],
+  "local_positions": 0,
+  "unresolved_intents": 0,
+  "broker_positions": 0,
+  "safe_mode_active": true,
+  "operator_state": "HALTED",
+  "authorizes_new_entries": false,
+  "restore_rows_verified": 3184885,
+  "restore_database_count": 2,
+  "original_corrupt_backup_preserved": true
+}
