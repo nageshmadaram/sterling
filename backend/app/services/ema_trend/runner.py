@@ -16,7 +16,7 @@ from app.engines.ema_trend.contracts import Bar
 from app.engines.ema_trend.features import build_features,aggregate_completed_bars
 from app.engines.ema_trend.state_machine import decide,make_action,propose_stop
 from app.services.execution_service import CanonicalExecutionService
-from . import config_store,execution,repository as repo,scanner,health
+from . import config_store,execution,repository as repo,scanner,health,replay
 from datetime import date
 
 log=logging.getLogger(__name__)
@@ -231,14 +231,22 @@ async def run_user(uid:str):
 
 
 async def run_loop():
-    # A process lost during a scan/replay cannot leave a permanently running UI.
+    # Scan recovery is unchanged. Replay has its own durable lease protocol;
+    # never mark another healthy replay worker FAILED on runner startup.
     for uid in (await run_blocking(repo.owners)):
-        for kind in ("scan","run"):
-            for row in (await run_blocking(repo.list_documents, uid,kind,limit=2000)):
-                if row["status"] in {"QUEUED","RUNNING"}:
-                    (await run_blocking(repo.put, uid,kind,row["id"],{**row,"status":"FAILED","error":"PROCESS_RESTARTED","finished_ms":repo.now_ms()},row["revision"]))
+        for row in (await run_blocking(repo.list_documents, uid,"scan",limit=2000)):
+            if row["status"] in {"QUEUED","RUNNING"}:
+                (await run_blocking(repo.put, uid,"scan",row["id"],{**row,"status":"FAILED","error":"PROCESS_RESTARTED","finished_ms":repo.now_ms()},row["revision"]))
+    next_recovery = 0.0
     while True:
         try:
+            now = asyncio.get_running_loop().time()
+            if now >= next_recovery:
+                try:
+                    await replay.recover()
+                except Exception:
+                    log.exception("EMA replay recovery failed")
+                next_recovery = now + 10.0
             for uid in (await run_blocking(repo.owners)):
                 try:
                     result=await run_user(uid)
@@ -266,7 +274,7 @@ def start():
 
 async def stop():
     global _task
-    tasks=[t for t in [_task,*scanner._tasks.values()] if t is not None]
+    tasks=[t for t in [_task,*scanner._tasks.values(),*replay._tasks.values()] if t is not None]
     for task in tasks:
         task.cancel()
     await asyncio.gather(*tasks,return_exceptions=True)
