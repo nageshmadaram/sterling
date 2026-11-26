@@ -69,6 +69,15 @@ async def start(owner):
             raise ValueError("PointGuard already running")
         cfg,rt,journal = await asyncio.to_thread(_load,owner)
         account = str(cfg["account"])
+        interrupted = await asyncio.to_thread(journal.recover_interrupted,owner,account)
+        if interrupted:
+            raise ValueError("Interrupted Apex run requires operator reconciliation before restart")
+        # Do not reset the session budget by stopping and restarting the worker.
+        previous = await asyncio.to_thread(journal.latest,owner,account)
+        if previous is not None:
+            prior = await asyncio.to_thread(journal.report,previous,owner,account)
+            if prior["state"] in {"INTERRUPTED","FAILED"}:
+                raise ValueError("Previous Apex run requires operator reconciliation")
         run = await asyncio.to_thread(journal.create_run,owner,account,cfg)
         tokens = sorted(set(rt.contracts)|set(rt.stocks.values()))
         try:
@@ -156,7 +165,18 @@ def status(owner):
 async def report(owner):
     state = _workers.get(owner)
     if state is None:
-        return {"recent_events":[],"recorded_frames":None}
+        # Retrieve only the current authenticated account's last durable run.
+        from app.services.exchanges.kite import accounts
+        account = accounts.get_active(owner)
+        path = os.getenv("STERLING_POINTGUARD_DB")
+        if account is None or not path or not Path(path).is_file():
+            return {"recent_events":[],"recorded_frames":None}
+        journal = await asyncio.to_thread(Journal,path)
+        account_id = str(account.id)
+        latest = await asyncio.to_thread(journal.latest,owner,account_id)
+        if latest is None:
+            return {"recent_events":[],"recorded_frames":None}
+        return await asyncio.to_thread(journal.report,latest,owner,account_id)
     return await asyncio.to_thread(state["journal"].report,state["run"],owner,state["account"])
 
 
