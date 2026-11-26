@@ -10,7 +10,7 @@ const pages=NAV_OPTIONS.map(([id,label])=>({id,label}));
 /** The classic mobile header has one account owner and an independent left
  * navigation drawer. This avoids passing pages as AccountMenu children, which
  * previously disabled its unified mobile account overview. */
-export function MobileExperienceMenu({activeNav,onNavClick,onSearch}:{
+export function MobileExperienceMenu({activeNav,onSearch}:{
   activeNav:NavItem;
   onNavClick:(nav:NavItem)=>boolean|void;
   userName?:string;tools?:Array<{id:NavItem;label:string}>;

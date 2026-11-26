@@ -268,8 +268,8 @@ describe('KiteSessionGuard floating card popover', () => {
     expect(grip).toHaveAttribute('aria-valuenow','56');
     expect(panel).toHaveAttribute('data-compact-connected','true');
     fireEvent.keyDown(grip,{key:'End'});
-    expect(grip).toHaveAttribute('aria-valuenow','95');
-    expect((panel as HTMLElement).style.getPropertyValue('--kite-sheet-height')).toBe('95dvh');
+    expect(grip).toHaveAttribute('aria-valuenow','100');
+    expect((panel as HTMLElement).style.getPropertyValue('--kite-sheet-height')).toBe('100dvh');
     expect(panel).toHaveAttribute('data-compact-connected','false');
     expect(screen.getByText('Zerodha Kite Active')).toBeInTheDocument();
     expect(logoutKite).not.toHaveBeenCalled();

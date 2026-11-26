@@ -54,7 +54,7 @@ describe('Classic mobile navigation discovery',()=>{
     render(<ClassicMobileNavigation activeNav="dashboard" onNavClick={vi.fn()}/>);
     fireEvent.click(screen.getByRole('button',{name:'Open navigation'}));
     const drawer=screen.getByRole('dialog',{name:'Arc navigation'});
-    expect(within(drawer).getByRole('button',{name:'PCR'})).toBeInTheDocument();
+    expect(within(drawer).getAllByRole('button',{name:'PCR'})).toHaveLength(1);
     expect(within(drawer).queryByRole('button',{name:'Options Intelligence'})).toBeNull();
   });
 

@@ -1419,7 +1419,7 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
      header clearance as the account/chooser system. */
   :root .sdl-surface--drawer.kite-sheet-panel,
   :root .kite-session-overlay .kite-session-panel.kite-sheet-panel {
-    --kite-safe-height:calc(100dvh - 64px);
+    --kite-safe-height:max(0px,calc(100dvh - var(--kite-sheet-top-clearance,64px) - 8px));
     box-sizing:border-box!important;
     height:min(var(--kite-sheet-height,100dvh),var(--kite-safe-height))!important;
     max-height:var(--kite-safe-height)!important;
@@ -1785,6 +1785,6 @@ body .workspace-shell .workspace-header .workspace-wordmark > span.sterling-bran
     max-height:calc(var(--sterling-ios-visible-height,100dvh) - var(--sterling-sheet-top-clearance,56px) - 8px)!important;
   }
   html[data-sterling-ios] :is(.sdl-surface--drawer.kite-sheet-panel,.kite-session-overlay .kite-session-panel.kite-sheet-panel) {
-    --kite-safe-height:calc(var(--sterling-ios-visible-height,100dvh) - 64px);
+    --kite-safe-height:max(0px,calc(var(--sterling-ios-visible-height,100dvh) - var(--kite-sheet-top-clearance,64px) - 8px));
   }
 }

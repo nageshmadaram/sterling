@@ -13,15 +13,15 @@ test('classic retains its compact rail and top navigation',async({page})=>{
   await expect(page.getByRole('complementary',{name:'Arc navigation'})).toBeVisible();
   await expect(page.getByTestId('stellar-app-shell')).toHaveCount(0);await expect(page.locator('.kite-topnav')).toBeVisible();
 });
-test('phone account settings restore focus to the sidebar trigger',async({page})=>{
+test('phone account settings restore focus to the account opener',async({page})=>{
   await page.setViewportSize({width:390,height:844});await mockStellarApp(page);await page.goto('/kite');
   const trigger=page.getByRole('button',{name:'Open navigation',exact:true});await trigger.click();
   await page.getByRole('dialog',{name:'SterlingHQ navigation'}).getByRole('button',{name:'Close navigation'}).click();
-  await page.getByRole('button',{name:'Menu',exact:true}).click();
+  const accountOpener=page.getByRole('button',{name:'Menu',exact:true});await accountOpener.click();
   const profile=page.getByRole('dialog',{name:'SterlingHQ profile'});await expect(profile).toBeVisible();
   await expect(page.getByRole('dialog',{name:'SterlingHQ navigation'})).toHaveCount(0);
   await profile.getByRole('button',{name:'Close profile',exact:true}).click();
-  await expect(page.getByTestId('stellar-app-shell')).not.toHaveAttribute('inert','');await expect(trigger).toBeFocused();
+  await expect(page.getByTestId('stellar-app-shell')).not.toHaveAttribute('inert','');await expect(accountOpener).toBeFocused();
 });
 test('theme switching preserves the media document and restores ordinary chrome',async({page})=>{
   await page.setViewportSize({width:1440,height:960});await mockStellarApp(page);await page.goto('/radio');

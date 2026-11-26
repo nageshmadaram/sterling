@@ -43,8 +43,10 @@ test('LightV2 release: no Kite grant hides trading and sends no broker requests'
   await expect(page.getByRole('heading',{name:'Workspace unavailable'})).toBeVisible();
   await page.getByRole('button',{name:'Open navigation',exact:true}).click();
   const drawer=page.getByRole('dialog',{name:'SterlingHQ navigation'});
-  await expect(drawer.getByRole('button',{name:'Kite',exact:true})).toHaveCount(0);
-  await expect(drawer.getByRole('navigation',{name:'KITE modules'})).toHaveCount(0);
+  await expect(drawer.getByRole('button',{name:/^(Arc|Kite)$/})).toHaveCount(0);
+  await expect(drawer.getByRole('navigation',{name:/^(Arc|KITE) modules$/})).toHaveCount(0);
+  // Workspace discovery starts collapsed; expand it before asserting grants.
+  await drawer.getByRole('button',{name:'Workspaces',exact:true}).click();
   await expect(drawer.getByRole('button',{name:'Echo',exact:true})).toBeVisible();
   await expect(drawer.getByRole('button',{name:'Space',exact:true})).toBeVisible();
   expect(requests).toEqual([]);

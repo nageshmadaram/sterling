@@ -673,11 +673,48 @@ test('TV menu resizes and player exposes honest programme info and instant PiP',
  await frame.locator('#tv-now-playing [data-tm-action="more"]').click();
  const menu=frame.locator('#tv-mobile-sheet');
  const height=menu.getByRole('slider',{name:'Menu height'});
+ await expect(height).toHaveAttribute('aria-valuenow','100');
+ await expect(height).toHaveAttribute('aria-valuemax','100');
+ // 100% means the usable sheet region, not the full browser viewport:
+ // the TV header must remain unobstructed (shared mobile-sheet contract).
+ const expanded=await menu.locator('.tm-sheet-content').evaluate(node=>{
+   const panel=node.getBoundingClientRect();
+   const overlay=document.querySelector('#tv-mobile-sheet')!.getBoundingClientRect();
+   const header=document.querySelector('#tv-mobile-shell .tm-top');
+   const headerVisible=header&&getComputedStyle(header).display!=='none'&&header.getClientRects().length>0;
+   const headerBottom=headerVisible?Math.max(0,header!.getBoundingClientRect().bottom):0;
+   const availableBottom=Math.min(innerHeight,overlay.bottom);
+   const safeTop=Math.max(overlay.top,headerBottom);
+   const style=getComputedStyle(node);
+   const sheetStyle=getComputedStyle(document.querySelector('#tv-mobile-sheet')!);
+   return {
+     panelTop:panel.top,panelBottom:panel.bottom,panelHeight:panel.height,
+     overlayTop:overlay.top,overlayBottom:overlay.bottom,
+     viewport:innerHeight,headerBottom,availableBottom,safeTop,
+     requested:sheetStyle.getPropertyValue('--tm-sheet-height').trim(),
+     maxHeight:style.maxHeight,
+   };
+ });
+ await test.info().attach('TV menu expanded geometry',{
+   body:JSON.stringify(expanded,null,2),contentType:'application/json',
+ });
+ expect(expanded.requested).toBe('100dvh');
+ // Computed CSS heights resolve to px; compare geometry rather than tokens.
+ expect(Number.parseFloat(expanded.maxHeight)).toBeGreaterThanOrEqual(expanded.availableBottom-expanded.safeTop-8);
+ // Do not allow the panel to cover the header, protrude below the viewport,
+ // or waste the available space when its grip says fully expanded.
+ expect(expanded.panelTop).toBeGreaterThanOrEqual(expanded.safeTop-2);
+ expect(expanded.panelBottom).toBeLessThanOrEqual(expanded.availableBottom+2);
+ expect(expanded.panelBottom).toBeGreaterThanOrEqual(expanded.availableBottom-2);
+ expect(expanded.panelHeight).toBeGreaterThanOrEqual(expanded.availableBottom-expanded.safeTop-8);
+ await menu.getByRole('button',{name:'Reduce menu',exact:true}).click();
  await expect(height).toHaveAttribute('aria-valuenow','72');
- await menu.getByRole('button',{name:'Expand menu',exact:true}).click();
- await expect(height).toHaveAttribute('aria-valuenow','95');
- await height.focus();await height.press('ArrowDown');
- await expect(height).toHaveAttribute('aria-valuenow','85');
+ await expect.poll(()=>menu.locator('.tm-sheet-content').evaluate(node=>node.getBoundingClientRect().height))
+   .toBeLessThan(expanded.panelHeight-20);
+ await height.focus();await height.press('End');
+ await expect(height).toHaveAttribute('aria-valuenow','100');
+ await expect.poll(()=>menu.locator('.tm-sheet-content').evaluate(node=>node.getBoundingClientRect().height))
+   .toBeGreaterThanOrEqual(expanded.panelHeight-8);
  await menu.getByRole('button',{name:'Close TV features',exact:true}).click();
  const guide=frame.locator('#tv-now-playing .media-programme-section');
  await expect(guide).toBeVisible();
