@@ -49,7 +49,7 @@ export function measureClassicDrawerViewport():DrawerViewport{
   };
 }
 
-/** Classic/Magic/Meridian responsive discovery drawer. The route owner,
+/** Classic/Magic/Meridian mobile-only discovery drawer. The route owner,
  * authorization gates, desktop docks and bottom navigation are unchanged. */
 export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
   activeNav:NavItem;onNavClick:(nav:NavItem)=>boolean|void;onSearch?:()=>void;
@@ -101,7 +101,7 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
     media?.addEventListener?.('change',sync);
     return()=>media?.removeEventListener?.('change',sync);
   },[]);
-  // Keep the full-screen overlay aligned to the visual viewport on desktop and when mobile
+  // Keep the full-screen overlay aligned on desktop and when mobile
   // browser chrome, orientation or the soft keyboard changes. The underlying
   // bottom bar is deliberately not measured and remains untouchable while open.
   useEffect(()=>{
@@ -128,7 +128,7 @@ export function ClassicMobileNavigation({activeNav,onNavClick,onSearch}:{
       window.visualViewport?.removeEventListener('resize',schedule);
       window.visualViewport?.removeEventListener('scroll',schedule);
     };
-  },[showing]);
+  },[showing,mobile]);
   useNavigationSwipe(mobile,open,drawerRef,launch,close);
   useMobileBackLayer(open,close,'classic-mobile-navigation');
   useModalLayer(showing,drawerRef,close);
