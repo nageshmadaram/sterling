@@ -565,6 +565,12 @@ def run_unified_backtest(
         # Direct research input has no provider attestation. Its time labels are
         # an explicit bar-open assumption, not verified provider timestamps.
         df["close_dt"] = df["dt"] + bar_interval
+    # A later bar must not begin while the previous bar is still observing
+    # prices. Otherwise close-derived indicators/equity can consume evidence
+    # from beyond that later open, even when all individual labels are valid.
+    if (df["close_dt"].iloc[:-1].reset_index(drop=True)
+            > df["dt"].iloc[1:].reset_index(drop=True)).any():
+        raise ReplayObservationUnavailable("Overlapping historical bar observations")
     cutoff_minutes = req.session_cutoff_hour * 60 + req.session_cutoff_min
 
     # Default stop/target ATR buffers if not explicitly supplied

@@ -1,0 +1,9 @@
+........................................................................ [ 58%]
+...................................................                      [100%]
+=============================== warnings summary ===============================
+tests/engines/test_unified_observation_times.py::test_invalid_explicit_closing_observation_is_refused[not-a-date]
+  /home/nageshmadaram/Documents/Codex/2026-11-26/referenced-chatgpt-conversation-this-is-an-2/work/sterling/backend/app/engines/backtest/unified_engine.py:132: UserWarning: Could not infer format, so each element will be parsed individually, falling back to `dateutil`. To ensure parsing is consistent and as-expected, please specify a format.
+    parsed = pd.to_datetime(timestamps)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+123 passed, 1 warning in 9.57s

@@ -119,3 +119,26 @@ def test_shortened_provider_bar_marks_at_its_actual_closing_observation(one_entr
     result=engine.run_unified_backtest(bars,request())
     assert result.open_positions[0].mark_time==bars[-1]['bar_close_timestamp']
     assert result.equity_curve[-1].timestamp==bars[-1]['bar_close_timestamp']
+
+
+@pytest.mark.parametrize('explicit_close', [False, True])
+def test_overlapping_observation_windows_refuse_before_replay(one_entry, explicit_close):
+    bars = tape(periods=25, freq='1min')
+    if explicit_close:
+        for bar in bars:
+            bar['bar_close_timestamp'] = (pd.Timestamp(bar['timestamp']) + pd.Timedelta(minutes=2)).isoformat()
+    with pytest.raises(engine.ReplayObservationUnavailable, match='Overlapping historical bar observations'):
+        engine.run_unified_backtest(bars, request())
+
+
+@pytest.mark.parametrize('spacing, duration', [('5min', 5), ('5min', 2), ('10min', 5)])
+def test_nonoverlapping_observation_windows_remain_supported(monkeypatch, spacing, duration):
+    bars = tape(periods=25, freq=spacing)
+    for bar in bars:
+        bar['bar_close_timestamp'] = (pd.Timestamp(bar['timestamp']) + pd.Timedelta(minutes=duration)).isoformat()
+    monkeypatch.setattr(engine, 'generate_strategy_signals', lambda frame, *_: (
+        pd.Series(False, index=frame.index), pd.Series(False, index=frame.index)))
+    result = engine.run_unified_backtest(bars, request())
+    assert result.metrics.total_trades == 0
+    assert [pd.Timestamp(point.timestamp) for point in result.equity_curve] == sorted(
+        pd.Timestamp(bar['bar_close_timestamp']) for bar in bars)

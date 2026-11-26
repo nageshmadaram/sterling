@@ -737,3 +737,32 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
   "todo_id": "f4b6a29494f7"
 }
 ```
+
+
+## Isolated observation verification — 26 November 2026
+
+```sterling-work-record
+{
+  "id": "pending:arc-isolated-observation-verification-20261126",
+  "status": "pending",
+  "title": "Independently verify replay observation chronology at PR 861",
+  "branch": "arc/integrated-regression-candidate-20261125",
+  "goal": "Run contained exact-source observation tests and repair reproduced chronology defects.",
+  "scope": "Generic research replay validation and disposable regression fixtures; draft PR #861 only.",
+  "blocker": "Current user prohibits production storage access; live To-do f4b6a29494f7 cannot be updated without accessing its production database. Cloud workspace is not included in free plan and will not be woken.",
+  "plan": [
+    "Recover remote source and canonical registers.",
+    "Run network-isolated tests with synthetic fixtures and temporary state.",
+    "Repair only reproduced source gaps; publish with expected-head protection and verify readback."
+  ],
+  "verification": [
+    "1. Inspect PR #861 source SHA and attached test log hashes.",
+    "2. Run observation fixtures with isolated temporary state; overlapping observation windows must refuse."
+  ],
+  "validation": [
+    "Recovered remote head 1ae03bf5d251bfd3b3a2127182a8b51779496e17. Actual Python3.14 isolated tests: before18passed/2failed, after123passed, final253passed in9modules. Logs/source hashes committed in arc-overlap-verification. Formal0/61, economics0/4 unchanged. PR861 draft; no merge/deployment. Counts overlap; historical locked3.12 results not rerun.",
+    "Existing local checkout is active in another run; independent shared-object clone created without changing that checkout. No production storage, broker, service or safety access."
+  ],
+  "reconciliation": "When production tracker access is explicitly authorized, update existing f4b6a29494f7 with these results and read back. Preserve this deferred record."
+}
+```

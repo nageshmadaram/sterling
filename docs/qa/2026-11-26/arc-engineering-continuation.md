@@ -192,3 +192,14 @@ Focused results:203backend passed,10frontend passed,production build/typecheck
 passed. Current full regression is pending. Actual repro/final logs and source
 hashes are in `arc-observation-repair/`. Existing card services, original backup,
 installed launcher and live controls were not modified by this candidate batch.
+
+
+## Independent observation-window verification — 26 November 2026
+
+Recovered remote head `1ae03bf5d251bfd3b3a2127182a8b51779496e17` and read the canonical master, closure, dossier and consolidation records. Another run was actively using the existing local test checkout, so this run used a separate local clone without changing that checkout. The cloud workspace is hibernated and billing reports no included box; it was not woken and no paid infrastructure was provisioned.
+
+New executable probes reproduced overlapping observation windows: the previous code accepted both interval-derived closes and explicitly supplied closes extending beyond the next candle's open. This permits observation windows to overlap even though individual labels are valid. The generic research replay now refuses with `ReplayObservationUnavailable`; the existing API mapping returns the typed unavailable-data response. Adjacent windows, valid shortened closes and gapped windows remain supported. No production risk, safety or trading setting changed.
+
+Actual execution in this run: before repair **18 passed / 2 failed**; after repair **123 passed** in five modules; final nine-module replay regression **253 passed**, zero failures. Counts overlap. Python **3.14.4**, pytest **9.0.2**, existing local user packages; this is explicitly diagnostic verification, separate from the historical locked Python 3.12 campaign. Network access was absent inside the test namespace; process environment, home and test state were isolated. One existing pandas date-parsing warning was retained. Logs, passing nodeids, environment and source/log hashes are in `arc-overlap-verification/`. No full current-source backend/frontend, CI, container, broker or target-host pass is asserted.
+
+Formal closure remains **0/61** and economic acceptance **0/4**. Authentic market data and host/device/incident evidence remain outstanding. No merge, deployment, production storage, broker access or gate bypass occurred. Live To-do updates require prohibited production storage access, so this continuation uses the complete durable record `pending:arc-isolated-observation-verification-20261126`; existing live item `f4b6a29494f7` was not accessed or claimed updated.
