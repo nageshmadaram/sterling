@@ -892,3 +892,80 @@ async def test_original_scheduler_ignores_retired_config_and_signals(monkeypatch
     assert scans == [['swing']]
     assert plans == ['swing']
     assert config_store.get('alice')['config']['modes'] == modes
+
+
+def _queued_replay_for_recovery(uid="alice", ident="recovery", **changes):
+    from app.services.ema_trend import replay
+    return repo.put(uid, "run", ident, {
+        "status": "QUEUED", "tenant_kind": "REPLAY", "live_capable": False,
+        "execution_source_sha256": replay.source_identity()["runtime_source_sha256"],
+        "attempts": 0, **changes,
+    }, 0)
+
+
+def test_replay_claim_heartbeat_and_stale_publication_fence(monkeypatch):
+    from app.services.ema_trend import replay
+
+    clock = [1000]
+    monkeypatch.setattr(repo, "now_ms", lambda: clock[0])
+    _queued_replay_for_recovery()
+    first = replay._claim("alice", "recovery", "old-token")
+    assert first["attempts"] == 1
+    assert replay._claim("alice", "recovery", "competing-token") is None
+    clock[0] += 1000
+    assert replay._heartbeat("alice", "recovery", "old-token")
+    clock[0] += replay.LEASE_MS + 1
+    assert not replay._finish("alice", "recovery", "old-token", {"status": "COMPLETED"})
+    second = replay._claim("alice", "recovery", "new-token")
+    assert second["attempts"] == 2
+    assert not replay._finish("alice", "recovery", "old-token", {"status": "FAILED"})
+    assert replay._finish("alice", "recovery", "new-token", {"status": "COMPLETED", "result": {"test": True}})
+    assert repo.get("alice", "run", "recovery")["result"] == {"test": True}
+    assert replay._claim("alice", "recovery", "later") is None
+
+
+def test_replay_recovery_retry_bound_and_source_identity(monkeypatch):
+    from app.services.ema_trend import replay
+
+    monkeypatch.setattr(repo, "now_ms", lambda: 2000)
+    _queued_replay_for_recovery(ident="exhausted", status="RUNNING",
+                               lease_until_ms=1000, attempts=replay.MAX_ATTEMPTS)
+    _queued_replay_for_recovery(ident="changed", execution_source_sha256="older")
+    assert replay._claim("alice", "exhausted", "token") is None
+    assert repo.get("alice", "run", "exhausted")["error"] == "REPLAY_RETRY_LIMIT_EXCEEDED"
+    assert replay._claim("alice", "changed", "token") is None
+    assert repo.get("alice", "run", "changed")["error"] == "REPLAY_SOURCE_CHANGED_OR_UNVERIFIED"
+
+
+def test_replay_cancel_and_reset_fence_are_owner_scoped():
+    from app.services.ema_trend import replay
+
+    _queued_replay_for_recovery()
+    assert replay._claim("alice", "recovery", "old")
+    with pytest.raises(repo.NotFound):
+        replay.cancel("bob", "recovery")
+    cancelled = replay.cancel("alice", "recovery")
+    assert cancelled["status"] == "CANCELLED"
+    assert not replay._heartbeat("alice", "recovery", "old")
+    assert not replay._finish("alice", "recovery", "old", {"status": "COMPLETED"})
+    assert replay.cancel("alice", "recovery")["revision"] == cancelled["revision"]
+    # Simulate deletion and recreation of the deterministic ID. Revision alone
+    # is insufficient to fence an earlier worker after this ABA sequence.
+    with repo.transaction() as conn:
+        conn.execute("DELETE FROM ema_trend_documents WHERE owner_uid=? AND kind='run' AND id=?",
+                     ("alice", "recovery"))
+    _queued_replay_for_recovery()
+    assert replay._claim("alice", "recovery", "new")
+    assert not replay._finish("alice", "recovery", "old", {"status": "COMPLETED"})
+    assert repo.get("alice", "run", "recovery")["lease_token"] == "new"
+
+
+def test_recovery_selection_excludes_healthy_and_terminal_jobs(monkeypatch):
+    from app.services.ema_trend import replay
+
+    monkeypatch.setattr(repo, "now_ms", lambda: 1000)
+    _queued_replay_for_recovery(ident="queued")
+    _queued_replay_for_recovery(ident="expired", status="RUNNING", lease_until_ms=1000)
+    _queued_replay_for_recovery(ident="healthy", status="RUNNING", lease_until_ms=1001)
+    _queued_replay_for_recovery(ident="complete", status="COMPLETED")
+    assert set(replay._recoverable()) == {("alice", "queued"), ("alice", "expired")}
