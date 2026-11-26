@@ -568,3 +568,22 @@ it('fresh admin chooser is mandatory even with Meridian/overview preferences',as
   expect(window.history.state?.sterlingFreshLoginChooser).not.toBe(true);
   expect(screen.queryByRole('dialog',{name:'Choose your workspace'})).toBeNull();
 });
+
+
+// Arc's shared route semantics also apply to the Classic media workspaces.
+for(const [route,label] of [['tv','Space'],['radio','Echo']] as const){
+  it(`renders the Arc-style ${label} breadcrumb and routes Home for media-only members`,async()=>{
+    window.history.replaceState({},'',`/${route}`);
+    show({...base,features:{kite:false,tv:true,radio:true}});
+    await screen.findByText(`${route} runtime mounted`);
+    const crumb=screen.getByRole('navigation',{name:'Breadcrumb'});
+    expect(crumb.querySelectorAll('.sx-route-breadcrumb__separator')).toHaveLength(1);
+    expect(crumb.querySelector('[aria-current="page"]')).toHaveTextContent(label);
+    expect(within(crumb).queryByRole('button',{name:label})).toBeNull();
+    const home=within(crumb).getByRole('button',{name:'Home'});
+    expect(home.querySelector('.sx-route-breadcrumb__home-label')).not.toBeNull();
+    fireEvent.click(home);
+    expect(await screen.findByRole('heading',{name:'Choose your workspace'})).toBeInTheDocument();
+    expect(window.location.pathname).toBe('/hub');
+  });
+}
