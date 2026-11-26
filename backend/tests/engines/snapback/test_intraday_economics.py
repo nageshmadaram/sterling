@@ -115,3 +115,21 @@ def test_target_tick_rounding_cannot_weaken_minimum_or_exceed_ceiling(monkeypatc
     rejected = build_trade_plan(**kwargs, feasible_ceiling=7.53, tick_size=0.05)
     assert rejected.quantity == 0
     assert rejected.feasibility_status == "UNATTAINABLE"
+
+
+def test_shared_option_costs_use_venue_and_effective_sell_stt():
+    from datetime import date
+    from app.engines.snapback.intraday_economics import modeled_option_order_charges
+
+    before = modeled_option_order_charges("NFO", "SELL", 50, 100, date(2026, 3, 31))
+    after = modeled_option_order_charges("NFO", "SELL", 50, 100, date(2026, 4, 1))
+    bfo = modeled_option_order_charges("BFO", "SELL", 50, 100, date(2026, 4, 1))
+    buy = modeled_option_order_charges("NFO", "BUY", 50, 100, date(2026, 4, 1))
+    assert before.stt == 5.0
+    assert after.stt == 7.5
+    assert buy.stt == 0
+    assert buy.brokerage == before.brokerage == after.brokerage == 20.0
+    assert bfo.exchange_txn != after.exchange_txn
+    assert buy.stamp > 0 and after.stamp == 0
+    with pytest.raises(ValueError):
+        modeled_option_order_charges("UNKNOWN", "BUY", 50, 100, date(2026, 4, 1))
