@@ -63,7 +63,7 @@ function stageState(title: string) {
   return 2;
 }
 
-export function MacBootOverlay({ active, title = 'Preparing SterlingHQ Kite', detail = 'Syncing session, workspace and live market surfaces' }: {
+export function MacBootOverlay({ active, title = 'Preparing Arc', detail = 'Syncing session, workspace and live market surfaces' }: {
   active: boolean;
   title?: string;
   detail?: string;

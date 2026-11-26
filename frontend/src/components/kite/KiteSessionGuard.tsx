@@ -1,5 +1,5 @@
 import {useModalLayer} from '../../hooks/useModalLayer';
-import {KiteSheetGrip,useKiteSheetHeight} from './KiteExpandableSheet';
+import {KiteSheetGrip,useKiteSheetHeight,useKiteSheetClearance} from './KiteExpandableSheet';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -65,7 +65,8 @@ export function KiteSessionGuard({ onOpenAccountSettings }: { onOpenAccountSetti
   const notifiedRef = useRef(false);
   const graceTimer = useRef<number | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
-  const {height,setHeight}=useKiteSheetHeight(95);
+  useKiteSheetClearance(panelRef,mounted);
+  const {height,setHeight}=useKiteSheetHeight(100);
   const [userResized, setUserResized] = useState(false);
 
   const hasAccount = !!effectiveAccountId;
@@ -92,7 +93,7 @@ export function KiteSessionGuard({ onOpenAccountSettings }: { onOpenAccountSetti
 
   useEffect(() => {
     if (isOpen) {
-      setHeight(connected ? 56 : 95);
+      setHeight(connected ? 56 : 100);
       setUserResized(false);
       setMounted(true);
       setLeaving(false);
@@ -181,7 +182,7 @@ export function KiteSessionGuard({ onOpenAccountSettings }: { onOpenAccountSetti
   // slider value in sync with the content-first connected presentation,
   // but never override a height deliberately selected by the operator.
   useEffect(() => {
-    if (isOpen && !userResized && !showRelogin) setHeight(connected ? 56 : 95);
+    if (isOpen && !userResized && !showRelogin) setHeight(connected ? 56 : 100);
   }, [isOpen, connected, userResized, showRelogin, setHeight]);
   useEffect(() => { logout.reset?.(); }, [connected, status?.account_id]);
 
@@ -230,14 +231,17 @@ export function KiteSessionGuard({ onOpenAccountSettings }: { onOpenAccountSetti
   const isLoginVisible = (!connected && !savedPending) || showRelogin
     || (loginRequested && !savedPending);
   const compactConnected = connected && !isLoginVisible && !userResized;
-  const protectedLogout = connected && brokerLogoutBlocked(logout.error?.message || '');
+  const protectedLogout = connected && brokerLogoutBlocked(
+    logout.error?.message || '',
+    (logout.error as (Error & {status?:number}) | null)?.status,
+  );
 
   return createPortal(
     <div className="kite-session-overlay kite-sheet-backdrop" data-leaving={leaving ? 'true' : 'false'}
       role="dialog" aria-modal="true" aria-label="Zerodha Kite Status" onClick={handleDismiss}>
       <div ref={panelRef} className="kite-session-panel kite-sheet-panel"
         data-compact-connected={compactConnected ? 'true' : 'false'}
-        style={{'--kite-sheet-height':`${isLoginVisible && !userResized ? 95 : height}dvh`} as React.CSSProperties}
+        style={{'--kite-sheet-height':`${isLoginVisible && !userResized ? 100 : height}dvh`} as React.CSSProperties}
         onClick={e => e.stopPropagation()} onKeyDown={e => {
         if (e.key !== 'Tab') return;
         const items = Array.from(panelRef.current?.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),select:not(:disabled),summary,a[href]') ?? []).filter(el => el.getClientRects().length > 0);
@@ -245,7 +249,7 @@ export function KiteSessionGuard({ onOpenAccountSettings }: { onOpenAccountSetti
         if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
         else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
       }}>
-        <KiteSheetGrip height={isLoginVisible && !userResized ? 95 : height}
+        <KiteSheetGrip height={isLoginVisible && !userResized ? 100 : height}
           onHeightChange={next => { setUserResized(true); setHeight(next); }}
           label="Kite status window height"/>
         <header className="kite-session-header">
@@ -288,7 +292,7 @@ export function KiteSessionGuard({ onOpenAccountSettings }: { onOpenAccountSetti
             {!loginRequested && <button type="button" onClick={() => {
               const next = !showRelogin;
               setShowRelogin(next);
-              if (next) { setHeight(95); setUserResized(false); }
+              if (next) { setHeight(100); setUserResized(false); }
               logout.reset?.();
             }}>{showRelogin ? 'Hide broker login' : 'Use another account'}</button>}
             {!protectedLogout && <button type="button" disabled={logout.isPending} onClick={() => logout.mutate(undefined, { onSuccess: () => {
@@ -299,11 +303,13 @@ export function KiteSessionGuard({ onOpenAccountSettings }: { onOpenAccountSetti
           {protectedLogout && <KiteProtectedLogout
             message={logout.error?.message || ''}
             isPending={logout.isPending}
-            onRetry={() => logout.mutate()}
+            onRetry={() => logout.mutate(undefined, {onSuccess:()=>notifyOrder({kind:'complete',title:'Kite logged out',message:'Your SterlingHQ login is still active.'})})}
             onDisconnect={() => {
-              if (!effectiveAccountId) return;
+              // Explicit opt-out must target the account verified by the
+              // connected status, never another account chosen for login.
+              if (!status?.account_id) return;
               logout.mutate({
-                account_id: effectiveAccountId,
+                account_id: status.account_id,
                 confirmation: 'DISCONNECT KITE',
                 acknowledge_unmonitored_risk: true,
               }, { onSuccess: (result) => {
@@ -320,7 +326,15 @@ export function KiteSessionGuard({ onOpenAccountSettings }: { onOpenAccountSetti
             }}
             onDismiss={handleDismiss}
           />}
-          {connected && logout.error && !protectedLogout && <p role="alert" className="kite-session-error">{logout.error.message}</p>}
+          {connected && logout.error && !protectedLogout && <div className="kite-session-error" role="alert">
+             <p>{logout.error.message}</p>
+             <button type="button" disabled={logout.isPending} onClick={()=>logout.mutate()}>
+               Retry Kite logout
+             </button>
+             <button type="button" disabled={logout.isPending} onClick={()=>{
+               void signOutThisBrowser(disconnectPushDevice).then(()=>window.location.reload());
+             }}>Sign out of SterlingHQ instead · keep Kite connected</button>
+           </div>}
           <details className="kite-session-tools">
             <summary>Connection diagnostics</summary>
             <EgressAddressRow />

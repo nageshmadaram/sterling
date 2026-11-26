@@ -55,6 +55,79 @@ for(const kind of ['radio','tv'] as const)test(`${kind} opens its expanded playe
   }
 });
 
+// Regression: WebKit uses a shrinking visual viewport and safe-area insets,
+// while Android already has an accepted layout. Source/layout tests cannot
+// certify third-party live stream decoding on a physical iPhone.
+// Isolate each viewport in a newly created private media iframe. Resizing
+// the same iframe nine times made failures indistinguishable and could leave
+// stale browsing contexts after WebKit/Chromium media reinitialization.
+const iPhoneSpaceSizes=[
+  {width:320,height:568},{width:375,height:667},{width:390,height:844},
+  {width:430,height:932},{width:440,height:956},
+  {width:568,height:320},{width:667,height:375},
+  {width:844,height:390},{width:932,height:430},
+];
+for(const size of iPhoneSpaceSizes)test(`iPhone Space player fits ${size.width}x${size.height} without clipping`,async({page})=>{
+  await page.addInitScript(()=>{
+    Object.defineProperty(navigator,'userAgent',{configurable:true,
+      value:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1'});
+  });
+  await page.setViewportSize(size);
+  const frame=await openPlayer(page,'tv',{},true);
+  await expect(frame.locator('html[data-media-ios]')).toHaveCount(1);
+  const state=await frame.locator('html').evaluate(el=>({
+    height:Number.parseFloat((el as HTMLElement).style.getPropertyValue('--media-viewport-height')),
+    viewportWidth:window.innerWidth,viewportHeight:window.innerHeight
+  }));
+  expect(state.height).toBeGreaterThan(200);
+  expect(Math.abs(state.viewportWidth-size.width)).toBeLessThanOrEqual(2);
+  const rect=await frame.locator('#video-surface-card').boundingBox();
+  const now=await frame.locator('#tv-now-playing').boundingBox();
+  expect(rect).not.toBeNull();expect(now).not.toBeNull();
+  expect(now!.x).toBeGreaterThanOrEqual(-1);
+  expect(now!.x+now!.width).toBeLessThanOrEqual(size.width+2);
+  expect(now!.height).toBeLessThanOrEqual(size.height+2);
+  expect(rect!.x).toBeGreaterThanOrEqual(-1);
+  expect(rect!.x+rect!.width).toBeLessThanOrEqual(size.width+2);
+  expect(rect!.y).toBeGreaterThanOrEqual(-2);
+  expect(rect!.y+rect!.height).toBeLessThanOrEqual(size.height+3);
+  expect(await frame.locator('#tv-now-playing').evaluate(el=>el.scrollWidth<=el.clientWidth+2)).toBe(true);
+  if(size.width===390&&size.height===844){
+    await frame.locator('#tv-now-playing [data-tm-action="more"]').click();
+    const sheet=frame.locator('#tv-mobile-sheet.tm-sheet-open .tm-sheet-content');
+    await expect(sheet).toBeVisible();
+    const box=await sheet.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThanOrEqual(-1);
+    expect(box!.x+box!.width).toBeLessThanOrEqual(size.width+1);
+    expect(box!.y).toBeGreaterThanOrEqual(-1);
+    expect(box!.y+box!.height).toBeLessThanOrEqual(size.height+1);
+  }
+});
+
+test('iPhone Echo artwork and transport stay inside the safe portrait and landscape viewport',async({page})=>{
+  await page.addInitScript(()=>{
+    Object.defineProperty(navigator,'userAgent',{configurable:true,
+      value:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1'});
+  });
+  await page.setViewportSize({width:390,height:844});
+  const frame=await openPlayer(page,'radio',{},true);
+  await expect(frame.locator('html[data-media-ios]')).toHaveCount(1);
+  for(const size of [{width:320,height:568},{width:375,height:667},{width:390,height:844},{width:440,height:956},{width:568,height:320},{width:844,height:390},{width:932,height:430}]){
+    await page.setViewportSize(size);
+    const sheet=frame.locator('#mobile-player-sheet.drawer-visible');
+    const art=sheet.locator('.radio-mobile-art');
+    await expect(art).toBeVisible();
+    const a=await art.boundingBox(),b=await sheet.boundingBox();
+    expect(a).not.toBeNull();expect(b).not.toBeNull();
+    expect(a!.width).toBeGreaterThan(80);
+    expect(a!.x).toBeGreaterThanOrEqual(-1);
+    expect(a!.x+a!.width).toBeLessThanOrEqual(size.width+2);
+    expect(b!.height).toBeLessThanOrEqual(size.height+2);
+    expect(await sheet.evaluate(el=>el.scrollWidth<=el.clientWidth+2)).toBe(true);
+  }
+});
+
 test('Radio expanded player keeps artwork inside its stage on portrait phones',async({page})=>{
  await page.setViewportSize({width:393,height:844});
  const frame=await openPlayer(page,'radio',{},true);
@@ -74,6 +147,45 @@ test('Radio expanded player keeps artwork inside its stage on portrait phones',a
    expect(artBox!.y+artBox!.height).toBeLessThanOrEqual(stageBox!.y+stageBox!.height+1);
    expect(stageBox!.height).toBeGreaterThanOrEqual(artBox!.height+20);
  }
+});
+
+
+test('iPhone Space video stage escapes the clipped scroller and overlays Now Playing',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  const frame=await openPlayer(page,'tv',{},true);
+  const stage=frame.locator('#player-stage');
+  const layer=await stage.evaluate(el=>{
+    const rect=el.getBoundingClientRect();
+    const x=rect.left+rect.width/2,y=rect.top+Math.min(40,rect.height/2);
+    const order=document.elementsFromPoint(x,y);
+    return {
+      parent:el.parentElement?.tagName,
+      width:rect.width,height:rect.height,
+      stageIndex:order.indexOf(el),
+      sheetIndex:order.indexOf(document.getElementById('tv-now-playing')!),
+    };
+  });
+  expect(layer.parent).toBe('BODY');
+  expect(layer.width).toBeGreaterThan(100);
+  expect(layer.height).toBeGreaterThan(40);
+  expect(layer.stageIndex).toBeGreaterThanOrEqual(0);
+  expect(layer.sheetIndex).toBeGreaterThan(layer.stageIndex);
+
+  // The video instance remains the same when the player is collapsed.
+  const instance=await stage.locator('#video-player').evaluate(el=>{
+    (window as any).__videoInstance=el;return el.id;
+  });
+  expect(instance).toBe('video-player');
+  await frame.locator('#tv-now-playing [data-tm-action="collapse"]').click();
+  await expect(frame.locator('#tv-now-playing')).toBeHidden();
+  expect(await stage.evaluate(el=>el.parentElement===document.body &&
+    el.querySelector('#video-player')===(window as any).__videoInstance)).toBe(true);
+});
+
+test('Space preserves the original in-scroll video stage on desktop',async({page})=>{
+  await page.setViewportSize({width:1280,height:800});
+  const frame=await openPlayer(page,'tv',{},true);
+  expect(await frame.locator('#player-stage').evaluate(el=>el.parentElement?.id)).toBe('main-scroll');
 });
 
 for(const kind of ['tv','radio'] as const)test(kind+' menu puts a working volume slider first',async({page})=>{
@@ -561,11 +673,48 @@ test('TV menu resizes and player exposes honest programme info and instant PiP',
  await frame.locator('#tv-now-playing [data-tm-action="more"]').click();
  const menu=frame.locator('#tv-mobile-sheet');
  const height=menu.getByRole('slider',{name:'Menu height'});
+ await expect(height).toHaveAttribute('aria-valuenow','100');
+ await expect(height).toHaveAttribute('aria-valuemax','100');
+ // 100% means the usable sheet region, not the full browser viewport:
+ // the TV header must remain unobstructed (shared mobile-sheet contract).
+ const expanded=await menu.locator('.tm-sheet-content').evaluate(node=>{
+   const panel=node.getBoundingClientRect();
+   const overlay=document.querySelector('#tv-mobile-sheet')!.getBoundingClientRect();
+   const header=document.querySelector('#tv-mobile-shell .tm-top');
+   const headerVisible=header&&getComputedStyle(header).display!=='none'&&header.getClientRects().length>0;
+   const headerBottom=headerVisible?Math.max(0,header!.getBoundingClientRect().bottom):0;
+   const availableBottom=Math.min(innerHeight,overlay.bottom);
+   const safeTop=Math.max(overlay.top,headerBottom);
+   const style=getComputedStyle(node);
+   const sheetStyle=getComputedStyle(document.querySelector('#tv-mobile-sheet')!);
+   return {
+     panelTop:panel.top,panelBottom:panel.bottom,panelHeight:panel.height,
+     overlayTop:overlay.top,overlayBottom:overlay.bottom,
+     viewport:innerHeight,headerBottom,availableBottom,safeTop,
+     requested:sheetStyle.getPropertyValue('--tm-sheet-height').trim(),
+     maxHeight:style.maxHeight,
+   };
+ });
+ await test.info().attach('TV menu expanded geometry',{
+   body:JSON.stringify(expanded,null,2),contentType:'application/json',
+ });
+ expect(expanded.requested).toBe('100dvh');
+ // Computed CSS heights resolve to px; compare geometry rather than tokens.
+ expect(Number.parseFloat(expanded.maxHeight)).toBeGreaterThanOrEqual(expanded.availableBottom-expanded.safeTop-8);
+ // Do not allow the panel to cover the header, protrude below the viewport,
+ // or waste the available space when its grip says fully expanded.
+ expect(expanded.panelTop).toBeGreaterThanOrEqual(expanded.safeTop-2);
+ expect(expanded.panelBottom).toBeLessThanOrEqual(expanded.availableBottom+2);
+ expect(expanded.panelBottom).toBeGreaterThanOrEqual(expanded.availableBottom-2);
+ expect(expanded.panelHeight).toBeGreaterThanOrEqual(expanded.availableBottom-expanded.safeTop-8);
+ await menu.getByRole('button',{name:'Reduce menu',exact:true}).click();
  await expect(height).toHaveAttribute('aria-valuenow','72');
- await menu.getByRole('button',{name:'Expand menu',exact:true}).click();
- await expect(height).toHaveAttribute('aria-valuenow','95');
- await height.focus();await height.press('ArrowDown');
- await expect(height).toHaveAttribute('aria-valuenow','85');
+ await expect.poll(()=>menu.locator('.tm-sheet-content').evaluate(node=>node.getBoundingClientRect().height))
+   .toBeLessThan(expanded.panelHeight-20);
+ await height.focus();await height.press('End');
+ await expect(height).toHaveAttribute('aria-valuenow','100');
+ await expect.poll(()=>menu.locator('.tm-sheet-content').evaluate(node=>node.getBoundingClientRect().height))
+   .toBeGreaterThanOrEqual(expanded.panelHeight-8);
  await menu.getByRole('button',{name:'Close TV features',exact:true}).click();
  const guide=frame.locator('#tv-now-playing .media-programme-section');
  await expect(guide).toBeVisible();
@@ -1028,9 +1177,9 @@ test('TV Queue retains expandable sheet while Guide is an inline section ahead o
  await expect(sheet.getByRole('heading',{name:'Queue',exact:true})).toBeVisible();
  await expect(sheet.locator('.tm-sheet-title [data-tm-action="resize-sheet"]')).toHaveCount(0);
  const grip=sheet.getByRole('slider',{name:'Menu height'});
- await expect(grip).toHaveAttribute('aria-valuenow','72');
+ await expect(grip).toHaveAttribute('aria-valuenow','100');
  await grip.focus();await grip.press('End');
- await expect(grip).toHaveAttribute('aria-valuenow','95');
+ await expect(grip).toHaveAttribute('aria-valuenow','100');
  await sheet.getByRole('button',{name:'Close queue'}).click();
  const guide=frame.locator('#tv-now-playing .media-programme-section');
  const about=frame.locator('#tv-now-playing .media-about');
@@ -1121,12 +1270,12 @@ test('Wind down uses the matching expandable mobile sheet and resets its size on
  const wind=frame.getByRole('dialog',{name:'Wind down'});
  await expect(wind).toBeVisible();
  const grip=wind.getByRole('slider',{name:'Wind down window height'});
- await expect(grip).toHaveAttribute('aria-valuenow','72');
+ await expect(grip).toHaveAttribute('aria-valuenow','100');
  await grip.focus();await grip.press('End');
- await expect(grip).toHaveAttribute('aria-valuenow','95');
+ await expect(grip).toHaveAttribute('aria-valuenow','100');
  await wind.getByRole('button',{name:'Close sleep timer'}).click();
  await frame.getByRole('button',{name:'Set sleep timer'}).first().click();
- await expect(grip).toHaveAttribute('aria-valuenow','72');
+ await expect(grip).toHaveAttribute('aria-valuenow','100');
  await wind.getByRole('button',{name:'Close sleep timer'}).click();
 });
 
@@ -1137,13 +1286,13 @@ test('Delisted follows Queue/Guide sheet sizing and remains closable after expan
  const dialog=frame.getByRole('dialog',{name:'Delisted streams'});
  await expect(dialog).toBeVisible();
  const grip=dialog.getByRole('slider',{name:'Delisted window height'});
- await expect(grip).toHaveAttribute('aria-valuenow','72');
+ await expect(grip).toHaveAttribute('aria-valuenow','100');
  await grip.focus();await grip.press('End');
- await expect(grip).toHaveAttribute('aria-valuenow','95');
+ await expect(grip).toHaveAttribute('aria-valuenow','100');
  await dialog.getByRole('button',{name:'Close delisted streams'}).click();
  await expect(dialog).toBeHidden();
  await frame.locator('.sps-lib-row').nth(1).click();
- await expect(grip).toHaveAttribute('aria-valuenow','72');
+ await expect(grip).toHaveAttribute('aria-valuenow','100');
  await dialog.getByRole('button',{name:'Close delisted streams'}).click();
 });
 
@@ -1349,7 +1498,7 @@ for(const kind of ['radio','tv'] as const)test(`${kind} Wind down follows Light 
   expect(await sheet.evaluate(el=>getComputedStyle(el).backgroundColor)).toBe('rgb(248, 250, 252)');
   const width=(await sheet.boundingBox())!.width;await page.waitForTimeout(300);expect((await sheet.boundingBox())!.width).toBeCloseTo(width,0);
   await dragSheet(page,sheet.locator('.media-comfort-handle'),-90);
-  await expect.poll(async()=>Number(await sheet.locator('.media-comfort-handle').getAttribute('aria-valuenow'))).toBeGreaterThan(72);
+  await expect.poll(async()=>Number(await sheet.locator('.media-comfort-handle').getAttribute('aria-valuenow'))).toBeGreaterThanOrEqual(100);
   await dragSheet(page,sheet.locator('.media-comfort-handle'),260);await expect(sheet).toBeHidden();
 });
 
@@ -1473,10 +1622,90 @@ test('Radio feature menu follows TV sizing, opens children in front and restores
   await frame.getByRole('button',{name:'Radio options',exact:true}).click();
   const menu=frame.getByRole('dialog',{name:'Your Radio, your way'});await expect(menu).toBeVisible();
   expect(await menu.evaluate(el=>el.matches(':modal'))).toBe(true);
-  const grip=menu.getByRole('slider',{name:'Menu height'});await grip.focus();await grip.press('End');await expect(grip).toHaveAttribute('aria-valuenow','95');
+  const grip=menu.getByRole('slider',{name:'Menu height'});await grip.focus();await grip.press('End');await expect(grip).toHaveAttribute('aria-valuenow','100');
   await menu.getByRole('button',{name:'Default startup station'}).click();await expect(menu).toBeHidden();await expect(frame.locator('#startup-modal')).toBeVisible();expect(await frame.locator('#startup-modal').evaluate(el=>el.matches(':modal'))).toBe(true);
-  await frame.locator('#startup-modal').press('Escape');await frame.getByRole('button',{name:'Radio options',exact:true}).click();await expect(grip).toHaveAttribute('aria-valuenow','72');
+  await frame.locator('#startup-modal').press('Escape');await frame.getByRole('button',{name:'Radio options',exact:true}).click();await expect(grip).toHaveAttribute('aria-valuenow','100');
   await menu.getByRole('button',{name:'Close Radio features'}).click();await expect(menu).toBeHidden();
+});
+
+// These tests isolate the native HLS startup contract. A simulated iPhone
+// can prove ordering, controls and recovery, not third-party codec support.
+for(const blocked of [false,true])test(`iPhone native TV HLS ${blocked?'offers tap-to-retry when Safari blocks autoplay':'starts muted video before metadata and exposes sound'}`,async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await page.addInitScript(()=>{
+    Object.defineProperty(navigator,'userAgent',{configurable:true,value:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1'});
+    Object.defineProperty(navigator,'userActivation',{configurable:true,value:{isActive:false}});
+    const media=HTMLMediaElement.prototype,originalCanPlay=media.canPlayType,originalPlay=media.play;
+    media.canPlayType=function(type:string){return /mpegurl/i.test(type)?'maybe':originalCanPlay.call(this,type);};
+    media.play=function(){
+      if((this as HTMLMediaElement).id!=='video-player')return originalPlay.call(this);
+      const record=window as any;
+      (record.__iphoneNativeCalls??=[]).push({muted:this.muted,src:this.src,readyState:this.readyState,
+        stageVisible:!document.getElementById('player-stage')?.inert&&document.body.classList.contains('tm-now-open')});
+      if(record.__iphoneRejectPlayback){
+        Object.defineProperty(this,'paused',{configurable:true,get:()=>true});
+        return Promise.reject(new DOMException('autoplay needs a tap','NotAllowedError'));
+      }
+      Object.defineProperty(this,'paused',{configurable:true,get:()=>false});
+      return Promise.resolve();
+    };
+  });
+  const frame=await openPlayer(page,'tv',{},true);
+  // Force the exact previously failing case: a collapsed iPhone stage when a
+  // new channel is selected. Its first play() must see the expanded stage.
+  await frame.locator('#tv-now-playing [data-tm-action="collapse"]').click();
+  await expect(frame.locator('#tv-now-playing')).toBeHidden();
+  // Keep the synthetic manifest pending: only the native play request and
+  // controls are under test, not a third-party decoder or network response.
+  await page.route('https://stream-fixture.invalid/iphone-live.m3u8',()=>new Promise(()=>{}));
+  await frame.locator('body').evaluate((reject)=>{
+    const w=window as any;
+    w.__iphoneNativeCalls=[];
+    w.__iphoneRejectPlayback=reject;
+    w.eval(`playStream({url:'https://stream-fixture.invalid/iphone-live.m3u8',name:'iPhone HLS fixture',group:'News',lang:'English'},0)`);
+  },blocked);
+  const calls=()=>frame.locator('body').evaluate(()=>(window as any).__iphoneNativeCalls as Array<{muted:boolean;src:string;readyState:number;stageVisible:boolean}>);
+  await expect.poll(async()=> (await calls()).length).toBeGreaterThan(0);
+  const first=(await calls())[0];
+  expect(first.src).toContain('/iphone-live.m3u8');
+  expect(first.muted).toBe(true);
+  expect(first.readyState).toBe(0); // play requested without waiting for loadedmetadata
+  expect(first.stageVisible).toBe(true); // source starts only after visible stage
+  await expect(frame.locator('#tv-now-playing')).toBeVisible();
+  if(blocked){
+    const retry=frame.locator('#tv-mobile-play');
+    await expect(retry).toBeVisible();
+    // After two paint frames Safari should have had another muted play attempt
+    // even when the first was blocked before the newly expanded stage painted.
+    await expect.poll(async()=> (await calls()).length).toBeGreaterThan(1);
+    await expect(frame.locator('#tv-ios-playback-state')).toContainText('iOS HLS diagnostic: ready=');
+    const beforeTap=(await calls()).length;
+    await frame.locator('body').evaluate(()=>{(window as any).__iphoneRejectPlayback=false;});
+    await retry.click();
+    await expect.poll(async()=> (await calls()).length).toBeGreaterThan(beforeTap);
+    expect((await calls()).at(-1)?.muted).toBe(false);
+  } else {
+    const unmute=frame.locator('#mobile-unmute-pill');
+    await expect(unmute).toHaveCount(1);
+    const diag=()=>frame.locator('body').evaluate(()=>{
+      const video=document.getElementById('video-player') as HTMLVideoElement;
+      const pill=document.getElementById('mobile-unmute-pill')!;
+      const record=window as any;
+      let engine={};
+      try{engine=record.eval('({generation:playbackGeneration,userPaused:tvUserPaused,hostActive:tvHostActive,preferenceMuted:preferredTvMuted})');}
+      catch(error){engine={diagnosticError:String(error)};}
+      return {muted:video.muted,paused:video.paused,source:video.src,
+        pillHidden:pill.classList.contains('hidden'),pillDisplay:getComputedStyle(pill).display,
+        playCalls:record.__iphoneNativeCalls,engine};
+    });
+    const firstState=await diag();
+    console.log('IPHONE_HLS_INITIAL_STATE='+JSON.stringify(firstState));
+    await expect.poll(async()=> (await diag()).pillHidden).toBe(false);
+    await expect(unmute).toBeVisible();
+    await unmute.click();
+    await expect.poll(()=>frame.locator('#video-player').evaluate((video:HTMLVideoElement)=>video.muted)).toBe(false);
+    await expect(unmute).toBeHidden();
+  }
 });
 
 // iPhone uses native video presentation rather than Element.requestFullscreen().

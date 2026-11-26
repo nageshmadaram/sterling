@@ -123,7 +123,7 @@ export function StellarKiteLayout({activeNav, mainViewTitle, onNavClick, sidebar
     useViewStore.getState().setView(next);
   };
   const showResearch = view === 'overview' && activeNav === 'dashboard' && !mainViewTitle && preferences.research;
-  return <main id="sterling-main" className="st-kite" aria-label="KITE workspace" tabIndex={-1} data-view={view}>
+  return <main id="sterling-main" className="st-kite" aria-label="Arc workspace" tabIndex={-1} data-view={view}>
     <StellarKitePulse/>
     <SimBanner/>
     <div className="st-market-ribbon" aria-label="Market ticker">{centerTopBar}</div>

@@ -1059,7 +1059,7 @@ export function KiteLayout({ activeNav, mainViewTitle = '', onNavClick, sidebar,
             </button>
           </div>
 
-          <div aria-label="Minimized panes and Kite status" style={{ flex: '1 1 0', minWidth: 0, display: 'flex', alignItems: 'center', gap: 8, overflowX: 'auto', overflowY: 'hidden', scrollbarWidth: 'thin', whiteSpace: 'nowrap' }}>
+          <div aria-label="Minimized panes and Kite broker status" style={{ flex: '1 1 0', minWidth: 0, display: 'flex', alignItems: 'center', gap: 8, overflowX: 'auto', overflowY: 'hidden', scrollbarWidth: 'thin', whiteSpace: 'nowrap' }}>
             {/* Put restore controls first, including on a narrow viewport: users must
                 not have to scroll past status text to recover a minimized window. */}
             {minimizedAvailable.length > 0 ? (

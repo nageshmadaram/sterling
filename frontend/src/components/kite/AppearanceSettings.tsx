@@ -47,23 +47,31 @@ export function AppearanceSettings({embedded = false}: {embedded?: boolean} = {}
         </label>)}
       </div>
     </fieldset>
-    <InterfaceGuidelinesToggle/>
-    <div className="appearance-classics"><span>Classic</span>{(['light','dark','grey'] as const).map(t => <button key={t} aria-pressed={!current && base === t} onClick={() => { update({ preset: '', accent: '', base:t }); setTheme(t); }}>{t}</button>)}</div>
+    <section className="appearance-setting-group" aria-labelledby="appearance-theme-group">
+      <header><h3 id="appearance-theme-group">Themes & colour</h3><p>Choose a base palette or apply an existing theme.</p></header>
+      <div className="appearance-classics"><span>Classic</span>{(['light','dark','grey'] as const).map(t => <button key={t} aria-pressed={!current && base === t} onClick={() => { update({ preset: '', accent: '', base:t }); setTheme(t); }}>{t}</button>)}</div>
     <div className="appearance-grid" aria-label="Theme gallery">{shown.map(p => <article key={p.id} className="appearance-tile" style={{ background: p.bg, color: p.text, borderColor: current?.id === p.id ? p.accent : 'transparent', borderRadius: p.radius || 3 }}>
       <button className="appearance-preview" aria-label={`Preview ${p.name}`} onClick={e => { previewTrigger.current=e.currentTarget; setPreview(p); }} style={{ color:p.text, fontFamily:FONTS[p.font] }}>
-        <span className="appearance-mini" style={{ background:p.surface }}><span style={{ background:p.accent }} /><span /><span /><i style={{ color:p.accent }}>Aa 123</i></span>
+        <span className="appearance-mini" style={{ background:p.surface }}><span style={{ background:p.accent }} /><span /><span /><i style={{ color:p.text }}>Aa 123</i></span>
         <strong>{p.name}</strong><small>{p.family} · {p.dark ? 'Dark' : 'Light'}</small>
       </button>
       <div className="appearance-tile-actions"><button aria-label={`Apply ${p.name}`} onClick={() => choose(p)}>{current?.id === p.id ? '✓ Selected' : 'Apply'}</button></div>
     </article>)}</div>
-    <div className="appearance-options">
+    </section>
+    <section className="appearance-setting-group" aria-labelledby="appearance-preferences-group">
+      <header><h3 id="appearance-preferences-group">Typography, motion & surfaces</h3><p>These presentation preferences follow the current theme.</p></header>
+      <InterfaceGuidelinesToggle/>
+      <div className="appearance-options">
       <label>Typeface<select aria-label="Appearance font" value={settings.font} onChange={e => update({ font:e.target.value as typeof settings.font })}>{['preset',...Object.keys(FONTS)].map(f => <option key={f}>{f}</option>)}</select><small>Uses installed fonts with local fallbacks.</small></label>
       <label>Motion<select aria-label="Appearance motion" value={settings.motion} onChange={e => update({ motion:e.target.value as typeof settings.motion })}>{['system','off','calm','expressive'].map(v => <option key={v}>{v}</option>)}</select><small>System reduced-motion preference always wins.</small></label>
       <label>Backdrop<select aria-label="Appearance background" value={settings.background} onChange={e => update({ background:e.target.value as typeof settings.background })}>{['plain','glow','grid','dots'].map(v => <option key={v}>{v}</option>)}</select></label>
       <label>Corners<select aria-label="Appearance corners" value={settings.corners} onChange={e => update({ corners:e.target.value as typeof settings.corners })}>{['preset','square','soft'].map(v => <option key={v}>{v}</option>)}</select></label>
       <label>Accent<input aria-label="Appearance accent" type="color" value={settings.accent || current?.accent || '#2563eb'} onChange={e => update({ accent:e.target.value })} /><button onClick={() => update({ accent:'' })}>Use theme accent</button></label>
     </div>
-    <div className="appearance-options appearance-meridian" role="group" aria-label="Meridian options">
+    </section>
+    <section className="appearance-setting-group" aria-labelledby="appearance-meridian-group">
+      <header><h3 id="appearance-meridian-group">Meridian-specific display</h3><p>These options apply when the Meridian theme is active.</p></header>
+      <div className="appearance-options appearance-meridian" role="group" aria-label="Meridian options">
       <label>Density<select aria-label="Meridian density" value={settings.meridianDensity} onChange={e => update({ meridianDensity:e.target.value as typeof settings.meridianDensity })}>{MERIDIAN_DENSITIES.map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select><small>Row and cell spacing in tables and lists.</small></label>
       <label>Home layout<select aria-label="Meridian home layout" value={settings.meridianHome} onChange={e => update({ meridianHome:e.target.value as typeof settings.meridianHome })}>{MERIDIAN_HOME_LAYOUTS.map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select><small>One row per workspace, or cards with artwork.</small></label>
       <label>Meridian colour<select aria-label="Meridian colour" value={settings.meridianAccent} onChange={e => update({ meridianAccent:e.target.value as typeof settings.meridianAccent })}>{MERIDIAN_ACCENT_IDS.map(id => <option key={id} value={id}>{MERIDIAN_ACCENT_LABELS[id]}</option>)}</select><small>Never green, red or Kite blue or orange.</small></label>
@@ -71,9 +79,13 @@ export function AppearanceSettings({embedded = false}: {embedded?: boolean} = {}
       <label>Trading colours<select aria-label="Meridian trading colours" value={settings.meridianTrading} onChange={e => update({ meridianTrading:e.target.value as typeof settings.meridianTrading })}>{MERIDIAN_TRADING.map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select><small>Same hues, deeper shades that are easier to read. Buy stays green and sell stays red.</small></label>
       <p className="appearance-note">{current?.id.startsWith('meridian') ? 'These apply to the Meridian theme you have selected.' : 'These apply when you select Meridian or Meridian Dark.'}</p>
     </div>
-    <details className="appearance-transfer"><summary>Save, share & restore appearance</summary><p>Export only visual preferences. Paste a saved package to import it.</p><textarea aria-label="Appearance package" value={transfer} onChange={e => setTransfer(e.target.value)} placeholder="Appearance JSON" />
+    </section>
+    <section className="appearance-setting-group" aria-labelledby="appearance-transfer-group">
+      <header><h3 id="appearance-transfer-group">Backup & restore appearance</h3></header>
+      <details className="appearance-transfer"><summary>Save, share & restore appearance</summary><p>Export only visual preferences. Paste a saved package to import it.</p><textarea aria-label="Appearance package" value={transfer} onChange={e => setTransfer(e.target.value)} placeholder="Appearance JSON" />
       <div className="appearance-toolbar"><button onClick={() => { setTransfer(JSON.stringify({ ...settings, base },null,2)); setMessage('Appearance package ready to copy.'); }}>Export package</button><button onClick={() => { try { const next = validateAppearance(JSON.parse(transfer)); const p = THEME_PRESETS.find(x => x.id === next.preset); setTheme(p ? p.dark ? 'dark' : 'light' : next.base); replace(next); setMessage('Appearance imported.'); } catch (e) { setMessage(e instanceof Error ? e.message : 'Invalid appearance package.'); } }}>Import package</button><button onClick={() => { replace(DEFAULT_APPEARANCE); setTheme('light'); setMessage('Sterling Control light appearance restored.'); }}>Restore defaults</button></div>
     </details>
+    </section>
     <p role="status" aria-live="polite" className="appearance-message">{message || 'Changes save automatically. Buy/sell colours keep their trading meaning.'}</p>
     {preview && createPortal(<div className="appearance-modal" style={{zIndex:'var(--sdl-layer-overlay)'}} role="dialog" aria-modal="true" aria-label={`${preview.name} preview`}><div ref={previewPanel} style={{ background:preview.bg,color:preview.text,borderRadius:preview.radius || 3,fontFamily:FONTS[preview.font] }}><button autoFocus aria-label="Close theme preview" onClick={() => setPreview(null)}>×</button><small>{preview.family} / {preview.dark ? 'DARK' : 'LIGHT'}</small><h2>{preview.name}</h2><p>A calmer place to make your next decision.</p><div className="appearance-sample" style={{ background:preview.surface }}><strong>NIFTY · Watchlist</strong><span style={{ color:preview.accent }}>22,520.45</span><p>Workspace preview · sample values</p><svg viewBox="0 0 300 70" aria-label="Sample chart"><path d="M0 60 L30 48 L60 55 L90 25 L120 39 L150 20 L180 35 L210 18 L240 28 L270 9 L300 17" fill="none" stroke={preview.accent} strokeWidth="3" /></svg></div><div className="appearance-toolbar"><button onClick={() => setPreview(null)}>Cancel</button><button onClick={() => choose(preview)}>Apply {preview.name}</button></div></div></div>,document.body)}
   </section>;

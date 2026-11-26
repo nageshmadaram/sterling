@@ -57,7 +57,7 @@ describe('Workspace chooser presentation and access cues',()=>{
     expect(enabled).toHaveClass('is-available');
     expect(within(enabled).getByText('Markets, portfolios and trading')).toBeVisible();
     expect(within(enabled).queryByText('Request access')).toBeNull();
-    fireEvent.click(within(enabled).getByRole('button',{name:'Open Kite'}));
+    fireEvent.click(within(enabled).getByRole('button',{name:'Open Arc'}));
     expect(actions.onSelect).toHaveBeenCalledWith('kite');
   });
 

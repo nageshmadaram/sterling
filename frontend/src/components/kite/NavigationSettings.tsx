@@ -24,8 +24,13 @@ export function NavigationSettings() {
 
   return (
     <section className="appearance-settings sterling-nav-settings" aria-label="Navigation options">
-      <h3>Navigation &amp; shortcuts</h3>
-      <p>Choose the visible shortcuts and their order. Hidden shortcuts remain discoverable in the authorized left navigation; this setting never changes access. Settings, Help, Release notes, To-do and Releases stay accessible.</p>
+      <header className="sterling-nav-settings-header">
+        <h3>Navigation &amp; shortcuts</h3>
+        <p>Choose shortcut visibility and order. Hidden shortcuts remain available in authorized navigation; this does not change access permissions.</p>
+      </header>
+      <section className="sterling-nav-settings-card" aria-labelledby="navigation-left-links">
+        <h4 id="navigation-left-links">Left navigation destinations</h4>
+        <p>Organize workspaces and research links without affecting desktop docks.</p>
       <div className="sterling-nav-settings-list" role="list" aria-label="Navigation destinations">
         {visibleOrder.map((id, index) => (
           <div className="sterling-nav-settings-row" role="listitem" key={id}>
@@ -63,8 +68,13 @@ export function NavigationSettings() {
         onClick={() => update({ navOrder: NAV_OPTIONS.map(option => option[0]), navHidden: [] })}>
         Restore navigation
       </button>
-      <DesktopBookmarksSettings/>
-      <PinnedNavigationSettings/>
+      </section>
+      <section className="sterling-nav-settings-card" aria-label="Desktop bookmark preferences">
+        <DesktopBookmarksSettings/>
+      </section>
+      <section className="sterling-nav-settings-card" aria-label="Pinned drawer preferences">
+        <PinnedNavigationSettings/>
+      </section>
     </section>
   );
 }

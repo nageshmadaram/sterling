@@ -76,7 +76,7 @@ export function MobileWorkspaceNavigation({
     </button>
     {canKite && targets.map(id=><button key={id} type="button"
       onClick={()=>openKite(id)}
-      aria-label={id==='dashboard'?'Open KITE Home':`Open ${SCREENS[id]||id}`}
+      aria-label={id==='dashboard'?'Open Arc Home':`Open ${SCREENS[id]||id}`}
       aria-current={activeKite(id)?'page':undefined}>
       <NavigationIcon id={id} size={19}/><span>{SCREENS[id]||id}</span>
     </button>)}
@@ -84,7 +84,7 @@ export function MobileWorkspaceNavigation({
       onClick={()=>onNavigate(workspace)}
       aria-label={`Go to ${WORKSPACE_NAMES[workspace]}`}>
       <Glyph name={WORKSPACE_GLYPHS[workspace]} size={19}/>
-      <span>{workspace==='kite'?'KITE':workspace==='radio'?'Echo':'Space'}</span>
+      <span>{workspace==='kite'?'Arc':workspace==='radio'?'Echo':'Space'}</span>
     </button>)}
     {canKite && granted.filter(workspace=>workspace!=='kite').map(workspace=>
       <button key={workspace} type="button" onClick={()=>onNavigate(workspace)}

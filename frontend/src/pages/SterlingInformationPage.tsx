@@ -1,4 +1,3 @@
-import {BRAND_NAME} from '../config/brand';
 import {SterlingLogo} from '../components/SterlingLogo';
 import {RouteBreadcrumbs} from '../components/navigation/RouteBreadcrumbs';
 import '../styles/sterlingExperienceV3.css';
@@ -13,7 +12,7 @@ export function SterlingInformationPage({page,embedded=false,onBack,onHome,showB
       {embedded
         ? (showBreadcrumb?<RouteBreadcrumbs items={[{label:'Home',onSelect:onHome||onBack},{label:about?'About':'Help'}]}/>:
           <span className="sx-public-brand"><SterlingLogo size={29}/><span>SterlingHQ</span></span>)
-        : <><a className="sx-public-brand" href="/" aria-label="SterlingHQ home"><SterlingLogo size={29}/><span>{BRAND_NAME}</span></a><a className="sx-info-signin" href="/login">Open SterlingHQ <span aria-hidden="true">↗</span></a></>}
+        : <><a className="sx-public-brand" href="/" aria-label="SterlingHQ home"><SterlingLogo size={29}/><span>SterlingHQ</span></a><a className="sx-info-signin" href="/login">Open SterlingHQ <span aria-hidden="true">↗</span></a></>}
     </header>
     <article className="sx-info-content">
       <p className="sx-eyebrow">{about?'ABOUT THE EXPERIENCE':'HELP & ACCOUNT ACCESS'}</p>
@@ -32,6 +31,6 @@ export function SterlingInformationPage({page,embedded=false,onBack,onHome,showB
       </div>
       {!embedded&&<a className="sx-info-cta" href="/login">{about?'Enter your workspace':'Return to sign in'} <span aria-hidden="true">↗</span></a>}
     </article>
-    {!embedded&&<footer className="sx-public-footer"><span>© {BRAND_NAME} {new Date().getFullYear()}</span><nav><a href="/about" aria-current={about?'page':undefined}>About</a><a href="/help" aria-current={!about?'page':undefined}>Help</a></nav></footer>}
+    {!embedded&&<footer className="sx-public-footer"><span>© SterlingHQ {new Date().getFullYear()}</span><nav><a href="/about" aria-current={about?'page':undefined}>About</a><a href="/help" aria-current={!about?'page':undefined}>Help</a></nav></footer>}
   </main>;
 }

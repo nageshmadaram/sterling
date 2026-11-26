@@ -14,7 +14,7 @@ export function SterlingFooter({granted,administrator=false,githubAllowed=false,
           <button type="button" onClick={()=>onNavigate('hub')}>Overview</button>
           {granted.includes('radio')&&<button type="button" onClick={()=>onNavigate('radio')}>Echo Radio</button>}
           {granted.includes('tv')&&<button type="button" onClick={()=>onNavigate('tv')}>Space TV</button>}
-          {granted.includes('kite')&&<button type="button" onClick={()=>onNavigate('kite')}>KITE workspace</button>}
+          {granted.includes('kite')&&<button type="button" onClick={()=>onNavigate('kite')}>Arc workspace</button>}
         </section>
         <section aria-label="Account"><h2>Your account</h2>
           <button type="button" onClick={onChoose}>Change workspace</button>

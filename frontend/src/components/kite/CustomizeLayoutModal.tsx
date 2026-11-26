@@ -279,7 +279,7 @@ export function CustomizeLayoutModal({
               {/* Compact navigation is replaced by the application sidebar. */}
               {activityRailAvailable&&<div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 12px', background: 'var(--k-surface-2)', borderRadius: 'var(--sdl-radius-md)', border: '1px solid var(--k-border-2)' }}>
                 <div>
-                  <div style={{ fontSize: 11.5, fontWeight: 700 }}>Kite navigation</div>
+                  <div style={{ fontSize: 11.5, fontWeight: 700 }}>Arc navigation</div>
                   <div style={{ fontSize: 9.5, color: 'var(--k-dim)' }}>Left vertical icon bar</div>
                 </div>
                 <button

@@ -42,7 +42,7 @@ export function KiteActivityRail({
   const toggle=()=>setExpanded(previous=>{const next=!previous;try{localStorage.setItem('sterling:kite:rail-expanded',String(next));}catch{}return next;});
   return (
     <aside
-      aria-label="Kite navigation"
+      aria-label="Arc navigation"
       style={{
         width: railExpanded ? 230 : 48,
         flexShrink: 0,
@@ -83,7 +83,7 @@ export function KiteActivityRail({
         <NavigationIcon id="command" size={18} />
       </button>
 
-      {navOptions.extendedVersionEnabled&&<button type="button" onClick={toggle} aria-expanded={railExpanded} aria-label={railExpanded ?'Collapse Kite navigation':'Expand Kite navigation'} title={railExpanded ?'Collapse navigation':'Expand navigation'} style={{width:railExpanded ?34:28,height:34,marginBottom:12,border:0,background:'transparent',color:'var(--k-dim)',cursor:'pointer',display:'grid',placeItems:'center',borderRadius: 'var(--sdl-radius-md, 8px)'}}><NavigationIcon id={railExpanded ?'minimize':'maximize'} size={16}/></button>}
+      {navOptions.extendedVersionEnabled&&<button type="button" onClick={toggle} aria-expanded={railExpanded} aria-label={railExpanded ?'Collapse Arc navigation':'Expand Arc navigation'} title={railExpanded ?'Collapse navigation':'Expand navigation'} style={{width:railExpanded ?34:28,height:34,marginBottom:12,border:0,background:'transparent',color:'var(--k-dim)',cursor:'pointer',display:'grid',placeItems:'center',borderRadius: 'var(--sdl-radius-md, 8px)'}}><NavigationIcon id={railExpanded ?'minimize':'maximize'} size={16}/></button>}
       </div>
       {/* Main Activity Rail Navigation Items */}
       <div style={{ flex: 1, minHeight:0, overflowY:'auto', overscrollBehavior:'contain', display: 'flex', flexDirection: 'column', gap: 4, width: '100%', alignItems:railExpanded ?'stretch':'center', padding:railExpanded ?'0 8px':0 }}>

@@ -145,7 +145,7 @@ export function StellarRail({current,granted,administrator,onNavigate}:Props) {
         </button>}
       </nav>
       {current==='kite'&&granted.includes('kite')&&<section id={APPLICATION_SIDEBAR_SLOT}
-        className="stellar-kite-sidebar" aria-label="Kite workspace navigation"/>}
+        className="stellar-kite-sidebar" aria-label="Arc workspace navigation"/>}
       <div className="stellar-rail-bottom">
         <button type="button" className="stellar-rail-switch" onClick={()=>performAction(()=>window.dispatchEvent(new Event('sterling-open-profile')))}>
           <Glyph name="user" size={18}/><span>Account &amp; appearance</span>

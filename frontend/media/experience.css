@@ -1533,3 +1533,87 @@ html.radio-tv-layout .radio-queue-tabs button:focus-visible {
   #catalog-section .media-catalog-return {min-height:44px;}
   #catalog-section #yt-studio-grid {gap:10px!important;}
 }
+
+
+/* Unified media settings sheets: keep the existing theme variables while
+   ensuring a fixed header clearance, internal scrolling and minimal grip. */
+@media(max-width:1023px) {
+  :root {--media-sheet-header-clearance:64px;}
+  dialog:is(.media-guide-dialog,.media-comfort,.stream-health-dialog,.mx-dialog,.media-settings-dialog),
+  dialog.radio-features-sheet {
+    box-sizing:border-box!important;
+    border-top:0!important;
+    border-left:0!important;
+    border-right:0!important;
+    border-bottom:0!important;
+    border-radius:18px 18px 0 0!important;
+    box-shadow:none!important;
+    max-height:calc(100dvh - var(--media-sheet-header-clearance))!important;
+    min-height:0!important;
+    overscroll-behavior:contain!important;
+    -webkit-overflow-scrolling:touch;
+  }
+  dialog:is(.media-guide-dialog,.media-comfort,.stream-health-dialog) {
+    height:min(var(--media-sheet-height,100dvh),calc(100dvh - var(--media-sheet-header-clearance)))!important;
+  }
+  dialog:is(.mx-dialog,.media-settings-dialog,.radio-features-sheet) {
+    margin:0!important;
+    inset:auto 0 0!important;
+    width:100%!important;
+    height:min(var(--media-sheet-height,100dvh),calc(100dvh - var(--media-sheet-header-clearance)))!important;
+    overflow-y:auto!important;
+  }
+  #tv-mobile-sheet .tm-sheet-content {
+    box-sizing:border-box!important;
+    height:min(var(--tm-sheet-height,100dvh),calc(100dvh - var(--media-sheet-header-clearance)))!important;
+    max-height:calc(100dvh - var(--media-sheet-header-clearance))!important;
+    border-top:0!important;
+    border-radius:18px 18px 0 0!important;
+    overscroll-behavior-y:contain!important;
+  }
+  :is(dialog.media-guide-dialog,dialog.media-comfort,dialog.stream-health-dialog,dialog.mx-dialog,dialog.radio-features-sheet)
+  :is(.media-guide-handle,.media-comfort-handle,.media-health-handle,.media-sheet-handle,.radio-menu-grip) {
+    box-sizing:border-box!important;
+    border:0!important;
+    border-radius:0!important;
+    box-shadow:none!important;
+    background:transparent!important;
+    touch-action:none!important;
+  }
+  dialog:is(.media-guide-dialog,.media-comfort,.stream-health-dialog) :is([data-guide-items],.media-timer-options,.health-list),
+  dialog:is(.mx-dialog,.radio-features-sheet,.media-settings-dialog) section {
+    overscroll-behavior:contain;
+  }
+}
+
+/* Borderless icon-only dismiss controls across Radio/TV feature sheets. */
+:is(
+  dialog.media-comfort > header button[data-close],
+  dialog.media-guide-dialog > header button[aria-label^="Close"],
+  dialog.stream-health-dialog .health-close,
+  dialog.radio-features-sheet header button[data-menu-close],
+  dialog.mx-dialog header button[data-mx="close"],
+  dialog.media-settings-dialog header button[aria-label^="Close"],
+  #tv-mobile-sheet .tm-sheet-title [data-tm-action="close-sheet"]
+) {
+  box-sizing:border-box !important;
+  min-width:40px;
+  min-height:40px;
+  border:0 !important;
+  border-radius:50% !important;
+  box-shadow:none !important;
+  background:transparent !important;
+  color:inherit !important;
+}
+:is(
+  dialog.media-comfort > header button[data-close],
+  dialog.media-guide-dialog > header button[aria-label^="Close"],
+  dialog.stream-health-dialog .health-close,
+  dialog.radio-features-sheet header button[data-menu-close],
+  dialog.mx-dialog header button[data-mx="close"],
+  dialog.media-settings-dialog header button[aria-label^="Close"],
+  #tv-mobile-sheet .tm-sheet-title [data-tm-action="close-sheet"]
+):focus-visible {
+  outline:2px solid var(--health-accent,var(--k-brand,#f47a3a)) !important;
+  outline-offset:2px;
+}

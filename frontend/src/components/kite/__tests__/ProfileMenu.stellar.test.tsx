@@ -29,7 +29,10 @@ afterEach(() => {
 async function mount(open = true) {
   const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
   render(<QueryClientProvider client={client}><ProfileMenu/></QueryClientProvider>);
-  if (open) fireEvent.click(screen.getByRole('button', {name:'SterlingHQ account profile'}));
+  if (open) {
+    fireEvent.click(screen.getByRole('button', {name:'SterlingHQ account profile'}));
+    fireEvent.click(screen.getByRole('button',{name:'My profile'}));
+  }
   await waitFor(() => expect(screen.getByLabelText('Profile display name')).toHaveValue('Operator'));
 }
 
@@ -42,6 +45,7 @@ it('returns to an external navigation opener instead of forcing the account avat
   </div></QueryClientProvider>);
   const opener=screen.getByRole('button',{name:'Open account from navigation'});
   opener.focus();fireEvent.click(opener);
+  fireEvent.click(screen.getByRole('button',{name:'My profile'}));
   await waitFor(()=>expect(screen.getByLabelText('Profile display name')).toHaveValue('Operator'));
   fireEvent.click(screen.getByRole('button',{name:'Close profile'}));
   expect(opener).toHaveFocus();
@@ -56,6 +60,7 @@ it('falls back to the account control when the original navigation opener become
   </div></QueryClientProvider>);
   const opener=screen.getByRole('button',{name:'Temporary opener'});
   opener.focus();fireEvent.click(opener);
+  fireEvent.click(screen.getByRole('button',{name:'My profile'}));
   await waitFor(()=>expect(screen.getByLabelText('Profile display name')).toHaveValue('Operator'));
   opener.style.display='none';
   fireEvent.click(screen.getByRole('button',{name:'Close profile'}));
@@ -116,18 +121,19 @@ describe('Stellar account completion', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('uses vertical desktop navigation and preserves the selected tab in the URL', async () => {
+  it('shows only selected Appearance content and retains the route', async () => {
     await mount();
-    const list = screen.getByRole('tablist');
-    expect(list).toHaveAttribute('aria-orientation', 'vertical');
-    fireEvent.keyDown(screen.getByRole('tab', {name:'Profile'}), {key:'ArrowDown'});
-    expect(screen.getByRole('tab', {name:'Appearance'})).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(screen.getByRole('button',{name:'Back to account settings'}));
+    fireEvent.click(screen.getByRole('button',{name:'Appearance Studio'}));
+    expect(screen.queryByRole('region',{name:'My profile'})).toBeNull();
+    expect(screen.queryByRole('region',{name:'Account security'})).toBeNull();
+    expect(screen.queryByRole('tablist',{name:'Account settings sections'})).toBeNull();
+    expect(screen.queryByRole('region',{name:'Navigation & shortcuts'})).toBeNull();
+    expect(screen.queryByText('Navigation & Bookmarks')).toBeNull();
     expect(window.location.search).toBe('?filter=open&account=appearance');
-    // Appearance is code-split; wait for its import rather than the default
-    // one-second DOM polling deadline on a busy validation host.
-    await act(async () => { await vi.dynamicImportSettled(); });
-    expect(await screen.findByRole('region', {name:'Themes and appearance'})).toBeVisible();
-    expect(screen.getByRole('button', {name:'Apply Stellar Dark'})).toBeVisible();
+    await act(async () => {await vi.dynamicImportSettled();});
+    expect(await screen.findByRole('region',{name:'Themes and appearance'})).toBeVisible();
+    expect(screen.getByRole('button',{name:'Apply Stellar Dark'})).toBeVisible();
   });
 
   it('restores the valid account section on load without writing credentials to the URL', async () => {
@@ -135,7 +141,7 @@ describe('Stellar account completion', () => {
     const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
     render(<QueryClientProvider client={client}><ProfileMenu/></QueryClientProvider>);
     expect(await screen.findByRole('heading', {name:'Account security'})).toBeVisible();
-    expect(screen.getByRole('tab', {name:'Security'})).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('region',{name:'Account security'})).toBeVisible();
     fireEvent.change(screen.getByLabelText('New SterlingHQ password'), {target:{value:'example-passphrase'}});
     expect(window.location.search).toBe('?account=security');
   });
@@ -158,31 +164,36 @@ describe('Stellar account completion', () => {
 it('uses LightV2 account hierarchy, full sections, and unsaved-change protection',async()=>{
   useAppearance.setState({settings:{...DEFAULT_APPEARANCE,preset:'lightv2',base:'light'}});
   await mount();
-  expect(screen.getByRole('tablist')).toHaveAttribute('aria-orientation','vertical');
+  expect(screen.queryByRole('tablist',{name:'Account settings sections'})).toBeNull();
   expect(screen.getByRole('heading',{name:'Your profile'})).toBeVisible();
-  fireEvent.click(screen.getByRole('tab',{name:'Appearance'}));
+  fireEvent.click(screen.getByRole('button',{name:'Back to account settings'}));
+  fireEvent.click(screen.getByRole('button',{name:'Appearance Studio'}));
   expect(await screen.findByRole('heading',{name:'Appearance'})).toBeVisible();
   expect(screen.getByRole('button',{name:'Apply LightV2'})).toBeVisible();
-  fireEvent.click(screen.getByRole('tab',{name:'Profile'}));
+  fireEvent.click(screen.getByRole('button',{name:'Back to account settings'}));
+  fireEvent.click(screen.getByRole('button',{name:'My profile'}));
   fireEvent.change(screen.getByLabelText('Profile display name'),{target:{value:'Draft light V2'}});
   fireEvent.click(screen.getByRole('button',{name:'Close profile'}));
   expect(screen.getByRole('dialog',{name:'Unsaved account changes'})).toBeVisible();
   expect(api.patch).not.toHaveBeenCalled();
 });
 
-it('uses horizontal mobile tabs and leaves unrelated arrow keys alone', async () => {
-  vi.stubGlobal('matchMedia', vi.fn(() => ({matches:true, addEventListener:vi.fn(), removeEventListener:vi.fn()})));
+it('shows only the selected account view on mobile', async () => {
+  vi.stubGlobal('matchMedia', vi.fn(() => ({
+    matches:true,addEventListener:vi.fn(),removeEventListener:vi.fn(),
+  })));
   await mount();
-  expect(screen.getByRole('tablist')).toHaveAttribute('aria-orientation','horizontal');
-  fireEvent.keyDown(screen.getByRole('tab',{name:'Profile'}),{key:'ArrowDown'});
-  expect(screen.getByRole('tab',{name:'Profile'})).toHaveAttribute('aria-selected','true');
-  fireEvent.keyDown(screen.getByRole('tab',{name:'Profile'}),{key:'ArrowRight'});
-  expect(screen.getByRole('tab',{name:'Appearance'})).toHaveAttribute('aria-selected','true');
+  expect(screen.getByRole('region',{name:'My profile'})).toBeVisible();
+  expect(screen.queryByRole('tablist',{name:'Account settings sections'})).toBeNull();
+  expect(screen.queryByRole('region',{name:'Account security'})).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Back to account settings'}));
+  expect(screen.getByRole('region',{name:'SterlingHQ account overview'})).toBeVisible();
 });
 
 it('marks password mismatch with an associated error without sending security changes', async () => {
   await mount();
-  fireEvent.click(screen.getByRole('tab',{name:'Security'}));
+  fireEvent.click(screen.getByRole('button',{name:'Back to account settings'}));
+  fireEvent.click(screen.getByRole('button',{name:'Account security'}));
   fireEvent.change(screen.getByLabelText('New SterlingHQ password'),{target:{value:'a-long-passphrase'}});
   fireEvent.change(screen.getByLabelText('Confirm SterlingHQ password'),{target:{value:'different'}});
   const confirm = screen.getByLabelText('Confirm SterlingHQ password');
@@ -223,13 +234,35 @@ it('uses one mobile account sheet for overview, Appearance Studio, and Back with
   expect(overview).toBeInTheDocument();
   expect(screen.getByRole('dialog',{name:'SterlingHQ profile'})).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button',{name:'Appearance Studio'}));
-  expect(screen.getByRole('tab',{name:'Appearance'})).toHaveAttribute('aria-selected','true');
-  fireEvent.click(screen.getByRole('button',{name:'Previous account section'}));
+  expect(screen.getByRole('region',{name:'Appearance'})).toBeVisible();
+  expect(screen.queryByRole('region',{name:'My profile'})).toBeNull();
+  expect(screen.queryByRole('button',{name:'Previous account section'})).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Back to account settings'}));
   expect(screen.getByRole('region',{name:'SterlingHQ account overview'})).toBeInTheDocument();
+  // "All account settings" returns to overview instead of creating a
+  // second Back destination that would reopen the previous section.
+  expect(screen.queryByRole('button',{name:'Back to account settings'})).toBeNull();
   expect(window.location.pathname).toBe('/kite');
   expect(window.location.search).toContain('account=overview');
   fireEvent.click(screen.getByRole('button',{name:'Close profile'}));
   expect(screen.queryByRole('dialog',{name:'SterlingHQ profile'})).toBeNull();
   expect(window.location.search).toBe('?filter=open');
   expect(window.location.hash).toBe('#watchlist');
+});
+
+
+it('exposes Navigation & shortcuts as an account section on mobile and desktop',async()=>{
+  const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+  render(<QueryClientProvider client={client}><ProfileMenu hiddenTrigger/></QueryClientProvider>);
+  act(()=>window.dispatchEvent(new CustomEvent('sterling-open-profile',
+    {detail:{section:'navigation'}})));
+  const region=await screen.findByRole('region',{name:'Navigation & shortcuts'});
+  expect(region).toHaveAttribute('id','sterling-profile-panel-navigation');
+  expect(screen.queryByRole('tablist',{name:'Account settings sections'})).toBeNull();
+  await act(async()=>{await vi.dynamicImportSettled();});
+  expect(await screen.findByRole('region',{name:'Navigation options'})).toBeVisible();
+  expect(screen.getByRole('region',{name:'Desktop bookmarks'})).toBeVisible();
+  expect(screen.getByRole('region',{name:'Pinned drawer shortcuts'})).toBeVisible();
+  fireEvent.click(screen.getByRole('button',{name:'Close profile'}));
+  expect(screen.queryByRole('dialog',{name:'SterlingHQ profile'})).toBeNull();
 });

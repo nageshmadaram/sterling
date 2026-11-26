@@ -160,7 +160,14 @@ export function WorkspaceDialog({ open, onClose, children }: { open: boolean; on
     return()=>query?.removeEventListener?.('change',sync);
   },[]);
   useModalLayer(open, dialog, onClose);
-  useEffect(() => { if (open && !dialog.current?.open) dialog.current?.showModal(); else if (!open && dialog.current?.open) dialog.current.close(); }, [open]);
+  useEffect(() => {
+    const current=dialog.current;
+    if(open){
+      if(!current?.open)current?.showModal();
+      // Focus the dismiss action rather than the preceding resize grip.
+      current?.querySelector<HTMLButtonElement>('.chooser-close')?.focus();
+    }else if(current?.open)current.close();
+  }, [open]);
   if (typeof document === 'undefined') return null;
   const contents=<><button type="button" className="chooser-close" aria-label="Close workspace selector" onClick={onClose}>
       <Glyph name="close" size={18} />
@@ -168,7 +175,7 @@ export function WorkspaceDialog({ open, onClose, children }: { open: boolean; on
   return createPortal(<dialog className={`workspace-dialog workspace-dialog-reference${mobileSheet?' sterling-workspace-sheet-modal':''}`} ref={dialog} aria-label="Choose your workspace" onCancel={onClose} onClose={onClose}
     onClick={event => { if (event.target === event.currentTarget) { const bounds = event.currentTarget.getBoundingClientRect(); if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) onClose(); } }}>
     {mobileSheet ? <MobileSheetPanel panelRef={sheetPanelRef} mobile
-      label="workspace chooser" initialSnap="medium" onDismiss={onClose}
+      label="workspace chooser" initialSnap="expanded" onDismiss={onClose}
       className="workspace-dialog-sheet">{contents}</MobileSheetPanel> : contents}
   </dialog>, document.body);
 }

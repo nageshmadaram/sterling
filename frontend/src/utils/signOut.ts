@@ -1,4 +1,5 @@
 import {clearAuthTokens,clearBrowserNavigationSession} from './auth';
+import {resetSignedOutBrowserRoute} from './authNavigation';
 
 /** Local sign-out is distinct from the server's revoke-all endpoint.
  * Device push cleanup is attempted before removing the credentials it needs;
@@ -16,5 +17,7 @@ export async function signOutThisBrowser(disconnectDevice: () => Promise<void>):
     clearTimeout(timer);
     clearAuthTokens();
     await clearBrowserNavigationSession();
+    // Drop the previous account's page and account-sheet URL before reload.
+    resetSignedOutBrowserRoute();
   }
 }

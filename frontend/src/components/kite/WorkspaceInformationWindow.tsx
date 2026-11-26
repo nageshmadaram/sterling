@@ -110,7 +110,7 @@ export function WorkspaceInformationWindow(){
   if(!open)return null;
   const failed=TODAY_STRATEGIES.filter(name=>state.stages[name]==='error');
   const responses=TODAY_STRATEGIES.filter(name=>['ready','scanning'].includes(state.stages[name])).length;
-  return createPortal(<KiteSheetFrame ref={panel} label="KITE data and strategy information"
+  return createPortal(<KiteSheetFrame ref={panel} label="Arc data and strategy information"
     title="Data and strategy information" closeLabel="Close information window"
     height={height} onHeightChange={setHeight} onClose={close}>
       <nav role="tablist" aria-label="Information sections"

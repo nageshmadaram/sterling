@@ -125,7 +125,7 @@ describe('KiteLayout advanced workspace', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Minimize Watchlist' }));
 
     expect(screen.queryByLabelText('Watchlist pane')).not.toBeInTheDocument();
-    expect(screen.getByLabelText('Minimized panes and Kite status')).toHaveStyle({ overflowX: 'auto' });
+    expect(screen.getByLabelText('Minimized panes and Kite broker status')).toHaveStyle({ overflowX: 'auto' });
     const restore = screen.getByTitle('Restore Watchlist');
     expect(restore).toBeInTheDocument();
     fireEvent.click(restore);

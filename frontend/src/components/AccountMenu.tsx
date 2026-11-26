@@ -112,7 +112,7 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
       if (mediaKind) window.dispatchEvent(new Event('sterling-media-menu-open'));
     }}>{profile.data?.photo?<img className="account-profile-photo" alt="" src={profile.data.photo}/>:<span aria-hidden="true">{initial}</span>}</button>
     <dialog id={menuId} ref={dialog} className={`account-menu sdl-account${mobileSheet?' sterling-account-sheet-modal':''}`} aria-label="Account and navigation" onClose={()=>setMenuOpen(false)} onClick={e=>{if(e.target===e.currentTarget)close();}}>
-      <MobileSheetPanel panelRef={sheetPanelRef} mobile={mobileSheet} initialSnap="medium"
+      <MobileSheetPanel panelRef={sheetPanelRef} mobile={mobileSheet} initialSnap="expanded"
         className="account-menu-content" label="account menu" onDismiss={close}>
         {!mobileSheet&&<span className="am-grab" aria-hidden="true" />}
         <header className="am-head">
@@ -145,6 +145,7 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
           <h3 className="am-label">Account settings</h3>
           <AccountMenuRow icon="user" label="Profile" onClick={()=>account('profile')}/>
           <AccountMenuRow icon="shield" label="Security & sessions" onClick={()=>account('security')}/>
+          <AccountMenuRow icon="settings" label="Navigation & shortcuts" onClick={()=>account('navigation')}/>
           <AccountMenuRow icon="sparkles" label={mobileSheet?"Appearance Studio":"Appearance"} onClick={()=>account('appearance')} trailing={<small>{lightV2?'LightV2':appearance.settings.preset.startsWith('sterling-control')?(theme==='light'?'Control Light':'Control Dark'):appearance.settings.preset==='stellar-dark'?'Stellar Dark':'Stellar'}</small>}/>
         </section>}
         {children && <section className="am-section am-workspace" aria-label="Workspace" onClick={e=>{if((e.target as HTMLElement).closest('button'))close();}}>
@@ -155,6 +156,7 @@ export function AccountMenu({children,mediaKind,showEurope=false}:{children?:Rea
           <AccountMenuRow icon="workspace-switch" label="Switch workspace" onClick={()=>action('sterling-select-workspace')}/>
           {!stellar && <AccountMenuRow icon="user" label="Profile & security" onClick={()=>action('sterling-open-profile')}/>}
           {!stellar && <AccountMenuRow icon="sparkles" label={mobileSheet?"Appearance Studio":"Appearance"} onClick={()=>account('appearance')}/>}
+          {!stellar && <AccountMenuRow icon="settings" label="Navigation & shortcuts" onClick={()=>account('navigation')}/>}
           {!install.installed&&<AccountMenuRow icon="download" label="Install app" onClick={()=>{if(install.prompt)void install.prompt.prompt();else setInstallNote(/iPhone|iPad/.test(navigator.userAgent)?'Safari → Share → Add to Home Screen':'Browser menu → Install app / Add to Home screen');}}/>}
           {installNote&&<p className="am-note" role="status">{installNote}</p>}
           {!stellar && !mobileSheet && <button type="button" className="am-row am-row--switch" role="switch" aria-checked={icons8.options.enabled} onClick={icons8.toggleMaster}>

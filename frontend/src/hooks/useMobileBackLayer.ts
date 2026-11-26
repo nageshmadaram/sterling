@@ -19,7 +19,9 @@ if(typeof window!=='undefined')window.addEventListener('popstate',()=>{
 export function useMobileBackLayer(active:boolean,onClose:()=>void|boolean,name:string,dismissOnHome=true){
  const closeRef=useRef(onClose);closeRef.current=onClose;
  useEffect(()=>{
-  if(!active||window.innerWidth>900)return;
+  // Stellar uses a 960px mobile drawer; 901–960px tablets must retain
+  // the Back layer instead of navigating out of the authenticated shell.
+  if(!active||window.innerWidth>960)return;
   const layer:Layer={id:`${name}:${++sequence}`,close:()=>closeRef.current(),previous:history.state,dismissOnHome};
   layers.push(layer);history.pushState({...history.state,sterlingLayer:layer.id},'');
   return()=>{const index=layers.indexOf(layer);if(index>=0){const above=layers[index+1];if(above && (above.previous as {sterlingLayer?:string}|null)?.sterlingLayer===layer.id)above.previous=layer.previous;layers.splice(index,1);}if(history.state?.sterlingLayer===layer.id)history.replaceState(layer.previous,'');};

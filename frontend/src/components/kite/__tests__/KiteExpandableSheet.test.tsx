@@ -30,8 +30,8 @@ it('matches Wind Down height controls with keyboard and double-click expansion',
   fireEvent.keyDown(grip,{key:'ArrowUp'});
   expect(grip).toHaveAttribute('aria-valuenow','82');
   fireEvent.keyDown(grip,{key:'End'});
-  expect(grip).toHaveAttribute('aria-valuenow','95');
-  expect(dialog.style.getPropertyValue('--kite-sheet-height')).toBe('95dvh');
+  expect(grip).toHaveAttribute('aria-valuenow','100');
+  expect(dialog.style.getPropertyValue('--kite-sheet-height')).toBe('100dvh');
   fireEvent.doubleClick(grip);
   expect(grip).toHaveAttribute('aria-valuenow','72');
   fireEvent.keyDown(grip,{key:'Home'});
