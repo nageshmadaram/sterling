@@ -189,3 +189,11 @@ def test_spot_candle_cannot_promote_premium_runner():
     assert trade["frozen_execution_policy"]["config_hash"] == result["config_hash"]
     assert trade["exit_observation_ms"] == exit_ts
     assert result["premium_continuation_status"] == "NOT_OBSERVED_RUNNER_DISABLED"
+
+
+def test_coarse_interval_reports_impossible_same_session_warmup():
+    cfg = SnapbackConfig(trading_mode="intraday", scalp_timeframe_minutes=15)
+    result = run_intraday_causal_replay([], [], cfg)
+    assert result["warmup_status"] == "UNSUPPORTED_SESSION_WARMUP"
+    assert "SAME_SESSION_WARMUP_EXCEEDS_ENTRY_WINDOW" in result["rejections"]
+    assert result["total_net_pnl"] is None
