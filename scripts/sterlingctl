@@ -107,6 +107,7 @@ Usage: sterlingctl <command>
   exposure-account KITE_USER_ID   read only this active Kite account (no other tenant broker calls)
   egress           the outbound address this host answers from
   egress record IP [ROUTER_GENERATION]   record what the deployment observed
+  egress accept IP --ack-broker-whitelist   register an independently approved observed IP while halted
   secrets plan     how many stored secrets would be re-encrypted
   secrets migrate --to-env-file PATH [--from-key KEY]   re-key every stored secret
   drills record DRILL PASS|FAIL WHO "what happened" REF (required for PASS)
@@ -576,6 +577,48 @@ print(f"recorded {observation.outbound_ip} from {observation.host_id} at {observ
 print("Register this address with the broker if their API requires an allowlist.")
 PY
       exit $?
+    fi
+    if [ "${2:-}" = "accept" ]; then
+      if [ "$#" -ne 4 ] || [ "$4" != "--ack-broker-whitelist" ]; then
+        echo 'usage: sterlingctl egress accept IP --ack-broker-whitelist' >&2
+        exit 64
+      fi
+      STERLING_EGRESS_IP="$3" run_py <<'PY'
+import getpass, json, os, socket, sys
+from urllib.request import urlopen
+
+from app.core.deployment_identity import accept_observed_registration
+from app.core.lane_registry import live_execution_state
+from app.core.release_manifest import runtime_sha
+from app.services import db
+
+try:
+    if not db.init():
+        raise RuntimeError("execution control unavailable")
+    control = db.get_execution_control(uid="default", account_id="default")
+    if (control.get("initialized") != 1 or control.get("operator_state") != "HALTED"
+            or live_execution_state()["enabled"] is not False):
+        raise RuntimeError("durable operator HALT and disabled live execution required")
+    sha = runtime_sha()
+    with urlopen("http://127.0.0.1:8000/api/v1/health/live", timeout=5) as response:
+        health = json.load(response)
+    if health.get("alive") is not True or health.get("backend_sha") != sha:
+        raise RuntimeError("running backend release identity not verified")
+    row = accept_observed_registration(
+        os.environ["STERLING_EGRESS_IP"], acknowledged=True,
+        runtime_sha=sha, host_id=socket.gethostname(), by=getpass.getuser(),
+    )
+except Exception as exc:
+    print(f"Registration refused: {type(exc).__name__}: {exc}", file=sys.stderr)
+    sys.exit(1)
+print(f"Recorded operator-confirmed registration: {row['registered_ip']}")
+print("No trading controls changed. Broker approval and live release gates remain mandatory.")
+PY
+      exit $?
+    fi
+    if [ "$#" -ne 1 ]; then
+      echo 'usage: sterlingctl egress [record IP [ROUTER_GENERATION] | accept IP --ack-broker-whitelist]' >&2
+      exit 64
     fi
     run_py <<'PY'
 import sys
