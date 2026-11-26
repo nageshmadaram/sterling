@@ -85,6 +85,26 @@ it('opens an explicit admin management link, with no empty-feature message', asy
   show({ ...base, role: 'admin', administrator: true }); await screen.findByText('Central administration mounted');
   expect(screen.queryByText('No features enabled')).toBeNull(); expect(screen.queryByText('Kite runtime mounted')).toBeNull();
 });
+it('keeps a permission-filtered left navigation on Classic Echo and Space without replacing the workspace header',async()=>{
+  const policy={...base,features:{kite:false,radio:true,tv:true},visibility:{kite:false,radio:true,tv:true}};
+  show(policy);
+  fireEvent.click(await screen.findByRole('link',{name:/^Open Echo/}));
+  await screen.findByText('radio runtime mounted');
+  const header=document.querySelector<HTMLElement>('.workspace-header')!;
+  expect(header).toBeInTheDocument();
+  const toggle=within(header).getByRole('button',{name:'Open navigation'});
+  expect(toggle).toBeInTheDocument();
+  fireEvent.click(toggle);
+  const drawer=screen.getByRole('dialog',{name:'SterlingHQ navigation'});
+  expect(within(drawer).getByRole('button',{name:'Echo'})).toHaveAttribute('aria-current','page');
+  expect(within(drawer).queryByRole('button',{name:'Arc'})).toBeNull();
+  expect(within(drawer).queryByRole('button',{name:'Administration'})).toBeNull();
+  fireEvent.click(within(drawer).getByRole('button',{name:'Space'}));
+  await screen.findByText('tv runtime mounted');
+  expect(screen.queryByRole('dialog',{name:'SterlingHQ navigation'})).toBeNull();
+  expect(within(document.querySelector<HTMLElement>('.workspace-header')!).getByRole('button',{name:'Open navigation'})).toBeInTheDocument();
+});
+
 it('keeps administrators landing in management on / with no entry chooser, whatever the start screen', async () => {
   for (const startScreen of ['chooser','overview'] as const) {
     cleanup(); window.history.replaceState({}, '', '/');
@@ -148,6 +168,8 @@ it('preserves a selected photo and mounted workspace through a transient policy 
   fireEvent.click(await screen.findByRole('link', { name: /^(?:Open Arc|Arc Markets, portfolios and trading)$/ }));
   await screen.findByText('Kite runtime mounted');
   act(() => window.dispatchEvent(new Event('sterling-open-profile')));
+  // The unified account menu intentionally opens its overview first.
+  fireEvent.click(await screen.findByRole('button',{name:'My profile'}));
   fireEvent.change(await screen.findByLabelText('Choose profile picture'), {
     target: { files: [new File(['synthetic photo'], 'portrait.png', { type: 'image/png' })] },
   });
@@ -424,13 +446,13 @@ it('mounts GitHub independently of Kite and removes it when viewing is revoked',
  const client=new QueryClient({defaultOptions:{queries:{retry:false}}});render(<QueryClientProvider client={client}><WorkspaceRouter/></QueryClientProvider>);
  await screen.findByText('Independent GitHub workspace mounted');expect(screen.queryByText('Kite runtime mounted')).toBeNull();
  act(()=>client.setQueryData(['sterling-configuration-capabilities'],{...caps,sections:{...caps.sections,integrations:{visible:false,grants:[]}}}));
- await screen.findByRole('heading',{name:'GitHub viewing access required'});expect(screen.queryByText('Independent GitHub workspace mounted')).toBeNull();
+ await screen.findByRole('heading',{name:'Releases access required'});expect(screen.queryByText('Independent GitHub workspace mounted')).toBeNull();
 });
 it('does not reuse a different account’s cached GitHub capability',async()=>{
  window.history.replaceState({},'','/github');
  api.get.mockImplementation(async(path:string)=>path==='/api/v1/auth/me'?base:{user_id:'other',active:true,administrator:true,sections:{integrations:{visible:true,grants:[]}}});
  const client=new QueryClient({defaultOptions:{queries:{retry:false}}});render(<QueryClientProvider client={client}><WorkspaceRouter/></QueryClientProvider>);
- await screen.findByRole('heading',{name:'GitHub viewing access required'});expect(screen.queryByText('Independent GitHub workspace mounted')).toBeNull();
+ await screen.findByRole('heading',{name:'Releases access required'});expect(screen.queryByText('Independent GitHub workspace mounted')).toBeNull();
 });
 
 for (const administrator of [false]) it(`defaults to the compact entry chooser for ${administrator ? 'administrators' : 'members'}`, async () => {
@@ -537,4 +559,30 @@ it('never persists an unassigned KITE deep link as the current workspace',async(
  show({...base,features:{kite:false,radio:true,tv:true}});
  await screen.findByRole('heading',{name:'Workspace unavailable'});
  expect(localStorage.getItem('sterling_current_workspace')).not.toBe('kite');
+});
+
+it('fresh admin login opens chooser instead of a denied previous Kite workspace', async () => {
+  window.history.replaceState({sterlingFreshLoginChooser:true}, '', '/hub');
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,startScreen:'overview',preset:'stellar',base:'light',interfaceGuidelines:true});
+  useStore.getState().setTheme('light');
+  show({...base,role:'admin',administrator:true,features:{kite:false,radio:false,tv:false}});
+  const chooser=await screen.findByRole('dialog',{name:'Choose your workspace'});
+  expect(within(chooser).getByRole('link',{name:/^Administration/})).toBeInTheDocument();
+  expect(screen.queryByRole('heading',{name:'Workspace unavailable'})).toBeNull();
+  fireEvent.click(within(chooser).getByRole('link',{name:/^Administration/}));
+  await screen.findByText('Central administration mounted');
+  expect(window.location.pathname).toBe('/administration');
+  expect(window.history.state?.sterlingFreshLoginChooser).not.toBe(true);
+  expect(screen.queryByRole('dialog',{name:'Choose your workspace'})).toBeNull();
+});
+
+it('fresh admin chooser is mandatory even with Meridian/overview preferences',async()=>{
+  window.history.replaceState({sterlingFreshLoginChooser:true}, '', '/hub');
+  useAppearance.getState().replace({...DEFAULT_APPEARANCE,startScreen:'overview',preset:'meridian',base:'light',interfaceGuidelines:true});
+  useStore.getState().setTheme('light');
+  show({...base,role:'admin',administrator:true,features:{kite:false,radio:false,tv:false}});
+  const chooser=await screen.findByRole('dialog',{name:'Choose your workspace'});
+  fireEvent.click(within(chooser).getByRole('button',{name:'Close workspace selector'}));
+  expect(window.history.state?.sterlingFreshLoginChooser).not.toBe(true);
+  expect(screen.queryByRole('dialog',{name:'Choose your workspace'})).toBeNull();
 });

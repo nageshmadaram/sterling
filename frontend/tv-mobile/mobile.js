@@ -30,6 +30,23 @@
   let shellPage=null,tvRows=null,tvRowsKey='',tvListView=false;
   let view='home',expanded=false,scheduled=false,returnFocus=null,lastLandscape=innerWidth>innerHeight,hosted=false,hydrated=window.parent===window,lastState='',lastSaved='',pipDismissed=false,tvBackdropMode='auto',lastPublishedPlayerState=null;
   const isMobile=()=>mobile.matches;
+  // The native video used to be inside #main-scroll (an overflow scroller),
+  // while Now Playing is a separate fixed overlay directly under <body>.
+  // On iOS the video can continue producing audio while its composited
+  // picture stays clipped behind that overlay. Put the EXISTING stage in the
+  // same top-level stacking context before the first media access/hydration.
+  // Never clone or recreate the HTMLVideoElement: that would break playback.
+  const tvStage=document.getElementById('player-stage');
+  const tvStageHome=document.createComment('TV stage original desktop position');
+  tvStage.before(tvStageHome);
+  function syncTvStageLayer(){
+    if(isMobile()){
+      if(tvStage.parentNode!==document.body)document.body.appendChild(tvStage);
+    } else if(tvStageHome.parentNode && tvStage.parentNode!==tvStageHome.parentNode){
+      tvStageHome.after(tvStage);
+    }
+  }
+  syncTvStageLayer();
   const artworkCache=new Map();
   const rejectedArtwork=new Set();
   function artwork(ch) {
@@ -171,7 +188,23 @@
     if(value&&!expanded&&!nowNav)nowNav=tvNav?.push(()=>{nowNav=null;setExpanded(false);})||null;
     if(!value&&nowNav){if(!tvNav?.isRestoring())tvNav?.drop(nowNav);nowNav=null;}
     expanded=value;sync();
-    if(value){returnFocus=document.activeElement;now.querySelector('button').focus();}
+    if(value){
+      const video=document.getElementById('video-player');
+      // Safari may pause a hidden preview: retry after the stage opens.
+      if(video&&preferNativeHls(video)&&video.paused&&video.src&&!tvUserPaused&&!video.error){
+        // Safari may have deferred all metadata while the collapsed stage was hidden.
+        // Retry after layout becomes visible even when readyState is still 0.
+        const revealGeneration=playbackGeneration;
+        requestAnimationFrame(() => {
+          // Ignore this retry if selection moved to a different stream.
+          if(revealGeneration!==playbackGeneration||!expanded||!tvHostActive||tvUserPaused||!video.paused)return;
+          let result;
+          try{result=video.play();}catch(error){result=Promise.reject(error);}
+          Promise.resolve(result).catch(() => showTvPlaybackPrompt('Tap to play live TV'));
+        });
+      }
+      returnFocus=document.activeElement;now.querySelector('button').focus();
+    }
     else mini.querySelector('button').focus();
   }
   function showSheet(kind='more') {
@@ -573,6 +606,10 @@
   const originalSkin=applyLibrarySkin;applyLibrarySkin=function(...args){originalSkin(...args);schedule();};
   const originalPlay=playStream;playStream=function(...args){
     pipDismissed=false;
+    // Apple WebKit suspends background/offscreen autoplay. Reveal the actual
+    // player before the source is attached and native play() is requested.
+    // Only a new user/startup channel opens it, never a backup-stage retry.
+    if(isMobile()&&!expanded&&args[0]&&args[1]!==1)setExpanded(true);
     originalPlay(...args);
     // All channel entry points (grid tiles, recommendations, queue, keyboard
     // search and external header) must leave search mode consistently.
@@ -609,7 +646,11 @@
     renderCatalogControls();renderViewport();renderHome();renderUpNextQueue(true);saveUi();schedule();
   });
   const video=document.getElementById('video-player');video.addEventListener('playing',()=>{if(activeChannel)window.SterlingStreamHealth?.report(activeChannel,true);});['play','pause','playing','ended','emptied','error','loadedmetadata'].forEach(event=>video.addEventListener(event,schedule));
-  mobile.addEventListener('change',()=>{if(!mobile.matches){expanded=false;closeSheet();}renderHome();schedule();});
+  mobile.addEventListener('change',()=>{
+    syncTvStageLayer();
+    if(!mobile.matches){expanded=false;closeSheet();}
+    renderHome();schedule();
+  });
   window.addEventListener('resize',schedule);
   // Open the actual player on first entry, after the startup channel is ready.
   // Do not reopen it after an explicit collapse or a later activity event.

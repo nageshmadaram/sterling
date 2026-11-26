@@ -18,6 +18,7 @@ import type { NavItem } from '../components/kite/KiteLayout';
 import { useKiteSettings } from '../store/useKiteSettings';
 import { useSavedSelection } from '../hooks/useSavedSelection';
 import { hasUnsavedDraft } from '../components/kite/config/unsavedDraftGuard';
+import { SterlingLogo } from '../components/SterlingLogo';
 import { SpectrumNavigation } from '../components/sim/SpectrumNavigation';
 import { SimBanner } from '../components/sim/SimBanner';
 import '../styles/terminal.css';
@@ -261,18 +262,19 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
   }, [preferredSection, kiteNav, navOptions]);
 
   const handleKiteNav = (nav: NavItem) => {
-    if (!canOpenKiteNavigation(nav,navOptions)) return;
+    if (!canOpenKiteNavigation(nav,navOptions)) return false;
     userNavigatedRef.current = true;
     if (nav !== kiteNav && hasUnsavedDraft()) {
       window.dispatchEvent(new CustomEvent('kite-scroll-to-draft-bar'));
       if (!window.confirm('You have unsaved settings changes. Leave this page and discard them?')) {
-        return;
+        return false;
       }
     }
     if (spectrum !== 'kite') setSpectrum('kite');
     setToolsOpen(false);
     setKiteNav(nav);
     window.dispatchEvent(new CustomEvent('kite-nav-click', { detail: nav }));
+    return true;
   };
 
   useEffect(() => {
@@ -356,7 +358,9 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
             {!stellarLayout&&!(stellarAppearance==='lightv2'&&selectedTheme==='light')&&
               <ClassicMobileNavigation activeNav={kiteNav} onNavClick={handleKiteNav}/>}
             <button type="button" className="sterling-home-button workspace-wordmark"
-              aria-label="SterlingHQ choose workspace" title="Choose workspace" onClick={openFromLogo}>
+              aria-label={kiteOnly ? 'SterlingHQ choose workspace' : navOptions.spectrumVisible.kite ? 'SterlingHQ Home' : 'SterlingHQ configured home'}
+              title={kiteOnly ? 'Choose workspace' : navOptions.spectrumVisible.kite ? 'Open Arc Home' : 'Return to configured home'}
+              onClick={openFromLogo}>
               <span className="sterling-brand-text">SterlingHQ</span>
             </button>
           </>}

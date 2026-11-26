@@ -1585,3 +1585,35 @@ html.radio-tv-layout .radio-queue-tabs button:focus-visible {
     overscroll-behavior:contain;
   }
 }
+
+/* Borderless icon-only dismiss controls across Radio/TV feature sheets. */
+:is(
+  dialog.media-comfort > header button[data-close],
+  dialog.media-guide-dialog > header button[aria-label^="Close"],
+  dialog.stream-health-dialog .health-close,
+  dialog.radio-features-sheet header button[data-menu-close],
+  dialog.mx-dialog header button[data-mx="close"],
+  dialog.media-settings-dialog header button[aria-label^="Close"],
+  #tv-mobile-sheet .tm-sheet-title [data-tm-action="close-sheet"]
+) {
+  box-sizing:border-box !important;
+  min-width:40px;
+  min-height:40px;
+  border:0 !important;
+  border-radius:50% !important;
+  box-shadow:none !important;
+  background:transparent !important;
+  color:inherit !important;
+}
+:is(
+  dialog.media-comfort > header button[data-close],
+  dialog.media-guide-dialog > header button[aria-label^="Close"],
+  dialog.stream-health-dialog .health-close,
+  dialog.radio-features-sheet header button[data-menu-close],
+  dialog.mx-dialog header button[data-mx="close"],
+  dialog.media-settings-dialog header button[aria-label^="Close"],
+  #tv-mobile-sheet .tm-sheet-title [data-tm-action="close-sheet"]
+):focus-visible {
+  outline:2px solid var(--health-accent,var(--k-brand,#f47a3a)) !important;
+  outline-offset:2px;
+}

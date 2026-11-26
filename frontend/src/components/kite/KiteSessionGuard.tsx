@@ -231,7 +231,10 @@ export function KiteSessionGuard({ onOpenAccountSettings }: { onOpenAccountSetti
   const isLoginVisible = (!connected && !savedPending) || showRelogin
     || (loginRequested && !savedPending);
   const compactConnected = connected && !isLoginVisible && !userResized;
-  const protectedLogout = connected && brokerLogoutBlocked(logout.error?.message || '');
+  const protectedLogout = connected && brokerLogoutBlocked(
+    logout.error?.message || '',
+    (logout.error as (Error & {status?:number}) | null)?.status,
+  );
 
   return createPortal(
     <div className="kite-session-overlay kite-sheet-backdrop" data-leaving={leaving ? 'true' : 'false'}
@@ -300,11 +303,13 @@ export function KiteSessionGuard({ onOpenAccountSettings }: { onOpenAccountSetti
           {protectedLogout && <KiteProtectedLogout
             message={logout.error?.message || ''}
             isPending={logout.isPending}
-            onRetry={() => logout.mutate()}
+            onRetry={() => logout.mutate(undefined, {onSuccess:()=>notifyOrder({kind:'complete',title:'Kite logged out',message:'Your SterlingHQ login is still active.'})})}
             onDisconnect={() => {
-              if (!effectiveAccountId) return;
+              // Explicit opt-out must target the account verified by the
+              // connected status, never another account chosen for login.
+              if (!status?.account_id) return;
               logout.mutate({
-                account_id: effectiveAccountId,
+                account_id: status.account_id,
                 confirmation: 'DISCONNECT KITE',
                 acknowledge_unmonitored_risk: true,
               }, { onSuccess: (result) => {
@@ -321,7 +326,15 @@ export function KiteSessionGuard({ onOpenAccountSettings }: { onOpenAccountSetti
             }}
             onDismiss={handleDismiss}
           />}
-          {connected && logout.error && !protectedLogout && <p role="alert" className="kite-session-error">{logout.error.message}</p>}
+          {connected && logout.error && !protectedLogout && <div className="kite-session-error" role="alert">
+             <p>{logout.error.message}</p>
+             <button type="button" disabled={logout.isPending} onClick={()=>logout.mutate()}>
+               Retry Kite logout
+             </button>
+             <button type="button" disabled={logout.isPending} onClick={()=>{
+               void signOutThisBrowser(disconnectPushDevice).then(()=>window.location.reload());
+             }}>Sign out of SterlingHQ instead · keep Kite connected</button>
+           </div>}
           <details className="kite-session-tools">
             <summary>Connection diagnostics</summary>
             <EgressAddressRow />

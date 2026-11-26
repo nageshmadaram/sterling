@@ -236,8 +236,12 @@ it('uses one mobile account sheet for overview, Appearance Studio, and Back with
   fireEvent.click(screen.getByRole('button',{name:'Appearance Studio'}));
   expect(screen.getByRole('region',{name:'Appearance'})).toBeVisible();
   expect(screen.queryByRole('region',{name:'My profile'})).toBeNull();
-  fireEvent.click(screen.getByRole('button',{name:'Previous account section'}));
+  expect(screen.queryByRole('button',{name:'Previous account section'})).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'Back to account settings'}));
   expect(screen.getByRole('region',{name:'SterlingHQ account overview'})).toBeInTheDocument();
+  // "All account settings" returns to overview instead of creating a
+  // second Back destination that would reopen the previous section.
+  expect(screen.queryByRole('button',{name:'Back to account settings'})).toBeNull();
   expect(window.location.pathname).toBe('/kite');
   expect(window.location.search).toContain('account=overview');
   fireEvent.click(screen.getByRole('button',{name:'Close profile'}));

@@ -1,4 +1,5 @@
 import {NavigationIcon} from './NavigationIcon';
+import {moveVisibleShortcut} from './moveVisibleShortcut';
 import {
   DEFAULT_DESKTOP_BOOKMARKS,
   NAV_OPTIONS,
@@ -15,11 +16,8 @@ export function DesktopBookmarksSettings() {
   const selected=options.desktopBookmarks.filter(id=>registered.has(id));
   const available=eligible.filter(([id])=>!selected.includes(id));
   const move=(id:string,delta:-1|1)=>{
-    const next=[...options.desktopBookmarks];
-    const index=next.indexOf(id);
-    if(index<0||index+delta<0||index+delta>=next.length)return;
-    [next[index],next[index+delta]]=[next[index+delta],next[index]];
-    update({desktopBookmarks:next});
+    const next=moveVisibleShortcut(options.desktopBookmarks,selected,id,delta);
+    if(next)update({desktopBookmarks:next});
   };
   return <section className="appearance-settings sterling-nav-settings" aria-label="Desktop bookmarks">
     <h3>Desktop horizontal bookmarks</h3>

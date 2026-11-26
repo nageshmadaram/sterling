@@ -11,12 +11,11 @@ it('delegates page selection and keeps the actual page selected until its owner 
   const actions=callbacks();
   actions.onNavigate.mockReturnValue(false);
   render(<KiteSidebarNavigation activeNav="positions" {...actions}/>);
-  // Ordinary groups begin collapsed; the user expands Trading first.
-  fireEvent.click(screen.getByText('Trading'));
-  fireEvent.click(screen.getByRole('button',{name:'Orders'}));
+  // A pinned destination remains selectable without opening a duplicate Trading row.
+  fireEvent.click(screen.getByRole('button',{name:'Pinned Orders'}));
   expect(actions.onNavigate).toHaveBeenCalledWith('orders');
-  expect(screen.getByRole('button',{name:'Positions'})).toHaveAttribute('aria-current','page');
-  expect(screen.getByRole('button',{name:'Orders'})).not.toHaveAttribute('aria-current');
+  expect(screen.getByRole('button',{name:'Pinned Positions'})).toHaveAttribute('aria-current','page');
+  expect(screen.getByRole('button',{name:'Pinned Orders'})).not.toHaveAttribute('aria-current');
 });
 
 it('retains authorized hidden shortcuts in the existing left navigation',()=>{
@@ -24,15 +23,38 @@ it('retains authorized hidden shortcuts in the existing left navigation',()=>{
     navOrder:['help','positions','pcr','orders'],navHidden:['astro','holdings'],
   })});
   const {container}=render(<KiteSidebarNavigation activeNav="positions" {...callbacks()}/>);
-  const shortcuts=[...container.querySelectorAll('details')].find(group=>group.querySelector('summary')?.textContent==='Your shortcuts')!;
-  const pages=[...shortcuts.querySelectorAll('.stellar-workflow-items button')].map(node=>node.textContent);
-  expect(pages.slice(0,3)).toEqual(['Help','Release notes','To-do']);
-  expect(pages.indexOf('Positions')).toBeLessThan(pages.indexOf('PCR'));
-  expect(pages.indexOf('PCR')).toBeLessThan(pages.indexOf('Orders'));
-  expect(pages).toContain('Astrology');
-  expect(pages).toContain('Holdings');
-  expect(pages).toContain('Settings');
-  expect(screen.getByText('Your shortcuts')).toBeInTheDocument();
+  const groups=[...container.querySelectorAll('details')];
+  const getGroup=(label:string)=>groups.find(group=>group.querySelector('summary')?.textContent===label)!;
+  const trading=getGroup('Trading'),research=getGroup('Research'),system=getGroup('System');
+  expect(trading).toBeTruthy();
+  expect(research).toBeTruthy();
+  expect(system).toBeTruthy();
+  expect(system.open).toBe(false);
+  const pages=(node:Element)=>[...node.querySelectorAll('.stellar-workflow-items button')].map(button=>button.textContent);
+  // Saved ordering remains inside the original collapsible groups.
+  expect(pages(system).slice(0,3)).toEqual(['Help','Release notes','To-do']);
+  // Pinned destinations do not reappear in regular groups.
+  expect(screen.getByRole('button',{name:'Pinned Positions'})).toBeInTheDocument();
+  expect(screen.getByRole('button',{name:'Pinned PCR'})).toBeInTheDocument();
+  expect(screen.getByRole('button',{name:'Pinned Orders'})).toBeInTheDocument();
+  expect(pages(trading)).not.toContain('Positions');
+  expect(pages(research)).not.toContain('PCR');
+  expect(screen.getByRole('button',{name:'Pinned Holdings'})).toBeInTheDocument();
+  expect(pages(trading)).toContain('Markets');
+  expect(pages(research)).toContain('Astrology');
+  expect(pages(system)).toContain('Settings');
+});
+
+it('retains Trading / Research / System and reorders within the Trading group',()=>{
+  useExperienceOptions.setState({options:normalizeExperienceOptions({
+    navOrder:['help','orders','positions','pcr'],pinnedNavigation:[],
+  })});
+  const {container}=render(<KiteSidebarNavigation activeNav="orders" {...callbacks()}/>);
+  const headings=[...container.querySelectorAll('details > summary')].map(node=>node.textContent);
+  expect(headings).toEqual(['Trading','Research','System']);
+  const trading=container.querySelector('details')!;
+  const pages=[...trading.querySelectorAll('.stellar-workflow-items button')].map(button=>button.textContent);
+  expect(pages.indexOf('Orders')).toBeLessThan(pages.indexOf('Positions'));
 });
 
 it('reveals the active research group after navigation through another control',async()=>{
@@ -44,9 +66,9 @@ it('reveals the active research group after navigation through another control',
   expect(groups.find(group=>group.querySelector('summary')?.textContent==='Pinned')?.open).toBe(true);
   expect(groups.filter(group=>group.querySelector('summary')?.textContent!=='Pinned')
     .every(group=>group.open===false)).toBe(true);
-  rerender(<KiteSidebarNavigation activeNav="pcr" {...actions}/>);
+  rerender(<KiteSidebarNavigation activeNav="astro" {...actions}/>);
   await waitFor(()=>expect(research.open).toBe(true));
-  expect(screen.getByRole('button',{name:'PCR'})).toHaveAttribute('aria-current','page');
+  expect(screen.getByRole('button',{name:'Astrology'})).toHaveAttribute('aria-current','page');
 });
 
 it('keeps drawer pins discoverable without affecting standalone group defaults',()=>{
@@ -64,6 +86,35 @@ it('keeps drawer pins discoverable without affecting standalone group defaults',
     group=>group.querySelector('summary')?.textContent==='Trading',
   )!;
   expect(trading.open).toBe(false);
+});
+
+it('does not dismiss the application drawer when navigation rejects unsaved changes',()=>{
+  const actions=callbacks();
+  actions.onNavigate.mockReturnValue(false);
+  const host=document.createElement('div');
+  host.id='sterling-kite-navigation';
+  document.body.append(host);
+  const dismissed=vi.fn();
+  host.addEventListener('sterling-sidebar-action',dismissed);
+  try {
+    render(<KiteSidebarNavigation activeNav="dashboard" {...actions}/>);
+    fireEvent.click(screen.getByRole('button',{name:'Pinned Positions'}));
+    expect(actions.onNavigate).toHaveBeenCalledWith('positions');
+    expect(dismissed).not.toHaveBeenCalled();
+    actions.onNavigate.mockReturnValue(true);
+    fireEvent.click(screen.getByRole('button',{name:'Pinned Orders'}));
+    expect(dismissed).toHaveBeenCalledOnce();
+  } finally {
+    host.remove();
+  }
+});
+
+it('renders each pinned destination only once across all workflow groups',()=>{
+  const {container}=render(<KiteSidebarNavigation activeNav="dashboard" {...callbacks()}/>);
+  const labels=[...container.querySelectorAll('.stellar-workflow-items button')].map(button=>button.textContent?.trim());
+  for(const value of ['Positions','Dashboard','PCR','Orders','Holdings']){
+    expect(labels.filter(label=>label===value)).toHaveLength(1);
+  }
 });
 
 it('keeps search and layout connected when the terminal is mounted without an app sidebar',()=>{

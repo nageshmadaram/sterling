@@ -1,4 +1,5 @@
 import {signOutThisBrowser} from '../../utils/signOut';
+import {resetSignedOutBrowserRoute} from '../../utils/authNavigation';
 import { useModalLayer } from '../../hooks/useModalLayer';
 import { useAppearance } from '../../appearance/store';
 import { useStore } from '../../store/useStore';
@@ -17,7 +18,7 @@ import { disconnectPushDevice } from './PushSettings';
 import { lazy, Suspense, useState, useEffect, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../utils/api';
-import { setAuthTokens, clearAuthTokens, type SterlingTokens } from '../../utils/auth';
+import { setAuthTokens, clearAuthTokens, clearBrowserNavigationSession, type SterlingTokens } from '../../utils/auth';
 import type { List, User } from './SterlingUsersPanel';
 // The 1,393-entry SVG catalog is only needed when Appearance is opened.
 const Icons8ProfileSection = lazy(() =>
@@ -168,6 +169,15 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
     if (mobileSheet && open) sectionStack.current.push(activeSection);
     setActiveSection(section);
     if (stellar||mobileSheet) setAccountLocation(section);
+  };
+  const backToAccountOverview = () => {
+    if ((stellar||mobileSheet) && busy) return;
+    // "All account settings" is Back, not a forward section selection.
+    // Clearing the nested stack prevents Android Back from reopening the
+    // section that the user explicitly returned from.
+    sectionStack.current=[];
+    setActiveSection('overview');
+    if (stellar||mobileSheet) setAccountLocation('overview');
   };
   const handleMobileBack = () => {
     if (mobileSheet && open && !cropFile && !discardPrompt && !busy && sectionStack.current.length) {
@@ -328,9 +338,6 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                 {/* ── Panel header ── */}
                 <div className="profile-panel-header">
                   <div className="profile-panel-title">
-                    {mobileSheet && sectionStack.current.length>0 && <button type="button"
-                      className="sterling-account-sheet-back" aria-label="Previous account section"
-                      onClick={handleMobileBack}><Glyph name="chevron-left" size={18}/></button>}
                     <PI name="user" size={16} />
                     <span>Account settings</span>
                   </div>
@@ -380,7 +387,7 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                 {activeSection!=='overview' && <button type="button"
                   className="sterling-account-all-sections"
                   aria-label="Back to account settings"
-                  onClick={()=>selectSection('overview')}>
+                  onClick={backToAccountOverview}>
                   <Glyph name="chevron-left" size={17}/>
                   <span>All account settings</span>
                 </button>}
@@ -590,6 +597,8 @@ export function ProfileMenu({ hiddenTrigger = false, mediaKind }: { hiddenTrigge
                           void run(async () => {
                             await api.post('/api/v1/auth/profile/revoke-sessions');
                             clearAuthTokens();
+                            await clearBrowserNavigationSession();
+                            resetSignedOutBrowserRoute();
                             window.location.reload();
                           });
                         }}

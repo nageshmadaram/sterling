@@ -5,6 +5,7 @@ import {StellarAppShell,type StellarDestination} from '../StellarAppShell';
 import {useStellarPreferences} from '../stellarPreferences';
 import {DEFAULT_APPEARANCE,useAppearance} from '../../../appearance/store';
 import {useExperienceOptions,DEFAULT_EXPERIENCE_OPTIONS} from '../../../store/useExperienceOptions';
+import {useKiteSettings} from '../../../store/useKiteSettings';
 import {useStore} from '../../../store/useStore';
 import type {SessionPolicy} from '../../../pages/WorkspaceRouter';
 
@@ -20,6 +21,19 @@ afterEach(()=>{cleanup();vi.restoreAllMocks();vi.unstubAllGlobals();});
 function shell(options:Partial<React.ComponentProps<typeof StellarAppShell>>={}) {
   return <StellarAppShell current="kite" session={policy} allowed verifiedAt={Date.now()} onNavigate={()=>true} onChoose={()=>{}} {...options}><main id="sterling-main">Domain content</main></StellarAppShell>;
 }
+it('keeps configured PCR Home in the breadcrumb trail rather than hiding navigation',()=>{
+  const previous=useKiteSettings.getState().defaultSection;
+  useKiteSettings.setState({defaultSection:'pcr'});
+  try {
+    render(shell());
+    const trail=screen.getByRole('navigation',{name:'Breadcrumb'});
+    expect(within(trail).getByRole('button',{name:'Home'})).toBeInTheDocument();
+    expect(within(trail).getByText('PCR',{exact:true})).toHaveAttribute('aria-current','page');
+  } finally {
+    cleanup();
+    useKiteSettings.setState({defaultSection:previous});
+  }
+});
 it('replaces the legacy hierarchy only when enabled and preserves child state across theme changes',async()=>{
   const unmount=vi.fn();
   function Domain(){const [value,setValue]=useState('Draft');useEffect(()=>()=>unmount(),[]);return <input aria-label="Domain draft" value={value} onChange={event=>setValue(event.target.value)}/>;}
@@ -114,12 +128,11 @@ it('uses the mobile hierarchy trigger and SterlingHQ wordmark without replacing 
   render(shell({onChoose:choose}));
   expect(screen.getByRole('navigation',{name:'Breadcrumb'})).toBeInTheDocument();
   const trigger=screen.getByRole('button',{name:'Open navigation'});
-  expect(trigger.querySelector('.sg-glyph--nav-hierarchy')).not.toBeNull();
+  expect(trigger.querySelector('.sg-glyph--nav-breadcrumb')).not.toBeNull();
   expect(screen.getByText('SterlingHQ',{selector:'.st-header-brand-text'})).toBeVisible();
   expect(choose).not.toHaveBeenCalled();
   fireEvent.click(trigger);
-  const drawer=screen.getByRole('dialog',{name:'SterlingHQ navigation'});
-  expect(within(drawer).getByRole('button',{name:'Close navigation'})).toBeInTheDocument();
+  expect(screen.getByRole('button',{name:'Close navigation'})).toBeInTheDocument();
 });
 
 it('renders desktop navigation trigger before branding and never repeats account links in the left sidebar',()=>{
@@ -157,7 +170,7 @@ it('LightV2 opens a hierarchy drawer, preserves Light and filters workspace acce
   expect(screen.getByTestId('stellar-app-shell')).toHaveAttribute('data-light-v2','true');
   expect(screen.queryByRole('complementary',{name:'SterlingHQ navigation'})).toBeNull();
   const trigger=screen.getByRole('button',{name:'Open navigation'});
-  expect(trigger.querySelector('.sg-glyph--nav-hierarchy')).not.toBeNull();
+  expect(trigger.querySelector('.sg-glyph--nav-breadcrumb')).not.toBeNull();
   fireEvent.click(trigger);
   const drawer=screen.getByRole('dialog',{name:'SterlingHQ navigation'});
   const workspaces=within(drawer).getByRole('navigation',{name:'SterlingHQ workspaces'});
@@ -223,4 +236,28 @@ it('LightV2 retains the Kite rail tools inside the collapsible System drawer',()
   expect(onCustomize).toHaveBeenCalledOnce();
   expect(screen.queryByRole('dialog',{name:'SterlingHQ navigation'})).toBeNull();
   window.removeEventListener('sterling-kite-customize-layout',onCustomize);
+});
+
+it('keeps the mobile wordmark and breadcrumb in independent header regions',()=>{
+  vi.stubGlobal('matchMedia',(query:string)=>({
+    matches:query.includes('max-width: 960px'),media:query,
+    addEventListener:()=>{},removeEventListener:()=>{},
+    addListener:()=>{},removeListener:()=>{},dispatchEvent:()=>true,
+  }));
+  const choose=vi.fn();
+  render(shell({current:'radio',onChoose:choose}));
+  const header=document.querySelector('.st-command-header') as HTMLElement;
+  expect(header).not.toBeNull();
+  const brand=within(header).getByRole('button',{name:'SterlingHQ choose workspace'});
+  const route=within(header).getByRole('navigation',{name:'Breadcrumb'});
+  expect(brand).toHaveClass('st-header-brand-text');
+  expect(brand.parentElement).toBe(header);
+  expect(route.parentElement).toHaveClass('st-breadcrumb');
+  expect(route.parentElement?.parentElement).toBe(header);
+  expect(route.querySelector('.sg-glyph--home')).not.toBeNull();
+  expect(route.querySelectorAll('.sg-glyph--chevron-right')).toHaveLength(1);
+  expect(within(route).getByRole('button',{name:'Home'})).toBeVisible();
+  expect(within(route).getByText('Echo')).toHaveAttribute('aria-current','page');
+  fireEvent.click(brand);
+  expect(choose).toHaveBeenCalledOnce();
 });

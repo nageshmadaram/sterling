@@ -6,6 +6,7 @@ import {useNavigationSwipe} from '../../hooks/useNavigationSwipe';
 import {useMobileBackLayer} from '../../hooks/useMobileBackLayer';
 import {useModalLayer} from '../../hooks/useModalLayer';
 import {NAV_OPTIONS,canOpenKiteNavigation,useExperienceOptions} from '../../store/useExperienceOptions';
+import {openKiteStatusCard} from '../../store/useKiteStatusCardStore';
 import {NavigationIcon} from './NavigationIcon';
 import type {NavItem} from './KiteLayout';
 
@@ -32,9 +33,6 @@ export function ClassicMobileNavigation({activeNav,onNavClick}:{
   const pinned=options.pinnedNavigation
     .map(id=>eligible.find(page=>page.id===id))
     .filter((page):page is (typeof eligible)[number]=>!!page);
-  // Pinned entries already provide navigation. Avoid duplicating them in
-  // collapsed discovery groups; unpinning restores their group entries.
-  const pinnedIds=new Set(pinned.map(page=>page.id));
   const close=()=>setOpen(false);
   const [mobile,setMobile]=useState(()=>window.matchMedia?.('(max-width:900px)').matches??false);
   useEffect(()=>{
@@ -53,7 +51,9 @@ export function ClassicMobileNavigation({activeNav,onNavClick}:{
   const navigate=(id:string)=>{
     const destination=eligible.find(item=>item.id===id);
     if(!destination)return;
-    close();onNavClick(destination.id);
+    // A rejected navigation (for example, an unsaved trading draft) must
+    // keep the current drawer available rather than silently dismissing it.
+    if(onNavClick(destination.id)!==false)close();
   };
   const links=(items:typeof eligible)=>items.map(({id,label})=>
     <button key={id} type="button" aria-current={activeNav===id?'page':undefined}
@@ -65,7 +65,7 @@ export function ClassicMobileNavigation({activeNav,onNavClick}:{
       aria-label={open?'Close navigation':'Open navigation'}
       aria-controls="sterling-classic-mobile-navigation" aria-expanded={open}
       title="Navigation and pinned shortcuts" onClick={()=>setOpen(value=>!value)}>
-      <Glyph name="nav-hierarchy" size={21}/>
+      <Glyph name="nav-breadcrumb" size={21}/>
     </button>
     {open&&createPortal(
       <div className="sterling-classic-nav-backdrop"
@@ -86,8 +86,10 @@ export function ClassicMobileNavigation({activeNav,onNavClick}:{
                 <Glyph name="chevron-down" size={15}/>
               </summary><div>{links(pinned)}</div></details>}
             {GROUPS.map(group=>{
-              const items=eligible.filter(item=>
-                (group.ids as readonly string[]).includes(item.id)&&!pinnedIds.has(item.id));
+              // Pinned destinations appear once, in the expanded Pinned section.
+              // Ordinary groups retain every other authorized destination, even if hidden from shortcut rails.
+              const items=eligible.filter(item=>(group.ids as readonly string[]).includes(item.id)
+                && !options.pinnedNavigation.includes(item.id));
               return items.length>0&&<details className="sterling-classic-nav-group" key={group.label}>
                 <summary>{group.label}<Glyph name="chevron-down" size={15}/></summary>
                 <div>{links(items)}</div>

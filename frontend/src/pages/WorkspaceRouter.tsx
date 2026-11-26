@@ -21,10 +21,12 @@ import { PreferenceGate } from '../components/auth/PreferenceGate';
 import { AccountMenu } from '../components/AccountMenu';
 import { ProfileMenu } from '../components/kite/ProfileMenu';
 import {accountSectionFromLocation} from '../components/stellar/StellarAccountHeading';
+import {isFreshLoginWorkspaceChooser,consumeFreshLoginWorkspaceChooser} from '../utils/authNavigation';
 import { hasUnsavedDraft } from '../components/kite/config/unsavedDraftGuard';
 import { SterlingLogo } from '../components/SterlingLogo';
 import { WorkspaceChooser, WorkspaceDialog, WORKSPACE_NAMES, type Workspace } from '../components/WorkspaceChooser';
 import {StellarAppShell} from '../components/stellar/StellarAppShell';
+import {LegacyWorkspaceNavigation} from '../components/navigation/LegacyWorkspaceNavigation';
 import {canOpenKiteNavigation,useExperienceOptions} from '../store/useExperienceOptions';
 import {useKiteSettings} from '../store/useKiteSettings';
 import {RouteBreadcrumbs} from '../components/navigation/RouteBreadcrumbs';
@@ -137,6 +139,9 @@ export function WorkspaceRouter() {
       ? (priorPath || (typeof window.history.state?.sterlingReleasesReturnTo==='string'
           ? window.history.state.sterlingReleasesReturnTo : null))
       : null;
+    // Consuming the one-time welcome flag avoids reopening another user's
+    // first-login dialog on Back/Forward after selecting a workspace.
+    consumeFreshLoginWorkspaceChooser();
     window.history.pushState(next==='github'
       ? {sterlingReleasesEntry:true,sterlingReleasesReturnTo:returnPath}
       : {}, '', url);
@@ -154,6 +159,7 @@ export function WorkspaceRouter() {
     url.pathname='/hub';
     url.search='';
     url.searchParams.set('info',page);
+    consumeFreshLoginWorkspaceChooser();
     window.history.pushState({sterlingInfoReturn:current==='home'?'hub':current},'',url);
     currentUrl.current=url.href;
     setDestination('hub');
@@ -280,7 +286,7 @@ export function WorkspaceRouter() {
     {policy.isLoading || (current==='github'&&capabilities.isLoading) ? <StartupPending/> : !session ? <main className="workspace-state"><h1>{accessInterrupted?'Reconnecting to SterlingHQ':'Access could not be verified'}</h1><p role="alert">{accessInterrupted?'SterlingHQ could not finish the access check. Retry to verify your connection.':policy.error?.message || 'Try the connection again.'}</p><button onClick={() => void policy.refetch()}>Retry</button></main> :
       <PreferenceGate key={session.user_id} userId={session.user_id}>
         <WorkbenchPreferenceOwner userId={session.user_id}/>
-        <WorkspaceEntryChooser key={destination} startup={destination === 'home' && !session.administrator} open={chooserOpen}
+        <WorkspaceEntryChooser key={`${session.user_id}:${destination}`} startup={destination === 'home' && !session.administrator} open={chooserOpen}
           onClose={() => setChooserOpen(false)}>{dialogChooser}</WorkspaceEntryChooser>
       {current==='github'&&capabilities.isError ? <main className="workspace-state"><h1>GitHub access unavailable</h1><p role="alert">Access could not be verified. Try again.</p><button type="button" onClick={()=>void capabilities.refetch()}>Retry GitHub access</button></main> :
       !allowed && FEATURES.includes(current as Feature) && session.visibility?.[current as Feature] === false ? <main className="workspace-access-state"><RouteBreadcrumbs items={[{label:'Home',onSelect:()=>navigate('hub')},{label:'Workspace unavailable'}]}/><p className="workspace-eyebrow">WORKSPACE ACCESS</p><h1>Workspace unavailable</h1><p>This workspace is not shown for your account. Contact your administrator if you need assistance.</p></main> :
@@ -298,12 +304,21 @@ export function WorkspaceRouter() {
     {/* Account editing has its own authenticated API. Preserve a crop/draft
         across a failed workspace-policy poll; protected workspaces above
         still fail closed until the current policy can be verified. */}
-    {policy.data && <ProfileMenu hiddenTrigger mediaKind={current==='tv'||current==='radio'?current:undefined} />}
+    {session && <ProfileMenu key={session.user_id} hiddenTrigger mediaKind={current==='tv'||current==='radio'?current:undefined} />}
   </>;
   return <StellarAppShell enabled={navigationShell} current={current} session={session}
     allowed={allowed} githubAllowed={githubAllowed} utilityInfo={!!information} utilityInfoPage={information} verifiedAt={policy.dataUpdatedAt} onNavigate={navigate}
-    onChoose={() => setChooserOpen(true)} legacyHeader={(current !== 'kite' || !allowed) && <header className="workspace-header"><button type="button" className="workspace-wordmark" aria-label="Choose workspace" onClick={() => setChooserOpen(true)}><SterlingLogo size={26}/><span className="sterling-brand-text">SterlingHQ</span></button>
-      <span className="workspace-current workspace-active-name" data-testid="workspace-active-name">{(current==='kite'&&(!session?.features.kite||session.visibility?.kite===false) ? 'Workspace unavailable' : FEATURES.includes(current as Feature) ? WORKSPACE_NAMES[current as Feature] : current === 'administration' ? 'Administration' : current === 'github' ? 'GitHub' : '')}</span>
+    onChoose={() => setChooserOpen(true)} legacyHeader={(current !== 'kite' || !allowed) && <header className="workspace-header">{session&&<LegacyWorkspaceNavigation
+      current={current}
+      granted={{
+        kite:!!session?.features.kite&&session.visibility?.kite!==false,
+        radio:!!session?.features.radio&&session.visibility?.radio!==false,
+        tv:!!session?.features.tv&&session.visibility?.tv!==false,
+      }}
+      administrator={!!session?.administrator} githubAllowed={githubAllowed}
+      onNavigate={navigate} onInformation={openInformation}
+      onChoose={()=>setChooserOpen(true)}/>}<button type="button" className="workspace-wordmark" aria-label="Choose workspace" onClick={() => setChooserOpen(true)}><span className="sterling-brand-text">SterlingHQ</span></button>
+      <span className="workspace-current workspace-active-name" data-testid="workspace-active-name">{(current==='kite'&&(!session?.features.kite||session.visibility?.kite===false) ? 'Access restricted' : FEATURES.includes(current as Feature) ? WORKSPACE_NAMES[current as Feature] : current === 'administration' ? 'Administration' : current === 'github' ? 'GitHub' : current === 'home' ? 'Workspaces' : '')}</span>
       <div id="workspace-toolbar" className="workspace-personal"/><AccountMenu mediaKind={current === 'tv' || current === 'radio' ? current : undefined}/>
     </header>}>{page}</StellarAppShell>;
 }
@@ -317,8 +332,16 @@ function WorkspaceEntryChooser({startup, open, onClose, children}: {
   // Meridian's own home is already a workspace list/cards (meridianHome), so a
   // second chooser on top of it would be redundant.
   const meridian = useAppearance(state => isMeridianPreset(state.settings.preset));
+  // A verified fresh MFA login always opens the chooser, including for admins.
+  // Returning sessions still honor their normal start-screen preference.
+  const [freshLoginEntry] = useState(isFreshLoginWorkspaceChooser);
   const [offerEntry] = useState(() => startup && !accountSectionFromLocation());
   const [dismissed, setDismissed] = useState(false);
-  return <WorkspaceDialog open={open || (offerEntry && !dismissed && !meridian && startScreen === 'chooser')}
-    onClose={() => { setDismissed(true); onClose(); }}>{children}</WorkspaceDialog>;
+  return <WorkspaceDialog open={open || (!dismissed && (freshLoginEntry ||
+      (offerEntry && !meridian && startScreen === 'chooser')))}
+    onClose={() => {
+      consumeFreshLoginWorkspaceChooser();
+      setDismissed(true);
+      onClose();
+    }}>{children}</WorkspaceDialog>;
 }

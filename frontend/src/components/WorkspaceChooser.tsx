@@ -74,7 +74,7 @@ export function WorkspaceChooser({ features, visibility, administrator, onSelect
         {options.filter(option => (option.id !== 'kite' || !!features.kite) && visibility?.[option.id] !== false).map(option => {
           const isAllowed = !!features[option.id];
           if(!dialogMode) return <article key={option.id} className={`chooser-workspace-card chooser-${option.id} ${isAllowed?'is-available':'is-restricted'}${currentWorkspace===option.id?' is-current':''}`}>
-            <header className="chooser-card-top"><span className={`chooser-icon chooser-icon-${option.id}`} aria-hidden="true"><Glyph name={WORKSPACE_GLYPHS[option.id]} size={24}/></span><strong>{WORKSPACE_NAMES[option.id]}</strong></header>
+            <header className="chooser-card-top"><span className={`chooser-icon chooser-icon-${option.id}`} aria-hidden="true"><Glyph name={WORKSPACE_GLYPHS[option.id]} size={24}/></span><strong>{WORKSPACE_NAMES[option.id]}</strong>{currentWorkspace===option.id&&<span className="chooser-current-label">Current workspace</span>}</header>
             {isAllowed?<WorkspaceModel workspace={option.id}/>:<div className="chooser-unavailable-art" aria-hidden="true"><Glyph name="shield" size={48}/></div>}
             <div className="chooser-copy"><small className={`chooser-detail${option.id==='kite'&&!isAllowed?' chooser-detail--blurred':''}`} aria-hidden={option.id==='kite'&&!isAllowed?true:undefined}>{option.detail}</small>{!isAllowed&&<span className="chooser-status">{administrator?'Manage access':'Request access'}</span>}</div>
             <WorkspaceDestination href={isAllowed?`/${option.id}`:undefined} className="chooser-enter" aria-label={`${isAllowed?'Open':administrator?'Manage access to':'Request access to'} ${WORKSPACE_NAMES[option.id]}`} onNavigate={()=>!isAllowed&&administrator?onAdmin():onSelect(option.id)}>
@@ -101,7 +101,7 @@ export function WorkspaceChooser({ features, visibility, administrator, onSelect
               </div>
               <div className="chooser-copy">
                 <strong>{WORKSPACE_NAMES[option.id]}</strong>
-                
+                {currentWorkspace===option.id&&<span className="chooser-current-label">Current workspace</span>}
                 <small
                   className={`chooser-detail${option.id === 'kite' && !isAllowed ? ' chooser-detail--blurred' : ''}`}
                   aria-hidden={option.id === 'kite' && !isAllowed ? true : undefined}
@@ -121,7 +121,7 @@ export function WorkspaceChooser({ features, visibility, administrator, onSelect
           );
         })}
       </div>
-      {githubAllowed && onGitHub && <WorkspaceDestination href="/github" className={`chooser-management${currentDestination==='github'?' is-current':''}`} aria-current={currentDestination==='github'?'page':undefined} onNavigate={onGitHub}><div className="chooser-management-content"><Glyph name="connect" size={20}/><div><strong>Open GitHub</strong><small>Pull requests, checks and delivery</small></div></div></WorkspaceDestination>}
+      {githubAllowed && onGitHub && <WorkspaceDestination href="/github" className={`chooser-management${currentDestination==='github'?' is-current':''}`} aria-current={currentDestination==='github'?'page':undefined} onNavigate={onGitHub}><div className="chooser-management-content"><Glyph name="connect" size={20}/><div><strong>Open GitHub</strong>{currentDestination==='github'&&<span className="chooser-current-label">Current workspace</span>}<small>Pull requests, checks and delivery</small></div></div></WorkspaceDestination>}
       {onHome && (
         <WorkspaceDestination href="/hub" className="chooser-management chooser-hub-link" onNavigate={onHome}>
           <div className="chooser-management-content">
@@ -140,7 +140,7 @@ export function WorkspaceChooser({ features, visibility, administrator, onSelect
             </span>
             <div>
               <strong>Administration</strong>
-              
+              {currentDestination==='administration'&&<span className="chooser-current-label">Current workspace</span>}
               <small>System controls, security policies and user permissions</small>
             </div>
           </div>
@@ -164,8 +164,7 @@ export function WorkspaceDialog({ open, onClose, children }: { open: boolean; on
     const current=dialog.current;
     if(open){
       if(!current?.open)current?.showModal();
-      // The resize grip precedes Close in the DOM. Native dialog opening
-      // must focus the dismiss action; the grip remains keyboard reachable.
+      // Focus the dismiss action rather than the preceding resize grip.
       current?.querySelector<HTMLButtonElement>('.chooser-close')?.focus();
     }else if(current?.open)current.close();
   }, [open]);
