@@ -156,7 +156,7 @@ describe('KiteSessionGuard floating card popover', () => {
     const protectedCard=screen.getByRole('alert',{name:'Protected Kite logout'});
     expect(protectedCard).toHaveTextContent('Sterling-managed exposure active');
     expect(screen.queryByRole('button',{name:'Disconnect Kite anyway'})).toBeNull();
-    expect(screen.getByRole('button',{name:'Sign out of Sterling'})).toBeEnabled();
+    expect(screen.getByRole('button',{name:'Sign out of SterlingHQ'})).toBeEnabled();
     expect(screen.getByText(/pending exit intent/)).toBeInTheDocument();
   });
   it('handles a refused 423 broker read without offering unsafe bypass',()=>{

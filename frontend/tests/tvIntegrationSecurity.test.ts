@@ -16,7 +16,8 @@ describe('Sterling TV static integration safety', () => {
 
   it('keeps user-configured KITE home, mobile search and ticker visible',()=>{
     const page=readFileSync(resolve(process.cwd(),'src/pages/SimpleTerminal.tsx'),'utf8');
-    expect(page).toContain('className="sterling-home-button workspace-wordmark" aria-label="Sterling Home"');
+    expect(page).toContain('className="sterling-home-button workspace-wordmark"');
+    expect(page).toContain("kiteOnly ? 'SterlingHQ choose workspace' : navOptions.spectrumVisible.kite ? 'SterlingHQ Home' : 'SterlingHQ configured home'");
     expect(page).toContain('aria-label="Close page and return to configured home"');
     expect(page).toContain('onClick={goHome}');
     expect(page).toContain("useKiteSettings.getState().defaultSection || 'dashboard'");
