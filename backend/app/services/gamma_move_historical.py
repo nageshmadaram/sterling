@@ -9,6 +9,7 @@ ordering. Daily zones only use data available before the selected day.
 from __future__ import annotations
 
 import time
+import math
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
@@ -34,7 +35,7 @@ from app.engines.gamma_move.selection import (
     is_trading_day,
 )
 from app.services.gamma_move import nfo_dump, stock_underlyings
-from app.services.gamma_move_scanner import Pacer, _historical, _to_candles
+from app.services.gamma_move_scanner import Pacer, _historical, _to_candles, _ms
 
 IST = timezone(timedelta(hours=5, minutes=30))
 _HIST_RATE = 2.6
@@ -62,6 +63,46 @@ def _clock_ms(day: date, hhmm: str) -> int:
 
 def _bar_close_ms(bar: Candle, minutes: int) -> int:
     return int(bar.ts_ms + minutes * 60_000)
+
+
+def _historical_option_bars(raw, minutes: int, at_ms: int) -> list[Candle]:
+    """Validate OI before the legacy adapter can coerce missing data to zero.
+
+    A genuine measured zero is preserved. Unknown, negative, nonfinite or
+    malformed OI is a coverage failure, never a zero or a quiet market.
+    Only observations closed at the requested boundary are inspected.
+    """
+    eligible = []
+    stamps = set()
+    for row in raw or []:
+        if isinstance(row, dict):
+            stamp = _ms(row.get("date"))
+            value = row.get("oi")
+        elif isinstance(row, (tuple, list)) and len(row) >= 6:
+            stamp = _ms(row[0])
+            value = row[6] if len(row) > 6 else None
+        else:
+            raise ValueError("HISTORICAL_OPTION_ROW_INVALID")
+        if stamp <= 0:
+            raise ValueError("HISTORICAL_OPTION_TIMESTAMP_INVALID")
+        if stamp + minutes * 60_000 > at_ms:
+            continue
+        if stamp in stamps:
+            raise ValueError("HISTORICAL_OPTION_TIMESTAMP_DUPLICATE")
+        stamps.add(stamp)
+        if value is None or isinstance(value, bool):
+            raise ValueError("HISTORICAL_OPTION_OI_UNAVAILABLE")
+        try:
+            observed = float(value)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("HISTORICAL_OPTION_OI_INVALID") from exc
+        if not math.isfinite(observed) or observed < 0:
+            raise ValueError("HISTORICAL_OPTION_OI_INVALID")
+        eligible.append(row)
+    bars = _to_candles(eligible, oi=True)
+    if len(bars) != len(eligible):
+        raise ValueError("HISTORICAL_OPTION_CANDLE_INVALID")
+    return sorted(bars, key=lambda bar: bar.ts_ms)
 
 
 def _last_closed(bars: list[Candle], at_ms: int, minutes: int) -> Candle | None:
@@ -220,11 +261,11 @@ async def _historical_contract_quote(client, pacer: Pacer, row: dict,
     to = datetime.fromtimestamp(at_ms / 1000, IST).strftime("%Y-%m-%d %H:%M:%S")
     try:
         raw = await _historical(client, pacer, token, "5minute", frm, to, True)
+        bars = _day_rows(_historical_option_bars(raw, 5, at_ms), day)
     except Exception as exc:
         if fetch_errors is not None:
             fetch_errors.append(exc)
         return None
-    bars = _day_rows(_to_candles(raw, oi=True), day)
     last = _last_closed(bars, at_ms, 5)
     if last is None or last.oi <= 0 or last.close <= 0:
         return None
@@ -324,12 +365,15 @@ async def _watches_at(uid: str, cfg: GammaMoveConfig, client, day: date,
                     f"{UNTRADED_NOTE}{name}/{spec.list_name}: no strike had traded with "
                     "open interest by the build time"
                 )
-            elif structural and not selectable:
+            elif fetch_errors:
                 coverage.append(
-                    f"{name}/{spec.list_name}: option contracts existed in the "
-                    "date-effective master but historical option candles/OI are "
-                    "unavailable from Kite (commonly expired series)"
+                    f"{name}/{spec.list_name}: incomplete historical option candles/OI; "
+                    f"{len(fetch_errors)} candidate(s) unavailable "
+                    f"({fetch_errors[0]})"
                 )
+                # Ranking a surviving subset can select the wrong HOI contract.
+                # Do not silently promote it to a complete reconstruction.
+                continue
 
             lot_raw = instrument_rows[0].get("lot_size") if instrument_rows else None
             try:
@@ -396,7 +440,7 @@ async def _replay_watch(client, cfg: GammaMoveConfig, watch: WatchContract,
         client, pacer, int(watch.instrument.instrument_id),
         "5minute", warm_from, end_text, True
     )
-    five = _to_candles(raw5, oi=True)
+    five = _historical_option_bars(raw5, 5, end_ms)
     if len(five) < cfg.warmup_bars:
         return [], None
 
@@ -404,7 +448,7 @@ async def _replay_watch(client, cfg: GammaMoveConfig, watch: WatchContract,
         client, pacer, int(watch.instrument.instrument_id),
         "minute", day_from, end_text, True
     )
-    one = _day_rows(_to_candles(raw1, oi=True), day)
+    one = _day_rows(_historical_option_bars(raw1, 1, end_ms), day)
     if not one:
         return [], None
 
@@ -455,7 +499,7 @@ async def _replay_watch(client, cfg: GammaMoveConfig, watch: WatchContract,
 
     for minute in day_minutes:
         event_ms = _bar_close_ms(minute, 1)
-        oi_peak = max(oi_peak, float(minute.oi or 0.0))
+        oi_peak = max(oi_peak, minute.oi)
         slot = (minute.ts_ms // (5 * 60_000)) * (5 * 60_000)
         same = forming is not None and forming.ts_ms == slot
         forming = Candle(
@@ -487,8 +531,8 @@ async def _replay_watch(client, cfg: GammaMoveConfig, watch: WatchContract,
             spot,
             under5,
             tick_ts_ms=event_ms,
-            oi_now=float(minute.oi or 0.0),
-            oi_peak_value=float(oi_peak or minute.oi or 0.0),
+            oi_now=minute.oi,
+            oi_peak_value=oi_peak,
         )
         if signal is not None:
             signals.append(signal)
@@ -497,12 +541,12 @@ async def _replay_watch(client, cfg: GammaMoveConfig, watch: WatchContract,
             bar = five[five_idx]
             closed.append(bar)
             closed = closed[-500:]
-            oi_peak = max(oi_peak, float(bar.oi or 0.0))
+            oi_peak = max(oi_peak, bar.oi)
             if len(closed) >= cfg.warmup_bars:
                 engine.on_bar_close(
                     closed,
-                    oi_now=float(bar.oi or 0.0),
-                    oi_peak_value=float(oi_peak or bar.oi or 0.0),
+                    oi_now=bar.oi,
+                    oi_peak_value=oi_peak,
                 )
                 closed_signal = engine.closed_bar_signal(
                     closed, _underlying_spot(under1, _bar_close_ms(bar,5), watch.ref_price),
@@ -644,7 +688,7 @@ async def replay_day(uid: str, day: date, cfg: GammaMoveConfig) -> dict[str, Any
             uid, cfg, client, day, dump, contexts, build_ms
         )
         coverage.extend(coverage_notes)
-        replay_failures.extend(coverage_notes)
+        replay_failures.extend(note for note in coverage_notes if not note.startswith(UNTRADED_NOTE))
         # Reference intraday builds ADD new stock/list pairs. A selected pair
         # keeps its original HOI contracts under observation through the close.
         fresh_pairs = {(w.underlying, w.list_name) for w in watches} - selected_stock_lists
@@ -693,9 +737,14 @@ async def replay_day(uid: str, day: date, cfg: GammaMoveConfig) -> dict[str, Any
                     "historical_replay": True,
                     "replay_resolution": ("5minute_close_proxy" if cfg.entry_trigger == "closed_5m" else "1minute_ohlcv_proxy"),
                     "replay_build_time": _clock,
+                    "temporal_evidence": ("CLOSED_BAR_PROXY" if cfg.entry_trigger == "closed_5m"
+                                          else "INTRAMINUTE_ORDER_UNRESOLVED"),
+                    "execution_eligible": False,
+                    "verified_fill": False,
                 })
                 row["snapshot"] = snap
                 row["source"] = "historical_replay"
+                row["execution_eligible"] = False
                 row["reason"] = (
                     str(row.get("reason") or "")
                     + " · reconstructed from 1-minute OHLCV"
