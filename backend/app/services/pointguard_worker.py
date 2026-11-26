@@ -1,0 +1,168 @@
+"""Explicit opt-in, server-configured PointGuard paper worker.
+
+No live order calls. A trusted operator provisions the account-specific,
+date-effective instrument universe and experiment parameters on the machine.
+"""
+import asyncio
+import json
+import os
+from dataclasses import asdict
+from datetime import date, datetime, time
+from decimal import Decimal
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from app.engines.pointguard.entry import Rules
+from app.engines.pointguard.journal import Journal
+from app.engines.pointguard.risk import Risk
+from app.engines.pointguard.runtime import Runtime, Settings
+from app.engines.pointguard.scanner import Contract
+from app.services.exchanges.kite import ticker_manager as ticker
+from app.services.kite_engine.market_hours import session_phase
+
+IST = ZoneInfo("Asia/Kolkata")
+_workers = {}
+_locks = {}
+
+
+def _load(owner):
+    path = os.getenv("STERLING_POINTGUARD_CONFIG")
+    if not path:
+        raise ValueError("PointGuard server configuration is not provisioned")
+    with open(path, encoding="utf-8") as f:
+        cfg = json.load(f)
+    if cfg["owner"] != owner:
+        raise ValueError("PointGuard configuration belongs to another owner")
+    s = dict(cfg["settings"])
+    s["session_date"] = date.fromisoformat(s["session_date"])
+    if s["session_date"] != datetime.now(IST).date():
+        raise ValueError("instrument universe is not current for this session")
+    r = dict(s["rules"])
+    for k in ("min_velocity","min_underlying_return","max_spread",
+              "max_chase_points","max_loss_inr","stop_points"):
+        r[k] = Decimal(str(r[k]))
+    s["rules"] = Rules(**r)
+    for k in ("max_friction","trail_distance","adverse_points","round_trip_cost_inr"):
+        s[k] = Decimal(str(s[k]))
+    contracts = {}
+    for row in cfg["contracts"]:
+        row = dict(row)
+        row["expiry"] = date.fromisoformat(row["expiry"])
+        for k in ("strike","tick"):
+            row[k] = Decimal(str(row[k]))
+        c = Contract(**row)
+        if c.token in contracts:
+            raise ValueError("duplicate contract token")
+        contracts[c.token] = c
+    risk = Risk(Decimal(str(cfg["capital_inr"])),Decimal(str(cfg["daily_loss_limit_inr"])),
+                cfg["max_trades"])
+    rt = Runtime(contracts,cfg["stock_tokens"],Settings(**s),risk)
+    path = os.getenv("STERLING_POINTGUARD_DB")
+    if not path:
+        raise ValueError("PointGuard journal path is not provisioned")
+    return cfg,rt,Journal(path)
+
+
+async def start(owner):
+    async with _locks.setdefault(owner,asyncio.Lock()):
+        if owner in _workers and not _workers[owner]["task"].done():
+            raise ValueError("PointGuard already running")
+        cfg,rt,journal = await asyncio.to_thread(_load,owner)
+        account = str(cfg["account"])
+        run = await asyncio.to_thread(journal.create_run,owner,account,cfg)
+        tokens = sorted(set(rt.contracts)|set(rt.stocks.values()))
+        try:
+            await ticker.start_pointguard_capture(owner,account,tokens)
+        except BaseException:
+            await asyncio.to_thread(journal.close,run,owner,account,"FAILED")
+            raise
+        state = {"run":run,"account":account,"runtime":rt,"journal":journal,
+                 "stop":asyncio.Event(),"phase":"RUNNING","error":None}
+        _workers[owner] = state
+        state["task"] = asyncio.create_task(_run(owner,state))
+        return status(owner)
+
+
+async def _run(owner,state):
+    rt,j,run,account = (state[k] for k in ("runtime","journal","run","account"))
+    terminal = "CLOSED"
+    counter = 0
+    async def record(events):
+        nonlocal counter
+        for event in events:
+            counter += 1
+            await asyncio.to_thread(j.event,run,owner,account,str(counter),event)
+    try:
+        while not state["stop"].is_set():
+            health = ticker.pointguard_capture_status(owner,account)
+            if not health.get("started"):
+                raise RuntimeError("capture ended or account changed")
+            now = datetime.now(IST)
+            if now.date() != rt.s.session_date:
+                break
+            frames = ticker.drain_pointguard_capture(owner,account)
+            if frames:
+                await asyncio.to_thread(j.append,run,owner,account,frames)
+                events = []
+                for f in frames:
+                    observed = datetime.fromtimestamp(f.received_unix_ms/1000,IST)
+                    # Leave a conservative 15-minute buffer before the usual close;
+                    # no special sessions, no entry on backlog or disconnected data.
+                    admissible = (health.get("connected") and f.snapshot.epoch == health["epoch"]
+                        and observed.date() == rt.s.session_date
+                        and session_phase(observed,exchange="NFO") == "continuous"
+                        and time(9,20) <= observed.time() < time(15,15)
+                        and 0 <= (now-observed).total_seconds()*1000 <= rt.s.max_age_ms)
+                    events.extend(rt.consume(f,admit_entries=bool(admissible)))
+                await record(events)
+            if not health.get("connected"):
+                await record(rt.interrupt("feed_disconnected"))
+            if now.time() >= time(15,30):
+                break
+            await asyncio.sleep(.1)
+    except asyncio.CancelledError:
+        terminal = "INTERRUPTED"
+        raise
+    except Exception as e:
+        terminal = "FAILED"
+        state["error"] = type(e).__name__
+    finally:
+        try:
+            await record(rt.interrupt("worker_stopped"))
+            await asyncio.to_thread(j.close,run,owner,account,terminal)
+        except Exception:
+            terminal = "FAILED"
+            state["error"] = "journal_finalization_failed"
+        try:
+            await ticker.stop_pointguard_capture(owner,account)
+        except Exception:
+            terminal = "FAILED"
+            state["error"] = "capture_cleanup_failed"
+        state["phase"] = terminal
+
+
+def status(owner):
+    state = _workers.get(owner)
+    if state is None:
+        return {"phase":"IDLE","mode":"PAPER","live_execution":False,
+                "configured":bool(os.getenv("STERLING_POINTGUARD_CONFIG")),
+                "runtime":None,"capture":None,"run":None}
+    return {"phase":state["phase"],"mode":"PAPER","live_execution":False,
+            "configured":True,"run":state["run"],"error":state["error"],
+            "runtime":state["runtime"].status(),
+            "capture":ticker.pointguard_capture_status(owner,state["account"])}
+
+
+async def report(owner):
+    state = _workers.get(owner)
+    if state is None:
+        return {"recent_events":[],"recorded_frames":None}
+    return await asyncio.to_thread(state["journal"].report,state["run"],owner,state["account"])
+
+
+async def stop(owner):
+    state = _workers.get(owner)
+    if state is not None:
+        state["stop"].set()
+        await state["task"]
+    return status(owner)
