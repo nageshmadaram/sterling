@@ -1,5 +1,5 @@
 kiteconnect>=5.2.2
-fastapi>=0.162.7
+fastapi>=0.165.0
 uvicorn[standard]>=0.54.0
 pandas>=3.1.1
 requests>=2.34.2
