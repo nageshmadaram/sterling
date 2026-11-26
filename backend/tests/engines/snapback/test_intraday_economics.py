@@ -97,3 +97,21 @@ def test_build_trade_plan_unaffordable_risk():
 
     assert plan.quantity == 0
     assert plan.lots == 0
+
+
+def test_target_tick_rounding_cannot_weaken_minimum_or_exceed_ceiling(monkeypatch):
+    import app.engines.snapback.intraday_economics as economics
+
+    cfg = SnapbackConfig(trading_mode="scalp", scalp_target_points=5.0, scalp_stop_points=4.0)
+    setup = SetupDecision("s", 1700000000000, "NIFTY", "PE",
+                          20000.0, 19900.0, 20050.0, True, True)
+    monkeypatch.setattr(economics, "calculate_required_target", lambda *args: 7.51)
+    kwargs = dict(setup=setup, contract_symbol="TEST_PE", ask_entry=100.0,
+                  bid_exit=99.0, lot_size=50, cfg=cfg,
+                  available_cash=100000.0, remaining_day_loss=2000.0)
+    plan = build_trade_plan(**kwargs, feasible_ceiling=8.0, tick_size=0.05)
+    assert plan.effective_target_points == pytest.approx(7.55)
+    assert plan.quantity == 50
+    rejected = build_trade_plan(**kwargs, feasible_ceiling=7.53, tick_size=0.05)
+    assert rejected.quantity == 0
+    assert rejected.feasibility_status == "UNATTAINABLE"
