@@ -18,6 +18,7 @@ from app.engines.pointguard.risk import Risk
 from app.engines.pointguard.runtime import Runtime, Settings
 from app.engines.pointguard.scanner import Contract
 from app.engines.pointguard.universe import discover
+from app.engines.pointguard.market_data import prepare
 from app.services.exchanges.kite import ticker_manager as ticker
 from app.services.kite_engine.market_hours import session_phase
 
@@ -26,7 +27,7 @@ _workers = {}
 _locks = {}
 
 
-def _load(owner):
+def _read_config(owner):
     path = os.getenv("STERLING_POINTGUARD_CONFIG")
     if not path:
         raise ValueError("PointGuard server configuration is not provisioned")
@@ -34,6 +35,10 @@ def _load(owner):
         cfg = json.load(f)
     if cfg["owner"] != owner:
         raise ValueError("PointGuard configuration belongs to another owner")
+    return cfg
+
+
+def _load(owner, cfg, live_snapshot=None):
     s = dict(cfg["settings"])
     s["session_date"] = date.fromisoformat(s["session_date"])
     if s["session_date"] != datetime.now(IST).date():
@@ -50,8 +55,11 @@ def _load(owner):
         d = cfg["discovery"]
         # Server-provisioned snapshot, never supplied through a client API.
         # A live master/spot snapshot producer is separate from this loader.
-        with open(d["snapshot_path"],encoding="utf-8") as f:
-            snapshot = json.load(f)
+        if live_snapshot is not None:
+            snapshot = live_snapshot
+        else:
+            with open(d["snapshot_path"],encoding="utf-8") as f:
+                snapshot = json.load(f)
         master_date = date.fromisoformat(snapshot["master_date"])
         spot_time = datetime.fromisoformat(snapshot["spot_observed_at"])
         now = datetime.now(IST)
@@ -95,8 +103,27 @@ async def start(owner):
     async with _locks.setdefault(owner,asyncio.Lock()):
         if owner in _workers and not _workers[owner]["task"].done():
             raise ValueError("PointGuard already running")
-        cfg,rt,journal = await asyncio.to_thread(_load,owner)
+        cfg = await asyncio.to_thread(_read_config,owner)
         account = str(cfg["account"])
+        snapshot = None
+        discovery = cfg.get("discovery",{})
+        if discovery.get("source") == "kite":
+            from app.services.exchanges.kite import accounts
+            acct = accounts.get_active(owner)
+            if (not acct or str(acct.id) != account or not acct.connected or acct.is_paper):
+                raise ValueError("Apex active account is not ready")
+            client = await accounts.acquire_client(acct)
+            today = datetime.now(IST).date()
+            if session_phase(datetime.now(IST),exchange="NFO") != "continuous":
+                raise ValueError("Apex live discovery requires continuous market session")
+            cfg["settings"]["session_date"] = today.isoformat()
+            snapshot = await prepare(client,session_date=today,
+                min_lot=cfg["settings"].get("min_lot",1000),
+                stocks=discovery.get("stocks"),max_age_s=discovery.get("max_age_s",30))
+            current = accounts.get_active(owner)
+            if not current or str(current.id) != account or not current.connected or current.is_paper:
+                raise ValueError("Apex account changed during preparation")
+        cfg,rt,journal = await asyncio.to_thread(_load,owner,cfg,snapshot)
         interrupted = await asyncio.to_thread(journal.recover_interrupted,owner,account)
         if interrupted:
             raise ValueError("Interrupted Apex run requires operator reconciliation before restart")
