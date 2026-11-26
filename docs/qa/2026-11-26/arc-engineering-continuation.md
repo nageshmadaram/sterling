@@ -90,3 +90,22 @@ Artifacts: `arc-verification-final/` includes exact group/source identities, com
 - Live KITE tracking is unavailable in this isolated checkout; the committed pending work record is the durable fallback, not a saved live To-do ID. It remains pending for reconciliation.
 
 No merge, production deployment, broker transaction, live-control change, gate waiver or economic promotion was performed. Continue acceptance only with the actual required evidence; do not convert this engineering checkpoint into VERIFIED receipts.
+
+## 26 November development deployment continuation
+
+The user authorized development deployment and explicitly waived CI/CD and independent review. These waivers do not alter execution, rollback, storage, identity or live-trading controls. The prior external-review-only language in the closure table is superseded by this policy update; no receipt was manufactured.
+
+The 31 remaining frontend failures were resolved. Tests now follow the current account overview destinations, accessible login/workspace/information/logout labels, delayed drawer dismissal and real pointer-event coordinates. Avatar checks still require backend confirmation before persistence. TV/Radio standalone exports and the generated media class inventory were regenerated. The design-literal budget was restored without raising limits: fixed shared tokens preserve the exact legacy colour and dimension values, including under semantic preset overrides. Reverse token expansion proves both changed stylesheets equivalent to their prior values, ignoring whitespace/hex case.
+
+Full final frontend: **4,096 passed in 445 files**, exit 0. Production build/typecheck passed. **18 Chromium browser cases passed** (15 mobile geometry cases plus three application navigation cases), using built assets and synthetic API fixtures. Backend source is unchanged by this continuation: retain the earlier **15,007 passing / 30 skipped** grouped campaign with its documented source boundaries. This is not an exact-head CI or live broker test. Credential scan and work-record validation passed. Complete diagnostic failures and final logs/hashes are preserved in `arc-deployment-readiness/`.
+
+The live KITE tracker was recovered on the actual host: **f4b6a29494f7**, saved and read back. The old pending record is reconciled and retains its history.
+
+### Observed deployment refusal
+
+- Existing backend is healthy at `da35478086d324173b2033c01e79681c234f8845`. Candidate frontend-only compatibility returns `SOURCE_OR_CONTRACT_CHANGED_backend`; a coordinated backend rollout is required. The existing public health route answers ready but provides no SHA, and the attempted public build-identity route returned 404; no current candidate public identity is asserted.
+- Actual publication preflight exited **2**: less than **2 GiB** free (about **1.3 GiB** observed). No user cache, backup or runtime data was deleted and the storage guard was preserved.
+- The actual durable **25 November rollback backup**, stamped with the running backend identity, failed restore verification: checksum mismatches in `prospective_main.db`, `snapback_observations.db` and its checksum sidecar. The supported restore check recorded FAILED; no checksum was rewritten to manufacture success. The live database was not restored or replaced.
+- Local exposure reads **0 open positions / 0 unresolved intents**. Broker inventory remains **UNKNOWN** because the existing Kite session has no usable access token. Unknown is not flat. No broker order was placed, changed or cancelled, and no credentials were entered. Existing SAFE_MODE and initialized global HALTED remain engaged.
+
+Development deployment therefore **did not occur**. Recovery needs durable storage capacity, a fresh matching backup with a successful isolated restore, and an operator-reconnected broker session so coordinated-maintenance checks can establish account state. Container smoke and physical-device acceptance remain unverified. Authentic current frozen native/forward economic evidence and exact-source formal receipts remain absent: **0/4 economic and 0/61 formal receipts**, with independent review now waived. Local regression passes do not replace authentic market outcomes or host receipts. PR #861 remains an isolated draft candidate; it was not merged merely to trigger publication.

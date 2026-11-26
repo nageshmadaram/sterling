@@ -112,7 +112,7 @@ describe('KiteSessionGuard floating card popover', () => {
     expect(dialog.querySelector('.kite-sheet-panel')).toHaveAttribute('data-compact-connected','true');
     expect(screen.getByRole('alert', {name: 'Protected Kite logout'})).toHaveTextContent('JUBLFOOD26NOV480CE');
     expect(screen.getByText(/Existing positions, orders, GTTs/)).toBeInTheDocument();
-    expect(screen.getByRole('button', {name:'Sign out of SterlingHQ'})).toBeEnabled();
+    expect(screen.getByRole('button', {name:'Sign out of Sterling'})).toBeEnabled();
     const link = screen.getByRole('link', { name: /Review positions in Kite/ });
     expect(link).toHaveAttribute('href','https://kite.zerodha.com/');
     expect(link).toHaveAttribute('rel','noopener noreferrer');
@@ -143,7 +143,7 @@ describe('KiteSessionGuard floating card popover', () => {
     renderGuard();
     act(() => useKiteStatusCardStore.getState().openCard());
     expect(screen.queryByRole('button', {name:'Disconnect Kite anyway'})).toBeNull();
-    expect(screen.getByRole('button', {name:'Sign out of SterlingHQ'})).toBeEnabled();
+    expect(screen.getByRole('button', {name:'Sign out of Sterling'})).toBeEnabled();
     expect(logoutKite).not.toHaveBeenCalled();
   });
 

@@ -19,67 +19,67 @@ Historical sources: [SuperTrend mode sweep](../../operations/supertrend_mode_swe
 
 | Record | Acceptance criterion | Disposition |
 |---|---|---|
-| ARC-RCA-001 — Data provenance / shared loader | Reject missing provider history without generating real-market P&L. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-002 — Instrument identity | Exact instrument token or typed failure; SBIN must never replay NIFTY. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-003 — Portfolio semantics | Per-instrument ledger and aggregate exposure; otherwise unsupported. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-004 — Provenance display | No REAL DATA claim before provider verification. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-005 — API test contract | Offline/wrong symbol negative tests; no fabricated result. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-006 — Research catalog | Truthful mode-specific capabilities and unsupported reasons. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-007 — Signal definitions and parity | Versioned math, golden vectors and explicit surrogate models; separately test indicator averaging. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-008 — Determinism | Stable local seed, synthetic demo segregation. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-009 — Provider diagnostics | Typed, redacted provider errors; no silent fallback. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-010 — Scope and eligibility | Match current release policy to UI; verify simulated and advisory restrictions. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-011 — Authoring | Reproduce create/edit/save/activate; owner, revision, CAS and readback. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-012 — Execution and user losses | Join signal, refusal, intent, fill, stop, exit, costs and broker ledger; unknown cause. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-013 — Modelled options | Separate theoretical premium results; exact contract/bid-ask/fees for authoritative fills. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-014 — Duplicate run UI | One obvious action and in-flight dedup. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-015 — Same-bar ordering | Adverse-first or uncertainty/tick evidence; test both trajectories. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-016 — Trailing chronology | Next eligible bar or ordered tick application. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-017 — Tranche accounting | Independent quantities, fees, realized cash and MTM. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-018 — Equity and terminal exposure | Full MTM, starting equity and explicit open position at test end. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-019 — Fabricated volume | No volume-dependent signals without authentic volume. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-020 — Inferred timestamps | Exact timezone, exchange sessions and chronology. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-021 — CAGR | True elapsed calendar dates, no out-of-scope df. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-022 — Risk statistics | Correct sample frequency; undefined ratios not sentinels. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-023 — MAE/MFE | Excursions limited to actual exposure. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-024 — Unequal comparison costs | Equal V1/V2 friction or separately justified measured fill improvement. | OPEN — candidate evidence only; independent exact-head acceptance pending |
+| ARC-RCA-001 — Data provenance / shared loader | Reject missing provider history without generating real-market P&L. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-002 — Instrument identity | Exact instrument token or typed failure; SBIN must never replay NIFTY. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-003 — Portfolio semantics | Per-instrument ledger and aggregate exposure; otherwise unsupported. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-004 — Provenance display | No REAL DATA claim before provider verification. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-005 — API test contract | Offline/wrong symbol negative tests; no fabricated result. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-006 — Research catalog | Truthful mode-specific capabilities and unsupported reasons. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-007 — Signal definitions and parity | Versioned math, golden vectors and explicit surrogate models; separately test indicator averaging. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-008 — Determinism | Stable local seed, synthetic demo segregation. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-009 — Provider diagnostics | Typed, redacted provider errors; no silent fallback. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-010 — Scope and eligibility | Match current release policy to UI; verify simulated and advisory restrictions. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-011 — Authoring | Reproduce create/edit/save/activate; owner, revision, CAS and readback. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-012 — Execution and user losses | Join signal, refusal, intent, fill, stop, exit, costs and broker ledger; unknown cause. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-013 — Modelled options | Separate theoretical premium results; exact contract/bid-ask/fees for authoritative fills. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-014 — Duplicate run UI | One obvious action and in-flight dedup. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-015 — Same-bar ordering | Adverse-first or uncertainty/tick evidence; test both trajectories. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-016 — Trailing chronology | Next eligible bar or ordered tick application. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-017 — Tranche accounting | Independent quantities, fees, realized cash and MTM. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-018 — Equity and terminal exposure | Full MTM, starting equity and explicit open position at test end. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-019 — Fabricated volume | No volume-dependent signals without authentic volume. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-020 — Inferred timestamps | Exact timezone, exchange sessions and chronology. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-021 — CAGR | True elapsed calendar dates, no out-of-scope df. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-022 — Risk statistics | Correct sample frequency; undefined ratios not sentinels. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-023 — MAE/MFE | Excursions limited to actual exposure. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-024 — Unequal comparison costs | Equal V1/V2 friction or separately justified measured fill improvement. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
 | ARC-RCA-025 — SuperTrend economic evidence | Revalidate tested wrapper on genuine historical premiums and frozen holdout. | BLOCKED — authentic current economic evidence |
 | ARC-RCA-026 — Adaptive Edge economic evidence | F102 zero directional calls; preserve gate, test authentic labels/features. | BLOCKED — authentic current economic evidence |
 | ARC-RCA-027 — Snapback swing economic evidence | 198 modelled trades/13.05% DD insufficient for policy; separate lanes. | BLOCKED — authentic current economic evidence |
-| ARC-RCA-028 — Snapback day controls | New dispatcher calls scalp_day_blockers; seven same-day/boundary tests pass; two cross-day tests fail. Trace all downstream controls and recovery. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-029 — Snapback risk cap | Shared MAX_RISK_PCT now used in backend; verify UI, effective capital and admission. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-030 — SuperTrend calibration close | Journal close invokes record_calibration; prove crash-safe exactly-once and partial-fill reconciliation. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-031 — Simulation equity | Multi-day loss carry, equity and breaker tests. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-032 — Risk UI cap | Current frontend bounds vs backend; honest normalization. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-033 — Fill-envelope risk | Effective allocated risk and INR cap at actual fill limit. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-034 — Manual daily loss | Open MTM threshold with separate account guard verification. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-035 — Documentation drift | Reconcile current sweep and sim kill-switch semantics. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-036 — Entry refusals | Read flags and account state; do not bypass intended protections. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-037 — Simulation risk parity | Same effective risk, unknown equity fail-safe and zero real egress. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-038 — Calibration isolation | Test tenant and simulation/live segregation. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-039 — Simulation alerts | Rerun historical tests with isolated fixture DB. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-040 — Preset overwrite | Preview complete diff and CAS rollback. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-041 — Precheck identity | Trace uid/account through all authorization checks. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-042 — Heuristic score | Do not imply calibrated probability without evidence. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-043 — Risk attestation | Independent constraints vs self-issued approval. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-044 — Unbound scalp knobs | Flip PCR/OI/VWAP switches in causal fixtures. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-045 — ADX configuration | Boundary 24/25/40 under both toggle states. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-046 — Unsupported live settings | Explicit capability rejection before activation. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-047 — Mode default/documentation | Separate expiry, timeframe and settings by lane. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-048 — Gamma settings labels | Trader-readable labels. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-049 — Gamma admission | Verify full downstream holiday, bid/ask spread, quote age and session gates. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-050 — Gamma risk sizing | Actual stop × quantity risk and costs within allocation. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-051 — Gamma diagnostics | Consistent arm/board refusal reason. | OPEN — candidate evidence only; independent exact-head acceptance pending |
+| ARC-RCA-028 — Snapback day controls | New dispatcher calls scalp_day_blockers; seven same-day/boundary tests pass; two cross-day tests fail. Trace all downstream controls and recovery. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-029 — Snapback risk cap | Shared MAX_RISK_PCT now used in backend; verify UI, effective capital and admission. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-030 — SuperTrend calibration close | Journal close invokes record_calibration; prove crash-safe exactly-once and partial-fill reconciliation. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-031 — Simulation equity | Multi-day loss carry, equity and breaker tests. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-032 — Risk UI cap | Current frontend bounds vs backend; honest normalization. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-033 — Fill-envelope risk | Effective allocated risk and INR cap at actual fill limit. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-034 — Manual daily loss | Open MTM threshold with separate account guard verification. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-035 — Documentation drift | Reconcile current sweep and sim kill-switch semantics. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-036 — Entry refusals | Read flags and account state; do not bypass intended protections. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-037 — Simulation risk parity | Same effective risk, unknown equity fail-safe and zero real egress. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-038 — Calibration isolation | Test tenant and simulation/live segregation. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-039 — Simulation alerts | Rerun historical tests with isolated fixture DB. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-040 — Preset overwrite | Preview complete diff and CAS rollback. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-041 — Precheck identity | Trace uid/account through all authorization checks. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-042 — Heuristic score | Do not imply calibrated probability without evidence. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-043 — Risk attestation | Independent constraints vs self-issued approval. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-044 — Unbound scalp knobs | Flip PCR/OI/VWAP switches in causal fixtures. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-045 — ADX configuration | Boundary 24/25/40 under both toggle states. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-046 — Unsupported live settings | Explicit capability rejection before activation. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-047 — Mode default/documentation | Separate expiry, timeframe and settings by lane. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-048 — Gamma settings labels | Trader-readable labels. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-049 — Gamma admission | Verify full downstream holiday, bid/ask spread, quote age and session gates. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-050 — Gamma risk sizing | Actual stop × quantity risk and costs within allocation. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-051 — Gamma diagnostics | Consistent arm/board refusal reason. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
 | ARC-RCA-052 — EMA economic disclosure | Measured negative/insufficient sample; current exact modes unknown. | BLOCKED — authentic current economic evidence |
-| ARC-RCA-053 — EMA risk units | Percent/fraction round trip and boundaries. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-054 — Snapback backup test | Rerun fixture failure; retain fail-closed behavior. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-055 — Price Rules edit | Router has create, command, exit; no edit route. Verify immutable-plan versus versioned edit contract. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-056 — Unified capital and margin | Entry lot quantity lacks funding/margin reservation at inspected entry path. Test insufficient capital and gaps. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-057 — Monte Carlo drawdown and dependence | Five -10 losses on 100: reported 44.44% vs 50%. Include opening equity; block/cluster resampling or qualify IID. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-058 — Promotion governance | Owner waiver documented; current Snapback AUTO has promotion gate unless sim/waiver flag. Read actual flags. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-059 — Mode coverage | Registry declares five horizons each for Snapback and SuperTrend; map every mode independently. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-060 — Inferred calibration fill | Missing stop fill uses stop level; 4 isolated price tests pass intended mechanism; do not count inferred fill as authoritative. | OPEN — candidate evidence only; independent exact-head acceptance pending |
-| ARC-RCA-061 — Cross-day loss and cooldown | Prior-day opened, today closed non-swing position omitted by opening-date filter; 2 failed acceptance tests. Separate open-date trade count from close-date realized P&L/cooldown; trace wider account controls. | OPEN — candidate evidence only; independent exact-head acceptance pending |
+| ARC-RCA-053 — EMA risk units | Percent/fraction round trip and boundaries. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-054 — Snapback backup test | Rerun fixture failure; retain fail-closed behavior. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-055 — Price Rules edit | Router has create, command, exit; no edit route. Verify immutable-plan versus versioned edit contract. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-056 — Unified capital and margin | Entry lot quantity lacks funding/margin reservation at inspected entry path. Test insufficient capital and gaps. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-057 — Monte Carlo drawdown and dependence | Five -10 losses on 100: reported 44.44% vs 50%. Include opening equity; block/cluster resampling or qualify IID. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-058 — Promotion governance | Owner waiver documented; current Snapback AUTO has promotion gate unless sim/waiver flag. Read actual flags. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-059 — Mode coverage | Registry declares five horizons each for Snapback and SuperTrend; map every mode independently. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-060 — Inferred calibration fill | Missing stop fill uses stop level; 4 isolated price tests pass intended mechanism; do not count inferred fill as authoritative. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
+| ARC-RCA-061 — Cross-day loss and cooldown | Prior-day opened, today closed non-swing position omitted by opening-date filter; 2 failed acceptance tests. Separate open-date trade count from close-date realized P&L/cooldown; trace wider account controls. | OPEN — candidate evidence; exact-source acceptance receipts pending (review waived 26 November) |
 
 ## Required closure order
 
@@ -233,3 +233,7 @@ See [engineering continuation and immutable run evidence](../2026-11-26/arc-engi
 ### Final local regression receipt boundary
 
 The [final development checkpoint](../2026-11-26/arc-engineering-continuation.md#final-verified-development-checkpoint) records 15,007 passing backend cases and 30 skips over four disjoint file groups with exact source identities. Latest remote CSP work was preserved; frontend at `473162cc` has 4,065 passes and 31 failures reproduced on main. Build passed. This resolves the former lack of executed local integration evidence; it does **not** resolve the red frontend release gate, unavailable CI/container/device/host receipts, authentic economics or independent review. Counts remain **0/61 formal** and **0/4 economic**. No VERIFIED record or live permission was written.
+
+## 26 November deployment continuation (supersedes prior pending-check status)
+
+Full frontend **4096/4096 passed**; build/typecheck and **18 Chromium browser cases passed**. No backend source changed; prior grouped **15007 passed / 30 skipped** retained. Live tracker **f4b6a29494f7** recovered/read back. User explicitly waived CI/CD and independent review; neither is claimed passed. Deployment refused: host free storage below 2 GiB, rollback restore checksum failure, expired broker session, and backend source incompatibility with UI-only publication. No merge, restart, live-control change or deployment. Formal receipts **0/61**, economics **0/4** remain unaccepted; reviewer waiver does not fabricate receipts. See [current continuation](../2026-11-26/arc-engineering-continuation.md#26-november-development-deployment-continuation) and committed `arc-deployment-readiness/` evidence.

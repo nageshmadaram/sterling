@@ -79,10 +79,10 @@ describe('profile modal interaction shield',()=>{
     });
     mount();
     fireEvent.click(screen.getByRole('button',{name:'SterlingHQ account profile'}));
-    await waitFor(()=>expect(screen.getByRole('tab',{name:/Appearance/})).toBeVisible());
-    fireEvent.click(screen.getByRole('tab',{name:/Appearance/}));
+    await waitFor(()=>expect(screen.getByRole('button',{name:'Appearance Studio'})).toBeVisible());
+    fireEvent.click(screen.getByRole('button',{name:'Appearance Studio'}));
     fireEvent.click(await screen.findByRole('button',{name:'Select avatar: '+avatar.name},{timeout:5000}));
-    await waitFor(()=>expect(screen.getByRole('tab',{name:/Profile/})).toHaveAttribute('aria-selected','true'));
+    await screen.findByRole('region',{name:'My profile'});
     expect(useIcons8Experience.getState().options.curatedAvatar).toBe(DEFAULT_ICONS8_OPTIONS.curatedAvatar);
     await waitFor(()=>expect(screen.getByRole('button',{name:'Save profile'})).not.toBeDisabled());
     fireEvent.click(screen.getByRole('button',{name:'Save profile'}));
@@ -107,10 +107,10 @@ describe('profile modal interaction shield',()=>{
     });
     mount();
     fireEvent.click(screen.getByRole('button',{name:'SterlingHQ account profile'}));
-    await waitFor(()=>expect(screen.getByRole('tab',{name:/Appearance/})).toBeVisible());
-    fireEvent.click(screen.getByRole('tab',{name:/Appearance/}));
+    await waitFor(()=>expect(screen.getByRole('button',{name:'Appearance Studio'})).toBeVisible());
+    fireEvent.click(screen.getByRole('button',{name:'Appearance Studio'}));
     fireEvent.click(await screen.findByRole('button',{name:'Select avatar: '+MOOSE_STUDIO_AVATARS[1].name},{timeout:5000}));
-    await waitFor(()=>expect(screen.getByRole('tab',{name:/Profile/})).toHaveAttribute('aria-selected','true'));
+    await screen.findByRole('region',{name:'My profile'});
     fireEvent.click(screen.getByRole('button',{name:'Save profile'}));
     await waitFor(()=>expect(screen.getByRole('alert')).toHaveTextContent('server did not confirm'));
     expect(useIcons8Experience.getState().options.curatedAvatar).toBe(DEFAULT_ICONS8_OPTIONS.curatedAvatar);
@@ -127,40 +127,33 @@ describe('profile modal interaction shield',()=>{
     const avatar=MOOSE_STUDIO_AVATARS[1];
     mount();
     fireEvent.click(screen.getByRole('button',{name:'SterlingHQ account profile'}));
-    await waitFor(()=>expect(screen.getByRole('tab',{name:/Appearance/})).toBeVisible());
-    fireEvent.click(screen.getByRole('tab',{name:/Appearance/}));
+    await waitFor(()=>expect(screen.getByRole('button',{name:'Appearance Studio'})).toBeVisible());
+    fireEvent.click(screen.getByRole('button',{name:'Appearance Studio'}));
     fireEvent.click(await screen.findByRole('button',{name:'Select avatar: '+avatar.name},{timeout:5000}));
-    await waitFor(()=>expect(screen.getByRole('tab',{name:/Profile/})).toHaveAttribute('aria-selected','true'));
+    await screen.findByRole('region',{name:'My profile'});
     fireEvent.click(screen.getByRole('button',{name:'Close profile'}));
     expect(useIcons8Experience.getState().options.curatedAvatar).toBe(DEFAULT_ICONS8_OPTIONS.curatedAvatar);
     expect(api.patch).not.toHaveBeenCalled();
   });
 
-  it('keeps accessible tab targets valid for every account section', async () => {
+  it('opens one accessible region for each account destination', async () => {
     mount();
     fireEvent.click(screen.getByRole('button', {name: 'SterlingHQ account profile'}));
-    await waitFor(() => expect(screen.getByRole('tab', {name: 'Appearance'})).toBeVisible());
-
-    for (const section of ['profile', 'appearance', 'security', 'sessions']) {
-      const tab = screen.getByRole('tab', {name: new RegExp('^' + section + '$', 'i')});
-      const id = tab.getAttribute('aria-controls');
-      expect(id).toBe('sterling-profile-panel-' + section);
-      expect(document.getElementById(id!)).not.toBeNull();
+    for (const [section,label] of [['profile','My profile'],['appearance','Appearance Studio'],['security','Account security'],['sessions','Active sessions']]) {
+      fireEvent.click(screen.getByRole('button',{name:label}));
+      await waitFor(()=>expect(document.getElementById('sterling-profile-panel-'+section)).toBeVisible());
+      expect(document.querySelectorAll('.profile-section-body')).toHaveLength(1);
+      fireEvent.click(screen.getByRole('button',{name:'Back to account settings'}));
+      expect(document.getElementById('sterling-profile-panel-'+section)).toBeNull();
     }
-
-    const appearance = screen.getByRole('tab', {name: 'Appearance'});
-    fireEvent.click(appearance);
-    expect(appearance).toHaveAttribute('aria-selected', 'true');
-    expect(document.getElementById('sterling-profile-panel-appearance')).not.toHaveAttribute('hidden');
-    expect(document.getElementById('sterling-profile-panel-profile')).toHaveAttribute('hidden');
   });
 
   it('requires confirmation before revoking every device session', async () => {
     const confirmDialog = vi.spyOn(window, 'confirm').mockReturnValue(false);
     mount();
     fireEvent.click(screen.getByRole('button', {name: 'SterlingHQ account profile'}));
-    await waitFor(() => expect(screen.getByRole('tab', {name: 'Sessions'})).toBeVisible());
-    fireEvent.click(screen.getByRole('tab', {name: 'Sessions'}));
+    await waitFor(() => expect(screen.getByRole('button', {name: 'Active sessions'})).toBeVisible());
+    fireEvent.click(screen.getByRole('button', {name: 'Active sessions'}));
     fireEvent.click(screen.getByRole('button', {name: 'Sign out all sessions'}));
     expect(confirmDialog).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('dialog', {name: 'SterlingHQ profile'})).toBeVisible();
