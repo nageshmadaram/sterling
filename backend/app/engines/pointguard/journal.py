@@ -115,7 +115,41 @@ class Journal:
             events = db.execute("SELECT payload FROM events WHERE run=? ORDER BY rowid DESC LIMIT ?",
                                 (run,limit)).fetchall()
         return {"run":run,"state":state,"recorded_frames":count,
-                "recent_events":[json.loads(x[0]) for x in events]}
+                "recent_events":[json.loads(x[0]) for x in events],
+                "evidence":self.economic_evidence(run,owner,account)}
+
+    def economic_evidence(self, run, owner, account):
+        from datetime import date
+        from decimal import Decimal
+        from .validation import Trial, summarize
+
+        with closing(self.connect()) as db:
+            self.authorize(db,run,owner,account)
+            config = json.loads(db.execute("SELECT config FROM runs WHERE id=?",
+                                           (run,)).fetchone()[0])
+            day = date.fromisoformat(config["settings"]["session_date"])
+            records = db.execute("SELECT payload FROM events WHERE run=? ORDER BY rowid",
+                                 (run,)).fetchall()
+        signals, results = {}, {}
+        for (raw,) in records:
+            e = json.loads(raw)
+            if e.get("kind") not in {"PAPER_SIGNAL","PAPER_RESULT"}:
+                continue
+            key = (e["token"],e["signal_sequence"])
+            target = signals if e["kind"] == "PAPER_SIGNAL" else results
+            if key in target:
+                raise ValueError("duplicate economic event")
+            target[key] = e
+        if results.keys() - signals.keys():
+            raise ValueError("result without originating signal")
+        trials = []
+        for key in signals:
+            event = results.get(key)
+            status = event["status"] if event else "UNRESOLVED"
+            trials.append(Trial(day,str(key),status,
+                Decimal(event["gross_points"]) if status == "CLOSED" else None,
+                Decimal(event["net_inr"]) if status == "CLOSED" else None))
+        return summarize(trials)
 
     def recover_interrupted(self, owner, account):
         """Call only under the application's exclusive single-process lease.
