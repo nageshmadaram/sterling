@@ -26,3 +26,12 @@ The adaptive exit policy consumes an externally supplied continuation signal and
 5. Compare exit policies including early invalidation and adaptive trails; measure realized vs observed target hits.
 6. Integrate with existing risk and paper lifecycle, then operator UI and durable recovery.
 7. Verify with authentic forward data and realistic execution assumptions. Publish gross/net results, uncertainty and losses. Do not claim profitability merely from unit tests.
+
+## Continued implementation checkpoint
+Code revision: `6d6ea6c1284a6b803845795be373c8412c68ba83`.
+
+Added stock-only scanner, causal momentum features, explicit research entry rules and early invalidation, first-passage target/stop labels, observed-success bounds retaining censored outcomes, a composed evaluation pipeline, and a pure Kite option/underlying pairing adapter. The original 22 tests passed at the earlier revision only; newly added tests have not yet been executed. No claim of calibrated probabilities, observed fills, or economic performance is justified.
+
+Integration findings: `app/services/exchanges/kite/ticker_manager.py` owns account-bound streaming and refcounted subscriptions; `app/services/exchanges/kite/ticker.py` decodes full ticks and clears cached ticks on disconnect. PointGuard must reuse that stream with per-instrument receipt timestamps and connection generation, without delaying protective-order monitors. `frontend/src/components/kite/AdaptiveEdgeRightSidebar.tsx` hosts the current strategy boards; use existing strategy navigation and components rather than a separate app.
+
+Remaining: trusted stock universe construction, owned subscription lifecycle and receipt/epoch capture, bounded observation history and persistence, live read-only scanner integration, data collection and calibration, paper execution/risk reservations and recovery, authenticated API, frontend strategy board/settings, focused integrated verification, merge and deployment. No live order placement or strategy activation. Independent reviews, CI and full-app suites waived by operator; do not record those as passed.
