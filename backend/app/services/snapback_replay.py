@@ -268,13 +268,14 @@ def run_intraday_causal_replay(
 
     Quotes must supply exact contract identity, exchange and receipt timestamps,
     and displayed depth quantities. Observations are not broker fills. The
-    legacy planner and its fee estimate are not a dated, reconciled cost ledger.
+    shared order-charge schedule dates STT only; other fee rates and broker
+    contract-note reconciliation remain unverified.
     Unresolved positions and quote gaps are retained rather than imputed.
     """
     from dataclasses import asdict
     from app.engines.snapback.intraday_features import build_feature_snapshot
     from app.engines.snapback.intraday_models import SetupDecision
-    from app.engines.snapback.intraday_economics import build_trade_plan, calculate_cost_estimate
+    from app.engines.snapback.intraday_economics import build_trade_plan, modeled_option_order_charges
     from app.engines.snapback.intraday_lifecycle import create_initial_position, advance_position_lifecycle
     from app.services.snapback_replay_risk import AccountRiskManager
 
@@ -295,6 +296,9 @@ def run_intraday_causal_replay(
     for i in range(30, len(spot_bars)):
         feat = build_feature_snapshot(spot_bars[: i + 1], cfg, min_warmup_bars=30)
         if feat is None:
+            if active_position is not None:
+                unresolved_reason = "ACTIVE_POSITION_FEATURE_HISTORY_GAP"
+                break
             continue
         bar = spot_bars[i]
         ts_ms = feat.timestamp_ms
@@ -332,10 +336,14 @@ def run_intraday_causal_replay(
                 # Explicitly modeled, not a broker-confirmed fill. The quoted
                 # bid, not the desired stop, is the liquidation price model.
                 gross = (current_bid - active_position.entry_vwap) * quantity
-                fees = calculate_cost_estimate(
-                    quantity, active_position.entry_vwap, current_bid, cfg,
-                    tick_size=active_key[8],
-                ).total_round_trip_cost
+                trade_day = datetime.fromtimestamp(ts_ms / 1000, tz=IST).date()
+                buy = modeled_option_order_charges(
+                    active_key[0], "BUY", quantity, active_position.entry_vwap, trade_day
+                )
+                sell = modeled_option_order_charges(
+                    active_key[0], "SELL", quantity, current_bid, trade_day
+                )
+                fees = round(buy.total + sell.total, 2)
                 modeled_net = gross - fees
                 trades.append({
                     "position_id": active_position.position_id,
@@ -348,6 +356,7 @@ def run_intraday_causal_replay(
                     "quantity": quantity,
                     "gross_pnl": gross,
                     "modeled_fees": fees,
+                    "modeled_fee_breakdown": {"buy": buy.as_dict(), "sell": sell.as_dict()},
                     "modeled_net_pnl": modeled_net,
                     "net_pnl": None,
                     "exit_reason": exit_reason or "exit_required",
@@ -361,9 +370,13 @@ def run_intraday_causal_replay(
                 active_position = active_plan = active_key = active_session = None
             continue
 
-        prev_bar = spot_bars[i - 1]
-        up_reentry = prev_bar["close"] > feat.upper_band and feat.close <= feat.upper_band
-        down_reentry = getattr(cfg, "allow_fade_down", False) and prev_bar["close"] < feat.lower_band and feat.close >= feat.lower_band
+        previous = build_feature_snapshot(spot_bars[:i], cfg, min_warmup_bars=30)
+        if previous is None or feat.timestamp_ms - previous.timestamp_ms != cfg.scalp_timeframe_minutes * 60_000:
+            continue
+        if datetime.fromtimestamp(previous.timestamp_ms / 1000, tz=IST).date().isoformat() != session:
+            continue
+        up_reentry = previous.close > previous.upper_band and feat.close <= feat.upper_band
+        down_reentry = getattr(cfg, "allow_fade_down", False) and previous.close < previous.lower_band and feat.close >= feat.lower_band
         if not (up_reentry or down_reentry):
             continue
         opportunities += 1
@@ -389,6 +402,7 @@ def run_intraday_causal_replay(
             setup=setup, contract_symbol=key[3], ask_entry=ask_entry,
             bid_exit=bid_exit, lot_size=key[7], cfg=cfg, available_cash=cash,
             remaining_day_loss=remaining_day_loss, tick_size=key[8], now_ms=ts_ms,
+            exchange=key[0], trade_date=datetime.fromtimestamp(ts_ms / 1000, tz=IST).date(),
         )
         if plan.quantity <= 0 or plan.feasibility_status != "FEASIBLE":
             rejections.append(f"PLAN_REJECTED:{plan.feasibility_status}")
@@ -446,6 +460,6 @@ def run_intraday_causal_replay(
         "rejections": rejections,
         "evidence_status": "RESEARCH_PROXY_ONLY",
         "authoritative_profitability": False,
-        "cost_status": "LEGACY_UNRECONCILED_ESTIMATE",
+        "cost_status": "SHARED_ORDER_CHARGES_DATED_STT_OTHER_RATES_CURRENT_UNRECONCILED",
         "session_status": "IST_DATE_ONLY_NOT_EXCHANGE_CALENDAR",
     }
