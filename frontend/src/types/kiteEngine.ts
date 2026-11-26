@@ -413,6 +413,21 @@ export interface BacktestStats {
   final_capital: number;
 }
 
+export interface BacktestTerminalValuation {
+  entry_ms: number;
+  mark_ms: number;
+  direction: string;
+  entry_premium: number;
+  mark_premium: number;
+  qty: number;
+  modeled_gross_pnl: number;
+  estimated_round_trip_costs: number;
+  modeled_liquidation_pnl: number;
+  bars_held: number;
+  reason: string;
+  verified_fill: false;
+}
+
 export interface BacktestRun {
   mode: string;
   caveat: string;
@@ -420,6 +435,9 @@ export interface BacktestRun {
   equity_curve: number[];
   stats: BacktestStats;
   policy_rejections?: Record<string, number>;
+  unresolved_positions?: BacktestTerminalValuation[];
+  evidence_class?: string;
+  authoritative_profitability?: false;
 }
 
 export interface BacktestResponse {
