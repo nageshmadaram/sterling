@@ -82,3 +82,16 @@ def test_pipeline_binds_features_to_current_snapshot():
     rows[-1] = replace(rows[-1], bid_vwap=D("9.95"))
     with pytest.raises(ValueError, match="does not match"):
         evaluate_snapshot(c, s, rows, rules, max_gap_ms=150, **args)
+
+def test_evidence_does_not_hide_missing_data():
+    from app.engines.pointguard.evidence import summarize
+    from app.engines.pointguard.labels import Label
+    empty = summarize([])
+    assert empty.observed_rate is None
+    assert empty.worst_case_rate is None
+    e = summarize([Label(Outcome.TARGET, 100, D("1")),
+                   Label(Outcome.STOP, 100, D("-1")),
+                   Label(Outcome.CENSORED, None, None)])
+    assert e.observed_rate == D(".5")
+    assert e.worst_case_rate == D(1)/3
+    assert e.best_case_rate == D(2)/3
