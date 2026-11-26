@@ -48,7 +48,7 @@ scipy==1.18.1
 six==1.17.0
 smartmoneyconcepts==0.0.27
 sqlalchemy==2.1.8
-starlette==1.6.0
+starlette==1.10.0
 ta==0.11.0
 typing-extensions==4.16.0
 typing-inspection==0.4.4
