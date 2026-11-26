@@ -48,7 +48,7 @@ def test_shared_encrypted_storage_read_scope_write_scope_and_automatic_renewal(w
     app.configure('Iv1.syntheticClient',world.pem)
     assert world.pem not in str(world.store) and 'PRIVATE KEY' not in str(world.store)
     first=app.token()
-    assert delivery.token_for('alice')==first==delivery.token_for('bob')
+    assert app.token()==first  # shared App token is reserved for privileged administrator merges
     assert len(world.calls)==2  # Reads reuse the tested token.
     status=app.status()
     assert status['connected'] and status['managed_by_admin'] and status['key_saved']
@@ -106,4 +106,4 @@ def test_expired_token_refresh_failure_never_reuses_saved_token(world,monkeypatc
 
 def test_personal_authorizations_are_never_used_as_shared_credentials(world):
     delivery._save('alice','auth',{'token':'synthetic-personal-token'})
-    assert not delivery.token_for('alice') and not app.status()['connected']
+    assert not app.token() and not app.status()['connected']

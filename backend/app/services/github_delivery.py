@@ -1,10 +1,10 @@
-"""Delivery evidence using the administrator-managed GitHub App.
+"""Delivery evidence with per-user GitHub authorization and scoped credentials.
 
 Fixed-origin transport and encrypted installation authorization. The sole repository
 write is a head-pinned merge, exposed only by the separately authorized merge
 service. No deploy, broker, restart or arbitrary-URL operation is available.
-Legacy per-user helpers are dormant: HTTP routes reject device sign-in.
-Installation tokens stay in server memory; private keys stay encrypted.
+Legacy device-code helpers remain internal and are not exposed by the HTTP API.
+User access tokens are encrypted per identity; merge has a separate administrator-only App token.
 """
 from __future__ import annotations
 
@@ -144,13 +144,13 @@ def configure(uid, value):
 
 
 def token_for(uid):
-    from app.services.github_app_connection import token
-    return token()
+    from app.services.github_user_oauth import token_for as own_token
+    return own_token(uid)
 
 
 def connection_status(uid):
-    from app.services.github_app_connection import status
-    return status()
+    from app.services.github_user_oauth import status
+    return status(uid)
 
 
 def _legacy_token_for(uid):

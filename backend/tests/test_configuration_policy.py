@@ -263,49 +263,69 @@ async def test_all_provider_credential_writes_are_default_denied(identities, mon
     assert not writes
 
 
-def test_github_shared_connection_enforces_admin_ownership(identities, monkeypatch):
+def test_github_viewers_connect_their_own_accounts_but_cannot_edit_shared_merge_app(identities, monkeypatch):
     from app.api.v1.endpoints import pull_request_report as report
     from app.services import github_delivery as g
     admin, member = identities
-    calls=[]
-    monkeypatch.setattr(report.app_connection,'configure',lambda *a:calls.append(a))
-    monkeypatch.setattr(report.app_connection,'disconnect',lambda:calls.append('disconnect'))
-    monkeypatch.setattr(report.app_connection,'status',lambda:{'connected':True,'configured':True,'managed_by_admin':True,'error':None})
+    shared_calls=[]
+    own_calls=[]
+    monkeypatch.setattr(report.app_connection, 'configure', lambda *a: shared_calls.append(a))
+    monkeypatch.setattr(report.app_connection, 'disconnect', lambda: shared_calls.append('shared-disconnect'))
+    monkeypatch.setattr(report.user_oauth, 'status', lambda uid: {
+        'connected': True, 'configured': True, 'can_connect': True,
+        'login': 'synthetic-' + uid, 'error': None})
+    monkeypatch.setattr(report.user_oauth, 'start', lambda uid:
+        ('https://github.com/login/oauth/authorize?client_id=Iv1.synthetic&state=mock',
+         'nonce' + 'x' * 39))
+    monkeypatch.setattr(report.user_oauth, 'disconnect', lambda uid:
+        own_calls.append(uid) or {'connected': False})
     monkeypatch.setattr(g,'runtime_snapshot',lambda:{})
-    monkeypatch.setattr(g,'repository_snapshot',lambda uid:{'shared':True})
+    monkeypatch.setattr(g,'repository_snapshot',lambda uid:{'owner':uid})
     app=FastAPI();app.include_router(report.router,prefix='/api/v1')
     actor=[member];app.dependency_overrides[get_current_user]=lambda:actor[0]
     body={'client_id':'Iv1.sharedClient','private_key':'synthetic-key'}
     with TestClient(app) as client:
         assert client.get('/api/v1/ops/github-connection').json()['access_allowed'] is False
-        # Prior Add/Edit/Merge grants do not delegate any shared GitHub authority.
+        assert client.post('/api/v1/ops/github-connection/start').status_code==403
+        # Administrator grants viewing, NOT configuration of a shared secret.
         grant(section='integrations',action='create')
         grant(section='integrations',action='update',resource='github')
         grant(section='integrations',action='merge',resource='github')
+        # Even broad integration grants do not unlock Releases.
+        assert client.get('/api/v1/ops/github-connection').json()['access_allowed'] is False
+        assert client.post('/api/v1/ops/github-connection/start').status_code==403
+        policy.replace_section('default','member','releases',visible=True,grants=[],
+                               expected_revision=policy.read('member')['revision'])
         status=client.get('/api/v1/ops/github-connection')
         assert status.headers['cache-control']=='no-store, private'
         assert status.json()['connected'] and not status.json()['can_configure'] and not status.json()['can_merge']
-        assert client.get('/api/v1/ops/delivery-view').json()['github']=={'shared':True}
-        for actor_value in [member,UserContext(user_id='member',role='admin'),UserContext(user_id='sim:default',role='admin',view='simulation',owner_uid='default')]:
-            actor[0]=actor_value
+        assert status.json()['login']=='synthetic-member'
+        assert client.get('/api/v1/ops/delivery-view').json()['github']=={'owner':'member'}
+        assert client.post('/api/v1/ops/github-connection/start').status_code==200
+        assert client.delete('/api/v1/ops/github-connection').status_code==200
+        assert own_calls==['member']
+        # Role strings and broad integration grants cannot authorize shared
+        # App private keys, merge authority or another user's credentials.
+        for impersonated in [member, UserContext(user_id='member', role='admin'),
+                             UserContext(user_id='sim:default',role='admin',
+                                         view='simulation',owner_uid='default')]:
+            actor[0]=impersonated
             assert client.put('/api/v1/ops/github-connection/config',json=body).status_code==403
-            assert client.delete('/api/v1/ops/github-connection').status_code==403
-            assert client.post('/api/v1/ops/github-connection/start').status_code==403
-            assert client.post('/api/v1/ops/github-connection/poll').status_code==403
             assert client.put('/api/v1/ops/github-connections/member',json=body).status_code==403
-        assert not calls
         actor[0]=admin
         assert client.put('/api/v1/ops/github-connection/config',json=body).status_code==200
-        assert client.post('/api/v1/ops/github-connection/start').status_code==410
+        assert client.post('/api/v1/ops/github-connection/start').status_code==200
         assert client.post('/api/v1/ops/github-connection/poll').status_code==410
-        assert client.put('/api/v1/ops/github-connections/member',json=body).status_code==410
         assert client.delete('/api/v1/ops/github-connection').status_code==200
-        assert calls==[('Iv1.sharedClient','synthetic-key'),'disconnect']
+        assert shared_calls==[('Iv1.sharedClient','synthetic-key')]
+        assert own_calls==['member','default']
         actor[0]=member
-        actor[0]=member
-        policy.replace_section('default','member','integrations',visible=False,grants=[],expected_revision=policy.read('member')['revision'])
-        assert client.get('/api/v1/ops/delivery-view').status_code == 403
-        assert not client.get('/api/v1/ops/github-connection').json()['access_allowed']
+        policy.replace_section('default','member','releases',visible=False,grants=[],
+                               expected_revision=policy.read('member')['revision'])
+        assert client.get('/api/v1/ops/delivery-view').status_code==403
+        assert client.post('/api/v1/ops/github-connection/start').status_code==403
+        assert client.delete('/api/v1/ops/github-connection').status_code==403
+        assert client.get('/api/v1/ops/github-connection').json()['access_allowed'] is False
 
 
 def test_github_configuration_routes_use_scoped_policy_and_unrelated_ops_keep_feature_guard():

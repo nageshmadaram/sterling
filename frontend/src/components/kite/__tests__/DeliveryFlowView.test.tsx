@@ -1,6 +1,6 @@
 import React from 'react';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
-import {act,cleanup,fireEvent,render,screen,within,waitFor} from '@testing-library/react';
+import {cleanup,fireEvent,render,screen,within,waitFor} from '@testing-library/react';
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import {DeliveryFlowView,deliveryStages,validDelivery,type DeliverySnapshot} from '../DeliveryFlowView';
 
@@ -24,62 +24,6 @@ beforeEach(()=>{
  mock.get.mockImplementation((path:string)=>Promise.resolve(path.endsWith('/delivery-view')?sampleDelivery():{connected:true,configured:true,can_configure:true,error:null}));
 });
 afterEach(()=>{cleanup();client.clear();vi.restoreAllMocks();});
-
-it('prepares admin setup without a fixed URL or a reader Kite requirement',async()=>{
- view();await screen.findByLabelText('GitHub App client ID');
- fireEvent.click(screen.getByText('Registration and installation checklist'));
- expect(screen.getByText(/A fixed Cloudflare URL is not needed/)).toBeVisible();
- expect(screen.getByText(/Readers can open the GitHub reports page without Kite access/)).toBeVisible();
- expect(screen.getByRole('button',{name:'Test & save shared connection'})).toBeDisabled();
- expect(mock.put).not.toHaveBeenCalled();
-});
-
-it.each(['success','failure'])('ignores an older file read after a new selection (%s)',async outcome=>{
- let finish!:(value:string)=>void,fail!:(reason:Error)=>void;
- const slow=new Promise<string>((resolve,reject)=>{finish=resolve;fail=reject;});
- mock.put.mockResolvedValue({configured:true});view();
- fireEvent.change(await screen.findByLabelText('GitHub App client ID'),{target:{value:'Iv1.syntheticClient'}});
- const file=screen.getByLabelText('GitHub App private-key file (.pem)');
- fireEvent.change(file,{target:{files:[{name:'old.pem',size:10,text:()=>slow}]}});
- fireEvent.change(file,{target:{files:[{name:'new.pem',size:10,text:async()=>'new-synthetic-key'}]}});
- const save=screen.getByRole('button',{name:'Test & save shared connection'});
- await waitFor(()=>expect(save).toBeEnabled());
- await act(async()=>{if(outcome==='success')finish('old-synthetic-key');else fail(Error('Old file read failed'));});
- expect(screen.queryByRole('alert')).toBeNull();fireEvent.click(save);
- await waitFor(()=>expect(mock.put).toHaveBeenCalledWith('/api/v1/ops/github-connection/config',{client_id:'Iv1.syntheticClient',private_key:'new-synthetic-key'}));
-});
-
-it('keeps both setup inputs fixed while the server tests the connection',async()=>{
- let finish!:(value:unknown)=>void;mock.put.mockImplementation(()=>new Promise(resolve=>{finish=resolve;}));
- view();const input=await screen.findByLabelText('GitHub App client ID');
- fireEvent.change(input,{target:{value:'Iv1.syntheticClient'}});
- const file=screen.getByLabelText('GitHub App private-key file (.pem)');
- fireEvent.change(file,{target:{files:[{name:'synthetic.pem',size:10,text:async()=>'synthetic-key'}]}});
- const save=screen.getByRole('button',{name:'Test & save shared connection'});
- await waitFor(()=>expect(save).toBeEnabled());fireEvent.click(save);
- expect(input).toBeDisabled();expect(file).toBeDisabled();
- await act(async()=>finish({configured:true}));
- expect(input).toBeEnabled();expect(screen.getByRole('button',{name:'Test & save shared connection'})).toBeDisabled();
-});
-
-it('rejects an empty key file without contacting GitHub',async()=>{
- view();await screen.findByLabelText('GitHub App client ID');
- fireEvent.change(screen.getByLabelText('GitHub App private-key file (.pem)'),{target:{files:[{name:'empty.pem',size:1,text:async()=>' '}]}});
- expect(await screen.findByRole('alert')).toHaveTextContent('The selected file is empty');
- expect(screen.getByRole('button',{name:'Test & save shared connection'})).toBeDisabled();expect(mock.put).not.toHaveBeenCalled();
-});
-
-it('discards an unfinished key read when setup permission is revoked',async()=>{
- let finish!:(value:string)=>void;const pending=new Promise<string>(resolve=>{finish=resolve;});
- view();await screen.findByLabelText('GitHub App client ID');
- fireEvent.change(screen.getByLabelText('GitHub App private-key file (.pem)'),{target:{files:[{name:'synthetic.pem',size:10,text:()=>pending}]}});
- await act(async()=>{client.setQueryData(['sterling-github-connection'],{connected:false,configured:false,can_configure:false,access_allowed:false});});
- await screen.findByText(/Ask your administrator to enable/);
- await act(async()=>finish('stale-synthetic-key'));
- await act(async()=>{client.setQueryData(['sterling-github-connection'],{connected:false,configured:false,can_configure:true,access_allowed:true});});
- fireEvent.change(await screen.findByLabelText('GitHub App client ID'),{target:{value:'Iv1.syntheticClient'}});
- expect(screen.getByRole('button',{name:'Test & save shared connection'})).toBeDisabled();expect(mock.put).not.toHaveBeenCalled();
-});
 
 it('shows independently observed running locations and persists both layout choices',async()=>{
  view();await screen.findByText('All 3 verified');
@@ -123,12 +67,12 @@ it('shows startup failure and scope of advisory checks without inventing test fa
 
 it('shows unknown repository stages when GitHub is not connected, keeping runtime evidence separate',async()=>{
  const data=sampleDelivery();data.github=null;data.connection.connected=false;
- mock.get.mockImplementation((path:string)=>Promise.resolve(path.endsWith('/delivery-view')?data:{connected:false,configured:false,can_configure:true}));
+ mock.get.mockImplementation((path:string)=>Promise.resolve(path.endsWith('/delivery-view')?data:{connected:false,configured:true,can_connect:true,access_allowed:true}));
  view();await screen.findByText('GitHub not connected · repository stages unknown');
  expect(screen.queryByText('All 3 verified')).toBeNull();
- expect(screen.getByRole('button',{name:'Test & save shared connection'})).toBeDisabled();
- expect(screen.getByRole('link',{name:'Register a GitHub App ↗'})).toHaveAttribute('href','https://github.com/settings/apps/new');
- expect(screen.getByLabelText('GitHub App client ID')).toBeVisible();
+ expect(await screen.findByRole('button',{name:'Continue with GitHub'})).toBeVisible();
+ expect(screen.queryByRole('link',{name:'Register a GitHub App ↗'})).toBeNull();
+ expect(screen.queryByLabelText('GitHub App client ID')).toBeNull();
 });
 
 it('does not present an old snapshot as currently verified publication',async()=>{
@@ -160,13 +104,15 @@ it('requires exact publisher proof for compatibility instead of inferring it fro
 });
 
 
-it('gives readers shared evidence without sign-in or configuration controls',async()=>{
- mock.get.mockImplementation((path:string)=>Promise.resolve(path.endsWith('/delivery-view')?sampleDelivery():{connected:true,configured:true,can_configure:false,can_merge:false,access_allowed:true}));
- view();await screen.findByText('GitHub connected · managed by admin');
+it('shows the connected personal GitHub identity without shared App configuration',async()=>{
+ mock.get.mockImplementation((path:string)=>Promise.resolve(path.endsWith('/delivery-view')?sampleDelivery():{
+  connected:true,configured:true,can_connect:true,access_allowed:true,login:'member'
+ }));
+ view();await screen.findByText('@member');
  expect(screen.queryByLabelText('GitHub App client ID')).toBeNull();
+ expect(screen.queryByText(/managed by admin/)).toBeNull();
  expect(screen.queryByRole('link',{name:'Register a GitHub App ↗'})).toBeNull();
- expect(screen.queryByRole('button',{name:/Connect GitHub/})).toBeNull();
- expect(mock.post).not.toHaveBeenCalled();
+ expect(mock.put).not.toHaveBeenCalled();
 });
 
 it('places manual continuation inside the CI step in both flow orientations',async()=>{
@@ -183,45 +129,21 @@ it('places manual continuation inside the CI step in both flow orientations',asy
 });
 
 
-it('shows revoked access without inviting users to register or configure GitHub',async()=>{
- mock.get.mockImplementation((path:string)=>Promise.resolve(path.endsWith('/delivery-view')?sampleDelivery():{connected:false,configured:false,access_allowed:false,can_configure:false}));
- view();await screen.findByText(/Ask your administrator to enable/);
- expect(screen.queryByRole('link',{name:'Register a GitHub App ↗'})).toBeNull();
+it('denies a user lacking Releases visibility without exposing shared App credentials',async()=>{
+ mock.get.mockImplementation((path:string)=>Promise.resolve(path.endsWith('/delivery-view')?sampleDelivery():{
+  connected:false,configured:true,access_allowed:false,can_connect:false
+ }));
+ view();await screen.findByText(/Ask your Sterling administrator to enable Releases access/);
  expect(screen.queryByLabelText('GitHub App client ID')).toBeNull();
+ expect(screen.queryByRole('button',{name:'Continue with GitHub'})).toBeNull();
 });
 
-it('requires an admin Client ID and PEM, clears the file after failure, and shows retry',async()=>{
- mock.get.mockImplementation((path:string)=>Promise.resolve(path.endsWith('/delivery-view')?sampleDelivery():{connected:false,configured:false,access_allowed:true,can_configure:true}));
- mock.put.mockRejectedValue(Error('Install this GitHub App on nageshmadaram/sterling'));
- view();const input=await screen.findByLabelText('GitHub App client ID');
- fireEvent.change(input,{target:{value:'123456'}});
- const save=screen.getByRole('button',{name:'Test & save shared connection'});
- expect(save).toBeDisabled();expect(screen.getByText(/Use the public Client ID beginning/)).toBeVisible();
- fireEvent.change(input,{target:{value:'Iv1.syntheticClient'}});
- fireEvent.change(screen.getByLabelText('GitHub App private-key file (.pem)'),{target:{files:[{name:'synthetic.pem',size:100,text:async()=>'synthetic-pem'}]}});
- await waitFor(()=>expect(save).toBeEnabled());fireEvent.click(save);
- expect(await screen.findByRole('alert')).toHaveTextContent('Install this GitHub App');
- expect(mock.put).toHaveBeenCalledWith('/api/v1/ops/github-connection/config',{client_id:'Iv1.syntheticClient',private_key:'synthetic-pem'});
- expect(input).toHaveValue('Iv1.syntheticClient');expect(save).toBeDisabled();
- expect(localStorage.getItem('private_key')).toBeNull();
-});
-
-it('lets the admin verify and save a shared connection without device approval',async()=>{
- mock.put.mockResolvedValue({configured:true});
- view();const input=await screen.findByLabelText('GitHub App client ID');
- fireEvent.change(input,{target:{value:'Iv1.syntheticClient'}});
- fireEvent.change(screen.getByLabelText('GitHub App private-key file (.pem)'),{target:{files:[{name:'synthetic.pem',size:100,text:async()=>'synthetic-pem'}]}});
- const save=screen.getByRole('button',{name:'Test & save shared connection'});
- await waitFor(()=>expect(save).toBeEnabled());fireEvent.click(save);
- expect(await screen.findByText(/Shared GitHub connection verified and saved/)).toBeVisible();
- expect(mock.post).not.toHaveBeenCalled();expect(input).toHaveValue('');expect(save).toBeDisabled();
-});
-
-it('shows retry when the connection API fails',async()=>{
+it('fails closed when personal GitHub connection status is unavailable',async()=>{
  mock.get.mockImplementation((path:string)=>path.endsWith('/delivery-view')?Promise.resolve(sampleDelivery()):Promise.reject(Error('Connection storage is unavailable')));
- view();await screen.findByRole('button',{name:'Retry connection'});
- expect(screen.getByRole('alert')).toHaveTextContent('Connection storage is unavailable');
+ view();await screen.findByRole('button',{name:'Retry'});
+ expect(screen.getByRole('alert')).toHaveTextContent('GitHub connection status is unavailable');
  expect(screen.queryByLabelText('GitHub App client ID')).toBeNull();
+ expect(screen.queryByRole('button',{name:'Continue with GitHub'})).toBeNull();
 });
 it('removes cached deployment locations after viewing permission is revoked',async()=>{
  client.setQueryData(['sterling-delivery-view'],sampleDelivery());view();await screen.findByText('All 3 verified');

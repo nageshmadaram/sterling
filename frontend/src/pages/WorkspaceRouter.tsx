@@ -80,7 +80,7 @@ export function WorkspaceRouter() {
   const denied=[401,403].includes((policy.error as Error & {status?:number}|null)?.status||0);
   const session = policy.data && !denied && (!policy.isError || Date.now()-policy.dataUpdatedAt<60_000) ? policy.data : undefined;
   const githubAllowed=!!session&&!capabilities.isError&&capabilities.data?.user_id===session.user_id&&
-    (configurationAllowed(capabilities.data,'integrations')||configurationAllowed(capabilities.data,'releases'));
+    configurationAllowed(capabilities.data,'releases');
   const appearance = useAppearance(s => s.settings);
   const theme = useTheme();
   // Administrators keep landing in management on '/'; the redesigned hub stays
@@ -269,7 +269,7 @@ export function WorkspaceRouter() {
       {current==='github'&&capabilities.isError ? <main className="workspace-state"><h1>GitHub access unavailable</h1><p role="alert">Access could not be verified. Try again.</p><button type="button" onClick={()=>void capabilities.refetch()}>Retry GitHub access</button></main> :
       !allowed && FEATURES.includes(current as Feature) && session.visibility?.[current as Feature] === false ? <main className="workspace-access-state"><button type="button" className="bac-btn workspace-access-back" onClick={() => navigate('home')}>← Back to workspaces</button><p className="workspace-eyebrow">WORKSPACE ACCESS</p><h1>Workspace unavailable</h1><p>This workspace is not shown for your account. Contact your administrator if you need assistance.</p></main> :
       !allowed && current==='kite' && !session.features.kite ? <main className="workspace-access-state"><button type="button" className="bac-btn workspace-access-back" onClick={()=>navigate('home')}>← Back to workspaces</button><p className="workspace-eyebrow">WORKSPACE ACCESS</p><h1>Workspace unavailable</h1><p>Your administrator manages access to additional services.</p></main> :
-      !allowed && FEATURES.includes(current as Feature) ? <WorkspaceAccessRequest key={current} feature={current as Feature} onBack={() => navigate('home')} /> : !allowed ? <main className="workspace-state"><h1>{current==='github'?'Releases access required':'Administrator access required'}</h1>{current==='github'&&<p>Your administrator can enable GitHub viewing or Release Control access.</p>}<button onClick={() => navigate('home')}>Return to your workspaces</button></main> :
+      !allowed && FEATURES.includes(current as Feature) ? <WorkspaceAccessRequest key={current} feature={current as Feature} onBack={() => navigate('home')} /> : !allowed ? <main className="workspace-state"><h1>{current==='github'?'Releases access required':'Administrator access required'}</h1>{current==='github'&&<p>Ask your Sterling administrator to enable Show Releases page. GitHub authorization is then managed by you.</p>}<button onClick={() => navigate('home')}>Return to your workspaces</button></main> :
       <>
         {information ? <SterlingInformationPage page={information} embedded onBack={backFromInformation}/> : <>
         <MediaDeck current={current} session={session}/>

@@ -41,7 +41,8 @@ def _source(path: str):
 def fresh_cache(monkeypatch):
     # Cache tests use an already-admitted GitHub viewer; HTTP scopes have separate tests.
     monkeypatch.setattr(report, "require_configuration", lambda *a, **kw: None)
-    monkeypatch.setattr(report.app_connection, "status", lambda: {"connected": False, "configured": False})
+    monkeypatch.setattr(report.user_oauth, "status", lambda uid: {"connected": True, "configured": True})
+    monkeypatch.setattr(report.delivery, "repository_snapshot", lambda uid: {"inventory": report._collect(), "stale": False})
     monkeypatch.setattr(report, "time", SimpleNamespace(monotonic=lambda: 10_000.0))
     monkeypatch.setattr(report, "_CACHE", {"at": 0.0, "report": None, "failed_until": 0.0})
     monkeypatch.setattr(report, "_get_json", _source)
@@ -100,25 +101,22 @@ def test_partial_workflow_pagination_is_unavailable(monkeypatch):
     assert data["ci_complete"] is False and data["failed_workflows"] is None
 
 
-def test_cache_no_store_and_upstream_failure_uses_clearly_stale_snapshot(monkeypatch):
-    response = Response()
-    first = report.pull_request_report(response, UserContext(user_id="owner"))
-    assert first["open_count"] == 4 and not first["stale"]
-    assert response.headers["cache-control"] == "no-store, private"
-    calls = []
-    def fail(path):
-        calls.append(path)
-        raise report.GitHubReportUnavailable("offline")
-    monkeypatch.setattr(report, "_get_json", fail)
-    cached = report.pull_request_report(Response(), UserContext(user_id="owner"))
-    assert cached["stale"] is False and not calls
-    report._CACHE["at"] = 0
-    stale = report.pull_request_report(Response(), UserContext(user_id="owner"))
-    assert stale["stale"] is True and stale["open_count"] == 4
+def test_personal_pr_report_has_no_shared_cross_user_cache(monkeypatch):
+    users=[]
+    def own(uid):
+        users.append(uid)
+        return {"inventory": report._collect(), "stale": uid == "bob"}
+    monkeypatch.setattr(report.delivery, "repository_snapshot", own)
+    first = report.pull_request_report(Response(), UserContext(user_id="alice"))
+    second = report.pull_request_report(Response(), UserContext(user_id="bob"))
+    assert first["open_count"] == second["open_count"] == 4
+    assert not first["stale"] and second["stale"]
+    assert users == ["alice", "bob"]
 
 
 def test_unavailable_without_a_snapshot_does_not_fabricate_counts(monkeypatch):
-    monkeypatch.setattr(report, "_get_json", lambda path: (_ for _ in ()).throw(report.GitHubReportUnavailable("offline")))
+    monkeypatch.setattr(report.delivery, "repository_snapshot", lambda uid:
+        (_ for _ in ()).throw(report.delivery.Unavailable("Private GitHub data unavailable")))
     with pytest.raises(HTTPException) as error:
         report.pull_request_report(Response(), UserContext(user_id="owner"))
     assert error.value.status_code == 503
@@ -145,17 +143,14 @@ def test_mergeability_request_failure_does_not_claim_clean(monkeypatch):
     assert data["ci_complete"] is True  # check status independent of mergeability
 
 
-def test_negative_cache_limits_failed_unauthenticated_requests(monkeypatch):
-    calls=[]
-    def fail(path):
-        calls.append(path)
-        raise report.GitHubReportUnavailable("offline")
-    monkeypatch.setattr(report, "_get_json", fail)
-    with pytest.raises(HTTPException):
-        report.pull_request_report(Response(), UserContext(user_id="owner"))
-    with pytest.raises(HTTPException):
-        report.pull_request_report(Response(), UserContext(user_id="owner"))
-    assert len(calls) == 1
+def test_private_report_has_no_anonymous_fallback(monkeypatch):
+    monkeypatch.setattr(report.user_oauth, "status", lambda uid: {"connected": False})
+    monkeypatch.setattr(report.delivery, "repository_snapshot", lambda uid:
+        pytest.fail("A disconnected user must never fetch private repository data"))
+    with pytest.raises(HTTPException) as error:
+        report.pull_request_report(Response(), UserContext(user_id="alice"))
+    assert error.value.status_code == 503
+    assert "Connect" in str(error.value.detail)
 
 
 def test_full_pr_changelog_is_included_verbatim_without_new_github_calls(monkeypatch):

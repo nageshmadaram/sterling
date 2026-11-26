@@ -3,7 +3,7 @@
 Date: 20 November 2026. Status: **source changes in a draft PR, NOT deployed; exact-head build/browser acceptance pending**.
 
 ## Scope and architecture
-This frontend-only compatibility candidate is based on pre-OAuth PR #743, without personal GitHub OAuth integration. It changes **frontend navigation and one isolated frontend validation script only**. No broker execution, database, permissions model, GitHub token handling, public publishing, Cloudflare, or backend services are changed.
+This change is stacked on `feat/github-user-oauth-20261120` because that branch already defines the permission-aware /github route. It changes **frontend navigation and one isolated frontend validation script only**. No broker execution, database, permissions model, GitHub token handling, public publishing, Cloudflare, or backend services are changed.
 
 ## Confirmed source-level root causes
 
@@ -43,7 +43,7 @@ Before deploying, also check physical Android Back, 390px and 320px viewport geo
 
 ## Release decision
 
-Do **not** publish without exact-head tests, running-backend compatibility proof and local/public SHA verification. Public identities, broker risk settings, SAFE_MODE, kill switch, trade state, and service PIDs must remain unchanged until a separately authorized safe release.
+Do **not** merge/publish a stacked navigation PR independently against the old OAuth backend, or claim current UI updated while GitHub OAuth PR remains draft. Public identities, broker risk settings, SAFE_MODE, kill switch, trade state, and service PIDs must remain unchanged until a separately authorized safe release.
 
 
 ## Additional regression findings after source review

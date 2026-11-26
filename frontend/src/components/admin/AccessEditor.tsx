@@ -163,7 +163,7 @@ function DailyLossEditor({ userId }: { userId: string }) {
 function SectionEditor({ userId, section, policy, focusGitHub=false }: { userId: string; section: ConfigurationSection; policy: ConfigurationCapabilities;focusGitHub?:boolean }) {
   const qc = useQueryClient();
   const inputRef=useRef<HTMLInputElement>(null);
-  useEffect(()=>{if(focusGitHub&&section==='integrations'){inputRef.current?.scrollIntoView?.({block:'center'});inputRef.current?.focus({preventScroll:true});}},[focusGitHub,section]);
+  useEffect(()=>{if(focusGitHub&&section==='releases'){inputRef.current?.scrollIntoView?.({block:'center'});inputRef.current?.focus({preventScroll:true});}},[focusGitHub,section]);
   const [original,setOriginal]=useState(policy.sections[section]);
   const [expectedRevision,setExpectedRevision]=useState(policy.revision);
   const [visible, setVisible] = useState(policy.sections[section].visible);
@@ -176,17 +176,19 @@ function SectionEditor({ userId, section, policy, focusGitHub=false }: { userId:
     else if(JSON.stringify(incoming)===JSON.stringify(original))setExpectedRevision(policy.revision);
   },[policy]);
 
+  const adminReleases = section === 'releases' && policy.administrator === true;
   const eligibleActions: ConfigurationAction[] = section === 'telegram' ? ['recipients', 'test'] : section === 'brokers' ? ['create', 'update'] : section === 'releases' ? ['refresh'] : ['create', 'update', 'test'];
   const save = useMutation({ mutationFn: () => api.put<ConfigurationCapabilities>(`${BASE}/${encodeURIComponent(userId)}/configuration-access`,
     { section, visible, grants:visible?grants:[], expected_revision: expectedRevision }),
     onSuccess: data => { setOriginal(data.sections[section]);setVisible(data.sections[section].visible);setGrants(data.sections[section].grants.map(({action,resource_id,expires_at_ms})=>({action,resource_id,expires_at_ms})));setExpectedRevision(data.revision);qc.setQueryData(['admin-configuration', userId], data); void qc.invalidateQueries({ queryKey: ['admin-features', userId] }); void qc.invalidateQueries({ queryKey: ['sterling-configuration-capabilities'] }); } });
   return <form className="admin-section" onSubmit={e => { e.preventDefault(); save.mutate(); }}>
-    <h3>{section === 'brokers' ? 'Broker settings' : section === 'telegram' ? 'Telegram settings' : section === 'releases' ? 'Release Control' : 'GitHub & integrations'}</h3>
-    {section==='releases'&&<p>Grant read-only deployment diagnostics separately from the right to request a safe fetch. Refresh never restarts backend services, publishes incompatible builds, alters CI checks or enables live trading. Configuration remains administrator-only.</p>}
-    {section==='integrations'&&<p>GitHub setup and merging stay admin-only. Viewing uses shared integration access; turning it off also hides other integrations and removes their action grants.</p>}
-    <label><input ref={inputRef} type="checkbox" aria-label={section==='integrations'?'Allow GitHub viewing':section==='releases'?'Allow Release Control viewing':undefined} checked={visible} disabled={save.isPending} onChange={e => setVisible(e.target.checked)} /> {section==='integrations'?'Allow GitHub viewing':section==='releases'?'Allow Release Control viewing':'Visible'}</label>
+    <h3>{section === 'brokers' ? 'Broker settings' : section === 'telegram' ? 'Telegram settings' : section === 'releases' ? 'Releases page' : 'Other integrations'}</h3>
+    {section==='releases'&&<p>Control whether this Sterling user can open Releases. They connect their own GitHub account with one authorization button; you never configure their GitHub credentials. Viewing does not grant permission to merge, publish or trade. The separate safe-fetch action remains optional.</p>}
+    {section==='integrations'&&<p>Manage unrelated integration settings. This does not enable Releases and never grants personal GitHub access. Users connect GitHub themselves after you enable Releases page visibility below.</p>}
+    <label><input ref={inputRef} type="checkbox" aria-label={section==='releases'?'Show Releases page':section==='integrations'?'Allow other integrations':undefined} checked={adminReleases||visible} disabled={save.isPending||adminReleases} onChange={e => setVisible(e.target.checked)} /> {section==='releases'?'Show Releases page':section==='integrations'?'Allow other integrations':'Visible'}</label>
 
-    {visible && <fieldset disabled={save.isPending}><legend>{section==='integrations'?'Other integration actions':'Allowed actions'}</legend>
+    {adminReleases&&<p role="status">Administrators always have access to Releases. Use another user's GitHub tab to grant or revoke their visibility.</p>}
+    {visible && <fieldset disabled={save.isPending}><legend>{section==='releases'?'Optional release actions':section==='integrations'?'Other integration actions':'Allowed actions'}</legend>
       <div className="admin-action-options">{eligibleActions.map(value => <label key={value}><input type="checkbox" checked={grants.some(grant => grant.action === value && grant.resource_id === 'own')} onChange={event => setGrants(event.target.checked ? [...grants, { action: value, resource_id: 'own', expires_at_ms: null }] : grants.filter(grant => !(grant.action === value && grant.resource_id === 'own')))} />{value === 'refresh' ? 'Request safe release fetch' : value === 'merge' ? 'Merge GitHub PRs' : value === 'create' ? 'Add connections' : value === 'update' ? 'Edit assigned connections' : value === 'recipients' ? 'Manage alert recipients' : 'Test connections'}</label>)}</div>
 
       {section==='releases'&&grants.some(grant=>grant.action==='refresh'&&grant.resource_id==='own')&&<label>
@@ -206,8 +208,8 @@ function SectionEditor({ userId, section, policy, focusGitHub=false }: { userId:
         <button type="button" className="bac-btn" onClick={() => setGrants(grants.filter(item => item.action !== grant.action || item.resource_id !== grant.resource_id))}>Remove scope</button>
       </li>)}</ul>
     </fieldset>}
-    <button className="bac-btn bac-btn-primary" disabled={save.isPending||!dirty}>{section==='integrations'?'Save GitHub access':section==='releases'?'Save Release Control permissions':'Save permissions'}</button>
-    {save.isSuccess&&!dirty&&<p role="status">{section==='integrations'?'GitHub viewing access saved.':'Settings permissions saved.'}</p>}
+    <button className="bac-btn bac-btn-primary" disabled={save.isPending||!dirty}>{section==='releases'?'Save Releases page access':section==='integrations'?'Save other integrations':'Save permissions'}</button>
+    {save.isSuccess&&!dirty&&<p role="status">{section==='releases'?'Releases page access saved.':'Settings permissions saved.'}</p>}
     {save.isError && <p role="alert">{save.error.message} <button type="button" className="bac-btn" onClick={() => {const incoming=policy.sections[section];setOriginal(incoming);setVisible(incoming.visible);setGrants(incoming.grants.map(({action,resource_id,expires_at_ms})=>({action,resource_id,expires_at_ms})));setExpectedRevision(policy.revision);void qc.invalidateQueries({queryKey:['admin-configuration',userId]});}}>Reload access</button></p>}
   </form>;
 }

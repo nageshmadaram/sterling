@@ -1,9 +1,9 @@
-import {useEffect,useRef,useState} from 'react';
-import {useQuery,useQueryClient} from '@tanstack/react-query';
+import {useEffect,useState} from 'react';
+import {useQuery} from '@tanstack/react-query';
 import {api} from '../../utils/api';
 import './DeliveryFlowView.css';
 import {GitHubMergePanel} from './GitHubMergePanel';
-import {GitHubSetupHelp,validGitHubClientId,gitHubSetupError} from '../github/GitHubSetupHelp';
+import {GitHubAccountConnection} from '../github/GitHubAccountConnection';
 
 type Check={name:string;provider:string;status:string;conclusion:string|null;execution:string;url:string|null};
 type PR={number:number;title:string;head_sha:string;merge_sha?:string;merged_at?:string;state?:string;url:string};
@@ -18,13 +18,11 @@ export type DeliverySnapshot={
   compatibility_proof?:null|{status:string;method:string;frontend_sha:string;backend_sha:string;verified_at_ms:number};
   dev_mode:string|null;sites:Site[]};
 };
-type Connection={can_merge?:boolean;access_allowed?:boolean;client_id?:string;connected:boolean;configured:boolean;can_configure:boolean;error:string|null;needs_reconnect:boolean};
 type Stage={id:string;title:string;where:string;status:'verified'|'active'|'pending'|'blocked'|'unknown';label:string;detail:string};
 const short=(sha?:string|null)=>sha?.slice(0,8)||'Not observed';
 const shaValid=(s:unknown)=>typeof s==='string'&&/^[a-f0-9]{40}$/.test(s);
 const prValid=(p:PR)=>p&&Number.isSafeInteger(p.number)&&p.number>0&&typeof p.title==='string'&&shaValid(p.head_sha)&&
  (!p.merge_sha||shaValid(p.merge_sha));
-const connectionKey=['sterling-github-connection'];
 const flowKey=['sterling-delivery-view'];
 
 export function validDelivery(value:unknown):value is DeliverySnapshot {
@@ -95,59 +93,9 @@ export function deliveryStages(data:DeliverySnapshot,selection:string):Stage[]{
  ];
 }
 
+/** Personal GitHub account authorization; the shared PEM setup has been retired. */
 export function GitHubConnection(){
- const cache=useQueryClient();
- const status=useQuery({queryKey:connectionKey,queryFn:()=>api.get<Connection>('/api/v1/ops/github-connection'),staleTime:30_000,refetchInterval:30_000,refetchIntervalInBackground:false,retry:false});
- const [busy,setBusy]=useState(false),[error,setError]=useState(''),[clientId,setClientId]=useState('');
- const [pem,setPem]=useState(''),[fileReset,setFileReset]=useState(0),[saved,setSaved]=useState(false);
- const fileSelection=useRef(0);
- const mayConfigure=status.data?.can_configure===true&&status.data?.access_allowed!==false&&!status.isError;
- useEffect(()=>{if(!mayConfigure){fileSelection.current++;setPem('');setSaved(false);setFileReset(value=>value+1);}},[mayConfigure]);
- useEffect(()=>()=>{fileSelection.current++;},[]);
- const refresh=()=>{void cache.invalidateQueries({queryKey:connectionKey});void cache.invalidateQueries({queryKey:flowKey});void cache.invalidateQueries({queryKey:['sterling-pr-report']});};
- const save=async()=>{
-  if(busy||!mayConfigure||!validGitHubClientId(clientId)||!pem)return;
-  fileSelection.current++;
-  setBusy(true);setError('');setSaved(false);
-  try{await api.put('/api/v1/ops/github-connection/config',{client_id:clientId.trim(),private_key:pem});setClientId('');setSaved(true);refresh();}
-  catch(error){setError(gitHubSetupError(error,'Could not connect the GitHub App.'));}
-  finally{setPem('');setFileReset(value=>value+1);setBusy(false);}
- };
- const disconnect=async()=>{
-  fileSelection.current++;setPem('');setFileReset(value=>value+1);setSaved(false);
-  setBusy(true);setError('');
-  try{await api.delete('/api/v1/ops/github-connection');cache.removeQueries({queryKey:['sterling-pr-report']});refresh();}
-  catch(error){setError(gitHubSetupError(error,'Disconnect could not be saved.'));}finally{setBusy(false);}
- };
- if(status.isLoading)return <div className="delivery-connection github-connection-surface"><p role="status">Loading shared GitHub connection…</p></div>;
- if(status.isError)return <div className="delivery-connection github-connection-surface"><p role="alert">{gitHubSetupError(status.error,'Could not load the shared GitHub connection.')}</p><button type="button" onClick={()=>void status.refetch()}>Retry connection</button></div>;
- if(status.data?.access_allowed===false)return <div className="delivery-connection github-connection-surface"><p>Ask your administrator to enable Users → Access → GitHub & integrations → Allow GitHub viewing. Your Sterling login is all you need; no GitHub sign-in is required.</p></div>;
- return <div className="delivery-connection github-connection-surface">
-  <div><strong>{status.data?.connected?'GitHub connected · managed by admin':'GitHub setup needed · managed by admin'}</strong>
-   <p>One shared connection for nageshmadaram/sterling. Permitted users can view PRs and CI with their Sterling login. Only the designated administrator can configure GitHub or merge.</p></div>
-  {status.data?.error&&<p role="status">{status.data.error}</p>}
-  {status.data?.can_configure&&<>
-   <GitHubSetupHelp audience="admin"/>
-   {status.data.client_id&&<p>Saved public Client ID: <code>{status.data.client_id}</code></p>}
-   <form className="delivery-setup-form" onSubmit={e=>{e.preventDefault();void save();}}>
-    <label>GitHub App client ID<input value={clientId} disabled={busy} onChange={e=>{setClientId(e.target.value);setSaved(false);}} autoComplete="off" spellCheck={false} placeholder="Iv1.… or Iv23…"/></label>
-    <label>GitHub App private-key file (.pem)<input key={fileReset} type="file" accept=".pem" disabled={busy} onChange={async e=>{
-     const selection=++fileSelection.current;
-     const file=e.target.files?.[0];setPem('');setError('');setSaved(false);
-     if(!file)return;
-     if(file.size>20000){setError('Choose the GitHub-generated PEM file, under 20 KB.');e.target.value='';return;}
-     try{const value=await file.text();if(selection!==fileSelection.current)return;if(!value.trim()){setError('The selected file is empty. Choose the GitHub-generated PEM file.');return;}setPem(value);}
-     catch{if(selection===fileSelection.current)setError('The selected file could not be read.');}
-    }}/></label>
-    <p>The key is sent securely to Sterling’s server and stored encrypted. It is never displayed or saved in browser storage. Choose the file again after each attempt.</p>
-    <button type="submit" disabled={busy||!validGitHubClientId(clientId)||!pem}>{busy?'Testing connection…':'Test & save shared connection'}</button>
-   </form>
-   {clientId.trim()&&!validGitHubClientId(clientId)&&<p role="status">Use the public Client ID beginning with Iv1. or Iv23.</p>}
-   {status.data.configured&&<button type="button" disabled={busy} onClick={()=>void disconnect()}>Disconnect shared GitHub</button>}
-   {saved&&<p role="status">Shared GitHub connection verified and saved. Permitted users do not need to sign in to GitHub.</p>}
-  </>}
-  {error&&<p role="alert">{error}</p>}
- </div>;
+ return <GitHubAccountConnection/>;
 }
 
 export function DeliveryFlowView({selectedTarget,onSelectTarget,showConnection=true}:{selectedTarget?:string;onSelectTarget?:(value:string)=>void;showConnection?:boolean}={}){
@@ -182,7 +130,7 @@ export function DeliveryFlowView({selectedTarget,onSelectTarget,showConnection=t
    <span>{data?`Runtime checked ${new Date(data.runtime.observed_at).toLocaleTimeString()}${observationsOld?' · last snapshot, refresh unavailable':''}`:'Waiting for runtime observations'}</span>
    <span>Refresh every 15s · GitHub cached up to 60s</span><button type="button" disabled={query.isFetching} onClick={()=>void query.refetch()}>{query.isFetching?'Refreshing…':'Refresh view'}</button>
   </div>
-  {!data&&<p className="delivery-empty" role="status">{query.isError?(denied?'GitHub viewing access is not available for this account. Ask your administrator to review Access settings.':'Live delivery data is not available on this backend yet. Update the backend separately to enable this view; no progress is inferred.'):'Reading delivery evidence…'}</p>}
+  {!data&&<p className="delivery-empty" role="status">{query.isError?(denied?'Releases access is not available for this account. Ask your administrator to enable Show Releases page.':'Live delivery data is not available on this backend yet. Update the backend separately to enable this view; no progress is inferred.'):'Reading delivery evidence…'}</p>}
   {!data&&<div className="delivery-unverified-stages">
    <p>Until the release observer responds, each delivery stage is unverified. No source merge, CI success, build or publication is inferred.</p>
    <ol aria-label="Unverified delivery stages">
@@ -225,7 +173,7 @@ export function DeliveryFlowView({selectedTarget,onSelectTarget,showConnection=t
   </>}
   {/* One stable mount point: moving the form between the loading and loaded
       layouts would remount it and discard a typed client ID or chosen key file. */}
-  {showConnection&&!(denied&&!data)&&<section className="delivery-connection-details" aria-label="GitHub connection and administration">
+  {showConnection&&!(denied&&!data)&&<section className="delivery-connection-details" aria-label="Your GitHub account">
    <h4>GitHub connection and administration</h4>
    <GitHubConnection/>
   </section>}

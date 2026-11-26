@@ -3,7 +3,7 @@ import {lazy,Suspense,useEffect,useState} from 'react';
 import {useQuery} from '@tanstack/react-query';
 import {api} from '../../utils/api';
 import {configurationAllowed,useConfigurationCapabilities} from '../../hooks/useConfigurationCapabilities';
-import {GitHubConnection} from './DeliveryFlowView';
+import {GitHubAccountConnection} from '../github/GitHubAccountConnection';
 const PullRequestReportPane=lazy(()=>import('./PullRequestReportPane').then(m=>({default:m.PullRequestReportPane})));
 const ReleaseTrackerPane=lazy(()=>import('./ReleaseTrackerPane').then(m=>({default:m.ReleaseTrackerPane})));
 const ReleaseControlPanel=lazy(()=>import('./ReleaseControlPanel').then(m=>({default:m.ReleaseControlPanel})));
@@ -14,7 +14,7 @@ export function safeReleasesView(value:string|null):ReleasesView {
  return value==='tracker'||value==='control'||value==='setup'?value:'prs';
 }
 function readView(){return safeReleasesView(new URLSearchParams(window.location.search).get('view'));}
-type Connection={connected:boolean;configured:boolean;can_configure?:boolean;access_allowed?:boolean;needs_reconnect?:boolean;error?:string|null};
+type Connection={connected:boolean;configured:boolean;can_connect?:boolean;access_allowed?:boolean;needs_reconnect?:boolean;login?:string|null;error?:string|null};
 
 export function ReleasesWorkspace({onBack,kiteAllowed=false}:{onBack?:()=>void;kiteAllowed?:boolean}={}){
  const [view,setView]=useState<ReleasesView>(readView);
@@ -61,18 +61,17 @@ export function ReleasesWorkspace({onBack,kiteAllowed=false}:{onBack?:()=>void;k
    <button type="button" onClick={()=>void connection.refetch()}>Retry connection</button>
   </div>}
   {!connection.isLoading&&!connection.isError&&refused&&view!=='control'&&<div className="releases-home__notice" role="status">
-   <strong>GitHub viewing access is disabled</strong>
-   <p>Ask the Sterling administrator to enable GitHub & integrations viewing for your account.</p>
+   <strong>Releases page access is disabled</strong>
+   <p>Ask the Sterling administrator to enable Show Releases page for your account.</p>
   </div>}
   {!connection.isLoading&&!connection.isError&&!refused&&showSetup&&<div className="releases-home__setup">
    <div className="releases-home__setup-heading">
-    <span className="releases-home__step">1 of 3</span>
-    <h2>{connected?'GitHub connected':'Connect GitHub once'}</h2>
-    <p>{connected?'Your shared GitHub App is ready. All permitted users can view PRs.':
-     connection.data?.can_configure?'Connect the private Sterling repository here. Your users never need their own GitHub login.':
-     'The administrator needs to connect the private Sterling repository. You already have the viewing page; no separate GitHub account is needed.'}</p>
+    <span className="releases-home__step">PERSONAL CONNECTION</span>
+    <h2>{connected?'GitHub connected':'Connect GitHub'}</h2>
+    <p>{connected?'Your authorized GitHub account is ready. The repository permissions are those granted by GitHub.':
+     'Link your own GitHub account. Your Sterling administrator only controls who can open Releases; each user authorizes GitHub independently.'}</p>
    </div>
-   <GitHubConnection/>
+   <GitHubAccountConnection/>
    {connected&&<button type="button" className="releases-home__primary" onClick={()=>choose('prs')}>View pull requests</button>}
   </div>}
   <Suspense fallback={<p role="status" className="releases-home__notice">Opening release details…</p>}>
@@ -88,8 +87,8 @@ export function ReleasesWorkspace({onBack,kiteAllowed=false}:{onBack?:()=>void;k
    <ReleaseControlPanel/>
   </div>}
   {view==='control'&&!permissions.isLoading&&!releaseControlAllowed&&<div className="releases-home__notice" role="status">Release Control is not enabled for your account. Ask your administrator for viewing permission.</div>}
-  {view==='tracker'&&!connection.isLoading&&!connection.isError&&!refused&&!connected&&<div className="releases-home__notice" role="status">Private GitHub tracking is unavailable until the shared App is connected. Locally observed release facts may still be visible but must not be treated as complete.</div>}
-  {view==='control'&&releaseControlAllowed&&!connected&&<div className="releases-home__notice" role="status">GitHub PR history will remain unavailable until the shared connection is configured. Release Control stays independent.</div>}
+  {view==='tracker'&&!connection.isLoading&&!connection.isError&&!refused&&!connected&&<div className="releases-home__notice" role="status">Private GitHub tracking is unavailable until you authorize your GitHub account. Locally observed release facts may still be visible but must not be treated as complete.</div>}
+  {view==='control'&&releaseControlAllowed&&!connected&&<div className="releases-home__notice" role="status">GitHub PR history remains unavailable until you connect your GitHub account. Release Control stays independent.</div>}
   </Suspense>
  </section>;
 }

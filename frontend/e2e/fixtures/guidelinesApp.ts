@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 
 export type GuidelineTheme = 'light' | 'lightv2' | 'dark' | 'europe' | 'magic' | 'magic-dark' | 'stellar' | 'stellar-dark' | 'sterling-control' | 'sterling-control-dark' | 'meridian' | 'meridian-dark';
-export async function mockGuidelinesApp(page: Page, theme: GuidelineTheme, admin = false, login = false, enhanced = true, extraPreferences: Record<string,string> = {}, grants: {kite:boolean;radio:boolean;tv:boolean} = {kite:true,radio:true,tv:true}) {
+export async function mockGuidelinesApp(page: Page, theme: GuidelineTheme, admin = false, login = false, enhanced = true, extraPreferences: Record<string,string> = {}, grants: {kite:boolean;radio:boolean;tv:boolean} = {kite:true,radio:true,tv:true}, releasesAccess: boolean = admin) {
   const base = theme === 'dark' || theme.endsWith('-dark') ? 'dark' : 'light';
   const preferences: Record<string, string> = {
     sterling_theme: base, sterling_theme_default_migrated_v1: 'true',
@@ -25,7 +25,9 @@ export async function mockGuidelinesApp(page: Page, theme: GuidelineTheme, admin
       : path === '/api/v1/auth/preferences' ? {initialized:true,values:preferences}
       : path === '/api/v1/auth/profile' ? {username:'Guidelines',display_name:'Guidelines'}
       : path === '/api/v1/settings/capabilities' ? {user_id:'guidelines',revision:1,administrator:admin,active:true,
-          sections:{brokers:{visible:admin,grants:[]},telegram:{visible:admin,grants:[]},integrations:{visible:admin,grants:[]}}}
+          sections:{brokers:{visible:admin,grants:[]},telegram:{visible:admin,grants:[]},integrations:{visible:admin,grants:[]},
+            // Releases visibility is now a distinct grant, not inherited from integrations.
+            releases:{visible:admin||releasesAccess,grants:[]}}}
       : path === '/api/v1/admin/directory' ? {users:[],brokers:[],current_user_id:'guidelines'}
       : path === '/api/v1/admin/access-requests' ? {requests:[]}
       : path === '/api/v1/kite/accounts' ? {accounts:[],active_account_id:null}

@@ -48,17 +48,16 @@ def test_tracker_index_route_enforces_github_permission_and_no_store(monkeypatch
     import pytest
     from fastapi import HTTPException, Response
     from app.api.v1.endpoints import pull_request_report as api
-    from app.services.github_app_connection import token as old_token
-    from app.services import github_app_connection as app
+    from app.core.auth import UserContext
     monkeypatch.setattr(api, "_github_visible", lambda user: False)
     with pytest.raises(HTTPException) as exc:
         api.release_tracker_index(Response(), user=object())
     assert exc.value.status_code == 403
     monkeypatch.setattr(api, "_github_visible", lambda user: True)
-    monkeypatch.setattr(app, "token", lambda write=False: "test-read-only" if not write else pytest.fail("write token requested"))
+    monkeypatch.setattr(api, "_github_user_token", lambda uid: "test-read-only" if uid == "member" else pytest.fail("cross-user token"))
     monkeypatch.setattr(index, "collect", lambda token: {"read_only": token})
     response = Response()
-    result = api.release_tracker_index(response, user=object())
+    result = api.release_tracker_index(response, user=UserContext(user_id='member'))
     assert result == {"read_only": "test-read-only"}
     assert response.headers["Cache-Control"] == "no-store, private"
 

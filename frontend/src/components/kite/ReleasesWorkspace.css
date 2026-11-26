@@ -83,3 +83,18 @@
  .releases-home__heading{gap:9px;align-items:flex-start}
  .releases-home__back{min-width:64px;min-height:44px;padding:8px}
 }
+
+/* One secure authorization action; no admin PEM form or duplicate nested card. */
+.github-account-connection{display:grid;gap:12px;min-width:0}
+.github-account-connection p{margin:0;color:var(--rc-muted);line-height:1.55;font-size:13px;overflow-wrap:anywhere}
+.github-account-connection__status{display:grid;gap:4px}
+.github-account-connection__status strong{font-weight:750;font-size:15px}
+.github-account-connection__primary,.github-account-connection__secondary{
+  min-height:48px;width:fit-content;max-width:100%;
+  padding:12px 22px;border-radius:10px;
+  font:inherit;font-size:14px;font-weight:750;cursor:pointer;
+}
+.github-account-connection__primary{background:var(--rc-text);color:var(--rc-card);border:1px solid var(--rc-text)}
+.github-account-connection__secondary{background:var(--rc-card);color:var(--rc-text);border:1px solid var(--rc-border)}
+.github-account-connection__footnote{max-width:57ch}
+@media(max-width:640px){.github-account-connection__primary,.github-account-connection__secondary{width:100%}}
