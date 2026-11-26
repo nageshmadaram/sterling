@@ -3,6 +3,35 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
+    <script>
+      // iOS uses WebKit in Safari, Chrome and installed PWAs. Android keeps
+      // its existing untouched layout and dynamic-viewport behavior.
+      (function () {
+        var ua=navigator.userAgent||'';
+        var ios=/iPad|iPhone|iPod/.test(ua) ||
+          (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+        if (!ios) return;
+        var root=document.documentElement, pending=false;
+        root.setAttribute('data-sterling-ios','');
+        function measure(){
+          pending=false;
+          var layout=window.innerHeight||root.clientHeight||0;
+          var vv=window.visualViewport;
+          var height=vv&&vv.height>180?Math.min(layout,vv.height):layout;
+          if(height>180)root.style.setProperty('--sterling-ios-visible-height',
+            Math.round(height)+'px');
+        }
+        function schedule(){if(!pending){pending=true;requestAnimationFrame(measure);}}
+        measure();
+        window.addEventListener('resize',schedule,{passive:true});
+        window.addEventListener('pageshow',schedule,{passive:true});
+        window.addEventListener('orientationchange',schedule,{passive:true});
+        if(window.visualViewport){
+          window.visualViewport.addEventListener('resize',schedule,{passive:true});
+          window.visualViewport.addEventListener('scroll',schedule,{passive:true});
+        }
+      })();
+    </script>
 
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />

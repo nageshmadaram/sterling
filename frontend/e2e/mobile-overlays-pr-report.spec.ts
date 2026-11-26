@@ -56,6 +56,45 @@ test('930px tablet drawer consumes browser Back without leaving Arc',async({page
   await expect(page.locator('.st-stage .st-kite-runtime')).toBeVisible();
 });
 
+test('iPhone Safari host shell and left drawer remain inside the live visible viewport',async({page})=>{
+  await page.addInitScript(()=>{
+    Object.defineProperty(navigator,'userAgent',{configurable:true,
+      value:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1'});
+  });
+  await page.setViewportSize({width:390,height:844});
+  await mockGuidelinesApp(page,'stellar',true,false,true);
+  await page.goto('/kite');
+  await expect(page.locator('html[data-sterling-ios]')).toHaveCount(1);
+  const shell=page.locator('.stellar-app');
+  await expect(shell).toBeVisible();
+  for(const size of [{width:390,height:844},{width:375,height:667},{width:844,height:390}]){
+    await page.setViewportSize(size);
+    await expect.poll(()=>shell.evaluate(el=>Math.round(el.getBoundingClientRect().height)))
+      .toBeLessThanOrEqual(size.height+2);
+    const width=await page.evaluate(()=>document.documentElement.scrollWidth);
+    expect(width).toBeLessThanOrEqual(size.width+2);
+    await page.getByRole('button',{name:'Open navigation'}).click();
+    const drawer=page.getByRole('dialog',{name:'SterlingHQ navigation'});
+    await expect(drawer).toBeVisible();
+    const box=await drawer.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThanOrEqual(-1);
+    expect(box!.x+box!.width).toBeLessThanOrEqual(size.width+2);
+    expect(box!.height).toBeLessThanOrEqual(size.height+2);
+    await drawer.getByRole('button',{name:'Close navigation'}).click();
+    await expect(drawer).toHaveCount(0);
+  }
+});
+
+test('non-iOS browser keeps the original shell without WebKit geometry overrides',async({page})=>{
+  await mockGuidelinesApp(page,'stellar',true,false,true);
+  await page.goto('/kite');
+  await expect(page.locator('html[data-sterling-ios]')).toHaveCount(0);
+  await expect(page.locator('.stellar-app')).toBeVisible();
+  expect(await page.locator('html').evaluate(el=>
+    el.style.getPropertyValue('--sterling-ios-visible-height'))).toBe('');
+});
+
 test('mobile chooser and isolated account pages stay within the header-safe viewport',async({page})=>{
   await mockGuidelinesApp(page,'light',false,false,true,{
     sterling_appearance_v1:JSON.stringify({base:'light',preset:'',interfaceGuidelines:true,startScreen:'chooser',motion:'off'}),

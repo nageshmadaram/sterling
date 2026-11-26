@@ -1731,3 +1731,60 @@ body .workspace-shell .workspace-header .workspace-wordmark > span.sterling-bran
     flex:0 0 auto !important;
   }
 }
+
+/* iPhone/iPad Safari layout correction. Android and desktop selectors unchanged.
+   Keep the same theme tokens and existing dock/navigation components. */
+@media (max-width:960px) {
+  html[data-sterling-ios] .stellar-app {
+    height:var(--sterling-ios-visible-height,100dvh);
+    max-height:var(--sterling-ios-visible-height,100dvh);
+  }
+  html[data-sterling-ios] .st-app-header {
+    padding-top:env(safe-area-inset-top,0px);
+  }
+  html[data-sterling-ios] .st-stage {
+    min-height:0;
+    min-width:0;
+    -webkit-overflow-scrolling:touch;
+  }
+  html[data-sterling-ios] :is(.st-drawer,.sterling-classic-nav-drawer) {
+    height:var(--sterling-ios-visible-height,100dvh);
+    max-height:var(--sterling-ios-visible-height,100dvh);
+    padding-top:max(12px,env(safe-area-inset-top,0px));
+    padding-bottom:max(16px,env(safe-area-inset-bottom,0px));
+    -webkit-overflow-scrolling:touch;
+  }
+  /* Safari zooms form fields smaller than 16px, displacing mobile overlays.
+     Preserve compact labels/buttons and every Android font size. */
+  html[data-sterling-ios] :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),textarea,select) {
+    font-size:max(16px,1em);
+  }
+}
+@media (max-width:900px) {
+  html[data-sterling-ios] .workspace-shell.is-kite {
+    height:var(--sterling-ios-visible-height,100dvh);
+    min-height:0;
+  }
+  html[data-sterling-ios] .workspace-shell.is-kite > .term-root {
+    height:auto!important;
+    flex:1 1 auto;
+    min-height:0;
+    max-height:100%;
+    overflow:hidden;
+  }
+  html[data-sterling-ios] .workspace-shell:not(.is-kite) {
+    min-height:var(--sterling-ios-visible-height,100dvh);
+  }
+  html[data-sterling-ios] body > .sterling-profile-modal > .sterling-mobile-sheet-panel.profile-panel,
+  html[data-sterling-ios] dialog.account-menu.sdl-account.sterling-account-sheet-modal > .account-menu-content.sterling-mobile-sheet-panel,
+  html[data-sterling-ios] .workspace-dialog.workspace-dialog-reference > .workspace-dialog-sheet.sterling-mobile-sheet-panel {
+    max-height:calc(var(--sterling-ios-visible-height,100dvh) - var(--sterling-sheet-top-clearance,56px) - 8px)!important;
+  }
+  html[data-sterling-ios] dialog.account-menu.sdl-account.sterling-account-sheet-modal[open],
+  html[data-sterling-ios] .workspace-dialog.workspace-dialog-reference.sterling-workspace-sheet-modal[open] {
+    max-height:calc(var(--sterling-ios-visible-height,100dvh) - var(--sterling-sheet-top-clearance,56px) - 8px)!important;
+  }
+  html[data-sterling-ios] :is(.sdl-surface--drawer.kite-sheet-panel,.kite-session-overlay .kite-session-panel.kite-sheet-panel) {
+    --kite-safe-height:calc(var(--sterling-ios-visible-height,100dvh) - 64px);
+  }
+}

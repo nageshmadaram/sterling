@@ -55,6 +55,79 @@ for(const kind of ['radio','tv'] as const)test(`${kind} opens its expanded playe
   }
 });
 
+// Regression: WebKit uses a shrinking visual viewport and safe-area insets,
+// while Android already has an accepted layout. Source/layout tests cannot
+// certify third-party live stream decoding on a physical iPhone.
+// Isolate each viewport in a newly created private media iframe. Resizing
+// the same iframe nine times made failures indistinguishable and could leave
+// stale browsing contexts after WebKit/Chromium media reinitialization.
+const iPhoneSpaceSizes=[
+  {width:320,height:568},{width:375,height:667},{width:390,height:844},
+  {width:430,height:932},{width:440,height:956},
+  {width:568,height:320},{width:667,height:375},
+  {width:844,height:390},{width:932,height:430},
+];
+for(const size of iPhoneSpaceSizes)test(`iPhone Space player fits ${size.width}x${size.height} without clipping`,async({page})=>{
+  await page.addInitScript(()=>{
+    Object.defineProperty(navigator,'userAgent',{configurable:true,
+      value:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1'});
+  });
+  await page.setViewportSize(size);
+  const frame=await openPlayer(page,'tv',{},true);
+  await expect(frame.locator('html[data-media-ios]')).toHaveCount(1);
+  const state=await frame.locator('html').evaluate(el=>({
+    height:Number.parseFloat((el as HTMLElement).style.getPropertyValue('--media-viewport-height')),
+    viewportWidth:window.innerWidth,viewportHeight:window.innerHeight
+  }));
+  expect(state.height).toBeGreaterThan(200);
+  expect(Math.abs(state.viewportWidth-size.width)).toBeLessThanOrEqual(2);
+  const rect=await frame.locator('#video-surface-card').boundingBox();
+  const now=await frame.locator('#tv-now-playing').boundingBox();
+  expect(rect).not.toBeNull();expect(now).not.toBeNull();
+  expect(now!.x).toBeGreaterThanOrEqual(-1);
+  expect(now!.x+now!.width).toBeLessThanOrEqual(size.width+2);
+  expect(now!.height).toBeLessThanOrEqual(size.height+2);
+  expect(rect!.x).toBeGreaterThanOrEqual(-1);
+  expect(rect!.x+rect!.width).toBeLessThanOrEqual(size.width+2);
+  expect(rect!.y).toBeGreaterThanOrEqual(-2);
+  expect(rect!.y+rect!.height).toBeLessThanOrEqual(size.height+3);
+  expect(await frame.locator('#tv-now-playing').evaluate(el=>el.scrollWidth<=el.clientWidth+2)).toBe(true);
+  if(size.width===390&&size.height===844){
+    await frame.locator('#tv-now-playing [data-tm-action="more"]').click();
+    const sheet=frame.locator('#tv-mobile-sheet.tm-sheet-open .tm-sheet-content');
+    await expect(sheet).toBeVisible();
+    const box=await sheet.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThanOrEqual(-1);
+    expect(box!.x+box!.width).toBeLessThanOrEqual(size.width+1);
+    expect(box!.y).toBeGreaterThanOrEqual(-1);
+    expect(box!.y+box!.height).toBeLessThanOrEqual(size.height+1);
+  }
+});
+
+test('iPhone Echo artwork and transport stay inside the safe portrait and landscape viewport',async({page})=>{
+  await page.addInitScript(()=>{
+    Object.defineProperty(navigator,'userAgent',{configurable:true,
+      value:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1'});
+  });
+  await page.setViewportSize({width:390,height:844});
+  const frame=await openPlayer(page,'radio',{},true);
+  await expect(frame.locator('html[data-media-ios]')).toHaveCount(1);
+  for(const size of [{width:320,height:568},{width:375,height:667},{width:390,height:844},{width:440,height:956},{width:568,height:320},{width:844,height:390},{width:932,height:430}]){
+    await page.setViewportSize(size);
+    const sheet=frame.locator('#mobile-player-sheet.drawer-visible');
+    const art=sheet.locator('.radio-mobile-art');
+    await expect(art).toBeVisible();
+    const a=await art.boundingBox(),b=await sheet.boundingBox();
+    expect(a).not.toBeNull();expect(b).not.toBeNull();
+    expect(a!.width).toBeGreaterThan(80);
+    expect(a!.x).toBeGreaterThanOrEqual(-1);
+    expect(a!.x+a!.width).toBeLessThanOrEqual(size.width+2);
+    expect(b!.height).toBeLessThanOrEqual(size.height+2);
+    expect(await sheet.evaluate(el=>el.scrollWidth<=el.clientWidth+2)).toBe(true);
+  }
+});
+
 test('Radio expanded player keeps artwork inside its stage on portrait phones',async({page})=>{
  await page.setViewportSize({width:393,height:844});
  const frame=await openPlayer(page,'radio',{},true);
@@ -1575,7 +1648,22 @@ for(const blocked of [false,true])test(`iPhone native TV HLS ${blocked?'offers t
     await expect.poll(async()=> (await calls()).length).toBeGreaterThan(beforeTap);
     expect((await calls()).at(-1)?.muted).toBe(false);
   } else {
-    const unmute=frame.getByRole('button',{name:'Unmute live TV'});
+    const unmute=frame.locator('#mobile-unmute-pill');
+    await expect(unmute).toHaveCount(1);
+    const diag=()=>frame.locator('body').evaluate(()=>{
+      const video=document.getElementById('video-player') as HTMLVideoElement;
+      const pill=document.getElementById('mobile-unmute-pill')!;
+      const record=window as any;
+      let engine={};
+      try{engine=record.eval('({generation:playbackGeneration,userPaused:tvUserPaused,hostActive:tvHostActive,preferenceMuted:preferredTvMuted})');}
+      catch(error){engine={diagnosticError:String(error)};}
+      return {muted:video.muted,paused:video.paused,source:video.src,
+        pillHidden:pill.classList.contains('hidden'),pillDisplay:getComputedStyle(pill).display,
+        playCalls:record.__iphoneNativeCalls,engine};
+    });
+    const firstState=await diag();
+    console.log('IPHONE_HLS_INITIAL_STATE='+JSON.stringify(firstState));
+    await expect.poll(async()=> (await diag()).pillHidden).toBe(false);
     await expect(unmute).toBeVisible();
     await unmute.click();
     await expect.poll(()=>frame.locator('#video-player').evaluate((video:HTMLVideoElement)=>video.muted)).toBe(false);
