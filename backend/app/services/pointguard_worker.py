@@ -17,6 +17,7 @@ from app.engines.pointguard.journal import Journal
 from app.engines.pointguard.risk import Risk
 from app.engines.pointguard.runtime import Runtime, Settings
 from app.engines.pointguard.scanner import Contract
+from app.engines.pointguard.universe import discover
 from app.services.exchanges.kite import ticker_manager as ticker
 from app.services.kite_engine.market_hours import session_phase
 
@@ -45,15 +46,42 @@ def _load(owner):
     for k in ("max_friction","trail_distance","adverse_points","round_trip_cost_inr"):
         s[k] = Decimal(str(s[k]))
     contracts = {}
-    for row in cfg["contracts"]:
-        row = dict(row)
-        row["expiry"] = date.fromisoformat(row["expiry"])
-        for k in ("strike","tick"):
-            row[k] = Decimal(str(row[k]))
-        c = Contract(**row)
-        if c.token in contracts:
-            raise ValueError("duplicate contract token")
-        contracts[c.token] = c
+    if "discovery" in cfg:
+        d = cfg["discovery"]
+        # Server-provisioned snapshot, never supplied through a client API.
+        # A live master/spot snapshot producer is separate from this loader.
+        with open(d["snapshot_path"],encoding="utf-8") as f:
+            snapshot = json.load(f)
+        master_date = date.fromisoformat(snapshot["master_date"])
+        spot_time = datetime.fromisoformat(snapshot["spot_observed_at"])
+        now = datetime.now(IST)
+        if spot_time.tzinfo is None or not 0 <= (now-spot_time).total_seconds() <= 60:
+            raise ValueError("reference spot snapshot is stale or future")
+        universe = discover(snapshot["nse_rows"],snapshot["nfo_rows"],snapshot["spots"],
+            session_date=s["session_date"],master_date=master_date,
+            min_lot=s.get("min_lot",1000),max_dte=d.get("max_dte",35),
+            strikes_per_side=d.get("strikes_per_side",2),max_tokens=d.get("max_tokens",512))
+        contracts = {x.token:x for x in universe.contracts}
+        cfg["stock_tokens"] = universe.stock_tokens
+        # Persist the exact selection and coverage, not just the source path.
+        cfg["contracts"] = [{**asdict(x),"expiry":x.expiry.isoformat(),
+                             "strike":str(x.strike),"tick":str(x.tick)}
+                            for x in universe.contracts]
+        cfg["discovery_evidence"] = {
+            "master_date":master_date.isoformat(),"spot_observed_at":spot_time.isoformat(),
+            "eligible_contracts":universe.eligible_contracts,
+            "eligible_stocks":universe.eligible_stocks,
+            "selected_contracts":len(contracts),"selected_stocks":len(universe.stock_tokens)}
+    else:
+        for row in cfg["contracts"]:
+            row = dict(row)
+            row["expiry"] = date.fromisoformat(row["expiry"])
+            for k in ("strike","tick"):
+                row[k] = Decimal(str(row[k]))
+            contract = Contract(**row)
+            if contract.token in contracts:
+                raise ValueError("duplicate contract token")
+            contracts[contract.token] = contract
     risk = Risk(Decimal(str(cfg["capital_inr"])),Decimal(str(cfg["daily_loss_limit_inr"])),
                 cfg["max_trades"])
     rt = Runtime(contracts,cfg["stock_tokens"],Settings(**s),risk)
