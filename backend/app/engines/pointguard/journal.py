@@ -50,6 +50,14 @@ class Journal:
             raise ValueError("missing authenticated scope")
         run = uuid.uuid4().hex
         with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            day = config.get("settings", {}).get("session_date")
+            if not isinstance(day, str):
+                raise ValueError("missing research session date")
+            for (old,) in db.execute("SELECT config FROM runs WHERE owner=? AND account=?",
+                                     (owner,account)):
+                if json.loads(old).get("settings", {}).get("session_date") == day:
+                    raise ValueError("Apex allows one paper run per account per session")
             db.execute("INSERT INTO runs(id,owner,account,config) VALUES(?,?,?,?)",
                        (run,owner,account,self.encode(config)))
         return run
