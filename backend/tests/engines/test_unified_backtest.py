@@ -595,3 +595,60 @@ def test_terminal_mark_retains_partial_cashflow_and_remaining_quantity(monkeypat
     assert position.modelled_equity_pnl_inr == pytest.approx(-20.0)
     assert result.metrics.net_pnl_inr == pytest.approx(-20.0)
     assert result.metrics.max_drawdown_inr >= 20.0
+
+@pytest.mark.parametrize("params,version,partial", [
+    ({"version": "v1_baseline"}, "v1_baseline", 0),
+    ({"strategy_version": None}, "v2_hardened", 1),
+    ({"strategy_version": "v2_hardened", "version": "v2_hardened"}, "v2_hardened", 1),
+])
+def test_sibling_adaptive_edge_version_controls_signal_and_scale_out(monkeypatch, params, version, partial):
+    """Retain #836's alias/exit parity regression using the current open-exposure contract."""
+    from app.engines.backtest import unified_engine as engine
+
+    def signal(df, strategy, effective):
+        assert strategy == "adaptive_edge"
+        assert effective["strategy_version"] == version
+        return _one_long_signal(df)
+
+    monkeypatch.setattr(engine, "generate_strategy_signals", signal)
+    bars = _controlled_candles()
+    bars[1].update(high=111.0, close=110.0)
+    for bar in bars[2:]:
+        bar.update(open=110.0, high=111.0, low=109.0, close=110.0)
+    req = _controlled_request().model_copy(update={
+        "strategy": "adaptive_edge", "strategy_params": params, "num_lots": 2, "trail_points": None,
+    })
+    result = engine.run_unified_backtest(bars, req)
+    assert not result.trades
+    assert len(result.open_positions) == 1
+    assert result.open_positions[0].partial_exit_qty == partial
+    assert result.open_positions[0].qty == 2 - partial
+
+
+@pytest.mark.parametrize("direction", ["LONG", "SHORT"])
+def test_sibling_option_opening_gap_ignores_future_bar_range(monkeypatch, direction):
+    """Retain #836's option-price causality regression under current timestamp semantics."""
+    from app.engines.backtest import unified_engine as engine
+
+    def signal(df, *_):
+        longs, shorts = _one_long_signal(df)
+        return (longs, shorts) if direction == "LONG" else (shorts, longs)
+
+    monkeypatch.setattr(engine, "generate_strategy_signals", signal)
+    req = _controlled_request().model_copy(update={
+        "contract_type": "options_atm", "stop_points": 2.0, "trail_points": None,
+    })
+    opening = 95 if direction == "LONG" else 105
+    trades = []
+    for later_range in (1, 45):
+        bars = _controlled_candles()
+        bars[13].update(open=opening, close=opening, high=opening + later_range, low=opening - later_range)
+        result = engine.run_unified_backtest(bars, req)
+        assert len(result.trades) == 1 and not result.open_positions
+        trades.append(result.trades[0])
+    assert trades[0].exit_price == trades[1].exit_price == opening
+    assert trades[0].exit_time_kind == trades[1].exit_time_kind == "BAR_OPEN"
+    assert trades[0].exit_reason == trades[1].exit_reason == "STOP_LOSS"
+    assert trades[0].gross_pnl == trades[1].gross_pnl
+    assert trades[0].friction_cost == trades[1].friction_cost
+
