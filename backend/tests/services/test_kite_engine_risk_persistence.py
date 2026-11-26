@@ -418,7 +418,7 @@ def test_authoring_refuses_corrupt_durable_config(uid):
     assert db.get_config_strict(key) == "{invalid"
 
 
-@pytest.mark.parametrize("failure", ["missing", "read_error"])
+@pytest.mark.parametrize("failure", ["missing", "read_error", "stale"])
 def test_initial_breaker_requires_verified_readback(uid, monkeypatch, failure):
     from app.services.simulation import halt
     seen = []
@@ -431,7 +431,8 @@ def test_initial_breaker_requires_verified_readback(uid, monkeypatch, failure):
 
     def write_then_fault(k, value):
         nonlocal written
-        original_write(k, value)
+        if k != key or failure != "stale":
+            original_write(k, value)
         if k == key:
             written = True
 
@@ -451,7 +452,8 @@ def test_initial_breaker_requires_verified_readback(uid, monkeypatch, failure):
     assert seen == [uid]
 
 
-def test_unconfirmed_peak_update_blocks_new_entries(uid, monkeypatch):
+@pytest.mark.parametrize("next_equity", [600_000.0, 440_000.0])
+def test_unconfirmed_peak_or_halt_update_blocks_new_entries(uid, monkeypatch, next_equity):
     from app.services.simulation import halt
     seen = []
     monkeypatch.setattr(halt, "engage_kill_switch",
@@ -465,7 +467,7 @@ def test_unconfirmed_peak_update_blocks_new_entries(uid, monkeypatch):
             original_write(k, value)
 
     monkeypatch.setattr(state.db, "set_config_strict", silently_lose_write)
-    assert state.drawdown_multiplier(uid, 600_000.0) == (
+    assert state.drawdown_multiplier(uid, next_equity) == (
         0.0, "storage_unavailable"
     )
     assert seen == [uid]
