@@ -1,0 +1,166 @@
+"""Automatic, single-session paper strategy over ordered capture frames.
+
+No broker execution authority. The caller supplies a verified universe and
+exchange-session admission. Missing quotes censor rather than fabricate fills.
+"""
+from collections import deque
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+
+from .entry import Rules, evaluate, continuation
+from .feed import pair
+from .momentum import features
+from .paper import Policy, Quote, Result, Status, replay
+from .risk import Risk
+from .scanner import assess
+
+
+@dataclass(frozen=True)
+class Settings:
+    session_date: date
+    rules: Rules
+    max_age_ms: int
+    max_exchange_age_ms: int
+    max_gap_ms: int
+    max_friction: Decimal
+    entry_delay_ms: int
+    exit_delay_ms: int
+    horizon_ms: int
+    trail_distance: Decimal
+    adverse_points: Decimal
+    round_trip_cost_inr: Decimal
+    min_lot: int = 1000
+    immediate_target: bool = False
+    max_path: int = 4096
+
+    def __post_init__(self):
+        for v in (self.max_age_ms,self.max_exchange_age_ms,self.max_gap_ms,
+                  self.entry_delay_ms,self.exit_delay_ms,self.horizon_ms,
+                  self.min_lot,self.max_path):
+            if type(v) is not int or v <= 0:
+                raise ValueError("invalid runtime limits")
+        if self.max_path > 4096:
+            raise ValueError("unbounded replay path")
+        Policy(1,self.entry_delay_ms,self.exit_delay_ms,self.horizon_ms,
+               self.max_gap_ms,Decimal(1),self.trail_distance,
+               self.adverse_points,self.round_trip_cost_inr,self.immediate_target)
+
+
+class Runtime:
+    def __init__(self, contracts, stocks, settings: Settings, risk: Risk):
+        self.contracts, self.stocks = dict(contracts), dict(stocks)
+        if (not self.contracts or any(k != c.token for k,c in self.contracts.items())
+                or any(c.underlying not in self.stocks for c in self.contracts.values())
+                or set(self.contracts) & set(self.stocks.values())):
+            raise ValueError("invalid stock-option universe")
+        self.s, self.risk = settings,risk
+        self.spots, self.hist, self.active = {},{},{}
+        self.epoch, self.last_seq = None,None
+        self.rejected, self.signals = 0,0
+
+    def _settle(self, token, result):
+        plan, policy, epoch, start, quotes = self.active.pop(token)
+        self.risk.settle(token,result)
+        return {"kind":"PAPER_RESULT","token":token,"signal_sequence":start[1],
+                "status":result.status.value,"reason":result.reason,
+                **{k:str(getattr(result,k)) if getattr(result,k) is not None else None
+                   for k in ("entry","exit","gross_points","net_inr")}}
+
+    def interrupt(self, reason):
+        events = []
+        for token in list(self.active):
+            plan,p,epoch,start,quotes = self.active[token]
+            r = replay(plan,token=token,epoch=epoch,signal_ms=start[0],quotes=quotes,policy=p)
+            if r.reason == "stream_ended":
+                r = Result(r.status,reason,r.entry)
+            events.append(self._settle(token,r))
+        self.hist.clear()
+        self.spots.clear()
+        return events
+
+    def consume(self, frame, *, admit_entries: bool):
+        if type(admit_entries) is not bool:
+            raise ValueError("explicit session admission required")
+        x = frame.snapshot
+        token = x.tick.get("instrument_token")
+        events = []
+        if self.last_seq is not None and frame.sequence <= self.last_seq:
+            raise ValueError("nonmonotonic capture sequence")
+        if self.epoch != x.epoch or (self.last_seq is not None and frame.sequence != self.last_seq+1):
+            events.extend(self.interrupt("feed_discontinuity"))
+        self.epoch,self.last_seq = x.epoch,frame.sequence
+        if token in self.stocks.values():
+            self.spots[token] = x
+            return events
+        c = self.contracts.get(token)
+        if c is None:
+            return events
+        s = self.s
+        held = token in self.active
+        try:
+            candidate = assess(c,x,stock_tokens=self.stocks,
+                session_date=s.session_date,active_epoch=x.epoch,
+                now_ms=x.received_ms,now_unix_ms=frame.received_unix_ms,
+                max_receipt_age_ms=s.max_age_ms,max_exchange_age_ms=s.max_exchange_age_ms,
+                capital_limit=Decimal("1e30") if held else self.risk.capital,
+                max_friction_points=Decimal("1e30") if held else s.max_friction,
+                min_lot=s.min_lot)
+        except ValueError:
+            self.rejected += 1
+            self.hist.pop(token,None)
+            if held:
+                events.extend(self.interrupt("unexecutable_depth"))
+            return events
+        m = None
+        try:
+            o = pair(candidate,x,self.spots[self.stocks[c.underlying]],
+                     stock_tokens=self.stocks,active_epoch=x.epoch,
+                     now_ms=x.received_ms,now_unix_ms=frame.received_unix_ms,
+                     max_spot_age_ms=s.max_age_ms,max_exchange_age_ms=s.max_exchange_age_ms)
+            h = self.hist.setdefault(token,deque(maxlen=3))
+            if h and not 0 < o.received_ms-h[-1].received_ms <= s.max_gap_ms:
+                h.clear()
+            h.append(o)
+            if len(h) == 3:
+                m = features(tuple(h),now_ms=x.received_ms,max_age_ms=s.max_age_ms,
+                             max_gap_ms=s.max_gap_ms,option_type=c.option_type)
+        except (KeyError,ValueError):
+            self.hist.pop(token,None)
+        if held:
+            plan,p,epoch,start,quotes = self.active[token]
+            if len(quotes) >= s.max_path:
+                return events+self.interrupt("path_limit")
+            quotes.append(Quote(token,x.epoch,x.received_ms,candidate.depth.buy_vwap,
+                                candidate.depth.sell_vwap,
+                                bool(admit_entries and m is not None and continuation(m))))
+            r = replay(plan,token=token,epoch=epoch,signal_ms=start[0],quotes=quotes,policy=p)
+            if r.reason != "stream_ended":
+                events.append(self._settle(token,r))
+            return events
+        if not admit_entries or m is None or self.risk.halted:
+            return events
+        decision = evaluate(candidate,m,s.rules)
+        if not decision.eligible:
+            self.rejected += 1
+            return events
+        plan = decision.hypothetical_plan
+        p = Policy(c.lot_size,s.entry_delay_ms,s.exit_delay_ms,s.horizon_ms,
+                   s.max_gap_ms,plan.entry,s.trail_distance,s.adverse_points,
+                   s.round_trip_cost_inr,s.immediate_target)
+        reserve = plan.entry*c.lot_size+s.round_trip_cost_inr
+        if not self.risk.admit(token,c.underlying,reserve):
+            self.rejected += 1
+            return events
+        self.active[token] = (plan,p,x.epoch,(x.received_ms,frame.sequence),[])
+        self.signals += 1
+        events.append({"kind":"PAPER_SIGNAL","token":token,"symbol":c.symbol,
+                       "signal_sequence":frame.sequence,"entry_cap":str(plan.entry),
+                       "initial_stop":str(plan.initial_stop),"target":str(plan.first_target)})
+        return events
+
+    def status(self):
+        return {"signals":self.signals,"rejected":self.rejected,
+                "active_paths":len(self.active),"reserved_positions":len(self.risk.reservations),
+                "net_inr":str(self.risk.realized),"halted":self.risk.halted,
+                "admissions":self.risk.trades,"last_sequence":self.last_seq}
