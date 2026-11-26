@@ -107,7 +107,20 @@ async def _arm(monkeypatch, uid, client):
     async def subscribe(*_a, **_k):
         return None
 
+    # Halt attribution is the subject; supply explicit admitted quote/capital evidence.
+    import time
+    from unittest.mock import AsyncMock
+    from app.services.kite_engine import execution_evidence
+    from app.services.simulation import quotes
+    from app.services.simulation.identity import owner_uid
+    admitted_source = SimpleNamespace(owner=owner_uid(uid), book=AsyncMock(return_value=
+        SimpleNamespace(quote_ts=time.time(), ltp=100.0, bid=99.95, ask=100.0, ask_qty=1000)))
+    monkeypatch.setattr(client, "market_data_source", admitted_source, raising=False)
+    monkeypatch.setattr(quotes, "QuoteSource", lambda *a, **k: admitted_source)
+    monkeypatch.setattr(execution_evidence, "entry_evidence", AsyncMock(return_value=
+        execution_evidence.EntryEvidence(100.0, 100.3, 99.7, 10, 0.05)))
     from app.services import canonical_fill_reconciliation, canonical_strategy_entry
+    monkeypatch.setattr(canonical_strategy_entry, "available_entry_capital", AsyncMock(return_value=1000000.0))
     cfg = GammaMoveConfig(execution_lots=1, stop_mode="both").validate()
     monkeypatch.setattr(gr, "session_for", lambda *_a, **_k: SimpleNamespace(
         signals={sig.id: sig}, note=lambda kind, message: None, cfg=cfg, subscribed=set()))

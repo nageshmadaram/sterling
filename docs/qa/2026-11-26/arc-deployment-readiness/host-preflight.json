@@ -1,0 +1,58 @@
+{
+  "checked_at_utc": "2026-11-26T06:00:51.326284+00:00",
+  "authorization": {
+    "development_deployment": true,
+    "ci_cd_waived": true,
+    "independent_review_waived": true,
+    "live_trading_activation": false
+  },
+  "backend_running_sha": "da35478086d324173b2033c01e79681c234f8845",
+  "candidate_parent_sha": "3b7eb08e7a252f527ff65523056e932600d5338e",
+  "frontend_only_compatibility": {
+    "passed": false,
+    "reason": "SOURCE_OR_CONTRACT_CHANGED_backend"
+  },
+  "publisher_preflight": {
+    "exit_code": 2,
+    "reason": "Less than 2 GiB free; leave existing release running",
+    "free_bytes": 1353113600,
+    "minimum_free_bytes": 2147483648
+  },
+  "rollback": {
+    "backup_date": "2026-11-25",
+    "backup_sha": "da35478086d324173b2033c01e79681c234f8845",
+    "restore_status": "FAILED",
+    "failures": [
+      "prospective_main.db checksum mismatch",
+      "snapback_observations.db checksum mismatch",
+      "snapback_observations.db.sha256 checksum mismatch"
+    ]
+  },
+  "exposure": {
+    "local_open_positions": 0,
+    "local_unresolved_intents": 0,
+    "broker_inventory": "UNKNOWN",
+    "reason": "Kite session missing or expired; no access_token"
+  },
+  "controls_preserved": {
+    "safe_mode": "SAFE_MODE",
+    "global_operator_state": "HALTED",
+    "global_initialized": 1
+  },
+  "deployment_performed": false,
+  "public_health": {
+    "url": "https://www.sterlinghq.me/__sterling_web_health",
+    "ready": true,
+    "sha_provided": false
+  },
+  "tracking": {
+    "saved_todo_id": "f4b6a29494f7",
+    "read_back": true
+  },
+  "economic_evidence": {
+    "new_qualifying_receipts": 0,
+    "economic_acceptance": "0/4",
+    "formal_acceptance": "0/61",
+    "note": "No newly recovered authentic frozen native/forward dataset or qualifying acceptance receipt. Read-only host inspection does not authenticate market outcomes."
+  }
+}

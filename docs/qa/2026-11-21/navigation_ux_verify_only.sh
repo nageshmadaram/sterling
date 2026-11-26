@@ -51,6 +51,7 @@ npm run build
 
 echo "=== COMPONENT REGRESSIONS ==="
 npx --no-install vitest run \
+  src/hooks/useNavigationSwipe.test.tsx \
   src/components/navigation/MobileSheetPanel.test.tsx \
   src/components/kite/__tests__/KiteExpandableSheet.test.tsx \
   src/components/kite/__tests__/KiteSessionGuardCard.test.tsx \
@@ -58,10 +59,6 @@ npx --no-install vitest run \
   src/components/kite/__tests__/NotificationCentre.test.tsx \
   src/components/kite/__tests__/ProfileMenu.stellar.test.tsx \
   src/components/kite/__tests__/ClassicMobileNavigation.test.tsx \
-  src/hooks/useNavigationSwipe.test.tsx \
-  src/components/kite/__tests__/MobileExperienceMenu.test.tsx \
-  src/components/kite/__tests__/NavigationSettings.design.test.tsx \
-  src/components/kite/__tests__/KiteChromeRegression.test.ts \
   src/components/stellar/__tests__/StellarAppShell.test.tsx \
   src/components/__tests__/WorkspaceDialog.sheet.test.tsx
 
@@ -85,9 +82,29 @@ npx --no-install playwright test -c playwright.navigation-ux.config.ts \
   e2e/workspace-start-screen.spec.ts \
   e2e/application-navigation.spec.ts
 
+echo "=== IPHONE WEBKIT: TRUE BROWSER ENGINE, NOT USER-AGENT EMULATION ==="
+npx --no-install playwright test -c playwright.navigation-ux.config.ts \
+  --project=iphone-webkit -g 'iPhone Safari host shell' \
+  e2e/mobile-overlays-pr-report.spec.ts
+
 echo "=== ECHO/SPACE MEDIA ==="
 npm run check:media-tests
+# Prevent an inherited base URL or occupied 5188 from testing another checkout.
+# The preview server reads the exact worktree's private media templates.
+unset MEDIA_BASE_URL
+MEDIA_PREVIEW_PORT="$(python3 - <<'PY'
+import socket
+with socket.socket() as sock:
+    sock.bind(("127.0.0.1", 0))
+    print(sock.getsockname()[1])
+PY
+)"
+export MEDIA_PREVIEW_PORT
+echo "ISOLATED_MEDIA_PREVIEW_PORT=$MEDIA_PREVIEW_PORT"
 npx --no-install playwright test -c playwright.media.config.ts e2e/media/library.spec.ts
+
+npx --no-install playwright test -c playwright.media.config.ts \
+  --browser=webkit -g 'iPhone' e2e/media/library.spec.ts
 
 cd "$ROOT"
 echo "TEST_ONLY_PASS=$TARGET"

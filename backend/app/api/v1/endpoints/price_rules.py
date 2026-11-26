@@ -20,6 +20,9 @@ class Draft(BaseModel):
     max_slippage_pct: float=Field(default=2.0,gt=0,le=10,allow_inf_nan=False)
     entry_timeout_s: float=Field(default=10.0,ge=2,le=120,allow_inf_nan=False)
 
+class EditDraft(Draft):
+    revision: int=Field(ge=1,strict=True)
+
 class Command(BaseModel):
     revision: int=Field(ge=1)
     action: Literal["arm","pause","cancel"]
@@ -86,6 +89,11 @@ async def set_enabled(body:EnabledCommand,user:UserContext=Depends(get_current_u
 @router.post("/plans")
 async def create(body:Draft,user:UserContext=Depends(get_current_user)):
     try:return await runtime.create(uid(user),body.model_dump())
+    except Exception as exc:raise fail(exc) from exc
+
+@router.put("/plans/{rule_id}")
+async def edit(rule_id:str,body:EditDraft,user:UserContext=Depends(get_current_user)):
+    try:return await runtime.edit(uid(user),rule_id,body.revision,body.model_dump(exclude={"revision"}))
     except Exception as exc:raise fail(exc) from exc
 
 @router.post("/plans/{rule_id}/command")

@@ -147,7 +147,7 @@ it('preserves a selected photo and mounted workspace through a transient policy 
   const client = show(policy);
   fireEvent.click(await screen.findByRole('link', { name: /^(?:Open Kite|Kite Markets, portfolios and trading)$/ }));
   await screen.findByText('Kite runtime mounted');
-  act(() => window.dispatchEvent(new Event('sterling-open-profile')));
+  act(() => window.dispatchEvent(new CustomEvent('sterling-open-profile',{detail:{section:'profile'}})));
   fireEvent.change(await screen.findByLabelText('Choose profile picture'), {
     target: { files: [new File(['synthetic photo'], 'portrait.png', { type: 'image/png' })] },
   });

@@ -20,6 +20,7 @@ export default defineConfig({
   projects:[
     {name:'mobile-chromium',use:{...devices['Pixel 5']}},
     {name:'desktop-chromium',use:{...devices['Desktop Chrome']}},
+    {name:'iphone-webkit',use:{...devices['iPhone 13']},testMatch:'**/mobile-overlays-pr-report.spec.ts'},
   ],
   // Specs call serveStellarBuild(page) and mock all app APIs.
 });

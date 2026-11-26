@@ -340,3 +340,37 @@ def test_signal_reasons_only_claim_enabled_confirmation(monkeypatch, ema_on, adx
     if adx_on or cutoff < 25.:
         assert f"{cutoff:g}" in reasons
     assert "Closed candle confirms reversal inside the Bollinger band" in reasons
+
+
+@pytest.mark.parametrize("key", ["use_pcr_filter", "use_oi_filter", "use_vwap_filter"])
+def test_unsupported_filters_never_silently_replay_baseline(key):
+    bars = setup()
+    now = bars.time[-1] + 60
+    assert intraday.evaluate_intraday(bars, CFG, asof=now)
+    cfg = replace(CFG, **{key: True})
+    assert intraday.unsupported_entry_filters(cfg) == [key]
+    assert intraday.evaluate_intraday(bars, cfg, asof=now) == []
+    with pytest.raises(ValueError, match=key):
+        replay(bars, bars, cfg)
+
+
+@pytest.mark.parametrize("enabled,cutoff,strength,allowed", [
+    (False, 24, 25, False), (False, 24, 24, True),
+    (False, 25, 40, True), (False, 40, 41, True),
+    (True, 25, 25, True), (True, 25, 26, False),
+    (True, 40, 40, True), (True, 40, 41, False),
+    (True, 25, float("nan"), False),
+])
+def test_adx_effective_threshold_boundaries(monkeypatch, enabled, cutoff, strength, allowed):
+    bars = setup()
+    monkeypatch.setattr(intraday, "adx", lambda *a: np.full(len(bars), strength))
+    cfg = replace(CFG, use_adx_filter=enabled, scalp_max_adx=cutoff)
+    assert bool(intraday.evaluate_intraday(bars, cfg, asof=bars.time[-1] + 60)) == allowed
+
+
+@pytest.mark.parametrize("key", ["use_adx_filter", "use_ema_confirmation", "use_pcr_filter",
+                                 "use_oi_filter", "use_vwap_filter"])
+def test_filter_switches_change_non_swing_rule_identity(key):
+    from app.engines.snapback.lanes import lane_rule_hash
+    for mode in ("ultra_scalping", "scalping", "intraday", "overnight"):
+        assert lane_rule_hash(mode, CFG) != lane_rule_hash(mode, replace(CFG, **{key: True}))

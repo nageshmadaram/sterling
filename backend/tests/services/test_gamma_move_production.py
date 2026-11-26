@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
+from freezegun import freeze_time
 
 from app.engines.gamma_move import (
     GammaMoveConfig,
@@ -546,7 +547,12 @@ async def test_paper_intraday_entry_routes_through_canonical_authority(monkeypat
 
 
 @pytest.mark.asyncio
+@freeze_time("2026-10-05 05:30:00+00:00", real_asyncio=True)
 async def test_live_entry_reports_failure_when_broker_protection_is_unconfirmed(monkeypatch):
+    from app.services.simulation import quotes as market_quotes
+    quote_type = market_quotes.QuoteSource
+    monkeypatch.setattr(market_quotes, "QuoteSource", lambda *a, **k:
+        quote_type(*a, wall_clock=lambda: datetime.now(timezone.utc).timestamp(), **k))
     cfg = GammaMoveConfig(execution_lots=1, stop_mode="both").validate()
     sig = signal(tier=TIER_ENTRY, dte=1)
     notes = []
@@ -560,6 +566,23 @@ async def test_live_entry_reports_failure_when_broker_protection_is_unconfirmed(
     class LiveClient:
         _is_paper = False
         _account_id = "acct-live"
+
+        async def search_instruments(self, symbol, exchange, limit):
+            return [{"tradingsymbol": symbol, "exchange": exchange, "lot_size": 10,
+                     "tick_size": 0.05, "expiry": "2026-10-29",
+                     "instrument_token": 222, "instrument_type": "CE", "name": "RELIANCE", "strike": 3000.0}]
+
+        async def get_quote(self, keys):
+            now = datetime.now(timezone.utc)
+            return {key: {"last_price": 100.0, "timestamp": now, "last_trade_time": now,
+                          "depth": {"buy": [{"price": 99.95, "quantity": 1000}],
+                                    "sell": [{"price": 100.0, "quantity": 1000}]}}
+                    for key in keys}
+
+        async def get_margins(self, segment=None):
+            equity = {"available": {"live_balance": 1000000.0}}
+            return equity if segment == "equity" else {"equity": equity}
+
 
     async def client(_uid):
         return LiveClient()

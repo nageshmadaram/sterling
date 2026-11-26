@@ -359,3 +359,87 @@ def _admin_switches_daily_loss_off_today(uid):
     _db.set_config(f"daily_loss_ceiling_{uid}", _json.dumps({
         "enabled": True, "soft_warn_inr": -1000.0, "hard_halt_inr": -1500.0, "flatten_on_breach": False,
         "disabled_until_ms": int(_time.time() * 1000) + 3_600_000}))
+
+
+@pytest.mark.asyncio
+async def test_preset_preserves_unrelated_fields_and_tighter_limits():
+    from app.api.v1.endpoints.kite_engine import apply_production_config
+    user = _MockUser("preset-preserve-user")
+    before = EngineConfigModel(auto_execute=False, engine_enabled=False, scan_stock_contracts=False,
+                               scan_all_stocks=False, risk_pct=0.5, max_lots=2,
+                               max_daily_loss_pct=0.5, adx_min=35, time_stop_bars=12,
+                               block_entry_minutes_before_close=30)
+    state.set_config(user.user_id, before)
+    applied = await apply_production_config(user=user)
+    for name in ("auto_execute", "engine_enabled", "scan_stock_contracts", "scan_all_stocks",
+                 "risk_pct", "max_lots", "max_daily_loss_pct", "adx_min", "time_stop_bars",
+                 "block_entry_minutes_before_close", "vehicle", "horizon_mode"):
+        assert getattr(applied, name) == getattr(before, name)
+    assert applied.stop_mode == "both"
+    assert applied.wire_risk_infra is True
+
+
+@pytest.mark.asyncio
+async def test_preset_refuses_armed_config_without_write():
+    from fastapi import HTTPException
+    from app.api.v1.endpoints.kite_engine import apply_production_config
+    user = _MockUser("preset-armed-user")
+    before = state.set_config(user.user_id, EngineConfigModel(auto_execute=True))
+    with pytest.raises(HTTPException) as error:
+        await apply_production_config(user=user)
+    assert error.value.status_code == 409
+    assert state.get_config(user.user_id) == before
+
+
+@pytest.mark.asyncio
+async def test_preset_refuses_stale_cached_config():
+    from fastapi import HTTPException
+    from app.api.v1.endpoints.kite_engine import apply_production_config
+    from app.services import db
+    user = _MockUser("preset-stale-user")
+    before = state.set_config(user.user_id, EngineConfigModel(risk_pct=0.8))
+    newer = before.model_copy(update={"risk_pct": 0.4})
+    key = f"kite_engine_config_{user.user_id}"
+    db.set_config_strict(key, newer.model_dump_json())
+    with pytest.raises(HTTPException) as error:
+        await apply_production_config(user=user)
+    assert error.value.status_code == 409
+    assert EngineConfigModel.model_validate_json(db.get_config_strict(key)) == newer
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("capital", [float("nan"), float("inf"), True])
+async def test_readiness_never_certifies_invalid_capital(monkeypatch, capital):
+    from types import SimpleNamespace
+    from app.services.exchanges.kite import accounts, auth
+
+    uid = "invalid-capital-readiness"
+    monkeypatch.setattr(accounts, "get_active", lambda _: SimpleNamespace(
+        id="acct", label="Live", is_paper=False, has_credentials=True, kite_user_id="KU1"))
+    monkeypatch.setattr(auth, "ensure_session", AsyncMock(return_value=SimpleNamespace(
+        connected=True, user_name="Trader", expires_at_ms=9999999999999)))
+    monkeypatch.setattr(service, "available_fo_capital", AsyncMock(return_value=capital))
+    report = await service.check_live_readiness(object(), uid)
+    assert report["checks"]["capital"]["status"] == "blocked"
+    assert report["ready_for_live"] is False
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("available,expected", [
+    ({"live_balance": True}, 0.0),
+    ({"live_balance": 0, "cash": 10000}, 0.0),
+    ({"live_balance": float("nan")}, 0.0),
+    ({"live_balance": float("inf")}, 0.0),
+    ({"live_balance": -10}, 0.0),
+    ({"live_balance": 1200}, 1200.0),
+    ({"cash": "1200.25"}, 1200.25),
+    ({"live_balance": None, "cash": 100}, 0.0),
+    ({"live_balance": "bad"}, 0.0),
+    ({"cash": True}, 0.0),
+])
+async def test_available_capital_rejects_invalid_or_nonpositive_evidence(available, expected):
+    from types import SimpleNamespace
+
+    client = SimpleNamespace(get_margins=AsyncMock(return_value={"available": available}))
+    assert await service.available_fo_capital(client) == expected
+    client.get_margins.assert_awaited_once_with("equity")

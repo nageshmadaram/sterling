@@ -124,7 +124,7 @@ it('uses the mobile hierarchy trigger and SterlingHQ wordmark without replacing 
   expect(trigger).toHaveAttribute('aria-expanded','true');
 });
 
-it('renders desktop navigation trigger before branding and never repeats account links in the left sidebar',()=>{
+it('keeps desktop navigation separate from account actions and preserves wordmark order',()=>{
   render(shell());
   const header=screen.getByRole('banner');
   const trigger=within(header).getByRole('button',{name:'Collapse navigation'});

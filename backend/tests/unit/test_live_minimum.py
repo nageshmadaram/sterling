@@ -157,3 +157,41 @@ class TestTheSystemStateInputs:
             is_averaging_down=False, envelope=ENVELOPE)
         assert verdict.allowed is False
         assert len(verdict.blockers) == 9
+
+
+@pytest.mark.parametrize("field", [
+    "lane_permission", "release_certification", "account_binding", "safety_state",
+    "recovery_state", "broker_session", "market_freshness",
+])
+@pytest.mark.parametrize("value", [1, "false"])
+def test_nonboolean_readiness_is_not_authority(field, value):
+    assert not check_order(**_order(**{field: value})).allowed
+
+
+@pytest.mark.parametrize("changes", [
+    {"daily_loss_remaining": float("nan")},
+    {"daily_loss_remaining": float("inf")},
+    {"daily_loss_remaining": True},
+    {"daily_loss_remaining": "2000"},
+    {"unresolved_exposure": False},
+    {"unresolved_exposure": 0.0},
+    {"is_averaging_down": 0},
+    {"is_averaging_down": ""},
+    {"quantity": 75.0},
+    {"quantity": True, "minimum_executable_quantity": 1},
+    {"quantity": 1, "minimum_executable_quantity": True},
+    {"minimum_executable_quantity": 75.0},
+    {"quantity": "75"},
+    {"quantity": 0, "max_lots": None},
+    {"quantity": 75.5, "max_lots": None},
+    {"order_value": 10**400},
+    {"max_lots": True},
+    {"max_lots": 1.0},
+])
+def test_malformed_risk_evidence_refuses_without_exception(changes):
+    assert not check_order(**_order(**changes)).allowed
+
+
+def test_explicit_uncapped_lot_policy_preserves_positive_integer_quantity():
+    assert check_order(**_order(quantity=150, max_lots=None,
+                                minimum_executable_quantity=None)).allowed

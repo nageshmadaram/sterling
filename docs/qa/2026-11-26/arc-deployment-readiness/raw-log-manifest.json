@@ -1,0 +1,47 @@
+[
+  {
+    "name": "frontend-full-release-verified.log",
+    "raw_bytes": 18559,
+    "sha256": "b900791c9ea8fb073796287ca7279a4ba5382082fb0265213a88dcd5c2b800eb"
+  },
+  {
+    "name": "frontend-build-deploy-final.log",
+    "raw_bytes": 24811,
+    "sha256": "8fc8b315477488e8639e8dafa42a2c4cd35680665642834723ff48cbbcc2ad68"
+  },
+  {
+    "name": "browser-arc-verified.log",
+    "raw_bytes": 2530,
+    "sha256": "2d6ca1dc6b30bd521778ef7faa3675d3fe0506e2a0c8829a1c1031142bd97eaa"
+  },
+  {
+    "name": "frontend-full-deploy-candidate.log",
+    "raw_bytes": 240479,
+    "sha256": "49863ebd0a2ca73e90d05c9a877f6ff5a3d5bae40149dceef422b794abc05cca"
+  },
+  {
+    "name": "frontend-full-deploy-final.log",
+    "raw_bytes": 239577,
+    "sha256": "a8ebdb608e3e51448431bd19da2cc69c5294b2e2eec6d19117a3d81155c5a9a4"
+  },
+  {
+    "name": "frontend-build-deploy-candidate.log",
+    "raw_bytes": 15227,
+    "sha256": "7d0bcb33574c929ba71e23729f5bc25c8d0543757145b8bc05cf8a777994889f"
+  },
+  {
+    "name": "host-restore-check.log",
+    "raw_bytes": 370,
+    "sha256": "897b76a5671febedad346efeede35767e12bc66c7ecba5c81a0960957f72210d"
+  },
+  {
+    "name": "host-publication-preflight.log",
+    "raw_bytes": 62,
+    "sha256": "568200956d830cc7500b40e39bc1bcd60112023674642e04b2a0411de4a06b80"
+  },
+  {
+    "name": "secret-scan-release.log",
+    "raw_bytes": 32,
+    "sha256": "c2d56a8f417b06f100be4cd3774762ad94861000892b6467e0c8227f8a05402f"
+  }
+]

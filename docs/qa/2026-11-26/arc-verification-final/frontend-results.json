@@ -1,0 +1,47 @@
+{
+  "source_sha": "473162cc724507401467f100a56192da1a58eb3b",
+  "baseline_sha": "b535eca9bbcfc840f6f421404b0b447d9b925552",
+  "summary": [
+    "Test Files  13 failed | 432 passed (445)",
+    "Tests  31 failed | 4065 passed (4096)",
+    "Duration  79.06s (environment 40%, tests 39%, import 8%, transform 6%, setup 6%, worker 1%)"
+  ],
+  "remaining_failures": [
+    "src/components/auth/__tests__/SterlingPublicFrame.test.tsx > keeps the classic presentation for login, MFA and recovery",
+    "src/components/auth/__tests__/SterlingPublicFrame.test.tsx > keeps the experience presentation for login, MFA and recovery",
+    "src/components/kite/__tests__/ExperienceFeatures.test.tsx > Experience controls > cancels cropping without replacing the current picture",
+    "src/components/kite/__tests__/ExperienceFeatures.test.tsx > Experience controls > edits a picture with a grid, circular preview and zoom before saving",
+    "src/components/kite/__tests__/ExperienceFeatures.test.tsx > Experience controls > rejects unsupported and oversized profile pictures without changing the preview",
+    "src/components/kite/__tests__/ExperienceFeatures.test.tsx > Experience controls > removes a saved profile picture only after Save profile",
+    "src/components/kite/__tests__/KiteChromeRegression.test.ts > keeps Profile & Security visible, scrollable and functional on mobile",
+    "src/components/kite/__tests__/KiteSessionGuardCard.test.tsx > KiteSessionGuard floating card popover > explains a broker open position and never bypasses protected Kite logout",
+    "src/components/kite/__tests__/KiteSessionGuardCard.test.tsx > KiteSessionGuard floating card popover > refuses to offer opt-out if broker holdings are unknown, preserving signout",
+    "src/components/kite/__tests__/MobileExperienceMenu.test.tsx > separates account options from the navigation drawer",
+    "src/components/kite/__tests__/ProfileMenu.media.test.tsx > profile modal interaction shield > defers illustrated-avatar persistence until the backend confirms profile save",
+    "src/components/kite/__tests__/ProfileMenu.media.test.tsx > profile modal interaction shield > does not record an unsaved avatar when profile is closed",
+    "src/components/kite/__tests__/ProfileMenu.media.test.tsx > profile modal interaction shield > keeps accessible tab targets valid for every account section",
+    "src/components/kite/__tests__/ProfileMenu.media.test.tsx > profile modal interaction shield > rejects an avatar preference when a legacy backend does not echo the saved photo",
+    "src/components/kite/__tests__/ProfileMenu.media.test.tsx > profile modal interaction shield > requires confirmation before revoking every device session",
+    "src/components/kite/__tests__/WorkspaceInformationWindow.test.tsx > does not occupy a permanent status row; opens one shared read-only window",
+    "src/components/kite/__tests__/WorkspaceInformationWindow.test.tsx > places PCR freshness in the same window and never represents historical as live",
+    "src/components/kite/__tests__/WorkspaceInformationWindow.test.tsx > reads historical PCR provenance from the footer even without a mounted PCR desk",
+    "src/components/navigation/MobileSheetPanel.test.tsx > shared mobile sheet geometry > collapses an expanded sheet first; only a second long pull from Peek can request dismissal",
+    "src/pages/__tests__/SimpleTerminal.tv.test.tsx > Sterling Spectrum navigation and Home > does not open hidden KITE after refresh when only TV and Radio are selected",
+    "src/pages/__tests__/SimpleTerminal.tv.test.tsx > Sterling Spectrum navigation and Home > matches the shared 56px Echo and Space header scale and brand typography",
+    "src/pages/__tests__/SimpleTerminal.tv.test.tsx > Sterling Spectrum navigation and Home > opens configured KITE Home from TV and dismisses overlays",
+    "src/pages/__tests__/SimpleTerminal.tv.test.tsx > Sterling Spectrum navigation and Home > starts with one KITE toggle and a clickable Sterling Home",
+    "src/pages/__tests__/SimpleTerminal.tv.test.tsx > Sterling Spectrum navigation and Home > uses a configured TV landing tab and home setting",
+    "src/pages/__tests__/SimpleTerminal.tv.test.tsx > Sterling Spectrum navigation and Home > uses the Radio header tab and can set Radio as Home",
+    "src/pages/__tests__/WorkspaceRouter.test.tsx > preserves a selected photo and mounted workspace through a transient policy poll failure",
+    "tests/mediaExports.test.ts > keeps universal Surprise synchronized across TV and Radio deployment artifacts",
+    "tests/mediaExports.test.ts > regenerates hosted and standalone media artifacts without accumulating changes",
+    "tests/sdl.test.ts > Sterling Design Language foundations > raw design literals in app code only go down (ratchet)",
+    "tests/tvIntegrationSecurity.test.ts > Sterling TV static integration safety > embeds the same mobile UI assets in the standalone and published players",
+    "tests/tvIntegrationSecurity.test.ts > Sterling TV static integration safety > keeps user-configured KITE home, mobile search and ticker visible"
+  ],
+  "candidate_only_failures": [],
+  "resolved_baseline_failures": [
+    "config-tests/nginxCsp.test.ts > nginx Content-Security-Policy > allows every inline bootstrap script by exact hash"
+  ],
+  "raw_sha256": "10bb7234047b85c4d5154918d3b086d0328213ba76c80d90670c5f52280c8c91"
+}

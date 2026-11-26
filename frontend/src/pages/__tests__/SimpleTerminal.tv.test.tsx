@@ -81,7 +81,7 @@ describe('Sterling Spectrum navigation and Home', () => {
     expect(row).toHaveStyle({height:'56px',minHeight:'56px',padding:'0px 16px'});
     const style=document.createElement('style');style.textContent=workspaceCss;document.head.appendChild(style);
     try {
-      const home=screen.getByRole('button',{name:'SterlingHQ Home'});
+      const home=screen.getByRole('button',{name:'SterlingHQ choose workspace'});
       expect(home).toHaveClass('sterling-home-button','workspace-wordmark');
       const title=Array.from(home.querySelectorAll('span'))
         .find(node=>node.textContent?.trim()==='SterlingHQ');
@@ -96,7 +96,7 @@ describe('Sterling Spectrum navigation and Home', () => {
 
   it('starts with one KITE toggle and a clickable Sterling Home', () => {
     render(<SimpleTerminal />);
-    expect(screen.getByRole('button',{name:'SterlingHQ Home'})).toBeInTheDocument();
+    expect(screen.getByRole('button',{name:'SterlingHQ choose workspace'})).toBeInTheDocument();
     expect(screen.getByTestId('spectrum-active-label')).toHaveTextContent('Kite');
     expect(screen.getByTestId('spectrum-active-label').tagName).toBe('SPAN');
     expect(screen.getByRole('button',{name:'Switch workspace from Kite'})).toBeInTheDocument();
@@ -190,7 +190,7 @@ describe('Sterling Spectrum navigation and Home', () => {
     fireEvent.click(screen.getByTestId('spectrum-tv-tab'));
     const homeClose=vi.fn();
     window.addEventListener('sterling-home',homeClose);
-    fireEvent.click(screen.getByRole('button',{name:'SterlingHQ Home'}));
+    fireEvent.click(screen.getByRole('button',{name:'SterlingHQ choose workspace'}));
     expect(homeClose).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('kite-trading-docks')).toBeVisible();
     expect(useViewStore.getState().view).toBe('live');
@@ -224,7 +224,7 @@ describe('Sterling Spectrum navigation and Home', () => {
     expect(screen.getByTestId('spectrum-active-label')).toHaveTextContent('Space');
     expect(screen.getByTestId('spectrum-active-label').tagName).toBe('SPAN');
     expect(screen.queryByRole('button',{name:'Space'})).toBeNull();
-    fireEvent.click(screen.getByRole('button',{name:'SterlingHQ Home'}));
+    fireEvent.click(screen.getByRole('button',{name:'SterlingHQ choose workspace'}));
     expect(screen.getByTestId('fake-tv-content')).toBeInTheDocument();
   });
 
@@ -243,7 +243,7 @@ describe('Sterling Spectrum navigation and Home', () => {
     render(<SimpleTerminal />);
     expect(screen.getByTestId('fake-radio-content')).toBeInTheDocument();
     // The STERLING logo always opens KITE while KITE is enabled, whatever Home is set to.
-    fireEvent.click(screen.getByRole('button',{name:'SterlingHQ Home'}));
+    fireEvent.click(screen.getByRole('button',{name:'SterlingHQ choose workspace'}));
     expect(screen.getByTestId('kite-trading-docks')).toBeVisible();
     fireEvent.click(screen.getByTestId('spectrum-radio-tab'));
     expect(screen.getByTestId('fake-radio-content')).toBeInTheDocument();
@@ -272,7 +272,7 @@ describe('Sterling Spectrum navigation and Home', () => {
     render(<SimpleTerminal />);
     expect(screen.getByTestId('fake-tv-content')).toBeInTheDocument();
     // TV is where the app starts; the STERLING logo opens KITE from TV.
-    fireEvent.click(screen.getByRole('button',{name:'SterlingHQ Home'}));
+    fireEvent.click(screen.getByRole('button',{name:'SterlingHQ choose workspace'}));
     expect(screen.getByTestId('kite-trading-docks')).toBeVisible();
   });
 

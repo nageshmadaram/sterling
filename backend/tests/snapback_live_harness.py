@@ -178,8 +178,7 @@ class LiveBroker:
         order = self.orders.get(order_id)
         if order is None:
             return []
-        return [{"status": order["status"], "filled_quantity": order["filled_quantity"],
-                 "average_price": order["average_price"]}]
+        return [dict(order)]
 
     async def get_order_trades(self, order_id):
         return []
@@ -194,7 +193,7 @@ class LiveBroker:
         if self.positions_empty_reads > 0:
             self.positions_empty_reads -= 1
             return {"net": [], "day": []}
-        return {"net": [{"exchange": e, "product": p, "tradingsymbol": s, "quantity": q}
+        return {"net": [{"exchange": e, "product": p, "tradingsymbol": s, "quantity": q, "unrealised": 0.0}
                         for (e, p, s), q in self.net.items() if q != 0], "day": []}
 
     # ------------------------------------------------------------------ GTT

@@ -85,14 +85,29 @@ def get_effective_config(uid: str) -> EngineConfigModel:
     from app.services.shared_risk import supertrend_config
     return supertrend_config(uid, get_config(uid))
 
-def set_config(uid: str, cfg: EngineConfigModel) -> EngineConfigModel:
+def config_for_mutation(uid: str) -> tuple[EngineConfigModel, str]:
+    """Read durable configuration for an authenticated authoring operation."""
+    from fastapi import HTTPException
+
+    try:
+        raw = db.get_config_strict(f"kite_engine_config_{uid}")
+        current = EngineConfigModel.model_validate_json(raw) if raw else EngineConfigModel()
+    except Exception as exc:
+        raise HTTPException(503, "Stored SuperTrend configuration unavailable; save refused") from exc
+    return current, raw
+
+
+def set_config(uid: str, cfg: EngineConfigModel, *,
+               expected_raw: str | None = None) -> EngineConfigModel:
     """Persist engine configuration before publishing it in memory.
 
     Safety controls such as AUTO, engine enabled, daily-loss limits and stop mode
     must survive restart exactly as acknowledged to the operator. A failed write
     therefore leaves the previous in-memory configuration unchanged and raises.
     """
-    previous = get_config(uid)
+    previous = (get_config(uid) if expected_raw is None
+                else EngineConfigModel.model_validate_json(expected_raw)
+                if expected_raw else EngineConfigModel())
     changed_mode = (previous.horizon_mode, previous.signal_timeframe_minutes) != (cfg.horizon_mode, cfg.signal_timeframe_minutes)
     if changed_mode:
         from app.services.kite_engine.positions import open_positions
@@ -101,9 +116,72 @@ def set_config(uid: str, cfg: EngineConfigModel) -> EngineConfigModel:
             raise HTTPException(409, 'Close existing SuperTrend positions before changing their signal mode or timeframe')
     key = f"kite_engine_config_{uid}"
     payload = cfg.model_dump_json()
-    db.set_config_strict(key, payload)
+    if expected_raw is None:
+        db.set_config_strict(key, payload)
+    else:
+        from fastapi import HTTPException
+
+        try:
+            if not db.is_available():
+                raise RuntimeError("database unavailable")
+            with db.connection() as conn:
+                conn.execute("BEGIN IMMEDIATE")
+                row = conn.execute("SELECT value FROM system_config WHERE key=?", (key,)).fetchone()
+                if (row["value"] if row else "") != expected_raw:
+                    raise HTTPException(409, "Configuration changed during save; reload and retry")
+                conn.execute("INSERT OR REPLACE INTO system_config (key,value) VALUES (?,?)", (key, payload))
+        except HTTPException:
+            _config.pop(uid, None)
+            raise
+        except Exception as exc:
+            raise HTTPException(503, "SuperTrend configuration could not be saved") from exc
     _config[uid] = cfg
     return cfg
+
+def apply_production_preset(uid: str) -> EngineConfigModel:
+    """Apply only disclosed preset fields; never reset the entire operator config.
+
+    The preset is not an arming operation. Preserve tighter existing numerical
+    limits, and reject a stale durable snapshot rather than overwrite it.
+    """
+    from fastapi import HTTPException
+    from app.services.kite_engine.positions import open_positions
+
+    current = get_config(uid)
+    key = f"kite_engine_config_{uid}"
+    raw = db.get_config_strict(key)
+    persisted = EngineConfigModel.model_validate_json(raw) if raw else EngineConfigModel()
+    if persisted.model_dump() != current.model_dump():
+        _config.pop(uid, None)
+        raise HTTPException(409, "Configuration changed; reload before applying preset")
+    if current.auto_execute or open_positions(uid):
+        raise HTTPException(409, "Disarm AUTO and close existing SuperTrend positions before applying preset")
+
+    preset = EngineConfigModel.production()
+    fields = ("trail_target", "exit_mode", "exit_aligned_trail", "price_stop_exit",
+              "wire_risk_infra", "stop_mode", "risk_sizing", "allow_min_lot_over_risk")
+    changes = {name: getattr(preset, name) for name in fields}
+    for name in ("max_daily_loss_pct", "max_spread_pct", "time_stop_bars"):
+        old, new = getattr(current, name), getattr(preset, name)
+        changes[name] = min(old, new) if old is not None and old > 0 else new
+    for name in ("risk_pct", "max_lots"):
+        changes[name] = min(getattr(current, name), getattr(preset, name))
+    for name in ("adx_min", "min_oi", "block_entry_minutes_before_close"):
+        changes[name] = max(getattr(current, name) or 0, getattr(preset, name))
+    updated = EngineConfigModel.model_validate({**current.model_dump(), **changes})
+
+    # Compare the exact stored bytes under the SQLite writer lock. No cached
+    # browser state or later in-process read may substitute for this check.
+    with db.connection() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT value FROM system_config WHERE key=?", (key,)).fetchone()
+        if (row["value"] if row else "") != raw:
+            _config.pop(uid, None)
+            raise HTTPException(409, "Configuration changed; reload before applying preset")
+        conn.execute("INSERT OR REPLACE INTO system_config (key, value) VALUES (?, ?)",
+                     (key, updated.model_dump_json()))
+    _config[uid] = updated
+    return updated
 
 def log(uid: str, kind: str, message: str) -> None:
     _activity.setdefault(uid,deque(maxlen=_ACTIVITY_MAX)).append(ActivityEvent(ts_ms=int(time.time()*1000),kind=kind,message=message))
@@ -330,20 +408,58 @@ def _load_daily_pnl(uid:str)->tuple|None:
     return _daily_pnl.get(uid)
 
 def _persist_daily_pnl(uid:str)->None:
-    cur=_daily_pnl.get(uid);db.set_config(f"kite_engine_daily_pnl_{uid}",json.dumps([cur[0],cur[1]]) if cur else "")
+    cur=_daily_pnl.get(uid);db.set_config_strict(f"kite_engine_daily_pnl_{uid}",json.dumps([cur[0],cur[1]]) if cur else "")
+
+def _increment_daily_pnl(uid: str, pnl: float, day: str) -> float:
+    """Serialize each read/modify/write against the durable accumulator."""
+    if not isinstance(uid, str) or not uid.strip():
+        raise ValueError("realized P&L requires a user identity")
+    if not isinstance(day, str) or date.fromisoformat(day).isoformat() != day:
+        raise ValueError("invalid realized P&L trading day")
+    if type(pnl) not in (int, float) or not isfinite(pnl):
+        raise ValueError("invalid realized P&L increment")
+    if not db.is_available():
+        raise RuntimeError("realized P&L storage unavailable")
+    key = f"kite_engine_daily_pnl_{uid}"
+    with db.connection() as conn:
+        conn.execute("PRAGMA synchronous=FULL")
+        if conn.execute("PRAGMA synchronous").fetchone()[0] != 2:
+            raise RuntimeError("realized P&L full sync unavailable")
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT value FROM system_config WHERE key=?", (key,)).fetchone()
+        prior = 0.0
+        if row is not None and row[0] != "":
+            stored = json.loads(row[0])
+            if (not isinstance(stored, list) or len(stored) != 2
+                    or not isinstance(stored[0], str)
+                    or date.fromisoformat(stored[0]).isoformat() != stored[0]
+                    or type(stored[1]) not in (int, float) or not isfinite(stored[1])):
+                raise ValueError("invalid durable daily P&L")
+            if stored[0] > day:
+                raise ValueError("cannot overwrite a newer P&L trading day")
+            if stored[0] == day:
+                prior = float(stored[1])
+        total = prior + float(pnl)
+        if not isfinite(total):
+            raise ValueError("realized P&L total overflow")
+        conn.execute("INSERT OR REPLACE INTO system_config (key, value) VALUES (?, ?)",
+                     (key, json.dumps([day, total], allow_nan=False)))
+    return total
+
 
 def record_realized_pnl(uid:str,pnl:float,*,day_iso:str|None=None)->float:
-    day=day_iso or _ist_today_iso();cur=_load_daily_pnl(uid);old=cur
-    total=(cur[1]+float(pnl)) if cur and cur[0]==day else float(pnl);_daily_pnl[uid]=(day,total)
-    try:_persist_daily_pnl(uid)
+    day = _ist_today_iso() if day_iso is None else day_iso
+    try:
+        total = _increment_daily_pnl(uid, pnl, day)
     except Exception as exc:
-        if old is None:_daily_pnl.pop(uid,None)
-        else:_daily_pnl[uid]=old
+        _daily_pnl.pop(uid, None)
         try:
             from app.services.simulation.halt import engage_kill_switch
             engage_kill_switch(uid,f"Kite realized PnL persistence failed for {uid}: {exc}")
         except Exception:pass
         raise RuntimeError(f"daily PnL persistence failed: {exc}") from exc
+    # Cache is only a display optimization, never the next writer's input.
+    _daily_pnl.pop(uid, None)
     return total
 
 def record_realized_pnl_once(
@@ -353,6 +469,7 @@ def record_realized_pnl_once(
     *,
     day_iso: str | None = None,
     source: str = "",
+    account_id: str = "",
 ) -> bool:
     """Durably book one additive realized-PnL event exactly once.
 
@@ -369,6 +486,10 @@ def record_realized_pnl_once(
     key = str(event_key or "").strip()
     user = str(uid or "").strip()
     day = str(day_iso or _ist_today_iso()).strip()
+    if not isinstance(account_id, str) or account_id != account_id.strip():
+        raise ValueError("realized_pnl_account_invalid")
+    if type(pnl) not in (int, float):
+        raise ValueError("realized_pnl_nonfinite")
     value = float(pnl)
     if not user:
         raise ValueError("realized_pnl_uid_required")
@@ -393,13 +514,17 @@ def record_realized_pnl_once(
                 raise RuntimeError("realized_pnl_event_full_sync_unavailable")
             conn.execute("BEGIN IMMEDIATE")
             row = conn.execute(
-                "SELECT day_iso, pnl, source FROM kite_realized_pnl_events "
+                "SELECT day_iso, pnl, source, account_id FROM kite_realized_pnl_events "
                 "WHERE uid=? AND event_key=?",
                 (user, key),
             ).fetchone()
             if row is not None:
                 prior_day = str(row["day_iso"])
                 prior_pnl = float(row["pnl"])
+                prior_account = row["account_id"]
+                if (prior_account and account_id and prior_account != account_id):
+                    raise RuntimeError("realized_pnl_event_account_conflict")
+                # Do not backfill an unattributed historical event on replay.
                 if prior_day == day and abs(prior_pnl - value) <= 1e-9:
                     return False
                 raise RuntimeError(
@@ -408,8 +533,8 @@ def record_realized_pnl_once(
                 )
             conn.execute(
                 "INSERT INTO kite_realized_pnl_events "
-                "(uid,event_key,day_iso,pnl,source,created_ms) VALUES (?,?,?,?,?,?)",
-                (user, key, day, value, str(source or ""), int(time.time() * 1000)),
+                "(uid,event_key,day_iso,pnl,source,created_ms,account_id) VALUES (?,?,?,?,?,?,?)",
+                (user, key, day, value, str(source or ""), int(time.time() * 1000), account_id),
             )
         return True
     except Exception as exc:
@@ -457,15 +582,53 @@ def daily_realized_pnl(uid:str,*,day_iso:str|None=None)->float:
     paper=cur[1] if cur and cur[0]==day else 0.0
     return paper+_event_realized(uid,day)+_ledger_realized(uid,day)
 
+def _realized_pnl_snapshot(uid: str, day: str) -> tuple:
+    """Read all three durable sources at one SQLite snapshot."""
+    if not db.is_available():
+        raise RuntimeError("realized P&L storage unavailable")
+    with db.connection() as conn:
+        conn.execute("BEGIN")
+        row = conn.execute("SELECT value FROM system_config WHERE key=?",
+                           (f"kite_engine_daily_pnl_{uid}",)).fetchone()
+        raw = row[0] if row is not None else ""
+        totals = []
+        for sql in (
+            "SELECT SUM(pnl), COUNT(*), COUNT(CASE WHEN typeof(pnl) IN ('integer','real') THEN 1 END) "
+            "FROM kite_realized_pnl_events WHERE uid=? AND day_iso=?",
+            "SELECT SUM(realized_delta), COUNT(*), COUNT(CASE WHEN typeof(realized_delta) IN ('integer','real') THEN 1 END) "
+            "FROM kite_execution_increments WHERE uid=? AND day_iso=?",
+        ):
+            value, count, numeric_count = conn.execute(sql, (uid, day)).fetchone()
+            if count != numeric_count or (count and (value is None or not isfinite(value))):
+                raise ValueError("Invalid realized P&L ledger evidence")
+            totals.append(value if count else 0.0)
+    return raw, totals[0], totals[1]
+
+
 def daily_realized_pnl_strict(uid:str,*,day_iso:str|None=None)->float:
-    day=day_iso or _ist_today_iso()
-    if uid not in _daily_pnl:
-        raw=db.get_config(f"kite_engine_daily_pnl_{uid}")
-        if raw:
-            d=json.loads(raw);_daily_pnl[uid]=(str(d[0]),float(d[1]))
-    cur=_daily_pnl.get(uid)
-    paper=cur[1] if cur and cur[0]==day else 0.0
-    return paper+_event_realized(uid,day)+_ledger_realized(uid,day)
+    """Read durable user-level realized P&L at one consistent snapshot."""
+    day = _ist_today_iso() if day_iso is None else day_iso
+    if not isinstance(uid, str) or not uid.strip():
+        raise ValueError("Invalid realized P&L user identity")
+    if not isinstance(day, str) or date.fromisoformat(day).isoformat() != day:
+        raise ValueError("Invalid realized P&L trading day")
+    raw, event, ledger = _realized_pnl_snapshot(uid, day)
+    paper = 0.0
+    if raw != "":
+        d = json.loads(raw)
+        if (not isinstance(d, list) or len(d) != 2
+                or not isinstance(d[0], str) or type(d[1]) not in (int, float)):
+            raise ValueError("Invalid durable daily P&L")
+        if date.fromisoformat(d[0]).isoformat() != d[0] or not isfinite(d[1]):
+            raise ValueError("Invalid durable daily P&L")
+        if d[0] == day:
+            paper = float(d[1])
+    if any(type(v) not in (int, float) or not isfinite(v) for v in (event, ledger)):
+        raise ValueError("Invalid realized P&L evidence")
+    total = paper + event + ledger
+    if not isfinite(total):
+        raise ValueError("Realized P&L overflow")
+    return total
 
 def feed_correlation(uid:str,asset:str,close:float,*,bar_ts_ms:int|None=None)->None:
     """Append one FINALIZED 1H close. With ``bar_ts_ms`` a bar already fed (or an

@@ -740,9 +740,9 @@ async def test_operations_reads_only_owner_virtual_campaigns_without_changing_bo
 @pytest.mark.parametrize("venue",["NFO","BFO"])
 async def test_exact_derivative_contract_uses_canonical_whole_lot_orders(virtual,kind,venue):
     real,client=virtual
-    name="TEST26NOVFUT" if kind=="FUT" else f"TEST26NOV100{kind}"
+    name="TEST99DECFUT" if kind=="FUT" else f"TEST99DEC100{kind}"
     key=f"{venue}:{name}"
-    real._instruments.rows.append(row(name,987654,exchange=venue,itype=kind,lot=25,name="TEST",expiry="2026-11-26"))
+    real._instruments.rows.append(row(name,987654,exchange=venue,itype=kind,lot=25,name="TEST",expiry="2099-12-31"))
     real.set_quote(key,100,bid=99.95,ask=100,qty=100000,age_s=0)
     configured_signal()
     current=config_store.get("alice")
@@ -771,8 +771,8 @@ async def test_exact_derivative_contract_uses_canonical_whole_lot_orders(virtual
 @pytest.mark.asyncio
 async def test_derivative_contract_metadata_change_blocks_arm_without_an_order(virtual):
     real,client=virtual
-    key="NFO:TEST26NOV100CE"
-    instrument=row("TEST26NOV100CE",99123,exchange="NFO",itype="CE",lot=25,name="TEST",expiry="2026-11-26")
+    key="NFO:TEST99DEC100CE"
+    instrument=row("TEST99DEC100CE",99123,exchange="NFO",itype="CE",lot=25,name="TEST",expiry="2099-12-31")
     real._instruments.rows.append(instrument)
     real.set_quote(key,100,bid=99.95,ask=100,qty=100000,age_s=0)
     configured_signal()

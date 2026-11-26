@@ -89,12 +89,9 @@ async def test_reentry_after_booked_close_books_again(monkeypatch):
 def test_realized_booked_round_trips(monkeypatch):
     uid = "probe4"
     pos.reset(uid); state.reset(uid)
-    store = {}
-    monkeypatch.setattr(pos.db, "set_config", lambda k, v: store.__setitem__(k, v))
-    monkeypatch.setattr(pos.db, "get_config_strict", lambda k: store.get(k))
     p = _mk(uid)
     assert pos.claim_realized(uid, p.symbol) is True
-    raw = json.loads(store[f"kite_engine_positions_{uid}"])
+    raw = json.loads(pos.db.get_config_strict(f"kite_engine_positions_{uid}"))
     assert raw[0]["realized_booked"] is True
     pos.reset(uid)                      # simulate restart
     assert pos.get(uid, p.symbol).realized_booked is True
@@ -106,9 +103,7 @@ def test_legacy_row_without_the_field_loads_false(monkeypatch):
     pos.reset(uid); state.reset(uid)
     legacy = [{"uid": uid, "symbol": "S", "exchange": "NFO", "token": 1, "qty": 50,
                "entry_premium": 100.0, "stop_premium": 80.0, "status": pos.CLOSED}]
-    monkeypatch.setattr(pos.db, "get_config_strict",
-                        lambda k: json.dumps(legacy) if k.endswith(uid) else None)
-    monkeypatch.setattr(pos.db, "set_config", lambda k, v: None)
+    pos.db.set_config_strict(f"kite_engine_positions_{uid}", json.dumps(legacy))
     assert pos.get(uid, "S").realized_booked is False
 
 

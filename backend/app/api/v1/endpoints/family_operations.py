@@ -223,6 +223,32 @@ class FamilyOperationsV2(BaseModel):
     operator_summary: dict[str, str] = Field(default_factory=dict)
 
 
+def _bind_lane_release_permissions(lanes: list[dict], permission: dict) -> list[dict]:
+    """Restrict displayed eligibility to an exact authorized strategy/mode.
+
+    Legacy health/lane verdicts cannot grant canonical release permission.
+    Do not reuse one active mode's evidence for every mode of a family.
+    """
+    reports = {}
+    for row in permission.get("strategies", []):
+        identity = (row.get("strategy_id"), row.get("mode"))
+        reports.setdefault(identity, []).append(row)
+    result = []
+    for lane in lanes:
+        strategy = {"supertrend": "sterling-kite"}.get(lane.get("family"), lane.get("family"))
+        matches = reports.get((strategy, lane.get("mode")), [])
+        blockers = list(lane.get("blockers") or [])
+        permitted = (permission.get("new_entries_allowed") is True
+                     and len(matches) == 1
+                     and matches[0].get("new_entries_allowed") is True)
+        if not permitted:
+            blockers.append("RELEASE_MODE_NOT_AUTHORIZED")
+        result.append({**lane,
+                       "live_minimum_eligible": False if not permitted else lane.get("live_minimum_eligible"),
+                       "blockers": list(dict.fromkeys(blockers))})
+    return result
+
+
 @router.get("/operations/family", response_model=FamilyOperationsV2)
 def family_operations(
     response: Response,
@@ -266,6 +292,7 @@ def family_operations(
                    "next_safe_action": "Keep new live entries off; collect the missing release and lane acceptance evidence.",
                    "new_risk_blockers": list(dict.fromkeys([*payload.get("new_risk_blockers", []), "RELEASE_NOT_AUTHORIZED"])),
                    "safety": safety}
+    payload["lanes"] = _bind_lane_release_permissions(payload.get("lanes") or [], permission)
     broker = payload.get("broker") or {}
     from app.core.acceptance_evidence import utc_timestamp
     from app.services.external_positions import MAX_OBSERVATION_AGE_SECONDS
@@ -285,7 +312,10 @@ def family_operations(
     summary = {"BROKER": "READABLE" if broker_fresh and broker.get("broker_state_readable") is True else "UNKNOWN",
                "RISK": "ALLOWED" if payload.get("new_risk_allowed") is True else "NEW_ENTRIES_BLOCKED",
                "PROTECTION": protection,
-               "AUTOMATION": "AUTHORIZED" if payload.get("new_risk_allowed") is True and permission["new_entries_allowed"] else "OBSERVATION_ONLY"}
+               "AUTOMATION": "AUTHORIZED" if payload.get("new_risk_allowed") is True and any(
+                   row.get("new_entries_allowed") is True and row.get("strategy_id") in
+                   {"sterling-kite", "snapback", "gamma_move"}
+                   for row in permission.get("strategies", [])) else "OBSERVATION_ONLY"}
     return {**payload, "paper_strategies": {"ema_trend": paper},
             "release_permission": permission, "operator_summary": summary}
 

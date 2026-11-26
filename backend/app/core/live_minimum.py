@@ -92,7 +92,10 @@ class LiveMinimumEnvelope:
 
 
 def _finite(value: Any) -> bool:
-    return type(value) in (int, float) and math.isfinite(value)
+    try:
+        return type(value) in (int, float) and math.isfinite(value)
+    except OverflowError:
+        return False
 
 
 def _positive(source: Mapping[str, str], name: str) -> float | None:
@@ -283,17 +286,20 @@ def check_order(
     else:
         lots_allowed = max_lots
 
+    quantity_valid = type(quantity) is int and 0 < quantity <= 2**63 - 1
+    if not quantity_valid:
+        blockers.append("QUANTITY_ABOVE_MINIMUM")
     if lots_allowed is not None:
-        if minimum_executable_quantity is None:
+        if type(lots_allowed) is not int or lots_allowed <= 0:
+            blockers.append("LIVE_MINIMUM_CONFIG_INVALID")
+        elif (type(minimum_executable_quantity) is not int
+              or not 0 < minimum_executable_quantity <= 2**63 - 1):
             blockers.append("MINIMUM_QUANTITY_UNKNOWN")
-        elif (
-            minimum_executable_quantity <= 0
-            or quantity <= 0
-            or quantity % minimum_executable_quantity != 0
+        elif quantity_valid and (
+            quantity % minimum_executable_quantity != 0
             or quantity > lots_allowed * minimum_executable_quantity
         ):
-            # With the strict default this is "exactly one lot": a larger first
-            # order is a different experiment, and a part-lot cannot be executed.
+            # A part-lot or an order above the configured lot ceiling refuses.
             blockers.append("QUANTITY_ABOVE_MINIMUM")
 
     if not _finite(order_value) or order_value <= 0:
@@ -311,7 +317,7 @@ def check_order(
           and realised_loss_today >= limits.daily_loss_budget):
         blockers.append("DAILY_LOSS_BUDGET_SPENT")
 
-    if is_averaging_down is None:
+    if type(is_averaging_down) is not bool:
         blockers.append("AVERAGING_DOWN_UNKNOWN")
     elif is_averaging_down:
         blockers.append("AVERAGING_DOWN_PROHIBITED")
@@ -326,17 +332,17 @@ def check_order(
             (broker_session, "BROKER_SESSION_UNKNOWN", "BROKER_SESSION_NOT_READY"),
             (market_freshness, "MARKET_FRESHNESS_UNKNOWN", "MARKET_DATA_STALE"),
         ):
-            if value is None:
+            if type(value) is not bool:
                 blockers.append(unknown_code)
-            elif not value:
+            elif value is False:
                 blockers.append(refusal_code)
 
-        if unresolved_exposure is None:
+        if type(unresolved_exposure) is not int or unresolved_exposure < 0:
             blockers.append("UNRESOLVED_EXPOSURE_UNKNOWN")
         elif unresolved_exposure:
             blockers.append("UNRESOLVED_EXPOSURE_OPEN")
 
-        if daily_loss_remaining is None:
+        if not _finite(daily_loss_remaining):
             blockers.append("DAILY_LOSS_REMAINING_UNKNOWN")
         elif daily_loss_remaining <= 0:
             blockers.append("DAILY_LOSS_BUDGET_SPENT")

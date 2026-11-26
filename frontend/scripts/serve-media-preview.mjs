@@ -5,6 +5,11 @@ import {stat} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../public');
+// An acceptance run chooses an isolated loopback port. Never silently test
+// against an unrelated server left over from another checkout.
+const port=Number(process.env.MEDIA_PREVIEW_PORT||'5188');
+if(!Number.isSafeInteger(port)||port<1024||port>65535)
+  throw new Error('MEDIA_PREVIEW_PORT must be an integer from 1024 to 65535');
 const types={'.html':'text/html','.css':'text/css','.js':'text/javascript','.svg':'image/svg+xml','.png':'image/png','.woff2':'font/woff2','.json':'application/json'};
 const server=http.createServer(async(req,res)=>{
   try{
@@ -24,6 +29,6 @@ const server=http.createServer(async(req,res)=>{
     createReadStream(file).on('error',()=>res.destroy()).pipe(res);
   }catch{res.writeHead(404);res.end();}
 });
-server.listen(5188,'127.0.0.1',()=>console.log('Media preview: http://127.0.0.1:5188'));
+server.listen(port,'127.0.0.1',()=>console.log(`Media preview: http://127.0.0.1:${port}`));
 process.on('SIGTERM',()=>server.close(()=>process.exit(0)));
 process.on('SIGINT',()=>server.close(()=>process.exit(0)));

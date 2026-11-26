@@ -71,7 +71,7 @@ export function GammaMoveSettings() {
     <EnginePowerHeader name={strategy.name} tagline={strategy.tagline}
       on={cfg.enabled} liveOn={server.enabled} busy={setCfg.isPending}
       onToggle={() => patch({ enabled: !cfg.enabled })}
-      runningNote="Daily zones → HOI-1 → hidden E2 → live E1 → four-gate tier."
+      runningNote="Daily zones → highest open-interest strike → closed-candle setup → breakout → four entry checks."
       offNote="Off. No watchlists, alerts or new trades." />
 
     <ConfigNote><span><strong>{strategy.reference_package} · {strategy.spec_version} · {strategy.edition} edition.</strong>{' '}{strategy.how_it_works}</span></ConfigNote>
@@ -154,8 +154,8 @@ export function GammaMoveSettings() {
         onChange={(v) => patch({ zone_daily_bars: v })} min={100} max={2000} step={50} />
     </Section>
 
-    <Section title="Watchlist and strike" description="Zone proximity, expiry lists and client HOI selection."
-      summary={'stock ±' + cfg.stock_band_pct + '% · strike ±' + cfg.strike_band_pct + '% · HOI-' + effective.top_n_oi}
+    <Section title="Watchlist and strike" description="Zone proximity, expiry lists and highest open-interest strike selection."
+      summary={'stock ±' + cfg.stock_band_pct + '% · strike ±' + cfg.strike_band_pct + '% · top OI strikes: ' + effective.top_n_oi}
       persistKey="gamma-unwind-watchlist" defaultOpen>
       <NumberField label="Stock band" hint="How close to a zone a stock must be to be watched."
         value={cfg.stock_band_pct} defaultValue={defaults.stock_band_pct}
@@ -163,8 +163,8 @@ export function GammaMoveSettings() {
       <NumberField label="Strike band" hint="Maximum strike distance from the relevant zone edge."
         value={cfg.strike_band_pct} defaultValue={defaults.strike_band_pct}
         onChange={(v) => patch({ strike_band_pct: v })} min={0} max={20} step={0.1} suffix="%" />
-      <NumberField label="strategy.yaml top_n_oi" hint="Fixed at 1 in this version."
-        value={cfg.top_n_oi} defaultValue={defaults.top_n_oi} onChange={() => {}} min={1} max={10} step={1} disabled />
+      <NumberField label="Highest open-interest strikes" hint={`Fixed at ${effective.top_n_oi} in this version: select the highest open-interest contracts in each applicable list.`}
+        value={effective.top_n_oi} defaultValue={effective.top_n_oi} onChange={() => {}} min={1} max={10} step={1} disabled />
       <NumberField label="Minimum premium" hint="Minimum option premium in ticks; 0 disables."
         value={cfg.min_premium_ticks} defaultValue={defaults.min_premium_ticks}
         onChange={(v) => patch({ min_premium_ticks: v })} min={0} max={1000} step={1} suffix=" ticks" />
@@ -179,14 +179,14 @@ export function GammaMoveSettings() {
         onChange={(v) => patch({ expiry_dte_threshold: v })} min={0} max={30} step={1} suffix=" trading days" />
     </Section>
 
-    <Section title="Watcher" description="Hidden E2 closed-bar conditions and live E1 breakout."
+    <Section title="Watcher" description="Closed-candle setup conditions and breakout monitoring."
       summary={'OI ' + (cfg.oi_drop_alert * 100).toFixed(0) + '% · SMA' + cfg.vol_sma_len + ' · base ' + cfg.consol_bars}
       persistKey="gamma-unwind-watcher" defaultOpen>
-      <ConfigNote><span>Client-fixed timeframes: {effective.base_tf_min}m base · {effective.signal_tf_min}m signal · {effective.display_tf_min}m display. E2 remains internal; only live E1 is surfaced.</span></ConfigNote>
-      <NumberField label="OI drop alert" hint="A threshold from today's option OI peak."
+      <ConfigNote><span>Client-fixed timeframes: {effective.base_tf_min}m base · {effective.signal_tf_min}m signal · {effective.display_tf_min}m display. The closed-candle setup remains internal; the breakout signal is shown on the board.</span></ConfigNote>
+      <NumberField label="OI drop alert" hint="Required percentage decline from today’s peak option open interest."
         value={cfg.oi_drop_alert * 100} defaultValue={defaults.oi_drop_alert * 100}
         onChange={(v) => patch({ oi_drop_alert: v / 100 })} min={0.1} max={100} step={0.5} suffix="%" />
-      <NumberField label="OI tolerance" hint="8% with 1% tolerance means A passes at 7%."
+      <NumberField label="OI tolerance" hint="Subtract this percentage-point tolerance from the OI drop threshold (8% minus 1 point = 7%)."
         value={cfg.oi_drop_tolerance * 100} defaultValue={defaults.oi_drop_tolerance * 100}
         onChange={(v) => patch({ oi_drop_tolerance: v / 100 })} min={0} max={50} step={0.5} suffix="%" />
       <NumberField label="Strong OI drop" hint="Marks a strong unwind."
@@ -201,19 +201,19 @@ export function GammaMoveSettings() {
       <NumberField label="Volume bars of last 3" hint="Of the last 3 candles, this many must close above the average."
         value={cfg.vol_build_min_of_last3} defaultValue={defaults.vol_build_min_of_last3}
         onChange={(v) => patch({ vol_build_min_of_last3: v })} min={1} max={3} step={1} />
-      <NumberField label="Consolidation bars" hint="Closed 5-minute bars in the E2 base."
+      <NumberField label="Consolidation bars" hint="Closed 5-minute candles used to establish the consolidation range."
         value={cfg.consol_bars} defaultValue={defaults.consol_bars}
         onChange={(v) => patch({ consol_bars: v })} min={2} max={50} step={1} />
-      <NumberField label="Consolidation ATR" hint="ATR length for C."
+      <NumberField label="Consolidation ATR" hint="ATR lookback used to measure consolidation width relative to volatility."
         value={cfg.consol_atr_len} defaultValue={defaults.consol_atr_len}
         onChange={(v) => patch({ consol_atr_len: v })} min={2} max={100} step={1} />
-      <NumberField label="Range / ATR" hint="C primary range limit."
+      <NumberField label="Range / ATR" hint="Maximum consolidation width as a multiple of ATR."
         value={cfg.consol_range_atr} defaultValue={defaults.consol_range_atr}
         onChange={(v) => patch({ consol_range_atr: v })} min={0} max={10} step={0.1} suffix="×" />
-      <NumberField label="Drift range / ATR" hint="Alternative C limit when base drift is non-positive."
+      <NumberField label="Drift range / ATR" hint="Alternative maximum consolidation width when base drift is non-positive."
         value={cfg.consol_drift_range_atr} defaultValue={defaults.consol_drift_range_atr}
         onChange={(v) => patch({ consol_drift_range_atr: v })} min={0} max={10} step={0.1} suffix="×" />
-      <NumberField label="Minimum base range" hint="H minimum base range in option ticks."
+      <NumberField label="Minimum base range" hint="Minimum consolidation price range, measured in option tick increments."
         value={cfg.h_min_range_ticks} defaultValue={defaults.h_min_range_ticks}
         onChange={(v) => patch({ h_min_range_ticks: v })} min={0} max={100} step={0.5} suffix=" ticks" />
       <NumberField label="Maximum zero-volume slots" hint="Missing 5-minute clock slots count as zero-volume."
@@ -266,7 +266,7 @@ export function GammaMoveSettings() {
         onChange={(v) => patch({ unwind_min_ticks: v })} min={0} max={100} step={0.5} suffix=" ticks" />
     </Section>
 
-    <Section title="Trade follow-up" description="Reference T1/T2, D68 and hold horizon."
+    <Section title="Trade follow-up" description="Reference profit targets, expiry-day exits and maximum holding period."
       summary={'T1 +20% · T2 +40% · ' + cfg.swing_days + ' trading days'}
       persistKey="gamma-unwind-hold" defaultOpen>
       <ConfigNote><span>Expiry-day trades: stop at the base low, no entry from 15:00, exit by 15:15. Longer trades: no option stop until target 1, then the stop moves to entry. Target 2 closes the trade.</span></ConfigNote>

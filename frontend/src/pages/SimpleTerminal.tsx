@@ -353,7 +353,7 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
           height: 56, minHeight: 56, boxSizing: 'border-box', padding: '0 16px',
         }}>
           {!applicationSidebar&&<>
-            {!stellarLayout&&!compactAccountMenu&&!(stellarAppearance==='lightv2'&&selectedTheme==='light')&&
+            {!stellarLayout&&!(stellarAppearance==='lightv2'&&selectedTheme==='light')&&!(kiteOnly&&spectrum==='kite'&&compactAccountMenu)&&
               <ClassicMobileNavigation activeNav={kiteNav} onNavClick={handleKiteNav}/>}
             <button type="button" className="sterling-home-button workspace-wordmark"
               aria-label="SterlingHQ choose workspace" title="Choose workspace" onClick={openFromLogo}>

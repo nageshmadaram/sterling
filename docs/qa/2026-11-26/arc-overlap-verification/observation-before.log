@@ -1,0 +1,22 @@
+..................FF                                                     [100%]
+=================================== FAILURES ===================================
+_______ test_overlapping_observation_windows_refuse_before_replay[False] _______
+tests/engines/test_unified_observation_times.py:130: in test_overlapping_observation_windows_refuse_before_replay
+    with pytest.raises(engine.ReplayObservationUnavailable, match='Overlapping historical bar observations'):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE <class 'app.engines.backtest.unified_engine.ReplayObservationUnavailable'>
+_______ test_overlapping_observation_windows_refuse_before_replay[True] ________
+tests/engines/test_unified_observation_times.py:130: in test_overlapping_observation_windows_refuse_before_replay
+    with pytest.raises(engine.ReplayObservationUnavailable, match='Overlapping historical bar observations'):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E   Failed: DID NOT RAISE <class 'app.engines.backtest.unified_engine.ReplayObservationUnavailable'>
+=============================== warnings summary ===============================
+tests/engines/test_unified_observation_times.py::test_invalid_explicit_closing_observation_is_refused[not-a-date]
+  /home/nageshmadaram/Documents/Codex/2026-11-26/referenced-chatgpt-conversation-this-is-an-2/work/sterling/backend/app/engines/backtest/unified_engine.py:132: UserWarning: Could not infer format, so each element will be parsed individually, falling back to `dateutil`. To ensure parsing is consistent and as-expected, please specify a format.
+    parsed = pd.to_datetime(timestamps)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/engines/test_unified_observation_times.py::test_overlapping_observation_windows_refuse_before_replay[False]
+FAILED tests/engines/test_unified_observation_times.py::test_overlapping_observation_windows_refuse_before_replay[True]
+2 failed, 18 passed, 1 warning in 5.63s

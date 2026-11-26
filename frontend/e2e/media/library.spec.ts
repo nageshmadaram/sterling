@@ -55,6 +55,69 @@ for(const kind of ['radio','tv'] as const)test(`${kind} opens its expanded playe
   }
 });
 
+// Regression: WebKit uses a shrinking visual viewport and safe-area insets,
+// while Android already has an accepted layout. Source/layout tests cannot
+// certify third-party live stream decoding on a physical iPhone.
+test('iPhone Space player and feature sheet fit visible portrait and landscape viewports',async({page})=>{
+  await page.addInitScript(()=>{
+    Object.defineProperty(navigator,'userAgent',{configurable:true,
+      value:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1'});
+  });
+  await page.setViewportSize({width:390,height:844});
+  const frame=await openPlayer(page,'tv',{},true);
+  await expect(frame.locator('html[data-media-ios]')).toHaveCount(1);
+  for(const size of [{width:320,height:568},{width:375,height:667},{width:390,height:844},{width:430,height:932},{width:440,height:956},{width:568,height:320},{width:667,height:375},{width:844,height:390},{width:932,height:430}]){
+    await page.setViewportSize(size);
+    await expect.poll(()=>frame.locator('html').evaluate((el:HTMLElement)=>
+      Math.round(parseFloat(el.style.getPropertyValue('--media-viewport-height'))))).toBeGreaterThan(200);
+    const rect=await frame.locator('#video-surface-card').boundingBox();
+    const now=await frame.locator('#tv-now-playing').boundingBox();
+    expect(rect).not.toBeNull();expect(now).not.toBeNull();
+    expect(now!.x).toBeGreaterThanOrEqual(-1);
+    expect(now!.x+now!.width).toBeLessThanOrEqual(size.width+2);
+    expect(now!.height).toBeLessThanOrEqual(size.height+2);
+    expect(rect!.x).toBeGreaterThanOrEqual(-1);
+    expect(rect!.x+rect!.width).toBeLessThanOrEqual(size.width+2);
+    expect(rect!.y).toBeGreaterThanOrEqual(-2);
+    expect(rect!.y+rect!.height).toBeLessThanOrEqual(size.height+3);
+    expect(await frame.locator('#tv-now-playing').evaluate(el=>
+      el.scrollWidth<=el.clientWidth+2)).toBe(true);
+  }
+  await page.setViewportSize({width:390,height:844});
+  await frame.locator('#tv-now-playing [data-tm-action="more"]').click();
+  const sheet=frame.locator('#tv-mobile-sheet.tm-sheet-open .tm-sheet-content');
+  await expect(sheet).toBeVisible();
+  const box=await sheet.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.x).toBeGreaterThanOrEqual(-1);
+  expect(box!.x+box!.width).toBeLessThanOrEqual(391);
+  expect(box!.y).toBeGreaterThanOrEqual(-1);
+  expect(box!.y+box!.height).toBeLessThanOrEqual(845);
+});
+
+test('iPhone Echo artwork and transport stay inside the safe portrait and landscape viewport',async({page})=>{
+  await page.addInitScript(()=>{
+    Object.defineProperty(navigator,'userAgent',{configurable:true,
+      value:'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1'});
+  });
+  await page.setViewportSize({width:390,height:844});
+  const frame=await openPlayer(page,'radio',{},true);
+  await expect(frame.locator('html[data-media-ios]')).toHaveCount(1);
+  for(const size of [{width:320,height:568},{width:375,height:667},{width:390,height:844},{width:440,height:956},{width:568,height:320},{width:844,height:390},{width:932,height:430}]){
+    await page.setViewportSize(size);
+    const sheet=frame.locator('#mobile-player-sheet.drawer-visible');
+    const art=sheet.locator('.radio-mobile-art');
+    await expect(art).toBeVisible();
+    const a=await art.boundingBox(),b=await sheet.boundingBox();
+    expect(a).not.toBeNull();expect(b).not.toBeNull();
+    expect(a!.width).toBeGreaterThan(80);
+    expect(a!.x).toBeGreaterThanOrEqual(-1);
+    expect(a!.x+a!.width).toBeLessThanOrEqual(size.width+2);
+    expect(b!.height).toBeLessThanOrEqual(size.height+2);
+    expect(await sheet.evaluate(el=>el.scrollWidth<=el.clientWidth+2)).toBe(true);
+  }
+});
+
 test('Radio expanded player keeps artwork inside its stage on portrait phones',async({page})=>{
  await page.setViewportSize({width:393,height:844});
  const frame=await openPlayer(page,'radio',{},true);
@@ -1558,7 +1621,11 @@ for(const blocked of [false,true])test(`iPhone native TV HLS ${blocked?'offers t
     await expect.poll(async()=> (await calls()).length).toBeGreaterThan(1);
     expect((await calls()).at(-1)?.muted).toBe(false);
   } else {
-    const unmute=frame.getByRole('button',{name:'Unmute live TV'});
+    const unmute=frame.locator('#mobile-unmute-pill');
+    // The control must exist in the protected template and become visibly
+    // actionable, not merely remain in a hidden/offscreen player stage.
+    await expect(unmute).toHaveCount(1);
+    await expect.poll(()=>unmute.evaluate(el=>el.classList.contains('hidden'))).toBe(false);
     await expect(unmute).toBeVisible();
     await unmute.click();
     await expect.poll(()=>frame.locator('#video-player').evaluate((video:HTMLVideoElement)=>video.muted)).toBe(false);

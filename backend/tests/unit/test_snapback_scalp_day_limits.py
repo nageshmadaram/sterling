@@ -124,3 +124,44 @@ def test_an_unreadable_book_blocks_instead_of_allowing():
     got = snapback_dispatcher.origination_blockers(
         "u1", _cfg(), account_id="AC1", auto=False, now=NOW, plan_store=_NoPlans(), positions=_Broken())
     assert "scalp_limits_unreadable:OSError" in got
+
+
+def test_cross_day_loss_counts_close_date_not_open_date():
+    rows = [_pos(opened=NOW - timedelta(days=1), closed=NOW - timedelta(hours=1), pnl=-3000,
+                 lane="overnight")]
+    got = scalp_day_blockers(_cfg(scalp_max_trades_per_day=1), rows, now=NOW)
+    assert "scalp_daily_loss_limit" in got
+    assert "scalp_daily_trade_cap" not in got
+
+
+def test_cross_day_close_triggers_cooldown():
+    rows = [_pos(opened=NOW - timedelta(days=1), closed=NOW - timedelta(minutes=2),
+                 lane="overnight")]
+    assert "scalp_cooldown" in scalp_day_blockers(_cfg(), rows, now=NOW)
+
+
+def test_cross_day_loss_and_cooldown_bind_origination():
+    rows = [_pos(opened=NOW - timedelta(days=1), closed=NOW - timedelta(minutes=2),
+                 pnl=-3000, lane="overnight")]
+    got = snapback_dispatcher.origination_blockers(
+        "u1", _cfg(), account_id="AC1", auto=False, now=NOW,
+        plan_store=_NoPlans(), positions=_Book(rows))
+    assert {"scalp_daily_loss_limit", "scalp_cooldown"} <= set(got)
+    assert "scalp_daily_trade_cap" not in got
+
+
+def test_unsupported_entry_filter_blocks_origination_and_explains_reason():
+    for key in ("use_pcr_filter", "use_oi_filter", "use_vwap_filter"):
+        code = f"unsupported_entry_filter:{key}"
+        cfg = _cfg(**{key: True})
+        for auto in (True, False):
+            got = snapback_dispatcher.origination_blockers(
+                "u1", cfg, account_id="AC1", auto=auto, now=NOW,
+                plan_store=_NoPlans(), positions=_Book([]))
+            assert code in got
+        assert "not implemented" in REASON_TEXT[code]
+        swing = _cfg(trading_mode="swing", **{key: True})
+        got = snapback_dispatcher.origination_blockers(
+            "u1", swing, account_id="AC1", auto=False, now=NOW,
+            plan_store=_NoPlans(), positions=_Book([]))
+        assert code not in got

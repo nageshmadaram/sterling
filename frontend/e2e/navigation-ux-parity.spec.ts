@@ -50,6 +50,9 @@ for(const width of [375,390,430,1280,1600,1920]){
       await trigger.click();
       const drawer=page.getByRole('dialog',{name:'SterlingHQ navigation'});
       await expect(drawer).toBeVisible();
+      // Opening the left drawer locks the document behind it. Only the
+      // navigation scroll container may consume touch/wheel scrolling.
+      await expect(page.locator('body')).toHaveCSS('overflow','hidden');
       await expect(drawer.locator('.st-brand-mark')).toBeVisible();
       for(const label of ['Appearance Studio','Profile & account','Navigation & shortcuts','Account & appearance']){
         await expect(drawer.getByRole('button',{name:label,exact:true})).toHaveCount(0);
@@ -133,13 +136,12 @@ for(const width of [390,1440]){
     await page.goto('/kite?page=pcr');
     await expect(page.locator('html')).toHaveAttribute('data-startup','ready',{timeout:30000});
     const header=page.locator('.sterling-header-row');
-    // Compact mobile actions own one Classic drawer; desktop keeps the separate
-    // header trigger. There must never be two independently mounted drawers.
+    // Compact mobile actions own the Classic drawer; the desktop header keeps its trigger.
     const trigger=page.getByRole('button',{name:'Open navigation',exact:true});
     await expect(trigger).toHaveCount(1);
     await expect(trigger).toBeVisible();
     await expect(header.getByRole('button',{name:'SterlingHQ choose workspace'})).toBeVisible();
-    if(width===1440) {
+    if(width===1440){
       expect(await trigger.evaluate(node=>Boolean(node.compareDocumentPosition(
         document.querySelector('.sterling-header-row .workspace-wordmark')!)&
         Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);

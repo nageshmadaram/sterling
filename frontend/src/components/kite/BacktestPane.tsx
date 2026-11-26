@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useEngineBacktest } from '../../hooks/useSterlingKiteEngine';
 import type {
-  BacktestDataMode, BacktestRequest, BacktestRun, BacktestStats, ExitMode,
+  BacktestDataMode, BacktestHorizon, BacktestRequest, BacktestRun, BacktestStats, ExitMode,
 } from '../../types/kiteEngine';
 
 /**
@@ -40,10 +40,18 @@ const modeBtn = (active: boolean): React.CSSProperties => ({
 });
 
 const MODES: { key: BacktestDataMode; label: string; hint: string }[] = [
-  { key: 'both', label: 'Both', hint: 'Modeled history + real-contract drift check (recommended)' },
+  { key: 'both', label: 'Both', hint: 'Independent modeled and fetched-premium runs; not a calibration comparison' },
   { key: 'synthetic', label: 'Synthetic', hint: 'Full history, premium modeled (Black-Scholes)' },
   { key: 'real', label: 'Real premium', hint: 'True prices, live contract only (short lookback)' },
 ];
+
+const HORIZONS: Record<BacktestHorizon, { label: string; intervals: number[]; defaultMinutes: number }> = {
+  ultra_scalping: { label: 'Ultra-scalping', intervals: [1], defaultMinutes: 1 },
+  scalping: { label: 'Scalping', intervals: [1, 3, 5], defaultMinutes: 5 },
+  intraday: { label: 'Intraday', intervals: [5, 15, 30], defaultMinutes: 15 },
+  overnight: { label: 'Overnight', intervals: [30, 60], defaultMinutes: 60 },
+  swing: { label: 'Swing', intervals: [60], defaultMinutes: 60 },
+};
 
 function Num({ label, value, onChange, step = 1, min }: {
   label: string; value: number; onChange: (v: number) => void; step?: number; min?: number;
@@ -102,6 +110,7 @@ function RunCard({ run }: { run: BacktestRun }) {
         <span style={{ fontSize: 11, color: 'var(--k-dim)' }}>{s.trades} trades</span>
       </div>
       {run.caveat && <div style={S.caveat}>⚠ {run.caveat}</div>}
+      {!!Object.keys(run.policy_rejections ?? {}).length && <div role="status" style={S.caveat}>Policy-rejected entry signals: {Object.entries(run.policy_rejections ?? {}).map(([reason, count]) => `${reason.replaceAll('_', ' ')}: ${count}`).join(' · ')}</div>}
       <Sparkline curve={run.equity_curve} />
       <div style={S.statGrid}>
         <StatBox label="Net P&L" value={`₹${fmt(s.net_pnl)}`} color={pnlColor} />
@@ -121,7 +130,10 @@ function RunCard({ run }: { run: BacktestRun }) {
 
 export function BacktestPane() {
   const [symbol, setSymbol] = useState('NIFTY 50');
-  const [mode, setMode] = useState<BacktestDataMode>('both');
+  const [mode, setMode] = useState<BacktestDataMode>('synthetic');
+  const [optionSymbol, setOptionSymbol] = useState('');
+  const [horizon, setHorizon] = useState<BacktestHorizon>('swing');
+  const [minutes, setMinutes] = useState(60);
   const [trail, setTrail] = useState<'fast' | 'mid' | 'slow'>('fast');
   const [exitMode, setExitMode] = useState<ExitMode>('one_red');
   const [lookback, setLookback] = useState(2000);
@@ -138,6 +150,9 @@ export function BacktestPane() {
     const req: BacktestRequest = {
       symbol: symbol.trim(),
       data_mode: mode,
+      option_symbol: mode === 'both' ? optionSymbol.trim() : undefined,
+      horizon_mode: horizon,
+      signal_timeframe_minutes: minutes,
       trail_target: trail,
       exit_mode: exitMode,
       lookback_bars: lookback,
@@ -158,7 +173,7 @@ export function BacktestPane() {
       <div style={S.h1}>Options Backtest</div>
       <div style={S.sub}>
         Replays the SuperTrend signal with F&amp;O costs (STT, brokerage, GST, slippage). Pick how
-        option prices are sourced; each mode states its caveat.
+        option prices are sourced. Policy-constrained signal research, not a complete live-lane replay. Holding limits and per-instrument entry caps use the signal candle grid; execution-timeframe fills and portfolio risk are not enforced.
       </div>
 
       <div style={S.card}>
@@ -174,8 +189,8 @@ export function BacktestPane() {
         <div style={{ fontSize: 11, color: 'var(--k-dim)', marginBottom: 16 }}>
           {MODES.find((m) => m.key === mode)?.hint}
           {mode !== 'real'
-            ? "  ·  For synthetic/both, enter the UNDERLYING name (e.g. 'NIFTY 50')."
-            : "  ·  For real, enter an option tradingsymbol (e.g. 'NIFTY24JUN24000CE')."}
+            ? "  ·  Enter the underlying name (e.g. 'NIFTY 50')."
+            : "  ·  Enter the exact currently-listed option tradingsymbol."}
         </div>
 
         <div style={S.grid}>
@@ -183,6 +198,22 @@ export function BacktestPane() {
             <label style={S.label}>{mode === 'real' ? 'Option symbol' : 'Underlying'}</label>
             <input style={S.input} value={symbol} onChange={(e) => setSymbol(e.target.value)} />
           </div>
+          {mode === 'both' && <div style={{ gridColumn: '1 / -1', maxWidth: 360 }}>
+            <label style={S.label}>Separate exact option symbol
+              <input style={S.input} value={optionSymbol} onChange={e => setOptionSymbol(e.target.value)} />
+            </label>
+          </div>}
+          <div><label style={S.label}>Trading horizon
+            <select style={S.input} value={horizon} onChange={e => {
+              const next = e.target.value as BacktestHorizon;
+              setHorizon(next); setMinutes(HORIZONS[next].defaultMinutes);
+            }}>
+              {Object.entries(HORIZONS).map(([key, value]) => <option key={key} value={key}>{value.label}</option>)}
+            </select></label></div>
+          <div><label style={S.label}>Signal timeframe
+            <select style={S.input} value={minutes} onChange={e => setMinutes(Number(e.target.value))}>
+              {HORIZONS[horizon].intervals.map(m => <option key={m} value={m}>{m} min</option>)}
+            </select></label></div>
           <div>
             <label style={S.label}>Trail target</label>
             <select style={S.input} value={trail} onChange={(e) => setTrail(e.target.value as 'fast' | 'mid' | 'slow')}>
@@ -200,9 +231,9 @@ export function BacktestPane() {
               <option value="three_red_signal">3 red + arrow</option>
             </select>
           </div>
-          <Num label="Lookback bars (1H)" value={lookback} onChange={setLookback} step={100} min={100} />
+          <Num label={`Lookback bars (${minutes}m)`} value={lookback} onChange={setLookback} step={100} min={100} />
           <Num label="Capital (₹)" value={capital} onChange={setCapital} step={10000} min={0} />
-          <Num label="Qty (1 lot)" value={qty} onChange={setQty} step={25} min={1} />
+          <Num label="Quantity (units)" value={qty} onChange={setQty} step={25} min={1} />
           {mode !== 'real' && <Num label="IV %" value={iv} onChange={setIv} step={1} min={1} />}
           {mode !== 'real' && <Num label="DTE (days)" value={dte} onChange={setDte} step={1} min={1} />}
           {mode !== 'real' && <Num label="Moneyness offset %" value={offset} onChange={setOffset} step={0.5} />}
@@ -210,7 +241,7 @@ export function BacktestPane() {
         </div>
 
         <div style={{ marginTop: 18 }}>
-          <button style={S.runBtn} onClick={run} disabled={bt.isPending || !symbol.trim()}>
+          <button style={S.runBtn} onClick={run} disabled={bt.isPending || !symbol.trim() || (mode === 'both' && !optionSymbol.trim())}>
             {bt.isPending ? 'Running…' : 'Run backtest'}
           </button>
         </div>
@@ -224,16 +255,15 @@ export function BacktestPane() {
 
       {res && (
         <>
+          <div style={S.card} role="status">
+            Result: {res.horizon_mode ? HORIZONS[res.horizon_mode]?.label : 'Legacy / unspecified horizon'} · {res.signal_timeframe_minutes ?? '—'}m · {res.replay_scope === 'policy_constrained_signal_research' ? 'policy-constrained signal research' : 'signal research only'}
+          </div>
           {res.notes?.length > 0 && (
             <div style={{ ...S.card, background: 'var(--k-surface-2)' }}>
               {res.notes.map((n, i) => (
                 <div key={i} style={{ fontSize: 12, color: 'var(--k-ink-4)', marginBottom: 4 }}>• {n}</div>
               ))}
-              {res.bs_vs_real_drift_pct != null && (
-                <div style={{ fontSize: 12, color: '#8a6d00', marginTop: 6, fontWeight: 600 }}>
-                  Model calibration: BS premium sits ≈ {res.bs_vs_real_drift_pct.toFixed(1)}% from real prices on the live contract.
-                </div>
-              )}
+
             </div>
           )}
           {res.runs.length === 0 && (

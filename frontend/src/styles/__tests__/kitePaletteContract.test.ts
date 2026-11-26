@@ -43,7 +43,7 @@ describe('Kite palette identity and semantic consistency', () => {
     }
     expect(globalsCss).toContain('.bac-btn-primary{background:var(--k-action-bg');
     expect(globalsCss).toContain('.bac-badge-active{');
-    expect(globalsCss).toContain('background:var(--k-brand-fill,#ff5722);color:var(--k-on-brand)');
+    expect(globalsCss).toContain('background:var(--k-brand-fill,var(--sdl-v3-ff5722));color:var(--k-on-brand)');
     expect(globalsCss).not.toContain('background:var(--k-brand,#f15a24);color:#fff');
     expect(globalsCss).not.toContain('background:var(--k-brand,#f15a24);border-color:var(--k-brand,#f15a24);color:#fff');
   });

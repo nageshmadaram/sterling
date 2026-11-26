@@ -1,17 +1,17 @@
 """Unified backtesting for Indian indices and equities."""
-from typing import Any, Dict, List
 from typing import Any, Dict, List, Tuple
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app.core.auth import UserContext, get_current_user
 from app.core.logging import get_logger
-from app.schemas.backtest import UnifiedBacktestRequest, UnifiedBacktestResult
+from app.schemas.backtest import UnifiedBacktestRequest, UnifiedBacktestResult, UnifiedWalkForwardRequest
+from app.services.market_data.replay_history import IST, KITE_INTERVALS, historical_now, validate_history
 
 log = get_logger(__name__)
 router = APIRouter(prefix="/backtest", tags=["backtest"])
 
-# ── Unified Institutional Multi-Strategy Backtest (Real Data Only) ────────────
+# ── Provider-backed history and explicitly qualified research replay ────────────
 
 @router.get("/unified/strategies")
 async def get_unified_strategies() -> List[Dict[str, Any]]:
@@ -21,7 +21,7 @@ async def get_unified_strategies() -> List[Dict[str, Any]]:
             "id": "adaptive_edge",
             "name": "Adaptive Edge",
             "category": "Microstructure & Order Flow",
-            "description": "Exploits institutional Volume Profile POC rejections, VWAP anchor acceptance, and aggressive order flow imbalances.",
+            "description": "Research proxy: rolling price-range breakout, session VWAP or EMA fallback, and volume/ATR expansion. Not order-flow or live-strategy parity.",
             "default_timeframe": "5m",
             "default_stop_points": 40.0,
             "default_target_points": 80.0,
@@ -31,7 +31,7 @@ async def get_unified_strategies() -> List[Dict[str, Any]]:
             "id": "supertrend",
             "name": "Triple SuperTrend Confluence",
             "category": "Trend Following",
-            "description": "Multi-timeframe SuperTrend alignment with Hull Moving Average filter and ATR-based dynamic trailing stops.",
+            "description": "Research proxy: two SuperTrend directions and EMA50 on the selected candle interval. Not the live multi-timeframe strategy.",
             "default_timeframe": "5m",
             "default_stop_points": 50.0,
             "default_target_points": 100.0,
@@ -41,7 +41,7 @@ async def get_unified_strategies() -> List[Dict[str, Any]]:
             "id": "navigator",
             "name": "Value-Flow Navigator",
             "category": "Volatility & Range Expansion",
-            "description": "Anchored VWAP (AVWAP) bands, institutional gamma walls, and volatility squeeze breakout triggers.",
+            "description": "Research proxy: Bollinger/Keltner expansion breakout; no verified gamma-wall or anchored-VWAP inputs.",
             "default_timeframe": "15m",
             "default_stop_points": 60.0,
             "default_target_points": 120.0,
@@ -51,7 +51,7 @@ async def get_unified_strategies() -> List[Dict[str, Any]]:
             "id": "directional",
             "name": "Directional Momentum Scalper",
             "category": "Momentum & Breakouts",
-            "description": "High-velocity Volatility Contraction Pattern (VCP) breakouts with aggressive volume surge confirmation.",
+            "description": "Research proxy: prior rolling range breakout with observed volume surge or ATR range fallback.",
             "default_timeframe": "5m",
             "default_stop_points": 35.0,
             "default_target_points": 70.0,
@@ -61,7 +61,7 @@ async def get_unified_strategies() -> List[Dict[str, Any]]:
             "id": "mean_reversion",
             "name": "Mean Reversion / SMC",
             "category": "Liquidity Sweeps & Fades",
-            "description": "Fades extreme Bollinger Band extensions and RSI oversold/overbought divergences at key liquidity levels.",
+            "description": "Research proxy: Bollinger-band touch with RSI extreme and reversal slope; no verified liquidity or divergence model.",
             "default_timeframe": "5m",
             "default_stop_points": 30.0,
             "default_target_points": 60.0,
@@ -142,8 +142,7 @@ async def get_unified_presets() -> List[Dict[str, Any]]:
     ]
 
 
-# Kite history tokens the unified backtest can fetch. Any other symbol is replayed on NIFTY 50
-# candles (legacy behaviour), so lot sizing must follow the CANDLES, not the label.
+# Supported exact Kite historical instruments. Unknown symbols must fail closed.
 _KITE_HISTORY_TOKENS = {
     "NIFTY 50": 256265,
     "NIFTY": 256265,
@@ -161,113 +160,152 @@ _KITE_HISTORY_TOKENS = {
 
 
 def _candle_symbol(body: UnifiedBacktestRequest) -> str:
-    """The instrument whose candles a Kite-sourced unified backtest actually replays."""
-    sym = body.symbol.upper()
-    return sym if sym in _KITE_HISTORY_TOKENS else "NIFTY 50"
+    """Resolve exact Kite history identity; never substitute another instrument."""
+    sym = body.symbol.strip().upper()
+    if sym not in _KITE_HISTORY_TOKENS:
+        raise HTTPException(
+            status_code=422,
+            detail="INSTRUMENT_HISTORY_UNSUPPORTED: exact Kite history token not configured for the requested symbol",
+        )
+    return sym
+
+
+def _history_owner(user: UserContext) -> str:
+    """Resolve the authenticated owner, never an ambient/default credential."""
+    uid = user.owner_uid if getattr(user, "view", "") == "simulation" else user.user_id
+    if not uid:
+        raise HTTPException(status_code=401, detail="Authenticated history owner required")
+    return uid
+
+
+async def _history_kite_client(user: UserContext):
+    # This existing provider permits only the owner's real, connected account.
+    # It is used for historical market data, never for order submission.
+    from app.services.exchanges.kite.accounts import owner_live_client_provider
+    return await owner_live_client_provider(_history_owner(user))()
 
 
 async def _load_backtest_candles(
     body: UnifiedBacktestRequest,
-    request: Request,
+    user: UserContext,
 ) -> Tuple[List[Dict[str, Any]], str]:
-    """Resolves real historical candles or deterministically replayed series."""
-    import numpy as np
-    import pandas as pd
+    """Fetch verified provider candles or fail closed. No synthetic or proxy data."""
+    from datetime import datetime, time, timedelta
 
-    sym = body.symbol.upper()
+    if body.instrument_scope != "single" or body.scan_all_stocks:
+        raise HTTPException(
+            status_code=422,
+            detail="MULTI_INSTRUMENT_BACKTEST_UNAVAILABLE: use a single exact instrument",
+        )
+
+    sym = body.symbol.strip().upper()
+    data_provider = body.data_source.lower()
+    if data_provider not in {"kite", "auto", "truedata"}:
+        raise HTTPException(status_code=422, detail="UNSUPPORTED_HISTORICAL_PROVIDER")
+
+    # The historical Kite API cannot resolve a symbol without a known exact token.
+    # Never silently fetch NIFTY 50 on behalf of an unrelated stock or universe label.
+    if data_provider in {"kite", "auto"}:
+        _candle_symbol(body)
+
     candles: List[Dict[str, Any]] = []
-    data_provider = getattr(body, "data_source", "kite").lower()
-    resolved_source = "ZERODHA_KITE" if data_provider == "kite" else ("TRUEDATA_V2.6" if data_provider == "truedata" else "REAL_DATALAKE")
+    resolved_source = "ZERODHA_KITE" if data_provider != "truedata" else "TRUEDATA_V2.6"
 
-    # 1. TrueData Historical API Fetch (if selected)
+    owner = _history_owner(user)
+    as_of = historical_now()
     if data_provider == "truedata":
+        # The former "-I" aliases are continuous futures, not the requested
+        # cash indices. Until exact provider metadata is available, refuse them.
+        if sym in {"NIFTY", "NIFTY 50", "BANKNIFTY", "NIFTY BANK",
+                   "FINNIFTY", "NIFTY FIN SERVICE"}:
+            raise HTTPException(status_code=422, detail="TRUEDATA_INDEX_IDENTITY_UNVERIFIED")
+        _candle_symbol(body)
         try:
             from app.services.providers import truedata as truedata_service
             from app.services.market_data.truedata import TrueDataHistoricalClient
-            acct = truedata_service.get_active("default")
+
+            acct = truedata_service.get_active(owner)
             if acct and acct.username and acct.password:
-                td_client = TrueDataHistoricalClient(username=acct.username, password=acct.password)
-                td_symbol_map = {
-                    "NIFTY 50": "NIFTY-I",
-                    "NIFTY": "NIFTY-I",
-                    "NIFTY BANK": "BANKNIFTY-I",
-                    "BANKNIFTY": "BANKNIFTY-I",
-                    "NIFTY FIN SERVICE": "FINNIFTY-I",
-                    "FINNIFTY": "FINNIFTY-I",
-                    "SENSEX": "SENSEX",
+                client = TrueDataHistoricalClient(username=acct.username, password=acct.password)
+                tf_map = {
+                    "1m": "1min", "3m": "3min", "5m": "5min",
+                    "15m": "15min", "30m": "30min", "1h": "60min",
                 }
-                td_sym = td_symbol_map.get(sym, sym)
-                td_tf_map = {"1m": "1min", "3m": "3min", "5m": "5min", "15m": "15min", "30m": "30min", "1h": "60min"}
-                td_interval = td_tf_map.get(body.timeframe, "5min")
-                from datetime import datetime, timedelta
-                end_dt = datetime.now()
-                start_dt = end_dt - timedelta(days=body.lookback_days + 3)
-                start_str = start_dt.strftime("%y%m%d091500")
-                end_str = end_dt.strftime("%y%m%d153000")
-                bars = await td_client.get_bars(td_sym, start=start_str, end=end_str, interval=td_interval)
-                if bars and len(bars) >= 20:
+                if body.timeframe not in tf_map:
+                    raise HTTPException(status_code=422, detail="UNSUPPORTED_HISTORICAL_TIMEFRAME")
+                window_start = datetime.combine(
+                    (as_of - timedelta(days=body.lookback_days + 3)).date(), time(9, 15), IST)
+                window_end = min(as_of, datetime.combine(as_of.date(), time(15, 30), IST))
+                bars = await client.get_bars(
+                    sym,
+                    start=window_start.strftime("%y%m%d%H%M%S"),
+                    end=window_end.strftime("%y%m%d%H%M%S"),
+                    interval=tf_map[body.timeframe],
+                )
+                if isinstance(bars, list):
                     candles = bars
-                    resolved_source = "TRUEDATA_V2.6"
-        except Exception:
-            pass
-
-    # 2. Kite Historical API Fetch (if selected or fallback)
-    if not candles and data_provider in ["kite", "auto"]:
-        from datetime import datetime, timedelta
-        to_date = datetime.now()
-        from_date = to_date - timedelta(days=body.lookback_days + 5)
-
-        token = _KITE_HISTORY_TOKENS.get(sym, _KITE_HISTORY_TOKENS["NIFTY 50"])
-
-        kite_client = getattr(request.app.state, "kite_client", None)
+        except HTTPException:
+            raise
+        except Exception as exc:
+            log.warning("TrueData history lookup failed (%s)", type(exc).__name__)
+    else:
+        try:
+            kite_client = await _history_kite_client(user)
+        except HTTPException:
+            raise
+        except Exception as exc:
+            log.warning("Owner Kite history unavailable (%s)", type(exc).__name__)
+            kite_client = None
         if kite_client is not None:
             try:
-                interval_map = {"1m": "minute", "3m": "3minute", "5m": "5minute", "15m": "15minute", "30m": "30minute", "1h": "60minute", "day": "day"}
-                k_interval = interval_map.get(body.timeframe, "5minute")
-                raw = await kite_client.get_historical(
-                    token=token,
-                    interval=k_interval,
-                    from_date=from_date.strftime("%Y-%m-%d %H:%M:%S"),
-                    to_date=to_date.strftime("%Y-%m-%d %H:%M:%S"),
+                if body.timeframe not in KITE_INTERVALS:
+                    raise HTTPException(status_code=422, detail="UNSUPPORTED_HISTORICAL_TIMEFRAME")
+                kite_interval, _ = KITE_INTERVALS[body.timeframe]
+                window_start = (as_of - timedelta(days=body.lookback_days + 5)).replace(
+                    hour=0, minute=0, second=0)
+                window_end = as_of
+                payload = await kite_client.get_historical(
+                    _KITE_HISTORY_TOKENS[sym],
+                    kite_interval,
+                    window_start.strftime("%Y-%m-%d %H:%M:%S"),
+                    window_end.strftime("%Y-%m-%d %H:%M:%S"),
                 )
-                if raw and isinstance(raw, list) and len(raw) >= 20:
-                    candles = raw
-                    resolved_source = "ZERODHA_KITE"
-            except Exception:
-                pass
+                # KiteClient returns {"candles": [[timestamp, O, H, L, C, V], ...]}.
+                # Reject malformed payloads rather than accepting a partial price series.
+                rows = payload.get("candles") if isinstance(payload, dict) else None
+                if isinstance(rows, list):
+                    if any(not isinstance(row, (list, tuple)) or len(row) < 6 for row in rows):
+                        raise HTTPException(status_code=503, detail="INVALID_HISTORICAL_CANDLE")
+                    candles = [
+                        dict(zip(("timestamp", "open", "high", "low", "close", "volume"), row[:6]))
+                        for row in rows
+                    ]
+            except HTTPException:
+                raise
+            except Exception as exc:
+                log.warning("Kite history lookup failed (%s)", type(exc).__name__)
 
-    # 3. Fallback: replay an Indian-market-shaped series if providers are offline.
-    if not candles or len(candles) < 20:
-        resolved_source = f"{data_provider.upper()} (REPLAY_SIM)"
-        np.random.seed(hash(sym + body.timeframe + data_provider) % (2**32 - 1))
-        n_bars = max(100, body.lookback_days * (75 if body.timeframe in ["5m", "3m"] else 25))
-        base_price = 24500.0 if "NIFTY" in sym else (52000.0 if "BANK" in sym else (80000.0 if "SENSEX" in sym else 2800.0))
-        
-        tf_offset_map = {"1m": "1min", "3m": "3min", "5m": "5min", "15m": "15min", "30m": "30min", "1h": "1h", "day": "1D"}
-        pd_freq = tf_offset_map.get(body.timeframe, "5min")
-        timestamps = pd.date_range(end=pd.Timestamp.now(), periods=n_bars, freq=pd_freq)
-        returns = np.random.normal(loc=0.0001, scale=0.003, size=n_bars)
-        price_series = base_price * np.exp(np.cumsum(returns))
-        
-        sim_candles = []
-        for j in range(n_bars):
-            c = price_series[j]
-            spread = c * 0.002
-            o = c + np.random.uniform(-spread, spread)
-            h = max(o, c) + abs(np.random.normal(0, spread))
-            l = min(o, c) - abs(np.random.normal(0, spread))
-            v = float(np.random.randint(5000, 50000))
-            sim_candles.append({
-                "timestamp": timestamps[j].isoformat(),
-                "open": round(o, 2),
-                "high": round(h, 2),
-                "low": round(l, 2),
-                "close": round(c, 2),
-                "volume": v,
-            })
-        candles = sim_candles
+    if len(candles) < 20:
+        # Synthetic fixtures are permitted in unit tests of the engine only.
+        # This API must never present simulated bars as historical performance.
+        raise HTTPException(
+            status_code=503,
+            detail="HISTORICAL_DATA_UNAVAILABLE: provider returned fewer than 20 real bars or could not be reached",
+        )
+    return validate_history(
+        candles, provider=data_provider, symbol=sym, timeframe=body.timeframe,
+        window_start=window_start, window_end=window_end, as_of=as_of,
+    ), resolved_source
 
-    return candles, resolved_source
+
+async def _sized_replay_request(
+    body: UnifiedBacktestRequest, user: UserContext,
+) -> tuple[UnifiedBacktestRequest, Dict[str, int]]:
+    # Today's derivatives dump cannot attest a historical contract's lot size.
+    # Preserve identity and size from dated research assumptions in the engine.
+    sized = body.symbol.strip().upper()
+    run_req = body if sized == body.symbol else body.model_copy(update={"symbol": sized})
+    return run_req, {}
 
 
 @router.post("/unified/run")
@@ -276,11 +314,13 @@ async def run_unified_backtest_endpoint(
     request: Request,
     _user: UserContext = Depends(get_current_user),
 ) -> UnifiedBacktestResult | Dict[str, Any]:
-    """Executes an institutional backtest on real historical market data."""
+    """Runs a qualified research replay after authenticated provider history validation."""
     from app.core.rate_limit import check_backtest
     check_backtest(request)
 
-    from app.engines.backtest.unified_engine import run_unified_backtest
+    from app.engines.backtest.unified_engine import (
+        AdaptiveEdgeConfigError, LotSizeUnavailable, ReplayObservationUnavailable, run_unified_backtest,
+    )
 
     known = {"adaptive_edge", "supertrend", "navigator", "directional", "mean_reversion", "ema_trend"}
     if body.strategy not in known:
@@ -288,31 +328,15 @@ async def run_unified_backtest_endpoint(
     if body.strategy == "ema_trend":
         return await _run_ema_trend_backtest(body, _user)
 
-    candles, resolved_source = await _load_backtest_candles(body, request)
-    from app.engines.backtest.unified_engine import LotSizeUnavailable
-    from app.services import lot_sizes
-
-    # Size by the instrument whose candles are replayed. A portfolio label or a stock with no
-    # history token is replayed on NIFTY 50 candles; sizing it with that stock's lot size
-    # (the old fuzzy literal table) mis-scaled the result.
-    sized = body.symbol.upper() if resolved_source == "TRUEDATA_V2.6" else _candle_symbol(body)
-    run_req = body if sized == body.symbol.upper() else body.model_copy(update={"symbol": sized})
-    master: Dict[str, int] = {}
-    if not body.lot_size:
-        try:  # best effort: the instrument master is the truth for current contracts
-            master = await lot_sizes.master_lot_sizes(
-                getattr(request.app.state, "kite_client", None), [sized])
-        except Exception:
-            master = {}
+    candles, resolved_source = await _load_backtest_candles(body, _user)
+    run_req, master = await _sized_replay_request(body, _user)
     try:
         result = run_unified_backtest(candles=candles, req=run_req, data_source_label=resolved_source,
                                       master_lot_sizes=master)
-        if sized != body.symbol.upper():
-            result.symbol = body.symbol
-            result.model_notes.insert(0, f"{body.symbol} has no history feed here; the run replayed "
-                                         f"{sized} candles and is sized as {sized}.")
         return result
-    except LotSizeUnavailable as exc:
+    except ReplayObservationUnavailable:
+        raise HTTPException(status_code=503, detail="HISTORICAL_EXECUTION_OBSERVATION_UNAVAILABLE") from None
+    except (AdaptiveEdgeConfigError, LotSizeUnavailable) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
         log.warning("Backtest calculation failed (%s)", type(exc).__name__)
@@ -331,7 +355,8 @@ async def _run_ema_trend_backtest(body: UnifiedBacktestRequest, user: UserContex
     uid = getattr(user, "user_id", None) or getattr(user, "uid", None)
     if not uid:
         raise HTTPException(status_code=401, detail="Authenticated owner required")
-    if body.contract_type not in {"spot","future","futures","option","options","auto"} or body.instrument_scope != "single":
+    if (body.contract_type not in {"spot","future","futures","option","options","auto"}
+            or body.instrument_scope != "single" or body.scan_all_stocks):
         raise HTTPException(status_code=422, detail="EMA Trend requires a single exact listed instrument")
     if body.data_source != "kite":
         raise HTTPException(status_code=422, detail="EMA Trend requires explicit Kite data; no synthetic/provider fallback")
@@ -380,12 +405,86 @@ async def run_adaptive_edge_comparison_endpoint(
     from app.core.rate_limit import check_backtest
     check_backtest(request)
 
-    from app.engines.backtest.unified_engine import run_adaptive_edge_comparison
+    from app.engines.backtest.unified_engine import (
+        AdaptiveEdgeConfigError, LotSizeUnavailable, ReplayObservationUnavailable, run_adaptive_edge_comparison,
+    )
 
-    candles, resolved_source = await _load_backtest_candles(body, request)
+    if body.strategy != "adaptive_edge":
+        raise HTTPException(status_code=422, detail="Adaptive Edge comparison requires the Adaptive Edge strategy")
+
+    candles, resolved_source = await _load_backtest_candles(body, _user)
+    run_req, master = await _sized_replay_request(body, _user)
     try:
-        return run_adaptive_edge_comparison(candles=candles, req=body, data_source_label=resolved_source)
+        return run_adaptive_edge_comparison(
+            candles=candles, req=run_req, data_source_label=resolved_source, master_lot_sizes=master,
+        )
+    except ReplayObservationUnavailable:
+        raise HTTPException(status_code=503, detail="HISTORICAL_EXECUTION_OBSERVATION_UNAVAILABLE") from None
+    except (AdaptiveEdgeConfigError, LotSizeUnavailable) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
         log.warning("Adaptive Edge comparison failed (%s)", type(exc).__name__)
         raise HTTPException(status_code=500, detail="Adaptive Edge comparison failed") from None
 
+
+
+@router.post("/unified/walk-forward")
+async def run_unified_walk_forward_endpoint(
+    body: UnifiedWalkForwardRequest,
+    request: Request,
+    user: UserContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    """Owner-scoped historical research only; never a promotion authority."""
+    from app.core.rate_limit import check_backtest
+    from app.engines.backtest.walk_forward import run_supertrend_walk_forward
+    from app.engines.backtest import research_registry as registry
+    from starlette.concurrency import run_in_threadpool
+
+    check_backtest(request)
+    owner = _history_owner(user)
+    candles, source = await _load_backtest_candles(body.replay, user)
+    experiment_id = None
+
+    def register_exposure(**evidence):
+        nonlocal experiment_id
+        experiment_id = registry.start(owner, body.replay.symbol, **evidence)
+
+    def evaluate():
+        report = run_supertrend_walk_forward(candles, body, data_source_label=source,
+                                            register_exposure=register_exposure)
+        registry.complete(owner, experiment_id, report)
+        report["experiment"] = registry.status(owner, experiment_id)
+        return report
+
+    try:
+        return await run_in_threadpool(evaluate)
+    except Exception as exc:
+        if experiment_id:
+            try:
+                registry.fail(owner, experiment_id)
+            except Exception:
+                log.exception("Research experiment failure could not be recorded")
+        from app.engines.backtest.unified_engine import ReplayObservationUnavailable
+        headers = {"X-Sterling-Research-Experiment": experiment_id} if experiment_id else None
+        if isinstance(exc, ReplayObservationUnavailable):
+            raise HTTPException(status_code=503,
+                detail="HISTORICAL_EXECUTION_OBSERVATION_UNAVAILABLE", headers=headers) from None
+        if isinstance(exc, ValueError):
+            raise HTTPException(status_code=422, detail=str(exc), headers=headers) from exc
+        log.warning("Walk-forward calculation failed (%s)", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Walk-forward research unavailable", headers=headers) from None
+
+
+@router.get("/unified/walk-forward/{experiment_id}")
+async def get_unified_walk_forward_status(
+    experiment_id: str, user: UserContext = Depends(get_current_user),
+) -> Dict[str, Any]:
+    from app.engines.backtest import research_registry as registry
+    try:
+        return registry.status(_history_owner(user), experiment_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Research experiment not found") from exc
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Research registry unavailable") from exc

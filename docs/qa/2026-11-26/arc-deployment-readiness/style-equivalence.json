@@ -1,0 +1,13 @@
+{
+  "method": "Expand fixed token values on both sources and compare CSS ignoring whitespace and hex case",
+  "results": [
+    {
+      "path": "frontend/src/styles/globals.css",
+      "equivalent": true
+    },
+    {
+      "path": "frontend/src/styles/sterlingExperienceV3.css",
+      "equivalent": true
+    }
+  ]
+}

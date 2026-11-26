@@ -10,19 +10,13 @@ import time
 import math
 from typing import List, Optional
 
-import numpy as np
-
 from app.core.logging import get_logger
 from app.engines.sterling_kite_engine.config import SterlingKiteEngineConfig
 from app.schemas.instruments import InstrumentMeta
 from app.services.kite_engine import backtest as bt
-from app.services.kite_engine.greeks import bs_price
-from app.services.kite_engine.universe import build_universe, select_scan_universe
+from app.services.kite_engine.universe import build_universe
 
 log = get_logger(__name__)
-
-_BARS_PER_DAY = 6.0   # ~6 trading hours of 1H bars in an Indian session
-
 
 def _inst(token: int, name: str) -> InstrumentMeta:
     return InstrumentMeta(
@@ -44,23 +38,31 @@ async def _resolve_underlying_token(client, symbol: str) -> Optional[tuple]:
         s = symbol.strip().upper()
         for it in uni:
             if it.name.upper() == s or it.tradingsymbol.upper() == s:
-                return it.token, it.name
+                return it.token, it.name, it.option_exchange
     except Exception as exc:  # noqa: BLE001
         log.warning("backtest underlying resolve failed for %s: %s", symbol, exc)
     return None
 
 
 async def _resolve_option_token(client, option_symbol: str) -> Optional[tuple]:
-    """Resolve an option tradingsymbol → (token, exchange)."""
+    """Require one exact listed option identity, not the first search match."""
+    wanted = option_symbol.strip().upper()
+    matches = set()
     for exch in ("NFO", "BFO"):
         try:
             rows = await client.search_instruments(option_symbol, exch, limit=50)
             for r in rows:
-                if str(r.get("tradingsymbol", "")).upper() == option_symbol.strip().upper():
-                    return int(r.get("instrument_token") or r.get("token") or 0), exch
-        except Exception:  # noqa: BLE001
-            continue
-    return None
+                if (str(r.get("tradingsymbol", "")).upper() == wanted
+                        and r.get("exchange") == exch
+                        and r.get("instrument_type") in {"CE", "PE"}):
+                    token = int(r.get("instrument_token") or r.get("token") or 0)
+                    if token > 0:
+                        expiry = str(r.get("expiry") or "")[:10] or None
+                        matches.add((token, exch, expiry))
+        except Exception as exc:
+            log.warning("Backtest option identity unavailable: %s", type(exc).__name__)
+            return None
+    return next(iter(matches)) if len(matches) == 1 else None
 
 
 def _costs(req) -> bt.OptionCosts:
@@ -82,11 +84,21 @@ def _arrays(candles):
 
 async def run_backtest(client, req) -> dict:
     """Execute the requested data mode(s) and return a response dict."""
-    cfg = SterlingKiteEngineConfig(trail_target=req.trail_target, exit_mode=req.exit_mode)
+    from app.core.mode_execution import timeframe_minutes
+    from app.services.kite_engine.scanner import drop_forming
+    minutes = timeframe_minutes(req.horizon_mode, req.signal_timeframe_minutes)
+    interval = "1H" if minutes == 60 else f"{minutes}m"
+    cfg = SterlingKiteEngineConfig(horizon_mode=req.horizon_mode, signal_timeframe_minutes=minutes,
+                                   trail_target=req.trail_target, exit_mode=req.exit_mode)
     costs = _costs(req)
     runs: List[dict] = []
-    notes: List[str] = []
-    drift: Optional[float] = None
+    notes: List[str] = [
+        f"{req.horizon_mode} / {minutes}m policy-constrained research only. Frozen holding deadlines "
+        "and per-instrument session entry caps are applied; scheduled exits use the available signal-grid "
+        "open at or before the deadline. Account risk, portfolio caps, historical contract selection "
+        "and execution-timeframe fills are not replayed.",
+        "History is returned by the configured candle adapter; per-bar provider provenance is not attested.",
+    ]
 
     sym_clean = str(req.symbol or "").strip().upper()
     is_stock = sym_clean not in {"NIFTY", "BANKNIFTY", "FINNIFTY", "SENSEX", "BANKEX", "MIDCPNIFTY", "NIFTY 50", "NIFTY BANK"} and not any(
@@ -103,8 +115,9 @@ async def run_backtest(client, req) -> dict:
             notes.append(f"Synthetic mode skipped — could not resolve underlying '{req.symbol}'. "
                          "For synthetic/both pass the UNDERLYING name (e.g. 'NIFTY 50').")
         else:
-            token, name = resolved
-            candles = await client.get_candles(_inst(token, name), "1H", req.lookback_bars)
+            token, name, exchange = resolved
+            candles = drop_forming(await client.get_candles(_inst(token, name), interval, req.lookback_bars),
+                                   timeframe_ms=minutes * 60000)
             if len(candles) <= cfg.warmup + 2:
                 notes.append(f"Synthetic mode skipped — only {len(candles)} candles for {name}.")
             else:
@@ -113,75 +126,54 @@ async def run_backtest(client, req) -> dict:
                     timestamps_ms=ts, u_open=o, u_high=h, u_low=l, u_close=c,
                     cfg=cfg, trail_target=req.trail_target, exit_mode=req.exit_mode,
                     iv=req.iv, dte_days=req.dte_days,
-                    bars_per_day=_BARS_PER_DAY, moneyness_offset_pct=req.moneyness_offset_pct,
+                    bars_per_day=375 / minutes, moneyness_offset_pct=req.moneyness_offset_pct,
                     qty=req.qty, costs=costs, starting_capital=req.starting_capital,
-                    is_stock=is_stock)
+                    is_stock=is_stock, enforce_horizon=True, policy_exchange=exchange)
                 runs.append(_run_dict(run))
 
     # ── real: ST on an actual option-premium series ───────────────────────────
     real_candles = None
     if want_real:
-        resolved = await _resolve_option_token(client, req.symbol)
+        option_symbol = req.symbol if req.data_mode == "real" else (req.option_symbol or "").strip()
+        resolved = await _resolve_option_token(client, option_symbol) if option_symbol else None
         if resolved is None or not resolved[0]:
-            notes.append(f"Real mode skipped — '{req.symbol}' is not a currently-listed option "
+            notes.append(f"Real mode skipped — '{option_symbol or '(missing option symbol)'}' is not a currently-listed option "
                          "tradingsymbol (expired strikes have no fetchable premium history).")
         else:
-            token, exch = resolved
-            real_candles = await client.get_candles(_inst(token, req.symbol), "1H", req.lookback_bars)
+            token, exch, expiry = resolved
+            real_candles = drop_forming(await client.get_candles(_inst(token, option_symbol), interval, req.lookback_bars),
+                                        timeframe_ms=minutes * 60000)
             if len(real_candles) <= cfg.warmup + 2:
-                notes.append(f"Real mode: only {len(real_candles)} premium candles — small sample, "
-                             "treat results as indicative.")
-            if real_candles:
+                notes.append(f"Real mode skipped — only {len(real_candles)} finalized premium candles; insufficient warmup.")
+            else:
                 ts, o, h, l, c = _arrays(real_candles)
                 run = bt.replay_premium_series(
                     timestamps_ms=ts, premium_open=o, premium_high=h, premium_low=l,
                     premium_close=c, cfg=cfg, trail_target=req.trail_target,
                     exit_mode=req.exit_mode, qty=req.qty,
                     costs=costs, starting_capital=req.starting_capital, direction_label="long",
-                    is_stock=is_stock)
+                    is_stock=is_stock, enforce_horizon=True, policy_exchange=exch,
+                    contract_expiry=expiry)
                 run.mode = "real"
-                run.caveat = ("Real fetched premium for a currently-listed contract — limited to "
-                              "this expiry cycle (cannot test the strategy over full history).")
+                run.caveat = (f"Fetched premium history for {exch}:{option_symbol}; currently-listed contract only. "
+                              "OHLC execution estimates, not broker fills; provider provenance not attested.")
                 runs.append(_run_dict(run))
 
-    # ── both: calibration drift of BS vs the real premium ─────────────────────
-    if req.data_mode == "both" and real_candles and len(real_candles) > 5:
-        drift = _bs_drift(real_candles, req)
-        if drift is not None:
-            notes.append(f"BS-vs-real premium drift on the live contract ≈ {drift:.1f}% "
-                         "(how far the synthetic model sits from real prices).")
+    if req.data_mode == "both":
+        notes.append("Model calibration unavailable: matched underlying spot, exact strike, "
+                     "expiry and timestamp alignment are required. The two runs are independent research samples.")
 
     return {
         "symbol": req.symbol,
         "data_mode": req.data_mode,
         "generated_ms": int(time.time() * 1000),
         "runs": runs,
-        "bs_vs_real_drift_pct": drift,
+        "bs_vs_real_drift_pct": None,
+        "horizon_mode": req.horizon_mode,
+        "signal_timeframe_minutes": minutes,
+        "replay_scope": "policy_constrained_signal_research",
         "notes": notes,
     }
-
-
-def _bs_drift(real_candles, req) -> Optional[float]:
-    """Mean abs % gap between the real premium and a BS reprice of it. Parses the
-    strike/type from the option tradingsymbol; returns None if unparseable."""
-    import re
-    m = re.search(r"(\d+)(CE|PE)$", req.symbol.upper())
-    if not m:
-        return None
-    strike = float(m.group(1))
-    opt_type = m.group(2)
-    # crude spot proxy: strike (ATM assumption) — drift is a sanity scale, not exact.
-    diffs = []
-    n = len(real_candles)
-    for k, c in enumerate(real_candles):
-        dte = max(0.1, req.dte_days - k / _BARS_PER_DAY)
-        modeled = bs_price(spot=strike, strike=strike, dte_days=dte, iv=req.iv, option_type=opt_type)
-        real = float(c.close)
-        if real > 0:
-            diffs.append(abs(modeled - real) / real)
-    if not diffs:
-        return None
-    return round(float(np.mean(diffs)) * 100, 1)
 
 
 def _run_dict(run: bt.BacktestRun) -> dict:
@@ -197,4 +189,5 @@ def _run_dict(run: bt.BacktestRun) -> dict:
         "trades": [t.__dict__ for t in run.trades],
         "equity_curve": run.equity_curve,
         "stats": stats,
+        "policy_rejections": run.policy_rejections,
     }

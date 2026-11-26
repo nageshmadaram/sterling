@@ -225,3 +225,147 @@ class TestShortSideReplay:
             for t in breaches:
                 level = float(re.search(r"([0-9.]+)\)", t.exit_reason).group(1))
                 assert ok(t.exit_premium, level), (side, t.exit_premium, level)
+
+
+def _controlled_replay(monkeypatch, *, last_signal=False, exit_at_end=False):
+    from types import SimpleNamespace
+    ts, o, h, l, c = _ohlc([100.0] * 120)
+    signal_i = len(c) - 1 if last_signal else 80
+    if not last_signal:
+        o[signal_i + 1] = 105.0
+        h[signal_i + 1] = 106.0
+    longs = np.zeros(len(c), dtype=bool)
+    longs[signal_i] = True
+    monkeypatch.setattr(bt, "compute_regime", lambda *a: SimpleNamespace())
+    monkeypatch.setattr(bt, "entry_transitions", lambda r: (longs, np.zeros_like(longs)))
+    monkeypatch.setattr(bt, "_exit_bar", lambda r, i, want, ls, ss, mode, n, cfg, trail, stock:
+                        (n - 1, "red count exit" if exit_at_end else "series end"))
+    return ts, o, h, l, c, signal_i
+
+
+def test_synthetic_enters_next_open_and_marks_at_calendar_horizon(monkeypatch):
+    ts, o, h, l, c, signal_i = _controlled_replay(monkeypatch)
+    calls = []
+    def price(**kw):
+        calls.append(kw)
+        return 10.0
+    monkeypatch.setattr(bt, "bs_price", price)
+    result = bt.run_synthetic(
+        timestamps_ms=ts, u_open=o, u_high=h, u_low=l, u_close=c,
+        cfg=SterlingKiteEngineConfig(), trail_target="fast", qty=1,
+        costs=bt.OptionCosts(), starting_capital=1000, iv=0.18,
+        dte_days=0.5, bars_per_day=6, moneyness_offset_pct=0)
+    assert len(result.trades) == 1
+    trade = result.trades[0]
+    assert trade.entry_ms == ts[signal_i + 1]
+    assert calls[0]["spot"] == 105.0 and calls[0]["strike"] == 100.0
+    assert trade.exit_ms == ts[signal_i + 1] + 12 * 3600000
+    assert trade.exit_reason == "model horizon mark"
+    assert calls[1]["dte_days"] == 0.0
+
+
+def test_synthetic_does_not_fill_final_signal(monkeypatch):
+    ts, o, h, l, c, _ = _controlled_replay(monkeypatch, last_signal=True)
+    result = bt.run_synthetic(
+        timestamps_ms=ts, u_open=o, u_high=h, u_low=l, u_close=c,
+        cfg=SterlingKiteEngineConfig(), trail_target="fast", qty=1,
+        costs=bt.OptionCosts(), starting_capital=1000, iv=0.18,
+        dte_days=7, bars_per_day=6, moneyness_offset_pct=0)
+    assert not result.trades
+
+
+def test_premium_replay_final_close_signal_retains_terminal_mark(monkeypatch):
+    ts, o, h, l, c, signal_i = _controlled_replay(monkeypatch, exit_at_end=True)
+    result = bt.replay_premium_series(
+        timestamps_ms=ts, premium_open=o, premium_high=h, premium_low=l, premium_close=c,
+        cfg=SterlingKiteEngineConfig(), trail_target="fast", qty=1,
+        costs=bt.OptionCosts(), starting_capital=1000)
+    assert len(result.trades) == 1
+    assert result.trades[0].entry_ms == ts[signal_i + 1]
+    assert result.trades[0].exit_ms == ts[-1]
+    assert "series-end mark" in result.trades[0].exit_reason
+    assert result.stats.final_capital == pytest.approx(1000 + result.trades[0].net_pnl)
+
+
+def test_synthetic_rejects_duplicate_timestamps(monkeypatch):
+    ts, o, h, l, c, _ = _controlled_replay(monkeypatch)
+    ts[10] = ts[9]
+    with pytest.raises(ValueError, match="invalid synthetic replay"):
+        bt.run_synthetic(
+            timestamps_ms=ts, u_open=o, u_high=h, u_low=l, u_close=c,
+            cfg=SterlingKiteEngineConfig(), trail_target="fast", qty=1,
+            costs=bt.OptionCosts(), starting_capital=1000, iv=0.18,
+            dte_days=7, bars_per_day=6, moneyness_offset_pct=0)
+
+
+@pytest.mark.parametrize("mode,minutes,deadline_minutes,expected_index", [
+    ("ultra_scalping", 1, 20, 21),
+    ("scalping", 3, 90, 31),
+    ("intraday", 30, 65, 3),
+])
+def test_policy_exit_uses_scheduled_open_at_or_before_deadline(monkeypatch, mode, minutes, deadline_minutes, expected_index):
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
+    from app.core import mode_execution, session_calendar
+    from app.services.kite_engine import market_hours
+    start = datetime(2026, 11, 23, 9, 15, tzinfo=ZoneInfo("Asia/Kolkata"))
+    ts = [int((start + timedelta(minutes=i * minutes)).timestamp() * 1000) for i in range(120)]
+    monkeypatch.setattr(session_calendar, "is_trading_session", lambda *a: True)
+    monkeypatch.setattr(market_hours, "entry_block_reason", lambda *a, **kw: "")
+    monkeypatch.setattr(mode_execution, "freeze_policy", lambda strategy, mode, now, **kw: {
+        "hard_exit_ms": int((now + timedelta(minutes=deadline_minutes)).timestamp()*1000),
+        "no_weekend_carry": False})
+    cfg = SterlingKiteEngineConfig(horizon_mode=mode, signal_timeframe_minutes=minutes)
+    assert bt._policy_exit_open(ts, 0, 1, cfg, exchange="NFO", expiry=None, cash_signal=False) == (expected_index, "")
+
+
+def test_policy_refuses_missing_scheduled_observation(monkeypatch):
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
+    from app.core import mode_execution, session_calendar
+    from app.services.kite_engine import market_hours
+    start = datetime(2026, 11, 23, 9, 15, tzinfo=ZoneInfo("Asia/Kolkata"))
+    ts = [int((start + timedelta(minutes=i)).timestamp()*1000) for i in range(40) if i != 21]
+    monkeypatch.setattr(session_calendar, "is_trading_session", lambda *a: True)
+    monkeypatch.setattr(market_hours, "entry_block_reason", lambda *a, **kw: "")
+    monkeypatch.setattr(mode_execution, "freeze_policy", lambda strategy, mode, now, **kw: {
+        "hard_exit_ms": int((now + timedelta(minutes=20)).timestamp()*1000),
+        "no_weekend_carry": False})
+    cfg = SterlingKiteEngineConfig(horizon_mode="ultra_scalping", signal_timeframe_minutes=1)
+    with pytest.raises(ValueError, match="Missing scheduled policy-exit candle"):
+        bt._policy_exit_open(ts, 0, 1, cfg, exchange="NFO", expiry=None, cash_signal=False)
+
+
+def test_synthetic_overnight_without_listed_expiry_is_refused(monkeypatch):
+    ts, o, h, l, c, _ = _controlled_replay(monkeypatch)
+    result = bt.run_synthetic(
+        timestamps_ms=ts, u_open=o, u_high=h, u_low=l, u_close=c,
+        cfg=SterlingKiteEngineConfig(horizon_mode="overnight", signal_timeframe_minutes=60),
+        trail_target="fast", qty=1, costs=bt.OptionCosts(), starting_capital=1000,
+        iv=0.18, dte_days=7, bars_per_day=6, moneyness_offset_pct=0, enforce_horizon=True)
+    assert not result.trades
+    assert result.policy_rejections == {"overnight_listed_expiry_unavailable": 1}
+
+
+def test_real_carry_missing_expiry_refuses_entry(monkeypatch):
+    ts, o, h, l, c, _ = _controlled_replay(monkeypatch)
+    result = bt.replay_premium_series(
+        timestamps_ms=ts, premium_open=o, premium_high=h, premium_low=l, premium_close=c,
+        cfg=SterlingKiteEngineConfig(horizon_mode="swing"), trail_target="fast",
+        qty=1, costs=bt.OptionCosts(), starting_capital=1000, enforce_horizon=True)
+    assert not result.trades
+    assert result.policy_rejections == {"listed_expiry_unavailable": 1}
+
+
+def test_policy_session_cap_refuses_without_inspecting_prices():
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    now = datetime(2026, 11, 23, 10, 0, tzinfo=ZoneInfo("Asia/Kolkata"))
+    ms = int(now.timestamp() * 1000)
+    cfg = SterlingKiteEngineConfig(horizon_mode="intraday", signal_timeframe_minutes=15)
+    rejections = {}
+    index, reason, day = bt._policy_admission(
+        [ms-900000, ms], 0, 1, cfg, exchange="NFO", expiry=None,
+        cash_signal=False, entries_by_day={now.date(): 3}, rejections=rejections)
+    assert (index, reason, day) == (None, "mode_daily_entry_cap", now.date())
+    assert rejections == {"mode_daily_entry_cap": 1}

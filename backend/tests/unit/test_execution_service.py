@@ -252,6 +252,13 @@ async def test_execution_service_cancel_and_protection(monkeypatch):
     )
     assert prot_res.success is True
     assert prot_res.order_id == "999"
+    assert positions.get("u1", "SBIN").gtt_id == 999
+    duplicate = await service.place_protection(
+        uid="u1", account_id="acc1", position_id="ORD_12345",
+        protection_params={"tradingsymbol": "SBIN", "trigger_premium": 90.0},
+        broker_client=MockBrokerClient(),
+    )
+    assert not duplicate.success and "duplicate placement refused" in duplicate.error
 
     # No stop level, no broker stop: refused rather than sent as a malformed GTT.
     positions.register(
@@ -334,11 +341,13 @@ async def test_live_generic_cancel_refuses_unknown_order_identity():
 
 
 @pytest.mark.asyncio
-async def test_startup_recovery_clean():
+async def test_startup_recovery_without_broker_cannot_certify_clean():
     service = CanonicalExecutionService()
     res = await service.startup_recovery(uid="u1", account_id="acc1")
     assert res["status"] == "success"
-    assert res["recovery_state"] == "CLEAN"
+    assert res["recovery_state"] == "RECOVERY_REQUIRED"
+    assert "broker observation unavailable" in res["broker_recovery_error"]
+    assert db.get_execution_control(uid="u1", account_id="acc1")["recovery_state"] == "RECOVERY_REQUIRED"
 
 @pytest.mark.asyncio
 async def test_scope_revocation_during_preparation_prevents_broker_send(monkeypatch):
@@ -377,3 +386,44 @@ async def test_scope_revocation_during_preparation_prevents_broker_send(monkeypa
     assert not result.success
     assert "disabled before broker send" in result.error
     assert not broker.sent
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("value", [0, -1, True, float("nan"), "100"])
+async def test_live_capital_snapshot_rejects_invalid_available_balance(value):
+    from app.services.execution_service import _read_live_capital
+    class Broker:
+        _is_paper = False
+        _account_id = "acc1"
+        async def get_margins(self, segment):
+            assert segment == "equity"
+            return {"available": {"live_balance": value, "cash": 100000}}
+    with pytest.raises(ValueError):
+        await _read_live_capital(Broker(), "acc1")
+
+
+@pytest.mark.asyncio
+async def test_live_capital_snapshot_records_request_start_not_response(monkeypatch):
+    from app.services import execution_service as execution
+    clock = [1000.0]
+    monkeypatch.setattr(execution.time, "time", lambda: clock[0])
+    class Broker:
+        _is_paper = False
+        _account_id = "acc1"
+        async def get_margins(self, segment):
+            clock[0] += 3
+            return {"available": {"live_balance": 4000}}
+    assert await execution._read_live_capital(Broker(), "acc1") == (4000., 1000000)
+
+
+@pytest.mark.asyncio
+async def test_live_capital_snapshot_refuses_account_change():
+    from app.services.execution_service import _read_live_capital
+    class Broker:
+        _is_paper = False
+        _account_id = "acc1"
+        async def get_margins(self, segment):
+            self._account_id = "acc2"
+            return {"available": {"live_balance": 4000}}
+    with pytest.raises(ValueError, match="account_changed"):
+        await _read_live_capital(Broker(), "acc1")

@@ -399,7 +399,7 @@ def test_live_ack_projects_zero_qty_until_broker_fill_then_protects(monkeypatch)
             async def get_positions_raw(self):
                 # Protection is armed only against inventory the broker proves it holds.
                 return {"net": [dict(tradingsymbol="NIFTY2562625000PE", exchange="NFO",
-                                     product="NRML", quantity=75)]}
+                                     product="NRML", quantity=75, unrealised=0.0)]}
 
         # The live quote must sit where the signal's premium plan was drawn (120): the
         # entry is re-priced from the live book, and a stop planned against 120 sized

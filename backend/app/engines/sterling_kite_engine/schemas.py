@@ -790,6 +790,10 @@ class BacktestRequest(BaseModel):
     # "NIFTY 50"); for real, it is an option tradingsymbol (e.g. "NIFTY24JUN24000CE").
     symbol: str
     data_mode: Literal["synthetic", "real", "both"] = "both"
+    # Both runs use separately resolved instrument identities, not a proxy contract.
+    option_symbol: Optional[str] = None
+    horizon_mode: Literal["ultra_scalping", "scalping", "intraday", "overnight", "swing"] = "swing"
+    signal_timeframe_minutes: Optional[int] = Field(default=None, strict=True)
     trail_target: Literal["fast", "mid", "slow"] = "fast"
     # Exit counter (how many red ST lines trigger the exit), mirrors the live engine.
     # The backtest exit IS this red-count rule; trail_target is retained for the live
@@ -805,6 +809,14 @@ class BacktestRequest(BaseModel):
     # Cost overrides (None = schedule defaults):
     slippage_pct: Optional[float] = None
     brokerage_per_order: Optional[float] = None
+
+    @field_validator("signal_timeframe_minutes")
+    @classmethod
+    def _backtest_timeframe(cls, value, info):
+        from app.core.mode_execution import timeframe_minutes
+        if value is not None:
+            timeframe_minutes(info.data.get("horizon_mode", "swing"), value)
+        return value
 
     @field_validator("lookback_bars")
     @classmethod
@@ -850,11 +862,15 @@ class BacktestRunModel(BaseModel):
     trades: List[BacktestTradeModel] = []
     equity_curve: List[float] = []
     stats: BacktestStatsModel
+    policy_rejections: Dict[str, int] = Field(default_factory=dict)
 
 
 class BacktestResponse(BaseModel):
     symbol: str
     data_mode: str
+    horizon_mode: str = "swing"
+    signal_timeframe_minutes: int = 60
+    replay_scope: str = "policy_constrained_signal_research"
     generated_ms: int
     runs: List[BacktestRunModel]          # one per executed mode (synthetic / real)
     # When data_mode="both": mean abs % drift of the live contract's modeled-vs-real

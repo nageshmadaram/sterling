@@ -16,6 +16,11 @@ from app.services.kite_engine import (execution_lifecycle as life, fill_ledger a
                                       protective_stop as pstop, state)
 
 
+async def submitted_stop(_client, *, before_submit, **kwargs):
+    before_submit()
+    return 77 if kwargs["tradingsymbol"] == "MISOPT" else 42
+
+
 class Client:
     _is_paper = False
     _account_id = "account"
@@ -25,7 +30,7 @@ class Client:
 def held(monkeypatch):
     """100 qty of OPT, live, guarded by GTT #42."""
     life._locks.clear()
-    monkeypatch.setattr(pstop, "place_stop", AsyncMock(return_value=42))
+    monkeypatch.setattr(pstop, "place_stop", AsyncMock(side_effect=submitted_stop))
     monkeypatch.setattr(pstop, "move_stop", AsyncMock(return_value=True))
     intent = journal.reserve(uid="u", account_id="account", strategy_id="sterling-kite",
         generation_id="v1", signal_id="s", exchange="NFO", symbol="OPT", side="BUY",
@@ -54,7 +59,7 @@ async def test_canonical_mis_entry_fill_reconciles_in_intent_product(monkeypatch
     """Intraday uses canonical execution too, but its broker bucket is MIS."""
     life._locks.clear()
     positions.reset("mis-u")
-    monkeypatch.setattr(pstop, "place_stop", AsyncMock(return_value=77))
+    monkeypatch.setattr(pstop, "place_stop", AsyncMock(side_effect=submitted_stop))
     monkeypatch.setattr(pstop, "move_stop", AsyncMock(return_value=True))
 
     intent = journal.reserve(

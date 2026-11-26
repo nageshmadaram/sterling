@@ -14,11 +14,11 @@ const EXCLUDED_TARGETS=[
   '.kw-resizer','.mobile-pane-tabs','.kite-topnav','.st-utility-mobile-nav-scroll',
 ].join(',');
 
-function unsafeOpenTarget(target:EventTarget|null):boolean {
+function unsafeGestureTarget(target:EventTarget|null,boundary?:Element|null):boolean {
   const element=target instanceof Element?target:null;
   if(!element)return true;
   if(element.closest(EXCLUDED_TARGETS))return true;
-  for(let ancestor:Element|null=element;ancestor;ancestor=ancestor.parentElement){
+  for(let ancestor:Element|null=element;ancestor&&ancestor!==boundary;ancestor=ancestor.parentElement){
     const node=ancestor as HTMLElement;
     // Horizontal data tables and carousels own their native touch gestures.
     if(node.scrollWidth>node.clientWidth+8 && node.clientWidth>0 &&
@@ -51,14 +51,25 @@ export function useNavigationSwipe(
       const touch=event.changedTouches[0];
       if(!touch)return;
       if(open){
-        if(drawerRef.current?.contains(event.target as Node))
+        if(drawerRef.current?.contains(event.target as Node)&&
+           !unsafeGestureTarget(event.target,drawerRef.current))
           gesture={id:touch.identifier,x:touch.clientX,y:touch.clientY,startedAt:event.timeStamp,mode:'close'};
         return;
       }
       if(touch.clientX<OPEN_START_MIN||touch.clientX>OPEN_START_MAX)return;
-      if(unsafeOpenTarget(event.target))return;
+      if(unsafeGestureTarget(event.target))return;
       if(document.querySelector('dialog[open],[aria-modal="true"],.sterling-profile-modal'))return;
       gesture={id:touch.identifier,x:touch.clientX,y:touch.clientY,startedAt:event.timeStamp,mode:'open'};
+    };
+    // Once a gesture becomes a vertical scroll, never reinterpret its return
+    // toward the starting Y as a drawer-close swipe.
+    const move=(event:TouchEvent)=>{
+      const candidate=gesture;
+      if(!candidate)return;
+      const touch=Array.from(event.changedTouches).find(value=>value.identifier===candidate.id);
+      if(!touch)return;
+      const dx=touch.clientX-candidate.x,dy=touch.clientY-candidate.y;
+      if(Math.abs(dy)>MAX_VERTICAL_DRIFT&&Math.abs(dy)>Math.abs(dx))gesture=null;
     };
     const end=(event:TouchEvent)=>{
       const candidate=gesture;gesture=null;
@@ -77,10 +88,12 @@ export function useNavigationSwipe(
     };
     const cancel=()=>{gesture=null;};
     document.addEventListener('touchstart',start,{passive:true});
+    document.addEventListener('touchmove',move,{passive:true});
     document.addEventListener('touchend',end,{passive:true});
     document.addEventListener('touchcancel',cancel,{passive:true});
     return()=>{
       document.removeEventListener('touchstart',start);
+      document.removeEventListener('touchmove',move);
       document.removeEventListener('touchend',end);
       document.removeEventListener('touchcancel',cancel);
     };

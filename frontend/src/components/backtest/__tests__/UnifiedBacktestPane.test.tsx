@@ -1,8 +1,8 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import React from 'react';
-import { UnifiedBacktestPane } from '../UnifiedBacktestPane';
+import { UnifiedBacktestPane, BacktestOpenPositions } from '../UnifiedBacktestPane';
 
 const mockStrategies = [
   { id: 'adaptive_edge', name: 'Adaptive Edge', category: 'Microstructure' },
@@ -48,43 +48,48 @@ function renderComponent() {
 }
 
 describe('UnifiedBacktestPane', () => {
+  beforeEach(() => mockMutate.mockClear());
+
   it('renders strategy selector, universe scopes, contracts options, and run button', () => {
     renderComponent();
 
-    expect(screen.getByText(/REAL DATA:/i)).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('DATA NOT YET VERIFIED');
     expect(screen.getByText('NIFTY 50 • SuperTrend Intraday')).toBeInTheDocument();
     expect(screen.getByText(/Execution & Risk Mode/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Dynamic \(Live\)/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Dynamic \(Research\)/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Manual Override/i })).toBeInTheDocument();
-    expect(screen.getByText(/⚡ Dynamic Risk Engine Active/i)).toBeInTheDocument();
+    expect(screen.getByText(/⚡ Modelled Risk Settings/i)).toBeInTheDocument();
+    expect(screen.getByRole('note', { name: 'Research scope' })).toHaveTextContent(/does not establish live-strategy parity or arm trading/);
     expect(screen.getByText(/Instruments & Universe Scope/i)).toBeInTheDocument();
     expect(screen.getByText(/Contracts & Expiry Specs/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Single/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Indices/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Selected F&O/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /All F&O/i })).toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: /Run Backtest/i })[0]).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Run Backtest/i })).toBeEnabled();
   });
 
-  it('allows switching between Instrument scopes: Single, Indices, Selected F&O, and All F&O', () => {
+  it('refuses positional replay instead of submitting an unsupported timeframe', () => {
+    renderComponent();
+    const option = screen.getByRole('option', { name: '1 Day (Positional replay unavailable)' });
+    expect(option).toBeDisabled();
+    const select = option.closest('select')!;
+    fireEvent.change(select, { target: { value: 'day' } });
+    expect(screen.getByRole('button', { name: /Run Backtest/i })).toBeDisabled();
+    expect(screen.getByText(/positional replay is unavailable here/)).toBeInTheDocument();
+    expect(mockMutate).not.toHaveBeenCalled();
+  });
+
+  it('keeps unsupported portfolio scopes unavailable', () => {
     renderComponent();
 
-    // Click Indices scope
-    const indicesBtn = screen.getByRole('button', { name: /Indices/i });
-    fireEvent.click(indicesBtn);
-    expect(screen.getByText(/Scan Indices/i)).toBeInTheDocument();
-    expect(screen.getByText('BANKNIFTY')).toBeInTheDocument();
-
-    // Click Selected F&O scope
-    const fnoSelectedBtn = screen.getByRole('button', { name: /Selected F&O/i });
-    fireEvent.click(fnoSelectedBtn);
-    expect(screen.getByText(/Selected F&O Stocks/i)).toBeInTheDocument();
-    expect(screen.getByText('RELIANCE')).toBeInTheDocument();
-
-    // Click All F&O scope
-    const fnoAllBtn = screen.getByRole('button', { name: /All F&O/i });
-    fireEvent.click(fnoAllBtn);
-    expect(screen.getByText(/Full NSE F&O Universe/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Single' })).toBeEnabled();
+    for (const name of ['Indices', 'Selected F&O', 'All F&O']) {
+      const button = screen.getByRole('button', { name });
+      expect(button).toBeDisabled();
+      expect(button).toHaveAttribute('title', expect.stringContaining('Portfolio replay'));
+    }
+    expect(screen.getByText(/Portfolio replay is unavailable; select one instrument/)).toBeInTheDocument();
   });
 
   it('offers only the strategy the backtester can replay, and no A/B comparison', () => {
@@ -109,7 +114,7 @@ describe('UnifiedBacktestPane', () => {
   it('clicking run backtest submits configured payload with universe and contract parameters', () => {
     renderComponent();
 
-    const runBtn = screen.getAllByRole('button', { name: /Run Backtest/i })[0];
+    const runBtn = screen.getByRole('button', { name: /Run Backtest/i });
     fireEvent.click(runBtn);
 
     expect(mockMutate).toHaveBeenCalledWith(
@@ -122,4 +127,65 @@ describe('UnifiedBacktestPane', () => {
       expect.any(Object)
     );
   });
+
+  it('deduplicates rapid submissions until the request settles', () => {
+    renderComponent();
+    const run=screen.getByRole('button',{name:/Run Backtest/i});
+    fireEvent.click(run);
+    fireEvent.click(run);
+    expect(mockMutate).toHaveBeenCalledTimes(1);
+    const callbacks=mockMutate.mock.calls[0][1];
+    callbacks.onSettled();
+    fireEvent.click(run);
+    expect(mockMutate).toHaveBeenCalledTimes(2);
+  });
+
+  it('blocks fractional lots and enables submission after correction', () => {
+    renderComponent();
+    const lots = screen.getByRole('spinbutton', { name: 'Lots' });
+    const run = screen.getByRole('button', { name: /Run Backtest/i });
+    fireEvent.change(lots, { target: { value: '1.5' } });
+    expect(screen.getByRole('alert')).toHaveTextContent('whole number from 1 to 100 lots');
+    expect(run).toBeDisabled();
+    fireEvent.click(run);
+    expect(mockMutate).not.toHaveBeenCalled();
+
+    fireEvent.change(lots, { target: { value: '2' } });
+    expect(run).toBeEnabled();
+    fireEvent.click(run);
+    expect(mockMutate).toHaveBeenCalledWith(expect.objectContaining({ num_lots: 2 }), expect.any(Object));
+  });
+
+  it('blocks zero manual stop distance and accepts a blank default', () => {
+    renderComponent();
+    fireEvent.click(screen.getByRole('button', { name: /Manual Override/i }));
+    const stop = screen.getByRole('spinbutton', { name: 'Stop distance' });
+    const run = screen.getByRole('button', { name: /Run Backtest/i });
+    fireEvent.change(stop, { target: { value: '0' } });
+    expect(screen.getByRole('alert')).toHaveTextContent('Use positive stop, target and trail distances');
+    expect(run).toBeDisabled();
+
+    fireEvent.change(stop, { target: { value: '' } });
+    expect(run).toBeEnabled();
+    fireEvent.click(run);
+    expect(mockMutate).toHaveBeenCalledWith(
+      expect.objectContaining({ dynamic_mode: false, stop_points: undefined }),
+      expect.any(Object),
+    );
+  });
+});
+
+
+it('shows unresolved quantities separately from completed-trade statistics', () => {
+  render(<BacktestOpenPositions positions={[{status:'OPEN_AT_END',trade_id:1,
+    entry_time:'2026-05-04T10:00:00',mark_time:'2026-05-04T11:00:00',symbol:'NIFTY 50',
+    direction:'LONG',entry_price:100,mark_price:105,estimated_liquidation_price:104,
+    qty:1,partial_exit_qty:1,modelled_realized_pnl_inr:-15,modelled_unrealized_pnl_inr:-5,
+    modelled_equity_pnl_inr:-20,estimated_exit_cost_inr:10,total_modelled_friction_inr:30,
+    mae_points:0,mfe_points:6}]}/>);
+  const region=screen.getByRole('region',{name:'Open positions at replay end'});
+  expect(region).toHaveTextContent('1 units still open');
+  expect(region).toHaveTextContent('1 units exited earlier');
+  expect(region).toHaveTextContent('excluded from completed trades, win rates and Monte Carlo samples');
+  expect(region).toHaveTextContent('-₹20.00');
 });

@@ -38,6 +38,8 @@ from app.core.live_minimum import (
     configured_envelope,
 )
 
+from app.core.quantities import exact_quantity
+
 log = logging.getLogger(__name__)
 
 __all__ = [
@@ -96,80 +98,135 @@ def open_gross_exposure(rows: list[dict] | None) -> float | None:
         return None
     total = 0.0
     for row in rows:
+        if not isinstance(row, Mapping):
+            return None
+        quantity = row.get("net_quantity")
+        reconciliation = row.get("reconciliation_required", 0)
+        if type(quantity) is not int or type(reconciliation) not in (int, bool) or reconciliation:
+            return None
+        if not quantity:
+            continue
+        raw_cost = row.get("average_cost")
+        if isinstance(raw_cost, bool):
+            return None
         try:
-            quantity = int(row.get("net_quantity") or 0)
-            if quantity == 0:
-                continue
-            if row.get("reconciliation_required"):
-                return None
-            cost = float(row.get("average_cost") or 0.0)
-        except (TypeError, ValueError):
+            cost = float(raw_cost)
+            value = abs(quantity) * cost
+        except (TypeError, ValueError, OverflowError):
             return None
-        if cost <= 0:
+        if not math.isfinite(value) or value <= 0:
             return None
-        total += abs(quantity) * cost
-    return round(total, 2)
+        total += value
+    return round(total, 2) if math.isfinite(total) else None
 
 
 def _order_value(request: Any, order_value: float | None) -> float | None:
-    """The capital the order commits: the approved figure, else its own notional.
-
-    A priced order (LIMIT / SL) states what it will spend even when the approval
-    did not carry a figure. A MARKET order with no approved figure has nothing to
-    measure and stays unknown.
-    """
-    if order_value is not None and order_value > 0:
-        return float(order_value)
-    try:
-        price = float(getattr(request, "price", 0.0) or 0.0)
-        quantity = int(getattr(request, "quantity", 0) or 0)
-    except (TypeError, ValueError):
+    """Use valid approved capital, or priced notional only if approval is absent."""
+    quantity = getattr(request, "quantity", None)
+    if type(quantity) is not int or not 0 < quantity <= 2**63 - 1:
         return None
-    return price * quantity if price > 0 and quantity > 0 else None
+    try:
+        if order_value is not None:
+            if type(order_value) not in (int, float):
+                return None
+            value = float(order_value)
+        else:
+            price = getattr(request, "price", None)
+            if type(price) not in (int, float) or not math.isfinite(price) or price <= 0:
+                return None
+            value = float(price) * quantity
+        return value if math.isfinite(value) and value > 0 else None
+    except (TypeError, ValueError, OverflowError):
+        return None
 
 
 def _unit_price(request: Any, order_value: float | None) -> float | None:
-    for candidate in (getattr(request, "price", 0.0),
-                      *((request.payload or {}).get(k) for k in _PRICE_KEYS)):
-        try:
-            if candidate is not None and float(candidate) > 0:
-                return float(candidate)
-        except (TypeError, ValueError):
+    """Read explicit unit-price evidence; committed margin is not a price."""
+    quantity = getattr(request, "quantity", None)
+    if type(quantity) is not int or not 0 < quantity <= 2**63 - 1:
+        return None
+    payload = getattr(request, "payload", None)
+    if payload is not None and not isinstance(payload, Mapping):
+        return None
+    payload = payload or {}
+    for candidate in (getattr(request, "price", None),
+                      *(payload.get(k) for k in _PRICE_KEYS)):
+        if candidate is None:
             continue
-    quantity = int(getattr(request, "quantity", 0) or 0)
-    if order_value is not None and order_value > 0 and quantity > 0:
-        return order_value / quantity
+        if type(candidate) not in (int, float):
+            return None
+        try:
+            price = float(candidate)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        if not math.isfinite(price) or price < 0:
+            return None
+        if price > 0:
+            return price
+    # Capital can be margin, not the per-unit transaction value. Do not
+    # invent a price from that value when evaluating an existing position.
     return None
 
 
 def _averaging_down(rows: list[dict] | None, request: Any,
                     unit_price: float | None) -> bool | None:
-    """Does this order add to a same-direction position that is under water?"""
-    if rows is None:
+    """Refuse ambiguous inventory before assessing same-direction additions.
+
+    The current ledger key lacks exchange and product. A same-symbol row on
+    another exchange is a collision, not evidence that this instrument is flat.
+    """
+    if not isinstance(rows, list) or any(not isinstance(row, Mapping) for row in rows):
         return None
-    side = str(request.side or "").upper()
-    held = next((r for r in rows if str(r.get("symbol") or "") == request.symbol), None)
-    try:
-        net = int(held.get("net_quantity") or 0) if held else 0
-    except (TypeError, ValueError):
+    side = str(getattr(request, "side", "") or "").upper()
+    symbol = getattr(request, "symbol", None)
+    exchange = getattr(request, "exchange", None)
+    if side not in {"BUY", "SELL"} or not isinstance(symbol, str) or not symbol.strip() or not isinstance(exchange, str) or not exchange.strip():
         return None
-    adds_to_existing = (side == "BUY" and net > 0) or (side == "SELL" and net < 0)
-    if not adds_to_existing:
+    matches = [row for row in rows if row.get("symbol") == symbol]
+    if not matches:
         return False
-    cost = float(held.get("average_cost") or 0.0)
-    if cost <= 0 or unit_price is None:
+    if len(matches) != 1:
         return None
-    return unit_price < cost if side == "BUY" else unit_price > cost
+    held = matches[0]
+    net = held.get("net_quantity")
+    reconciliation = held.get("reconciliation_required")
+    if type(net) is not int or abs(net) > 2**63 - 1 or type(reconciliation) not in (int, bool) or reconciliation != 0:
+        return None
+    if held.get("exchange") != exchange:
+        return None
+    if not ((side == "BUY" and net > 0) or (side == "SELL" and net < 0)):
+        return False
+    try:
+        raw_cost = held.get("average_cost")
+        if type(raw_cost) not in (int, float) or type(unit_price) not in (int, float):
+            return None
+        cost = float(raw_cost)
+        price = float(unit_price)
+        if not math.isfinite(cost) or not math.isfinite(price) or cost <= 0 or price <= 0:
+            return None
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return price < cost if side == "BUY" else price > cost
 
 
-def _daily_loss(uid: str) -> tuple[float | None, float | None]:
-    """(realised loss today as a positive number, the account's hard-halt size)."""
+def _daily_loss(uid: str, *, unrealized_inr: float | None = None, require_mtm: bool = False) -> tuple[float | None, float | None]:
+    """Read finite numeric daily P&L and the account's hard-halt size."""
     try:
         from app.services import live_safety
 
-        state = live_safety.daily_loss_state(uid=uid)
-        pnl = float(state["pnl_inr"])
-        halt = abs(float(state["hard_halt_inr"]))
+        if require_mtm:
+            if type(unrealized_inr) not in (int, float) or not math.isfinite(unrealized_inr):
+                return None, None
+            state = live_safety.daily_loss_state(uid=uid, unrealized_inr=unrealized_inr)
+            if state.get("mtm_known") is not True:
+                return None, None
+        else:
+            state = live_safety.daily_loss_state(uid=uid)
+        raw_pnl, raw_halt = state["pnl_inr"], state["hard_halt_inr"]
+        if type(raw_pnl) not in (int, float) or type(raw_halt) not in (int, float):
+            return None, None
+        pnl = float(raw_pnl)
+        halt = abs(float(raw_halt))
         if not math.isfinite(pnl) or not math.isfinite(halt):
             return None, None
     except Exception as exc:  # noqa: BLE001 - a failed risk read is never zero loss
@@ -178,12 +235,22 @@ def _daily_loss(uid: str) -> tuple[float | None, float | None]:
     return max(0.0, -pnl), (halt if halt > 0 else None)
 
 
-def _positive_int(value: Any) -> int | None:
+async def _fresh_daily_loss(request: Any, broker_client: Any) -> tuple[float | None, float | None]:
+    """Live entry must measure loss using its own account's fresh broker book."""
     try:
-        number = int(value or 0)
-    except (TypeError, ValueError):
-        return None
-    return number if number > 0 else None
+        from app.services import live_safety
+
+        account = getattr(request, "account_id", None)
+        uid = getattr(request, "uid", None)
+        if (not isinstance(account, str) or not account.strip()
+                or not isinstance(uid, str) or not uid.strip()
+                or getattr(broker_client, "_account_id", None) != account):
+            return None, None
+        mtm = await live_safety.refresh_open_mtm(uid, broker_client)
+        return _daily_loss(uid, unrealized_inr=mtm, require_mtm=True)
+    except Exception as exc:
+        log.warning("live-minimum: fresh broker MTM unavailable: %s", exc)
+        return None, None
 
 
 async def _lot_size(request: Any, rows: list[dict] | None, broker_client: Any) -> int | None:
@@ -196,9 +263,36 @@ async def _lot_size(request: Any, rows: list[dict] | None, broker_client: Any) -
     known and disagree, a lookup that fails, and a lookup that does not know the
     instrument are all UNKNOWN, which refuses the entry.
     """
-    declared = _positive_int((request.payload or {}).get("lot_size"))
-    held_row = next((r for r in (rows or []) if str(r.get("symbol") or "") == request.symbol), None)
-    held = _positive_int(held_row.get("lot_size")) if held_row else None
+    symbol = getattr(request, "symbol", None)
+    exchange = getattr(request, "exchange", None)
+    if not isinstance(symbol, str) or not symbol.strip() or not isinstance(exchange, str) or not exchange.strip():
+        return None
+    payload = getattr(request, "payload", None)
+    if payload is not None and not isinstance(payload, Mapping):
+        return None
+    if not isinstance(rows, list) or any(not isinstance(row, Mapping) for row in rows):
+        return None
+    raw_declared = (payload or {}).get("lot_size")
+    declared = exact_quantity(raw_declared)
+    if raw_declared is not None and not declared:
+        return None
+
+    matches = [row for row in rows if row.get("symbol") == symbol]
+    if len(matches) > 1:
+        return None
+    held_row = matches[0] if matches else None
+    held = None
+    if held_row is not None:
+        reconciliation = held_row.get("reconciliation_required")
+        if (held_row.get("exchange") != exchange
+                or type(reconciliation) not in (int, bool) or reconciliation != 0):
+            return None
+        raw_held = held_row.get("lot_size")
+        # Zero is the ledger schema's sentinel for an unrecorded lot size.
+        if raw_held is not None and not (type(raw_held) is int and raw_held == 0):
+            held = exact_quantity(raw_held)
+            if not held:
+                return None
 
     lookup = getattr(broker_client, "instrument_lot_sizes", None)
     if callable(lookup):
@@ -207,11 +301,11 @@ async def _lot_size(request: Any, rows: list[dict] | None, broker_client: Any) -
             found = lookup([key])
             if inspect.isawaitable(found):
                 found = await found
-            broker = _positive_int((found or {}).get(key))
+            broker = exact_quantity((found or {}).get(key))
         except Exception as exc:  # noqa: BLE001
             log.warning("live-minimum: lot size lookup failed for %s: %s", request.symbol, exc)
             return None
-        if broker is None:
+        if not broker:
             return None
         if any(other is not None and other != broker for other in (declared, held)):
             log.warning(
@@ -239,20 +333,31 @@ def resolve_envelope(
     A limit the operator set but got wrong is never overwritten by a derived
     one -- ``explicit.invalid`` carries through and refuses the entry.
     """
+    def finite(value):
+        try:
+            return type(value) in (int, float) and math.isfinite(value)
+        except OverflowError:
+            return False
+
     sources = dict(explicit.sources)
 
     daily = explicit.daily_loss_budget
-    if daily is None and DAILY_LOSS_ENV not in explicit.invalid and hard_halt_inr:
+    if (daily is None and DAILY_LOSS_ENV not in explicit.invalid
+            and finite(hard_halt_inr) and hard_halt_inr > 0):
         daily = float(hard_halt_inr)
         sources["daily_loss_budget"] = "derived: the account's daily-loss hard halt"
 
     gross = explicit.gross_exposure_limit
     if (gross is None and GROSS_EXPOSURE_ENV not in explicit.invalid
-            and available_capital and available_capital > 0 and open_gross is not None):
-        gross = round((float(available_capital) + float(open_gross)) * deployed_pct / 100.0, 2)
-        sources["gross_exposure_limit"] = (
-            f"derived: {deployed_pct:g}% of broker-verified capital"
-        )
+            and finite(available_capital) and available_capital > 0
+            and finite(open_gross) and open_gross >= 0
+            and finite(deployed_pct) and 0 < deployed_pct <= 100):
+        candidate = round((float(available_capital) + float(open_gross)) * (deployed_pct / 100.0), 2)
+        if math.isfinite(candidate) and candidate > 0:
+            gross = candidate
+            sources["gross_exposure_limit"] = (
+                f"derived: {deployed_pct:g}% of broker-verified capital"
+            )
 
     return LiveMinimumEnvelope(
         daily_loss_budget=daily,
@@ -282,7 +387,7 @@ async def evaluate_entry(
     explicit = configured_envelope(env)
     rows = _read_inventory(request)
     gross = open_gross_exposure(rows)
-    loss, hard_halt = _daily_loss(request.uid)
+    loss, hard_halt = await _fresh_daily_loss(request, broker_client)
     envelope = resolve_envelope(
         explicit,
         hard_halt_inr=hard_halt,

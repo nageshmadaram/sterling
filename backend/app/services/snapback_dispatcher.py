@@ -171,29 +171,31 @@ def scalp_day_blockers(cfg: Any, rows: List[Any], *, now: Optional[datetime] = N
     def _day(ms: int):
         return datetime.fromtimestamp(ms / 1000, _IST).date() if ms > 0 else None
 
-    todays = [p for p in rows
-              if str(getattr(p, "lane", "") or "") != "swing"
-              and _day(int(getattr(p, "opened_ms", 0) or 0)) == today]
+    non_swing = [p for p in rows if str(getattr(p, "lane", "") or "") != "swing"]
+    opened_today = [p for p in non_swing
+                    if _day(int(getattr(p, "opened_ms", 0) or 0)) == today]
+    # Entry caps count opens; realised loss and cooldown count closes. An
+    # overnight position can close today without having been opened today.
+    closed_today = [p for p in non_swing
+                    if str(getattr(p, "status", "")) == "CLOSED"
+                    and _day(int(getattr(p, "closed_ms", 0) or 0)) == today]
     out: List[str] = []
 
     cap = int(getattr(cfg, "scalp_max_trades_per_day", 0) or 0)
-    if cap > 0 and len(todays) >= cap:
+    if cap > 0 and len(opened_today) >= cap:
         out.append("scalp_daily_trade_cap")
 
     loss_pct = float(getattr(cfg, "scalp_daily_loss_pct", 0.0) or 0.0)
     capital = float(getattr(cfg, "capital_inr", 0.0) or 0.0)
     if loss_pct > 0 and capital > 0:
-        realised = sum(float(getattr(p, "realised_pnl", 0.0) or 0.0) for p in todays
-                       if str(getattr(p, "status", "")) == "CLOSED")
+        realised = sum(float(getattr(p, "realised_pnl", 0.0) or 0.0) for p in closed_today)
         if realised <= -capital * loss_pct / 100.0:
             out.append("scalp_daily_loss_limit")
 
     bars = int(getattr(cfg, "scalp_cooldown_bars", 0) or 0)
     tf_min = max(1, int(getattr(cfg, "scalp_timeframe_minutes", 1) or 1))
     if bars > 0:
-        exits = [int(getattr(p, "closed_ms", 0) or 0) for p in todays
-                 if str(getattr(p, "status", "")) == "CLOSED"]
-        exits = [ms for ms in exits if ms > 0 and _day(ms) == today]
+        exits = [int(getattr(p, "closed_ms", 0) or 0) for p in closed_today]
         # Backtest rule: a new entry needs MORE than ``bars`` bars since the last exit.
         if exits and now_ms - max(exits) <= bars * tf_min * 60_000:
             out.append("scalp_cooldown")
@@ -208,7 +210,7 @@ def origination_blockers(uid: str, cfg: Any, *, account_id: str = "", auto: bool
     Empty means origination may proceed. Reads durable state only; never the broker.
     """
     from app.core import lane_registry
-    from app.services.snapback_plan_producer import _HORIZON_OF_LANE, lane_for
+    from app.services.snapback_plan_producer import _HORIZON_OF_LANE, lane_for, unsupported_config_reasons
 
     out: List[str] = []
     if not bool(getattr(cfg, "enabled", False)):
@@ -221,9 +223,8 @@ def origination_blockers(uid: str, cfg: Any, *, account_id: str = "", auto: bool
         out.append("kill_switch")
 
     lane = lane_for(cfg)
-    if lane is None:
-        out.append("lane_not_supported")
-    else:
+    out.extend(reason for reason in unsupported_config_reasons(cfg) if reason not in out)
+    if lane is not None:
         try:
             decision = lane_registry.may_originate("snapback", _HORIZON_OF_LANE[lane])
             if not decision.allowed:

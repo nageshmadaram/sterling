@@ -90,6 +90,17 @@ def _validate(bars: Bars, timeframe: int, *, contiguous: bool = False) -> None:
                 raise ValueError("Candles do not match the configured intraday timeframe or contain gaps")
 
 
+def unsupported_entry_filters(cfg: SnapbackConfig) -> list[str]:
+    """Do not silently run an unimplemented experiment as the baseline."""
+    return [name for name in ("use_pcr_filter", "use_oi_filter", "use_vwap_filter")
+            if getattr(cfg, name, False)]
+
+
+def effective_adx_filter(cfg: SnapbackConfig) -> bool:
+    # Preserve the historically enforced stricter-than-default threshold.
+    return bool(getattr(cfg, "use_adx_filter", False) or cfg.scalp_max_adx < 25.0)
+
+
 def evaluate_intraday(bars: Bars, cfg: SnapbackConfig, symbol: str = "",
                       asof: float | None = None) -> list[SnapbackSignal]:
     """Return at most one setup on the latest fresh, CLOSED current-session bar.
@@ -98,6 +109,8 @@ def evaluate_intraday(bars: Bars, cfg: SnapbackConfig, symbol: str = "",
     zero-filled warmup nor yesterday's regime can authorize a trade today.
     """
     if getattr(cfg, "trading_mode", "swing") not in ("scalp", "intraday", "ultra_scalping", "overnight"):
+        return []
+    if unsupported_entry_filters(cfg):
         return []
     now = time.time() if asof is None else float(asof)
     tf = cfg.scalp_timeframe_minutes
@@ -134,8 +147,8 @@ def evaluate_intraday(bars: Bars, cfg: SnapbackConfig, symbol: str = "",
     prior_lo, prior_hi = prior_mean - 2 * prior_sd, prior_mean + 2 * prior_sd
     ema = compute_ema(c, 9)
     strength = float(adx(b.high, b.low, c, 14)[-1])
-    use_adx = getattr(cfg, "use_adx_filter", False) or cfg.scalp_max_adx < 25.0
-    if use_adx and strength > cfg.scalp_max_adx:
+    use_adx = effective_adx_filter(cfg)
+    if use_adx and (not math.isfinite(strength) or strength > cfg.scalp_max_adx):
         return []
     volume_mean = float(np.mean(b.volume[-21:-1]))
     rvol = float(b.volume[-1] / volume_mean) if volume_mean > 0 else None
@@ -370,6 +383,9 @@ def replay_intraday(underlying: Bars, premium_bars: Bars, cfg: SnapbackConfig,
     """
     if cfg.trading_mode not in ("scalp", "intraday", "ultra_scalping", "overnight"):
         raise ValueError("Select scalp or intraday mode for option-candle replay")
+    unsupported = unsupported_entry_filters(cfg)
+    if unsupported:
+        raise ValueError("Unsupported entry filters: " + ", ".join(unsupported))
     from .challenger import CHALLENGER_ID, assess_cost_feasible_plan
     if candidate_policy not in {"baseline", CHALLENGER_ID}:
         raise ValueError("Unknown Snapback challenger identity")

@@ -5,7 +5,7 @@ import '@testing-library/jest-dom/vitest';
 import {useRef} from 'react';
 import {MobileSheetPanel,nearestSheetSnap,snapHeight,obscuredViewportBottom,shouldDismissSheetFromPeek,measureSheetHeaderClearance} from './MobileSheetPanel';
 
-afterEach(cleanup);
+afterEach(()=>{cleanup();vi.restoreAllMocks();vi.unstubAllGlobals();});
 
 function Fixture({onDismiss=()=>{return undefined;},mobile=true}:{
   onDismiss?:()=>void|boolean;mobile?:boolean;
@@ -66,6 +66,11 @@ describe('shared mobile sheet geometry',()=>{
     expect(shouldDismissSheetFromPeek(150,125,320)).toBe(true);
     expect(shouldDismissSheetFromPeek(150,95,320)).toBe(false);
     expect(shouldDismissSheetFromPeek(snapHeight('medium',800),150,800)).toBe(false);
+    // Even an exceptionally long downward drag from Medium/Expanded only
+    // collapses to Peek. Dismiss is reserved for a second pull from Peek.
+    expect(shouldDismissSheetFromPeek(snapHeight('medium',800),600,800)).toBe(false);
+    expect(shouldDismissSheetFromPeek(snapHeight('expanded',800),600,800)).toBe(false);
+    expect(shouldDismissSheetFromPeek(snapHeight('peek',800),116,800)).toBe(true);
   });
 
   it('provides keyboard snapping without unmounting account form content',()=>{
@@ -92,6 +97,34 @@ describe('shared mobile sheet geometry',()=>{
     expect(screen.queryByRole('slider',{name:'Resize account sheet'})).toBeNull();
     expect(view.container.querySelector('.sterling-mobile-sheet-panel')).toBeNull();
     expect(screen.getByRole('textbox',{name:'Name'})).toBeVisible();
+  });
+
+  it('collapses an expanded sheet first; only a second long pull from Peek can request dismissal',()=>{
+    const dismiss=vi.fn();
+    // jsdom has no PointerEvent constructor; provide pointer coordinates and ID.
+    class TestPointerEvent extends MouseEvent {
+      pointerId:number; pointerType:string;
+      constructor(type:string,init:PointerEventInit={}) {
+        super(type,init);this.pointerId=init.pointerId??0;this.pointerType=init.pointerType??'touch';
+      }
+    }
+    vi.stubGlobal('PointerEvent',TestPointerEvent);
+    render(<Fixture onDismiss={dismiss}/>);
+    const handle=screen.getByRole('slider',{name:'Resize account sheet'});
+    const form=screen.getByRole('textbox',{name:'Name'});
+    expect(handle).toHaveAttribute('aria-valuenow','100');
+    // A long initial drag must resize rather than invoke the close guard.
+    fireEvent.pointerDown(handle,{pointerId:7,pointerType:'touch',clientY:120});
+    fireEvent.pointerMove(handle,{pointerId:7,pointerType:'touch',clientY:600});
+    fireEvent.pointerUp(handle,{pointerId:7,pointerType:'touch',clientY:600});
+    expect(dismiss).not.toHaveBeenCalled();
+    expect(handle).toHaveAttribute('aria-valuenow','33');
+    expect(screen.getByRole('textbox',{name:'Name'})).toBe(form);
+    // The deliberate follow-up gesture from Peek may request dismissal.
+    fireEvent.pointerDown(handle,{pointerId:8,pointerType:'touch',clientY:120});
+    fireEvent.pointerMove(handle,{pointerId:8,pointerType:'touch',clientY:280});
+    fireEvent.pointerUp(handle,{pointerId:8,pointerType:'touch',clientY:280});
+    expect(dismiss).toHaveBeenCalledTimes(1);
   });
 
   it('does not mutate dismissal state on ordinary content clicks',()=>{

@@ -50,6 +50,8 @@ def live_manual(monkeypatch):
     monkeypatch.setattr(service, "available_fo_capital", AsyncMock(return_value=100000))
     monkeypatch.setattr(execution_evidence, "entry_evidence", AsyncMock(return_value=
         execution_evidence.EntryEvidence(120, 120.35, 119.65, 50, 0.05)))
+    client.get_margins = AsyncMock(return_value={"available": {"live_balance": 100000.0}})
+    client.get_positions_raw = AsyncMock(return_value={"net": []})
     return client, plan
 
 

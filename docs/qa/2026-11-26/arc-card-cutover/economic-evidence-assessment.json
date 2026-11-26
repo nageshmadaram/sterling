@@ -1,0 +1,72 @@
+{
+  "observed_at_utc": "2026-11-26T09:17:09Z",
+  "source": "actual card-backed host read-only SQLite snapshot transaction",
+  "database_path": "/run/media/nageshmadaram/STERLING-CARD/Sterling/backend/sterling_paper.db",
+  "counts": {
+    "ohlcv": 2999388,
+    "option_iv_ticks": 0,
+    "calibration_trades": 0,
+    "atm_trades": 0,
+    "sim_trades": 0,
+    "trade_journal_trades": 0
+  },
+  "ohlcv_columns": [
+    "symbol",
+    "resolution",
+    "time",
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume"
+  ],
+  "database_mutated": false,
+  "candidate_commit": "933dc59be686e7873b78e3a5ecfdb8f32d0920ee",
+  "verdict": "INCONCLUSIVE",
+  "promoted_lanes": 0,
+  "required_completed_sessions_per_lane": 60,
+  "required_authoritative_completed_trades_per_lane": 300,
+  "lanes": [
+    {
+      "record": "ARC-RCA-025",
+      "strategy": "SuperTrend",
+      "verdict": "INCONCLUSIVE",
+      "reason": "No authoritative completed forward ledger or authenticated native-premium replay dataset recovered",
+      "completed_forward_trades_available": 0,
+      "confidence_lower_bound": null,
+      "cost_stress_results": null,
+      "economic_promotion_authorized": false
+    },
+    {
+      "record": "ARC-RCA-026",
+      "strategy": "Adaptive Edge",
+      "verdict": "INCONCLUSIVE",
+      "reason": "No authoritative completed forward ledger or authenticated native-premium replay dataset recovered",
+      "completed_forward_trades_available": 0,
+      "confidence_lower_bound": null,
+      "cost_stress_results": null,
+      "economic_promotion_authorized": false
+    },
+    {
+      "record": "ARC-RCA-027",
+      "strategy": "Snapback swing",
+      "verdict": "INCONCLUSIVE",
+      "reason": "No authoritative completed forward ledger or authenticated native-premium replay dataset recovered",
+      "completed_forward_trades_available": 0,
+      "confidence_lower_bound": null,
+      "cost_stress_results": null,
+      "economic_promotion_authorized": false
+    },
+    {
+      "record": "ARC-RCA-052",
+      "strategy": "EMA Trend",
+      "verdict": "INCONCLUSIVE",
+      "reason": "No authoritative completed forward ledger or authenticated native-premium replay dataset recovered",
+      "completed_forward_trades_available": 0,
+      "confidence_lower_bound": null,
+      "cost_stress_results": null,
+      "economic_promotion_authorized": false
+    }
+  ],
+  "limitation": "OHLCV row count without provider/contract/quote provenance is not native premium evidence. No orders or synthetic fills were generated to satisfy acceptance."
+}

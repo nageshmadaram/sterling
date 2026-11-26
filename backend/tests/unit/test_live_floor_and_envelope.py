@@ -68,8 +68,12 @@ class _LiveBroker:
         self.orders: list[dict] = []
         self._net = list(net)
 
+    async def get_margins(self, segment=None):
+        equity = {"available": {"live_balance": 500000.0}}
+        return equity if segment == "equity" else {"equity": equity}
+
     async def get_positions_raw(self):
-        return {"net": list(self._net), "day": []}
+        return {"net": [dict(row, unrealised=0.0) for row in self._net], "day": []}
 
     async def place_order(self, **kwargs):
         self.orders.append(kwargs)
@@ -352,7 +356,7 @@ async def test_a_spent_daily_loss_budget_refuses_a_new_entry(monkeypatch):
     monkeypatch.setattr(
         live_safety, "daily_loss_state",
         lambda *_a, **_k: {"pnl_inr": -1200.0, "hard_halt_inr": -1500.0,
-                           "level": "ok", "enabled": True},
+                           "level": "ok", "enabled": True, "mtm_known": True},
     )
     # A tighter operator budget than the account's own halt.
     monkeypatch.setenv("STERLING_LIVE_MINIMUM_DAILY_LOSS_INR", "1000")
