@@ -109,6 +109,37 @@ class Journal:
         return {"run":run,"state":state,"recorded_frames":count,
                 "recent_events":[json.loads(x[0]) for x in events]}
 
+    def recover_interrupted(self, owner, account):
+        """Call only under the application's exclusive single-process lease.
+
+        A crash can occur between raw-frame persistence and result persistence.
+        Never reconstruct a successful fill from such a partial journal.
+        """
+        with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            rows = db.execute(
+                "SELECT id FROM runs WHERE owner=? AND account=? AND state='OPEN'",
+                (owner,account)).fetchall()
+            for (run,) in rows:
+                db.execute("UPDATE runs SET state='INTERRUPTED' WHERE id=?", (run,))
+            return [r[0] for r in rows]
+
+    def latest(self, owner, account):
+        with closing(self.connect()) as db:
+            row = db.execute(
+                "SELECT id FROM runs WHERE owner=? AND account=? ORDER BY rowid DESC LIMIT 1",
+                (owner,account)).fetchone()
+        return row[0] if row else None
+
+    def history(self, owner, account, limit=50):
+        if type(limit) is not int or not 1 <= limit <= 500:
+            raise ValueError("invalid history limit")
+        with closing(self.connect()) as db:
+            rows = db.execute(
+                "SELECT id,state FROM runs WHERE owner=? AND account=? ORDER BY rowid DESC LIMIT ?",
+                (owner,account,limit)).fetchall()
+        return [{"run":run,"state":state} for run,state in rows]
+
     def close(self, run, owner, account, state="CLOSED"):
         if state not in {"CLOSED","FAILED","INTERRUPTED"}:
             raise ValueError("invalid terminal state")
