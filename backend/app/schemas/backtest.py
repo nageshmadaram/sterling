@@ -1,6 +1,6 @@
 """Indian-market unified backtest schemas."""
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -139,6 +139,29 @@ class BacktestTradeLog(BaseModel):
     partial_exit_qty: int = 0
 
 
+class BacktestOpenPosition(BaseModel):
+    """Unresolved research exposure; a terminal valuation is never an exit fill."""
+    model_config = ConfigDict(allow_inf_nan=False)
+    status: Literal["OPEN_AT_END"] = "OPEN_AT_END"
+    trade_id: int
+    entry_time: str
+    mark_time: str
+    symbol: str
+    direction: str
+    entry_price: float
+    mark_price: float
+    estimated_liquidation_price: float
+    qty: int = Field(gt=0)
+    partial_exit_qty: int = Field(default=0, ge=0)
+    modelled_realized_pnl_inr: float
+    modelled_unrealized_pnl_inr: float
+    modelled_equity_pnl_inr: float
+    estimated_exit_cost_inr: float
+    total_modelled_friction_inr: float
+    mae_points: float
+    mfe_points: float
+
+
 class PerformanceMetrics(BaseModel):
     total_trades: int
     winning_trades: int
@@ -202,6 +225,7 @@ class UnifiedBacktestResult(BaseModel):
     metrics: PerformanceMetrics
     equity_curve: List[EquityPoint]
     trades: List[BacktestTradeLog]
+    open_positions: List[BacktestOpenPosition] = Field(default_factory=list)
     monte_carlo: Optional[MonteCarloResult] = None
     timestamp_ms: int
     ema_trend_report: Optional[Dict[str, Any]] = None

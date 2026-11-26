@@ -197,10 +197,12 @@ def test_comparison_applies_v2_overrides_only_to_v2():
 
 
 def test_comparison_reports_a_signed_trade_count_delta():
-    dates = pd.date_range("2026-05-04 10:00", periods=22, freq="5min")
+    dates = pd.date_range("2026-05-04 10:00", periods=23, freq="5min")
     bars = _prices(21, "long", volume=100)
     bars[-1].update(high=120, low=90, close=112)
     bars.append(dict(open=112, close=112, high=113, low=111, volume=100))
+    # Include an actual target/stop exit rather than counting a terminal mark.
+    bars.append(dict(open=112, close=100, high=150, low=50, volume=100))
     candles = [dict(timestamp=ts.isoformat(), **row) for ts, row in zip(dates, bars)]
     req = UnifiedBacktestRequest(
         strategy="adaptive_edge", symbol="NIFTY 50", lot_size=1,
@@ -237,7 +239,7 @@ def test_pending_entry_requires_contiguous_same_day_open(next_bar, accepted, mon
 
     monkeypatch.setattr(replay, "generate_strategy_signals", signals)
     result = replay.run_unified_backtest(candles, _chronology_request())
-    assert bool(result.trades) is accepted
+    assert bool(result.trades or result.open_positions) is accepted
     assert result.funding_rejections == 0
 
 

@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "outer_uuid": "3331-6535",
+  "image_relative": "SterlingStorage/sterling-linux.luks",
+  "image_bytes": 42949672960,
+  "crypto_uuid": "17c1bab9-e406-42c8-a557-8ded198f5801",
+  "filesystem_uuid": "2bc3f1c6-4c17-49cb-ae27-4f524fb95cb5",
+  "mountpoint": "/run/media/nageshmadaram/STERLING-CARD",
+  "application_dir": "/run/media/nageshmadaram/STERLING-CARD/Sterling",
+  "runtime_dir": "/run/media/nageshmadaram/STERLING-CARD/Runtime",
+  "original_backup": "/home/nageshmadaram/Sterling"
+}

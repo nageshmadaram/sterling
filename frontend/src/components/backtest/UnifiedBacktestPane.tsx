@@ -1,5 +1,5 @@
 import { EmaTrendBacktestPanel } from './EmaTrendBacktestPanel';
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import { Icons8Icon } from '../icons8/Icons8Icon';
 import { Icons8Loader } from '../icons8/Icons8Loader';
 import { Icons8Illustration } from '../icons8/Icons8Illustration';
@@ -10,6 +10,7 @@ import {
 } from '../../hooks/useUnifiedBacktest';
 import type {
   BacktestTrade,
+  BacktestOpenPosition,
   UnifiedBacktestRequest,
   UnifiedBacktestResult,
 } from '../../types/backtest';
@@ -68,6 +69,17 @@ export function BacktestModelNotes({ result }: { result: UnifiedBacktestResult }
       )}
     </div>
   );
+}
+
+export function BacktestOpenPositions({positions}: {positions:BacktestOpenPosition[]}) {
+  if (!positions.length) return null;
+  return <section aria-label="Open positions at replay end" className="sdl-type-footnote">
+    <strong>Unresolved positions at the end of the data</strong>
+    <p>These marks contribute to modelled equity. They are excluded from completed trades, win rates and Monte Carlo samples.</p>
+    {positions.map(position=><p key={position.trade_id}>
+      {position.symbol} · {position.direction} · {position.qty} units still open · {position.partial_exit_qty} units exited earlier · modelled contribution {fmtCurr(position.modelled_equity_pnl_inr)}
+    </p>)}
+  </section>;
 }
 
 export function UnifiedBacktestPane() {
@@ -150,8 +162,11 @@ export function UnifiedBacktestPane() {
               ? 'Use positive stop, target and trail distances, or leave blank for defaults.'
               : '';
 
+  // Mutation observers update asynchronously; claim the request before another
+  // click can run through the same render. Settlement permits an explicit retry.
+  const runInFlight=useRef(false);
   const handleRunBacktest = () => {
-    if (runMutation.isPending || instrumentScope !== 'single' || configurationError) return;
+    if (runInFlight.current || runMutation.isPending || instrumentScope !== 'single' || configurationError) return;
     setResult(null);
     const activeSymbol = singleSymbol;
 
@@ -179,7 +194,9 @@ export function UnifiedBacktestPane() {
       session_cutoff_min: 15,
     };
 
+    runInFlight.current=true;
     runMutation.mutate(payload, {
+      onSettled: () => { runInFlight.current=false; },
       onSuccess: (res) => {
         if (!('format' in res)) setResult(res);
       },
@@ -797,6 +814,7 @@ export function UnifiedBacktestPane() {
           {result && !runMutation.isPending && (
             <>
               <BacktestModelNotes result={result} />
+              <BacktestOpenPositions positions={result.open_positions ?? []} />
               {/* ── KPI Metric Scorecard ── */}
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 12, marginBottom: 18 }}>
                 <div style={{ background: 'var(--k-bg)', padding: '12px 14px', borderRadius: 6, border: `1px solid ${k.border}` }}>

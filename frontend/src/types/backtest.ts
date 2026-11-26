@@ -81,6 +81,27 @@ export interface BacktestTrade {
   partial_exit_qty?: number;
 }
 
+export interface BacktestOpenPosition {
+  status: 'OPEN_AT_END';
+  trade_id: number;
+  entry_time: string;
+  mark_time: string;
+  symbol: string;
+  direction: string;
+  entry_price: number;
+  mark_price: number;
+  estimated_liquidation_price: number;
+  qty: number;
+  partial_exit_qty: number;
+  modelled_realized_pnl_inr: number;
+  modelled_unrealized_pnl_inr: number;
+  modelled_equity_pnl_inr: number;
+  estimated_exit_cost_inr: number;
+  total_modelled_friction_inr: number;
+  mae_points: number;
+  mfe_points: number;
+}
+
 export interface PerformanceMetrics {
   total_trades: number;
   winning_trades: number;
@@ -144,6 +165,7 @@ export interface UnifiedBacktestResult {
   metrics: PerformanceMetrics;
   equity_curve: EquityPoint[];
   trades: BacktestTrade[];
+  open_positions?: BacktestOpenPosition[];
   monte_carlo?: MonteCarloSummary;
   timestamp_ms: number;
   /** "modelled_premium" (options P&L from a delta/theta model) or "underlying_points". */

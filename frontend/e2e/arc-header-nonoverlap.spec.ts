@@ -1,17 +1,26 @@
 import {readFileSync} from 'node:fs';
-import {resolve} from 'node:path';
+import {dirname,resolve} from 'node:path';
 import {expect,test} from '@playwright/test';
 
 /** Geometry regression: first-child wordmark text is NOT a 26px logo wrapper.
  * Check text ink (Range), not only the element box: overflowing inline text
  * can visually collide while getBoundingClientRect() still reports 26px.
  */
+// Inline local imports: about:blank cannot resolve relative CSS URLs, and
+// WebKit reports that missing stylesheet as addStyleTag failure. Keep all
+// imported design rules in the fixture rather than dropping them.
+function readStyle(file:string):string {
+  const path=resolve(process.cwd(),file);
+  return readFileSync(path,'utf8').replace(/@import\s+['"]([^'"]+)['"];?/g,
+    (_match,relative)=>readStyle(resolve(dirname(path),relative)));
+}
 const cssFiles=[
+  'src/sdl/tokens.css',
   'src/styles/globals.css',
   'src/styles/workspace.css',
   'src/styles/mobileSurfaceFixes.css',
 ];
-const styles=cssFiles.map(file=>readFileSync(resolve(process.cwd(),file),'utf8'));
+const styles=cssFiles.map(readStyle);
 
 for(const width of [320,360,390,412,768]){
   for(const label of ['Arc','Echo','Space']){

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import React from 'react';
-import { UnifiedBacktestPane } from '../UnifiedBacktestPane';
+import { UnifiedBacktestPane, BacktestOpenPositions } from '../UnifiedBacktestPane';
 
 const mockStrategies = [
   { id: 'adaptive_edge', name: 'Adaptive Edge', category: 'Microstructure' },
@@ -116,6 +116,18 @@ describe('UnifiedBacktestPane', () => {
     );
   });
 
+  it('deduplicates rapid submissions until the request settles', () => {
+    renderComponent();
+    const run=screen.getByRole('button',{name:/Run Backtest/i});
+    fireEvent.click(run);
+    fireEvent.click(run);
+    expect(mockMutate).toHaveBeenCalledTimes(1);
+    const callbacks=mockMutate.mock.calls[0][1];
+    callbacks.onSettled();
+    fireEvent.click(run);
+    expect(mockMutate).toHaveBeenCalledTimes(2);
+  });
+
   it('blocks fractional lots and enables submission after correction', () => {
     renderComponent();
     const lots = screen.getByRole('spinbutton', { name: 'Lots' });
@@ -149,4 +161,19 @@ describe('UnifiedBacktestPane', () => {
       expect.any(Object),
     );
   });
+});
+
+
+it('shows unresolved quantities separately from completed-trade statistics', () => {
+  render(<BacktestOpenPositions positions={[{status:'OPEN_AT_END',trade_id:1,
+    entry_time:'2026-05-04T10:00:00',mark_time:'2026-05-04T11:00:00',symbol:'NIFTY 50',
+    direction:'LONG',entry_price:100,mark_price:105,estimated_liquidation_price:104,
+    qty:1,partial_exit_qty:1,modelled_realized_pnl_inr:-15,modelled_unrealized_pnl_inr:-5,
+    modelled_equity_pnl_inr:-20,estimated_exit_cost_inr:10,total_modelled_friction_inr:30,
+    mae_points:0,mfe_points:6}]}/>);
+  const region=screen.getByRole('region',{name:'Open positions at replay end'});
+  expect(region).toHaveTextContent('1 units still open');
+  expect(region).toHaveTextContent('1 units exited earlier');
+  expect(region).toHaveTextContent('excluded from completed trades, win rates and Monte Carlo samples');
+  expect(region).toHaveTextContent('-₹20.00');
 });

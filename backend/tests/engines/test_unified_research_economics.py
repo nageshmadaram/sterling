@@ -63,3 +63,17 @@ def test_invalid_economic_evidence_is_not_scored(mutation):
     assert result["status"] == "INCONCLUSIVE"
     assert result["expectancy_inr"] is None
     assert result["session_sign_p"] is None
+
+
+@pytest.mark.parametrize('shape', ['open_positions', 'legacy_terminal_trade'])
+def test_unresolved_terminal_marks_cannot_enter_completed_economics(shape):
+    sample = fold([100., 200.])
+    if shape == 'open_positions':
+        sample['holdout']['open_positions'] = [{'qty':1, 'modelled_equity_pnl_inr':200.}]
+    else:
+        sample['holdout']['trades'][-1]['exit_reason'] = 'END_OF_DATA'
+    report = diagnose_fold(sample)
+    assert report['status'] == 'INCONCLUSIVE'
+    assert report['completed_trades'] is None
+    assert report['expectancy_inr'] is None
+    assert 'terminal' in report['reason'].lower()

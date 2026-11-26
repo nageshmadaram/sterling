@@ -58,12 +58,16 @@ def diagnose_fold(fold: dict) -> dict:
         out["reason"] = "NO_ELIGIBLE_VALIDATION_CANDIDATE"
         return out
     try:
+        trades = report["trades"]
+        if report.get("open_positions") or any(isinstance(trade, dict) and trade.get("exit_reason") == "END_OF_DATA"
+                for trade in trades):
+            out["reason"] = "UNRESOLVED_TERMINAL_REPLAY_EXPOSURE"
+            return out
         days = fold["holdout_sessions"]
         if len(set(days)) != len(days) or any(date.fromisoformat(d).isoformat() != d for d in days):
             raise ValueError("Invalid holdout sessions")
         by_day = {d: [] for d in days}
         pnls, fees = [], []
-        trades = report["trades"]
         for trade in trades:
             day = engine._bar_date(trade["entry_time"])
             exit_day = engine._bar_date(trade["exit_time"])

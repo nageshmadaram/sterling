@@ -301,11 +301,10 @@ def test_end_of_data_reconciles_remaining_position(monkeypatch):
     bars = _controlled_candles()
     bars[-1].update(high=104.0, close=103.0)
     result = engine.run_unified_backtest(bars, _controlled_request())
-    assert len(result.trades) == 1
-    trade = result.trades[0]
-    assert trade.exit_reason == "END_OF_DATA"
-    assert trade.exit_time == bars[-1]["timestamp"]
-    assert result.ending_capital == pytest.approx(result.starting_capital + trade.net_pnl)
+    assert result.trades == [] and result.metrics.total_trades == 0
+    position = result.open_positions[0]
+    assert position.mark_time == bars[-1]["timestamp"]
+    assert result.ending_capital == pytest.approx(result.starting_capital + position.modelled_equity_pnl_inr)
     assert result.equity_curve[-1].equity == result.ending_capital
 
 
@@ -384,11 +383,12 @@ def test_partial_exit_is_whole_lot_and_reported(monkeypatch, lots, expected_qty)
     req = _controlled_request().model_copy(update={
         "strategy": "adaptive_edge", "num_lots": lots, "trail_points": None})
     result = engine.run_unified_backtest(bars, req)
-    assert len(result.trades) == 1
-    assert result.trades[0].partial_exit_qty == expected_qty
-    assert result.trades[0].qty == lots
+    assert result.trades == []
+    position = result.open_positions[0]
+    assert position.partial_exit_qty == expected_qty
+    assert position.qty == lots - expected_qty
     assert result.ending_capital == pytest.approx(
-        result.starting_capital + result.trades[0].net_pnl)
+        result.starting_capital + position.modelled_equity_pnl_inr)
 
 
 def test_leg_fees_charge_one_entry_and_each_exit(monkeypatch):
@@ -547,3 +547,47 @@ def test_monte_carlo_requires_positive_finite_funding(funding):
     from app.engines.backtest.unified_engine import _run_monte_carlo
     with pytest.raises(ValueError):
         _run_monte_carlo([SimpleNamespace(net_pnl=10., required_entry_capital=funding)], 100.)
+
+
+def test_terminal_mark_is_open_exposure_not_a_completed_win(monkeypatch):
+    from app.engines.backtest import unified_engine as engine
+    monkeypatch.setattr(engine, 'generate_strategy_signals', _one_long_signal)
+    bars = _controlled_candles()
+    bars[-1].update(high=104.0, close=103.0)
+    result = engine.run_unified_backtest(bars, _controlled_request())
+    assert result.metrics.total_trades == 0
+    assert result.trades == []
+    assert result.monte_carlo is None
+    assert len(result.open_positions) == 1
+    position = result.open_positions[0]
+    assert position.qty == 1 and position.partial_exit_qty == 0
+    assert position.mark_time == bars[-1]['timestamp']
+    assert position.modelled_realized_pnl_inr + position.modelled_unrealized_pnl_inr == pytest.approx(position.modelled_equity_pnl_inr)
+    assert result.ending_capital == pytest.approx(result.starting_capital + position.modelled_equity_pnl_inr)
+    assert result.metrics.net_pnl_inr == pytest.approx(position.modelled_equity_pnl_inr)
+    assert result.metrics.winning_trades == result.metrics.losing_trades == 0
+
+
+def test_terminal_mark_retains_partial_cashflow_and_remaining_quantity(monkeypatch):
+    from app.engines.backtest import unified_engine as engine
+    dates = pd.date_range('2026-05-04 10:00', periods=22, freq='5min')
+    bars = [dict(timestamp=t.isoformat(), open=100, high=101, low=99, close=100) for t in dates]
+    for bar in bars[18:]:
+        bar.update(open=105, high=106, low=104, close=105)
+    def signals(df, *_):
+        return pd.Series(df.index == 16), pd.Series(False, index=df.index)
+    monkeypatch.setattr(engine, 'generate_strategy_signals', signals)
+    monkeypatch.setattr(engine, '_order_charge', lambda *a, **kw: 10.0)
+    req = _controlled_request().model_copy(update={'strategy':'adaptive_edge', 'num_lots':2,
+        'stop_points':5.0, 'target_points':50.0, 'slippage_points':0.0,
+        'strategy_params':{'strategy_version':'v2_hardened','tranche_a_r':1.0}})
+    result = engine.run_unified_backtest(bars, req)
+    assert result.trades == [] and result.metrics.total_trades == 0
+    position = result.open_positions[0]
+    assert position.qty == 1 and position.partial_exit_qty == 1
+    assert position.modelled_realized_pnl_inr == pytest.approx(5.0 - 20.0)
+    assert position.estimated_exit_cost_inr == 10.0
+    assert position.modelled_unrealized_pnl_inr == pytest.approx(5.0 - 10.0)
+    assert position.modelled_equity_pnl_inr == pytest.approx(-20.0)
+    assert result.metrics.net_pnl_inr == pytest.approx(-20.0)
+    assert result.metrics.max_drawdown_inr >= 20.0

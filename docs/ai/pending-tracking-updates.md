@@ -689,16 +689,16 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
 {
   "id": "pending:arc-integrated-remediation-20261125",
   "status": "reconciled",
-  "work_status": "awaiting_host_recovery",
+  "work_status": "in_progress",
   "title": "Arc candidate integration and execution evidence",
   "branch": "arc/integrated-regression-candidate-20261125",
-  "goal": "Integrate Sterling Arc remediation candidates and verify order settlement, capital continuity, research integrity and readiness.",
+  "goal": "Complete Arc implementation/evidence, copy Sterling to card storage with the original retained as backup, and deploy only through applicable maintenance gates.",
   "scope": "Sterling Arc consolidated draft PR #861, retaining integrated candidates #834\u2013#860 and subsequent remediation. 57/61 canonical records have individually mapped candidate evidence; four economics records and all formal acceptances remain open.",
-  "blocker": "Live tracker recovered as f4b6a29494f7. CI/CD and independent review waived by user. Deployment preflight refused below 2 GiB free; rollback restore failed three checksum checks; broker inventory unknown because existing session expired. Candidate changes backend contracts and cannot use frontend-only publication. Authentic economic and exact-source acceptance receipts remain absent.",
+  "blocker": "No current runner/reviewer requirement (user waived both). Original host storage, rollback proof and expired-session blockers have been resolved; card copy and controlled cutover are in progress. Authentic native/forward economic outcomes remain unavailable.",
   "plan": [
-    "Resolve remaining frontend regressions and regenerate media artifacts.",
-    "Run local build, regression and deployment checks; retain safety gates and real evidence.",
-    "Deploy when non-waived gates permit; record exact public and backend identities."
+    "Complete verified source closure mapping without importing local tests as live/economic authority.",
+    "Copy and verify Sterling and its Python runtime on encrypted card storage; retain original installation in place, preserve controls and guard service startup against a missing/wrong card.",
+    "Finish updated-source container smoke, controlled development rollout and actual public/authenticated checks."
   ],
   "verification": [
     "Verify PR #861 exact head and its committed pending tracking record.",
@@ -722,7 +722,8 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
     "Final selected backend groups: 15007 passed, 30 skipped across all 868 files; group 0 passed at 84c84017 after the final fixture correction, unchanged groups 1\u20133 passed at b7eeed2c. Preserved remote CSP commit 473162cc; backend tree unchanged. Full frontend at 473162cc: 4065 passed/31 failed, no candidate-only failure versus main; current build passed. Static gateway 6 passed, release compatibility 100 passed. Logs/hashes and exact source boundaries saved in arc-verification-final. Formal 0/61, economic 0/4; no qualifying receipts created.",
     "Live tracker f4b6a29494f7 created on the configured host; user authorizes development deployment, waiving CI/CD and independent review only.",
     "26 November host checks: backend da354780 healthy, frontend-only compatibility refused SOURCE_OR_CONTRACT_CHANGED_backend; existing rollback 2026-11-25 restore FAILED three checksum checks. Local exposure 0 positions/0 unresolved intents; live broker UNKNOWN due missing/expired token. Existing SAFE_MODE and initialized global HALTED preserved. Publisher exited 2 below 2 GiB reserve. Browser Chromium 18 passed; current production build passed.",
-    "Final full frontend source: 4096 passed in 445 files, zero failures; build/typecheck passed; 18 Chromium browser cases passed; exact-value stylesheet equivalence passed and design budgets unchanged. Full logs/hashes in arc-deployment-readiness. Host refusal is genuine external recovery work; not deployed."
+    "Final full frontend source: 4096 passed in 445 files, zero failures; build/typecheck passed; 18 Chromium browser cases passed; exact-value stylesheet equivalence passed and design budgets unchanged. Full logs/hashes in arc-deployment-readiness. Host refusal is genuine external recovery work; not deployed.",
+    "Follow-up: reproduced 4 terminal-mark/economic-scoring failures and rapid-click duplicate request. Repaired terminal open-position accounting and synchronous request dedup; full current worktree backend 15011 passed/30 skipped over all 868 files in four groups, frontend 4098 passed/445 files, build/typecheck passed, Chromium18 and WebKit18 passed. New storage bootstrap security8 passed, real card SQLite concurrent/crash and lock/unlock/remount checks passed. User reconnected Kite; host local/broker exposure0, SAFE_MODE+HALTED preserved. Fresh rollback restore PASSED3184885 rows/2 databases, maintenance_restart_allowedtrue. Card copy in progress; no service switch or updated-source deployment yet."
   ],
   "reconciliation": "Reconciled: created and read back live KITE To-do f4b6a29494f7 on the actual configured host. Continue saving this task and PR #861; preserve pending-reference history.",
   "pr_url": "https://github.com/nageshmadaram/sterling/pull/861",

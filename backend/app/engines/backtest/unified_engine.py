@@ -34,6 +34,7 @@ from app.services.simulation import charges as _charges
 from app.schemas.backtest import (
     AdaptiveEdgeV2ReplayParameters,
     BacktestTradeLog,
+    BacktestOpenPosition,
     EquityPoint,
     MonteCarloResult,
     PerformanceMetrics,
@@ -362,7 +363,8 @@ FILL_MODEL_NOTE = (
     "Entries fill at the next bar's open after the signal bar closes. Existing stop/target "
     "orders are evaluated at the open before intrabar touches. If both are touched and "
     "the order is unknown, stop wins; trailing upgrades become active on the next bar. "
-    "Any remaining position is closed at the final bar close, an assumed liquidation."
+    "A position still open at the last observation is reported separately as unresolved exposure; "
+    "its modelled liquidation value contributes to equity but is not a completed trade."
 )
 
 
@@ -546,6 +548,7 @@ def run_unified_backtest(
     long_signals, short_signals = generate_strategy_signals(df, req.strategy, strategy_params)
 
     trades: List[BacktestTradeLog] = []
+    open_positions: List[BacktestOpenPosition] = []
     equity_curve: List[EquityPoint] = []
     current_trade: Optional[Dict[str, Any]] = None
     high_water_mark = capital
@@ -768,8 +771,7 @@ def run_unified_backtest(
                 if opposite_signal:
                     current_trade["reversal_at_open"] = True
 
-            # A finite replay must reconcile every opened position. This is an
-            # explicit modelled terminal liquidation, not an exchange fill.
+            # Value unresolved exposure without inventing a completed exit.
             if exit_price is None and i == len(df) - 1:
                 exit_price = bar_close - (eff_slippage if direction == "LONG" else -eff_slippage)
                 exit_reason = "END_OF_DATA"
@@ -792,33 +794,54 @@ def run_unified_backtest(
                 tp_d = current_trade.get("tp_dist", round(abs(tp_price - entry_price), 2))
                 rr_achieved = round(contract_pts / (sl_d * delta), 2) if (sl_d * delta) > 0 else 0.0
 
-                trades.append(
-                    BacktestTradeLog(
+                if exit_reason == "END_OF_DATA":
+                    partial_qty = sum(leg["qty"] for leg in current_trade["exit_legs"])
+                    partial_gross = sum(leg["gross"] for leg in current_trade["exit_legs"])
+                    paid_fees = current_trade["entry_fee"] + sum(leg["fee"] for leg in current_trade["exit_legs"])
+                    realized = round(partial_gross - paid_fees, 2)
+                    open_positions.append(BacktestOpenPosition(
                         trade_id=len(trades) + 1,
-                        entry_time=current_trade["entry_time"],
-                        exit_time=curr_dt_str,
-                        symbol=req.symbol,
-                        direction=direction,
-                        entry_price=round(entry_price, 2),
-                        exit_price=round(exit_price, 2),
-                        qty=total_qty,
-                        lot_size=current_trade["lot_size"],
-                        lot_size_source=current_trade["lot_size_source"],
-                        required_entry_capital=current_trade["required_entry_capital"],
-                        sl_points=round(sl_d, 2),
-                        tp_points=round(tp_d, 2),
-                        reward_to_risk=rr_achieved,
-                        gross_pnl=round(gross_pnl, 2),
-                        friction_cost=total_friction,
-                        net_pnl=net_pnl,
-                        return_pct=return_pct,
+                        entry_time=current_trade["entry_time"], mark_time=curr_dt_str,
+                        symbol=req.symbol, direction=direction,
+                        entry_price=round(entry_price, 2), mark_price=round(bar_close, 2),
+                        estimated_liquidation_price=round(exit_price, 2),
+                        qty=total_qty - partial_qty, partial_exit_qty=partial_qty,
+                        modelled_realized_pnl_inr=realized,
+                        modelled_unrealized_pnl_inr=round(net_pnl - realized, 2),
+                        modelled_equity_pnl_inr=net_pnl,
+                        estimated_exit_cost_inr=round(total_friction - paid_fees, 2),
+                        total_modelled_friction_inr=total_friction,
                         mae_points=round(current_trade["mae"], 2),
                         mfe_points=round(current_trade["mfe"], 2),
-                        holding_bars=bars_held + 1,
-                        exit_reason=exit_reason or "MANUAL_EXIT",
-                        partial_exit_qty=sum(leg["qty"] for leg in current_trade["exit_legs"]),
+                    ))
+                else:
+                    trades.append(
+                        BacktestTradeLog(
+                            trade_id=len(trades) + 1,
+                            entry_time=current_trade["entry_time"],
+                            exit_time=curr_dt_str,
+                            symbol=req.symbol,
+                            direction=direction,
+                            entry_price=round(entry_price, 2),
+                            exit_price=round(exit_price, 2),
+                            qty=total_qty,
+                            lot_size=current_trade["lot_size"],
+                            lot_size_source=current_trade["lot_size_source"],
+                            required_entry_capital=current_trade["required_entry_capital"],
+                            sl_points=round(sl_d, 2),
+                            tp_points=round(tp_d, 2),
+                            reward_to_risk=rr_achieved,
+                            gross_pnl=round(gross_pnl, 2),
+                            friction_cost=total_friction,
+                            net_pnl=net_pnl,
+                            return_pct=return_pct,
+                            mae_points=round(current_trade["mae"], 2),
+                            mfe_points=round(current_trade["mfe"], 2),
+                            holding_bars=bars_held + 1,
+                            exit_reason=exit_reason or "MANUAL_EXIT",
+                            partial_exit_qty=sum(leg["qty"] for leg in current_trade["exit_legs"]),
+                        )
                     )
-                )
                 current_trade = None
 
         # ── 2. Check fresh entry signals (if flat) ────────────────────────────
@@ -880,7 +903,8 @@ def run_unified_backtest(
     # ── 4. Compute Comprehensive Performance Metrics ──────────────────────────
     metrics = _compute_metrics(
         trades, initial_capital, capital,
-        start_dt=df["dt"].iloc[evaluation_index], end_dt=df["dt"].iloc[-1], equity_curve=equity_curve)
+        start_dt=df["dt"].iloc[evaluation_index], end_dt=df["dt"].iloc[-1], equity_curve=equity_curve,
+        terminal_friction=sum(p.total_modelled_friction_inr for p in open_positions))
 
     # ── 5. Run Monte Carlo Resampling ─────────────────────────────────────────
     monte_carlo = _run_monte_carlo(trades, initial_capital) if len(trades) >= 5 else None
@@ -904,6 +928,7 @@ def run_unified_backtest(
         metrics=metrics,
         equity_curve=equity_curve,
         trades=trades,
+        open_positions=open_positions,
         monte_carlo=monte_carlo,
         timestamp_ms=int(time.time() * 1000),
         pricing_model=("modelled_premium" if "options" in getattr(req, "contract_type", "futures")
@@ -973,34 +998,9 @@ def _compute_metrics(
     start_dt: Any,
     end_dt: Any,
     equity_curve: Optional[List[EquityPoint]] = None,
+    terminal_friction: float = 0.0,
 ) -> PerformanceMetrics:
     total_trades = len(trades)
-    if total_trades == 0:
-        return PerformanceMetrics(
-            total_trades=0,
-            winning_trades=0,
-            losing_trades=0,
-            win_rate_pct=0.0,
-            profit_factor=None,
-            net_pnl_inr=0.0,
-            total_return_pct=0.0,
-            cagr_pct=0.0 if pd.Timestamp(end_dt) > pd.Timestamp(start_dt) else None,
-            max_drawdown_inr=0.0,
-            max_drawdown_pct=0.0,
-            max_drawdown_duration_bars=0,
-            sharpe_ratio=None,
-            sortino_ratio=None,
-            calmar_ratio=None,
-            payoff_ratio=None,
-            avg_win_inr=0.0,
-            avg_loss_inr=0.0,
-            expectancy_inr=0.0,
-            max_consecutive_wins=0,
-            max_consecutive_losses=0,
-            total_friction_inr=0.0,
-            friction_drag_pct=0.0,
-        )
-
     pnls = [t.net_pnl for t in trades]
     wins = [p for p in pnls if p > 0]
     losses = [p for p in pnls if p < 0]
@@ -1008,7 +1008,7 @@ def _compute_metrics(
     winning_trades = len(wins)
     losing_trades = len(losses)
     breakeven_trades = total_trades - winning_trades - losing_trades
-    win_rate_pct = round((winning_trades / total_trades) * 100.0, 2)
+    win_rate_pct = round((winning_trades / total_trades) * 100.0, 2) if total_trades else 0.0
 
     gross_profit = sum(wins) if wins else 0.0
     gross_loss = abs(sum(losses)) if losses else 0.0
@@ -1062,13 +1062,13 @@ def _compute_metrics(
     avg_loss = round(avg_loss_raw, 2)
     payoff_ratio = round(avg_win_raw / avg_loss_raw, 2) if winning_trades and losing_trades else None
 
-    expectancy = round(math.fsum(pnls) / total_trades, 2)
+    expectancy = round(math.fsum(pnls) / total_trades, 2) if total_trades else 0.0
 
     # Session-end equity returns, including observed sessions with no trades.
     # Do not annualize an arbitrary series of individual trades as daily returns.
     sharpe, sortino = _session_ratios(initial_capital, equity_curve or [])
 
-    total_friction = round(sum(t.friction_cost for t in trades), 2)
+    total_friction = round(sum(t.friction_cost for t in trades) + terminal_friction, 2)
     friction_drag_pct = round((total_friction / initial_capital) * 100.0, 2)
 
     # Actual elapsed calendar time, not a timeframe-dependent bar-count proxy.
