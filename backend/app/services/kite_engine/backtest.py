@@ -156,6 +156,23 @@ class BacktestRun:
     equity_curve: List[float] = field(default_factory=list)
     stats: BacktestStats = field(default_factory=BacktestStats)
     policy_rejections: dict = field(default_factory=dict)
+    unresolved_positions: List[dict] = field(default_factory=list)
+    evidence_class: str = "NATIVE_SIGNAL_OHLC_MODEL"
+    authoritative_profitability: bool = False
+
+
+def _terminal_valuation(trade: BacktestTrade) -> dict:
+    """A terminal mark is not a completed execution or realized P&L."""
+    return {
+        "entry_ms": trade.entry_ms, "mark_ms": trade.exit_ms,
+        "direction": trade.direction, "entry_premium": trade.entry_premium,
+        "mark_premium": trade.exit_premium, "qty": trade.qty,
+        "modeled_gross_pnl": trade.gross_pnl,
+        "estimated_round_trip_costs": trade.costs,
+        "modeled_liquidation_pnl": trade.net_pnl,
+        "bars_held": trade.bars_held, "reason": trade.exit_reason,
+        "verified_fill": False,
+    }
 
 
 def _stats_from_trades(trades: List[BacktestTrade], starting_capital: float) -> tuple:
@@ -352,6 +369,7 @@ def replay_premium_series(
             or qty <= 0 or starting_capital <= 0):
         raise ValueError("invalid raw OHLC, timestamps, quantity or capital")
     trades: List[BacktestTrade] = []
+    unresolved_positions: List[dict] = []
     if n <= cfg.warmup + 2:
         run = BacktestRun(mode="", caveat="Raw next-open entries; gap-aware stops; OHLC execution/slippage estimates, not observed fills.")
         run.stats, run.equity_curve = _stats_from_trades(trades, starting_capital)
@@ -423,19 +441,24 @@ def replay_premium_series(
             continue
         gross = (exit_px - entry_px) * qty if is_long else (entry_px - exit_px) * qty
         ch = costs.round_trip(entry_px, exit_px, qty, exit_ms=int(timestamps_ms[exit_i]))
-        trades.append(BacktestTrade(
+        trade = BacktestTrade(
             entry_ms=int(timestamps_ms[entry_i]), exit_ms=int(timestamps_ms[exit_i]),
             direction=direction_label if is_long else "short",
             entry_premium=round(entry_px, 2),
             exit_premium=round(exit_px, 2), qty=qty,
             gross_pnl=round(gross, 2), costs=round(ch, 2), net_pnl=round(gross - ch, 2),
-            bars_held=exit_i - entry_i, exit_reason=reason))
+            bars_held=exit_i - entry_i, exit_reason=reason)
+        if reason.startswith("series-end mark"):
+            unresolved_positions.append(_terminal_valuation(trade))
+        else:
+            trades.append(trade)
         if enforce_horizon:
             entries_by_day[day] = entries_by_day.get(day, 0) + 1
         i = exit_i + 1   # no overlapping positions
 
     run = BacktestRun(mode="", caveat="Raw next-open entries; gap-aware stops; OHLC execution/slippage estimates, not observed fills.")
     run.trades = trades
+    run.unresolved_positions = unresolved_positions
     run.policy_rejections = rejections
     run.stats, run.equity_curve = _stats_from_trades(trades, starting_capital)
     return run
@@ -496,8 +519,10 @@ def run_synthetic(
             or qty <= 0 or starting_capital <= 0 or iv <= 0 or dte_days <= 0 or bars_per_day <= 0):
         raise ValueError("invalid synthetic replay inputs")
     trades: List[BacktestTrade] = []
+    unresolved_positions: List[dict] = []
     if n <= cfg.warmup + 2:
-        run = BacktestRun(mode="synthetic", caveat="Insufficient history for warmed-up signals")
+        run = BacktestRun(mode="synthetic", caveat="Insufficient history for warmed-up signals",
+                          evidence_class="NATIVE_SIGNAL_SYNTHETIC_PREMIUM")
         run.stats, run.equity_curve = _stats_from_trades(trades, starting_capital)
         return run
 
@@ -575,24 +600,34 @@ def run_synthetic(
         exit_px = bs_price(spot=exit_spot, strike=strike, dte_days=exit_dte, iv=iv, option_type=opt_type)
         gross = (exit_px - entry_px) * qty
         ch = costs.round_trip(entry_px, exit_px, qty, exit_ms=int(timestamps_ms[exit_i]))
-        trades.append(BacktestTrade(
+        trade = BacktestTrade(
             entry_ms=int(timestamps_ms[entry_i]), exit_ms=int(timestamps_ms[exit_i]),
             direction="long-call" if is_long else "long-put",
             entry_premium=round(entry_px, 2), exit_premium=round(exit_px, 2), qty=qty,
             gross_pnl=round(gross, 2), costs=round(ch, 2), net_pnl=round(gross - ch, 2),
-            bars_held=held, exit_reason=reason))
+            bars_held=held, exit_reason=reason)
+        if reason in {"model horizon mark", "series-end mark"}:
+            unresolved_positions.append(_terminal_valuation(trade))
+        else:
+            trades.append(trade)
         if enforce_horizon:
             entries_by_day[day] = entries_by_day.get(day, 0) + 1
+        # A model horizon mark has no observed liquidation. Do not reuse its
+        # unresolved premium/cash to open further simulated positions.
+        if unresolved_positions:
+            break
         i = exit_i + 1
 
     run = BacktestRun(
         mode="synthetic",
+        evidence_class="NATIVE_SIGNAL_SYNTHETIC_PREMIUM",
         caveat=("Premium is MODELED (Black-Scholes, fixed IV "
                 f"{iv:.0%}, calendar-time theta decay) — not real fills. Next-open entry; "
                 "close-derived exits fill at next open, trail breaches use a gap-aware underlying "
-                "proxy, horizon/series-end exits are marks. Model horizon is not a listed expiry. "
+                "proxy. Horizon/series-end marks remain unresolved, not completed trades. Model horizon is not a listed expiry. "
                 "Tests the SIGNAL over underlying history; not live-contract premium evidence."))
     run.trades = trades
+    run.unresolved_positions = unresolved_positions
     run.policy_rejections = rejections
     run.stats, run.equity_curve = _stats_from_trades(trades, starting_capital)
     return run
