@@ -25,7 +25,8 @@ import {accountSectionFromLocation} from '../components/stellar/StellarAccountHe
 import {isFreshLoginWorkspaceChooser,consumeFreshLoginWorkspaceChooser} from '../utils/authNavigation';
 import { hasUnsavedDraft } from '../components/kite/config/unsavedDraftGuard';
 import { SterlingLogo } from '../components/SterlingLogo';
-import { WorkspaceChooser, WorkspaceDialog, WORKSPACE_NAMES, type Workspace } from '../components/WorkspaceChooser';
+import {ClassicMobileNavigation,type WorkspaceDrawerDestination} from '../components/kite/ClassicMobileNavigation';
+import { WorkspaceChooser, WorkspaceDialog, WORKSPACE_NAMES, WORKSPACE_GLYPHS, type Workspace } from '../components/WorkspaceChooser';
 import {StellarAppShell} from '../components/stellar/StellarAppShell';
 import {canOpenKiteNavigation,useExperienceOptions} from '../store/useExperienceOptions';
 import {useKiteSettings} from '../store/useKiteSettings';
@@ -317,6 +318,12 @@ export function WorkspaceRouter() {
         still fail closed until the current policy can be verified. */}
     {session && <ProfileMenu key={`profile-menu:${session.user_id}`} hiddenTrigger mediaKind={current==='tv'||current==='radio'?current:undefined} />}
   </>;
+  const workspaceDestinations:WorkspaceDrawerDestination[]=[
+    {id:'home',label:'Home',icon:'home',current:current==='home'&&!information,onSelect:()=>navigate('hub')},
+    ...availableWorkspaces.map(id=>({id,label:WORKSPACE_NAMES[id],icon:WORKSPACE_GLYPHS[id],current:current===id,onSelect:()=>navigate(id)})),
+    ...(githubAllowed?[{id:'github',label:'Releases',icon:'connect',current:current==='github',onSelect:()=>navigate('github')}]:[]),
+    ...(session?.administrator?[{id:'administration',label:'Administration',icon:'shield',current:current==='administration',onSelect:()=>navigate('administration')}]:[]),
+  ];
   // Hard authorization boundary: on an authoritative identity refusal,
   // unmount the ENTIRE workspace shell, including any retained desktop media
   // players, iframe state, drawers, and workspace-specific controls.
@@ -329,10 +336,8 @@ export function WorkspaceRouter() {
   </main>;
   return <StellarAppShell enabled={navigationShell} current={current} session={session}
     allowed={allowed} githubAllowed={githubAllowed} utilityInfo={!!information} utilityInfoPage={information} verifiedAt={policy.dataUpdatedAt} onNavigate={navigate}
-    onChoose={() => setChooserOpen(true)} legacyHeader={(current !== 'kite' || !allowed) && <header className="workspace-header"><button type="button" className="workspace-wordmark" aria-label="Choose workspace" onClick={() => setChooserOpen(true)}><SterlingLogo size={26}/><span className="sterling-brand-text">{BRAND_WORDMARK}</span></button>
-       {allowed&&session&&!information&&(current==='tv'||current==='radio')
-         ? <div className="workspace-current workspace-active-name workspace-header-route" data-testid="workspace-active-name"><RouteBreadcrumbs items={[{label:'Home',onSelect:goConfiguredHome},{label:WORKSPACE_NAMES[current]}]}/></div>
-         : <span className="workspace-current workspace-active-name" data-testid="workspace-active-name">{(current==='kite'&&(!session?.features.kite||session.visibility?.kite===false) ? 'Access restricted' : FEATURES.includes(current as Feature) ? WORKSPACE_NAMES[current as Feature] : current === 'administration' ? 'Administration' : current === 'github' ? 'GitHub' : current === 'home' ? 'Workspaces' : '')}</span>}
+    onChoose={() => setChooserOpen(true)} legacyHeader={(current !== 'kite' || !allowed) && <header className="workspace-header">{session&&<ClassicMobileNavigation key={current} workspaceDestinations={workspaceDestinations}/>}<button type="button" className="workspace-wordmark" aria-label="Choose workspace" onClick={() => setChooserOpen(true)}>{!session&&<SterlingLogo size={26}/>}<span className="sterling-brand-text">{BRAND_WORDMARK}</span></button>
+      <span className="workspace-current workspace-active-name" data-testid="workspace-active-name">{(current==='kite'&&(!session?.features.kite||session.visibility?.kite===false) ? 'Access restricted' : FEATURES.includes(current as Feature) ? WORKSPACE_NAMES[current as Feature] : current === 'administration' ? 'Administration' : current === 'github' ? 'GitHub' : current === 'home' ? 'Workspaces' : '')}</span>
       <div id="workspace-toolbar" className="workspace-personal"/><AccountMenu mediaKind={current === 'tv' || current === 'radio' ? current : undefined}/>
     </header>}>{page}</StellarAppShell>;
 }
