@@ -1,0 +1,117 @@
+"""Private, restart-safe research journal. No credentials or order execution.
+
+One database per operator-controlled research directory; all reads are scoped
+by a server-generated run ID and authenticated owner/account. SQLite WAL is
+for a single-host worker, not a distributed database.
+"""
+import json
+import sqlite3
+import uuid
+from contextlib import closing
+from pathlib import Path
+
+from .capture import Frame
+
+
+class Journal:
+    def __init__(self, path):
+        p = Path(path)
+        p.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if not p.exists():
+            p.touch(mode=0o600, exist_ok=True)
+        self.path = p
+        with closing(self.connect()) as db, db:
+            db.execute("PRAGMA journal_mode=WAL")
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS runs (
+                    id TEXT PRIMARY KEY, owner TEXT NOT NULL, account TEXT NOT NULL,
+                    config TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'OPEN');
+                CREATE TABLE IF NOT EXISTS frames (
+                    run TEXT NOT NULL REFERENCES runs(id), seq INTEGER NOT NULL,
+                    epoch INTEGER NOT NULL, receipt INTEGER NOT NULL,
+                    unix INTEGER NOT NULL, tick TEXT NOT NULL,
+                    PRIMARY KEY(run,seq));
+                CREATE TABLE IF NOT EXISTS events (
+                    run TEXT NOT NULL REFERENCES runs(id), event_id TEXT NOT NULL,
+                    payload TEXT NOT NULL, PRIMARY KEY(run,event_id));
+            """)
+
+    def connect(self):
+        db = sqlite3.connect(self.path, timeout=5)
+        db.execute("PRAGMA foreign_keys=ON")
+        return db
+
+    @staticmethod
+    def encode(value):
+        return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
+
+    def create_run(self, owner, account, config):
+        if not owner or not account:
+            raise ValueError("missing authenticated scope")
+        run = uuid.uuid4().hex
+        with closing(self.connect()) as db, db:
+            db.execute("INSERT INTO runs(id,owner,account,config) VALUES(?,?,?,?)",
+                       (run,owner,account,self.encode(config)))
+        return run
+
+    @staticmethod
+    def authorize(db, run, owner, account, writing=False):
+        row = db.execute("SELECT state FROM runs WHERE id=? AND owner=? AND account=?",
+                         (run,owner,account)).fetchone()
+        if row is None or (writing and row[0] != "OPEN"):
+            raise ValueError("unknown or closed research run")
+        return row[0]
+
+    def append(self, run, owner, account, frames):
+        rows = []
+        for f in frames:
+            if not isinstance(f, Frame):
+                raise ValueError("invalid capture frame")
+            s = f.snapshot
+            # Explicit whitelist: no broker secrets or unrelated payload fields.
+            tick = {k:s.tick[k] for k in (
+                "instrument_token","mode","tradable","exchange_timestamp",
+                "last_price","volume_traded","oi","depth") if k in s.tick}
+            rows.append((run,f.sequence,s.epoch,s.received_ms,
+                         f.received_unix_ms,self.encode(tick)))
+        with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            self.authorize(db,run,owner,account,True)
+            for row in rows:
+                old = db.execute("SELECT run,seq,epoch,receipt,unix,tick FROM frames WHERE run=? AND seq=?",
+                                 row[:2]).fetchone()
+                if old is not None:
+                    if old != row:
+                        raise ValueError("conflicting frame identity")
+                else:
+                    db.execute("INSERT INTO frames VALUES(?,?,?,?,?,?)",row)
+
+    def event(self, run, owner, account, event_id, payload):
+        encoded = self.encode(payload)
+        with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            self.authorize(db,run,owner,account,True)
+            old = db.execute("SELECT payload FROM events WHERE run=? AND event_id=?",
+                             (run,event_id)).fetchone()
+            if old is not None and old[0] != encoded:
+                raise ValueError("conflicting event identity")
+            if old is None:
+                db.execute("INSERT INTO events VALUES(?,?,?)",(run,event_id,encoded))
+
+    def report(self, run, owner, account, limit=100):
+        if type(limit) is not int or not 1 <= limit <= 500:
+            raise ValueError("invalid report limit")
+        with closing(self.connect()) as db:
+            state = self.authorize(db,run,owner,account)
+            count = db.execute("SELECT count(*) FROM frames WHERE run=?",(run,)).fetchone()[0]
+            events = db.execute("SELECT payload FROM events WHERE run=? ORDER BY rowid DESC LIMIT ?",
+                                (run,limit)).fetchall()
+        return {"run":run,"state":state,"recorded_frames":count,
+                "recent_events":[json.loads(x[0]) for x in events]}
+
+    def close(self, run, owner, account, state="CLOSED"):
+        if state not in {"CLOSED","FAILED","INTERRUPTED"}:
+            raise ValueError("invalid terminal state")
+        with closing(self.connect()) as db, db:
+            self.authorize(db,run,owner,account,True)
+            db.execute("UPDATE runs SET state=? WHERE id=?",(state,run))
