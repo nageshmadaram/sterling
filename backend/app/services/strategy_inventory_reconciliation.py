@@ -90,11 +90,13 @@ def evaluate_holding(fills: list[dict], orders: dict[str, list[dict]],
             exchanges.add(fill["exchange"])
             by_order[fill["order_id"]].append(fill)
             fee_sources.add(fill["fees_source"] or "MISSING")
+            row_gross = Decimal(0)
             if net == 0 or (net > 0) == (qty > 0):
                 avg = (avg*abs(net)+price*abs(qty))/(abs(net)+abs(qty))
             else:
                 closed = min(abs(net), abs(qty))
-                gross += (price-avg)*closed*(1 if net > 0 else -1)
+                row_gross = (price-avg)*closed*(1 if net > 0 else -1)
+                gross += row_gross
                 if abs(qty) > abs(net):
                     # No explicit opening/closing split for a reversal.
                     reasons.add("POSITION_REVERSAL_UNALLOCATED")
@@ -103,7 +105,10 @@ def evaluate_holding(fills: list[dict], orders: dict[str, list[dict]],
                     avg = Decimal(0)
             net += qty
             fees += fee
-            recorded += _money(fill["realized_delta"])
+            row_recorded = _money(fill["realized_delta"])
+            recorded += row_recorded
+            if not _near(row_recorded, row_gross-fee):
+                reasons.add("INCREMENT_REALIZED_DELTA_MISMATCH")
         except (ValueError, TypeError, InvalidOperation, KeyError, ArithmeticError):
             reasons.add("INVALID_LEDGER_VALUE")
 
@@ -131,7 +136,8 @@ def evaluate_holding(fills: list[dict], orders: dict[str, list[dict]],
             for fill in sorted(increments, key=lambda row: row["cumulative_quantity"]):
                 cq = fill["cumulative_quantity"]
                 cv = _money(fill["cumulative_value"])
-                if (cq-prior_qty != abs(fill["signed_quantity"]) or cv <= prior_value
+                if (type(cq) is not int or cq <= prior_qty
+                        or cq-prior_qty != abs(fill["signed_quantity"]) or cv <= prior_value
                         or not _near(cv-prior_value, abs(fill["signed_quantity"])*_money(fill["price"]))
                         or fill["exchange_ts_ms"] < prior_stamp):
                     reasons.add("ORDER_INCREMENT_CHAIN_MISMATCH")
@@ -149,6 +155,7 @@ def evaluate_holding(fills: list[dict], orders: dict[str, list[dict]],
     if inventory:
         try:
             if (inventory["net_quantity"] != net
+                    or (net == 0 and _money(inventory["average_cost"]) != 0)
                     or not _near(_money(inventory["average_cost"])*abs(net),avg*abs(net))
                     or not _near(_money(inventory["realized_pnl"]),calculated)
                     or not _near(_money(inventory["fees"]),fees)):
