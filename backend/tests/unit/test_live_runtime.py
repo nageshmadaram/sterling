@@ -104,16 +104,29 @@ def _dirty_outcome():
 
 
 class TestSafeModeBoot:
-    def test_a_missing_state_is_initialised_normal_when_provably_clean(self, safe_file):
+    def test_a_missing_state_requires_operator_even_when_provably_clean(self, safe_file):
         result = lr.initialise_safe_mode_if_clean(
             check=lambda: lr.CleanCheck(clean=True)
         )
 
-        assert result.action == "initialised"
-        assert result.state == NORMAL
-        assert safe_file.exists()
-        assert SafeModeService(safe_file).read().state == NORMAL
-        assert "initialised at boot" in SafeModeService(safe_file).read().reason
+        assert result.action == "operator_ack_required"
+        assert result.state == SAFE_MODE
+        assert not safe_file.exists()
+        assert SafeModeService(safe_file).read().active
+        assert SafeModeTrigger.SAFETY_STATE_UNAVAILABLE in result.triggers
+
+    def test_deleted_halt_is_not_reinitialised_after_restart(self, safe_file):
+        service = SafeModeService(safe_file)
+        service.engage(trigger=SafeModeTrigger.STORAGE_UNAVAILABLE)
+        safe_file.unlink()
+        restarted = SafeModeService(safe_file)
+        result = lr.initialise_safe_mode_if_clean(
+            restarted, check=lambda: lr.CleanCheck(clean=True)
+        )
+        assert result.action == "operator_ack_required"
+        assert result.trading_blocked
+        assert not safe_file.exists()
+        assert restarted.read().active
 
     def test_an_unclean_system_is_left_in_safe_mode_and_nothing_is_written(self, safe_file):
         result = lr.initialise_safe_mode_if_clean(
@@ -165,7 +178,7 @@ class TestSafeModeBoot:
         assert result.state == SAFE_MODE
         assert not safe_file.exists()
 
-    def test_the_retry_initialises_once_the_system_becomes_clean(self, safe_file, monkeypatch):
+    def test_the_retry_requires_operator_once_the_system_becomes_clean(self, safe_file, monkeypatch):
         verdicts = iter([
             lr.CleanCheck(clean=False, blockers=("1 unresolved intent",)),
             lr.CleanCheck(clean=True),
@@ -178,8 +191,9 @@ class TestSafeModeBoot:
 
         lr._retry_safe_mode_init()
 
-        assert lr._STATE.safe_mode_boot.action == "initialised"
-        assert SafeModeService(safe_file).read().state == NORMAL
+        assert lr._STATE.safe_mode_boot.action == "operator_ack_required"
+        assert not safe_file.exists()
+        assert SafeModeService(safe_file).read().active
 
     def test_the_retry_never_touches_an_operator_decision(self, safe_file, monkeypatch):
         service = SafeModeService(safe_file)
@@ -1247,7 +1261,9 @@ class TestEntriesBecomeReachable:
         assert {"safe_mode", "recovery_required"} & set(cold.snapshot.blockers)
 
         boot = lr.initialise_safe_mode_if_clean(check=lambda: lr.CleanCheck(clean=True))
-        assert boot.state == NORMAL
+        assert boot.trading_blocked
+        # Simulate explicit operator enrollment on this isolated test machine.
+        SafeModeService(safe_file).initialise(operator_ack=True)
         await lr.run_recovery_cycle(service=_Service(), kite_accounts=registry)
         await lr.refresh_exposure_once(kite_accounts=registry)
 
@@ -1323,7 +1339,9 @@ class TestEntriesBecomeReachable:
         lr._STATE.booted_ms = int(time.time() * 1000) + 5_000
 
         boot = lr.initialise_safe_mode_if_clean(check=lambda: lr.CleanCheck(clean=True))
-        assert boot.state == NORMAL
+        assert boot.trading_blocked
+        # Simulate explicit operator enrollment on this isolated test machine.
+        SafeModeService(safe_file).initialise(operator_ack=True)
         await lr.run_recovery_cycle(service=_Service(), kite_accounts=registry)
         await lr.refresh_exposure_once(kite_accounts=registry)
 
@@ -1584,9 +1602,9 @@ class TestLifespanHooks:
         handles = lr.start_live_runtime()
 
         try:
-            assert safe_file.exists()
-            assert SafeModeService(safe_file).read().state == NORMAL
-            assert lr._STATE.safe_mode_boot.action == "initialised"
+            assert not safe_file.exists()
+            assert SafeModeService(safe_file).read().active
+            assert lr._STATE.safe_mode_boot.action == "operator_ack_required"
             assert {t.get_name() for t in handles.tasks} == {"live-recovery", "live-exposure"}
             assert all(not t.done() for t in handles.tasks)
         finally:
