@@ -89,7 +89,8 @@ Usage: sterlingctl <command>
   doctor           run every safety check; non-zero exit means DO NOT TRADE
   start            the ordered start; refuses at the first blocking step that is not a pass
   stop [--force]   the five-step stop; refuses to abandon open exposure
-  safe on|off      block or allow new trades (off needs --ack)
+  safe status|on   inspect safety revision or block new entries
+  safe off         requires --ack --revision REVISION --reason REASON; other entry gates apply
   reconcile        compare local state against the broker
   backup           take a checksummed backup, with a manifest
   restore-check    restore the latest backup in isolation and verify it
