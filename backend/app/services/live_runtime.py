@@ -563,10 +563,26 @@ def resume_safe_mode(
         return {**before.as_dict(), "resumed": False, "already_normal": True,
                 "resumed_by": None, "resumed_at": None}
 
-    from app.services.safe_mode import SafeModeError
+    from app.services.safe_mode import SafeModeError, SafeModeTrigger
 
     try:
         try:
+            # Acknowledgement is necessary, not sufficient. Recheck known local
+            # blockers before permitting a recovery transition. The revision is
+            # checked again under the service's writer lock after this probe.
+            blocking = set(before.triggers) & SafeModeTrigger.REQUIRES_INVESTIGATION
+            if blocking and not acknowledge_investigation:
+                raise SafeModeResumeRefused(
+                    "investigation acknowledgement required for: " + ", ".join(sorted(blocking))
+                )
+            try:
+                verdict = provably_clean()
+            except Exception as exc:
+                raise SafeModeResumeRefused("local recovery checks unavailable; retain SAFE_MODE") from exc
+            if not verdict.clean:
+                raise SafeModeResumeRefused(
+                    "local recovery checks failed: " + "; ".join(verdict.blockers)
+                )
             if not service.path.exists():
                 # A missing file is "never initialised, or deleted". Only a person can
                 # tell which, so the same acknowledgement as any investigated trigger.
