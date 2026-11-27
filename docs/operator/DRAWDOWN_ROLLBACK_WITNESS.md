@@ -36,11 +36,31 @@ record byte-for-byte or restores both stores to matching older versions.
 5. Configure `STERLING_DRAWDOWN_WITNESS_DIR` to that exact absolute directory in
    every backend writer environment. Verify the mounted directory, service
    identity, exact release, and enrollment coverage before restarting.
-   An unset variable retains legacy behavior; do not unset it to bypass a fault.
+   An unset variable retains legacy behavior only for records that have not yet
+   committed with an external witness. The first successful witnessed write pins
+   the `external-v1` initialization marker; thereafter missing configuration is
+   refused while that marker survives. A rollback before adoption or deletion of
+   both the marker and configuration is outside this protection.
 6. Verify drawdown status and the current database/witness pair while maintaining
    both global safety brakes. No step in enrollment grants live authority.
 
 ## Controlled restore
+
+Before replacing any live database, with all writers stopped and both safety
+brakes engaged, run the read-only preflight against an isolated, verified
+candidate and the independently retained witness directory:
+
+```bash
+python3 backend/app/services/kite_engine/drawdown_witness.py \
+  --database /absolute/path/to/isolated-candidate.db \
+  --witness-dir /absolute/independent/witness-directory \
+  --verify-restore
+```
+
+The preflight refuses older, missing or unwitnessed drawdown records, invalid
+initialization markers and an empty witness directory. A passing count is not
+permission to restore or resume; verify the remaining backup and broker evidence.
+This check does not intercept arbitrary file copies.
 
 Keep the witness outside the restore set. Never replace a surviving witness with
 a copy from the same database backup. A mismatch is evidence of uncertainty:
