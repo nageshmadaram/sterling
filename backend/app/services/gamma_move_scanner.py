@@ -579,8 +579,16 @@ async def _watchlist_stage(uid: str, cfg: GammaMoveConfig, client,
                                     "side":spec.side,"reason":"incomplete_strike_ranking_evidence"})
                 del diagnostics[:-50]
                 continue
+            # The shared selector parses OI before applying geometry. Pass
+            # only relevant strikes, whose raw OI/premium was validated above.
+            relevant = [
+                row for row in selectable
+                if (float(row["strike"]) < spots[name] if spec.side == "PE"
+                    else float(row["strike"]) > spots[name])
+                and in_band(float(row["strike"]), edge, cfg.strike_band_pct)
+            ]
             for pick in select_strikes(
-                    selectable, spec.side, spots[name], edge, lot, cfg):
+                    relevant, spec.side, spots[name], edge, lot, cfg):
                 token = int(pick.get("instrument_token") or 0)
                 symbol = str(pick.get("tradingsymbol") or "")
                 if not token or not symbol:
