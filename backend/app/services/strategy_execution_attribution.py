@@ -111,6 +111,11 @@ def build_report(uid: str, account_id: str, start: date, end: date) -> dict:
         separate = _rows(conn, """SELECT source,pnl FROM kite_realized_pnl_events
             WHERE uid=? AND account_id=? AND day_iso BETWEEN ? AND ? ORDER BY event_key""",
             (uid, account_id, start.isoformat(), end.isoformat()))
+        attempts = _rows(conn, """SELECT attempt_id,strategy_id,generation_id,signal_id,exchange,
+            symbol,side,requested_quantity,exposure_effect,started_ms,finished_ms,outcome,
+            reason_category,intent_key,order_id FROM strategy_execution_attempts
+            WHERE uid=? AND account_id=? AND started_ms>=? AND started_ms<?
+            ORDER BY started_ms,attempt_id""", (uid,account_id,start_ms,stop_ms))
         # Do not import unscoped legacy P&L events into the selected account.
         legacy_count = conn.execute("""SELECT COUNT(*) FROM kite_realized_pnl_events
             WHERE uid=? AND account_id='' AND day_iso BETWEEN ? AND ?""",
@@ -170,7 +175,16 @@ def build_report(uid: str, account_id: str, start: date, end: date) -> dict:
         "account_id":account_id,"start_day":start.isoformat(),"end_day":end.isoformat(),
         "strategies":summary,"fill_link_status_counts":dict(reasons),"fill_trace":trace,
         "intent_count":len(intents),"fill_increment_count":len(fills),
-        "observed_data":bool(intents or fills or separate),
+        "observed_data":bool(intents or fills or separate or attempts),
+        "submission_attempts":{
+            "coverage":"NOT_CAPTURED_SIMULATION_RESET_FENCE_REQUIRED" if is_sim_uid(uid)
+                        else "BEST_EFFORT_RETURNED_CANONICAL_CALLS_ONLY",
+            "count":len(attempts),
+            "without_returned_intent_key":sum(not row["intent_key"] for row in attempts),
+            "outcome_counts":dict(Counter(row["outcome"] for row in attempts)),
+            "reason_counts":dict(Counter(row["reason_category"] for row in attempts)),
+            "trace":attempts,
+        },
         "ledger_recorded_realized_delta_inr":str(ledger_realized),
         "separate_recorded_pnl_events":{"count":len(separate),"source_counts":dict(separate_sources),
             "recorded_pnl_inr":str(sum((_money(row["pnl"]) for row in separate),Decimal(0)))},
@@ -180,6 +194,7 @@ def build_report(uid: str, account_id: str, start: date, end: date) -> dict:
         "limitations":["Intent cohort uses creation date; fill cohort uses ledger day.",
             "Order linkage does not certify broker receipt, execution quality, campaign ownership or fee completeness.",
             "Shared inventory cost basis and separate P&L events are not allocated to strategies or summed together.",
-            "Pre-journal rejected signals, unsubmitted opportunities and missing fills are not represented.",
+            "Attempt evidence is best effort and starts at rollout. Exceptions, cancelled calls, pre-service rejections and unsubmitted opportunities are not represented.",
+            "An invocation returning no intent key does not prove that no durable intent exists.",
             "No historical replay, model output or other tenant is pooled into this report."],
     }
