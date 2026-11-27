@@ -19,6 +19,6 @@ export function ResearchResourcePage({kind}:{kind:'data'|'backtest'}) {
   const choose=(next:string)=>{setSelected(next);const url=new URL(location.href);url.searchParams.set('tab',next);history.replaceState(history.state,'',url);};
   const prefix=`control-${kind}`;
   return <div className="control-resource-page"><Tabs label={kind==='data'?'Data resources':'Backtest resources'} value={value} onChange={choose} tabs={tabs} idPrefix={prefix}/><div {...tabPanelProps(prefix,value)} className="control-resource-panel"><Suspense fallback={<StellarSkeleton lines={6}/>}>
-    {kind==='data'?(value==='market'?<MarketData/>:<DataLake/>):(value==='evidence'?<ExecutionEvidence/>:value==='legacy'?<LegacyBacktest/>:<UnifiedBacktest/>)}
+    {kind==='data'?(value==='market'?<MarketData/>:<DataLake/>):(value==='evidence'?<ExecutionEvidence/>:value==='legacy'?<LegacyBacktest/>:<UnifiedBacktest showEvidence={false}/>)}
   </Suspense></div></div>;
 }
