@@ -907,6 +907,21 @@ def _storage_recovered() -> None:
     global _retry_timer
     with _storage_lock:
         had = dict(_storage_fault)
+    if had and not had.get("safe_mode"):
+        # Reopening SQLite is not authorization to trade. If the original disk
+        # fault also prevented recording the independent halt, establish it
+        # before removing the in-process admission block. Do not hold the
+        # storage lock while engaging SAFE_MODE (its read consults storage).
+        reason = "database reopened after storage fault; operator review required: " + str(had.get("error", ""))
+        if not _engage_storage_safe_mode(reason):
+            log.critical("database reopened but durable SAFE_MODE remains unverified; keeping storage halt")
+            _schedule_reopen(float(had.get("next_retry_s") or STORAGE_RETRY_INITIAL_S))
+            return
+    with _storage_lock:
+        # A newer failure or overlapping recovery must not be cleared by the
+        # result of an older reopen attempt.
+        if _storage_fault != had:
+            return
         _storage_fault.clear()
         timer, _retry_timer = _retry_timer, None
     if timer is not None:
