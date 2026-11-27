@@ -393,6 +393,17 @@ async def cancel_run(run_id: str, user: UserContext = Depends(get_current_user))
         raise refusal(exc) from exc
 
 
+@router.post("/runs/{run_id}/retry")
+async def retry_run(run_id: str, user: UserContext = Depends(get_current_user)):
+    try:
+        row = await run_blocking(replay.retry, uid(user), run_id)
+        if row["status"] == "QUEUED":
+            replay._schedule(uid(user), row["id"])
+        return {k:v for k,v in row.items() if k not in {"bars","context_bars","lease_token"}}
+    except Exception as exc:
+        raise refusal(exc) from exc
+
+
 @router.get("/export")
 async def export(user:UserContext=Depends(get_current_user)):
     try:
