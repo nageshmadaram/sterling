@@ -1,11 +1,12 @@
 """Restic-backed import of immutable Sterling recovery directories.
 
-No live database reads, deletion, pruning, or changes to execution controls.
-The caller supplies an already-consistent snapshot and encrypted scratch.
+Consistent SQLite capture, immutable import, and isolated restore.
+No live database deletion, pruning, or changes to execution controls.
 """
 from __future__ import annotations
 
 import hashlib
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -14,6 +15,8 @@ import shutil
 import stat
 import subprocess
 import tempfile
+from contextlib import contextmanager
+from datetime import datetime, timezone
 
 from app.core.backup_manifest import prove_restore, render_restore_proof
 
@@ -160,7 +163,8 @@ def import_snapshot(source: Path, repository: Path, scratch: Path,
     }
 
 
-def capture_snapshot(repository: Path, scratch: Path, password_file: Path) -> dict:
+def capture_snapshot(repository: Path, scratch: Path, password_file: Path, *,
+                     report_callback=None, required_db_name: str | None = None) -> dict:
     """Use the established SQLite online snapshot machinery, then import it.
 
     Temporary full materialization is necessary for consistent SQLite reads.
@@ -177,21 +181,36 @@ def capture_snapshot(repository: Path, scratch: Path, password_file: Path) -> di
     _disjoint(state, repository)
     _private(scratch)
     password_file = _credentials(password_file, repository, scratch, state)
-    staging = Path(tempfile.mkdtemp(prefix="sterling-capture-", dir=scratch))
-    try:
-        backup = create_full_backup(backup_root=staging, root=state)
-        if backup.missing or backup.gaps:
-            raise RuntimeError("Incomplete backup coverage")
-        # Import uses its own non-overlapping private proof workspace.
-        with tempfile.TemporaryDirectory(prefix="sterling-verify-", dir=scratch) as work:
-            result = import_snapshot(backup.directory, repository, Path(work),
-                                     password_file)
-        shutil.rmtree(staging)
-        result["source_retained"] = False
-        result["temporary_capture_removed"] = True
-        return result
-    except Exception as exc:
-        raise RuntimeError(f"Recovery capture failed; staging retained at {staging}: {exc}") from exc
+    with capture_lock(scratch):
+        # One failed capture blocks subsequent captures instead of filling storage.
+        if any(scratch.glob("sterling-capture-*")):
+            raise RuntimeError("Unresolved recovery staging exists; inspect it before retry")
+        staging = Path(tempfile.mkdtemp(prefix="sterling-capture-", dir=scratch))
+        try:
+            backup = create_full_backup(backup_root=staging, root=state)
+            if backup.missing or backup.gaps:
+                raise RuntimeError("Incomplete backup coverage")
+            if required_db_name is not None:
+                if Path(required_db_name).name != required_db_name:
+                    raise ValueError("Expected database basename")
+                if required_db_name not in backup.manifest.row_counts:
+                    raise RuntimeError("Report source missing from verified snapshot")
+            with tempfile.TemporaryDirectory(prefix="sterling-verify-", dir=scratch) as work:
+                result = import_snapshot(backup.directory, repository, Path(work),
+                                         password_file)
+            if report_callback is not None:
+                if required_db_name is None:
+                    raise ValueError("Report callback requires explicit database identity")
+                report_callback(backup.directory / required_db_name)
+            # Receipt is informational; never substitutes for fresh restore.
+            write_receipt(repository, result, backup.manifest)
+            shutil.rmtree(staging)
+            result["source_retained"] = False
+            result["temporary_capture_removed"] = True
+            return result
+        except Exception as exc:
+            raise RuntimeError(f"Recovery capture failed; staging retained at {staging}: {exc}") from exc
+
 
 
 def materialize_snapshot(snapshot_id: str, repository: Path, scratch: Path,
@@ -226,3 +245,66 @@ def materialize_snapshot(snapshot_id: str, repository: Path, scratch: Path,
                 "restore_verified": True}
     except Exception as exc:
         raise RuntimeError(f"Materialization failed; inspect {target}: {exc}") from exc
+
+
+def configured_recovery() -> tuple[Path, Path, Path] | None:
+    """Explicit opt-in. Partial configuration must not fall back to full copies."""
+    keys = ("STERLING_RECOVERY_REPOSITORY", "STERLING_RECOVERY_SCRATCH",
+            "STERLING_RECOVERY_PASSWORD_FILE")
+    values = [os.environ.get(key, "").strip() for key in keys]
+    if not any(values):
+        return None
+    if not all(values):
+        raise ValueError("Incomplete deduplicated recovery configuration")
+    repository, scratch = map(_directory, map(Path, values[:2]))
+    _disjoint(repository, scratch)
+    _private(scratch)
+    return repository, scratch, _credentials(Path(values[2]), repository, scratch)
+
+
+@contextmanager
+def capture_lock(scratch: Path):
+    fd = os.open(scratch / ".sterling-capture.lock",
+                 os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise ValueError("Invalid recovery lock")
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise RuntimeError("Another recovery capture is running") from exc
+        yield
+    finally:
+        os.close(fd)
+
+
+def write_receipt(repository: Path, result: dict, manifest) -> None:
+    """Persist small informational receipt outside Restic's internal files."""
+    from app.core.state_paths import state_root
+    directory = state_root() / "data" / "manifests" / "recovery_receipts"
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if directory.resolve(strict=True) != directory.absolute():
+        raise ValueError("Recovery receipt directory is symlinked")
+    if not _ID.fullmatch(result["snapshot_id"]):
+        raise ValueError("Invalid snapshot receipt ID")
+    payload = {
+        **result,
+        "repository": str(repository),
+        "release_sha": manifest.release_sha,
+        "created_at": manifest.created_at,
+        "verified_at": datetime.now(timezone.utc).isoformat(),
+    }
+    fd, name = tempfile.mkstemp(prefix=".receipt-", dir=directory)
+    try:
+        with os.fdopen(fd, "w") as file:
+            json.dump(payload, file, sort_keys=True)
+            file.flush()
+            os.fsync(file.fileno())
+        os.replace(name, directory / (result["snapshot_id"] + ".json"))
+        dfd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(dfd)
+        finally:
+            os.close(dfd)
+    finally:
+        Path(name).unlink(missing_ok=True)
