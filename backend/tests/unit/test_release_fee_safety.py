@@ -357,3 +357,39 @@ def test_gamma_unscoped_exit_receipt_cannot_certify_charges():
     day=ledger.ist_today()
     state.record_realized_pnl_once("u","gamma-unwind:a:o1",100,day_iso=day)
     assert fee_safety.admission_blocker("u","a")[0]=="broker_fees_unreadable"
+
+
+@pytest.mark.asyncio
+async def test_recovery_quotes_observed_order_type_and_variety():
+    fill()
+    c=client()
+    c.get_orders.return_value[0].update(order_type="LIMIT",variety="amo")
+    await fee_safety.refresh(c,"u","a")
+    body=c.order_charges.await_args.args[0][0]
+    assert body["order_type"]=="LIMIT" and body["variety"]=="amo"
+    assert ledger.inventory("a","u","OPT").fees_complete
+
+
+@pytest.mark.parametrize("field,value",[("product","MIS"),("transaction_type","SELL"),
+    ("exchange","BFO"),("tradingsymbol","OTHER"),("order_id","foreign")])
+def test_signed_fee_writer_rechecks_durable_identity(field,value):
+    ledger.record(account_id="a",uid="u",symbol="OPT",exchange="NFO",side="BUY",
+        order_id="o1",cumulative_quantity=10,cumulative_value=1000,source="entry",
+        raw={"product":"NRML"})
+    order=dict(order_id="o1",tradingsymbol="OPT",exchange="NFO",
+        product="NRML",transaction_type="BUY",quantity=10,average_price=100)
+    order[field]=value
+    with pytest.raises(ValueError,match="fee_order_"):
+        ledger.apply_fees(account_id="a",uid="u",symbol="OPT",order_id="o1",
+            fees=5,source="broker_calculated",expected_order=order)
+    assert not ledger.inventory("a","u","OPT").fees_complete
+
+
+@pytest.mark.asyncio
+async def test_explicit_invalid_order_parameters_never_become_estimator_defaults():
+    fill()
+    c=client()
+    c.get_orders.return_value[0]["order_type"]=None
+    await fee_safety.refresh(c,"u","a")
+    c.order_charges.assert_not_awaited()
+    assert not ledger.inventory("a","u","OPT").fees_complete
