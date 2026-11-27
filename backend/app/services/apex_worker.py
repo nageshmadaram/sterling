@@ -115,12 +115,26 @@ def _load(owner, cfg, live_snapshot=None):
     return cfg,rt,Journal(path)
 
 
+def _active_account(owner):
+    from app.services.exchanges.kite import accounts
+    return accounts.get_active(owner)
+
+
+def _active_account_id(owner):
+    account = _active_account(owner)
+    return str(account.id) if account is not None else None
+
+
 async def start(owner):
     async with _locks.setdefault(owner,asyncio.Lock()):
         if owner in _workers and not _workers[owner]["task"].done():
             raise ValueError("Apex already running")
         cfg = await asyncio.to_thread(_read_config,owner)
         account = str(cfg["account"])
+        current = _active_account(owner)
+        if (current is None or str(current.id) != account or
+                not current.connected or current.is_paper):
+            raise ValueError("Apex active account is not ready")
         snapshot = None
         discovery = cfg.get("discovery",{})
         if discovery.get("source") == "kite":
@@ -149,6 +163,8 @@ async def start(owner):
             prior = await asyncio.to_thread(journal.report,previous,owner,account)
             if prior["state"] in {"INTERRUPTED","FAILED"}:
                 raise ValueError("Previous Apex run requires operator reconciliation")
+        if _active_account_id(owner) != account:
+            raise ValueError("Apex active account changed before run creation")
         run = await asyncio.to_thread(journal.create_run,owner,account,cfg)
         tokens = sorted(set(rt.contracts)|set(rt.stocks.values()))
         try:
@@ -226,9 +242,13 @@ async def _run(owner,state):
 
 def status(owner):
     state = _workers.get(owner)
-    if state is None:
-        return {"phase":"IDLE","mode":"PAPER","live_execution":False,
-                "configured":_configured(),
+    account = _active_account_id(owner)
+    if state is None or account != state["account"]:
+        # Do not reveal another account's runtime, even to the same owner.
+        busy = state is not None and not state["task"].done()
+        return {"phase":"ACCOUNT_CHANGED" if busy else "IDLE",
+                "mode":"PAPER","live_execution":False,
+                "configured":bool(account and not busy and _configured()),
                 "runtime":None,"capture":None,"run":None}
     return {"phase":state["phase"],"mode":"PAPER","live_execution":False,
             "configured":True,"run":state["run"],"error":state["error"],
@@ -237,21 +257,24 @@ def status(owner):
 
 
 async def report(owner):
+    empty = {"recent_events":[],"recorded_frames":None}
+    account = _active_account_id(owner)
+    if account is None:
+        return empty
     state = _workers.get(owner)
-    if state is None:
-        # Retrieve only the current authenticated account's last durable run.
-        from app.services.exchanges.kite import accounts
-        account = accounts.get_active(owner)
+    if state is not None and state["account"] == account:
+        journal, run = state["journal"], state["run"]
+    else:
         path = _apex_env("DB")
-        if account is None or not path or not Path(path).is_file():
-            return {"recent_events":[],"recorded_frames":None}
+        if not path or not Path(path).is_file():
+            return empty
         journal = await asyncio.to_thread(Journal,path)
-        account_id = str(account.id)
-        latest = await asyncio.to_thread(journal.latest,owner,account_id)
-        if latest is None:
-            return {"recent_events":[],"recorded_frames":None}
-        return await asyncio.to_thread(journal.report,latest,owner,account_id)
-    return await asyncio.to_thread(state["journal"].report,state["run"],owner,state["account"])
+        run = await asyncio.to_thread(journal.latest,owner,account)
+        if run is None:
+            return empty
+    result = await asyncio.to_thread(journal.report,run,owner,account)
+    # Account selection can change while the asynchronous SQLite read runs.
+    return result if _active_account_id(owner) == account else empty
 
 
 async def stop(owner):

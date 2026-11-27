@@ -25,6 +25,7 @@ export function ApexBoard() {
   const data = status.isError ? undefined : status.data;
   const rt = data?.runtime;
   const running = data?.phase === 'RUNNING';
+  const switchingAccount = data?.phase === 'ACCOUNT_CHANGED';
   const cards = [
     ['Net paper P&L', money(rt?.net_inr)],
     ['Signals', rt?.signals ?? '—'],
@@ -41,11 +42,12 @@ export function ApexBoard() {
     </header>
     <p role="status" style={{color:data?.error||rt?.halted?k.red:k.text}}>Engine: {status.isError?'Unavailable':data?.phase??'Loading'} · Feed: {data?.capture?.connected?'Connected':data?.capture?.started?'Disconnected':'Not active'} · Risk: {rt?rt.halted?'HALTED':'Monitoring':'Unknown'}</p>
     <div style={{display:'flex',gap:8,flexWrap:'wrap',marginBottom:12}}>
-      <button type="button" disabled={!data?.configured||running||control.isPending||status.isError} onClick={()=>control.mutate('start')}>Start paper algo</button>
-      <button type="button" disabled={!running||control.isPending} onClick={()=>control.mutate('stop')}>Stop &amp; finalize paper run</button>
+      <button type="button" disabled={!data?.configured||running||switchingAccount||control.isPending||status.isError} onClick={()=>control.mutate('start')}>Start paper algo</button>
+      <button type="button" disabled={(!running&&!switchingAccount)||control.isPending} onClick={()=>control.mutate('stop')}>Stop &amp; finalize paper run</button>
       <button type="button" onClick={()=>{void status.refetch();void report.refetch();}}>Refresh</button>
     </div>
-    {data&&!data.configured&&<p>Server research configuration is not provisioned.</p>}
+    {switchingAccount&&<p role="alert">The active account changed. Stop the previous paper worker before starting another. Previous-account runtime details are hidden.</p>}
+    {data&&!data.configured&&!switchingAccount&&<p>Server research configuration or active account is not ready.</p>}
     {data?.error&&<p role="alert">Worker error: {data.error}</p>}
     {(status.isError||report.isError||control.isError)&&<p role="alert">Apex request failed: {String((control.error||status.error||report.error)?.message??'Unknown error')}</p>}
     <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(120px,1fr))',gap:8,marginBottom:12}}>
