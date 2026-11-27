@@ -93,7 +93,28 @@ def advance_configured(key: str, expected: str | None, payload: str) -> None:
         advance(root, key, expected, payload)
 
 
-def verify_restore_candidate(database: Path, root: Path) -> dict[str, int]:
+def _candidate_identity(database: Path) -> tuple[tuple[int, ...], str]:
+    """Certify the standalone file, never a view incorporating live sidecars."""
+    if database.is_symlink() or not database.is_absolute() or not database.is_file():
+        raise ValueError("restore candidate must be an existing absolute regular file")
+    for suffix in ("-wal", "-shm", "-journal"):
+        sidecar = Path(str(database) + suffix)
+        if sidecar.exists() or sidecar.is_symlink():
+            raise ValueError("restore candidate has SQLite sidecars; use an offline standalone backup")
+    before = database.stat()
+    digest = hashlib.sha256()
+    with database.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    after = database.stat()
+    def identity(info):
+        return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+    if identity(before) != identity(after):
+        raise ValueError("restore candidate changed during fingerprinting")
+    return identity(after), digest.hexdigest()
+
+
+def verify_restore_candidate(database: Path, root: Path) -> dict[str, int | str]:
     """Read-only preflight against all independently retained witness records.
 
     A witness for a previously persisted record missing from the candidate is
@@ -102,11 +123,10 @@ def verify_restore_candidate(database: Path, root: Path) -> dict[str, int]:
     """
     import sqlite3
 
-    if not database.is_absolute() or not database.is_file():
-        raise ValueError("restore candidate must be an existing absolute file")
+    identity, digest = _candidate_identity(database)
     if not root.is_absolute() or not root.is_dir():
         raise ValueError("drawdown witness directory unavailable")
-    conn = sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)
+    conn = sqlite3.connect(database.as_uri() + "?mode=ro&immutable=1", uri=True)
     try:
         # Keep the integrity check and row scan in one read transaction.
         conn.execute("BEGIN")
@@ -128,23 +148,32 @@ def verify_restore_candidate(database: Path, root: Path) -> dict[str, int]:
             if value not in ("1", "external-v1") or record_key not in records:
                 raise ValueError("restore candidate contains invalid initialized drawdown record")
 
-    files = set(root.glob("*.sha256"))
+    files = {p: p.read_bytes() for p in root.glob("*.sha256")}
     if not files:
         raise ValueError("no independent witnesses; restore freshness unverified")
     matched = set()
     for key, raw in records.items():
         if not isinstance(raw, str) or not raw:
             raise ValueError("restore candidate contains invalid drawdown record")
-        verify(root, key, raw)
-        matched.add(_path(root, key))
+        path = _path(root, key)
+        if path not in files:
+            raise FileNotFoundError("restore candidate record has no independent witness")
+        if files[path] != (_digest(raw) + "\n").encode("ascii"):
+            raise ValueError("drawdown witness mismatch; controlled recovery required")
+        matched.add(path)
     absent = 0
-    for path in files - matched:
+    for path in files.keys() - matched:
         # An explicitly enrolled absent baseline has never held a drawdown
         # record. Every other unmatched witness proves missing candidate data.
-        if path.read_text(encoding="ascii") != "absent\n":
+        if files[path] != b"absent\n":
             raise ValueError("restore candidate omits an independently witnessed drawdown record")
         absent += 1
-    return {"matched_records": len(matched), "enrolled_absent": absent}
+    if _candidate_identity(database) != (identity, digest):
+        raise ValueError("restore candidate changed during verification")
+    if {p: p.read_bytes() for p in root.glob("*.sha256")} != files:
+        raise ValueError("independent witnesses changed during verification")
+    return {"matched_records": len(matched), "enrolled_absent": absent,
+            "candidate_sha256": digest}
 
 
 def main() -> int:
