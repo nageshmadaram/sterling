@@ -1,3 +1,4 @@
+import {WORKSPACE_NAMES} from '../workspaces/workspaceCatalog';
 import {useEffect, useRef, useState, type ReactNode} from 'react';
 import {DEFAULT_EXPERIENCE_OPTIONS, NAV_OPTIONS, orderedNavigation, useExperienceOptions} from '../../store/useExperienceOptions';
 import {Glyph} from '../../art/glyphs/Glyph';
@@ -50,8 +51,8 @@ export function KiteSidebarNavigation({activeNav, onNavigate, onOpenSearch, onOp
   const groups = customOrder
     ? [{id: 'shortcuts', label: 'Your shortcuts', pages: pages.map(page => page.id)}] : GROUPS;
   return <>
-    <div className="stellar-kite-heading"><span>KITE</span><small>Trading workspace</small></div>
-    <nav className="stellar-kite-navigation" aria-label="Kite tools">
+    <div className="stellar-kite-heading"><span>{WORKSPACE_NAMES.kite}</span><small>Trading workspace</small></div>
+    <nav className="stellar-kite-navigation" aria-label={`${WORKSPACE_NAMES.kite} tools`}>
       {pinned.length>0 && <WorkflowGroup label="Pinned" active={pinned.some(page=>page.id===activeNav)}
         current={activeNav} initialOpen>
         {pinned.map(page=><button key={page.id} type="button"
@@ -76,7 +77,7 @@ export function KiteSidebarNavigation({activeNav, onNavigate, onOpenSearch, onOp
         </WorkflowGroup>;
       })}
     </nav>
-    <div className="stellar-sidebar-actions" role="group" aria-label="Kite workspace actions">
+    <div className="stellar-sidebar-actions" role="group" aria-label={`${WORKSPACE_NAMES.kite} workspace actions`}>
       <button type="button" onClick={() => applicationSidebarAction(onOpenSearch)} aria-label="Search and commands">
         <NavigationIcon id="command" size={18}/><span>Search</span><kbd>Ctrl K</kbd>
       </button>
