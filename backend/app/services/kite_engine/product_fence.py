@@ -23,20 +23,38 @@ def _product(raw):
 def resolve_product(conn, *, account_id, uid, exchange, symbol, order_id, side, raw):
     """Exact canonical order link plus optional explicit broker evidence."""
     explicit=_product(raw)
+    # A previously accepted product is durable order identity, even when
+    # the journal or the broker's next response omits product metadata.
+    frozen=conn.execute("""SELECT DISTINCT uid,exchange,symbol,side,product_identity
+        FROM kite_execution_increments
+        WHERE account_id=? AND order_id=? AND product_identity<>'' LIMIT 2""",
+        (account_id,order_id)).fetchall()
+    if len(frozen)>1:
+        raise ValueError("frozen_order_product_conflict")
+    recorded=None
+    if frozen:
+        row=frozen[0]
+        if (row["uid"],row["exchange"],row["symbol"],row["side"])!=(uid,exchange,symbol,side):
+            raise ValueError("frozen_product_identity_conflict")
+        recorded=_product({"product":row["product_identity"]})
+        if explicit and explicit!=recorded:
+            raise ValueError("frozen_order_product_conflict")
     rows=conn.execute("""SELECT uid,exchange,symbol,side,payload_json
         FROM kite_order_intents WHERE account_id=? AND order_id=? LIMIT 2""",
         (account_id,order_id)).fetchall()
     if len(rows)>1:
         raise ValueError("ambiguous_product_order_link")
     if not rows:
-        return explicit
+        return recorded or explicit
     row=rows[0]
     if (row["uid"],row["exchange"],row["symbol"],row["side"])!=(uid,exchange,symbol,side):
         raise ValueError("product_order_identity_conflict")
     journal=_product(json.loads(row["payload_json"]))
     if explicit and journal and explicit!=journal:
         raise ValueError("broker_journal_product_conflict")
-    return explicit or journal
+    if recorded and journal and recorded!=journal:
+        raise ValueError("frozen_order_product_conflict")
+    return recorded or explicit or journal
 
 
 def product_conflict(conn, *, account_id, uid, exchange, symbol, order_id, side, raw,
