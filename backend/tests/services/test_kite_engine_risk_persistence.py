@@ -746,3 +746,55 @@ def test_admin_reset_cannot_silently_reseed_deleted_initialized_breaker(uid, mon
     with pytest.raises(state.BreakerStorageError, match="reset could not be verified"):
         state.reset_drawdown_breaker(uid, 800_000.0)
     assert db.get_config_strict(key, default=None) is None
+
+
+@pytest.mark.parametrize("marker_value", [None, "", "0", "corrupt"])
+def test_warm_breaker_requires_valid_initialization_marker(uid, monkeypatch, marker_value):
+    from app.services.simulation import halt
+    seen = []
+    monkeypatch.setattr(halt, "engage_kill_switch", lambda user, reason: seen.append(user))
+    assert state.drawdown_multiplier(uid, 1_000_000.0) == (1.0, "clear")
+    marker = state._BREAKER_INITIALIZED_KEY.format(uid=uid)
+    key = state._BREAKER_KEY.format(uid=uid)
+    saved = db.get_config_strict(key)
+    if marker_value is None:
+        with db.connection() as conn:
+            conn.execute("DELETE FROM system_config WHERE key=?", (marker,))
+    else:
+        db.set_config_strict(marker, marker_value)
+    assert state.drawdown_status(uid)["state"] == "unknown"
+    assert state.drawdown_multiplier(uid, 1_000_000.0) == (0.0, "storage_unavailable")
+    assert db.get_config_strict(key) == saved
+    assert seen == [uid]
+
+
+def test_cold_breaker_rejects_corrupt_marker_even_with_valid_record(uid, monkeypatch):
+    from app.services.simulation import halt
+    monkeypatch.setattr(halt, "engage_kill_switch", lambda *args: None)
+    assert state.drawdown_multiplier(uid, 1_000_000.0) == (1.0, "clear")
+    marker = state._BREAKER_INITIALIZED_KEY.format(uid=uid)
+    db.set_config_strict(marker, "corrupt")
+    _restart(uid)
+    assert state.drawdown_status(uid)["state"] == "unknown"
+    assert state.drawdown_multiplier(uid, 1_000_000.0) == (0.0, "storage_unavailable")
+
+
+def test_unchanged_assessment_rechecks_marker_after_initial_read(uid, monkeypatch):
+    from app.services.simulation import halt
+    monkeypatch.setattr(halt, "engage_kill_switch", lambda *args: None)
+    assert state.drawdown_multiplier(uid, 1_000_000.0) == (1.0, "clear")
+    marker = state._BREAKER_INITIALIZED_KEY.format(uid=uid)
+    original = db.get_config_strict
+    reads = 0
+
+    def read(key, default=""):
+        nonlocal reads
+        if key == marker:
+            reads += 1
+            if reads == 2:
+                return None
+        return original(key, default)
+
+    monkeypatch.setattr(state.db, "get_config_strict", read)
+    assert state.drawdown_multiplier(uid, 1_000_000.0) == (0.0, "storage_unavailable")
+    assert reads == 2
