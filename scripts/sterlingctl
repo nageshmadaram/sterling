@@ -751,6 +751,16 @@ import os, sys
 from pathlib import Path
 
 from app.core.backup_manifest import create_full_backup, manifest_path
+from app.core.recovery_store import configured_recovery, capture_snapshot
+
+recovery = configured_recovery()
+if recovery is not None:
+    import json
+    result = capture_snapshot(*recovery)
+    print("recovery " + result["snapshot_id"])
+    print(json.dumps(result, indent=2))
+    # Deliberately do not print a fictitious full-backup directory.
+    sys.exit(0)
 
 root = Path(os.environ["STERLING_STATE_ROOT"])
 backup_root = Path(os.environ["STERLING_BACKUP_ROOT"])
@@ -825,6 +835,13 @@ from app.core.backup_manifest import (
 
 root = Path(os.environ["STERLING_STATE_ROOT"])
 backup_root = Path(os.environ["STERLING_BACKUP_ROOT"])
+
+from app.core.recovery_store import configured_recovery, latest_materialized_recovery
+if configured_recovery() is not None:
+    with latest_materialized_recovery() as directory:
+        manifest = read_backup_manifest(directory / "manifest.json")
+        print(f"restore-check {manifest.backup_id}: PASSED (deduplicated recovery)")
+    sys.exit(0)
 
 directory = latest_backup_dir(backup_root)
 if directory is None:
