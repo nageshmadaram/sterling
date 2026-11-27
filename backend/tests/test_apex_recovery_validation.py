@@ -66,3 +66,16 @@ def test_full_journal_evidence_counts_unmatched_signals(tmp_path):
     assert e["unresolved"] == 1
     assert e["one_point_closed"] == 1
     assert e["observed_net_per_signal_inr"] is None
+
+
+def test_legacy_unknown_nonfills_do_not_inflate_economic_evidence(tmp_path):
+    j = Journal(tmp_path/"legacy.sqlite")
+    run = j.create_run("u","a",config())
+    for seq, reason in ((1,"stream_discontinuity"),(2,"entry_rejected"),(3,None)):
+        j.event(run,"u","a",f"s{seq}",{"kind":"PAPER_SIGNAL","token":100,"signal_sequence":seq})
+        j.event(run,"u","a",f"r{seq}",{"kind":"PAPER_RESULT","token":100,
+            "signal_sequence":seq,"status":"NO_FILL","reason":reason})
+    result = j.economic_evidence(run,"u","a")
+    assert result["unresolved"] == 2
+    assert result["no_fill"] == 1
+    assert result["observed_net_per_signal_inr"] is None

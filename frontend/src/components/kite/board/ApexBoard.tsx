@@ -10,6 +10,9 @@ type Event = { kind: string; token: number; symbol?: string; signal_sequence: nu
 type Evidence = { signals: number; closed: number; no_fill: number; unresolved: number; one_point_closed: number; profitable_closed: number; net_observed_inr: string; observed_net_per_signal_inr: string | null; point_capture_lower: string | null; point_capture_upper: string | null; calibrated: false; live_eligible: false };
 type Report = { recorded_frames: number | null; recent_events: Event[]; evidence?: Evidence };
 const base = '/api/v1/apex';
+const confirmedNonfills = new Set(['entry_expired','entry_rejected','entry_stop_invalidated','entry_risk_increased']);
+const eventStatus = (e: Event) => e.status === 'NO_FILL' && !confirmedNonfills.has(e.reason ?? '') ? 'UNRESOLVED' : e.status ?? e.kind;
+const percent = (v: string | null) => v !== null && Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) <= 1 ? (Number(v)*100).toFixed(1)+'%' : '—';
 const money = (value: string | null | undefined) => value == null ? '—' : Number.isFinite(Number(value)) ? new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(Number(value)) : '—';
 
 export function ApexBoard() {
@@ -53,13 +56,15 @@ export function ApexBoard() {
         ['Closed',report.data.evidence.closed],['No fill',report.data.evidence.no_fill],
         ['Unresolved',report.data.evidence.unresolved],['Captured ≥1 point',report.data.evidence.one_point_closed],
         ['Net profitable',report.data.evidence.profitable_closed],
-        ['Net per signal',money(report.data.evidence.observed_net_per_signal_inr)]
+        ['Observed net P&L',money(report.data.evidence.net_observed_inr)],
+        ['Net per signal',money(report.data.evidence.observed_net_per_signal_inr)],
+        ['Capture-rate bounds',percent(report.data.evidence.point_capture_lower)+' – '+percent(report.data.evidence.point_capture_upper)]
       ].map(([label,value])=><div key={label}><div style={{color:k.dim}}>{label}</div><strong>{value}</strong></div>)}
-      </div><p style={{color:k.dim,marginBottom:0}}>Unresolved paths remain in the denominator. Live execution not eligible.</p>
+      </div><p style={{color:k.dim,marginBottom:0}}>Unresolved paths remain in the denominator; observed net P&amp;L excludes unknown outcomes. Capture-rate bounds are not confidence intervals. Live execution not eligible.</p>
     </section>}
     <h3 style={{fontSize:13,margin:'12px 0 5px'}}>Decision &amp; execution journal</h3>
     <div style={{overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse',whiteSpace:'nowrap',fontSize:11}}><thead><tr>{['Instrument','Event','Entry / cap','Exit / target','Net P&L','Reason'].map(x=><th key={x} scope="col" style={cell}>{x}</th>)}</tr></thead><tbody>
-      {!report.isError&&report.data?.recent_events.map((e,i)=><tr key={e.kind+':'+e.signal_sequence+':'+e.token+':'+i}><td style={cell}>{e.symbol??e.token}</td><td style={cell}>{e.status??e.kind}</td><td style={cell}>{e.entry??e.entry_cap??'—'}</td><td style={cell}>{e.exit??e.target??'—'}</td><td style={cell}>{money(e.net_inr)}</td><td style={cell}>{e.reason??'—'}</td></tr>)}
+      {!report.isError&&report.data?.recent_events.map((e,i)=><tr key={e.kind+':'+e.signal_sequence+':'+e.token+':'+i}><td style={cell}>{e.symbol??e.token}</td><td style={cell}>{eventStatus(e)}</td><td style={cell}>{e.entry??e.entry_cap??'—'}</td><td style={cell}>{e.exit??e.target??'—'}</td><td style={cell}>{money(e.net_inr)}</td><td style={cell}>{e.reason??'—'}</td></tr>)}
     </tbody></table></div>
     {!report.isError&&!report.data?.recent_events.length&&<p style={{color:k.dim}}>No recorded decisions yet.</p>}
     <p style={{color:k.dim,fontSize:11,lineHeight:1.5}}>One premium point is a research milestone, not a guaranteed fill or profit ceiling. Results include modeled costs and latency; live order submission is unavailable.</p>

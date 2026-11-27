@@ -10,7 +10,7 @@ from heapq import heappush, heappop
 from contextlib import closing
 import json
 
-from .paper import Status, replay
+from .paper import Status, evidence_status, replay
 from .policy_comparison import Path, Scenario
 from .risk import Risk
 from .replay_paths import journal_paths
@@ -47,8 +47,6 @@ def _resolution(path, policy):
         return replay(path.plan, token=path.token, epoch=path.epoch,
                       signal_ms=path.signal_ms, quotes=path.quotes[:n], policy=policy)
     result = run(len(path.quotes))
-    confirmed = {"entry_expired", "entry_rejected", "entry_stop_invalidated",
-                 "entry_risk_increased"}
     if result.reason == "stream_ended":
         return None, result, False
     lo, hi = 1, len(path.quotes)
@@ -58,8 +56,7 @@ def _resolution(path, policy):
             lo = mid + 1
         else:
             hi = mid
-    known = result.status is Status.CLOSED or (
-        result.status is Status.NO_FILL and result.reason in confirmed)
+    known = evidence_status(result.status.value, result.reason) != Status.UNRESOLVED.value
     return path.quotes[lo-1].time_ms, result, known
 
 

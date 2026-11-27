@@ -19,6 +19,20 @@ class Status(str, Enum):
     UNRESOLVED = "UNRESOLVED"
 
 
+# Only an explicit, observed rejection establishes a zero-execution outcome.
+CONFIRMED_NONFILL_REASONS = frozenset({
+    "entry_expired", "entry_rejected", "entry_stop_invalidated",
+    "entry_risk_increased",
+})
+
+
+def evidence_status(status: str, reason: str | None) -> str:
+    """Normalize legacy and current outcomes without inventing a nonfill."""
+    if status == Status.NO_FILL.value and reason not in CONFIRMED_NONFILL_REASONS:
+        return Status.UNRESOLVED.value
+    return status
+
+
 @dataclass(frozen=True)
 class Quote:
     token: int
@@ -89,8 +103,8 @@ def replay(plan: PricePlan, *, token: int, epoch: int, signal_ms: int,
     pending = None
 
     def incomplete(reason):
-        return Result(Status.NO_FILL if entry is None else Status.UNRESOLVED,
-                      reason, entry)
+        status = Status.NO_FILL if entry is None and reason in CONFIRMED_NONFILL_REASONS else Status.UNRESOLVED
+        return Result(status, reason, entry)
 
     for q in quotes:
         if (type(q.token) is not int or q.token != token or

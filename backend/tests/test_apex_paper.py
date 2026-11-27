@@ -69,4 +69,18 @@ def test_adaptive_policy_can_extend_beyond_one_point():
 
 def test_signal_quote_cannot_fill():
     r = run([q(0, "9.95", "9.9")])
-    assert r.status == Status.NO_FILL
+    assert r.status == Status.UNRESOLVED
+
+
+def test_missing_pre_entry_evidence_is_not_a_confirmed_nonfill():
+    for quotes in ([], [q(500, "9.95", "9.9")],
+                   [q(100, "9.95", "9.9", epoch=2)]):
+        result = run(quotes)
+        assert result.status is Status.UNRESOLVED
+        assert result.entry is None and result.net_inr is None
+
+
+def test_observed_pre_entry_rejection_remains_confirmed():
+    result = run([q(100, "10.05", "10")])
+    assert result.status is Status.NO_FILL
+    assert result.reason == "entry_rejected"

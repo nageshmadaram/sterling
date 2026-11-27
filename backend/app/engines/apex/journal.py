@@ -138,6 +138,7 @@ class Journal:
         from datetime import date
         from decimal import Decimal
         from .validation import Trial, summarize
+        from .paper import evidence_status
 
         with closing(self.connect()) as db:
             self.authorize(db,run,owner,account)
@@ -161,7 +162,7 @@ class Journal:
         trials = []
         for key in signals:
             event = results.get(key)
-            status = event["status"] if event else "UNRESOLVED"
+            status = evidence_status(event["status"], event.get("reason")) if event else "UNRESOLVED"
             trials.append(Trial(day,str(key),status,
                 Decimal(event["gross_points"]) if status == "CLOSED" else None,
                 Decimal(event["net_inr"]) if status == "CLOSED" else None))

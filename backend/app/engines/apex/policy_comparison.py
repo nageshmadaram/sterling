@@ -5,7 +5,7 @@ from decimal import Decimal
 from typing import Iterable
 
 from . import PricePlan
-from .paper import Policy, Quote, Status, replay
+from .paper import Policy, Quote, evidence_status, replay
 from .validation import Trial, summarize
 
 
@@ -55,10 +55,7 @@ def _trial(path, scenario):
     r = replay(path.plan, token=path.token, epoch=path.epoch, signal_ms=path.signal_ms,
                quotes=path.quotes, policy=p)
     # Missing/invalid data before entry is not a proven zero-return nonfill.
-    confirmed_nonfill = {"entry_expired", "entry_rejected",
-                         "entry_stop_invalidated", "entry_risk_increased"}
-    status = ("UNRESOLVED" if r.status is Status.NO_FILL and
-              r.reason not in confirmed_nonfill else r.status.value)
+    status = evidence_status(r.status.value, r.reason)
     return Trial(path.session, path.identity, status, r.gross_points, r.net_inr)
 
 
