@@ -255,3 +255,32 @@ def test_malformed_existing_gamma_fee_receipt_does_not_clear_admission():
     state.record_realized_pnl_once('u','broker-fees:a:go:10',-5,
                                   day_iso=ledger.ist_today(),source="unverified",account_id="a")
     assert fee_safety.admission_blocker('u','a')[0]=='broker_fees_unreadable'
+
+
+def test_older_success_cannot_clear_newer_fee_fault():
+    key="fee_reconciliation_fault:u:a"
+    fee_safety._write_fault(key,"error:old")
+    observed=db.get_config_strict(key)
+    fee_safety._write_fault(key,"error:new")
+    assert not fee_safety._clear_fault_if_unchanged(key,observed)
+    assert db.get_config_strict(key)=="error:new"
+    assert fee_safety._clear_fault_if_unchanged(key,"error:new")
+    assert db.get_config_strict(key)==""
+
+
+@pytest.mark.asyncio
+async def test_cross_day_signed_order_does_not_use_current_calculator(monkeypatch):
+    from datetime import datetime,timedelta,timezone
+    ist=timezone(timedelta(hours=5,minutes=30))
+    today=datetime.now(ist).replace(hour=10,minute=0,second=0,microsecond=0)
+    first=int((today-timedelta(days=1)).timestamp()*1000)
+    second=int(today.timestamp()*1000)
+    ledger.record(account_id='a',uid='u',symbol='OPT',exchange='NFO',side='BUY',
+        order_id='o1',cumulative_quantity=10,cumulative_value=1000,source='entry',exchange_ts_ms=first)
+    ledger.record(account_id='a',uid='u',symbol='OPT',exchange='NFO',side='BUY',
+        order_id='o1',cumulative_quantity=20,cumulative_value=2000,source='entry',exchange_ts_ms=second)
+    c=client()
+    await fee_safety.refresh(c,'u','a')
+    c.order_charges.assert_not_awaited()
+    assert fee_safety.admission_blocker('u','a')[0]
+    assert not ledger.inventory('a','u','OPT').fees_complete
