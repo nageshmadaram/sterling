@@ -39,38 +39,59 @@ def resolve_product(conn, *, account_id, uid, exchange, symbol, order_id, side, 
     return explicit or journal
 
 
-def product_conflict(conn, *, account_id, uid, exchange, symbol, order_id, side, raw):
-    """Return a refusal code on proven contradiction under the caller's lock.
+def product_conflict(conn, *, account_id, uid, exchange, symbol, order_id, side, raw,
+                     signed_delta=0, exchange_ts_ms=0, received_ts_ms=0):
+    """Check identity on every observation; replay candidate on the ledger grid.
 
-    Flat independently identified product books may be reused; unknown legacy
-    fills cannot prove an active cost basis or certify product isolation.
+    A duplicate of a closed product must not be compared to a newer active
+    product as if it were a new fill. Late actual increments must be checked
+    at their canonical ledger position, not just against today's net balance.
+    Unknown legacy product rows are not assigned to a guessed product.
     """
     try:
         incoming=resolve_product(conn,account_id=account_id,uid=uid,exchange=exchange,
                                  symbol=symbol,order_id=order_id,side=side,raw=raw)
-        rows=conn.execute("""SELECT order_id,side,signed_quantity,raw_json
-            FROM kite_execution_increments WHERE account_id=? AND uid=? AND symbol=?
-            AND exchange=? ORDER BY id""",(account_id,uid,symbol,exchange))
-        balances={}
-        same_order=set()
+        rows=conn.execute("""SELECT id,order_id,side,signed_quantity,raw_json,
+            exchange_ts_ms,received_ts_ms FROM kite_execution_increments
+            WHERE account_id=? AND uid=? AND symbol=? AND exchange=?""",
+            (account_id,uid,symbol,exchange))
+        evidence={}
         cache={}
+        history=[]
         for row in rows:
             saved=json.loads(row["raw_json"])
             explicit=_product(saved)
-            key=(row["order_id"],row["side"],explicit)
+            oid=row["order_id"]
+            key=(oid,row["side"],explicit)
             if key not in cache:
                 cache[key]=resolve_product(conn,account_id=account_id,uid=uid,exchange=exchange,
-                    symbol=symbol,order_id=row["order_id"],side=row["side"],raw=saved)
+                    symbol=symbol,order_id=oid,side=row["side"],raw=saved)
             product=cache[key]
-            if row["order_id"]==order_id and product:
-                same_order.add(product)
             if product:
-                balances[product]=balances.get(product,0)+row["signed_quantity"]
-        if len(same_order)>1 or (incoming and same_order and incoming not in same_order):
+                evidence.setdefault(oid,set()).add(product)
+            history.append((row["exchange_ts_ms"] or row["received_ts_ms"],
+                row["received_ts_ms"],row["id"],oid,row["signed_quantity"]))
+        if incoming:
+            evidence.setdefault(order_id,set()).add(incoming)
+        if any(len(products)>1 for products in evidence.values()):
             return "order_product_conflict"
-        active={product for product,qty in balances.items() if qty}
-        if len(active)>1 or (incoming and active and incoming not in active):
-            return "inventory_product_conflict"
+        # An exact repeated or older cumulative report cannot create exposure.
+        # Identity conflicts above still quarantine it.
+        if not signed_delta:
+            return ""
+        history.append((exchange_ts_ms or received_ts_ms,received_ts_ms,
+                        max((row[2] for row in history),default=0)+1,order_id,signed_delta))
+        balances={}
+        for _,_,_,oid,qty in sorted(history):
+            if type(qty) is not int or not qty:
+                return "inventory_product_evidence_invalid"
+            product=next(iter(evidence.get(oid,set())),None)
+            active={key for key,balance in balances.items() if balance}
+            if active and product not in active:
+                # Known and unknown active products cannot be assumed equal.
+                return ("inventory_product_conflict" if product is not None and None not in active
+                        else "inventory_product_evidence_unresolved")
+            balances[product]=balances.get(product,0)+qty
     except (ValueError,TypeError,KeyError):
         return "inventory_product_evidence_invalid"
     return ""
