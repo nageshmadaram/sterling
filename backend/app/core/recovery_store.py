@@ -40,7 +40,13 @@ def _inventory(root: Path) -> dict[str, tuple[str, int, str]]:
     root = _directory(root)
     device = root.stat().st_dev
     result = {}
-    for p in sorted(root.rglob("*")):
+    def walk(directory):
+        for p in sorted(directory.iterdir()):
+            yield p
+            if stat.S_ISDIR(p.lstat().st_mode):
+                yield from walk(p)
+
+    for p in walk(root):
         before = p.lstat()
         name = p.relative_to(root).as_posix()
         if before.st_dev != device:
@@ -77,6 +83,7 @@ def _restic(repository: Path, password_file: Path, *args: str) -> str:
         ["restic", "--repo", str(repository), "--password-file",
          str(password_file), *args],
         env=env, text=True, capture_output=True, check=False,
+        timeout=3600 if args[0] in ("backup", "restore") else 30,
     )
     if result.returncode:
         raise RuntimeError(f"Restic {args[0]} failed (exit {result.returncode})")
@@ -109,6 +116,21 @@ def _private(path: Path) -> None:
         raise ValueError("Scratch directory must be private")
 
 
+def _encrypted_scratch(path: Path) -> None:
+    """Fail closed when the private scratch directory is not on a dm-crypt mount."""
+    _private(path)
+    source = subprocess.run(
+        ["findmnt", "-n", "-T", str(path), "-o", "SOURCE"],
+        text=True, capture_output=True, check=True, timeout=10,
+    ).stdout.strip()
+    kind = subprocess.run(
+        ["lsblk", "-dn", "-o", "TYPE", source],
+        text=True, capture_output=True, check=True, timeout=10,
+    ).stdout.strip()
+    if kind != "crypt":
+        raise ValueError("Recovery scratch must be on an encrypted mapped filesystem")
+
+
 def import_snapshot(source: Path, repository: Path, scratch: Path,
                     password_file: Path) -> dict:
     """Import and restore-check; never remove the source.
@@ -120,7 +142,7 @@ def import_snapshot(source: Path, repository: Path, scratch: Path,
     for a, b in ((source, repository), (source, scratch), (repository, scratch)):
         _disjoint(a, b)
     password_file = _credentials(password_file, source, repository, scratch)
-    _private(scratch)
+    _encrypted_scratch(scratch)
     if not (source / "manifest.json").is_file():
         raise ValueError("Sterling manifest missing")
 
@@ -180,7 +202,13 @@ def capture_snapshot(repository: Path, scratch: Path, password_file: Path, *,
     state = state_root().resolve(strict=True)
     _disjoint(state, scratch)
     _disjoint(state, repository)
-    _private(scratch)
+    _encrypted_scratch(scratch)
+    from app.core.backup_manifest import declared_databases
+    from app.core.backup_coverage import resolve_artifacts
+    for member in [*declared_databases(state), *(p for _, p in resolve_artifacts(state) if p is not None)]:
+        resolved = member.resolve(strict=False)
+        _disjoint(resolved, scratch)
+        _disjoint(resolved, repository)
     password_file = _credentials(password_file, repository, scratch, state)
     with capture_lock(scratch):
         # One failed capture blocks subsequent captures instead of filling storage.
@@ -221,7 +249,7 @@ def materialize_snapshot(snapshot_id: str, repository: Path, scratch: Path,
         raise ValueError("A full snapshot ID is required")
     repository, scratch = map(_directory, (repository, scratch))
     _disjoint(repository, scratch)
-    _private(scratch)
+    _encrypted_scratch(scratch)
     from app.core.state_paths import state_root
     _disjoint(state_root().resolve(strict=True), scratch)
     password_file = _credentials(password_file, repository, scratch)
@@ -266,7 +294,7 @@ def configured_recovery() -> tuple[Path, Path, Path] | None:
         raise ValueError("Incomplete deduplicated recovery configuration")
     repository, scratch = map(_directory, map(Path, values[:2]))
     _disjoint(repository, scratch)
-    _private(scratch)
+    _encrypted_scratch(scratch)
     return repository, scratch, _credentials(Path(values[2]), repository, scratch)
 
 
