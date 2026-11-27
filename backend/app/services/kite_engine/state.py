@@ -17,6 +17,7 @@ from app.engines.analytics.correlation import CorrelationTracker
 from app.engines.risk.circuit_breaker import CircuitBreakerConfig, DrawdownCircuitBreaker
 from app.engines.sterling_kite_engine.schemas import ActivityEvent, EngineConfigModel
 from app.services import db
+from app.services.kite_engine import drawdown_witness
 from app.services import trade_journal_adapters as _journal
 
 log = logging.getLogger(__name__)
@@ -253,6 +254,7 @@ def _load_breaker(uid: str, portfolio_value: float, *,
         # unsafe for a circuit breaker: a failed read could erase a HALT.
         # An absent row is first-ever only if the initialization marker is also absent.
         raw = db.get_config_strict(_BREAKER_KEY.format(uid=uid), default=None)
+        drawdown_witness.verify_configured(_BREAKER_KEY.format(uid=uid), raw)
         marker = db.get_config_strict(_BREAKER_INITIALIZED_KEY.format(uid=uid), default=None)
         if marker not in (None, "1") or (require_existing and marker != "1"):
             raise ValueError("drawdown breaker initialization marker missing or invalid")
@@ -313,6 +315,9 @@ def _compare_and_set_breaker(key: str, expected: str | None, payload: str) -> No
                 raise ValueError("previously initialized persisted breaker is missing")
         conn.execute("INSERT OR REPLACE INTO system_config (key,value) VALUES (?,?)", (key, payload))
         conn.execute("INSERT OR REPLACE INTO system_config (key,value) VALUES (?,?)", (marker, "1"))
+        # Advance the independent witness before the SQL transaction commits.
+        # Any interrupted cross-store transition is a mismatch, not permission.
+        drawdown_witness.advance_configured(key, expected, payload)
 
 
 def _persist_breaker(uid: str, brk: DrawdownCircuitBreaker,
@@ -331,6 +336,7 @@ def _persist_breaker(uid: str, brk: DrawdownCircuitBreaker,
             raise ValueError("drawdown breaker write could not be verified")
         if db.get_config_strict(_BREAKER_INITIALIZED_KEY.format(uid=uid), default=None) != "1":
             raise ValueError("drawdown breaker initialization marker could not be verified")
+        drawdown_witness.verify_configured(key, payload)
         return payload
     except Exception as exc:  # noqa: BLE001 - caller MUST block new entries
         raise BreakerStorageError("drawdown breaker persistence failed") from exc
@@ -411,6 +417,7 @@ def _drawdown_multiplier_locked(uid: str, portfolio_value: float) -> tuple:
                     raise ValueError("drawdown breaker changed during assessment")
                 if db.get_config_strict(_BREAKER_INITIALIZED_KEY.format(uid=uid), default=None) != "1":
                     raise ValueError("drawdown breaker initialization marker changed during assessment")
+                drawdown_witness.verify_configured(_BREAKER_KEY.format(uid=uid), expected_raw)
             except Exception as exc:
                 raise BreakerStorageError("drawdown breaker read-back failed") from exc
         # Publish a freshly loaded breaker only after its initial durable write.
@@ -429,6 +436,7 @@ def drawdown_status(uid: str) -> dict:
                   "reset_dd": cfg.reset_dd}
     try:
         raw = db.get_config_strict(_BREAKER_KEY.format(uid=uid), default=None)
+        drawdown_witness.verify_configured(_BREAKER_KEY.format(uid=uid), raw)
         marker = db.get_config_strict(_BREAKER_INITIALIZED_KEY.format(uid=uid), default=None)
         if marker not in (None, "1") or (uid in _breakers and marker != "1"):
             raise ValueError("drawdown breaker initialization marker missing or invalid")
