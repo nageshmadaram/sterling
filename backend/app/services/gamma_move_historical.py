@@ -90,6 +90,10 @@ def _historical_option_bars(raw, minutes: int, at_ms: int) -> list[Candle]:
         if stamp in stamps:
             raise ValueError("HISTORICAL_OPTION_TIMESTAMP_DUPLICATE")
         stamps.add(stamp)
+        fields = ([row.get(k) for k in ("open", "high", "low", "close", "volume")]
+                  if isinstance(row, dict) else row[1:6])
+        if any(v is None or isinstance(v, bool) for v in fields):
+            raise ValueError("HISTORICAL_OPTION_CANDLE_INVALID")
         if value is None or isinstance(value, bool):
             raise ValueError("HISTORICAL_OPTION_OI_UNAVAILABLE")
         try:
