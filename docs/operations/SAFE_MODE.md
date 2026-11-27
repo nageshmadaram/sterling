@@ -155,7 +155,9 @@ If marker retirement cannot be verified after reopening SQLite, the local
 admission block is retained and reopening is retried with backoff. An ambiguous
 retirement (for example, a failed directory sync after unlink) still requires
 operator investigation; a missing marker is not automatically treated as a
-successful retirement.
+successful retirement. A non-storage SQLite error during an existing recovery
+incident (such as a transient lock) also schedules another attempt without
+creating a new incident or releasing the halt.
 
 If a process dies with a pending marker, preserve the marker and database
 evidence. Keep SAFE_MODE and the durable execution halt engaged, stop all

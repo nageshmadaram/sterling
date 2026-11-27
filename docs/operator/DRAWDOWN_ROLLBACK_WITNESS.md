@@ -62,7 +62,9 @@ initialization markers and an empty witness directory. It also refuses SQLite
 WAL, shared-memory and rollback-journal sidecars: obtain a standalone backup
 with SQLite's online backup API or a controlled checkpoint while writers are
 stopped, rather than deleting sidecars. Candidate bytes and the witness set are
-checked for changes during verification. The reported `candidate_sha256` binds
+checked for changes during verification. Digest reads reject symlinks, special
+files, oversized records and a changed file identity; restore preflight also
+rejects malformed witness filenames. The reported `candidate_sha256` binds
 the result to the exact standalone database file; verify that hash immediately
 before any authorized restore and preserve it in the maintenance evidence.
 A passing count is not permission to restore or resume; verify the remaining

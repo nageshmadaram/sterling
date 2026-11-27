@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import stat
 import tempfile
 from pathlib import Path
 
@@ -34,8 +35,39 @@ def _digest(raw: str | None) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
+def _read_witness(path: Path) -> bytes:
+    """Read only a bounded, regular, non-symlinked digest record."""
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_size > 65:
+            raise ValueError("invalid drawdown witness file")
+        with os.fdopen(fd, "rb", closefd=False) as handle:
+            value = handle.read(66)
+        after = os.fstat(fd)
+        current = os.stat(path, follow_symlinks=False)
+        def identity(item):
+            return (item.st_dev, item.st_ino, item.st_size, item.st_mtime_ns, item.st_ctime_ns)
+        if identity(info) != identity(after) or identity(after) != identity(current):
+            raise ValueError("drawdown witness changed during read")
+        if len(value) > 65:
+            raise ValueError("invalid drawdown witness file")
+        return value
+    finally:
+        os.close(fd)
+
+
+def _witness_snapshot(root: Path) -> dict[Path, bytes]:
+    files = {}
+    for path in root.glob("*.sha256"):
+        if len(path.stem) != 64 or any(c not in "0123456789abcdef" for c in path.stem):
+            raise ValueError("invalid drawdown witness filename")
+        files[path] = _read_witness(path)
+    return files
+
+
 def verify(root: Path, key: str, raw: str | None) -> None:
-    if _path(root, key).read_text(encoding="ascii") != _digest(raw) + "\n":
+    if _read_witness(_path(root, key)) != (_digest(raw) + "\n").encode("ascii"):
         raise ValueError("drawdown witness mismatch; controlled recovery required")
 
 
@@ -148,7 +180,7 @@ def verify_restore_candidate(database: Path, root: Path) -> dict[str, int | str]
             if value not in ("1", "external-v1") or record_key not in records:
                 raise ValueError("restore candidate contains invalid initialized drawdown record")
 
-    files = {p: p.read_bytes() for p in root.glob("*.sha256")}
+    files = _witness_snapshot(root)
     if not files:
         raise ValueError("no independent witnesses; restore freshness unverified")
     matched = set()
@@ -170,7 +202,7 @@ def verify_restore_candidate(database: Path, root: Path) -> dict[str, int | str]
         absent += 1
     if _candidate_identity(database) != (identity, digest):
         raise ValueError("restore candidate changed during verification")
-    if {p: p.read_bytes() for p in root.glob("*.sha256")} != files:
+    if _witness_snapshot(root) != files:
         raise ValueError("independent witnesses changed during verification")
     return {"matched_records": len(matched), "enrolled_absent": absent,
             "candidate_sha256": digest}

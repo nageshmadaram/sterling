@@ -285,3 +285,28 @@ def test_marker_retirement_failure_retains_halt_and_reschedules(storage, tmp_pat
     assert not marker.exists()
     assert db.storage_fault() == {}
     assert storage.service.read().active
+
+
+def test_non_storage_reopen_error_retries_existing_fault(storage, monkeypatch):
+    monkeypatch.setattr(db, "sqlite3", _broken_sqlite())
+    assert db.init() is False
+    before = db.storage_fault()
+    epoch = db._storage_fault_epoch
+    monkeypatch.setattr(db, "sqlite3", _broken_sqlite("database is locked"))
+    assert db.retry_reopen() is False
+    assert db.storage_fault() == before
+    assert db._storage_fault_epoch == epoch
+    assert storage.delays == [db.STORAGE_RETRY_INITIAL_S, before["next_retry_s"]]
+    assert storage.service.read().active
+    monkeypatch.setattr(db, "sqlite3", sqlite3)
+    assert db.retry_reopen() is True
+    assert db.storage_fault() == {}
+    assert storage.service.read().active
+
+
+def test_non_storage_init_error_does_not_create_recovery_incident(storage, monkeypatch):
+    monkeypatch.setattr(db, "sqlite3", _broken_sqlite("database is locked"))
+    assert db.init() is False
+    assert db.storage_fault() == {}
+    assert storage.delays == []
+    assert not storage.service.read().active
