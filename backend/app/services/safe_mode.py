@@ -105,21 +105,36 @@ class SafeModeState:
         return asdict(self)
 
 
-def _with_storage_fault(state: SafeModeState) -> SafeModeState:
-    """A live storage fault blocks new entries even when the safe-mode file could not be
-    written (it may sit on the same failing disk). Exits are never gated by SAFE_MODE."""
+def _storage_health_blocker() -> str:
+    """An unreadable storage-health authority is not proof of recovery."""
     try:
         from app.services import db
 
         fault = db.storage_fault()
-    except Exception:  # noqa: BLE001 - no storage module, no overlay
-        return state
-    if not fault or SafeModeTrigger.STORAGE_UNAVAILABLE in state.triggers:
+        if not isinstance(fault, dict):
+            return "trading database health returned an invalid result"
+        if fault:
+            return f"trading database unavailable: {fault.get('error', '')}"
+        return ""
+    except Exception as exc:  # noqa: BLE001 - fail closed on unknown health
+        return f"trading database health unreadable ({type(exc).__name__})"
+
+
+def _require_storage_health() -> None:
+    reason = _storage_health_blocker()
+    if reason:
+        raise SafeModeError(f"refusing NORMAL while {reason}")
+
+
+def _with_storage_fault(state: SafeModeState) -> SafeModeState:
+    """A live or unknown storage fault blocks new risk, not protective actions."""
+    reason = _storage_health_blocker()
+    if not reason or SafeModeTrigger.STORAGE_UNAVAILABLE in state.triggers:
         return state
     return SafeModeState(
         state=SAFE_MODE,
         triggers=tuple(sorted(set(state.triggers) | {SafeModeTrigger.STORAGE_UNAVAILABLE})),
-        reason=state.reason if state.active else f"trading database unavailable: {fault.get('error', '')}",
+        reason=state.reason if state.active else reason,
         entered_at=state.entered_at if state.active else None,
         updated_at=datetime.now(timezone.utc).isoformat(),
         runtime_sha=state.runtime_sha,
@@ -226,6 +241,7 @@ class SafeModeService:
                     "refusing to initialise safety state without an explicit operator "
                     "acknowledgement: a missing file may be a deleted file"
                 )
+            _require_storage_health()
             now = datetime.now(timezone.utc).isoformat()
             state = SafeModeState(
                 state=NORMAL, triggers=(), reason=note or "initialised by operator",
@@ -332,6 +348,9 @@ class SafeModeService:
                     "acknowledge explicitly (sterling-safe-mode off --ack)"
                 )
 
+            # Acknowledgement does not override an active/unknown storage fault.
+            # Otherwise a durable NORMAL could outlive the in-process overlay.
+            _require_storage_health()
             now = datetime.now(timezone.utc).isoformat()
             state = SafeModeState(
                 state=NORMAL, triggers=(), reason=note or "released by operator",
