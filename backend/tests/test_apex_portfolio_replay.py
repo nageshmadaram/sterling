@@ -1,0 +1,71 @@
+from dataclasses import replace
+from datetime import date
+from decimal import Decimal as D
+
+import pytest
+
+from app.engines.apex import PricePlan
+from app.engines.apex.paper import Policy, Quote
+from app.engines.apex.policy_comparison import Path, Scenario
+from app.engines.apex.portfolio_replay import Budget, simulate
+
+
+def path(name, start, token=1, day=1):
+    plan = PricePlan(D("10"), D(".05"), D("9"))
+    policy = Policy(1000, 10, 10, 100, 100, D("10"), D("1"), D("0"), D("10"), True)
+    quotes = tuple(Quote(token, 1, start+i*10, bid+D(".05"), bid, True)
+                   for i,bid in enumerate(map(D, ("9.95","11.1","11.1")),1))
+    return Path(name,date(2026,11,day),plan,token,1,start,quotes,policy)
+
+
+def evaluate(paths, budget=Budget(D("50000"),D("50000"),10,1)):
+    return simulate(paths,{p.identity:f"STOCK{p.token}" for p in paths},
+                    Scenario("fixed",True,D("1")),budget)
+
+
+def test_overlapping_trade_rejected_until_causal_exit():
+    report = evaluate([path("a",100),path("b",120,2),path("c",130,3),path("d",131,4)])
+    assert [x["status"] for x in report["ledger"]] == [
+        "CLOSED","RISK_REJECTED","RISK_REJECTED","CLOSED"]
+    assert report["ledger"][0]["resolved_ms"] == 130
+    assert report["complete_net_inr"] == "2180.00"
+    assert not report["live_eligible"]
+
+
+def test_reserve_full_premium_and_cost_not_stop_distance():
+    report = evaluate([path("a",100),path("b",120,2)],
+                      Budget(D("20020"),D("15000"),10,2))
+    assert report["risk_rejections"] == 1
+    assert report["ledger"][0]["reserved_inr"] == "10010"
+
+
+def test_missing_quotes_retain_capital_and_block_next_session():
+    report = evaluate([replace(path("a",100),quotes=()),path("b",120,2),path("c",100,3,2)])
+    assert [x["status"] for x in report["ledger"]] == [
+        "UNRESOLVED","RISK_REJECTED","BLOCKED_PRIOR_SESSION"]
+    assert report["complete_net_inr"] is None
+    assert report["daily"][0]["retained_reservations"] == 1
+
+
+def test_reject_ambiguous_signal_clock_and_duplicate_identity():
+    with pytest.raises(ValueError,match="simultaneous"):
+        evaluate([path("a",100),path("b",100,2)])
+    with pytest.raises(ValueError,match="identities"):
+        evaluate([path("a",100),path("a",200,2)])
+
+
+def test_reject_reversed_quote_clock():
+    p = path("a",100)
+    with pytest.raises(ValueError,match="nonmonotonic"):
+        evaluate([replace(p,quotes=tuple(reversed(p.quotes)))])
+
+
+def test_loss_reduces_available_capital_next_session():
+    p = path("a",100)
+    q = tuple(Quote(1,1,100+i*10,bid+D(".05"),bid,True)
+              for i,bid in enumerate(map(D,("9.95","8.8","8.7")),1))
+    report = evaluate([replace(p,quotes=q),path("b",100,2,2)],
+                      Budget(D("11000"),D("11000"),10,1))
+    assert report["ledger"][0]["status"] == "CLOSED"
+    assert report["ledger"][1]["status"] == "RISK_REJECTED"
+    assert D(report["realized_drawdown_inr"]) == D("1310")
