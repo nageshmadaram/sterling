@@ -373,6 +373,11 @@ def _create_tables(conn: sqlite3.Connection) -> None:
             UNIQUE(account_id, order_id, cumulative_quantity)
         )
     """)
+    # Additive transition only: existing rows retain unknown frozen identity.
+    # No historical product is guessed and the canonical primary key is unchanged.
+    _ensure_columns(conn, "kite_execution_increments", {
+        "product_identity": "TEXT NOT NULL DEFAULT '' CHECK(product_identity IN ('','MIS','NRML','CNC'))",
+    })
     conn.execute("CREATE INDEX IF NOT EXISTS ix_kite_incr_position "
                  "ON kite_execution_increments(account_id, uid, symbol)")
     conn.execute("CREATE INDEX IF NOT EXISTS ix_kite_incr_day "
