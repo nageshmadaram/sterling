@@ -1344,7 +1344,7 @@ class TestEntriesBecomeReachable:
         boot = lr.initialise_safe_mode_if_clean(check=lambda: lr.CleanCheck(clean=True))
         assert boot.trading_blocked
         # Simulate explicit operator enrollment on this isolated test machine.
-        SafeModeService(safe_file).initialise(operator_ack=True)
+        SafeModeService(tmp_path / "safe_mode.json").initialise(operator_ack=True)
         await lr.run_recovery_cycle(service=_Service(), kite_accounts=registry)
         await lr.refresh_exposure_once(kite_accounts=registry)
 
@@ -1422,7 +1422,7 @@ class TestEntriesBecomeReachable:
         boot = lr.initialise_safe_mode_if_clean(check=lambda: lr.CleanCheck(clean=True))
         assert boot.trading_blocked
         # Simulate explicit operator enrollment on this isolated test machine.
-        SafeModeService(safe_file).initialise(operator_ack=True)
+        SafeModeService(tmp_path / "safe_mode.json").initialise(operator_ack=True)
         await lr.run_recovery_cycle(service=_Service(), kite_accounts=registry)
         await lr.refresh_exposure_once(kite_accounts=registry)
 
