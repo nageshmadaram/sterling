@@ -155,45 +155,46 @@ async def refresh(client, uid: str, account_id: str) -> None:
         orders = None
         for job in jobs:
             oid = job["order_id"]
-            # Ledger raw evidence and the durable journal identify the order;
-            # missing product/history is obtained by exact id, never field matches.
-            if not job.get("product"):
-                if orders is None:
-                    orders = await client.get_orders()
-                    if binding(client) != identity:
-                        raise ValueError("fee_account_binding_changed")
-                    if not isinstance(orders, list):
-                        return
-                matches = [o for o in orders if isinstance(o, dict) and str(o.get("order_id")) == oid]
-                if len(matches)>1:
-                    raise ValueError("ambiguous_fee_order_identity")
-                order = matches[0] if matches else None
-                if order is None and callable(getattr(client, "get_order_history", None)):
-                    history = await client.get_order_history(oid)
-                    if binding(client) != identity:
-                        raise ValueError("fee_account_binding_changed")
-                    order = history[-1] if isinstance(history, list) and history else None
-                if not isinstance(order, dict):
-                    continue
-                if str(order.get("order_id")) != oid:
+            # Even a journal with known product can be behind the broker's
+            # cumulative watermark. Confirm every exact order, not just jobs
+            # missing product. Refuse historical fallback without a dated receipt.
+            if orders is None:
+                orders = await client.get_orders()
+                if binding(client) != identity:
+                    raise ValueError("fee_account_binding_changed")
+                if not isinstance(orders,list) or any(not isinstance(o,dict) for o in orders):
+                    raise ValueError("fee_order_book_unreadable")
+            matches = [o for o in orders if str(o.get("order_id")) == oid]
+            if len(matches)>1:
+                raise ValueError("ambiguous_fee_order_identity")
+            order = matches[0] if matches else None
+            historical = order is None
+            if historical and callable(getattr(client,"get_order_history",None)):
+                history = await client.get_order_history(oid)
+                if binding(client)!=identity:
+                    raise ValueError("fee_account_binding_changed")
+                order = history[-1] if isinstance(history,list) and history else None
+            if not isinstance(order,dict):
+                continue
+            if str(order.get("order_id")) != oid:
+                raise ValueError("fee_order_identity_conflict")
+            from app.services.broker_charge_evidence import order_day_matches
+            if not order_day_matches(order,refresh_day,require_timestamp=historical):
+                raise ValueError("fee_order_day_unverified")
+            if "tradingsymbol" in job:
+                if any(str(order.get(k))!=str(job[k]) for k in ("tradingsymbol","exchange","transaction_type")):
                     raise ValueError("fee_order_identity_conflict")
-                if "tradingsymbol" in job and (
-                    str(order.get("tradingsymbol")) != job["tradingsymbol"]
-                    or str(order.get("exchange")) != job["exchange"]
-                    or str(order.get("transaction_type")).upper() != job["transaction_type"].upper()
-                ):
-                    raise ValueError("fee_order_identity_conflict")
-                if "tradingsymbol" in job:
-                    observed_qty = exact_quantity(order.get("filled_quantity"))
-                    if (observed_qty != job["quantity"] or
-                            not isclose(positive_price(order.get("average_price")), job["average_price"],
-                                        rel_tol=1e-12, abs_tol=1e-8)):
-                        raise ValueError("fee_order_cumulative_evidence_mismatch")
-                if "tradingsymbol" not in job:
-                    for key in ("exchange", "tradingsymbol", "transaction_type", "average_price"):
-                        job[key] = order.get(key)
-                    job["quantity"] = order.get("filled_quantity")
-                job["product"] = order.get("product")
+                if (exact_quantity(order.get("filled_quantity"))!=job["quantity"]
+                        or not isclose(positive_price(order.get("average_price")),job["average_price"],
+                                       rel_tol=1e-12,abs_tol=1e-8)):
+                    raise ValueError("fee_order_cumulative_evidence_mismatch")
+            else:
+                for key in ("exchange","tradingsymbol","transaction_type","average_price"):
+                    job[key]=order.get(key)
+                job["quantity"]=order.get("filled_quantity")
+            if job.get("product") and job["product"]!=order.get("product"):
+                raise ValueError("fee_order_product_conflict")
+            job["product"]=order.get("product")
             quantity = exact_quantity(job.get("quantity"))
             if not quantity:
                 raise ValueError("invalid_fee_quantity")
@@ -218,7 +219,7 @@ async def refresh(client, uid: str, account_id: str) -> None:
             if job["ledger"]:
                 if await run_blocking(fill_ledger.apply_fees,account_id=account_id, uid=uid, symbol=job["tradingsymbol"],
                     order_id=oid, fees=total, source="broker_calculated", expected_quantity=quantity,
-                    expected_value=job["cumulative_value"]) is None:
+                    expected_value=job["cumulative_value"], expected_day=refresh_day) is None:
                     raise ValueError("fee_ledger_order_disappeared")
             else:
                 from app.services.gamma_fee_settlement import settle
