@@ -14,7 +14,7 @@ from uuid import uuid4
 from app.core.async_work import run_blocking
 from app.services import db
 from app.core.quantities import exact_quantity
-from app.services.broker_charge_evidence import binding, charge_quote_total, positive_price
+from app.services.broker_charge_evidence import binding, charge_quote_total, positive_price, charge_order_parameters
 from app.services.kite_engine import fill_ledger
 
 log = logging.getLogger(__name__)
@@ -151,7 +151,7 @@ def _clear_fault_if_unchanged(key: str, observed: str) -> bool:
 
 async def refresh(client, uid: str, account_id: str) -> None:
     identity = binding(client)
-    if identity[:2] != (False, account_id):
+    if identity[0] is not False or identity[1]!=account_id:
         return
     charges = getattr(client, "order_charges", None)
     if not callable(charges):
@@ -219,7 +219,7 @@ async def refresh(client, uid: str, account_id: str) -> None:
                 raise ValueError("invalid_fee_order_identity")
             body = {key:job[key] for key in ("order_id", "exchange", "tradingsymbol", "transaction_type",
                                            "quantity", "average_price", "product")}
-            body.update(variety="regular", order_type="MARKET", quantity=quantity, average_price=price)
+            body.update(charge_order_parameters(order), quantity=quantity, average_price=price)
             if binding(client) != identity:
                 raise ValueError("fee_account_binding_changed")
             if job["day"] != refresh_day or fill_ledger.ist_today() != refresh_day:
@@ -235,7 +235,7 @@ async def refresh(client, uid: str, account_id: str) -> None:
             if job["ledger"]:
                 if await run_blocking(fill_ledger.apply_fees,account_id=account_id, uid=uid, symbol=job["tradingsymbol"],
                     order_id=oid, fees=total, source="broker_calculated", expected_quantity=quantity,
-                    expected_value=job["cumulative_value"], expected_day=refresh_day) is None:
+                    expected_value=job["cumulative_value"], expected_day=refresh_day, expected_order=body) is None:
                     raise ValueError("fee_ledger_order_disappeared")
             else:
                 from app.services.gamma_fee_settlement import settle
