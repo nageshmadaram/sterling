@@ -153,3 +153,34 @@ These are not full database or application regression tests.
 The error memory is process-local; it does not guarantee cross-process
 visibility if both independent marker persistence and durable halt persistence
 failed. No live state, credentials or production database were accessed.
+
+
+## Emergency CLI halt and complete subprocess regression
+
+Source checkpoint `37d81e4da55e1d27e4755e7ffa62cfc5662ed296`.
+Emergency `safe on` no longer opens or migrates SQLite before engaging
+SAFE_MODE. This removes a synchronous dependency on database initialization
+from the halt path. Status and release still initialize and check the database;
+the operator help now documents the required reviewed revision and reason.
+
+Actual local execution of the complete repository CLI regression file, copied
+with its script to a disposable directory without the application conftest:
+`bash -n scripts/sterling-safe-mode` succeeded; Git blob SHA-1 matched both files.
+
+| File | Verified Git blob |
+|---|---|
+| scripts/sterling-safe-mode | 0f25a57db893ae5b9eca87b1da868695106c865c |
+| backend/tests/unit/test_safe_mode_cli_recovery.py | b39885462c1072fac3772ae681156eff9d62ff00 |
+
+```text
+...........                                                              [100%]
+11 passed in 11.58s
+```
+
+Python 3.13.5, pytest 9.0.2. The actual Bash/Python command ran in real
+subprocesses using the repository test file's isolated stub services and
+temporary state. Two additional parameterized cases cover a database
+initialization exception during status and emergency halt. This replaces the
+previously timed-out CLI subprocess attempt with a passing receipt; it is
+not proof of real DB/runtime integration or production emergency-stop latency.
+No live state or broker was touched.
