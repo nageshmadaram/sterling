@@ -91,6 +91,12 @@ and restore preflight also retain the original descriptor across database reads,
 fingerprinting and witness checks. Identical witness bytes in a replacement
 directory do not establish continuity of the original directory.
 
+Drawdown assessments retain the observed initialization marker and configured
+witness directory. A change in either before the write or unchanged-state
+read-back refuses admission; the writer compares the observed marker inside
+the same SQLite transaction as the record update. A previously lost marker
+and configuration before the first observation remain outside this check.
+
 The witness is advanced under the SQLite writer transaction before commit.
 A crash between file replacement and SQLite commit may therefore leave a mismatch
 even without a rollback. This availability cost is intentional. Recovery requires
