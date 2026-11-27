@@ -182,3 +182,43 @@ def test_invalid_oi_drop_is_not_a_signal_measurement(now, peak):
 def test_measured_zero_oi_has_full_drop():
     from app.engines.gamma_move.trigger import oi_drop
     assert oi_drop(0, 1000) == 1.0
+
+
+@pytest.mark.parametrize("raw", [True,False,float("nan"),float("inf"),-1,0,1e30,"bad",""])
+def test_malformed_quote_timestamp_never_raises_or_falls_back_to_trade_time(raw):
+    assert scanner._tick_ts_ms({"exchange_timestamp":raw,"last_trade_time":bar(1).ts_ms},0)==0
+
+
+def test_exchange_local_timestamp_is_ist_and_last_trade_time_is_not_quote_time():
+    assert scanner._tick_ts_ms({"timestamp":"2026-10-05 09:15:00"},0)==bar(0).ts_ms
+    assert scanner._tick_ts_ms({"last_trade_time":bar(0).ts_ms},0)==0
+
+
+@pytest.mark.parametrize("oi",[None,True,float("nan"),float("inf"),-1,0.5])
+def test_relevant_missing_or_invalid_oi_blocks_rank_not_just_one_contract(oi):
+    cfg=GammaMoveConfig().validate()
+    rows=[{"strike":105,"oi":10000,"last_price":100},
+          {"strike":105,"oi":oi,"last_price":100}]
+    assert not scanner._ranking_evidence_complete(rows,"CE",100,105,cfg)
+
+
+def test_zero_oi_is_measured_and_irrelevant_strike_does_not_block_rank():
+    cfg=GammaMoveConfig().validate()
+    rows=[{"strike":105,"oi":0,"last_price":None},
+          {"strike":99,"oi":None,"last_price":None}]
+    assert scanner._ranking_evidence_complete(rows,"CE",100,105,cfg)
+
+
+@pytest.mark.parametrize("field,value",[("instrument_token",True),("instrument_token","bad"),
+    ("last_price",True),("last_price",float("inf")),("volume_traded",None),
+    ("volume_traded",True),("volume_traded",float("nan")),("volume_traded",-1),
+    ("volume_traded",0.5)])
+def test_bad_tick_cannot_abort_batch_or_mutate_runtime(field,value):
+    w=watch()
+    rt=scanner.RuntimeWatch(w,ContractEngine(w,GammaMoveConfig().validate()),[],[],102.0)
+    scanner._runtime["u1"]={222:rt}
+    tick={"instrument_token":222,"last_price":102.0,"volume_traded":5000,
+          "oi":900,"exchange_timestamp":bar(20).ts_ms+1000}
+    assert scanner.process_ticks("u1",[{**tick,field:value}])==[]
+    assert rt.forming is None and rt.last_tick_ms==0
+    assert scanner._stats["u1"]["tick_diagnostics"][-1]["reason"]=="invalid_token_price_or_volume"
