@@ -96,11 +96,15 @@ def _jobs(uid: str, account: str) -> list[dict]:
                 raise ValueError("fee_accounting_path_overlap")
             # Journal-linked exits use their durable current quantity; fallback
             # exits need independently proven terminal quantity evidence.
-            linked = conn.execute("""SELECT uid,strategy_id FROM kite_order_intents
+            linked = conn.execute("""SELECT uid,strategy_id,observed_quantity,created_ms,reconciliation_required FROM kite_order_intents
                 WHERE account_id=? AND order_id=? LIMIT 2""",(account,oid)).fetchall()
             if linked:
                 if len(linked)!=1 or linked[0]["uid"]!=uid or linked[0]["strategy_id"]!="gamma_move":
                     raise ValueError("ambiguous_gamma_fee_order")
+                if (not exact_quantity(linked[0]["observed_quantity"])
+                        or linked[0]["reconciliation_required"]
+                        or fill_ledger.ist_day(linked[0]["created_ms"])!=day):
+                    raise ValueError("gamma_exit_journal_watermark_unverified")
                 continue
             if not terminal_exit_costed(conn,uid,account,oid,row["day_iso"]):
                 jobs.setdefault(oid,dict(order_id=oid,day=row["day_iso"],ledger=False,terminal_exit=True))
