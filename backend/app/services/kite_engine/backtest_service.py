@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import time
 import math
+from datetime import date
+from app.core.quantities import exact_quantity
 from typing import List, Optional
 
 from app.core.logging import get_logger
@@ -55,10 +57,13 @@ async def _resolve_option_token(client, option_symbol: str) -> Optional[tuple]:
                 if (str(r.get("tradingsymbol", "")).upper() == wanted
                         and r.get("exchange") == exch
                         and r.get("instrument_type") in {"CE", "PE"}):
-                    token = int(r.get("instrument_token") or r.get("token") or 0)
-                    if token > 0:
-                        expiry = str(r.get("expiry") or "")[:10] or None
-                        matches.add((token, exch, expiry))
+                    token = exact_quantity(r.get("instrument_token") or r.get("token"))
+                    lot = exact_quantity(r.get("lot_size"))
+                    expiry = date.fromisoformat(str(r.get("expiry") or "")[:10])
+                    tick = float(r.get("tick_size"))
+                    if not token or not lot or isinstance(r.get("tick_size"),bool) or not math.isfinite(tick) or tick <= 0:
+                        return None
+                    matches.add((token, exch, expiry.isoformat(), lot, tick))
         except Exception as exc:
             log.warning("Backtest option identity unavailable: %s", type(exc).__name__)
             return None
@@ -142,7 +147,13 @@ async def run_backtest(client, req) -> dict:
             notes.append(f"Real mode skipped — '{option_symbol or '(missing option symbol)'}' is not a currently-listed option "
                          "tradingsymbol (expired strikes have no fetchable premium history).")
         else:
-            token, exch, expiry = resolved
+            token, exch, expiry, lot, tick = resolved
+            if req.qty != lot:
+                notes.append(f"Real mode skipped — one listed lot is {lot} units; requested {req.qty}. "
+                             "Current listed lot metadata is not proof of historical lot size.")
+                resolved = None
+        if resolved is not None:
+            token, exch, expiry, lot, tick = resolved
             real_candles = drop_forming(await client.get_candles(_inst(token, option_symbol), interval, req.lookback_bars),
                                         timeframe_ms=minutes * 60000)
             if len(real_candles) <= cfg.warmup + 2:
@@ -159,6 +170,7 @@ async def run_backtest(client, req) -> dict:
                     contract_expiry=expiry)
                 run.mode = "real"
                 run.caveat = (f"Fetched premium history for {exch}:{option_symbol}; currently-listed contract only. "
+                              f"Current listed lot {lot}, tick {tick}; historical lot/tick revisions not attested. "
                               "OHLC execution estimates, not broker fills; provider provenance not attested.")
                 runs.append(_run_dict(run))
 
