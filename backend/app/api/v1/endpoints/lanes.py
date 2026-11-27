@@ -533,3 +533,13 @@ def inventory_reconciliation(account_id: str, user: UserContext = Depends(get_cu
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=503, detail="Inventory reconciliation unavailable") from exc
+
+
+@router.get("/lanes/attribution/accounts")
+def attribution_accounts(user: UserContext = Depends(get_current_user)) -> dict:
+    """Discover historical evidence accounts, not credentials or broker sessions."""
+    from app.services.strategy_execution_attribution import evidence_accounts
+    try:
+        return evidence_accounts(user.user_id)
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Evidence accounts unavailable") from exc
