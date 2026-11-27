@@ -130,8 +130,19 @@ For installations with independently retained storage, set
 `STERLING_STORAGE_FAULT_WITNESS_DIR` to a private, existing absolute directory
 outside the trading database and safety-file restore scope. Use the exact same
 mount and configuration for every cooperating backend and operator process.
-Provision and verify the mount before launching services; an empty directory
-left behind by an unmounted volume is not independent storage.
+Provision and independently verify the mount before launching services; an empty
+directory left behind by an unmounted volume is not independent storage.
+On the verified mounted volume, provision a regular file named
+`.sterling-storage-witness-id` containing exactly one 32-character lowercase
+hexadecimal identifier followed by a newline (for example, generate an identifier
+with `python3 -c 'import uuid; print(uuid.uuid4().hex)'`). Set
+`STERLING_STORAGE_FAULT_WITNESS_ID` to that same identifier in every cooperating
+process. Keep the file outside the database restore scope; create it only during
+authorized offline provisioning, never on startup or to bypass a failed check.
+A missing, unreadable, non-regular, symlinked or mismatching identity file blocks
+admission and release. A partially configured environment also blocks. Existing
+opt-in installations must provision the identity before upgrading; fully
+unconfigured installations retain legacy behavior.
 
 On a storage failure, Sterling attempts to create a unique pending marker
 before writing the normal SAFE_MODE record. All configured readers treat a
@@ -155,5 +166,8 @@ This is a cooperative, opt-in latch, not a tamper-proof authority: it cannot
 guarantee persistence if both the independent marker write and the ordinary
 halt write fail before process death. An unset or differently configured
 environment does not see the independent markers. It does not detect unrelated
-database rollback or enforce a mount identity. Production provisioning and
+database rollback or independently authenticate physical mount identity. The
+identity file detects an ordinary empty fallback directory, not a copied identity
+file, simultaneous loss of both configurations, or a mount swap racing between
+validation and subsequent file operations. Production provisioning and
 cross-process recovery drills are required before relying on it.
