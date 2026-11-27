@@ -1616,7 +1616,8 @@ class SnapbackExitManager:
                 order_id=order_id, cumulative_quantity=int(filled),
                 cumulative_value=float(filled) * float(average), source=source,
                 exchange_ts_ms=exchange_ts_ms,
-                lot_size=int((pos.lot_size if is_option else pos.hedge_lot_size) or 0))
+                lot_size=int((pos.lot_size if is_option else pos.hedge_lot_size) or 0),
+                raw={"product":pos.product}, reduce_only=True)
             ledger_reason = str(getattr(applied, "reason", "") or "")
             if (applied.reconciliation_required
                     or ledger_reason not in {"accepted", "duplicate"}):
