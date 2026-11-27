@@ -55,9 +55,15 @@ Sterling records who lifted it and when, next to the state file
 ```
 GET  /api/v1/ops/safe-mode          what lifting it would require
 POST /api/v1/ops/safe-mode/resume   {"confirm": "RESUME TRADING", "reason": "...",
-                                     "acknowledge_investigation": true}
+                                     "acknowledge_investigation": true,
+                                     "state_revision": "<reviewed state_revision>"}
 GET  /api/v1/ops/live-status        safe mode, live execution, recovery, exposure freshness
 ```
+
+Use the `state_revision` from the safety state the operator actually reviewed. Do not
+fetch a replacement revision at submission time. Missing or stale revisions are
+refused; review the latest conditions and acknowledge again. Clearing SAFE_MODE
+alone does not authorize new entries. Existing recovery, broker and risk gates apply.
 
 ## First start
 
