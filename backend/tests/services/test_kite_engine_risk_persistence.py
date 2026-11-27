@@ -585,3 +585,33 @@ def test_failed_reset_threshold_write_is_retried_even_if_cache_unchanged(uid, mo
     assert state.drawdown_status(uid)["state"] == "reset"
     _restart(uid)
     assert state.drawdown_multiplier(uid, 990_000.0) == (0.0, "reset")
+
+@pytest.mark.parametrize("replacement", [
+    {"peak": 900_000.0, "equity": 720_000.0, "state": "halt", "updated_ms": 123},
+    {"peak": 900_000.0},
+    {"peak": 900_000.0, "equity": 900_000.0, "state": "clear", "updated_ms": -1},
+])
+def test_admin_reset_rejects_same_peak_changed_payload(uid, monkeypatch, replacement):
+    from app.services.simulation import halt
+    seen = []
+    monkeypatch.setattr(halt, "engage_kill_switch", lambda user, reason: seen.append(user))
+    assert state.drawdown_multiplier(uid, 1_000_000.0) == (1.0, "clear")
+    assert state.drawdown_multiplier(uid, 880_000.0) == (0.0, "halt")
+    original = db.get_config_strict
+    key = f"kite_engine_drawdown_{uid}"
+    reads = 0
+
+    def read(k, default=""):
+        nonlocal reads
+        if k == key:
+            reads += 1
+            if reads == 3:
+                db.set_config_strict(k, json.dumps(replacement))
+        return original(k, default)
+
+    monkeypatch.setattr(state.db, "get_config_strict", read)
+    with pytest.raises(state.BreakerStorageError, match="reset could not be verified"):
+        state.reset_drawdown_breaker(uid, 900_000.0)
+    assert state._breakers[uid].size_multiplier() == 0.0
+    assert seen == [uid]
+    assert json.loads(original(key)) == replacement
