@@ -191,7 +191,7 @@ class Runtime:
                 self._count("HELD_MOMENTUM_EXHAUSTION")
             quote = Quote(token,x.epoch,x.received_ms,candidate.depth.buy_vwap,
                           candidate.depth.sell_vwap,
-                          bool(admit_entries and m is not None and continuation(m, s.rules)))
+                          continuation(m, s.rules) if m is not None else None)
             path.quotes.append(quote)
             r = path.execution.advance(quote)
             if r is not None:

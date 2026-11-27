@@ -172,7 +172,7 @@ def reconstruct(run, config, signals, frames, *, max_frames=200_000,
                 active[token].remove(old)
                 continue
             quotes.append(Quote(token, epoch, x.received_ms, candidate.depth.buy_vwap,
-                                candidate.depth.sell_vwap, bool(m is not None and continuation(m, rules))))
+                                candidate.depth.sell_vwap, continuation(m, rules) if m is not None else None))
         rank_info = None
         if ranking is not None and m is not None and candidate.capital <= Decimal(str(config["capital_inr"])) and candidate.friction_points <= Decimal(str(s["max_friction"])):
             if evaluate(candidate,m,rules).eligible:

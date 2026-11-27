@@ -164,6 +164,7 @@ async def start(owner):
         if _active_account_id(owner) != account:
             raise ValueError("Apex active account changed before run creation")
         cfg["capture_boundary_protocol"] = CAPTURE_BOUNDARY_PROTOCOL
+        cfg["continuation_evidence_protocol"] = 1
         run = await asyncio.to_thread(journal.create_run,owner,account,cfg)
         tokens = sorted(set(rt.contracts)|set(rt.stocks.values()))
         try:

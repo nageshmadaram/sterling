@@ -43,3 +43,16 @@ fingerprints intentionally distinguish old and new runs. Old runs remain
 available for explicitly limited exploratory replay. A marker is evidence
 of an observed interruption, not proof that all disconnects were observed
 or that exchange capture was complete.
+
+
+## Missing continuation evidence
+
+New worker configurations record continuation_evidence_protocol=1. The
+execution machine and replay distinguish observed continuation failure
+(False) from unavailable momentum (None). Unknown momentum is unresolved
+when a decision depends on it; it is not a confirmed nonfill or a simulated
+reversal exit. Directly observed stop, time and immediate-target exits and
+already-pending exits may still resolve using valid depth. Unresolved
+exposure retains capital and halts paper admission. Raw historical frames
+can be re-evaluated under the new semantics, but old runtime outcomes are
+not silently rewritten. Use a new experiment ID for new worker captures.

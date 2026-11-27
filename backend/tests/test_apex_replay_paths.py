@@ -179,3 +179,20 @@ def test_legacy_boundaries_are_unknown(tmp_path):
     run = j.create_run("u","a",{"settings":{"session_date":"2026-11-27"}})
     j.close(run,"u","a")
     assert j.replay_boundaries(run,"u","a") is None
+
+
+def test_missing_spot_pair_preserves_unknown_continuation(monkeypatch):
+    cfg,event,frames = fixture(monkeypatch)
+    original = rp.pair
+    def pair(candidate,x,spot,**kwargs):
+        if x.received_ms == 500:
+            raise ValueError("missing spot freshness")
+        return original(candidate,x,spot,**kwargs)
+    monkeypatch.setattr(rp,"pair",pair)
+    path, = rp.reconstruct("run",cfg,[event],frames)
+    assert [q.continuation for q in path.quotes] == [None,None,None]
+    from app.engines.apex.paper import replay, Status
+    result = replay(path.plan,token=path.token,epoch=path.epoch,signal_ms=path.signal_ms,
+                    quotes=path.quotes,policy=path.policy)
+    assert result.status is Status.UNRESOLVED
+    assert result.reason == "continuation_unavailable"

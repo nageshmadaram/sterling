@@ -42,7 +42,7 @@ class Quote:
     time_ms: int
     buy_vwap: Decimal
     sell_vwap: Decimal
-    continuation: bool
+    continuation: bool | None
 
 
 @dataclass(frozen=True)
@@ -131,7 +131,7 @@ class Execution:
                 type(q.epoch) is not int or q.epoch != self.epoch or
                 type(q.time_ms) is not int or
                 not 0 < q.time_ms - self.prev <= p.max_gap_ms or
-                type(q.continuation) is not bool):
+                (q.continuation is not None and type(q.continuation) is not bool)):
             return self._end(self._incomplete("stream_discontinuity"),
                              q.time_ms if type(q.time_ms) is int else None)
         self.prev = q.time_ms
@@ -150,12 +150,14 @@ class Execution:
             if q.time_ms - self.signal_ms >= p.horizon_ms:
                 return self._end(self._incomplete("entry_expired"), q.time_ms)
             simulated = q.buy_vwap + p.adverse_points
-            if simulated > p.max_entry_price or not q.continuation:
+            if simulated > p.max_entry_price or q.continuation is False:
                 return self._end(self._incomplete("entry_rejected"), q.time_ms)
             if q.sell_vwap <= plan.initial_stop or simulated <= plan.initial_stop:
                 return self._end(self._incomplete("entry_stop_invalidated"), q.time_ms)
             if simulated - plan.initial_stop > plan.entry - plan.initial_stop:
                 return self._end(self._incomplete("entry_risk_increased"), q.time_ms)
+            if q.continuation is None:
+                return self._end(self._incomplete("continuation_unavailable"), q.time_ms)
             self.entry, self.entry_ms = simulated, q.time_ms
             self.active = PricePlan(simulated, plan.tick, plan.initial_stop)
             self.stop, self.high = self.active.initial_stop, q.sell_vwap
@@ -180,10 +182,14 @@ class Execution:
             self.distance = p.volatility_trail.distance(
                 self.bids, spread=q.buy_vwap-q.sell_vwap, minimum=self.distance)
         d = decide(self.active, executable_bid=q.sell_vwap, high_water=self.high,
-                   previous_stop=self.stop, continuation=q.continuation,
+                   previous_stop=self.stop, continuation=q.continuation is True,
                    expired=q.time_ms-self.entry_ms >= p.horizon_ms,
                    trail_distance=self.distance, immediate_target=p.immediate_target,
                    additional_protection_floor=self.net_floor)
+        # Stop, timeout and immediate target are observed independent of
+        # momentum. Do not invent a continuation failure when data is absent.
+        if q.continuation is None and d.reason == "continuation_failed":
+            return self._end(self._incomplete("continuation_unavailable"), q.time_ms)
         self.last_reason = d.reason
         if d.action == Action.EXIT:
             self.pending = (d.reason,q.time_ms)

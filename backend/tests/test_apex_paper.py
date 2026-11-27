@@ -110,3 +110,32 @@ def test_net_point_protection_is_cost_aware_but_not_a_fill_guarantee():
     assert protected.net_inr == D("550")
     unprotected = run(quotes,immediate_target=False,trail_distance=D("2"))
     assert unprotected.status is Status.UNRESOLVED
+
+
+def test_unknown_continuation_is_not_a_confirmed_entry_rejection():
+    unknown = run([q(100,"9.95","9.9",continuation=None)])
+    assert unknown.status is Status.UNRESOLVED
+    assert unknown.reason == "continuation_unavailable"
+    assert unknown.entry is None and unknown.net_inr is None
+    rejected = run([q(100,"9.95","9.9",continuation=False)])
+    assert rejected.status is Status.NO_FILL
+    assert rejected.reason == "entry_rejected"
+    price_rejected = run([q(100,"10.05","10",continuation=None)])
+    assert price_rejected.status is Status.NO_FILL
+
+
+def test_unknown_continuation_after_entry_preserves_unresolved_exposure():
+    result = run([q(100,"9.95","9.9"),q(200,"10.4","10.3",continuation=None),
+                  q(300,"11.2","11.1")])
+    assert result.status is Status.UNRESOLVED
+    assert result.reason == "continuation_unavailable"
+    assert result.entry == D("10") and result.net_inr is None
+
+
+def test_observed_stop_and_already_pending_exit_do_not_require_momentum():
+    result = run([q(100,"9.95","9.9"),q(200,"9.1","9",continuation=None),
+                  q(300,"8.9","8.8",continuation=None)])
+    assert result.status is Status.CLOSED and result.reason == "stop_observed"
+    target = run([q(100,"9.95","9.9"),q(200,"11.1","11",continuation=None),
+                  q(300,"10.7","10.6",continuation=None)])
+    assert target.status is Status.CLOSED and target.reason == "target_observed"
