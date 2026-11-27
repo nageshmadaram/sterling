@@ -9,7 +9,8 @@ from __future__ import annotations
 import hashlib
 import os
 import stat
-import tempfile
+import uuid
+from contextlib import contextmanager
 from pathlib import Path
 
 ENV_KEY = "STERLING_DRAWDOWN_WITNESS_DIR"
@@ -20,7 +21,7 @@ def configured_root() -> Path | None:
     if not configured:
         return None
     root = Path(configured)
-    if not root.is_absolute() or not root.is_dir():
+    if not root.is_absolute() or root.is_symlink() or not root.is_dir():
         raise ValueError("drawdown witness directory unavailable")
     return root
 
@@ -35,9 +36,29 @@ def _digest(raw: str | None) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
-def _read_witness(path: Path) -> bytes:
+@contextmanager
+def _open_directory(root: Path):
+    if not root.is_absolute():
+        raise ValueError("drawdown witness directory unavailable")
+    fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        _require_directory(root, fd)
+        yield fd
+        _require_directory(root, fd)
+    finally:
+        os.close(fd)
+
+
+def _require_directory(root: Path, fd: int) -> None:
+    opened = os.fstat(fd)
+    current = root.lstat()
+    if not stat.S_ISDIR(current.st_mode) or (opened.st_dev, opened.st_ino) != (current.st_dev, current.st_ino):
+        raise ValueError("drawdown witness directory changed")
+
+
+def _read_witness(path: Path, directory_fd: int) -> bytes:
     """Read only a bounded, regular, non-symlinked digest record."""
-    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    fd = os.open(path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory_fd)
     try:
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode) or info.st_size > 65:
@@ -45,7 +66,7 @@ def _read_witness(path: Path) -> bytes:
         with os.fdopen(fd, "rb", closefd=False) as handle:
             value = handle.read(66)
         after = os.fstat(fd)
-        current = os.stat(path, follow_symlinks=False)
+        current = os.stat(path.name, dir_fd=directory_fd, follow_symlinks=False)
         def identity(item):
             return (item.st_dev, item.st_ino, item.st_size, item.st_mtime_ns, item.st_ctime_ns)
         if identity(info) != identity(after) or identity(after) != identity(current):
@@ -59,34 +80,43 @@ def _read_witness(path: Path) -> bytes:
 
 def _witness_snapshot(root: Path) -> dict[Path, bytes]:
     files = {}
-    for path in root.glob("*.sha256"):
-        if len(path.stem) != 64 or any(c not in "0123456789abcdef" for c in path.stem):
-            raise ValueError("invalid drawdown witness filename")
-        files[path] = _read_witness(path)
+    with _open_directory(root) as fd:
+        with os.scandir(fd) as entries:
+            for entry in entries:
+                if not entry.name.endswith(".sha256"):
+                    continue
+                path = root / entry.name
+                if len(path.stem) != 64 or any(c not in "0123456789abcdef" for c in path.stem):
+                    raise ValueError("invalid drawdown witness filename")
+                files[path] = _read_witness(path, fd)
     return files
 
 
-def verify(root: Path, key: str, raw: str | None) -> None:
-    if _read_witness(_path(root, key)) != (_digest(raw) + "\n").encode("ascii"):
+def _verify(path: Path, raw: str | None, directory_fd: int) -> None:
+    if _read_witness(path, directory_fd) != (_digest(raw) + "\n").encode("ascii"):
         raise ValueError("drawdown witness mismatch; controlled recovery required")
 
 
-def _sync_directory(root: Path) -> None:
-    fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
-    try:
-        os.fsync(fd)
-    finally:
-        os.close(fd)
+def verify(root: Path, key: str, raw: str | None) -> None:
+    with _open_directory(root) as fd:
+        _verify(_path(root, key), raw, fd)
+
+
+def _write_new(name: str, raw: str | None, directory_fd: int) -> None:
+    fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=directory_fd)
+    with os.fdopen(fd, "w", encoding="ascii") as fh:
+        fh.write(_digest(raw) + "\n")
+        fh.flush()
+        os.fsync(fh.fileno())
 
 
 def enroll(root: Path, key: str, raw: str | None) -> None:
     """Create an initial witness once; callers must verify the offline baseline."""
     path = _path(root, key)
-    with path.open("x", encoding="ascii") as fh:
-        fh.write(_digest(raw) + "\n")
-        fh.flush()
-        os.fsync(fh.fileno())
-    _sync_directory(root)
+    with _open_directory(root) as fd:
+        _write_new(path.name, raw, fd)
+        os.fsync(fd)
+        _verify(path, raw, fd)
 
 
 def advance(root: Path, key: str, expected: str | None, payload: str) -> None:
@@ -95,22 +125,27 @@ def advance(root: Path, key: str, expected: str | None, payload: str) -> None:
     A crash or rollback between stores leaves a mismatch that blocks admission.
     Never auto-repair a mismatch, even if the database is otherwise healthy.
     """
-    verify(root, key, expected)
     path = _path(root, key)
-    fd, staging = tempfile.mkstemp(prefix=path.name + ".", dir=root)
-    try:
-        with os.fdopen(fd, "w", encoding="ascii") as fh:
-            fh.write(_digest(payload) + "\n")
-            fh.flush()
-            os.fsync(fh.fileno())
-        os.replace(staging, path)
-        _sync_directory(root)
-        verify(root, key, payload)
-    finally:
+    with _open_directory(root) as fd:
+        _verify(path, expected, fd)
+        staging = path.name + "." + uuid.uuid4().hex
+        # Exclusive creation must succeed before cleanup owns the staging name.
+        stage_fd = os.open(staging, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=fd)
         try:
-            os.unlink(staging)
-        except FileNotFoundError:
-            pass
+            with os.fdopen(stage_fd, "w", encoding="ascii") as fh:
+                fh.write(_digest(payload) + "\n")
+                fh.flush()
+                os.fsync(fh.fileno())
+            _require_directory(root, fd)
+            _verify(path, expected, fd)
+            os.replace(staging, path.name, src_dir_fd=fd, dst_dir_fd=fd)
+            os.fsync(fd)
+            _verify(path, payload, fd)
+        finally:
+            try:
+                os.unlink(staging, dir_fd=fd)
+            except FileNotFoundError:
+                pass
 
 
 def verify_configured(key: str, raw: str | None) -> None:

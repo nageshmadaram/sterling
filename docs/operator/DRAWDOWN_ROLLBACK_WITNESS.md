@@ -82,6 +82,12 @@ Restore the exact independently verified record that matches the retained witnes
 only through an authorized offline maintenance process. If that cannot be proven,
 retain the halt and escalate; no automatic re-enrollment or repair is provided.
 
+Witness creation, digest reads, replacement, and directory synchronization use
+one verified directory descriptor per operation. A final-component directory
+symlink or detected directory replacement is refused; staging cleanup cannot
+be redirected to the replacement directory. This does not authenticate a
+physical mount or prevent changes after the final observation.
+
 The witness is advanced under the SQLite writer transaction before commit.
 A crash between file replacement and SQLite commit may therefore leave a mismatch
 even without a rollback. This availability cost is intentional. Recovery requires
