@@ -49,7 +49,7 @@ def _option_five():
     prev = datetime(2026, 10, 1, 13, 30, tzinfo=IST)
     rows = [
         _row(prev + timedelta(minutes=5 * i), volume=100, oi=1000)
-        for i in range(18)
+        for i in range(19)
     ]
     rows += [
         _row(datetime(2026, 10, 5, 9, 15, tzinfo=IST),
@@ -393,3 +393,47 @@ async def test_watchlist_quote_reports_missing_oi_as_fetch_failure(monkeypatch):
     assert result is None
     assert len(errors) == 1
     assert "HISTORICAL_OPTION_OI_UNAVAILABLE" in str(errors[0])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("missing_token,missing_interval", [(222, "minute"), (111, "minute"), (222, "5minute"), (111, "5minute")])
+async def test_missing_clock_slot_never_reorders_e1_e2(monkeypatch, missing_token, missing_interval):
+    cfg = GammaMoveConfig(entry_trigger="live_breakout").validate()
+    async def historical(_client, _pacer, token, interval, _frm, _to, _oi):
+        rows = (_option_five() if interval == "5minute" else _option_one()) if token == 222 else (_underlying_five() if interval == "5minute" else _underlying_one())
+        if (token, interval) == (missing_token, missing_interval):
+            rows = rows[:-1] if interval == "5minute" else rows[:5] + rows[6:]
+        return rows
+    monkeypatch.setattr(replay, "_historical", historical)
+    with pytest.raises(ValueError, match="CLOCK_COVERAGE_UNAVAILABLE"):
+        await replay._replay_watch(object(), cfg, _watch(), DAY,
+                                   replay._clock_ms(DAY, "09:20"),
+                                   replay._clock_ms(DAY, "09:26"))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("rows_kind", ["empty", "stale", "zero"])
+async def test_build_observation_absence_is_not_zero_oi(monkeypatch, rows_kind):
+    ts = datetime(2026, 10, 5, 9, 15, tzinfo=IST)
+    async def historical(*args):
+        if rows_kind == "empty":
+            return []
+        if rows_kind == "stale":
+            return [_row(ts)]
+        return [_row(ts + timedelta(minutes=5), oi=0)]
+    monkeypatch.setattr(replay, "_historical", historical)
+    errors = []
+    result = await replay._historical_contract_quote(object(), object(), {"instrument_token": 222},
+                                                      DAY, replay._clock_ms(DAY, "09:25"), errors)
+    assert result is None
+    if rows_kind == "zero":
+        assert not errors
+    else:
+        assert len(errors) == 1
+        assert "BUILD_OBSERVATION_UNAVAILABLE" in str(errors[0])
+
+
+def test_historical_option_rejects_malformed_ohlcv():
+    row = _row(datetime(2026, 10, 5, 9, 15, tzinfo=IST), high=90.0)
+    with pytest.raises(ValueError, match="HISTORICAL_OPTION_OHLCV_INVALID"):
+        replay._historical_option_bars([row], 1, replay._clock_ms(DAY, "09:16"))
