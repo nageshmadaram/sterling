@@ -895,6 +895,12 @@ def note_storage_failure(exc: BaseException) -> None:
         delay = min(STORAGE_RETRY_MAX_S, STORAGE_RETRY_INITIAL_S * (2 ** min(attempts - 1, 30)))
         _storage_fault.update(error=reason, attempts=attempts, next_retry_s=delay,
                               since_ms=_storage_fault.get("since_ms") or int(time.time() * 1000))
+        if "independent_marker" not in _storage_fault:
+            try:
+                from app.services import storage_fault_witness
+                _storage_fault["independent_marker"] = storage_fault_witness.begin()
+            except Exception as witness_exc:  # retain local fault and attempt normal durable halt
+                log.critical("independent storage fault witness could not be recorded: %s", witness_exc)
     if first:
         engaged = _engage_storage_safe_mode(reason)
         with _storage_lock:
@@ -922,7 +928,7 @@ def _storage_recovered(expected_epoch: int | None = None) -> None:
             return
         epoch = _storage_fault_epoch
         had = dict(_storage_fault)
-    if had and not had.get("safe_mode"):
+    if had and (not had.get("safe_mode") or had.get("independent_marker")):
         # Reopening SQLite is not authorization to trade. If the original disk
         # fault also prevented recording the independent halt, establish it
         # before removing the in-process admission block. Do not hold the
@@ -938,6 +944,14 @@ def _storage_recovered(expected_epoch: int | None = None) -> None:
         if _storage_fault_epoch != epoch or _storage_fault != had:
             return
         if had:
+            try:
+                from app.services import storage_fault_witness
+                storage_fault_witness.finish(had.get("independent_marker"))
+            except Exception as witness_exc:
+                # Cannot certify marker retirement. Keep local fault; a restart
+                # must still respect any surviving independent marker.
+                log.critical("independent storage fault witness could not be retired: %s", witness_exc)
+                return
             _storage_fault_epoch += 1
         _storage_fault.clear()
         timer, _retry_timer = _retry_timer, None
