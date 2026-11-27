@@ -58,9 +58,15 @@ python3 backend/app/services/kite_engine/drawdown_witness.py \
 ```
 
 The preflight refuses older, missing or unwitnessed drawdown records, invalid
-initialization markers and an empty witness directory. A passing count is not
-permission to restore or resume; verify the remaining backup and broker evidence.
-This check does not intercept arbitrary file copies.
+initialization markers and an empty witness directory. It also refuses SQLite
+WAL, shared-memory and rollback-journal sidecars: obtain a standalone backup
+with SQLite's online backup API or a controlled checkpoint while writers are
+stopped, rather than deleting sidecars. Candidate bytes and the witness set are
+checked for changes during verification. The reported `candidate_sha256` binds
+the result to the exact standalone database file; verify that hash immediately
+before any authorized restore and preserve it in the maintenance evidence.
+A passing count is not permission to restore or resume; verify the remaining
+backup and broker evidence. This check does not intercept arbitrary file copies.
 
 Keep the witness outside the restore set. Never replace a surviving witness with
 a copy from the same database backup. A mismatch is evidence of uncertainty:
