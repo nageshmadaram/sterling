@@ -11,16 +11,49 @@ import uuid
 from pathlib import Path
 
 ENV_KEY = "STERLING_STORAGE_FAULT_WITNESS_DIR"
+IDENTITY_ENV_KEY = "STERLING_STORAGE_FAULT_WITNESS_ID"
+IDENTITY_FILE = ".sterling-storage-fault-id"
+
+
+def _valid_identity(identity: str) -> bool:
+    return len(identity) == 32 and all(c in "0123456789abcdef" for c in identity)
 
 
 def root() -> Path | None:
     configured = os.environ.get(ENV_KEY)
-    if not configured:
+    identity = os.environ.get(IDENTITY_ENV_KEY)
+    if not configured and not identity:
         return None
+    if not configured or not identity or not _valid_identity(identity):
+        raise ValueError("independent storage fault witness configuration incomplete")
     path = Path(configured)
-    if not path.is_absolute() or not path.is_dir():
+    if not path.is_absolute() or path.is_symlink() or not path.is_dir():
         raise ValueError("independent storage fault witness directory unavailable")
+    # An unmounted volume may leave an existing but empty mountpoint. Do not
+    # interpret that as evidence that no incident remains pending.
+    anchor = path / IDENTITY_FILE
+    if (anchor.is_symlink() or not anchor.is_file()
+            or anchor.read_bytes() != (identity + "\n").encode("ascii")):
+        raise ValueError("independent storage fault witness identity unavailable or mismatched")
     return path
+
+
+def enroll_directory(directory: Path, identity: str) -> None:
+    """Offline create-only provisioning; never replaces the retained identity."""
+    if not _valid_identity(identity):
+        raise ValueError("identity must be 32 lowercase hexadecimal characters")
+    if not directory.is_absolute() or directory.is_symlink() or not directory.is_dir():
+        raise ValueError("independent storage fault witness directory unavailable")
+    anchor = directory / IDENTITY_FILE
+    fd = os.open(anchor, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        payload = (identity + "\n").encode("ascii")
+        if os.write(fd, payload) != len(payload):
+            raise OSError("incomplete independent identity write")
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    _sync_directory(directory)
 
 
 def _sync_directory(path: Path) -> None:
@@ -43,6 +76,8 @@ def begin() -> str | None:
     finally:
         os.close(fd)
     _sync_directory(directory)
+    if root() != directory:
+        raise ValueError("independent storage fault witness changed during write")
     return str(path)
 
 
@@ -55,6 +90,8 @@ def blocker() -> str:
                 if any(e.name.startswith("storage-fault-") and e.name.endswith(".pending")
                        for e in entries):
                     return "independent storage fault witness remains pending"
+            if root() != directory:
+                raise ValueError("independent storage fault witness changed during scan")
         return ""
     except (OSError, ValueError) as exc:
         return f"independent storage fault witness unavailable ({type(exc).__name__})"
@@ -72,3 +109,25 @@ def finish(marker: str | None) -> None:
         raise ValueError("invalid storage fault witness identity")
     path.unlink()
     _sync_directory(directory)
+    if root() != directory:
+        raise ValueError("independent storage fault witness changed during retirement")
+
+
+def main() -> int:
+    """Provision a new independent directory explicitly, never during startup."""
+    import argparse
+
+    parser = argparse.ArgumentParser(description=main.__doc__)
+    parser.add_argument("--enroll-directory", required=True, type=Path)
+    parser.add_argument("--confirm", required=True)
+    args = parser.parse_args()
+    if args.confirm != "VERIFIED_INDEPENDENT_STORAGE":
+        parser.error("explicit independent storage verification required")
+    identity = uuid.uuid4().hex
+    enroll_directory(args.enroll_directory, identity)
+    print(f"{IDENTITY_ENV_KEY}={identity}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
