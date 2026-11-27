@@ -9,3 +9,7 @@ Each stage checks the frozen remote ref, creates a separate private QA directory
 Expected backend regression: 221 tests. Both stages must exit zero for the integrated gate. Missing logs, incomplete execution, storage failure or a changed candidate are blockers, not passes.
 
 The operator may run through a persistent SSH session (tmux if already installed) and return the two stage summaries. Full application regression and independent review are not claimed. Paper-only deployment remains a separate step.
+
+## Low-space SSH revision
+
+The operator's first attempt found 858238976 bytes free and both original fixed preflights blocked before execution. The helper now measures the exact tar stream, adds 32 MiB filesystem allowance, uses the larger of apparent and allocated dependency size, budgets 64 MiB backend or 192 MiB frontend scratch, and reserves 256 MiB on a non-system volume or 1 GiB on the system volume. These are conservative engineering estimates, not quotas or guaranteed upper bounds. It selects the SD parent first, then the existing home directory; set APEX_QA_PARENT to an existing writable alternative to override selection. The private work subtree created during each stage is removed on exit, retaining result.log, summary.txt and checksums. A hard kill may leave scratch behind; existing directories are never automatically removed. Do not delete unrelated QA or production data to satisfy the gate. No change to the frozen Apex candidate.

@@ -31,7 +31,10 @@ git fetch --no-tags origin "refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
 [[ "$(git rev-parse "origin/$BRANCH")" == "$PIN" ]] || fail "Frozen candidate moved"
 
 PY="$ROOT/backend/.venv/bin/python"
-NEEDED=$((1024*1024*1024))
+MIB=$((1024*1024))
+DEPS=0
+PATHS=(backend)
+SCRATCH=$((64*MIB))
 if [[ "$MODE" == backend ]]; then
   [[ -x "$PY" ]] || fail "Python unavailable"
 else
@@ -43,33 +46,74 @@ else
     [[ "$(git hash-object "$p")" == "$(git rev-parse "$PIN:$p")" ]] ||
       fail "Existing dependency manifest differs from candidate: $p"
   done
-  DEPS="$(du -s -B1 --apparent-size frontend/node_modules | awk '{print $1}')"
-  [[ "$DEPS" =~ ^[0-9]+$ ]] || fail "Cannot determine dependency size"
-  NEEDED=$((DEPS+3*1024*1024*1024))
+  APPARENT="$(du -s -B1 --apparent-size frontend/node_modules | awk '{print $1}')"
+  ALLOCATED="$(du -s -B1 frontend/node_modules | awk '{print $1}')"
+  [[ "$APPARENT" =~ ^[0-9]+$ && "$ALLOCATED" =~ ^[0-9]+$ ]] || fail "Cannot determine dependency size"
+  DEPS=$((APPARENT > ALLOCATED ? APPARENT : ALLOCATED))
+  PATHS=(backend frontend scripts)
+  SCRATCH=$((192*MIB))
 fi
-FREE="$(df -PB1 "$ROOT/.." | awk 'NR==2 {print $4}')"
-[[ "$FREE" =~ ^[0-9]+$ ]] || fail "Cannot determine storage"
-(( FREE >= NEEDED )) || fail "Stage $MODE needs $NEEDED bytes; available $FREE"
+# Measure the exact candidate archive without writing it to disk. Include
+# allowance for filesystem allocation and transient test/build output.
+SOURCE="$(git archive "$PIN" "${PATHS[@]}" | wc -c)"
+[[ "$SOURCE" =~ ^[[:space:]]*[0-9]+[[:space:]]*$ ]] || fail "Cannot measure source archive"
+SOURCE=$((SOURCE))
+SOURCE_ALLOWANCE=$((SOURCE+32*MIB))
+SYSTEM_DEVICE="$(stat -c %d /)"
+PARENTS=("$ROOT/.." "$HOME")
+if [[ -n "${APEX_QA_PARENT:-}" ]]; then PARENTS=("$APEX_QA_PARENT"); fi
+PARENT=""
+for candidate in "${PARENTS[@]}"; do
+  [[ -d "$candidate" && -w "$candidate" && -x "$candidate" ]] || continue
+  candidate="$(realpath -e "$candidate")"
+  FREE="$(df -PB1 "$candidate" | awk 'NR==2 {print $4}')"
+  [[ "$FREE" =~ ^[0-9]+$ ]] || continue
+  RESERVE=$((256*MIB))
+  if [[ "$(stat -c %d "$candidate")" == "$SYSTEM_DEVICE" ]]; then
+    RESERVE=$((1024*MIB))
+  fi
+  NEEDED=$((SOURCE_ALLOWANCE+DEPS+SCRATCH+RESERVE))
+  printf 'Storage: %s | free=%s required=%s source=%s dependencies=%s scratch=%s reserve=%s bytes\n' \
+    "$candidate" "$FREE" "$NEEDED" "$SOURCE" "$DEPS" "$SCRATCH" "$RESERVE"
+  if (( FREE >= NEEDED )); then PARENT="$candidate"; break; fi
+done
+[[ -n "$PARENT" ]] || fail "No eligible QA volume has sufficient space; set APEX_QA_PARENT to an existing writable volume"
 
-QA="$(mktemp -d "$ROOT/../apex-$MODE-qa.XXXXXX")"
-trap 'rc=$?; printf "\nStage: %s\nEvidence: %s\nExit: %s\n" "$MODE" "$QA" "$rc"' EXIT
-mkdir -p "$QA/home" "$QA/tmp"
+QA="$(mktemp -d "$PARENT/apex-$MODE-qa.XXXXXX")"
+WORK="$QA/work"
+cleanup() {
+  rc=$?
+  trap - EXIT
+  # Remove only the scratch subtree created by this invocation. Never
+  # remove earlier QA directories, production files or captured evidence.
+  if [[ -d "$WORK" && ! -L "$WORK" && "$WORK" == "$QA/work" ]]; then
+    cd "$QA"
+    if ! rm -rf --one-file-system -- "$WORK"; then
+      printf 'WARNING: scratch cleanup incomplete: %s\n' "$WORK" >&2
+      if (( rc == 0 )); then rc=2; fi
+    fi
+  fi
+  printf '\nStage: %s\nEvidence: %s\nExit: %s\n' "$MODE" "$QA" "$rc"
+  exit "$rc"
+}
+trap cleanup EXIT
+mkdir -p "$WORK/home" "$WORK/tmp"
 printf 'Commit: %s\nStage: %s\nEvidence: %s\n' "$PIN" "$MODE" "$QA"
 if [[ "$MODE" == backend ]]; then
-  git archive "$PIN" backend | tar -x -C "$QA"
-  cd "$QA/backend"
+  git archive "$PIN" backend | tar -x -C "$WORK"
+  cd "$WORK/backend"
   set +e
   unshare --user --map-root-user --net env -i \
-    PATH=/usr/bin:/bin HOME="$QA/home" TMPDIR="$QA/tmp" \
-    PYTHONPATH="$QA/backend" PYTHONDONTWRITEBYTECODE=1 \
+    PATH=/usr/bin:/bin HOME="$WORK/home" TMPDIR="$WORK/tmp" \
+    PYTHONPATH="$WORK/backend" PYTHONDONTWRITEBYTECODE=1 \
     STERLING_UNDER_TEST=1 "$PY" -m pytest tests/test_apex_*.py \
     -q --tb=short 2>&1 | tee "$QA/result.log"
   STATUS=("${PIPESTATUS[@]}")
   set -e
 else
-  git archive "$PIN" backend frontend scripts | tar -x -C "$QA"
-  cp -a --reflink=auto "$ROOT/frontend/node_modules" "$QA/frontend/node_modules"
-  "$PY" - "$QA/frontend/node_modules" <<'PYTHON'
+  git archive "$PIN" backend frontend scripts | tar -x -C "$WORK"
+  cp -a --reflink=auto "$ROOT/frontend/node_modules" "$WORK/frontend/node_modules"
+  "$PY" - "$WORK/frontend/node_modules" <<'PYTHON'
 from pathlib import Path
 import sys
 base = Path(sys.argv[1]).resolve()
@@ -78,10 +122,10 @@ for link in base.rglob("*"):
         raise SystemExit(f"BLOCKED: dependency symlink leaves isolated tree: {link}")
 print("Dependency symlink isolation verified")
 PYTHON
-  cd "$QA/frontend"
+  cd "$WORK/frontend"
   set +e
   unshare --user --map-root-user --net env -i \
-    PATH="$PATH" HOME="$QA/home" TMPDIR="$QA/tmp" CI=true \
+    PATH="$PATH" HOME="$WORK/home" TMPDIR="$WORK/tmp" CI=true \
     npm run build 2>&1 | tee "$QA/result.log"
   STATUS=("${PIPESTATUS[@]}")
   set -e
