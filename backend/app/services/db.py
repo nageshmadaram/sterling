@@ -272,6 +272,30 @@ def _create_tables(conn: sqlite3.Connection) -> None:
         )
     """)
     conn.execute("CREATE INDEX IF NOT EXISTS ix_kite_intents_uid_state ON kite_order_intents(uid, state)")
+    # Diagnostic invocation outcomes are separate from immutable broker fills.
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS strategy_execution_attempts (
+            attempt_id TEXT PRIMARY KEY,
+            uid TEXT NOT NULL,
+            account_id TEXT NOT NULL,
+            strategy_id TEXT NOT NULL,
+            generation_id TEXT NOT NULL,
+            signal_id TEXT NOT NULL,
+            exchange TEXT NOT NULL,
+            symbol TEXT NOT NULL,
+            side TEXT NOT NULL,
+            requested_quantity INTEGER,
+            exposure_effect TEXT NOT NULL,
+            started_ms INTEGER NOT NULL,
+            finished_ms INTEGER NOT NULL,
+            outcome TEXT NOT NULL,
+            reason_category TEXT NOT NULL,
+            intent_key TEXT NOT NULL DEFAULT '',
+            order_id TEXT NOT NULL DEFAULT ''
+        )
+    """)
+    conn.execute("""CREATE INDEX IF NOT EXISTS ix_strategy_attempt_scope
+        ON strategy_execution_attempts(uid,account_id,started_ms)""")
     # Additive migration for databases created by the initial journal rollout.
     journal_columns = {r[1] for r in conn.execute("PRAGMA table_info(kite_order_intents)")}
     for name, declaration in (
