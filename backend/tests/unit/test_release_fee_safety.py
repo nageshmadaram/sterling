@@ -118,3 +118,65 @@ async def test_foreign_history_cannot_cost_our_execution():
     await fee_safety.refresh(c,'u','a')
     assert fee_safety.admission_blocker('u','a')[0]=='fee_reconciliation_required'
     c.order_charges.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("key,value",[
+    ("exchange","BFO"),("tradingsymbol","FOREIGN"),("transaction_type","SELL"),
+    ("product","MIS"),("quantity",True),("quantity",9),("average_price",101),
+    ("average_price",float("nan")),
+])
+async def test_conflicting_broker_charge_echo_never_costs_ledger(key,value):
+    fill(); c=client()
+    c.order_charges.return_value=[{"order_id":"o1",key:value,"charges":{"total":5}}]
+    await fee_safety.refresh(c,'u','a')
+    assert not ledger.inventory('a','u','OPT').fees_complete
+    assert fee_safety.admission_blocker('u','a')[0]
+
+
+@pytest.mark.asyncio
+async def test_binding_generation_change_during_quote_cannot_cost_ledger():
+    fill(); c=client()
+    c._account_generation="before"
+    async def quote(_):
+        c._account_generation="after"
+        return [{"order_id":"o1","charges":{"total":5}}]
+    c.order_charges.side_effect=quote
+    await fee_safety.refresh(c,'u','a')
+    assert not ledger.inventory('a','u','OPT').fees_complete
+    assert fee_safety.admission_blocker('u','a')[0]=='fee_reconciliation_required'
+
+
+@pytest.mark.asyncio
+async def test_recovery_quotes_latest_order_even_when_only_earlier_increment_missing():
+    fill()
+    ledger.record(account_id='a',uid='u',symbol='OPT',exchange='NFO',side='BUY',
+        order_id='o1',cumulative_quantity=20,cumulative_value=2100,source='entry',
+        fees=1,fees_source='broker_calculated')
+    c=client()
+    c.get_orders.return_value[0].update(filled_quantity=20,average_price=105)
+    await fee_safety.refresh(c,'u','a')
+    body=c.order_charges.await_args.args[0][0]
+    assert body['quantity']==20 and body['average_price']==105
+    assert ledger.inventory('a','u','OPT').fees_complete
+
+
+@pytest.mark.asyncio
+async def test_duplicate_order_lookup_and_stale_value_refuse():
+    fill(); c=client()
+    c.get_orders.return_value *= 2
+    await fee_safety.refresh(c,'u','a')
+    c.order_charges.assert_not_awaited()
+    c.get_orders.return_value=c.get_orders.return_value[:1]
+    c.get_orders.return_value[0]["average_price"]=99
+    await fee_safety.refresh(c,'u','a')
+    c.order_charges.assert_not_awaited()
+    assert not ledger.inventory('a','u','OPT').fees_complete
+
+
+def test_fee_value_fence_is_independent_of_quantity():
+    fill()
+    with pytest.raises(ValueError,match="fee_value_changed_during_quote"):
+        ledger.apply_fees(account_id='a',uid='u',symbol='OPT',order_id='o1',
+            fees=5,expected_quantity=10,expected_value=999)
+    assert not ledger.inventory('a','u','OPT').fees_complete
