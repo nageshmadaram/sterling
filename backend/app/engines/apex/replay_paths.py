@@ -24,7 +24,7 @@ from .ranking import Ranking, validate_window
 
 
 def reconstruct(run, config, signals, frames, *, max_frames=200_000,
-                max_signals=1000, max_quotes=4096):
+                max_signals=1000, max_quotes=4096, boundaries=()):
     """Build original signal paths, or independent opportunity onsets if signals=None.
 
     Inputs are chronological journal rows, not future-selected winners.
@@ -35,6 +35,11 @@ def reconstruct(run, config, signals, frames, *, max_frames=200_000,
     for n, cap in ((max_frames, 200_000), (max_signals, 1000), (max_quotes, 4096)):
         if type(n) is not int or not 1 <= n <= cap:
             raise ValueError("invalid replay bounds")
+    boundaries = tuple(boundaries)
+    if (len(boundaries)>10000 or any(type(seq) is not int or seq<0 for seq in boundaries)
+            or tuple(sorted(set(boundaries))) != boundaries):
+        raise ValueError("invalid capture boundaries")
+    boundary_index = 0
     independent = signals is None
     s = config["settings"]
     trail = parse_trail(s.get("volatility_trail"))
@@ -96,7 +101,11 @@ def reconstruct(run, config, signals, frames, *, max_frames=200_000,
         token = x.tick.get("instrument_token")
         if prev is not None and seq <= prev:
             raise ValueError("nonmonotonic replay sequence")
-        if (prev is not None and seq != prev + 1) or epoch != x.epoch or admitted is not True:
+        interrupted = False
+        while boundary_index < len(boundaries) and boundaries[boundary_index] < seq:
+            interrupted = True
+            boundary_index += 1
+        if interrupted or (prev is not None and seq != prev + 1) or epoch != x.epoch or admitted is not True:
             active.clear()
             histories.clear()
             spots.clear()
@@ -234,6 +243,8 @@ def journal_paths(journal, run, owner, account, *, all_opportunities=False):
             if len(events) > 10000:
                 raise ValueError("event bound exceeded")
             signals = [e for (v,) in events if (e := json.loads(v)).get("kind") == "PAPER_SIGNAL"]
+    markers = journal.replay_boundaries(run,owner,account)
+    boundaries = tuple(sorted({seq for seq,_ in markers})) if markers is not None else ()
     def pages():
         after = 0
         while True:
@@ -242,7 +253,7 @@ def journal_paths(journal, run, owner, account, *, all_opportunities=False):
                 break
             yield from page
             after = page[-1][0].sequence
-    return reconstruct(run, config, signals, pages())
+    return reconstruct(run, config, signals, pages(), boundaries=boundaries)
 
 
 def compare_runs(journal, runs, owner, account, scenarios, *, first_test_day, min_test_sessions):

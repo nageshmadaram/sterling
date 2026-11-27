@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 
 from app.engines.apex.entry import parse_rules
 from app.engines.apex.adaptive_trail import parse_trail
-from app.engines.apex.journal import Journal
+from app.engines.apex.journal import Journal, CAPTURE_BOUNDARY_PROTOCOL
 from app.engines.apex.risk import Risk
 from app.engines.apex.runtime import Runtime, Settings
 from app.engines.apex.scanner import Contract
@@ -163,6 +163,7 @@ async def start(owner):
                 raise ValueError("Previous Apex run requires operator reconciliation")
         if _active_account_id(owner) != account:
             raise ValueError("Apex active account changed before run creation")
+        cfg["capture_boundary_protocol"] = CAPTURE_BOUNDARY_PROTOCOL
         run = await asyncio.to_thread(journal.create_run,owner,account,cfg)
         tokens = sorted(set(rt.contracts)|set(rt.stocks.values()))
         try:
@@ -181,6 +182,7 @@ async def _run(owner,state):
     rt,j,run,account = (state[k] for k in ("runtime","journal","run","account"))
     terminal = "CLOSED"
     counter = 0
+    last_disconnect_boundary = None
     async def record(events):
         nonlocal counter
         for event in events:
@@ -213,7 +215,13 @@ async def _run(owner,state):
                     events.extend(rt.consume(f,admit_entries=admission[f.sequence]))
                 await record(events)
             if not health.get("connected"):
+                boundary = rt.last_seq or 0
+                if last_disconnect_boundary != boundary:
+                    await asyncio.to_thread(j.record_boundary,run,owner,account,boundary,"feed_disconnected")
+                    last_disconnect_boundary = boundary
                 await record(rt.interrupt("feed_disconnected"))
+            else:
+                last_disconnect_boundary = None
             if now.time() >= time(15,30):
                 break
             await asyncio.sleep(.1)
@@ -225,6 +233,8 @@ async def _run(owner,state):
         state["error"] = type(e).__name__
     finally:
         try:
+            if terminal == "CLOSED":
+                await asyncio.to_thread(j.record_boundary,run,owner,account,rt.last_seq or 0,"worker_stopped")
             await record(rt.interrupt("worker_stopped"))
             await asyncio.to_thread(j.close,run,owner,account,terminal)
         except Exception:

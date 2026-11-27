@@ -13,6 +13,9 @@ from pathlib import Path
 from .capture import Frame
 from .experiment import experiment_key, require_same
 
+CAPTURE_BOUNDARY_PROTOCOL = 1
+BOUNDARY_REASONS = frozenset({"feed_disconnected", "worker_stopped"})
+
 
 class Journal:
     def __init__(self, path):
@@ -37,6 +40,11 @@ class Journal:
                     admitted INTEGER NOT NULL CHECK(admitted IN (0,1)),
                     PRIMARY KEY(run,seq),
                     FOREIGN KEY(run,seq) REFERENCES frames(run,seq));
+                CREATE TABLE IF NOT EXISTS capture_boundaries (
+                    run TEXT NOT NULL REFERENCES runs(id),
+                    after_seq INTEGER NOT NULL CHECK(after_seq>=0),
+                    reason TEXT NOT NULL,
+                    PRIMARY KEY(run,after_seq,reason));
                 CREATE TABLE IF NOT EXISTS events (
                     run TEXT NOT NULL REFERENCES runs(id), event_id TEXT NOT NULL,
                     payload TEXT NOT NULL, PRIMARY KEY(run,event_id));
@@ -120,6 +128,42 @@ class Journal:
                         raise ValueError("conflicting admission evidence")
                     if old_flag is None:
                         db.execute("INSERT INTO frame_admission VALUES(?,?,?)",(*row[:2],flag))
+
+    def record_boundary(self, run, owner, account, after_sequence, reason):
+        """Persist an observed external interruption after the consumed prefix."""
+        if type(after_sequence) is not int or after_sequence < 0 or reason not in BOUNDARY_REASONS:
+            raise ValueError("invalid capture boundary")
+        with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            self.authorize(db,run,owner,account,True)
+            last = db.execute("SELECT coalesce(max(seq),0) FROM frames WHERE run=?",(run,)).fetchone()[0]
+            if last != after_sequence:
+                raise ValueError("capture boundary must match durable frame prefix")
+            db.execute("INSERT OR IGNORE INTO capture_boundaries VALUES(?,?,?)",
+                       (run,after_sequence,reason))
+
+    def replay_boundaries(self, run, owner, account, *, limit=10000):
+        """Read external interruption markers from a normally closed run."""
+        if type(limit) is not int or not 1 <= limit <= 10000:
+            raise ValueError("invalid boundary limit")
+        with closing(self.connect()) as db:
+            if self.authorize(db,run,owner,account) != "CLOSED":
+                raise ValueError("boundaries require normally closed run")
+            config = json.loads(db.execute("SELECT config FROM runs WHERE id=?",(run,)).fetchone()[0])
+            version = config.get("capture_boundary_protocol")
+            if version is None:
+                return None
+            if type(version) is not int or version != CAPTURE_BOUNDARY_PROTOCOL:
+                raise ValueError("unsupported capture boundary protocol")
+            rows = db.execute("SELECT after_seq,reason FROM capture_boundaries WHERE run=? "
+                              "ORDER BY after_seq,reason LIMIT ?",(run,limit+1)).fetchall()
+            last = db.execute("SELECT coalesce(max(seq),0) FROM frames WHERE run=?",(run,)).fetchone()[0]
+            if (len(rows)>limit or any(reason not in BOUNDARY_REASONS or not 0<=seq<=last
+                                      for seq,reason in rows)
+                    or [(seq,reason) for seq,reason in rows if reason=="worker_stopped"]
+                       != [(last,"worker_stopped")]):
+                raise ValueError("incomplete capture boundary evidence")
+            return tuple(rows)
 
     def event(self, run, owner, account, event_id, payload):
         encoded = self.encode(payload)
@@ -279,4 +323,12 @@ class Journal:
             raise ValueError("invalid terminal state")
         with closing(self.connect()) as db, db:
             self.authorize(db,run,owner,account,True)
+            if state == "CLOSED":
+                cfg = json.loads(db.execute("SELECT config FROM runs WHERE id=?",(run,)).fetchone()[0])
+                if cfg.get("capture_boundary_protocol") is not None:
+                    last = db.execute("SELECT coalesce(max(seq),0) FROM frames WHERE run=?",(run,)).fetchone()[0]
+                    stopped = db.execute("SELECT after_seq FROM capture_boundaries WHERE run=? "
+                                         "AND reason='worker_stopped'",(run,)).fetchall()
+                    if cfg["capture_boundary_protocol"] != CAPTURE_BOUNDARY_PROTOCOL or stopped != [(last,)]:
+                        raise ValueError("normal close requires final capture boundary")
             db.execute("UPDATE runs SET state=? WHERE id=?",(state,run))

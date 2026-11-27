@@ -147,3 +147,35 @@ def test_replay_applies_same_exhaustion_veto_to_later_quotes(monkeypatch):
     path, = rp.reconstruct("run",cfg,[event],frames)
     assert len(path.quotes) == 3
     assert not any(q.continuation for q in path.quotes)
+
+
+def test_explicit_disconnect_truncates_path_without_sequence_or_epoch_gap(monkeypatch,tmp_path):
+    cfg,event,frames = fixture(monkeypatch)
+    cfg["capture_boundary_protocol"] = 1
+    j = Journal(tmp_path/"boundary.db")
+    run = j.create_run("u","a",cfg)
+    j.append(run,"u","a",[f for f,_ in frames[:5]],
+             admission={f.sequence:a for f,a in frames[:5]})
+    j.event(run,"u","a","signal",event)
+    with pytest.raises(ValueError):
+        j.record_boundary(run,"other","a",5,"feed_disconnected")
+    with pytest.raises(ValueError,match="durable frame prefix"):
+        j.record_boundary(run,"u","a",4,"feed_disconnected")
+    j.record_boundary(run,"u","a",5,"feed_disconnected")
+    j.record_boundary(run,"u","a",5,"feed_disconnected")
+    j.append(run,"u","a",[f for f,_ in frames[5:]],
+             admission={f.sequence:a for f,a in frames[5:]})
+    with pytest.raises(ValueError,match="final capture boundary"):
+        j.close(run,"u","a")
+    j.record_boundary(run,"u","a",7,"worker_stopped")
+    j.close(run,"u","a")
+    assert j.replay_boundaries(run,"u","a") == ((5,"feed_disconnected"),(7,"worker_stopped"))
+    path, = rp.journal_paths(j,run,"u","a")
+    assert [q.time_ms for q in path.quotes] == [500]
+
+
+def test_legacy_boundaries_are_unknown(tmp_path):
+    j = Journal(tmp_path/"legacy-boundary.db")
+    run = j.create_run("u","a",{"settings":{"session_date":"2026-11-27"}})
+    j.close(run,"u","a")
+    assert j.replay_boundaries(run,"u","a") is None

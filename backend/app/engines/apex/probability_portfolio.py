@@ -89,13 +89,19 @@ def load_cohort(journal,runs,owner,account,*,plan_digest=None):
         experiment = require_same(experiment,cfg)
         if plan_digest is not None and cfg.get("research_validation_digest") != plan_digest:
             raise ValueError("validation plan not bound to every run")
+        markers = journal.replay_boundaries(run,owner,account)
+        if plan_digest is not None and markers is None:
+            raise ValueError("frozen validation requires explicit capture boundary evidence")
         day = date.fromisoformat(cfg["settings"]["session_date"])
         if day in days:
             raise ValueError("duplicate session")
         days.add(day)
         if not count or not admitted or unknown or last-first+1 != count:
             raise ValueError("incomplete frame admission or sequence evidence")
-        coverage.append({"session":day.isoformat(),"recorded_frames":count,"admitted_frames":admitted})
+        coverage.append({"session":day.isoformat(),"recorded_frames":count,"admitted_frames":admitted,
+                         "boundary_protocol_recorded":markers is not None,
+                         "observed_disconnects":sum(reason=="feed_disconnected" for _,reason in markers)
+                             if markers is not None else None})
         contracts = {c["token"]:c for c in cfg["contracts"]}
         batch = journal_paths(journal,run,owner,account,all_opportunities=True)
         paths.extend(batch)

@@ -29,3 +29,17 @@ Exit 2 means blocked or not met. None establishes profitability in future
 markets, calibration, or live eligibility. Run configuration binding is
 not independent timestamp attestation. Calendar matching proves the declared
 dates are represented, not uninterrupted capture or full exchange coverage. No broker calls.
+
+
+## Capture continuity protocol
+
+New paper workers record observed disconnect boundaries at the last durable
+consumed frame sequence, and require a final worker-stop boundary before
+normal journal closure. Replay resets active paths and feature/ranking
+history before processing the next frame, even when its epoch and sequence
+appear contiguous. Frozen validation rejects legacy captures without this
+protocol. Use a new experiment ID for new protocol captures; configuration
+fingerprints intentionally distinguish old and new runs. Old runs remain
+available for explicitly limited exploratory replay. A marker is evidence
+of an observed interruption, not proof that all disconnects were observed
+or that exchange capture was complete.
