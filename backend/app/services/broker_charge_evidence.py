@@ -39,3 +39,23 @@ def charge_quote_total(rows, request):
 def binding(client):
     return (getattr(client, "_is_paper", None), str(getattr(client, "_account_id", "") or ""),
             str(getattr(client, "_account_generation", "") or ""))
+
+
+def order_day_matches(order, day, *, require_timestamp=False):
+    """Current orderbook is session scoped; historical fallback needs a date.
+
+    An explicitly provided order timestamp cannot contradict the quote day.
+    Kite's naive order timestamp is exchange-local IST.
+    """
+    from datetime import datetime, timezone, timedelta
+    ist = timezone(timedelta(hours=5,minutes=30))
+    raw = order.get("order_timestamp")
+    if raw is None or raw == "":
+        return not require_timestamp
+    try:
+        parsed = raw if isinstance(raw,datetime) else datetime.fromisoformat(raw)
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=ist)
+        return parsed.astimezone(ist).date().isoformat()==day
+    except (ValueError,TypeError,OverflowError,OSError):
+        return False
