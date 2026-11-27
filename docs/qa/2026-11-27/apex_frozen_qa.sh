@@ -5,7 +5,7 @@ umask 077
 ROOT="/run/media/nageshmadaram/STERLING-CARD/Sterling"
 if [[ -n "${STERLING_ROOT:-}" ]]; then ROOT="$STERLING_ROOT"; fi
 BRANCH="feat/apex-stock-option-scalper"
-PIN="f202f382b75a92d51c6c299abcceca5d59b03c61"
+PIN="62b40e9f7ce46ea283f46eb6de981a9782e168d9"
 MODE="${1:-all}"
 fail() { printf 'BLOCKED: %s\n' "$*" >&2; exit 2; }
 case "$MODE" in
