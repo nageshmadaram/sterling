@@ -256,10 +256,40 @@
     }
   ],
   "overlap": "docs/ai/pending-tracking-updates.md",
-  "scope": "source consolidation only, not test or runtime acceptance",
+  "scope": "Pinned source consolidation plus explicit integration-only remediation overrides; not integrated runtime or economic acceptance.",
   "tracking_ids": [
     "pending:arc-breaker-durable-readback-20261127",
     "pending:snapback-replay-evidence-integrity-20261127",
     "pending:arc-six-workstreams-20261127"
+  ],
+  "integration_overrides": [
+    {
+      "path": "backend/app/services/kite_engine/state.py",
+      "source_sha": "e992228809ee32254b0626718232a34f901e8107",
+      "integrated_sha": "7167eaedd386286408e82081b79bf12e6a00879d",
+      "commit": "c2e581a26e95d46d8881c24b2e69fa5da352da48"
+    },
+    {
+      "path": "backend/tests/services/test_kite_engine_risk_persistence.py",
+      "source_sha": "9977460d24e84a9af736f64f90bb9bc5926046ed",
+      "integrated_sha": "da21ecc69be4501f8d356e4375293d0e222f3a6d",
+      "commit": "d8d7aa8c2ba66bc835902ac7d44dd003c299c3fd"
+    },
+    {
+      "path": "backend/app/services/strategy_execution_attribution.py",
+      "source_sha": "1b4a53a639a78bf14d3695832f6231797b0056ff",
+      "integrated_sha": "8bc0711f2eafbb3b73b908d37c3a1162b8588b8d",
+      "commit": "6c74d484fdedbd5d4533dc93b2a2f39aff17276a"
+    },
+    {
+      "path": "backend/tests/services/test_strategy_execution_attribution.py",
+      "source_sha": "46e30f9fcfdf3a31fd78ea503d2b0c2b3960303b",
+      "integrated_sha": "75edc4ab0078d02b39924c57f4a4d3ab3d46a846",
+      "commit": "27384d9ff48a49b5b8997430bd3df1b88ec5a37f"
+    }
+  ],
+  "integration_only_paths": [
+    "docs/qa/2026-11-27/arc-integrated-batch-verification.md",
+    "docs/qa/2026-11-27/verify_arc_offline.sh"
   ]
 }

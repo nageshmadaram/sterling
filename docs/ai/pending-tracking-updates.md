@@ -886,7 +886,8 @@ Research-only Snapback candidate based on e9267fcd. Strict contract identity and
     "GitHub compare identified 45 unique changed paths, including one append-only documentation overlap.",
     "Integration candidate is source-only; no new runtime tests or production certification.",
     "Integrated Gamma nonnumeric volume repair at source 531ce260: 22/22 isolated source-fragment checks passed (14/22 before), 21 full application cases authored, not run. Candidate path inventory 50/50 and 48 source blobs verified incrementally.",
-    "Integrated drawdown unchanged-assessment and failed RESET persistence retry at source 2d7c30a0: actual isolated extracted-function checks 9/9 after versus 4/9 before, four application cases authored not run; 51 expected paths and 49 non-overlapping source blobs verified incrementally."
+    "Integrated drawdown unchanged-assessment and failed RESET persistence retry at source 2d7c30a0: actual isolated extracted-function checks 9/9 after versus 4/9 before, four application cases authored not run; 51 expected paths and 49 non-overlapping source blobs verified incrementally.",
+    "Consolidated two further source fixes directly in integration; actual isolated checks 20/20 after versus 7/20 before. Four changed source/test blobs are explicit integration overrides, 15 application cases authored not run. Offline runner bash syntax passed; runtime not executed."
   ],
   "reconciliation": "When authenticated tracker is available, find or create matching task and save exact source heads and validation evidence; read back genuine ID."
 }
