@@ -116,7 +116,10 @@ def _storage_health_blocker() -> str:
             return "trading database health returned an invalid result"
         if fault:
             return f"trading database unavailable: {fault.get('error', '')}"
-        return ""
+        # A process with an empty local fault dictionary may still share a
+        # database with a different process whose durable halt write failed.
+        from app.services import storage_fault_witness
+        return storage_fault_witness.blocker()
     except Exception as exc:  # noqa: BLE001 - fail closed on unknown health
         return f"trading database health unreadable ({type(exc).__name__})"
 
