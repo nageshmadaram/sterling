@@ -88,9 +88,11 @@ class Journal:
                 if previous.get("settings", {}).get("session_date") == day:
                     raise ValueError("Apex allows one paper run per account per session")
                 unresolved = self._economic_evidence(db,old_run,previous)["unresolved"]
-                if state != "CLOSED" or unresolved:
-                    ack = db.execute("SELECT digest,next_experiment FROM paper_abandonments WHERE run=?",
-                                     (old_run,)).fetchone()
+                ack = db.execute("SELECT digest,next_experiment FROM paper_abandonments WHERE run=?",
+                                 (old_run,)).fetchone()
+                # An existing acknowledgement remains binding even if modified
+                # evidence now makes the old run appear economically resolved.
+                if state != "CLOSED" or unresolved or ack:
                     if not ack:
                         raise ValueError("Unresolved Apex exposure requires operator reconciliation"
                                          if unresolved else "Previous Apex run requires operator reconciliation")

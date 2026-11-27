@@ -155,3 +155,19 @@ def test_open_and_resolved_runs_cannot_be_abandoned(tmp_path):
     with pytest.raises(ValueError,match="Resolved run"):
         j.abandon_paper_run(run,"u","a",expected_digest=review["digest"],
                            next_experiment="new",reason="Discard incomplete paper experiment")
+
+
+def test_abandonment_digest_remains_binding_even_if_old_run_appears_resolved(tmp_path):
+    j = Journal(tmp_path/"tamper.sqlite")
+    run = j.create_run("u","a",dict(config(),research_experiment_id="old"))
+    j.event(run,"u","a","s",{"kind":"PAPER_SIGNAL","token":100,"signal_sequence":1})
+    j.close(run,"u","a")
+    review = j.inspect_abandonment(run,"u","a")
+    j.abandon_paper_run(run,"u","a",expected_digest=review["digest"],
+                       next_experiment="new",reason="Discard incomplete paper experiment")
+    # Simulate an out-of-band database modification, not a supported operation.
+    with j.connect() as db:
+        db.execute("DELETE FROM events WHERE run=? AND event_id='s'",(run,))
+    assert j.economic_evidence(run,"u","a")["unresolved"] == 0
+    with pytest.raises(ValueError,match="Invalid paper abandonment evidence"):
+        j.create_run("u","a",dict(config("2026-11-30"),research_experiment_id="new"))
