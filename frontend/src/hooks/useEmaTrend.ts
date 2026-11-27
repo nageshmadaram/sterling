@@ -149,6 +149,17 @@ export function useCancelEmaTrendReplay() {
     },
   });
 }
+export function useRetryEmaTrendReplay() {
+  const qc = useQueryClient();
+  const scope = useScope();
+  return useMutation({
+    mutationFn: (id: string) => api.post<EmaTrendReplayRun>(`${EMA_TREND_BASE}/runs/${encodeURIComponent(id)}/retry`, {}),
+    onSuccess: (row) => {
+      qc.setQueryData([...EMA_TREND_KEY, 'run', ...scope.key, row.id], row);
+      return qc.invalidateQueries({ queryKey: [...EMA_TREND_KEY, 'runs', ...scope.key] });
+    },
+  });
+}
 export function useEmaTrendRuns() {
   const scope = useScope();
   return useQuery<{ items: EmaTrendReplayRun[] }>({ queryKey: [...EMA_TREND_KEY, 'runs', ...scope.key],
