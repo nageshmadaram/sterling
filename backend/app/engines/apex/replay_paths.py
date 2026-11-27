@@ -21,6 +21,7 @@ from .adaptive_trail import parse_trail
 from .policy_comparison import Path, compare
 from .scanner import Contract, assess
 from .ranking import Ranking, validate_window
+from .episodes import Episodes
 
 
 def reconstruct(run, config, signals, frames, *, max_frames=200_000,
@@ -42,6 +43,11 @@ def reconstruct(run, config, signals, frames, *, max_frames=200_000,
     boundary_index = 0
     independent = signals is None
     s = config["settings"]
+    path_limit = s.get("max_path",4096)
+    if type(path_limit) is not int or not 1<=path_limit<=4096:
+        raise ValueError("invalid configured path limit")
+    max_quotes = min(max_quotes,path_limit)
+    episode_protocol = config.get("admission_episode_protocol") == 1
     trail = parse_trail(s.get("volatility_trail"))
     protect = s.get("protect_net_point", False)
     rules = parse_rules(s["rules"]) if independent or "rules" in s else None
@@ -92,7 +98,7 @@ def reconstruct(run, config, signals, frames, *, max_frames=200_000,
     active, histories, spots = defaultdict(list), {}, {}
     prev, epoch = None, None
     seen = set()
-    eligible_episode = set()
+    episodes = Episodes()
     spot_tokens = set(stocks.values())
     for count, (frame, admitted) in enumerate(frames, 1):
         if count > max_frames:
@@ -109,7 +115,7 @@ def reconstruct(run, config, signals, frames, *, max_frames=200_000,
             active.clear()
             histories.clear()
             spots.clear()
-            eligible_episode.clear()
+            episodes.clear()
             if ranking is not None:
                 ranking.clear()
         prev, epoch = seq, x.epoch
@@ -139,12 +145,12 @@ def reconstruct(run, config, signals, frames, *, max_frames=200_000,
             candidate = assess(c, x, stock_tokens=stocks, session_date=day,
                 active_epoch=epoch, now_ms=x.received_ms, now_unix_ms=frame.received_unix_ms,
                 max_receipt_age_ms=s["max_age_ms"], max_exchange_age_ms=s["max_exchange_age_ms"],
-                capital_limit=Decimal("1e30") if independent or active.get(token) else Decimal(str(config["capital_inr"])),
-                max_friction_points=Decimal("1e30") if independent or active.get(token) else Decimal(str(s["max_friction"])),
+                capital_limit=Decimal("1e30") if independent or episode_protocol or active.get(token) else Decimal(str(config["capital_inr"])),
+                max_friction_points=Decimal("1e30") if independent or episode_protocol or active.get(token) else Decimal(str(s["max_friction"])),
                 min_lot=s.get("min_lot", 1000))
         except ValueError:
             histories.pop(token, None)
-            eligible_episode.discard(token)
+            episodes.discard(token)
             active.pop(token, None)
             if seq in expected:
                 paths[seq] = []
@@ -187,12 +193,9 @@ def reconstruct(run, config, signals, frames, *, max_frames=200_000,
                      and candidate.capital <= Decimal(str(config["capital_inr"]))
                      and candidate.friction_points <= Decimal(str(s["max_friction"])))
             decision = evaluate(candidate, m, rules) if valid else None
-            if decision is None or not decision.eligible:
-                eligible_episode.discard(token)
-            elif token not in eligible_episode:
+            if episodes.observe(token,decision is not None and decision.eligible):
                 if len(expected) >= max_signals:
                     raise ValueError("signal bound exceeded")
-                eligible_episode.add(token)
                 plan = decision.hypothetical_plan
                 p = Policy(c.lot_size, s["entry_delay_ms"], s["exit_delay_ms"],
                            s["horizon_ms"], s["max_gap_ms"], plan.entry,

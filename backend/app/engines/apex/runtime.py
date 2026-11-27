@@ -18,6 +18,7 @@ from .risk import Risk
 from .scanner import assess
 from .ranking import Ranking, validate_window
 from .paper_gate import PaperGate
+from .episodes import Episodes
 
 
 @dataclass(frozen=True)
@@ -88,6 +89,7 @@ class Runtime:
         self.exit_reasons = {}
         self.ranking = Ranking(settings.ranking_window_ms) if settings.ranking_window_ms is not None else None
         self.rank_clock = None
+        self.episodes = Episodes()
 
     def _count(self, reason):
         self.diagnostics[reason] = self.diagnostics.get(reason,0)+1
@@ -114,6 +116,7 @@ class Runtime:
             events.append(self._settle(token,self.active[token].execution.finish(reason)))
         self.hist.clear()
         self.spots.clear()
+        self.episodes.clear()
         if self.ranking is not None:
             self.ranking.clear()
             self.rank_clock = None
@@ -157,13 +160,14 @@ class Runtime:
                 session_date=s.session_date,active_epoch=x.epoch,
                 now_ms=x.received_ms,now_unix_ms=frame.received_unix_ms,
                 max_receipt_age_ms=s.max_age_ms,max_exchange_age_ms=s.max_exchange_age_ms,
-                capital_limit=Decimal("1e30") if held else self.risk.capital,
-                max_friction_points=Decimal("1e30") if held else s.max_friction,
+                capital_limit=Decimal("1e30"),
+                max_friction_points=Decimal("1e30"),
                 min_lot=s.min_lot)
         except ValueError:
             self.rejected += 1
             self._count("SCANNER_REJECTED")
             self.hist.pop(token,None)
+            self.episodes.discard(token)
             if held:
                 events.extend(self.interrupt("unexecutable_depth"))
             return events
@@ -182,12 +186,15 @@ class Runtime:
                              max_gap_ms=s.max_gap_ms,option_type=c.option_type)
         except (KeyError,ValueError):
             self.hist.pop(token,None)
+        static_valid = (m is not None and candidate.capital <= self.risk.capital
+                        and candidate.friction_points <= s.max_friction)
+        decision = evaluate(candidate,m,s.rules) if static_valid else None
+        eligible = decision is not None and decision.eligible
+        onset = self.episodes.observe(token,eligible)
         rank_info = None
-        if self.ranking is not None and m is not None and candidate.capital <= self.risk.capital and candidate.friction_points <= s.max_friction:
-            # Rank static eligibility even while held; never treat it as capital availability.
-            if evaluate(candidate,m,s.rules).eligible:
-                self.ranking.observe(candidate,m,x.received_ms)
-                rank_info = self.ranking.position(token,x.received_ms)
+        if self.ranking is not None and eligible:
+            self.ranking.observe(candidate,m,x.received_ms)
+            rank_info = self.ranking.position(token,x.received_ms)
         if held:
             path = self.active[token]
             if len(path.quotes) >= s.max_path:
@@ -208,11 +215,17 @@ class Runtime:
         if self.risk.halted:
             self._count("RISK_HALTED")
             return events
-        decision = evaluate(candidate,m,s.rules)
+        if decision is None:
+            self._count("STATIC_CAPITAL_OR_FRICTION")
+            self.rejected += 1
+            return events
         if not decision.eligible:
             self.rejected += 1
             for reason in decision.reasons:
                 self._count(reason)
+            return events
+        if not onset:
+            self._count("CONTINUOUS_ELIGIBLE_EPISODE")
             return events
         if rank_info is not None and rank_info["rank"] != 1:
             self._count("LOWER_RECENT_RANK")

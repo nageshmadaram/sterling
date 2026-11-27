@@ -29,3 +29,19 @@ aggregate digest is persisted with the derived paper gate. Changed evidence
 changes the forward experiment fingerprint and cannot silently reuse the
 same experiment ID. This detects inconsistency, not arbitrary privileged
 database tampering or code provenance.
+
+
+## Admission cohort parity
+
+New workers record admission_episode_protocol=1. Both independent replay
+and paper execution consume one onset per continuously eligible episode,
+including when ranking, probability or capital rejects that onset. No
+late retry within the same episode. Feature histories are maintained
+from executable depth even if static entry affordability or friction
+fails; those constraints remain mandatory for new opportunities.
+Replay respects the configured path length. New protocol captures need
+a new experiment identity. Forward model source capital must equal the
+tested budget to preserve static opportunity eligibility. This does not
+yet establish exact portfolio equivalence: cross-session capital carry,
+same-clock settlement ordering and policy-dependent interruption scope
+remain distinct and need explicit validation.

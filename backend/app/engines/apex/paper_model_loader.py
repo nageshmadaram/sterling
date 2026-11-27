@@ -39,6 +39,8 @@ def check_forward_policy(source,current,plan,settings,risk):
     if (settings.ranking_window_ms is not None)!=c.require_top_rank:
         raise ValueError("forward ranking differs from tested candidate")
     b = plan.budget
+    if Decimal(str(source["capital_inr"])) != b.capital:
+        raise ValueError("source static capital differs from tested portfolio budget")
     if (risk.capital,risk.daily_loss_limit,risk.max_trades,risk.max_positions)!=(
             b.capital,b.daily_loss_limit,b.max_trades,b.max_positions):
         raise ValueError("forward portfolio budget differs from tested candidate")

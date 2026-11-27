@@ -114,6 +114,7 @@ def _load(owner, cfg, live_snapshot=None):
     journal = Journal(path)
     cfg["capture_boundary_protocol"] = CAPTURE_BOUNDARY_PROTOCOL
     cfg["continuation_evidence_protocol"] = 1
+    cfg["admission_episode_protocol"] = 1
     model = load_gate(journal,owner,str(cfg["account"]),cfg,settings,risk)
     rt = Runtime(contracts,cfg["stock_tokens"],settings,risk,probability_gate=model)
     return cfg,rt,journal

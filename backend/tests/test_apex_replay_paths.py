@@ -197,3 +197,46 @@ def test_missing_spot_pair_preserves_unknown_continuation(monkeypatch):
                     quotes=path.quotes,policy=path.policy)
     assert result.status is Status.UNRESOLVED
     assert result.reason == "continuation_unavailable"
+
+
+def test_runtime_and_independent_replay_share_episode_onset(monkeypatch):
+    from datetime import date
+    from app.engines.apex import runtime as live
+    from app.engines.apex.entry import parse_rules
+    from app.engines.apex.risk import Risk
+    from app.engines.apex.paper import Result, Status
+    cfg, frames = independent_fixture(monkeypatch)
+    raw = cfg["settings"]
+    c = rp.Contract(12,"STOCKCE","STOCK","NFO","NFO-OPT","CE",
+                    date(2026,12,29),D("100"),D(".05"),1000)
+    settings = live.Settings(date(2026,11,27),parse_rules(raw["rules"]),
+        200,200,200,D("1"),10,10,1000,D("1"),D("0"),D("10"))
+    rt = live.Runtime({12:c},cfg["stock_tokens"],settings,Risk(D("100000"),D("100000"),10))
+    original = rp.evaluate
+    def decision(*args):
+        return original(*args) if next(decisions) else NS(eligible=False,reasons=("TEST",))
+    decisions = iter([True,True,False,True])
+    monkeypatch.setattr(rp,"evaluate",decision)
+    paths = rp.reconstruct("run",cfg,None,frames)
+    assert [p.signal_sequence for p in paths] == [4,7]
+    decisions = iter([True,True,False,True])
+    for name in ("assess","pair","features","continuation","evaluate"):
+        monkeypatch.setattr(live,name,getattr(rp,name))
+    assert rt.risk.admit(99,"OTHER",D("10000"))
+    events = []
+    for f, admitted in frames:
+        events.extend(rt.consume(f,admit_entries=admitted))
+        if f.sequence == 4:
+            rt.risk.settle(99,Result(Status.NO_FILL,"entry_rejected"))
+    # The first onset was rejected by occupied capacity; later ticks in that
+    # episode must not retry. The next distinct episode is admissible.
+    assert [e["signal_sequence"] for e in events if e["kind"]=="PAPER_SIGNAL"] == [7]
+    assert rt.status()["diagnostics"]["PORTFOLIO_REJECTED"] == 1
+    assert rt.status()["diagnostics"]["CONTINUOUS_ELIGIBLE_EPISODE"] == 1
+
+
+def test_configured_replay_path_limit(monkeypatch):
+    cfg,event,frames = fixture(monkeypatch)
+    cfg["settings"]["max_path"] = 1
+    path, = rp.reconstruct("run",cfg,[event],frames)
+    assert len(path.quotes) == 1
