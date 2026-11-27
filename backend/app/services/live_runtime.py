@@ -482,7 +482,7 @@ def safe_mode_status(service: Any = None) -> dict[str, Any]:
     from app.services.safe_mode import SafeModeTrigger
 
     service = service or _safe_mode_service()
-    state = service.read()
+    state, revision = service.read_with_revision()
     blocking = sorted(set(state.triggers) & SafeModeTrigger.REQUIRES_INVESTIGATION)
     verdict = provably_clean()
     return {
@@ -497,6 +497,7 @@ def safe_mode_status(service: Any = None) -> dict[str, Any]:
         "blocking_triggers": blocking,
         "clean_check": verdict.as_dict(),
         "confirmation_phrase": RESUME_CONFIRMATION,
+        "state_revision": revision,
     }
 
 
@@ -525,6 +526,7 @@ def resume_safe_mode(
     confirm: str,
     reason: str,
     acknowledge_investigation: bool = False,
+    expected_revision: str | None = None,
     service: Any = None,
 ) -> dict[str, Any]:
     """Lift SAFE_MODE at an operator's explicit request.
@@ -546,8 +548,15 @@ def resume_safe_mode(
     if len(reason) < 3:
         raise SafeModeResumeRefused("a reason is required", status_code=400)
 
-    before = service.read()
+    before, revision = service.read_with_revision()
     now = datetime.now(timezone.utc).isoformat()
+    if not expected_revision or revision != expected_revision:
+        _audit(service, {
+            "event": "SAFE_MODE_RESUME_REFUSED", "actor": actor, "reason": reason,
+            "at": now, "triggers": list(before.triggers),
+            "refusal": "missing or stale safety state revision",
+        })
+        raise SafeModeResumeRefused("safety state changed or review revision missing; refresh and review before resuming")
     note = f"{reason} (resumed by {actor} via ops API at {now})"
 
     if not before.active:
@@ -566,9 +575,11 @@ def resume_safe_mode(
                         "the safety state file is missing; confirm you have checked the "
                         "system and send acknowledge_investigation=true"
                     )
-                after = service.initialise(operator_ack=True, note=note)
+                after = service.initialise(operator_ack=True, note=note,
+                                           expected_revision=expected_revision)
             else:
-                after = service.release(operator_ack=bool(acknowledge_investigation), note=note)
+                after = service.release(operator_ack=bool(acknowledge_investigation), note=note,
+                                        expected_revision=expected_revision)
         except SafeModeError as exc:
             raise SafeModeResumeRefused(str(exc)) from exc
         # Another writer may have engaged SAFE_MODE during missing-file recovery.
@@ -1098,11 +1109,12 @@ def live_status() -> dict[str, Any]:
 
     try:
         service = _safe_mode_service()
-        state = service.read()
+        state, revision = service.read_with_revision()
         safe_mode: dict[str, Any] = {
             "state": state.state, "active": state.active,
             "triggers": list(state.triggers), "reason": state.reason,
             "entered_at": state.entered_at, "file_present": service.path.exists(),
+            "state_revision": revision,
         }
     except Exception as exc:  # noqa: BLE001
         safe_mode = {"state": "SAFE_MODE", "active": True,
