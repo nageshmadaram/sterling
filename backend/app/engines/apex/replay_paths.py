@@ -1,0 +1,198 @@
+"""Offline reconstruction of policy-independent Apex paths from terminal journals.
+
+Research only. Reuses causal depth and momentum primitives; no live admission,
+portfolio counterfactual or execution authority. Conservative gaps truncate
+paths instead of inferring quotes across unknown capture health.
+"""
+from collections import defaultdict, deque
+from contextlib import closing
+from datetime import date
+from decimal import Decimal
+import json
+
+from . import PricePlan
+from .entry import continuation
+from .feed import pair
+from .momentum import features
+from .paper import Policy, Quote
+from .policy_comparison import Path, compare
+from .scanner import Contract, assess
+
+
+def reconstruct(run, config, signals, frames, *, max_frames=200_000,
+                max_signals=1000, max_quotes=4096):
+    """Build all original admitted-signal paths, regardless of original exit.
+
+    Inputs are chronological journal rows, not future-selected winners.
+    A missing signal frame or conflicting identity rejects the experiment.
+    Unknown/false admission, epoch changes, gaps, invalid depth or the
+    quote bound end affected paths. An unfinished replay stays unresolved.
+    """
+    for n, cap in ((max_frames, 200_000), (max_signals, 1000), (max_quotes, 4096)):
+        if type(n) is not int or not 1 <= n <= cap:
+            raise ValueError("invalid replay bounds")
+    s = config["settings"]
+    day = date.fromisoformat(s["session_date"])
+    stocks = dict(config["stock_tokens"])
+    contracts = {}
+    for raw in config["contracts"]:
+        row = dict(raw)
+        row["expiry"] = date.fromisoformat(row["expiry"])
+        for k in ("tick", "strike"):
+            row[k] = Decimal(str(row[k]))
+        c = Contract(**row)
+        if c.token in contracts:
+            raise ValueError("duplicate contract")
+        contracts[c.token] = c
+    if not contracts or set(contracts) & set(stocks.values()):
+        raise ValueError("invalid replay universe")
+    expected, paths = {}, {}
+    for event in signals:
+        seq, token = event["signal_sequence"], event["token"]
+        if (type(seq) is not int or seq <= 0 or seq in expected or
+                type(token) is not int or token not in contracts):
+            raise ValueError("invalid or duplicate signal identity")
+        if len(expected) >= max_signals:
+            raise ValueError("signal bound exceeded")
+        c, snap = contracts[token], event["feature_snapshot"]
+        if (snap["version"] != 1 or snap["session"] != day.isoformat()
+                or snap["lot_size"] != c.lot_size or snap["underlying"] != c.underlying
+                or snap["option_type"] != c.option_type):
+            raise ValueError("signal metadata mismatch")
+        plan = PricePlan(Decimal(event["entry_cap"]), c.tick, Decimal(event["initial_stop"]))
+        if plan.first_target != Decimal(event["target"]):
+            raise ValueError("signal target mismatch")
+        p = Policy(c.lot_size, s["entry_delay_ms"], s["exit_delay_ms"],
+                   s["horizon_ms"], s["max_gap_ms"], plan.entry,
+                   Decimal(str(s["trail_distance"])), Decimal(str(s["adverse_points"])),
+                   Decimal(str(s["round_trip_cost_inr"])), s.get("immediate_target", False))
+        expected[seq] = (token, snap, plan, p)
+    active, histories, spots = defaultdict(list), {}, {}
+    prev, epoch = None, None
+    seen = set()
+    spot_tokens = set(stocks.values())
+    for count, (frame, admitted) in enumerate(frames, 1):
+        if count > max_frames:
+            raise ValueError("frame bound exceeded")
+        x, seq = frame.snapshot, frame.sequence
+        token = x.tick.get("instrument_token")
+        if prev is not None and seq <= prev:
+            raise ValueError("nonmonotonic replay sequence")
+        if (prev is not None and seq != prev + 1) or epoch != x.epoch or admitted is not True:
+            active.clear()
+            histories.clear()
+            spots.clear()
+        prev, epoch = seq, x.epoch
+        if seq in expected:
+            t, snap, plan, p = expected[seq]
+            if (t != token or snap["epoch"] != epoch or snap["receipt_ms"] != x.received_ms
+                    or admitted is not True):
+                raise ValueError("signal frame mismatch")
+            seen.add(seq)
+        if admitted is not True:
+            continue
+        if token in spot_tokens:
+            spots[token] = x
+            continue
+        c = contracts.get(token)
+        if c is None:
+            continue
+        # Existing research paths use executable depth without the entry filter.
+        # The entry universe and original signal set are fixed by the journal.
+        try:
+            candidate = assess(c, x, stock_tokens=stocks, session_date=day,
+                active_epoch=epoch, now_ms=x.received_ms, now_unix_ms=frame.received_unix_ms,
+                max_receipt_age_ms=s["max_age_ms"], max_exchange_age_ms=s["max_exchange_age_ms"],
+                capital_limit=Decimal("1e30") if active.get(token) else Decimal(str(config["capital_inr"])),
+                max_friction_points=Decimal("1e30") if active.get(token) else Decimal(str(s["max_friction"])),
+                min_lot=s.get("min_lot", 1000))
+        except ValueError:
+            histories.pop(token, None)
+            active.pop(token, None)
+            if seq in expected:
+                paths[seq] = []
+            continue
+        m = None
+        try:
+            o = pair(candidate, x, spots[stocks[c.underlying]], stock_tokens=stocks,
+                     active_epoch=epoch, now_ms=x.received_ms, now_unix_ms=frame.received_unix_ms,
+                     max_spot_age_ms=s["max_age_ms"], max_exchange_age_ms=s["max_exchange_age_ms"])
+            h = histories.setdefault(token, deque(maxlen=3))
+            if h and not 0 < o.received_ms - h[-1].received_ms <= s["max_gap_ms"]:
+                h.clear()
+            h.append(o)
+            if len(h) == 3:
+                m = features(tuple(h), now_ms=x.received_ms, max_age_ms=s["max_age_ms"],
+                             max_gap_ms=s["max_gap_ms"], option_type=c.option_type)
+        except (KeyError, ValueError):
+            histories.pop(token, None)
+        # Add this quote to every earlier signal on this contract, even if its
+        # original execution has closed. Never append the signal quote itself.
+        for old in tuple(active.get(token, ())):
+            quotes = paths[old]
+            last = quotes[-1].time_ms if quotes else expected[old][1]["receipt_ms"]
+            if len(quotes) >= max_quotes or not 0 < x.received_ms - last <= s["max_gap_ms"]:
+                active[token].remove(old)
+                continue
+            quotes.append(Quote(token, epoch, x.received_ms, candidate.depth.buy_vwap,
+                                candidate.depth.sell_vwap, bool(m is not None and continuation(m))))
+        if seq in expected:
+            paths[seq] = []
+            # Missing or mismatching causal features are not silently approved.
+            snap = expected[seq][1]
+            keys = ("option_bid_change", "underlying_return", "option_velocity",
+                    "acceleration", "spread")
+            if (m is not None and all(getattr(m, k) == Decimal(snap[k]) for k in keys)
+                    and m.volume_delta == snap["volume_delta"]):
+                active[token].append(seq)
+    if seen != expected.keys():
+        raise ValueError("missing originating signal frame")
+    return tuple(Path(f"{run}:{seq}", day, plan, token, snap["epoch"],
+                      snap["receipt_ms"], tuple(paths[seq]), p)
+                 for seq, (token, snap, plan, p) in sorted(expected.items()))
+
+
+def journal_paths(journal, run, owner, account):
+    """Owner/account-scoped terminal run; no sampling or legacy admission inference."""
+    with closing(journal.connect()) as db:
+        db.execute("BEGIN")
+        if journal.authorize(db, run, owner, account) != "CLOSED":
+            raise ValueError("comparison requires a normally closed run")
+        raw = db.execute("SELECT config FROM runs WHERE id=?", (run,)).fetchone()[0]
+        config = json.loads(raw)
+        events = db.execute("SELECT payload FROM events WHERE run=? ORDER BY rowid LIMIT 10001",
+                            (run,)).fetchall()
+        if len(events) > 10000:
+            raise ValueError("event bound exceeded")
+        signals = [e for (v,) in events if (e := json.loads(v)).get("kind") == "PAPER_SIGNAL"]
+    def pages():
+        after = 0
+        while True:
+            page = journal.replay_frames(run, owner, account, after_sequence=after, limit=1000)
+            if not page:
+                break
+            yield from page
+            after = page[-1][0].sequence
+    return reconstruct(run, config, signals, pages())
+
+
+def compare_runs(journal, runs, owner, account, scenarios, *, first_test_day, min_test_sessions):
+    """Compare fixed policies on original signal cohorts, not a portfolio simulation."""
+    runs = tuple(runs)
+    if not 1 <= len(runs) <= 30 or len(set(runs)) != len(runs):
+        raise ValueError("distinct bounded research runs required")
+    paths = []
+    experiment = None
+    for run in runs:
+        with closing(journal.connect()) as db:
+            journal.authorize(db, run, owner, account)
+            cfg = json.loads(db.execute("SELECT config FROM runs WHERE id=?", (run,)).fetchone()[0])
+        key = cfg.get("research_experiment_id")
+        if not isinstance(key, str) or not key.strip() or (experiment is not None and key != experiment):
+            raise ValueError("one predeclared experiment required")
+        experiment = key
+        paths.extend(journal_paths(journal, run, owner, account))
+        if len(paths) > 3000:
+            raise ValueError("comparison signal bound exceeded")
+    return compare(paths, scenarios, first_test_day=first_test_day,
+                   min_test_sessions=min_test_sessions)
