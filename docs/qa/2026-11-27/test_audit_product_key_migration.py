@@ -23,7 +23,7 @@ def fixture():
 
 
 def fill(c,oid,qty,price,ts,product='NRML',delta=0,fee=0,account='a',uid='u',exchange='NFO',cq=None,cv=None):
-    c.execute('INSERT INTO kite_execution_increments VALUES (NULL,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+    c.execute('INSERT INTO kite_execution_increments (id,account_id,uid,symbol,exchange,order_id,side,cumulative_quantity,cumulative_value,signed_quantity,price,fees,realized_delta,exchange_ts_ms,received_ts_ms,raw_json) VALUES (NULL,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
               (account,uid,'OPT',exchange,oid,'BUY' if qty>0 else 'SELL',cq if cq is not None else abs(qty),cv if cv is not None else abs(qty)*price,qty,price,fee,delta,ts,ts,json.dumps({'product':product})))
 
 
@@ -33,7 +33,7 @@ def intent(c,oid,qty,price,product='NRML',side='BUY',state='FILLED',requested=No
 
 
 def inv(c,net,avg,pnl=0,fees=0,flag=0,account='a',uid='u',exchange='NFO'):
-    c.execute('INSERT INTO kite_inventory VALUES (?,?,?,?,?,?,?,?,?)',(account,uid,'OPT',exchange,net,avg,pnl,fees,flag))
+    c.execute('INSERT INTO kite_inventory (account_id,uid,symbol,exchange,net_quantity,average_cost,realized_pnl,fees,reconciliation_required) VALUES (?,?,?,?,?,?,?,?,?)',(account,uid,'OPT',exchange,net,avg,pnl,fees,flag))
 
 
 def report(c):
