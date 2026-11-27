@@ -9,25 +9,32 @@ expected=$1
 py=$2
 out=$3
 [[ $expected =~ ^[0-9a-f]{40}$ ]] || die "exact SHA required"
-[[ $py = /* && -x $py && $out = /* && ! -e $out ]] || die "absolute executable Python and unused evidence path required"
+[[ $py = /* && -x $py && $out = /* && ! -e $out && ! -L $out ]] || die "absolute executable Python and unused evidence path required"
 root=$(git rev-parse --show-toplevel)
 cd "$root"
-[[ $(git rev-parse HEAD) = "$expected" ]] || die "wrong checkout"
-[[ -z $(git status --porcelain) ]] || die "tracked or untracked checkout changes"
-[[ ! -e .env && ! -e backend/.env && ! -e frontend/.env && ! -e frontend/.env.local ]] || die "runtime dotenv present"
+root=$(pwd -P)
+out=$(realpath -m -- "$out")
 case "$out/" in "$root/"*) die "evidence must be outside the checkout";; esac
+[[ ! -e $out && ! -L $out ]] || die "resolved evidence path already exists"
+[[ $(git rev-parse HEAD) = "$expected" ]] || die "wrong checkout"
+[[ -z $(git status --porcelain --untracked-files=all) ]] || die "tracked or untracked checkout changes"
+for f in .env backend/.env frontend/.env frontend/.env.local frontend/.env.production.local frontend/.env.development.local; do
+    [[ ! -e $f && ! -L $f ]] || die "runtime dotenv present: $f"
+done
 [[ -d frontend/node_modules ]] || die "install frontend lock dependencies in this disposable checkout first"
 node=$(command -v node) || die "Node unavailable"
 npm=$(command -v npm) || die "npm unavailable"
-command -v unshare >/dev/null || die "network isolation unavailable"
-command -v ip >/dev/null || die "ip command unavailable"
-unshare -Urn -- bash -c 'ip link set lo up' || die "offline network namespace unavailable; do not run against a live environment"
-mkdir -m 700 "$out"
-mkdir -m 700 "$out/home" "$out/tmp"
+ns=$(command -v unshare) || die "network isolation unavailable"
+ip_bin=$(command -v ip) || die "ip command unavailable"
+bash_bin=$(command -v bash) || die "bash unavailable"
+env_bin=$(command -v env) || die "env unavailable"
+"$ns" -Urn -- "$bash_bin" -c '"$1" link set lo up' _ "$ip_bin" || die "offline network namespace unavailable; do not run against a live environment"
+mkdir -m 700 -- "$out"
+mkdir -m 700 -- "$out/home" "$out/tmp"
 export PATH="$(dirname "$py"):$(dirname "$node"):$(dirname "$npm"):/usr/bin:/bin"
 offline() {
-    unshare -Urn -- bash -c 'ip link set lo up; exec "$@"' _ \
-        env -i PATH="$PATH" HOME="$out/home" TMPDIR="$out/tmp" \
+    "$ns" -Urn -- "$bash_bin" -c '"$1" link set lo up; shift; exec "$@"' _ "$ip_bin" \
+        "$env_bin" -i PATH="$PATH" HOME="$out/home" TMPDIR="$out/tmp" \
         ENVIRONMENT=test PAPER_TRADING=true REAL_PUBLIC_DATA=false \
         DEFAULT_UNDERLYING=NIFTY LOG_LEVEL=WARNING \
         STERLING_UNDER_TEST=1 VITE_API_BASE_URL=http://localhost:8000 "$@"
@@ -38,6 +45,7 @@ import pathlib, sys
 from packaging.requirements import Requirement
 root = pathlib.Path(sys.argv[1])
 assert sys.version_info[:2] == (3, 12), "CPython 3.12 required"
+assert sys.prefix != sys.base_prefix, "dedicated virtualenv required"
 for line in (root / "backend/requirements.lock.txt").read_text().splitlines():
     if not line.strip() or line.lstrip().startswith("#"):
         continue
@@ -59,14 +67,24 @@ run() {
     if (( rc != 0 )); then status=1; fi
 }
 run backend_compile offline "$py" -m compileall -q backend/app
-run backend_tests offline bash -c 'cd backend && "$1" -m pytest tests/ -q --tb=short --junitxml="$2/backend.xml"' _ "$py" "$out"
-run datalake_tests offline bash -c 'PYTHONPATH=.:backend "$1" -m pytest kitelake/tests -q --tb=short --junitxml="$2/datalake.xml"' _ "$py" "$out"
-run release_compatibility offline bash -c 'PYTHONPATH=.:backend "$1" -m pytest scripts/tests/test_frontend_only_promotion.py -q --tb=short' _ "$py"
-run frontend_tests offline bash -c 'cd frontend && npm test -- --run --coverage=false'
-run frontend_build offline bash -c 'cd frontend && npm run build'
+run backend_tests offline "$bash_bin" -c 'cd backend && "$1" -m pytest tests/ -q --tb=short --junitxml="$2/backend.xml"' _ "$py" "$out"
+run datalake_tests offline "$bash_bin" -c 'PYTHONPATH=.:backend "$1" -m pytest kitelake/tests -q --tb=short --junitxml="$2/datalake.xml"' _ "$py" "$out"
+run release_compatibility offline "$bash_bin" -c 'PYTHONPATH=.:backend "$1" -m pytest scripts/tests/test_frontend_only_promotion.py -q --tb=short' _ "$py"
+run frontend_dependencies offline "$bash_bin" -c 'cd frontend && "$1" ls --all' _ "$npm"
+run frontend_typecheck offline "$bash_bin" -c 'cd frontend && ./node_modules/.bin/tsc --noEmit'
+run frontend_tests offline "$bash_bin" -c 'cd frontend && "$1" test -- --run --coverage=false' _ "$npm"
+run frontend_build offline "$bash_bin" -c 'cd frontend && "$1" run build' _ "$npm"
+for xml in backend.xml datalake.xml; do
+    if [[ ! -s $out/$xml ]]; then
+        printf 'missing_receipt_%s\t1\n' "$xml" | tee -a "$out/results.tsv"
+        status=1
+    fi
+done
 (
     cd "$out"
-    sha256sum source-sha.txt results.tsv ./*.log ./*.xml 2>/dev/null || true
-) > "$out/SHA256SUMS"
+    shopt -s nullglob
+    sha256sum -- source-sha.txt results.tsv ./*.log ./*.xml
+) > "$out/SHA256SUMS" || die "evidence checksum creation failed"
+(cd "$out" && sha256sum -c -- SHA256SUMS) || die "evidence checksum verification failed"
 printf 'Evidence: %s\n' "$out"
 exit "$status"

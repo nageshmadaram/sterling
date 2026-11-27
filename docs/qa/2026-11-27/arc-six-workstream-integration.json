@@ -290,6 +290,7 @@
   ],
   "integration_only_paths": [
     "docs/qa/2026-11-27/arc-integrated-batch-verification.md",
-    "docs/qa/2026-11-27/verify_arc_offline.sh"
+    "docs/qa/2026-11-27/verify_arc_offline.sh",
+    "docs/qa/2026-11-27/arc-completion-gates.md"
   ]
 }
