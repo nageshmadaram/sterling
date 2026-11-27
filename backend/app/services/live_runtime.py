@@ -528,11 +528,13 @@ def resume_safe_mode(
     acknowledge_investigation: bool = False,
     expected_revision: str | None = None,
     service: Any = None,
+    source: str = "ops API",
 ) -> dict[str, Any]:
     """Lift SAFE_MODE at an operator's explicit request.
 
     * ``confirm`` must be the confirmation phrase; ``reason`` is required.
-    * An OPERATOR-set safe mode needs nothing more.
+    * Every release requires a matching reviewed revision and clean local checks.
+    * An OPERATOR-set halt does not additionally require investigation acknowledgement.
     * A safe mode caused by an investigation-required trigger (unresolved order,
       missing protection, reconciliation failure, a missing/unreadable safety
       state ...) additionally needs ``acknowledge_investigation=True``: the
@@ -557,7 +559,7 @@ def resume_safe_mode(
             "refusal": "missing or stale safety state revision",
         })
         raise SafeModeResumeRefused("safety state changed or review revision missing; refresh and review before resuming")
-    note = f"{reason} (resumed by {actor} via ops API at {now})"
+    note = f"{reason} (resumed by {actor} via {source} at {now})"
 
     if not before.active:
         return {**before.as_dict(), "resumed": False, "already_normal": True,
@@ -613,6 +615,7 @@ def resume_safe_mode(
         "event": "SAFE_MODE_RESUMED", "actor": actor, "reason": reason, "at": now,
         "triggers": list(before.triggers), "previous_reason": before.reason,
         "acknowledged_investigation": bool(acknowledge_investigation),
+        "source": source,
     })
     log.warning(
         "SAFE_MODE lifted by %s (triggers=%s, acknowledged=%s): %s",
