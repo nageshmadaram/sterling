@@ -500,6 +500,27 @@ def _release_manifest_gate() -> GateResult:
 
 
 def _backup_restore_gate(sha: str) -> GateResult:
+    # Configured recovery uses a freshly restored exact snapshot, not a
+    # mutable receipt or a synthetic PASS. Legacy callers retain their gate.
+    try:
+        from app.core.recovery_store import configured_recovery, latest_materialized_recovery
+        if configured_recovery() is not None:
+            with latest_materialized_recovery() as directory:
+                from tempfile import TemporaryDirectory
+                # The parent scratch is private encrypted operator storage.
+                from app.core.recovery_store import configured_recovery as recovery_config
+                scratch = recovery_config()[1]
+                with TemporaryDirectory(prefix="certification-", dir=scratch) as proof_dir:
+                    return _backup_restore_directory_gate(
+                        sha, directory_override=directory, proof_destination=Path(proof_dir)
+                    )
+    except Exception as exc:
+        return GateResult("backup_restore", UNKNOWN, f"deduplicated recovery unavailable: {exc}")
+    return _backup_restore_directory_gate(sha)
+
+
+def _backup_restore_directory_gate(sha: str, *, directory_override=None,
+                                   proof_destination=None) -> GateResult:
     try:
         from app.core.backup_manifest import (
             MAX_BACKUP_AGE,
@@ -516,7 +537,7 @@ def _backup_restore_gate(sha: str) -> GateResult:
         or os.environ.get("STERLING_SNAPBACK_BACKUP_ROOT")
         or _root() / "backups" / "snapback"
     )
-    directory = latest_backup_dir(backup_root)
+    directory = directory_override if directory_override is not None else latest_backup_dir(backup_root)
     if directory is None:
         return GateResult("backup_restore", FAIL, f"no backup under {backup_root}")
     manifest_file = directory / "manifest.json"
@@ -689,7 +710,8 @@ def _backup_restore_gate(sha: str) -> GateResult:
         try:
             # Re-read the original persisted manifest so the restore verifier
             # enforces provenance checks, including anti-symlink validation.
-            fresh_proof = prove_restore(directory)
+            fresh_proof = (prove_restore(directory) if proof_destination is None
+                           else prove_restore(directory, destination=proof_destination))
         except Exception as exc:  # noqa: BLE001
             return GateResult(
                 "backup_restore",
