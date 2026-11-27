@@ -20,6 +20,7 @@ from .paper import Policy, Quote
 from .adaptive_trail import parse_trail
 from .policy_comparison import Path, compare
 from .scanner import Contract, assess
+from .ranking import Ranking, validate_window
 
 
 def reconstruct(run, config, signals, frames, *, max_frames=200_000,
@@ -39,6 +40,11 @@ def reconstruct(run, config, signals, frames, *, max_frames=200_000,
     trail = parse_trail(s.get("volatility_trail"))
     protect = s.get("protect_net_point", False)
     rules = parse_rules(s["rules"]) if independent or "rules" in s else None
+    window = s.get("ranking_window_ms")
+    validate_window(window,s["max_age_ms"])
+    ranking = Ranking(window) if window is not None else None
+    if ranking is not None and rules is None:
+        raise ValueError("ranking requires explicit rules")
     day = date.fromisoformat(s["session_date"])
     stocks = dict(config["stock_tokens"])
     contracts = {}
@@ -61,7 +67,8 @@ def reconstruct(run, config, signals, frames, *, max_frames=200_000,
             raise ValueError("invalid or duplicate signal identity")
         if len(expected) >= max_signals:
             raise ValueError("signal bound exceeded")
-        c, snap = contracts[token], event["feature_snapshot"]
+        c, snap = contracts[token], dict(event["feature_snapshot"])
+        snap["opportunity_rank"] = event.get("opportunity_rank")
         if (snap["version"] != 1 or snap["session"] != day.isoformat()
                 or snap["lot_size"] != c.lot_size or snap["underlying"] != c.underlying
                 or snap["option_type"] != c.option_type):
@@ -92,6 +99,8 @@ def reconstruct(run, config, signals, frames, *, max_frames=200_000,
             histories.clear()
             spots.clear()
             eligible_episode.clear()
+            if ranking is not None:
+                ranking.clear()
         prev, epoch = seq, x.epoch
         if seq in expected:
             t, snap, plan, p = expected[seq]
@@ -102,11 +111,17 @@ def reconstruct(run, config, signals, frames, *, max_frames=200_000,
         if admitted is not True:
             continue
         if token in spot_tokens:
+            if ranking is not None:
+                for underlying, stock_token in stocks.items():
+                    if token == stock_token:
+                        ranking.invalidate_underlying(underlying)
             spots[token] = x
             continue
         c = contracts.get(token)
         if c is None:
             continue
+        if ranking is not None:
+            ranking.discard(token)
         # Existing research paths use executable depth without the entry filter.
         # The entry universe and original signal set are fixed by the journal.
         try:
@@ -147,6 +162,11 @@ def reconstruct(run, config, signals, frames, *, max_frames=200_000,
                 continue
             quotes.append(Quote(token, epoch, x.received_ms, candidate.depth.buy_vwap,
                                 candidate.depth.sell_vwap, bool(m is not None and continuation(m, rules))))
+        rank_info = None
+        if ranking is not None and m is not None and candidate.capital <= Decimal(str(config["capital_inr"])) and candidate.friction_points <= Decimal(str(s["max_friction"])):
+            if evaluate(candidate,m,rules).eligible:
+                ranking.observe(candidate,m,x.received_ms)
+                rank_info = ranking.position(token,x.received_ms)
         if independent:
             # Opportunity onset is independent of open positions, risk halts,
             # execution outcomes and alternative capital budgets. One event per
@@ -168,7 +188,8 @@ def reconstruct(run, config, signals, frames, *, max_frames=200_000,
                            Decimal(str(s["trail_distance"])), Decimal(str(s["adverse_points"])),
                            Decimal(str(s["round_trip_cost_inr"])), s.get("immediate_target", False),
                            trail, protect)
-                snap = {"receipt_ms": x.received_ms, "epoch": epoch}
+                snap = {"receipt_ms": x.received_ms, "epoch": epoch,
+                        "opportunity_rank":rank_info}
                 expected[seq] = (token, snap, plan, p)
                 seen.add(seq)
                 paths[seq] = []
@@ -180,13 +201,16 @@ def reconstruct(run, config, signals, frames, *, max_frames=200_000,
             snap = expected[seq][1]
             keys = ("option_bid_change", "underlying_return", "option_velocity",
                     "acceleration", "spread")
+            if ranking is not None and rank_info != snap.get("opportunity_rank"):
+                # Ranking metadata is stored at the event level, not in the feature snapshot.
+                continue
             if (m is not None and all(getattr(m, k) == Decimal(snap[k]) for k in keys)
                     and m.volume_delta == snap["volume_delta"]):
                 active[token].append(seq)
     if seen != expected.keys():
         raise ValueError("missing originating signal frame")
     return tuple(Path(f"{run}:{seq}", day, plan, token, snap["epoch"],
-                      snap["receipt_ms"], tuple(paths[seq]), p)
+                      snap["receipt_ms"], tuple(paths[seq]), p, snap.get("opportunity_rank"))
                  for seq, (token, snap, plan, p) in sorted(expected.items()))
 
 

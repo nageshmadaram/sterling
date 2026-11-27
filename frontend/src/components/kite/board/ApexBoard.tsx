@@ -4,7 +4,7 @@ import { api } from '../../../utils/api';
 import { k } from '../../../styles/kiteUI';
 
 type PaperPosition = { token: number; symbol: string; signal_sequence: number; phase: string; reason: string | null; entry: string | null; entry_cap: string; last_bid: string | null; high_water: string | null; desired_stop: string | null; trail_distance: string | null; net_point_floor: string | null; target: string; last_quote_ms: number | null };
-type Runtime = { signals: number; rejected: number; active_paths: number; reserved_positions: number; net_inr: string; halted: boolean; admissions: number; last_sequence: number | null; policy?: { mode: string; protect_net_point: boolean; max_deceleration?: string | null }; diagnostics?: Record<string, number>; exit_reasons?: Record<string, number>; positions?: PaperPosition[] };
+type Runtime = { signals: number; rejected: number; active_paths: number; reserved_positions: number; net_inr: string; halted: boolean; admissions: number; last_sequence: number | null; policy?: { mode: string; protect_net_point: boolean; max_deceleration?: string | null }; ranking?: { window_ms: number; recent_candidates: {token:number;symbol:string;score:string;age_ms:number}[] } | null; diagnostics?: Record<string, number>; exit_reasons?: Record<string, number>; positions?: PaperPosition[] };
 type Capture = { started: boolean; connected?: boolean; dropped?: number; buffered?: number };
 type Status = { phase: string; mode: 'PAPER'; live_execution: false; configured: boolean; run: string | null; error?: string | null; runtime: Runtime | null; capture: Capture | null };
 type Event = { kind: string; token: number; symbol?: string; signal_sequence: number; status?: string; reason?: string; entry?: string; exit?: string; entry_cap?: string; initial_stop?: string; target?: string; net_inr?: string | null };
@@ -69,6 +69,12 @@ export function ApexBoard() {
         <p style={{color:k.dim,marginBottom:0}}>Latest decision: {p.reason?.replaceAll('_',' ')??'Waiting for entry observation'}</p>
       </article>):<p style={{color:k.dim}}>No active simulated position.</p>}
       <p style={{color:k.dim,marginBottom:0}}>Stops are desired research levels, not broker orders. Unresolved reservations may remain after a path ends.</p>
+    </section>}
+    {rt?.ranking&&<section aria-label="Recent opportunity ranking" style={{border:'1px solid '+k.border,padding:10,marginBottom:12}}>
+      <h3 style={{fontSize:13,margin:'0 0 8px'}}>Recent eligible candidates · {rt.ranking.window_ms} ms window</h3>
+      {rt.ranking.recent_candidates.map((r,i)=><div key={r.token} style={{display:'flex',justifyContent:'space-between',gap:8,padding:'4px 0'}}><span>{i+1}. {r.symbol}</span><span>{Number(r.score).toFixed(2)} /s · {r.age_ms} ms</span></div>)}
+      {!rt.ranking.recent_candidates.length&&<p>No recent eligible candidates.</p>}
+      <p style={{color:k.dim,marginBottom:0}}>Velocity / executable friction, not a probability. Ages relative to latest processed capture, not wall clock. Only the current top-ranked observation may enter; portfolio checks still apply.</p>
     </section>}
     {rt&&<section aria-label="Strategy decision diagnostics" style={{border:'1px solid '+k.border,padding:10,marginBottom:12}}>
       <h3 style={{fontSize:13,margin:'0 0 8px'}}>Decision intelligence · paper mode</h3>

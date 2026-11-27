@@ -20,6 +20,7 @@ class Path:
     signal_ms: int
     quotes: tuple[Quote, ...]
     policy: Policy
+    opportunity_rank: dict | None = None
 
 
 @dataclass(frozen=True)
@@ -33,6 +34,7 @@ class Scenario:
     additional_exit_delay_ms: int = 0
     volatility_trail: VolatilityTrail | None = None
     protect_net_point: bool = False
+    require_top_rank: bool = False
 
     def __post_init__(self):
         if not self.name or type(self.immediate_target) is not bool:
@@ -42,6 +44,8 @@ class Scenario:
                 raise ValueError("invalid scenario price or cost")
         if self.trail_distance == 0:
             raise ValueError("invalid trail")
+        if type(self.require_top_rank) is not bool:
+            raise ValueError("invalid ranking gate")
         if type(self.protect_net_point) is not bool:
             raise ValueError("invalid net protection flag")
         if self.volatility_trail is not None and (
@@ -68,7 +72,20 @@ def scenario_policy(path, scenario):
                 exit_delay_ms=p.exit_delay_ms + scenario.additional_exit_delay_ms)
 
 
+def rank_admitted(path, scenario):
+    if not scenario.require_top_rank:
+        return True
+    r = path.opportunity_rank
+    if not isinstance(r, dict) or type(r.get("rank")) is not int or type(r.get("peers")) is not int or not 1 <= r["rank"] <= r["peers"]:
+        raise ValueError("missing or invalid ranking evidence")
+    return r["rank"] == 1
+
+
 def _trial(path, scenario):
+    if not rank_admitted(path,scenario):
+        # A deliberate policy abstention is not an execution nonfill.
+        # Per-signal metrics keep the original cohort denominator.
+        return Trial(path.session,path.identity,"NO_FILL",None,None)
     p = scenario_policy(path, scenario)
     r = replay(path.plan, token=path.token, epoch=path.epoch, signal_ms=path.signal_ms,
                quotes=path.quotes, policy=p)

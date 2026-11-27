@@ -16,6 +16,7 @@ from .labels import Mark, first_passage
 from .paper import Execution, Policy, Quote
 from .risk import Risk
 from .scanner import assess
+from .ranking import Ranking, validate_window
 
 
 @dataclass(frozen=True)
@@ -37,6 +38,7 @@ class Settings:
     max_path: int = 4096
     volatility_trail: VolatilityTrail | None = None
     protect_net_point: bool = False
+    ranking_window_ms: int | None = None
 
     def __post_init__(self):
         for v in (self.max_age_ms,self.max_exchange_age_ms,self.max_gap_ms,
@@ -44,6 +46,7 @@ class Settings:
                   self.min_lot,self.max_path):
             if type(v) is not int or v <= 0:
                 raise ValueError("invalid runtime limits")
+        validate_window(self.ranking_window_ms,self.max_age_ms)
         if self.max_path > 4096:
             raise ValueError("unbounded replay path")
         Policy(1,self.entry_delay_ms,self.exit_delay_ms,self.horizon_ms,
@@ -78,6 +81,8 @@ class Runtime:
         self.rejected, self.signals = 0,0
         self.diagnostics = {}
         self.exit_reasons = {}
+        self.ranking = Ranking(settings.ranking_window_ms) if settings.ranking_window_ms is not None else None
+        self.rank_clock = None
 
     def _count(self, reason):
         self.diagnostics[reason] = self.diagnostics.get(reason,0)+1
@@ -104,6 +109,9 @@ class Runtime:
             events.append(self._settle(token,self.active[token].execution.finish(reason)))
         self.hist.clear()
         self.spots.clear()
+        if self.ranking is not None:
+            self.ranking.clear()
+            self.rank_clock = None
         return events
 
     def consume(self, frame, *, admit_entries: bool):
@@ -123,7 +131,13 @@ class Runtime:
             self._count("CAPTURE_NOT_ADMITTED")
             events.extend(self.interrupt("capture_not_admitted"))
             return events
+        if self.ranking is not None:
+            self.rank_clock = x.received_ms
         if token in self.stocks.values():
+            if self.ranking is not None:
+                for underlying, stock_token in self.stocks.items():
+                    if token == stock_token:
+                        self.ranking.invalidate_underlying(underlying)
             self.spots[token] = x
             return events
         c = self.contracts.get(token)
@@ -131,6 +145,8 @@ class Runtime:
             return events
         s = self.s
         held = token in self.active
+        if self.ranking is not None:
+            self.ranking.discard(token)
         try:
             candidate = assess(c,x,stock_tokens=self.stocks,
                 session_date=s.session_date,active_epoch=x.epoch,
@@ -161,6 +177,12 @@ class Runtime:
                              max_gap_ms=s.max_gap_ms,option_type=c.option_type)
         except (KeyError,ValueError):
             self.hist.pop(token,None)
+        rank_info = None
+        if self.ranking is not None and m is not None and candidate.capital <= self.risk.capital and candidate.friction_points <= s.max_friction:
+            # Rank static eligibility even while held; never treat it as capital availability.
+            if evaluate(candidate,m,s.rules).eligible:
+                self.ranking.observe(candidate,m,x.received_ms)
+                rank_info = self.ranking.position(token,x.received_ms)
         if held:
             path = self.active[token]
             if len(path.quotes) >= s.max_path:
@@ -187,6 +209,10 @@ class Runtime:
             for reason in decision.reasons:
                 self._count(reason)
             return events
+        if rank_info is not None and rank_info["rank"] != 1:
+            self._count("LOWER_RECENT_RANK")
+            self.rejected += 1
+            return events
         plan = decision.hypothetical_plan
         p = s.policy(c.lot_size,plan.entry)
         reserve = plan.entry*c.lot_size+s.round_trip_cost_inr
@@ -201,6 +227,7 @@ class Runtime:
         events.append({"kind":"PAPER_SIGNAL","token":token,"symbol":c.symbol,
                        "signal_sequence":frame.sequence,"entry_cap":str(plan.entry),
                        "initial_stop":str(plan.initial_stop),"target":str(plan.first_target),
+                       "opportunity_rank":rank_info,
                        "feature_snapshot":{"version":1,"session":s.session_date.isoformat(),
                            "epoch":x.epoch,"receipt_ms":x.received_ms,
                            "option_type":c.option_type,"underlying":c.underlying,
@@ -222,6 +249,11 @@ class Runtime:
                           "max_deceleration":str(self.s.rules.max_deceleration)
                               if self.s.rules.max_deceleration is not None else None},
                 "diagnostics":dict(self.diagnostics),"exit_reasons":dict(self.exit_reasons),
+                "ranking":{"window_ms":self.s.ranking_window_ms,
+                    "recent_candidates":[{"token":r.token,"symbol":self.contracts[r.token].symbol,
+                        "score":str(r.score),"age_ms":self.rank_clock-r.received_ms}
+                        for r in self.ranking.ordered(self.rank_clock)[:10]]}
+                    if self.ranking is not None and self.rank_clock is not None else None,
                 "positions":[{"token":token,"symbol":self.contracts[token].symbol,
                               "signal_sequence":path.sequence,
                               **path.execution.snapshot()}

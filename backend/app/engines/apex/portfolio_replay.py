@@ -14,7 +14,7 @@ import json
 from .experiment import require_same
 
 from .paper import Execution, Status, evidence_status
-from .policy_comparison import Path, Scenario, scenario_policy
+from .policy_comparison import Path, Scenario, scenario_policy, rank_admitted
 from .risk import Risk
 from .replay_paths import journal_paths
 
@@ -120,6 +120,9 @@ def simulate(paths, underlyings, scenario: Scenario, budget: Budget, *, sessions
             reserve = path.plan.entry * policy.quantity + policy.round_trip_cost_inr
             item = {"identity":path.identity,"status":"RISK_REJECTED","net_inr":None}
             ledger.append(item)
+            if not rank_admitted(path,scenario):
+                item["status"] = "RANK_REJECTED"
+                continue
             if not risk.admit(path.token,underlyings[path.identity],reserve):
                 continue
             item["reserved_inr"] = str(reserve)
@@ -143,6 +146,7 @@ def simulate(paths, underlyings, scenario: Scenario, budget: Budget, *, sessions
     return {"scenario":scenario.name,"original_signals":len(paths),
             "admissions":sum(d["admissions"] for d in daily),
             "risk_rejections":sum(x["status"] == "RISK_REJECTED" for x in ledger),
+            "rank_rejections":sum(x["status"] == "RANK_REJECTED" for x in ledger),
             "closed":sum(x["status"] == "CLOSED" for x in ledger),
             "unresolved":sum(x["status"] == "UNRESOLVED" for x in ledger),
             "observed_net_inr":str(total),"complete_net_inr":str(total) if complete else None,
