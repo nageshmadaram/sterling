@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 
-from .entry import Rules, evaluate, continuation
+from .entry import Rules, evaluate, continuation, exhausted
 from .adaptive_trail import VolatilityTrail
 from .feed import pair
 from .momentum import features
@@ -165,9 +165,11 @@ class Runtime:
             path = self.active[token]
             if len(path.quotes) >= s.max_path:
                 return events+self.interrupt("path_limit")
+            if m is not None and exhausted(m, s.rules):
+                self._count("HELD_MOMENTUM_EXHAUSTION")
             quote = Quote(token,x.epoch,x.received_ms,candidate.depth.buy_vwap,
                           candidate.depth.sell_vwap,
-                          bool(admit_entries and m is not None and continuation(m)))
+                          bool(admit_entries and m is not None and continuation(m, s.rules)))
             path.quotes.append(quote)
             r = path.execution.advance(quote)
             if r is not None:
@@ -216,7 +218,9 @@ class Runtime:
                 "admissions":self.risk.trades,"last_sequence":self.last_seq,
                 "policy":{"mode":"IMMEDIATE_TARGET" if self.s.immediate_target else
                           "VOLATILITY_TRAIL" if self.s.volatility_trail else "FIXED_TRAIL",
-                          "protect_net_point":self.s.protect_net_point},
+                          "protect_net_point":self.s.protect_net_point,
+                          "max_deceleration":str(self.s.rules.max_deceleration)
+                              if self.s.rules.max_deceleration is not None else None},
                 "diagnostics":dict(self.diagnostics),"exit_reasons":dict(self.exit_reasons),
                 "positions":[{"token":token,"symbol":self.contracts[token].symbol,
                               "signal_sequence":path.sequence,

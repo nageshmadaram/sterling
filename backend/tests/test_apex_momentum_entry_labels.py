@@ -95,3 +95,28 @@ def test_evidence_does_not_hide_missing_data():
     assert e.observed_rate == D(".5")
     assert e.worst_case_rate == D(1)/3
     assert e.best_case_rate == D(2)/3
+
+
+def test_optional_deceleration_veto_is_causal_and_preserves_baseline():
+    c, s, args = fixtures()
+    candidate = assess(c, s, **args)
+    rules = Rules(D(".5"), D(".001"), 100, D(".10"), D(".50"), D("1000"), D(".5"))
+    m = replace(momentum(), acceleration=D("-3"))
+    assert continuation(m)
+    assert evaluate(candidate, m, rules).eligible
+    strict = replace(rules, max_deceleration=D("2"))
+    assert not continuation(m, strict)
+    assert "MOMENTUM_EXHAUSTION" in evaluate(candidate,m,strict).reasons
+    assert continuation(replace(m,acceleration=D("-2")),strict)
+    with pytest.raises(ValueError):
+        replace(rules,max_deceleration=D("0"))
+
+
+def test_parse_rules_preserves_optional_setting():
+    from app.engines.apex.entry import parse_rules
+    raw = dict(min_velocity=".5",min_underlying_return=".001",min_volume_delta=100,
+               max_spread=".1",max_chase_points=".5",max_loss_inr="1000",stop_points=".5")
+    assert parse_rules(raw).max_deceleration is None
+    assert parse_rules(dict(raw,max_deceleration="2")).max_deceleration == D("2")
+    with pytest.raises(ValueError):
+        parse_rules(dict(raw,max_deceleration="NaN"))

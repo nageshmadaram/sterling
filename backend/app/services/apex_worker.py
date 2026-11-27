@@ -12,7 +12,7 @@ from decimal import Decimal
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from app.engines.apex.entry import Rules
+from app.engines.apex.entry import parse_rules
 from app.engines.apex.adaptive_trail import parse_trail
 from app.engines.apex.journal import Journal
 from app.engines.apex.risk import Risk
@@ -60,11 +60,7 @@ def _load(owner, cfg, live_snapshot=None):
     s["session_date"] = date.fromisoformat(s["session_date"])
     if s["session_date"] != datetime.now(IST).date():
         raise ValueError("instrument universe is not current for this session")
-    r = dict(s["rules"])
-    for k in ("min_velocity","min_underlying_return","max_spread",
-              "max_chase_points","max_loss_inr","stop_points"):
-        r[k] = Decimal(str(r[k]))
-    s["rules"] = Rules(**r)
+    s["rules"] = parse_rules(s["rules"])
     for k in ("max_friction","trail_distance","adverse_points","round_trip_cost_inr"):
         s[k] = Decimal(str(s[k]))
     s["volatility_trail"] = parse_trail(s.get("volatility_trail"))

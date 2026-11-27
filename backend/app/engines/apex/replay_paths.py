@@ -13,7 +13,7 @@ import json
 from .experiment import require_same
 
 from . import PricePlan
-from .entry import Rules, continuation, evaluate
+from .entry import continuation, evaluate, parse_rules
 from .feed import pair
 from .momentum import features
 from .paper import Policy, Quote
@@ -38,13 +38,7 @@ def reconstruct(run, config, signals, frames, *, max_frames=200_000,
     s = config["settings"]
     trail = parse_trail(s.get("volatility_trail"))
     protect = s.get("protect_net_point", False)
-    rules = None
-    if independent:
-        raw_rules = dict(s["rules"])
-        for k in ("min_velocity", "min_underlying_return", "max_spread",
-                  "max_chase_points", "max_loss_inr", "stop_points"):
-            raw_rules[k] = Decimal(str(raw_rules[k]))
-        rules = Rules(**raw_rules)
+    rules = parse_rules(s["rules"]) if independent or "rules" in s else None
     day = date.fromisoformat(s["session_date"])
     stocks = dict(config["stock_tokens"])
     contracts = {}
@@ -152,7 +146,7 @@ def reconstruct(run, config, signals, frames, *, max_frames=200_000,
                 active[token].remove(old)
                 continue
             quotes.append(Quote(token, epoch, x.received_ms, candidate.depth.buy_vwap,
-                                candidate.depth.sell_vwap, bool(m is not None and continuation(m))))
+                                candidate.depth.sell_vwap, bool(m is not None and continuation(m, rules))))
         if independent:
             # Opportunity onset is independent of open positions, risk halts,
             # execution outcomes and alternative capital budgets. One event per

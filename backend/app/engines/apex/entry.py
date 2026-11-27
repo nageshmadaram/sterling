@@ -20,6 +20,7 @@ class Rules:
     max_chase_points: Decimal
     max_loss_inr: Decimal
     stop_points: Decimal
+    max_deceleration: Decimal | None = None
 
     def __post_init__(self):
         for value in (self.min_velocity, self.min_underlying_return,
@@ -28,6 +29,22 @@ class Rules:
             _positive(value)
         if type(self.min_volume_delta) is not int or self.min_volume_delta <= 0:
             raise ValueError("invalid volume threshold")
+        if self.max_deceleration is not None:
+            _positive(self.max_deceleration)
+
+
+def parse_rules(raw):
+    """Decode the same experiment rules for the paper worker and replay."""
+    values = dict(raw)
+    for k in ("min_velocity", "min_underlying_return", "max_spread",
+              "max_chase_points", "max_loss_inr", "stop_points", "max_deceleration"):
+        if k == "max_deceleration" and values.get(k) is None:
+            continue
+        try:
+            values[k] = Decimal(str(values[k]))
+        except ArithmeticError as exc:
+            raise ValueError("invalid entry threshold") from exc
+    return Rules(**values)
 
 
 @dataclass(frozen=True)
@@ -40,9 +57,15 @@ class EntryDecision:
         return not self.reasons and self.hypothetical_plan is not None
 
 
-def continuation(m: Momentum) -> bool:
-    """Baseline early invalidation; compare with other policies on held-out data."""
-    return m.option_velocity > 0 and m.underlying_return > 0
+def exhausted(m: Momentum, rules: Rules | None = None) -> bool:
+    """Optional causal deceleration veto in premium points per second squared."""
+    return (rules is not None and rules.max_deceleration is not None
+            and m.acceleration < -rules.max_deceleration)
+
+
+def continuation(m: Momentum, rules: Rules | None = None) -> bool:
+    """Retain baseline unless an explicit exhaustion threshold is configured."""
+    return m.option_velocity > 0 and m.underlying_return > 0 and not exhausted(m, rules)
 
 
 def evaluate(candidate: Candidate, m: Momentum, rules: Rules) -> EntryDecision:
@@ -50,6 +73,8 @@ def evaluate(candidate: Candidate, m: Momentum, rules: Rules) -> EntryDecision:
     reasons = []
     if m.option_velocity < rules.min_velocity:
         reasons.append("VELOCITY")
+    if exhausted(m, rules):
+        reasons.append("MOMENTUM_EXHAUSTION")
     if m.underlying_return < rules.min_underlying_return:
         reasons.append("UNDERLYING")
     if m.volume_delta < rules.min_volume_delta:

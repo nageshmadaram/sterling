@@ -33,7 +33,7 @@ def fixture(monkeypatch):
     monkeypatch.setattr(rp, "assess", lambda *a, **k: NS(depth=NS(buy_vwap=D("10.05"), sell_vwap=D("10"))))
     monkeypatch.setattr(rp, "pair", lambda c, x, spot, **k: NS(received_ms=x.received_ms))
     monkeypatch.setattr(rp, "features", lambda *a, **k: NS(**m))
-    monkeypatch.setattr(rp, "continuation", lambda m: True)
+    monkeypatch.setattr(rp, "continuation", lambda m, rules=None: True)
     frames = [(Frame(i, 10000+i*100, Snapshot({"instrument_token": 10 if i == 1 else 12}, i*100, 1)), True)
               for i in range(1, 8)]
     return config, event, frames
@@ -128,3 +128,22 @@ def test_independent_cohort_does_not_infer_unknown_admission(monkeypatch):
     cfg, frames = independent_fixture(monkeypatch)
     frames[3] = (frames[3][0], None)
     assert rp.reconstruct("run",cfg,None,frames) == ()
+
+
+def test_replay_applies_same_exhaustion_veto_to_later_quotes(monkeypatch):
+    from app.engines.apex.entry import continuation
+    cfg,event,frames = fixture(monkeypatch)
+    cfg["settings"]["rules"] = dict(min_velocity=".5",min_underlying_return=".001",
+        min_volume_delta=100,max_spread=".1",max_chase_points=".5",
+        max_loss_inr="1000",stop_points=".5",max_deceleration="2")
+    original = rp.features
+    def features(rows, **kwargs):
+        m = original(rows, **kwargs)
+        if kwargs["now_ms"] >= 500:
+            m.acceleration = D("-3")
+        return m
+    monkeypatch.setattr(rp,"features",features)
+    monkeypatch.setattr(rp,"continuation",continuation)
+    path, = rp.reconstruct("run",cfg,[event],frames)
+    assert len(path.quotes) == 3
+    assert not any(q.continuation for q in path.quotes)

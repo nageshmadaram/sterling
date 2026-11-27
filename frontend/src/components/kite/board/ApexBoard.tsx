@@ -4,7 +4,7 @@ import { api } from '../../../utils/api';
 import { k } from '../../../styles/kiteUI';
 
 type PaperPosition = { token: number; symbol: string; signal_sequence: number; phase: string; reason: string | null; entry: string | null; entry_cap: string; last_bid: string | null; high_water: string | null; desired_stop: string | null; trail_distance: string | null; net_point_floor: string | null; target: string; last_quote_ms: number | null };
-type Runtime = { signals: number; rejected: number; active_paths: number; reserved_positions: number; net_inr: string; halted: boolean; admissions: number; last_sequence: number | null; policy?: { mode: string; protect_net_point: boolean }; diagnostics?: Record<string, number>; exit_reasons?: Record<string, number>; positions?: PaperPosition[] };
+type Runtime = { signals: number; rejected: number; active_paths: number; reserved_positions: number; net_inr: string; halted: boolean; admissions: number; last_sequence: number | null; policy?: { mode: string; protect_net_point: boolean; max_deceleration?: string | null }; diagnostics?: Record<string, number>; exit_reasons?: Record<string, number>; positions?: PaperPosition[] };
 type Capture = { started: boolean; connected?: boolean; dropped?: number; buffered?: number };
 type Status = { phase: string; mode: 'PAPER'; live_execution: false; configured: boolean; run: string | null; error?: string | null; runtime: Runtime | null; capture: Capture | null };
 type Event = { kind: string; token: number; symbol?: string; signal_sequence: number; status?: string; reason?: string; entry?: string; exit?: string; entry_cap?: string; initial_stop?: string; target?: string; net_inr?: string | null };
@@ -72,7 +72,7 @@ export function ApexBoard() {
     </section>}
     {rt&&<section aria-label="Strategy decision diagnostics" style={{border:'1px solid '+k.border,padding:10,marginBottom:12}}>
       <h3 style={{fontSize:13,margin:'0 0 8px'}}>Decision intelligence · paper mode</h3>
-      <p style={{margin:'0 0 8px'}}>Exit policy: {rt.policy?.mode.replaceAll('_',' ')??'Unknown'} · Net-point protection: {rt.policy?.protect_net_point?'Requested when feasible':'Off'}</p>
+      <p style={{margin:'0 0 8px'}}>Exit policy: {rt.policy?.mode.replaceAll('_',' ')??'Unknown'} · Net-point protection: {rt.policy?.protect_net_point?'Requested when feasible':'Off'} · Exhaustion veto: {rt.policy?.max_deceleration!=null?rt.policy.max_deceleration+' pts/s²':'Off'}</p>
       {([
         ['Entry and capture diagnostics',rt.diagnostics],
         ['Terminal execution reasons',rt.exit_reasons]
