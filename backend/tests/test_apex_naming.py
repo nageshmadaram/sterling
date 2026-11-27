@@ -23,15 +23,57 @@ def test_apex_env_compatibility(monkeypatch, suffix):
     assert worker._apex_env(suffix) == "/different/path"
 
 
-def test_routes_share_handlers_and_legacy_is_hidden():
-    canonical = {r.path.removeprefix("/apex"): r for r in apex_router.routes}
-    legacy = {r.path.removeprefix("/pointguard"): r for r in router.routes}
-    assert set(canonical) == set(legacy) == {"/status", "/report", "/start", "/stop", "/validation"}
-    for path, route in canonical.items():
-        alias = legacy[path]
-        assert route.endpoint is alias.endpoint
-        assert route.methods == alias.methods
-        assert route.include_in_schema
-        assert not alias.include_in_schema
-        assert route.dependant.dependencies
-        assert [d.call for d in route.dependant.dependencies] == [d.call for d in alias.dependant.dependencies]
+def test_routes_share_handlers_and_legacy_is_hidden(monkeypatch):
+    # FastAPI may represent nested routers lazily. Verify the public routing
+    # and authorization contract rather than depending on app.routes internals.
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from app.core.auth import UserContext, get_current_user
+
+    app = FastAPI()
+    app.include_router(apex_router)
+    app.include_router(router)
+    methods = {"status":"get","report":"get","start":"post","stop":"post","validation":"post"}
+    schema = app.openapi()["paths"]
+    assert set(schema) == {"/apex/"+name for name in methods}
+    for name, method in methods.items():
+        assert set(schema["/apex/"+name]) == {method}
+
+    calls = []
+    def handler(name):
+        def call(owner):
+            calls.append((name,owner))
+            return {"handler":name,"owner":owner}
+        if name == "status":
+            return call
+        async def async_call(owner):
+            return call(owner)
+        return async_call
+
+    for name in methods:
+        monkeypatch.setattr(worker,name,handler(name))
+
+    identity = UserContext(user_id="test-owner",role="user")
+    app.dependency_overrides[get_current_user] = lambda: identity
+    with TestClient(app) as client:
+        for prefix in ("/apex","/pointguard"):
+            for name, method in methods.items():
+                response = client.request(method.upper(),prefix+"/"+name)
+                assert response.status_code == 403
+        assert calls == []
+
+        identity = UserContext(user_id="test-owner",role="admin")
+        for prefix in ("/apex","/pointguard"):
+            for name, method in methods.items():
+                response = client.request(method.upper(),prefix+"/"+name)
+                assert response.status_code == 200
+                assert response.json() == {"handler":name,"owner":"test-owner"}
+        assert calls == [(name,"test-owner") for _ in range(2) for name in methods]
+
+        identity = UserContext(user_id="virtual-tenant",role="admin",
+                               view="simulation",owner_uid="real-owner")
+        for prefix in ("/apex","/pointguard"):
+            for name, method in methods.items():
+                response = client.request(method.upper(),prefix+"/"+name)
+                assert response.status_code == 200
+                assert response.json() == {"handler":name,"owner":"real-owner"}
