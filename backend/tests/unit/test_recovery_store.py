@@ -29,6 +29,7 @@ def test_import_preserves_source_and_requires_exact_restored_bytes(tmp_path, mon
     source, repo, scratch, password = _setup(tmp_path)
     snapshot_id = "a" * 64
     proof_paths = []
+    monkeypatch.setattr(store, "_encrypted_scratch", store._private)
     monkeypatch.setattr(store, "_proof", lambda path, work: proof_paths.append(path))
 
     def restic(repository, password_file, *args):
@@ -80,3 +81,20 @@ def test_insecure_password_permissions_are_refused(tmp_path):
     password.chmod(0o644)
     with pytest.raises(ValueError, match="private"):
         store.import_snapshot(source, repo, scratch, password)
+
+
+def test_partial_configuration_never_falls_back(monkeypatch):
+    for key in ("STERLING_RECOVERY_REPOSITORY", "STERLING_RECOVERY_SCRATCH",
+                "STERLING_RECOVERY_PASSWORD_FILE"):
+        monkeypatch.delenv(key, raising=False)
+    assert store.configured_recovery() is None
+    monkeypatch.setenv("STERLING_RECOVERY_REPOSITORY", "/not-configured")
+    with pytest.raises(ValueError, match="Incomplete"):
+        store.configured_recovery()
+
+
+def test_concurrent_capture_refused(tmp_path):
+    with store.capture_lock(tmp_path):
+        with pytest.raises(RuntimeError, match="Another"):
+            with store.capture_lock(tmp_path):
+                pytest.fail("second lock unexpectedly acquired")
