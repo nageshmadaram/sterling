@@ -82,6 +82,7 @@ def _jobs(uid: str, account: str) -> list[dict]:
                 transaction_type=row["side"], quantity=row["observed_quantity"],
                 average_price=float(row["observed_value"]) / row["observed_quantity"],
                 product=str(payload.get("product") or ""), day=day, ledger=False)
+        from app.services.gamma_fee_settlement import terminal_exit_costed
         prefix = f"gamma-unwind:{account}:"
         rows = conn.execute("SELECT event_key,day_iso FROM kite_realized_pnl_events WHERE uid=? AND day_iso=?",
                             (uid, day)).fetchall()
@@ -90,14 +91,19 @@ def _jobs(uid: str, account: str) -> list[dict]:
             if not key.startswith(prefix):
                 continue
             oid = key[len(prefix):]
-            fee_prefix = f"broker-fees:{account}:{oid}:"
-            if not conn.execute("SELECT 1 FROM kite_realized_pnl_events WHERE uid=? AND substr(event_key,1,?)=?",
-                                (uid, len(fee_prefix), fee_prefix)).fetchone():
-                if conn.execute("""SELECT 1 FROM kite_execution_increments
-                        WHERE uid=? AND account_id=? AND order_id=? LIMIT 1""",
-                        (uid,account,oid)).fetchone():
-                    raise ValueError("fee_accounting_path_overlap")
-                jobs.setdefault(oid, dict(order_id=oid, day=row["day_iso"], ledger=False))
+            if conn.execute("""SELECT 1 FROM kite_execution_increments
+                    WHERE account_id=? AND order_id=? LIMIT 1""",(account,oid)).fetchone():
+                raise ValueError("fee_accounting_path_overlap")
+            # Journal-linked exits use their durable current quantity; fallback
+            # exits need independently proven terminal quantity evidence.
+            linked = conn.execute("""SELECT uid,strategy_id FROM kite_order_intents
+                WHERE account_id=? AND order_id=? LIMIT 2""",(account,oid)).fetchall()
+            if linked:
+                if len(linked)!=1 or linked[0]["uid"]!=uid or linked[0]["strategy_id"]!="gamma_move":
+                    raise ValueError("ambiguous_gamma_fee_order")
+                continue
+            if not terminal_exit_costed(conn,uid,account,oid,row["day_iso"]):
+                jobs.setdefault(oid,dict(order_id=oid,day=row["day_iso"],ledger=False,terminal_exit=True))
     return list(jobs.values())
 
 
@@ -196,6 +202,9 @@ async def refresh(client, uid: str, account_id: str) -> None:
             if job.get("product") and job["product"]!=order.get("product"):
                 raise ValueError("fee_order_product_conflict")
             job["product"]=order.get("product")
+            if job.get("terminal_exit") and (order.get("transaction_type")!="SELL"
+                    or order.get("status") not in {"COMPLETE","CANCELLED"}):
+                raise ValueError("gamma_fee_terminal_exit_unverified")
             quantity = exact_quantity(job.get("quantity"))
             if not quantity:
                 raise ValueError("invalid_fee_quantity")
@@ -224,7 +233,7 @@ async def refresh(client, uid: str, account_id: str) -> None:
                     raise ValueError("fee_ledger_order_disappeared")
             else:
                 from app.services.gamma_fee_settlement import settle
-                await run_blocking(settle,uid,account_id,body,job["day"],total)
+                await run_blocking(settle,uid,account_id,{**body,"broker_status":order.get("status")},job["day"],total)
         if (binding(client)==identity and fill_ledger.ist_today()==refresh_day
                 and not await run_blocking(_jobs,uid,account_id)):
             await run_blocking(_clear_fault_if_unchanged,fault_key,observed_fault)
