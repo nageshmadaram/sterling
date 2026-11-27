@@ -121,7 +121,7 @@ def build_report(uid: str, account_id: str, start: date, end: date) -> dict:
         by_order.setdefault(item["order_id"], []).append(item)
     summary = {key: {"intent_count":0,"intent_states":Counter(),
                      "reconciliation_required_intents":0,"projection_pending_intents":0,
-                     "linked_fill_increments":0,"fill_increments_without_fee_source":0,
+                     "fill_increment_count":0,"exactly_linked_fill_increments":0,"fill_increments_without_fee_source":0,
                      "recorded_order_fees_inr":Decimal(0),"observed_turnover_inr":Decimal(0)}
                for key in GROUPS}
     for item in intents:
@@ -138,7 +138,8 @@ def build_report(uid: str, account_id: str, start: date, end: date) -> dict:
         group, reason, intent = _classify(fill, by_order.get(fill["order_id"], []))
         reasons[reason] += 1
         row = summary[group]
-        row["linked_fill_increments"] += 1
+        row["fill_increment_count"] += 1
+        row["exactly_linked_fill_increments"] += intent is not None
         row["fill_increments_without_fee_source"] += not bool(fill["fees_source"])
         row["recorded_order_fees_inr"] += _money(fill["fees"])
         row["observed_turnover_inr"] += abs(fill["signed_quantity"])*_money(fill["price"])
@@ -169,6 +170,7 @@ def build_report(uid: str, account_id: str, start: date, end: date) -> dict:
         "account_id":account_id,"start_day":start.isoformat(),"end_day":end.isoformat(),
         "strategies":summary,"fill_link_status_counts":dict(reasons),"fill_trace":trace,
         "intent_count":len(intents),"fill_increment_count":len(fills),
+        "observed_data":bool(intents or fills or separate),
         "ledger_recorded_realized_delta_inr":str(ledger_realized),
         "separate_recorded_pnl_events":{"count":len(separate),"source_counts":dict(separate_sources),
             "recorded_pnl_inr":str(sum((_money(row["pnl"]) for row in separate),Decimal(0)))},
