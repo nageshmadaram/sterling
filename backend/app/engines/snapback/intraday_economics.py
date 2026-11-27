@@ -152,8 +152,12 @@ def build_trade_plan(
     """Build a cost-aware TradePlan subject to cash and session risk constraints."""
     if (
         not setup.is_eligible or lot_size <= 0
-        or not all(math.isfinite(value) for value in (ask_entry, bid_exit, tick_size))
+        or not all(math.isfinite(value) for value in (
+            ask_entry, bid_exit, tick_size, available_cash,
+            remaining_day_loss, feasible_ceiling,
+        ))
         or not 0 < bid_exit <= ask_entry or tick_size <= 0
+        or available_cash <= 0 or remaining_day_loss <= 0
     ):
         return TradePlan(
             plan_id=f"plan_rejected_{now_ms}",
@@ -161,7 +165,7 @@ def build_trade_plan(
             selected_contract_symbol=contract_symbol,
             requested_target_points=cfg.scalp_target_points,
             effective_target_points=0.0,
-            feasible_target_ceiling=feasible_ceiling,
+            feasible_target_ceiling=feasible_ceiling if math.isfinite(feasible_ceiling) else 0.0,
             initial_stop_points=cfg.scalp_stop_points,
             quantity=0,
             lots=0,
