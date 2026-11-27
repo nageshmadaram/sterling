@@ -244,3 +244,44 @@ def test_other_process_marker_blocks_release_with_empty_local_fault(storage, tmp
     assert db.init() is True
     assert storage_fault_witness.blocker()
     storage_fault_witness.finish(marker)
+
+
+def test_marker_retirement_failure_retains_halt_and_reschedules(storage, tmp_path, monkeypatch):
+    from pathlib import Path
+    from app.services import storage_fault_witness
+
+    root = tmp_path / "independent"
+    root.mkdir()
+    (root / storage_fault_witness.IDENTITY_FILE).write_text("a" * 32 + "\n", encoding="ascii")
+    monkeypatch.setenv(storage_fault_witness.IDENTITY_ENV_KEY, "a" * 32)
+    monkeypatch.setenv(storage_fault_witness.ENV_KEY, str(root))
+    db.note_storage_failure(OSError("disk I/O error"))
+    fault = db.storage_fault()
+    marker = Path(fault["independent_marker"])
+    assert marker.exists()
+    epoch = db._storage_fault_epoch
+    original_finish = storage_fault_witness.finish
+
+    def unavailable(_marker):
+        raise OSError("temporary witness retirement failure")
+
+    def schedule(delay):
+        # The scheduler must not be called under the non-reentrant lock.
+        assert not db._storage_lock.locked()
+        assert db.storage_fault() == fault
+        storage.delays.append(delay)
+
+    monkeypatch.setattr(storage_fault_witness, "finish", unavailable)
+    monkeypatch.setattr(db, "_schedule_reopen", schedule)
+    db._storage_recovered(epoch)
+    assert db.storage_fault() == fault
+    assert db._storage_fault_epoch == epoch
+    assert storage.delays == [db.STORAGE_RETRY_INITIAL_S, fault["next_retry_s"]]
+    assert marker.exists() and storage_fault_witness.blocker()
+    assert storage.service.read().active
+
+    monkeypatch.setattr(storage_fault_witness, "finish", original_finish)
+    db._storage_recovered(epoch)
+    assert not marker.exists()
+    assert db.storage_fault() == {}
+    assert storage.service.read().active
