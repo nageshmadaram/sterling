@@ -185,3 +185,68 @@ def test_restore_preflight_refuses_changed_witness_set(tmp_path, monkeypatch):
     monkeypatch.setattr(witness, "_candidate_identity", identity)
     with pytest.raises(ValueError, match="witnesses changed"):
         witness.verify_restore_candidate(candidate, root)
+
+
+@pytest.mark.parametrize("kind", ["symlink", "fifo", "directory", "oversized"])
+def test_unsafe_witness_file_is_refused_by_runtime_and_restore(tmp_path, kind):
+    import os
+
+    root = tmp_path / "witness"
+    root.mkdir()
+    candidate = tmp_path / "candidate.db"
+    key = "kite_engine_drawdown_a"
+    with sqlite3.connect(candidate) as conn:
+        conn.execute("CREATE TABLE system_config (key TEXT PRIMARY KEY,value TEXT)")
+        conn.execute("INSERT INTO system_config VALUES (?,?)", (key, "old"))
+    path = witness._path(root, key)
+    target = tmp_path / "target"
+    target.write_text(witness._digest("old") + "\n", encoding="ascii")
+    if kind == "symlink":
+        path.symlink_to(target)
+    elif kind == "fifo":
+        os.mkfifo(path)
+    elif kind == "directory":
+        path.mkdir()
+    else:
+        path.write_bytes(b"x" * 66)
+    before = candidate.read_bytes()
+    with pytest.raises((OSError, ValueError)):
+        witness.verify(root, key, "old")
+    with pytest.raises((OSError, ValueError)):
+        witness.advance(root, key, "old", "new")
+    with pytest.raises((OSError, ValueError)):
+        witness.verify_restore_candidate(candidate, root)
+    assert candidate.read_bytes() == before
+    assert target.read_text(encoding="ascii") == witness._digest("old") + "\n"
+
+
+def test_restore_preflight_refuses_invalid_witness_filename(tmp_path):
+    root = tmp_path / "witness"
+    root.mkdir()
+    candidate = tmp_path / "candidate.db"
+    with sqlite3.connect(candidate) as conn:
+        conn.execute("CREATE TABLE system_config (key TEXT PRIMARY KEY,value TEXT)")
+    (root / "unrecognized.sha256").write_text("absent\n", encoding="ascii")
+    with pytest.raises(ValueError, match="invalid drawdown witness filename"):
+        witness.verify_restore_candidate(candidate, root)
+
+
+def test_read_rejects_replaced_witness_even_with_identical_bytes(tmp_path, monkeypatch):
+    key = "key"
+    witness.enroll(tmp_path, key, "old")
+    path = witness._path(tmp_path, key)
+    replacement = tmp_path / "replacement"
+    replacement.write_bytes(path.read_bytes())
+    original_stat = witness.os.stat
+    replaced = False
+
+    def replace_before_stat(target, *args, **kwargs):
+        nonlocal replaced
+        if target == path and not replaced:
+            replaced = True
+            replacement.replace(path)
+        return original_stat(target, *args, **kwargs)
+
+    monkeypatch.setattr(witness.os, "stat", replace_before_stat)
+    with pytest.raises(ValueError, match="changed during read"):
+        witness.verify(tmp_path, key, "old")

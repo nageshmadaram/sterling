@@ -1009,6 +1009,13 @@ def init() -> bool:
             note_storage_failure(exc)
         else:
             log.error("SQLite unavailable: %s", exc)
+            # A transient non-storage error (for example, SQLITE_BUSY) during
+            # recovery is not a new storage incident, but must not stop retries
+            # of an existing unresolved incident.
+            with _storage_lock:
+                retry_delay = float(_storage_fault.get("next_retry_s") or STORAGE_RETRY_INITIAL_S) if _storage_fault else None
+            if retry_delay is not None:
+                _schedule_reopen(retry_delay)
         return False
     finally:
         if conn is not None:
