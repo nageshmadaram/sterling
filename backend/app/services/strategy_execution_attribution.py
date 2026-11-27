@@ -102,7 +102,7 @@ def fee_evidence_class(source: str) -> str:
 
 
 def evidence_accounts(uid: str) -> dict:
-    """List only accounts represented by the authenticated tenant's evidence."""
+    """List retained evidence accounts and registered real accounts for this owner."""
     if not uid or not db.is_available():
         raise RuntimeError("ATTRIBUTION_STORE_UNAVAILABLE")
     if is_sim_uid(uid):
@@ -115,9 +115,12 @@ def evidence_accounts(uid: str) -> dict:
             UNION SELECT account_id FROM strategy_execution_attempts WHERE uid=?
             UNION SELECT account_id FROM kite_realized_pnl_events WHERE uid=?
             ORDER BY account_id""", (uid,uid,uid,uid,uid))
-    return {"accounts":[row["account_id"] for row in rows
-                        if row["account_id"] and not is_sim_account_id(row["account_id"])],
-            "tenant_kind":"LIVE_TENANT"}
+    from app.services.exchanges.kite import accounts
+    retained = {row["account_id"] for row in rows
+                if row["account_id"] and not is_sim_account_id(row["account_id"])}
+    registered = {acct.id for acct in accounts.list_accounts(uid)
+                  if not acct.is_paper and not accounts.is_sim_account(acct)}
+    return {"accounts":sorted(retained|registered),"tenant_kind":"LIVE_TENANT"}
 
 
 def build_report(uid: str, account_id: str, start: date, end: date) -> dict:
