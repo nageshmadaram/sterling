@@ -1,5 +1,5 @@
 """Atomic cumulative Gamma fee settlement in the existing additive P&L ledger."""
-from datetime import date
+from datetime import date, datetime, timezone, timedelta
 from decimal import Decimal, InvalidOperation
 from math import isclose, isfinite
 import json
@@ -47,13 +47,15 @@ def settle_in_transaction(conn, uid, account, order, day, total, *, now_ms):
         WHERE account_id=? AND order_id=? LIMIT 1""", (account, oid)).fetchone():
         raise ValueError("fee_accounting_path_overlap")
     intents = conn.execute("""SELECT uid,strategy_id,exchange,symbol,side,observed_quantity,
-        observed_value,quantity,reconciliation_required,payload_json FROM kite_order_intents
+        observed_value,quantity,reconciliation_required,payload_json,created_ms FROM kite_order_intents
         WHERE account_id=? AND order_id=?""", (account, oid)).fetchall()
     if len(intents)>1:
         raise ValueError("ambiguous_gamma_fee_order")
     if intents:
         intent = intents[0]
         payload = json.loads(intent["payload_json"])
+        if datetime.fromtimestamp(intent["created_ms"]/1000,timezone(timedelta(hours=5,minutes=30))).date().isoformat()!=day:
+            raise ValueError("cross_day_gamma_fee_requires_dated_evidence")
         if (intent["uid"] != uid or intent["strategy_id"] != "gamma_move"
                 or intent["reconciliation_required"] or intent["exchange"] != order["exchange"]
                 or intent["symbol"] != order["tradingsymbol"] or intent["side"] != order["transaction_type"]
@@ -78,7 +80,7 @@ def settle_in_transaction(conn, uid, account, order, day, total, *, now_ms):
         pnl = _decimal(row["pnl"])
         if (not mark or str(mark) != suffix or mark in chain or pnl > 0
                 or row["source"] != SOURCE or row["account_id"] != account
-                or date.fromisoformat(row["day_iso"]).isoformat() != row["day_iso"]):
+                or row["day_iso"] != day):
             raise ValueError("gamma_fee_watermark_history_invalid")
         chain[mark] = -pnl
     if chain and max(chain)>qty:
@@ -107,4 +109,6 @@ def settle(uid, account, order, day, total):
         if conn.execute("PRAGMA synchronous").fetchone()[0] != 2:
             raise RuntimeError("gamma_fee_full_sync_unavailable")
         conn.execute("BEGIN IMMEDIATE")
+        if datetime.now(timezone(timedelta(hours=5,minutes=30))).date().isoformat()!=day:
+            raise ValueError("fee_session_changed")
         return settle_in_transaction(conn,uid,account,order,day,total,now_ms=int(time.time()*1000))
