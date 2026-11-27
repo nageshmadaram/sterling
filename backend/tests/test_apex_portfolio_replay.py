@@ -69,3 +69,30 @@ def test_loss_reduces_available_capital_next_session():
     assert report["ledger"][0]["status"] == "CLOSED"
     assert report["ledger"][1]["status"] == "RISK_REJECTED"
     assert D(report["realized_drawdown_inr"]) == D("1310")
+
+
+def test_zero_opportunity_sessions_remain_in_denominator():
+    p = path("a",100)
+    result = simulate([p],{"a":"STOCK"},Scenario("fixed",True,D("1")),
+                      Budget(D("50000"),D("50000"),10),sessions=[p.session,date(2026,11,2)])
+    assert result["sessions"] == 2
+    assert result["zero_opportunity_sessions"] == 1
+    assert D(result["observed_net_per_session_inr"]) == D("545")
+    assert result["daily"][1]["opportunities"] == 0
+    assert not result["portfolio_validated"]
+
+
+def test_empty_observed_cohort_is_not_a_validated_strategy():
+    result = simulate([],{},Scenario("fixed",True,D("1")),
+                      Budget(D("50000"),D("50000"),10),sessions=[date(2026,11,1)])
+    assert result["observed_net_per_session_inr"] == "0"
+    assert result["zero_opportunity_sessions"] == 1
+    assert not result["full_opportunity_universe"]
+    assert not result["live_eligible"]
+
+
+def test_declared_sessions_cannot_exclude_observed_signal():
+    p = path("a",100)
+    with pytest.raises(ValueError,match="declared session"):
+        simulate([p],{"a":"STOCK"},Scenario("fixed",True,D("1")),
+                 Budget(D("50000"),D("50000"),10),sessions=[date(2026,11,2)])
