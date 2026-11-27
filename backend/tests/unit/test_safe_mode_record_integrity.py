@@ -234,13 +234,69 @@ def test_missing_revision_cannot_overwrite_concurrent_initialization(tmp_path):
 def test_read_with_revision_does_not_issue_token_for_changed_file(tmp_path, monkeypatch):
     svc = SafeModeService(tmp_path / "safe.json")
     svc.engage(trigger=SafeModeTrigger.OPERATOR)
-    original = svc.read
+    original = svc._decode_snapshot
 
-    def read_with_new_file():
-        state = original()
+    def decode_with_new_file(raw):
+        state = original(raw)
         svc.path.write_text('{"state":"SAFE_MODE","triggers":["PROTECTION_FAILURE"]}')
         return state
 
-    monkeypatch.setattr(svc, "read", read_with_new_file)
-    _, revision = svc.read_with_revision()
+    monkeypatch.setattr(svc, "_decode_snapshot", decode_with_new_file)
+    state, revision = svc.read_with_revision()
     assert revision is None
+    assert state.active
+
+
+@pytest.mark.parametrize("raw", [
+    b'{"state":"SAFE_MODE","state":"NORMAL"}',
+    b'{"state":"NORMAL","triggers":["OPERATOR"],"triggers":[]}',
+    b'{"state":"NORMAL","extra":{"duplicate":1,"duplicate":2}}',
+    b'{"state":"NORMAL","extra":NaN}',
+    b'{"state":"NORMAL","entered_at":"previous halt"}',
+    b'{"state":"SAFE_MODE","triggers":[]}',
+])
+def test_ambiguous_safety_record_never_authorizes_entries(tmp_path, raw):
+    path = tmp_path / "safe.json"
+    path.write_bytes(raw)
+    svc = SafeModeService(path)
+    state, revision = svc.read_with_revision()
+    assert state.active
+    assert SafeModeTrigger.SAFETY_STATE_UNAVAILABLE in state.triggers
+    assert not svc.may_open_new_exposure()
+    assert state.may_manage_existing_exposure
+    assert revision is not None
+
+
+@pytest.mark.parametrize("kind", ["symlink", "dangling", "directory", "fifo", "oversized"])
+def test_unsafe_safety_file_never_issues_review_revision(tmp_path, kind):
+    import os
+
+    path = tmp_path / "safe.json"
+    if kind == "symlink":
+        target = tmp_path / "target.json"
+        target.write_text('{"state":"NORMAL"}')
+        path.symlink_to(target)
+    elif kind == "dangling":
+        path.symlink_to(tmp_path / "absent.json")
+    elif kind == "directory":
+        path.mkdir()
+    elif kind == "fifo":
+        os.mkfifo(path)
+    else:
+        path.write_bytes(b' ' * 1_048_577)
+    svc = SafeModeService(path)
+    state, revision = svc.read_with_revision()
+    assert state.active and revision is None
+    assert svc.file_revision() is None
+    assert not svc.may_open_new_exposure()
+
+
+def test_reviewed_revision_is_digest_of_exact_decoded_bytes(tmp_path):
+    import hashlib
+
+    raw = b'{"state":"SAFE_MODE","triggers":["OPERATOR"],"reason":"reviewed"}'
+    path = tmp_path / "safe.json"
+    path.write_bytes(raw)
+    state, revision = SafeModeService(path).read_with_revision()
+    assert state.active and state.reason == "reviewed"
+    assert revision == hashlib.sha256(raw).hexdigest()
