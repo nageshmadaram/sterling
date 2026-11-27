@@ -49,15 +49,22 @@ def _jobs(uid: str, account: str) -> list[dict]:
                             (uid, account, start)).fetchall()
         for row in rows:
             oid = str(row["order_id"] or "")
-            if not oid or conn.execute("SELECT 1 FROM kite_realized_pnl_events WHERE uid=? AND event_key=?",
-                                      (uid, f"broker-fees:{account}:{oid}:{row['observed_quantity']}")).fetchone():
-                continue
+            if not oid:
+                raise ValueError("gamma_fee_order_identity_missing")
             if conn.execute("""SELECT 1 FROM kite_execution_increments
-                    WHERE uid=? AND account_id=? AND order_id=? LIMIT 1""",
-                    (uid,account,oid)).fetchone():
-                # Gamma's separate P&L accounting and the signed ledger must
-                # not both receive charges for one order.
+                    WHERE account_id=? AND order_id=? LIMIT 1""",
+                    (account,oid)).fetchone():
+                # Check even previously costed orders, not only pending ones.
                 raise ValueError("fee_accounting_path_overlap")
+            settled = conn.execute("""SELECT account_id,source,pnl FROM kite_realized_pnl_events
+                WHERE uid=? AND event_key=?""",
+                (uid, f"broker-fees:{account}:{oid}:{row['observed_quantity']}")).fetchone()
+            if settled is not None:
+                from math import isfinite
+                if (settled["account_id"] != account or settled["source"] != "broker_calculated_fees"
+                        or not isfinite(settled["pnl"]) or settled["pnl"] > 0):
+                    raise ValueError("gamma_fee_watermark_history_invalid")
+                continue
             payload = json.loads(row["payload_json"] or "{}")
             jobs[oid] = dict(order_id=oid, exchange=row["exchange"], tradingsymbol=row["symbol"],
                 transaction_type=row["side"], quantity=row["observed_quantity"],
