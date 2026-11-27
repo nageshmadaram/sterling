@@ -29,14 +29,20 @@ def fee_watermarks(conn,uid,account,oid,day):
     if not all(isinstance(v,str) and v and v==v.strip() for v in (uid,account,oid)) or ":" in account or ":" in oid:
         raise ValueError("invalid_gamma_fee_identity")
     prefix=f"broker-fees:{account}:{oid}:"
-    prior = conn.execute("""SELECT event_key,pnl,source,account_id,day_iso
-        FROM kite_realized_pnl_events WHERE uid=? AND substr(event_key,1,?)=?""",
-        (uid,len(prefix),prefix)).fetchall()
+    gross_key=f"gamma-unwind:{account}:{oid}"
+    if conn.execute("""SELECT 1 FROM kite_realized_pnl_events
+        WHERE uid<>? AND event_key=? LIMIT 1""",(uid,gross_key)).fetchone():
+        raise ValueError("gamma_fee_owner_conflict")
+    prior = conn.execute("""SELECT uid,event_key,pnl,source,account_id,day_iso
+        FROM kite_realized_pnl_events WHERE substr(event_key,1,?)=?""",
+        (len(prefix),prefix)).fetchall()
     chain = {}
     for row in prior:
         suffix = row["event_key"][len(prefix):]
         mark = exact_quantity(suffix)
         pnl = _decimal(row["pnl"])
+        if row["uid"]!=uid:
+            raise ValueError("gamma_fee_owner_conflict")
         if (not mark or str(mark) != suffix or mark in chain or pnl > 0
                 or row["source"] != SOURCE or row["account_id"] != account
                 or row["day_iso"] != day):
@@ -51,9 +57,13 @@ def _terminal_key(uid,account,oid):
 
 
 def _exit_receipt(conn,uid,account,oid,day):
-    receipt=conn.execute("""SELECT account_id,day_iso,source FROM kite_realized_pnl_events
-        WHERE uid=? AND event_key=?""",(uid,f"gamma-unwind:{account}:{oid}")).fetchone()
-    if (receipt is None or receipt["account_id"]!=account or receipt["day_iso"]!=day
+    receipts=conn.execute("""SELECT uid,account_id,day_iso,source FROM kite_realized_pnl_events
+        WHERE event_key=? LIMIT 2""",(f"gamma-unwind:{account}:{oid}",)).fetchall()
+    if len(receipts)!=1:
+        raise ValueError("gamma_fee_exit_receipt_unverified")
+    receipt=receipts[0]
+    if (receipt["uid"]!=uid or receipt["account_id"]!=account or receipt["day_iso"]!=day
+            or not isinstance(receipt["source"],str)
             or not receipt["source"].startswith("gamma_unwind:")):
         raise ValueError("gamma_fee_exit_receipt_unverified")
 
