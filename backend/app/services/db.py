@@ -904,7 +904,7 @@ def note_storage_failure(exc: BaseException) -> None:
             try:
                 from app.services import storage_fault_witness
                 marker = storage_fault_witness.begin()
-                if marker is None and _storage_fault.get("independent_marker_error"):
+                if marker is None and "independent_marker_error" in _storage_fault:
                     raise ValueError("failed witness configuration cannot be bypassed by disabling it")
                 _storage_fault["independent_marker"] = marker
                 _storage_fault.pop("independent_marker_error", None)
@@ -960,7 +960,7 @@ def _storage_recovered(expected_epoch: int | None = None) -> None:
             try:
                 from app.services import storage_fault_witness
                 marker = had.get("independent_marker")
-                if had.get("independent_marker_error"):
+                if "independent_marker_error" in had:
                     marker = storage_fault_witness.begin()
                     if marker is None:
                         raise ValueError("failed witness configuration cannot be bypassed by disabling it")
