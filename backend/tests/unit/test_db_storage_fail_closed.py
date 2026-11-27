@@ -246,3 +246,71 @@ def test_other_process_marker_blocks_release_with_empty_local_fault(storage, tmp
     assert db.init() is True
     assert storage_fault_witness.blocker()
     storage_fault_witness.finish(marker)
+
+
+def test_reopen_reestablishes_deleted_durable_halt(storage, monkeypatch):
+    monkeypatch.setattr(db, "sqlite3", _broken_sqlite())
+    assert db.init() is False
+    assert db.storage_fault()["safe_mode"] is True
+    storage.service.path.unlink()
+    monkeypatch.setattr(db, "sqlite3", sqlite3)
+    assert db.retry_reopen() is True
+    assert db.storage_fault() == {}
+    assert storage.service.path.is_file()
+    assert SafeModeTrigger.STORAGE_UNAVAILABLE in storage.service.read().triggers
+
+
+def test_witness_retirement_failure_retries_and_preserves_incident(storage, tmp_path, monkeypatch):
+    from app.services import storage_fault_witness as witness
+
+    root = tmp_path / "independent"
+    root.mkdir()
+    identity = "0123456789abcdef0123456789abcdef"
+    witness.enroll_directory(root, identity)
+    monkeypatch.setenv(witness.ENV_KEY, str(root))
+    monkeypatch.setenv(witness.IDENTITY_ENV_KEY, identity)
+    original_finish = witness.finish
+
+    def fail_finish(marker):
+        raise OSError("retirement unavailable")
+
+    monkeypatch.setattr(db, "sqlite3", _broken_sqlite())
+    assert db.init() is False
+    marker = db.storage_fault()["independent_marker"]
+    monkeypatch.setattr(db, "sqlite3", sqlite3)
+    monkeypatch.setattr(witness, "finish", fail_finish)
+    assert db.retry_reopen() is True
+    assert db.storage_fault()["independent_marker"] == marker
+    assert witness.blocker()
+    assert len(storage.delays) >= 2
+    monkeypatch.setattr(witness, "finish", original_finish)
+    assert db.retry_reopen() is True
+    assert db.storage_fault() == {}
+    assert not witness.blocker()
+    assert storage.service.read().active
+
+
+def test_failed_witness_creation_cannot_be_bypassed_by_disabling_configuration(storage, tmp_path, monkeypatch):
+    from app.services import storage_fault_witness as witness
+
+    root = tmp_path / "independent"
+    identity = "0123456789abcdef0123456789abcdef"
+    monkeypatch.setenv(witness.ENV_KEY, str(root))
+    monkeypatch.setenv(witness.IDENTITY_ENV_KEY, identity)
+    monkeypatch.setattr(db, "sqlite3", _broken_sqlite())
+    assert db.init() is False
+    assert db.storage_fault()["independent_marker_error"]
+    monkeypatch.setattr(db, "sqlite3", sqlite3)
+    monkeypatch.delenv(witness.ENV_KEY)
+    monkeypatch.delenv(witness.IDENTITY_ENV_KEY)
+    assert db.retry_reopen() is True
+    assert db.storage_fault()["independent_marker_error"]
+    assert storage.service.read().active
+    root.mkdir()
+    witness.enroll_directory(root, identity)
+    monkeypatch.setenv(witness.ENV_KEY, str(root))
+    monkeypatch.setenv(witness.IDENTITY_ENV_KEY, identity)
+    assert db.retry_reopen() is True
+    assert db.storage_fault() == {}
+    assert not witness.blocker()
+    assert storage.service.read().active
