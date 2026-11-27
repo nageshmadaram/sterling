@@ -87,6 +87,24 @@ def _proof(source: Path, scratch: Path) -> None:
             raise RuntimeError(render_restore_proof(proof))
 
 
+def _credentials(password_file: Path, *trees: Path) -> Path:
+    password_file = Path(password_file).absolute()
+    if (password_file.resolve(strict=True) != password_file
+            or not password_file.is_file()
+            or password_file.stat().st_uid != os.getuid()
+            or password_file.stat().st_mode & 0o077):
+        raise ValueError("Password file must be owned by the operator and private")
+    for path in trees:
+        if password_file == path or path in password_file.parents:
+            raise ValueError("Password file must be outside backup and scratch trees")
+    return password_file
+
+
+def _private(path: Path) -> None:
+    if path.stat().st_uid != os.getuid() or path.stat().st_mode & 0o077:
+        raise ValueError("Scratch directory must be private")
+
+
 def import_snapshot(source: Path, repository: Path, scratch: Path,
                     password_file: Path) -> dict:
     """Import and restore-check; never remove the source.
@@ -97,17 +115,8 @@ def import_snapshot(source: Path, repository: Path, scratch: Path,
     source, repository, scratch = map(_directory, (source, repository, scratch))
     for a, b in ((source, repository), (source, scratch), (repository, scratch)):
         _disjoint(a, b)
-    password_file = Path(password_file).absolute()
-    if (password_file.resolve(strict=True) != password_file
-            or not password_file.is_file()
-            or password_file.stat().st_uid != os.getuid()
-            or password_file.stat().st_mode & 0o077):
-        raise ValueError("Password file must be owned by the operator and private")
-    for path in (source, repository, scratch):
-        if password_file == path or path in password_file.parents:
-            raise ValueError("Password file must be outside backup and scratch trees")
-    if scratch.stat().st_uid != os.getuid() or scratch.stat().st_mode & 0o077:
-        raise ValueError("Scratch directory must be private")
+    password_file = _credentials(password_file, source, repository, scratch)
+    _private(scratch)
     if not (source / "manifest.json").is_file():
         raise ValueError("Sterling manifest missing")
 
@@ -166,8 +175,8 @@ def capture_snapshot(repository: Path, scratch: Path, password_file: Path) -> di
     state = state_root().resolve(strict=True)
     _disjoint(state, scratch)
     _disjoint(state, repository)
-    if scratch.stat().st_uid != os.getuid() or scratch.stat().st_mode & 0o077:
-        raise ValueError("Scratch directory must be private")
+    _private(scratch)
+    password_file = _credentials(password_file, repository, scratch, state)
     staging = Path(tempfile.mkdtemp(prefix="sterling-capture-", dir=scratch))
     try:
         backup = create_full_backup(backup_root=staging, root=state)
@@ -183,3 +192,37 @@ def capture_snapshot(repository: Path, scratch: Path, password_file: Path) -> di
         return result
     except Exception as exc:
         raise RuntimeError(f"Recovery capture failed; staging retained at {staging}: {exc}") from exc
+
+
+def materialize_snapshot(snapshot_id: str, repository: Path, scratch: Path,
+                         password_file: Path) -> dict:
+    """Restore exact immutable snapshot to a new private directory; never live."""
+    if not _ID.fullmatch(snapshot_id):
+        raise ValueError("A full snapshot ID is required")
+    repository, scratch = map(_directory, (repository, scratch))
+    _disjoint(repository, scratch)
+    _private(scratch)
+    from app.core.state_paths import state_root
+    _disjoint(state_root().resolve(strict=True), scratch)
+    password_file = _credentials(password_file, repository, scratch)
+    snapshots = json.loads(_restic(repository, password_file,
+                                   "snapshots", "--json", snapshot_id))
+    if (len(snapshots) != 1 or snapshots[0].get("id") != snapshot_id
+            or "sterling-recovery" not in snapshots[0].get("tags", [])):
+        raise ValueError("Unknown Sterling recovery snapshot")
+    paths = snapshots[0].get("paths", [])
+    if len(paths) != 1:
+        raise ValueError("Unexpected recovery snapshot source list")
+    original = Path(paths[0])
+    if not original.is_absolute() or ".." in original.parts or original == Path("/"):
+        raise ValueError("Unsafe recovery snapshot source path")
+    target = Path(tempfile.mkdtemp(prefix="sterling-materialized-", dir=scratch))
+    try:
+        _restic(repository, password_file, "restore", snapshot_id, "--target", str(target))
+        restored = target / original.relative_to("/")
+        _inventory(restored)
+        _proof(restored, scratch)
+        return {"snapshot_id": snapshot_id, "backup": str(restored),
+                "restore_verified": True}
+    except Exception as exc:
+        raise RuntimeError(f"Materialization failed; inspect {target}: {exc}") from exc
