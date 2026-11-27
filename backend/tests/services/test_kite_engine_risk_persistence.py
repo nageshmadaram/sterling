@@ -798,3 +798,35 @@ def test_unchanged_assessment_rechecks_marker_after_initial_read(uid, monkeypatc
     monkeypatch.setattr(state.db, "get_config_strict", read)
     assert state.drawdown_multiplier(uid, 1_000_000.0) == (0.0, "storage_unavailable")
     assert reads == 2
+
+
+def test_independent_witness_detects_rolled_back_drawdown_record(uid, tmp_path, monkeypatch):
+    from app.services.kite_engine import drawdown_witness
+    from app.services.simulation import halt
+
+    monkeypatch.setenv(drawdown_witness.ENV_KEY, str(tmp_path))
+    monkeypatch.setattr(halt, "engage_kill_switch", lambda *args: None)
+    key = state._BREAKER_KEY.format(uid=uid)
+    drawdown_witness.enroll(tmp_path, key, None)
+    assert state.drawdown_multiplier(uid, 1_000_000.0) == (1.0, "clear")
+    old = db.get_config_strict(key)
+    assert state.drawdown_multiplier(uid, 800_000.0)[0] == 0.0
+    db.set_config_strict(key, old)
+    _restart(uid)
+
+    assert state.drawdown_status(uid)["state"] == "unknown"
+    assert state.drawdown_multiplier(uid, 1_000_000.0) == (0.0, "storage_unavailable")
+    with pytest.raises(state.BreakerStorageError):
+        state.reset_drawdown_breaker(uid, 1_000_000.0)
+    assert db.get_config_strict(key) == old
+
+
+def test_configured_witness_requires_explicit_enrollment(uid, tmp_path, monkeypatch):
+    from app.services.kite_engine import drawdown_witness
+    from app.services.simulation import halt
+
+    monkeypatch.setenv(drawdown_witness.ENV_KEY, str(tmp_path))
+    monkeypatch.setattr(halt, "engage_kill_switch", lambda *args: None)
+    assert state.drawdown_multiplier(uid, 1_000_000.0) == (0.0, "storage_unavailable")
+    assert state.drawdown_status(uid)["storage_ok"] is False
+    assert db.get_config_strict(state._BREAKER_KEY.format(uid=uid), default=None) is None
