@@ -393,3 +393,36 @@ async def test_explicit_invalid_order_parameters_never_become_estimator_defaults
     await fee_safety.refresh(c,"u","a")
     c.order_charges.assert_not_awaited()
     assert not ledger.inventory("a","u","OPT").fees_complete
+
+
+@pytest.mark.parametrize("signed_uid",["u","other"])
+def test_gamma_gross_writer_rejects_signed_order_before_fees(signed_uid):
+    ledger.record(account_id="a",uid=signed_uid,symbol="OPT",exchange="NFO",
+        side="SELL",order_id="gross",cumulative_quantity=10,
+        cumulative_value=1000,source="exit")
+    with pytest.raises(ValueError,match="fee_accounting_path_overlap"):
+        state.record_realized_pnl_once("u","gamma-unwind:a:gross",100,
+            source="gamma_unwind:exit",account_id="a")
+    with db.connection() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM kite_realized_pnl_events").fetchone()[0]==0
+
+
+@pytest.mark.parametrize("gross_uid",["u","other"])
+def test_signed_writer_rejects_existing_gamma_gross_order_before_fees(gross_uid):
+    assert state.record_realized_pnl_once(gross_uid,"gamma-unwind:a:gross",100,
+        source="gamma_unwind:exit",account_id="a")
+    result=ledger.record(account_id="a",uid="u",symbol="OPT",exchange="NFO",
+        side="SELL",order_id="gross",cumulative_quantity=10,
+        cumulative_value=1000,source="exit")
+    assert not result.accepted and result.reconciliation_required
+    assert result.reason=="fee_accounting_path_overlap"
+    with db.connection() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM kite_execution_increments").fetchone()[0]==0
+
+
+def test_gamma_gross_overlap_checks_exact_account_and_order():
+    fill()
+    assert state.record_realized_pnl_once("u","gamma-unwind:b:o1",10,
+        source="gamma_unwind:exit",account_id="b")
+    assert state.record_realized_pnl_once("u","gamma-unwind:a:o10",10,
+        source="gamma_unwind:exit",account_id="a")
