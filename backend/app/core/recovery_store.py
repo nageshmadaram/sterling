@@ -308,3 +308,81 @@ def write_receipt(repository: Path, result: dict, manifest) -> None:
             os.close(dfd)
     finally:
         Path(name).unlink(missing_ok=True)
+
+
+def latest_receipt(repository: Path) -> dict:
+    """Latest locally recorded capture, not a fresh restore or entry authority."""
+    from app.core.state_paths import state_root
+    directory = state_root() / "data" / "manifests" / "recovery_receipts"
+    if not directory.is_dir() or directory.resolve(strict=True) != directory.absolute():
+        raise RuntimeError("No trusted recovery receipt directory")
+    candidates = []
+    for path in directory.glob("*.json"):
+        if path.is_symlink() or not _ID.fullmatch(path.stem):
+            continue
+        try:
+            payload = json.loads(path.read_text())
+            if (payload.get("snapshot_id") != path.stem
+                    or payload.get("repository") != str(repository)
+                    or payload.get("restore_verified") is not True):
+                continue
+            created = datetime.fromisoformat(payload["created_at"])
+            verified = datetime.fromisoformat(payload["verified_at"])
+            if created.tzinfo is None or verified.tzinfo is None:
+                continue
+            if not created <= verified <= datetime.now(timezone.utc):
+                continue
+            candidates.append((created, verified, path.stem, payload))
+        except (OSError, ValueError, TypeError, KeyError):
+            continue
+    if not candidates:
+        raise RuntimeError("No verified recovery receipt for configured repository")
+    return max(candidates, key=lambda row: row[:3])[3]
+
+
+def recovery_age() -> tuple[bool | None, str] | None:
+    """Informational age of a verified capture; availability is checked live."""
+    from app.core.backup_manifest import MAX_BACKUP_AGE
+    try:
+        configured = configured_recovery()
+        if configured is None:
+            return None
+        repository, _, password = configured
+        receipt = latest_receipt(repository)
+        snapshots = json.loads(_restic(repository, password, "snapshots", "--json",
+                                       receipt["snapshot_id"]))
+        if (len(snapshots) != 1 or snapshots[0].get("id") != receipt["snapshot_id"]
+                or "sterling-recovery" not in snapshots[0].get("tags", [])):
+            return False, "Recorded recovery snapshot is missing"
+        age = datetime.now(timezone.utc) - datetime.fromisoformat(receipt["created_at"])
+        return age <= MAX_BACKUP_AGE, (
+            f"Deduplicated recovery {receipt['snapshot_id'][:12]}, "
+            f"{int(age.total_seconds() // 3600)}h old; historical restore proof"
+        )
+    except Exception as exc:
+        return None, f"Deduplicated recovery unavailable: {exc}"
+
+
+@contextmanager
+def latest_materialized_recovery():
+    """Reconstruct the recorded exact snapshot in bounded encrypted scratch."""
+    configured = configured_recovery()
+    if configured is None:
+        yield None
+        return
+    repository, scratch, password = configured
+    with capture_lock(scratch):
+        receipt = latest_receipt(repository)
+        # Materialization remains bounded and is automatically cleaned after
+        # checks; legacy originals and repository chunks are never removed.
+        with tempfile.TemporaryDirectory(prefix="sterling-check-", dir=scratch) as work:
+            result = materialize_snapshot(receipt["snapshot_id"], repository,
+                                          Path(work), password)
+            path = Path(result["backup"])
+            from app.core.backup_manifest import read_backup_manifest
+            manifest = read_backup_manifest(path / "manifest.json")
+            if (manifest.release_sha != receipt["release_sha"]
+                    or manifest.created_at != receipt["created_at"]
+                    or manifest.backup_id != receipt["backup_id"]):
+                raise RuntimeError("Recovery receipt identity mismatch")
+            yield path
