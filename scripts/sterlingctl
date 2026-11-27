@@ -92,6 +92,8 @@ Usage: sterlingctl <command>
   safe on|off      block or allow new trades (off needs --ack)
   reconcile        compare local state against the broker
   backup           take a checksummed backup, with a manifest
+  recovery-import BACKUP REPO SCRATCH PASSWORD_FILE   deduplicate and verify an existing backup
+  recovery-capture REPO SCRATCH PASSWORD_FILE   capture and verify an incremental recovery point
   restore-check    restore the latest backup in isolation and verify it
   maintenance-check BACKUP RESTORE_DIR   prove a halted maintenance restart is safe
   manifest         show the frozen release identity of all ten lanes
@@ -694,6 +696,33 @@ for m in snapshot.mismatches:
 print()
 print("Do not resubmit unknown orders. Resolve state before any new entry.")
 sys.exit(1)
+PY
+    ;;
+
+  recovery-import|recovery-capture)
+    if [[ "$1" == recovery-import ]]; then
+      [ "$#" -eq 5 ] || { echo 'usage: sterlingctl recovery-import BACKUP REPO SCRATCH PASSWORD_FILE' >&2; exit 64; }
+      export STERLING_IMPORT_SOURCE="$2"
+      shift
+    else
+      [ "$#" -eq 4 ] || { echo 'usage: sterlingctl recovery-capture REPO SCRATCH PASSWORD_FILE' >&2; exit 64; }
+      export STERLING_IMPORT_SOURCE=""
+    fi
+    STERLING_RECOVERY_REPO="$2" STERLING_RECOVERY_SCRATCH="$3" STERLING_RECOVERY_PASSWORD="$4" run_py <<'PY'
+import json
+import os
+from pathlib import Path
+from app.core.recovery_store import capture_snapshot, import_snapshot
+
+repo = Path(os.environ["STERLING_RECOVERY_REPO"])
+scratch = Path(os.environ["STERLING_RECOVERY_SCRATCH"])
+password = Path(os.environ["STERLING_RECOVERY_PASSWORD"])
+source = os.environ["STERLING_IMPORT_SOURCE"]
+if source:
+    result = import_snapshot(Path(source), repo, scratch, password)
+else:
+    result = capture_snapshot(repo, scratch, password)
+print(json.dumps(result, indent=2))
 PY
     ;;
 
