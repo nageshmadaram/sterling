@@ -231,41 +231,18 @@ def prune_backups(
     keep_weekly: int = DEFAULT_KEEP_WEEKLY,
     now: Optional[datetime] = None,
 ) -> PruneResult:
-    """Keep the latest `keep_daily` daily backups plus `keep_weekly` weekly backups."""
+    """Compatibility entrypoint: report retained date directories, never prune by age.
+
+    Age does not prove content redundancy or historical record coverage. The
+    caller must use an explicitly verified migration outside the live tree.
+    """
     backup_root = Path(backup_root)
     result = PruneResult()
     if not backup_root.exists():
         return result
-
-    dated = []
-    for entry in backup_root.iterdir():
-        if not entry.is_dir():
-            continue
-        d = _parse_backup_date(entry.name)
-        if d is not None:
-            dated.append((d, entry))
-
-    dated.sort(key=lambda item: item[0], reverse=True)
-
-    keep: set = {entry for _, entry in dated[: max(0, keep_daily)]}
-
-    # Weekly retention over the older history: newest backup of each ISO week.
-    seen_weeks: set = set()
-    for d, entry in dated[max(0, keep_daily) :]:
-        if len(seen_weeks) >= max(0, keep_weekly):
-            break
-        iso_week = d.isocalendar()[:2]
-        if iso_week in seen_weeks:
-            continue
-        seen_weeks.add(iso_week)
-        keep.add(entry)
-
-    for _, entry in dated:
-        if entry in keep:
-            result.kept.append(entry.name)
-            continue
-        shutil.rmtree(entry)
-        result.removed.append(entry.name)
-
-    result.removed_count = len(result.removed)
+    result.kept = sorted(
+        entry.name for entry in backup_root.iterdir()
+        if entry.is_dir() and _parse_backup_date(entry.name) is not None
+    )
+    log.warning("Age-based backup pruning disabled by canonical retention policy")
     return result
