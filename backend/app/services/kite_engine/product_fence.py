@@ -40,7 +40,7 @@ def resolve_product(conn, *, account_id, uid, exchange, symbol, order_id, side, 
 
 
 def product_conflict(conn, *, account_id, uid, exchange, symbol, order_id, side, raw,
-                     signed_delta=0, exchange_ts_ms=0, received_ts_ms=0):
+                     signed_delta=0, exchange_ts_ms=0, received_ts_ms=0, reduce_only=False):
     """Check identity on every observation; replay candidate on the ledger grid.
 
     A duplicate of a closed product must not be compared to a newer active
@@ -79,10 +79,11 @@ def product_conflict(conn, *, account_id, uid, exchange, symbol, order_id, side,
         # Identity conflicts above still quarantine it.
         if not signed_delta:
             return ""
+        candidate_id=max((row[2] for row in history),default=0)+1
         history.append((exchange_ts_ms or received_ts_ms,received_ts_ms,
-                        max((row[2] for row in history),default=0)+1,order_id,signed_delta))
+                        candidate_id,order_id,signed_delta))
         balances={}
-        for _,_,_,oid,qty in sorted(history):
+        for _,_,event_id,oid,qty in sorted(history):
             if type(qty) is not int or not qty:
                 return "inventory_product_evidence_invalid"
             product=next(iter(evidence.get(oid,set())),None)
@@ -91,7 +92,11 @@ def product_conflict(conn, *, account_id, uid, exchange, symbol, order_id, side,
                 # Known and unknown active products cannot be assumed equal.
                 return ("inventory_product_conflict" if product is not None and None not in active
                         else "inventory_product_evidence_unresolved")
-            balances[product]=balances.get(product,0)+qty
+            balance=balances.get(product,0)
+            if event_id==candidate_id and reduce_only and (
+                    balance*qty>=0 or abs(qty)>abs(balance)):
+                return "historical_reduce_only_conflict"
+            balances[product]=balance+qty
     except (ValueError,TypeError,KeyError):
         return "inventory_product_evidence_invalid"
     return ""
