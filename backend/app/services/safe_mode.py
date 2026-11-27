@@ -156,12 +156,28 @@ class SafeModeService:
             )
         try:
             blob = json.loads(self._path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
+        except (OSError, UnicodeError, ValueError, RecursionError) as exc:
             return self._unavailable(
                 f"safe-mode file unreadable ({type(exc).__name__}); refusing to assume NORMAL"
             )
 
+        if not isinstance(blob, dict):
+            return self._unavailable("safe-mode file must contain a JSON object")
+
         state = blob.get("state")
+        triggers = blob.get("triggers", [])
+        if (not isinstance(triggers, list)
+                or any(not isinstance(t, str) or t not in SafeModeTrigger.ALL
+                       for t in triggers)):
+            return self._unavailable("safe-mode triggers are invalid")
+        if state == NORMAL and triggers:
+            return self._unavailable("NORMAL conflicts with recorded safety triggers")
+        for key in ("reason", "updated_at", "runtime_sha"):
+            if key in blob and not isinstance(blob[key], str):
+                return self._unavailable(f"safe-mode metadata {key} is invalid")
+        if blob.get("entered_at") is not None and not isinstance(blob["entered_at"], str):
+            return self._unavailable("safe-mode entered_at is invalid")
+
         if state not in (NORMAL, SAFE_MODE):
             return SafeModeState(
                 state=SAFE_MODE,
@@ -174,7 +190,7 @@ class SafeModeService:
 
         return _with_storage_fault(SafeModeState(
             state=state,
-            triggers=tuple(blob.get("triggers") or ()),
+            triggers=tuple(triggers),
             reason=blob.get("reason", ""),
             entered_at=blob.get("entered_at"),
             updated_at=blob.get("updated_at", ""),
