@@ -42,7 +42,8 @@ def _resolution(path, policy):
     return None,execution.finish(),False
 
 
-def simulate(paths, underlyings, scenario: Scenario, budget: Budget, *, sessions=None):
+def simulate(paths, underlyings, scenario: Scenario, budget: Budget, *, sessions=None,
+             selected_ids=None):
     """Reserve full premium and fees from signal until terminal evidence.
 
     Same-clock settlements are conservatively processed after admissions.
@@ -58,6 +59,13 @@ def simulate(paths, underlyings, scenario: Scenario, budget: Budget, *, sessions
         raise ValueError("invalid path")
     if len({p.identity for p in paths}) != len(paths) or set(underlyings) != {p.identity for p in paths}:
         raise ValueError("invalid cohort identities")
+    identities = {p.identity for p in paths}
+    if selected_ids is not None:
+        selected_ids = frozenset(selected_ids)
+        if not selected_ids.issubset(identities):
+            raise ValueError("selection outside declared portfolio cohort")
+    # Check the ranking evidence even on subsequently blocked sessions.
+    rank_allowed = {p.identity:rank_admitted(p,scenario) for p in paths}
     if any(not isinstance(v, str) or not v.strip() for v in underlyings.values()):
         raise ValueError("invalid underlying")
     if sum(len(p.quotes) for p in paths) > 1_000_000:
@@ -120,7 +128,10 @@ def simulate(paths, underlyings, scenario: Scenario, budget: Budget, *, sessions
             reserve = path.plan.entry * policy.quantity + policy.round_trip_cost_inr
             item = {"identity":path.identity,"status":"RISK_REJECTED","net_inr":None}
             ledger.append(item)
-            if not rank_admitted(path,scenario):
+            if selected_ids is not None and path.identity not in selected_ids:
+                item["status"] = "PROBABILITY_REJECTED"
+                continue
+            if not rank_allowed[path.identity]:
                 item["status"] = "RANK_REJECTED"
                 continue
             if not risk.admit(path.token,underlyings[path.identity],reserve):
@@ -147,6 +158,7 @@ def simulate(paths, underlyings, scenario: Scenario, budget: Budget, *, sessions
             "admissions":sum(d["admissions"] for d in daily),
             "risk_rejections":sum(x["status"] == "RISK_REJECTED" for x in ledger),
             "rank_rejections":sum(x["status"] == "RANK_REJECTED" for x in ledger),
+            "probability_rejections":sum(x["status"] == "PROBABILITY_REJECTED" for x in ledger),
             "closed":sum(x["status"] == "CLOSED" for x in ledger),
             "unresolved":sum(x["status"] == "UNRESOLVED" for x in ledger),
             "observed_net_inr":str(total),"complete_net_inr":str(total) if complete else None,

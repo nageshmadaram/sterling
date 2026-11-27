@@ -45,16 +45,11 @@ class Specification:
                 raise ValueError("invalid support requirement")
 
 
-def evaluate(paths, sides, scenario: Scenario, spec: Specification):
-    """Fit on earlier independent paths, then assess a fixed gate on later paths.
-
-    Unresolved executions are never booked as zero P&L. Nonfills count as zero
-    only when replay confirms them. Brier identification bounds are not
-    confidence intervals. No threshold or scenario selection is performed.
-    """
+def fit_selection(paths, sides, spec: Specification):
+    """Fit on earlier sessions only; return the fixed holdout admission set."""
     paths = tuple(paths)
-    if not 1 <= len(paths) <= 3000 or not isinstance(scenario, Scenario):
-        raise ValueError("invalid bounded cohort or scenario")
+    if not 1 <= len(paths) <= 3000 or not isinstance(spec, Specification):
+        raise ValueError("invalid bounded cohort or specification")
     if any(not isinstance(p, Path) or not p.identity for p in paths):
         raise ValueError("invalid path")
     identities = {p.identity for p in paths}
@@ -81,6 +76,14 @@ def evaluate(paths, sides, scenario: Scenario, spec: Specification):
     selected = [p for p in test if
                 comparison.side_train_known[sides[p.identity]] >= spec.min_side_known
                 and comparison.side_probabilities[sides[p.identity]] >= spec.probability_floor]
+    return comparison, test, selected
+
+
+def evaluate(paths, sides, scenario: Scenario, spec: Specification):
+    """Descriptive fixed-cohort comparison, not a calibrated order gate."""
+    if not isinstance(scenario, Scenario):
+        raise ValueError("invalid scenario")
+    comparison, test, selected = fit_selection(paths,sides,spec)
     ids = {p.identity for p in selected}
     # Same fixed policy on all original test signals versus its gated subset.
     trials = [_trial(p, scenario) for p in test]

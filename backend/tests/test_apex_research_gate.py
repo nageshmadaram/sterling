@@ -64,3 +64,31 @@ def test_insufficient_selected_support_and_duplicate_identity():
     assert "INSUFFICIENT_SELECTED_SUPPORT" in report["failures"]
     with pytest.raises(ValueError, match="cohort identity"):
         evaluate(paths+[paths[0]], sides, scenario, spec)
+
+
+def test_probability_portfolio_gate_reallocates_capital_and_keeps_denominator():
+    from app.engines.apex.probability_portfolio import evaluate as evaluate_portfolio
+    from app.engines.apex.portfolio_replay import Budget
+    paths,sides,scenario,spec = cohort()
+    # Distinct clocks within each session; each shifted path retains its quotes.
+    paths = [replace(p,signal_ms=100,quotes=tuple(replace(q,time_ms=q.time_ms+100)
+                for q in p.quotes)) if sides[p.identity]=="CE" else p for p in paths]
+    underlyings = {p.identity:f"STOCK{p.token}" for p in paths}
+    report = evaluate_portfolio(paths,sides,underlyings,scenario,
+        Budget(D("50000"),D("50000"),10),spec,
+        sessions=[date(2026,11,3),date(2026,11,4),date(2026,11,5)])
+    assert report["gated"]["original_signals"] == 4
+    assert report["gated"]["probability_rejections"] == 2
+    assert report["gated"]["sessions"] == 3
+    assert report["gated"]["zero_opportunity_sessions"] == 1
+    assert not report["live_eligible"] and not report["portfolio_validated"]
+
+
+def test_probability_gate_never_fits_from_holdout_outcomes():
+    from app.engines.apex.research_gate import fit_selection
+    paths,sides,scenario,spec = cohort()
+    before,_,selected = fit_selection(paths,sides,spec)
+    paths[-1] = replace(paths[-1],quotes=())
+    after,_,selected_after = fit_selection(paths,sides,spec)
+    assert before.side_probabilities == after.side_probabilities
+    assert [p.identity for p in selected] == [p.identity for p in selected_after]
