@@ -1,4 +1,4 @@
-"""Explicit opt-in, server-configured PointGuard paper worker.
+"""Explicit opt-in, server-configured Sterling Apex paper worker.
 
 No live order calls. A trusted operator provisions the account-specific,
 date-effective instrument universe and experiment parameters on the machine.
@@ -27,14 +27,30 @@ _workers = {}
 _locks = {}
 
 
+def _apex_env(suffix):
+    """Prefer the Apex name; reject conflicting legacy configuration."""
+    canonical = os.getenv(f"STERLING_APEX_{suffix}")
+    legacy = os.getenv(f"STERLING_POINTGUARD_{suffix}")
+    if canonical is not None and legacy is not None and canonical != legacy:
+        raise ValueError(f"Conflicting Apex {suffix} configuration")
+    return canonical if canonical is not None else legacy
+
+
+def _configured():
+    try:
+        return bool(_apex_env("CONFIG") and _apex_env("DB"))
+    except ValueError:
+        return False
+
+
 def _read_config(owner):
-    path = os.getenv("STERLING_POINTGUARD_CONFIG")
+    path = _apex_env("CONFIG")
     if not path:
-        raise ValueError("PointGuard server configuration is not provisioned")
+        raise ValueError("Apex server configuration is not provisioned")
     with open(path, encoding="utf-8") as f:
         cfg = json.load(f)
     if cfg["owner"] != owner:
-        raise ValueError("PointGuard configuration belongs to another owner")
+        raise ValueError("Apex configuration belongs to another owner")
     return cfg
 
 
@@ -93,16 +109,16 @@ def _load(owner, cfg, live_snapshot=None):
     risk = Risk(Decimal(str(cfg["capital_inr"])),Decimal(str(cfg["daily_loss_limit_inr"])),
                 cfg["max_trades"])
     rt = Runtime(contracts,cfg["stock_tokens"],Settings(**s),risk)
-    path = os.getenv("STERLING_POINTGUARD_DB")
+    path = _apex_env("DB")
     if not path:
-        raise ValueError("PointGuard journal path is not provisioned")
+        raise ValueError("Apex journal path is not provisioned")
     return cfg,rt,Journal(path)
 
 
 async def start(owner):
     async with _locks.setdefault(owner,asyncio.Lock()):
         if owner in _workers and not _workers[owner]["task"].done():
-            raise ValueError("PointGuard already running")
+            raise ValueError("Apex already running")
         cfg = await asyncio.to_thread(_read_config,owner)
         account = str(cfg["account"])
         snapshot = None
@@ -209,7 +225,7 @@ def status(owner):
     state = _workers.get(owner)
     if state is None:
         return {"phase":"IDLE","mode":"PAPER","live_execution":False,
-                "configured":bool(os.getenv("STERLING_POINTGUARD_CONFIG")),
+                "configured":_configured(),
                 "runtime":None,"capture":None,"run":None}
     return {"phase":state["phase"],"mode":"PAPER","live_execution":False,
             "configured":True,"run":state["run"],"error":state["error"],
@@ -223,7 +239,7 @@ async def report(owner):
         # Retrieve only the current authenticated account's last durable run.
         from app.services.exchanges.kite import accounts
         account = accounts.get_active(owner)
-        path = os.getenv("STERLING_POINTGUARD_DB")
+        path = _apex_env("DB")
         if account is None or not path or not Path(path).is_file():
             return {"recent_events":[],"recorded_frames":None}
         journal = await asyncio.to_thread(Journal,path)
