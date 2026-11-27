@@ -31,6 +31,7 @@ from app.services.kite_engine.market_hours import session_phase
 IST = ZoneInfo("Asia/Kolkata")
 _workers = {}
 _locks = {}
+_validations = {}
 
 
 def _apex_env(suffix):
@@ -169,6 +170,9 @@ def _active_account_id(owner):
 
 async def start(owner):
     async with _locks.setdefault(owner,asyncio.Lock()):
+        pending = _validations.get(owner)
+        if pending is not None and not pending.done():
+            raise ValueError("Apex validation is still running")
         if owner in _workers and not _workers[owner]["task"].done():
             raise ValueError("Apex already running")
         cfg = await asyncio.to_thread(_read_config,owner)
@@ -346,12 +350,29 @@ async def validation(owner):
     if account is None:
         return blocked("NOT_CONFIGURED","ACTIVE_ACCOUNT_REQUIRED")
     state = _workers.get(owner)
-    if state is not None and not state["task"].done():
+    lock = _locks.setdefault(owner,asyncio.Lock())
+    pending = _validations.get(owner)
+    if lock.locked():
+        result = blocked("BUSY","PAPER_WORKER_TRANSITION_IN_PROGRESS")
+    elif pending is not None and not pending.done():
+        result = blocked("BUSY","VALIDATION_IN_PROGRESS")
+    elif state is not None and not state["task"].done():
         result = blocked("BUSY","STOP_PAPER_WORKER_BEFORE_VALIDATION")
     else:
         try:
-            result = await asyncio.to_thread(read_validation,_apex_env("VALIDATION"),
-                                             _apex_env("DB"),owner,account)
+            # No await between checking lifecycle state and reserving this
+            # owner's validation task. start() checks the same reservation.
+            task = asyncio.create_task(asyncio.to_thread(read_validation,
+                _apex_env("VALIDATION"),_apex_env("DB"),owner,account))
+            _validations[owner] = task
+            def release(done):
+                if _validations.get(owner) is done:
+                    _validations.pop(owner,None)
+                # Retrieve exceptions even if the requesting HTTP task left.
+                if not done.cancelled():
+                    done.exception()
+            task.add_done_callback(release)
+            result = await asyncio.shield(task)
         except ValueError:
             result = blocked()
     if _active_account_id(owner)!=account:
@@ -360,8 +381,11 @@ async def validation(owner):
 
 
 async def stop(owner):
-    state = _workers.get(owner)
-    if state is not None:
-        state["stop"].set()
-        await state["task"]
-    return status(owner)
+    # Serialize stop with startup so a stop cannot miss a run being created.
+    async with _locks.setdefault(owner,asyncio.Lock()):
+        state = _workers.get(owner)
+        if state is not None:
+            state["stop"].set()
+            # An HTTP disconnect must not cancel worker finalization.
+            await asyncio.shield(state["task"])
+        return status(owner)

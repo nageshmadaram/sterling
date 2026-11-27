@@ -16,3 +16,12 @@ raw configuration are omitted. Scope is checked before and after evaluation,
 and the frontend displays only a result matching the last observed account
 scope. Account changes between status polls may not be immediately visible.
 Incomplete net remains unavailable. No report status enables live execution.
+
+The worker reserves each owner's validation task before awaiting the
+background thread. Start rejects an unfinished reservation, and validation
+rejects a startup/stop transition. Cancelling the HTTP request leaves the
+validation reservation in place until the actual thread completes. Stop
+serializes with startup and shields worker finalization from request
+cancellation. SQLite read failures return a scoped EVIDENCE_BLOCKED result,
+not raw database errors. These are process-local safeguards; they are not a
+cross-process lease or a hard execution timeout.

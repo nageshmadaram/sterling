@@ -51,3 +51,20 @@ def test_process_lock_does_not_queue_duplicate_replay():
         assert read_validation("unused","unused","u","a")["status"]=="BUSY"
     finally:
         view._lock.release()
+
+
+def test_sqlite_read_failure_is_blocked_and_lock_released(monkeypatch,tmp_path):
+    import json
+    import sqlite3
+    from app.engines.apex import research_view as view, validate_cli, validation_workflow
+    p = tmp_path/"plan.json"
+    p.write_text(json.dumps({"owner":"u","account":"a","plan":{},"runs":["r"]}))
+    monkeypatch.setattr(validation_workflow,"parse_plan",lambda raw: object())
+    monkeypatch.setattr(validate_cli,"ReadOnlyJournal",lambda path: object())
+    def fail(*args):
+        raise sqlite3.DatabaseError("private journal error")
+    monkeypatch.setattr(validation_workflow,"evaluate_runs",fail)
+    result = view.read_validation(p,"unused","u","a")
+    assert result==view.blocked()
+    assert view._lock.acquire(blocking=False)
+    view._lock.release()

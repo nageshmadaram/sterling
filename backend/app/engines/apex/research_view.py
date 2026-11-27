@@ -1,6 +1,7 @@
 """Bounded, read-only research presentation. Never grants admission authority."""
 from hashlib import sha256
 import json
+import sqlite3
 from threading import Lock
 
 _lock = Lock()
@@ -66,7 +67,7 @@ def read_validation(path,db_path,owner,account):
         from .validation_workflow import parse_plan,evaluate_runs
         plan = parse_plan(raw["plan"])
         return summarize_report(evaluate_runs(ReadOnlyJournal(db_path),runs,owner,account,plan))
-    except (ValueError,KeyError,TypeError,OSError,ArithmeticError):
+    except (ValueError,KeyError,TypeError,OSError,ArithmeticError,sqlite3.Error):
         return blocked()
     finally:
         _lock.release()
