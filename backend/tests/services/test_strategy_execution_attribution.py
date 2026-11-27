@@ -143,3 +143,57 @@ def test_row_limit_fails_instead_of_silently_truncating(monkeypatch):
     monkeypatch.setattr(attribution,"MAX_ROWS",1)
     with pytest.raises(ValueError,match="RANGE_TOO_LARGE"):
         build_report("alice","acct",DAY,DAY)
+
+
+def _request(uid="alice", account="acct"):
+    from app.services.execution_service import ExecutionRequest
+    return ExecutionRequest(uid=uid,account_id=account,strategy_id="snapback",
+        generation_id="generation",signal_id="signal",exchange="NFO",symbol="OPT",
+        side="BUY",quantity=10)
+
+
+def test_prejournal_refusal_is_recorded_without_raw_broker_error():
+    from app.services.execution_service import ExecutionResult
+    from app.services.strategy_execution_attempts import record_outcome
+    import time
+    now = int(time.time()*1000)
+    today = datetime.fromtimestamp(now/1000,ZoneInfo("Asia/Kolkata")).date()
+    result = ExecutionResult(False,"REJECTED",error="Risk check rejected: SECRET")
+    assert record_outcome(_request(),result,now)
+    report = build_report("alice","acct",today,today)
+    assert report["intent_count"]==0
+    attempts=report["submission_attempts"]
+    assert attempts["count"]==1 and attempts["without_returned_intent_key"]==1
+    assert attempts["reason_counts"]=={"RISK_REFUSAL":1}
+    assert "SECRET" not in str(report)
+    assert report["economic_status"]=="INCONCLUSIVE"
+
+
+def test_attempt_does_not_pool_simulation_until_reset_fence():
+    from app.services.execution_service import ExecutionResult
+    from app.services.strategy_execution_attempts import record_outcome
+    import time
+    now=int(time.time()*1000)
+    today=datetime.fromtimestamp(now/1000,ZoneInfo("Asia/Kolkata")).date()
+    uid,account=sim_uid("alice"),sim_account_id("alice")
+    assert not record_outcome(_request(uid,account),ExecutionResult(False,"REJECTED"),now)
+    report=build_report(uid,account,today,today)
+    assert report["submission_attempts"]["count"]==0
+    assert report["submission_attempts"]["coverage"]=="NOT_CAPTURED_SIMULATION_RESET_FENCE_REQUIRED"
+
+
+@pytest.mark.asyncio
+async def test_audit_failure_cannot_recast_a_known_submission(monkeypatch):
+    from app.services.execution_service import CanonicalExecutionService, ExecutionResult
+    from app.services import strategy_execution_attempts
+    from app.services.notifications import system_alerts
+    service=CanonicalExecutionService()
+    known=ExecutionResult(True,"ACKNOWLEDGED",intent_key="intent",order_id="broker-order")
+    async def submit(*args,**kwargs):
+        return known
+    def failed(*args,**kwargs):
+        raise RuntimeError("audit unavailable")
+    monkeypatch.setattr(service,"_submit_order",submit)
+    monkeypatch.setattr(strategy_execution_attempts,"record_outcome",failed)
+    monkeypatch.setattr(system_alerts,"order_submission",lambda *args: None)
+    assert await service.submit_order(_request()) is known
