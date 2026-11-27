@@ -69,3 +69,13 @@ one database snapshot. Capture cleanup failure is recorded as a failed run
 rather than closing the journal successfully first. There is no automatic
 reconciliation override: operator reconciliation remains a separate missing
 workflow. Never delete evidence to bypass this gate.
+
+
+## Simultaneous observations
+
+Journal-derived paths carry the original capture signal sequence.
+Simultaneous signals can be ordered deterministically within one session
+without relying on input order or token sorting. Missing or conflicting
+sequence evidence still blocks ambiguous cohorts. Settlement at the same
+millisecond remains conservatively deferred until all admissions at that
+clock; this is not exact exchange execution ordering.

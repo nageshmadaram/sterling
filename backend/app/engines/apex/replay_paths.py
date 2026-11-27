@@ -222,7 +222,7 @@ def reconstruct(run, config, signals, frames, *, max_frames=200_000,
     if seen != expected.keys():
         raise ValueError("missing originating signal frame")
     return tuple(Path(f"{run}:{seq}", day, plan, token, snap["epoch"],
-                      snap["receipt_ms"], tuple(paths[seq]), p, snap.get("opportunity_rank"))
+                      snap["receipt_ms"], tuple(paths[seq]), p, snap.get("opportunity_rank"), seq)
                  for seq, (token, snap, plan, p) in sorted(expected.items()))
 
 

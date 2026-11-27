@@ -96,3 +96,31 @@ def test_declared_sessions_cannot_exclude_observed_signal():
     with pytest.raises(ValueError,match="declared session"):
         simulate([p],{"a":"STOCK"},Scenario("fixed",True,D("1")),
                  Budget(D("50000"),D("50000"),10),sessions=[date(2026,11,2)])
+
+
+def test_simultaneous_signals_use_capture_sequence_not_input_order():
+    a = replace(path("a",100),signal_sequence=4)
+    b = replace(path("b",100,2),signal_sequence=5)
+    report = evaluate([b,a])
+    assert [(r["identity"],r["status"]) for r in report["ledger"]] == [
+        ("a","CLOSED"),("b","RISK_REJECTED")]
+    assert report == evaluate([a,b])
+
+
+def test_sequence_does_not_release_same_clock_settlement_early():
+    a = replace(path("a",100),signal_sequence=1)
+    b = replace(path("b",130,2),signal_sequence=10)
+    c = replace(path("c",131,3),signal_sequence=11)
+    assert [r["status"] for r in evaluate([c,b,a])["ledger"]] == [
+        "CLOSED","RISK_REJECTED","CLOSED"]
+
+
+def test_invalid_or_conflicting_capture_sequence_is_rejected():
+    a = replace(path("a",100),signal_sequence=2)
+    b = replace(path("b",101,2),signal_sequence=1)
+    with pytest.raises(ValueError,match="inconsistent capture"):
+        evaluate([a,b])
+    with pytest.raises(ValueError,match="simultaneous"):
+        evaluate([a,replace(b,signal_ms=100,signal_sequence=2)])
+    with pytest.raises(ValueError,match="invalid capture"):
+        evaluate([replace(a,signal_sequence=True)])

@@ -21,6 +21,7 @@ class Path:
     quotes: tuple[Quote, ...]
     policy: Policy
     opportunity_rank: dict | None = None
+    signal_sequence: int | None = None
 
 
 @dataclass(frozen=True)

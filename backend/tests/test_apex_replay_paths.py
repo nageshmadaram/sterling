@@ -43,6 +43,7 @@ def test_reconstruct_includes_later_quotes_and_excludes_signal_tick(monkeypatch)
     cfg, event, frames = fixture(monkeypatch)
     path, = rp.reconstruct("run", cfg, [event], frames)
     assert path.identity == "run:4"
+    assert path.signal_sequence == 4
     assert [q.time_ms for q in path.quotes] == [500, 600, 700]
     assert all(q.continuation for q in path.quotes)
 

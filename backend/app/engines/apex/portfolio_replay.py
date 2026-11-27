@@ -47,8 +47,9 @@ def simulate(paths, underlyings, scenario: Scenario, budget: Budget, *, sessions
     """Reserve full premium and fees from signal until terminal evidence.
 
     Same-clock settlements are conservatively processed after admissions.
-    Simultaneous signals are rejected until global sequence ordering is
-    available in the portfolio path representation. No compounding of
+    Simultaneous signals require distinct original capture sequences.
+    Same-clock settlements still occur after all admissions at that clock.
+    No compounding of
     gains: capital is capped at original budget, losses reduce it. An
     unresolved reservation blocks further sessions rather than resetting risk.
     """
@@ -70,8 +71,23 @@ def simulate(paths, underlyings, scenario: Scenario, budget: Budget, *, sessions
         raise ValueError("invalid underlying")
     if sum(len(p.quotes) for p in paths) > 1_000_000:
         raise ValueError("portfolio quote bound exceeded")
-    if len({(p.session,p.signal_ms) for p in paths}) != len(paths):
-        raise ValueError("ambiguous simultaneous signal order")
+    # Sequence is run-local; journal adapters guarantee one run per session.
+    # Synthetic paths may omit it only when no simultaneous signals need it.
+    by_clock, by_day = {}, {}
+    for path in paths:
+        seq = path.signal_sequence
+        if seq is not None and (type(seq) is not int or seq <= 0):
+            raise ValueError("invalid capture signal sequence")
+        by_clock.setdefault((path.session,path.signal_ms),[]).append(seq)
+        if seq is not None:
+            by_day.setdefault(path.session,[]).append((seq,path.signal_ms))
+    for seqs in by_clock.values():
+        if len(seqs)>1 and (None in seqs or len(set(seqs))!=len(seqs)):
+            raise ValueError("ambiguous simultaneous signal order")
+    for rows in by_day.values():
+        ordered = sorted(rows)
+        if any(b[0]<=a[0] or b[1]<a[1] for a,b in zip(ordered,ordered[1:])):
+            raise ValueError("inconsistent capture sequence and clock")
     observed_days = {p.session for p in paths}
     session_days = tuple(sessions) if sessions is not None else tuple(sorted(observed_days))
     if (not session_days or len(session_days) > 30
@@ -80,7 +96,7 @@ def simulate(paths, underlyings, scenario: Scenario, budget: Budget, *, sessions
             or not observed_days.issubset(session_days)):
         raise ValueError("invalid declared session cohort")
     days = {d: [] for d in sorted(session_days)}
-    for p in sorted(paths, key=lambda p: (p.session,p.signal_ms)):
+    for p in sorted(paths, key=lambda p: (p.session,p.signal_ms,p.signal_sequence or 0)):
         if any(q.token != p.token or q.epoch != p.epoch for q in p.quotes):
             raise ValueError("invalid path identity")
         clocks = [p.signal_ms, *(q.time_ms for q in p.quotes)]
