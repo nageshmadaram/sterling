@@ -6,7 +6,7 @@ import {kiteDashboard} from '../../art/clay/scenes/kite/dashboard';
 import {radioPlayer} from '../../art/clay/scenes/radio/player';
 import {tvCouch} from '../../art/clay/scenes/tv/couch';
 import {Glyph} from '../../art/glyphs/Glyph';
-import {WORKSPACE_GLYPHS,type Workspace} from '../workspaces/workspaceCatalog';
+import {WORKSPACE_NAMES,WORKSPACE_GLYPHS,type Workspace} from '../workspaces/workspaceCatalog';
 
 const scenes={kite:kiteDashboard,radio:radioPlayer,tv:tvCouch};
 const journeys:Record<Workspace,Array<{name:string;detail:string}>>={
@@ -46,7 +46,7 @@ export function WorkspaceJourney({workspace}:{workspace:Workspace}){
  const items=journeys[workspace];
  return <details className="st-workspace-journey">
   <summary>How it works<Glyph name="chevron-down" size={14}/></summary>
-  <div className="st-journey-steps" role="group" aria-label={`${workspace==='kite'?'Kite':workspace==='radio'?'Echo':'Space'} workflow`}>
+  <div className="st-journey-steps" role="group" aria-label={`${WORKSPACE_NAMES[workspace]} workflow`}>
    {items.map((item,i)=><button type="button" key={item.name} aria-pressed={step===i} onClick={()=>setStep(i)}>{item.name}</button>)}
   </div>
   <p className="st-journey-detail" role="status">{items[step].detail}</p>

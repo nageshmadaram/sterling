@@ -123,7 +123,7 @@ export function useResetEngineConfig() {
       notifyOrder({
         kind: 'info',
         title: 'Settings reset',
-        message: 'Sterling Kite Engine configuration restored to defaults.',
+        message: 'Sterling Arc Engine configuration restored to defaults.',
       });
     },
   });

@@ -49,7 +49,7 @@ const deviceFromRecord=(text:string)=>{
 const SECTION_HINT:Record<string,string>={
   'UI & Navigation':'Open the relevant screen and inspect the named control or layout.',
   'TV & Radio':'Open TV or Radio and inspect the named player feature.',
-  'Trading & Signals':'Open KITE and inspect the named feature, if visible in the app.',
+  'Trading & Signals':'Open Arc and inspect the named feature, if visible in the app.',
   'Accounts & Access':'Check the relevant account or access screen, if applicable.',
   'Performance & Reliability':'Repeat the action named in the release and observe its behavior.',
   'Deployment & Updates':'This change may not produce a visible UI difference.',
@@ -69,13 +69,13 @@ const RECORDED_GUIDES:{match:RegExp;detail:Detail}[]=[
      whatChanged:'The Changelog now shows full local dates and times, including seconds and timezone.',
      before:'Release dates and build dates displayed only the calendar date.',
      after:'The build date and past commit dates include hours, minutes, seconds and timezone.',
-     verify:'Open KITE → Changelog. Compare the Built timestamp with the Release date on current and older entries.'}},
+     verify:'Open Arc → Changelog. Compare the Built timestamp with the Release date on current and older entries.'}},
   {match:/\bchangelog\b.*\b(?:user.facing|plain.english|before.after|user perspective|device)\b/i,
    detail:{
      whatChanged:'The Changelog explains updates in everyday language and groups them by affected section and device.',
      before:'Release entries mainly showed technical commit descriptions and GitHub references.',
      after:'Each release has a section, device evidence, a before/after explanation and verification guidance where recorded.',
-     verify:'Open KITE → Changelog; expand this release and an older release, then try the Section and Device filters.'}},
+     verify:'Open Arc → Changelog; expand this release and an older release, then try the Section and Device filters.'}},
   {match:/\b(?:release to refresh|double loaders?)\b/i,
    detail:{
      whatChanged:'The release records a change to the TV refresh indicator.',
