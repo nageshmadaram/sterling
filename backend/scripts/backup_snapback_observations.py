@@ -24,7 +24,6 @@ from app.services.snapback_backup import (  # noqa: E402
     DEFAULT_KEEP_DAILY,
     DEFAULT_KEEP_WEEKLY,
     create_backup,
-    prune_backups,
     verify_backup,
 )
 
