@@ -253,10 +253,12 @@ def _load_breaker(uid: str, portfolio_value: float, *,
         # unsafe for a circuit breaker: a failed read could erase a HALT.
         # An absent row is first-ever only if the initialization marker is also absent.
         raw = db.get_config_strict(_BREAKER_KEY.format(uid=uid), default=None)
+        marker = db.get_config_strict(_BREAKER_INITIALIZED_KEY.format(uid=uid), default=None)
+        if marker not in (None, "1") or (require_existing and marker != "1"):
+            raise ValueError("drawdown breaker initialization marker missing or invalid")
         peak = portfolio_value
         saved_state = None
-        if raw is None and (require_existing or db.get_config_strict(
-                _BREAKER_INITIALIZED_KEY.format(uid=uid), default=None) is not None):
+        if raw is None and (require_existing or marker is not None):
             raise ValueError("previously initialized persisted breaker is missing")
         if raw is not None:
             record = json.loads(raw)
@@ -303,9 +305,12 @@ def _compare_and_set_breaker(key: str, expected: str | None, payload: str) -> No
         # Recheck the witness under the writer lock so a concurrent create/delete
         # cannot be mistaken for first-ever initialization.
         marker = _BREAKER_INITIALIZED_KEY.format(uid=key.removeprefix("kite_engine_drawdown_"))
-        if expected is None and conn.execute(
-                "SELECT 1 FROM system_config WHERE key=?", (marker,)).fetchone() is not None:
-            raise ValueError("previously initialized persisted breaker is missing")
+        witness = conn.execute("SELECT value FROM system_config WHERE key=?", (marker,)).fetchone()
+        if witness is not None:
+            if witness["value"] != "1":
+                raise ValueError("drawdown breaker initialization marker invalid")
+            if expected is None:
+                raise ValueError("previously initialized persisted breaker is missing")
         conn.execute("INSERT OR REPLACE INTO system_config (key,value) VALUES (?,?)", (key, payload))
         conn.execute("INSERT OR REPLACE INTO system_config (key,value) VALUES (?,?)", (marker, "1"))
 
@@ -404,6 +409,8 @@ def _drawdown_multiplier_locked(uid: str, portfolio_value: float) -> tuple:
             try:
                 if db.get_config_strict(_BREAKER_KEY.format(uid=uid), default=None) != expected_raw:
                     raise ValueError("drawdown breaker changed during assessment")
+                if db.get_config_strict(_BREAKER_INITIALIZED_KEY.format(uid=uid), default=None) != "1":
+                    raise ValueError("drawdown breaker initialization marker changed during assessment")
             except Exception as exc:
                 raise BreakerStorageError("drawdown breaker read-back failed") from exc
         # Publish a freshly loaded breaker only after its initial durable write.
@@ -422,9 +429,11 @@ def drawdown_status(uid: str) -> dict:
                   "reset_dd": cfg.reset_dd}
     try:
         raw = db.get_config_strict(_BREAKER_KEY.format(uid=uid), default=None)
+        marker = db.get_config_strict(_BREAKER_INITIALIZED_KEY.format(uid=uid), default=None)
+        if marker not in (None, "1") or (uid in _breakers and marker != "1"):
+            raise ValueError("drawdown breaker initialization marker missing or invalid")
         if raw is None:
-            if uid in _breakers or db.get_config_strict(
-                    _BREAKER_INITIALIZED_KEY.format(uid=uid), default=None) is not None:
+            if uid in _breakers or marker is not None:
                 raise ValueError("previously initialized persisted breaker is missing")
             return {**thresholds, "state": "uninitialized", "storage_ok": True}
         rec = json.loads(raw)
