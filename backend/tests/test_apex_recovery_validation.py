@@ -114,3 +114,44 @@ def test_confirmed_nonfill_allows_next_session(tmp_path):
                             "signal_sequence":1,"status":"NO_FILL","reason":"entry_rejected"})
     j.close(run,"u","a")
     assert j.create_run("u","a",config("2026-11-30"))
+
+
+def test_paper_abandonment_keeps_unknown_outcomes_and_fences_experiment(tmp_path):
+    j = Journal(tmp_path/"abandon.sqlite")
+    cfg = dict(config(),research_experiment_id="old")
+    run = j.create_run("u","a",cfg)
+    j.event(run,"u","a","s",{"kind":"PAPER_SIGNAL","token":100,"signal_sequence":1})
+    j.close(run,"u","a")
+    review = j.inspect_abandonment(run,"u","a")
+    assert review["evidence"]["unresolved"] == 1
+    kwargs = dict(expected_digest=review["digest"],next_experiment="new",
+                  reason="Discard incomplete paper experiment")
+    with pytest.raises(ValueError):
+        j.abandon_paper_run(run,"wrong","a",**kwargs)
+    with pytest.raises(ValueError,match="digest mismatch"):
+        j.abandon_paper_run(run,"u","a",**dict(kwargs,expected_digest="wrong"))
+    j.abandon_paper_run(run,"u","a",**kwargs)
+    j.abandon_paper_run(run,"u","a",**kwargs)
+    assert j.report(run,"u","a")["evidence"] == review["evidence"]
+    assert j.report(run,"u","a")["paper_abandonment"]["next_experiment"] == "new"
+    with pytest.raises(ValueError,match="immutable"):
+        j.abandon_paper_run(run,"u","a",**dict(kwargs,reason="Another discard reason"))
+    with pytest.raises(ValueError):
+        j.create_run("u","a",dict(config("2026-11-30"),research_experiment_id="old"))
+    with pytest.raises(ValueError,match="successor"):
+        j.create_run("u","a",dict(config("2026-11-30"),research_experiment_id="other"))
+    next_run = j.create_run("u","a",dict(config("2026-11-30"),research_experiment_id="new"))
+    j.close(next_run,"u","a")
+    assert j.create_run("u","a",dict(config("2026-12-01"),research_experiment_id="new"))
+
+
+def test_open_and_resolved_runs_cannot_be_abandoned(tmp_path):
+    j = Journal(tmp_path/"open.sqlite")
+    run = j.create_run("u","a",config())
+    with pytest.raises(ValueError,match="open run"):
+        j.inspect_abandonment(run,"u","a")
+    j.close(run,"u","a")
+    review = j.inspect_abandonment(run,"u","a")
+    with pytest.raises(ValueError,match="Resolved run"):
+        j.abandon_paper_run(run,"u","a",expected_digest=review["digest"],
+                           next_experiment="new",reason="Discard incomplete paper experiment")

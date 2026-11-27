@@ -7,6 +7,8 @@ for a single-host worker, not a distributed database.
 import json
 import sqlite3
 import uuid
+from hashlib import sha256
+from datetime import datetime, timezone
 from contextlib import closing
 from pathlib import Path
 
@@ -45,6 +47,10 @@ class Journal:
                     after_seq INTEGER NOT NULL CHECK(after_seq>=0),
                     reason TEXT NOT NULL,
                     PRIMARY KEY(run,after_seq,reason));
+                CREATE TABLE IF NOT EXISTS paper_abandonments (
+                    run TEXT PRIMARY KEY REFERENCES runs(id),
+                    digest TEXT NOT NULL, next_experiment TEXT NOT NULL,
+                    reason TEXT NOT NULL, recorded_utc TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS events (
                     run TEXT NOT NULL REFERENCES runs(id), event_id TEXT NOT NULL,
                     payload TEXT NOT NULL, PRIMARY KEY(run,event_id));
@@ -81,10 +87,24 @@ class Journal:
                 previous = json.loads(old)
                 if previous.get("settings", {}).get("session_date") == day:
                     raise ValueError("Apex allows one paper run per account per session")
-                if state != "CLOSED":
-                    raise ValueError("Previous Apex run requires operator reconciliation")
-                if self._economic_evidence(db,old_run,previous)["unresolved"]:
-                    raise ValueError("Unresolved Apex exposure requires operator reconciliation")
+                unresolved = self._economic_evidence(db,old_run,previous)["unresolved"]
+                if state != "CLOSED" or unresolved:
+                    ack = db.execute("SELECT digest,next_experiment FROM paper_abandonments WHERE run=?",
+                                     (old_run,)).fetchone()
+                    if not ack:
+                        raise ValueError("Unresolved Apex exposure requires operator reconciliation"
+                                         if unresolved else "Previous Apex run requires operator reconciliation")
+                    if state == "OPEN" or ack[0] != self._abandonment_snapshot(db,old_run,state,previous)["digest"]:
+                        raise ValueError("Invalid paper abandonment evidence")
+                    if experiment is None or experiment[0] == previous.get("research_experiment_id"):
+                        raise ValueError("Abandoned run requires a different declared experiment")
+                    # The authorization names a single successor experiment.
+                    # Later experiments are allowed only after that successor exists.
+                    successor = any(json.loads(row[0]).get("research_experiment_id")==ack[1]
+                                    for row in db.execute("SELECT config FROM runs WHERE owner=? AND account=?",
+                                                          (owner,account)))
+                    if experiment[0] != ack[1] and not successor:
+                        raise ValueError("Paper abandonment requires declared successor experiment")
                 if experiment is not None and previous.get("research_experiment_id") == experiment[0]:
                     require_same(experiment, previous)
             db.execute("INSERT INTO runs(id,owner,account,config) VALUES(?,?,?,?)",
@@ -182,6 +202,67 @@ class Journal:
             if old is None:
                 db.execute("INSERT INTO events VALUES(?,?,?)",(run,event_id,encoded))
 
+    @classmethod
+    def _abandonment_snapshot(cls,db,run,state,config):
+        """Bind the acknowledgement to immutable terminal evidence, not a P&L adjustment."""
+        digest = sha256()
+        digest.update(cls.encode([run,state,config]).encode())
+        counts = {}
+        for table,sql in (
+            ("frames","SELECT seq,epoch,receipt,unix,tick FROM frames WHERE run=? ORDER BY seq"),
+            ("admission","SELECT seq,admitted FROM frame_admission WHERE run=? ORDER BY seq"),
+            ("boundaries","SELECT after_seq,reason FROM capture_boundaries WHERE run=? ORDER BY after_seq,reason"),
+            ("events","SELECT event_id,payload FROM events WHERE run=? ORDER BY event_id")):
+            digest.update(table.encode()+b"\n")
+            count = 0
+            for row in db.execute(sql,(run,)):
+                digest.update(cls.encode(row).encode()+b"\n")
+                count += 1
+            counts[table] = count
+        return {"run":run,"state":state,"digest":digest.hexdigest(),
+                "previous_experiment":config.get("research_experiment_id"),
+                "counts":counts,"evidence":cls._economic_evidence(db,run,config)}
+
+    def inspect_abandonment(self,run,owner,account):
+        with closing(self.connect()) as db:
+            db.execute("BEGIN")
+            state = self.authorize(db,run,owner,account)
+            if state == "OPEN":
+                raise ValueError("Cannot abandon an open run")
+            cfg = json.loads(db.execute("SELECT config FROM runs WHERE id=?",(run,)).fetchone()[0])
+            return self._abandonment_snapshot(db,run,state,cfg)
+
+    def abandon_paper_run(self,run,owner,account,*,expected_digest,next_experiment,reason):
+        """Local operator acknowledgement only; never settles a position or changes results."""
+        if (not isinstance(next_experiment,str) or not next_experiment.strip()
+                or len(next_experiment)>128 or next_experiment.strip()!=next_experiment
+                or not isinstance(reason,str) or not 12<=len(reason.strip())<=500):
+            raise ValueError("Explicit successor experiment and reason required")
+        with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            state = self.authorize(db,run,owner,account)
+            if state == "OPEN" or db.execute(
+                "SELECT 1 FROM runs WHERE owner=? AND account=? AND state='OPEN'",(owner,account)).fetchone():
+                raise ValueError("Cannot abandon while account has an open run")
+            cfg = json.loads(db.execute("SELECT config FROM runs WHERE id=?",(run,)).fetchone()[0])
+            snapshot = self._abandonment_snapshot(db,run,state,cfg)
+            if snapshot["digest"] != expected_digest:
+                raise ValueError("Paper abandonment evidence digest mismatch")
+            if state == "CLOSED" and not snapshot["evidence"]["unresolved"]:
+                raise ValueError("Resolved run does not require abandonment")
+            existing = db.execute("SELECT digest,next_experiment,reason FROM paper_abandonments WHERE run=?",(run,)).fetchone()
+            if existing:
+                if existing != (expected_digest,next_experiment,reason.strip()):
+                    raise ValueError("Paper abandonment is immutable")
+                return snapshot
+            if next_experiment == cfg.get("research_experiment_id") or any(
+                json.loads(row[0]).get("research_experiment_id")==next_experiment
+                for row in db.execute("SELECT config FROM runs WHERE owner=? AND account=?",(owner,account))):
+                raise ValueError("Successor experiment must be new")
+            db.execute("INSERT INTO paper_abandonments VALUES(?,?,?,?,?)",
+                       (run,expected_digest,next_experiment,reason.strip(),datetime.now(timezone.utc).isoformat()))
+            return snapshot
+
     def report(self, run, owner, account, limit=100):
         if type(limit) is not int or not 1 <= limit <= 500:
             raise ValueError("invalid report limit")
@@ -205,10 +286,13 @@ class Journal:
             events = db.execute("SELECT payload FROM events WHERE run=? ORDER BY rowid DESC LIMIT ?",
                                 (run,limit)).fetchall()
             evidence = self._economic_evidence(db,run,config)
+            ack = db.execute("SELECT digest,next_experiment,reason,recorded_utc FROM paper_abandonments WHERE run=?",
+                             (run,)).fetchone()
+            abandonment = dict(zip(("digest","next_experiment","reason","recorded_utc"),ack)) if ack else None
         return {"run":run,"state":state,"recorded_frames":count,
                 "provenance":provenance,"capture_coverage":coverage,
                 "recent_events":[json.loads(x[0]) for x in events],
-                "evidence":evidence}
+                "evidence":evidence,"paper_abandonment":abandonment}
 
     def economic_evidence(self, run, owner, account):
         with closing(self.connect()) as db:

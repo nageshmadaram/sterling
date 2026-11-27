@@ -81,6 +81,10 @@ def load_cohort(journal,runs,owner,account,*,plan_digest=None):
             if journal.authorize(db,run,owner,account) != "CLOSED":
                 raise ValueError("normally closed run required")
             cfg = json.loads(db.execute("SELECT config FROM runs WHERE id=?",(run,)).fetchone()[0])
+            # Legacy read-only journals may not contain this additive table.
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='paper_abandonments'").fetchone():
+                if db.execute("SELECT 1 FROM paper_abandonments WHERE run=?",(run,)).fetchone():
+                    raise ValueError("Abandoned paper runs cannot enter consolidated validation")
             count,admitted,unknown,first,last = db.execute(
                 "SELECT count(*),coalesce(sum(a.admitted=1),0),"
                 "coalesce(sum(a.admitted IS NULL),0),min(f.seq),max(f.seq) "

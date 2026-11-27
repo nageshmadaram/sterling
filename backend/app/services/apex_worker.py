@@ -155,12 +155,8 @@ async def start(owner):
         interrupted = await asyncio.to_thread(journal.recover_interrupted,owner,account)
         if interrupted:
             raise ValueError("Interrupted Apex run requires operator reconciliation before restart")
-        # Do not reset the session budget by stopping and restarting the worker.
-        previous = await asyncio.to_thread(journal.latest,owner,account)
-        if previous is not None:
-            prior = await asyncio.to_thread(journal.report,previous,owner,account)
-            if prior["state"] != "CLOSED" or prior["evidence"]["unresolved"]:
-                raise ValueError("Previous Apex run requires operator reconciliation")
+        # create_run atomically enforces all prior-run fences and any explicit
+        # paper-only abandonment authorization. Do not duplicate its rules here.
         if _active_account_id(owner) != account:
             raise ValueError("Apex active account changed before run creation")
         cfg["capture_boundary_protocol"] = CAPTURE_BOUNDARY_PROTOCOL
