@@ -480,7 +480,8 @@ def record(*, account_id: str, uid: str, symbol: str, exchange: str, side: str,
 
 def apply_fees(*, account_id: str, uid: str, symbol: str, order_id: str,
                fees: float, source: str = "broker",
-               expected_quantity: Optional[int] = None) -> Optional[Inventory]:
+               expected_quantity: Optional[int] = None,
+               expected_value: Optional[float] = None) -> Optional[Inventory]:
     """Attach an order's broker charges to the ledger and reproject.
 
     Charges are levied per ORDER, not per execution increment, so splitting them
@@ -501,7 +502,7 @@ def apply_fees(*, account_id: str, uid: str, symbol: str, order_id: str,
     fees = _amount(fees, "fees", minimum=0.0)
     with _transaction() as conn:
         rows = list(conn.execute(
-            """SELECT id, exchange, cumulative_quantity FROM kite_execution_increments
+            """SELECT id, exchange, cumulative_quantity, cumulative_value FROM kite_execution_increments
                 WHERE account_id=? AND uid=? AND symbol=? AND order_id=?
                 ORDER BY cumulative_quantity""",
             (account_id, uid, symbol, order_id)))
@@ -509,6 +510,10 @@ def apply_fees(*, account_id: str, uid: str, symbol: str, order_id: str,
             return None
         if expected_quantity is not None and int(rows[-1]["cumulative_quantity"]) != expected_quantity:
             raise ValueError("fee_quantity_changed_during_quote")
+        if expected_value is not None and not isclose(
+                float(rows[-1]["cumulative_value"]), _amount(expected_value, "expected_value", minimum=0.0),
+                rel_tol=1e-12, abs_tol=1e-8):
+            raise ValueError("fee_value_changed_during_quote")
         last = rows[-1]["id"]
         for row in rows:
             conn.execute("UPDATE kite_execution_increments SET fees=?, fees_source=? WHERE id=?",
