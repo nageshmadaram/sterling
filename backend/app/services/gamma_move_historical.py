@@ -92,8 +92,13 @@ def _historical_option_bars(raw, minutes: int, at_ms: int) -> list[Candle]:
         stamps.add(stamp)
         fields = ([row.get(k) for k in ("open", "high", "low", "close", "volume")]
                   if isinstance(row, dict) else row[1:6])
-        if any(v is None or isinstance(v, bool) for v in fields):
+        if any(type(v) not in (int, float, str) for v in fields):
             raise ValueError("HISTORICAL_OPTION_CANDLE_INVALID")
+        try:
+            if not all(math.isfinite(float(v)) for v in fields):
+                raise ValueError("nonfinite historical field")
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("HISTORICAL_OPTION_CANDLE_INVALID") from exc
         if value is None or isinstance(value, bool):
             raise ValueError("HISTORICAL_OPTION_OI_UNAVAILABLE")
         try:
