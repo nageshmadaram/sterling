@@ -403,7 +403,7 @@ def record(*, account_id: str, uid: str, symbol: str, exchange: str, side: str,
                                     symbol=symbol,order_id=order_id,side=side,raw=raw or {},
                                     signed_delta=(max(0,cumulative_quantity-prior_qty)
                                                   * (1 if side=="BUY" else -1)),
-                                    exchange_ts_ms=exchange_ts_ms,received_ts_ms=now)
+                                    exchange_ts_ms=exchange_ts_ms,received_ts_ms=now,reduce_only=reduce_only)
         # Direct record(..., fees=...) is another writer, not just apply_fees.
         # Keep overlapping additive Gamma orders in the conflict ledger.
         fee_prefix = f"broker-fees:{account_id}:{order_id}:"
