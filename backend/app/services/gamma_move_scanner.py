@@ -1352,13 +1352,18 @@ def process_ticks(uid: str, ticks: list[dict]) -> list:
             continue
         verified_ticks.append(tick)
     ticks = verified_ticks
+    from app.core.quantities import exact_quantity
+    tokens_at_stamp: dict[int,set[int]] = {}
+    for tick in ticks:
+        token = exact_quantity(tick.get("instrument_token"))
+        if token:
+            tokens_at_stamp.setdefault(_tick_ts_ms(tick,0),set()).add(token)
     signals = []
     changed_days: set[date] = set()
 
     # Preserve exchange event order; Python sort is stable for equal stamps.
     # Processing an entire underlying batch first leaks later spot into E1.
     for tick in sorted(ticks, key=lambda item: _tick_ts_ms(item, 0)):
-        from app.core.quantities import exact_quantity
         token = exact_quantity(tick.get("instrument_token"))
         ltp = observed_oi(tick.get("last_price"))
         raw_volume = tick.get("volume_traded") if "volume_traded" in tick else tick.get("volume")
@@ -1409,7 +1414,8 @@ def process_ticks(uid: str, ticks: list[dict]) -> list:
             rt.stream_blockers.add("OPTION_OI_UNOBSERVED")
         # A same-timestamp underlying observation has no evidenced order
         # relative to E1. Keep the bar facts, but suppress this decision.
-        spot_causal = (rt.last_underlying_tick_ms > 0 and rt.last_underlying_tick_ms < ts_ms)
+        spot_causal = (0 < rt.last_underlying_tick_ms < ts_ms
+                       and rt.contract.underlying_token not in tokens_at_stamp.get(ts_ms,set()))
 
         # Close the previous 5m slot against the OI peak known THROUGH that
         # slot. The first tick of the new slot must not retroactively change the
