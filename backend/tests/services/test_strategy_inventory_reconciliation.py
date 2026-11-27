@@ -185,3 +185,19 @@ def test_explicit_broker_product_contradiction_is_not_an_idempotent_duplicate():
         source="entry",raw={"product":"MIS"})
     assert not result.accepted and result.reconciliation_required
     assert result.inventory.net_quantity==10
+
+
+def test_durable_product_conflict_blocks_new_exposure_without_registry():
+    from app.services.protection_health import admission_blocker
+    from app.services.safety_supervisor import SafetySupervisor
+    from app.services.execution_service import ExposureEffect
+    order("buy",product="NRML")
+    fill("buy")
+    order("sell",side="SELL",product="MIS")
+    refused=ledger.record(account_id="acct",uid="alice",symbol="OPT",exchange="NFO",
+        side="SELL",order_id="sell",cumulative_quantity=10,cumulative_value=1100,
+        source="exit",reduce_only=True)
+    assert refused.reconciliation_required
+    assert admission_blocker("alice","acct")[0]=="accounting_integrity"
+    for effect in (ExposureEffect.REDUCE_EXPOSURE,ExposureEffect.PROTECT_POSITION):
+        assert SafetySupervisor().authorize(effect.value,uid="alice",account_id="acct").allowed
