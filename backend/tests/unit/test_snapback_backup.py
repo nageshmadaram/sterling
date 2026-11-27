@@ -326,3 +326,77 @@ def test_restore_rejects_valid_sqlite_substituted_during_copy(tmp_path, monkeypa
         restore_backup(backup_db=source, checksum_path=checksum, destination_db=destination)
     assert destination.read_bytes() == b"original"
     assert not list(tmp_path.glob("existing.db.restore.*"))
+
+
+@pytest.mark.parametrize("which", ["source", "destination"])
+@pytest.mark.parametrize("suffix", ["-wal", "-shm", "-journal"])
+def test_restore_refuses_sidecars_without_touching_destination(tmp_path, which, suffix):
+    source = tmp_path / "backup.db"
+    conn = _create_live_wal_db(source)
+    conn.close()
+    checksum = tmp_path / "backup.sha256"
+    checksum.write_text(_sha256(source))
+    destination = tmp_path / "existing.db"
+    destination.write_bytes(b"original")
+    path = source if which == "source" else destination
+    sidecar = Path(str(path) + suffix)
+    sidecar.write_bytes(b"retain")
+    with pytest.raises(BackupIntegrityError, match="sidecar"):
+        restore_backup(backup_db=source, checksum_path=checksum, destination_db=destination)
+    assert destination.read_bytes() == b"original"
+    assert sidecar.read_bytes() == b"retain"
+
+
+def test_restore_refuses_destination_modified_while_copying(tmp_path, monkeypatch):
+    from app.services import snapback_backup as backup
+
+    source = tmp_path / "backup.db"
+    conn = _create_live_wal_db(source)
+    conn.close()
+    checksum = tmp_path / "backup.sha256"
+    checksum.write_text(_sha256(source))
+    destination = tmp_path / "existing.db"
+    destination.write_bytes(b"original")
+    real_copy = backup.shutil.copyfile
+
+    def copy_and_change(src, staged):
+        result = real_copy(src, staged)
+        destination.write_bytes(b"new destination state")
+        return result
+
+    monkeypatch.setattr(backup.shutil, "copyfile", copy_and_change)
+    with pytest.raises(BackupIntegrityError, match="Destination changed"):
+        restore_backup(backup_db=source, checksum_path=checksum, destination_db=destination)
+    assert destination.read_bytes() == b"new destination state"
+    assert not list(tmp_path.glob("existing.db.restore.*"))
+
+
+def test_restore_refuses_same_file_and_alias(tmp_path):
+    source = tmp_path / "backup.db"
+    conn = _create_live_wal_db(source)
+    conn.close()
+    checksum = tmp_path / "backup.sha256"
+    checksum.write_text(_sha256(source))
+    alias = tmp_path / "alias.db"
+    alias.hardlink_to(source)
+    before = source.read_bytes()
+    for destination in (source, alias):
+        with pytest.raises(BackupIntegrityError, match="same file"):
+            restore_backup(backup_db=source, checksum_path=checksum, destination_db=destination)
+        assert destination.read_bytes() == before
+
+
+def test_restore_refuses_symbolic_link_destination(tmp_path):
+    source = tmp_path / "backup.db"
+    conn = _create_live_wal_db(source)
+    conn.close()
+    checksum = tmp_path / "backup.sha256"
+    checksum.write_text(_sha256(source))
+    victim = tmp_path / "victim.db"
+    victim.write_bytes(b"original")
+    destination = tmp_path / "destination.db"
+    destination.symlink_to(victim)
+    with pytest.raises(BackupIntegrityError, match="symbolic link"):
+        restore_backup(backup_db=source, checksum_path=checksum, destination_db=destination)
+    assert destination.is_symlink()
+    assert victim.read_bytes() == b"original"
