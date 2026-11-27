@@ -11,6 +11,8 @@ import logging
 from math import isfinite
 from datetime import datetime
 from app.services import db
+from app.core.quantities import exact_quantity
+from app.services.broker_charge_evidence import binding, charge_quote_total, positive_price
 from app.services.kite_engine import fill_ledger, state
 
 log = logging.getLogger(__name__)
@@ -21,14 +23,25 @@ def _jobs(uid: str, account: str) -> list[dict]:
     start = int(datetime.fromisoformat(day + "T00:00:00+05:30").timestamp() * 1000)
     jobs = {}
     with db._conn() as conn:
-        rows = conn.execute("SELECT * FROM kite_execution_increments WHERE uid=? AND account_id=? "
-                            "AND day_iso=? ORDER BY id", (uid, account, day)).fetchall()
+        # Quote the latest cumulative evidence for the entire order, not
+        # the last missing-fee increment (which may precede later fills).
+        rows = conn.execute("""SELECT f.* FROM kite_execution_increments f
+            WHERE f.uid=? AND f.account_id=?
+            AND EXISTS(SELECT 1 FROM kite_execution_increments p
+                WHERE p.uid=f.uid AND p.account_id=f.account_id AND p.order_id=f.order_id
+                AND p.day_iso=? AND COALESCE(p.fees_source,'')='')
+            AND f.cumulative_quantity=(SELECT MAX(q.cumulative_quantity)
+                FROM kite_execution_increments q WHERE q.account_id=f.account_id
+                AND q.uid=f.uid AND q.order_id=f.order_id)
+            ORDER BY f.id""", (uid, account, day)).fetchall()
         for row in rows:
-            if not str(row["fees_source"] or ""):
-                jobs[row["order_id"]] = dict(order_id=row["order_id"], exchange=row["exchange"],
-                    tradingsymbol=row["symbol"], transaction_type=row["side"], quantity=row["cumulative_quantity"],
-                    average_price=float(row["cumulative_value"]) / row["cumulative_quantity"],
-                    product="", day=day, ledger=True)
+            quantity=exact_quantity(row["cumulative_quantity"])
+            if not quantity:
+                raise ValueError("invalid_fee_quantity")
+            jobs[row["order_id"]] = dict(order_id=row["order_id"], exchange=row["exchange"],
+                tradingsymbol=row["symbol"], transaction_type=row["side"], quantity=quantity,
+                average_price=positive_price(row["cumulative_value"])/quantity,
+                cumulative_value=row["cumulative_value"], product="", day=day, ledger=True)
         # Include Gamma entry charges as well as exit charges. These executions
         # deliberately do not enter the shared cost-basis ledger.
         rows = conn.execute("SELECT * FROM kite_order_intents WHERE uid=? AND account_id=? "
@@ -39,6 +52,12 @@ def _jobs(uid: str, account: str) -> list[dict]:
             if not oid or conn.execute("SELECT 1 FROM kite_realized_pnl_events WHERE uid=? AND event_key=?",
                                       (uid, f"broker-fees:{account}:{oid}:{row['observed_quantity']}")).fetchone():
                 continue
+            if conn.execute("""SELECT 1 FROM kite_execution_increments
+                    WHERE uid=? AND account_id=? AND order_id=? LIMIT 1""",
+                    (uid,account,oid)).fetchone():
+                # Gamma's separate P&L accounting and the signed ledger must
+                # not both receive charges for one order.
+                raise ValueError("fee_accounting_path_overlap")
             payload = json.loads(row["payload_json"] or "{}")
             jobs[oid] = dict(order_id=oid, exchange=row["exchange"], tradingsymbol=row["symbol"],
                 transaction_type=row["side"], quantity=row["observed_quantity"],
@@ -74,7 +93,8 @@ def admission_blocker(uid: str, account_id: str) -> tuple[str, str]:
 
 
 async def refresh(client, uid: str, account_id: str) -> None:
-    if getattr(client, "_is_paper", None) is not False or str(getattr(client, "_account_id", "")) != account_id:
+    identity = binding(client)
+    if identity[:2] != (False, account_id):
         return
     charges = getattr(client, "order_charges", None)
     if not callable(charges):
@@ -92,11 +112,15 @@ async def refresh(client, uid: str, account_id: str) -> None:
             if not job.get("product"):
                 if orders is None:
                     orders = await client.get_orders()
+                    if binding(client) != identity:
+                        raise ValueError("fee_account_binding_changed")
                     if not isinstance(orders, list):
                         return
                 order = next((o for o in orders if isinstance(o, dict) and str(o.get("order_id")) == oid), None)
                 if order is None and callable(getattr(client, "get_order_history", None)):
                     history = await client.get_order_history(oid)
+                    if binding(client) != identity:
+                        raise ValueError("fee_account_binding_changed")
                     order = history[-1] if isinstance(history, list) and history else None
                 if not isinstance(order, dict):
                     continue
@@ -113,31 +137,27 @@ async def refresh(client, uid: str, account_id: str) -> None:
                         job[key] = order.get(key)
                     job["quantity"] = order.get("filled_quantity")
                 job["product"] = order.get("product")
-            raw_quantity = float(job.get("quantity") or 0)
-            if not isfinite(raw_quantity) or not raw_quantity.is_integer():
+            quantity = exact_quantity(job.get("quantity"))
+            if not quantity:
                 raise ValueError("invalid_fee_quantity")
-            quantity, price = int(raw_quantity), float(job.get("average_price") or 0)
-            if quantity <= 0 or not isfinite(price) or price <= 0 or not job.get("product"):
-                continue
+            price = positive_price(job.get("average_price"))
+            if job.get("product") not in {"NRML","MIS","CNC"} or job.get("transaction_type") not in {"BUY","SELL"}:
+                raise ValueError("invalid_fee_order_identity")
             body = {key:job[key] for key in ("order_id", "exchange", "tradingsymbol", "transaction_type",
                                            "quantity", "average_price", "product")}
             body.update(variety="regular", order_type="MARKET")
+            if binding(client) != identity:
+                raise ValueError("fee_account_binding_changed")
             quote = await charges([body])
-            if not isinstance(quote, list) or len(quote) != 1 or not isinstance(quote[0], dict):
-                continue
-            if quote[0].get("order_id") is not None and str(quote[0]["order_id"]) != oid:
-                raise ValueError("fee_quote_identity_conflict")
-            total = (quote[0].get("charges") or {}).get("total")
+            if binding(client) != identity:
+                raise ValueError("fee_account_binding_changed")
+            total = charge_quote_total(quote, body)
             if total is None:
                 continue
-            if isinstance(total, bool):
-                raise ValueError("invalid_broker_fee_total")
-            total = float(total)
-            if not isfinite(total) or total < 0:
-                raise ValueError("invalid_broker_fee_total")
             if job["ledger"]:
                 fill_ledger.apply_fees(account_id=account_id, uid=uid, symbol=job["tradingsymbol"],
-                    order_id=oid, fees=total, source="broker_calculated", expected_quantity=quantity)
+                    order_id=oid, fees=total, source="broker_calculated", expected_quantity=quantity,
+                    expected_value=job["cumulative_value"])
             else:
                 prefix = f"broker-fees:{account_id}:{oid}:"
                 with db._conn() as conn:
