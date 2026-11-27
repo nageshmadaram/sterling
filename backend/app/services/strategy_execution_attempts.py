@@ -6,7 +6,7 @@ import time
 from uuid import uuid4
 
 from app.services import db
-from app.services.simulation.identity import is_sim_uid, is_sim_account_id, sim_account_id
+from app.services.simulation.identity import is_sim_uid, is_sim_account_id
 
 log = logging.getLogger(__name__)
 SUPPORTED = frozenset({"sterling-kite", "supertrend", "gamma_move", "snapback", "ema_trend"})
@@ -84,7 +84,7 @@ def record_outcome(request, result, started_ms: int, *, attempt_id: str | None =
                      "increase_exposure","reduce_exposure","close_position"}:
         effect = "UNVERIFIED"
     try:
-        with db.connection() as conn:
+        with db.diagnostic_connection() as conn:
             conn.execute("PRAGMA busy_timeout=100")
             conn.execute("PRAGMA synchronous=FULL")
             conn.execute("""INSERT INTO strategy_execution_attempts
