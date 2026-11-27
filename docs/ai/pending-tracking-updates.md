@@ -766,3 +766,136 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
   "reconciliation": "When production tracker access is explicitly authorized, update existing f4b6a29494f7 with these results and read back. Preserve this deferred record."
 }
 ```
+
+## Arc breaker durable read-back — 27 November 2026
+
+```sterling-work-record
+{
+  "id": "pending:arc-breaker-durable-readback-20261127",
+  "status": "pending",
+  "title": "Arc drawdown breaker durable read-back",
+  "branch": "fix/arc-breaker-durable-readback-20261127",
+  "goal": "Prevent new entry admission when persistence of drawdown safety state cannot be verified.",
+  "scope": "SuperTrend breaker read-back, concurrency-safe conditional writes, process-local locking and missing-state diagnostics; isolated component checks. No production or broker changes.",
+  "blocker": "Authenticated Sterling tracker and exact application execution environment are unavailable; GitHub jobs have no recorded steps.",
+  "plan": [
+    "Verify exact persisted payload before admitting new exposure.",
+    "Exercise initial, peak and HALT storage failures and normal restart paths.",
+    "Run full application acceptance before closure.",
+    "Prevent competing stale writers from overwriting a new peak or HALT using SQLite exact-value conditional update."
+  ],
+  "verification": [
+    "Inspect immutable before/after receipt and regression cases.",
+    "Execute locked application suite and verify protective exit continuity.",
+    "Reconcile the actual live To-do when authorized host access is available."
+  ],
+  "validation": [
+    "Isolated probe: before 3/8, after 8/8; actual risk class, matched source fragments and temporary SQLite adapter.",
+    "Five new full application parameter cases authored, not executed.",
+    "CI log retrieval returned BlobNotFound; no release certification.",
+    "Latest actual isolated probe: 13/13 checks, including two independent-process races; component scope only. Four additional application parameter cases authored, not executed."
+  ],
+  "reconciliation": "Find or create matching Arc To-do on authenticated host, save the evidence and actual status, read back genuine ID and update this record without inventing a tracker receipt."
+}
+```
+
+Todo ID: pending:arc-breaker-durable-readback-20261127
+Tracking status: unavailable
+Tracking record: docs/ai/pending-tracking-updates.md
+User summary: Require verified, concurrency-safe persisted drawdown state before admitting new SuperTrend exposure.
+User detail: Missing, stale or unreadable read-back refuses new entries and invokes the existing storage fault halt path.
+User detail: SQLite compare-and-set rejects a stale concurrent writer; process-local assessment/reset serialized, missing warm record reported unknown.
+User detail: Latest isolated write-boundary checks 13/13 passed, including two independent-process races; application regression suite not executed.
+Why it matters: Lost or overwritten safety state must not silently grant exposure after a storage failure or worker race.
+Verification: 1. Inspect pinned write-boundary evidence and source. 2. Run backend/tests/services/test_kite_engine_risk_persistence.py in an isolated locked checkout. 3. Verify actual durable halt and protective exits, plus full cross-process admission, without live orders.
+Validation: Executed 13/13 isolated component cases using source-matched functions and temporary SQLite. Fixture adapter and breaker object; no app-wide certification. Earlier separate 8-case receipt retained.
+Delivery status: Draft PR #867; no production changes. Issue #383 remains open pending integrated acceptance.
+
+Evidence: [concurrent persistence checks](https://github.com/nageshmadaram/sterling/blob/0a2c53427b6017355f888f068e92a9c286ade499/docs/qa/2026-11-27/arc-breaker-concurrency-verification.md); [earlier read-back probe](https://github.com/nageshmadaram/sterling/blob/8aed4f40088d1a7c208e041895908bf182b2822f/docs/qa/2026-11-27/arc-breaker-readback-verification.md).
+
+## Snapback replay integrity — 27 November 2026
+
+```sterling-work-record
+{
+  "id": "pending:snapback-replay-evidence-integrity-20261127",
+  "status": "pending",
+  "title": "Snapback research replay evidence integrity and economic admission",
+  "branch": "fix/snapback-replay-evidence-integrity-20261127",
+  "goal": "Prevent invented fills, invalid execution economics and falsely completed research exposure.",
+  "scope": "Historical replay, causal quotes, risk and fees, finite target/capital checks; isolated planning component verification only.",
+  "blocker": "Authenticated live tracker and full locked application runtime are unavailable.",
+  "plan": [
+    "Validate historical input, contract identity, causal quote and risk constraints.",
+    "Separate unresolved positions from completed trades and use shared venue costs.",
+    "Reject nonfinite cash, day-loss budget and feasibility ceiling.",
+    "Execute full application verification and reconcile actual research evidence."
+  ],
+  "verification": [
+    "Inspect candidate PR and immutable component receipt.",
+    "Run the Snapback economics, feature and causal replay test modules in an isolated locked checkout.",
+    "Compare native premium replay against frozen authenticated data before economic promotion."
+  ],
+  "validation": [
+    "Executed isolated planning source probe 10/17 before and 17/17 after; verified remote fragment identity.",
+    "Nine new full application parameter cases authored, not executed.",
+    "Earlier PR changes remain unverified at integrated scope; no live orders or deployment."
+  ],
+  "reconciliation": "Find or create matching Arc To-do when authenticated tracker becomes available, save exact evidence and read back genuine ID."
+}
+```
+
+Todo ID: pending:snapback-replay-evidence-integrity-20261127
+Tracking status: unavailable
+Tracking record: docs/ai/pending-tracking-updates.md
+User summary: Harden Snapback historical replay, economic calculations and capital admission.
+User detail: Refuse invalid quote identity, uncertain fills and unresolved exposure presented as completed research.
+User detail: Reject nonfinite cash, loss budget and target ceiling; isolated planning probe improved from 10/17 to 17/17.
+Why it matters: Modelled results must not admit unfunded trades or misstate evidence.
+Verification: 1. Inspect source and committed component receipt. 2. Run Snapback economics, features and causal replay test modules. 3. Verify frozen native-premium and forward evidence separately.
+Validation: 17/17 isolated planning checks passed after the fix with fixture adapters; nine full application parameter cases authored, not run. Other candidate changes require integrated testing.
+Delivery status: Draft PR #868; no production changes, formal dossier closure or economic acceptance.
+
+[Finite-risk verification](https://github.com/nageshmadaram/sterling/blob/d408a325c2d781c3b7ed1e3b0f049f97543902bc/docs/qa/2026-11-27/snapback-nonfinite-risk-inputs.md)
+
+## Original research candidate scope
+
+Research-only Snapback candidate based on e9267fcd. Strict contract identity and causal bid/ask/depth checks; no invented fills; unresolved exposure preserved; effective target rounded upward; contiguous same-date OHLC warmup and previous-band alignment. Shared order-charge model, NFO/BFO, dated STT, itemized charges. Continuation adds regular-session admission, configured entry window, min(configured, canonical) daily caps, cooldown, session-opening risk basis, frozen canonical horizon and grid-safe square-off boundary, explicit missed-boundary unresolved state, config hash, trade observation timestamps, no broker stop assumed, and no premium runner promotion from underlying bars. Target ceiling must be explicitly assumed or is UNMEASURED. Coarse intervals incapable of 30-bar same-session warmup are reported unsupported rather than completed quiet experiments. Preserves one-lot restriction. Legacy standalone fee estimator retained; other historical fee changes, precise observed bar availability, premium continuation data, broker contract-note reconciliation, and actual economic acceptance remain open. All new regression cases unexecuted; draft pending exact-head validation. No live permissions or production changes.
+
+## Arc six-workstream integration — 27 November 2026
+
+```sterling-work-record
+{
+  "id": "pending:arc-six-workstreams-20261127",
+  "status": "pending",
+  "title": "Consolidate six Arc remediation workstreams at immutable source heads",
+  "branch": "integration/arc-six-workstreams-20261127",
+  "goal": "Create a single isolated integration candidate retaining every changed source file, test and evidence record.",
+  "scope": "Six draft PRs 867–872; no production, broker or safety control changes.",
+  "blocker": "Authenticated live tracker and full locked integration test environment unavailable; individual component results are not integrated acceptance.",
+  "plan": [
+    "Combine unique source blobs from the six pinned PR heads.",
+    "Preserve both additive tracking records and verify the complete changed-path inventory.",
+    "Run exact-source integrated regression and reconcile subsequently advanced branches."
+  ],
+  "verification": [
+    "Compare consolidated tree to pinned base; every non-overlap blob must match its source head.",
+    "Verify both source tracking IDs and consolidation record are present once.",
+    "Run locked application regression, concurrency, protective exit and research validation before release."
+  ],
+  "validation": [
+    "GitHub compare identified 45 unique changed paths, including one append-only documentation overlap.",
+    "Integration candidate is source-only; no new runtime tests or production certification."
+  ],
+  "reconciliation": "When authenticated tracker is available, find or create matching task and save exact source heads and validation evidence; read back genuine ID."
+}
+```
+
+Todo ID: pending:arc-six-workstreams-20261127
+Tracking status: unavailable
+Tracking record: docs/ai/pending-tracking-updates.md
+User summary: Consolidate six Arc safety, strategy research and attribution workstreams without losing source evidence.
+User detail: Preserve exact source blobs and both pending tracking records; all six source PR heads pinned.
+Why it matters: Individual mergeability is not combined application compatibility.
+Verification: 1. Compare integrated tree to pinned base and source heads. 2. Verify unique tracking records. 3. Execute locked integrated regression and target-host acceptance.
+Validation: Source-level consolidation only; no new application test execution or economic acceptance.
+Delivery status: Isolated integration candidate; source PRs retained, no main merge or deployment.

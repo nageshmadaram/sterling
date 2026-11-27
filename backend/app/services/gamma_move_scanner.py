@@ -5,6 +5,7 @@ from app.core.history_read_timing import history_scope, phase, event
 
 import asyncio
 import json
+import math
 import time
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone, time as dtime
@@ -19,6 +20,7 @@ from app.engines.gamma_move import (
 )
 from app.services.gamma_move import nfo_dump, stock_underlyings
 from app.engines.gamma_move.selection import default_tick
+from app.engines.gamma_move.trigger import observed_oi, oi_drop
 
 log = get_logger(__name__)
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -56,6 +58,7 @@ class RuntimeWatch:
     # Exchange timestamp (epoch ms) of the latest option tick. 0 = no live tick
     # since this runtime was built, so any price shown is a bar, not a quote.
     last_tick_ms: int = 0
+    last_underlying_tick_ms: int = 0
 
 
 _runtime: dict[str, dict[int, RuntimeWatch]] = {}
@@ -86,7 +89,9 @@ def _read_bar_inputs(uid: str, day: date) -> dict[tuple[int, int], tuple[float, 
             continue
         try:
             token, ts_ms, oi_now, oi_peak = row
-            out[(int(token), int(ts_ms))] = (float(oi_now), float(oi_peak))
+            now, peak = observed_oi(oi_now), observed_oi(oi_peak)
+            if now is not None and peak is not None and oi_drop(now, peak) is not None:
+                out[(int(token), int(ts_ms))] = (now, peak)
         except (TypeError, ValueError):
             continue
     return out
@@ -116,6 +121,8 @@ def _load_bar_inputs(uid: str, day: date) -> dict[tuple[int, int], tuple[float, 
 def _save_bar_input(uid: str, token: int, bar_ts_ms: int,
                     oi_now: float, oi_peak: float) -> None:
     """Record one close's OI inputs; persisted by flush_bar_inputs()."""
+    if oi_drop(oi_now, oi_peak) is None:
+        return
     day = datetime.fromtimestamp(bar_ts_ms / 1000, IST).date()
     key = (uid, day.isoformat())
     _load_bar_inputs(uid, day)
@@ -236,10 +243,12 @@ def _to_candles(rows, *, oi: bool = False) -> list[Candle]:
             d = {
                 "date": row[0], "open": row[1], "high": row[2],
                 "low": row[3], "close": row[4], "volume": row[5],
-                "oi": row[6] if len(row) > 6 else 0,
+                "oi": row[6] if len(row) > 6 else None,
             }
         else:
             continue
+        if oi and observed_oi(d.get("oi")) is None:
+            raise ValueError("OPTION_HISTORY_OI_UNAVAILABLE")
         try:
             bar = Candle(
                 ts_ms=_ms(d.get("date")),
@@ -248,7 +257,7 @@ def _to_candles(rows, *, oi: bool = False) -> list[Candle]:
                 low=float(d.get("low") or 0),
                 close=float(d.get("close") or 0),
                 volume=float(d.get("volume") or 0),
-                oi=float(d.get("oi") or 0) if oi else 0.0,
+                oi=observed_oi(d.get("oi")) if oi else 0.0,
             )
         except (TypeError, ValueError):
             continue
@@ -1207,6 +1216,7 @@ def _ensure_runtime_day(rt: RuntimeWatch, day: date) -> None:
     rt.underlying_forming = None
     rt.oi_peak_today = 0.0
     rt.oi_peak_day = day
+    rt.last_underlying_tick_ms = 0
 
 
 def _roll_underlying(rt: RuntimeWatch, ts_ms: int,
@@ -1256,39 +1266,37 @@ def process_ticks(uid: str, ticks: list[dict]) -> list:
     signals = []
     changed_days: set[date] = set()
 
-    # Underlying ticks first so the E1 direction gate sees current spot and
-    # every fully closed 5m underlying bar.
-    for tick in ticks or []:
+    # Preserve exchange event order; Python sort is stable for equal stamps.
+    # Processing an entire underlying batch first leaks later spot into E1.
+    for tick in sorted(ticks, key=lambda item: _tick_ts_ms(item, 0)):
         token = int(tick.get("instrument_token") or 0)
         ltp = float(tick.get("last_price") or 0)
-        if ltp <= 0:
+        if not math.isfinite(ltp) or ltp <= 0:
             continue
         ts_ms = _tick_ts_ms(tick, fallback)
         tick_day = datetime.fromtimestamp(ts_ms / 1000, IST).date()
-        cumulative = float(
-            tick.get("volume_traded") or tick.get("volume") or 0
-        )
-        for rt in watches.values():
-            if rt.contract.underlying_token == token:
-                _ensure_runtime_day(rt, tick_day)
-                rt.spot = ltp
-                _roll_underlying(rt, ts_ms, ltp, cumulative)
+        cumulative = float(tick.get("volume_traded") or tick.get("volume") or 0)
+        for candidate in watches.values():
+            if candidate.contract.underlying_token != token:
+                continue
+            if ts_ms < max(candidate.last_underlying_tick_ms, candidate.last_tick_ms):
+                continue
+            _ensure_runtime_day(candidate, tick_day)
+            candidate.last_underlying_tick_ms = ts_ms
+            candidate.spot = ltp
+            _roll_underlying(candidate, ts_ms, ltp, cumulative)
 
-    for tick in ticks or []:
-        token = int(tick.get("instrument_token") or 0)
         rt = watches.get(token)
         if rt is None:
             continue
-        ltp = float(tick.get("last_price") or 0)
-        if ltp <= 0:
+        if ts_ms < max(rt.last_tick_ms, rt.last_underlying_tick_ms):
             continue
-        ts_ms = _tick_ts_ms(tick, fallback)
-        rt.last_tick_ms = max(rt.last_tick_ms, ts_ms)
+        rt.last_tick_ms = ts_ms
         slot = _forming_ts(ts_ms)
-        oi = float(
-            tick.get("oi")
-            or (rt.closed_bars[-1].oi if rt.closed_bars else 0)
-        )
+        measured = observed_oi(tick.get("oi"))
+        # Keep the price/volume observation, but explicitly invalidate OI.
+        # Never turn missing OI into zero or substitute an earlier measurement.
+        oi = measured if measured is not None else float("nan")
         tick_day = datetime.fromtimestamp(ts_ms / 1000, IST).date()
         # Day transition must happen BEFORE closing/evaluating rt.forming.
         # Otherwise the first tick of a new session can close yesterday's bar
@@ -1302,33 +1310,25 @@ def process_ticks(uid: str, ticks: list[dict]) -> list:
         if previous is not None and slot > previous.ts_ms:
             rt.closed_bars.append(previous)
             rt.closed_bars = rt.closed_bars[-500:]
-            close_peak = float(rt.oi_peak_today or previous.oi)
-            rt.engine.on_bar_close(
-                rt.closed_bars,
-                oi_now=float(previous.oi),
-                oi_peak_value=close_peak,
-            )
-            closed_signal = rt.engine.closed_bar_signal(
-                rt.closed_bars, rt.spot, list(rt.underlying_bars),
-                oi_peak_value=close_peak,
-                entry_ltp=ltp,
-            )
-            if closed_signal is not None:
-                signals.append(closed_signal)
-            _save_bar_input(
-                uid,
-                token,
-                previous.ts_ms,
-                float(previous.oi),
-                close_peak,
-            )
-            changed_days.add(
-                datetime.fromtimestamp(previous.ts_ms / 1000, IST).date()
-            )
+            close_peak = rt.oi_peak_today
+            if oi_drop(previous.oi, close_peak) is None:
+                rt.engine.reset_day()
+            else:
+                rt.engine.on_bar_close(
+                    rt.closed_bars, oi_now=previous.oi, oi_peak_value=close_peak,
+                )
+                closed_signal = rt.engine.closed_bar_signal(
+                    rt.closed_bars, rt.spot, list(rt.underlying_bars),
+                    oi_peak_value=close_peak, entry_ltp=ltp,
+                )
+                if closed_signal is not None:
+                    signals.append(closed_signal)
+                _save_bar_input(uid, token, previous.ts_ms, previous.oi, close_peak)
+                changed_days.add(datetime.fromtimestamp(previous.ts_ms / 1000, IST).date())
             previous = None
 
-        if oi > 0:
-            rt.oi_peak_today = max(float(rt.oi_peak_today or 0.0), oi)
+        if measured is not None:
+            rt.oi_peak_today = max(rt.oi_peak_today, measured)
 
         day = tick_day
         closed_today = [
@@ -1352,11 +1352,11 @@ def process_ticks(uid: str, ticks: list[dict]) -> list:
         underlying_bars = list(rt.underlying_bars)
         if rt.underlying_forming is not None:
             underlying_bars.append(rt.underlying_forming)
-        signal = None if rt.engine.cfg.entry_trigger == "closed_5m" else rt.engine.breakout(
+        signal = None if measured is None or rt.engine.cfg.entry_trigger == "closed_5m" else rt.engine.breakout(
             rt.closed_bars, forming, ltp, rt.spot,
             underlying_bars, tick_ts_ms=ts_ms,
             oi_now=oi,
-            oi_peak_value=float(rt.oi_peak_today or oi),
+            oi_peak_value=rt.oi_peak_today,
         )
         if signal is not None:
             signals.append(signal)

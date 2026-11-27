@@ -362,7 +362,8 @@ async def post_replay(body:ReplayRequest,user:UserContext=Depends(get_current_us
             if mode=="swing":
                 from app.engines.ema_trend.features import aggregate_completed_bars
                 context=aggregate_completed_bars(context,10080,repo.now_ms(),exchange=body.symbol.split(":")[0])
-        return replay.start(owner,body.symbol,mode,bars,context,body.expected_config_revision)
+        row = replay.start(owner,body.symbol,mode,bars,context,body.expected_config_revision)
+        return {k:v for k,v in row.items() if k not in {"lease_token"}}
     except Exception as exc:
         raise refusal(exc) from exc
 
@@ -370,7 +371,7 @@ async def post_replay(body:ReplayRequest,user:UserContext=Depends(get_current_us
 @router.get("/runs")
 async def runs(user:UserContext=Depends(get_current_user)):
     try:
-        return {"items":[{k:v for k,v in r.items() if k not in {"bars","context_bars"}} for r in repo.list_documents(uid(user),"run",limit=100)]}
+        return {"items":[{k:v for k,v in r.items() if k not in {"bars","context_bars","lease_token"}} for r in repo.list_documents(uid(user),"run",limit=100)]}
     except Exception as exc:
         raise refusal(exc) from exc
 
@@ -378,7 +379,27 @@ async def runs(user:UserContext=Depends(get_current_user)):
 @router.get("/runs/{run_id}")
 async def run(run_id:str,user:UserContext=Depends(get_current_user)):
     try:
-        return {k:v for k,v in repo.get(uid(user),"run",run_id).items() if k not in {"bars","context_bars"}}
+        return {k:v for k,v in repo.get(uid(user),"run",run_id).items() if k not in {"bars","context_bars","lease_token"}}
+    except Exception as exc:
+        raise refusal(exc) from exc
+
+
+@router.post("/runs/{run_id}/cancel")
+async def cancel_run(run_id: str, user: UserContext = Depends(get_current_user)):
+    try:
+        row = await run_blocking(replay.cancel, uid(user), run_id)
+        return {k:v for k,v in row.items() if k not in {"bars", "context_bars", "lease_token"}}
+    except Exception as exc:
+        raise refusal(exc) from exc
+
+
+@router.post("/runs/{run_id}/retry")
+async def retry_run(run_id: str, user: UserContext = Depends(get_current_user)):
+    try:
+        row = await run_blocking(replay.retry, uid(user), run_id)
+        if row["status"] == "QUEUED":
+            replay._schedule(uid(user), row["id"])
+        return {k:v for k,v in row.items() if k not in {"bars","context_bars","lease_token"}}
     except Exception as exc:
         raise refusal(exc) from exc
 

@@ -1,0 +1,240 @@
+{
+  "base": "e9267fcd3eff94bdcf296929af8acd90c6c83276",
+  "source_heads": {
+    "867": "9c5b65a1bbf3699362f9fce0dcd5357cd8bd541e",
+    "868": "04cbc9e57350cd2d44a5432bfa2e88ea19106f7e",
+    "869": "e0d22c8d0382ea2f2c426d4dd14c40b756002491",
+    "870": "1b8cf812bd00e64dd276da7ceaf2bc236795b730",
+    "871": "cbc368cf61ee936a6c6e896cd0475a95145a62ac",
+    "872": "3ca6319f266be51b82d2f9d9b18fca03c45b12ab"
+  },
+  "source_paths": [
+    {
+      "path": "backend/app/services/kite_engine/state.py",
+      "sha": "7a8f3436678ec76c86857a212c52c2ae66a49b6f",
+      "source": "9c5b65a1bbf3699362f9fce0dcd5357cd8bd541e"
+    },
+    {
+      "path": "backend/tests/services/test_kite_engine_risk_persistence.py",
+      "sha": "b020818b67c9dc24390db3fd28c2f464e002c05d",
+      "source": "9c5b65a1bbf3699362f9fce0dcd5357cd8bd541e"
+    },
+    {
+      "path": "docs/qa/2026-11-27/arc-breaker-concurrency-verification.md",
+      "sha": "77ede14c77c8c4319c793ff90b776db4d92960a2",
+      "source": "9c5b65a1bbf3699362f9fce0dcd5357cd8bd541e"
+    },
+    {
+      "path": "docs/qa/2026-11-27/arc-breaker-readback-verification.md",
+      "sha": "d127a20e673f83f3f8574e3de71cc01c454f2022",
+      "source": "9c5b65a1bbf3699362f9fce0dcd5357cd8bd541e"
+    },
+    {
+      "path": "backend/app/engines/snapback/intraday_economics.py",
+      "sha": "c8068c9da87242f87a87b516d48228fa2f96d020",
+      "source": "04cbc9e57350cd2d44a5432bfa2e88ea19106f7e"
+    },
+    {
+      "path": "backend/app/engines/snapback/intraday_features.py",
+      "sha": "94a6fe57d60e215ce8cb41afc8cc81812b3bf1b7",
+      "source": "04cbc9e57350cd2d44a5432bfa2e88ea19106f7e"
+    },
+    {
+      "path": "backend/app/engines/snapback/intraday_lifecycle.py",
+      "sha": "d891775402b396a7d89579758c30319b0157b587",
+      "source": "04cbc9e57350cd2d44a5432bfa2e88ea19106f7e"
+    },
+    {
+      "path": "backend/app/services/snapback_replay.py",
+      "sha": "93da5ff36704a86ece87a0ffee484e264dcc1686",
+      "source": "04cbc9e57350cd2d44a5432bfa2e88ea19106f7e"
+    },
+    {
+      "path": "backend/app/services/snapback_replay_risk.py",
+      "sha": "c420f1e08e78d68315d64f045f715fe2c66f75d8",
+      "source": "04cbc9e57350cd2d44a5432bfa2e88ea19106f7e"
+    },
+    {
+      "path": "backend/tests/engines/snapback/test_intraday_economics.py",
+      "sha": "f1f9159b8162ebfd5be6406d66cf42c888c6a60e",
+      "source": "04cbc9e57350cd2d44a5432bfa2e88ea19106f7e"
+    },
+    {
+      "path": "backend/tests/engines/snapback/test_intraday_features.py",
+      "sha": "80c0a34a62be365ba527c080cdef2b0881af4666",
+      "source": "04cbc9e57350cd2d44a5432bfa2e88ea19106f7e"
+    },
+    {
+      "path": "backend/tests/services/test_snapback_causal_replay.py",
+      "sha": "c79aef5ecc68e2e8533d01462a05a9298893dbef",
+      "source": "04cbc9e57350cd2d44a5432bfa2e88ea19106f7e"
+    },
+    {
+      "path": "docs/qa/2026-11-27/snapback-nonfinite-risk-inputs.md",
+      "sha": "a1763109a8280dfd4f23c8aeb00733daf7cad740",
+      "source": "04cbc9e57350cd2d44a5432bfa2e88ea19106f7e"
+    },
+    {
+      "path": "backend/app/api/v1/endpoints/ema_trend.py",
+      "sha": "68b3b28deebdb6ad1954dbc63dae873d2cc6435b",
+      "source": "e0d22c8d0382ea2f2c426d4dd14c40b756002491"
+    },
+    {
+      "path": "backend/app/services/ema_trend/provenance.py",
+      "sha": "ea855881b721430b2419c72f8a28036f7a9d6115",
+      "source": "e0d22c8d0382ea2f2c426d4dd14c40b756002491"
+    },
+    {
+      "path": "backend/app/services/ema_trend/replay.py",
+      "sha": "cdccc33c56d0937cacd3550345feb7aed05880ad",
+      "source": "e0d22c8d0382ea2f2c426d4dd14c40b756002491"
+    },
+    {
+      "path": "backend/app/services/ema_trend/runner.py",
+      "sha": "b8537db56d9271e18fd5c393b1516964ca3185ce",
+      "source": "e0d22c8d0382ea2f2c426d4dd14c40b756002491"
+    },
+    {
+      "path": "backend/app/services/ema_trend/snapshot.py",
+      "sha": "f2c224d1ce5283bff4f972c37e78904f30b6e624",
+      "source": "e0d22c8d0382ea2f2c426d4dd14c40b756002491"
+    },
+    {
+      "path": "backend/tests/services/test_ema_trend_runtime.py",
+      "sha": "70f1b071eae9e57d6d3bb4e428fa086cd3dee0d4",
+      "source": "e0d22c8d0382ea2f2c426d4dd14c40b756002491"
+    },
+    {
+      "path": "frontend/src/components/backtest/EmaTrendBacktestPanel.tsx",
+      "sha": "bf04b377fccb453709b045217474be38852bc974",
+      "source": "e0d22c8d0382ea2f2c426d4dd14c40b756002491"
+    },
+    {
+      "path": "frontend/src/components/kite/board/EmaTrendReplay.tsx",
+      "sha": "8a01be9a0791b8923bc2cd08eb9b23f50d7341c7",
+      "source": "e0d22c8d0382ea2f2c426d4dd14c40b756002491"
+    },
+    {
+      "path": "frontend/src/hooks/useEmaTrend.ts",
+      "sha": "965d2d776c6c96fb58b0a8e8551d8c2bc67fef2b",
+      "source": "e0d22c8d0382ea2f2c426d4dd14c40b756002491"
+    },
+    {
+      "path": "backend/app/engines/gamma_move/trigger.py",
+      "sha": "a7b6d0232a04bceca6f7f1f5f669949af4f75e69",
+      "source": "1b8cf812bd00e64dd276da7ceaf2bc236795b730"
+    },
+    {
+      "path": "backend/app/services/gamma_move_historical.py",
+      "sha": "d28f1e7587c4faa9c7c2bb7a2ce810c2fc0138a7",
+      "source": "1b8cf812bd00e64dd276da7ceaf2bc236795b730"
+    },
+    {
+      "path": "backend/app/services/gamma_move_scanner.py",
+      "sha": "928614e04a7abf84a622189666675e368d2eee3c",
+      "source": "1b8cf812bd00e64dd276da7ceaf2bc236795b730"
+    },
+    {
+      "path": "backend/tests/services/test_gamma_move_historical.py",
+      "sha": "6554e3b4f0f24ac3338242e72c4eda8c457ee65e",
+      "source": "1b8cf812bd00e64dd276da7ceaf2bc236795b730"
+    },
+    {
+      "path": "backend/tests/services/test_gamma_move_scanner_audit.py",
+      "sha": "1efb8048819f109a45f55e17e2906ffd496172be",
+      "source": "1b8cf812bd00e64dd276da7ceaf2bc236795b730"
+    },
+    {
+      "path": "docs/qa/2026-11-27/gamma-raw-ohlcv-validation.md",
+      "sha": "fe80329715edc0c4c4c00be59eecf6dc231e18f8",
+      "source": "1b8cf812bd00e64dd276da7ceaf2bc236795b730"
+    },
+    {
+      "path": "backend/app/api/v1/endpoints/backtest.py",
+      "sha": "281d93068ec24c4af759f0fc85803f01ce465ae3",
+      "source": "cbc368cf61ee936a6c6e896cd0475a95145a62ac"
+    },
+    {
+      "path": "backend/app/engines/sterling_kite_engine/schemas.py",
+      "sha": "50c95f99df5675cb87076ce8e353473e10f71418",
+      "source": "cbc368cf61ee936a6c6e896cd0475a95145a62ac"
+    },
+    {
+      "path": "backend/app/services/kite_engine/backtest.py",
+      "sha": "65d1c749f3b7b39706f694a5092ccf6cb1515fbc",
+      "source": "cbc368cf61ee936a6c6e896cd0475a95145a62ac"
+    },
+    {
+      "path": "backend/app/services/kite_engine/backtest_service.py",
+      "sha": "466480782b621c741b79af03a9b8b38370fe9490",
+      "source": "cbc368cf61ee936a6c6e896cd0475a95145a62ac"
+    },
+    {
+      "path": "backend/tests/engines/sterling_kite_engine/test_backtest.py",
+      "sha": "d1cb076f66d7cb97226335dfdc3204761ff4fa58",
+      "source": "cbc368cf61ee936a6c6e896cd0475a95145a62ac"
+    },
+    {
+      "path": "frontend/src/components/backtest/UnifiedBacktestPane.tsx",
+      "sha": "defed7ffaaa8670374eb6a34f43df348dfe37d9f",
+      "source": "cbc368cf61ee936a6c6e896cd0475a95145a62ac"
+    },
+    {
+      "path": "frontend/src/components/backtest/__tests__/UnifiedBacktestPane.test.tsx",
+      "sha": "fe534bbf36ecb1b9e3d281cdd01031d286b69848",
+      "source": "cbc368cf61ee936a6c6e896cd0475a95145a62ac"
+    },
+    {
+      "path": "frontend/src/components/kite/BacktestPane.tsx",
+      "sha": "dda4b16d0d677d3df12baa73a1d099d32231666e",
+      "source": "cbc368cf61ee936a6c6e896cd0475a95145a62ac"
+    },
+    {
+      "path": "frontend/src/types/kiteEngine.ts",
+      "sha": "4a680fe8b3b5219ba51df5893dbfade6269742cd",
+      "source": "cbc368cf61ee936a6c6e896cd0475a95145a62ac"
+    },
+    {
+      "path": "backend/app/api/v1/endpoints/lanes.py",
+      "sha": "7ae450178c53cf4231030a22571aa9dab63f4b93",
+      "source": "3ca6319f266be51b82d2f9d9b18fca03c45b12ab"
+    },
+    {
+      "path": "backend/app/services/db.py",
+      "sha": "fc08e8d4bc5745518d150dd73dcb704707b4b224",
+      "source": "3ca6319f266be51b82d2f9d9b18fca03c45b12ab"
+    },
+    {
+      "path": "backend/app/services/execution_service.py",
+      "sha": "87871eb0f8cffcb1318bcf30a6e9c4db84ee7774",
+      "source": "3ca6319f266be51b82d2f9d9b18fca03c45b12ab"
+    },
+    {
+      "path": "backend/app/services/strategy_execution_attempts.py",
+      "sha": "cfd9ff003823f8cfcc379128527507db4b3ba987",
+      "source": "3ca6319f266be51b82d2f9d9b18fca03c45b12ab"
+    },
+    {
+      "path": "backend/app/services/strategy_execution_attribution.py",
+      "sha": "1b4a53a639a78bf14d3695832f6231797b0056ff",
+      "source": "3ca6319f266be51b82d2f9d9b18fca03c45b12ab"
+    },
+    {
+      "path": "backend/tests/services/test_strategy_execution_attribution.py",
+      "sha": "46e30f9fcfdf3a31fd78ea503d2b0c2b3960303b",
+      "source": "3ca6319f266be51b82d2f9d9b18fca03c45b12ab"
+    },
+    {
+      "path": "docs/qa/2026-11-27/strategy-execution-attribution.md",
+      "sha": "d4409c4c98efd83ef7739fb48c83a597d65b8a2a",
+      "source": "3ca6319f266be51b82d2f9d9b18fca03c45b12ab"
+    }
+  ],
+  "overlap": "docs/ai/pending-tracking-updates.md",
+  "scope": "source consolidation only, not test or runtime acceptance",
+  "tracking_ids": [
+    "pending:arc-breaker-durable-readback-20261127",
+    "pending:snapback-replay-evidence-integrity-20261127",
+    "pending:arc-six-workstreams-20261127"
+  ]
+}

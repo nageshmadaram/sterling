@@ -28,6 +28,7 @@ const mockPresets = [
 ];
 
 const mockMutate = vi.fn();
+vi.mock('../../kite/BacktestPane', () => ({ BacktestPane: () => <div>Native replay panel fixture</div> }));
 
 vi.mock('../../../hooks/useUnifiedBacktest', () => ({
   useUnifiedStrategies: () => ({ data: mockStrategies, isLoading: false }),
@@ -38,17 +39,29 @@ vi.mock('../../../hooks/useUnifiedBacktest', () => ({
   }),
 }));
 
-function renderComponent() {
+function renderComponent(lane: 'native' | 'proxy' = 'proxy') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  return render(
+  const view = render(
     <QueryClientProvider client={qc}>
       <UnifiedBacktestPane />
     </QueryClientProvider>
   );
+  if (lane === 'proxy') fireEvent.click(screen.getByRole('button', {name:'Generic SuperTrend proxy'}));
+  return view;
 }
 
 describe('UnifiedBacktestPane', () => {
   beforeEach(() => mockMutate.mockClear());
+
+  it('defaults to native SuperTrend without calling the generic proxy', () => {
+    renderComponent('native');
+    expect(screen.getByRole('button', {name:'Native SuperTrend'})).toHaveAttribute('aria-pressed','true');
+    expect(screen.getByText('Native replay panel fixture')).toBeInTheDocument();
+    expect(mockMutate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', {name:'Generic SuperTrend proxy'}));
+    expect(screen.queryByText('Native replay panel fixture')).toBeNull();
+    expect(screen.getByRole('button', {name:/Run Backtest/i})).toBeEnabled();
+  });
 
   it('renders strategy selector, universe scopes, contracts options, and run button', () => {
     renderComponent();
@@ -96,7 +109,7 @@ describe('UnifiedBacktestPane', () => {
     renderComponent();
 
     const options = screen.getAllByRole('option').map((o) => o.textContent ?? '');
-    expect(options.some((o) => /Triple SuperTrend/.test(o))).toBe(true);
+    expect(options.some((o) => /SuperTrend \(two-indicator proxy\)/.test(o))).toBe(true);
     for (const retired of [/Adaptive Edge/i, /Navigator/i]) {
       expect(options.some((o) => retired.test(o))).toBe(false);
     }

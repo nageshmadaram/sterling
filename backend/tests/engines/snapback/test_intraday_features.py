@@ -56,3 +56,24 @@ def test_feature_snapshot_experiment_toggles():
     assert "adx14" in snap.available_features
     assert snap.ema9 is not None
     assert snap.adx14 is not None
+
+
+def test_feature_warmup_cannot_cross_missing_bar_or_day_boundary():
+    cfg = SnapbackConfig(trading_mode="scalp")
+    def tape(start, count):
+        return [{"time": start + i * 60, "open": 100, "high": 101,
+                 "low": 99, "close": 100, "volume": 1} for i in range(count)]
+    first = tape(1700000000, 35)
+    assert build_feature_snapshot(first, cfg) is not None
+    assert build_feature_snapshot(first[:20] + first[21:], cfg) is None
+    next_day = tape(1700000000 + 86400, 15)
+    assert build_feature_snapshot(first + next_day, cfg) is None
+    assert build_feature_snapshot(first + tape(1700000000 + 86400, 30), cfg).warmup_bars == 30
+
+
+def test_feature_warmup_rejects_invalid_recent_ohlc():
+    cfg = SnapbackConfig(trading_mode="scalp")
+    bars = [{"time": 1700000000 + i * 60, "open": 100, "high": 101,
+             "low": 99, "close": 100, "volume": 1} for i in range(35)]
+    bars[-1]["high"] = 90
+    assert build_feature_snapshot(bars, cfg) is None

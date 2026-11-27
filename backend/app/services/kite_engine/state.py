@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import time
 import logging
+from threading import RLock
 from datetime import date
 from collections import deque
 from dataclasses import dataclass
@@ -223,13 +224,14 @@ def reconcile_auto_open(uid:str,broker_slots:Set[str])->Set[str]:
 #: of the peak, so persisting the peak is what makes a HALT survive a restart; the
 #: state and timestamps are kept for operators.
 _BREAKER_KEY = "kite_engine_drawdown_{uid}"
+_BREAKER_LOCK = RLock()
 
 class BreakerStorageError(RuntimeError):
     """The drawdown safety state could not be read or durably saved."""
 
 
 def _load_breaker(uid: str, portfolio_value: float, *,
-                  require_existing: bool = False) -> DrawdownCircuitBreaker:
+                  require_existing: bool = False) -> tuple[DrawdownCircuitBreaker, str | None]:
     # Only an ABSENT record may initialize a new peak. Corrupt or unreadable
     # records are not equivalent to no record: forgetting the prior HALT/peak
     # would allow additional live exposure after a restart.
@@ -265,19 +267,37 @@ def _load_breaker(uid: str, portfolio_value: float, *,
         # is the explicit release of this latch.
         if saved_state in {"halt", "reset"}:
             brk._manual_halt = True
-        return brk
+        return brk, raw
     except Exception as exc:  # noqa: BLE001 - refuse exposure if any state is unreadable
         raise BreakerStorageError("drawdown breaker record unreadable") from exc
 
 
+def _compare_and_set_breaker(key: str, expected: str | None, payload: str) -> None:
+    """Reject stale writes under the same SQLite transaction as the update."""
+    if not db.is_available():
+        raise RuntimeError("drawdown breaker database unavailable")
+    with db.connection() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT value FROM system_config WHERE key=?", (key,)).fetchone()
+        if (row["value"] if row is not None else None) != expected:
+            raise ValueError("drawdown breaker changed during assessment")
+        conn.execute("INSERT OR REPLACE INTO system_config (key,value) VALUES (?,?)", (key, payload))
+
+
 def _persist_breaker(uid: str, brk: DrawdownCircuitBreaker,
-                     portfolio_value: float) -> None:
+                     portfolio_value: float, *, expected_raw: str | None) -> None:
     payload = json.dumps({
         "peak": brk.peak, "state": brk.state.value, "equity": portfolio_value,
         "updated_ms": int(time.time() * 1000),
     })
     try:
-        db.set_config_strict(_BREAKER_KEY.format(uid=uid), payload)
+        key = _BREAKER_KEY.format(uid=uid)
+        _compare_and_set_breaker(key, expected_raw, payload)
+        # A successful write call is insufficient if the record is absent,
+        # stale, or unreadable on immediate read-back. Do not admit exposure
+        # until the exact durable safety state has been observed.
+        if db.get_config_strict(key, default=None) != payload:
+            raise ValueError("drawdown breaker write could not be verified")
     except Exception as exc:  # noqa: BLE001 - caller MUST block new entries
         raise BreakerStorageError("drawdown breaker persistence failed") from exc
 
@@ -316,14 +336,18 @@ def drawdown_multiplier(uid: str, portfolio_value: float) -> tuple:
     """
     if not isfinite(portfolio_value) or portfolio_value <= 0:
         return 0.0, "equity_unavailable"
+    with _BREAKER_LOCK:
+        return _drawdown_multiplier_locked(uid, portfolio_value)
 
+
+def _drawdown_multiplier_locked(uid: str, portfolio_value: float) -> tuple:
     try:
         brk = _breakers.get(uid)
         fresh = brk is None
         # Read the durable record at EACH new-entry assessment, even if the
         # in-process multiplier is unchanged. A cache hit must never mask a
         # subsequently corrupted/deleted peak or an unreadable trading DB.
-        persisted = _load_breaker(uid, portfolio_value, require_existing=not fresh)
+        persisted, expected_raw = _load_breaker(uid, portfolio_value, require_existing=not fresh)
         if fresh:
             brk = persisted
         else:
@@ -342,7 +366,7 @@ def drawdown_multiplier(uid: str, portfolio_value: float) -> tuple:
         if (fresh or brk.peak != old_peak or st != old_state
                 or brk._manual_halt != old_manual_halt
                 or brk.peak != persisted.peak):
-            _persist_breaker(uid, brk, portfolio_value)
+            _persist_breaker(uid, brk, portfolio_value, expected_raw=expected_raw)
         # Publish a freshly loaded breaker only after its initial durable write.
         if fresh:
             _breakers[uid] = brk
@@ -360,6 +384,8 @@ def drawdown_status(uid: str) -> dict:
     try:
         raw = db.get_config_strict(_BREAKER_KEY.format(uid=uid), default=None)
         if raw is None:
+            if uid in _breakers:
+                raise ValueError("persisted breaker disappeared during an active session")
             return {**thresholds, "state": "uninitialized", "storage_ok": True}
         rec = json.loads(raw)
         if not isinstance(rec, dict) or rec.get("state") not in {
@@ -379,12 +405,18 @@ def drawdown_status(uid: str) -> dict:
 def reset_drawdown_breaker(uid:str,equity:float)->dict:
     """Re-seed the peak at ``equity`` (an administrator decision, e.g. after a payout)."""
     if not (isfinite(equity) and equity>0):raise ValueError("equity must be a positive number")
+    with _BREAKER_LOCK:
+        return _reset_drawdown_breaker_locked(uid, equity)
+
+
+def _reset_drawdown_breaker_locked(uid: str, equity: float) -> dict:
     brk=DrawdownCircuitBreaker(CircuitBreakerConfig(),equity);brk.update(equity)
     # A reset may already have changed the durable peak before its read-back
     # fails. Even when the HTTP endpoint returns an error, latch SAFE_MODE so
     # the unconfirmed reset cannot re-enable entries after restart.
     try:
-        _persist_breaker(uid,brk,equity)
+        expected_raw = db.get_config_strict(_BREAKER_KEY.format(uid=uid), default=None)
+        _persist_breaker(uid, brk, equity, expected_raw=expected_raw)
         stored = db.get_config_strict(_BREAKER_KEY.format(uid=uid), default=None)
         if stored is None or float(json.loads(stored)["peak"]) != float(equity):
             raise ValueError("saved breaker peak differs from requested equity")
