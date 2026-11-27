@@ -176,7 +176,7 @@ def build_feature_snapshot(
 
     Default: same-session contiguous history. An explicit cash exchange opts
     into a separate research hypothesis over verified adjacent sessions,
-    with a fixed trailing warmup window to avoid unbounded history drift.
+    with the canonical multi-session history cap (400 bars).
     """
     if len(completed_bars) < min_warmup_bars:
         return None
@@ -222,7 +222,7 @@ def build_feature_snapshot(
             tail.append((h, l, c))
             expected -= interval_ms
             later = at
-            if warmup_exchange is not None and len(tail) >= needed:
+            if warmup_exchange is not None and len(tail) >= max(needed,400):
                 break
     except (KeyError, TypeError, ValueError, OverflowError, OSError):
         return None
