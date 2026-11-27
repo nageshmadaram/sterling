@@ -94,6 +94,7 @@ Usage: sterlingctl <command>
   backup           take a checksummed backup, with a manifest
   recovery-import BACKUP REPO SCRATCH PASSWORD_FILE   deduplicate and verify an existing backup
   recovery-capture REPO SCRATCH PASSWORD_FILE   capture and verify an incremental recovery point
+  recovery-restore SNAPSHOT REPO SCRATCH PASSWORD_FILE   materialize a verified recovery point
   restore-check    restore the latest backup in isolation and verify it
   maintenance-check BACKUP RESTORE_DIR   prove a halted maintenance restart is safe
   manifest         show the frozen release identity of all ten lanes
@@ -696,6 +697,24 @@ for m in snapshot.mismatches:
 print()
 print("Do not resubmit unknown orders. Resolve state before any new entry.")
 sys.exit(1)
+PY
+    ;;
+
+  recovery-restore)
+    [ "$#" -eq 5 ] || { echo 'usage: sterlingctl recovery-restore SNAPSHOT REPO SCRATCH PASSWORD_FILE' >&2; exit 64; }
+    STERLING_RECOVERY_ID="$2" STERLING_RECOVERY_REPO="$3" STERLING_RECOVERY_SCRATCH="$4" STERLING_RECOVERY_PASSWORD="$5" run_py <<'PY'
+import json
+import os
+from pathlib import Path
+from app.core.recovery_store import materialize_snapshot
+
+result = materialize_snapshot(
+    os.environ["STERLING_RECOVERY_ID"],
+    Path(os.environ["STERLING_RECOVERY_REPO"]),
+    Path(os.environ["STERLING_RECOVERY_SCRATCH"]),
+    Path(os.environ["STERLING_RECOVERY_PASSWORD"]),
+)
+print(json.dumps(result, indent=2))
 PY
     ;;
 
