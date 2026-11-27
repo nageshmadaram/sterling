@@ -161,6 +161,24 @@ def verify_backup(backup_db: Path, checksum_path: Path) -> bool:
         return False
 
 
+def _restore_file_identity(path: Path) -> tuple[int, ...] | None:
+    """Observe a standalone regular file; refuse sidecars and symbolic links."""
+    if path.is_symlink():
+        raise BackupIntegrityError(f"Restore path is a symbolic link: {path}")
+    for suffix in ("-wal", "-shm", "-journal"):
+        sidecar = Path(str(path) + suffix)
+        if sidecar.exists() or sidecar.is_symlink():
+            raise BackupIntegrityError(f"SQLite sidecar present: {sidecar}; stop writers and obtain a standalone file")
+    try:
+        info = path.stat()
+    except FileNotFoundError:
+        return None
+    import stat
+    if not stat.S_ISREG(info.st_mode):
+        raise BackupIntegrityError(f"Restore path is not a regular file: {path}")
+    return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+
 def restore_backup(
     *,
     backup_db: Path,
@@ -169,11 +187,22 @@ def restore_backup(
 ) -> Path:
     """Restore a verified backup over destination_db.
 
-    The checksum is verified before the destination is touched, so a corrupted
-    backup can never destroy a usable database.
+    This is an offline operation: callers must stop all destination writers.
+    The checksum, standalone file identity and destination stability are checked
+    before replacement. Sidecar checks do not prove that every writer is stopped.
     """
     backup_db = Path(backup_db)
     destination_db = Path(destination_db)
+    source_identity = _restore_file_identity(backup_db)
+    destination_identity = _restore_file_identity(destination_db)
+    if source_identity is None:
+        raise BackupIntegrityError("Backup missing; destination left untouched")
+    if (backup_db.resolve() == destination_db.resolve()
+            or (destination_identity is not None
+                and source_identity[:2] == destination_identity[:2])):
+        raise BackupIntegrityError("Backup and destination identify the same file")
+    if checksum_path.resolve() == destination_db.resolve():
+        raise BackupIntegrityError("Checksum and destination identify the same path")
 
     expected = _expected_checksum(checksum_path)
     if expected is None:
@@ -208,7 +237,20 @@ def restore_backup(
             raise BackupIntegrityError(
                 f"Restored copy of {backup_db} failed integrity_check: {integrity}"
             )
+        with tmp_path.open("rb") as handle:
+            os.fsync(handle.fileno())
+        if _restore_file_identity(backup_db) != source_identity:
+            raise BackupIntegrityError("Backup changed during restore; destination left untouched")
+        if _restore_file_identity(destination_db) != destination_identity:
+            raise BackupIntegrityError("Destination changed during restore; destination left untouched")
         os.replace(tmp_path, destination_db)
+        # The file and its directory entry both need persistence. A failure
+        # here means installation durability is unknown, not a verified restore.
+        dir_fd = os.open(destination_db.parent, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(dir_fd)
+        finally:
+            os.close(dir_fd)
     except BaseException:
         tmp_path.unlink(missing_ok=True)
         raise
