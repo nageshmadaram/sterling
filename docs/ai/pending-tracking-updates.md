@@ -766,3 +766,51 @@ Validation: 3,610 frontend unit cases, 42 Control browser cases, 48 backend case
   "reconciliation": "When production tracker access is explicitly authorized, update existing f4b6a29494f7 with these results and read back. Preserve this deferred record."
 }
 ```
+
+## Snapback replay integrity — 27 November 2026
+
+```sterling-work-record
+{
+  "id": "pending:snapback-replay-evidence-integrity-20261127",
+  "status": "pending",
+  "title": "Snapback research replay evidence integrity and economic admission",
+  "branch": "fix/snapback-replay-evidence-integrity-20261127",
+  "goal": "Prevent invented fills, invalid execution economics and falsely completed research exposure.",
+  "scope": "Historical replay, causal quotes, risk and fees, finite target/capital checks; isolated planning component verification only.",
+  "blocker": "Authenticated live tracker and full locked application runtime are unavailable.",
+  "plan": [
+    "Validate historical input, contract identity, causal quote and risk constraints.",
+    "Separate unresolved positions from completed trades and use shared venue costs.",
+    "Reject nonfinite cash, day-loss budget and feasibility ceiling.",
+    "Execute full application verification and reconcile actual research evidence."
+  ],
+  "verification": [
+    "Inspect candidate PR and immutable component receipt.",
+    "Run the Snapback economics, feature and causal replay test modules in an isolated locked checkout.",
+    "Compare native premium replay against frozen authenticated data before economic promotion."
+  ],
+  "validation": [
+    "Executed isolated planning source probe 10/17 before and 17/17 after; verified remote fragment identity.",
+    "Nine new full application parameter cases authored, not executed.",
+    "Earlier PR changes remain unverified at integrated scope; no live orders or deployment."
+  ],
+  "reconciliation": "Find or create matching Arc To-do when authenticated tracker becomes available, save exact evidence and read back genuine ID."
+}
+```
+
+Todo ID: pending:snapback-replay-evidence-integrity-20261127
+Tracking status: unavailable
+Tracking record: docs/ai/pending-tracking-updates.md
+User summary: Harden Snapback historical replay, economic calculations and capital admission.
+User detail: Refuse invalid quote identity, uncertain fills and unresolved exposure presented as completed research.
+User detail: Reject nonfinite cash, loss budget and target ceiling; isolated planning probe improved from 10/17 to 17/17.
+Why it matters: Modelled results must not admit unfunded trades or misstate evidence.
+Verification: 1. Inspect source and committed component receipt. 2. Run Snapback economics, features and causal replay test modules. 3. Verify frozen native-premium and forward evidence separately.
+Validation: 17/17 isolated planning checks passed after the fix with fixture adapters; nine full application parameter cases authored, not run. Other candidate changes require integrated testing.
+Delivery status: Draft PR #868; no production changes, formal dossier closure or economic acceptance.
+
+[Finite-risk verification](https://github.com/nageshmadaram/sterling/blob/d408a325c2d781c3b7ed1e3b0f049f97543902bc/docs/qa/2026-11-27/snapback-nonfinite-risk-inputs.md)
+
+## Original research candidate scope
+
+Research-only Snapback candidate based on e9267fcd. Strict contract identity and causal bid/ask/depth checks; no invented fills; unresolved exposure preserved; effective target rounded upward; contiguous same-date OHLC warmup and previous-band alignment. Shared order-charge model, NFO/BFO, dated STT, itemized charges. Continuation adds regular-session admission, configured entry window, min(configured, canonical) daily caps, cooldown, session-opening risk basis, frozen canonical horizon and grid-safe square-off boundary, explicit missed-boundary unresolved state, config hash, trade observation timestamps, no broker stop assumed, and no premium runner promotion from underlying bars. Target ceiling must be explicitly assumed or is UNMEASURED. Coarse intervals incapable of 30-bar same-session warmup are reported unsupported rather than completed quiet experiments. Preserves one-lot restriction. Legacy standalone fee estimator retained; other historical fee changes, precise observed bar availability, premium continuation data, broker contract-note reconciliation, and actual economic acceptance remain open. All new regression cases unexecuted; draft pending exact-head validation. No live permissions or production changes.
