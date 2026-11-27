@@ -130,8 +130,21 @@ For installations with independently retained storage, set
 `STERLING_STORAGE_FAULT_WITNESS_DIR` to a private, existing absolute directory
 outside the trading database and safety-file restore scope. Use the exact same
 mount and configuration for every cooperating backend and operator process.
-Provision and verify the mount before launching services; an empty directory
-left behind by an unmounted volume is not independent storage.
+Provision and verify the mount before launching services. With all writers
+stopped, after independently verifying that this is the intended storage,
+create its identity once using the offline command:
+
+```bash
+python3 backend/app/services/storage_fault_witness.py \
+  --enroll-directory /absolute/independent/storage-fault-witness \
+  --confirm VERIFIED_INDEPENDENT_STORAGE
+```
+
+Retain the printed `STERLING_STORAGE_FAULT_WITNESS_ID` separately in the service
+configuration. Every cooperating process must use both the directory and exact
+identity. Missing, incomplete or mismatched configuration blocks admission.
+Never enroll a replacement mountpoint to bypass a missing original identity.
+This is an identity check, not proof of physical device or mount independence.
 
 On a storage failure, Sterling attempts to create a unique pending marker
 before writing the normal SAFE_MODE record. All configured readers treat a
@@ -155,5 +168,5 @@ This is a cooperative, opt-in latch, not a tamper-proof authority: it cannot
 guarantee persistence if both the independent marker write and the ordinary
 halt write fail before process death. An unset or differently configured
 environment does not see the independent markers. It does not detect unrelated
-database rollback or enforce a mount identity. Production provisioning and
+database rollback or establish physical mount independence. Production provisioning and
 cross-process recovery drills are required before relying on it.
