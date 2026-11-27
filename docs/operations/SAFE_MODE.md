@@ -62,8 +62,11 @@ GET  /api/v1/ops/live-status        safe mode, live execution, recovery, exposur
 
 Use the `state_revision` from the safety state the operator actually reviewed. Do not
 fetch a replacement revision at submission time. Missing or stale revisions are
-refused; review the latest conditions and acknowledge again. Clearing SAFE_MODE
-alone does not authorize new entries. Existing recovery, broker and risk gates apply.
+refused; review the latest conditions and acknowledge again. The API also reruns
+local recovery checks and refuses an unreadable or unresolved local state even
+with acknowledgement. Local cleanliness is not fresh broker reconciliation or
+proof of whole-database freshness. Clearing SAFE_MODE alone does not authorize
+new entries. Existing recovery, broker and risk gates apply.
 
 ## First start
 
