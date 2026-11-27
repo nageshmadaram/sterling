@@ -1,12 +1,20 @@
 # Sterling Apex — authenticated market-data preparation
 
-The strategy remains **paper only**. The existing internal PointGuard identifiers
-are deliberately retained. No new data subscription or broker order endpoint is
-introduced.
+The strategy remains **paper only**. The canonical product and API name is Sterling Apex (`/api/v1/apex`).
+The legacy `/api/v1/pointguard` route shares the same worker and authentication
+and is retained for compatibility, but omitted from the API schema. Internal
+Python module paths and journal formats remain unchanged pending a tested
+migration. No new data subscription or broker order endpoint is introduced.
 
 ## Configuration
 
-In the existing server-side PointGuard configuration, set:
+Configure `STERLING_APEX_CONFIG` and `STERLING_APEX_DB` on the server.
+The legacy `STERLING_POINTGUARD_CONFIG` and `STERLING_POINTGUARD_DB` variables
+remain accepted; if both names for a setting are present, their values must
+match exactly or configuration is rejected. Preserve the existing database
+path to maintain journal continuity.
+
+In the server-side Apex configuration, set:
 
 ```json
 {
@@ -47,7 +55,7 @@ Run from the backend environment:
 python -m pytest -q tests/test_pointguard_market_data.py tests/test_pointguard_universe.py
 ```
 
-Then run the complete focused PointGuard test set and the frontend build.
+Then run the complete focused Apex test set and the frontend build.
 Verify market-data preparation on the real authorized account in paper mode,
 including timestamp formats, missing quotes, selected universe coverage,
 reconnect handling, journal continuity and risk gates. Broker execution and
