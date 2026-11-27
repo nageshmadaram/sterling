@@ -314,3 +314,20 @@ def test_failed_witness_creation_cannot_be_bypassed_by_disabling_configuration(s
     assert db.storage_fault() == {}
     assert not witness.blocker()
     assert storage.service.read().active
+
+
+def test_empty_marker_error_is_not_treated_as_success(storage, monkeypatch):
+    from app.services import storage_fault_witness as witness
+
+    def no_message():
+        raise OSError()
+
+    monkeypatch.setattr(witness, "begin", no_message)
+    monkeypatch.setattr(db, "sqlite3", _broken_sqlite())
+    assert db.init() is False
+    assert db.storage_fault()["independent_marker_error"] == ""
+    monkeypatch.setattr(db, "sqlite3", sqlite3)
+    monkeypatch.setattr(witness, "begin", lambda: None)
+    assert db.retry_reopen() is True
+    assert "independent_marker_error" in db.storage_fault()
+    assert storage.service.read().active
