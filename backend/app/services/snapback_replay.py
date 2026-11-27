@@ -350,12 +350,11 @@ def run_intraday_causal_replay(
     unsupported_filters = unsupported_entry_filters(cfg)
     if unsupported_filters:
         rejections.extend("UNSUPPORTED_ENTRY_FILTER:"+name for name in unsupported_filters)
-    # The baseline requires 30 contiguous completed bars, plus a subsequent
-    # bar for re-entry. Coarse intervals cannot meet that requirement before
+    # The canonical evaluator requires 30 contiguous completed bars. Coarse intervals cannot meet that requirement before
     # the configured entry window closes. Never label the empty tape a
     # completed zero-opportunity economic experiment.
     warmup_window_possible = (warmup_exchange is not None or
-                              555 + 31 * minutes < cfg.scalp_entry_end_minute)
+                              555 + 30 * minutes < cfg.scalp_entry_end_minute)
     feature_kwargs = dict(min_warmup_bars=30,warmup_exchange=warmup_exchange,
                           cash_cas_eligible=cash_cas_eligible)
     warmup_policy = "VERIFIED_ADJACENT_CASH_SESSIONS_RESEARCH" if warmup_exchange else "SAME_SESSION_BASELINE"
