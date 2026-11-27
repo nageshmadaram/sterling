@@ -24,6 +24,24 @@ def _decimal(value):
     return result
 
 
+def fee_watermarks(conn,uid,account,oid,day):
+    prefix=f"broker-fees:{account}:{oid}:"
+    prior = conn.execute("""SELECT event_key,pnl,source,account_id,day_iso
+        FROM kite_realized_pnl_events WHERE uid=? AND substr(event_key,1,?)=?""",
+        (uid,len(prefix),prefix)).fetchall()
+    chain = {}
+    for row in prior:
+        suffix = row["event_key"][len(prefix):]
+        mark = exact_quantity(suffix)
+        pnl = _decimal(row["pnl"])
+        if (not mark or str(mark) != suffix or mark in chain or pnl > 0
+                or row["source"] != SOURCE or row["account_id"] != account
+                or row["day_iso"] != day):
+            raise ValueError("gamma_fee_watermark_history_invalid")
+        chain[mark] = -pnl
+    return chain
+
+
 def settle_in_transaction(conn, uid, account, order, day, total, *, now_ms):
     """Caller holds BEGIN IMMEDIATE on the canonical database.
 
@@ -35,7 +53,7 @@ def settle_in_transaction(conn, uid, account, order, day, total, *, now_ms):
     qty = exact_quantity(order["quantity"])
     value = _decimal(order["average_price"]) * (qty or 0)
     total = _decimal(total)
-    if not all(isinstance(x, str) and x and x == x.strip() for x in (uid, account, oid)):
+    if not all(isinstance(x, str) and x and x == x.strip() for x in (uid, account, oid)) or ":" in account or ":" in oid:
         raise ValueError("invalid_gamma_fee_identity")
     if not qty or value <= 0 or total < 0 or date.fromisoformat(day).isoformat() != day:
         raise ValueError("invalid_gamma_fee_evidence")
@@ -70,19 +88,7 @@ def settle_in_transaction(conn, uid, account, order, day, total, *, now_ms):
             WHERE uid=? AND event_key=?""", (uid,f"gamma-unwind:{account}:{oid}")).fetchone()
         if receipt is None or receipt["account_id"] not in ("",account) or receipt["day_iso"] != day:
             raise ValueError("gamma_fee_exit_receipt_missing")
-    prior = conn.execute("""SELECT event_key,pnl,source,account_id,day_iso
-        FROM kite_realized_pnl_events WHERE uid=? AND substr(event_key,1,?)=?""",
-        (uid,len(prefix),prefix)).fetchall()
-    chain = {}
-    for row in prior:
-        suffix = row["event_key"][len(prefix):]
-        mark = exact_quantity(suffix)
-        pnl = _decimal(row["pnl"])
-        if (not mark or str(mark) != suffix or mark in chain or pnl > 0
-                or row["source"] != SOURCE or row["account_id"] != account
-                or row["day_iso"] != day):
-            raise ValueError("gamma_fee_watermark_history_invalid")
-        chain[mark] = -pnl
+    chain = fee_watermarks(conn,uid,account,oid,day)
     if chain and max(chain)>qty:
         raise ValueError("gamma_fee_stale_watermark")
     previous = sum(chain.values(), Decimal(0))
