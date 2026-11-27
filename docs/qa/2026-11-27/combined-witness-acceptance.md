@@ -184,3 +184,41 @@ initialization exception during status and emergency halt. This replaces the
 previously timed-out CLI subprocess attempt with a passing receipt; it is
 not proof of real DB/runtime integration or production emergency-stop latency.
 No live state or broker was touched.
+
+
+## Consolidated acceptance-runner preflight correction
+
+Source checkpoint `4d8249d29cc4fd972e8e29f9b987823c5c629083`.
+Apex #875 was independently merged into main at
+`be05551a7a85d5f35366b3c938e9d68eb95b796b`; integration reconciled that exact
+tree without changing candidate bytes at
+`971678b360a2476acc2ba922d152c17930a16d17`. Three component PRs remain open.
+
+The offline runner now refuses all non-template dotenv variants at the
+checkout, backend and frontend roots, including dangling symlinks and unsafe
+template links. The inner Bash command exits if its per-command network
+namespace setup fails. The frontend dependency stage checks installed direct
+dependency versions against the lock, in addition to npm ls, and checks for
+the actual Tailwind CLI dist/index.mjs entry. This targets the previously
+reported missing Tailwind CLI artifact; it does not repair a host install.
+The check is not an independent full transitive lockfile attestation.
+
+Actual local execution: copied the complete remote runner and verified
+Git blob SHA-1 `8a7a7c1f14ca2be8daf07911a3d1c1b3738f1b95`, then ran
+`bash -n` successfully and ten isolated fixture cases:
+valid orchestration; .env.production; .env.test.local; .envrc; dangling
+dotenv link; allowed regular .env.example; unsafe template symlink;
+failed per-command loopback setup (compile stage did not execute);
+direct lock mismatch; missing Tailwind CLI entry. All ten passed.
+Used real Bash, Node 22.16.0, temporary Git repositories and filesystem
+objects, with deliberately stubbed namespace transport, ip, Python
+application/lock commands, npm and tsc. No actual network namespace or
+application regression was certified by these fixture cases.
+
+Local Python is 3.13.5, Python 3.12 is absent, and local DNS could not
+resolve github.com. The connected execution box was observed hibernated;
+prior execution explicitly refused for empty credits. Full exact-candidate
+application acceptance remains blocked here. Use the updated offline runner
+in a disposable checkout with the locked Python 3.12 virtualenv and complete
+frontend dependencies. Do not copy production dotenv, credentials, live
+state or service-control sockets into QA. Keep live permissions unchanged.
