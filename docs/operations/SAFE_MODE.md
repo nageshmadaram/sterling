@@ -62,10 +62,18 @@ GET  /api/v1/ops/live-status        safe mode, live execution, recovery, exposur
 ## First start
 
 A machine that has never run Sterling has no state file, which reads as safe mode.
-At start-up Sterling creates the file as NORMAL only when it can prove the system is
-clean: the control plane is readable, no order is unresolved and no open position is
-waiting for its stop. If it cannot prove that, it stays in safe mode, logs why, and
-sends you a Telegram message; clear the cause and use **Resume trading**.
+A deleted safety file looks identical to a first installation. Startup never
+creates a NORMAL file automatically, even when local cleanliness checks pass.
+It reports the blockers or `operator_ack_required` and leaves entries blocked.
+
+Before explicitly acknowledging recovery, establish why the file is missing,
+preserve any available safety evidence, verify database integrity and freshness,
+reconcile the journal against current broker positions and open orders, and
+confirm protection for existing positions. If these checks cannot be completed,
+keep SAFE_MODE and the durable execution halt engaged. On a verified first
+installation or a reconciled recovery, the authorized operator can use the
+existing acknowledged resume action above. Other admission gates remain in force.
+Local cleanliness is not proof against a database snapshot rollback.
 
 ## The live-execution kill switch
 
