@@ -871,7 +871,7 @@ Research-only Snapback candidate based on e9267fcd. Strict contract identity and
   "branch": "integration/arc-six-workstreams-20261127",
   "goal": "Create a single isolated integration candidate retaining every changed source file, test and evidence record.",
   "scope": "Six draft PRs 867–872; no production, broker or safety control changes.",
-  "blocker": "Authenticated live tracker and full locked integration test environment unavailable; individual component results are not integrated acceptance.",
+  "blocker": "Authenticated live tracker unavailable; GitHub Actions jobs fail before reporting steps; dedicated execution machine refused startup because its credit wallet is empty.",
   "plan": [
     "Combine unique source blobs from the six pinned PR heads.",
     "Preserve both additive tracking records and verify the complete changed-path inventory.",
@@ -884,7 +884,8 @@ Research-only Snapback candidate based on e9267fcd. Strict contract identity and
   ],
   "validation": [
     "GitHub compare identified 45 unique changed paths, including one append-only documentation overlap.",
-    "Integration candidate is source-only; no new runtime tests or production certification."
+    "Integration candidate is source-only; no new runtime tests or production certification.",
+    "Integrated Gamma nonnumeric volume repair at source 531ce260: 22/22 isolated source-fragment checks passed (14/22 before), 21 full application cases authored, not run. Candidate path inventory 50/50 and 48 source blobs verified incrementally."
   ],
   "reconciliation": "When authenticated tracker is available, find or create matching task and save exact source heads and validation evidence; read back genuine ID."
 }
