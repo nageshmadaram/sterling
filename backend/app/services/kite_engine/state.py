@@ -365,8 +365,18 @@ def _drawdown_multiplier_locked(uid: str, portfolio_value: float) -> tuple:
             brk._manual_halt = True
         if (fresh or brk.peak != old_peak or st != old_state
                 or brk._manual_halt != old_manual_halt
-                or brk.peak != persisted.peak):
+                or brk.peak != persisted.peak
+                or (expected_raw is not None
+                    and json.loads(expected_raw)["state"] != st.value)):
             _persist_breaker(uid, brk, portfolio_value, expected_raw=expected_raw)
+        else:
+            # Even an unchanged assessment must not accept a stale snapshot
+            # if another process has replaced or deleted the durable record.
+            try:
+                if db.get_config_strict(_BREAKER_KEY.format(uid=uid), default=None) != expected_raw:
+                    raise ValueError("drawdown breaker changed during assessment")
+            except Exception as exc:
+                raise BreakerStorageError("drawdown breaker read-back failed") from exc
         # Publish a freshly loaded breaker only after its initial durable write.
         if fresh:
             _breakers[uid] = brk
