@@ -83,11 +83,12 @@ def _restic(repository: Path, password_file: Path, *args: str) -> str:
     return result.stdout
 
 
-def _proof(source: Path, scratch: Path) -> None:
+def _proof(source: Path, scratch: Path):
     with tempfile.TemporaryDirectory(prefix="proof-", dir=scratch) as temp:
         proof = prove_restore(source, destination=Path(temp))
         if not proof.passed or proof.failures:
             raise RuntimeError(render_restore_proof(proof))
+        return proof
 
 
 def _credentials(password_file: Path, *trees: Path) -> Path:
@@ -214,7 +215,7 @@ def capture_snapshot(repository: Path, scratch: Path, password_file: Path, *,
 
 
 def materialize_snapshot(snapshot_id: str, repository: Path, scratch: Path,
-                         password_file: Path) -> dict:
+                         password_file: Path, *, stamp_proof: bool = False) -> dict:
     """Restore exact immutable snapshot to a new private directory; never live."""
     if not _ID.fullmatch(snapshot_id):
         raise ValueError("A full snapshot ID is required")
@@ -240,7 +241,14 @@ def materialize_snapshot(snapshot_id: str, repository: Path, scratch: Path,
         _restic(repository, password_file, "restore", snapshot_id, "--target", str(target))
         restored = target / original.relative_to("/")
         _inventory(restored)
-        _proof(restored, scratch)
+        proof = _proof(restored, scratch)
+        if stamp_proof:
+            # Stamp only this disposable verified materialization, never the
+            # immutable Restic object or original historical manifest.
+            from app.core.backup_manifest import read_backup_manifest, record_restore_proof
+            manifest_path = restored / "manifest.json"
+            manifest = record_restore_proof(read_backup_manifest(manifest_path), proof)
+            manifest_path.write_text(json.dumps(manifest.as_dict(), indent=2, sort_keys=True) + "\\n")
         return {"snapshot_id": snapshot_id, "backup": str(restored),
                 "restore_verified": True}
     except Exception as exc:
@@ -377,7 +385,7 @@ def latest_materialized_recovery():
         # checks; legacy originals and repository chunks are never removed.
         with tempfile.TemporaryDirectory(prefix="sterling-check-", dir=scratch) as work:
             result = materialize_snapshot(receipt["snapshot_id"], repository,
-                                          Path(work), password)
+                                          Path(work), password, stamp_proof=True)
             path = Path(result["backup"])
             from app.core.backup_manifest import read_backup_manifest
             manifest = read_backup_manifest(path / "manifest.json")
