@@ -5,13 +5,11 @@ fails closed, which is correct, but a control that fails closed on a machine tha
 nothing ever initialises is a control that blocks every order for ever. This
 module is the one place that initialises them, in a fixed and conservative order:
 
-* **Safe mode (O1).** A missing ``safe_mode.json`` reads as SAFE_MODE. On first
-  boot nothing wrote it, so no entry could ever pass. The boot step initialises
-  NORMAL only when the system is *provably* clean (control plane readable, no
-  unresolved journal intents, no open position with protection pending). Anything
-  less is left as SAFE_MODE and reported loudly. An operator can lift an
-  operator-set SAFE_MODE through the authenticated API, with an explicit
-  confirmation and a recorded name and time.
+* **Safe mode (O1).** A missing ``safe_mode.json`` reads as SAFE_MODE. Startup
+  reports local cleanliness but never creates NORMAL: a deleted halt file and a
+  first installation cannot be distinguished by local checks. An operator can
+  explicitly acknowledge recovery through the authenticated API, with a recorded
+  name and time.
 * **Startup recovery (O2).** ``execution_control`` starts empty, which reads as
   RECOVERY_REQUIRED. Recovery is run per live account as soon as that account has
   a broker session, retried with backoff until it succeeds, and re-run
@@ -408,7 +406,7 @@ def provably_clean() -> CleanCheck:
 
 @dataclass(frozen=True)
 class SafeModeBootResult:
-    #: initialised | already_normal | left_engaged | not_clean | error
+    #: operator_ack_required | already_normal | left_engaged | not_clean | error
     action: str
     state: str
     reason: str = ""
@@ -439,12 +437,11 @@ def _safe_mode_service():
 def initialise_safe_mode_if_clean(
     service: Any = None, *, check: Callable[[], CleanCheck] | None = None
 ) -> SafeModeBootResult:
-    """Boot step: give a never-initialised machine a NORMAL safety state, if provable.
+    """Read-only boot assessment; never infer permission from a missing file.
 
-    Only a *missing* file is touched. An existing file, NORMAL or SAFE_MODE, was
-    written by something that knew more than this boot step does (an operator, a
-    reconciliation failure) and is left exactly as found. SAFE_MODE is never
-    cleared here: leaving it is a person's decision.
+    Local cleanliness is not proof of first installation or of complete broker
+    history. Both missing and deleted safety state require explicit operator
+    acknowledgement. Existing files remain untouched.
     """
     try:
         service = service or _safe_mode_service()
@@ -461,17 +458,19 @@ def initialise_safe_mode_if_clean(
             return SafeModeBootResult(
                 "not_clean",
                 "SAFE_MODE",
-                "safety state has never been initialised and the system is not "
+                "safety state is missing and the system is not "
                 "provably clean: " + "; ".join(verdict.blockers),
                 verdict.triggers,
                 verdict.blockers,
             )
-        state = service.initialise(
-            operator_ack=True,
-            note="initialised at boot: control plane readable, no unresolved journal "
-                 "intents, no open position with protection pending",
+        from app.services.safe_mode import SafeModeTrigger
+
+        return SafeModeBootResult(
+            "operator_ack_required", "SAFE_MODE",
+            "safety state is missing; local checks passed but first installation "
+            "cannot be distinguished from deletion; explicit operator acknowledgement required",
+            (SafeModeTrigger.SAFETY_STATE_UNAVAILABLE,),
         )
-        return SafeModeBootResult("initialised", state.state, state.reason)
     except Exception as exc:  # noqa: BLE001 - an unprovable boot stays SAFE_MODE
         return SafeModeBootResult(
             "error", "SAFE_MODE", f"safe-mode initialisation failed: {type(exc).__name__}: {exc}"
@@ -848,15 +847,15 @@ async def recovery_loop(
 
 
 def _retry_safe_mode_init() -> None:
-    """A never-initialised safety state is re-proved each cycle until it can be."""
+    """Refresh boot diagnostics without creating NORMAL or clearing any halt."""
     boot = _STATE.safe_mode_boot
     if boot is None or boot.action not in ("not_clean", "error"):
         return
     result = initialise_safe_mode_if_clean()
     if result.action != boot.action or result.state != boot.state:
         _STATE.safe_mode_boot = result
-        if result.action == "initialised":
-            log.warning("SAFE_MODE initialised NORMAL: the system is now provably clean")
+        if result.action == "operator_ack_required":
+            log.warning("SAFE_MODE remains blocked: local checks passed; operator acknowledgement required")
 
 
 # ---------------------------------------------------------------------------
@@ -1361,9 +1360,7 @@ def start_live_runtime() -> LiveRuntimeHandles:
     try:
         boot = initialise_safe_mode_if_clean()
         _STATE.safe_mode_boot = boot
-        if boot.action == "initialised":
-            log.warning("SAFE_MODE initialised NORMAL at boot: %s", boot.reason)
-        elif boot.trading_blocked:
+        if boot.trading_blocked:
             log.critical(
                 "SAFE_MODE REMAINS ENGAGED AT BOOT (%s): %s. No new entry will open until "
                 "the condition is resolved and an operator resumes trading (POST "
