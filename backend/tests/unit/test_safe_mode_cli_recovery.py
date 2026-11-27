@@ -35,6 +35,7 @@ def cli(tmp_path):
     (services / "db.py").write_text(
         "import os\nfrom pathlib import Path\n"
         "def init():\n"
+        " if os.getenv('DB_RAISE')=='1': raise RuntimeError('database initialization failed')\n"
         " if os.getenv('DB_FAIL')=='1': return False\n"
         " if os.getenv('DB_NEW_HALT')=='1': (Path(os.environ['STERLING_ROOT'])/'canonical.json').write_text('halt-new')\n"
         " return True\n"
@@ -73,7 +74,7 @@ def test_status_uses_canonical_path_and_reads_after_database_init(cli):
     assert "SAFE MODE         ON" in result.stdout
 
 
-@pytest.mark.parametrize("flag", ["DB_FAIL", "DB_HALT"])
+@pytest.mark.parametrize("flag", ["DB_FAIL", "DB_RAISE", "DB_HALT"])
 def test_status_blocks_when_database_or_execution_control_is_not_clear(cli, flag):
     run, state = cli
     state.write_text("normal")
@@ -108,9 +109,10 @@ def test_matching_review_delegates_to_shared_resume_with_actor_and_reason(cli):
     assert "All other entry restrictions still apply" in result.stdout
 
 
-def test_on_still_works_when_database_is_unavailable(cli):
+@pytest.mark.parametrize("flag", ["DB_FAIL", "DB_RAISE"])
+def test_on_still_works_when_database_is_unavailable(cli, flag):
     run, state = cli
-    result = run("on", "operator halt", DB_FAIL="1")
+    result = run("on", "operator halt", **{flag: "1"})
     assert result.returncode == 0, result.stderr
     assert state.read_text() == "halt-new"
     assert "operator halt" in result.stdout
