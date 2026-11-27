@@ -39,19 +39,12 @@ if [[ "$MODE" == backend ]]; then
   [[ -x "$PY" ]] || fail "Python unavailable"
 else
   [[ -x "$PY" ]] || fail "Python unavailable for dependency symlink verification"
-  [[ -d frontend/node_modules ]] || fail "Frontend dependencies unavailable"
   command -v npm >/dev/null || fail "npm unavailable"
-  for p in frontend/package.json frontend/package-lock.json; do
-    [[ -f "$p" ]] || fail "Dependency manifest unavailable: $p"
-    [[ "$(git hash-object "$p")" == "$(git rev-parse "$PIN:$p")" ]] ||
-      fail "Existing dependency manifest differs from candidate: $p"
-  done
-  APPARENT="$(du -s -B1 --apparent-size frontend/node_modules | awk '{print $1}')"
-  ALLOCATED="$(du -s -B1 frontend/node_modules | awk '{print $1}')"
-  [[ "$APPARENT" =~ ^[0-9]+$ && "$ALLOCATED" =~ ^[0-9]+$ ]] || fail "Cannot determine dependency size"
-  DEPS=$((APPARENT > ALLOCATED ? APPARENT : ALLOCATED))
+  command -v node >/dev/null || fail "node unavailable"
+  # Full dev dependencies plus fresh cache; estimate, not a quota.
+  DEPS=$((768*MIB))
   PATHS=(backend frontend scripts)
-  SCRATCH=$((192*MIB))
+  SCRATCH=$((256*MIB))
 fi
 # Measure the exact candidate archive without writing it to disk. Include
 # allowance for filesystem allocation and transient test/build output.
@@ -112,7 +105,31 @@ if [[ "$MODE" == backend ]]; then
   set -e
 else
   git archive "$PIN" backend frontend scripts | tar -x -C "$WORK"
-  cp -a --reflink=auto "$ROOT/frontend/node_modules" "$WORK/frontend/node_modules"
+  cd "$WORK/frontend"
+  for p in package.json package-lock.json; do
+    [[ "$(git hash-object "$p")" == "$(git -C "$ROOT" rev-parse "$PIN:frontend/$p")" ]] ||
+      fail "Archived manifest differs from candidate: $p"
+  done
+  echo "=== CLEAN LOCKFILE DEPENDENCY INSTALL (PUBLIC REGISTRY) ==="
+  # Network is permitted only for downloading lockfile dependencies.
+  # No inherited tokens, user npmrc, broker credentials or package scripts.
+  set +e
+  env -i PATH="$PATH" HOME="$WORK/home" TMPDIR="$WORK/tmp" CI=true \
+    npm ci --include=dev --ignore-scripts --no-audit --no-fund \
+    --registry=https://registry.npmjs.org/ --cache="$WORK/npm-cache" \
+    --userconfig=/dev/null --globalconfig=/dev/null \
+    --fetch-retries=1 --fetch-timeout=60000 2>&1 | tee "$QA/install.log"
+  INSTALL_STATUS=("${PIPESTATUS[@]}")
+  set -e
+  (( INSTALL_STATUS[0] == 0 && INSTALL_STATUS[1] == 0 )) ||
+    fail "Isolated npm ci failed; see $QA/install.log"
+  for p in package.json package-lock.json; do
+    [[ "$(git hash-object "$p")" == "$(git -C "$ROOT" rev-parse "$PIN:frontend/$p")" ]] ||
+      fail "Manifest changed during install: $p"
+  done
+  for p in node_modules/@tailwindcss/cli/dist/index.mjs node_modules/hls.js/dist/hls.min.js node_modules/.bin/tsc node_modules/.bin/vite; do
+    [[ -f "$p" ]] || fail "Missing installed build input: $p"
+  done
   "$PY" - "$WORK/frontend/node_modules" <<'PYTHON'
 from pathlib import Path
 import sys
@@ -126,12 +143,18 @@ PYTHON
   set +e
   unshare --user --map-root-user --net env -i \
     PATH="$PATH" HOME="$WORK/home" TMPDIR="$WORK/tmp" CI=true \
-    npm run build 2>&1 | tee "$QA/result.log"
+    STERLING_BUILD_SHA="$PIN" npm run build 2>&1 | tee "$QA/result.log"
   STATUS=("${PIPESTATUS[@]}")
   set -e
 fi
 printf 'Commit: %s\nStage: %s\nProcess exit: %s\nLog exit: %s\n' \
   "$PIN" "$MODE" "${STATUS[0]}" "${STATUS[1]}" | tee "$QA/summary.txt"
-(cd "$QA" && sha256sum result.log summary.txt > evidence.sha256)
+(cd "$QA"
+  if [[ -f install.log ]]; then
+    sha256sum install.log result.log summary.txt > evidence.sha256
+  else
+    sha256sum result.log summary.txt > evidence.sha256
+  fi
+)
 (( STATUS[0] == 0 && STATUS[1] == 0 )) || exit 1
 echo "APEX $MODE QA PASSED"
