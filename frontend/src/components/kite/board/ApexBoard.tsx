@@ -9,7 +9,7 @@ type Status = { phase: string; mode: 'PAPER'; live_execution: false; configured:
 type Event = { kind: string; token: number; symbol?: string; signal_sequence: number; status?: string; reason?: string; entry?: string; exit?: string; entry_cap?: string; initial_stop?: string; target?: string; net_inr?: string | null };
 type Evidence = { signals: number; closed: number; no_fill: number; unresolved: number; one_point_closed: number; profitable_closed: number; net_observed_inr: string; observed_net_per_signal_inr: string | null; point_capture_lower: string | null; point_capture_upper: string | null; calibrated: false; live_eligible: false };
 type Report = { recorded_frames: number | null; recent_events: Event[]; evidence?: Evidence };
-const base = '/api/v1/pointguard';
+const base = '/api/v1/apex';
 const money = (value: string | null | undefined) => value == null ? '—' : Number.isFinite(Number(value)) ? new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(Number(value)) : '—';
 
 export function ApexBoard() {
@@ -29,9 +29,9 @@ export function ApexBoard() {
     ['Recorded frames', report.isError ? '—' : report.data?.recorded_frames ?? '—'],
   ];
   const cell: React.CSSProperties = { padding: '8px 6px', textAlign: 'left', borderBottom: '1px solid ' + k.border, verticalAlign: 'top' };
-  return <section aria-label="Apex automated strategy" style={{height:'100%',overflow:'auto',padding:12,color:k.text,background:k.bg,fontSize:12}}>
+  return <section aria-label="Sterling Apex automated strategy" style={{height:'100%',overflow:'auto',padding:12,color:k.text,background:k.bg,fontSize:12}}>
     <header style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:12,flexWrap:'wrap'}}>
-      <div><h2 style={{fontSize:18,margin:'0 0 5px'}}>Apex</h2><div style={{color:k.dim}}>Automated stock-option scalping · adaptive exits</div></div>
+      <div><h2 style={{fontSize:18,margin:'0 0 5px'}}>Sterling Apex</h2><div style={{color:k.dim}}>Automated stock-option scalping · adaptive exits</div></div>
       <span style={{border:'1px solid '+k.border,padding:'5px 8px'}}>PAPER ONLY</span>
     </header>
     <p role="status" style={{color:data?.error||rt?.halted?k.red:k.text}}>Engine: {status.isError?'Unavailable':data?.phase??'Loading'} · Feed: {data?.capture?.connected?'Connected':data?.capture?.started?'Disconnected':'Not active'} · Risk: {rt?rt.halted?'HALTED':'Monitoring':'Unknown'}</p>
