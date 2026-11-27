@@ -37,3 +37,19 @@ class VolatilityTrail:
             movement = sum((abs(b-a) for a,b in zip(recent,recent[1:])),Decimal(0))/self.window
         return min(self.max_distance, max(minimum, self.move_multiplier*movement,
                                         self.spread_multiplier*spread))
+
+
+def parse_trail(raw):
+    """Parse the same explicit JSON configuration for runtime and replay."""
+    if raw is None:
+        return None
+    if not isinstance(raw, dict) or set(raw) != {
+            "window", "move_multiplier", "spread_multiplier", "max_distance"}:
+        raise ValueError("invalid volatility trail configuration")
+    values = dict(raw)
+    for k in ("move_multiplier", "spread_multiplier", "max_distance"):
+        try:
+            values[k] = Decimal(str(values[k]))
+        except ArithmeticError as exc:
+            raise ValueError("invalid trail parameter") from exc
+    return VolatilityTrail(**values)

@@ -17,6 +17,7 @@ from .entry import Rules, continuation, evaluate
 from .feed import pair
 from .momentum import features
 from .paper import Policy, Quote
+from .adaptive_trail import parse_trail
 from .policy_comparison import Path, compare
 from .scanner import Contract, assess
 
@@ -35,6 +36,8 @@ def reconstruct(run, config, signals, frames, *, max_frames=200_000,
             raise ValueError("invalid replay bounds")
     independent = signals is None
     s = config["settings"]
+    trail = parse_trail(s.get("volatility_trail"))
+    protect = s.get("protect_net_point", False)
     rules = None
     if independent:
         raw_rules = dict(s["rules"])
@@ -75,7 +78,8 @@ def reconstruct(run, config, signals, frames, *, max_frames=200_000,
         p = Policy(c.lot_size, s["entry_delay_ms"], s["exit_delay_ms"],
                    s["horizon_ms"], s["max_gap_ms"], plan.entry,
                    Decimal(str(s["trail_distance"])), Decimal(str(s["adverse_points"])),
-                   Decimal(str(s["round_trip_cost_inr"])), s.get("immediate_target", False))
+                   Decimal(str(s["round_trip_cost_inr"])), s.get("immediate_target", False),
+                           trail, protect)
         expected[seq] = (token, snap, plan, p)
     active, histories, spots = defaultdict(list), {}, {}
     prev, epoch = None, None
@@ -168,7 +172,8 @@ def reconstruct(run, config, signals, frames, *, max_frames=200_000,
                 p = Policy(c.lot_size, s["entry_delay_ms"], s["exit_delay_ms"],
                            s["horizon_ms"], s["max_gap_ms"], plan.entry,
                            Decimal(str(s["trail_distance"])), Decimal(str(s["adverse_points"])),
-                           Decimal(str(s["round_trip_cost_inr"])), s.get("immediate_target", False))
+                           Decimal(str(s["round_trip_cost_inr"])), s.get("immediate_target", False),
+                           trail, protect)
                 snap = {"receipt_ms": x.received_ms, "epoch": epoch}
                 expected[seq] = (token, snap, plan, p)
                 seen.add(seq)

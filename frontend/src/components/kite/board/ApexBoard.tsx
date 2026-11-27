@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../../utils/api';
 import { k } from '../../../styles/kiteUI';
 
-type Runtime = { signals: number; rejected: number; active_paths: number; reserved_positions: number; net_inr: string; halted: boolean; admissions: number; last_sequence: number | null };
+type Runtime = { signals: number; rejected: number; active_paths: number; reserved_positions: number; net_inr: string; halted: boolean; admissions: number; last_sequence: number | null; policy?: { mode: string; protect_net_point: boolean }; diagnostics?: Record<string, number>; exit_reasons?: Record<string, number> };
 type Capture = { started: boolean; connected?: boolean; dropped?: number; buffered?: number };
 type Status = { phase: string; mode: 'PAPER'; live_execution: false; configured: boolean; run: string | null; error?: string | null; runtime: Runtime | null; capture: Capture | null };
 type Event = { kind: string; token: number; symbol?: string; signal_sequence: number; status?: string; reason?: string; entry?: string; exit?: string; entry_cap?: string; initial_stop?: string; target?: string; net_inr?: string | null };
@@ -53,6 +53,18 @@ export function ApexBoard() {
     <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(120px,1fr))',gap:8,marginBottom:12}}>
       {cards.map(([label,value])=><div key={label} style={{border:'1px solid '+k.border,padding:9,minWidth:0}}><div style={{color:k.dim,fontSize:11}}>{label}</div><strong style={{fontSize:16}}>{value}</strong></div>)}
     </div>
+    {rt&&<section aria-label="Strategy decision diagnostics" style={{border:'1px solid '+k.border,padding:10,marginBottom:12}}>
+      <h3 style={{fontSize:13,margin:'0 0 8px'}}>Decision intelligence · paper mode</h3>
+      <p style={{margin:'0 0 8px'}}>Exit policy: {rt.policy?.mode.replaceAll('_',' ')??'Unknown'} · Net-point protection: {rt.policy?.protect_net_point?'Requested when feasible':'Off'}</p>
+      {([
+        ['Entry and capture diagnostics',rt.diagnostics],
+        ['Terminal execution reasons',rt.exit_reasons]
+      ] as const).map(([label,counts])=><div key={label} style={{marginTop:8}}>
+        <div style={{color:k.dim}}>{label}</div>
+        {counts&&Object.keys(counts).length?Object.entries(counts).sort((a,b)=>b[1]-a[1]).map(([reason,count])=><div key={reason} style={{display:'flex',justifyContent:'space-between',gap:8,padding:'4px 0'}}><span style={{overflowWrap:'anywhere'}}>{reason.replaceAll('_',' ')}</span><strong>{count}</strong></div>):<p style={{color:k.dim}}>No observations recorded.</p>}
+      </div>)}
+      <p style={{color:k.dim,marginBottom:0}}>Diagnostics count observations, not unique trades; one rejected observation may have multiple reasons. Desired protection is not a guaranteed fill.</p>
+    </section>}
     {!report.isError&&report.data?.evidence&&<section aria-label="Economic evidence" style={{border:'1px solid '+k.border,padding:10,marginBottom:12}}>
       <h3 style={{fontSize:13,margin:'0 0 8px'}}>Economic evidence · uncalibrated</h3>
       <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(110px,1fr))',gap:8}}>

@@ -9,6 +9,7 @@ from datetime import date
 from decimal import Decimal
 
 from .entry import Rules, evaluate, continuation
+from .adaptive_trail import VolatilityTrail
 from .feed import pair
 from .momentum import features
 from .labels import Mark, first_passage
@@ -34,6 +35,8 @@ class Settings:
     min_lot: int = 1000
     immediate_target: bool = False
     max_path: int = 4096
+    volatility_trail: VolatilityTrail | None = None
+    protect_net_point: bool = False
 
     def __post_init__(self):
         for v in (self.max_age_ms,self.max_exchange_age_ms,self.max_gap_ms,
@@ -45,7 +48,14 @@ class Settings:
             raise ValueError("unbounded replay path")
         Policy(1,self.entry_delay_ms,self.exit_delay_ms,self.horizon_ms,
                self.max_gap_ms,Decimal(1),self.trail_distance,
-               self.adverse_points,self.round_trip_cost_inr,self.immediate_target)
+               self.adverse_points,self.round_trip_cost_inr,self.immediate_target,
+               self.volatility_trail,self.protect_net_point)
+
+    def policy(self, quantity, entry):
+        return Policy(quantity,self.entry_delay_ms,self.exit_delay_ms,self.horizon_ms,
+                      self.max_gap_ms,entry,self.trail_distance,self.adverse_points,
+                      self.round_trip_cost_inr,self.immediate_target,
+                      self.volatility_trail,self.protect_net_point)
 
 
 class Runtime:
@@ -59,10 +69,16 @@ class Runtime:
         self.spots, self.hist, self.active = {},{},{}
         self.epoch, self.last_seq = None,None
         self.rejected, self.signals = 0,0
+        self.diagnostics = {}
+        self.exit_reasons = {}
+
+    def _count(self, reason):
+        self.diagnostics[reason] = self.diagnostics.get(reason,0)+1
 
     def _settle(self, token, result):
         plan, policy, epoch, start, quotes = self.active.pop(token)
         self.risk.settle(token,result)
+        self.exit_reasons[result.reason] = self.exit_reasons.get(result.reason,0)+1
         label = first_passage(plan, marks=[Mark(q.time_ms,q.sell_vwap,q.epoch) for q in quotes],
                               entry_ms=start[0], horizon_ms=policy.horizon_ms,
                               max_gap_ms=policy.max_gap_ms, epoch=epoch)
@@ -97,6 +113,12 @@ class Runtime:
         if self.epoch != x.epoch or (self.last_seq is not None and frame.sequence != self.last_seq+1):
             events.extend(self.interrupt("feed_discontinuity"))
         self.epoch,self.last_seq = x.epoch,frame.sequence
+        # A rejected capture frame cannot prove a simulated fill. Match the
+        # conservative offline replay boundary, including spot/history reset.
+        if not admit_entries:
+            self._count("CAPTURE_NOT_ADMITTED")
+            events.extend(self.interrupt("capture_not_admitted"))
+            return events
         if token in self.stocks.values():
             self.spots[token] = x
             return events
@@ -115,6 +137,7 @@ class Runtime:
                 min_lot=s.min_lot)
         except ValueError:
             self.rejected += 1
+            self._count("SCANNER_REJECTED")
             self.hist.pop(token,None)
             if held:
                 events.extend(self.interrupt("unexecutable_depth"))
@@ -145,19 +168,24 @@ class Runtime:
             if r.reason != "stream_ended":
                 events.append(self._settle(token,r))
             return events
-        if not admit_entries or m is None or self.risk.halted:
+        if m is None:
+            self._count("FEATURES_UNAVAILABLE")
+            return events
+        if self.risk.halted:
+            self._count("RISK_HALTED")
             return events
         decision = evaluate(candidate,m,s.rules)
         if not decision.eligible:
             self.rejected += 1
+            for reason in decision.reasons:
+                self._count(reason)
             return events
         plan = decision.hypothetical_plan
-        p = Policy(c.lot_size,s.entry_delay_ms,s.exit_delay_ms,s.horizon_ms,
-                   s.max_gap_ms,plan.entry,s.trail_distance,s.adverse_points,
-                   s.round_trip_cost_inr,s.immediate_target)
+        p = s.policy(c.lot_size,plan.entry)
         reserve = plan.entry*c.lot_size+s.round_trip_cost_inr
         if not self.risk.admit(token,c.underlying,reserve):
             self.rejected += 1
+            self._count("PORTFOLIO_REJECTED")
             return events
         self.active[token] = (plan,p,x.epoch,(x.received_ms,frame.sequence),[])
         self.signals += 1
@@ -178,4 +206,8 @@ class Runtime:
         return {"signals":self.signals,"rejected":self.rejected,
                 "active_paths":len(self.active),"reserved_positions":len(self.risk.reservations),
                 "net_inr":str(self.risk.realized),"halted":self.risk.halted,
-                "admissions":self.risk.trades,"last_sequence":self.last_seq}
+                "admissions":self.risk.trades,"last_sequence":self.last_seq,
+                "policy":{"mode":"IMMEDIATE_TARGET" if self.s.immediate_target else
+                          "VOLATILITY_TRAIL" if self.s.volatility_trail else "FIXED_TRAIL",
+                          "protect_net_point":self.s.protect_net_point},
+                "diagnostics":dict(self.diagnostics),"exit_reasons":dict(self.exit_reasons)}
