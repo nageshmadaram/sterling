@@ -34,6 +34,20 @@ def product(payload):
     return value
 
 
+def recorded_product(row):
+    """Older snapshots lack the additive identity column; do not invent it."""
+    if "product_identity" not in row.keys():
+        return None
+    return product(json.dumps({"product":row["product_identity"]}))
+
+
+def merge_products(*values):
+    evidence={value for value in values if value is not None}
+    if len(evidence)>1:
+        raise ValueError("contradictory product")
+    return next(iter(evidence),None)
+
+
 def bounded(conn, sql, limit):
     rows = conn.execute(sql + " LIMIT ?", (limit + 1,)).fetchall()
     if len(rows) > limit:
@@ -72,10 +86,9 @@ def inspect(conn, limit=100000):
                 if any(link[k] != row[k] for k in ("uid", "exchange", "symbol", "side")):
                     raise ValueError("identity")
                 journal = product(link["payload_json"])
-            if raw and journal and raw != journal:
-                raise ValueError("contradiction")
-            if raw or journal:
-                resolved[oid].add(raw or journal)
+            exact=merge_products(raw,journal,recorded_product(row))
+            if exact:
+                resolved[oid].add(exact)
         except (ValueError, TypeError, KeyError):
             reasons["ORDER_PRODUCT_OR_IDENTITY_CONFLICT"] += 1
     for oid, rows in grouped.items():
