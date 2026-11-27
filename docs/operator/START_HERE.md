@@ -71,7 +71,8 @@ scripts/sterlingctl doctor          # configuration and safety checks; read ever
 scripts/sterlingctl start           # runs the start sequence, stops at the first failed step
 scripts/sterlingctl stop
 scripts/sterlingctl safe on         # block new trades immediately
-scripts/sterlingctl safe off --ack  # allow them again (only after you fixed the cause)
+scripts/sterlingctl safe status     # review the current state and revision
+scripts/sterlingctl safe off --ack --revision REVISION --reason "reviewed cause"
 scripts/sterlingctl reconcile       # compare Sterling's view against the broker's
 scripts/sterlingctl backup          # checksummed backup with a manifest
 scripts/sterlingctl restore-check   # prove the latest backup actually restores

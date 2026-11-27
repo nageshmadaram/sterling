@@ -814,6 +814,7 @@ _STORAGE_FAULT_MARKERS = (
 )
 _storage_lock = threading.Lock()
 _storage_fault: dict = {}
+_storage_fault_epoch = 0
 _retry_timer = None
 
 
@@ -877,24 +878,41 @@ def _raise_storage_alert(reason: str) -> None:
 def _schedule_reopen(delay_s: float) -> None:
     """Retry opening the file database after ``delay_s`` (a daemon timer; replaced, never stacked)."""
     global _retry_timer
-    if _retry_timer is not None:
-        _retry_timer.cancel()
-    _retry_timer = threading.Timer(delay_s, retry_reopen)
-    _retry_timer.daemon = True
-    _retry_timer.start()
+    with _storage_lock:
+        if not _storage_fault:
+            return
+        if _retry_timer is not None:
+            _retry_timer.cancel()
+        _retry_timer = threading.Timer(delay_s, retry_reopen)
+        _retry_timer.daemon = True
+        _retry_timer.start()
 
 
 def note_storage_failure(exc: BaseException) -> None:
     """Fail closed on a storage fault: SAFE_MODE + CRITICAL alert (once per fault) + backoff reopen."""
+    global _storage_fault_epoch
     reason = f"{type(exc).__name__}: {exc}"
     with _storage_lock:
         first = not _storage_fault
+        _storage_fault_epoch += 1
+        epoch = _storage_fault_epoch
         attempts = int(_storage_fault.get("attempts", 0)) + 1
-        delay = min(STORAGE_RETRY_MAX_S, STORAGE_RETRY_INITIAL_S * (2 ** (attempts - 1)))
+        delay = min(STORAGE_RETRY_MAX_S, STORAGE_RETRY_INITIAL_S * (2 ** min(attempts - 1, 30)))
         _storage_fault.update(error=reason, attempts=attempts, next_retry_s=delay,
                               since_ms=_storage_fault.get("since_ms") or int(time.time() * 1000))
+        if "independent_marker" not in _storage_fault:
+            try:
+                from app.services import storage_fault_witness
+                _storage_fault["independent_marker"] = storage_fault_witness.begin()
+            except Exception as witness_exc:  # retain local fault and attempt normal durable halt
+                log.critical("independent storage fault witness could not be recorded: %s", witness_exc)
     if first:
-        _storage_fault["safe_mode"] = _engage_storage_safe_mode(reason)
+        engaged = _engage_storage_safe_mode(reason)
+        with _storage_lock:
+            # A late result is not evidence for a newer incident, and cannot
+            # recreate a fault that a concurrent recovery already cleared.
+            if _storage_fault_epoch == epoch and _storage_fault:
+                _storage_fault["safe_mode"] = engaged
         _raise_storage_alert(reason)
     else:
         log.error("trading database still unavailable (attempt %d, next in %.0fs): %s", attempts, delay, reason)
@@ -908,10 +926,38 @@ def retry_reopen() -> bool:
     return False
 
 
-def _storage_recovered() -> None:
-    global _retry_timer
+def _storage_recovered(expected_epoch: int | None = None) -> None:
+    global _retry_timer, _storage_fault_epoch
     with _storage_lock:
+        if expected_epoch is not None and expected_epoch != _storage_fault_epoch:
+            return
+        epoch = _storage_fault_epoch
         had = dict(_storage_fault)
+    if had and (not had.get("safe_mode") or had.get("independent_marker")):
+        # Reopening SQLite is not authorization to trade. If the original disk
+        # fault also prevented recording the independent halt, establish it
+        # before removing the in-process admission block. Do not hold the
+        # storage lock while engaging SAFE_MODE (its read consults storage).
+        reason = "database reopened after storage fault; operator review required: " + str(had.get("error", ""))
+        if not _engage_storage_safe_mode(reason):
+            log.critical("database reopened but durable SAFE_MODE remains unverified; keeping storage halt")
+            _schedule_reopen(float(had.get("next_retry_s") or STORAGE_RETRY_INITIAL_S))
+            return
+    with _storage_lock:
+        # A newer failure or overlapping recovery must not be cleared by the
+        # result of an older reopen attempt.
+        if _storage_fault_epoch != epoch or _storage_fault != had:
+            return
+        if had:
+            try:
+                from app.services import storage_fault_witness
+                storage_fault_witness.finish(had.get("independent_marker"))
+            except Exception as witness_exc:
+                # Cannot certify marker retirement. Keep local fault; a restart
+                # must still respect any surviving independent marker.
+                log.critical("independent storage fault witness could not be retired: %s", witness_exc)
+                return
+            _storage_fault_epoch += 1
         _storage_fault.clear()
         timer, _retry_timer = _retry_timer, None
     if timer is not None:
@@ -927,6 +973,9 @@ _announced_paths: set = set()
 def init() -> bool:
     global _available
     conn = None
+    # Snapshot before opening SQLite, not after an expensive reopen/migration.
+    with _storage_lock:
+        recovery_epoch = _storage_fault_epoch
     try:
         _refuse_live_db_under_test()
         conn = sqlite3.connect(_DB_PATH, timeout=30.0)
@@ -943,7 +992,7 @@ def init() -> bool:
             log.info("SQLite positions store: %s", _DB_PATH)
         else:
             log.debug("SQLite positions store: %s", _DB_PATH)
-        _storage_recovered()
+        _storage_recovered(recovery_epoch)
         return True
     except Exception as exc:
         _available = False

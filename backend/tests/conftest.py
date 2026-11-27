@@ -1,5 +1,10 @@
 import os
 
+# Never inherit production independent witness directories in the test suite.
+# Witness-specific tests explicitly opt in with disposable directories.
+os.environ.pop("STERLING_DRAWDOWN_WITNESS_DIR", None)
+os.environ.pop("STERLING_STORAGE_FAULT_WITNESS_DIR", None)
+
 # Pin the environment BEFORE app.core.config is imported. security/auth code now
 # honours ENVIRONMENT from backend/.env (app.core.runtime_env); without this pin an
 # operator who sets ENVIRONMENT=production in .env for the live process would flip

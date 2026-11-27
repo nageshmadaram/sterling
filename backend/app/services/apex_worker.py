@@ -1,0 +1,391 @@
+"""Explicit opt-in, server-configured Sterling Apex paper worker.
+
+No live order calls. A trusted operator provisions the account-specific,
+date-effective instrument universe and experiment parameters on the machine.
+"""
+import asyncio
+import json
+import os
+from dataclasses import asdict
+from datetime import date, datetime, time
+from decimal import Decimal
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from app.engines.apex.entry import parse_rules
+from app.engines.apex.adaptive_trail import parse_trail
+from app.engines.apex.regime import parse_regime
+from app.engines.apex.research_view import scope_key, blocked, read_validation
+from app.engines.apex.journal import Journal, CAPTURE_BOUNDARY_PROTOCOL
+from app.engines.apex.risk import Risk
+from app.engines.apex.runtime import Runtime, Settings
+from app.engines.apex.paper_model_loader import load_gate
+from app.engines.apex.validation_workflow import parse_plan
+from app.engines.apex.capture_window import parse_window
+from app.engines.apex.scanner import Contract
+from app.engines.apex.universe import discover
+from app.engines.apex.market_data import prepare
+from app.services.exchanges.kite import ticker_manager as ticker
+from app.services.kite_engine.market_hours import session_phase
+
+IST = ZoneInfo("Asia/Kolkata")
+_workers = {}
+_locks = {}
+_validations = {}
+
+
+def _apex_env(suffix):
+    """Prefer the Apex name; reject conflicting legacy configuration."""
+    canonical = os.getenv(f"STERLING_APEX_{suffix}")
+    legacy = os.getenv(f"STERLING_POINTGUARD_{suffix}")
+    if canonical is not None and legacy is not None and canonical != legacy:
+        raise ValueError(f"Conflicting Apex {suffix} configuration")
+    return canonical if canonical is not None else legacy
+
+
+def _configured():
+    try:
+        return bool(_apex_env("CONFIG") and _apex_env("DB"))
+    except ValueError:
+        return False
+
+
+def _read_config(owner):
+    path = _apex_env("CONFIG")
+    if not path:
+        raise ValueError("Apex server configuration is not provisioned")
+    with open(path, encoding="utf-8") as f:
+        cfg = json.load(f)
+    if cfg["owner"] != owner:
+        raise ValueError("Apex configuration belongs to another owner")
+    return cfg
+
+
+def _load(owner, cfg, live_snapshot=None):
+    s = dict(cfg["settings"])
+    s["session_date"] = date.fromisoformat(s["session_date"])
+    if s["session_date"] != datetime.now(IST).date():
+        raise ValueError("instrument universe is not current for this session")
+    # Bind the complete declaration before collecting any research evidence.
+    raw_plan = cfg.get("research_validation_plan")
+    if raw_plan is not None:
+        plan = parse_plan(raw_plan)
+        if plan.capture_window is None or s["session_date"] not in plan.sessions:
+            raise ValueError("session absent from frozen research window plan")
+        if cfg.get("research_validation_digest",plan.digest) != plan.digest:
+            raise ValueError("frozen plan digest mismatch")
+        if "research_probability" in cfg:
+            raise ValueError("source plan and forward model cannot share a run")
+        cfg["research_validation_digest"] = plan.digest
+        cfg["research_capture_window"] = asdict(plan.capture_window)
+    elif cfg.get("research_validation_digest") is not None or "research_capture_window" in cfg:
+        raise ValueError("full frozen validation plan required")
+    if cfg.get("research_probability") is not None:
+        plan = parse_plan(cfg["research_probability"]["plan"])
+        if plan.capture_window is None:
+            raise ValueError("forward model requires frozen capture window")
+        cfg["research_capture_window"] = asdict(plan.capture_window)
+    s["rules"] = parse_rules(s["rules"])
+    for k in ("max_friction","trail_distance","adverse_points","round_trip_cost_inr"):
+        s[k] = Decimal(str(s[k]))
+    s["volatility_trail"] = parse_trail(s.get("volatility_trail"))
+    s["regime"] = parse_regime(s.get("regime"))
+    contracts = {}
+    if "discovery" in cfg:
+        d = cfg["discovery"]
+        # Server-provisioned snapshot, never supplied through a client API.
+        # A live master/spot snapshot producer is separate from this loader.
+        if live_snapshot is not None:
+            snapshot = live_snapshot
+        else:
+            with open(d["snapshot_path"],encoding="utf-8") as f:
+                snapshot = json.load(f)
+        master_date = date.fromisoformat(snapshot["master_date"])
+        spot_time = datetime.fromisoformat(snapshot["spot_observed_at"])
+        now = datetime.now(IST)
+        if spot_time.tzinfo is None or not 0 <= (now-spot_time).total_seconds() <= 60:
+            raise ValueError("reference spot snapshot is stale or future")
+        universe = discover(snapshot["nse_rows"],snapshot["nfo_rows"],snapshot["spots"],
+            session_date=s["session_date"],master_date=master_date,
+            min_lot=s.get("min_lot",1000),max_dte=d.get("max_dte",35),
+            strikes_per_side=d.get("strikes_per_side",2),max_tokens=d.get("max_tokens",512))
+        contracts = {x.token:x for x in universe.contracts}
+        cfg["stock_tokens"] = universe.stock_tokens
+        # Persist the exact selection and coverage, not just the source path.
+        cfg["contracts"] = [{**asdict(x),"expiry":x.expiry.isoformat(),
+                             "strike":str(x.strike),"tick":str(x.tick)}
+                            for x in universe.contracts]
+        cfg["discovery_evidence"] = {
+            "master_date":master_date.isoformat(),"spot_observed_at":spot_time.isoformat(),
+            "eligible_contracts":universe.eligible_contracts,
+            "eligible_stocks":universe.eligible_stocks,
+            "selected_contracts":len(contracts),"selected_stocks":len(universe.stock_tokens)}
+    else:
+        for row in cfg["contracts"]:
+            row = dict(row)
+            row["expiry"] = date.fromisoformat(row["expiry"])
+            for k in ("strike","tick"):
+                row[k] = Decimal(str(row[k]))
+            contract = Contract(**row)
+            if contract.token in contracts:
+                raise ValueError("duplicate contract token")
+            contracts[contract.token] = contract
+    if type(cfg.get("max_positions",1)) is not int or cfg.get("max_positions",1)!=1:
+        raise ValueError("Apex paper worker supports one position until multi-position parity is verified")
+    risk = Risk(Decimal(str(cfg["capital_inr"])),Decimal(str(cfg["daily_loss_limit_inr"])),
+                cfg["max_trades"])
+    settings = Settings(**s)
+    window = parse_window(cfg.get("research_capture_window"))
+    if window is not None:
+        extra_exit = plan.stress.additional_exit_delay_ms
+        # Forward settings already incorporate candidate latency. Use the
+        # remaining stress increment rather than counting it twice.
+        if cfg.get("research_probability") is not None:
+            extra_exit -= plan.candidate.additional_exit_delay_ms
+        window.validate_tail(settings.session_date,horizon_ms=settings.horizon_ms,
+            exit_delay_ms=settings.exit_delay_ms+extra_exit,max_gap_ms=settings.max_gap_ms)
+        window.check_start(settings.session_date,datetime.now(IST))
+    path = _apex_env("DB")
+    if not path:
+        raise ValueError("Apex journal path is not provisioned")
+    journal = Journal(path)
+    cfg["capture_boundary_protocol"] = CAPTURE_BOUNDARY_PROTOCOL
+    cfg["continuation_evidence_protocol"] = 1
+    cfg["admission_episode_protocol"] = 1
+    cfg["capital_carry_protocol"] = 1
+    model = load_gate(journal,owner,str(cfg["account"]),cfg,settings,risk)
+    rt = Runtime(contracts,cfg["stock_tokens"],settings,risk,probability_gate=model,capture_window=window)
+    return cfg,rt,journal
+
+
+def _active_account(owner):
+    from app.services.exchanges.kite import accounts
+    return accounts.get_active(owner)
+
+
+def _active_account_id(owner):
+    account = _active_account(owner)
+    return str(account.id) if account is not None else None
+
+
+async def start(owner):
+    async with _locks.setdefault(owner,asyncio.Lock()):
+        pending = _validations.get(owner)
+        if pending is not None and not pending.done():
+            raise ValueError("Apex validation is still running")
+        if owner in _workers and not _workers[owner]["task"].done():
+            raise ValueError("Apex already running")
+        cfg = await asyncio.to_thread(_read_config,owner)
+        account = str(cfg["account"])
+        current = _active_account(owner)
+        if (current is None or str(current.id) != account or
+                not current.connected or current.is_paper):
+            raise ValueError("Apex active account is not ready")
+        snapshot = None
+        discovery = cfg.get("discovery",{})
+        if discovery.get("source") == "kite":
+            from app.services.exchanges.kite import accounts
+            acct = accounts.get_active(owner)
+            if (not acct or str(acct.id) != account or not acct.connected or acct.is_paper):
+                raise ValueError("Apex active account is not ready")
+            client = await accounts.acquire_client(acct)
+            today = datetime.now(IST).date()
+            if session_phase(datetime.now(IST),exchange="NFO") != "continuous":
+                raise ValueError("Apex live discovery requires continuous market session")
+            cfg["settings"]["session_date"] = today.isoformat()
+            snapshot = await prepare(client,session_date=today,
+                min_lot=cfg["settings"].get("min_lot",1000),
+                stocks=discovery.get("stocks"),max_age_s=discovery.get("max_age_s",30))
+            current = accounts.get_active(owner)
+            if not current or str(current.id) != account or not current.connected or current.is_paper:
+                raise ValueError("Apex account changed during preparation")
+        cfg,rt,journal = await asyncio.to_thread(_load,owner,cfg,snapshot)
+        interrupted = await asyncio.to_thread(journal.recover_interrupted,owner,account)
+        if interrupted:
+            raise ValueError("Interrupted Apex run requires operator reconciliation before restart")
+        # create_run atomically enforces all prior-run fences and any explicit
+        # paper-only abandonment authorization. Do not duplicate its rules here.
+        if _active_account_id(owner) != account:
+            raise ValueError("Apex active account changed before run creation")
+        window = parse_window(cfg.get("research_capture_window"))
+        if window is not None:
+            window.check_start(rt.s.session_date,datetime.now(IST))
+        run = await asyncio.to_thread(journal.create_run,owner,account,cfg)
+        tokens = sorted(set(rt.contracts)|set(rt.stocks.values()))
+        try:
+            evidence = await asyncio.to_thread(journal.session_capital,run,owner,account)
+            rt.risk = Risk(Decimal(evidence["opening_inr"]),Decimal(evidence["daily_loss_limit_inr"]),
+                           rt.risk.max_trades,rt.risk.max_positions)
+            rt.session_capital_evidence = evidence
+            await ticker.start_apex_capture(owner,account,tokens)
+        except BaseException:
+            await asyncio.to_thread(journal.close,run,owner,account,"FAILED")
+            raise
+        state = {"run":run,"account":account,"runtime":rt,"journal":journal,
+                 "stop":asyncio.Event(),"phase":"RUNNING","error":None,
+                 "window":window}
+        _workers[owner] = state
+        state["task"] = asyncio.create_task(_run(owner,state))
+        return status(owner)
+
+
+async def _run(owner,state):
+    rt,j,run,account = (state[k] for k in ("runtime","journal","run","account"))
+    terminal = "CLOSED"
+    counter = 0
+    last_disconnect_boundary = None
+    window = state.get("window")
+    start_time,end_time = window.times() if window else (time(9,20),time(15,15))
+    async def record(events):
+        nonlocal counter
+        for event in events:
+            counter += 1
+            await asyncio.to_thread(j.event,run,owner,account,str(counter),event)
+    try:
+        while not state["stop"].is_set():
+            health = ticker.apex_capture_status(owner,account)
+            if not health.get("started"):
+                raise RuntimeError("capture ended or account changed")
+            now = datetime.now(IST)
+            if now.date() != rt.s.session_date:
+                break
+            frames = ticker.drain_apex_capture(owner,account)
+            if frames:
+                admission = {}
+                for f in frames:
+                    observed = datetime.fromtimestamp(f.received_unix_ms/1000,IST)
+                    # Leave a conservative 15-minute buffer before the usual close;
+                    # no special sessions, no entry on backlog or disconnected data.
+                    admissible = (health.get("connected") and f.snapshot.epoch == health["epoch"]
+                        and observed.date() == rt.s.session_date
+                        and session_phase(observed,exchange="NFO") == "continuous"
+                        and start_time <= observed.time() < end_time
+                        and 0 <= (now-observed).total_seconds()*1000 <= rt.s.max_age_ms)
+                    admission[f.sequence] = bool(admissible)
+                await asyncio.to_thread(j.append,run,owner,account,frames,admission=admission)
+                events = []
+                for f in frames:
+                    events.extend(rt.consume(f,admit_entries=admission[f.sequence]))
+                await record(events)
+            if not health.get("connected"):
+                boundary = rt.last_seq or 0
+                if last_disconnect_boundary != boundary:
+                    await asyncio.to_thread(j.record_boundary,run,owner,account,boundary,"feed_disconnected")
+                    last_disconnect_boundary = boundary
+                await record(rt.interrupt("feed_disconnected"))
+            else:
+                last_disconnect_boundary = None
+            if now.time() >= (end_time if window else time(15,30)):
+                break
+            await asyncio.sleep(.1)
+    except asyncio.CancelledError:
+        terminal = "INTERRUPTED"
+        raise
+    except Exception as e:
+        terminal = "FAILED"
+        state["error"] = type(e).__name__
+    finally:
+        try:
+            await ticker.stop_apex_capture(owner,account)
+        except Exception:
+            terminal = "FAILED"
+            state["error"] = "capture_cleanup_failed"
+        try:
+            if terminal == "CLOSED":
+                await asyncio.to_thread(j.record_boundary,run,owner,account,rt.last_seq or 0,"worker_stopped")
+            await record(rt.interrupt("worker_stopped"))
+            await asyncio.to_thread(j.close,run,owner,account,terminal)
+        except Exception:
+            terminal = "FAILED"
+            state["error"] = "journal_finalization_failed"
+            # A failed finalization must not publish a normally closed run.
+            try:
+                await asyncio.to_thread(j.close,run,owner,account,"FAILED")
+            except Exception:
+                pass  # OPEN remains fail-closed on the next startup.
+        state["phase"] = terminal
+
+
+def status(owner):
+    state = _workers.get(owner)
+    account = _active_account_id(owner)
+    if state is None or account != state["account"]:
+        # Do not reveal another account's runtime, even to the same owner.
+        busy = state is not None and not state["task"].done()
+        return {"phase":"ACCOUNT_CHANGED" if busy else "IDLE",
+                "mode":"PAPER","live_execution":False,
+                "configured":bool(account and not busy and _configured()),
+                "runtime":None,"capture":None,"run":None,
+                "account_scope":scope_key(owner,account)}
+    return {"phase":state["phase"],"mode":"PAPER","live_execution":False,
+            "configured":True,"run":state["run"],"error":state["error"],
+            "account_scope":scope_key(owner,account),
+            "runtime":state["runtime"].status(),
+            "capture":ticker.apex_capture_status(owner,state["account"])}
+
+
+async def report(owner):
+    empty = {"recent_events":[],"recorded_frames":None}
+    account = _active_account_id(owner)
+    if account is None:
+        return empty
+    state = _workers.get(owner)
+    if state is not None and state["account"] == account:
+        journal, run = state["journal"], state["run"]
+    else:
+        path = _apex_env("DB")
+        if not path or not Path(path).is_file():
+            return empty
+        journal = await asyncio.to_thread(Journal,path)
+        run = await asyncio.to_thread(journal.latest,owner,account)
+        if run is None:
+            return empty
+    result = await asyncio.to_thread(journal.report,run,owner,account)
+    # Account selection can change while the asynchronous SQLite read runs.
+    return result if _active_account_id(owner) == account else empty
+
+
+async def validation(owner):
+    account = _active_account_id(owner)
+    if account is None:
+        return blocked("NOT_CONFIGURED","ACTIVE_ACCOUNT_REQUIRED")
+    state = _workers.get(owner)
+    lock = _locks.setdefault(owner,asyncio.Lock())
+    pending = _validations.get(owner)
+    if lock.locked():
+        result = blocked("BUSY","PAPER_WORKER_TRANSITION_IN_PROGRESS")
+    elif pending is not None and not pending.done():
+        result = blocked("BUSY","VALIDATION_IN_PROGRESS")
+    elif state is not None and not state["task"].done():
+        result = blocked("BUSY","STOP_PAPER_WORKER_BEFORE_VALIDATION")
+    else:
+        try:
+            # No await between checking lifecycle state and reserving this
+            # owner's validation task. start() checks the same reservation.
+            task = asyncio.create_task(asyncio.to_thread(read_validation,
+                _apex_env("VALIDATION"),_apex_env("DB"),owner,account))
+            _validations[owner] = task
+            def release(done):
+                if _validations.get(owner) is done:
+                    _validations.pop(owner,None)
+                # Retrieve exceptions even if the requesting HTTP task left.
+                if not done.cancelled():
+                    done.exception()
+            task.add_done_callback(release)
+            result = await asyncio.shield(task)
+        except ValueError:
+            result = blocked()
+    if _active_account_id(owner)!=account:
+        return blocked("ACCOUNT_CHANGED","ACTIVE_ACCOUNT_CHANGED")
+    return {**result,"account_scope":scope_key(owner,account)}
+
+
+async def stop(owner):
+    # Serialize stop with startup so a stop cannot miss a run being created.
+    async with _locks.setdefault(owner,asyncio.Lock()):
+        state = _workers.get(owner)
+        if state is not None:
+            state["stop"].set()
+            # An HTTP disconnect must not cancel worker finalization.
+            await asyncio.shield(state["task"])
+        return status(owner)

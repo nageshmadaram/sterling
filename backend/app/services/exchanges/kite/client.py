@@ -501,6 +501,17 @@ class KiteClient(TradingExchangeAdapter):
         resp.raise_for_status()
         return resp.text
 
+    async def get_apex_instrument_master(self, exchange: str) -> list[dict]:
+        """Explicit fresh authenticated master for date-sensitive paper research."""
+        from .instruments import _parse_instruments_csv_async
+        self._require_session()
+        if exchange not in ("NSE","NFO"):
+            raise ValueError("unsupported Apex exchange")
+        rows = await _parse_instruments_csv_async(await self._fetch_instruments_csv(exchange))
+        if not rows:
+            raise ValueError("empty Apex instrument master")
+        return rows
+
     async def search_instruments(self, query: str, exchange: str = "", limit: int = 50) -> List[dict]:
         """exchange="" → universal search across the full instruments dump."""
         return await self._instruments.search(query, exchange, limit)

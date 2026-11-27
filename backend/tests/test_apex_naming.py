@@ -1,0 +1,79 @@
+"""Apex naming migration must preserve one authenticated paper worker."""
+import pytest
+
+from app.api.v1.endpoints.apex import apex_router, router
+from app.services import apex_worker as worker
+
+
+@pytest.mark.parametrize("suffix", ["CONFIG", "DB"])
+def test_apex_env_compatibility(monkeypatch, suffix):
+    canonical = f"STERLING_APEX_{suffix}"
+    legacy = f"STERLING_POINTGUARD_{suffix}"
+    monkeypatch.delenv(canonical, raising=False)
+    monkeypatch.delenv(legacy, raising=False)
+    assert worker._apex_env(suffix) is None
+    monkeypatch.setenv(legacy, "/existing/path")
+    assert worker._apex_env(suffix) == "/existing/path"
+    monkeypatch.setenv(canonical, "/existing/path")
+    assert worker._apex_env(suffix) == "/existing/path"
+    monkeypatch.setenv(canonical, "/different/path")
+    with pytest.raises(ValueError, match="Conflicting Apex"):
+        worker._apex_env(suffix)
+    monkeypatch.delenv(legacy)
+    assert worker._apex_env(suffix) == "/different/path"
+
+
+def test_routes_share_handlers_and_legacy_is_hidden(monkeypatch):
+    # FastAPI may represent nested routers lazily. Verify the public routing
+    # and authorization contract rather than depending on app.routes internals.
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from app.core.auth import UserContext, get_current_user
+
+    app = FastAPI()
+    app.include_router(apex_router)
+    app.include_router(router)
+    methods = {"status":"get","report":"get","start":"post","stop":"post","validation":"post"}
+    schema = app.openapi()["paths"]
+    assert set(schema) == {"/apex/"+name for name in methods}
+    for name, method in methods.items():
+        assert set(schema["/apex/"+name]) == {method}
+
+    calls = []
+    def handler(name):
+        def call(owner):
+            calls.append((name,owner))
+            return {"handler":name,"owner":owner}
+        if name == "status":
+            return call
+        async def async_call(owner):
+            return call(owner)
+        return async_call
+
+    for name in methods:
+        monkeypatch.setattr(worker,name,handler(name))
+
+    identity = UserContext(user_id="test-owner",role="user")
+    app.dependency_overrides[get_current_user] = lambda: identity
+    with TestClient(app) as client:
+        for prefix in ("/apex","/pointguard"):
+            for name, method in methods.items():
+                response = client.request(method.upper(),prefix+"/"+name)
+                assert response.status_code == 403
+        assert calls == []
+
+        identity = UserContext(user_id="test-owner",role="admin")
+        for prefix in ("/apex","/pointguard"):
+            for name, method in methods.items():
+                response = client.request(method.upper(),prefix+"/"+name)
+                assert response.status_code == 200
+                assert response.json() == {"handler":name,"owner":"test-owner"}
+        assert calls == [(name,"test-owner") for _ in range(2) for name in methods]
+
+        identity = UserContext(user_id="virtual-tenant",role="admin",
+                               view="simulation",owner_uid="real-owner")
+        for prefix in ("/apex","/pointguard"):
+            for name, method in methods.items():
+                response = client.request(method.upper(),prefix+"/"+name)
+                assert response.status_code == 200
+                assert response.json() == {"handler":name,"owner":"real-owner"}

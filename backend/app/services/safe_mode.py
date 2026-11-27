@@ -19,8 +19,11 @@ be looking at it.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import tempfile
+from contextlib import contextmanager
 from dataclasses import dataclass, asdict
 from datetime import datetime, timezone
 from pathlib import Path
@@ -103,21 +106,39 @@ class SafeModeState:
         return asdict(self)
 
 
-def _with_storage_fault(state: SafeModeState) -> SafeModeState:
-    """A live storage fault blocks new entries even when the safe-mode file could not be
-    written (it may sit on the same failing disk). Exits are never gated by SAFE_MODE."""
+def _storage_health_blocker() -> str:
+    """An unreadable storage-health authority is not proof of recovery."""
     try:
         from app.services import db
 
         fault = db.storage_fault()
-    except Exception:  # noqa: BLE001 - no storage module, no overlay
-        return state
-    if not fault or SafeModeTrigger.STORAGE_UNAVAILABLE in state.triggers:
+        if not isinstance(fault, dict):
+            return "trading database health returned an invalid result"
+        if fault:
+            return f"trading database unavailable: {fault.get('error', '')}"
+        # A process with an empty local fault dictionary may still share a
+        # database with a different process whose durable halt write failed.
+        from app.services import storage_fault_witness
+        return storage_fault_witness.blocker()
+    except Exception as exc:  # noqa: BLE001 - fail closed on unknown health
+        return f"trading database health unreadable ({type(exc).__name__})"
+
+
+def _require_storage_health() -> None:
+    reason = _storage_health_blocker()
+    if reason:
+        raise SafeModeError(f"refusing NORMAL while {reason}")
+
+
+def _with_storage_fault(state: SafeModeState) -> SafeModeState:
+    """A live or unknown storage fault blocks new risk, not protective actions."""
+    reason = _storage_health_blocker()
+    if not reason or SafeModeTrigger.STORAGE_UNAVAILABLE in state.triggers:
         return state
     return SafeModeState(
         state=SAFE_MODE,
         triggers=tuple(sorted(set(state.triggers) | {SafeModeTrigger.STORAGE_UNAVAILABLE})),
-        reason=state.reason if state.active else f"trading database unavailable: {fault.get('error', '')}",
+        reason=state.reason if state.active else reason,
         entered_at=state.entered_at if state.active else None,
         updated_at=datetime.now(timezone.utc).isoformat(),
         runtime_sha=state.runtime_sha,
@@ -140,6 +161,26 @@ class SafeModeService:
     def path(self) -> Path:
         return self._path
 
+    def file_revision(self) -> str | None:
+        """Opaque identity of the observed file; absence is distinct from read error."""
+        try:
+            return hashlib.sha256(self._path.read_bytes()).hexdigest()
+        except FileNotFoundError:
+            return "missing"
+        except OSError:
+            return None
+
+    def read_with_revision(self) -> tuple[SafeModeState, str | None]:
+        """Do not issue a review token for a state that changed during observation."""
+        before = self.file_revision()
+        state = self.read()
+        after = self.file_revision()
+        return state, before if before is not None and before == after else None
+
+    def _require_revision(self, expected_revision: str | None) -> None:
+        if expected_revision is not None and self.file_revision() != expected_revision:
+            raise SafeModeError("safety state changed; refresh and review before resuming")
+
     def read(self) -> SafeModeState:
         """Current state. A missing or unreadable file is NOT treated as NORMAL.
 
@@ -156,12 +197,28 @@ class SafeModeService:
             )
         try:
             blob = json.loads(self._path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
+        except (OSError, UnicodeError, ValueError, RecursionError) as exc:
             return self._unavailable(
                 f"safe-mode file unreadable ({type(exc).__name__}); refusing to assume NORMAL"
             )
 
+        if not isinstance(blob, dict):
+            return self._unavailable("safe-mode file must contain a JSON object")
+
         state = blob.get("state")
+        triggers = blob.get("triggers", [])
+        if (not isinstance(triggers, list)
+                or any(not isinstance(t, str) or t not in SafeModeTrigger.ALL
+                       for t in triggers)):
+            return self._unavailable("safe-mode triggers are invalid")
+        if state == NORMAL and triggers:
+            return self._unavailable("NORMAL conflicts with recorded safety triggers")
+        for key in ("reason", "updated_at", "runtime_sha"):
+            if key in blob and not isinstance(blob[key], str):
+                return self._unavailable(f"safe-mode metadata {key} is invalid")
+        if blob.get("entered_at") is not None and not isinstance(blob["entered_at"], str):
+            return self._unavailable("safe-mode entered_at is invalid")
+
         if state not in (NORMAL, SAFE_MODE):
             return SafeModeState(
                 state=SAFE_MODE,
@@ -174,7 +231,7 @@ class SafeModeService:
 
         return _with_storage_fault(SafeModeState(
             state=state,
-            triggers=tuple(blob.get("triggers") or ()),
+            triggers=tuple(triggers),
             reason=blob.get("reason", ""),
             entered_at=blob.get("entered_at"),
             updated_at=blob.get("updated_at", ""),
@@ -192,7 +249,8 @@ class SafeModeService:
             runtime_sha=self._runtime_sha,
         )
 
-    def initialise(self, *, operator_ack: bool = False, note: str = "") -> SafeModeState:
+    def initialise(self, *, operator_ack: bool = False, note: str = "",
+                   expected_revision: str | None = None) -> SafeModeState:
         """Create a NORMAL state on a machine that has never had one.
 
         This is the only way a missing file becomes NORMAL, and it is deliberately
@@ -200,30 +258,60 @@ class SafeModeService:
         required because on a machine that once traded, an absent file is a deleted
         file, and only a person can tell those two cases apart.
         """
-        if self._path.exists():
-            return self.read()
-        if not operator_ack:
-            raise SafeModeError(
-                "refusing to initialise safety state without an explicit operator "
-                "acknowledgement: a missing file may be a deleted file"
+        with self._transition_lock():
+            self._require_revision(expected_revision)
+            if self._path.exists():
+                return self.read()
+            if not operator_ack:
+                raise SafeModeError(
+                    "refusing to initialise safety state without an explicit operator "
+                    "acknowledgement: a missing file may be a deleted file"
+                )
+            _require_storage_health()
+            now = datetime.now(timezone.utc).isoformat()
+            state = SafeModeState(
+                state=NORMAL, triggers=(), reason=note or "initialised by operator",
+                entered_at=None, updated_at=now, runtime_sha=self._runtime_sha,
             )
-        now = datetime.now(timezone.utc).isoformat()
-        state = SafeModeState(
-            state=NORMAL, triggers=(), reason=note or "initialised by operator",
-            entered_at=None, updated_at=now, runtime_sha=self._runtime_sha,
-        )
-        self._write(state)
-        return state
+            self._write(state)
+            return state
+
+    @contextmanager
+    def _transition_lock(self):
+        """Serialize cooperating writers, including separate CLI/backend processes."""
+        import fcntl
+
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        lock_path = self._path.with_name(self._path.name + ".lock")
+        fd = os.open(lock_path, os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            yield
+        finally:
+            os.close(fd)
 
     def _write(self, state: SafeModeState) -> None:
         self._path.parent.mkdir(parents=True, exist_ok=True)
-        staging = self._path.with_suffix(".staging")
         blob = json.dumps(state.as_dict(), indent=1, sort_keys=True)
-        with open(staging, "w", encoding="utf-8") as fh:
-            fh.write(blob)
-            fh.flush()
-            os.fsync(fh.fileno())
-        os.replace(staging, self._path)
+        fd, staging = tempfile.mkstemp(prefix=self._path.name + ".", suffix=".staging",
+                                       dir=self._path.parent)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.write(blob)
+                fh.flush()
+                os.fsync(fh.fileno())
+            os.replace(staging, self._path)
+            # Persist the rename itself, not merely the contents of the inode.
+            dir_fd = os.open(self._path.parent, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(dir_fd)
+            finally:
+                os.close(dir_fd)
+        finally:
+            try:
+                os.unlink(staging)
+            except FileNotFoundError:
+                pass
 
     def engage(self, *, trigger: str, reason: str = "") -> SafeModeState:
         """Enter safe mode, or add a trigger to an existing one.
@@ -235,24 +323,25 @@ class SafeModeService:
         if trigger not in SafeModeTrigger.ALL:
             raise SafeModeError(f"unknown safe-mode trigger {trigger!r}")
 
-        now = datetime.now(timezone.utc).isoformat()
-        current = self.read()
+        with self._transition_lock():
+            now = datetime.now(timezone.utc).isoformat()
+            current = self.read()
 
-        # SAFETY_STATE_UNAVAILABLE is a verdict about the read, not a condition of
-        # the system. This write is about to make the state readable, so carrying
-        # it forward would leave every engaged state permanently claiming its own
-        # file could not be read.
-        inherited = set(current.triggers) - {SafeModeTrigger.SAFETY_STATE_UNAVAILABLE}
-        triggers = tuple(sorted(inherited | {trigger}))
-        was_engaged = current.active and current.entered_at is not None
+            # SAFETY_STATE_UNAVAILABLE is a verdict about the read, not a condition of
+            # the system. This write is about to make the state readable, so carrying
+            # it forward would leave every engaged state permanently claiming its own
+            # file could not be read.
+            inherited = set(current.triggers) - {SafeModeTrigger.SAFETY_STATE_UNAVAILABLE}
+            triggers = tuple(sorted(inherited | {trigger}))
+            was_engaged = current.active and current.entered_at is not None
 
-        state = SafeModeState(
-            state=SAFE_MODE, triggers=triggers,
-            reason=reason or (current.reason if was_engaged else "") or trigger,
-            entered_at=current.entered_at if was_engaged else now,
-            updated_at=now, runtime_sha=self._runtime_sha,
-        )
-        self._write(state)
+            state = SafeModeState(
+                state=SAFE_MODE, triggers=triggers,
+                reason=reason or (current.reason if was_engaged else "") or trigger,
+                entered_at=current.entered_at if was_engaged else now,
+                updated_at=now, runtime_sha=self._runtime_sha,
+            )
+            self._write(state)
         if not was_engaged or trigger not in inherited:
             try:  # a new SAFE_MODE or a new trigger; repeats are silent
                 from app.services.notifications import system_alerts
@@ -265,31 +354,37 @@ class SafeModeService:
                 pass
         return state
 
-    def release(self, *, operator_ack: bool = False, note: str = "") -> SafeModeState:
+    def release(self, *, operator_ack: bool = False, note: str = "",
+                expected_revision: str | None = None) -> SafeModeState:
         """Leave safe mode. Refuses while an investigated trigger stands.
 
         ``operator_ack`` is the explicit statement that a human looked at the
         condition and resolved it. Without it this refuses, so that safe mode
         cannot be cleared by a script that simply wants to trade.
         """
-        current = self.read()
-        if not current.active:
-            return current
+        with self._transition_lock():
+            self._require_revision(expected_revision)
+            current = self.read()
+            if not current.active:
+                return current
 
-        blocking = set(current.triggers) & SafeModeTrigger.REQUIRES_INVESTIGATION
-        if blocking and not operator_ack:
-            raise SafeModeError(
-                "refusing to leave SAFE_MODE while "
-                f"{', '.join(sorted(blocking))} stands; resolve the condition and "
-                "acknowledge explicitly (sterling-safe-mode off --ack)"
+            blocking = set(current.triggers) & SafeModeTrigger.REQUIRES_INVESTIGATION
+            if blocking and not operator_ack:
+                raise SafeModeError(
+                    "refusing to leave SAFE_MODE while "
+                    f"{', '.join(sorted(blocking))} stands; resolve the condition and "
+                    "acknowledge explicitly with a reviewed safety revision"
+                )
+
+            # Acknowledgement does not override an active/unknown storage fault.
+            # Otherwise a durable NORMAL could outlive the in-process overlay.
+            _require_storage_health()
+            now = datetime.now(timezone.utc).isoformat()
+            state = SafeModeState(
+                state=NORMAL, triggers=(), reason=note or "released by operator",
+                entered_at=None, updated_at=now, runtime_sha=self._runtime_sha,
             )
-
-        now = datetime.now(timezone.utc).isoformat()
-        state = SafeModeState(
-            state=NORMAL, triggers=(), reason=note or "released by operator",
-            entered_at=None, updated_at=now, runtime_sha=self._runtime_sha,
-        )
-        self._write(state)
+            self._write(state)
         try:
             from app.services.notifications import system_alerts
 
