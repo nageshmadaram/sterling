@@ -506,3 +506,18 @@ def operator_backup(user: UserContext = Depends(require_global_admin)) -> dict:
             status_code=503, detail="Backup unavailable"
         ) from exc
     return {"action_id": action_id, "artifact": str(artifact)}
+
+
+@router.get("/lanes/attribution")
+def execution_attribution(account_id: str, start_day: str, end_day: str,
+                          user: UserContext = Depends(get_current_user)) -> dict:
+    """Owner/view-scoped evidence projection; cannot submit or promote orders."""
+    from datetime import date
+    from app.services.strategy_execution_attribution import build_report
+    try:
+        return build_report(user.user_id, account_id, date.fromisoformat(start_day),
+                            date.fromisoformat(end_day))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Execution attribution unavailable") from exc
