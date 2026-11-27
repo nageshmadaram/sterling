@@ -426,3 +426,57 @@ def test_gamma_gross_overlap_checks_exact_account_and_order():
         source="gamma_unwind:exit",account_id="b")
     assert state.record_realized_pnl_once("u","gamma-unwind:a:o10",10,
         source="gamma_unwind:exit",account_id="a")
+
+
+def test_gamma_gross_receipt_is_account_order_unique_across_owners():
+    key="gamma-unwind:a:owned"
+    assert state.record_realized_pnl_once("u",key,100,
+        source="gamma_unwind:exit",account_id="a")
+    assert not state.record_realized_pnl_once("u",key,100,
+        source="gamma_unwind:exit",account_id="a")
+    with pytest.raises(ValueError,match="gamma_exit_event_owner_conflict"):
+        state.record_realized_pnl_once("other",key,100,
+            source="gamma_unwind:exit",account_id="a")
+    with db.connection() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM kite_realized_pnl_events WHERE event_key=?",(key,)).fetchone()[0]==1
+
+
+@pytest.mark.parametrize("owner,strategy,side",[
+    ("other","gamma_move","SELL"),("u","snapback","SELL"),("u","gamma_move","BUY")])
+def test_gamma_gross_refuses_nonmatching_canonical_exit(owner,strategy,side):
+    _gamma_intent()
+    with db.connection() as conn:
+        conn.execute("UPDATE kite_order_intents SET uid=?,strategy_id=?,side=? WHERE intent_key='gi'",
+            (owner,strategy,side))
+    with pytest.raises(ValueError,match="gamma_exit_event_order_conflict"):
+        state.record_realized_pnl_once("u","gamma-unwind:a:go",100,
+            source="gamma_unwind:exit",account_id="a")
+
+
+@pytest.mark.parametrize("key,pnl,source",[
+    ("gamma-unwind:a:go",100,"gamma_unwind:exit"),
+    ("broker-fees:a:go:5",-2,"broker_calculated_fees")])
+def test_gamma_fee_settlement_refuses_foreign_historical_event(key,pnl,source):
+    from app.services.gamma_fee_settlement import settle
+    order=_gamma_intent()
+    # Deliberately inject pre-fence retained history, not a new valid booking.
+    with db.connection() as conn:
+        conn.execute("""INSERT INTO kite_realized_pnl_events
+            (uid,event_key,day_iso,pnl,source,created_ms,account_id)
+            VALUES (?,?,?,?,?,?,?)""",("other",key,ledger.ist_today(),pnl,source,1,"a"))
+    with pytest.raises(ValueError,match="gamma_fee_owner_conflict"):
+        settle("u","a",order,ledger.ist_today(),5)
+    with db.connection() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM kite_realized_pnl_events WHERE uid='u'").fetchone()[0]==0
+
+
+def test_gamma_fallback_receipt_requires_unique_account_order_owner():
+    from app.services.gamma_fee_settlement import terminal_exit_costed
+    day=ledger.ist_today()
+    with db.connection() as conn:
+        for uid in ("u","other"):
+            conn.execute("""INSERT INTO kite_realized_pnl_events
+                (uid,event_key,day_iso,pnl,source,created_ms,account_id)
+                VALUES (?,?,?,?,?,?,?)""",(uid,"gamma-unwind:a:go",day,100,"gamma_unwind:exit",1,"a"))
+        with pytest.raises(ValueError,match="gamma_fee_exit_receipt_unverified"):
+            terminal_exit_costed(conn,"u","a","go",day)
