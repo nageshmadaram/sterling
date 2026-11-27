@@ -56,3 +56,16 @@ already-pending exits may still resolve using valid depth. Unresolved
 exposure retains capital and halts paper admission. Raw historical frames
 can be re-evaluated under the new semantics, but old runtime outcomes are
 not silently rewritten. Use a new experiment ID for new worker captures.
+
+
+## Restart safety
+
+Run creation now checks all earlier account-scoped runs inside the same
+SQLite write transaction. A failed, interrupted, still-open or unresolved
+run blocks new paper admission; a normal close is not itself proof of
+resolved exposure. Explicitly confirmed nonfills and closed outcomes may
+permit a later session. Report metrics and recent events are read from
+one database snapshot. Capture cleanup failure is recorded as a failed run
+rather than closing the journal successfully first. There is no automatic
+reconciliation override: operator reconciliation remains a separate missing
+workflow. Never delete evidence to bypass this gate.

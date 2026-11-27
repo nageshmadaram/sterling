@@ -75,11 +75,16 @@ class Journal:
             day = config.get("settings", {}).get("session_date")
             if not isinstance(day, str):
                 raise ValueError("missing research session date")
-            for (old,) in db.execute("SELECT config FROM runs WHERE owner=? AND account=?",
-                                     (owner,account)):
+            for old_run,old,state in db.execute(
+                    "SELECT id,config,state FROM runs WHERE owner=? AND account=?",
+                    (owner,account)):
                 previous = json.loads(old)
                 if previous.get("settings", {}).get("session_date") == day:
                     raise ValueError("Apex allows one paper run per account per session")
+                if state != "CLOSED":
+                    raise ValueError("Previous Apex run requires operator reconciliation")
+                if self._economic_evidence(db,old_run,previous)["unresolved"]:
+                    raise ValueError("Unresolved Apex exposure requires operator reconciliation")
                 if experiment is not None and previous.get("research_experiment_id") == experiment[0]:
                     require_same(experiment, previous)
             db.execute("INSERT INTO runs(id,owner,account,config) VALUES(?,?,?,?)",
@@ -181,6 +186,7 @@ class Journal:
         if type(limit) is not int or not 1 <= limit <= 500:
             raise ValueError("invalid report limit")
         with closing(self.connect()) as db:
+            db.execute("BEGIN")
             state = self.authorize(db,run,owner,account)
             config = json.loads(db.execute("SELECT config FROM runs WHERE id=?", (run,)).fetchone()[0])
             count, admitted, unknown, first, last = db.execute(
@@ -198,24 +204,31 @@ class Journal:
                         "complete_exchange_coverage":False}
             events = db.execute("SELECT payload FROM events WHERE run=? ORDER BY rowid DESC LIMIT ?",
                                 (run,limit)).fetchall()
+            evidence = self._economic_evidence(db,run,config)
         return {"run":run,"state":state,"recorded_frames":count,
                 "provenance":provenance,"capture_coverage":coverage,
                 "recent_events":[json.loads(x[0]) for x in events],
-                "evidence":self.economic_evidence(run,owner,account)}
+                "evidence":evidence}
 
     def economic_evidence(self, run, owner, account):
+        with closing(self.connect()) as db:
+            db.execute("BEGIN")
+            self.authorize(db,run,owner,account)
+            config = json.loads(db.execute("SELECT config FROM runs WHERE id=?",
+                                           (run,)).fetchone()[0])
+            return self._economic_evidence(db,run,config)
+
+    @staticmethod
+    def _economic_evidence(db, run, config):
+        """Use the caller's already-authorized transaction and snapshot."""
         from datetime import date
         from decimal import Decimal
         from .validation import Trial, summarize
         from .paper import evidence_status
 
-        with closing(self.connect()) as db:
-            self.authorize(db,run,owner,account)
-            config = json.loads(db.execute("SELECT config FROM runs WHERE id=?",
-                                           (run,)).fetchone()[0])
-            day = date.fromisoformat(config["settings"]["session_date"])
-            records = db.execute("SELECT payload FROM events WHERE run=? ORDER BY rowid",
-                                 (run,)).fetchall()
+        day = date.fromisoformat(config["settings"]["session_date"])
+        records = db.execute("SELECT payload FROM events WHERE run=? ORDER BY rowid",
+                             (run,)).fetchall()
         signals, results = {}, {}
         for (raw,) in records:
             e = json.loads(raw)
@@ -322,6 +335,7 @@ class Journal:
         if state not in {"CLOSED","FAILED","INTERRUPTED"}:
             raise ValueError("invalid terminal state")
         with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
             self.authorize(db,run,owner,account,True)
             if state == "CLOSED":
                 cfg = json.loads(db.execute("SELECT config FROM runs WHERE id=?",(run,)).fetchone()[0])

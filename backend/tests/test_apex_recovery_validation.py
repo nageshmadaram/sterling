@@ -79,3 +79,38 @@ def test_legacy_unknown_nonfills_do_not_inflate_economic_evidence(tmp_path):
     assert result["unresolved"] == 2
     assert result["no_fill"] == 1
     assert result["observed_net_per_signal_inr"] is None
+
+
+@pytest.mark.parametrize("result", [None, {"status":"UNRESOLVED","reason":"worker_stopped"},
+    {"status":"NO_FILL","reason":"stream_discontinuity"}])
+def test_closed_unresolved_exposure_blocks_next_session(tmp_path,result):
+    j = Journal(tmp_path/"exposure.sqlite")
+    run = j.create_run("u","a",config())
+    j.event(run,"u","a","s",{"kind":"PAPER_SIGNAL","token":100,"signal_sequence":1})
+    if result is not None:
+        j.event(run,"u","a","r",{"kind":"PAPER_RESULT","token":100,
+                                "signal_sequence":1,**result})
+    j.close(run,"u","a")
+    with pytest.raises(ValueError,match="Unresolved Apex exposure"):
+        j.create_run("u","a",config("2026-11-30"))
+    assert j.create_run("u","b",config("2026-11-30"))
+
+
+@pytest.mark.parametrize("state",["OPEN","FAILED","INTERRUPTED"])
+def test_nonclosed_prior_run_blocks_next_session(tmp_path,state):
+    j = Journal(tmp_path/"prior.sqlite")
+    run = j.create_run("u","a",config())
+    if state != "OPEN":
+        j.close(run,"u","a",state)
+    with pytest.raises(ValueError,match="operator reconciliation"):
+        j.create_run("u","a",config("2026-11-30"))
+
+
+def test_confirmed_nonfill_allows_next_session(tmp_path):
+    j = Journal(tmp_path/"resolved.sqlite")
+    run = j.create_run("u","a",config())
+    j.event(run,"u","a","s",{"kind":"PAPER_SIGNAL","token":100,"signal_sequence":1})
+    j.event(run,"u","a","r",{"kind":"PAPER_RESULT","token":100,
+                            "signal_sequence":1,"status":"NO_FILL","reason":"entry_rejected"})
+    j.close(run,"u","a")
+    assert j.create_run("u","a",config("2026-11-30"))

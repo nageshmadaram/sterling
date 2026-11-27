@@ -159,7 +159,7 @@ async def start(owner):
         previous = await asyncio.to_thread(journal.latest,owner,account)
         if previous is not None:
             prior = await asyncio.to_thread(journal.report,previous,owner,account)
-            if prior["state"] in {"INTERRUPTED","FAILED"}:
+            if prior["state"] != "CLOSED" or prior["evidence"]["unresolved"]:
                 raise ValueError("Previous Apex run requires operator reconciliation")
         if _active_account_id(owner) != account:
             raise ValueError("Apex active account changed before run creation")
@@ -234,6 +234,11 @@ async def _run(owner,state):
         state["error"] = type(e).__name__
     finally:
         try:
+            await ticker.stop_apex_capture(owner,account)
+        except Exception:
+            terminal = "FAILED"
+            state["error"] = "capture_cleanup_failed"
+        try:
             if terminal == "CLOSED":
                 await asyncio.to_thread(j.record_boundary,run,owner,account,rt.last_seq or 0,"worker_stopped")
             await record(rt.interrupt("worker_stopped"))
@@ -241,11 +246,11 @@ async def _run(owner,state):
         except Exception:
             terminal = "FAILED"
             state["error"] = "journal_finalization_failed"
-        try:
-            await ticker.stop_apex_capture(owner,account)
-        except Exception:
-            terminal = "FAILED"
-            state["error"] = "capture_cleanup_failed"
+            # A failed finalization must not publish a normally closed run.
+            try:
+                await asyncio.to_thread(j.close,run,owner,account,"FAILED")
+            except Exception:
+                pass  # OPEN remains fail-closed on the next startup.
         state["phase"] = terminal
 
 
