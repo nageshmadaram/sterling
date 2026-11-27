@@ -477,7 +477,7 @@ def exchange_ms(order: dict) -> int:
 async def _settle_order_charge_quote(client, *, uid: str, aid: str, symbol: str,
                                     exchange: str, order_id: str, order: dict):
     """One order-scoped broker cost quote, not a contract note or cash debit."""
-    from app.services.broker_charge_evidence import binding, charge_quote_total, positive_price
+    from app.services.broker_charge_evidence import binding, charge_quote_total, positive_price, order_day_matches
     if client is None or not _live_like(client) or account_id(client) != aid:
         return None
     charges = getattr(client, "order_charges", None)
@@ -500,6 +500,9 @@ async def _settle_order_charge_quote(client, *, uid: str, aid: str, symbol: str,
     for key in ("order_id","exchange","tradingsymbol"):
         if key in order and str(order[key]) != str(req[key]):
             return None
+    quote_day = fill_ledger.ist_today()
+    if not order_day_matches(order,quote_day):
+        return None
     identity = binding(client)
     rows = await charges([req])
     if account_id(client) != aid or binding(client) != identity:
@@ -509,7 +512,7 @@ async def _settle_order_charge_quote(client, *, uid: str, aid: str, symbol: str,
         return None
     inv = fill_ledger.apply_fees(account_id=aid, uid=uid, symbol=symbol, order_id=order_id,
                                  fees=total, source="broker_calculated", expected_quantity=qty,
-                                 expected_value=price*qty)
+                                 expected_value=price*qty, expected_day=quote_day)
     return total if inv is not None else None
 
 
