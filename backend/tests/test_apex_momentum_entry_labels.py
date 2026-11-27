@@ -7,7 +7,7 @@ from app.engines.apex import PricePlan
 from app.engines.apex.momentum import Observation, features
 from app.engines.apex.entry import Rules, evaluate, continuation
 from app.engines.apex.labels import Mark, Outcome, first_passage
-from test_apex_scanner import fixtures
+from tests.test_apex_scanner import fixtures
 from app.engines.apex.scanner import assess
 
 

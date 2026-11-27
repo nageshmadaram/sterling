@@ -8,7 +8,7 @@ import pytest
 from app.engines.apex.policy_comparison import Scenario
 from app.engines.apex.portfolio_replay import Budget
 from app.engines.apex.validation_workflow import Plan, evaluate, evaluate_runs, parse_plan
-from test_apex_research_gate import cohort
+from tests.test_apex_research_gate import cohort
 
 
 def fixture():

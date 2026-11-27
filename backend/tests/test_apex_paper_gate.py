@@ -8,7 +8,7 @@ import pytest
 from app.engines.apex.paper_gate import PaperGate
 from app.engines.apex.runtime import Runtime
 from app.engines.apex.risk import Risk
-from test_apex_adaptive_runtime import settings
+from tests.test_apex_adaptive_runtime import settings
 
 
 def model():
