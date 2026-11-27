@@ -65,12 +65,18 @@ def _jobs(uid: str, account: str) -> list[dict]:
                     (account,oid)).fetchone():
                 # Check even previously costed orders, not only pending ones.
                 raise ValueError("fee_accounting_path_overlap")
-            from app.services.gamma_fee_settlement import fee_watermarks
+            from app.services.gamma_fee_settlement import fee_watermarks, _terminal_receipt
             qty = exact_quantity(row["observed_quantity"])
             if not qty or not oid or ":" in oid or ":" in account or row["reconciliation_required"]:
                 raise ValueError("gamma_fee_order_evidence_invalid")
             created_day = fill_ledger.ist_day(row["created_ms"])
             chain = fee_watermarks(conn,uid,account,oid,created_day)
+            terminal = _terminal_receipt(conn,uid,account,oid,created_day,chain)
+            if terminal is not None:
+                terminal_qty,_,terminal_status = terminal
+                expected_state = "FILLED" if terminal_status=="COMPLETE" else "CANCELLED"
+                if row["side"]!="SELL" or qty!=terminal_qty or row["state"]!=expected_state:
+                    raise ValueError("gamma_fee_terminal_receipt_conflict")
             if chain and max(chain)>qty:
                 raise ValueError("gamma_fee_stale_watermark")
             if qty in chain:
@@ -84,7 +90,7 @@ def _jobs(uid: str, account: str) -> list[dict]:
                 transaction_type=row["side"], quantity=row["observed_quantity"],
                 average_price=float(row["observed_value"]) / row["observed_quantity"],
                 product=str(payload.get("product") or ""), day=day, ledger=False)
-        from app.services.gamma_fee_settlement import terminal_exit_costed
+        from app.services.gamma_fee_settlement import terminal_exit_costed, _exit_receipt
         prefix = f"gamma-unwind:{account}:"
         rows = conn.execute("SELECT event_key,day_iso FROM kite_realized_pnl_events WHERE uid=? AND day_iso=?",
                             (uid, day)).fetchall()
@@ -93,15 +99,17 @@ def _jobs(uid: str, account: str) -> list[dict]:
             if not key.startswith(prefix):
                 continue
             oid = key[len(prefix):]
+            _exit_receipt(conn,uid,account,oid,row["day_iso"])
             if conn.execute("""SELECT 1 FROM kite_execution_increments
                     WHERE account_id=? AND order_id=? LIMIT 1""",(account,oid)).fetchone():
                 raise ValueError("fee_accounting_path_overlap")
             # Journal-linked exits use their durable current quantity; fallback
             # exits need independently proven terminal quantity evidence.
-            linked = conn.execute("""SELECT uid,strategy_id,observed_quantity,created_ms,reconciliation_required FROM kite_order_intents
+            linked = conn.execute("""SELECT uid,strategy_id,side,observed_quantity,created_ms,reconciliation_required FROM kite_order_intents
                 WHERE account_id=? AND order_id=? LIMIT 2""",(account,oid)).fetchall()
             if linked:
-                if len(linked)!=1 or linked[0]["uid"]!=uid or linked[0]["strategy_id"]!="gamma_move":
+                if (len(linked)!=1 or linked[0]["uid"]!=uid or linked[0]["strategy_id"]!="gamma_move"
+                        or linked[0]["side"]!="SELL"):
                     raise ValueError("ambiguous_gamma_fee_order")
                 if (not exact_quantity(linked[0]["observed_quantity"])
                         or linked[0]["reconciliation_required"]
