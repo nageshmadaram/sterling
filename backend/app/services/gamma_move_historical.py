@@ -102,7 +102,23 @@ def _historical_option_bars(raw, minutes: int, at_ms: int) -> list[Candle]:
     bars = _to_candles(eligible, oi=True)
     if len(bars) != len(eligible):
         raise ValueError("HISTORICAL_OPTION_CANDLE_INVALID")
+    for bar in bars:
+        values = (bar.open, bar.high, bar.low, bar.close, bar.volume)
+        if (not all(math.isfinite(v) for v in values) or min(values[:4]) <= 0
+                or bar.volume < 0 or bar.low > min(bar.open, bar.close)
+                or bar.high < max(bar.open, bar.close)):
+            raise ValueError("HISTORICAL_OPTION_OHLCV_INVALID")
     return sorted(bars, key=lambda bar: bar.ts_ms)
+
+
+def _require_clock_coverage(bars: list[Candle], start_ms: int, end_ms: int,
+                            minutes: int, label: str) -> None:
+    """An omitted slot is not proof of zero volume or unchanged OI."""
+    step = minutes * 60_000
+    expected = set(range(start_ms, end_ms - step + 1, step))
+    stamps = [b.ts_ms for b in bars if start_ms <= b.ts_ms and b.ts_ms + step <= end_ms]
+    if len(stamps) != len(set(stamps)) or set(stamps) != expected:
+        raise ValueError(f"HISTORICAL_{label}_CLOCK_COVERAGE_UNAVAILABLE")
 
 
 def _last_closed(bars: list[Candle], at_ms: int, minutes: int) -> Candle | None:
@@ -256,6 +272,8 @@ async def _historical_contract_quote(client, pacer: Pacer, row: dict,
                                      fetch_errors: list | None = None) -> dict | None:
     token = int(row.get("instrument_token") or 0)
     if not token:
+        if fetch_errors is not None:
+            fetch_errors.append(ValueError("HISTORICAL_OPTION_TOKEN_UNAVAILABLE"))
         return None
     frm = f"{day.isoformat()} 09:15:00"
     to = datetime.fromtimestamp(at_ms / 1000, IST).strftime("%Y-%m-%d %H:%M:%S")
@@ -267,7 +285,12 @@ async def _historical_contract_quote(client, pacer: Pacer, row: dict,
             fetch_errors.append(exc)
         return None
     last = _last_closed(bars, at_ms, 5)
-    if last is None or last.oi <= 0 or last.close <= 0:
+    expected_close = at_ms - at_ms % (5 * 60_000)
+    if last is None or _bar_close_ms(last, 5) != expected_close:
+        if fetch_errors is not None:
+            fetch_errors.append(ValueError("HISTORICAL_OPTION_BUILD_OBSERVATION_UNAVAILABLE"))
+        return None
+    if last.oi == 0:
         return None
     item = dict(row)
     item.update({
@@ -297,7 +320,9 @@ async def _watches_at(uid: str, cfg: GammaMoveConfig, client, day: date,
 
     for name, ctx in contexts.items():
         spot_bar = _last_closed(ctx.five, build_ms, 5)
-        if spot_bar is None or spot_bar.close <= 0:
+        if (spot_bar is None or not math.isfinite(spot_bar.close) or spot_bar.close <= 0
+                or _bar_close_ms(spot_bar, 5) != build_ms - build_ms % (5 * 60_000)):
+            coverage.append(f"{name}: historical underlying build observation unavailable")
             continue
         spot = float(spot_bar.close)
         level = pick_levels(ctx.zones, spot)
@@ -315,6 +340,9 @@ async def _watches_at(uid: str, cfg: GammaMoveConfig, client, day: date,
             continue
 
         rows = by_name.get(name, [])
+        if not rows:
+            coverage.append(f"{name}: listed option master coverage unavailable")
+            continue
         expiries = sorted({
             str(r.get("expiry") or "")[:10]
             for r in rows if r.get("expiry")
@@ -451,6 +479,12 @@ async def _replay_watch(client, cfg: GammaMoveConfig, watch: WatchContract,
     one = _day_rows(_historical_option_bars(raw1, 1, end_ms), day)
     if not one:
         return [], None
+    session_open = _clock_ms(day, "09:15")
+    # Both interval tapes must cover the same historical decision clock.
+    # Missing minute observations could otherwise move a 5m E2 close behind
+    # a later E1 event and import future OI into a prior decision.
+    _require_clock_coverage(one, session_open, end_ms, 1, "OPTION_MINUTE")
+    _require_clock_coverage(five, session_open, end_ms, 5, "OPTION_FIVE_MINUTE")
 
     raw_u5 = await _historical(
         client, pacer, int(watch.underlying_token),
@@ -461,7 +495,12 @@ async def _replay_watch(client, cfg: GammaMoveConfig, watch: WatchContract,
         client, pacer, int(watch.underlying_token),
         "minute", day_from, end_text, False
     )
-    under1 = _day_rows(_to_candles(raw_u1), day)
+    under1 = sorted(_day_rows(_to_candles(raw_u1), day), key=lambda b: b.ts_ms)
+    under5 = sorted(under5, key=lambda b: b.ts_ms)
+    _require_clock_coverage(under1, session_open, end_ms, 1, "UNDERLYING_MINUTE")
+    _require_clock_coverage(under5, session_open, end_ms, 5, "UNDERLYING_FIVE_MINUTE")
+    if any(not math.isfinite(b.close) or b.close <= 0 for b in under1):
+        raise ValueError("HISTORICAL_UNDERLYING_PRICE_INVALID")
 
     engine = ContractEngine(watch, cfg)
     closed: list[Candle] = []
@@ -529,7 +568,7 @@ async def _replay_watch(client, cfg: GammaMoveConfig, watch: WatchContract,
             forming,
             proxy_ltp,
             spot,
-            under5,
+            [b for b in under5 if _bar_close_ms(b, 5) <= event_ms],
             tick_ts_ms=event_ms,
             oi_now=minute.oi,
             oi_peak_value=oi_peak,
@@ -539,6 +578,8 @@ async def _replay_watch(client, cfg: GammaMoveConfig, watch: WatchContract,
 
         while five_idx < len(five) and _bar_close_ms(five[five_idx], 5) <= event_ms:
             bar = five[five_idx]
+            if _bar_close_ms(bar, 5) != event_ms:
+                raise ValueError("HISTORICAL_EVENT_ORDER_UNAVAILABLE")
             closed.append(bar)
             closed = closed[-500:]
             oi_peak = max(oi_peak, bar.oi)
