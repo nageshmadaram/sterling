@@ -456,3 +456,22 @@ def test_closed_dict_option_volume_must_be_observed():
         replay._historical_option_bars([row], 1, end)
     bars = replay._historical_option_bars([dict(row, volume=0)], 1, end)
     assert len(bars) == 1 and bars[0].volume == 0 and bars[0].oi == 0
+
+@pytest.mark.parametrize("bad", ["", [], {}, (), " ", "bad", float("inf"), float("nan")])
+@pytest.mark.parametrize("as_dict", [False, True])
+def test_closed_option_volume_rejects_nonnumeric_payloads(bad, as_dict):
+    ts = datetime(2026, 10, 5, 9, 15, tzinfo=IST)
+    row = _row(ts)
+    row[5] = bad
+    if as_dict:
+        row = dict(zip(("date", "open", "high", "low", "close", "volume", "oi"), row))
+    with pytest.raises(ValueError, match="HISTORICAL_OPTION_CANDLE_INVALID"):
+        replay._historical_option_bars([row], 1, replay._clock_ms(DAY, "09:16"))
+
+
+@pytest.mark.parametrize("volume", [0, 0.0, "0", "12.5", 12.5])
+def test_closed_option_volume_preserves_numeric_measurements(volume):
+    ts = datetime(2026, 10, 5, 9, 15, tzinfo=IST)
+    bars = replay._historical_option_bars([_row(ts, volume=volume)], 1,
+                                         replay._clock_ms(DAY, "09:16"))
+    assert len(bars) == 1 and bars[0].volume == float(volume)
