@@ -401,6 +401,13 @@ def record(*, account_id: str, uid: str, symbol: str, exchange: str, side: str,
         from app.services.kite_engine.product_fence import product_conflict
         conflict = product_conflict(conn,account_id=account_id,uid=uid,exchange=exchange,
                                     symbol=symbol,order_id=order_id,side=side,raw=raw or {})
+        # Direct record(..., fees=...) is another writer, not just apply_fees.
+        # Keep overlapping additive Gamma orders in the conflict ledger.
+        fee_prefix = f"broker-fees:{account_id}:{order_id}:"
+        if conn.execute("""SELECT 1 FROM kite_realized_pnl_events
+                WHERE uid=? AND substr(event_key,1,?)=? LIMIT 1""",
+                (uid,len(fee_prefix),fee_prefix)).fetchone():
+            conflict = "fee_accounting_path_overlap"
         if conflict:
             inv = _quarantine(conn,account_id=account_id,uid=uid,symbol=symbol,exchange=exchange,
                               order_id=order_id,side=side,cumulative_quantity=cumulative_quantity,
