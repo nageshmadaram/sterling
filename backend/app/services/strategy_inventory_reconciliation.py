@@ -20,6 +20,7 @@ from app.services.strategy_execution_attribution import (
     _classify, _group, _money, _rows, STRATEGIES,
 )
 from app.services.simulation.identity import is_sim_uid, is_sim_account_id, sim_account_id
+from app.services.kite_engine.product_fence import _product as parse_product_evidence
 
 TOLERANCE = Decimal("0.01")
 TERMINAL = {"FILLED", "CANCELLED"}
@@ -37,6 +38,17 @@ def _product(intent: dict) -> str:
     except (ValueError, TypeError):
         return ""
     return value if isinstance(value, str) and value in PRODUCTS else ""
+
+
+def _product_evidence_matches(fill: dict, journal_product: str) -> bool:
+    """Do not certify exclusive inventory from a contradictory mutable journal."""
+    try:
+        raw = parse_product_evidence(json.loads(fill.get("raw_json", "{}")))
+        frozen = parse_product_evidence({"product": fill.get("product_identity", "")})
+        return bool(journal_product) and all(
+            value is None or value == journal_product for value in (raw, frozen))
+    except (ValueError, TypeError):
+        return False
 
 
 def evaluate_holding(fills: list[dict], orders: dict[str, list[dict]],
@@ -86,7 +98,10 @@ def evaluate_holding(fills: list[dict], orders: dict[str, list[dict]],
                 reasons.add("UNATTRIBUTED_OR_OTHER_STRATEGY_FILL")
             else:
                 groups.add(group)
-                products.add(_product(intent))
+                journal_product = _product(intent)
+                products.add(journal_product)
+                if not _product_evidence_matches(fill,journal_product):
+                    reasons.add("PRODUCT_EVIDENCE_CONFLICT_OR_MISSING")
                 if (intent["state"] not in TERMINAL or intent["reconciliation_required"]
                         or intent["projection_pending"]):
                     reasons.add("ORDER_NOT_TERMINAL_RECONCILED")
@@ -215,7 +230,7 @@ def build_inventory_report(uid: str, account_id: str) -> dict:
         now_ms = int(time.time()*1000)
         fills = _rows(conn, """SELECT id,uid,account_id,exchange,symbol,side,order_id,
             signed_quantity,price,fees,fees_source,realized_delta,exchange_ts_ms,
-            cumulative_quantity,cumulative_value FROM kite_execution_increments
+            cumulative_quantity,cumulative_value,raw_json,product_identity FROM kite_execution_increments
             WHERE uid=? AND account_id=? ORDER BY COALESCE(NULLIF(exchange_ts_ms,0),received_ts_ms),
             received_ts_ms,id""",(uid,account_id))
         intents = _rows(conn, """SELECT intent_key,uid,account_id,exchange,symbol,side,order_id,
