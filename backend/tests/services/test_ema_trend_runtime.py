@@ -1018,3 +1018,58 @@ def test_replay_export_never_exposes_lease_token():
     exported = snapshot.export("alice")
     assert len(exported["runs"]) == 1
     assert "lease_token" not in exported["runs"][0]
+
+
+@pytest.mark.asyncio
+async def test_replay_uncertain_publication_never_attempts_second_terminal_write(monkeypatch):
+    from app.services.ema_trend import replay
+    calls=[]
+    monkeypatch.setattr(replay,"_claim",lambda *args:{"status":"RUNNING"})
+    monkeypatch.setattr(replay,"_compute",lambda *args:{"result":"fixture"})
+    def finish(uid,ident,token,changes):
+        calls.append(changes)
+        raise RuntimeError("simulated uncertain commit")
+    monkeypatch.setattr(replay,"_finish",finish)
+    await replay._run("alice","fixture")
+    assert len(calls)==1
+    assert calls[0]["status"]=="COMPLETED"
+
+
+@pytest.mark.asyncio
+async def test_replay_computation_error_has_single_failed_publication(monkeypatch):
+    from app.services.ema_trend import replay
+    calls=[]
+    monkeypatch.setattr(replay,"_claim",lambda *args:{"status":"RUNNING"})
+    def compute(*args):
+        raise ValueError("fixture computation failed")
+    monkeypatch.setattr(replay,"_compute",compute)
+    monkeypatch.setattr(replay,"_finish",lambda uid,ident,token,changes:calls.append(changes))
+    await replay._run("alice","fixture")
+    assert calls==[{"status":"FAILED","error":"fixture computation failed"}]
+
+
+@pytest.mark.asyncio
+async def test_cancelled_worker_retains_local_slot_until_thread_drained(monkeypatch):
+    import asyncio
+    from threading import Event
+    from app.services.ema_trend import replay
+    started,release=Event(),Event()
+    calls=[]
+    monkeypatch.setattr(replay,"_claim",lambda *args:{"status":"RUNNING"})
+    def compute(*args):
+        started.set()
+        assert release.wait(5)
+        return {"result":"fixture"}
+    monkeypatch.setattr(replay,"_compute",compute)
+    monkeypatch.setattr(replay,"_finish",lambda *args:calls.append(args))
+    task=asyncio.create_task(replay._run("alice","fixture"))
+    try:
+        assert await asyncio.to_thread(started.wait,2)
+        task.cancel()
+        await asyncio.sleep(0.01)
+        assert not task.done()
+    finally:
+        release.set()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert not calls
