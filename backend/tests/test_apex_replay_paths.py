@@ -270,3 +270,13 @@ def test_runtime_does_not_recycle_same_clock_settlement(monkeypatch):
     assert rt.consume(frames[3][0],admit_entries=True) == []
     assert rt.status()["diagnostics"]["SETTLEMENT_CLOCK_FENCE"] == 1
     assert rt.status()["signals"] == 0
+
+
+def test_total_reconstruction_bound_rejects_instead_of_truncating(monkeypatch):
+    cfg,event,frames = fixture(monkeypatch)
+    with pytest.raises(ValueError,match="total replay quote bound exceeded"):
+        rp.reconstruct("run",cfg,[event],frames,max_total_quotes=2)
+    path, = rp.reconstruct("run",cfg,[event],frames,max_total_quotes=3)
+    assert len(path.quotes)==3
+    with pytest.raises(ValueError,match="invalid total replay quote bound"):
+        rp.reconstruct("run",cfg,[event],frames,max_total_quotes=True)

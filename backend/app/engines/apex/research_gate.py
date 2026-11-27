@@ -55,6 +55,8 @@ def fit_selection(paths, sides, spec: Specification):
     identities = {p.identity for p in paths}
     if len(identities) != len(paths) or set(sides) != identities:
         raise ValueError("inconsistent cohort identity")
+    if sum(len(p.quotes) for p in paths) > 1_000_000:
+        raise ValueError("research cohort quote bound exceeded")
     rows = []
     for p in paths:
         side = sides[p.identity]

@@ -79,3 +79,12 @@ without relying on input order or token sorting. Missing or conflicting
 sequence evidence still blocks ambiguous cohorts. Settlement at the same
 millisecond remains conservatively deferred until all admissions at that
 clock; this is not exact exchange execution ordering.
+
+
+Ranking diagnostics use a read-only snapshot; only strategy processing
+can expire candidates. Consolidated reconstruction now shares a single
+one-million-quote budget across all training and holdout runs, enforced
+during reconstruction before additional quote allocation. Exceeding the
+budget blocks the comparison rather than selectively dropping paths.
+The standalone model fitting entry point enforces the same quote cap.
+These limits are engineering resource bounds, not statistical guarantees.

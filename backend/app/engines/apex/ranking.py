@@ -50,14 +50,19 @@ class Ranking:
             momentum.option_velocity/candidate.friction_points,
             momentum.underlying_return,candidate.friction_points,candidate.capital)
 
-    def ordered(self, now_ms):
+    def snapshot(self, now_ms):
+        """Read-only ranking view. Status polling cannot invalidate candidates."""
         if type(now_ms) is not int or now_ms < 0:
             raise ValueError("invalid ranking clock")
-        for token, row in tuple(self.rows.items()):
-            if not 0 <= now_ms-row.received_ms <= self.window_ms:
-                self.discard(token)
-        return sorted(self.rows.values(),key=lambda r:(
+        return sorted((r for r in self.rows.values()
+                       if 0 <= now_ms-r.received_ms <= self.window_ms),key=lambda r:(
             -r.score,-r.underlying_return,r.friction,r.capital,r.token))
+
+    def ordered(self, now_ms):
+        rows = self.snapshot(now_ms)
+        # Expiration is exclusively a strategy-state operation.
+        self.rows = {r.token:r for r in rows}
+        return rows
 
     def position(self, token, now_ms):
         rows = self.ordered(now_ms)

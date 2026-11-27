@@ -76,6 +76,7 @@ def load_cohort(journal,runs,owner,account,*,plan_digest=None):
         raise ValueError("distinct bounded runs required")
     paths,sides,underlyings,days,coverage = [],{},{},set(),[]
     experiment = None
+    remaining_quotes = 1_000_000
     for run in runs:
         with closing(journal.connect()) as db:
             if journal.authorize(db,run,owner,account) != "CLOSED":
@@ -107,7 +108,9 @@ def load_cohort(journal,runs,owner,account,*,plan_digest=None):
                          "observed_disconnects":sum(reason=="feed_disconnected" for _,reason in markers)
                              if markers is not None else None})
         contracts = {c["token"]:c for c in cfg["contracts"]}
-        batch = journal_paths(journal,run,owner,account,all_opportunities=True)
+        batch = journal_paths(journal,run,owner,account,all_opportunities=True,
+                              max_total_quotes=remaining_quotes)
+        remaining_quotes -= sum(len(p.quotes) for p in batch)
         paths.extend(batch)
         if len(paths) > 3000:
             raise ValueError("portfolio cohort bound exceeded")

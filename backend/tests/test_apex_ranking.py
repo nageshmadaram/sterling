@@ -58,3 +58,15 @@ def test_abstention_is_not_execution_nonfill():
     assert result["signals"] == 1 and result["abstained"] == 1
     assert result["no_fill"] == 0 and result["unresolved"] == 0
     assert D(result["observed_net_per_signal_inr"]) == 0
+
+
+def test_status_snapshot_never_mutates_strategy_state():
+    r = Ranking(100)
+    r.observe(candidate(1),momentum(),100)
+    before = dict(r.rows)
+    assert r.snapshot(201) == []
+    assert r.snapshot(99) == []
+    assert r.rows == before
+    assert r.position(1,100)["rank"] == 1
+    assert r.ordered(201) == []
+    assert not r.rows

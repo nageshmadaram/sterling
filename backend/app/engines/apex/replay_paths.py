@@ -26,7 +26,7 @@ from .regime import parse_regime, Regime, classify, permits
 
 
 def reconstruct(run, config, signals, frames, *, max_frames=200_000,
-                max_signals=1000, max_quotes=4096, boundaries=()):
+                max_signals=1000, max_quotes=4096, boundaries=(), max_total_quotes=1_000_000):
     """Build original signal paths, or independent opportunity onsets if signals=None.
 
     Inputs are chronological journal rows, not future-selected winners.
@@ -37,6 +37,9 @@ def reconstruct(run, config, signals, frames, *, max_frames=200_000,
     for n, cap in ((max_frames, 200_000), (max_signals, 1000), (max_quotes, 4096)):
         if type(n) is not int or not 1 <= n <= cap:
             raise ValueError("invalid replay bounds")
+    if type(max_total_quotes) is not int or not 0 <= max_total_quotes <= 1_000_000:
+        raise ValueError("invalid total replay quote bound")
+    total_quotes = 0
     boundaries = tuple(boundaries)
     if (len(boundaries)>10000 or any(type(seq) is not int or seq<0 for seq in boundaries)
             or tuple(sorted(set(boundaries))) != boundaries):
@@ -185,6 +188,9 @@ def reconstruct(run, config, signals, frames, *, max_frames=200_000,
             if len(quotes) >= max_quotes or not 0 < x.received_ms - last <= s["max_gap_ms"]:
                 active[token].remove(old)
                 continue
+            if total_quotes >= max_total_quotes:
+                raise ValueError("total replay quote bound exceeded")
+            total_quotes += 1
             quotes.append(Quote(token, epoch, x.received_ms, candidate.depth.buy_vwap,
                                 candidate.depth.sell_vwap, continuation(m, rules) if m is not None else None))
         rank_info = None
@@ -241,7 +247,7 @@ def reconstruct(run, config, signals, frames, *, max_frames=200_000,
                  for seq, (token, snap, plan, p) in sorted(expected.items()))
 
 
-def journal_paths(journal, run, owner, account, *, all_opportunities=False):
+def journal_paths(journal, run, owner, account, *, all_opportunities=False, max_total_quotes=1_000_000):
     """Owner/account-scoped terminal run; no sampling or legacy admission inference."""
     with closing(journal.connect()) as db:
         db.execute("BEGIN")
@@ -268,7 +274,8 @@ def journal_paths(journal, run, owner, account, *, all_opportunities=False):
                 break
             yield from page
             after = page[-1][0].sequence
-    return reconstruct(run, config, signals, pages(), boundaries=boundaries)
+    return reconstruct(run, config, signals, pages(), boundaries=boundaries,
+                       max_total_quotes=max_total_quotes)
 
 
 def compare_runs(journal, runs, owner, account, scenarios, *, first_test_day, min_test_sessions):

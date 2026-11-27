@@ -310,7 +310,7 @@ class Runtime:
                 "ranking":{"window_ms":self.s.ranking_window_ms,
                     "recent_candidates":[{"token":r.token,"symbol":self.contracts[r.token].symbol,
                         "score":str(r.score),"age_ms":self.rank_clock-r.received_ms}
-                        for r in self.ranking.ordered(self.rank_clock)[:10]]}
+                        for r in self.ranking.snapshot(self.rank_clock)[:10]]}
                     if self.ranking is not None and self.rank_clock is not None else None,
                 "positions":[{"token":token,"symbol":self.contracts[token].symbol,
                               "signal_sequence":path.sequence,
