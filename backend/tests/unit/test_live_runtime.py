@@ -476,6 +476,30 @@ class TestResumeSafeMode:
         assert result["resumed"] is True
         assert service.read().state == NORMAL
 
+    def test_missing_file_resume_storage_refusal_is_audited(self, safe_file, monkeypatch):
+        from app.services import db
+
+        service = SafeModeService(safe_file)
+        monkeypatch.setattr(db, "storage_fault", lambda: {"error": "disk unavailable"})
+        with pytest.raises(lr.SafeModeResumeRefused, match="refusing NORMAL"):
+            self._resume(service, acknowledge_investigation=True)
+        assert not safe_file.exists()
+        audit = (safe_file.parent / "safe_mode_audit.jsonl").read_text().splitlines()
+        assert json.loads(audit[-1])["event"] == "SAFE_MODE_RESUME_REFUSED"
+
+    def test_missing_file_resume_cannot_claim_success_after_concurrent_halt(self, safe_file, monkeypatch):
+        service = SafeModeService(safe_file)
+
+        def concurrent_engage(**kwargs):
+            return service.engage(trigger=SafeModeTrigger.STORAGE_UNAVAILABLE)
+
+        monkeypatch.setattr(service, "initialise", concurrent_engage)
+        with pytest.raises(lr.SafeModeResumeRefused, match="remains engaged"):
+            self._resume(service, acknowledge_investigation=True)
+        assert service.read().active
+        audit = (safe_file.parent / "safe_mode_audit.jsonl").read_text().splitlines()
+        assert json.loads(audit[-1])["event"] == "SAFE_MODE_RESUME_REFUSED"
+
     def test_resuming_a_normal_system_is_a_recorded_noop(self, safe_file):
         service = SafeModeService(safe_file)
         service.initialise(operator_ack=True)
