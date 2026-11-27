@@ -11,6 +11,7 @@ from decimal import Decimal
 from .entry import Rules, evaluate, continuation
 from .feed import pair
 from .momentum import features
+from .labels import Mark, first_passage
 from .paper import Policy, Quote, Result, Status, replay
 from .risk import Risk
 from .scanner import assess
@@ -62,8 +63,14 @@ class Runtime:
     def _settle(self, token, result):
         plan, policy, epoch, start, quotes = self.active.pop(token)
         self.risk.settle(token,result)
+        label = first_passage(plan, marks=[Mark(q.time_ms,q.sell_vwap,q.epoch) for q in quotes],
+                              entry_ms=start[0], horizon_ms=policy.horizon_ms,
+                              max_gap_ms=policy.max_gap_ms, epoch=epoch)
         return {"kind":"PAPER_RESULT","token":token,"signal_sequence":start[1],
                 "status":result.status.value,"reason":result.reason,
+                "target_observation":{"version":1,"outcome":label.outcome.value,
+                    "elapsed_ms":label.elapsed_ms,
+                    "observed_points":str(label.observed_points) if label.observed_points is not None else None},
                 **{k:str(getattr(result,k)) if getattr(result,k) is not None else None
                    for k in ("entry","exit","gross_points","net_inr")}}
 
@@ -156,7 +163,15 @@ class Runtime:
         self.signals += 1
         events.append({"kind":"PAPER_SIGNAL","token":token,"symbol":c.symbol,
                        "signal_sequence":frame.sequence,"entry_cap":str(plan.entry),
-                       "initial_stop":str(plan.initial_stop),"target":str(plan.first_target)})
+                       "initial_stop":str(plan.initial_stop),"target":str(plan.first_target),
+                       "feature_snapshot":{"version":1,"session":s.session_date.isoformat(),
+                           "epoch":x.epoch,"receipt_ms":x.received_ms,
+                           "option_type":c.option_type,"underlying":c.underlying,
+                           "lot_size":c.lot_size,"option_bid_change":str(m.option_bid_change),
+                           "underlying_return":str(m.underlying_return),
+                           "option_velocity":str(m.option_velocity),
+                           "acceleration":str(m.acceleration),"volume_delta":m.volume_delta,
+                           "spread":str(m.spread)}})
         return events
 
     def status(self):

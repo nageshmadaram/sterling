@@ -151,6 +151,33 @@ class Journal:
                 Decimal(event["net_inr"]) if status == "CLOSED" else None))
         return summarize(trials)
 
+    def calibration_dataset(self, owner, account, experiment_id):
+        """Return owner-scoped terminal-run research rows, never a live model.
+
+        The operator must assign one predeclared experiment ID to comparable
+        sessions. Unfinished signal paths remain censored.
+        """
+        from datetime import date
+        from .dataset import assemble
+
+        if not owner or not account or not isinstance(experiment_id, str) or not experiment_id.strip():
+            raise ValueError("missing research scope or experiment identity")
+        rows = []
+        with closing(self.connect()) as db:
+            db.execute("BEGIN")
+            runs = db.execute("SELECT id,config FROM runs WHERE owner=? AND account=? "
+                              "AND state IN ('CLOSED','FAILED','INTERRUPTED') ORDER BY rowid",
+                              (owner,account)).fetchall()
+            for run, raw in runs:
+                config = json.loads(raw)
+                if config.get("research_experiment_id") != experiment_id:
+                    continue
+                day = date.fromisoformat(config["settings"]["session_date"])
+                records = db.execute("SELECT payload FROM events WHERE run=? ORDER BY rowid",
+                                     (run,)).fetchall()
+                rows.extend(assemble(run,day,(json.loads(x[0]) for x in records)))
+        return rows
+
     def recover_interrupted(self, owner, account):
         """Call only under the application's exclusive single-process lease.
 
