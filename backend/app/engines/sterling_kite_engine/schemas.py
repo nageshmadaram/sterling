@@ -796,8 +796,7 @@ class BacktestRequest(BaseModel):
     signal_timeframe_minutes: Optional[int] = Field(default=None, strict=True)
     trail_target: Literal["fast", "mid", "slow"] = "fast"
     # Exit counter (how many red ST lines trigger the exit), mirrors the live engine.
-    # The backtest exit IS this red-count rule; trail_target is retained for the live
-    # stop level but does not change the backtest exit.
+    # Native replay also evaluates the shared causal price-stop resolver.
     exit_mode: ExitMode = "one_red"
     lookback_bars: int = 2000          # 1H bars (synthetic can reach back years)
     starting_capital: float = 100_000.0
@@ -856,6 +855,21 @@ class BacktestStatsModel(BaseModel):
     final_capital: float = 0.0
 
 
+class BacktestTerminalValuationModel(BaseModel):
+    entry_ms: int
+    mark_ms: int
+    direction: str
+    entry_premium: float
+    mark_premium: float
+    qty: int
+    modeled_gross_pnl: float
+    estimated_round_trip_costs: float
+    modeled_liquidation_pnl: float
+    bars_held: int
+    reason: str
+    verified_fill: Literal[False] = False
+
+
 class BacktestRunModel(BaseModel):
     mode: str
     caveat: str = ""
@@ -863,6 +877,9 @@ class BacktestRunModel(BaseModel):
     equity_curve: List[float] = []
     stats: BacktestStatsModel
     policy_rejections: Dict[str, int] = Field(default_factory=dict)
+    unresolved_positions: List[BacktestTerminalValuationModel] = Field(default_factory=list)
+    evidence_class: str = "NATIVE_SIGNAL_OHLC_MODEL"
+    authoritative_profitability: Literal[False] = False
 
 
 class BacktestResponse(BaseModel):

@@ -97,3 +97,62 @@ def test_build_trade_plan_unaffordable_risk():
 
     assert plan.quantity == 0
     assert plan.lots == 0
+
+
+def test_target_tick_rounding_cannot_weaken_minimum_or_exceed_ceiling(monkeypatch):
+    import app.engines.snapback.intraday_economics as economics
+
+    cfg = SnapbackConfig(trading_mode="scalp", scalp_target_points=5.0, scalp_stop_points=4.0)
+    setup = SetupDecision("s", 1700000000000, "NIFTY", "PE",
+                          20000.0, 19900.0, 20050.0, True, True)
+    monkeypatch.setattr(economics, "calculate_required_target", lambda *args: 7.51)
+    kwargs = dict(setup=setup, contract_symbol="TEST_PE", ask_entry=100.0,
+                  bid_exit=99.0, lot_size=50, cfg=cfg,
+                  available_cash=100000.0, remaining_day_loss=2000.0)
+    plan = build_trade_plan(**kwargs, feasible_ceiling=8.0, tick_size=0.05)
+    assert plan.effective_target_points == pytest.approx(7.55)
+    assert plan.quantity == 50
+    rejected = build_trade_plan(**kwargs, feasible_ceiling=7.53, tick_size=0.05)
+    assert rejected.quantity == 0
+    assert rejected.feasibility_status == "UNATTAINABLE"
+
+
+def test_shared_option_costs_use_venue_and_effective_sell_stt():
+    from datetime import date
+    from app.engines.snapback.intraday_economics import modeled_option_order_charges
+
+    before = modeled_option_order_charges("NFO", "SELL", 50, 100, date(2026, 3, 31))
+    after = modeled_option_order_charges("NFO", "SELL", 50, 100, date(2026, 4, 1))
+    bfo = modeled_option_order_charges("BFO", "SELL", 50, 100, date(2026, 4, 1))
+    buy = modeled_option_order_charges("NFO", "BUY", 50, 100, date(2026, 4, 1))
+    assert before.stt == 5.0
+    assert after.stt == 7.5
+    assert buy.stt == 0
+    assert buy.brokerage == before.brokerage == after.brokerage == 20.0
+    assert bfo.exchange_txn != after.exchange_txn
+    assert buy.stamp > 0 and after.stamp == 0
+    with pytest.raises(ValueError):
+        modeled_option_order_charges("UNKNOWN", "BUY", 50, 100, date(2026, 4, 1))
+
+@pytest.mark.parametrize("field", ["available_cash", "remaining_day_loss", "feasible_ceiling"])
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), -float("inf")])
+def test_nonfinite_economic_inputs_cannot_admit_a_trade(field, value):
+    import math
+
+    cfg = SnapbackConfig(trading_mode="scalp", scalp_target_points=5.0, scalp_stop_points=4.0)
+    setup = SetupDecision(
+        setup_id="s1", timestamp_ms=1700000000000, symbol="NIFTY",
+        side="PE", trigger_price=20000.0, mean_target=19900.0,
+        invalidation_reference=20050.0, band_reentry_confirmed=True, is_eligible=True,
+    )
+    kwargs = dict(setup=setup, contract_symbol="TEST_PE", ask_entry=100.0,
+                  bid_exit=99.0, lot_size=50, cfg=cfg,
+                  available_cash=100000.0, remaining_day_loss=2000.0,
+                  feasible_ceiling=15.0)
+    kwargs[field] = value
+    plan = build_trade_plan(**kwargs)
+    assert plan.quantity == plan.lots == 0
+    assert plan.policy_hash == "rejected"
+    assert math.isfinite(plan.feasible_target_ceiling)
+    assert math.isfinite(plan.risk_amount)
+    assert math.isfinite(plan.cash_required)

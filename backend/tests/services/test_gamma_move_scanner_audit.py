@@ -118,3 +118,67 @@ def test_missing_and_out_of_session_exchange_times_never_create_bars(stamp):
     diagnostic = scanner._stats['u1']['tick_diagnostics'][-1]
     assert diagnostic['received_at_ms'] > 0
     assert diagnostic['reason'] == ('timestamp_missing' if stamp is None else 'outside_continuous_session')
+
+
+@pytest.mark.parametrize("oi", [None, True, float("nan"), float("inf"), -1])
+def test_unobserved_oi_does_not_enter_or_replace_observation(monkeypatch, oi):
+    w = watch()
+    engine = ContractEngine(w, GammaMoveConfig().validate())
+    rt = scanner.RuntimeWatch(w, engine, [bar(i) for i in range(20)], [], 102.0,
+                              oi_peak_today=1000.0, oi_peak_day=BASE.date())
+    scanner._runtime["u1"] = {222: rt}
+    calls = []
+    monkeypatch.setattr(engine, "breakout", lambda *args, **kwargs: calls.append(kwargs))
+    tick = {"instrument_token": 222, "last_price": 102.0, "volume_traded": 5000,
+            "exchange_timestamp": bar(20).ts_ms + 1000, "oi": oi}
+    assert scanner.process_ticks("u1", [tick]) == []
+    assert calls == []
+    assert rt.oi_peak_today == 1000.0
+    assert scanner.observed_oi(rt.forming.oi) is None
+
+
+def test_zero_oi_is_passed_as_measurement(monkeypatch):
+    w = watch()
+    engine = ContractEngine(w, GammaMoveConfig().validate())
+    rt = scanner.RuntimeWatch(w, engine, [bar(i) for i in range(20)], [], 102.0,
+                              oi_peak_today=1000.0, oi_peak_day=BASE.date())
+    scanner._runtime["u1"] = {222: rt}
+    calls = []
+    monkeypatch.setattr(engine, "breakout", lambda *args, **kwargs: calls.append(kwargs))
+    scanner.process_ticks("u1", [{"instrument_token":222, "last_price":102.0,
+        "volume_traded":5000, "exchange_timestamp":bar(20).ts_ms+1000, "oi":0}])
+    assert calls[0]["oi_now"] == 0
+    assert calls[0]["oi_peak_value"] == 1000
+    assert rt.forming.oi == 0
+
+
+def test_later_underlying_tick_cannot_affect_earlier_option_in_batch(monkeypatch):
+    w = watch()
+    engine = ContractEngine(w, GammaMoveConfig().validate())
+    rt = scanner.RuntimeWatch(w, engine, [bar(i) for i in range(20)], [], 102.0,
+                              oi_peak_today=1000.0, oi_peak_day=BASE.date())
+    scanner._runtime["u1"] = {222: rt}
+    spots = []
+    monkeypatch.setattr(engine, "breakout", lambda *args, **kwargs: spots.append(args[3]))
+    ts = bar(20).ts_ms + 1000
+    scanner.process_ticks("u1", [
+        {"instrument_token":111, "last_price":150.0, "volume_traded":1000, "exchange_timestamp":ts+1000},
+        {"instrument_token":222, "last_price":102.0, "volume_traded":5000, "exchange_timestamp":ts, "oi":900},
+    ])
+    assert spots == [102.0]
+    assert rt.spot == 150.0
+    scanner.process_ticks("u1", [{"instrument_token":222, "last_price":103.0,
+        "volume_traded":5100, "exchange_timestamp":ts+500, "oi":890}])
+    assert spots == [102.0]
+
+
+@pytest.mark.parametrize("now,peak", [(None,1000),(-1,1000),(float("nan"),1000),
+    (900,float("inf")),(True,1000),(1001,1000),(0,0)])
+def test_invalid_oi_drop_is_not_a_signal_measurement(now, peak):
+    from app.engines.gamma_move.trigger import oi_drop
+    assert oi_drop(now, peak) is None
+
+
+def test_measured_zero_oi_has_full_drop():
+    from app.engines.gamma_move.trigger import oi_drop
+    assert oi_drop(0, 1000) == 1.0

@@ -107,22 +107,28 @@ function RunCard({ run }: { run: BacktestRun }) {
         <span style={{ fontSize: 14, fontWeight: 700, color: 'var(--k-ink-1)', textTransform: 'capitalize' }}>
           {run.mode} mode
         </span>
-        <span style={{ fontSize: 11, color: 'var(--k-dim)' }}>{s.trades} trades</span>
+        <span style={{ fontSize: 11, color: 'var(--k-dim)' }}>{s.trades} completed modeled trades</span>
       </div>
       {run.caveat && <div style={S.caveat}>⚠ {run.caveat}</div>}
       {!!Object.keys(run.policy_rejections ?? {}).length && <div role="status" style={S.caveat}>Policy-rejected entry signals: {Object.entries(run.policy_rejections ?? {}).map(([reason, count]) => `${reason.replaceAll('_', ' ')}: ${count}`).join(' · ')}</div>}
+      <div style={S.caveat}>Native signal research only; no verified broker fills or authoritative profitability.</div>
+      {!!run.unresolved_positions?.length && <div role="status" style={S.caveat}>
+        {run.unresolved_positions.map((position, i) => <div key={i}>
+          Unresolved exposure: {position.qty} units · {position.reason} · estimated liquidation P&amp;L ₹{fmt(position.modeled_liquidation_pnl)}. Excluded from completed-trade statistics.
+        </div>)}
+      </div>}
       <Sparkline curve={run.equity_curve} />
       <div style={S.statGrid}>
-        <StatBox label="Net P&L" value={`₹${fmt(s.net_pnl)}`} color={pnlColor} />
+        <StatBox label="Modeled realized P&L" value={`₹${fmt(s.net_pnl)}`} color={pnlColor} />
         <StatBox label="Return" value={`${fmt(s.return_pct, 1)}%`} color={pnlColor} />
         <StatBox label="Win rate" value={`${fmt(s.win_rate * 100, 1)}%`} />
         <StatBox label="Profit factor" value={fmt(s.profit_factor, 2)} />
         <StatBox label="Trade return ratio" value={fmt(s.sharpe, 2)} />
-        <StatBox label="Max DD" value={`${fmt(s.max_drawdown, 1)}%`} />
+        <StatBox label="Closed-trade DD" value={`${fmt(s.max_drawdown, 1)}%`} />
         <StatBox label="Expectancy" value={`₹${fmt(s.expectancy)}`} />
         <StatBox label="Total costs" value={`₹${fmt(s.total_costs)}`} color="var(--k-red-crimson)" />
         <StatBox label="Wins / Losses" value={`${s.wins} / ${s.losses}`} />
-        <StatBox label="Final capital" value={`₹${fmt(s.final_capital)}`} />
+        <StatBox label="Closed-trade equity" value={`₹${fmt(s.final_capital)}`} />
       </div>
     </div>
   );

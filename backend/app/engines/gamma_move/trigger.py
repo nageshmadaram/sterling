@@ -32,10 +32,22 @@ def ist_date(ts_ms: int) -> date:
     return datetime.fromtimestamp(ts_ms / 1000, IST).date()
 
 
-def oi_drop(oi_now: float, oi_peak: float) -> float | None:
-    if not oi_peak or oi_peak <= 0 or np.isnan(oi_peak) or np.isnan(oi_now):
+def observed_oi(value) -> float | None:
+    """Zero is a measurement; missing, boolean and nonfinite inputs are not."""
+    if value is None or isinstance(value, (bool, np.bool_)):
         return None
-    return (oi_peak - oi_now) / oi_peak
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return number if np.isfinite(number) and number >= 0 else None
+
+
+def oi_drop(oi_now: float, oi_peak: float) -> float | None:
+    now, peak = observed_oi(oi_now), observed_oi(oi_peak)
+    if now is None or peak is None or peak <= 0 or now > peak:
+        return None
+    return (peak - now) / peak
 
 
 def a_holds(drop: float, cfg: GammaMoveConfig) -> bool:
@@ -200,11 +212,13 @@ class ContractEngine:
             return
         if oi_now is None:
             oi_now = daybars[-1].oi
-        peak = (
-            float(oi_peak_value)
-            if oi_peak_value is not None and float(oi_peak_value) > 0
-            else max((b.oi for b in daybars if b.oi > 0), default=0.0)
-        )
+        current = observed_oi(oi_now)
+        peak = (observed_oi(oi_peak_value) if oi_peak_value is not None
+                else max((v for b in daybars if (v := observed_oi(b.oi)) is not None), default=0.0))
+        if current is None or peak is None or oi_drop(current, peak) is None:
+            self.last_eval = None
+            return
+        oi_now = current
 
         if (self.state in (ContractState.ARMED, ContractState.DONE)
                 and self.oi_at_alert
@@ -250,8 +264,10 @@ class ContractEngine:
         bar = closed[-1]
         if ev is None or ev.ts_ms != bar.ts_ms or not (ev.a and ev.b and ev.c and ev.h):
             return None
-        peak = float(oi_peak_value or max((b.oi for b in closed if ist_date(b.ts_ms) == ist_date(bar.ts_ms)), default=0))
-        drop = oi_drop(float(bar.oi), peak)
+        peak = (observed_oi(oi_peak_value) if oi_peak_value is not None else
+                max((v for b in closed if ist_date(b.ts_ms) == ist_date(bar.ts_ms)
+                     and (v := observed_oi(b.oi)) is not None), default=0.0))
+        drop = oi_drop(bar.oi, peak)
         if drop is None or not a_holds(drop, self.cfg) or bar.close <= 0:
             return None
         peak_bar = oi_peak_bar(closed, peak)
@@ -330,13 +346,12 @@ class ContractEngine:
         daybars = [
             b for b in [*closed, forming] if ist_date(b.ts_ms) == day
         ]
-        current_oi = float(forming.oi if oi_now is None else oi_now)
-        peak = (
-            float(oi_peak_value)
-            if oi_peak_value is not None and float(oi_peak_value) > 0
-            else max((b.oi for b in daybars if b.oi > 0), default=0.0)
-        )
-        drop = oi_drop(current_oi, peak) or 0.0
+        current_oi = observed_oi(forming.oi if oi_now is None else oi_now)
+        peak = (observed_oi(oi_peak_value) if oi_peak_value is not None
+                else max((v for b in daybars if (v := observed_oi(b.oi)) is not None), default=0.0))
+        drop = oi_drop(current_oi, peak)
+        if drop is None:
+            return None
         # A is an E2 arming condition in the original source, not a second
         # veto at E1. A rebound in OI does not cancel a still-armed cycle.
         ratio = forming.volume / sma
