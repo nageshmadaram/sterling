@@ -969,3 +969,52 @@ def test_recovery_selection_excludes_healthy_and_terminal_jobs(monkeypatch):
     _queued_replay_for_recovery(ident="healthy", status="RUNNING", lease_until_ms=1001)
     _queued_replay_for_recovery(ident="complete", status="COMPLETED")
     assert set(replay._recoverable()) == {("alice", "queued"), ("alice", "expired")}
+
+
+def test_replay_retry_is_owner_scoped_idempotent_and_keeps_parent_immutable():
+    from app.services.ema_trend import replay
+    config = EmaTrendConfig()
+    parent = _queued_replay_for_recovery(
+        status="FAILED", mode="swing", symbol="NSE:INFY",
+        config=config.model_dump(mode="json"), config_hash=config.config_hash,
+        config_revision=1, bars=[], context_bars=[], dataset_manifest={"test": True},
+        error="PROCESS_RESTARTED", attempts=3,
+    )
+    with pytest.raises(repo.NotFound):
+        replay.retry("bob", "recovery")
+    child = replay.retry("alice", "recovery")
+    assert child["id"] != parent["id"]
+    assert child["retry_of"] == parent["id"]
+    assert child["retry_of_revision"] == parent["revision"]
+    assert child["status"] == "QUEUED" and child["attempts"] == 0
+    assert child["live_capable"] is False
+    assert replay.retry("alice", "recovery")["id"] == child["id"]
+    assert repo.get("alice", "run", "recovery") == parent
+    with pytest.raises(repo.Conflict, match="REPLAY_RETRY_REQUIRES_TERMINAL_FAILURE"):
+        replay.retry("alice", child["id"])
+
+
+def test_replay_retry_refuses_changed_source_and_unfrozen_inputs():
+    from app.services.ema_trend import replay
+    _queued_replay_for_recovery(ident="changed", status="FAILED", mode="swing",
+                               execution_source_sha256="older")
+    _queued_replay_for_recovery(ident="legacy", status="FAILED", mode="swing")
+    with pytest.raises(repo.Conflict, match="REPLAY_SOURCE_CHANGED_RESUBMIT_REQUIRED"):
+        replay.retry("alice", "changed")
+    with pytest.raises(repo.Conflict, match="REPLAY_FROZEN_INPUTS_UNAVAILABLE"):
+        replay.retry("alice", "legacy")
+
+
+def test_replay_compute_refuses_changed_frozen_config():
+    from app.services.ema_trend import replay
+    config = EmaTrendConfig()
+    with pytest.raises(ValueError, match="REPLAY_CONFIG_HASH_MISMATCH"):
+        replay._compute("alice", "run", {"config": config.model_dump(mode="json"),
+                                         "config_hash": "unmatched"})
+
+
+def test_replay_export_never_exposes_lease_token():
+    _queued_replay_for_recovery(status="RUNNING", lease_token="private-worker-token")
+    exported = snapshot.export("alice")
+    assert len(exported["runs"]) == 1
+    assert "lease_token" not in exported["runs"][0]
