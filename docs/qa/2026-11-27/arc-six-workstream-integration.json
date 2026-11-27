@@ -1,7 +1,7 @@
 {
   "base": "e9267fcd3eff94bdcf296929af8acd90c6c83276",
   "source_heads": {
-    "867": "9c5b65a1bbf3699362f9fce0dcd5357cd8bd541e",
+    "867": "2d7c30a042145b00a5b25432ef04f9d38d206c0a",
     "868": "04cbc9e57350cd2d44a5432bfa2e88ea19106f7e",
     "869": "e0d22c8d0382ea2f2c426d4dd14c40b756002491",
     "870": "531ce2602d93dc99a5316a2b5eb5a36897618afd",
@@ -11,23 +11,23 @@
   "source_paths": [
     {
       "path": "backend/app/services/kite_engine/state.py",
-      "sha": "7a8f3436678ec76c86857a212c52c2ae66a49b6f",
-      "source": "9c5b65a1bbf3699362f9fce0dcd5357cd8bd541e"
+      "sha": "e992228809ee32254b0626718232a34f901e8107",
+      "source": "2d7c30a042145b00a5b25432ef04f9d38d206c0a"
     },
     {
       "path": "backend/tests/services/test_kite_engine_risk_persistence.py",
-      "sha": "b020818b67c9dc24390db3fd28c2f464e002c05d",
-      "source": "9c5b65a1bbf3699362f9fce0dcd5357cd8bd541e"
+      "sha": "9977460d24e84a9af736f64f90bb9bc5926046ed",
+      "source": "2d7c30a042145b00a5b25432ef04f9d38d206c0a"
     },
     {
       "path": "docs/qa/2026-11-27/arc-breaker-concurrency-verification.md",
       "sha": "77ede14c77c8c4319c793ff90b776db4d92960a2",
-      "source": "9c5b65a1bbf3699362f9fce0dcd5357cd8bd541e"
+      "source": "2d7c30a042145b00a5b25432ef04f9d38d206c0a"
     },
     {
       "path": "docs/qa/2026-11-27/arc-breaker-readback-verification.md",
       "sha": "d127a20e673f83f3f8574e3de71cc01c454f2022",
-      "source": "9c5b65a1bbf3699362f9fce0dcd5357cd8bd541e"
+      "source": "2d7c30a042145b00a5b25432ef04f9d38d206c0a"
     },
     {
       "path": "backend/app/engines/snapback/intraday_economics.py",
@@ -248,6 +248,11 @@
       "path": "docs/qa/2026-11-27/gamma-nonnumeric-volume-verification.md",
       "sha": "08070f1e7d00e32aace51ed9f5c391188d402fd1",
       "source": "531ce2602d93dc99a5316a2b5eb5a36897618afd"
+    },
+    {
+      "path": "docs/qa/2026-11-27/arc-breaker-unchanged-assessment-verification.md",
+      "sha": "8a4b6f9621ff651903d6395463ed24011b9176e3",
+      "source": "2d7c30a042145b00a5b25432ef04f9d38d206c0a"
     }
   ],
   "overlap": "docs/ai/pending-tracking-updates.md",

@@ -540,3 +540,48 @@ def test_missing_warm_breaker_reports_unknown(uid):
     status = state.drawdown_status(uid)
     assert status["state"] == "unknown"
     assert status["storage_ok"] is False
+
+@pytest.mark.parametrize("fault", ["error", "delete", "halt"])
+def test_unchanged_assessment_rechecks_durable_snapshot(uid, monkeypatch, fault):
+    from app.services.simulation import halt
+    seen = []
+    monkeypatch.setattr(halt, "engage_kill_switch", lambda user, reason: seen.append(user))
+    assert state.drawdown_multiplier(uid, 1_000_000.0) == (1.0, "clear")
+    key = f"kite_engine_drawdown_{uid}"
+    original = db.get_config_strict
+    reads = 0
+
+    def read(k, default=""):
+        nonlocal reads
+        if k == key:
+            reads += 1
+            if reads == 2:
+                if fault == "error":
+                    raise OSError("read-back unavailable")
+                if fault == "delete":
+                    return None
+                return json.dumps({"peak": 1_000_000.0, "equity": 800_000.0,
+                                   "state": "halt", "updated_ms": 123})
+        return original(k, default)
+
+    monkeypatch.setattr(state.db, "get_config_strict", read)
+    assert state.drawdown_multiplier(uid, 1_000_000.0) == (0.0, "storage_unavailable")
+    assert seen == [uid]
+
+
+def test_failed_reset_threshold_write_is_retried_even_if_cache_unchanged(uid, monkeypatch):
+    from app.services.simulation import halt
+    monkeypatch.setattr(halt, "engage_kill_switch", lambda *args: None)
+    assert state.drawdown_multiplier(uid, 1_000_000.0) == (1.0, "clear")
+    original = state._compare_and_set_breaker
+
+    def fail(*args):
+        raise OSError("unavailable")
+
+    monkeypatch.setattr(state, "_compare_and_set_breaker", fail)
+    assert state.drawdown_multiplier(uid, 800_000.0) == (0.0, "storage_unavailable")
+    monkeypatch.setattr(state, "_compare_and_set_breaker", original)
+    assert state.drawdown_multiplier(uid, 990_000.0) == (0.0, "reset")
+    assert state.drawdown_status(uid)["state"] == "reset"
+    _restart(uid)
+    assert state.drawdown_multiplier(uid, 990_000.0) == (0.0, "reset")
