@@ -5,7 +5,8 @@ import { k } from '../../../styles/kiteUI';
 
 type PaperPosition = { token: number; symbol: string; signal_sequence: number; phase: string; reason: string | null; entry: string | null; entry_cap: string; last_bid: string | null; high_water: string | null; desired_stop: string | null; trail_distance: string | null; net_point_floor: string | null; target: string; last_quote_ms: number | null };
 type PaperProbability = { plan_digest:string;source_fingerprint:string;last_evidence_day:string;expires:string;floor:string;minimum_known:number;side_probability:Record<string,string>;side_known:Record<string,number>;calibrated:false;live_eligible:false };
-type Runtime = { paper_probability?:PaperProbability|null; signals: number; rejected: number; active_paths: number; reserved_positions: number; net_inr: string; halted: boolean; admissions: number; last_sequence: number | null; policy?: { mode: string; protect_net_point: boolean; max_deceleration?: string | null }; ranking?: { window_ms: number; recent_candidates: {token:number;symbol:string;score:string;age_ms:number}[] } | null; diagnostics?: Record<string, number>; exit_reasons?: Record<string, number>; positions?: PaperPosition[] };
+type SessionCapital = {initial_inr:string;prior_net_inr:string;opening_inr:string;daily_loss_limit_inr:string;prior_sessions:number};
+type Runtime = { session_capital?:SessionCapital|null; paper_probability?:PaperProbability|null; signals: number; rejected: number; active_paths: number; reserved_positions: number; net_inr: string; halted: boolean; admissions: number; last_sequence: number | null; policy?: { mode: string; protect_net_point: boolean; max_deceleration?: string | null }; ranking?: { window_ms: number; recent_candidates: {token:number;symbol:string;score:string;age_ms:number}[] } | null; diagnostics?: Record<string, number>; exit_reasons?: Record<string, number>; positions?: PaperPosition[] };
 type Capture = { started: boolean; connected?: boolean; dropped?: number; buffered?: number };
 type Status = { phase: string; mode: 'PAPER'; live_execution: false; configured: boolean; run: string | null; error?: string | null; runtime: Runtime | null; capture: Capture | null };
 type Event = { kind: string; token: number; symbol?: string; signal_sequence: number; status?: string; reason?: string; entry?: string; exit?: string; entry_cap?: string; initial_stop?: string; target?: string; net_inr?: string | null };
@@ -55,6 +56,18 @@ export function ApexBoard() {
     <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(120px,1fr))',gap:8,marginBottom:12}}>
       {cards.map(([label,value])=><div key={label} style={{border:'1px solid '+k.border,padding:9,minWidth:0}}><div style={{color:k.dim,fontSize:11}}>{label}</div><strong style={{fontSize:16}}>{value}</strong></div>)}
     </div>
+    {rt?.session_capital&&<section aria-label="Paper capital accounting" style={{border:'1px solid '+k.border,padding:10,marginBottom:12}}>
+      <h3 style={{fontSize:13,margin:'0 0 8px'}}>Paper capital · {rt.session_capital.prior_sessions} prior sessions</h3>
+      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(110px,1fr))',gap:8}}>
+        {[
+          ['Initial experiment budget',money(rt.session_capital.initial_inr)],
+          ['Carried realized P&L',money(rt.session_capital.prior_net_inr)],
+          ['Opening session capital',money(rt.session_capital.opening_inr)],
+          ['Effective daily loss limit',money(rt.session_capital.daily_loss_limit_inr)]
+        ].map(([label,value])=><div key={label}><div style={{color:k.dim}}>{label}</div><strong>{value}</strong></div>)}
+      </div>
+      <p style={{color:k.dim,marginBottom:0}}>Persisted opening values, not current free capital or broker balance. Cumulative gains cannot increase the initial budget. Reserved exposure and current-session losses reduce admission capacity separately.</p>
+    </section>}
     {rt&&<section aria-label="Paper position management" style={{border:'1px solid '+k.border,padding:10,marginBottom:12}}>
       <h3 style={{fontSize:13,margin:'0 0 8px'}}>Paper position management</h3>
       {rt.positions?.length?rt.positions.map(p=><article key={p.token+':'+p.signal_sequence} style={{border:'1px solid '+k.border,padding:9,marginBottom:8}}>
