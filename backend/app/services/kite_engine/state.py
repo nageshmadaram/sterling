@@ -571,6 +571,20 @@ def record_realized_pnl_once(
                 _, event_account, order_id = pieces
                 if account_id and account_id != event_account:
                     raise ValueError("realized_pnl_event_account_conflict")
+                prefix = f"broker-fees:{event_account}:{order_id}:"
+                if conn.execute("""SELECT 1 FROM kite_realized_pnl_events
+                    WHERE uid<>? AND (event_key=? OR substr(event_key,1,?)=?) LIMIT 1""",
+                    (user,key,len(prefix),prefix)).fetchone():
+                    raise ValueError("gamma_exit_event_owner_conflict")
+                # A durable canonical order link, when available, must name
+                # this Gamma owner and a SELL, never another strategy's exit.
+                intents = conn.execute("""SELECT uid,strategy_id,side FROM kite_order_intents
+                    WHERE account_id=? AND order_id=? LIMIT 2""",
+                    (event_account,order_id)).fetchall()
+                if intents and (len(intents)!=1 or
+                        (intents[0]["uid"],intents[0]["strategy_id"],intents[0]["side"])
+                        !=(user,"gamma_move","SELL")):
+                    raise ValueError("gamma_exit_event_order_conflict")
                 if conn.execute("""SELECT 1 FROM kite_execution_increments
                     WHERE account_id=? AND order_id=? LIMIT 1""",
                     (event_account, order_id)).fetchone():
