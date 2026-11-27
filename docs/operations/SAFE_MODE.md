@@ -151,6 +151,11 @@ The originating process may retire its own marker only after a successful
 SQLite reopen and a durable SAFE_MODE engagement. Other processes cannot
 automatically retire an abandoned incident. A marker is not a live authorization
 record, and protective exits remain permitted.
+If marker retirement cannot be verified after reopening SQLite, the local
+admission block is retained and reopening is retried with backoff. An ambiguous
+retirement (for example, a failed directory sync after unlink) still requires
+operator investigation; a missing marker is not automatically treated as a
+successful retirement.
 
 If a process dies with a pending marker, preserve the marker and database
 evidence. Keep SAFE_MODE and the durable execution halt engaged, stop all

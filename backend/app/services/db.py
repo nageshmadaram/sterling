@@ -943,6 +943,7 @@ def _storage_recovered(expected_epoch: int | None = None) -> None:
             log.critical("database reopened but durable SAFE_MODE remains unverified; keeping storage halt")
             _schedule_reopen(float(had.get("next_retry_s") or STORAGE_RETRY_INITIAL_S))
             return
+    retirement_failed = False
     with _storage_lock:
         # A newer failure or overlapping recovery must not be cleared by the
         # result of an older reopen attempt.
@@ -956,10 +957,17 @@ def _storage_recovered(expected_epoch: int | None = None) -> None:
                 # Cannot certify marker retirement. Keep local fault; a restart
                 # must still respect any surviving independent marker.
                 log.critical("independent storage fault witness could not be retired: %s", witness_exc)
-                return
-            _storage_fault_epoch += 1
-        _storage_fault.clear()
-        timer, _retry_timer = _retry_timer, None
+                retirement_failed = True
+            else:
+                _storage_fault_epoch += 1
+        if not retirement_failed:
+            _storage_fault.clear()
+            timer, _retry_timer = _retry_timer, None
+    if retirement_failed:
+        # The running timer has already fired. Re-arm outside the non-reentrant
+        # storage lock rather than silently abandoning the recovery sequence.
+        _schedule_reopen(float(had.get("next_retry_s") or STORAGE_RETRY_INITIAL_S))
+        return
     if timer is not None:
         timer.cancel()
     if had:
