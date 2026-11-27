@@ -554,23 +554,27 @@ def resume_safe_mode(
         return {**before.as_dict(), "resumed": False, "already_normal": True,
                 "resumed_by": None, "resumed_at": None}
 
-    try:
-        if not service.path.exists():
-            # A missing file is "never initialised, or deleted". Only a person can
-            # tell which, so the same acknowledgement as any investigated trigger.
-            if not acknowledge_investigation:
-                raise SafeModeResumeRefused(
-                    "the safety state file is missing; confirm you have checked the "
-                    "system and send acknowledge_investigation=true"
-                )
-            after = service.initialise(operator_ack=True, note=note)
-        else:
-            from app.services.safe_mode import SafeModeError
+    from app.services.safe_mode import SafeModeError
 
-            try:
+    try:
+        try:
+            if not service.path.exists():
+                # A missing file is "never initialised, or deleted". Only a person can
+                # tell which, so the same acknowledgement as any investigated trigger.
+                if not acknowledge_investigation:
+                    raise SafeModeResumeRefused(
+                        "the safety state file is missing; confirm you have checked the "
+                        "system and send acknowledge_investigation=true"
+                    )
+                after = service.initialise(operator_ack=True, note=note)
+            else:
                 after = service.release(operator_ack=bool(acknowledge_investigation), note=note)
-            except SafeModeError as exc:
-                raise SafeModeResumeRefused(str(exc)) from exc
+        except SafeModeError as exc:
+            raise SafeModeResumeRefused(str(exc)) from exc
+        # Another writer may have engaged SAFE_MODE during missing-file recovery.
+        # Never audit a successful release when the returned state is still blocked.
+        if after.active:
+            raise SafeModeResumeRefused("SAFE_MODE remains engaged; review current safety conditions")
     except SafeModeResumeRefused:
         _audit(service, {
             "event": "SAFE_MODE_RESUME_REFUSED", "actor": actor, "reason": reason,
