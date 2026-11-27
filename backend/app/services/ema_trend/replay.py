@@ -14,7 +14,7 @@ from app.engines.ema_trend.contracts import Bar
 from app.engines.ema_trend.dataset import pair_manifest
 from app.engines.ema_trend.config import PROFILES
 from . import repository as repo, config_store
-from .provenance import source_identity
+from .provenance import replay_execution_identity as source_identity
 
 log = logging.getLogger(__name__)
 _tasks: dict[str, asyncio.Task] = {}
@@ -26,6 +26,7 @@ MAX_LOCAL_JOBS = 2
 
 def _claim(uid: str, ident: str, token: str) -> dict | None:
     """Claim pending or expired work under one durable write transaction."""
+    source = source_identity()["runtime_source_sha256"]
     with repo.transaction() as conn:
         row = repo._load(conn, uid, "run", ident)
         if row is None or row["status"] not in {"QUEUED", "RUNNING"}:
@@ -33,7 +34,6 @@ def _claim(uid: str, ident: str, token: str) -> dict | None:
         now = repo.now_ms()
         if row["status"] == "RUNNING" and row.get("lease_until_ms", 0) > now:
             return None
-        source = source_identity()["runtime_source_sha256"]
         if row.get("execution_source_sha256") != source:
             repo._put(conn, uid, "run", ident, {
                 **row, "status": "FAILED", "error": "REPLAY_SOURCE_CHANGED_OR_UNVERIFIED",
@@ -99,6 +99,8 @@ def cancel(uid: str, ident: str) -> dict:
 def _compute(uid: str, ident: str, row: dict) -> dict:
     from app.engines.ema_trend.backtest import run_replay
     config = EmaTrendConfig.model_validate(row["config"])
+    if row.get("config_hash") != config.config_hash:
+        raise ValueError("REPLAY_CONFIG_HASH_MISMATCH")
     bars = [Bar.model_validate(b) for b in row["bars"]]
     context = [Bar.model_validate(b) for b in row["context_bars"]]
     manifest = pair_manifest(row["symbol"], PROFILES[row["mode"]].signal_minutes,
@@ -120,7 +122,14 @@ async def _run(uid: str, ident: str):
         while not work.done():
             await asyncio.wait({work}, timeout=HEARTBEAT_SECONDS)
             if not work.done() and owned:
-                owned = await run_blocking(_heartbeat, uid, ident, token)
+                try:
+                    owned = await run_blocking(_heartbeat, uid, ident, token)
+                except Exception:
+                    # Unknown lease renewal is not an execution failure. Keep
+                    # the local CPU slot until computation drains, but never
+                    # publish after losing positive ownership evidence.
+                    owned = False
+                    log.exception("EMA replay lease renewal unavailable: %s", ident)
             # A cancelled/fenced worker still holds its local slot until its
             # pure computation ends. Its result cannot be published.
         result = work.result()
@@ -133,9 +142,10 @@ async def _run(uid: str, ident: str):
         # No terminal write; a still-owned attempt is recoverable after expiry.
         raise
     except Exception as exc:
-        await run_blocking(_finish, uid, ident, token, {
-            "status": "FAILED", "error": str(exc),
-        })
+        if owned:
+            await run_blocking(_finish, uid, ident, token, {
+                "status": "FAILED", "error": str(exc),
+            })
     finally:
         if not work.done():
             work.cancel()
@@ -207,6 +217,7 @@ def start(uid: str, symbol: str, mode: str, bars: list[Bar], context_bars: list[
     document = {"status":"QUEUED","mode":mode,"symbol":symbol,
         "instrument":instrument_meta,
         "config":cfg.model_dump(mode="json"),"config_revision":expected_config_revision,
+        "config_hash":cfg.config_hash,
         "bars":[b.model_dump(mode="json") for b in bars],
         "context_bars":[b.model_dump(mode="json") for b in context_bars],
         "dataset_manifest":pair_manifest(symbol,PROFILES[mode].signal_minutes,PROFILES[mode].context_minutes,bars,context_bars),
@@ -220,3 +231,49 @@ def start(uid: str, symbol: str, mode: str, bars: list[Bar], context_bars: list[
         _schedule(uid, ident)
     return row
 
+
+
+def retry(uid: str, ident: str) -> dict:
+    """Create one idempotent child of a failed/cancelled immutable run.
+
+    Do not reset a terminal row or replay old inputs under changed code.
+    Explicit resubmission is required if the execution fingerprint changed.
+    """
+    from .original_policy import require_original
+    repo.owner(uid)
+    source = source_identity()["runtime_source_sha256"]
+    with repo.transaction() as conn:
+        parent = repo._load(conn, uid, "run", ident)
+        if parent is None:
+            raise repo.NotFound("run not found")
+        require_original(parent["mode"])
+        if parent["status"] not in {"FAILED", "CANCELLED"}:
+            raise repo.Conflict("REPLAY_RETRY_REQUIRES_TERMINAL_FAILURE")
+        if parent.get("execution_source_sha256") != source:
+            raise repo.Conflict("REPLAY_SOURCE_CHANGED_RESUBMIT_REQUIRED")
+        required = ("config", "config_hash", "config_revision", "bars", "context_bars",
+                    "dataset_manifest", "symbol", "mode")
+        if any(key not in parent for key in required):
+            raise repo.Conflict("REPLAY_FROZEN_INPUTS_UNAVAILABLE")
+        child_id = stable_id(uid, "replay_retry", ident, parent["revision"], source)
+        child = repo._load(conn, uid, "run", child_id)
+        if child is not None:
+            return child
+        document = {key: parent[key] for key in required}
+        document.update(instrument=parent.get("instrument"), status="QUEUED",
+                        tenant_kind="REPLAY", live_capable=False, attempts=0,
+                        execution_source_sha256=source, retry_of=ident,
+                        retry_of_revision=parent["revision"])
+        return repo._put(conn, uid, "run", child_id, document, 0)
+
+
+async def recovery_loop() -> None:
+    """Recovery must not wait for unrelated broker/tenant management I/O."""
+    while True:
+        try:
+            await recover()
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("EMA replay recovery failed")
+        await asyncio.sleep(10)
