@@ -10,6 +10,8 @@ import json
 import logging
 from math import isclose
 from datetime import datetime
+from uuid import uuid4
+from app.core.async_work import run_blocking
 from app.services import db
 from app.core.quantities import exact_quantity
 from app.services.broker_charge_evidence import binding, charge_quote_total, positive_price
@@ -35,6 +37,11 @@ def _jobs(uid: str, account: str) -> list[dict]:
                 AND q.uid=f.uid AND q.order_id=f.order_id)
             ORDER BY f.id""", (uid, account, day)).fetchall()
         for row in rows:
+            days = conn.execute("""SELECT DISTINCT day_iso FROM kite_execution_increments
+                WHERE uid=? AND account_id=? AND order_id=?""",
+                (uid,account,row["order_id"])).fetchall()
+            if len(days)!=1 or days[0]["day_iso"]!=day:
+                raise ValueError("cross_day_fee_requires_dated_evidence")
             quantity=exact_quantity(row["cumulative_quantity"])
             if not quantity:
                 raise ValueError("invalid_fee_quantity")
@@ -45,8 +52,8 @@ def _jobs(uid: str, account: str) -> list[dict]:
         # Include Gamma entry charges as well as exit charges. These executions
         # deliberately do not enter the shared cost-basis ledger.
         rows = conn.execute("SELECT * FROM kite_order_intents WHERE uid=? AND account_id=? "
-                            "AND strategy_id='gamma_move' AND observed_quantity>0 AND created_ms>=?",
-                            (uid, account, start)).fetchall()
+                            "AND strategy_id='gamma_move' AND observed_quantity>0 AND (created_ms>=? OR updated_ms>=?)",
+                            (uid, account, start, start)).fetchall()
         for row in rows:
             oid = str(row["order_id"] or "")
             if not oid:
@@ -65,6 +72,10 @@ def _jobs(uid: str, account: str) -> list[dict]:
                         or not isfinite(settled["pnl"]) or settled["pnl"] > 0):
                     raise ValueError("gamma_fee_watermark_history_invalid")
                 continue
+            if row["created_ms"] < start:
+                # An updated journal row is not proof of a new same-day fill.
+                # No application of today's calculator to a prior-day order.
+                raise ValueError("cross_day_gamma_fee_requires_dated_evidence")
             payload = json.loads(row["payload_json"] or "{}")
             jobs[oid] = dict(order_id=oid, exchange=row["exchange"], tradingsymbol=row["symbol"],
                 transaction_type=row["side"], quantity=row["observed_quantity"],
@@ -103,6 +114,28 @@ def admission_blocker(uid: str, account_id: str) -> tuple[str, str]:
         return "broker_fees_unreadable", f"Broker fee accounting cannot be established: {type(exc).__name__}"
 
 
+def _write_fault(key: str, value: str) -> None:
+    with db.connection() as conn:
+        conn.execute("PRAGMA synchronous=FULL")
+        if conn.execute("PRAGMA synchronous").fetchone()[0]!=2:
+            raise RuntimeError("fee_fault_full_sync_unavailable")
+        conn.execute("BEGIN IMMEDIATE")
+        conn.execute("INSERT OR REPLACE INTO system_config(key,value) VALUES (?,?)",(key,value))
+
+
+def _clear_fault_if_unchanged(key: str, observed: str) -> bool:
+    """An older successful refresh cannot clear a newer failure receipt."""
+    if not observed:
+        return False
+    with db.connection() as conn:
+        conn.execute("PRAGMA synchronous=FULL")
+        if conn.execute("PRAGMA synchronous").fetchone()[0]!=2:
+            raise RuntimeError("fee_fault_full_sync_unavailable")
+        conn.execute("BEGIN IMMEDIATE")
+        return conn.execute("UPDATE system_config SET value='' WHERE key=? AND value=?",
+                            (key,observed)).rowcount==1
+
+
 async def refresh(client, uid: str, account_id: str) -> None:
     identity = binding(client)
     if identity[:2] != (False, account_id):
@@ -110,10 +143,14 @@ async def refresh(client, uid: str, account_id: str) -> None:
     charges = getattr(client, "order_charges", None)
     if not callable(charges):
         return
+    fault_key = f"fee_reconciliation_fault:{uid}:{account_id}"
     try:
-        jobs = _jobs(uid, account_id)
+        observed_fault = await run_blocking(db.get_config_strict,fault_key)
+        refresh_day = fill_ledger.ist_today()
+        jobs = await run_blocking(_jobs,uid,account_id)
         if not jobs:
-            db.set_config_strict(f"fee_reconciliation_fault:{uid}:{account_id}", "")
+            if binding(client)==identity and fill_ledger.ist_today()==refresh_day:
+                await run_blocking(_clear_fault_if_unchanged,fault_key,observed_fault)
             return
         orders = None
         for job in jobs:
@@ -168,24 +205,30 @@ async def refresh(client, uid: str, account_id: str) -> None:
             body.update(variety="regular", order_type="MARKET", quantity=quantity, average_price=price)
             if binding(client) != identity:
                 raise ValueError("fee_account_binding_changed")
+            if job["day"] != refresh_day or fill_ledger.ist_today() != refresh_day:
+                raise ValueError("fee_session_changed")
             quote = await charges([body])
             if binding(client) != identity:
                 raise ValueError("fee_account_binding_changed")
+            if fill_ledger.ist_today() != refresh_day:
+                raise ValueError("fee_session_changed")
             total = charge_quote_total(quote, body)
             if total is None:
                 continue
             if job["ledger"]:
-                if fill_ledger.apply_fees(account_id=account_id, uid=uid, symbol=job["tradingsymbol"],
+                if await run_blocking(fill_ledger.apply_fees,account_id=account_id, uid=uid, symbol=job["tradingsymbol"],
                     order_id=oid, fees=total, source="broker_calculated", expected_quantity=quantity,
                     expected_value=job["cumulative_value"]) is None:
                     raise ValueError("fee_ledger_order_disappeared")
             else:
                 from app.services.gamma_fee_settlement import settle
-                settle(uid, account_id, body, job["day"], total)
-        db.set_config_strict(f"fee_reconciliation_fault:{uid}:{account_id}", "")
+                await run_blocking(settle,uid,account_id,body,job["day"],total)
+        if (binding(client)==identity and fill_ledger.ist_today()==refresh_day
+                and not await run_blocking(_jobs,uid,account_id)):
+            await run_blocking(_clear_fault_if_unchanged,fault_key,observed_fault)
     except Exception as exc:
         log.error("Broker fee reconciliation remains pending for %s/%s: %s", uid, account_id, exc)
         try:
-            db.set_config_strict(f"fee_reconciliation_fault:{uid}:{account_id}", type(exc).__name__)
+            await run_blocking(_write_fault,fault_key,f"{type(exc).__name__}:{uuid4().hex}")
         except Exception as persistence_exc:
             log.critical("Fee reconciliation fault persistence failed: %s", persistence_exc)
