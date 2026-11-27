@@ -214,7 +214,7 @@ def test_missing_source_database_fails_closed(tmp_path):
         )
 
 
-def test_pruning_keeps_14_latest_daily_backups_and_weekly_history(tmp_path):
+def test_age_based_pruning_preserves_every_historical_backup(tmp_path):
     root = tmp_path / "backups"
     root.mkdir()
 
@@ -263,8 +263,11 @@ def test_pruning_keeps_14_latest_daily_backups_and_weekly_history(tmp_path):
     ]
     assert len(older_remaining) >= 1
 
-    # Function should explicitly report what it removed.
-    assert result.removed_count > 0
+    # No age-based deletion is allowed, even for old unique snapshots.
+    assert len(remaining) == 78
+    assert result.removed_count == 0
+    assert result.removed == []
+    assert set(result.kept) == remaining_names
 
 
 def test_backup_never_modifies_source_database(tmp_path):
