@@ -4,7 +4,7 @@ from decimal import Decimal as D
 
 import pytest
 
-from app.engines.pointguard.scanner import Contract, Snapshot, assess, rank
+from app.engines.apex.scanner import Contract, Snapshot, assess, rank
 
 
 def fixtures():

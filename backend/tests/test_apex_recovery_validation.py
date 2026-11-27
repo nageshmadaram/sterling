@@ -2,8 +2,8 @@ from datetime import date
 from decimal import Decimal as D
 import pytest
 
-from app.engines.pointguard.journal import Journal
-from app.engines.pointguard.validation import Trial, summarize, holdout
+from app.engines.apex.journal import Journal
+from app.engines.apex.validation import Trial, summarize, holdout
 
 
 def config(day="2026-11-27"):

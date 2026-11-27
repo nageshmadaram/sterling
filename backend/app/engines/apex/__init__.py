@@ -1,4 +1,4 @@
-"""Pure PointGuard price-policy primitives; no broker or strategy registration.
+"""Pure Apex price-policy primitives; no broker or strategy registration.
 
 Inputs must come from a separately validated, quantity-executable quote adapter.
 A milestone or desired stop is not a fill or broker-acknowledged protection.

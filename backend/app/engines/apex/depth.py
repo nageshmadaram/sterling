@@ -1,4 +1,4 @@
-"""Quantity-aware quote validation for PointGuard research; no order side effects."""
+"""Quantity-aware quote validation for Apex research; no order side effects."""
 from dataclasses import dataclass
 from decimal import Decimal
 

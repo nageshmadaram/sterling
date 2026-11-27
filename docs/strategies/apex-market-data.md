@@ -2,9 +2,7 @@
 
 The strategy remains **paper only**. The canonical product and API name is Sterling Apex (`/api/v1/apex`).
 The legacy `/api/v1/pointguard` route shares the same worker and authentication
-and is retained for compatibility, but omitted from the API schema. Internal
-Python module paths and journal formats remain unchanged pending a tested
-migration. No new data subscription or broker order endpoint is introduced.
+and is retained for compatibility, but omitted from the API schema. Internal Python module paths and test filenames now use Apex; journal formats remain unchanged. No new data subscription or broker order endpoint is introduced.
 
 ## Configuration
 
@@ -52,7 +50,7 @@ additional market-data entitlement is assumed.
 Run from the backend environment:
 
 ```sh
-python -m pytest -q tests/test_pointguard_market_data.py tests/test_pointguard_universe.py
+python -m pytest -q tests/test_apex_market_data.py tests/test_apex_universe.py
 ```
 
 Then run the complete focused Apex test set and the frontend build.

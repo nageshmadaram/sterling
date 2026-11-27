@@ -3,12 +3,12 @@ from decimal import Decimal as D
 
 import pytest
 
-from app.engines.pointguard import PricePlan
-from app.engines.pointguard.momentum import Observation, features
-from app.engines.pointguard.entry import Rules, evaluate, continuation
-from app.engines.pointguard.labels import Mark, Outcome, first_passage
-from test_pointguard_scanner import fixtures
-from app.engines.pointguard.scanner import assess
+from app.engines.apex import PricePlan
+from app.engines.apex.momentum import Observation, features
+from app.engines.apex.entry import Rules, evaluate, continuation
+from app.engines.apex.labels import Mark, Outcome, first_passage
+from test_apex_scanner import fixtures
+from app.engines.apex.scanner import assess
 
 
 def tape():
@@ -72,7 +72,7 @@ def test_first_passage_and_censoring():
     assert label([Mark(200,D("10"),2),Mark(300,D("10"),2),Mark(400,D("10.2"),2)]).outcome is Outcome.TIMEOUT
 
 def test_pipeline_binds_features_to_current_snapshot():
-    from app.engines.pointguard.pipeline import evaluate_snapshot
+    from app.engines.apex.pipeline import evaluate_snapshot
     c, s, args = fixtures()
     s = replace(s, received_ms=300, tick={**s.tick, "volume_traded": 400})
     args["now_ms"] = 310
@@ -84,8 +84,8 @@ def test_pipeline_binds_features_to_current_snapshot():
         evaluate_snapshot(c, s, rows, rules, max_gap_ms=150, **args)
 
 def test_evidence_does_not_hide_missing_data():
-    from app.engines.pointguard.evidence import summarize
-    from app.engines.pointguard.labels import Label
+    from app.engines.apex.evidence import summarize
+    from app.engines.apex.labels import Label
     empty = summarize([])
     assert empty.observed_rate is None
     assert empty.worst_case_rate is None

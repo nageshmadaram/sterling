@@ -12,13 +12,13 @@ from decimal import Decimal
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from app.engines.pointguard.entry import Rules
-from app.engines.pointguard.journal import Journal
-from app.engines.pointguard.risk import Risk
-from app.engines.pointguard.runtime import Runtime, Settings
-from app.engines.pointguard.scanner import Contract
-from app.engines.pointguard.universe import discover
-from app.engines.pointguard.market_data import prepare
+from app.engines.apex.entry import Rules
+from app.engines.apex.journal import Journal
+from app.engines.apex.risk import Risk
+from app.engines.apex.runtime import Runtime, Settings
+from app.engines.apex.scanner import Contract
+from app.engines.apex.universe import discover
+from app.engines.apex.market_data import prepare
 from app.services.exchanges.kite import ticker_manager as ticker
 from app.services.kite_engine.market_hours import session_phase
 
@@ -152,7 +152,7 @@ async def start(owner):
         run = await asyncio.to_thread(journal.create_run,owner,account,cfg)
         tokens = sorted(set(rt.contracts)|set(rt.stocks.values()))
         try:
-            await ticker.start_pointguard_capture(owner,account,tokens)
+            await ticker.start_apex_capture(owner,account,tokens)
         except BaseException:
             await asyncio.to_thread(journal.close,run,owner,account,"FAILED")
             raise
@@ -174,13 +174,13 @@ async def _run(owner,state):
             await asyncio.to_thread(j.event,run,owner,account,str(counter),event)
     try:
         while not state["stop"].is_set():
-            health = ticker.pointguard_capture_status(owner,account)
+            health = ticker.apex_capture_status(owner,account)
             if not health.get("started"):
                 raise RuntimeError("capture ended or account changed")
             now = datetime.now(IST)
             if now.date() != rt.s.session_date:
                 break
-            frames = ticker.drain_pointguard_capture(owner,account)
+            frames = ticker.drain_apex_capture(owner,account)
             if frames:
                 await asyncio.to_thread(j.append,run,owner,account,frames)
                 events = []
@@ -214,7 +214,7 @@ async def _run(owner,state):
             terminal = "FAILED"
             state["error"] = "journal_finalization_failed"
         try:
-            await ticker.stop_pointguard_capture(owner,account)
+            await ticker.stop_apex_capture(owner,account)
         except Exception:
             terminal = "FAILED"
             state["error"] = "capture_cleanup_failed"
@@ -230,7 +230,7 @@ def status(owner):
     return {"phase":state["phase"],"mode":"PAPER","live_execution":False,
             "configured":True,"run":state["run"],"error":state["error"],
             "runtime":state["runtime"].status(),
-            "capture":ticker.pointguard_capture_status(owner,state["account"])}
+            "capture":ticker.apex_capture_status(owner,state["account"])}
 
 
 async def report(owner):

@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 import pytest
 
-from app.engines.pointguard.market_data import prepare, quote_spot
+from app.engines.apex.market_data import prepare, quote_spot
 
 NOW = datetime(2026,11,27,10,0,tzinfo=ZoneInfo("Asia/Kolkata"))
 

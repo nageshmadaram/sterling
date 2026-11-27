@@ -1,8 +1,8 @@
 """Apex naming migration must preserve one authenticated paper worker."""
 import pytest
 
-from app.api.v1.endpoints.pointguard import apex_router, router
-from app.services import pointguard_worker as worker
+from app.api.v1.endpoints.apex import apex_router, router
+from app.services import apex_worker as worker
 
 
 @pytest.mark.parametrize("suffix", ["CONFIG", "DB"])

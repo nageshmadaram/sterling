@@ -1,7 +1,7 @@
-"""Focused regression cases for PointGuard pure price policy."""
+"""Focused regression cases for Apex pure price policy."""
 from decimal import Decimal as D
 import pytest
-from app.engines.pointguard import PricePlan
+from app.engines.apex import PricePlan
 
 def plan():
     return PricePlan(D("10"), D("0.05"), D("9"))

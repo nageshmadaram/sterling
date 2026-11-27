@@ -15,7 +15,7 @@ import time
 from typing import Dict, List, Optional, Set, Tuple
 
 from app.core.logging import get_logger
-from app.engines.pointguard.capture import Capture
+from app.engines.apex.capture import Capture
 from app.services.simulation import identity as _sim_identity
 
 from . import accounts as _accounts
@@ -30,19 +30,19 @@ _lifecycle_locks: Dict[str, asyncio.Lock] = {}
 
 # Explicitly started research-only capture; no order routes or implicit
 # subscriptions. Account identity is checked before every callback/drain.
-_pointguard_captures: Dict[str, Tuple[str, Capture]] = {}
-_POINTGUARD_OWNER = "pointguard-research"
+_apex_captures: Dict[str, Tuple[str, Capture]] = {}
+_APEX_OWNER = "apex-research"
 
 
-def _pointguard_transition(user_id: str, account_id: Optional[str], connected: bool) -> None:
-    binding = _pointguard_captures.get(user_id)
+def _apex_transition(user_id: str, account_id: Optional[str], connected: bool) -> None:
+    binding = _apex_captures.get(user_id)
     if binding is not None and account_id == binding[0]:
         binding[1].transition(connected)
 
 
-def _pointguard_ingress(user_id: str, account_id: Optional[str], ticks: List[dict],
+def _apex_ingress(user_id: str, account_id: Optional[str], ticks: List[dict],
                         received_ms: int, unix_ms: int) -> None:
-    binding = _pointguard_captures.get(user_id)
+    binding = _apex_captures.get(user_id)
     if binding is not None and account_id == binding[0]:
         binding[1].push(ticks, received_ms=received_ms, unix_ms=unix_ms)
 
@@ -152,7 +152,7 @@ def _make_status_broadcaster(user_id: str, *, account_id: Optional[str] = None):
     async def _publish(_status: dict) -> None:
         if account_id is not None and not _stream_matches_active_account(user_id, account_id):
             return
-        _pointguard_transition(user_id, account_id, bool(_status.get("connected")))
+        _apex_transition(user_id, account_id, bool(_status.get("connected")))
         await publish_stream_status(user_id)
     return _publish
 
@@ -279,10 +279,10 @@ def _make_broadcaster(user_id: str, *, account_id: Optional[str] = None):
             return
         # Opt-in bounded memory only; never block live protection with research I/O.
         try:
-            _pointguard_ingress(user_id, account_id, ticks, received_ms, unix_ms)
+            _apex_ingress(user_id, account_id, ticks, received_ms, unix_ms)
         except Exception:
-            _pointguard_transition(user_id, account_id, False)
-            log.exception("PointGuard capture invalidated for %s", user_id)
+            _apex_transition(user_id, account_id, False)
+            log.exception("Apex capture invalidated for %s", user_id)
         # Feed the tick-driven exit monitor FIRST (C/D) — a trail breach must
         # trigger a server-side exit regardless of whether any UI is listening.
         try:
@@ -446,7 +446,7 @@ async def _ensure_unlocked(user_id: str) -> Optional[KiteTicker]:
         # Same account, new Kite session (the daily re-login). Keep the ticker and
         # its subscription set; only the credentials change.
         log.warning("KiteTicker for %s: Kite session rotated — adopting the new token", user_id)
-        _pointguard_transition(user_id, account_id, False)
+        _apex_transition(user_id, account_id, False)
         await existing.update_credentials(acct.api_key, acct.access_token)
 
     if existing and existing.is_active:
@@ -513,14 +513,14 @@ async def subscribe(user_id: str, tokens: List[int], mode: str = K.MODE_QUOTE,
     return {"ok": True, **ticker.status()}
 
 
-async def start_pointguard_capture(user_id: str, account_id: str,
+async def start_apex_capture(user_id: str, account_id: str,
                                   tokens: List[int], capacity: int = 4096) -> dict:
     """Start an explicit account-scoped research buffer on the existing socket."""
     if _sim_identity.is_sim_uid(user_id):
         raise ValueError("capture requires the real feed owner")
     capture = Capture(tokens, capacity)
     async with _lifecycle_locks.setdefault(user_id, asyncio.Lock()):
-        if user_id in _pointguard_captures:
+        if user_id in _apex_captures:
             raise ValueError("capture already started")
         acct = _accounts.get_active(user_id)
         if (not acct or not acct.connected or acct.is_paper or
@@ -530,46 +530,46 @@ async def start_pointguard_capture(user_id: str, account_id: str,
         if ticker is None or not _stream_matches_active_account(user_id, account_id):
             raise ValueError("Kite feed unavailable")
         capture.transition(ticker.connected)
-        _pointguard_captures[user_id] = (account_id, capture)
+        _apex_captures[user_id] = (account_id, capture)
         for t in capture.tokens:
-            _owners.setdefault((user_id, t), set()).add(_POINTGUARD_OWNER)
+            _owners.setdefault((user_id, t), set()).add(_APEX_OWNER)
         try:
             await ticker.subscribe(sorted(capture.tokens), K.MODE_FULL)
             if not _stream_matches_active_account(user_id, account_id):
                 raise ValueError("Kite account changed during capture start")
         except BaseException:
-            _pointguard_captures.pop(user_id, None)
+            _apex_captures.pop(user_id, None)
             capture.transition(False)
-            await release(user_id, sorted(capture.tokens), _POINTGUARD_OWNER)
+            await release(user_id, sorted(capture.tokens), _APEX_OWNER)
             raise
         return capture.status()
 
 
-def pointguard_capture_status(user_id: str, account_id: str) -> dict:
-    binding = _pointguard_captures.get(user_id)
+def apex_capture_status(user_id: str, account_id: str) -> dict:
+    binding = _apex_captures.get(user_id)
     if not binding or binding[0] != account_id or not _stream_matches_active_account(user_id, account_id):
         return {"started": False}
     return {"started": True, **binding[1].status()}
 
 
-def drain_pointguard_capture(user_id: str, account_id: str):
-    binding = _pointguard_captures.get(user_id)
+def drain_apex_capture(user_id: str, account_id: str):
+    binding = _apex_captures.get(user_id)
     if not binding or binding[0] != account_id or not _stream_matches_active_account(user_id, account_id):
         raise ValueError("capture account mismatch or inactive capture")
     return binding[1].drain()
 
 
-async def stop_pointguard_capture(user_id: str, account_id: str) -> dict:
+async def stop_apex_capture(user_id: str, account_id: str) -> dict:
     async with _lifecycle_locks.setdefault(user_id, asyncio.Lock()):
-        binding = _pointguard_captures.get(user_id)
+        binding = _apex_captures.get(user_id)
         if binding is None:
             return {"started": False}
         if binding[0] != account_id or not _stream_matches_active_account(user_id, account_id):
             raise ValueError("capture account mismatch")
-        _pointguard_captures.pop(user_id, None)
+        _apex_captures.pop(user_id, None)
         capture = binding[1]
         capture.transition(False)
-        await release(user_id, sorted(capture.tokens), _POINTGUARD_OWNER)
+        await release(user_id, sorted(capture.tokens), _APEX_OWNER)
         return {"started": False, "discarded_buffered": capture.status()["buffered"]}
 
 
@@ -653,7 +653,7 @@ async def stop(user_id: str) -> dict:
 
 async def _stop_unlocked(user_id: str) -> dict:
     """Stop a ticker while its lifecycle lock is already held."""
-    binding = _pointguard_captures.pop(user_id, None)
+    binding = _apex_captures.pop(user_id, None)
     if binding is not None:
         binding[1].transition(False)
     ticker = _tickers.pop(user_id, None)
@@ -803,8 +803,8 @@ def clear() -> None:
     _tickers.clear()
     _ticker_accounts.clear()
     _lifecycle_locks.clear()
-    for _, capture in _pointguard_captures.values():
+    for _, capture in _apex_captures.values():
         capture.transition(False)
-    _pointguard_captures.clear()
+    _apex_captures.clear()
     _owners.clear()
     _cancel_simulation_feed()

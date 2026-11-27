@@ -1,7 +1,7 @@
 """Authenticated Sterling Apex paper control. No live execution endpoint."""
 from fastapi import APIRouter, Depends, HTTPException
 from app.core.auth import UserContext, require_admin
-from app.services import pointguard_worker as worker
+from app.services import apex_worker as worker
 
 _paper_routes = APIRouter()
 
