@@ -179,10 +179,10 @@ def test_initial_breaker_write_failure_refuses_new_entries(uid, monkeypatch):
     monkeypatch.setattr(halt, "engage_kill_switch", lambda user, reason: seen.append(user))
     original = state._compare_and_set_breaker
 
-    def fail_write(key, expected, value):
+    def fail_write(key, expected, value, *authority):
         if key == f"kite_engine_drawdown_{uid}":
             raise OSError("disk full")
-        return original(key, expected, value)
+        return original(key, expected, value, *authority)
 
     monkeypatch.setattr(state, "_compare_and_set_breaker", fail_write)
     assert state.drawdown_multiplier(uid, 1_000_000.0) == (0.0, "storage_unavailable")
@@ -197,10 +197,10 @@ def test_halt_write_failure_blocks_and_requests_durable_kill_switch(uid, monkeyp
     monkeypatch.setattr(halt, "engage_kill_switch", lambda user, reason: seen.append(user))
     original = state._compare_and_set_breaker
 
-    def fail_write(key, expected, value):
+    def fail_write(key, expected, value, *authority):
         if key == f"kite_engine_drawdown_{uid}":
             raise OSError("storage fault while halting")
-        return original(key, expected, value)
+        return original(key, expected, value, *authority)
 
     monkeypatch.setattr(state, "_compare_and_set_breaker", fail_write)
     assert state.drawdown_multiplier(uid, 880_000.0) == (0.0, "storage_unavailable")
@@ -213,10 +213,10 @@ def test_admin_reset_failed_persistence_never_reports_success(uid, monkeypatch):
     state.drawdown_multiplier(uid, 880_000.0)
     original = state._compare_and_set_breaker
 
-    def fail_write(key, expected, value):
+    def fail_write(key, expected, value, *authority):
         if key == f"kite_engine_drawdown_{uid}":
             raise OSError("write refused")
-        return original(key, expected, value)
+        return original(key, expected, value, *authority)
 
     monkeypatch.setattr(state, "_compare_and_set_breaker", fail_write)
     with pytest.raises(state.BreakerStorageError, match="reset could not be verified"):
@@ -292,9 +292,9 @@ def test_admin_reset_must_read_back_the_new_peak(uid, monkeypatch):
     original_write = state._compare_and_set_breaker
     written = False
 
-    def write(key, expected, value):
+    def write(key, expected, value, *authority):
         nonlocal written
-        original_write(key, expected, value)
+        original_write(key, expected, value, *authority)
         written = True
 
     monkeypatch.setattr(state, "_compare_and_set_breaker", write)
@@ -441,10 +441,10 @@ def test_initial_breaker_requires_verified_readback(uid, monkeypatch, failure):
     key = f"kite_engine_drawdown_{uid}"
     written = False
 
-    def write_then_fault(k, expected, value):
+    def write_then_fault(k, expected, value, *authority):
         nonlocal written
         if k != key or failure != "stale":
-            original_write(k, expected, value)
+            original_write(k, expected, value, *authority)
         if k == key:
             written = True
 
@@ -476,9 +476,9 @@ def test_unconfirmed_peak_or_halt_update_blocks_new_entries(uid, monkeypatch, ne
     original_write = state._compare_and_set_breaker
     key = f"kite_engine_drawdown_{uid}"
 
-    def silently_lose_write(k, expected, value):
+    def silently_lose_write(k, expected, value, *authority):
         if k != key:
-            original_write(k, expected, value)
+            original_write(k, expected, value, *authority)
 
     monkeypatch.setattr(state, "_compare_and_set_breaker", silently_lose_write)
     assert state.drawdown_multiplier(uid, next_equity) == (
@@ -500,10 +500,10 @@ def test_stale_worker_cannot_overwrite_concurrent_durable_halt(uid, monkeypatch,
     competing = json.dumps({"peak": 1_000_000.0, "equity": 880_000.0,
                             "state": "halt", "updated_ms": 123})
 
-    def race(k, expected, value):
+    def race(k, expected, value, *authority):
         if k == key:
             db.set_config_strict(k, competing)
-        original(k, expected, value)
+        original(k, expected, value, *authority)
 
     monkeypatch.setattr(state, "_compare_and_set_breaker", race)
     assert state.drawdown_multiplier(uid, 600_000.0) == (0.0, "storage_unavailable")
@@ -524,10 +524,10 @@ def test_admin_reset_cannot_overwrite_concurrent_peak(uid, monkeypatch):
     competing = json.dumps({"peak": 1_200_000.0, "equity": 1_200_000.0,
                             "state": "clear", "updated_ms": 123})
 
-    def race(k, expected, value):
+    def race(k, expected, value, *authority):
         if k == key:
             db.set_config_strict(k, competing)
-        original(k, expected, value)
+        original(k, expected, value, *authority)
 
     monkeypatch.setattr(state, "_compare_and_set_breaker", race)
     with pytest.raises(state.BreakerStorageError, match="reset could not be verified"):
@@ -707,9 +707,9 @@ def test_initialization_marker_race_refuses_absent_record(uid, monkeypatch):
     key = state._BREAKER_KEY.format(uid=uid)
     original = state._compare_and_set_breaker
 
-    def race(k, expected, payload):
+    def race(k, expected, payload, *authority):
         db.set_config_strict(marker, "1")
-        original(k, expected, payload)
+        original(k, expected, payload, *authority)
 
     monkeypatch.setattr(state, "_compare_and_set_breaker", race)
     assert state.drawdown_multiplier(uid, 1_000_000.0) == (0.0, "storage_unavailable")
@@ -869,3 +869,78 @@ def test_enrolled_legacy_record_adopts_external_requirement(uid, tmp_path, monke
     _restart(uid)
     assert state.drawdown_multiplier(uid, 1_000_000.0) == (1.0, "clear")
     assert db.get_config_strict(marker) == "external-v1"
+
+@pytest.mark.parametrize("operation", ["write", "unchanged", "reset"])
+def test_witness_requirement_downgrade_during_assessment_blocks(uid, tmp_path, monkeypatch, operation):
+    from app.services.kite_engine import drawdown_witness
+    from app.services.simulation import halt
+
+    monkeypatch.setattr(halt, "engage_kill_switch", lambda *args: None)
+    monkeypatch.setenv(drawdown_witness.ENV_KEY, str(tmp_path))
+    key = state._BREAKER_KEY.format(uid=uid)
+    marker = state._BREAKER_INITIALIZED_KEY.format(uid=uid)
+    drawdown_witness.enroll(tmp_path, key, None)
+    assert state.drawdown_multiplier(uid, 1_000_000.0) == (1.0, "clear")
+    saved = db.get_config_strict(key)
+
+    def downgrade():
+        db.set_config_strict(marker, "1")
+        monkeypatch.delenv(drawdown_witness.ENV_KEY)
+
+    if operation == "unchanged":
+        original = db.get_config_strict
+        calls = 0
+
+        def read(k, default=""):
+            nonlocal calls
+            if k == marker:
+                calls += 1
+                if calls == 2:
+                    downgrade()
+            return original(k, default)
+
+        monkeypatch.setattr(db, "get_config_strict", read)
+        assert state.drawdown_multiplier(uid, 1_000_000.0) == (0.0, "storage_unavailable")
+    else:
+        original = state._compare_and_set_breaker
+
+        def race(k, expected, value, *authority):
+            downgrade()
+            return original(k, expected, value, *authority)
+
+        monkeypatch.setattr(state, "_compare_and_set_breaker", race)
+        if operation == "reset":
+            with pytest.raises(state.BreakerStorageError):
+                state.reset_drawdown_breaker(uid, 1_100_000.0)
+        else:
+            assert state.drawdown_multiplier(uid, 1_100_000.0) == (0.0, "storage_unavailable")
+    assert db.get_config_strict(key) == saved
+    drawdown_witness.verify(tmp_path, key, saved)
+
+
+def test_witness_root_change_during_write_blocks(uid, tmp_path, monkeypatch):
+    from app.services.kite_engine import drawdown_witness
+    from app.services.simulation import halt
+
+    monkeypatch.setattr(halt, "engage_kill_switch", lambda *args: None)
+    root = tmp_path / "first"
+    root.mkdir()
+    other = tmp_path / "other"
+    other.mkdir()
+    key = state._BREAKER_KEY.format(uid=uid)
+    monkeypatch.setenv(drawdown_witness.ENV_KEY, str(root))
+    drawdown_witness.enroll(root, key, None)
+    assert state.drawdown_multiplier(uid, 1_000_000.0) == (1.0, "clear")
+    saved = db.get_config_strict(key)
+    drawdown_witness.enroll(other, key, saved)
+    original = state._compare_and_set_breaker
+
+    def race(k, expected, value, *authority):
+        monkeypatch.setenv(drawdown_witness.ENV_KEY, str(other))
+        return original(k, expected, value, *authority)
+
+    monkeypatch.setattr(state, "_compare_and_set_breaker", race)
+    assert state.drawdown_multiplier(uid, 1_100_000.0) == (0.0, "storage_unavailable")
+    assert db.get_config_strict(key) == saved
+    drawdown_witness.verify(root, key, saved)
+    drawdown_witness.verify(other, key, saved)

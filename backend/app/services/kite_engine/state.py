@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from typing import Deque, Dict, List, Set
 import json
 from math import isfinite
+from pathlib import Path
 
 from app.engines.analytics.correlation import CorrelationTracker
 from app.engines.risk.circuit_breaker import CircuitBreakerConfig, DrawdownCircuitBreaker
@@ -258,7 +259,7 @@ def _validate_permissive_breaker_state(peak: float, equity: float, saved_state: 
 
 
 def _load_breaker(uid: str, portfolio_value: float, *,
-                  require_existing: bool = False) -> tuple[DrawdownCircuitBreaker, str | None]:
+                  require_existing: bool = False) -> tuple[DrawdownCircuitBreaker, str | None, str | None, Path | None]:
     # Only an ABSENT record may initialize a new peak. Corrupt or unreadable
     # records are not equivalent to no record: forgetting the prior HALT/peak
     # would allow additional live exposure after a restart.
@@ -299,12 +300,13 @@ def _load_breaker(uid: str, portfolio_value: float, *,
         # is the explicit release of this latch.
         if saved_state in {"halt", "reset"}:
             brk._manual_halt = True
-        return brk, raw
+        return brk, raw, marker, root
     except Exception as exc:  # noqa: BLE001 - refuse exposure if any state is unreadable
         raise BreakerStorageError("drawdown breaker record unreadable") from exc
 
 
-def _compare_and_set_breaker(key: str, expected: str | None, payload: str) -> None:
+def _compare_and_set_breaker(key: str, expected: str | None, payload: str,
+                             expected_marker: str | None, expected_root: Path | None) -> None:
     """Reject stale writes under the same SQLite transaction as the update."""
     if not db.is_available():
         raise RuntimeError("drawdown breaker database unavailable")
@@ -322,7 +324,11 @@ def _compare_and_set_breaker(key: str, expected: str | None, payload: str) -> No
         marker = _BREAKER_INITIALIZED_KEY.format(uid=key.removeprefix("kite_engine_drawdown_"))
         witness = conn.execute("SELECT value FROM system_config WHERE key=?", (marker,)).fetchone()
         previous_marker = witness["value"] if witness is not None else None
+        if previous_marker != expected_marker:
+            raise ValueError("drawdown breaker initialization marker changed during assessment")
         root = _breaker_witness_root(previous_marker)
+        if root != expected_root:
+            raise ValueError("drawdown witness configuration changed during assessment")
         if witness is not None and expected is None:
             raise ValueError("previously initialized persisted breaker is missing")
         conn.execute("INSERT OR REPLACE INTO system_config (key,value) VALUES (?,?)", (key, payload))
@@ -335,14 +341,15 @@ def _compare_and_set_breaker(key: str, expected: str | None, payload: str) -> No
 
 
 def _persist_breaker(uid: str, brk: DrawdownCircuitBreaker,
-                     portfolio_value: float, *, expected_raw: str | None) -> str:
+                     portfolio_value: float, *, expected_raw: str | None,
+                     expected_marker: str | None, expected_root: Path | None) -> str:
     payload = json.dumps({
         "peak": brk.peak, "state": brk.state.value, "equity": portfolio_value,
         "updated_ms": int(time.time() * 1000),
     })
     try:
         key = _BREAKER_KEY.format(uid=uid)
-        _compare_and_set_breaker(key, expected_raw, payload)
+        _compare_and_set_breaker(key, expected_raw, payload, expected_marker, expected_root)
         # A successful write call is insufficient if the record is absent,
         # stale, or unreadable on immediate read-back. Do not admit exposure
         # until the exact durable safety state has been observed.
@@ -350,9 +357,10 @@ def _persist_breaker(uid: str, brk: DrawdownCircuitBreaker,
             raise ValueError("drawdown breaker write could not be verified")
         marker = db.get_config_strict(_BREAKER_INITIALIZED_KEY.format(uid=uid), default=None)
         root = _breaker_witness_root(marker, require_existing=True)
+        required_marker = _BREAKER_EXTERNAL_MARKER if expected_root is not None else "1"
+        if marker != required_marker or root != expected_root:
+            raise ValueError("drawdown witness requirement could not be verified")
         if root is not None:
-            if marker != _BREAKER_EXTERNAL_MARKER:
-                raise ValueError("external witness requirement could not be verified")
             drawdown_witness.verify(root, key, payload)
         return payload
     except Exception as exc:  # noqa: BLE001 - caller MUST block new entries
@@ -404,7 +412,8 @@ def _drawdown_multiplier_locked(uid: str, portfolio_value: float) -> tuple:
         # Read the durable record at EACH new-entry assessment, even if the
         # in-process multiplier is unchanged. A cache hit must never mask a
         # subsequently corrupted/deleted peak or an unreadable trading DB.
-        persisted, expected_raw = _load_breaker(uid, portfolio_value, require_existing=not fresh)
+        persisted, expected_raw, expected_marker, expected_root = _load_breaker(
+            uid, portfolio_value, require_existing=not fresh)
         if fresh:
             brk = persisted
         else:
@@ -425,7 +434,8 @@ def _drawdown_multiplier_locked(uid: str, portfolio_value: float) -> tuple:
                 or brk.peak != persisted.peak
                 or (expected_raw is not None
                     and json.loads(expected_raw)["state"] != st.value)):
-            _persist_breaker(uid, brk, portfolio_value, expected_raw=expected_raw)
+            _persist_breaker(uid, brk, portfolio_value, expected_raw=expected_raw,
+                             expected_marker=expected_marker, expected_root=expected_root)
         else:
             # Even an unchanged assessment must not accept a stale snapshot
             # if another process has replaced or deleted the durable record.
@@ -434,6 +444,8 @@ def _drawdown_multiplier_locked(uid: str, portfolio_value: float) -> tuple:
                     raise ValueError("drawdown breaker changed during assessment")
                 marker = db.get_config_strict(_BREAKER_INITIALIZED_KEY.format(uid=uid), default=None)
                 root = _breaker_witness_root(marker, require_existing=True)
+                if marker != expected_marker or root != expected_root:
+                    raise ValueError("drawdown witness requirement changed during assessment")
                 if root is not None:
                     if marker != _BREAKER_EXTERNAL_MARKER:
                         raise ValueError("independent witness adoption requires a fresh assessment")
@@ -494,7 +506,10 @@ def _reset_drawdown_breaker_locked(uid: str, equity: float) -> dict:
     # the unconfirmed reset cannot re-enable entries after restart.
     try:
         expected_raw = db.get_config_strict(_BREAKER_KEY.format(uid=uid), default=None)
-        payload = _persist_breaker(uid, brk, equity, expected_raw=expected_raw)
+        expected_marker = db.get_config_strict(_BREAKER_INITIALIZED_KEY.format(uid=uid), default=None)
+        expected_root = _breaker_witness_root(expected_marker, require_existing=uid in _breakers)
+        payload = _persist_breaker(uid, brk, equity, expected_raw=expected_raw,
+                                   expected_marker=expected_marker, expected_root=expected_root)
         stored = db.get_config_strict(_BREAKER_KEY.format(uid=uid), default=None)
         if stored != payload:
             raise ValueError("saved breaker differs from the verified reset payload")
