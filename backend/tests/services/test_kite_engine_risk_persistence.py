@@ -35,6 +35,9 @@ def uid():
     for key in (f"kite_engine_config_{u}", f"kite_engine_risk_infra_migrated_{u}",
                 f"kite_engine_drawdown_{u}"):
         db.set_config(key, "")
+    with db.connection() as conn:
+        conn.execute("DELETE FROM system_config WHERE key=?",
+                     (state._BREAKER_INITIALIZED_KEY.format(uid=u),))
 
 
 def _restart(u: str) -> None:
@@ -662,3 +665,84 @@ def test_consistent_or_latched_breaker_preserves_existing_recovery_policy(
     status = state.drawdown_status(uid)
     assert status["state"] == saved_state and status["storage_ok"] is True
     assert state.drawdown_multiplier(uid, 1_000_000.0) == expected
+
+
+def test_cold_restart_missing_initialized_breaker_fails_closed(uid, monkeypatch):
+    from app.services.simulation import halt
+    seen = []
+    monkeypatch.setattr(halt, "engage_kill_switch", lambda user, reason: seen.append(user))
+    key = state._BREAKER_KEY.format(uid=uid)
+    marker = state._BREAKER_INITIALIZED_KEY.format(uid=uid)
+    assert state.drawdown_multiplier(uid, 1_000_000.0) == (1.0, "clear")
+    assert db.get_config_strict(marker) == "1"
+    assert state.drawdown_multiplier(uid, 800_000.0)[0] == 0.0
+    with db.connection() as conn:
+        conn.execute("DELETE FROM system_config WHERE key=?", (key,))
+    _restart(uid)
+
+    assert state.drawdown_status(uid)["state"] == "unknown"
+    assert state.drawdown_multiplier(uid, 800_000.0) == (0.0, "storage_unavailable")
+    assert db.get_config_strict(key, default=None) is None
+    assert db.get_config_strict(marker) == "1"
+    assert seen == [uid]
+
+
+def test_valid_legacy_breaker_backfills_initialization_witness(uid):
+    key = state._BREAKER_KEY.format(uid=uid)
+    marker = state._BREAKER_INITIALIZED_KEY.format(uid=uid)
+    db.set_config_strict(key, json.dumps({"peak": 1_000_000.0, "equity": 800_000.0,
+                                         "state": "halt", "updated_ms": 123}))
+    assert db.get_config_strict(marker, default=None) is None
+    _restart(uid)
+    assert state.drawdown_multiplier(uid, 1_000_000.0) == (0.0, "reset")
+    assert db.get_config_strict(marker) == "1"
+    assert state.drawdown_status(uid)["peak"] == 1_000_000.0
+
+
+def test_initialization_marker_race_refuses_absent_record(uid, monkeypatch):
+    from app.services.simulation import halt
+    seen = []
+    monkeypatch.setattr(halt, "engage_kill_switch", lambda user, reason: seen.append(user))
+    marker = state._BREAKER_INITIALIZED_KEY.format(uid=uid)
+    key = state._BREAKER_KEY.format(uid=uid)
+    original = state._compare_and_set_breaker
+
+    def race(k, expected, payload):
+        db.set_config_strict(marker, "1")
+        original(k, expected, payload)
+
+    monkeypatch.setattr(state, "_compare_and_set_breaker", race)
+    assert state.drawdown_multiplier(uid, 1_000_000.0) == (0.0, "storage_unavailable")
+    assert db.get_config_strict(key, default=None) is None
+    assert seen == [uid]
+
+
+def test_unverified_initialization_marker_blocks_first_entry(uid, monkeypatch):
+    from app.services.simulation import halt
+    seen = []
+    monkeypatch.setattr(halt, "engage_kill_switch", lambda user, reason: seen.append(user))
+    marker = state._BREAKER_INITIALIZED_KEY.format(uid=uid)
+    original = db.get_config_strict
+
+    def unreadable_marker(key, default=""):
+        if key == marker and original(key, default=None) is not None:
+            return None
+        return original(key, default)
+
+    monkeypatch.setattr(state.db, "get_config_strict", unreadable_marker)
+    assert state.drawdown_multiplier(uid, 1_000_000.0) == (0.0, "storage_unavailable")
+    assert uid not in state._breakers
+    assert seen == [uid]
+
+
+def test_admin_reset_cannot_silently_reseed_deleted_initialized_breaker(uid, monkeypatch):
+    from app.services.simulation import halt
+    monkeypatch.setattr(halt, "engage_kill_switch", lambda *args: None)
+    assert state.drawdown_multiplier(uid, 1_000_000.0) == (1.0, "clear")
+    key = state._BREAKER_KEY.format(uid=uid)
+    with db.connection() as conn:
+        conn.execute("DELETE FROM system_config WHERE key=?", (key,))
+    _restart(uid)
+    with pytest.raises(state.BreakerStorageError, match="reset could not be verified"):
+        state.reset_drawdown_breaker(uid, 800_000.0)
+    assert db.get_config_strict(key, default=None) is None
