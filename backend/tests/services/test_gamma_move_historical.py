@@ -437,3 +437,22 @@ def test_historical_option_rejects_malformed_ohlcv():
     row = _row(datetime(2026, 10, 5, 9, 15, tzinfo=IST), high=90.0)
     with pytest.raises(ValueError, match="HISTORICAL_OPTION_OHLCV_INVALID"):
         replay._historical_option_bars([row], 1, replay._clock_ms(DAY, "09:16"))
+
+@pytest.mark.parametrize("field", [1, 2, 3, 4, 5])
+@pytest.mark.parametrize("bad", [None, True, False])
+def test_closed_historical_option_rejects_missing_or_boolean_ohlcv(field, bad):
+    ts = datetime(2026, 10, 5, 9, 15, tzinfo=IST)
+    row = _row(ts)
+    row[field] = bad
+    with pytest.raises(ValueError, match="HISTORICAL_OPTION_CANDLE_INVALID"):
+        replay._historical_option_bars([row], 1, replay._clock_ms(DAY, "09:16"))
+
+
+def test_closed_dict_option_volume_must_be_observed():
+    ts = datetime(2026, 10, 5, 9, 15, tzinfo=IST)
+    row = dict(date=ts.isoformat(), open=100, high=101, low=99, close=100, oi=0)
+    end = replay._clock_ms(DAY, "09:16")
+    with pytest.raises(ValueError, match="HISTORICAL_OPTION_CANDLE_INVALID"):
+        replay._historical_option_bars([row], 1, end)
+    bars = replay._historical_option_bars([dict(row, volume=0)], 1, end)
+    assert len(bars) == 1 and bars[0].volume == 0 and bars[0].oi == 0
