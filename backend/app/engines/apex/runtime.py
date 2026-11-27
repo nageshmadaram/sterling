@@ -4,7 +4,7 @@ No broker execution authority. The caller supplies a verified universe and
 exchange-session admission. Missing quotes censor rather than fabricate fills.
 """
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 
@@ -13,7 +13,7 @@ from .adaptive_trail import VolatilityTrail
 from .feed import pair
 from .momentum import features
 from .labels import Mark, first_passage
-from .paper import Policy, Quote, Result, Status, replay
+from .paper import Execution, Policy, Quote
 from .risk import Risk
 from .scanner import assess
 
@@ -58,6 +58,13 @@ class Settings:
                       self.volatility_trail,self.protect_net_point)
 
 
+@dataclass
+class ActivePath:
+    execution: Execution
+    sequence: int
+    quotes: list[Quote] = field(default_factory=list)
+
+
 class Runtime:
     def __init__(self, contracts, stocks, settings: Settings, risk: Risk):
         self.contracts, self.stocks = dict(contracts), dict(stocks)
@@ -76,13 +83,14 @@ class Runtime:
         self.diagnostics[reason] = self.diagnostics.get(reason,0)+1
 
     def _settle(self, token, result):
-        plan, policy, epoch, start, quotes = self.active.pop(token)
+        path = self.active.pop(token)
+        ex = path.execution
         self.risk.settle(token,result)
         self.exit_reasons[result.reason] = self.exit_reasons.get(result.reason,0)+1
-        label = first_passage(plan, marks=[Mark(q.time_ms,q.sell_vwap,q.epoch) for q in quotes],
-                              entry_ms=start[0], horizon_ms=policy.horizon_ms,
-                              max_gap_ms=policy.max_gap_ms, epoch=epoch)
-        return {"kind":"PAPER_RESULT","token":token,"signal_sequence":start[1],
+        label = first_passage(ex.plan, marks=[Mark(q.time_ms,q.sell_vwap,q.epoch) for q in path.quotes],
+                              entry_ms=ex.signal_ms, horizon_ms=ex.policy.horizon_ms,
+                              max_gap_ms=ex.policy.max_gap_ms, epoch=ex.epoch)
+        return {"kind":"PAPER_RESULT","token":token,"signal_sequence":path.sequence,
                 "status":result.status.value,"reason":result.reason,
                 "target_observation":{"version":1,"outcome":label.outcome.value,
                     "elapsed_ms":label.elapsed_ms,
@@ -93,11 +101,7 @@ class Runtime:
     def interrupt(self, reason):
         events = []
         for token in list(self.active):
-            plan,p,epoch,start,quotes = self.active[token]
-            r = replay(plan,token=token,epoch=epoch,signal_ms=start[0],quotes=quotes,policy=p)
-            if r.reason == "stream_ended":
-                r = Result(r.status,reason,r.entry)
-            events.append(self._settle(token,r))
+            events.append(self._settle(token,self.active[token].execution.finish(reason)))
         self.hist.clear()
         self.spots.clear()
         return events
@@ -158,14 +162,15 @@ class Runtime:
         except (KeyError,ValueError):
             self.hist.pop(token,None)
         if held:
-            plan,p,epoch,start,quotes = self.active[token]
-            if len(quotes) >= s.max_path:
+            path = self.active[token]
+            if len(path.quotes) >= s.max_path:
                 return events+self.interrupt("path_limit")
-            quotes.append(Quote(token,x.epoch,x.received_ms,candidate.depth.buy_vwap,
-                                candidate.depth.sell_vwap,
-                                bool(admit_entries and m is not None and continuation(m))))
-            r = replay(plan,token=token,epoch=epoch,signal_ms=start[0],quotes=quotes,policy=p)
-            if r.reason != "stream_ended":
+            quote = Quote(token,x.epoch,x.received_ms,candidate.depth.buy_vwap,
+                          candidate.depth.sell_vwap,
+                          bool(admit_entries and m is not None and continuation(m)))
+            path.quotes.append(quote)
+            r = path.execution.advance(quote)
+            if r is not None:
                 events.append(self._settle(token,r))
             return events
         if m is None:
@@ -187,7 +192,9 @@ class Runtime:
             self.rejected += 1
             self._count("PORTFOLIO_REJECTED")
             return events
-        self.active[token] = (plan,p,x.epoch,(x.received_ms,frame.sequence),[])
+        self.active[token] = ActivePath(
+            Execution(plan,token=token,epoch=x.epoch,signal_ms=x.received_ms,policy=p),
+            frame.sequence)
         self.signals += 1
         events.append({"kind":"PAPER_SIGNAL","token":token,"symbol":c.symbol,
                        "signal_sequence":frame.sequence,"entry_cap":str(plan.entry),
@@ -210,4 +217,8 @@ class Runtime:
                 "policy":{"mode":"IMMEDIATE_TARGET" if self.s.immediate_target else
                           "VOLATILITY_TRAIL" if self.s.volatility_trail else "FIXED_TRAIL",
                           "protect_net_point":self.s.protect_net_point},
-                "diagnostics":dict(self.diagnostics),"exit_reasons":dict(self.exit_reasons)}
+                "diagnostics":dict(self.diagnostics),"exit_reasons":dict(self.exit_reasons),
+                "positions":[{"token":token,"symbol":self.contracts[token].symbol,
+                              "signal_sequence":path.sequence,
+                              **path.execution.snapshot()}
+                             for token,path in self.active.items()]}

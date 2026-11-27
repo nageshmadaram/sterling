@@ -3,7 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../../utils/api';
 import { k } from '../../../styles/kiteUI';
 
-type Runtime = { signals: number; rejected: number; active_paths: number; reserved_positions: number; net_inr: string; halted: boolean; admissions: number; last_sequence: number | null; policy?: { mode: string; protect_net_point: boolean }; diagnostics?: Record<string, number>; exit_reasons?: Record<string, number> };
+type PaperPosition = { token: number; symbol: string; signal_sequence: number; phase: string; reason: string | null; entry: string | null; entry_cap: string; last_bid: string | null; high_water: string | null; desired_stop: string | null; trail_distance: string | null; net_point_floor: string | null; target: string; last_quote_ms: number | null };
+type Runtime = { signals: number; rejected: number; active_paths: number; reserved_positions: number; net_inr: string; halted: boolean; admissions: number; last_sequence: number | null; policy?: { mode: string; protect_net_point: boolean }; diagnostics?: Record<string, number>; exit_reasons?: Record<string, number>; positions?: PaperPosition[] };
 type Capture = { started: boolean; connected?: boolean; dropped?: number; buffered?: number };
 type Status = { phase: string; mode: 'PAPER'; live_execution: false; configured: boolean; run: string | null; error?: string | null; runtime: Runtime | null; capture: Capture | null };
 type Event = { kind: string; token: number; symbol?: string; signal_sequence: number; status?: string; reason?: string; entry?: string; exit?: string; entry_cap?: string; initial_stop?: string; target?: string; net_inr?: string | null };
@@ -53,6 +54,22 @@ export function ApexBoard() {
     <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(120px,1fr))',gap:8,marginBottom:12}}>
       {cards.map(([label,value])=><div key={label} style={{border:'1px solid '+k.border,padding:9,minWidth:0}}><div style={{color:k.dim,fontSize:11}}>{label}</div><strong style={{fontSize:16}}>{value}</strong></div>)}
     </div>
+    {rt&&<section aria-label="Paper position management" style={{border:'1px solid '+k.border,padding:10,marginBottom:12}}>
+      <h3 style={{fontSize:13,margin:'0 0 8px'}}>Paper position management</h3>
+      {rt.positions?.length?rt.positions.map(p=><article key={p.token+':'+p.signal_sequence} style={{border:'1px solid '+k.border,padding:9,marginBottom:8}}>
+        <div style={{display:'flex',justifyContent:'space-between',flexWrap:'wrap',gap:8}}><strong>{p.symbol}</strong><span>{p.phase.replaceAll('_',' ')}</span></div>
+        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(100px,1fr))',gap:8,marginTop:8}}>
+          {[
+            ['Entry / cap',p.entry??p.entry_cap],['Observed bid',p.last_bid],
+            ['High-water mark',p.high_water],['Desired stop',p.desired_stop],
+            ['Gross target',p.target],['Trail distance',p.trail_distance],
+            ['Net-point floor',p.net_point_floor]
+          ].map(([label,value])=><div key={label}><div style={{color:k.dim}}>{label}</div><strong>{value??'—'}</strong></div>)}
+        </div>
+        <p style={{color:k.dim,marginBottom:0}}>Latest decision: {p.reason?.replaceAll('_',' ')??'Waiting for entry observation'}</p>
+      </article>):<p style={{color:k.dim}}>No active simulated position.</p>}
+      <p style={{color:k.dim,marginBottom:0}}>Stops are desired research levels, not broker orders. Unresolved reservations may remain after a path ends.</p>
+    </section>}
     {rt&&<section aria-label="Strategy decision diagnostics" style={{border:'1px solid '+k.border,padding:10,marginBottom:12}}>
       <h3 style={{fontSize:13,margin:'0 0 8px'}}>Decision intelligence · paper mode</h3>
       <p style={{margin:'0 0 8px'}}>Exit policy: {rt.policy?.mode.replaceAll('_',' ')??'Unknown'} · Net-point protection: {rt.policy?.protect_net_point?'Requested when feasible':'Off'}</p>

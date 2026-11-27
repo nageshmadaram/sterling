@@ -90,93 +90,128 @@ class Result:
     net_inr: Decimal | None = None
 
 
-def replay(plan: PricePlan, *, token: int, epoch: int, signal_ms: int,
-           quotes: Sequence[Quote], policy: Policy) -> Result:
-    """Replay a single decision against subsequent executable depth estimates.
+class Execution:
+    """One causal paper position. Terminal results are absorbing.
 
-    Entry/exit delays are positive. The first eligible quote is used, not the
-    best future quote. Entry is capped; exit is not guaranteed at a stop.
-    The horizon starts at the simulated fill. Any open position without an
-    executable exit stays unresolved and must not enter realized P&L.
+    Each quote is examined once. The bounded rolling trail window is the only
+    quote history needed by this machine. Separate labels may retain a tape.
     """
-    if type(token) is not int or token <= 0 or any(
-        type(v) is not int or v < 0 for v in (epoch, signal_ms)
-    ):
-        raise ValueError("invalid trade identity or clock")
-    p = policy
-    prev = signal_ms
-    entry = None
-    entry_ms = None
-    active = None
-    high = None
-    stop = None
-    pending = None
-    bids = deque(maxlen=p.volatility_trail.window+1 if p.volatility_trail else 1)
-    net_floor = None
+    def __init__(self, plan: PricePlan, *, token: int, epoch: int,
+                 signal_ms: int, policy: Policy):
+        if type(token) is not int or token <= 0 or any(
+                type(v) is not int or v < 0 for v in (epoch, signal_ms)):
+            raise ValueError("invalid trade identity or clock")
+        self.plan, self.token, self.epoch = plan, token, epoch
+        self.signal_ms, self.policy = signal_ms, policy
+        self.prev = signal_ms
+        self.entry = self.entry_ms = self.active = None
+        self.high = self.stop = self.pending = self.net_floor = None
+        self.last_bid = self.distance = self.last_reason = None
+        self.terminal = self.terminal_ms = None
+        self.bids = deque(maxlen=policy.volatility_trail.window+1 if policy.volatility_trail else 1)
 
-    def incomplete(reason):
-        status = Status.NO_FILL if entry is None and reason in CONFIRMED_NONFILL_REASONS else Status.UNRESOLVED
-        return Result(status, reason, entry)
+    def _incomplete(self, reason):
+        status = Status.NO_FILL if self.entry is None and reason in CONFIRMED_NONFILL_REASONS else Status.UNRESOLVED
+        return Result(status, reason, self.entry)
 
-    for q in quotes:
-        if (type(q.token) is not int or q.token != token or
-                type(q.epoch) is not int or q.epoch != epoch or
+    def _end(self, result, clock):
+        self.terminal, self.terminal_ms = result, clock
+        return result
+
+    def finish(self, reason="stream_ended"):
+        """Read the outcome at the current prefix; does not mutate the state."""
+        return self.terminal if self.terminal is not None else self._incomplete(reason)
+
+    def advance(self, q: Quote):
+        """Return None while waiting, otherwise the first terminal result."""
+        if self.terminal is not None:
+            return self.terminal
+        p, plan = self.policy, self.plan
+        if (type(q.token) is not int or q.token != self.token or
+                type(q.epoch) is not int or q.epoch != self.epoch or
                 type(q.time_ms) is not int or
-                not 0 < q.time_ms - prev <= p.max_gap_ms or
+                not 0 < q.time_ms - self.prev <= p.max_gap_ms or
                 type(q.continuation) is not bool):
-            return incomplete("stream_discontinuity")
-        prev = q.time_ms
+            return self._end(self._incomplete("stream_discontinuity"),
+                             q.time_ms if type(q.time_ms) is int else None)
+        self.prev = q.time_ms
         try:
             _positive(q.buy_vwap)
             _positive(q.sell_vwap)
         except ValueError:
-            return incomplete("invalid_depth")
+            return self._end(self._incomplete("invalid_depth"), q.time_ms)
         if q.buy_vwap <= q.sell_vwap:
-            return incomplete("invalid_spread")
-        bids.append(q.sell_vwap)
-        if entry is None:
-            if q.time_ms - signal_ms < p.entry_delay_ms:
-                continue
-            if q.time_ms - signal_ms >= p.horizon_ms:
-                return incomplete("entry_expired")
+            return self._end(self._incomplete("invalid_spread"), q.time_ms)
+        self.bids.append(q.sell_vwap)
+        self.last_bid = q.sell_vwap
+        if self.entry is None:
+            if q.time_ms - self.signal_ms < p.entry_delay_ms:
+                return None
+            if q.time_ms - self.signal_ms >= p.horizon_ms:
+                return self._end(self._incomplete("entry_expired"), q.time_ms)
             simulated = q.buy_vwap + p.adverse_points
             if simulated > p.max_entry_price or not q.continuation:
-                return incomplete("entry_rejected")
+                return self._end(self._incomplete("entry_rejected"), q.time_ms)
             if q.sell_vwap <= plan.initial_stop or simulated <= plan.initial_stop:
-                return incomplete("entry_stop_invalidated")
-            # A worse delayed fill must not silently increase planned risk.
+                return self._end(self._incomplete("entry_stop_invalidated"), q.time_ms)
             if simulated - plan.initial_stop > plan.entry - plan.initial_stop:
-                return incomplete("entry_risk_increased")
-            entry, entry_ms = simulated, q.time_ms
-            active = PricePlan(entry, plan.tick, plan.initial_stop)
-            stop, high = active.initial_stop, q.sell_vwap
+                return self._end(self._incomplete("entry_risk_increased"), q.time_ms)
+            self.entry, self.entry_ms = simulated, q.time_ms
+            self.active = PricePlan(simulated, plan.tick, plan.initial_stop)
+            self.stop, self.high = self.active.initial_stop, q.sell_vwap
             if p.protect_net_point:
-                net_floor = ceil_tick(entry + POINT + p.adverse_points
-                                      + p.round_trip_cost_inr/p.quantity, plan.tick)
-            continue
-        if pending is not None:
-            reason, requested_ms = pending
+                self.net_floor = ceil_tick(simulated + POINT + p.adverse_points
+                                           + p.round_trip_cost_inr/p.quantity, plan.tick)
+            self.last_reason = "entry_simulated"
+            return None
+        if self.pending is not None:
+            reason, requested_ms = self.pending
             if q.time_ms - requested_ms < p.exit_delay_ms:
-                continue
+                return None
             price = q.sell_vwap - p.adverse_points
             if price <= 0:
-                return incomplete("invalid_exit_estimate")
-            points = price - entry
-            return Result(Status.CLOSED, reason, entry, price, points,
-                          points * p.quantity - p.round_trip_cost_inr)
-        high = max(high, q.sell_vwap)
-        distance = p.trail_distance
+                return self._end(self._incomplete("invalid_exit_estimate"), q.time_ms)
+            points = price - self.entry
+            return self._end(Result(Status.CLOSED, reason, self.entry, price, points,
+                                    points*p.quantity-p.round_trip_cost_inr), q.time_ms)
+        self.high = max(self.high, q.sell_vwap)
+        self.distance = p.trail_distance
         if p.volatility_trail is not None:
-            distance = p.volatility_trail.distance(
-                bids, spread=q.buy_vwap-q.sell_vwap, minimum=distance)
-        d = decide(active, executable_bid=q.sell_vwap, high_water=high,
-                   previous_stop=stop, continuation=q.continuation,
-                   expired=q.time_ms - entry_ms >= p.horizon_ms,
-                   trail_distance=distance,
-                   immediate_target=p.immediate_target,
-                   additional_protection_floor=net_floor)
+            self.distance = p.volatility_trail.distance(
+                self.bids, spread=q.buy_vwap-q.sell_vwap, minimum=self.distance)
+        d = decide(self.active, executable_bid=q.sell_vwap, high_water=self.high,
+                   previous_stop=self.stop, continuation=q.continuation,
+                   expired=q.time_ms-self.entry_ms >= p.horizon_ms,
+                   trail_distance=self.distance, immediate_target=p.immediate_target,
+                   additional_protection_floor=self.net_floor)
+        self.last_reason = d.reason
         if d.action == Action.EXIT:
-            pending = (d.reason, q.time_ms)
+            self.pending = (d.reason,q.time_ms)
         elif d.action == Action.AMEND_DESIRED_STOP:
-            stop = d.desired_stop
-    return incomplete("stream_ended")
+            self.stop = d.desired_stop
+        return None
+
+    def snapshot(self):
+        """Observed paper state; not an exchange position or confirmed stop."""
+        phase = (self.terminal.status.value if self.terminal is not None else
+                 "EXIT_PENDING" if self.pending else
+                 "OPEN" if self.entry is not None else "ENTRY_PENDING")
+        values = {"entry":self.entry,"last_bid":self.last_bid,
+                  "high_water":self.high,"desired_stop":self.stop,
+                  "trail_distance":self.distance,"net_point_floor":self.net_floor,
+                  "target":self.active.first_target if self.active is not None else self.plan.first_target,
+                  "entry_cap":self.plan.entry}
+        return {"phase":phase,"reason":self.last_reason,
+                "last_quote_ms":self.prev if self.prev != self.signal_ms else None,
+                **{k:str(v) if v is not None else None for k,v in values.items()}}
+
+
+def replay(plan: PricePlan, *, token: int, epoch: int, signal_ms: int,
+           quotes: Sequence[Quote], policy: Policy) -> Result:
+    """Replay using the same state transition implementation as the worker."""
+    execution = Execution(plan,token=token,epoch=epoch,signal_ms=signal_ms,policy=policy)
+    for q in quotes:
+        result = execution.advance(q)
+        if result is not None:
+            return result
+    return execution.finish()

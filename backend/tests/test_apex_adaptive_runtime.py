@@ -6,7 +6,8 @@ import pytest
 
 from app.engines.apex.adaptive_trail import parse_trail
 from app.engines.apex.entry import Rules
-from app.engines.apex.runtime import Settings, Runtime
+from app.engines.apex.runtime import ActivePath, Settings, Runtime
+from app.engines.apex.paper import Execution
 from app.engines.apex.risk import Risk
 from app.engines.apex import PricePlan
 
@@ -36,7 +37,8 @@ def test_nonadmitted_frame_interrupts_before_paper_fill():
                  settings(),Risk(D("50000"),D("50000"),5))
     plan = PricePlan(D("10"),D(".05"),D("9"))
     assert rt.risk.admit(12,"ABC",D("10100"))
-    rt.active[12] = (plan,rt.s.policy(1000,plan.entry),1,(100,1),[])
+    rt.active[12] = ActivePath(Execution(plan,token=12,epoch=1,signal_ms=100,
+                                        policy=rt.s.policy(1000,plan.entry)),1)
     rt.epoch,rt.last_seq = 1,1
     frame = NS(sequence=2,snapshot=NS(epoch=1,tick={"instrument_token":10}))
     events = rt.consume(frame,admit_entries=False)

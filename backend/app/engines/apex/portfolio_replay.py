@@ -13,7 +13,7 @@ import json
 
 from .experiment import require_same
 
-from .paper import Status, evidence_status, replay
+from .paper import Execution, Status, evidence_status
 from .policy_comparison import Path, Scenario, scenario_policy
 from .risk import Risk
 from .replay_paths import journal_paths
@@ -31,26 +31,15 @@ class Budget:
 
 
 def _resolution(path, policy):
-    """Find the first terminal quote, not the timestamp of the final tape.
-
-    A terminal replay prefix is absorbing. Unknown outcomes retain their
-    reservation and are never treated as profitable or confirmed nonfills.
-    """
-    def run(n):
-        return replay(path.plan, token=path.token, epoch=path.epoch,
-                      signal_ms=path.signal_ms, quotes=path.quotes[:n], policy=policy)
-    result = run(len(path.quotes))
-    if result.reason == "stream_ended":
-        return None, result, False
-    lo, hi = 1, len(path.quotes)
-    while lo < hi:
-        mid = (lo + hi) // 2
-        if run(mid).reason == "stream_ended":
-            lo = mid + 1
-        else:
-            hi = mid
-    known = evidence_status(result.status.value, result.reason) != Status.UNRESOLVED.value
-    return path.quotes[lo-1].time_ms, result, known
+    """Resolve at the first terminal quote in one chronological pass."""
+    execution = Execution(path.plan,token=path.token,epoch=path.epoch,
+                          signal_ms=path.signal_ms,policy=policy)
+    for quote in path.quotes:
+        result = execution.advance(quote)
+        if result is not None:
+            known = evidence_status(result.status.value,result.reason) != Status.UNRESOLVED.value
+            return execution.terminal_ms,result,known
+    return None,execution.finish(),False
 
 
 def simulate(paths, underlyings, scenario: Scenario, budget: Budget, *, sessions=None):
