@@ -114,7 +114,7 @@ export function WorkspaceRouter() {
       try { localStorage.setItem('sterling_current_workspace',current); } catch {}
     }
     const kiteVisible=current==='kite'&&session?.features.kite&&session.visibility?.kite!==false;
-    const title = kiteVisible ? 'KITE' : current === 'kite' ? '' : current === 'tv' ? 'Space TV' : current === 'radio' ? 'Echo Radio' : current === 'administration' ? 'Administration' : current === 'github' ? 'Releases' : '';
+    const title = kiteVisible ? WORKSPACE_NAMES.kite : current === 'kite' ? '' : current === 'tv' ? 'Space TV' : current === 'radio' ? 'Echo Radio' : current === 'administration' ? 'Administration' : current === 'github' ? 'Releases' : '';
     document.title = appearance.interfaceGuidelines && title ? `${title} | ${BRAND_NAME}` : BRAND_NAME;
     if (!appearance.interfaceGuidelines) return;
     const frame = window.requestAnimationFrame(syncBrowserChrome);
