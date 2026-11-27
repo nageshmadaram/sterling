@@ -401,3 +401,61 @@ def test_staging_collision_does_not_remove_foreign_file(tmp_path, monkeypatch):
         witness.advance(tmp_path, key, "old", "new")
     assert stage.read_bytes() == b"not owned by this operation"
     witness.verify(tmp_path, key, "old")
+
+
+@pytest.mark.parametrize("when", ["before", "after"])
+def test_enrollment_refuses_replaced_witness_directory(tmp_path, monkeypatch, when):
+    candidate = tmp_path / "candidate.db"
+    _enrollment_database(candidate)
+    root = tmp_path / "witness"
+    root.mkdir()
+    original = tmp_path / "original"
+    identify = witness._candidate_identity
+    calls = 0
+
+    def swap(path):
+        nonlocal calls
+        calls += 1
+        if calls == (2 if when == "before" else 3):
+            root.rename(original)
+            root.mkdir()
+            if when == "after":
+                # Identical bytes in a different directory must not certify enrollment.
+                target = witness._path(root, "kite_engine_drawdown_a")
+                target.write_bytes(witness._path(original, "kite_engine_drawdown_a").read_bytes())
+        return identify(path)
+
+    monkeypatch.setattr(witness, "_candidate_identity", swap)
+    with pytest.raises(ValueError, match="directory changed"):
+        witness.enroll_candidate(candidate, root, "a")
+    if when == "before":
+        assert not list(root.iterdir()) and not list(original.iterdir())
+    else:
+        assert witness._path(original, "kite_engine_drawdown_a").exists()
+
+
+def test_restore_refuses_identical_witness_directory_replacement(tmp_path, monkeypatch):
+    candidate = tmp_path / "candidate.db"
+    _enrollment_database(candidate)
+    root = tmp_path / "witness"
+    root.mkdir()
+    witness.enroll(root, "kite_engine_drawdown_a", "old")
+    original = tmp_path / "original"
+    identify = witness._candidate_identity
+    calls = 0
+
+    def swap(path):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            root.rename(original)
+            root.mkdir()
+            for entry in original.iterdir():
+                (root / entry.name).write_bytes(entry.read_bytes())
+        return identify(path)
+
+    monkeypatch.setattr(witness, "_candidate_identity", swap)
+    before = candidate.read_bytes()
+    with pytest.raises(ValueError, match="directory changed"):
+        witness.verify_restore_candidate(candidate, root)
+    assert candidate.read_bytes() == before

@@ -86,7 +86,10 @@ Witness creation, digest reads, replacement, and directory synchronization use
 one verified directory descriptor per operation. A final-component directory
 symlink or detected directory replacement is refused; staging cleanup cannot
 be redirected to the replacement directory. This does not authenticate a
-physical mount or prevent changes after the final observation.
+physical mount or prevent changes after the final observation. Offline enrollment
+and restore preflight also retain the original descriptor across database reads,
+fingerprinting and witness checks. Identical witness bytes in a replacement
+directory do not establish continuity of the original directory.
 
 The witness is advanced under the SQLite writer transaction before commit.
 A crash between file replacement and SQLite commit may therefore leave a mismatch
