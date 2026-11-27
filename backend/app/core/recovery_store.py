@@ -248,7 +248,7 @@ def materialize_snapshot(snapshot_id: str, repository: Path, scratch: Path,
             from app.core.backup_manifest import read_backup_manifest, record_restore_proof
             manifest_path = restored / "manifest.json"
             manifest = record_restore_proof(read_backup_manifest(manifest_path), proof)
-            manifest_path.write_text(json.dumps(manifest.as_dict(), indent=2, sort_keys=True) + "\\n")
+            manifest_path.write_text(json.dumps(manifest.as_dict(), indent=2, sort_keys=True) + "\n")
         return {"snapshot_id": snapshot_id, "backup": str(restored),
                 "restore_verified": True}
     except Exception as exc:
