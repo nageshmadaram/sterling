@@ -240,3 +240,33 @@ def test_configured_replay_path_limit(monkeypatch):
     cfg["settings"]["max_path"] = 1
     path, = rp.reconstruct("run",cfg,[event],frames)
     assert len(path.quotes) == 1
+
+
+def test_runtime_does_not_recycle_same_clock_settlement(monkeypatch):
+    from datetime import date
+    from app.engines.apex import runtime as live
+    from app.engines.apex.entry import parse_rules
+    from app.engines.apex.risk import Risk
+    from app.engines.apex.paper import Execution, Quote, Status
+    from app.engines.apex import PricePlan
+    cfg, frames = independent_fixture(monkeypatch)
+    c = rp.Contract(12,"STOCKCE","STOCK","NFO","NFO-OPT","CE",
+                    date(2026,12,29),D("100"),D(".05"),1000)
+    s = live.Settings(date(2026,11,27),parse_rules(cfg["settings"]["rules"]),
+        200,200,200,D("1"),10,10,1000,D("1"),D("0"),D("10"))
+    rt = live.Runtime({12:c},cfg["stock_tokens"],s,Risk(D("100000"),D("100000"),10))
+    for name in ("assess","pair","features","continuation","evaluate"):
+        monkeypatch.setattr(live,name,getattr(rp,name))
+    for f, admitted in frames[:3]:
+        rt.consume(f,admit_entries=admitted)
+    plan = PricePlan(D("10.05"),D(".05"),D("9.55"))
+    ex = Execution(plan,token=99,epoch=1,signal_ms=300,policy=s.policy(1000,plan.entry))
+    assert rt.risk.admit(99,"OTHER",D("10060"))
+    rt.active[99] = live.ActivePath(ex,3)
+    outcome = ex.advance(Quote(99,1,400,D("10.1"),D("10"),True))
+    assert outcome.status is Status.NO_FILL
+    rt._settle(99,outcome)
+    assert rt.last_settlement_ms == 400
+    assert rt.consume(frames[3][0],admit_entries=True) == []
+    assert rt.status()["diagnostics"]["SETTLEMENT_CLOCK_FENCE"] == 1
+    assert rt.status()["signals"] == 0

@@ -90,6 +90,7 @@ class Runtime:
         self.ranking = Ranking(settings.ranking_window_ms) if settings.ranking_window_ms is not None else None
         self.rank_clock = None
         self.episodes = Episodes()
+        self.last_settlement_ms = None
 
     def _count(self, reason):
         self.diagnostics[reason] = self.diagnostics.get(reason,0)+1
@@ -98,6 +99,9 @@ class Runtime:
         path = self.active.pop(token)
         ex = path.execution
         self.risk.settle(token,result)
+        if ex.terminal_ms is not None:
+            self.last_settlement_ms = max(ex.terminal_ms,self.last_settlement_ms
+                if self.last_settlement_ms is not None else ex.terminal_ms)
         self.exit_reasons[result.reason] = self.exit_reasons.get(result.reason,0)+1
         label = first_passage(ex.plan, marks=[Mark(q.time_ms,q.sell_vwap,q.epoch) for q in path.quotes],
                               entry_ms=ex.signal_ms, horizon_ms=ex.policy.horizon_ms,
@@ -237,6 +241,12 @@ class Runtime:
                 self._count(rejection)
                 self.rejected += 1
                 return events
+        # Portfolio replay defers settlement until after all admissions at
+        # that receipt millisecond. Never recycle capacity on the same clock.
+        if self.last_settlement_ms is not None and x.received_ms <= self.last_settlement_ms:
+            self._count("SETTLEMENT_CLOCK_FENCE")
+            self.rejected += 1
+            return events
         plan = decision.hypothetical_plan
         p = s.policy(c.lot_size,plan.entry)
         reserve = plan.entry*c.lot_size+s.round_trip_cost_inr

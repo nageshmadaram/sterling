@@ -42,6 +42,9 @@ fails; those constraints remain mandatory for new opportunities.
 Replay respects the configured path length. New protocol captures need
 a new experiment identity. Forward model source capital must equal the
 tested budget to preserve static opportunity eligibility. This does not
-yet establish exact portfolio equivalence: cross-session capital carry,
-same-clock settlement ordering and policy-dependent interruption scope
-remain distinct and need explicit validation.
+yet establish exact portfolio equivalence: cross-session capital carry
+and policy-dependent interruption scope remain distinct. The worker also
+blocks new admissions at or before the latest terminal settlement receipt
+clock, preventing same-millisecond capital recycling. This matches the
+single-position replay convention; with multiple positions it is more
+conservative than replay. Full integration validation remains required.
