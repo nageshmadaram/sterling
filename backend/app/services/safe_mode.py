@@ -370,7 +370,7 @@ class SafeModeService:
                 raise SafeModeError(
                     "refusing to leave SAFE_MODE while "
                     f"{', '.join(sorted(blocking))} stands; resolve the condition and "
-                    "acknowledge explicitly (sterling-safe-mode off --ack)"
+                    "acknowledge explicitly with a reviewed safety revision"
                 )
 
             # Acknowledgement does not override an active/unknown storage fault.
