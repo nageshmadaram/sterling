@@ -1,3 +1,4 @@
+import {WORKSPACE_NAMES} from '../components/workspaces/workspaceCatalog';
 import {readControlPage} from '../control/navigation';
 import {isControlPreset} from '../styles/controlTheme';
 import {useApplicationSidebarHost} from '../hooks/useApplicationSidebarHost';
@@ -360,7 +361,7 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
               <span className="sterling-brand-text">SterlingHQ</span>
             </button>
           </>}
-          {kiteOnly && <span className="workspace-current workspace-active-name" data-testid="kite-current-workspace" aria-current="page">Kite</span>}
+          {kiteOnly && <span className="workspace-current workspace-active-name" data-testid="kite-current-workspace" aria-current="page">{WORKSPACE_NAMES.kite}</span>}
           {!kiteOnly && (spectrum === 'kite' ? <SpectrumNavigation workspace={spectrum} onSelect={chooseSpectrum} /> : <div className="sterling-media-destinations"><SpectrumNavigation workspace={spectrum} onSelect={chooseSpectrum} /></div>)}
 
           <div style={{ flex: 1 }} />
@@ -485,8 +486,8 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
           }
         }} />}
       {spectrum === 'kite' && <SimBanner />}
-      {spectrum === 'kite' && stellarLayout && <section className="stellar-kite-context" aria-label="Current Kite section">
-        <span className="stellar-eyebrow">KITE / WORKSPACE</span>
+      {spectrum === 'kite' && stellarLayout && <section className="stellar-kite-context" aria-label={`Current ${WORKSPACE_NAMES.kite} section`}>
+        <span className="stellar-eyebrow">{WORKSPACE_NAMES.kite.toUpperCase()} / WORKSPACE</span>
         <strong>{navigation.find(item=>item.id===kiteNav)?.label || mobilePaneTitle || 'Overview'}</strong>
         <span className="stellar-kite-context-note">{kiteNav==='pr-report'?'Repository and delivery':'Trading tools and portfolio'}</span>
       </section>}
