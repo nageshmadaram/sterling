@@ -125,26 +125,77 @@ def advance_configured(key: str, expected: str | None, payload: str) -> None:
         advance(root, key, expected, payload)
 
 
+def _require_no_sidecars(database: Path) -> None:
+    for suffix in ("-wal", "-shm", "-journal"):
+        try:
+            Path(str(database) + suffix).lstat()
+        except FileNotFoundError:
+            continue
+        raise ValueError("restore candidate has SQLite sidecars; use an offline standalone backup")
+
+
 def _candidate_identity(database: Path) -> tuple[tuple[int, ...], str]:
     """Certify the standalone file, never a view incorporating live sidecars."""
-    if database.is_symlink() or not database.is_absolute() or not database.is_file():
+    if not database.is_absolute() or database.is_symlink() or not database.is_file():
         raise ValueError("restore candidate must be an existing absolute regular file")
-    for suffix in ("-wal", "-shm", "-journal"):
-        sidecar = Path(str(database) + suffix)
-        if sidecar.exists() or sidecar.is_symlink():
-            raise ValueError("restore candidate has SQLite sidecars; use an offline standalone backup")
-    before = database.stat()
-    digest = hashlib.sha256()
-    with database.open("rb") as handle:
-        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-            digest.update(chunk)
-    after = database.stat()
+    _require_no_sidecars(database)
     def identity(info):
         return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
-    if identity(before) != identity(after):
-        raise ValueError("restore candidate changed during fingerprinting")
-    return identity(after), digest.hexdigest()
+    fd = os.open(database, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        before = os.fstat(fd)
+        if not stat.S_ISREG(before.st_mode):
+            raise ValueError("restore candidate must be a regular file")
+        digest = hashlib.sha256()
+        with os.fdopen(fd, "rb", closefd=False) as handle:
+            for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                digest.update(chunk)
+        after = os.fstat(fd)
+        current = database.lstat()
+        if identity(before) != identity(after) or identity(after) != identity(current):
+            raise ValueError("restore candidate changed during fingerprinting")
+        _require_no_sidecars(database)
+        return identity(after), digest.hexdigest()
+    finally:
+        os.close(fd)
 
+
+def enroll_candidate(database: Path, root: Path, uid: str) -> str:
+    """Create a witness only from a stable, independently reconciled baseline."""
+    import sqlite3
+
+    if not uid or uid != uid.strip():
+        raise ValueError("provide an exact nonempty uid")
+    if not root.is_absolute() or root.is_symlink() or not root.is_dir():
+        raise ValueError("drawdown witness directory unavailable")
+    baseline = _candidate_identity(database)
+    key = "kite_engine_drawdown_" + uid
+    marker_key = "kite_engine_breaker_initialized_" + uid
+    conn = sqlite3.connect(database.as_uri() + "?mode=ro&immutable=1", uri=True)
+    try:
+        conn.execute("BEGIN")
+        if conn.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
+            raise ValueError("database integrity check failed")
+        row = conn.execute("SELECT value FROM system_config WHERE key=?", (key,)).fetchone()
+        marker = conn.execute("SELECT value FROM system_config WHERE key=?", (marker_key,)).fetchone()
+        if marker is not None and (marker[0] not in ("1", "external-v1") or row is None):
+            raise ValueError("invalid or missing initialized drawdown record")
+        if marker is not None and marker[0] == "external-v1":
+            raise ValueError("record already requires independent witness; preserve and recover the original witness")
+        raw = None if row is None else row[0]
+        if row is not None and (not isinstance(raw, str) or not raw):
+            raise ValueError("invalid drawdown record")
+    finally:
+        conn.close()
+    if _candidate_identity(database) != baseline:
+        raise ValueError("enrollment candidate changed before witness creation")
+    enroll(root, key, raw)
+    # Never erase a newly created witness on an ambiguous cross-store result.
+    # Retain it for investigation, but do not report successful enrollment.
+    if _candidate_identity(database) != baseline:
+        raise ValueError("enrollment candidate changed after witness creation; preserve evidence")
+    verify(root, key, raw)
+    return baseline[1]
 
 def verify_restore_candidate(database: Path, root: Path) -> dict[str, int | str]:
     """Read-only preflight against all independently retained witness records.
@@ -211,7 +262,6 @@ def verify_restore_candidate(database: Path, root: Path) -> dict[str, int | str]
 def main() -> int:
     """Offline, create-only enrollment. Never rewrites an existing witness."""
     import argparse
-    import sqlite3
 
     parser = argparse.ArgumentParser(description=main.__doc__)
     parser.add_argument("--database", required=True, type=Path)
@@ -235,29 +285,9 @@ def main() -> int:
         parser.error("explicit confirmation of stopped services and reconciled baseline required")
     if not args.uid.strip() or args.uid != args.uid.strip():
         parser.error("provide an exact nonempty uid")
-    if not args.database.is_absolute() or not args.database.is_file():
-        parser.error("database must be an existing absolute file")
-    if not args.witness_dir.is_absolute() or not args.witness_dir.is_dir():
-        parser.error("witness directory must already exist at an absolute path")
-    key = "kite_engine_drawdown_" + args.uid
-    marker_key = "kite_engine_breaker_initialized_" + args.uid
-    conn = sqlite3.connect(args.database.as_uri() + "?mode=ro", uri=True)
-    try:
-        if conn.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
-            raise ValueError("database integrity check failed")
-        row = conn.execute("SELECT value FROM system_config WHERE key=?", (key,)).fetchone()
-        marker = conn.execute("SELECT value FROM system_config WHERE key=?", (marker_key,)).fetchone()
-        if marker is not None and (marker[0] not in ("1", "external-v1") or row is None):
-            raise ValueError("invalid or missing initialized drawdown record")
-        if marker is not None and marker[0] == "external-v1":
-            raise ValueError("record already requires independent witness; preserve and recover the original witness")
-        raw = None if row is None else row[0]
-        if row is not None and (not isinstance(raw, str) or not raw):
-            raise ValueError("invalid drawdown record")
-        enroll(args.witness_dir, key, raw)
-    finally:
-        conn.close()
+    digest = enroll_candidate(args.database, args.witness_dir, args.uid)
     print("Independent witness enrolled; all other safety restrictions remain in force.")
+    print("candidate_sha256=" + digest)
     return 0
 
 

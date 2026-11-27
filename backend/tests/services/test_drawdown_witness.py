@@ -250,3 +250,88 @@ def test_read_rejects_replaced_witness_even_with_identical_bytes(tmp_path, monke
     monkeypatch.setattr(witness.os, "stat", replace_before_stat)
     with pytest.raises(ValueError, match="changed during read"):
         witness.verify(tmp_path, key, "old")
+
+
+def _enrollment_database(path, value="old", marker="1"):
+    with sqlite3.connect(path) as conn:
+        conn.execute("CREATE TABLE system_config (key TEXT PRIMARY KEY,value TEXT)")
+        if value is not None:
+            conn.execute("INSERT INTO system_config VALUES (?,?)", ("kite_engine_drawdown_a", value))
+        if marker is not None:
+            conn.execute("INSERT INTO system_config VALUES (?,?)", ("kite_engine_breaker_initialized_a", marker))
+
+
+def test_enrollment_binds_standalone_candidate_bytes(tmp_path):
+    import hashlib
+    candidate = tmp_path / "candidate.db"
+    _enrollment_database(candidate)
+    root = tmp_path / "witness"
+    root.mkdir()
+    before = candidate.read_bytes()
+    assert witness.enroll_candidate(candidate, root, "a") == hashlib.sha256(before).hexdigest()
+    witness.verify(root, "kite_engine_drawdown_a", "old")
+    assert candidate.read_bytes() == before
+    with pytest.raises(FileExistsError):
+        witness.enroll_candidate(candidate, root, "a")
+
+
+@pytest.mark.parametrize("suffix", ["-wal", "-shm", "-journal"])
+def test_enrollment_refuses_sidecars(tmp_path, suffix):
+    candidate = tmp_path / "candidate.db"
+    _enrollment_database(candidate)
+    root = tmp_path / "witness"
+    root.mkdir()
+    candidate.with_name(candidate.name + suffix).touch()
+    with pytest.raises(ValueError, match="sidecars"):
+        witness.enroll_candidate(candidate, root, "a")
+    assert not list(root.iterdir())
+
+
+def test_enrollment_refuses_symlink_candidate(tmp_path):
+    candidate = tmp_path / "candidate.db"
+    _enrollment_database(candidate)
+    alias = tmp_path / "alias.db"
+    alias.symlink_to(candidate)
+    root = tmp_path / "witness"
+    root.mkdir()
+    with pytest.raises(ValueError, match="regular file"):
+        witness.enroll_candidate(alias, root, "a")
+    assert not list(root.iterdir())
+
+
+@pytest.mark.parametrize("when", ["before", "after"])
+def test_enrollment_refuses_changed_candidate(tmp_path, monkeypatch, when):
+    candidate = tmp_path / "candidate.db"
+    _enrollment_database(candidate)
+    root = tmp_path / "witness"
+    root.mkdir()
+    original = witness._candidate_identity
+    calls = 0
+
+    def changed(path):
+        nonlocal calls
+        calls += 1
+        if calls == (2 if when == "before" else 3):
+            with sqlite3.connect(candidate) as conn:
+                conn.execute("UPDATE system_config SET value='new' WHERE key='kite_engine_drawdown_a'")
+        return original(path)
+
+    monkeypatch.setattr(witness, "_candidate_identity", changed)
+    with pytest.raises(ValueError, match="candidate changed"):
+        witness.enroll_candidate(candidate, root, "a")
+    if when == "before":
+        assert not list(root.iterdir())
+    else:
+        witness.verify(root, "kite_engine_drawdown_a", "old")
+        with pytest.raises(ValueError, match="mismatch"):
+            witness.verify(root, "kite_engine_drawdown_a", "new")
+
+
+def test_enrollment_refuses_already_witnessed_record(tmp_path):
+    candidate = tmp_path / "candidate.db"
+    _enrollment_database(candidate, marker="external-v1")
+    root = tmp_path / "witness"
+    root.mkdir()
+    with pytest.raises(ValueError, match="already requires independent witness"):
+        witness.enroll_candidate(candidate, root, "a")
+    assert not list(root.iterdir())
