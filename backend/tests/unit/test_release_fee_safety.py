@@ -235,3 +235,23 @@ def test_gamma_fee_refuses_signed_ledger_overlap():
         settle("u","a",order,ledger.ist_today(),5)
     with db.connection() as conn:
         assert conn.execute("SELECT COUNT(*) FROM kite_realized_pnl_events WHERE uid='u'").fetchone()[0]==0
+
+
+def test_signed_fee_writer_refuses_existing_additive_gamma_debit():
+    from app.services.gamma_fee_settlement import settle
+    order=_gamma_intent()
+    assert settle("u","a",order,ledger.ist_today(),5)
+    ledger.record(account_id='a',uid='u',symbol='OPT',exchange='NFO',side='BUY',
+        order_id='go',cumulative_quantity=10,cumulative_value=1000,source='entry')
+    with pytest.raises(ValueError,match="path_overlap"):
+        ledger.apply_fees(account_id='a',uid='u',symbol='OPT',order_id='go',fees=5,
+                          expected_quantity=10,expected_value=1000)
+    assert not ledger.inventory('a','u','OPT').fees_complete
+    assert fee_safety.admission_blocker('u','a')[0]
+
+
+def test_malformed_existing_gamma_fee_receipt_does_not_clear_admission():
+    _gamma_intent()
+    state.record_realized_pnl_once('u','broker-fees:a:go:10',-5,
+                                  day_iso=ledger.ist_today(),source="unverified",account_id="a")
+    assert fee_safety.admission_blocker('u','a')[0]=='broker_fees_unreadable'
