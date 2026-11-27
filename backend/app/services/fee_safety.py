@@ -63,14 +63,15 @@ def _jobs(uid: str, account: str) -> list[dict]:
                     (account,oid)).fetchone():
                 # Check even previously costed orders, not only pending ones.
                 raise ValueError("fee_accounting_path_overlap")
-            settled = conn.execute("""SELECT account_id,source,pnl FROM kite_realized_pnl_events
-                WHERE uid=? AND event_key=?""",
-                (uid, f"broker-fees:{account}:{oid}:{row['observed_quantity']}")).fetchone()
-            if settled is not None:
-                from math import isfinite
-                if (settled["account_id"] != account or settled["source"] != "broker_calculated_fees"
-                        or not isfinite(settled["pnl"]) or settled["pnl"] > 0):
-                    raise ValueError("gamma_fee_watermark_history_invalid")
+            from app.services.gamma_fee_settlement import fee_watermarks
+            qty = exact_quantity(row["observed_quantity"])
+            if not qty or not oid or ":" in oid or ":" in account or row["reconciliation_required"]:
+                raise ValueError("gamma_fee_order_evidence_invalid")
+            created_day = fill_ledger.ist_day(row["created_ms"])
+            chain = fee_watermarks(conn,uid,account,oid,created_day)
+            if chain and max(chain)>qty:
+                raise ValueError("gamma_fee_stale_watermark")
+            if qty in chain:
                 continue
             if row["created_ms"] < start:
                 # An updated journal row is not proof of a new same-day fill.
