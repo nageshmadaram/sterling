@@ -11,7 +11,7 @@ from decimal import Decimal
 import json
 
 from . import PricePlan
-from .entry import continuation
+from .entry import Rules, continuation, evaluate
 from .feed import pair
 from .momentum import features
 from .paper import Policy, Quote
@@ -21,7 +21,7 @@ from .scanner import Contract, assess
 
 def reconstruct(run, config, signals, frames, *, max_frames=200_000,
                 max_signals=1000, max_quotes=4096):
-    """Build all original admitted-signal paths, regardless of original exit.
+    """Build original signal paths, or independent opportunity onsets if signals=None.
 
     Inputs are chronological journal rows, not future-selected winners.
     A missing signal frame or conflicting identity rejects the experiment.
@@ -31,7 +31,15 @@ def reconstruct(run, config, signals, frames, *, max_frames=200_000,
     for n, cap in ((max_frames, 200_000), (max_signals, 1000), (max_quotes, 4096)):
         if type(n) is not int or not 1 <= n <= cap:
             raise ValueError("invalid replay bounds")
+    independent = signals is None
     s = config["settings"]
+    rules = None
+    if independent:
+        raw_rules = dict(s["rules"])
+        for k in ("min_velocity", "min_underlying_return", "max_spread",
+                  "max_chase_points", "max_loss_inr", "stop_points"):
+            raw_rules[k] = Decimal(str(raw_rules[k]))
+        rules = Rules(**raw_rules)
     day = date.fromisoformat(s["session_date"])
     stocks = dict(config["stock_tokens"])
     contracts = {}
@@ -47,7 +55,7 @@ def reconstruct(run, config, signals, frames, *, max_frames=200_000,
     if not contracts or set(contracts) & set(stocks.values()):
         raise ValueError("invalid replay universe")
     expected, paths = {}, {}
-    for event in signals:
+    for event in (() if independent else signals):
         seq, token = event["signal_sequence"], event["token"]
         if (type(seq) is not int or seq <= 0 or seq in expected or
                 type(token) is not int or token not in contracts):
@@ -70,6 +78,7 @@ def reconstruct(run, config, signals, frames, *, max_frames=200_000,
     active, histories, spots = defaultdict(list), {}, {}
     prev, epoch = None, None
     seen = set()
+    eligible_episode = set()
     spot_tokens = set(stocks.values())
     for count, (frame, admitted) in enumerate(frames, 1):
         if count > max_frames:
@@ -82,6 +91,7 @@ def reconstruct(run, config, signals, frames, *, max_frames=200_000,
             active.clear()
             histories.clear()
             spots.clear()
+            eligible_episode.clear()
         prev, epoch = seq, x.epoch
         if seq in expected:
             t, snap, plan, p = expected[seq]
@@ -103,11 +113,12 @@ def reconstruct(run, config, signals, frames, *, max_frames=200_000,
             candidate = assess(c, x, stock_tokens=stocks, session_date=day,
                 active_epoch=epoch, now_ms=x.received_ms, now_unix_ms=frame.received_unix_ms,
                 max_receipt_age_ms=s["max_age_ms"], max_exchange_age_ms=s["max_exchange_age_ms"],
-                capital_limit=Decimal("1e30") if active.get(token) else Decimal(str(config["capital_inr"])),
-                max_friction_points=Decimal("1e30") if active.get(token) else Decimal(str(s["max_friction"])),
+                capital_limit=Decimal("1e30") if independent or active.get(token) else Decimal(str(config["capital_inr"])),
+                max_friction_points=Decimal("1e30") if independent or active.get(token) else Decimal(str(s["max_friction"])),
                 min_lot=s.get("min_lot", 1000))
         except ValueError:
             histories.pop(token, None)
+            eligible_episode.discard(token)
             active.pop(token, None)
             if seq in expected:
                 paths[seq] = []
@@ -136,6 +147,32 @@ def reconstruct(run, config, signals, frames, *, max_frames=200_000,
                 continue
             quotes.append(Quote(token, epoch, x.received_ms, candidate.depth.buy_vwap,
                                 candidate.depth.sell_vwap, bool(m is not None and continuation(m))))
+        if independent:
+            # Opportunity onset is independent of open positions, risk halts,
+            # execution outcomes and alternative capital budgets. One event per
+            # continuous eligible episode avoids treating every tick as a trade.
+            # Static experiment entry constraints remain unchanged.
+            valid = (m is not None
+                     and candidate.capital <= Decimal(str(config["capital_inr"]))
+                     and candidate.friction_points <= Decimal(str(s["max_friction"])))
+            decision = evaluate(candidate, m, rules) if valid else None
+            if decision is None or not decision.eligible:
+                eligible_episode.discard(token)
+            elif token not in eligible_episode:
+                if len(expected) >= max_signals:
+                    raise ValueError("signal bound exceeded")
+                eligible_episode.add(token)
+                plan = decision.hypothetical_plan
+                p = Policy(c.lot_size, s["entry_delay_ms"], s["exit_delay_ms"],
+                           s["horizon_ms"], s["max_gap_ms"], plan.entry,
+                           Decimal(str(s["trail_distance"])), Decimal(str(s["adverse_points"])),
+                           Decimal(str(s["round_trip_cost_inr"])), s.get("immediate_target", False))
+                snap = {"receipt_ms": x.received_ms, "epoch": epoch}
+                expected[seq] = (token, snap, plan, p)
+                seen.add(seq)
+                paths[seq] = []
+                active[token].append(seq)
+            continue
         if seq in expected:
             paths[seq] = []
             # Missing or mismatching causal features are not silently approved.
@@ -152,7 +189,7 @@ def reconstruct(run, config, signals, frames, *, max_frames=200_000,
                  for seq, (token, snap, plan, p) in sorted(expected.items()))
 
 
-def journal_paths(journal, run, owner, account):
+def journal_paths(journal, run, owner, account, *, all_opportunities=False):
     """Owner/account-scoped terminal run; no sampling or legacy admission inference."""
     with closing(journal.connect()) as db:
         db.execute("BEGIN")
@@ -160,11 +197,15 @@ def journal_paths(journal, run, owner, account):
             raise ValueError("comparison requires a normally closed run")
         raw = db.execute("SELECT config FROM runs WHERE id=?", (run,)).fetchone()[0]
         config = json.loads(raw)
-        events = db.execute("SELECT payload FROM events WHERE run=? ORDER BY rowid LIMIT 10001",
-                            (run,)).fetchall()
-        if len(events) > 10000:
-            raise ValueError("event bound exceeded")
-        signals = [e for (v,) in events if (e := json.loads(v)).get("kind") == "PAPER_SIGNAL"]
+        if type(all_opportunities) is not bool:
+            raise ValueError("invalid opportunity cohort mode")
+        signals = None
+        if not all_opportunities:
+            events = db.execute("SELECT payload FROM events WHERE run=? ORDER BY rowid LIMIT 10001",
+                                (run,)).fetchall()
+            if len(events) > 10000:
+                raise ValueError("event bound exceeded")
+            signals = [e for (v,) in events if (e := json.loads(v)).get("kind") == "PAPER_SIGNAL"]
     def pages():
         after = 0
         while True:
