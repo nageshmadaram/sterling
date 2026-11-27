@@ -508,6 +508,14 @@ def apply_fees(*, account_id: str, uid: str, symbol: str, order_id: str,
             (account_id, uid, symbol, order_id)))
         if not rows:
             return None
+        # Reciprocal guard: Gamma's additive fee writer checks signed fills
+        # under BEGIN IMMEDIATE. Signed settlement must also refuse an order
+        # with an existing additive charge, including a legacy scoped key.
+        prefix = f"broker-fees:{account_id}:{order_id}:"
+        if conn.execute("""SELECT 1 FROM kite_realized_pnl_events
+                WHERE uid=? AND substr(event_key,1,?)=? LIMIT 1""",
+                (uid,len(prefix),prefix)).fetchone():
+            raise ValueError("fee_accounting_path_overlap")
         if expected_quantity is not None and int(rows[-1]["cumulative_quantity"]) != expected_quantity:
             raise ValueError("fee_quantity_changed_during_quote")
         if expected_value is not None and not isclose(
