@@ -67,8 +67,10 @@ async def test_read_failure_is_durable_and_repair_clears_fault():
 @pytest.mark.asyncio
 async def test_gamma_exit_cost_is_additive_and_deduplicated():
     day=ledger.ist_today()
-    state.record_realized_pnl_once('u','gamma-unwind:a:o1',100,day_iso=day)
+    state.record_realized_pnl_once('u','gamma-unwind:a:o1',100,day_iso=day,
+                                  source="gamma_unwind:fixture",account_id="a")
     c=client(7)
+    c.get_orders.return_value[0].update(transaction_type="SELL",status="COMPLETE")
     await fee_safety.refresh(c,'u','a'); await fee_safety.refresh(c,'u','a')
     with db._conn() as conn:
         events=conn.execute('SELECT event_key,pnl FROM kite_realized_pnl_events WHERE uid=?',('u',)).fetchall()
@@ -329,3 +331,29 @@ def test_dated_order_evidence_requires_explicit_timestamp_for_history():
     assert not order_day_matches({"order_timestamp":"2026-11-26 15:20:00"},day)
     assert order_day_matches({"order_timestamp":"2026-11-26T20:00:00+00:00"},day)
     assert not order_day_matches({"order_timestamp":True},day)
+
+
+@pytest.mark.asyncio
+async def test_gamma_legacy_partial_fee_prefix_is_not_terminal_evidence():
+    day=ledger.ist_today()
+    state.record_realized_pnl_once("u","gamma-unwind:a:o1",100,day_iso=day,
+                                  source="gamma_unwind:fixture",account_id="a")
+    state.record_realized_pnl_once("u","broker-fees:a:o1:5",-3,day_iso=day,
+                                  source="broker_calculated_fees",account_id="a")
+    c=client(7)
+    c.get_orders.return_value[0].update(transaction_type="SELL",status="OPEN")
+    assert fee_safety.admission_blocker("u","a")[0]=="broker_fees_pending"
+    await fee_safety.refresh(c,"u","a")
+    c.order_charges.assert_not_awaited()
+    assert fee_safety.admission_blocker("u","a")[0]
+    c.get_orders.return_value[0]["status"]="COMPLETE"
+    await fee_safety.refresh(c,"u","a")
+    assert fee_safety.admission_blocker("u","a")==("","")
+    with db.connection() as conn:
+        assert conn.execute("SELECT SUM(pnl) FROM kite_realized_pnl_events WHERE uid='u'").fetchone()[0]==93
+
+
+def test_gamma_unscoped_exit_receipt_cannot_certify_charges():
+    day=ledger.ist_today()
+    state.record_realized_pnl_once("u","gamma-unwind:a:o1",100,day_iso=day)
+    assert fee_safety.admission_blocker("u","a")[0]=="broker_fees_unreadable"
