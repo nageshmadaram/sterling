@@ -26,7 +26,7 @@ def test_apex_env_compatibility(monkeypatch, suffix):
 def test_routes_share_handlers_and_legacy_is_hidden():
     canonical = {r.path.removeprefix("/apex"): r for r in apex_router.routes}
     legacy = {r.path.removeprefix("/pointguard"): r for r in router.routes}
-    assert set(canonical) == set(legacy) == {"/status", "/report", "/start", "/stop"}
+    assert set(canonical) == set(legacy) == {"/status", "/report", "/start", "/stop", "/validation"}
     for path, route in canonical.items():
         alias = legacy[path]
         assert route.endpoint is alias.endpoint

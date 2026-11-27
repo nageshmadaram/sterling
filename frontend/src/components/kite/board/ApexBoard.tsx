@@ -8,12 +8,14 @@ type PaperProbability = { plan_digest:string;source_fingerprint:string;last_evid
 type SessionCapital = {initial_inr:string;prior_net_inr:string;opening_inr:string;daily_loss_limit_inr:string;prior_sessions:number};
 type Runtime = { regime?:{window:number;observations:Record<string,number>}|null; session_capital?:SessionCapital|null; paper_probability?:PaperProbability|null; signals: number; rejected: number; active_paths: number; reserved_positions: number; net_inr: string; halted: boolean; admissions: number; last_sequence: number | null; policy?: { mode: string; protect_net_point: boolean; max_deceleration?: string | null }; ranking?: { window_ms: number; recent_candidates: {token:number;symbol:string;score:string;age_ms:number}[] } | null; diagnostics?: Record<string, number>; exit_reasons?: Record<string, number>; positions?: PaperPosition[] };
 type Capture = { started: boolean; connected?: boolean; dropped?: number; buffered?: number };
-type Status = { phase: string; mode: 'PAPER'; live_execution: false; configured: boolean; run: string | null; error?: string | null; runtime: Runtime | null; capture: Capture | null };
+type Status = { account_scope?:string|null; phase: string; mode: 'PAPER'; live_execution: false; configured: boolean; run: string | null; error?: string | null; runtime: Runtime | null; capture: Capture | null };
 type Event = { kind: string; token: number; symbol?: string; signal_sequence: number; status?: string; reason?: string; entry?: string; exit?: string; entry_cap?: string; initial_stop?: string; target?: string; net_inr?: string | null };
 type Evidence = { signals: number; closed: number; no_fill: number; unresolved: number; one_point_closed: number; profitable_closed: number; net_observed_inr: string; observed_net_per_signal_inr: string | null; point_capture_lower: string | null; point_capture_upper: string | null; calibrated: false; live_eligible: false };
 type Provenance = { experiment_id: string; fingerprint: string; recorded_at_creation: boolean };
 type Coverage = { admitted_frames: number; unknown_admission: number; internal_sequence_gaps: number; complete_exchange_coverage: false };
 type Report = { recorded_frames: number | null; recent_events: Event[]; evidence?: Evidence; provenance?: Provenance | null; capture_coverage?: Coverage };
+type ValidationPortfolio = {label:string;original_signals:number;admissions:number;closed:number;unresolved:number;complete_net_inr:string|null;observed_net_inr:string;realized_drawdown_inr:string;sessions:number;zero_opportunity_sessions:number};
+type ValidationResult = {status:string;account_scope?:string;failures:string[];plan_digest?:string|null;experiment_fingerprint?:string|null;holdout_sessions?:string[];portfolios?:ValidationPortfolio[];capture_coverage?:{session:string;recorded_frames:number;admitted_frames:number;observed_disconnects:number|null}[]};
 const base = '/api/v1/apex';
 const confirmedNonfills = new Set(['entry_expired','entry_rejected','entry_stop_invalidated','entry_risk_increased']);
 const eventStatus = (e: Event) => e.status === 'NO_FILL' && !confirmedNonfills.has(e.reason ?? '') ? 'UNRESOLVED' : e.status ?? e.kind;
@@ -26,6 +28,8 @@ export function ApexBoard() {
   const report = useQuery({ queryKey: ['apex-report'], queryFn: () => api.get<Report>(base + '/report'), refetchInterval: 5000, retry: false });
   const control = useMutation({ mutationFn: (action: 'start' | 'stop') => api.post<Status>(base + '/' + action, {}), onSettled: () => { void qc.invalidateQueries({queryKey:['apex-status']}); void qc.invalidateQueries({queryKey:['apex-report']}); } });
   const data = status.isError ? undefined : status.data;
+  const validation = useMutation({mutationFn:()=>api.post<ValidationResult>(base+'/validation',{})});
+  const validationResult = data?.account_scope && validation.data?.account_scope===data.account_scope ? validation.data : undefined;
   const rt = data?.runtime;
   const running = data?.phase === 'RUNNING';
   const switchingAccount = data?.phase === 'ACCOUNT_CHANGED';
@@ -143,6 +147,28 @@ export function ApexBoard() {
       </details>:<p style={{color:k.dim}}>No declared experiment identity.</p>}
       <p style={{color:k.dim,marginBottom:0}}>Configuration identity does not prove code identity or complete exchange coverage.</p>
     </section>}
+    <section aria-label="Frozen research validation" style={{border:'1px solid '+k.border,padding:10,marginBottom:12}}>
+      <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,flexWrap:'wrap'}}>
+        <h3 style={{fontSize:13,margin:0}}>Research command center · offline comparison</h3>
+        <button type="button" disabled={!data?.account_scope||running||switchingAccount||control.isPending||validation.isPending||status.isError} onClick={()=>validation.mutate()}>{validation.isPending?'Evaluating…':'Evaluate frozen plan'}</button>
+      </div>
+      <p style={{color:k.dim}}>Uses the server-declared plan and closed account-scoped runs. Stop the worker before evaluation. No model activation or order submission.</p>
+      {validation.isError&&<p role="alert">Validation request failed. No result established.</p>}
+      {validation.isPending&&<p role="status">Reconstructing recorded evidence…</p>}
+      {validationResult&&!validation.isPending&&<div>
+        <p role="status"><strong>{validationResult.status.replaceAll('_',' ')}</strong></p>
+        {validationResult.holdout_sessions?.length?<p>Holdout: {validationResult.holdout_sessions.join(', ')}</p>:null}
+        {validationResult.portfolios?.length?<div style={{overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse',whiteSpace:'nowrap'}}>
+          <thead><tr>{['Policy','Net (complete)','Observed net','Drawdown','Admissions','Unresolved','Sessions'].map(v=><th key={v} scope="col" style={cell}>{v}</th>)}</tr></thead>
+          <tbody>{validationResult.portfolios.map(p=><tr key={p.label}><th scope="row" style={cell}>{p.label}</th><td style={cell}>{money(p.complete_net_inr)}</td><td style={cell}>{money(p.observed_net_inr)}</td><td style={cell}>{money(p.realized_drawdown_inr)}</td><td style={cell}>{p.admissions}</td><td style={cell}>{p.unresolved}</td><td style={cell}>{p.sessions} ({p.zero_opportunity_sessions} empty)</td></tr>)}</tbody>
+        </table></div>:null}
+        {validationResult.failures.length>0&&<ul>{validationResult.failures.map((v,i)=><li key={v+':'+i}>{v.replaceAll('_',' ')}</li>)}</ul>}
+        {validationResult.capture_coverage?.length?<details><summary>Recorded capture coverage</summary>{validationResult.capture_coverage.map(c=><p key={c.session}>{c.session}: {c.admitted_frames} admitted / {c.recorded_frames} recorded · {c.observed_disconnects??'Unknown'} observed disconnects</p>)}</details>:null}
+        {validationResult.plan_digest&&<details><summary>Frozen plan and experiment provenance</summary><p style={{overflowWrap:'anywhere'}}>{validationResult.plan_digest}</p><p style={{overflowWrap:'anywhere'}}>{validationResult.experiment_fingerprint}</p></details>}
+        <p style={{color:k.dim}}>A descriptive pass is not calibrated probability, proof of profitability, or live eligibility. Incomplete net is displayed as unavailable, not zero.</p>
+      </div>}
+      {!validationResult&&!validation.isPending&&!validation.isError&&<p style={{color:k.dim}}>No validation result for the current account.</p>}
+    </section>
     <h3 style={{fontSize:13,margin:'12px 0 5px'}}>Decision &amp; execution journal</h3>
     <div style={{overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse',whiteSpace:'nowrap',fontSize:11}}><thead><tr>{['Instrument','Event','Entry / cap','Exit / target','Net P&L','Reason'].map(x=><th key={x} scope="col" style={cell}>{x}</th>)}</tr></thead><tbody>
       {!report.isError&&report.data?.recent_events.map((e,i)=><tr key={e.kind+':'+e.signal_sequence+':'+e.token+':'+i}><td style={cell}>{e.symbol??e.token}</td><td style={cell}>{eventStatus(e)}</td><td style={cell}>{e.entry??e.entry_cap??'—'}</td><td style={cell}>{e.exit??e.target??'—'}</td><td style={cell}>{money(e.net_inr)}</td><td style={cell}>{e.reason??'—'}</td></tr>)}

@@ -22,6 +22,11 @@ async def report(user: UserContext = Depends(require_admin)):
     return await worker.report(owner(user))
 
 
+@_paper_routes.post("/validation")
+async def validation(user: UserContext = Depends(require_admin)):
+    return await worker.validation(owner(user))
+
+
 @_paper_routes.post("/start")
 async def start(user: UserContext = Depends(require_admin)):
     try:

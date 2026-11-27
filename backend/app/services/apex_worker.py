@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 from app.engines.apex.entry import parse_rules
 from app.engines.apex.adaptive_trail import parse_trail
 from app.engines.apex.regime import parse_regime
+from app.engines.apex.research_view import scope_key, blocked, read_validation
 from app.engines.apex.journal import Journal, CAPTURE_BOUNDARY_PROTOCOL
 from app.engines.apex.risk import Risk
 from app.engines.apex.runtime import Runtime, Settings
@@ -271,9 +272,11 @@ def status(owner):
         return {"phase":"ACCOUNT_CHANGED" if busy else "IDLE",
                 "mode":"PAPER","live_execution":False,
                 "configured":bool(account and not busy and _configured()),
-                "runtime":None,"capture":None,"run":None}
+                "runtime":None,"capture":None,"run":None,
+                "account_scope":scope_key(owner,account)}
     return {"phase":state["phase"],"mode":"PAPER","live_execution":False,
             "configured":True,"run":state["run"],"error":state["error"],
+            "account_scope":scope_key(owner,account),
             "runtime":state["runtime"].status(),
             "capture":ticker.apex_capture_status(owner,state["account"])}
 
@@ -297,6 +300,24 @@ async def report(owner):
     result = await asyncio.to_thread(journal.report,run,owner,account)
     # Account selection can change while the asynchronous SQLite read runs.
     return result if _active_account_id(owner) == account else empty
+
+
+async def validation(owner):
+    account = _active_account_id(owner)
+    if account is None:
+        return blocked("NOT_CONFIGURED","ACTIVE_ACCOUNT_REQUIRED")
+    state = _workers.get(owner)
+    if state is not None and not state["task"].done():
+        result = blocked("BUSY","STOP_PAPER_WORKER_BEFORE_VALIDATION")
+    else:
+        try:
+            result = await asyncio.to_thread(read_validation,_apex_env("VALIDATION"),
+                                             _apex_env("DB"),owner,account)
+        except ValueError:
+            result = blocked()
+    if _active_account_id(owner)!=account:
+        return blocked("ACCOUNT_CHANGED","ACTIVE_ACCOUNT_CHANGED")
+    return {**result,"account_scope":scope_key(owner,account)}
 
 
 async def stop(owner):
