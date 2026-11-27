@@ -140,3 +140,65 @@ def test_atomic_write_syncs_file_before_directory(tmp_path, monkeypatch):
     monkeypatch.setattr(os, "fsync", observe)
     SafeModeService(tmp_path / "safe.json").initialise(operator_ack=True)
     assert syncs == ["file", "directory"]
+
+
+@pytest.mark.parametrize("fault", [{"error": "disk unavailable"}, None, "invalid"])
+def test_storage_fault_or_invalid_health_never_allows_normal(tmp_path, monkeypatch, fault):
+    from app.services import db
+    from app.services.safe_mode import SafeModeError
+
+    path = tmp_path / "safe.json"
+    svc = SafeModeService(path)
+    svc.engage(trigger=SafeModeTrigger.OPERATOR)
+    before = path.read_bytes()
+    monkeypatch.setattr(db, "storage_fault", lambda: fault)
+
+    assert svc.read().active
+    assert SafeModeTrigger.STORAGE_UNAVAILABLE in svc.read().triggers
+    with pytest.raises(SafeModeError, match="refusing NORMAL"):
+        svc.release(operator_ack=True)
+    assert path.read_bytes() == before
+    missing = SafeModeService(tmp_path / "missing.json")
+    with pytest.raises(SafeModeError, match="refusing NORMAL"):
+        missing.initialise(operator_ack=True)
+    assert not missing.path.exists()
+
+    monkeypatch.setattr(db, "storage_fault", lambda: {})
+    assert svc.read().active
+    assert svc.release(operator_ack=True).state == NORMAL
+
+
+def test_storage_health_exception_blocks_normal_file_and_transitions(tmp_path, monkeypatch):
+    from app.services import db
+    from app.services.safe_mode import SafeModeError
+
+    svc = SafeModeService(tmp_path / "safe.json")
+    svc.initialise(operator_ack=True)
+    original = svc.path.read_bytes()
+
+    def broken_probe():
+        raise OSError("health authority inaccessible")
+
+    monkeypatch.setattr(db, "storage_fault", broken_probe)
+    state = svc.read()
+    assert state.active
+    assert SafeModeTrigger.STORAGE_UNAVAILABLE in state.triggers
+    assert not state.may_open_new_exposure
+    assert state.may_manage_existing_exposure
+    with pytest.raises(SafeModeError, match="health unreadable"):
+        svc.release(operator_ack=True)
+    assert svc.path.read_bytes() == original
+
+
+def test_release_rechecks_storage_health_before_writing_normal(tmp_path, monkeypatch):
+    from app.services import db
+    from app.services.safe_mode import SafeModeError
+
+    svc = SafeModeService(tmp_path / "safe.json")
+    svc.engage(trigger=SafeModeTrigger.OPERATOR)
+    original = svc.path.read_bytes()
+    observations = iter([{}, {"error": "new storage fault"}])
+    monkeypatch.setattr(db, "storage_fault", lambda: next(observations))
+    with pytest.raises(SafeModeError, match="new storage fault"):
+        svc.release(operator_ack=True)
+    assert svc.path.read_bytes() == original
