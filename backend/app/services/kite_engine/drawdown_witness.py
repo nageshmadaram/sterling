@@ -93,6 +93,60 @@ def advance_configured(key: str, expected: str | None, payload: str) -> None:
         advance(root, key, expected, payload)
 
 
+def verify_restore_candidate(database: Path, root: Path) -> dict[str, int]:
+    """Read-only preflight against all independently retained witness records.
+
+    A witness for a previously persisted record missing from the candidate is
+    a mismatch even when the candidate has also lost its initialization marker.
+    This is drawdown coverage, not whole-database freshness certification.
+    """
+    import sqlite3
+
+    if not database.is_absolute() or not database.is_file():
+        raise ValueError("restore candidate must be an existing absolute file")
+    if not root.is_absolute() or not root.is_dir():
+        raise ValueError("drawdown witness directory unavailable")
+    conn = sqlite3.connect(database.as_uri() + "?mode=ro", uri=True)
+    try:
+        # Keep the integrity check and row scan in one read transaction.
+        conn.execute("BEGIN")
+        if conn.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
+            raise ValueError("restore candidate integrity check failed")
+        rows = dict(conn.execute(
+            "SELECT key,value FROM system_config WHERE key LIKE ? OR key LIKE ?",
+            ("kite_engine_drawdown_%", "kite_engine_breaker_initialized_%"),
+        ))
+    finally:
+        conn.close()
+
+    prefix = "kite_engine_drawdown_"
+    marker_prefix = "kite_engine_breaker_initialized_"
+    records = {k: v for k, v in rows.items() if k.startswith(prefix)}
+    for key, value in rows.items():
+        if key.startswith(marker_prefix):
+            record_key = prefix + key[len(marker_prefix):]
+            if value not in ("1", "external-v1") or record_key not in records:
+                raise ValueError("restore candidate contains invalid initialized drawdown record")
+
+    files = set(root.glob("*.sha256"))
+    if not files:
+        raise ValueError("no independent witnesses; restore freshness unverified")
+    matched = set()
+    for key, raw in records.items():
+        if not isinstance(raw, str) or not raw:
+            raise ValueError("restore candidate contains invalid drawdown record")
+        verify(root, key, raw)
+        matched.add(_path(root, key))
+    absent = 0
+    for path in files - matched:
+        # An explicitly enrolled absent baseline has never held a drawdown
+        # record. Every other unmatched witness proves missing candidate data.
+        if path.read_text(encoding="ascii") != "absent\n":
+            raise ValueError("restore candidate omits an independently witnessed drawdown record")
+        absent += 1
+    return {"matched_records": len(matched), "enrolled_absent": absent}
+
+
 def main() -> int:
     """Offline, create-only enrollment. Never rewrites an existing witness."""
     import argparse
@@ -101,10 +155,21 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=main.__doc__)
     parser.add_argument("--database", required=True, type=Path)
     parser.add_argument("--witness-dir", required=True, type=Path)
-    parser.add_argument("--uid", required=True)
-    parser.add_argument("--confirm", required=True,
+    parser.add_argument("--verify-restore", action="store_true",
+                        help="read-only preflight; do not enroll or restore")
+    parser.add_argument("--uid")
+    parser.add_argument("--confirm",
                         help="STOPPED_AND_RECONCILED_BASELINE")
     args = parser.parse_args()
+    if args.verify_restore:
+        if args.uid is not None or args.confirm is not None:
+            parser.error("--verify-restore cannot be combined with enrollment arguments")
+        import json
+
+        print(json.dumps(verify_restore_candidate(args.database, args.witness_dir), sort_keys=True))
+        return 0
+    if args.uid is None:
+        parser.error("--uid is required for enrollment")
     if args.confirm != "STOPPED_AND_RECONCILED_BASELINE":
         parser.error("explicit confirmation of stopped services and reconciled baseline required")
     if not args.uid.strip() or args.uid != args.uid.strip():
