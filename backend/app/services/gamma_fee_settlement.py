@@ -68,22 +68,44 @@ def _exit_receipt(conn,uid,account,oid,day):
         raise ValueError("gamma_fee_exit_receipt_unverified")
 
 
+def _terminal_receipt(conn,uid,account,oid,day,chain):
+    """Read and verify an existing terminal receipt; never repair it in place."""
+    row=conn.execute("SELECT value FROM system_config WHERE key=?",
+                     (_terminal_key(uid,account,oid),)).fetchone()
+    if row is None:
+        return None
+    _exit_receipt(conn,uid,account,oid,day)
+    try:
+        data=json.loads(row["value"])
+        qty=exact_quantity(data["quantity"])
+        total=Decimal(data["total"])
+        status=data["status"]
+        if (not qty or not chain or qty!=max(chain) or data["day"]!=day
+                or status not in {"COMPLETE","CANCELLED"}
+                or not total.is_finite() or total<0
+                or abs(total-sum(chain.values(),Decimal(0)))>TOL):
+            raise ValueError("invalid terminal receipt")
+    except (ValueError,TypeError,KeyError,InvalidOperation) as exc:
+        raise ValueError("gamma_fee_terminal_receipt_invalid") from exc
+    return qty,total,status
+
+
+def _terminal_replay(conn,uid,account,oid,day,chain,qty,total,status):
+    """A certified terminal watermark cannot subsequently grow or change."""
+    receipt=_terminal_receipt(conn,uid,account,oid,day,chain)
+    if receipt is None:
+        return False
+    prior_qty,prior_total,prior_status=receipt
+    if qty!=prior_qty or abs(total-prior_total)>TOL or status!=prior_status:
+        raise ValueError("gamma_fee_terminal_receipt_conflict")
+    return True
+
+
 def terminal_exit_costed(conn,uid,account,oid,day):
     """A prior partial fee event is not proof of a terminal exit."""
     _exit_receipt(conn,uid,account,oid,day)
     chain=fee_watermarks(conn,uid,account,oid,day)
-    row=conn.execute("SELECT value FROM system_config WHERE key=?",
-                     (_terminal_key(uid,account,oid),)).fetchone()
-    if row is None:
-        return False
-    data=json.loads(row["value"])
-    qty=exact_quantity(data["quantity"])
-    total=Decimal(data["total"])
-    if (not qty or not chain or qty!=max(chain) or data["day"]!=day
-            or data["status"] not in {"COMPLETE","CANCELLED"}
-            or not total.is_finite() or abs(total-sum(chain.values(),Decimal(0)))>TOL):
-        raise ValueError("gamma_fee_terminal_receipt_invalid")
-    return True
+    return _terminal_receipt(conn,uid,account,oid,day,chain) is not None
 
 
 def settle_in_transaction(conn, uid, account, order, day, total, *, now_ms):
@@ -135,9 +157,11 @@ def settle_in_transaction(conn, uid, account, order, day, total, *, now_ms):
         if not intents:
             receipt=json.dumps({"quantity":qty,"day":day,"total":str(total),
                                 "status":order["broker_status"]},sort_keys=True)
-            conn.execute("INSERT OR REPLACE INTO system_config(key,value) VALUES (?,?)",
+            conn.execute("INSERT INTO system_config(key,value) VALUES (?,?)",
                          (_terminal_key(uid,account,oid),receipt))
     chain = fee_watermarks(conn,uid,account,oid,day)
+    if _terminal_replay(conn,uid,account,oid,day,chain,qty,total,order.get("broker_status")):
+        return False
     if chain and max(chain)>qty:
         raise ValueError("gamma_fee_stale_watermark")
     previous = sum(chain.values(), Decimal(0))
