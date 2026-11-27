@@ -5,7 +5,6 @@ import argparse
 import json
 import os
 from pathlib import Path
-import stat
 
 from app.core.recovery_store import (
     _directory, _disjoint, _encrypted_scratch, _credentials, _inventory,
