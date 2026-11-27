@@ -9,7 +9,7 @@ from app.services.safe_mode import NORMAL, SAFE_MODE, SafeModeService, SafeModeT
 @pytest.fixture(autouse=True)
 def no_database_overlay(monkeypatch):
     from app.services import db
-    monkeypatch.setattr(db, "storage_fault", lambda: None)
+    monkeypatch.setattr(db, "storage_fault", lambda: {})
 
 
 @pytest.mark.parametrize("blob", [
