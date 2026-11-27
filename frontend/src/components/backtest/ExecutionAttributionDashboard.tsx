@@ -157,6 +157,7 @@ function BrokerEvidence({account}:{account:string}) {
                  row.recorded_strategy?label(row.recorded_strategy):'Unallocated',readable(row.status)]}))}/>
       {data.positions.length>100&&<p>Showing first 100 of {data.positions.length} comparisons.</p>}
       <p>Unallocated local symbols: {data.unallocated_local_symbols.length}. Excluded non-derivative position rows: {data.excluded_non_derivative_position_rows}.</p>
+      {data.unallocated_local_symbols.length>0&&<details><summary>Unallocated symbol identities (first 100)</summary><p>{data.unallocated_local_symbols.slice(0,100).join(', ')}</p></details>}
       <details><summary>Comparison limitations</summary>{data.limitations.map(value=><p key={value}>{value}</p>)}</details>
     </>}
   </section>;
@@ -166,9 +167,9 @@ function ScopedDashboard({view}:{view:'live'|'simulation'}) {
   const [start,setStart]=useState(istDay);
   const [end,setEnd]=useState(istDay);
   const [selection,setSelection]=useState<Selection|null>(null);
-  const accounts=useQuery<AccountList>({queryKey:['arc-evidence','accounts',view],queryFn:({signal})=>api.get(`${BASE}/attribution/accounts`,{signal}),retry:false,staleTime:0});
+  const accounts=useQuery<AccountList>({queryKey:['arc-evidence','accounts',view],queryFn:({signal})=>api.get(`${BASE}/attribution/accounts`,{signal}),retry:false,staleTime:0,gcTime:0});
   const expected=view==='simulation'?'SIMULATION':'LIVE_TENANT';
-  const choices=accounts.data?.tenant_kind===expected?accounts.data.accounts:[];
+  const choices=!accounts.isFetching&&!accounts.isError&&accounts.data?.tenant_kind===expected?accounts.data.accounts:[];
   const selected=choices.includes(account)?account:choices[0]||'';
   const valid=Boolean(selected&&start&&end&&end>=start&&(Date.parse(end)-Date.parse(start))/86400000<=30);
   const active=!accounts.isError&&selection&&selection.account===selected&&selection.start===start&&selection.end===end?selection:null;
