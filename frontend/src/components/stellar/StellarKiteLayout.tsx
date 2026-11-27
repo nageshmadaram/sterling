@@ -1,3 +1,4 @@
+import {WORKSPACE_NAMES} from '../workspaces/workspaceCatalog';
 import {PageHeader} from '../../control/PageTemplate';
 import {isControlPreset} from '../../styles/controlTheme';
 import {useAppearance} from '../../appearance/store';
@@ -123,7 +124,7 @@ export function StellarKiteLayout({activeNav, mainViewTitle, onNavClick, sidebar
     useViewStore.getState().setView(next);
   };
   const showResearch = view === 'overview' && activeNav === 'dashboard' && !mainViewTitle && preferences.research;
-  return <main id="sterling-main" className="st-kite" aria-label="KITE workspace" tabIndex={-1} data-view={view}>
+  return <main id="sterling-main" className="st-kite" aria-label={`${WORKSPACE_NAMES.kite} workspace`} tabIndex={-1} data-view={view}>
     <StellarKitePulse/>
     <SimBanner/>
     <div className="st-market-ribbon" aria-label="Market ticker">{centerTopBar}</div>
