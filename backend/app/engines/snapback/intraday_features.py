@@ -9,6 +9,7 @@ Enforces strict prefix causality:
 from __future__ import annotations
 
 import math
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 from app.engines.snapback.config import SnapbackConfig
@@ -138,11 +139,39 @@ def build_feature_snapshot(
     if len(completed_bars) < min_warmup_bars:
         return None
 
-    closes = [float(b["close"]) for b in completed_bars]
-    highs = [float(b["high"]) for b in completed_bars]
-    lows = [float(b["low"]) for b in completed_bars]
-    last_bar = completed_bars[-1]
-    ts_ms = int(last_bar.get("time", 0) * 1000 if last_bar.get("time", 0) < 1e11 else last_bar.get("time", 0))
+    ist = timezone(timedelta(hours=5, minutes=30))
+    interval_ms = cfg.scalp_timeframe_minutes * 60_000
+    if interval_ms <= 0:
+        return None
+
+    def stamp(bar):
+        value = bar["time"]
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError("invalid timestamp")
+        if not math.isfinite(value) or value <= 0:
+            raise ValueError("invalid timestamp")
+        return int(value * 1000 if value < 1e11 else value)
+
+    try:
+        ts_ms = stamp(completed_bars[-1])
+        day = datetime.fromtimestamp(ts_ms / 1000, ist).date()
+        tail = []
+        expected = ts_ms
+        for bar in reversed(completed_bars):
+            at = stamp(bar)
+            if at != expected or datetime.fromtimestamp(at / 1000, ist).date() != day:
+                break
+            o, h, l, c = (float(bar[key]) for key in ("open", "high", "low", "close"))
+            if (not all(math.isfinite(v) and v > 0 for v in (o, h, l, c))
+                    or l > min(o, c) or h < max(o, c)):
+                break
+            tail.append((h, l, c))
+            expected -= interval_ms
+    except (KeyError, TypeError, ValueError, OverflowError, OSError):
+        return None
+    if len(tail) < max(min_warmup_bars, period):
+        return None
+    highs, lows, closes = map(list, zip(*reversed(tail)))
 
     mean, upper, lower, std_dev = calculate_bollinger_bands(closes, period=period)
     if not math.isfinite(mean) or not math.isfinite(upper) or not math.isfinite(lower):
@@ -171,6 +200,6 @@ def build_feature_snapshot(
         ema9=ema9,
         adx14=adx14,
         atr14=atr14,
-        warmup_bars=len(completed_bars),
+        warmup_bars=len(tail),
         available_features=available,
     )

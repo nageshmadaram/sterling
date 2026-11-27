@@ -65,8 +65,10 @@ async def _resolve_option_token(client, option_symbol: str) -> Optional[tuple]:
     return next(iter(matches)) if len(matches) == 1 else None
 
 
-def _costs(req) -> bt.OptionCosts:
-    c = bt.OptionCosts()
+def _costs(req, exchange: str) -> bt.OptionCosts:
+    from app.services.snapback_costs_v2 import EXCHANGE_TXN
+    # Exchange is resolved from the selected instrument, never guessed.
+    c = bt.OptionCosts(exchange_txn_pct=EXCHANGE_TXN[(exchange, "OPTIONS")])
     if req.slippage_pct is not None:
         c.slippage_pct = float(req.slippage_pct)
     if req.brokerage_per_order is not None:
@@ -90,7 +92,6 @@ async def run_backtest(client, req) -> dict:
     interval = "1H" if minutes == 60 else f"{minutes}m"
     cfg = SterlingKiteEngineConfig(horizon_mode=req.horizon_mode, signal_timeframe_minutes=minutes,
                                    trail_target=req.trail_target, exit_mode=req.exit_mode)
-    costs = _costs(req)
     runs: List[dict] = []
     notes: List[str] = [
         f"{req.horizon_mode} / {minutes}m policy-constrained research only. Frozen holding deadlines "
@@ -122,6 +123,7 @@ async def run_backtest(client, req) -> dict:
                 notes.append(f"Synthetic mode skipped — only {len(candles)} candles for {name}.")
             else:
                 ts, o, h, l, c = _arrays(candles)
+                costs = _costs(req, exchange)
                 run = bt.run_synthetic(
                     timestamps_ms=ts, u_open=o, u_high=h, u_low=l, u_close=c,
                     cfg=cfg, trail_target=req.trail_target, exit_mode=req.exit_mode,
@@ -147,6 +149,7 @@ async def run_backtest(client, req) -> dict:
                 notes.append(f"Real mode skipped — only {len(real_candles)} finalized premium candles; insufficient warmup.")
             else:
                 ts, o, h, l, c = _arrays(real_candles)
+                costs = _costs(req, exch)
                 run = bt.replay_premium_series(
                     timestamps_ms=ts, premium_open=o, premium_high=h, premium_low=l,
                     premium_close=c, cfg=cfg, trail_target=req.trail_target,
@@ -190,4 +193,7 @@ def _run_dict(run: bt.BacktestRun) -> dict:
         "equity_curve": run.equity_curve,
         "stats": stats,
         "policy_rejections": run.policy_rejections,
+        "unresolved_positions": run.unresolved_positions,
+        "evidence_class": run.evidence_class,
+        "authoritative_profitability": False,
     }

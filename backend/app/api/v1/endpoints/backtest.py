@@ -29,7 +29,7 @@ async def get_unified_strategies() -> List[Dict[str, Any]]:
         },
         {
             "id": "supertrend",
-            "name": "Triple SuperTrend Confluence",
+            "name": "SuperTrend (two-indicator research proxy)",
             "category": "Trend Following",
             "description": "Research proxy: two SuperTrend directions and EMA50 on the selected candle interval. Not the live multi-timeframe strategy.",
             "default_timeframe": "5m",

@@ -76,6 +76,8 @@ def advance_position_lifecycle(
     now_ms: int = 0,
     is_session_end: bool = False,
     tick_size: float = 0.05,
+    allow_continuation: bool = True,
+    lock_cost_points: float | None = None,
 ) -> Tuple[PositionState, Optional[str]]:
     """Advance position lifecycle by one observation or completed bar.
 
@@ -112,16 +114,22 @@ def advance_position_lifecycle(
     desired_stop = state.desired_stop
 
     # Lock gains if price reaches entry_vwap + lock_points
-    lock_trigger = state.entry_vwap + cfg.scalp_round_trip_cost_points + cfg.scalp_lock_points
+    cost_points = cfg.scalp_round_trip_cost_points if lock_cost_points is None else lock_cost_points
+    lock_trigger = state.entry_vwap + cost_points + cfg.scalp_lock_points
     if state.active_phase == "OPEN_SCALP" and current_bid >= lock_trigger:
         new_phase = "LOCKED"
         locked_stop = state.entry_vwap + cfg.scalp_lock_points
+        if lock_cost_points is not None:
+            # Lock a modeled net gain, not just gross premium appreciation.
+            locked_stop += cost_points
+            locked_stop = math.ceil(locked_stop / tick_size - 1e-9) * tick_size
+            locked_stop = min(locked_stop, current_bid)
         desired_stop = max(desired_stop, round(locked_stop / tick_size) * tick_size)
 
     # Target trigger evaluation
     if state.active_phase in ("OPEN_SCALP", "LOCKED") and current_bid >= state.target_price:
         qualifies = False
-        if completed_bar:
+        if completed_bar and allow_continuation:
             qualifies = evaluate_continuation_qualifies(
                 float(completed_bar.get("open", 0)),
                 float(completed_bar.get("high", 0)),

@@ -479,6 +479,7 @@ class CanonicalExecutionService:
         in an unknown state — without any strategy having to remember to.
         """
         from app.services.execution_identity_lock import account_lock
+        started_ms = int(time.time() * 1000)
         async with account_lock(request.uid):
             result = await self._submit_order(
                 request,
@@ -492,6 +493,13 @@ class CanonicalExecutionService:
             system_alerts.order_submission(request, result)
         except Exception:  # noqa: BLE001
             pass
+        try:
+            # Diagnostic observation only; never recast a known broker outcome
+            # as failed if an audit write cannot be persisted.
+            from app.services.strategy_execution_attempts import record_outcome
+            record_outcome(request, result, started_ms)
+        except Exception:
+            log.warning("Canonical attempt audit failed", exc_info=True)
         return result
 
     async def _submit_order(

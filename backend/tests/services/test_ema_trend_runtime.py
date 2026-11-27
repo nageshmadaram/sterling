@@ -892,3 +892,129 @@ async def test_original_scheduler_ignores_retired_config_and_signals(monkeypatch
     assert scans == [['swing']]
     assert plans == ['swing']
     assert config_store.get('alice')['config']['modes'] == modes
+
+
+def _queued_replay_for_recovery(uid="alice", ident="recovery", **changes):
+    from app.services.ema_trend import replay
+    return repo.put(uid, "run", ident, {
+        "status": "QUEUED", "tenant_kind": "REPLAY", "live_capable": False,
+        "execution_source_sha256": replay.source_identity()["runtime_source_sha256"],
+        "attempts": 0, **changes,
+    }, 0)
+
+
+def test_replay_claim_heartbeat_and_stale_publication_fence(monkeypatch):
+    from app.services.ema_trend import replay
+
+    clock = [1000]
+    monkeypatch.setattr(repo, "now_ms", lambda: clock[0])
+    _queued_replay_for_recovery()
+    first = replay._claim("alice", "recovery", "old-token")
+    assert first["attempts"] == 1
+    assert replay._claim("alice", "recovery", "competing-token") is None
+    clock[0] += 1000
+    assert replay._heartbeat("alice", "recovery", "old-token")
+    clock[0] += replay.LEASE_MS + 1
+    assert not replay._finish("alice", "recovery", "old-token", {"status": "COMPLETED"})
+    second = replay._claim("alice", "recovery", "new-token")
+    assert second["attempts"] == 2
+    assert not replay._finish("alice", "recovery", "old-token", {"status": "FAILED"})
+    assert replay._finish("alice", "recovery", "new-token", {"status": "COMPLETED", "result": {"test": True}})
+    assert repo.get("alice", "run", "recovery")["result"] == {"test": True}
+    assert replay._claim("alice", "recovery", "later") is None
+
+
+def test_replay_recovery_retry_bound_and_source_identity(monkeypatch):
+    from app.services.ema_trend import replay
+
+    monkeypatch.setattr(repo, "now_ms", lambda: 2000)
+    _queued_replay_for_recovery(ident="exhausted", status="RUNNING",
+                               lease_until_ms=1000, attempts=replay.MAX_ATTEMPTS)
+    _queued_replay_for_recovery(ident="changed", execution_source_sha256="older")
+    assert replay._claim("alice", "exhausted", "token") is None
+    assert repo.get("alice", "run", "exhausted")["error"] == "REPLAY_RETRY_LIMIT_EXCEEDED"
+    assert replay._claim("alice", "changed", "token") is None
+    assert repo.get("alice", "run", "changed")["error"] == "REPLAY_SOURCE_CHANGED_OR_UNVERIFIED"
+
+
+def test_replay_cancel_and_reset_fence_are_owner_scoped():
+    from app.services.ema_trend import replay
+
+    _queued_replay_for_recovery()
+    assert replay._claim("alice", "recovery", "old")
+    with pytest.raises(repo.NotFound):
+        replay.cancel("bob", "recovery")
+    cancelled = replay.cancel("alice", "recovery")
+    assert cancelled["status"] == "CANCELLED"
+    assert not replay._heartbeat("alice", "recovery", "old")
+    assert not replay._finish("alice", "recovery", "old", {"status": "COMPLETED"})
+    assert replay.cancel("alice", "recovery")["revision"] == cancelled["revision"]
+    # Simulate deletion and recreation of the deterministic ID. Revision alone
+    # is insufficient to fence an earlier worker after this ABA sequence.
+    with repo.transaction() as conn:
+        conn.execute("DELETE FROM ema_trend_documents WHERE owner_uid=? AND kind='run' AND id=?",
+                     ("alice", "recovery"))
+    _queued_replay_for_recovery()
+    assert replay._claim("alice", "recovery", "new")
+    assert not replay._finish("alice", "recovery", "old", {"status": "COMPLETED"})
+    assert repo.get("alice", "run", "recovery")["lease_token"] == "new"
+
+
+def test_recovery_selection_excludes_healthy_and_terminal_jobs(monkeypatch):
+    from app.services.ema_trend import replay
+
+    monkeypatch.setattr(repo, "now_ms", lambda: 1000)
+    _queued_replay_for_recovery(ident="queued")
+    _queued_replay_for_recovery(ident="expired", status="RUNNING", lease_until_ms=1000)
+    _queued_replay_for_recovery(ident="healthy", status="RUNNING", lease_until_ms=1001)
+    _queued_replay_for_recovery(ident="complete", status="COMPLETED")
+    assert set(replay._recoverable()) == {("alice", "queued"), ("alice", "expired")}
+
+
+def test_replay_retry_is_owner_scoped_idempotent_and_keeps_parent_immutable():
+    from app.services.ema_trend import replay
+    config = EmaTrendConfig()
+    parent = _queued_replay_for_recovery(
+        status="FAILED", mode="swing", symbol="NSE:INFY",
+        config=config.model_dump(mode="json"), config_hash=config.config_hash,
+        config_revision=1, bars=[], context_bars=[], dataset_manifest={"test": True},
+        error="PROCESS_RESTARTED", attempts=3,
+    )
+    with pytest.raises(repo.NotFound):
+        replay.retry("bob", "recovery")
+    child = replay.retry("alice", "recovery")
+    assert child["id"] != parent["id"]
+    assert child["retry_of"] == parent["id"]
+    assert child["retry_of_revision"] == parent["revision"]
+    assert child["status"] == "QUEUED" and child["attempts"] == 0
+    assert child["live_capable"] is False
+    assert replay.retry("alice", "recovery")["id"] == child["id"]
+    assert repo.get("alice", "run", "recovery") == parent
+    with pytest.raises(repo.Conflict, match="REPLAY_RETRY_REQUIRES_TERMINAL_FAILURE"):
+        replay.retry("alice", child["id"])
+
+
+def test_replay_retry_refuses_changed_source_and_unfrozen_inputs():
+    from app.services.ema_trend import replay
+    _queued_replay_for_recovery(ident="changed", status="FAILED", mode="swing",
+                               execution_source_sha256="older")
+    _queued_replay_for_recovery(ident="legacy", status="FAILED", mode="swing")
+    with pytest.raises(repo.Conflict, match="REPLAY_SOURCE_CHANGED_RESUBMIT_REQUIRED"):
+        replay.retry("alice", "changed")
+    with pytest.raises(repo.Conflict, match="REPLAY_FROZEN_INPUTS_UNAVAILABLE"):
+        replay.retry("alice", "legacy")
+
+
+def test_replay_compute_refuses_changed_frozen_config():
+    from app.services.ema_trend import replay
+    config = EmaTrendConfig()
+    with pytest.raises(ValueError, match="REPLAY_CONFIG_HASH_MISMATCH"):
+        replay._compute("alice", "run", {"config": config.model_dump(mode="json"),
+                                         "config_hash": "unmatched"})
+
+
+def test_replay_export_never_exposes_lease_token():
+    _queued_replay_for_recovery(status="RUNNING", lease_token="private-worker-token")
+    exported = snapshot.export("alice")
+    assert len(exported["runs"]) == 1
+    assert "lease_token" not in exported["runs"][0]

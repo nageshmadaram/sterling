@@ -71,7 +71,7 @@ def export(uid: str):
             "campaigns":repo.list_documents(uid,"campaign",limit=2000),
             "plans":repo.list_documents(uid,"plan",limit=2000),
             "outbox":repo.list_documents(uid,"outbox",limit=2000),
-            "runs":repo.list_documents(uid,"run",limit=2000),
+            "runs":[{k:v for k,v in row.items() if k != "lease_token"} for row in repo.list_documents(uid,"run",limit=2000)],
             "datasets":repo.list_documents(uid,"dataset",limit=2000),
             "acceptance":repo.list_documents(uid,"acceptance",limit=2000),
             "events":repo.events(uid,limit=2000),

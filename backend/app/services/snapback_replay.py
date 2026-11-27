@@ -174,6 +174,88 @@ def settle(runner, trade, candle, at):
     runner._recompute_totals()
 
 
+def _replay_contract_key(quote: dict) -> tuple | None:
+    """Require explicit identity and contract rules; never infer a CE/PE symbol."""
+    import math
+    from datetime import date
+
+    try:
+        exchange = quote["exchange"]
+        token = quote["exchange_token"]
+        underlying = quote["underlying_id"]
+        trading_symbol = quote["tradingsymbol"]
+        side = quote["option_type"]
+        strike = float(quote["strike"])
+        expiry = date.fromisoformat(quote["expiry_date"])
+        lot = quote["lot_size"]
+        tick = float(quote["tick_size"])
+        if (
+            exchange not in {"NFO", "BFO"}
+            or type(token) is not int or token <= 0
+            or not isinstance(underlying, str) or not underlying
+            or not isinstance(trading_symbol, str) or not trading_symbol
+            or side not in {"CE", "PE"}
+            or not math.isfinite(strike) or strike <= 0
+            or type(lot) is not int or lot <= 0
+            or not math.isfinite(tick) or tick <= 0
+        ):
+            return None
+        return (exchange, token, underlying, trading_symbol, side, strike,
+                expiry.isoformat(), lot, tick)
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return None
+
+
+def _replay_observed_quote(
+    quotes: list[dict], decision_ms: int, symbol: str, side: str,
+    contract_key: tuple | None = None,
+) -> tuple[dict | None, str]:
+    """Select one unambiguous, causal, two-sided contract observation.
+
+    This is a research quote model, not proof of an executable broker fill.
+    Do not fall back to an older valid observation when the latest is invalid.
+    """
+    import math
+
+    session = datetime.fromtimestamp(decision_ms / 1000, tz=IST).date().isoformat()
+    latest: dict[tuple, dict] = {}
+    ambiguous: set[tuple] = set()
+    for quote in quotes:
+        key = _replay_contract_key(quote)
+        if key is None or key[2] != symbol or key[4] != side or key[6] < session:
+            continue
+        if contract_key is not None and key != contract_key:
+            continue
+        stamp = quote.get("timestamp_ms")
+        received = quote.get("received_at_ms")
+        if (
+            type(stamp) is not int or type(received) is not int
+            or not 0 < stamp <= received <= decision_ms
+            or decision_ms - stamp > 60000
+            or datetime.fromtimestamp(stamp / 1000, tz=IST).date().isoformat() != session
+        ):
+            continue
+        prior = latest.get(key)
+        if prior is None or stamp > prior["timestamp_ms"]:
+            latest[key] = quote
+            ambiguous.discard(key)
+        elif stamp == prior["timestamp_ms"] and quote != prior:
+            ambiguous.add(key)
+
+    if not latest:
+        return None, "QUOTE_UNAVAILABLE_OR_UNIDENTIFIED"
+    if len(latest) != 1 or ambiguous:
+        return None, "QUOTE_CONTRACT_OR_OBSERVATION_AMBIGUOUS"
+    quote = next(iter(latest.values()))
+    try:
+        bid, ask = float(quote["bid"]), float(quote["ask"])
+        if not (math.isfinite(bid) and math.isfinite(ask) and 0 < bid <= ask):
+            return None, "QUOTE_INVALID_OR_CROSSED"
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return None, "QUOTE_INVALID_OR_CROSSED"
+    return quote, ""
+
+
 def run_intraday_causal_replay(
     spot_bars: list[dict],
     option_quotes: list[dict],
@@ -181,149 +263,314 @@ def run_intraday_causal_replay(
     symbol: str = "NIFTY",
     lot_size: int = 50,
     available_cash: float = 100000.0,
+    *,
+    assumed_target_ceiling: float | None = None,
 ) -> dict[str, Any]:
-    """Execute causal intraday replay over spot bars and option quotes.
+    """Diagnostic intraday replay; never authoritative profitability evidence.
 
-    Enforces A0-A5 pipeline:
-    - Causal feature extraction and 30-bar contiguous warmup.
-    - Setup decision based on Bollinger stretch + re-entry.
-    - Cost estimate and target feasibility ceiling check.
-    - Durable risk reservation.
-    - Deterministic position lifecycle state machine.
+    Quotes must supply exact contract identity, exchange and receipt timestamps,
+    and displayed depth quantities. Observations are not broker fills. The
+    shared order-charge schedule dates STT only; other fee rates and broker
+    contract-note reconciliation remain unverified.
+    Unresolved positions and quote gaps are retained rather than imputed.
     """
+    from dataclasses import asdict
+    import hashlib
+    import json
+    import math
+    from app.core.mode_execution import freeze_policy, timeframe_minutes
+    from app.core.horizon import canonical_mode, timeline_for
+    from app.core.session_calendar import CalendarUnavailable, CALENDAR_VERSION
+    from app.core.trade_horizon import HorizonUnavailable
+    from app.services.kite_engine.market_hours import entry_block_reason, session_phase
     from app.engines.snapback.intraday_features import build_feature_snapshot
     from app.engines.snapback.intraday_models import SetupDecision
-    from app.engines.snapback.intraday_economics import build_trade_plan
+    from app.engines.snapback.intraday_economics import build_trade_plan, modeled_option_order_charges
     from app.engines.snapback.intraday_lifecycle import create_initial_position, advance_position_lifecycle
     from app.services.snapback_replay_risk import AccountRiskManager
 
+    mode = canonical_mode(cfg.trading_mode).value
+    if mode not in {"ultra_scalping", "scalping", "intraday"}:
+        raise ValueError("INTRADAY_REPLAY_MODE_UNSUPPORTED")
+    minutes = timeframe_minutes(mode, cfg.scalp_timeframe_minutes)
+    if not math.isfinite(available_cash) or available_cash <= 0:
+        raise ValueError("REPLAY_CAPITAL_INVALID")
+    if assumed_target_ceiling is not None and (not math.isfinite(assumed_target_ceiling) or assumed_target_ceiling <= 0):
+        raise ValueError("REPLAY_TARGET_CEILING_INVALID")
+    # Input time denotes the completed-bar availability boundary, not open time.
+    # Without empirical horizon evidence a supplied ceiling is only an assumption.
+    ceiling = assumed_target_ceiling if assumed_target_ceiling is not None else 0.0
+    cfg_snapshot = asdict(cfg)
+    config_hash = hashlib.sha256(json.dumps(cfg_snapshot, sort_keys=True, allow_nan=False, default=str).encode()).hexdigest()
     risk_mgr = AccountRiskManager()
     trades: list[dict] = []
-    opportunities: int = 0
+    opportunities = 0
     rejections: list[str] = []
-
+    # The baseline requires 30 contiguous completed bars, plus a subsequent
+    # bar for re-entry. Coarse intervals cannot meet that requirement before
+    # the configured entry window closes. Never label the empty tape a
+    # completed zero-opportunity economic experiment.
+    warmup_window_possible = 555 + 31 * minutes < cfg.scalp_entry_end_minute
+    if not warmup_window_possible:
+        rejections.append("SAME_SESSION_WARMUP_EXCEEDS_ENTRY_WINDOW")
     active_position = None
-    remaining_day_loss = available_cash * (getattr(cfg, "scalp_daily_loss_pct", 2.0) / 100.0)
+    active_plan = None
+    active_key = None
+    active_session = None
+    active_policy = None
+    lock_cost_points = None
+    last_quote_ms = None
+    unresolved_reason = None
+    quote_gaps = 0
+    session_losses: dict[str, float] = {}
+    session_start_cash: dict[str, float] = {}
+    session_entries: dict[str, int] = {}
+    last_exit_index: dict[str, int] = {}
+    cash = available_cash
 
-    for i in range(30, len(spot_bars)):
-        prefix = spot_bars[: i + 1]
-        feat = build_feature_snapshot(prefix, cfg, min_warmup_bars=30)
+    for i in range(30, len(spot_bars) if warmup_window_possible else 30):
+        feat = build_feature_snapshot(spot_bars[: i + 1], cfg, min_warmup_bars=30)
         if feat is None:
+            if active_position is not None:
+                unresolved_reason = "ACTIVE_POSITION_FEATURE_HISTORY_GAP"
+                break
             continue
-
         bar = spot_bars[i]
         ts_ms = feat.timestamp_ms
+        now = datetime.fromtimestamp(ts_ms / 1000, tz=IST)
+        session = now.date().isoformat()
+        minute_of_day = now.hour * 60 + now.minute
+        session_start_cash.setdefault(session, cash)
 
-        # Position management if position is active
         if active_position is not None:
-            from app.services.causal_series import latest_asof
-            quote = latest_asof(option_quotes, ts_ms, max_age_ms=60000)
-            current_bid = quote.get("bid", active_position.desired_stop) if quote else active_position.desired_stop
-            
-            active_position, exit_reason = advance_position_lifecycle(
-                active_position, current_bid, bar, cfg, now_ms=ts_ms
+            if session != active_session:
+                unresolved_reason = "INTRADAY_SESSION_ENDED_WITH_OPEN_EXPOSURE"
+                break
+            deadline = active_policy["replay_exit_boundary_ms"]
+            if ts_ms > deadline or session_phase(now, exchange=active_key[0]) != "continuous":
+                unresolved_reason = "MISSED_EXECUTABLE_POLICY_EXIT_BOUNDARY"
+                break
+            quote, reason = _replay_observed_quote(
+                option_quotes, ts_ms, symbol, active_position.side, active_key
             )
-
+            if quote is not None and ts_ms == deadline and quote["timestamp_ms"] != ts_ms:
+                quote, reason = None, "DEADLINE_QUOTE_NOT_OBSERVED_AT_BOUNDARY"
+            if quote is not None and quote["timestamp_ms"] <= last_quote_ms:
+                quote, reason = None, "QUOTE_NOT_NEW_SINCE_PREVIOUS_OBSERVATION"
+            if quote is None:
+                quote_gaps += 1
+                unresolved_reason = reason
+                rejections.append("EXIT_" + reason)
+                # A gap can hide a stop/target crossing. Do not continue a
+                # falsely precise trajectory from a later quote.
+                break
+            last_quote_ms = quote["timestamp_ms"]
+            current_bid = float(quote["bid"])
+            active_position, exit_reason = advance_position_lifecycle(
+                active_position, current_bid, bar, cfg, now_ms=ts_ms,
+                tick_size=active_key[8],
+                is_session_end=ts_ms == deadline,
+                allow_continuation=False,  # spot OHLC cannot certify option continuation
+                lock_cost_points=lock_cost_points,
+            )
             if exit_reason is not None or active_position.active_phase == "EXIT_REQUIRED":
-                exit_price = current_bid
-                gross_pnl = (exit_price - active_position.entry_vwap) * active_position.confirmed_quantity
-                net_pnl = gross_pnl - getattr(cfg, "scalp_fixed_cost_inr", 40.0)
-
+                quantity = active_position.confirmed_quantity
+                depth = quote.get("bid_quantity")
+                if type(depth) is not int or depth < quantity:
+                    unresolved_reason = "EXIT_VISIBLE_DEPTH_INSUFFICIENT"
+                    rejections.append(unresolved_reason)
+                    break
+                # Explicitly modeled, not a broker-confirmed fill. The quoted
+                # bid, not the desired stop, is the liquidation price model.
+                gross = (current_bid - active_position.entry_vwap) * quantity
+                trade_day = datetime.fromtimestamp(ts_ms / 1000, tz=IST).date()
+                buy = modeled_option_order_charges(
+                    active_key[0], "BUY", quantity, active_position.entry_vwap, trade_day
+                )
+                sell = modeled_option_order_charges(
+                    active_key[0], "SELL", quantity, current_bid, trade_day
+                )
+                fees = round(buy.total + sell.total, 2)
+                modeled_net = gross - fees
                 trades.append({
                     "position_id": active_position.position_id,
                     "symbol": symbol,
+                    "contract_symbol": active_position.contract_symbol,
+                    "contract_identity": list(active_key),
                     "side": active_position.side,
                     "entry_price": active_position.entry_vwap,
-                    "exit_price": exit_price,
-                    "quantity": active_position.confirmed_quantity,
-                    "gross_pnl": gross_pnl,
-                    "net_pnl": net_pnl,
+                    "exit_price": current_bid,
+                    "quantity": quantity,
+                    "gross_pnl": gross,
+                    "modeled_fees": fees,
+                    "modeled_fee_breakdown": {"buy": buy.as_dict(), "sell": sell.as_dict()},
+                    "modeled_net_pnl": modeled_net,
+                    "net_pnl": None,
                     "exit_reason": exit_reason or "exit_required",
                     "bars_held": active_position.bars_held,
+                    "fill_provenance": "QUOTE_MODEL_NOT_BROKER_FILL",
+                    "trade_plan": asdict(active_plan),
+                    "frozen_execution_policy": active_policy,
+                    "config_hash": config_hash,
+                    "entry_observation_ms": active_policy["entry_quote_ms"],
+                    "exit_observation_ms": quote["timestamp_ms"],
+                    "exit_decision_ms": ts_ms,
                 })
-                active_position = None
+                cash += modeled_net
+                if modeled_net < 0:
+                    session_losses[session] = session_losses.get(session, 0.0) - modeled_net
+                last_exit_index[session] = i
+                active_position = active_plan = active_key = active_session = active_policy = None
+                lock_cost_points = None
             continue
 
-        # Evaluate entry setup
-        prev_bar = spot_bars[i - 1]
-        up_reentry = prev_bar["close"] > feat.upper_band and feat.close <= feat.upper_band
-        down_reentry = getattr(cfg, "allow_fade_down", False) and prev_bar["close"] < feat.lower_band and feat.close >= feat.lower_band
-
+        previous = build_feature_snapshot(spot_bars[:i], cfg, min_warmup_bars=30)
+        if previous is None or feat.timestamp_ms - previous.timestamp_ms != cfg.scalp_timeframe_minutes * 60_000:
+            continue
+        if datetime.fromtimestamp(previous.timestamp_ms / 1000, tz=IST).date().isoformat() != session:
+            continue
+        up_reentry = previous.close > previous.upper_band and feat.close <= feat.upper_band
+        down_reentry = getattr(cfg, "allow_fade_down", False) and previous.close < previous.lower_band and feat.close >= feat.lower_band
         if not (up_reentry or down_reentry):
             continue
-
         opportunities += 1
         side = "PE" if up_reentry else "CE"
-
+        if not cfg.scalp_entry_start_minute <= minute_of_day < cfg.scalp_entry_end_minute:
+            rejections.append("ENTRY_OUTSIDE_CONFIGURED_WINDOW")
+            continue
+        if session_entries.get(session, 0) >= min(cfg.scalp_max_trades_per_day, timeline_for(mode).max_new_entries_per_session):
+            rejections.append("ENTRY_SESSION_TRADE_CAP")
+            continue
+        if i - last_exit_index.get(session, -1000000) <= cfg.scalp_cooldown_bars:
+            rejections.append("ENTRY_COOLDOWN")
+            continue
+        quote, reason = _replay_observed_quote(option_quotes, ts_ms, symbol, side)
+        if quote is None:
+            rejections.append("ENTRY_" + reason)
+            continue
+        key = _replay_contract_key(quote)
+        if key is None or key[7] != lot_size:
+            rejections.append("ENTRY_LOT_METADATA_MISMATCH")
+            continue
+        # The session calendar is authoritative; refuse unknown or special sessions.
+        reason = entry_block_reason(now, exchange=key[0], cash_signal=True)
+        if reason or session_phase(now, exchange=key[0]) != "continuous":
+            rejections.append("ENTRY_" + (reason or "NON_REGULAR_SESSION"))
+            continue
+        # All warmup bars must belong to a regular continuous session. The
+        # input boundary is a completed close, so its opening instant is checked.
+        from datetime import timedelta
+        first_open = now - timedelta(minutes=minutes * feat.warmup_bars)
+        if session_phase(first_open, exchange=key[0]) != "continuous":
+            rejections.append("ENTRY_WARMUP_OUTSIDE_SESSION")
+            continue
+        try:
+            policy = freeze_policy("snapback", mode, now, exchange=key[0])
+        except (CalendarUnavailable, HorizonUnavailable, ValueError):
+            rejections.append("ENTRY_POLICY_UNAVAILABLE")
+            continue
+        square_off = now.replace(hour=cfg.scalp_square_off_minute // 60,
+                                 minute=cfg.scalp_square_off_minute % 60, second=0, microsecond=0)
+        hard_ms = min(policy["hard_exit_ms"], int(square_off.timestamp() * 1000))
+        # No later-bar lookahead: use the last reachable decision boundary at
+        # or before the frozen deadline.
+        boundary = ts_ms + ((hard_ms - ts_ms) // (minutes * 60_000)) * minutes * 60_000
+        if boundary <= ts_ms:
+            rejections.append("ENTRY_NO_EXECUTABLE_HOLD_WINDOW")
+            continue
+        policy = {**policy, "replay_exit_boundary_ms": boundary, "config_hash": config_hash,
+                  "calendar_version": CALENDAR_VERSION, "entry_quote_ms": quote["timestamp_ms"],
+                  "target_ceiling_assumed": assumed_target_ceiling}
         setup = SetupDecision(
-            setup_id=f"setup_{ts_ms}",
-            timestamp_ms=ts_ms,
-            symbol=symbol,
-            side=side,
-            trigger_price=feat.close,
-            mean_target=feat.mean,
+            setup_id=f"setup_{ts_ms}", timestamp_ms=ts_ms, symbol=symbol,
+            side=side, trigger_price=feat.close, mean_target=feat.mean,
             invalidation_reference=feat.upper_band if up_reentry else feat.lower_band,
-            band_reentry_confirmed=True,
-            is_eligible=True,
+            band_reentry_confirmed=True, is_eligible=True,
         )
-
-        from app.services.causal_series import latest_asof
-        quote = latest_asof(option_quotes, ts_ms, max_age_ms=60000)
-        ask_entry = quote.get("ask", 100.0) if quote else 100.0
-        bid_exit = quote.get("bid", 99.0) if quote else 99.0
-
+        ask_entry, bid_exit = float(quote["ask"]), float(quote["bid"])
+        settled_loss = session_losses.get(session, 0.0)
+        remaining_day_loss = max(0.0, session_start_cash[session] * cfg.scalp_daily_loss_pct / 100.0 - settled_loss)
         plan = build_trade_plan(
-            setup=setup,
-            contract_symbol=f"{symbol}_{side}",
-            ask_entry=ask_entry,
-            bid_exit=bid_exit,
-            lot_size=lot_size,
-            cfg=cfg,
-            available_cash=available_cash,
-            remaining_day_loss=remaining_day_loss,
-            now_ms=ts_ms,
+            setup=setup, contract_symbol=key[3], ask_entry=ask_entry,
+            bid_exit=bid_exit, lot_size=key[7], cfg=cfg, available_cash=cash,
+            remaining_day_loss=remaining_day_loss, tick_size=key[8], now_ms=ts_ms,
+            exchange=key[0], trade_date=now.date(), feasible_ceiling=ceiling,
         )
-
         if plan.quantity <= 0 or plan.feasibility_status != "FEASIBLE":
-            rejections.append(f"Plan rejected: feasibility={plan.feasibility_status}")
+            rejections.append(f"PLAN_REJECTED:{plan.feasibility_status}")
             continue
-
+        depth = quote.get("ask_quantity")
+        if type(depth) is not int or depth < plan.quantity:
+            rejections.append("ENTRY_VISIBLE_DEPTH_INSUFFICIENT")
+            continue
         res = risk_mgr.reserve_risk(
-            plan=plan,
-            account_id="sim_acc",
-            session_id="sim_sess",
-            cfg=cfg,
-            available_cash=available_cash,
-            settled_session_loss=sum(abs(t["net_pnl"]) for t in trades if t["net_pnl"] < 0),
-            open_positions_risk=0.0,
-            now_ms=ts_ms,
+            plan=plan, account_id="sim_acc", session_id=session,
+            cfg=cfg, available_cash=cash, settled_session_loss=settled_loss,
+            open_positions_risk=0.0, now_ms=ts_ms,
+            session_start_cash=session_start_cash[session],
         )
-
         if res is None:
-            rejections.append("Risk reservation failed")
+            rejections.append("RISK_RESERVATION_FAILED")
             continue
-
         active_position = create_initial_position(
-            position_id=f"pos_{ts_ms}",
-            account_id="sim_acc",
-            contract_symbol=plan.selected_contract_symbol,
-            side=side,
-            confirmed_quantity=plan.quantity,
-            entry_vwap=ask_entry,
-            cfg=cfg,
-            now_ms=ts_ms,
+            position_id=f"pos_{ts_ms}", account_id="sim_acc",
+            contract_symbol=plan.selected_contract_symbol, side=side,
+            confirmed_quantity=plan.quantity, entry_vwap=ask_entry, cfg=cfg,
+            now_ms=ts_ms, tick_size=key[8],
         )
+        # No broker acknowledgement exists; desired stop is a model, not an
+        # installed protection order. Use the accepted plan for both distances.
+        from decimal import Decimal, ROUND_CEILING
+        tick = Decimal(str(key[8]))
+        stop = max(tick, Decimal(str(ask_entry)) - Decimal(str(plan.initial_stop_points)))
+        desired_stop = float((stop / tick).to_integral_value(rounding=ROUND_CEILING) * tick)
+        active_position = replace(
+            active_position, target_price=ask_entry + plan.effective_target_points,
+            desired_stop=desired_stop, active_stop=0.0,
+        )
+        lock_buy = modeled_option_order_charges(key[0], "BUY", plan.quantity, ask_entry, now.date())
+        lock_sell = modeled_option_order_charges(key[0], "SELL", plan.quantity, ask_entry + ceiling, now.date())
+        lock_cost_points = (lock_buy.total + lock_sell.total) / plan.quantity
+        active_policy = policy
+        session_entries[session] = session_entries.get(session, 0) + 1
+        active_plan, active_key, active_session = plan, key, session
+        last_quote_ms = quote["timestamp_ms"]
+        # The single-position replay now owns the exposure; the pending
+        # reservation is no longer needed. No additional entries while open.
+        risk_mgr.release_reservation(res.reservation_id)
 
-    total_net = sum(t["net_pnl"] for t in trades)
-    win_count = sum(1 for t in trades if t["net_pnl"] > 0)
-    win_rate = (win_count / len(trades)) if trades else 0.0
-
+    unresolved = []
+    if active_position is not None:
+        unresolved.append({
+            "position": asdict(active_position), "trade_plan": asdict(active_plan),
+            "contract_identity": list(active_key),
+            "frozen_execution_policy": active_policy,
+            "reason": unresolved_reason or "END_OF_TAPE_WITH_OPEN_EXPOSURE",
+            "unrealized_pnl": None,
+        })
+    total = sum(t["modeled_net_pnl"] for t in trades)
     return {
         "symbol": symbol,
         "opportunities": opportunities,
         "completed_trades": len(trades),
         "trades": trades,
-        "total_net_pnl": round(total_net, 2),
-        "win_rate": round(win_rate, 4),
+        "total_net_pnl": None,
+        "win_rate": None,
+        "modeled_total_net_pnl": round(total, 2),
+        "modeled_win_rate": (
+            round(sum(t["modeled_net_pnl"] > 0 for t in trades) / len(trades), 4)
+            if trades else None
+        ),
+        "unresolved_positions": unresolved,
+        "quote_gap_count": quote_gaps,
         "rejections": rejections,
+        "evidence_status": "RESEARCH_PROXY_ONLY",
+        "authoritative_profitability": False,
+        "cost_status": "SHARED_ORDER_CHARGES_DATED_STT_OTHER_RATES_CURRENT_UNRECONCILED",
+        "session_status": "REGULAR_SESSION_CALENDAR_AND_FROZEN_POLICY_MODEL",
+        "config_hash": config_hash,
+        "target_ceiling_status": "ASSUMPTION_ONLY" if assumed_target_ceiling is not None else "UNMEASURED",
+        "premium_continuation_status": "NOT_OBSERVED_RUNNER_DISABLED",
+        "session_entries": session_entries,
+        "warmup_status": "POSSIBLE_NOT_DATA_CERTIFIED" if warmup_window_possible else "UNSUPPORTED_SESSION_WARMUP",
     }

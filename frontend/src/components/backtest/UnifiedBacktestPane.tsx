@@ -1,3 +1,4 @@
+import { BacktestPane } from '../kite/BacktestPane';
 import { EmaTrendBacktestPanel } from './EmaTrendBacktestPanel';
 import React, { useState, useMemo, useRef } from 'react';
 import { Icons8Icon } from '../icons8/Icons8Icon';
@@ -82,9 +83,25 @@ export function BacktestOpenPositions({positions}: {positions:BacktestOpenPositi
   </section>;
 }
 
+/** Native strategy research is the default. The older generic surrogate remains
+ * explicitly available for comparative experiments, never silently substituted. */
 export function UnifiedBacktestPane() {
+  const [lane, setLane] = useState<'native' | 'proxy' | 'ema'>('native');
+  return <section aria-label="Strategy research" style={{display:'flex', flexDirection:'column', height:'100%', minHeight:0}}>
+    <div role="group" aria-label="Research engine" style={{display:'flex', gap:8, flexWrap:'wrap', padding:8, flexShrink:0}}>
+      <button type="button" className="sb-tool" aria-pressed={lane==='native'} onClick={()=>setLane('native')}>Native SuperTrend</button>
+      <button type="button" className="sb-tool" aria-pressed={lane==='ema'} onClick={()=>setLane('ema')}>EMA Trend replay</button>
+      <button type="button" className="sb-tool" aria-pressed={lane==='proxy'} onClick={()=>setLane('proxy')}>Generic SuperTrend proxy</button>
+    </div>
+    <div style={{flex:1, minHeight:0, overflow:'auto'}}>
+      {lane==='native' ? <BacktestPane/> : lane==='ema' ? <EmaTrendBacktestPanel onBack={()=>setLane('native')}/> : <GenericBacktestPane/>}
+    </div>
+  </section>;
+}
+
+function GenericBacktestPane() {
   const { data: allStrategies = [] } = useUnifiedStrategies();
-  // The backtester replays SuperTrend, the one release strategy with a historical engine.
+  // Explicit generic proxy lane; native research has a separate dispatcher.
   const strategies = allStrategies.filter((s) => BACKTESTABLE_STRATEGIES.has(s.id));
   const { data: allPresets = [] } = useUnifiedPresets();
   const presets = allPresets.filter((p) => BACKTESTABLE_STRATEGIES.has(p.strategy));
@@ -433,7 +450,7 @@ export function UnifiedBacktestPane() {
               style={{ width: '100%', padding: '7px 9px', fontSize: 13, borderRadius: 'var(--sdl-radius-sm)', border: `1px solid ${k.border}`, background: 'var(--k-bg)' }}
             >
               {strategies.map((s) => (
-                <option key={s.id} value={s.id}>{s.name} ({s.category})</option>
+                <option key={s.id} value={s.id}>{s.id === 'supertrend' ? 'SuperTrend (two-indicator proxy)' : s.name} ({s.category})</option>
               ))}
             </select>
           </div>

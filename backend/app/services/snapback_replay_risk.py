@@ -34,6 +34,7 @@ class AccountRiskManager:
         open_positions_risk: float,
         *,
         now_ms: Optional[int] = None,
+        session_start_cash: Optional[float] = None,
     ) -> Optional[RiskReservation]:
         """Attempt to reserve cash and risk for an accepted TradePlan."""
         if plan.quantity <= 0 or plan.feasibility_status != "FEASIBLE":
@@ -49,7 +50,13 @@ class AccountRiskManager:
             if r.account_id == account_id and r.session_id == session_id and r.status == "ACTIVE" and r.expires_at_ms > now_ms
         )
 
-        session_loss_limit = available_cash * (cfg.scalp_daily_loss_pct / 100.0)
+        basis = available_cash if session_start_cash is None else session_start_cash
+        if (not all(math.isfinite(v) for v in (basis, available_cash, settled_session_loss,
+                                             open_positions_risk, plan.risk_amount, plan.cash_required))
+                or basis <= 0 or available_cash <= 0
+                or min(settled_session_loss, open_positions_risk, plan.risk_amount, plan.cash_required) < 0):
+            return None
+        session_loss_limit = basis * (cfg.scalp_daily_loss_pct / 100.0)
         total_risk_committed = settled_session_loss + open_positions_risk + pending_risk
         remaining_session_loss_allowance = max(0.0, session_loss_limit - total_risk_committed)
 

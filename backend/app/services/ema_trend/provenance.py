@@ -23,6 +23,42 @@ def source_identity() -> dict:
             "rule_hash": descriptor()["rule_hash"]}
 
 
+@lru_cache(maxsize=1)
+def replay_execution_identity() -> dict:
+    """Conservative replay fingerprint, distinct from historical artifact identity.
+
+    Include the shared application source tree rather than guessing a complete
+    transitive import closure. A changed unrelated module can invalidate a
+    pending run; that is preferable to publishing under changed calendar or
+    pricing rules. Installed dependency versions are included, not their bytes.
+    """
+    import sys
+    from importlib.metadata import version, PackageNotFoundError
+
+    app = Path(__file__).resolve().parents[2]
+    digest = hashlib.sha256()
+    paths = sorted(app.rglob("*.py"))
+    if not paths:
+        raise RuntimeError("REPLAY_SOURCE_IDENTITY_UNAVAILABLE")
+    for path in paths:
+        name = path.relative_to(app).as_posix().encode()
+        data = path.read_bytes()
+        digest.update(len(name).to_bytes(8, "big"))
+        digest.update(name)
+        digest.update(len(data).to_bytes(8, "big"))
+        digest.update(data)
+    versions = {"python": sys.version}
+    for package in ("pydantic", "pydantic-core", "numpy", "pandas", "tzdata"):
+        try:
+            versions[package] = version(package)
+        except PackageNotFoundError:
+            versions[package] = None
+    digest.update(json.dumps(versions, sort_keys=True).encode())
+    return {**source_identity(), "runtime_source_sha256": digest.hexdigest(),
+            "scope": "APPLICATION_PYTHON_SOURCE_AND_SELECTED_DEPENDENCY_VERSIONS",
+            "dependency_versions": versions}
+
+
 def bind(conn, uid: str, kind: str, ident: str, document: dict, current: dict | None, at_ms: int) -> dict:
     """Origin stays frozen across projection updates, even after a config change.
 

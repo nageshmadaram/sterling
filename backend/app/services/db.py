@@ -272,6 +272,30 @@ def _create_tables(conn: sqlite3.Connection) -> None:
         )
     """)
     conn.execute("CREATE INDEX IF NOT EXISTS ix_kite_intents_uid_state ON kite_order_intents(uid, state)")
+    # Diagnostic invocation outcomes are separate from immutable broker fills.
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS strategy_execution_attempts (
+            attempt_id TEXT PRIMARY KEY,
+            uid TEXT NOT NULL,
+            account_id TEXT NOT NULL,
+            strategy_id TEXT NOT NULL,
+            generation_id TEXT NOT NULL,
+            signal_id TEXT NOT NULL,
+            exchange TEXT NOT NULL,
+            symbol TEXT NOT NULL,
+            side TEXT NOT NULL,
+            requested_quantity INTEGER,
+            exposure_effect TEXT NOT NULL,
+            started_ms INTEGER NOT NULL,
+            finished_ms INTEGER NOT NULL,
+            outcome TEXT NOT NULL,
+            reason_category TEXT NOT NULL,
+            intent_key TEXT NOT NULL DEFAULT '',
+            order_id TEXT NOT NULL DEFAULT ''
+        )
+    """)
+    conn.execute("""CREATE INDEX IF NOT EXISTS ix_strategy_attempt_scope
+        ON strategy_execution_attempts(uid,account_id,started_ms)""")
     # Additive migration for databases created by the initial journal rollout.
     journal_columns = {r[1] for r in conn.execute("PRAGMA table_info(kite_order_intents)")}
     for name, declaration in (
@@ -933,16 +957,19 @@ def init() -> bool:
 
 
 @contextmanager
-def _conn():
+def _conn(*, diagnostic: bool = False):
     _refuse_live_db_under_test()
     try:
-        c = sqlite3.connect(_DB_PATH, timeout=30.0)
+        c = sqlite3.connect(_DB_PATH, timeout=0.1 if diagnostic else 30.0)
     except Exception as exc:
         if is_storage_fault(exc):
             note_storage_failure(exc)
         raise
     c.row_factory = sqlite3.Row
-    _configure(c)
+    # Diagnostic writes run only against an already-initialized store. Do not
+    # renegotiate WAL or install the normal 15s writer wait on the return path.
+    if not diagnostic:
+        _configure(c)
     try:
         yield c
         c.commit()
@@ -974,6 +1001,15 @@ def connection():
     rolls back and re-raises on any exception inside the `with` block."""
     with _conn() as c:
         yield c
+
+
+@contextmanager
+def diagnostic_connection():
+    """Short lock-wait SQLite connection; otherwise normal fault handling."""
+    if not is_available():
+        raise RuntimeError("Diagnostic store unavailable")
+    with _conn(diagnostic=True) as conn:
+        yield conn
 
 
 def _mirror_position_upsert(pos_dict: dict) -> None:
