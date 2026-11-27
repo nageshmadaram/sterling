@@ -37,12 +37,6 @@ if configured:
 else:
     from app.services.safety_supervisor import safe_mode_path
     service = SafeModeService(safe_mode_path())
-if action == "on":
-    from app.services import db
-    # A failed database must not prevent engaging the durable halt. init() marks
-    # its availability; the alert remains failed visibly if it cannot persist.
-    db.init()
-
 if action == "status":
     # Initialize the database before observing SAFE_MODE: init can engage a halt.
     from app.services import db
@@ -74,6 +68,8 @@ if action == "status":
     sys.exit(0)
 
 if action == "on":
+    # Establish the independent halt before any optional database activity.
+    # Do not reopen or migrate SQLite on the emergency stop path.
     reason = sys.argv[2] if len(sys.argv) > 2 else "turned on by operator"
     state = service.engage(trigger=SafeModeTrigger.OPERATOR, reason=reason)
     print("SAFE MODE is now ON. Sterling will not open new positions.")
