@@ -1,11 +1,13 @@
 import React from 'react';
 import { useRunUnifiedBacktest } from '../../hooks/useUnifiedBacktest';
 import { type EmaTrendMode } from '../../types/emaTrend';
+import { EmaTrendReplay } from '../kite/board/EmaTrendReplay';
 import { EmaTrendReport } from './EmaTrendReport';
 
 const TF: Record<EmaTrendMode, string> = { swing: 'day', intraday: '15m', scalping: '3m', ultra_scalping: '1m' };
 export function EmaTrendBacktestPanel({ onBack }: { onBack: () => void }) {
   const run = useRunUnifiedBacktest();
+  const [recorded, setRecorded] = React.useState(false);
   const [symbol, setSymbol] = React.useState('NSE:RELIANCE');
   const [mode, setMode] = React.useState<EmaTrendMode>('swing');
   const [capital, setCapital] = React.useState(100000);
@@ -13,6 +15,11 @@ export function EmaTrendBacktestPanel({ onBack }: { onBack: () => void }) {
   const valid = /^(NSE|BSE|NFO|BFO):[A-Z0-9&_.-]+$/.test(symbol) && capital > 0 && lookback >= 1;
   return <section aria-label="EMA Trend backtest" style={{ padding: 16, overflow: 'auto', height: '100%', fontSize: 12 }}>
     <button type="button" className="sb-tool" onClick={onBack}>Back to strategy selection</button>
+    <div role="group" aria-label="EMA research source">
+      <button type="button" className="sb-tool" aria-pressed={!recorded} onClick={() => setRecorded(false)}>Provider history</button>
+      <button type="button" className="sb-tool" aria-pressed={recorded} onClick={() => setRecorded(true)}>Recorded replay jobs</button>
+    </div>
+    {recorded ? <EmaTrendReplay /> : <>
     <h2>10/21 EMA + Supertrend · selected-contract replay</h2>
     <p>Native campaign simulation with partial exits, add-backs and estimated fees. Historical fills are modelled; economic evidence remains inconclusive.</p>
     <form onSubmit={event => {
@@ -33,5 +40,6 @@ export function EmaTrendBacktestPanel({ onBack }: { onBack: () => void }) {
     {run.error && <p role="alert">Backtest unavailable: {run.error.message}</p>}
     {run.data && ('format' in run.data && run.data.format === 'EMA_TREND_LIFECYCLE_V1'
       ? <EmaTrendReport report={run.data.report} /> : <p role="alert">The server returned an incompatible report. No legacy result was substituted.</p>)}
+    </>}
   </section>;
 }
