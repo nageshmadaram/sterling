@@ -73,7 +73,12 @@ def test_reconciles_exclusive_closed_holding_without_claiming_economic_acceptanc
     ("snapback","MIS","PRODUCT_IDENTITY_NOT_EXCLUSIVE"),
 ])
 def test_shared_cost_basis_is_unallocated(strategy,product,reason):
-    closed_holding(strategy,product)
+    # Emulate history retained from before the writer-side product fence.
+    closed_holding(strategy,"NRML")
+    if product != "NRML":
+        with db.connection() as conn:
+            conn.execute("UPDATE kite_order_intents SET payload_json=? WHERE order_id='sell'",
+                         ('{"product":"MIS"}',))
     row=build_inventory_report("alice","acct")["holdings"][0]
     assert row["status"]=="UNALLOCATED"
     assert reason in row["reasons"]
@@ -158,3 +163,25 @@ def test_reservation_evidence_age_never_implies_current_broker_cash(stamp,availa
     from app.services.strategy_inventory_reconciliation import _capital_evidence_status
     assert _capital_evidence_status({"capital_required":100,"capital_evidence_ms":stamp,
         "capital_evidence_available":available},100000)==reason
+
+
+def test_product_mismatch_is_quarantined_at_signed_writer():
+    order("buy",product="NRML")
+    fill("buy")
+    order("sell",side="SELL",product="MIS")
+    result=ledger.record(account_id="acct",uid="alice",symbol="OPT",exchange="NFO",
+        side="SELL",order_id="sell",cumulative_quantity=10,cumulative_value=1100,
+        source="exit",reduce_only=True)
+    assert not result.accepted and result.reason=="inventory_product_conflict"
+    assert result.inventory.net_quantity==10 and result.reconciliation_required
+    assert "HISTORICAL_LEDGER_CONFLICT" in build_inventory_report("alice","acct")["holdings"][0]["reasons"]
+
+
+def test_explicit_broker_product_contradiction_is_not_an_idempotent_duplicate():
+    order("buy",product="NRML")
+    fill("buy")
+    result=ledger.record(account_id="acct",uid="alice",symbol="OPT",exchange="NFO",
+        side="BUY",order_id="buy",cumulative_quantity=10,cumulative_value=1000,
+        source="entry",raw={"product":"MIS"})
+    assert not result.accepted and result.reconciliation_required
+    assert result.inventory.net_quantity==10
