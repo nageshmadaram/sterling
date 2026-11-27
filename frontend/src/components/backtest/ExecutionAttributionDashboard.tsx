@@ -118,6 +118,49 @@ function InventoryReport({report}:{report:Inventory}) {
     <details><summary>Inventory limitations</summary>{report.limitations.map(text=><p key={text}>{text}</p>)}</details>
   </section>;
 }
+type BrokerComparison = {
+  tenant_kind:string; account_id:string; read_started_ms:number; read_finished_ms:number;
+  margin_observed_ms:number; comparison_status:string;
+  margin:{equity_net_inr:string|null;equity_live_balance_inr:string|null;equity_debits_inr:string|null};
+  owner_scoped_recorded_reservations_inr:string;
+  positions:{exchange:string;symbol:string;product:string;broker_quantity:number;exclusive_recorded_quantity:number|null;recorded_strategy:string|null;status:string}[];
+  unallocated_local_symbols:string[];excluded_non_derivative_position_rows:number;limitations:string[];
+};
+function BrokerEvidence({account}:{account:string}) {
+  const [revision,setRevision]=useState(0);
+  const evidence=useQuery<BrokerComparison>({
+    queryKey:['arc-evidence','broker',account,revision],enabled:revision>0,
+    queryFn:({signal})=>api.get(`${BASE}/broker-reconciliation?account_id=${encodeURIComponent(account)}`,{signal}),
+    retry:false,gcTime:0,refetchOnWindowFocus:false,refetchOnReconnect:false,staleTime:Infinity
+  });
+  const data=evidence.data?.tenant_kind==='LIVE_TENANT'&&evidence.data.account_id===account?evidence.data:null;
+  return <section style={panel} aria-label="Broker observation and derivative comparison">
+    <h3>Broker observation and derivative comparison</h3>
+    <p>Requires a current Kite login for this real account. Explicit read only; no order, credential refresh or permission change.</p>
+    <button type="button" className="sb-tool" disabled={evidence.isFetching}
+      onClick={()=>setRevision(n=>n+1)}>Read broker positions and margin</button>
+    {revision>0&&evidence.isFetching&&<p role="status">Checking broker identity and stable position observations…</p>}
+    {revision>0&&evidence.isError&&<p role="alert">Broker evidence unavailable: {evidence.error.message}</p>}
+    {revision>0&&evidence.isSuccess&&!data&&<p role="alert">Broker evidence identity mismatch.</p>}
+    {revision>0&&!evidence.isFetching&&!evidence.isError&&data&&<>
+      <p>Observed at {new Date(data.margin_observed_ms).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST. Historical snapshot, not a continuous quote.</p>
+      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(150px,1fr))',gap:8}}>
+        <div style={panel}>Broker equity net<br/><strong>{fmt(data.margin.equity_net_inr)}</strong></div>
+        <div style={panel}>Broker live balance<br/><strong>{fmt(data.margin.equity_live_balance_inr)}</strong></div>
+        <div style={panel}>Broker reported debits<br/><strong>{fmt(data.margin.equity_debits_inr)}</strong></div>
+        <div style={panel}>Owner-scoped recorded commitments<br/><strong>{fmt(data.owner_scoped_recorded_reservations_inr)}</strong></div>
+      </div>
+      <p>Reconciled free capital: not established. These values cannot be added or subtracted without proving reservation overlap.</p>
+      <EvidenceTable headers={['Venue','Symbol','Product','Broker units','Exclusive recorded units','Recorded origin','Comparison']}
+        rows={data.positions.slice(0,100).map(row=>({id:`${row.exchange}:${row.symbol}:${row.product}`,
+          cells:[row.exchange,row.symbol,row.product,row.broker_quantity,row.exclusive_recorded_quantity??'Unknown',
+                 row.recorded_strategy?label(row.recorded_strategy):'Unallocated',readable(row.status)]}))}/>
+      {data.positions.length>100&&<p>Showing first 100 of {data.positions.length} comparisons.</p>}
+      <p>Unallocated local symbols: {data.unallocated_local_symbols.length}. Excluded non-derivative position rows: {data.excluded_non_derivative_position_rows}.</p>
+      <details><summary>Comparison limitations</summary>{data.limitations.map(value=><p key={value}>{value}</p>)}</details>
+    </>}
+  </section>;
+}
 function ScopedDashboard({view}:{view:'live'|'simulation'}) {
   const [account,setAccount]=useState('');
   const [start,setStart]=useState(istDay);
@@ -152,6 +195,8 @@ function ScopedDashboard({view}:{view:'live'|'simulation'}) {
     {accounts.isError&&<p role="alert">Evidence accounts unavailable: {accounts.error.message}</p>}
     {!accounts.isFetching&&!accounts.isError&&!choices.length&&<p>No retained account evidence found for this tenant.</p>}
     {!valid&&choices.length>0&&<p>Select an account and a valid date range of at most 31 inclusive days.</p>}
+    {view==='live'&&selected&&!accounts.isError&&<BrokerEvidence key={selected} account={selected}/>}
+
     {active&&(attribution.isFetching||inventory.isFetching)&&<p role="status">Reading recorded evidence…</p>}
     {active&&attribution.isError&&<p role="alert">Execution report unavailable: {attribution.error.message}</p>}
     {active&&inventory.isError&&<p role="alert">Inventory report unavailable: {inventory.error.message}</p>}
