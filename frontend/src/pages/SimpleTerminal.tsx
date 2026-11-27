@@ -494,7 +494,7 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
 
       </>}
       {/* ── Content ──────────────────────────────────────────────── */}
-      {spectrum === 'kite' && <div key="kite-domain-owner" className={stellarLayout && kiteOnly ? 'st-runtime-content' : undefined} id={stellarLayout && kiteOnly ? undefined : enhanced ? "sterling-main" : "sterling-kite-surface"} role={stellarLayout && kiteOnly ? undefined : enhanced ? "main" : "tabpanel"} aria-label="KITE workspace"
+      {spectrum === 'kite' && <div key="kite-domain-owner" className={stellarLayout && kiteOnly ? 'st-runtime-content' : undefined} id={stellarLayout && kiteOnly ? undefined : enhanced ? "sterling-main" : "sterling-kite-surface"} role={stellarLayout && kiteOnly ? undefined : enhanced ? "main" : "tabpanel"} aria-label={`${WORKSPACE_NAMES.kite} workspace`}
         hidden={spectrum !== 'kite'}
         style={stellarLayout && kiteOnly ? {display:'block',minWidth:0} : { display: spectrum === 'kite' ? 'flex' : 'none', flex: 1,
           minHeight: 0, overflow: 'hidden', flexDirection: 'column' }}>
