@@ -1073,3 +1073,28 @@ async def test_cancelled_worker_retains_local_slot_until_thread_drained(monkeypa
     with pytest.raises(asyncio.CancelledError):
         await task
     assert not calls
+
+
+@pytest.mark.kite_features("alice","default")
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stage",["fill","fees"])
+async def test_refused_signed_accounting_does_not_advance_paper_campaign(virtual,monkeypatch,stage):
+    real,client=virtual
+    _,signal=configured_signal()
+    plan=await execution.build_plan("alice",signal.id,1)
+    assert plan["status"]=="READY",plan
+    if stage=="fill":
+        monkeypatch.setattr(fill_ledger,"record",lambda **kw:
+            SimpleNamespace(reconciliation_required=True,reason="inventory_product_conflict"))
+        expected="VIRTUAL_SIGNED_LEDGER_RECONCILIATION_REQUIRED"
+    else:
+        monkeypatch.setattr(fill_ledger,"apply_fees",lambda **kw:None)
+        expected="VIRTUAL_SIGNED_FEE_RECONCILIATION_REQUIRED"
+    with pytest.raises(ValueError,match=expected):
+        await execution.arm("alice",plan["id"],plan["revision"],"refused-accounting")
+    [campaign]=repo.list_documents("alice","campaign")
+    [action]=repo.list_documents("alice","outbox")
+    assert execution.public_campaign(campaign)["qty"]==0
+    assert action["projected_quantity"]==0
+    assert order_journal.get(action["intent_key"]).projection_pending
+    assert len(await client.get_orders())==1 and real.writes==[]
