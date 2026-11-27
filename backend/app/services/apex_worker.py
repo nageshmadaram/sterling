@@ -129,8 +129,10 @@ def _load(owner, cfg, live_snapshot=None):
             if contract.token in contracts:
                 raise ValueError("duplicate contract token")
             contracts[contract.token] = contract
+    if type(cfg.get("max_positions",1)) is not int or cfg.get("max_positions",1)!=1:
+        raise ValueError("Apex paper worker supports one position until multi-position parity is verified")
     risk = Risk(Decimal(str(cfg["capital_inr"])),Decimal(str(cfg["daily_loss_limit_inr"])),
-                cfg["max_trades"],cfg.get("max_positions",1))
+                cfg["max_trades"])
     settings = Settings(**s)
     window = parse_window(cfg.get("research_capture_window"))
     if window is not None:

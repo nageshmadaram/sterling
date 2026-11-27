@@ -321,4 +321,4 @@ def test_exit_only_tail_preserves_existing_paths_and_blocks_new_signals(monkeypa
     for f,a in frames:
         rt2.consume(replace(f,received_unix_ms=f.received_unix_ms+1000),admit_entries=a)
     assert rt2.signals==0
-    assert rt2.status()["diagnostics"]["EXIT_OBSERVATION_ONLY"]==4
+    assert rt2.status()["diagnostics"]["EXIT_OBSERVATION_ONLY"]==len(frames)-1
