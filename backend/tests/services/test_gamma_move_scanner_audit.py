@@ -144,6 +144,7 @@ def test_zero_oi_is_passed_as_measurement(monkeypatch):
                               oi_peak_today=1000.0, oi_peak_day=BASE.date())
     scanner._runtime["u1"] = {222: rt}
     calls = []
+    rt.last_underlying_tick_ms = bar(20).ts_ms
     monkeypatch.setattr(engine, "breakout", lambda *args, **kwargs: calls.append(kwargs))
     scanner.process_ticks("u1", [{"instrument_token":222, "last_price":102.0,
         "volume_traded":5000, "exchange_timestamp":bar(20).ts_ms+1000, "oi":0}])
@@ -161,6 +162,7 @@ def test_later_underlying_tick_cannot_affect_earlier_option_in_batch(monkeypatch
     spots = []
     monkeypatch.setattr(engine, "breakout", lambda *args, **kwargs: spots.append(args[3]))
     ts = bar(20).ts_ms + 1000
+    rt.last_underlying_tick_ms = ts-1000
     scanner.process_ticks("u1", [
         {"instrument_token":111, "last_price":150.0, "volume_traded":1000, "exchange_timestamp":ts+1000},
         {"instrument_token":222, "last_price":102.0, "volume_traded":5000, "exchange_timestamp":ts, "oi":900},
@@ -222,3 +224,35 @@ def test_bad_tick_cannot_abort_batch_or_mutate_runtime(field,value):
     assert scanner.process_ticks("u1",[{**tick,field:value}])==[]
     assert rt.forming is None and rt.last_tick_ms==0
     assert scanner._stats["u1"]["tick_diagnostics"][-1]["reason"]=="invalid_token_price_or_volume"
+
+
+def test_volume_regression_and_gap_are_sticky_until_rebuild():
+    w=watch()
+    rt=scanner.RuntimeWatch(w,ContractEngine(w,GammaMoveConfig().validate()),[bar(0)],[],102,
+                            oi_peak_day=BASE.date())
+    scanner._stream_check(rt,underlying=False,ts_ms=bar(1).ts_ms,cumulative=200)
+    assert not rt.stream_blockers
+    rt.forming=bar(1)
+    scanner._stream_check(rt,underlying=False,ts_ms=bar(1).ts_ms+1,cumulative=190)
+    assert "OPTION_CUMULATIVE_VOLUME_REGRESSION" in rt.stream_blockers
+    scanner._stream_check(rt,underlying=False,ts_ms=bar(3).ts_ms,cumulative=500)
+    assert "OPTION_BAR_GAP" in rt.stream_blockers
+    scanner._stream_check(rt,underlying=False,ts_ms=bar(3).ts_ms+1,cumulative=600)
+    assert "OPTION_CUMULATIVE_VOLUME_REGRESSION" in rt.stream_blockers
+
+
+@pytest.mark.parametrize("option_first",[True,False])
+def test_equal_timestamp_cross_instrument_batch_cannot_authorize_e1(monkeypatch,option_first):
+    w=watch()
+    engine=ContractEngine(w,GammaMoveConfig(entry_trigger="live_breakout").validate())
+    rt=scanner.RuntimeWatch(w,engine,[bar(i) for i in range(20)],[],102,
+                            oi_peak_day=BASE.date(),oi_peak_today=1000)
+    ts=bar(20).ts_ms+1000
+    rt.last_underlying_tick_ms=ts-1000
+    scanner._runtime["u1"]={222:rt}
+    calls=[]
+    monkeypatch.setattr(engine,"breakout",lambda *a,**kw:calls.append(kw))
+    option=dict(instrument_token=222,last_price=102,volume_traded=5000,oi=900,exchange_timestamp=ts)
+    spot=dict(instrument_token=111,last_price=102,volume_traded=1000,exchange_timestamp=ts)
+    scanner.process_ticks("u1",[option,spot] if option_first else [spot,option])
+    assert not calls
