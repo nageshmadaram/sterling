@@ -84,3 +84,47 @@ def test_journal_scope_and_terminal_state(monkeypatch, tmp_path):
         rp.journal_paths(journal, run, "wrong", "account")
     path, = rp.journal_paths(journal, run, "owner", "account")
     assert len(path.quotes) == 3
+
+
+def independent_fixture(monkeypatch):
+    cfg, _, frames = fixture(monkeypatch)
+    cfg["settings"]["rules"] = dict(min_velocity="0.5", min_underlying_return=".001",
+        min_volume_delta=100, max_spread=".1", max_chase_points=".5",
+        max_loss_inr="1000", stop_points=".5")
+    from app.engines.apex import PricePlan
+    monkeypatch.setattr(rp, "assess", lambda *a, **k: NS(
+        depth=NS(buy_vwap=D("10.05"), sell_vwap=D("10")),
+        capital=D("10050"), friction_points=D(".05")))
+    monkeypatch.setattr(rp, "evaluate", lambda *a: NS(
+        eligible=True, hypothetical_plan=PricePlan(D("10.05"),D(".05"),D("9.55"))))
+    return cfg, frames
+
+
+def test_independent_cohort_requires_no_original_signals(monkeypatch, tmp_path):
+    cfg, frames = independent_fixture(monkeypatch)
+    j = Journal(tmp_path/"independent.db")
+    run = j.create_run("u","a",cfg)
+    j.append(run,"u","a",[f for f,_ in frames],
+             admission={f.sequence:a for f,a in frames})
+    j.close(run,"u","a")
+    assert rp.journal_paths(j,run,"u","a") == ()
+    path, = rp.journal_paths(j,run,"u","a",all_opportunities=True)
+    assert path.identity == f"{run}:4"
+    assert [q.time_ms for q in path.quotes] == [500,600,700]
+
+
+def test_independent_cohort_emits_once_per_episode(monkeypatch):
+    cfg, frames = independent_fixture(monkeypatch)
+    original = rp.evaluate
+    decisions = iter([True,True,False,True])
+    monkeypatch.setattr(rp,"evaluate",lambda *a: original(*a) if next(decisions) else NS(eligible=False))
+    paths = rp.reconstruct("run",cfg,None,frames)
+    assert [p.identity for p in paths] == ["run:4","run:7"]
+    assert [q.time_ms for q in paths[0].quotes] == [500,600,700]
+    assert paths[1].quotes == ()
+
+
+def test_independent_cohort_does_not_infer_unknown_admission(monkeypatch):
+    cfg, frames = independent_fixture(monkeypatch)
+    frames[3] = (frames[3][0], None)
+    assert rp.reconstruct("run",cfg,None,frames) == ()
