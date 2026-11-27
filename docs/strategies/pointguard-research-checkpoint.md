@@ -1,4 +1,6 @@
-# PointGuard — research mandate and checkpoint
+# Sterling Apex — research mandate and checkpoint
+
+The original internal identifier appears in historical paths and revisions only. This is a historical record, not the latest implementation status; see `apex-market-data.md` for the current API and configuration naming.
 
 ## Revised objective (2026-11-27)
 - One gross premium point is the minimum **target**, not a ceiling, guarantee, or requirement to hold a losing position.
@@ -32,6 +34,6 @@ Code revision: `6d6ea6c1284a6b803845795be373c8412c68ba83`.
 
 Added stock-only scanner, causal momentum features, explicit research entry rules and early invalidation, first-passage target/stop labels, observed-success bounds retaining censored outcomes, a composed evaluation pipeline, and a pure Kite option/underlying pairing adapter. The original 22 tests passed at the earlier revision only; newly added tests have not yet been executed. No claim of calibrated probabilities, observed fills, or economic performance is justified.
 
-Integration findings: `app/services/exchanges/kite/ticker_manager.py` owns account-bound streaming and refcounted subscriptions; `app/services/exchanges/kite/ticker.py` decodes full ticks and clears cached ticks on disconnect. PointGuard must reuse that stream with per-instrument receipt timestamps and connection generation, without delaying protective-order monitors. `frontend/src/components/kite/AdaptiveEdgeRightSidebar.tsx` hosts the current strategy boards; use existing strategy navigation and components rather than a separate app.
+Integration findings: `app/services/exchanges/kite/ticker_manager.py` owns account-bound streaming and refcounted subscriptions; `app/services/exchanges/kite/ticker.py` decodes full ticks and clears cached ticks on disconnect. Apex must reuse that stream with per-instrument receipt timestamps and connection generation, without delaying protective-order monitors. `frontend/src/components/kite/AdaptiveEdgeRightSidebar.tsx` hosts the current strategy boards; use existing strategy navigation and components rather than a separate app.
 
 Remaining: trusted stock universe construction, owned subscription lifecycle and receipt/epoch capture, bounded observation history and persistence, live read-only scanner integration, data collection and calibration, paper execution/risk reservations and recovery, authenticated API, frontend strategy board/settings, focused integrated verification, merge and deployment. No live order placement or strategy activation. Independent reviews, CI and full-app suites waived by operator; do not record those as passed.
