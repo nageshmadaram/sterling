@@ -830,3 +830,42 @@ def test_configured_witness_requires_explicit_enrollment(uid, tmp_path, monkeypa
     assert state.drawdown_multiplier(uid, 1_000_000.0) == (0.0, "storage_unavailable")
     assert state.drawdown_status(uid)["storage_ok"] is False
     assert db.get_config_strict(state._BREAKER_KEY.format(uid=uid), default=None) is None
+
+
+@pytest.mark.parametrize("restart", [False, True])
+def test_witnessed_breaker_refuses_environment_downgrade(uid, tmp_path, monkeypatch, restart):
+    from app.services.kite_engine import drawdown_witness
+    from app.services.simulation import halt
+
+    monkeypatch.setenv(drawdown_witness.ENV_KEY, str(tmp_path))
+    monkeypatch.setattr(halt, "engage_kill_switch", lambda *args: None)
+    key = state._BREAKER_KEY.format(uid=uid)
+    marker = state._BREAKER_INITIALIZED_KEY.format(uid=uid)
+    drawdown_witness.enroll(tmp_path, key, None)
+    assert state.drawdown_multiplier(uid, 1_000_000.0) == (1.0, "clear")
+    assert db.get_config_strict(marker) == "external-v1"
+    saved = db.get_config_strict(key)
+
+    monkeypatch.delenv(drawdown_witness.ENV_KEY)
+    if restart:
+        _restart(uid)
+    assert state.drawdown_status(uid)["state"] == "unknown"
+    assert state.drawdown_multiplier(uid, 1_000_000.0) == (0.0, "storage_unavailable")
+    with pytest.raises(state.BreakerStorageError):
+        state.reset_drawdown_breaker(uid, 1_000_000.0)
+    assert db.get_config_strict(key) == saved
+    assert db.get_config_strict(marker) == "external-v1"
+
+
+def test_enrolled_legacy_record_adopts_external_requirement(uid, tmp_path, monkeypatch):
+    from app.services.kite_engine import drawdown_witness
+
+    key = state._BREAKER_KEY.format(uid=uid)
+    marker = state._BREAKER_INITIALIZED_KEY.format(uid=uid)
+    assert state.drawdown_multiplier(uid, 1_000_000.0) == (1.0, "clear")
+    assert db.get_config_strict(marker) == "1"
+    drawdown_witness.enroll(tmp_path, key, db.get_config_strict(key))
+    monkeypatch.setenv(drawdown_witness.ENV_KEY, str(tmp_path))
+    _restart(uid)
+    assert state.drawdown_multiplier(uid, 1_000_000.0) == (1.0, "clear")
+    assert db.get_config_strict(marker) == "external-v1"
