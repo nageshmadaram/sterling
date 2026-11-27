@@ -480,3 +480,46 @@ def test_gamma_fallback_receipt_requires_unique_account_order_owner():
                 VALUES (?,?,?,?,?,?,?)""",(uid,"gamma-unwind:a:go",day,100,"gamma_unwind:exit",1,"a"))
         with pytest.raises(ValueError,match="gamma_fee_exit_receipt_unverified"):
             terminal_exit_costed(conn,"u","a","go",day)
+
+
+@pytest.mark.parametrize("changes,new_total",[
+    ({"quantity":20},7),({"quantity":5},3),
+    ({"broker_status":"CANCELLED"},5),({},6)])
+def test_gamma_terminal_fee_receipt_cannot_be_restated(changes,new_total):
+    from app.services.gamma_fee_settlement import settle,terminal_exit_costed,_terminal_key
+    day=ledger.ist_today()
+    state.record_realized_pnl_once("u","gamma-unwind:a:terminal",100,
+        source="gamma_unwind:exit",account_id="a",day_iso=day)
+    order=dict(order_id="terminal",exchange="NFO",tradingsymbol="OPT",
+        transaction_type="SELL",quantity=10,average_price=100,product="NRML",
+        broker_status="COMPLETE")
+    assert settle("u","a",order,day,5)
+    assert not settle("u","a",order,day,5)
+    key=_terminal_key("u","a","terminal")
+    with db.connection() as conn:
+        before=conn.execute("SELECT value FROM system_config WHERE key=?",(key,)).fetchone()[0]
+    with pytest.raises(ValueError,match="gamma_fee_terminal_receipt_conflict"):
+        settle("u","a",{**order,**changes},day,new_total)
+    with db.connection() as conn:
+        assert terminal_exit_costed(conn,"u","a","terminal",day)
+        assert conn.execute("SELECT value FROM system_config WHERE key=?",(key,)).fetchone()[0]==before
+        assert conn.execute("SELECT SUM(pnl) FROM kite_realized_pnl_events WHERE uid='u'").fetchone()[0]==95
+
+
+def test_gamma_terminal_fee_corrupt_receipt_not_repaired_by_replay():
+    from app.services.gamma_fee_settlement import settle,_terminal_key
+    day=ledger.ist_today()
+    state.record_realized_pnl_once("u","gamma-unwind:a:terminal",100,
+        source="gamma_unwind:exit",account_id="a",day_iso=day)
+    order=dict(order_id="terminal",exchange="NFO",tradingsymbol="OPT",
+        transaction_type="SELL",quantity=10,average_price=100,product="NRML",
+        broker_status="COMPLETE")
+    assert settle("u","a",order,day,5)
+    key=_terminal_key("u","a","terminal")
+    with db.connection() as conn:
+        conn.execute("UPDATE system_config SET value='{}' WHERE key=?",(key,))
+    with pytest.raises(ValueError,match="gamma_fee_terminal_receipt_invalid"):
+        settle("u","a",order,day,5)
+    with db.connection() as conn:
+        assert conn.execute("SELECT value FROM system_config WHERE key=?",(key,)).fetchone()[0]=="{}"
+        assert conn.execute("SELECT SUM(pnl) FROM kite_realized_pnl_events WHERE uid='u'").fetchone()[0]==95
