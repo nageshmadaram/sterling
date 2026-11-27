@@ -277,6 +277,9 @@ def _compare_and_set_breaker(key: str, expected: str | None, payload: str) -> No
     if not db.is_available():
         raise RuntimeError("drawdown breaker database unavailable")
     with db.connection() as conn:
+        conn.execute("PRAGMA synchronous=FULL")
+        if conn.execute("PRAGMA synchronous").fetchone()[0] != 2:
+            raise RuntimeError("drawdown breaker full sync unavailable")
         conn.execute("BEGIN IMMEDIATE")
         row = conn.execute("SELECT value FROM system_config WHERE key=?", (key,)).fetchone()
         if (row["value"] if row is not None else None) != expected:
@@ -285,7 +288,7 @@ def _compare_and_set_breaker(key: str, expected: str | None, payload: str) -> No
 
 
 def _persist_breaker(uid: str, brk: DrawdownCircuitBreaker,
-                     portfolio_value: float, *, expected_raw: str | None) -> None:
+                     portfolio_value: float, *, expected_raw: str | None) -> str:
     payload = json.dumps({
         "peak": brk.peak, "state": brk.state.value, "equity": portfolio_value,
         "updated_ms": int(time.time() * 1000),
@@ -298,6 +301,7 @@ def _persist_breaker(uid: str, brk: DrawdownCircuitBreaker,
         # until the exact durable safety state has been observed.
         if db.get_config_strict(key, default=None) != payload:
             raise ValueError("drawdown breaker write could not be verified")
+        return payload
     except Exception as exc:  # noqa: BLE001 - caller MUST block new entries
         raise BreakerStorageError("drawdown breaker persistence failed") from exc
 
@@ -426,15 +430,17 @@ def _reset_drawdown_breaker_locked(uid: str, equity: float) -> dict:
     # the unconfirmed reset cannot re-enable entries after restart.
     try:
         expected_raw = db.get_config_strict(_BREAKER_KEY.format(uid=uid), default=None)
-        _persist_breaker(uid, brk, equity, expected_raw=expected_raw)
+        payload = _persist_breaker(uid, brk, equity, expected_raw=expected_raw)
         stored = db.get_config_strict(_BREAKER_KEY.format(uid=uid), default=None)
-        if stored is None or float(json.loads(stored)["peak"]) != float(equity):
-            raise ValueError("saved breaker peak differs from requested equity")
+        if stored != payload:
+            raise ValueError("saved breaker differs from the verified reset payload")
     except Exception as exc:  # noqa: BLE001
         _halt_breaker_storage(uid, f"admin breaker reset unverified: {exc}")
         raise BreakerStorageError("drawdown breaker reset could not be verified") from exc
     _breakers[uid]=brk
-    return drawdown_status(uid)
+    cfg = CircuitBreakerConfig()
+    return {**json.loads(payload), "warn_dd": cfg.warn_dd, "halt_dd": cfg.halt_dd,
+            "reset_dd": cfg.reset_dd, "storage_ok": True}
 
 def _ist_today_iso()->str:
     from datetime import datetime,timezone,timedelta
