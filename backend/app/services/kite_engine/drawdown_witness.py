@@ -91,3 +91,47 @@ def advance_configured(key: str, expected: str | None, payload: str) -> None:
     root = configured_root()
     if root is not None:
         advance(root, key, expected, payload)
+
+
+def main() -> int:
+    """Offline, create-only enrollment. Never rewrites an existing witness."""
+    import argparse
+    import sqlite3
+
+    parser = argparse.ArgumentParser(description=main.__doc__)
+    parser.add_argument("--database", required=True, type=Path)
+    parser.add_argument("--witness-dir", required=True, type=Path)
+    parser.add_argument("--uid", required=True)
+    parser.add_argument("--confirm", required=True,
+                        help="STOPPED_AND_RECONCILED_BASELINE")
+    args = parser.parse_args()
+    if args.confirm != "STOPPED_AND_RECONCILED_BASELINE":
+        parser.error("explicit confirmation of stopped services and reconciled baseline required")
+    if not args.uid.strip() or args.uid != args.uid.strip():
+        parser.error("provide an exact nonempty uid")
+    if not args.database.is_absolute() or not args.database.is_file():
+        parser.error("database must be an existing absolute file")
+    if not args.witness_dir.is_absolute() or not args.witness_dir.is_dir():
+        parser.error("witness directory must already exist at an absolute path")
+    key = "kite_engine_drawdown_" + args.uid
+    marker_key = "kite_engine_breaker_initialized_" + args.uid
+    conn = sqlite3.connect(args.database.as_uri() + "?mode=ro", uri=True)
+    try:
+        if conn.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
+            raise ValueError("database integrity check failed")
+        row = conn.execute("SELECT value FROM system_config WHERE key=?", (key,)).fetchone()
+        marker = conn.execute("SELECT value FROM system_config WHERE key=?", (marker_key,)).fetchone()
+        if marker is not None and (marker[0] != "1" or row is None):
+            raise ValueError("invalid or missing initialized drawdown record")
+        raw = None if row is None else row[0]
+        if row is not None and (not isinstance(raw, str) or not raw):
+            raise ValueError("invalid drawdown record")
+        enroll(args.witness_dir, key, raw)
+    finally:
+        conn.close()
+    print("Independent witness enrolled; all other safety restrictions remain in force.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
