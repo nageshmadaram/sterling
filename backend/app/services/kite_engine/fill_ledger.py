@@ -408,8 +408,8 @@ def record(*, account_id: str, uid: str, symbol: str, exchange: str, side: str,
         # Keep overlapping additive Gamma orders in the conflict ledger.
         fee_prefix = f"broker-fees:{account_id}:{order_id}:"
         if conn.execute("""SELECT 1 FROM kite_realized_pnl_events
-                WHERE uid=? AND substr(event_key,1,?)=? LIMIT 1""",
-                (uid,len(fee_prefix),fee_prefix)).fetchone():
+                WHERE event_key=? OR substr(event_key,1,?)=? LIMIT 1""",
+                (f"gamma-unwind:{account_id}:{order_id}",len(fee_prefix),fee_prefix)).fetchone():
             conflict = "fee_accounting_path_overlap"
         if conflict:
             inv = _quarantine(conn,account_id=account_id,uid=uid,symbol=symbol,exchange=exchange,
@@ -533,11 +533,11 @@ def apply_fees(*, account_id: str, uid: str, symbol: str, order_id: str,
             return None
         # Reciprocal guard: Gamma's additive fee writer checks signed fills
         # under BEGIN IMMEDIATE. Signed settlement must also refuse an order
-        # with an existing additive charge, including a legacy scoped key.
+        # with an existing additive gross exit or charge, including legacy scoped keys.
         prefix = f"broker-fees:{account_id}:{order_id}:"
         if conn.execute("""SELECT 1 FROM kite_realized_pnl_events
-                WHERE uid=? AND substr(event_key,1,?)=? LIMIT 1""",
-                (uid,len(prefix),prefix)).fetchone():
+                WHERE event_key=? OR substr(event_key,1,?)=? LIMIT 1""",
+                (f"gamma-unwind:{account_id}:{order_id}",len(prefix),prefix)).fetchone():
             raise ValueError("fee_accounting_path_overlap")
         if expected_day is not None and (expected_day != ist_today()
                 or any(row["day_iso"] != expected_day for row in rows)):
