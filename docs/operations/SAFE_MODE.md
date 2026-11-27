@@ -168,6 +168,10 @@ halt write fail before process death. An unset or differently configured
 environment does not see the independent markers. It does not detect unrelated
 database rollback or independently authenticate physical mount identity. The
 identity file detects an ordinary empty fallback directory, not a copied identity
-file, simultaneous loss of both configurations, or a mount swap racing between
-validation and subsequent file operations. Production provisioning and
-cross-process recovery drills are required before relying on it.
+file or simultaneous loss of both configurations. Marker creation, inspection,
+retirement and directory fsync use the same verified directory descriptor;
+replacing the configured directory during these operations is checked before
+success is returned, and final-component directory symlinks are refused. This
+is not proof of physical mount authenticity and cannot prevent a mount change
+after the final observation. Production provisioning and cross-process recovery
+drills are required before relying on it.
