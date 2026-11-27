@@ -59,7 +59,7 @@ def test_unavailable_configured_root_fails_closed(tmp_path, monkeypatch):
 def test_atomic_advance_failure_keeps_previous_witness(tmp_path, monkeypatch):
     witness.enroll(tmp_path, "key", "old")
 
-    def fail(*args):
+    def fail(*args, **kwargs):
         raise OSError("replace failed")
 
     monkeypatch.setattr(witness.os, "replace", fail)
@@ -242,7 +242,7 @@ def test_read_rejects_replaced_witness_even_with_identical_bytes(tmp_path, monke
 
     def replace_before_stat(target, *args, **kwargs):
         nonlocal replaced
-        if target == path and not replaced:
+        if target == path.name and not replaced:
             replaced = True
             replacement.replace(path)
         return original_stat(target, *args, **kwargs)
@@ -335,3 +335,69 @@ def test_enrollment_refuses_already_witnessed_record(tmp_path):
     with pytest.raises(ValueError, match="already requires independent witness"):
         witness.enroll_candidate(candidate, root, "a")
     assert not list(root.iterdir())
+
+
+@pytest.mark.parametrize("operation", ["verify", "enroll", "advance", "snapshot"])
+def test_witness_directory_swap_is_refused(tmp_path, monkeypatch, operation):
+    root = tmp_path / "active"
+    root.mkdir()
+    key = "key"
+    if operation != "enroll":
+        witness.enroll(root, key, "old")
+    original = tmp_path / "original"
+    validate = witness._require_directory
+    swapped = False
+
+    def swap_after_validation(path, fd):
+        nonlocal swapped
+        validate(path, fd)
+        if not swapped:
+            swapped = True
+            root.rename(original)
+            root.mkdir()
+            if operation != "enroll":
+                witness._path(root, key).write_text(witness._digest("old") + '\n', encoding="ascii")
+
+    monkeypatch.setattr(witness, "_require_directory", swap_after_validation)
+    with pytest.raises(ValueError, match="directory changed"):
+        if operation == "verify":
+            witness.verify(root, key, "old")
+        elif operation == "enroll":
+            witness.enroll(root, key, "old")
+        elif operation == "advance":
+            witness.advance(root, key, "old", "new")
+        else:
+            witness._witness_snapshot(root)
+    if operation == "enroll":
+        assert not list(root.iterdir())
+        assert witness._path(original, key).exists()
+    else:
+        assert witness._path(root, key).read_text(encoding="ascii") == witness._digest("old") + '\n'
+    if operation == "advance":
+        assert witness._path(original, key).read_text(encoding="ascii") == witness._digest("old") + '\n'
+        assert len(list(original.iterdir())) == 1
+
+
+def test_witness_directory_symlink_refused(tmp_path):
+    root = tmp_path / "actual"
+    root.mkdir()
+    alias = tmp_path / "alias"
+    alias.symlink_to(root, target_is_directory=True)
+    with pytest.raises(OSError):
+        witness.enroll(alias, "key", "old")
+    assert not list(root.iterdir())
+
+
+def test_staging_collision_does_not_remove_foreign_file(tmp_path, monkeypatch):
+    import uuid
+
+    key = "key"
+    witness.enroll(tmp_path, key, "old")
+    fixed = uuid.UUID(int=1)
+    stage = tmp_path / (witness._path(tmp_path, key).name + "." + fixed.hex)
+    stage.write_bytes(b"not owned by this operation")
+    monkeypatch.setattr(witness.uuid, "uuid4", lambda: fixed)
+    with pytest.raises(FileExistsError):
+        witness.advance(tmp_path, key, "old", "new")
+    assert stage.read_bytes() == b"not owned by this operation"
+    witness.verify(tmp_path, key, "old")
