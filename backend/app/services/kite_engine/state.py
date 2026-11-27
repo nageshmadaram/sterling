@@ -561,6 +561,20 @@ def record_realized_pnl_once(
             if conn.execute("PRAGMA synchronous").fetchone()[0] != 2:
                 raise RuntimeError("realized_pnl_event_full_sync_unavailable")
             conn.execute("BEGIN IMMEDIATE")
+            if key.startswith("gamma-unwind:"):
+                # The signed ledger's broker-order identity is account-wide,
+                # not user-specific. Check under the same writer lock as the
+                # additive insert, even for an idempotent gross-event replay.
+                pieces = key.split(":")
+                if len(pieces) != 3 or not pieces[1] or not pieces[2]:
+                    raise ValueError("gamma_exit_event_identity_invalid")
+                _, event_account, order_id = pieces
+                if account_id and account_id != event_account:
+                    raise ValueError("realized_pnl_event_account_conflict")
+                if conn.execute("""SELECT 1 FROM kite_execution_increments
+                    WHERE account_id=? AND order_id=? LIMIT 1""",
+                    (event_account, order_id)).fetchone():
+                    raise ValueError("fee_accounting_path_overlap")
             row = conn.execute(
                 "SELECT day_iso, pnl, source, account_id FROM kite_realized_pnl_events "
                 "WHERE uid=? AND event_key=?",
