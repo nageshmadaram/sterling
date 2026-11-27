@@ -481,7 +481,8 @@ def record(*, account_id: str, uid: str, symbol: str, exchange: str, side: str,
 def apply_fees(*, account_id: str, uid: str, symbol: str, order_id: str,
                fees: float, source: str = "broker",
                expected_quantity: Optional[int] = None,
-               expected_value: Optional[float] = None) -> Optional[Inventory]:
+               expected_value: Optional[float] = None,
+               expected_day: Optional[str] = None) -> Optional[Inventory]:
     """Attach an order's broker charges to the ledger and reproject.
 
     Charges are levied per ORDER, not per execution increment, so splitting them
@@ -489,10 +490,9 @@ def apply_fees(*, account_id: str, uid: str, symbol: str, order_id: str,
     whole figure lands on that order's final increment and every increment of the
     order is marked as costed, which is what turns ``realized_is_gross`` off.
 
-    Unlike a fill, a restated cost is authoritative and simply replaces the
-    previous one: charges are computed by the broker after the fact and are
-    expected to arrive late, so a changed figure is a better answer rather than a
-    contradiction to quarantine. Returns None when the order is not in the ledger.
+    A later calculation may replace recorded estimates, not certify actual
+    cash charges. An explicitly dated calculation must match every increment
+    inside this transaction. Returns None when the order is not in the ledger.
     """
     account_id = _text(account_id, "account_id")
     uid = _text(uid, "uid")
@@ -502,7 +502,7 @@ def apply_fees(*, account_id: str, uid: str, symbol: str, order_id: str,
     fees = _amount(fees, "fees", minimum=0.0)
     with _transaction() as conn:
         rows = list(conn.execute(
-            """SELECT id, exchange, cumulative_quantity, cumulative_value FROM kite_execution_increments
+            """SELECT id, exchange, cumulative_quantity, cumulative_value, day_iso FROM kite_execution_increments
                 WHERE account_id=? AND uid=? AND symbol=? AND order_id=?
                 ORDER BY cumulative_quantity""",
             (account_id, uid, symbol, order_id)))
@@ -516,6 +516,9 @@ def apply_fees(*, account_id: str, uid: str, symbol: str, order_id: str,
                 WHERE uid=? AND substr(event_key,1,?)=? LIMIT 1""",
                 (uid,len(prefix),prefix)).fetchone():
             raise ValueError("fee_accounting_path_overlap")
+        if expected_day is not None and (expected_day != ist_today()
+                or any(row["day_iso"] != expected_day for row in rows)):
+            raise ValueError("fee_session_changed_or_cross_day_order")
         if expected_quantity is not None and int(rows[-1]["cumulative_quantity"]) != expected_quantity:
             raise ValueError("fee_quantity_changed_during_quote")
         if expected_value is not None and not isclose(
