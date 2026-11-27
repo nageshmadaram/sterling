@@ -19,6 +19,7 @@ be looking at it.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import tempfile
@@ -157,6 +158,26 @@ class SafeModeService:
     def path(self) -> Path:
         return self._path
 
+    def file_revision(self) -> str | None:
+        """Opaque identity of the observed file; absence is distinct from read error."""
+        try:
+            return hashlib.sha256(self._path.read_bytes()).hexdigest()
+        except FileNotFoundError:
+            return "missing"
+        except OSError:
+            return None
+
+    def read_with_revision(self) -> tuple[SafeModeState, str | None]:
+        """Do not issue a review token for a state that changed during observation."""
+        before = self.file_revision()
+        state = self.read()
+        after = self.file_revision()
+        return state, before if before is not None and before == after else None
+
+    def _require_revision(self, expected_revision: str | None) -> None:
+        if expected_revision is not None and self.file_revision() != expected_revision:
+            raise SafeModeError("safety state changed; refresh and review before resuming")
+
     def read(self) -> SafeModeState:
         """Current state. A missing or unreadable file is NOT treated as NORMAL.
 
@@ -225,7 +246,8 @@ class SafeModeService:
             runtime_sha=self._runtime_sha,
         )
 
-    def initialise(self, *, operator_ack: bool = False, note: str = "") -> SafeModeState:
+    def initialise(self, *, operator_ack: bool = False, note: str = "",
+                   expected_revision: str | None = None) -> SafeModeState:
         """Create a NORMAL state on a machine that has never had one.
 
         This is the only way a missing file becomes NORMAL, and it is deliberately
@@ -234,6 +256,7 @@ class SafeModeService:
         file, and only a person can tell those two cases apart.
         """
         with self._transition_lock():
+            self._require_revision(expected_revision)
             if self._path.exists():
                 return self.read()
             if not operator_ack:
@@ -328,7 +351,8 @@ class SafeModeService:
                 pass
         return state
 
-    def release(self, *, operator_ack: bool = False, note: str = "") -> SafeModeState:
+    def release(self, *, operator_ack: bool = False, note: str = "",
+                expected_revision: str | None = None) -> SafeModeState:
         """Leave safe mode. Refuses while an investigated trigger stands.
 
         ``operator_ack`` is the explicit statement that a human looked at the
@@ -336,6 +360,7 @@ class SafeModeService:
         cannot be cleared by a script that simply wants to trade.
         """
         with self._transition_lock():
+            self._require_revision(expected_revision)
             current = self.read()
             if not current.active:
                 return current
