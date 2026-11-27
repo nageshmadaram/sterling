@@ -36,10 +36,13 @@ Nothing is lost by sitting out a session.
 ## Turning it off
 
 ```bash
-./scripts/sterling-safe-mode off --ack
+./scripts/sterling-safe-mode status
+./scripts/sterling-safe-mode off --ack --revision REVISION --reason "reviewed cause"
 ```
 
-`--ack` is required, and it means: *I looked at the problem and it is resolved.*
+Replace `REVISION` with the Safety revision displayed by the status command.
+Do not reuse an earlier revision if the safety state changes. The CLI uses the
+same local recovery checks as the API. `--ack` is required, and it means: *I looked at the problem and it is resolved.*
 Sterling refuses without it. If safe mode was triggered automatically by a real
 condition, Sterling will also refuse until you acknowledge it explicitly — a
 script cannot clear it in order to keep trading.
