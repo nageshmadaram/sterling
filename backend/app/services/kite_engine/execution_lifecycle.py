@@ -477,45 +477,41 @@ def exchange_ms(order: dict) -> int:
 async def _settle_order_charge_quote(client, *, uid: str, aid: str, symbol: str,
                                     exchange: str, order_id: str, order: dict):
     """One order-scoped broker cost quote, not a contract note or cash debit."""
-    import math
+    from app.services.broker_charge_evidence import binding, charge_quote_total, positive_price, order_day_matches, charge_order_parameters
     if client is None or not _live_like(client) or account_id(client) != aid:
         return None
     charges = getattr(client, "order_charges", None)
     if not callable(charges):
         return None
     qty = exact_quantity(order.get("filled_quantity"))
-    price = float(order.get("average_price") or 0)
-    if not qty or not math.isfinite(price) or price <= 0:
+    if not qty:
         return None
+    price = positive_price(order.get("average_price"))
     req = {
         "order_id": order_id, "exchange": exchange, "tradingsymbol": symbol,
         "transaction_type": str(order.get("transaction_type") or "").upper(),
-        "variety": str(order.get("variety") or "regular"),
-        "product": str(order.get("product") or "NRML"),
-        "order_type": str(order.get("order_type") or "MARKET"),
+        "product": positions.broker_product(order.get("product")),
         "quantity": qty, "average_price": price,
+        **charge_order_parameters(order),
     }
-    if req["transaction_type"] not in ("BUY", "SELL") or not positions.broker_product(req["product"]):
+    if req["transaction_type"] not in ("BUY", "SELL") or not req["product"]:
         return None
-    generation = str(getattr(client, "_account_generation", "") or "")
-    rows = await charges([req])
-    if (account_id(client) != aid or str(getattr(client, "_account_generation", "") or "") != generation
-            or not isinstance(rows, list) or len(rows) != 1 or not isinstance(rows[0], dict)):
-        return None
-    row = rows[0]
-    for key in ("order_id", "exchange", "tradingsymbol", "transaction_type", "product"):
-        if key in row and str(row[key]) != str(req[key]):
+    for key in ("order_id","exchange","tradingsymbol"):
+        if key in order and str(order[key]) != str(req[key]):
             return None
-    if "quantity" in row and exact_quantity(row["quantity"]) != qty:
+    quote_day = fill_ledger.ist_today()
+    if not order_day_matches(order,quote_day):
         return None
-    if "average_price" in row and float(row["average_price"]) != price:
+    identity = binding(client)
+    rows = await charges([req])
+    if account_id(client) != aid or binding(client) != identity:
         return None
-    raw_total = row["charges"]["total"]
-    if type(raw_total) not in (int, float) or not math.isfinite(raw_total) or raw_total < 0:
+    total = charge_quote_total(rows, req)
+    if total is None:
         return None
-    total = float(raw_total)
     inv = fill_ledger.apply_fees(account_id=aid, uid=uid, symbol=symbol, order_id=order_id,
-                                 fees=total, source="broker", expected_quantity=qty)
+                                 fees=total, source="broker_calculated", expected_quantity=qty,
+                                 expected_value=price*qty, expected_day=quote_day, expected_order=req)
     return total if inv is not None else None
 
 

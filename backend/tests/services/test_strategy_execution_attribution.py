@@ -219,3 +219,27 @@ def test_attribution_report_refuses_corrupt_recorded_quantity():
                      ("alice", "corrupt"))
     with pytest.raises(ValueError, match="ATTRIBUTION_INVALID_FILL_QUANTITY_OR_SIDE"):
         build_report("alice", "acct", DAY, DAY)
+
+
+def test_fee_provenance_never_claims_contract_note_reconciliation():
+    for index,source in enumerate(("broker","broker_calculated","VIRTUAL_EXCHANGE_MODEL_NOT_BROKER_FEES","contract_note","")):
+        oid=f"fee-{index}"
+        intent("snapback",oid)
+        fill(oid,fee=0 if not source else 2,fee_source=source)
+    report=build_report("alice","acct",DAY,DAY)
+    evidence=report["fee_evidence"]
+    assert evidence["increment_counts_by_class"]=={
+        "BROKER_CALCULATION":2,"VIRTUAL_MODEL":1,"OTHER_UNVERIFIED_SOURCE":1,"MISSING":1}
+    assert float(evidence["recorded_fees_inr_by_class"]["BROKER_CALCULATION"])==4
+    assert evidence["contract_note_reconciliation"]=="NOT_ESTABLISHED"
+
+
+def test_evidence_account_discovery_is_owner_and_view_scoped():
+    from app.services.strategy_execution_attribution import evidence_accounts
+    intent("snapback","owned",account="alice-account")
+    intent("gamma_move","foreign",uid="bob",account="bob-account")
+    uid,account=sim_uid("alice"),sim_account_id("alice")
+    intent("ema_trend","virtual",uid=uid,account=account)
+    assert evidence_accounts("alice")=={"accounts":["alice-account"],"tenant_kind":"LIVE_TENANT"}
+    assert evidence_accounts("bob")=={"accounts":["bob-account"],"tenant_kind":"LIVE_TENANT"}
+    assert evidence_accounts(uid)=={"accounts":[account],"tenant_kind":"SIMULATION"}

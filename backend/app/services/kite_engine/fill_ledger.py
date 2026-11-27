@@ -395,6 +395,28 @@ def record(*, account_id: str, uid: str, symbol: str, exchange: str, side: str,
                    or _empty(account_id, uid, symbol, exchange))
             return Applied(False, "no_quantity", 0, 0.0, 0.0, inv)
 
+        # The symbol-keyed projection cannot safely net simultaneous distinct
+        # broker products. Check explicit/raw and canonical order evidence in
+        # the same transaction, even for a repeated cumulative observation.
+        from app.services.kite_engine.product_fence import product_conflict, resolve_product
+        conflict = product_conflict(conn,account_id=account_id,uid=uid,exchange=exchange,
+                                    symbol=symbol,order_id=order_id,side=side,raw=raw or {},
+                                    signed_delta=(max(0,cumulative_quantity-prior_qty)
+                                                  * (1 if side=="BUY" else -1)),
+                                    exchange_ts_ms=exchange_ts_ms,received_ts_ms=now,reduce_only=reduce_only)
+        # Direct record(..., fees=...) is another writer, not just apply_fees.
+        # Keep overlapping additive Gamma orders in the conflict ledger.
+        fee_prefix = f"broker-fees:{account_id}:{order_id}:"
+        if conn.execute("""SELECT 1 FROM kite_realized_pnl_events
+                WHERE event_key=? OR substr(event_key,1,?)=? LIMIT 1""",
+                (f"gamma-unwind:{account_id}:{order_id}",len(fee_prefix),fee_prefix)).fetchone():
+            conflict = "fee_accounting_path_overlap"
+        if conflict:
+            inv = _quarantine(conn,account_id=account_id,uid=uid,symbol=symbol,exchange=exchange,
+                              order_id=order_id,side=side,cumulative_quantity=cumulative_quantity,
+                              cumulative_value=cumulative_value,reason=conflict,raw=encoded_raw)
+            return Applied(False,conflict,0,0.0,0.0,inv)
+
         existing = conn.execute(
             """SELECT cumulative_value FROM kite_execution_increments
                 WHERE account_id=? AND order_id=? AND cumulative_quantity=?""",
@@ -460,16 +482,20 @@ def record(*, account_id: str, uid: str, symbol: str, exchange: str, side: str,
                               cumulative_value=cumulative_value,
                               reason="reduce_only_inventory_conflict", raw=encoded_raw)
             return Applied(False, "reduce_only_inventory_conflict", 0, 0.0, 0.0, inv)
+        # Freeze the exact evidence used by this accepted fill, in the same
+        # transaction as the increment. Unknown legacy identity stays empty.
+        product_identity = resolve_product(conn,account_id=account_id,uid=uid,exchange=exchange,
+            symbol=symbol,order_id=order_id,side=side,raw=raw or {}) or ""
         effective_ms = exchange_ts_ms or now
         conn.execute(
             """INSERT INTO kite_execution_increments
                  (account_id,uid,symbol,exchange,order_id,side,source,cumulative_quantity,
                   cumulative_value,signed_quantity,lot_size,price,fees,fees_source,
-                  realized_delta,day_iso,exchange_ts_ms,received_ts_ms,raw_json)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                  realized_delta,day_iso,exchange_ts_ms,received_ts_ms,raw_json,product_identity)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (account_id, uid, symbol, exchange, order_id, side, source,
              cumulative_quantity, cumulative_value, signed, lot_size, price, fees,
-             fees_source, 0.0, ist_day(effective_ms), exchange_ts_ms, now, encoded_raw))
+             fees_source, 0.0, ist_day(effective_ms), exchange_ts_ms, now, encoded_raw, product_identity))
         inserted_id = int(conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"])
         inv = _project(conn, account_id, uid, symbol, exchange)
         realized_delta = float(conn.execute(
@@ -480,7 +506,10 @@ def record(*, account_id: str, uid: str, symbol: str, exchange: str, side: str,
 
 def apply_fees(*, account_id: str, uid: str, symbol: str, order_id: str,
                fees: float, source: str = "broker",
-               expected_quantity: Optional[int] = None) -> Optional[Inventory]:
+               expected_quantity: Optional[int] = None,
+               expected_value: Optional[float] = None,
+               expected_day: Optional[str] = None,
+               expected_order: Optional[Dict[str, Any]] = None) -> Optional[Inventory]:
     """Attach an order's broker charges to the ledger and reproject.
 
     Charges are levied per ORDER, not per execution increment, so splitting them
@@ -488,10 +517,9 @@ def apply_fees(*, account_id: str, uid: str, symbol: str, order_id: str,
     whole figure lands on that order's final increment and every increment of the
     order is marked as costed, which is what turns ``realized_is_gross`` off.
 
-    Unlike a fill, a restated cost is authoritative and simply replaces the
-    previous one: charges are computed by the broker after the fact and are
-    expected to arrive late, so a changed figure is a better answer rather than a
-    contradiction to quarantine. Returns None when the order is not in the ledger.
+    A later calculation may replace recorded estimates, not certify actual
+    cash charges. An explicitly dated calculation must match every increment
+    inside this transaction. Returns None when the order is not in the ledger.
     """
     account_id = _text(account_id, "account_id")
     uid = _text(uid, "uid")
@@ -501,14 +529,33 @@ def apply_fees(*, account_id: str, uid: str, symbol: str, order_id: str,
     fees = _amount(fees, "fees", minimum=0.0)
     with _transaction() as conn:
         rows = list(conn.execute(
-            """SELECT id, exchange, cumulative_quantity FROM kite_execution_increments
+            """SELECT id, exchange, side, raw_json, cumulative_quantity, cumulative_value, day_iso FROM kite_execution_increments
                 WHERE account_id=? AND uid=? AND symbol=? AND order_id=?
                 ORDER BY cumulative_quantity""",
             (account_id, uid, symbol, order_id)))
         if not rows:
             return None
+        # Reciprocal guard: Gamma's additive fee writer checks signed fills
+        # under BEGIN IMMEDIATE. Signed settlement must also refuse an order
+        # with an existing additive gross exit or charge, including legacy scoped keys.
+        prefix = f"broker-fees:{account_id}:{order_id}:"
+        if conn.execute("""SELECT 1 FROM kite_realized_pnl_events
+                WHERE event_key=? OR substr(event_key,1,?)=? LIMIT 1""",
+                (f"gamma-unwind:{account_id}:{order_id}",len(prefix),prefix)).fetchone():
+            raise ValueError("fee_accounting_path_overlap")
+        if expected_day is not None and (expected_day != ist_today()
+                or any(row["day_iso"] != expected_day for row in rows)):
+            raise ValueError("fee_session_changed_or_cross_day_order")
         if expected_quantity is not None and int(rows[-1]["cumulative_quantity"]) != expected_quantity:
             raise ValueError("fee_quantity_changed_during_quote")
+        if expected_value is not None and not isclose(
+                float(rows[-1]["cumulative_value"]), _amount(expected_value, "expected_value", minimum=0.0),
+                rel_tol=1e-12, abs_tol=1e-8):
+            raise ValueError("fee_value_changed_during_quote")
+        if expected_order is not None:
+            from app.services.broker_charge_evidence import validate_signed_charge_identity
+            validate_signed_charge_identity(conn,rows,account_id=account_id,uid=uid,
+                symbol=symbol,order_id=order_id,expected_order=expected_order)
         last = rows[-1]["id"]
         for row in rows:
             conn.execute("UPDATE kite_execution_increments SET fees=?, fees_source=? WHERE id=?",
@@ -522,6 +569,20 @@ def inventory(account_id: str, uid: str, symbol: str) -> Optional[Inventory]:
     _ready()
     with db._conn() as conn:
         return _read_inventory(conn, account_id, uid, symbol)
+
+
+def product_holdings(account_id: str, uid: str, symbol: str) -> List[Dict[str, Any]]:
+    """Diagnostic exact-key projection; not a broker-flat or execution authority.
+
+    No change to the existing inventory(), holdings(), execution or risk paths.
+    Decimal values are retained; callers must serialize them explicitly.
+    """
+    _ready()
+    from app.services.kite_engine.product_inventory import project
+    with db._conn() as conn:
+        conn.execute("PRAGMA query_only=ON")
+        conn.execute("BEGIN")
+        return project(conn, account_id, uid, symbol)
 
 
 def holdings(uid: str, account_id: str = "") -> List[Inventory]:

@@ -799,15 +799,15 @@ class BacktestRequest(BaseModel):
     # Native replay also evaluates the shared causal price-stop resolver.
     exit_mode: ExitMode = "one_red"
     lookback_bars: int = 2000          # 1H bars (synthetic can reach back years)
-    starting_capital: float = 100_000.0
-    qty: int = 50                      # one lot (lot_size) — value/risk scales with this
+    starting_capital: float = Field(default=100_000.0, gt=0, allow_inf_nan=False)
+    qty: int = Field(default=50, strict=True, gt=0)                      # one lot (lot_size) — value/risk scales with this
     # Synthetic-only knobs:
-    iv: float = 0.18                   # fixed IV assumption for BS pricing (decimal)
-    dte_days: float = 7.0              # weekly option horizon at entry
-    moneyness_offset_pct: float = 0.0  # 0 = ATM; +ve = OTM, signed by direction
+    iv: float = Field(default=0.18, gt=0, allow_inf_nan=False)                   # fixed IV assumption for BS pricing (decimal)
+    dte_days: float = Field(default=7.0, gt=0, allow_inf_nan=False)              # weekly option horizon at entry
+    moneyness_offset_pct: float = Field(default=0.0, allow_inf_nan=False)  # 0 = ATM; +ve = OTM, signed by direction
     # Cost overrides (None = schedule defaults):
-    slippage_pct: Optional[float] = None
-    brokerage_per_order: Optional[float] = None
+    slippage_pct: Optional[float] = Field(default=None, ge=0, allow_inf_nan=False)
+    brokerage_per_order: Optional[float] = Field(default=None, ge=0, allow_inf_nan=False)
 
     @field_validator("signal_timeframe_minutes")
     @classmethod

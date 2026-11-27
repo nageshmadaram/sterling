@@ -17,7 +17,7 @@ async def test_requested_modes_execute_and_serialize(monkeypatch, mode, expected
         return 111, "NIFTY 50", "NFO"
 
     async def option(_client, _symbol):
-        return 222, "NFO", "2026-12-31"
+        return 222, "NFO", "2026-12-31", 50, 0.05
 
     class Client:
         calls = []
@@ -93,10 +93,12 @@ async def test_both_without_option_identity_never_fetches_proxy(monkeypatch):
 
 
 @pytest.mark.parametrize("rows,expected", [
-    ([dict(tradingsymbol="TESTCE", exchange="NFO", instrument_type="CE", instrument_token=123)], (123, "NFO", None)),
+    ([dict(tradingsymbol="TESTCE", exchange="NFO", instrument_type="CE", instrument_token=123,
+           expiry="2026-12-31",lot_size=50,tick_size=0.05)], (123, "NFO", "2026-12-31",50,0.05)),
+    ([dict(tradingsymbol="TESTCE", exchange="NFO", instrument_type="CE", instrument_token=123)], None),
     ([dict(tradingsymbol="TESTCE", exchange="NFO", instrument_type="FUT", instrument_token=123)], None),
-    ([dict(tradingsymbol="TESTCE", exchange="NFO", instrument_type="CE", instrument_token=123),
-      dict(tradingsymbol="TESTCE", exchange="BFO", instrument_type="CE", instrument_token=456)], None),
+    ([dict(tradingsymbol="TESTCE", exchange="NFO", instrument_type="CE", instrument_token=123,expiry="2026-12-31",lot_size=50,tick_size=0.05),
+      dict(tradingsymbol="TESTCE", exchange="BFO", instrument_type="CE", instrument_token=456,expiry="2026-12-31",lot_size=50,tick_size=0.05)], None),
     ([dict(tradingsymbol="OTHERCE", exchange="NFO", instrument_type="CE", instrument_token=123)], None),
 ])
 async def test_exact_option_identity(rows, expected):
@@ -104,3 +106,22 @@ async def test_exact_option_identity(rows, expected):
         async def search_instruments(self, symbol, exchange, limit):
             return [row for row in rows if row["exchange"] == exchange]
     assert await service._resolve_option_token(Client(), "TESTCE") == expected
+
+
+@pytest.mark.parametrize("field,value",[("qty",True),("qty",1.5),("qty",0),("starting_capital",float("nan")),
+    ("iv",float("inf")),("dte_days",0),("slippage_pct",-1),("brokerage_per_order",float("inf"))])
+def test_native_request_refuses_invalid_economic_inputs(field,value):
+    with pytest.raises(ValueError):
+        BacktestRequest(symbol="NIFTY 50",**{field:value})
+
+
+async def test_native_real_replay_requires_one_actual_listed_lot(monkeypatch):
+    async def resolve(client,symbol):
+        return 222,"NFO","2026-12-31",65,0.05
+    monkeypatch.setattr(service,"_resolve_option_token",resolve)
+    class Client:
+        async def get_candles(self,*args):
+            pytest.fail("Invalid lot must not enter replay")
+    result=await service.run_backtest(Client(),BacktestRequest(symbol="TESTCE",data_mode="real",qty=50))
+    assert result["runs"]==[]
+    assert any("one listed lot is 65 units" in note for note in result["notes"])

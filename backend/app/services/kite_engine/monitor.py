@@ -225,7 +225,7 @@ def _ledger_holding(uid: str, p: "pos.OpenPosition"):
 
 def _book_exit(uid: str, p: "pos.OpenPosition", *, order_id: str,
                cumulative_quantity: int, average_price: float, source: str,
-               exchange_ts_ms: int = 0):
+               exchange_ts_ms: int = 0, broker_product=None):
     """Settle one piece of cumulative exit evidence. Returns (outcome, applied).
 
     The ledger is handed the broker's cumulative figures unchanged and works out
@@ -242,7 +242,8 @@ def _book_exit(uid: str, p: "pos.OpenPosition", *, order_id: str,
             cumulative_quantity=int(cumulative_quantity),
             cumulative_value=int(cumulative_quantity) * float(average_price),
             source=source, lot_size=int(getattr(p, "lot_size", 0) or 0),
-            exchange_ts_ms=int(exchange_ts_ms), reduce_only=True)
+            exchange_ts_ms=int(exchange_ts_ms), reduce_only=True,
+            raw={"product":broker_product} if broker_product is not None else None)
     except Exception as exc:  # noqa: BLE001
         state.log(uid, "order_failed",
                   f"{p.symbol}: exit fill could not be booked to the ledger ({exc}); "
@@ -670,7 +671,7 @@ async def on_order_update(
             ledger_outcome, booked = _book_exit(
                 uid, p, order_id=oid, cumulative_quantity=filled, average_price=avg,
                 source="gtt" if via_trigger else "exit",
-                exchange_ts_ms=_life.exchange_ms(order))
+                exchange_ts_ms=_life.exchange_ms(order), broker_product=order.get("product"))
             if ledger_outcome == UNKNOWN or (
                     booked is not None and (booked.reason == "older_cumulative"
                     or abs(booked.inventory.net_quantity) != p.qty - delta)):
@@ -1152,7 +1153,7 @@ async def _book_stop_child_fill(client, uid: str, p: "pos.OpenPosition",
         ledger_outcome, booked = _book_exit(
             uid, p, order_id=done.order_id, cumulative_quantity=filled,
             average_price=average, source="gtt",
-            exchange_ts_ms=_life.exchange_ms(done.order or {}))
+            exchange_ts_ms=_life.exchange_ms(done.order or {}), broker_product=(done.order or {}).get("product"))
     if ledger_outcome == UNKNOWN or (
             booked is not None and (booked.reason == "older_cumulative"
             or abs(booked.inventory.net_quantity) != p.qty - delta)):

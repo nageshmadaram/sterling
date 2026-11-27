@@ -117,35 +117,40 @@ async def _run(uid: str, ident: str):
     if row is None:
         return
     work = asyncio.create_task(asyncio.to_thread(_compute, uid, ident, row))
+    owned = True
     try:
-        owned = True
         while not work.done():
             await asyncio.wait({work}, timeout=HEARTBEAT_SECONDS)
             if not work.done() and owned:
                 try:
                     owned = await run_blocking(_heartbeat, uid, ident, token)
                 except Exception:
-                    # Unknown lease renewal is not an execution failure. Keep
-                    # the local CPU slot until computation drains, but never
-                    # publish after losing positive ownership evidence.
                     owned = False
                     log.exception("EMA replay lease renewal unavailable: %s", ident)
-            # A cancelled/fenced worker still holds its local slot until its
-            # pure computation ends. Its result cannot be published.
-        result = work.result()
+        # Computation and durable publication are distinct failure domains.
+        # In particular, a database exception after a possible commit must
+        # never cause a second write changing COMPLETED to FAILED.
+        try:
+            result = work.result()
+        except Exception as exc:
+            changes = {"status":"FAILED","error":str(exc)}
+        else:
+            changes = {"status":"COMPLETED","result":result}
         if owned:
-            await run_blocking(_finish, uid, ident, token, {
-                "status": "COMPLETED", "result": result,
-            })
+            try:
+                await run_blocking(_finish, uid, ident, token, changes)
+            except Exception:
+                log.exception("EMA replay result publication uncertain: %s", ident)
+                # Leave durable state untouched. A successful commit is
+                # terminal; otherwise lease expiry permits fenced recovery.
     except asyncio.CancelledError:
-        work.cancel()
-        # No terminal write; a still-owned attempt is recoverable after expiry.
+        # to_thread cancellation cannot stop its worker. Drain the pure
+        # computation before relinquishing the local CPU slot; never publish.
+        try:
+            await asyncio.shield(work)
+        except Exception:
+            log.debug("Cancelled EMA replay computation ended with error", exc_info=True)
         raise
-    except Exception as exc:
-        if owned:
-            await run_blocking(_finish, uid, ident, token, {
-                "status": "FAILED", "error": str(exc),
-            })
     finally:
         if not work.done():
             work.cancel()

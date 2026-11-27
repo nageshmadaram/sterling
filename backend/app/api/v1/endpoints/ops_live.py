@@ -98,6 +98,8 @@ class SafeModeResumeRequest(BaseModel):
     #: Required when the safe mode was caused by an investigation-required
     #: trigger. Saying so is the statement that a person looked and resolved it.
     acknowledge_investigation: bool = False
+    #: Must match the state_revision from the reviewed status response.
+    state_revision: str | None = Field(default=None, max_length=64)
 
 
 @router.get("/live-status")
@@ -130,6 +132,7 @@ async def resume_safe_mode(
             confirm=body.confirm,
             reason=body.reason,
             acknowledge_investigation=body.acknowledge_investigation,
+            expected_revision=body.state_revision,
         )
     except live_runtime.SafeModeResumeRefused as exc:
         raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc

@@ -7,7 +7,7 @@ import asyncio
 import json
 import math
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone, time as dtime
 from typing import Optional
 
@@ -19,7 +19,7 @@ from app.engines.gamma_move import (
     trading_days_between,
 )
 from app.services.gamma_move import nfo_dump, stock_underlyings
-from app.engines.gamma_move.selection import default_tick
+from app.engines.gamma_move.selection import default_tick, in_band
 from app.engines.gamma_move.trigger import observed_oi, oi_drop
 
 log = get_logger(__name__)
@@ -59,6 +59,9 @@ class RuntimeWatch:
     # since this runtime was built, so any price shown is a bar, not a quote.
     last_tick_ms: int = 0
     last_underlying_tick_ms: int = 0
+    last_option_cumulative: float | None = None
+    last_underlying_cumulative: float | None = None
+    stream_blockers: set[str] = field(default_factory=set)
 
 
 _runtime: dict[str, dict[int, RuntimeWatch]] = {}
@@ -488,6 +491,27 @@ async def mark_levels(
     }
 
 
+def _ranking_evidence_complete(rows, side, spot, edge, cfg) -> bool:
+    """Do not claim highest OI when a potentially eligible strike is missing."""
+    for row in rows:
+        strike = observed_oi(row.get("strike"))
+        if strike is None or strike <= 0:
+            return False
+        if not (strike < spot if side == "PE" else strike > spot):
+            continue
+        if not in_band(strike, edge, cfg.strike_band_pct):
+            continue
+        oi = observed_oi(row.get("oi"))
+        if oi is None or not oi.is_integer():
+            return False
+        # An observed zero is not eligible regardless of premium.
+        if oi > 0 and cfg.min_premium_ticks > 0:
+            premium = observed_oi(row.get("last_price"))
+            if premium is None:
+                return False
+    return True
+
+
 async def _watchlist_stage(uid: str, cfg: GammaMoveConfig, client,
                            levels: dict, spots: dict, atrs: dict,
                            underlying: dict, today: date) -> list[WatchContract]:
@@ -552,8 +576,22 @@ async def _watchlist_stage(uid: str, cfg: GammaMoveConfig, client,
                 lot = int(lot_raw) if lot_raw not in (None, "") else None
             except (TypeError, ValueError):
                 lot = None
+            if not _ranking_evidence_complete(selectable, spec.side, spots[name], edge, cfg):
+                diagnostics = _stats.setdefault(uid, {}).setdefault("ranking_diagnostics", [])
+                diagnostics.append({"underlying":name,"expiry":spec.expiry_date.isoformat(),
+                                    "side":spec.side,"reason":"incomplete_strike_ranking_evidence"})
+                del diagnostics[:-50]
+                continue
+            # The shared selector parses OI before applying geometry. Pass
+            # only relevant strikes, whose raw OI/premium was validated above.
+            relevant = [
+                row for row in selectable
+                if (float(row["strike"]) < spots[name] if spec.side == "PE"
+                    else float(row["strike"]) > spots[name])
+                and in_band(float(row["strike"]), edge, cfg.strike_band_pct)
+            ]
             for pick in select_strikes(
-                    selectable, spec.side, spots[name], edge, lot, cfg):
+                    relevant, spec.side, spots[name], edge, lot, cfg):
                 token = int(pick.get("instrument_token") or 0)
                 symbol = str(pick.get("tradingsymbol") or "")
                 if not token or not symbol:
@@ -682,7 +720,8 @@ async def reuse_owner_market_data(uid, cfg, *, now, recorded_signals=None):
     snapshots = []
     for token, rt in parent.items():
         bars = list(rt.closed_bars)
-        if (rt.oi_peak_day != day or rt.engine.cfg.as_dict() != cfg.as_dict() or not bars):
+        if (rt.oi_peak_day != day or rt.engine.cfg.as_dict() != cfg.as_dict()
+                or rt.stream_blockers or not bars):
             return None
         close_ms = bars[-1].ts_ms + 5 * 60_000
         if close_ms > now_ms or now_ms-close_ms > 10 * 60_000:
@@ -1147,7 +1186,9 @@ def watch_view(rt: RuntimeWatch) -> dict:
         # "As of" = when the last CLOSED 5m bar completed (bar stamps are opens).
         "at_ms": rt.closed_bars[-1].ts_ms + 5 * 60_000 if rt.closed_bars else 0,
         "underlying": watch.underlying,
-        "reason": f"{rt.engine.state.value}: waiting for E1 breakout",
+        "reason": ("Market evidence incomplete: "+", ".join(sorted(rt.stream_blockers))
+                   if rt.stream_blockers else f"{rt.engine.state.value}: waiting for E1 breakout"),
+        "stream_blockers":sorted(rt.stream_blockers),
         "list_name": watch.list_name,
         "tag": watch.tag,
         "strong": bool(ev and ev.strong),
@@ -1194,11 +1235,29 @@ def _forming_ts(ts_ms: int) -> int:
 
 
 def _tick_ts_ms(tick: dict, fallback: int) -> int:
-    for key in ("exchange_timestamp", "timestamp", "last_trade_time"):
-        if tick.get(key) is not None:
-            value = _ms(tick.get(key))
-            if value > 0:
-                return value
+    # Last trade time identifies a trade, not the observation time of OI
+    # and cumulative volume. Never manufacture a quote timestamp from it.
+    for key in ("exchange_timestamp", "timestamp"):
+        raw = tick.get(key)
+        if raw is None:
+            continue
+        if isinstance(raw,bool):
+            return 0
+        try:
+            if isinstance(raw,(int,float)):
+                if not math.isfinite(raw) or raw <= 0:
+                    return 0
+                value = _ms(raw)
+            else:
+                parsed = raw if isinstance(raw,datetime) else datetime.fromisoformat(str(raw))
+                # Kite's exchange-local naive timestamp is IST, independent of host TZ.
+                if parsed.tzinfo is None:
+                    parsed = parsed.replace(tzinfo=IST)
+                value = int(parsed.timestamp()*1000)
+            datetime.fromtimestamp(value/1000, IST)
+        except (ValueError, TypeError, OverflowError, OSError):
+            return 0
+        return value if value > 0 else 0
     return fallback
 
 
@@ -1217,6 +1276,34 @@ def _ensure_runtime_day(rt: RuntimeWatch, day: date) -> None:
     rt.oi_peak_today = 0.0
     rt.oi_peak_day = day
     rt.last_underlying_tick_ms = 0
+    rt.last_option_cumulative = rt.last_underlying_cumulative = None
+    rt.stream_blockers.clear()
+
+
+def _stream_check(rt, *, underlying: bool, ts_ms: int, cumulative: float) -> None:
+    """Keep uncertainty sticky for this runtime/session; only a rebuild can
+    reconstruct missing bar inputs. Non-trading gaps are not synthetic bars."""
+    prefix = "UNDERLYING" if underlying else "OPTION"
+    previous = rt.underlying_forming if underlying else rt.forming
+    history = rt.underlying_bars if underlying else rt.closed_bars
+    last = rt.last_underlying_cumulative if underlying else rt.last_option_cumulative
+    slot = _forming_ts(ts_ms)
+    day = datetime.fromtimestamp(ts_ms/1000,IST).date()
+    if previous is not None and slot > previous.ts_ms+300_000:
+        rt.stream_blockers.add(prefix+"_BAR_GAP")
+    elif previous is None and history:
+        last_bar = history[-1]
+        if (datetime.fromtimestamp(last_bar.ts_ms/1000,IST).date()==day
+                and slot != last_bar.ts_ms+300_000):
+            rt.stream_blockers.add(prefix+"_WARMUP_LIVE_GRID_GAP")
+    recorded = sum(b.volume for b in history
+                   if datetime.fromtimestamp(b.ts_ms/1000,IST).date()==day)
+    if (last is not None and cumulative < last) or cumulative < recorded:
+        rt.stream_blockers.add(prefix+"_CUMULATIVE_VOLUME_REGRESSION")
+    if underlying:
+        rt.last_underlying_cumulative = cumulative
+    else:
+        rt.last_option_cumulative = cumulative
 
 
 def _roll_underlying(rt: RuntimeWatch, ts_ms: int,
@@ -1252,6 +1339,8 @@ def process_ticks(uid: str, ticks: list[dict]) -> list:
     # Receipt time is diagnostic only: it must never invent an exchange bar.
     verified_ticks = []
     for tick in ticks or []:
+        if not isinstance(tick,dict):
+            continue
         stamp = _tick_ts_ms(tick, 0)
         local = datetime.fromtimestamp(stamp / 1000, IST) if stamp > 0 else None
         if local is None or not dtime(9, 15) <= local.time() < dtime(15, 30):
@@ -1263,25 +1352,42 @@ def process_ticks(uid: str, ticks: list[dict]) -> list:
             continue
         verified_ticks.append(tick)
     ticks = verified_ticks
+    from app.core.quantities import exact_quantity
+    tokens_at_stamp: dict[int,set[int]] = {}
+    for tick in ticks:
+        token = exact_quantity(tick.get("instrument_token"))
+        if token:
+            tokens_at_stamp.setdefault(_tick_ts_ms(tick,0),set()).add(token)
     signals = []
     changed_days: set[date] = set()
 
     # Preserve exchange event order; Python sort is stable for equal stamps.
     # Processing an entire underlying batch first leaks later spot into E1.
     for tick in sorted(ticks, key=lambda item: _tick_ts_ms(item, 0)):
-        token = int(tick.get("instrument_token") or 0)
-        ltp = float(tick.get("last_price") or 0)
-        if not math.isfinite(ltp) or ltp <= 0:
+        token = exact_quantity(tick.get("instrument_token"))
+        ltp = observed_oi(tick.get("last_price"))
+        raw_volume = tick.get("volume_traded") if "volume_traded" in tick else tick.get("volume")
+        cumulative = observed_oi(raw_volume)
+        if not token or ltp is None or ltp <= 0 or cumulative is None or not cumulative.is_integer():
+            diagnostics = _stats.setdefault(uid, {}).setdefault("tick_diagnostics", [])
+            diagnostics.append({"token":token,"received_at_ms":fallback,
+                                "reason":"invalid_token_price_or_volume"})
+            del diagnostics[:-20]
+            if token:
+                for candidate in watches.values():
+                    if candidate.contract.underlying_token == token or watches.get(token) is candidate:
+                        candidate.stream_blockers.add("INVALID_TICK_VOLUME_OR_PRICE")
+                        candidate.engine.reset_day()
             continue
-        ts_ms = _tick_ts_ms(tick, fallback)
+        ts_ms = _tick_ts_ms(tick, 0)
         tick_day = datetime.fromtimestamp(ts_ms / 1000, IST).date()
-        cumulative = float(tick.get("volume_traded") or tick.get("volume") or 0)
         for candidate in watches.values():
             if candidate.contract.underlying_token != token:
                 continue
             if ts_ms < max(candidate.last_underlying_tick_ms, candidate.last_tick_ms):
                 continue
             _ensure_runtime_day(candidate, tick_day)
+            _stream_check(candidate,underlying=True,ts_ms=ts_ms,cumulative=cumulative)
             candidate.last_underlying_tick_ms = ts_ms
             candidate.spot = ltp
             _roll_underlying(candidate, ts_ms, ltp, cumulative)
@@ -1303,24 +1409,33 @@ def process_ticks(uid: str, ticks: list[dict]) -> list:
         # into yesterday's ARMED state and emit a stale E1.
         _ensure_runtime_day(rt, tick_day)
         previous = rt.forming
+        _stream_check(rt,underlying=False,ts_ms=ts_ms,cumulative=cumulative)
+        if measured is None:
+            rt.stream_blockers.add("OPTION_OI_UNOBSERVED")
+        # A same-timestamp underlying observation has no evidenced order
+        # relative to E1. Keep the bar facts, but suppress this decision.
+        spot_causal = (0 < rt.last_underlying_tick_ms < ts_ms
+                       and rt.contract.underlying_token not in tokens_at_stamp.get(ts_ms,set()))
 
         # Close the previous 5m slot against the OI peak known THROUGH that
         # slot. The first tick of the new slot must not retroactively change the
         # prior bar's E2 decision.
         if previous is not None and slot > previous.ts_ms:
-            rt.closed_bars.append(previous)
-            rt.closed_bars = rt.closed_bars[-500:]
+            # Do not persist a nonfinite OI candle into reusable history.
+            if observed_oi(previous.oi) is not None:
+                rt.closed_bars.append(previous)
+                rt.closed_bars = rt.closed_bars[-500:]
             close_peak = rt.oi_peak_today
-            if oi_drop(previous.oi, close_peak) is None:
+            if rt.stream_blockers or oi_drop(previous.oi, close_peak) is None:
                 rt.engine.reset_day()
             else:
                 rt.engine.on_bar_close(
                     rt.closed_bars, oi_now=previous.oi, oi_peak_value=close_peak,
                 )
-                closed_signal = rt.engine.closed_bar_signal(
+                closed_signal = (rt.engine.closed_bar_signal(
                     rt.closed_bars, rt.spot, list(rt.underlying_bars),
                     oi_peak_value=close_peak, entry_ltp=ltp,
-                )
+                ) if spot_causal else None)
                 if closed_signal is not None:
                     signals.append(closed_signal)
                 _save_bar_input(uid, token, previous.ts_ms, previous.oi, close_peak)
@@ -1335,9 +1450,6 @@ def process_ticks(uid: str, ticks: list[dict]) -> list:
             b for b in rt.closed_bars
             if datetime.fromtimestamp(b.ts_ms / 1000, IST).date() == day
         ]
-        cumulative = float(
-            tick.get("volume_traded") or tick.get("volume") or 0
-        )
         done = sum(b.volume for b in closed_today)
         volume = max(0.0, cumulative - done) if cumulative > 0 else 0.0
         same = previous is not None and previous.ts_ms == slot
@@ -1352,7 +1464,8 @@ def process_ticks(uid: str, ticks: list[dict]) -> list:
         underlying_bars = list(rt.underlying_bars)
         if rt.underlying_forming is not None:
             underlying_bars.append(rt.underlying_forming)
-        signal = None if measured is None or rt.engine.cfg.entry_trigger == "closed_5m" else rt.engine.breakout(
+        signal = None if (measured is None or rt.stream_blockers or not spot_causal
+                          or rt.engine.cfg.entry_trigger == "closed_5m") else rt.engine.breakout(
             rt.closed_bars, forming, ltp, rt.spot,
             underlying_bars, tick_ts_ms=ts_ms,
             oi_now=oi,
