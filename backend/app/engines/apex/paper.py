@@ -4,13 +4,15 @@ Run on one exact-contract, owner-scoped, validated observation stream.
 A signal is not a fill. Delay and adverse execution assumptions are explicit;
 missing depth or discontinuous data produces an unresolved trade, never a win.
 """
+from collections import deque
 from dataclasses import dataclass
 from decimal import Decimal
 from enum import Enum
 from typing import Sequence
 
-from . import PricePlan, _positive
+from . import POINT, PricePlan, _positive, ceil_tick
 from .exits import Action, decide
+from .adaptive_trail import VolatilityTrail
 
 
 class Status(str, Enum):
@@ -55,6 +57,8 @@ class Policy:
     adverse_points: Decimal
     round_trip_cost_inr: Decimal
     immediate_target: bool = False
+    volatility_trail: VolatilityTrail | None = None
+    protect_net_point: bool = False
 
     def __post_init__(self):
         for v in (self.quantity, self.entry_delay_ms, self.exit_delay_ms,
@@ -66,8 +70,14 @@ class Policy:
         for v in (self.adverse_points, self.round_trip_cost_inr):
             if not isinstance(v, Decimal) or not v.is_finite() or v < 0:
                 raise ValueError("invalid cost or slippage")
-        if type(self.immediate_target) is not bool:
+        if type(self.immediate_target) is not bool or type(self.protect_net_point) is not bool:
             raise ValueError("invalid target policy")
+        if self.volatility_trail is not None and (
+                not isinstance(self.volatility_trail, VolatilityTrail)
+                or self.trail_distance > self.volatility_trail.max_distance):
+            raise ValueError("invalid adaptive trail")
+        if self.immediate_target and (self.volatility_trail is not None or self.protect_net_point):
+            raise ValueError("adaptive protection requires runner policy")
 
 
 @dataclass(frozen=True)
@@ -101,6 +111,8 @@ def replay(plan: PricePlan, *, token: int, epoch: int, signal_ms: int,
     high = None
     stop = None
     pending = None
+    bids = deque(maxlen=p.volatility_trail.window+1 if p.volatility_trail else 1)
+    net_floor = None
 
     def incomplete(reason):
         status = Status.NO_FILL if entry is None and reason in CONFIRMED_NONFILL_REASONS else Status.UNRESOLVED
@@ -121,6 +133,7 @@ def replay(plan: PricePlan, *, token: int, epoch: int, signal_ms: int,
             return incomplete("invalid_depth")
         if q.buy_vwap <= q.sell_vwap:
             return incomplete("invalid_spread")
+        bids.append(q.sell_vwap)
         if entry is None:
             if q.time_ms - signal_ms < p.entry_delay_ms:
                 continue
@@ -137,6 +150,9 @@ def replay(plan: PricePlan, *, token: int, epoch: int, signal_ms: int,
             entry, entry_ms = simulated, q.time_ms
             active = PricePlan(entry, plan.tick, plan.initial_stop)
             stop, high = active.initial_stop, q.sell_vwap
+            if p.protect_net_point:
+                net_floor = ceil_tick(entry + POINT + p.adverse_points
+                                      + p.round_trip_cost_inr/p.quantity, plan.tick)
             continue
         if pending is not None:
             reason, requested_ms = pending
@@ -149,11 +165,16 @@ def replay(plan: PricePlan, *, token: int, epoch: int, signal_ms: int,
             return Result(Status.CLOSED, reason, entry, price, points,
                           points * p.quantity - p.round_trip_cost_inr)
         high = max(high, q.sell_vwap)
+        distance = p.trail_distance
+        if p.volatility_trail is not None:
+            distance = p.volatility_trail.distance(
+                bids, spread=q.buy_vwap-q.sell_vwap, minimum=distance)
         d = decide(active, executable_bid=q.sell_vwap, high_water=high,
                    previous_stop=stop, continuation=q.continuation,
                    expired=q.time_ms - entry_ms >= p.horizon_ms,
-                   trail_distance=p.trail_distance,
-                   immediate_target=p.immediate_target)
+                   trail_distance=distance,
+                   immediate_target=p.immediate_target,
+                   additional_protection_floor=net_floor)
         if d.action == Action.EXIT:
             pending = (d.reason, q.time_ms)
         elif d.action == Action.AMEND_DESIRED_STOP:

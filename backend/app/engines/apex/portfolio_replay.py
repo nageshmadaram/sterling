@@ -4,7 +4,7 @@ This is not full counterfactual discovery: the original runtime may have
 suppressed signals because its own capital was occupied. Compare the same
 recorded opportunities and disclose this selection limitation.
 """
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from heapq import heappush, heappop
@@ -14,7 +14,7 @@ import json
 from .experiment import require_same
 
 from .paper import Status, evidence_status, replay
-from .policy_comparison import Path, Scenario
+from .policy_comparison import Path, Scenario, scenario_policy
 from .risk import Risk
 from .replay_paths import journal_paths
 
@@ -28,16 +28,6 @@ class Budget:
 
     def __post_init__(self):
         Risk(self.capital, self.daily_loss_limit, self.max_trades, self.max_positions)
-
-
-def _policy(path, scenario):
-    p = path.policy
-    return replace(p, immediate_target=scenario.immediate_target,
-                   trail_distance=scenario.trail_distance,
-                   adverse_points=p.adverse_points + scenario.additional_slippage,
-                   round_trip_cost_inr=p.round_trip_cost_inr + scenario.additional_cost_inr,
-                   entry_delay_ms=p.entry_delay_ms + scenario.additional_entry_delay_ms,
-                   exit_delay_ms=p.exit_delay_ms + scenario.additional_exit_delay_ms)
 
 
 def _resolution(path, policy):
@@ -137,7 +127,7 @@ def simulate(paths, underlyings, scenario: Scenario, budget: Budget, *, sessions
                     drawdown = max(drawdown,peak-total)
         for path in batch:
             settle(path.signal_ms)
-            policy = _policy(path,scenario)
+            policy = scenario_policy(path,scenario)
             reserve = path.plan.entry * policy.quantity + policy.round_trip_cost_inr
             item = {"identity":path.identity,"status":"RISK_REJECTED","net_inr":None}
             ledger.append(item)

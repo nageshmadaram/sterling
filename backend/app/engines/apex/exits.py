@@ -21,7 +21,8 @@ class Decision:
 
 def decide(plan: PricePlan, *, executable_bid: Decimal, high_water: Decimal,
            previous_stop: Decimal, continuation: bool, expired: bool,
-           trail_distance: Decimal, immediate_target: bool = False) -> Decision:
+           trail_distance: Decimal, immediate_target: bool = False,
+           additional_protection_floor: Decimal | None = None) -> Decision:
     """One-point milestone with configurable continuation and trailing.
 
     continuation is an externally supplied, causal research signal, not a
@@ -34,6 +35,10 @@ def decide(plan: PricePlan, *, executable_bid: Decimal, high_water: Decimal,
         raise ValueError("invalid previous stop")
     if any(type(v) is not bool for v in (continuation, expired, immediate_target)):
         raise ValueError("invalid policy flags")
+    if additional_protection_floor is not None:
+        _positive(additional_protection_floor)
+        if additional_protection_floor % plan.tick or additional_protection_floor < plan.first_target:
+            raise ValueError("invalid additional protection floor")
     high = max(high_water, executable_bid)
     if executable_bid <= previous_stop:
         return Decision(Action.EXIT, "stop_observed", previous_stop)
@@ -53,6 +58,9 @@ def decide(plan: PricePlan, *, executable_bid: Decimal, high_water: Decimal,
     proposed = max(previous_stop, raw, ceil_tick(plan.entry, plan.tick))
     if executable_bid >= plan.first_target + plan.tick:
         proposed = max(proposed, plan.first_target)
+    if (additional_protection_floor is not None
+            and executable_bid >= additional_protection_floor + plan.tick):
+        proposed = max(proposed, additional_protection_floor)
     if proposed >= executable_bid:
         return Decision(Action.EXIT, "desired_protection_breached", previous_stop)
     if proposed > previous_stop:

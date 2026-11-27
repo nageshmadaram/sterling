@@ -50,3 +50,19 @@ def test_cost_stress_and_duplicate_paths():
     assert D(run([a,b],(BASE,stressed))["scenarios"]["cost"]["paired_net_delta_per_signal_inr"]) == -200
     with pytest.raises(ValueError,match="duplicate"):
         run([a,b,b])
+
+
+def test_adaptive_scenario_uses_same_compiler_as_portfolio():
+    from app.engines.apex.adaptive_trail import VolatilityTrail
+    from app.engines.apex.policy_comparison import scenario_policy
+    from app.engines.apex.portfolio_replay import Budget, simulate
+    candidate = path("test",20,FULL)
+    spec = Scenario("volatility",False,D(".5"),
+                    volatility_trail=VolatilityTrail(2,D("2"),D("2"),D("3")),
+                    protect_net_point=True)
+    compiled = scenario_policy(candidate,spec)
+    assert compiled.volatility_trail == spec.volatility_trail
+    assert compiled.protect_net_point
+    report = run([path("dev",17,FULL),candidate],(BASE,spec))
+    portfolio = simulate([candidate],{"test":"STOCK"},spec,Budget(D("50000"),D("50000"),10))
+    assert report["scenarios"][spec.name]["net_observed_inr"] == portfolio["observed_net_inr"]

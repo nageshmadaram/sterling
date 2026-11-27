@@ -5,6 +5,7 @@ from decimal import Decimal
 from typing import Iterable
 
 from . import PricePlan
+from .adaptive_trail import VolatilityTrail
 from .paper import Policy, Quote, evidence_status, replay
 from .validation import Trial, summarize
 
@@ -30,6 +31,8 @@ class Scenario:
     additional_cost_inr: Decimal = Decimal(0)
     additional_entry_delay_ms: int = 0
     additional_exit_delay_ms: int = 0
+    volatility_trail: VolatilityTrail | None = None
+    protect_net_point: bool = False
 
     def __post_init__(self):
         if not self.name or type(self.immediate_target) is not bool:
@@ -39,19 +42,34 @@ class Scenario:
                 raise ValueError("invalid scenario price or cost")
         if self.trail_distance == 0:
             raise ValueError("invalid trail")
+        if type(self.protect_net_point) is not bool:
+            raise ValueError("invalid net protection flag")
+        if self.volatility_trail is not None and (
+                not isinstance(self.volatility_trail, VolatilityTrail)
+                or self.trail_distance > self.volatility_trail.max_distance):
+            raise ValueError("invalid adaptive trail")
+        if self.immediate_target and (self.volatility_trail is not None or self.protect_net_point):
+            raise ValueError("adaptive protection requires runner policy")
         for n in (self.additional_entry_delay_ms, self.additional_exit_delay_ms):
             if type(n) is not int or n < 0:
                 raise ValueError("invalid additional latency")
 
 
-def _trial(path, scenario):
+def scenario_policy(path, scenario):
+    """Single policy compiler for signal, probability and portfolio replay."""
     p = path.policy
-    p = replace(p, immediate_target=scenario.immediate_target,
+    return replace(p, immediate_target=scenario.immediate_target,
                 trail_distance=scenario.trail_distance,
+                volatility_trail=scenario.volatility_trail,
+                protect_net_point=scenario.protect_net_point,
                 adverse_points=p.adverse_points + scenario.additional_slippage,
                 round_trip_cost_inr=p.round_trip_cost_inr + scenario.additional_cost_inr,
                 entry_delay_ms=p.entry_delay_ms + scenario.additional_entry_delay_ms,
                 exit_delay_ms=p.exit_delay_ms + scenario.additional_exit_delay_ms)
+
+
+def _trial(path, scenario):
+    p = scenario_policy(path, scenario)
     r = replay(path.plan, token=path.token, epoch=path.epoch, signal_ms=path.signal_ms,
                quotes=path.quotes, policy=p)
     # Missing/invalid data before entry is not a proven zero-return nonfill.

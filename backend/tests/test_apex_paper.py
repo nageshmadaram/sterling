@@ -84,3 +84,29 @@ def test_observed_pre_entry_rejection_remains_confirmed():
     result = run([q(100, "10.05", "10")])
     assert result.status is Status.NO_FILL
     assert result.reason == "entry_rejected"
+
+
+def test_volatility_runner_uses_only_observed_bids_and_remains_prefix_absorbing():
+    from app.engines.apex.adaptive_trail import VolatilityTrail
+    config = VolatilityTrail(2,D("2"),D("2"),D("3"))
+    quotes = [q(100,"9.95","9.9"),q(200,"11.2","11.1"),
+              q(300,"13.1","13"),q(400,"12.5","12.4"),
+              q(500,"14.1","14"),q(600,"11.1","11"),q(700,"10.9","10.8")]
+    fixed = run(quotes,immediate_target=False)
+    adaptive = run(quotes,immediate_target=False,volatility_trail=config)
+    assert fixed.status is Status.CLOSED and adaptive.status is Status.CLOSED
+    assert fixed.exit == D("13.95")
+    assert adaptive.exit == D("10.75")
+    assert run(quotes[:6],immediate_target=False,volatility_trail=config).status is Status.UNRESOLVED
+    assert run(quotes+[q(800,"50.1","50")],immediate_target=False,
+               volatility_trail=config) == adaptive
+
+
+def test_net_point_protection_is_cost_aware_but_not_a_fill_guarantee():
+    quotes = [q(100,"9.95","9.9"),q(200,"11.3","11.25"),
+              q(300,"11.15","11.1"),q(400,"10.8","10.7")]
+    protected = run(quotes,immediate_target=False,trail_distance=D("2"),protect_net_point=True)
+    assert protected.status is Status.CLOSED
+    assert protected.net_inr == D("550")
+    unprotected = run(quotes,immediate_target=False,trail_distance=D("2"))
+    assert unprotected.status is Status.UNRESOLVED
