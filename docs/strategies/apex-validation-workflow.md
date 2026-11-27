@@ -94,7 +94,7 @@ These limits are engineering resource bounds, not statistical guarantees.
 
 For journal-backed validation a full plan is now required in the worker
 configuration as research_validation_plan, including capture_window
-{start:"09:20",end:"09:30",max_gap_ms:10000} (illustrative, not optimized).
+{start:"09:20",entry_end:"09:29",end:"09:30",max_gap_ms:10000} (illustrative, not optimized).
 Start/end are IST HH:MM inside 09:20–15:15; the maximum admitted receipt
 gap is 1–30 seconds. The plan digest is derived before capture, and a
 supplied digest must match. The session must belong to the declared
@@ -110,3 +110,14 @@ Legacy plans without windows can still be parsed for exploratory
 in-memory comparison but cannot pass journal-backed frozen validation.
 New plan digests and experiment IDs are necessary. Forward paper runs
 reuse the source plan window. No real market validation is claimed.
+
+
+The required entry_end clock precedes end; the intervening interval is
+reserved for observing existing entry/exit paths, not generating new
+signals. Both runtime and independent replay apply that cutoff using
+recorded Unix receipt time. Worker startup checks the tail against two
+execution horizons, the worst planned exit delay and two quote-gap
+allowances. It refuses a start after the permitted initial coverage
+tolerance before creating a journal run. Neither the tail nor a timely
+start guarantees resolution; missing executable quotes remain unresolved.
+The full plan, including entry_end, changes the experiment digest.

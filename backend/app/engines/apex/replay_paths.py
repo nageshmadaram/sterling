@@ -22,6 +22,7 @@ from .policy_comparison import Path, compare
 from .scanner import Contract, assess
 from .ranking import Ranking, validate_window
 from .episodes import Episodes
+from .capture_window import parse_window
 from .regime import parse_regime, Regime, classify, permits
 
 
@@ -62,6 +63,8 @@ def reconstruct(run, config, signals, frames, *, max_frames=200_000,
     if (ranking is not None or regime_rules is not None) and rules is None:
         raise ValueError("ranking requires explicit rules")
     day = date.fromisoformat(s["session_date"])
+    capture_window = parse_window(config.get("research_capture_window"))
+    entry_cutoff = capture_window.entry_cutoff_ms(day) if capture_window else None
     stocks = dict(config["stock_tokens"])
     contracts = {}
     for raw in config["contracts"]:
@@ -128,7 +131,8 @@ def reconstruct(run, config, signals, frames, *, max_frames=200_000,
         if seq in expected:
             t, snap, plan, p = expected[seq]
             if (t != token or snap["epoch"] != epoch or snap["receipt_ms"] != x.received_ms
-                    or admitted is not True):
+                    or admitted is not True
+                    or (entry_cutoff is not None and frame.received_unix_ms >= entry_cutoff)):
                 raise ValueError("signal frame mismatch")
             seen.add(seq)
         if admitted is not True:
@@ -208,7 +212,7 @@ def reconstruct(run, config, signals, frames, *, max_frames=200_000,
             # execution outcomes and alternative capital budgets. One event per
             # continuous eligible episode avoids treating every tick as a trade.
             # Static experiment entry constraints remain unchanged.
-            if episodes.observe(token,eligible):
+            if episodes.observe(token,eligible) and (entry_cutoff is None or frame.received_unix_ms < entry_cutoff):
                 if len(expected) >= max_signals:
                     raise ValueError("signal bound exceeded")
                 plan = decision.hypothetical_plan

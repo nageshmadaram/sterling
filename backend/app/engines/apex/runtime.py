@@ -19,6 +19,7 @@ from .scanner import assess
 from .ranking import Ranking, validate_window
 from .paper_gate import PaperGate
 from .episodes import Episodes
+from .capture_window import Window
 from .regime import RegimeRules, Regime, classify, permits
 
 
@@ -75,7 +76,7 @@ class ActivePath:
 
 
 class Runtime:
-    def __init__(self, contracts, stocks, settings: Settings, risk: Risk, *, probability_gate=None):
+    def __init__(self, contracts, stocks, settings: Settings, risk: Risk, *, probability_gate=None, capture_window=None):
         self.contracts, self.stocks = dict(contracts), dict(stocks)
         if (not self.contracts or any(k != c.token for k,c in self.contracts.items())
                 or any(c.underlying not in self.stocks for c in self.contracts.values())
@@ -84,6 +85,9 @@ class Runtime:
         if probability_gate is not None and (not isinstance(probability_gate,PaperGate)
                 or not probability_gate.valid_on(settings.session_date)):
             raise ValueError("invalid or expired forward paper model")
+        if capture_window is not None and not isinstance(capture_window,Window):
+            raise ValueError("invalid runtime observation window")
+        self.entry_cutoff_ms = capture_window.entry_cutoff_ms(settings.session_date) if capture_window else None
         self.probability_gate = probability_gate
         self.s, self.risk = settings,risk
         self.initial_capital = risk.capital
@@ -226,6 +230,9 @@ class Runtime:
             r = path.execution.advance(quote)
             if r is not None:
                 events.append(self._settle(token,r))
+            return events
+        if self.entry_cutoff_ms is not None and frame.received_unix_ms >= self.entry_cutoff_ms:
+            self._count("EXIT_OBSERVATION_ONLY")
             return events
         if m is None:
             self._count("FEATURES_UNAVAILABLE")

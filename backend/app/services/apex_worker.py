@@ -130,8 +130,18 @@ def _load(owner, cfg, live_snapshot=None):
                 raise ValueError("duplicate contract token")
             contracts[contract.token] = contract
     risk = Risk(Decimal(str(cfg["capital_inr"])),Decimal(str(cfg["daily_loss_limit_inr"])),
-                cfg["max_trades"])
+                cfg["max_trades"],cfg.get("max_positions",1))
     settings = Settings(**s)
+    window = parse_window(cfg.get("research_capture_window"))
+    if window is not None:
+        extra_exit = plan.stress.additional_exit_delay_ms
+        # Forward settings already incorporate candidate latency. Use the
+        # remaining stress increment rather than counting it twice.
+        if cfg.get("research_probability") is not None:
+            extra_exit -= plan.candidate.additional_exit_delay_ms
+        window.validate_tail(settings.session_date,horizon_ms=settings.horizon_ms,
+            exit_delay_ms=settings.exit_delay_ms+extra_exit,max_gap_ms=settings.max_gap_ms)
+        window.check_start(settings.session_date,datetime.now(IST))
     path = _apex_env("DB")
     if not path:
         raise ValueError("Apex journal path is not provisioned")
@@ -141,7 +151,7 @@ def _load(owner, cfg, live_snapshot=None):
     cfg["admission_episode_protocol"] = 1
     cfg["capital_carry_protocol"] = 1
     model = load_gate(journal,owner,str(cfg["account"]),cfg,settings,risk)
-    rt = Runtime(contracts,cfg["stock_tokens"],settings,risk,probability_gate=model)
+    rt = Runtime(contracts,cfg["stock_tokens"],settings,risk,probability_gate=model,capture_window=window)
     return cfg,rt,journal
 
 
@@ -191,6 +201,9 @@ async def start(owner):
         # paper-only abandonment authorization. Do not duplicate its rules here.
         if _active_account_id(owner) != account:
             raise ValueError("Apex active account changed before run creation")
+        window = parse_window(cfg.get("research_capture_window"))
+        if window is not None:
+            window.check_start(rt.s.session_date,datetime.now(IST))
         run = await asyncio.to_thread(journal.create_run,owner,account,cfg)
         tokens = sorted(set(rt.contracts)|set(rt.stocks.values()))
         try:
@@ -204,7 +217,7 @@ async def start(owner):
             raise
         state = {"run":run,"account":account,"runtime":rt,"journal":journal,
                  "stop":asyncio.Event(),"phase":"RUNNING","error":None,
-                 "window":parse_window(cfg.get("research_capture_window"))}
+                 "window":window}
         _workers[owner] = state
         state["task"] = asyncio.create_task(_run(owner,state))
         return status(owner)

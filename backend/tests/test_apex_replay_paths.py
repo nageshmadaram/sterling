@@ -280,3 +280,45 @@ def test_total_reconstruction_bound_rejects_instead_of_truncating(monkeypatch):
     assert len(path.quotes)==3
     with pytest.raises(ValueError,match="invalid total replay quote bound"):
         rp.reconstruct("run",cfg,[event],frames,max_total_quotes=True)
+
+
+def test_exit_only_tail_preserves_existing_paths_and_blocks_new_signals(monkeypatch):
+    from dataclasses import replace
+    from datetime import date
+    from app.engines.apex.capture_window import Window
+    from app.engines.apex import runtime as live
+    from app.engines.apex.entry import parse_rules
+    from app.engines.apex.risk import Risk
+    cfg, frames = independent_fixture(monkeypatch)
+    window = Window("09:20","09:22",10000,"09:21")
+    day = date(2026,11,27)
+    cutoff = window.entry_cutoff_ms(day)
+    cfg["research_capture_window"] = {"start":"09:20","end":"09:22","max_gap_ms":10000,"entry_end":"09:21"}
+    frames = [(replace(f,received_unix_ms=cutoff-500+f.sequence*100),a) for f,a in frames]
+    original = rp.evaluate
+    decisions = iter([True,False,True,True])
+    monkeypatch.setattr(rp,"evaluate",lambda *a: original(*a) if next(decisions) else NS(eligible=False,reasons=("TEST",)))
+    path, = rp.reconstruct("run",cfg,None,frames)
+    assert path.signal_sequence==4
+    assert [q.time_ms for q in path.quotes]==[500,600,700]
+    c = rp.Contract(12,"STOCKCE","STOCK","NFO","NFO-OPT","CE",
+                    date(2026,12,29),D("100"),D(".05"),1000)
+    settings = live.Settings(day,parse_rules(cfg["settings"]["rules"]),
+        200,200,200,D("1"),10,10,1000,D("1"),D("0"),D("10"))
+    rt = live.Runtime({12:c},cfg["stock_tokens"],settings,Risk(D("100000"),D("100000"),10),capture_window=window)
+    decisions = iter([True,False,True,True])
+    for name in ("assess","pair","features","continuation","evaluate"):
+        monkeypatch.setattr(live,name,getattr(rp,name))
+    events = []
+    for f,a in frames:
+        events.extend(rt.consume(f,admit_entries=a))
+    assert [e["signal_sequence"] for e in events if e["kind"]=="PAPER_SIGNAL"]==[4]
+    assert len(rt.active[12].quotes)==3
+    # With no position, a fresh otherwise eligible observation in the tail
+    # cannot create a signal; it is still admitted market data.
+    rt2 = live.Runtime({12:c},cfg["stock_tokens"],settings,Risk(D("100000"),D("100000"),10),capture_window=window)
+    monkeypatch.setattr(live,"evaluate",original)
+    for f,a in frames:
+        rt2.consume(replace(f,received_unix_ms=f.received_unix_ms+1000),admit_entries=a)
+    assert rt2.signals==0
+    assert rt2.status()["diagnostics"]["EXIT_OBSERVATION_ONLY"]==4

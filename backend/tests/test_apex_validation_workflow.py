@@ -79,6 +79,6 @@ def test_frozen_window_changes_digest_and_roundtrips():
     from dataclasses import asdict
     from app.engines.apex.capture_window import Window
     *_,p = fixture()
-    with_window = replace(p,capture_window=Window("09:20","09:30",10000))
+    with_window = replace(p,capture_window=Window("09:20","09:30",10000,"09:29"))
     assert with_window.digest != p.digest
     assert parse_plan(json.loads(json.dumps(asdict(with_window),default=str))).digest == with_window.digest

@@ -35,7 +35,8 @@ def summarize_report(report):
               "observed_net_inr","realized_drawdown_inr","sessions","zero_opportunity_sessions")
     result["portfolios"] = [{"label":label,**{k:row[k] for k in fields}} for label,row in rows]
     result["capture_coverage"] = [{k:row.get(k) for k in (
-        "session","recorded_frames","admitted_frames","boundary_protocol_recorded","observed_disconnects")}
+        "session","recorded_frames","admitted_frames","boundary_protocol_recorded","observed_disconnects",
+        "window_start","entry_end","window_end","max_observed_gap_ms","window_coverage_matched")}
         for row in report.get("capture_coverage",[])]
     return result
 
