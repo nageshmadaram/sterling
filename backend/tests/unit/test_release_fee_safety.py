@@ -242,13 +242,23 @@ def test_signed_fee_writer_refuses_existing_additive_gamma_debit():
     from app.services.gamma_fee_settlement import settle
     order=_gamma_intent()
     assert settle("u","a",order,ledger.ist_today(),5)
-    ledger.record(account_id='a',uid='u',symbol='OPT',exchange='NFO',side='BUY',
-        order_id='go',cumulative_quantity=10,cumulative_value=1000,source='entry')
+    result=ledger.record(account_id='a',uid='u',symbol='OPT',exchange='NFO',side='BUY',
+        order_id='go',cumulative_quantity=10,cumulative_value=1000,source='entry',
+        fees=5,fees_source="broker_calculated")
+    assert not result.accepted and result.reason=="fee_accounting_path_overlap"
+    assert result.reconciliation_required and result.inventory.net_quantity==0
+    with db.connection() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM kite_execution_increments WHERE uid='u'").fetchone()[0]==0
+
+
+def test_signed_fee_writer_refuses_legacy_overlap():
+    fill()
+    state.record_realized_pnl_once('u','broker-fees:a:o1:10',-5,
+        day_iso=ledger.ist_today(),source="broker_calculated_fees",account_id="a")
     with pytest.raises(ValueError,match="path_overlap"):
-        ledger.apply_fees(account_id='a',uid='u',symbol='OPT',order_id='go',fees=5,
+        ledger.apply_fees(account_id='a',uid='u',symbol='OPT',order_id='o1',fees=5,
                           expected_quantity=10,expected_value=1000)
     assert not ledger.inventory('a','u','OPT').fees_complete
-    assert fee_safety.admission_blocker('u','a')[0]
 
 
 def test_malformed_existing_gamma_fee_receipt_does_not_clear_admission():
