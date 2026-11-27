@@ -113,11 +113,20 @@ else
   echo "=== CLEAN LOCKFILE DEPENDENCY INSTALL (PUBLIC REGISTRY) ==="
   # Network is permitted only for downloading lockfile dependencies.
   # No inherited tokens, user npmrc, broker credentials or package scripts.
+  # npm refuses to load one pathname as both user and global config.
+  : > "$WORK/user.npmrc"
+  : > "$WORK/global.npmrc"
+  NPM_ENV=(env -i PATH="$PATH" HOME="$WORK/home" TMPDIR="$WORK/tmp" CI=true
+    NPM_CONFIG_USERCONFIG="$WORK/user.npmrc"
+    NPM_CONFIG_GLOBALCONFIG="$WORK/global.npmrc"
+    NPM_CONFIG_REGISTRY=https://registry.npmjs.org/
+    NPM_CONFIG_CACHE="$WORK/npm-cache")
+  echo "=== NPM CONFIGURATION PREFLIGHT ==="
+  "${NPM_ENV[@]}" npm --version
+  [[ "$("${NPM_ENV[@]}" npm config get registry)" == "https://registry.npmjs.org/" ]] ||
+    fail "Unexpected npm registry"
   set +e
-  env -i PATH="$PATH" HOME="$WORK/home" TMPDIR="$WORK/tmp" CI=true \
-    npm ci --include=dev --ignore-scripts --no-audit --no-fund \
-    --registry=https://registry.npmjs.org/ --cache="$WORK/npm-cache" \
-    --userconfig=/dev/null --globalconfig=/dev/null \
+  "${NPM_ENV[@]}" npm ci --include=dev --ignore-scripts --no-audit --no-fund \
     --fetch-retries=1 --fetch-timeout=60000 2>&1 | tee "$QA/install.log"
   INSTALL_STATUS=("${PIPESTATUS[@]}")
   set -e
@@ -141,8 +150,7 @@ print("Dependency symlink isolation verified")
 PYTHON
   cd "$WORK/frontend"
   set +e
-  unshare --user --map-root-user --net env -i \
-    PATH="$PATH" HOME="$WORK/home" TMPDIR="$WORK/tmp" CI=true \
+  unshare --user --map-root-user --net "${NPM_ENV[@]}" \
     STERLING_BUILD_SHA="$PIN" npm run build 2>&1 | tee "$QA/result.log"
   STATUS=("${PIPESTATUS[@]}")
   set -e
