@@ -23,3 +23,9 @@ calibrated profit/fill probabilities. Revalidation at every startup is
 bounded but may be expensive; no background retraining or live order
 authority exists. The 30-day cap is a conservative engineering choice,
 not an empirically optimized model lifetime.
+
+Source terminal evidence is fingerprinted before and after validation; the
+aggregate digest is persisted with the derived paper gate. Changed evidence
+changes the forward experiment fingerprint and cannot silently reuse the
+same experiment ID. This detects inconsistency, not arbitrary privileged
+database tampering or code provenance.

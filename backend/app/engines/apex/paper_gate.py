@@ -16,10 +16,15 @@ class PaperGate:
     pe_probability: Decimal
     ce_known: int
     pe_known: int
+    source_evidence_digest: str
 
     def __post_init__(self):
         if not self.plan_digest.startswith("apex-validation-v1:") or not self.source_fingerprint.startswith("apex-experiment-v1:"):
             raise ValueError("invalid model provenance")
+        if (not isinstance(self.source_evidence_digest,str)
+                or len(self.source_evidence_digest)!=64
+                or any(c not in "0123456789abcdef" for c in self.source_evidence_digest)):
+            raise ValueError("invalid source evidence digest")
         if (type(self.last_evidence_day) is not date or type(self.expires) is not date
                 or not 1 <= (self.expires-self.last_evidence_day).days <= 30):
             raise ValueError("invalid paper model expiry")
@@ -51,6 +56,7 @@ class PaperGate:
 
     def report(self):
         return {"plan_digest":self.plan_digest,"source_fingerprint":self.source_fingerprint,
+                "source_evidence_digest":self.source_evidence_digest,
                 "last_evidence_day":self.last_evidence_day.isoformat(),"expires":self.expires.isoformat(),
                 "floor":str(self.floor),"minimum_known":self.minimum_known,
                 "side_probability":{"CE":str(self.ce_probability),"PE":str(self.pe_probability)},

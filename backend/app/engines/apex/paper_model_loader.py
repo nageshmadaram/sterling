@@ -3,8 +3,7 @@ from contextlib import closing
 from datetime import date
 from decimal import Decimal
 import json
-
-from .adaptive_trail import parse_trail
+from hashlib import sha256
 from .experiment import fingerprint
 from .paper_gate import PaperGate
 from .validation_workflow import parse_plan, evaluate_runs
@@ -77,7 +76,23 @@ def load_gate(journal,owner,account,config,settings,risk):
                 or source.get("research_experiment_id")==config["research_experiment_id"]):
             raise ValueError("forward paper requires separate ungated source experiment")
         check_forward_policy(source,config,plan,settings,risk)
+    def evidence_digest():
+        # Re-read terminal evidence before and after evaluation. This is a
+        # consistency fingerprint, not an externally signed attestation.
+        rows = []
+        for run in sorted(runs):
+            snapshot = journal.inspect_abandonment(run,owner,account)
+            if snapshot["state"]!="CLOSED":
+                raise ValueError("source no longer normally closed")
+            with closing(journal.connect()) as db:
+                if db.execute("SELECT 1 FROM paper_abandonments WHERE run=?",(run,)).fetchone():
+                    raise ValueError("source paper experiment abandoned")
+            rows.append([run,snapshot["digest"]])
+        return sha256(json.dumps(rows,separators=(",",":")).encode()).hexdigest()
+    before = evidence_digest()
     report = evaluate_runs(journal,runs,owner,account,plan)
+    if evidence_digest()!=before:
+        raise ValueError("source evidence changed during model evaluation")
     if (report.get("status")!="DESCRIPTIVE_PASS" or report.get("plan_digest")!=plan.digest
             or not report.get("plan_bound_in_run_configuration")
             or not report.get("planned_session_calendar_matched")):
@@ -86,7 +101,7 @@ def load_gate(journal,owner,account,config,settings,risk):
     probability,known = candidate["side_probability"],candidate["side_train_known"]
     model = PaperGate(plan.digest,report["experiment_fingerprint"],plan.sessions[-1],expires,
                      plan.specification.probability_floor,plan.specification.min_side_known,
-                     Decimal(probability["CE"]),Decimal(probability["PE"]),known["CE"],known["PE"])
+                     Decimal(probability["CE"]),Decimal(probability["PE"]),known["CE"],known["PE"],before)
     if not any(model.decision(side,settings.session_date) is None for side in ("CE","PE")):
         raise ValueError("no supported paper model side")
     # Store derived metadata, never accept a supplied probability or live flag.

@@ -14,7 +14,7 @@ from test_apex_adaptive_runtime import settings
 def model():
     return PaperGate("apex-validation-v1:example","apex-experiment-v1:example",
                      date(2026,11,26),date(2026,12,3),D(".7"),10,
-                     D(".8"),D(".6"),12,20)
+                     D(".8"),D(".6"),12,20,"a"*64)
 
 
 def test_frozen_gate_distinguishes_side_support_and_expiry():
@@ -36,8 +36,8 @@ def test_invalid_model_cannot_silently_fallback():
         replace(model(),expires=date(2027,1,1))
     args = ({12:NS(token=12,underlying="ABC")},{"ABC":10},settings(),Risk(D("50000"),D("50000"),5))
     with pytest.raises(ValueError,match="expired"):
-        Runtime(*args,probability_gate=replace(model(),expires=date(2026,11,27),
-                                               last_evidence_day=date(2026,11,27)))
+        Runtime(*args,probability_gate=replace(model(),expires=date(2026,11,26),
+                                               last_evidence_day=date(2026,11,25)))
     assert Runtime(*args).status()["paper_probability"] is None
     assert Runtime(*args,probability_gate=model()).status()["paper_probability"]["expires"] == "2026-12-03"
 
@@ -47,3 +47,9 @@ def test_loader_rejects_injected_probabilities_and_defaults_off():
     assert load_gate(None,"u","a",{},None,None) is None
     with pytest.raises(ValueError,match="cannot supply"):
         load_gate(None,"u","a",{"paper_probability_model":{"CE":"1"}},None,None)
+
+
+def test_source_digest_is_required_and_reported():
+    assert model().report()["source_evidence_digest"] == "a"*64
+    with pytest.raises(ValueError,match="source evidence digest"):
+        replace(model(),source_evidence_digest="bad")
