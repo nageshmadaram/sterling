@@ -16,7 +16,8 @@ _EXECUTION_FIELDS = ("immediate_target","trail_distance","volatility_trail","pro
 def _capture_identity(config):
     copy = dict(config)
     for k in ("research_probability","paper_probability_model","research_validation_digest",
-              "capital_inr","daily_loss_limit_inr","max_trades"):
+              "capital_inr","daily_loss_limit_inr","max_trades","research_validation_plan",
+              "research_capture_window","session_capital_evidence"):
         copy.pop(k,None)
     copy["settings"] = {k:v for k,v in config["settings"].items() if k not in _EXECUTION_FIELDS}
     return fingerprint(copy)
@@ -97,7 +98,8 @@ def load_gate(journal,owner,account,config,settings,risk):
         raise ValueError("source evidence changed during model evaluation")
     if (report.get("status")!="DESCRIPTIVE_PASS" or report.get("plan_digest")!=plan.digest
             or not report.get("plan_bound_in_run_configuration")
-            or not report.get("planned_session_calendar_matched")):
+            or not report.get("planned_session_calendar_matched")
+            or not report.get("planned_window_coverage_matched")):
         raise ValueError("source experiment has not met descriptive criteria")
     candidate = report["candidate_probability_portfolio"]
     probability,known = candidate["side_probability"],candidate["side_train_known"]

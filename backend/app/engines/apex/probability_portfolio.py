@@ -14,6 +14,7 @@ from .policy_comparison import Scenario, rank_admitted
 from .portfolio_replay import Budget, simulate
 from .replay_paths import journal_paths
 from .research_gate import Specification, fit_selection
+from .capture_window import coverage as window_coverage
 
 
 def evaluate(paths, sides, underlyings, scenario, budget, spec, *, sessions=None):
@@ -65,12 +66,14 @@ def evaluate(paths, sides, underlyings, scenario, budget, spec, *, sessions=None
             "calibrated":False,"portfolio_validated":False,"live_eligible":False}
 
 
-def load_cohort(journal,runs,owner,account,*,plan_digest=None):
+def load_cohort(journal,runs,owner,account,*,plan_digest=None,capture_window=None):
     """Use independent opportunity episodes from compatible, normally closed runs.
 
     Include zero-opportunity holdout sessions. Refuse unknown admission or
     internal sequence loss; even gap-free capture cannot prove exchange coverage.
     """
+    if plan_digest is not None and capture_window is None:
+        raise ValueError("frozen validation requires declared capture window")
     runs = tuple(runs)
     if not 1 <= len(runs) <= 30 or len(set(runs)) != len(runs):
         raise ValueError("distinct bounded runs required")
@@ -103,7 +106,21 @@ def load_cohort(journal,runs,owner,account,*,plan_digest=None):
         days.add(day)
         if not count or not admitted or unknown or last-first+1 != count:
             raise ValueError("incomplete frame admission or sequence evidence")
+        window_report = {}
+        if capture_window is not None:
+            from dataclasses import asdict
+            if cfg.get("research_capture_window") != asdict(capture_window):
+                raise ValueError("capture window not bound to run")
+            if count>200_000:
+                raise ValueError("frame bound exceeded")
+            with closing(journal.connect()) as db:
+                journal.authorize(db,run,owner,account)
+                window_report = window_coverage(capture_window,day,
+                    (row[0] for row in db.execute(
+                        "SELECT f.unix FROM frames f JOIN frame_admission a ON a.run=f.run AND a.seq=f.seq "
+                        "WHERE f.run=? AND a.admitted=1 ORDER BY f.seq",(run,))))
         coverage.append({"session":day.isoformat(),"recorded_frames":count,"admitted_frames":admitted,
+                         **window_report,
                          "boundary_protocol_recorded":markers is not None,
                          "observed_disconnects":sum(reason=="feed_disconnected" for _,reason in markers)
                              if markers is not None else None})

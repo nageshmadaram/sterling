@@ -14,6 +14,7 @@ from .policy_comparison import Scenario, compare
 from .portfolio_replay import Budget, simulate
 from .probability_portfolio import evaluate as probability_evaluate, load_cohort
 from .research_gate import Specification
+from .capture_window import Window, parse_window
 
 
 def _canonical(value):
@@ -30,8 +31,11 @@ class Plan:
     candidate: Scenario
     stress: Scenario
     sessions: tuple[date, ...]
+    capture_window: Window | None = None
 
     def __post_init__(self):
+        if self.capture_window is not None and not isinstance(self.capture_window,Window):
+            raise ValueError("invalid frozen capture window")
         if not isinstance(self.specification,Specification) or not isinstance(self.budget,Budget):
             raise ValueError("invalid validation plan")
         if (type(self.sessions) is not tuple or not 1 <= len(self.sessions) <= 30
@@ -73,7 +77,8 @@ class Plan:
 
 
 def parse_plan(raw):
-    if not isinstance(raw,dict) or set(raw)!={"specification","budget","baseline","candidate","stress","sessions"}:
+    required = {"specification","budget","baseline","candidate","stress","sessions"}
+    if not isinstance(raw,dict) or not required<=set(raw)<=required|{"capture_window"}:
         raise ValueError("invalid validation plan fields")
     spec = dict(raw["specification"])
     spec["test_start"] = date.fromisoformat(spec["test_start"])
@@ -92,7 +97,8 @@ def parse_plan(raw):
         raise ValueError("planned sessions must be a JSON array")
     sessions = tuple(date.fromisoformat(d) for d in raw["sessions"])
     return Plan(Specification(**spec),Budget(**budget),*(scenario(raw[k]) for k in
-                ("baseline","candidate","stress")),sessions=sessions)
+                ("baseline","candidate","stress")),sessions=sessions,
+                capture_window=parse_window(raw.get("capture_window")))
 
 
 def evaluate(paths,sides,underlyings,days,plan):
@@ -145,7 +151,7 @@ def evaluate_runs(journal,runs,owner,account,plan):
         raise ValueError("invalid validation plan")
     try:
         paths,sides,underlying,days,coverage,experiment = load_cohort(
-            journal,runs,owner,account,plan_digest=plan.digest)
+            journal,runs,owner,account,plan_digest=plan.digest,capture_window=plan.capture_window)
         report = evaluate(paths,sides,underlying,days,plan)
     except ValueError:
         # Avoid exposing account/run existence or raw configuration in reports.
@@ -156,4 +162,5 @@ def evaluate_runs(journal,runs,owner,account,plan):
     report["capture_coverage"] = coverage
     report["plan_bound_in_run_configuration"] = True
     report["planned_session_calendar_matched"] = True
+    report["planned_window_coverage_matched"] = True
     return report

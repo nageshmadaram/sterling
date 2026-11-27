@@ -88,3 +88,25 @@ during reconstruction before additional quote allocation. Exceeding the
 budget blocks the comparison rather than selectively dropping paths.
 The standalone model fitting entry point enforces the same quote cap.
 These limits are engineering resource bounds, not statistical guarantees.
+
+
+## Frozen observation windows
+
+For journal-backed validation a full plan is now required in the worker
+configuration as research_validation_plan, including capture_window
+{start:"09:20",end:"09:30",max_gap_ms:10000} (illustrative, not optimized).
+Start/end are IST HH:MM inside 09:20–15:15; the maximum admitted receipt
+gap is 1–30 seconds. The plan digest is derived before capture, and a
+supplied digest must match. The session must belong to the declared
+calendar. The worker admits only within the declared window and stops at
+its end; outstanding paths remain unresolved, not forced fills.
+Consolidated validation checks the recorded admitted receipt sequence,
+including both edges and interior gaps. A manually shortened session
+cannot pass this check. This is aggregate receipt coverage, not proof
+of per-contract coverage, absence of brief disconnects, or all exchange
+ticks. The existing 200,000-frame and quote limits still apply; choose
+bounded windows and universe before capture, not after outcomes.
+Legacy plans without windows can still be parsed for exploratory
+in-memory comparison but cannot pass journal-backed frozen validation.
+New plan digests and experiment IDs are necessary. Forward paper runs
+reuse the source plan window. No real market validation is claimed.

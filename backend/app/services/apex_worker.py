@@ -20,6 +20,8 @@ from app.engines.apex.journal import Journal, CAPTURE_BOUNDARY_PROTOCOL
 from app.engines.apex.risk import Risk
 from app.engines.apex.runtime import Runtime, Settings
 from app.engines.apex.paper_model_loader import load_gate
+from app.engines.apex.validation_workflow import parse_plan
+from app.engines.apex.capture_window import parse_window
 from app.engines.apex.scanner import Contract
 from app.engines.apex.universe import discover
 from app.engines.apex.market_data import prepare
@@ -63,6 +65,25 @@ def _load(owner, cfg, live_snapshot=None):
     s["session_date"] = date.fromisoformat(s["session_date"])
     if s["session_date"] != datetime.now(IST).date():
         raise ValueError("instrument universe is not current for this session")
+    # Bind the complete declaration before collecting any research evidence.
+    raw_plan = cfg.get("research_validation_plan")
+    if raw_plan is not None:
+        plan = parse_plan(raw_plan)
+        if plan.capture_window is None or s["session_date"] not in plan.sessions:
+            raise ValueError("session absent from frozen research window plan")
+        if cfg.get("research_validation_digest",plan.digest) != plan.digest:
+            raise ValueError("frozen plan digest mismatch")
+        if "research_probability" in cfg:
+            raise ValueError("source plan and forward model cannot share a run")
+        cfg["research_validation_digest"] = plan.digest
+        cfg["research_capture_window"] = asdict(plan.capture_window)
+    elif cfg.get("research_validation_digest") is not None or "research_capture_window" in cfg:
+        raise ValueError("full frozen validation plan required")
+    if cfg.get("research_probability") is not None:
+        plan = parse_plan(cfg["research_probability"]["plan"])
+        if plan.capture_window is None:
+            raise ValueError("forward model requires frozen capture window")
+        cfg["research_capture_window"] = asdict(plan.capture_window)
     s["rules"] = parse_rules(s["rules"])
     for k in ("max_friction","trail_distance","adverse_points","round_trip_cost_inr"):
         s[k] = Decimal(str(s[k]))
@@ -182,7 +203,8 @@ async def start(owner):
             await asyncio.to_thread(journal.close,run,owner,account,"FAILED")
             raise
         state = {"run":run,"account":account,"runtime":rt,"journal":journal,
-                 "stop":asyncio.Event(),"phase":"RUNNING","error":None}
+                 "stop":asyncio.Event(),"phase":"RUNNING","error":None,
+                 "window":parse_window(cfg.get("research_capture_window"))}
         _workers[owner] = state
         state["task"] = asyncio.create_task(_run(owner,state))
         return status(owner)
@@ -193,6 +215,8 @@ async def _run(owner,state):
     terminal = "CLOSED"
     counter = 0
     last_disconnect_boundary = None
+    window = state.get("window")
+    start_time,end_time = window.times() if window else (time(9,20),time(15,15))
     async def record(events):
         nonlocal counter
         for event in events:
@@ -216,7 +240,7 @@ async def _run(owner,state):
                     admissible = (health.get("connected") and f.snapshot.epoch == health["epoch"]
                         and observed.date() == rt.s.session_date
                         and session_phase(observed,exchange="NFO") == "continuous"
-                        and time(9,20) <= observed.time() < time(15,15)
+                        and start_time <= observed.time() < end_time
                         and 0 <= (now-observed).total_seconds()*1000 <= rt.s.max_age_ms)
                     admission[f.sequence] = bool(admissible)
                 await asyncio.to_thread(j.append,run,owner,account,frames,admission=admission)
@@ -232,7 +256,7 @@ async def _run(owner,state):
                 await record(rt.interrupt("feed_disconnected"))
             else:
                 last_disconnect_boundary = None
-            if now.time() >= time(15,30):
+            if now.time() >= (end_time if window else time(15,30)):
                 break
             await asyncio.sleep(.1)
     except asyncio.CancelledError:

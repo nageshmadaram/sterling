@@ -72,3 +72,13 @@ def test_calendar_is_bound_and_cannot_omit_zero_opportunity_day():
         replace(p,sessions=tuple(reversed(days)))
     with pytest.raises(ValueError,match="chronological dates"):
         replace(p,sessions=days+(days[-1],))
+
+
+def test_frozen_window_changes_digest_and_roundtrips():
+    import json
+    from dataclasses import asdict
+    from app.engines.apex.capture_window import Window
+    *_,p = fixture()
+    with_window = replace(p,capture_window=Window("09:20","09:30",10000))
+    assert with_window.digest != p.digest
+    assert parse_plan(json.loads(json.dumps(asdict(with_window),default=str))).digest == with_window.digest
