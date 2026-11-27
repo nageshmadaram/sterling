@@ -16,7 +16,7 @@ def fingerprint(config):
         raise ValueError("invalid experiment configuration")
     payload = {k:v for k,v in config.items() if k not in {
         "owner", "account", "research_experiment_id", "research_fingerprint",
-        "discovery_evidence",
+        "discovery_evidence", "session_capital_evidence",
     }}
     payload["settings"] = {k:v for k,v in config["settings"].items() if k != "session_date"}
     if "discovery" in payload:

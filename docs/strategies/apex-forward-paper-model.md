@@ -48,3 +48,22 @@ blocks new admissions at or before the latest terminal settlement receipt
 clock, preventing same-millisecond capital recycling. This matches the
 single-position replay convention; with multiple positions it is more
 conservative than replay. Full integration validation remains required.
+
+
+## Cross-session paper capital
+
+New workers record capital_carry_protocol=1 and require a declared
+experiment ID. Within an experiment the opening budget is initial capital
+plus the negative part of cumulative prior realized net P&L, floored at
+zero. Positive cumulative net does not compound; subsequent gains may
+recover prior losses up to the initial budget. Daily loss limits are
+capped at opening capital. Exhaustion blocks new sessions. Journal creation
+derives and persists the opening values atomically with prior-run checks;
+operator-supplied capital evidence is rejected. Chronological session order
+is mandatory. Static candidate discovery continues using the original
+budget; only risk admission uses reduced capital. Separate experiments
+remain independent simulated accounts, not actual brokerage balances.
+The derived session fields are excluded from the configuration fingerprint
+but included in the terminal evidence digest. A new protocol experiment ID
+is required. Holdout simulations still start a separate budget at their
+declared cutoff; development-period paper P&L is not carried into holdout.

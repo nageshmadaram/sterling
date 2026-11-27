@@ -82,6 +82,8 @@ class Runtime:
             raise ValueError("invalid or expired forward paper model")
         self.probability_gate = probability_gate
         self.s, self.risk = settings,risk
+        self.initial_capital = risk.capital
+        self.session_capital_evidence = None
         self.spots, self.hist, self.active = {},{},{}
         self.epoch, self.last_seq = None,None
         self.rejected, self.signals = 0,0
@@ -190,7 +192,7 @@ class Runtime:
                              max_gap_ms=s.max_gap_ms,option_type=c.option_type)
         except (KeyError,ValueError):
             self.hist.pop(token,None)
-        static_valid = (m is not None and candidate.capital <= self.risk.capital
+        static_valid = (m is not None and candidate.capital <= self.initial_capital
                         and candidate.friction_points <= s.max_friction)
         decision = evaluate(candidate,m,s.rules) if static_valid else None
         eligible = decision is not None and decision.eligible
@@ -277,6 +279,7 @@ class Runtime:
         return {"signals":self.signals,"rejected":self.rejected,
                 "active_paths":len(self.active),"reserved_positions":len(self.risk.reservations),
                 "net_inr":str(self.risk.realized),"halted":self.risk.halted,
+                "session_capital":self.session_capital_evidence,
                 "admissions":self.risk.trades,"last_sequence":self.last_seq,
                 "policy":{"mode":"IMMEDIATE_TARGET" if self.s.immediate_target else
                           "VOLATILITY_TRAIL" if self.s.volatility_trail else "FIXED_TRAIL",

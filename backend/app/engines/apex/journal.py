@@ -8,7 +8,9 @@ import json
 import sqlite3
 import uuid
 from hashlib import sha256
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
+from decimal import Decimal
+from .capital import session_budget
 from contextlib import closing
 from pathlib import Path
 
@@ -69,6 +71,15 @@ class Journal:
         if not owner or not account:
             raise ValueError("missing authenticated scope")
         config = dict(config)
+        if "session_capital_evidence" in config:
+            raise ValueError("Session capital evidence must be journal-derived")
+        carry = config.get("capital_carry_protocol")
+        if carry is not None and (type(carry) is not int or carry != 1):
+            raise ValueError("unsupported capital carry protocol")
+        if carry and "research_experiment_id" not in config:
+            raise ValueError("Capital carry requires declared experiment identity")
+        cumulative = Decimal(0)
+        prior_count = 0
         experiment = None
         if "research_experiment_id" in config:
             experiment = experiment_key(config)
@@ -81,13 +92,17 @@ class Journal:
             day = config.get("settings", {}).get("session_date")
             if not isinstance(day, str):
                 raise ValueError("missing research session date")
+            if carry:
+                if date.fromisoformat(day).isoformat() != day:
+                    raise ValueError("invalid research session date")
             for old_run,old,state in db.execute(
                     "SELECT id,config,state FROM runs WHERE owner=? AND account=?",
                     (owner,account)):
                 previous = json.loads(old)
                 if previous.get("settings", {}).get("session_date") == day:
                     raise ValueError("Apex allows one paper run per account per session")
-                unresolved = self._economic_evidence(db,old_run,previous)["unresolved"]
+                evidence = self._economic_evidence(db,old_run,previous)
+                unresolved = evidence["unresolved"]
                 ack = db.execute("SELECT digest,next_experiment FROM paper_abandonments WHERE run=?",
                                  (old_run,)).fetchone()
                 # An existing acknowledgement remains binding even if modified
@@ -109,9 +124,33 @@ class Journal:
                         raise ValueError("Paper abandonment requires declared successor experiment")
                 if experiment is not None and previous.get("research_experiment_id") == experiment[0]:
                     require_same(experiment, previous)
+                    if carry:
+                        if date.fromisoformat(previous["settings"]["session_date"]) >= date.fromisoformat(day):
+                            raise ValueError("Paper experiment sessions must advance chronologically")
+                        if state != "CLOSED" or unresolved or ack:
+                            raise ValueError("Incomplete capital carry evidence")
+                        cumulative += Decimal(evidence["net_observed_inr"])
+                        prior_count += 1
+            if carry:
+                initial = Decimal(str(config["capital_inr"]))
+                daily_limit = Decimal(str(config["daily_loss_limit_inr"]))
+                available, loss_limit = session_budget(initial,daily_limit,cumulative)
+                config["session_capital_evidence"] = {
+                    "initial_inr":str(initial),"prior_net_inr":str(cumulative),
+                    "opening_inr":str(available),"daily_loss_limit_inr":str(loss_limit),
+                    "prior_sessions":prior_count}
             db.execute("INSERT INTO runs(id,owner,account,config) VALUES(?,?,?,?)",
                        (run,owner,account,self.encode(config)))
         return run
+
+    def session_capital(self,run,owner,account):
+        with closing(self.connect()) as db:
+            self.authorize(db,run,owner,account)
+            cfg = json.loads(db.execute("SELECT config FROM runs WHERE id=?",(run,)).fetchone()[0])
+            evidence = cfg.get("session_capital_evidence")
+            if cfg.get("capital_carry_protocol") != 1 or not isinstance(evidence,dict):
+                raise ValueError("Missing persisted session capital evidence")
+            return evidence
 
     @staticmethod
     def authorize(db, run, owner, account, writing=False):
@@ -294,7 +333,8 @@ class Journal:
         return {"run":run,"state":state,"recorded_frames":count,
                 "provenance":provenance,"capture_coverage":coverage,
                 "recent_events":[json.loads(x[0]) for x in events],
-                "evidence":evidence,"paper_abandonment":abandonment}
+                "evidence":evidence,"paper_abandonment":abandonment,
+                "session_capital":config.get("session_capital_evidence")}
 
     def economic_evidence(self, run, owner, account):
         with closing(self.connect()) as db:

@@ -16,6 +16,7 @@ from .experiment import require_same
 from .paper import Execution, Status, evidence_status
 from .policy_comparison import Path, Scenario, scenario_policy, rank_admitted
 from .risk import Risk
+from .capital import opening_capital
 from .replay_paths import journal_paths
 
 
@@ -109,7 +110,7 @@ def simulate(paths, underlyings, scenario: Scenario, budget: Budget, *, sessions
     serial = 0
     daily = []
     for day, batch in days.items():
-        available = budget.capital + min(total, Decimal(0))
+        available = opening_capital(budget.capital,total)
         if blocked or available <= 0:
             blocked = True
             ledger.extend({"identity":p.identity,"status":"BLOCKED_PRIOR_SESSION"} for p in batch)

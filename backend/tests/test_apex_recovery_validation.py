@@ -171,3 +171,55 @@ def test_abandonment_digest_remains_binding_even_if_old_run_appears_resolved(tmp
     assert j.economic_evidence(run,"u","a")["unresolved"] == 0
     with pytest.raises(ValueError,match="Invalid paper abandonment evidence"):
         j.create_run("u","a",dict(config("2026-11-30"),research_experiment_id="new"))
+
+
+def capital_config(day,experiment="capital"):
+    return dict(config(day),research_experiment_id=experiment,capital_carry_protocol=1,
+                capital_inr="10000",daily_loss_limit_inr="8000")
+
+
+def finish_with_net(j,run,net):
+    j.event(run,"u","a","s",{"kind":"PAPER_SIGNAL","token":100,"signal_sequence":1})
+    j.event(run,"u","a","r",{"kind":"PAPER_RESULT","token":100,"signal_sequence":1,
+                            "status":"CLOSED","gross_points":str(D(net)/1000),"net_inr":net})
+    j.close(run,"u","a")
+
+
+def test_capital_carry_is_persisted_and_gains_do_not_compound(tmp_path):
+    path = tmp_path/"carry.sqlite"
+    j = Journal(path)
+    a = j.create_run("u","a",capital_config("2026-11-23"))
+    finish_with_net(j,a,"-3000")
+    j = Journal(path)
+    b = j.create_run("u","a",capital_config("2026-11-24"))
+    assert j.session_capital(b,"u","a") == {
+        "initial_inr":"10000","prior_net_inr":"-3000","opening_inr":"7000",
+        "daily_loss_limit_inr":"7000","prior_sessions":1}
+    finish_with_net(j,b,"5000")
+    c = j.create_run("u","a",capital_config("2026-11-25"))
+    assert j.report(c,"u","a")["session_capital"]["opening_inr"] == "10000"
+    assert j.session_capital(c,"u","a")["prior_net_inr"] == "2000"
+    with pytest.raises(ValueError):
+        j.session_capital(c,"other","a")
+
+
+def test_exhaustion_and_reverse_session_block_new_run(tmp_path):
+    j = Journal(tmp_path/"exhaustion.sqlite")
+    a = j.create_run("u","a",capital_config("2026-11-24"))
+    finish_with_net(j,a,"-10000")
+    with pytest.raises(ValueError,match="chronologically"):
+        j.create_run("u","a",capital_config("2026-11-23"))
+    with pytest.raises(ValueError,match="capital exhausted"):
+        j.create_run("u","a",capital_config("2026-11-25"))
+    b = j.create_run("u","a",capital_config("2026-11-25","separate"))
+    assert j.session_capital(b,"u","a")["opening_inr"] == "10000"
+
+
+def test_operator_cannot_supply_opening_capital(tmp_path):
+    j = Journal(tmp_path/"injection.sqlite")
+    cfg = capital_config("2026-11-24")
+    with pytest.raises(ValueError,match="journal-derived"):
+        j.create_run("u","a",dict(cfg,session_capital_evidence={}))
+    cfg.pop("research_experiment_id")
+    with pytest.raises(ValueError,match="declared experiment"):
+        j.create_run("u","a",cfg)

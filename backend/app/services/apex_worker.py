@@ -115,6 +115,7 @@ def _load(owner, cfg, live_snapshot=None):
     cfg["capture_boundary_protocol"] = CAPTURE_BOUNDARY_PROTOCOL
     cfg["continuation_evidence_protocol"] = 1
     cfg["admission_episode_protocol"] = 1
+    cfg["capital_carry_protocol"] = 1
     model = load_gate(journal,owner,str(cfg["account"]),cfg,settings,risk)
     rt = Runtime(contracts,cfg["stock_tokens"],settings,risk,probability_gate=model)
     return cfg,rt,journal
@@ -169,6 +170,10 @@ async def start(owner):
         run = await asyncio.to_thread(journal.create_run,owner,account,cfg)
         tokens = sorted(set(rt.contracts)|set(rt.stocks.values()))
         try:
+            evidence = await asyncio.to_thread(journal.session_capital,run,owner,account)
+            rt.risk = Risk(Decimal(evidence["opening_inr"]),Decimal(evidence["daily_loss_limit_inr"]),
+                           rt.risk.max_trades,rt.risk.max_positions)
+            rt.session_capital_evidence = evidence
             await ticker.start_apex_capture(owner,account,tokens)
         except BaseException:
             await asyncio.to_thread(journal.close,run,owner,account,"FAILED")
