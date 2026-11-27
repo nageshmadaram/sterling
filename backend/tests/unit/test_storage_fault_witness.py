@@ -106,3 +106,49 @@ def test_identity_without_directory_blocks(monkeypatch):
     monkeypatch.delenv(witness.ENV_KEY, raising=False)
     monkeypatch.setenv(witness.IDENTITY_ENV_KEY, IDENTITY)
     assert witness.blocker()
+
+
+@pytest.mark.parametrize("operation", ["begin", "blocker", "finish"])
+def test_directory_replacement_cannot_redirect_marker_io(tmp_path, monkeypatch, operation):
+    root = tmp_path / "active"
+    root.mkdir()
+    configure(root, monkeypatch)
+    marker = witness.begin() if operation == "finish" else None
+    original = tmp_path / "original"
+    validate = witness._require_current_directory
+    swapped = False
+
+    def swap_after_validation(path, fd):
+        nonlocal swapped
+        validate(path, fd)
+        if not swapped:
+            swapped = True
+            root.rename(original)
+            root.mkdir()
+            (root / witness.IDENTITY_FILE).write_text(IDENTITY + '\n', encoding='ascii')
+            if marker is not None:
+                Path(marker).write_text("replacement marker", encoding="ascii")
+
+    monkeypatch.setattr(witness, "_require_current_directory", swap_after_validation)
+    if operation == "blocker":
+        assert witness.blocker()
+    else:
+        with pytest.raises(ValueError, match="directory changed"):
+            witness.begin() if operation == "begin" else witness.finish(marker)
+    if operation == "begin":
+        assert not list(root.glob("*.pending"))
+        assert len(list(original.glob("*.pending"))) == 1
+    elif operation == "finish":
+        assert Path(marker).read_text(encoding="ascii") == "replacement marker"
+
+
+def test_symlink_directory_refused(tmp_path, monkeypatch):
+    root = tmp_path / "actual"
+    root.mkdir()
+    configure(root, monkeypatch)
+    link = tmp_path / "alias"
+    link.symlink_to(root, target_is_directory=True)
+    monkeypatch.setenv(witness.ENV_KEY, str(link))
+    assert witness.blocker()
+    with pytest.raises(OSError):
+        witness.begin()
