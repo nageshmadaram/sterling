@@ -92,6 +92,7 @@ async def test_gamma_partial_charge_watermarks_book_only_additional_cost():
     with db.connection() as conn:
         conn.execute("UPDATE kite_order_intents SET observed_quantity=20,observed_value=2000 WHERE intent_key='i'")
     assert fee_safety.admission_blocker('u','a')[0]=='broker_fees_pending'
+    c.get_orders.return_value[0]["filled_quantity"]=20
     c.order_charges.return_value=[dict(order_id='o1',charges=dict(total=8))]
     await fee_safety.refresh(c,'u','a'); await fee_safety.refresh(c,'u','a')
     with db._conn() as conn:
@@ -284,3 +285,37 @@ async def test_cross_day_signed_order_does_not_use_current_calculator(monkeypatc
     c.order_charges.assert_not_awaited()
     assert fee_safety.admission_blocker('u','a')[0]
     assert not ledger.inventory('a','u','OPT').fees_complete
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("field,value",[("filled_quantity",20),("average_price",101),("product","MIS")])
+async def test_gamma_known_product_still_requires_exact_current_broker_watermark(field,value):
+    _gamma_intent()
+    c=client()
+    c.get_orders.return_value[0].update(order_id="go",**{field:value})
+    await fee_safety.refresh(c,"u","a")
+    c.order_charges.assert_not_awaited()
+    assert fee_safety.admission_blocker("u","a")[0]
+    with db.connection() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM kite_realized_pnl_events WHERE uid='u'").fetchone()[0]==0
+
+
+def test_dated_fee_writer_refuses_cross_day_even_when_quantity_matches():
+    from datetime import date,timedelta
+    fill()
+    yesterday=(date.fromisoformat(ledger.ist_today())-timedelta(days=1)).isoformat()
+    with pytest.raises(ValueError,match="fee_session_changed_or_cross_day_order"):
+        ledger.apply_fees(account_id="a",uid="u",symbol="OPT",order_id="o1",fees=5,
+                          expected_quantity=10,expected_value=1000,expected_day=yesterday)
+    assert not ledger.inventory("a","u","OPT").fees_complete
+
+
+def test_dated_order_evidence_requires_explicit_timestamp_for_history():
+    from app.services.broker_charge_evidence import order_day_matches
+    day="2026-11-27"
+    assert order_day_matches({},day)
+    assert not order_day_matches({},day,require_timestamp=True)
+    assert order_day_matches({"order_timestamp":"2026-11-27 09:20:00"},day,require_timestamp=True)
+    assert not order_day_matches({"order_timestamp":"2026-11-26 15:20:00"},day)
+    assert order_day_matches({"order_timestamp":"2026-11-26T20:00:00+00:00"},day)
+    assert not order_day_matches({"order_timestamp":True},day)
