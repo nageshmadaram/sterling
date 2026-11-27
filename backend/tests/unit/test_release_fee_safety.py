@@ -523,3 +523,22 @@ def test_gamma_terminal_fee_corrupt_receipt_not_repaired_by_replay():
     with db.connection() as conn:
         assert conn.execute("SELECT value FROM system_config WHERE key=?",(key,)).fetchone()[0]=="{}"
         assert conn.execute("SELECT SUM(pnl) FROM kite_realized_pnl_events WHERE uid='u'").fetchone()[0]==95
+
+
+def test_late_gamma_journal_cannot_hide_terminal_receipt_conflict():
+    from app.services.gamma_fee_settlement import settle
+    day=ledger.ist_today()
+    state.record_realized_pnl_once("u","gamma-unwind:a:go",100,
+        source="gamma_unwind:exit",account_id="a",day_iso=day)
+    order=dict(order_id="go",exchange="NFO",tradingsymbol="OPT",
+        transaction_type="SELL",quantity=10,average_price=100,product="NRML",
+        broker_status="COMPLETE")
+    assert settle("u","a",order,day,5)
+    _gamma_intent()
+    assert fee_safety.admission_blocker("u","a")[0]=="broker_fees_unreadable"
+    with db.connection() as conn:
+        conn.execute("UPDATE kite_order_intents SET side='SELL',state='FILLED',quantity=10 WHERE intent_key='gi'")
+    assert fee_safety.admission_blocker("u","a")==("","")
+    with db.connection() as conn:
+        conn.execute("UPDATE kite_order_intents SET state='CANCELLED' WHERE intent_key='gi'")
+    assert fee_safety.admission_blocker("u","a")[0]=="broker_fees_unreadable"
