@@ -180,3 +180,58 @@ def test_fee_value_fence_is_independent_of_quantity():
         ledger.apply_fees(account_id='a',uid='u',symbol='OPT',order_id='o1',
             fees=5,expected_quantity=10,expected_value=999)
     assert not ledger.inventory('a','u','OPT').fees_complete
+
+
+def _gamma_intent():
+    import time
+    now=int(time.time()*1000)
+    with db.connection() as conn:
+        conn.execute("""INSERT INTO kite_order_intents
+            (intent_key,uid,account_id,strategy_id,generation_id,signal_id,exchange,symbol,
+             side,quantity,tag,state,order_id,payload_json,observed_quantity,observed_value,created_ms,updated_ms)
+            VALUES ('gi','u','a','gamma_move','g','s','NFO','OPT','BUY',20,'gt','PARTIAL','go',
+                    '{"product":"NRML"}',10,1000,?,?)""",(now,now))
+    return dict(order_id="go",exchange="NFO",tradingsymbol="OPT",
+                transaction_type="BUY",quantity=10,average_price=100,product="NRML")
+
+
+def test_gamma_fee_concurrent_duplicate_is_one_durable_debit():
+    from concurrent.futures import ThreadPoolExecutor
+    from app.services.gamma_fee_settlement import settle
+    order=_gamma_intent()
+    day=ledger.ist_today()
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results=list(pool.map(lambda _:settle("u","a",order,day,5),range(24)))
+    assert results.count(True)==1 and results.count(False)==23
+    with db.connection() as conn:
+        rows=conn.execute("SELECT pnl FROM kite_realized_pnl_events WHERE uid='u'").fetchall()
+    assert [r["pnl"] for r in rows]==[-5]
+
+
+def test_gamma_fee_watermark_conflict_and_late_fill_refuse_without_double_debit():
+    from app.services.gamma_fee_settlement import settle
+    order=_gamma_intent()
+    day=ledger.ist_today()
+    assert settle("u","a",order,day,5)
+    with pytest.raises(ValueError,match="same_watermark_conflict"):
+        settle("u","a",order,day,6)
+    with db.connection() as conn:
+        conn.execute("UPDATE kite_order_intents SET observed_quantity=20,observed_value=2000 WHERE intent_key='gi'")
+    with pytest.raises(ValueError,match="watermark_changed"):
+        settle("u","a",order,day,5)
+    assert settle("u","a",{**order,"quantity":20},day,8)
+    assert not settle("u","a",{**order,"quantity":20},day,8)
+    with db.connection() as conn:
+        rows=conn.execute("SELECT pnl FROM kite_realized_pnl_events WHERE uid='u'").fetchall()
+    assert sorted(r["pnl"] for r in rows)==[-5,-3]
+
+
+def test_gamma_fee_refuses_signed_ledger_overlap():
+    from app.services.gamma_fee_settlement import settle
+    order=_gamma_intent()
+    ledger.record(account_id='a',uid='u',symbol='OPT',exchange='NFO',side='BUY',
+        order_id='go',cumulative_quantity=10,cumulative_value=1000,source='entry')
+    with pytest.raises(ValueError,match="path_overlap"):
+        settle("u","a",order,ledger.ist_today(),5)
+    with db.connection() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM kite_realized_pnl_events WHERE uid='u'").fetchone()[0]==0
