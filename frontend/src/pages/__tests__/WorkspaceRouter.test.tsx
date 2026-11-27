@@ -32,9 +32,9 @@ function show(policy: SessionPolicy) {
 for (let mask = 0; mask < 8; mask++) it(`offers granted workspaces and access requests for combination ${mask}`, async () => {
   const policy = { ...base, features: { kite: !!(mask & 1), tv: !!(mask & 2), radio: !!(mask & 4) } }; show(policy);
   await screen.findByRole('heading', { name: 'Choose your workspace' });
-  for (const [feature, name] of [['kite', 'Kite'], ['tv', 'Space'], ['radio', 'Echo']] as const) {
+  for (const [feature, name] of [['kite', 'Arc'], ['tv', 'Space'], ['radio', 'Echo']] as const) {
     if(feature==='kite' && !policy.features.kite){
-      expect(screen.queryByRole('button',{name:'Request access to Kite'})).toBeNull();
+      expect(screen.queryByRole('button',{name:'Request access to Arc'})).toBeNull();
     }else{
       expect(screen.getByRole(policy.features[feature] ? 'link' : 'button', { name: `${policy.features[feature] ? 'Open' : 'Request access to'} ${name}` })).toBeInTheDocument();
     }
@@ -60,7 +60,7 @@ it('keeps KITE inaccessible and unnamed on direct navigation without an assignme
   expect(screen.queryByText(/Markets, portfolios and trading/)).toBeNull();
   act(()=>window.dispatchEvent(new CustomEvent('sterling-navigate',{detail:'kite'})));
   expect(await screen.findByRole('heading', { name: 'Workspace unavailable' })).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Request access to Kite' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Request access to Arc' })).toBeNull();
   expect(api.post).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('navigation',{name:'Breadcrumb'}).querySelector('button')!);
   expect(await screen.findByRole('heading', { name: 'Choose your workspace' })).toBeInTheDocument();
@@ -71,12 +71,12 @@ it('does not expose hidden Kite in the chooser, including direct URL requests', 
   const policy = {...base,features:{kite:false,radio:true,tv:true},visibility};
   show(policy);
   await screen.findByRole('heading',{name:'Choose your workspace'});
-  expect(screen.queryByRole('button',{name:/Kite/})).toBeNull();
+  expect(screen.queryByRole('button',{name:/Arc/})).toBeNull();
   expect(screen.getByRole('link',{name:/^(?:Open Echo|Echo Radio, music and live stations)$/})).toBeInTheDocument();
   expect(screen.getByRole('link',{name:/^(?:Open Space|Space Live television and your library)$/})).toBeInTheDocument();
   act(()=>window.dispatchEvent(new CustomEvent('sterling-navigate',{detail:'kite'})));
   await screen.findByRole('heading',{name:'Workspace unavailable'});
-  expect(screen.queryByRole('button',{name:/Request access to Kite/})).toBeNull();
+  expect(screen.queryByRole('button',{name:/Request access to Arc/})).toBeNull();
   expect(api.post).not.toHaveBeenCalled();
 });
 
@@ -124,7 +124,7 @@ it('reopens the Stellar admin hub from a direct URL after a browser refresh',asy
 
 it('uses an overlay to switch and removes the duplicate header in Kite', async () => {
   show({ ...base, features: { kite: true, tv: true, radio: true } });
-  fireEvent.click(await screen.findByRole('link', { name: /^(?:Open Kite|Kite Markets, portfolios and trading)$/ })); await screen.findByText('Kite runtime mounted');
+  fireEvent.click(await screen.findByRole('link', { name: /^(?:Open Arc|Arc Markets, portfolios and trading)$/ })); await screen.findByText('Kite runtime mounted');
   expect(document.querySelector('.workspace-header')).toBeNull();
   act(() => window.dispatchEvent(new Event('sterling-select-workspace')));
   expect(screen.getByRole('dialog', { name: 'Choose your workspace' })).toBeInTheDocument();
@@ -135,7 +135,7 @@ it('uses an overlay to switch and removes the duplicate header in Kite', async (
 });
 it('preserves a settings draft when selecting another UI is cancelled', async () => {
   show({ ...base, features: { kite: true, tv: true, radio: true } });
-  fireEvent.click(await screen.findByRole('link', { name: /^(?:Open Kite|Kite Markets, portfolios and trading)$/ })); await screen.findByText('Kite runtime mounted');
+  fireEvent.click(await screen.findByRole('link', { name: /^(?:Open Arc|Arc Markets, portfolios and trading)$/ })); await screen.findByText('Kite runtime mounted');
   setDraftDirty('workspace-test', true); vi.spyOn(window, 'confirm').mockReturnValue(false);
   act(() => window.dispatchEvent(new Event('sterling-select-workspace')));
   fireEvent.click(screen.getByRole('link', { name: /^(?:Open Echo|Echo Radio, music and live stations)$/ }));
@@ -145,7 +145,7 @@ it('preserves a settings draft when selecting another UI is cancelled', async ()
 it('preserves a selected photo and mounted workspace through a transient policy poll failure', async () => {
   const policy = { ...base, features: { kite: true, tv: true, radio: true } };
   const client = show(policy);
-  fireEvent.click(await screen.findByRole('link', { name: /^(?:Open Kite|Kite Markets, portfolios and trading)$/ }));
+  fireEvent.click(await screen.findByRole('link', { name: /^(?:Open Arc|Arc Markets, portfolios and trading)$/ }));
   await screen.findByText('Kite runtime mounted');
   act(() => window.dispatchEvent(new CustomEvent('sterling-open-profile',{detail:{section:'profile'}})));
   fireEvent.change(await screen.findByLabelText('Choose profile picture'), {
@@ -165,7 +165,7 @@ it('preserves a selected photo and mounted workspace through a transient policy 
 
 it('shows a passive Space label after switching from Kite or Echo, never a Space button', async () => {
   show({ ...base, features: { kite: true, tv: true, radio: true } });
-  fireEvent.click(await screen.findByRole('link', { name: /^(?:Open Kite|Kite Markets, portfolios and trading)$/ }));
+  fireEvent.click(await screen.findByRole('link', { name: /^(?:Open Arc|Arc Markets, portfolios and trading)$/ }));
   await screen.findByText('Kite runtime mounted');
   act(() => window.dispatchEvent(new Event('sterling-select-workspace')));
   fireEvent.click(screen.getByRole('link', { name: /^(?:Open Space|Space Live television and your library)$/ }));
@@ -303,7 +303,7 @@ it.each([401,403])('closes the workspace immediately on authoritative denial %s'
 
 it('keeps native workspace links for modified clicks without routing the current page', async () => {
   show({...base,features:{kite:true,tv:true,radio:true}});
-  const link=await screen.findByRole('link',{name:/^(?:Open Kite|Kite Markets, portfolios and trading)$/});
+  const link=await screen.findByRole('link',{name:/^(?:Open Arc|Arc Markets, portfolios and trading)$/});
   expect(link).toHaveAttribute('href','/kite');
   fireEvent.click(link,{ctrlKey:true});
   expect(window.location.pathname).toBe('/');
@@ -324,14 +324,14 @@ it('renders the structurally redesigned Stellar hub with permission-filtered nav
   // leave a phantom bento card or blank lower row.
   expect(document.querySelectorAll('.st-hub-grid>.st-card')).toHaveLength(2);
   expect(document.querySelector('.st-hub-grid .st-workspace-art-kite')).toBeNull();
-  expect(screen.queryByRole('button',{name:/Request access to Kite/})).toBeNull();
+  expect(screen.queryByRole('button',{name:/Request access to Arc/})).toBeNull();
   expect(screen.queryByRole('navigation',{name:'Accessible workspaces'})).toBeNull();
   fireEvent.click(screen.getByRole('button',{name:'Open Space'}));
   await screen.findByText('tv runtime mounted');
   expect(screen.getByTestId('workspace-active-name')).toHaveTextContent('Space');
   fireEvent.click(screen.getByRole('button',{name:'Choose workspace'}));
   const chooser=within(screen.getByRole('dialog',{name:'Choose your workspace'}));
-  expect(chooser.queryByRole('link',{name:/^(?:Open Kite|Kite Markets, portfolios and trading)$/})).toBeNull();
+  expect(chooser.queryByRole('link',{name:/^(?:Open Arc|Arc Markets, portfolios and trading)$/})).toBeNull();
   expect(chooser.getByRole('link',{name:/^(?:Open Echo|Echo Radio, music and live stations)$/})).toBeInTheDocument();
   expect(chooser.getByRole('link',{name:/^(?:Open Space|Space Live television and your library)$/})).toBeInTheDocument();
   expect(api.post).not.toHaveBeenCalled();
@@ -342,13 +342,13 @@ it('mounts the independent Stellar shell and its one authorized KITE sidebar', a
   useAppearance.getState().replace({...DEFAULT_APPEARANCE,startScreen:'overview',preset:'stellar',base:'light',interfaceGuidelines:true});
   useStore.getState().setTheme('light');
   show({...base,features:{kite:true,radio:true,tv:false}});
-  fireEvent.click(await screen.findByRole('button',{name:'Open Kite'}));
+  fireEvent.click(await screen.findByRole('button',{name:'Open Arc'}));
   await screen.findByText('Kite runtime mounted');
   expect(document.querySelector('.workspace-header')).toBeNull();
   expect(document.querySelector('.stellar-app')).not.toBeNull();
   expect(document.querySelector('.workspace-shell')).toBeNull();
   const sidebar=screen.getByRole('complementary',{name:'SterlingHQ navigation'});
-  const navigation=screen.getByRole('navigation',{name:'KITE modules'});
+  const navigation=screen.getByRole('navigation',{name:'Arc modules'});
   expect(sidebar).toContainElement(navigation);
   expect(screen.getByTestId('stellar-app-shell')).toHaveAttribute('data-workspace','kite');
   expect(screen.queryByRole('navigation',{name:'Accessible workspaces'})).toBeNull();
@@ -383,10 +383,10 @@ it('collapses Stellar navigation for a zero-grant account without hiding access 
   useStore.getState().setTheme('light');
   show({...base,features:{kite:false,radio:false,tv:false}});
   await screen.findByRole('heading',{name:'No workspaces assigned'});
-  expect(screen.queryByRole('navigation',{name:'KITE modules'})).toBeNull();
+  expect(screen.queryByRole('navigation',{name:'Arc modules'})).toBeNull();
   expect(document.querySelector('.workspace-header.has-stellar-nav')).toBeNull();
   expect(document.querySelector('.st-hub-summary')).toBeNull();
-  expect(screen.queryByRole('button',{name:'Request access to Kite'})).toBeNull();
+  expect(screen.queryByRole('button',{name:'Request access to Arc'})).toBeNull();
   expect(api.post).not.toHaveBeenCalled();
 });
 
@@ -441,7 +441,7 @@ for (const administrator of [false]) it(`defaults to the compact entry chooser f
   useAppearance.getState().replace({...DEFAULT_APPEARANCE,preset:'',interfaceGuidelines:true});
   show({...base,administrator,features:{kite:false,radio:true,tv:true},visibility:{kite:false,radio:true,tv:true}});
   const dialog=within(await screen.findByRole('dialog',{name:'Choose your workspace'}));
-  expect(dialog.queryByRole('button',{name:/Kite/})).toBeNull();
+  expect(dialog.queryByRole('button',{name:/Arc/})).toBeNull();
   expect(dialog.getByRole('link',{name:'Open Echo'})).toHaveAttribute('href','/radio');
   expect(document.querySelector('dialog .st-workspace-model')).toBeNull();
   expect(screen.queryByText('Central administration mounted')).toBeNull();
@@ -502,10 +502,10 @@ it('makes the current workspace a visible, keyboard-operable selector and keeps 
  expect(current.querySelector('[data-testid="workspace-active-name"]')).not.toBeNull();
  fireEvent.click(current);
  const dialog=await screen.findByRole('dialog',{name:'Choose your workspace'});
- expect(within(dialog).queryByText(/Kite|trading|market research/i)).toBeNull();
+ expect(within(dialog).queryByText(/Arc|trading|market research/i)).toBeNull();
  expect(within(dialog).getByRole('link',{name:/Open Echo/})).toBeVisible();
  expect(screen.getByRole('contentinfo',{name:'SterlingHQ information and navigation'})).toBeInTheDocument();
- expect(screen.queryByRole('button',{name:'KITE workspace'})).toBeNull();
+ expect(screen.queryByRole('button',{name:'Arc workspace'})).toBeNull();
 });
 
 it('does not expose a KITE browser title or KITE-only theme on a direct unassigned route', async()=>{
@@ -514,8 +514,8 @@ it('does not expose a KITE browser title or KITE-only theme on a direct unassign
  window.history.replaceState({},'','/kite');
  show({...base,features:{kite:false,radio:true,tv:true}});
  expect(await screen.findByRole('heading',{name:'Workspace unavailable'})).toBeInTheDocument();
- expect(document.title).not.toMatch(/KITE/i);
- expect(screen.queryByText('KITE workspace')).toBeNull();
+ expect(document.title).not.toMatch(/Arc/i);
+ expect(screen.queryByText('Arc workspace')).toBeNull();
  fireEvent.click(screen.getByRole('button',{name:'Menu'}));
  expect(screen.queryByRole('button',{name:'Europe'})).toBeNull();
 });
@@ -527,7 +527,7 @@ it('hides financial document title when a formerly assigned KITE workspace is re
  const policy={...base,features:{kite:true,radio:true,tv:true}};
  const client=show(policy);
  await screen.findByText('Kite runtime mounted');
- expect(document.title).toMatch(/KITE/i);
+ expect(document.title).toMatch(/Arc/i);
  act(()=>client.setQueryData(['sterling-session-policy'],{...policy,features:{kite:false,radio:true,tv:true}}));
  expect(await screen.findByRole('heading',{name:'Workspace unavailable'})).toBeInTheDocument();
  expect(document.title).toBe('SterlingHQ');
@@ -583,7 +583,7 @@ for(const [route,label,other] of [['tv','Space','Echo'],['radio','Echo','Space']
     fireEvent.click(trigger);
     const dialog=screen.getByRole('dialog',{name:'Workspace navigation'});
     expect(within(dialog).getByRole('button',{name:label})).toHaveAttribute('aria-current','page');
-    expect(within(dialog).queryByRole('button',{name:'Kite'})).toBeNull();
+    expect(within(dialog).queryByRole('button',{name:'Arc'})).toBeNull();
     expect(within(dialog).queryByRole('button',{name:'Administration'})).toBeNull();
     fireEvent.click(within(dialog).getByRole('button',{name:other}));
     await screen.findByText(`${route==='tv'?'radio':'tv'} runtime mounted`);
