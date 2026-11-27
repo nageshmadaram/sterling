@@ -101,3 +101,28 @@ and integrated test suite remain unexecuted in the locked environment.
 This protects the installation boundary of this function, not arbitrary
 manual copies or database-wide anti-rollback. The earlier independent drawdown
 preflight and external recovery review remain separate prerequisites.
+
+
+## SAFE_MODE exact-snapshot review and strict record parsing
+
+Source checkpoint `6bcc6759aef6d8f85932e0b814334ff1087a61f9`.
+The review revision is derived from the exact bytes decoded into the displayed
+safety state. A changed file during review yields an unavailable state and no
+revision. The reader opens a bounded regular-file snapshot, refuses symbolic
+links, nonregular files and files larger than 1 MiB, and compares file identities
+before and after reading. Duplicate JSON keys, nonstandard JSON constants,
+NORMAL with a recorded entry time, and triggerless SAFE_MODE are rejected as
+ambiguous or contradictory. A malformed but readable file still has a digest
+so explicitly reviewed recovery can identify its exact bytes; an unsafe or
+unreadable file cannot issue a revision.
+
+Added 12 parameterized regression cases and updated the existing changed-file
+review test. Actual local execution: 16/16 isolated cases passed using the
+exact remote methods fragment (6006 characters, FNV-1a `2b0f14f5`, source blob
+`4518b626051eb09497e3a9a898e507ffa5f1bce4`), real temporary filesystem objects
+and a stand-in state class and storage overlay. Cases covered six ambiguous
+JSON records, five unsafe file types/sizes, absent record, valid legacy NORMAL,
+valid halt with digest, concurrent change during decoding, and stale revision
+refusal. Python 3.13.5; full application pytest not executed. No live state
+was read or changed. Digest identity is not independent rollback attestation;
+external writers restoring older matching bytes remain outside that guarantee.
