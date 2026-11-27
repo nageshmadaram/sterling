@@ -29,8 +29,12 @@ record byte-for-byte or restores both stores to matching older versions.
    ```
 
    The confirmation is an operator assertion, not an automated proof that writers
-   are stopped. The command opens the database read-only and checks its SQLite
-   integrity. It refuses to overwrite an existing witness. Enroll virtual
+   are stopped. Use an offline standalone database without WAL, SHM or journal
+   sidecars; the command opens it immutable/read-only and checks integrity and
+   file fingerprint before and after witness creation. Preserve the reported
+   candidate_sha256. If the candidate changes after creation, the command fails
+   and retains the witness for investigation; do not re-enroll to bypass this.
+   It refuses to overwrite an existing witness. Enroll virtual
    tenants separately if they use this breaker. An absent record is acceptable
    only for an independently verified never-initialized tenant.
 5. Configure `STERLING_DRAWDOWN_WITNESS_DIR` to that exact absolute directory in
