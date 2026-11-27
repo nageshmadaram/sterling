@@ -72,3 +72,32 @@ retained storage provisioning and drills, wider database rollback policy, fresh
 broker and economic acceptance. The four component PRs remain open; the combined
 branch owns subsequent integration-only fixes. Reconcile any new component
 commits before release; do not overwrite these fixes with old snapshots.
+
+
+## Restore installation boundary hardening
+
+Source checkpoint `632463f235756b1628e3344319a5b6d80d8af900`.
+The existing `snapback_backup.restore_backup` function now rejects source
+and destination SQLite WAL/SHM/rollback-journal sidecars, symbolic-link
+files and identical source/destination file identities (including hard links).
+It compares source and destination metadata again after staging the verified
+SQLite bytes, fsyncs the staged file before replacement and fsyncs the
+destination directory after replacement. A directory fsync failure is an
+uncertain installation outcome, not a verified success. This operation
+requires all writers to be stopped; it is not a lock against noncooperating
+external writers or an automated live recovery authorization.
+
+Nine regression cases were added to the existing Snapback backup test file.
+Actual isolated execution: twelve grouped scenarios passed against the
+exact remote restore functions fragment (4470 characters, FNV-1a 267ed6f4)
+with real temporary SQLite files, real filesystem operations, and the copied
+checksum helpers. The scenarios were source and destination WAL/SHM/journal
+refusals (six), changed destination, same-file/hardlink aliases, symbolic-link
+destination, successful restore, invalid checksum, and a late destination
+sidecar. The copy operation was wrapped only to inject the relevant races.
+No production database was accessed. The complete application pytest file
+and integrated test suite remain unexecuted in the locked environment.
+
+This protects the installation boundary of this function, not arbitrary
+manual copies or database-wide anti-rollback. The earlier independent drawdown
+preflight and external recovery review remain separate prerequisites.
