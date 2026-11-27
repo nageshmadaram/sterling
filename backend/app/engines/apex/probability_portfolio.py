@@ -65,7 +65,7 @@ def evaluate(paths, sides, underlyings, scenario, budget, spec, *, sessions=None
             "calibrated":False,"portfolio_validated":False,"live_eligible":False}
 
 
-def evaluate_runs(journal,runs,owner,account,scenario,budget,spec):
+def load_cohort(journal,runs,owner,account,*,plan_digest=None):
     """Use independent opportunity episodes from compatible, normally closed runs.
 
     Include zero-opportunity holdout sessions. Refuse unknown admission or
@@ -87,6 +87,8 @@ def evaluate_runs(journal,runs,owner,account,scenario,budget,spec):
                 "FROM frames f LEFT JOIN frame_admission a ON a.run=f.run AND a.seq=f.seq "
                 "WHERE f.run=?",(run,)).fetchone()
         experiment = require_same(experiment,cfg)
+        if plan_digest is not None and cfg.get("research_validation_digest") != plan_digest:
+            raise ValueError("validation plan not bound to every run")
         day = date.fromisoformat(cfg["settings"]["session_date"])
         if day in days:
             raise ValueError("duplicate session")
@@ -102,8 +104,13 @@ def evaluate_runs(journal,runs,owner,account,scenario,budget,spec):
         for p in batch:
             sides[p.identity] = contracts[p.token]["option_type"]
             underlyings[p.identity] = contracts[p.token]["underlying"]
+    return paths,sides,underlyings,sorted(days),sorted(coverage,key=lambda r:r["session"]),experiment
+
+
+def evaluate_runs(journal,runs,owner,account,scenario,budget,spec):
+    paths,sides,underlyings,days,coverage,experiment = load_cohort(journal,runs,owner,account)
     result = evaluate(paths,sides,underlyings,scenario,budget,spec,
-                      sessions=sorted(d for d in days if d >= spec.test_start))
+                      sessions=[d for d in days if d >= spec.test_start])
     result["capture_coverage"] = sorted(coverage,key=lambda r:r["session"])
     result["experiment_fingerprint"] = experiment[1]
     result["complete_exchange_coverage"] = False
