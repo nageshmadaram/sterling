@@ -605,3 +605,7 @@ def test_inventory_and_broker_attribution_reject_contradictory_product(mutation)
     assert holding["exclusive_product"] is None
     assert holding["exclusive_open_cost_basis_inr"] is None
     assert holding["exclusive_recorded_net_realized_inr"] is None
+    rows,unknown=compare_derivatives(report,{("NFO","OPT","MIS"):10})
+    assert unknown==["OPT"]
+    assert rows[0]["status"]=="UNALLOCATED_LOCAL_HISTORY"
+    assert rows[0]["exclusive_recorded_quantity"] is None
