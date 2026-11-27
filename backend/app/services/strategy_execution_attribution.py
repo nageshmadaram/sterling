@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections import Counter
 from datetime import date, datetime, time, timedelta
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from zoneinfo import ZoneInfo
 
 from app.services import db
@@ -54,10 +54,27 @@ def _group(strategy_id: str) -> str:
 
 
 def _money(value) -> Decimal:
-    result = Decimal(str(value))
+    if type(value) not in (int, float, str, Decimal):
+        raise ValueError("ATTRIBUTION_INVALID_LEDGER_VALUE")
+    try:
+        result = Decimal(str(value))
+    except (InvalidOperation, ValueError, TypeError) as exc:
+        raise ValueError("ATTRIBUTION_INVALID_LEDGER_VALUE") from exc
     if not result.is_finite():
         raise ValueError("ATTRIBUTION_NONFINITE_LEDGER_VALUE")
     return result
+
+
+def _fill_amounts(fill: dict) -> tuple[Decimal, Decimal, Decimal]:
+    """Validate canonical fill invariants before accumulating diagnostics."""
+    qty = fill["signed_quantity"]
+    side = fill["side"]
+    if type(qty) is not int or not qty or side != ("BUY" if qty > 0 else "SELL"):
+        raise ValueError("ATTRIBUTION_INVALID_FILL_QUANTITY_OR_SIDE")
+    price, fees = _money(fill["price"]), _money(fill["fees"])
+    if price <= 0 or fees < 0:
+        raise ValueError("ATTRIBUTION_INVALID_FILL_PRICE_OR_FEES")
+    return price, fees, _money(fill["realized_delta"])
 
 
 def _classify(fill: dict, matches: list[dict]) -> tuple[str, str, dict | None]:
@@ -140,21 +157,22 @@ def build_report(uid: str, account_id: str, start: date, end: date) -> dict:
     trace = []
     ledger_realized = Decimal(0)
     for fill in fills:
+        price, fees, realized = _fill_amounts(fill)
         group, reason, intent = _classify(fill, by_order.get(fill["order_id"], []))
         reasons[reason] += 1
         row = summary[group]
         row["fill_increment_count"] += 1
         row["exactly_linked_fill_increments"] += intent is not None
         row["fill_increments_without_fee_source"] += not bool(fill["fees_source"])
-        row["recorded_order_fees_inr"] += _money(fill["fees"])
-        row["observed_turnover_inr"] += abs(fill["signed_quantity"])*_money(fill["price"])
-        ledger_realized += _money(fill["realized_delta"])
+        row["recorded_order_fees_inr"] += fees
+        row["observed_turnover_inr"] += abs(fill["signed_quantity"])*price
+        ledger_realized += realized
         trace.append({
             "increment_id":fill["id"],"order_id":fill["order_id"],"exchange":fill["exchange"],
             "symbol":fill["symbol"],"side":fill["side"],"day_iso":fill["day_iso"],
             "signed_quantity":fill["signed_quantity"],"source":fill["source"],
             "cumulative_quantity":fill["cumulative_quantity"],
-            "price":str(_money(fill["price"])),"recorded_fees_inr":str(_money(fill["fees"])),
+            "price":str(price),"recorded_fees_inr":str(fees),
             "fee_source":fill["fees_source"] or None,"exchange_ts_ms":fill["exchange_ts_ms"] or None,
             "received_ts_ms":fill["received_ts_ms"],"strategy_group":group,"link_status":reason,
             "intent_key":intent["intent_key"] if intent else None,
