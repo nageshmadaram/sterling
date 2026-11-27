@@ -27,12 +27,13 @@ def _broken_sqlite(message="disk I/O error"):
 @pytest.fixture
 def storage(monkeypatch, tmp_path):
     """A NORMAL safe-mode file, no real timers, and a clean fault state; the real DB reopened after."""
+    monkeypatch.setattr(db, "_storage_fault", {})
+    monkeypatch.setattr(db, "_storage_fault_epoch", 0)
     service = SafeModeService(tmp_path / "safe_mode.json")
     service.initialise(operator_ack=True)
     monkeypatch.setattr(live_runtime, "_safe_mode_service", lambda: service)
     delays = []
     monkeypatch.setattr(db, "_schedule_reopen", delays.append)
-    monkeypatch.setattr(db, "_storage_fault", {})
     yield SimpleNamespace(service=service, delays=delays)
     monkeypatch.undo()
     assert db.init()                                       # the shared test database is healthy again
@@ -150,3 +151,38 @@ def test_old_reopen_cannot_erase_new_storage_failure(storage, monkeypatch):
     db._storage_recovered()
     assert db.storage_fault()["error"] == "new"
     assert db.storage_fault()["attempts"] == 2
+
+
+def test_reopen_started_before_new_fault_cannot_clear_it(storage, monkeypatch):
+    monkeypatch.setattr(db, "_engage_storage_safe_mode", lambda reason: True)
+    original_create = db._create_tables
+
+    def create_with_fault(conn):
+        original_create(conn)
+        db.note_storage_failure(OSError("new fault during reopen"))
+
+    monkeypatch.setattr(db, "_create_tables", create_with_fault)
+    assert db.init() is True
+    assert db.storage_fault()["error"].endswith("new fault during reopen")
+
+
+def test_late_halt_result_cannot_resurrect_recovered_fault(storage, monkeypatch):
+    def delayed_halt(reason):
+        monkeypatch.setattr(db, "_engage_storage_safe_mode", lambda reason: True)
+        db._storage_recovered(db._storage_fault_epoch)
+        return False
+
+    monkeypatch.setattr(db, "_engage_storage_safe_mode", delayed_halt)
+    db.note_storage_failure(OSError("old fault"))
+    assert db.storage_fault() == {}
+
+
+def test_late_halt_result_cannot_certify_newer_fault(storage, monkeypatch):
+    def delayed_halt(reason):
+        db.note_storage_failure(OSError("new fault"))
+        return True
+
+    monkeypatch.setattr(db, "_engage_storage_safe_mode", delayed_halt)
+    db.note_storage_failure(OSError("old fault"))
+    assert db.storage_fault()["attempts"] == 2
+    assert not db.storage_fault().get("safe_mode")
