@@ -4,7 +4,8 @@ import { api } from '../../../utils/api';
 import { k } from '../../../styles/kiteUI';
 
 type PaperPosition = { token: number; symbol: string; signal_sequence: number; phase: string; reason: string | null; entry: string | null; entry_cap: string; last_bid: string | null; high_water: string | null; desired_stop: string | null; trail_distance: string | null; net_point_floor: string | null; target: string; last_quote_ms: number | null };
-type Runtime = { signals: number; rejected: number; active_paths: number; reserved_positions: number; net_inr: string; halted: boolean; admissions: number; last_sequence: number | null; policy?: { mode: string; protect_net_point: boolean; max_deceleration?: string | null }; ranking?: { window_ms: number; recent_candidates: {token:number;symbol:string;score:string;age_ms:number}[] } | null; diagnostics?: Record<string, number>; exit_reasons?: Record<string, number>; positions?: PaperPosition[] };
+type PaperProbability = { plan_digest:string;source_fingerprint:string;last_evidence_day:string;expires:string;floor:string;minimum_known:number;side_probability:Record<string,string>;side_known:Record<string,number>;calibrated:false;live_eligible:false };
+type Runtime = { paper_probability?:PaperProbability|null; signals: number; rejected: number; active_paths: number; reserved_positions: number; net_inr: string; halted: boolean; admissions: number; last_sequence: number | null; policy?: { mode: string; protect_net_point: boolean; max_deceleration?: string | null }; ranking?: { window_ms: number; recent_candidates: {token:number;symbol:string;score:string;age_ms:number}[] } | null; diagnostics?: Record<string, number>; exit_reasons?: Record<string, number>; positions?: PaperPosition[] };
 type Capture = { started: boolean; connected?: boolean; dropped?: number; buffered?: number };
 type Status = { phase: string; mode: 'PAPER'; live_execution: false; configured: boolean; run: string | null; error?: string | null; runtime: Runtime | null; capture: Capture | null };
 type Event = { kind: string; token: number; symbol?: string; signal_sequence: number; status?: string; reason?: string; entry?: string; exit?: string; entry_cap?: string; initial_stop?: string; target?: string; net_inr?: string | null };
@@ -78,6 +79,13 @@ export function ApexBoard() {
     </section>}
     {rt&&<section aria-label="Strategy decision diagnostics" style={{border:'1px solid '+k.border,padding:10,marginBottom:12}}>
       <h3 style={{fontSize:13,margin:'0 0 8px'}}>Decision intelligence · paper mode</h3>
+      {rt.paper_probability?<div style={{border:'1px solid '+k.border,padding:8,marginBottom:8}}>
+        <strong>Frozen paper probability gate</strong>
+        <p>Evidence through {rt.paper_probability.last_evidence_day} · Expires {rt.paper_probability.expires} · Threshold {Number(rt.paper_probability.floor)*100}%</p>
+        {['CE','PE'].map(side=><div key={side}>{side}: {(Number(rt.paper_probability!.side_probability[side])*100).toFixed(1)}% · {rt.paper_probability!.side_known[side]} known training labels</div>)}
+        <details><summary>Model provenance</summary><code style={{overflowWrap:'anywhere'}}>{rt.paper_probability.plan_digest}</code><p style={{overflowWrap:'anywhere'}}>{rt.paper_probability.source_fingerprint}</p></details>
+        <p style={{color:k.dim}}>Descriptive target observation estimates, not calibrated fill or profit probabilities. Paper only.</p>
+      </div>:<p style={{color:k.dim}}>Probability gate off.</p>}
       <p style={{margin:'0 0 8px'}}>Exit policy: {rt.policy?.mode.replaceAll('_',' ')??'Unknown'} · Net-point protection: {rt.policy?.protect_net_point?'Requested when feasible':'Off'} · Exhaustion veto: {rt.policy?.max_deceleration!=null?rt.policy.max_deceleration+' pts/s²':'Off'}</p>
       {([
         ['Entry and capture diagnostics',rt.diagnostics],

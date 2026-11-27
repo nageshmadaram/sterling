@@ -17,6 +17,7 @@ from .paper import Execution, Policy, Quote
 from .risk import Risk
 from .scanner import assess
 from .ranking import Ranking, validate_window
+from .paper_gate import PaperGate
 
 
 @dataclass(frozen=True)
@@ -69,12 +70,16 @@ class ActivePath:
 
 
 class Runtime:
-    def __init__(self, contracts, stocks, settings: Settings, risk: Risk):
+    def __init__(self, contracts, stocks, settings: Settings, risk: Risk, *, probability_gate=None):
         self.contracts, self.stocks = dict(contracts), dict(stocks)
         if (not self.contracts or any(k != c.token for k,c in self.contracts.items())
                 or any(c.underlying not in self.stocks for c in self.contracts.values())
                 or set(self.contracts) & set(self.stocks.values())):
             raise ValueError("invalid stock-option universe")
+        if probability_gate is not None and (not isinstance(probability_gate,PaperGate)
+                or not probability_gate.valid_on(settings.session_date)):
+            raise ValueError("invalid or expired forward paper model")
+        self.probability_gate = probability_gate
         self.s, self.risk = settings,risk
         self.spots, self.hist, self.active = {},{},{}
         self.epoch, self.last_seq = None,None
@@ -213,6 +218,12 @@ class Runtime:
             self._count("LOWER_RECENT_RANK")
             self.rejected += 1
             return events
+        if self.probability_gate is not None:
+            rejection = self.probability_gate.decision(c.option_type,s.session_date)
+            if rejection is not None:
+                self._count(rejection)
+                self.rejected += 1
+                return events
         plan = decision.hypothetical_plan
         p = s.policy(c.lot_size,plan.entry)
         reserve = plan.entry*c.lot_size+s.round_trip_cost_inr
@@ -228,6 +239,7 @@ class Runtime:
                        "signal_sequence":frame.sequence,"entry_cap":str(plan.entry),
                        "initial_stop":str(plan.initial_stop),"target":str(plan.first_target),
                        "opportunity_rank":rank_info,
+                       "paper_probability":self.probability_gate.report() if self.probability_gate else None,
                        "feature_snapshot":{"version":1,"session":s.session_date.isoformat(),
                            "epoch":x.epoch,"receipt_ms":x.received_ms,
                            "option_type":c.option_type,"underlying":c.underlying,
@@ -249,6 +261,7 @@ class Runtime:
                           "max_deceleration":str(self.s.rules.max_deceleration)
                               if self.s.rules.max_deceleration is not None else None},
                 "diagnostics":dict(self.diagnostics),"exit_reasons":dict(self.exit_reasons),
+                "paper_probability":self.probability_gate.report() if self.probability_gate else None,
                 "ranking":{"window_ms":self.s.ranking_window_ms,
                     "recent_candidates":[{"token":r.token,"symbol":self.contracts[r.token].symbol,
                         "score":str(r.score),"age_ms":self.rank_clock-r.received_ms}

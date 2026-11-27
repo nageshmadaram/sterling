@@ -17,6 +17,7 @@ from app.engines.apex.adaptive_trail import parse_trail
 from app.engines.apex.journal import Journal, CAPTURE_BOUNDARY_PROTOCOL
 from app.engines.apex.risk import Risk
 from app.engines.apex.runtime import Runtime, Settings
+from app.engines.apex.paper_model_loader import load_gate
 from app.engines.apex.scanner import Contract
 from app.engines.apex.universe import discover
 from app.engines.apex.market_data import prepare
@@ -106,11 +107,16 @@ def _load(owner, cfg, live_snapshot=None):
             contracts[contract.token] = contract
     risk = Risk(Decimal(str(cfg["capital_inr"])),Decimal(str(cfg["daily_loss_limit_inr"])),
                 cfg["max_trades"])
-    rt = Runtime(contracts,cfg["stock_tokens"],Settings(**s),risk)
+    settings = Settings(**s)
     path = _apex_env("DB")
     if not path:
         raise ValueError("Apex journal path is not provisioned")
-    return cfg,rt,Journal(path)
+    journal = Journal(path)
+    cfg["capture_boundary_protocol"] = CAPTURE_BOUNDARY_PROTOCOL
+    cfg["continuation_evidence_protocol"] = 1
+    model = load_gate(journal,owner,str(cfg["account"]),cfg,settings,risk)
+    rt = Runtime(contracts,cfg["stock_tokens"],settings,risk,probability_gate=model)
+    return cfg,rt,journal
 
 
 def _active_account(owner):
@@ -159,8 +165,6 @@ async def start(owner):
         # paper-only abandonment authorization. Do not duplicate its rules here.
         if _active_account_id(owner) != account:
             raise ValueError("Apex active account changed before run creation")
-        cfg["capture_boundary_protocol"] = CAPTURE_BOUNDARY_PROTOCOL
-        cfg["continuation_evidence_protocol"] = 1
         run = await asyncio.to_thread(journal.create_run,owner,account,cfg)
         tokens = sorted(set(rt.contracts)|set(rt.stocks.values()))
         try:

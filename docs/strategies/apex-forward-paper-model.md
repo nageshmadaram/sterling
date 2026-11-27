@@ -1,0 +1,25 @@
+# Apex frozen forward paper probability gate
+
+Default off. The server-side configuration may include a research_probability
+object with exactly plan (the full frozen validation JSON), runs (the exact
+source run IDs) and expires (ISO date). The expiry must be after the last
+source session and no more than 30 calendar days later. Use a separate new
+research_experiment_id and do not set research_validation_digest on forward
+runs. The worker derives the model from its own account-scoped SQLite
+journal at startup. Never insert paper_probability_model in operator
+configuration; this is derived provenance saved by the worker.
+
+The source must meet all consolidated descriptive criteria, match the
+declared calendar, and have compatible capture/entry configuration.
+Forward execution parameters, ranking flag and portfolio budget must
+match the tested candidate exactly. A missing or expired model blocks
+startup, rather than silently allowing ungated entries. Existing ranking
+and risk checks still apply. Entry signals and runtime reports carry the
+frozen model identity, estimates and support. The model does not affect
+pending exits. No model is automatically enabled.
+
+These are option-side estimates of observed target-first events, not
+calibrated profit/fill probabilities. Revalidation at every startup is
+bounded but may be expensive; no background retraining or live order
+authority exists. The 30-day cap is a conservative engineering choice,
+not an empirically optimized model lifetime.
