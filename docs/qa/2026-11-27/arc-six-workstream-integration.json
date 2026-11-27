@@ -4,7 +4,7 @@
     "867": "9c5b65a1bbf3699362f9fce0dcd5357cd8bd541e",
     "868": "04cbc9e57350cd2d44a5432bfa2e88ea19106f7e",
     "869": "e0d22c8d0382ea2f2c426d4dd14c40b756002491",
-    "870": "1b8cf812bd00e64dd276da7ceaf2bc236795b730",
+    "870": "531ce2602d93dc99a5316a2b5eb5a36897618afd",
     "871": "cbc368cf61ee936a6c6e896cd0475a95145a62ac",
     "872": "96530093ddc33254f8c076cccca73d4550e97aa8"
   },
@@ -122,32 +122,32 @@
     {
       "path": "backend/app/engines/gamma_move/trigger.py",
       "sha": "a7b6d0232a04bceca6f7f1f5f669949af4f75e69",
-      "source": "1b8cf812bd00e64dd276da7ceaf2bc236795b730"
+      "source": "531ce2602d93dc99a5316a2b5eb5a36897618afd"
     },
     {
       "path": "backend/app/services/gamma_move_historical.py",
-      "sha": "d28f1e7587c4faa9c7c2bb7a2ce810c2fc0138a7",
-      "source": "1b8cf812bd00e64dd276da7ceaf2bc236795b730"
+      "sha": "caa31c8e9676e682abf0041dc1a06fdfc6ed2e1a",
+      "source": "531ce2602d93dc99a5316a2b5eb5a36897618afd"
     },
     {
       "path": "backend/app/services/gamma_move_scanner.py",
       "sha": "928614e04a7abf84a622189666675e368d2eee3c",
-      "source": "1b8cf812bd00e64dd276da7ceaf2bc236795b730"
+      "source": "531ce2602d93dc99a5316a2b5eb5a36897618afd"
     },
     {
       "path": "backend/tests/services/test_gamma_move_historical.py",
-      "sha": "6554e3b4f0f24ac3338242e72c4eda8c457ee65e",
-      "source": "1b8cf812bd00e64dd276da7ceaf2bc236795b730"
+      "sha": "a46a09a3879602efe183b52ce38a6946323adf66",
+      "source": "531ce2602d93dc99a5316a2b5eb5a36897618afd"
     },
     {
       "path": "backend/tests/services/test_gamma_move_scanner_audit.py",
       "sha": "1efb8048819f109a45f55e17e2906ffd496172be",
-      "source": "1b8cf812bd00e64dd276da7ceaf2bc236795b730"
+      "source": "531ce2602d93dc99a5316a2b5eb5a36897618afd"
     },
     {
       "path": "docs/qa/2026-11-27/gamma-raw-ohlcv-validation.md",
       "sha": "fe80329715edc0c4c4c00be59eecf6dc231e18f8",
-      "source": "1b8cf812bd00e64dd276da7ceaf2bc236795b730"
+      "source": "531ce2602d93dc99a5316a2b5eb5a36897618afd"
     },
     {
       "path": "backend/app/api/v1/endpoints/backtest.py",
@@ -243,6 +243,11 @@
       "path": "docs/qa/2026-11-27/strategy-inventory-reconciliation.md",
       "sha": "0794a0a2e3b1022f560ad9f8e3e4e753d49ddb87",
       "source": "96530093ddc33254f8c076cccca73d4550e97aa8"
+    },
+    {
+      "path": "docs/qa/2026-11-27/gamma-nonnumeric-volume-verification.md",
+      "sha": "08070f1e7d00e32aace51ed9f5c391188d402fd1",
+      "source": "531ce2602d93dc99a5316a2b5eb5a36897618afd"
     }
   ],
   "overlap": "docs/ai/pending-tracking-updates.md",
