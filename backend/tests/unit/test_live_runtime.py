@@ -386,6 +386,12 @@ class TestProvablyClean:
 
 
 class TestResumeSafeMode:
+    @pytest.fixture(autouse=True)
+    def clean_recovery_probe(self, monkeypatch):
+        # These service tests isolate the resume transition; TestProvablyClean
+        # exercises the actual local stores separately.
+        monkeypatch.setattr(lr, "provably_clean", lambda: lr.CleanCheck(clean=True))
+
     def _engage(self, safe_file, trigger, reason="x"):
         service = SafeModeService(safe_file)
         service.engage(trigger=trigger, reason=reason)
@@ -499,6 +505,42 @@ class TestResumeSafeMode:
         assert service.read().active
         audit = (safe_file.parent / "safe_mode_audit.jsonl").read_text().splitlines()
         assert json.loads(audit[-1])["event"] == "SAFE_MODE_RESUME_REFUSED"
+
+    @pytest.mark.parametrize("missing", [False, True])
+    def test_resume_refuses_unclean_local_state_even_with_ack(self, safe_file, monkeypatch, missing):
+        service = SafeModeService(safe_file)
+        if not missing:
+            service.engage(trigger=SafeModeTrigger.UNRESOLVED_ORDER)
+        before = safe_file.read_bytes() if not missing else None
+        monkeypatch.setattr(lr, "provably_clean", lambda: lr.CleanCheck(
+            clean=False, blockers=("unresolved journal intent",),
+            triggers=(SafeModeTrigger.UNRESOLVED_ORDER,),
+        ))
+        with pytest.raises(lr.SafeModeResumeRefused, match="local recovery checks failed"):
+            self._resume(service, acknowledge_investigation=True)
+        assert service.read().active
+        assert (safe_file.read_bytes() if safe_file.exists() else None) == before
+        audit = (safe_file.parent / "safe_mode_audit.jsonl").read_text().splitlines()
+        assert json.loads(audit[-1])["event"] == "SAFE_MODE_RESUME_REFUSED"
+
+    def test_resume_refuses_unavailable_local_recovery_probe(self, safe_file, monkeypatch):
+        service = self._engage(safe_file, SafeModeTrigger.OPERATOR)
+        def unavailable():
+            raise OSError("journal unavailable")
+        monkeypatch.setattr(lr, "provably_clean", unavailable)
+        with pytest.raises(lr.SafeModeResumeRefused, match="checks unavailable"):
+            self._resume(service)
+        assert service.read().active
+
+    def test_resume_refuses_revision_changed_during_local_checks(self, safe_file, monkeypatch):
+        service = self._engage(safe_file, SafeModeTrigger.OPERATOR)
+        def new_halt():
+            service.engage(trigger=SafeModeTrigger.PROTECTION_FAILURE)
+            return lr.CleanCheck(clean=True)
+        monkeypatch.setattr(lr, "provably_clean", new_halt)
+        with pytest.raises(lr.SafeModeResumeRefused, match="changed"):
+            self._resume(service, acknowledge_investigation=True)
+        assert SafeModeTrigger.PROTECTION_FAILURE in service.read().triggers
 
     def test_resuming_a_normal_system_is_a_recorded_noop(self, safe_file):
         service = SafeModeService(safe_file)
