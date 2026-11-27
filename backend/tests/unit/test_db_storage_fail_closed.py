@@ -194,7 +194,10 @@ def test_independent_marker_survives_failed_durable_halt(storage, tmp_path, monk
 
     root = tmp_path / "independent"
     root.mkdir()
+    identity = "0123456789abcdef0123456789abcdef"
+    storage_fault_witness.enroll_directory(root, identity)
     monkeypatch.setenv(storage_fault_witness.ENV_KEY, str(root))
+    monkeypatch.setenv(storage_fault_witness.IDENTITY_ENV_KEY, identity)
     original_write = storage.service._write
 
     def unwritable(*args):
@@ -226,7 +229,10 @@ def test_other_process_marker_blocks_release_with_empty_local_fault(storage, tmp
 
     root = tmp_path / "independent"
     root.mkdir()
+    identity = "0123456789abcdef0123456789abcdef"
+    storage_fault_witness.enroll_directory(root, identity)
     monkeypatch.setenv(storage_fault_witness.ENV_KEY, str(root))
+    monkeypatch.setenv(storage_fault_witness.IDENTITY_ENV_KEY, identity)
     marker = storage_fault_witness.begin()
     before = storage.service.path.read_bytes()
     assert db.storage_fault() == {}
