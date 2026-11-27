@@ -10,9 +10,12 @@ from __future__ import annotations
 from collections import defaultdict, Counter
 from decimal import Decimal, InvalidOperation
 import json
+import time
 
 from app.services import db
-from app.services.kite_engine.order_journal import CAPITAL_HOLD_FILTER, CAPITAL_HOLD_STATES
+from app.services.kite_engine.order_journal import (
+    CAPITAL_HOLD_FILTER, CAPITAL_HOLD_STATES, CAPITAL_EVIDENCE_MAX_AGE_MS,
+)
 from app.services.strategy_execution_attribution import (
     _classify, _group, _money, _rows, STRATEGIES,
 )
@@ -176,6 +179,24 @@ def evaluate_holding(fills: list[dict], orders: dict[str, list[dict]],
     }
 
 
+def _capital_evidence_status(row: dict, now_ms: int) -> str:
+    """A recorded reservation snapshot is not a fresh broker margin query."""
+    if _money(row["capital_required"]) == 0:
+        return "NO_RECORDED_CAPITAL_COMMITMENT"
+    stamp, available = row["capital_evidence_ms"], row["capital_evidence_available"]
+    if stamp is None or available is None:
+        return "RESERVATION_CAPITAL_EVIDENCE_MISSING"
+    try:
+        if (type(stamp) is not int or not 0 < stamp <= now_ms
+                or _money(available) < _money(row["capital_required"])):
+            return "RESERVATION_CAPITAL_EVIDENCE_INVALID"
+    except (TypeError, ValueError, InvalidOperation, ArithmeticError):
+        return "RESERVATION_CAPITAL_EVIDENCE_INVALID"
+    if now_ms-stamp > CAPITAL_EVIDENCE_MAX_AGE_MS:
+        return "RESERVATION_CAPITAL_EVIDENCE_AGED"
+    return "RECENT_RECORDED_SNAPSHOT_NOT_CURRENT_MARGIN"
+
+
 def build_inventory_report(uid: str, account_id: str) -> dict:
     if not isinstance(uid,str) or not uid.strip() or uid != uid.strip():
         raise ValueError("ATTRIBUTION_OWNER_REQUIRED")
@@ -189,6 +210,7 @@ def build_inventory_report(uid: str, account_id: str) -> dict:
     with db.connection() as conn:
         conn.execute("PRAGMA query_only=ON")
         conn.execute("BEGIN")
+        now_ms = int(time.time()*1000)
         fills = _rows(conn, """SELECT id,uid,account_id,exchange,symbol,side,order_id,
             signed_quantity,price,fees,fees_source,realized_delta,exchange_ts_ms,
             cumulative_quantity,cumulative_value FROM kite_execution_increments
@@ -210,7 +232,8 @@ def build_inventory_report(uid: str, account_id: str) -> dict:
         conflicts = _rows(conn, """SELECT DISTINCT symbol FROM kite_execution_conflicts
             WHERE uid=? AND account_id=? ORDER BY symbol""",(uid,account_id))
         held = _rows(conn, f"""SELECT strategy_id,capital_required,state,reconciliation_required,
-            projection_pending,observed_quantity FROM kite_order_intents
+            projection_pending,observed_quantity,capital_evidence_ms,capital_evidence_available
+            FROM kite_order_intents
             WHERE uid=? AND account_id=? AND {CAPITAL_HOLD_FILTER} ORDER BY intent_key""",
             (uid,account_id,*CAPITAL_HOLD_STATES))
         separate = conn.execute("""SELECT COUNT(*) FROM kite_realized_pnl_events
@@ -233,19 +256,23 @@ def build_inventory_report(uid: str, account_id: str) -> dict:
     holdings = [{"symbol":symbol, **evaluate_holding(by_symbol[symbol],by_order,
                  projected.get(symbol),symbol_intents[symbol],symbol in conflicted)} for symbol in symbols]
     held_by_strategy = defaultdict(Decimal)
+    held_evidence = Counter()
     for row in held:
         amount = _money(row["capital_required"])
         if amount < 0:
             raise ValueError("INVALID_RESERVED_CAPITAL")
         held_by_strategy[_group(row["strategy_id"])] += amount
+        held_evidence[_capital_evidence_status(row,now_ms)] += 1
     return {
         "schema_version":1,"read_only":True,"promotion_eligible":False,
         "tenant_kind":"SIMULATION" if is_sim_uid(uid) else "LIVE_TENANT",
         "account_id":account_id,"history_scope":"ALL_RETAINED_LEDGER_HISTORY",
+        "report_observed_ms":now_ms,
         "holdings":holdings,"holding_status_counts":dict(Counter(row["status"] for row in holdings)),
         "owner_scoped_reservations":{"intent_count":len(held),
             "recorded_held_capital_inr":str(sum(held_by_strategy.values(),Decimal(0))),
-            "by_order_origin":{key:str(value) for key,value in held_by_strategy.items()}},
+            "by_order_origin":{key:str(value) for key,value in held_by_strategy.items()},
+            "reservation_evidence_status_counts":dict(held_evidence)},
         "separate_or_unscoped_pnl_event_count":separate,
         "broker_available_capital_inr":None,"broker_reconciled_free_capital_inr":None,
         "economic_status":"INCONCLUSIVE",
