@@ -398,7 +398,7 @@ def record(*, account_id: str, uid: str, symbol: str, exchange: str, side: str,
         # The symbol-keyed projection cannot safely net simultaneous distinct
         # broker products. Check explicit/raw and canonical order evidence in
         # the same transaction, even for a repeated cumulative observation.
-        from app.services.kite_engine.product_fence import product_conflict
+        from app.services.kite_engine.product_fence import product_conflict, resolve_product
         conflict = product_conflict(conn,account_id=account_id,uid=uid,exchange=exchange,
                                     symbol=symbol,order_id=order_id,side=side,raw=raw or {},
                                     signed_delta=(max(0,cumulative_quantity-prior_qty)
@@ -482,16 +482,20 @@ def record(*, account_id: str, uid: str, symbol: str, exchange: str, side: str,
                               cumulative_value=cumulative_value,
                               reason="reduce_only_inventory_conflict", raw=encoded_raw)
             return Applied(False, "reduce_only_inventory_conflict", 0, 0.0, 0.0, inv)
+        # Freeze the exact evidence used by this accepted fill, in the same
+        # transaction as the increment. Unknown legacy identity stays empty.
+        product_identity = resolve_product(conn,account_id=account_id,uid=uid,exchange=exchange,
+            symbol=symbol,order_id=order_id,side=side,raw=raw or {}) or ""
         effective_ms = exchange_ts_ms or now
         conn.execute(
             """INSERT INTO kite_execution_increments
                  (account_id,uid,symbol,exchange,order_id,side,source,cumulative_quantity,
                   cumulative_value,signed_quantity,lot_size,price,fees,fees_source,
-                  realized_delta,day_iso,exchange_ts_ms,received_ts_ms,raw_json)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                  realized_delta,day_iso,exchange_ts_ms,received_ts_ms,raw_json,product_identity)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (account_id, uid, symbol, exchange, order_id, side, source,
              cumulative_quantity, cumulative_value, signed, lot_size, price, fees,
-             fees_source, 0.0, ist_day(effective_ms), exchange_ts_ms, now, encoded_raw))
+             fees_source, 0.0, ist_day(effective_ms), exchange_ts_ms, now, encoded_raw, product_identity))
         inserted_id = int(conn.execute("SELECT last_insert_rowid() AS id").fetchone()["id"])
         inv = _project(conn, account_id, uid, symbol, exchange)
         realized_delta = float(conn.execute(
