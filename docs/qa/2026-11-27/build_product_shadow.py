@@ -14,7 +14,7 @@ from pathlib import Path
 import sqlite3
 import tempfile
 
-from audit_product_key_migration import bounded, inspect, number, product
+from audit_product_key_migration import bounded, inspect, number, product, recorded_product, merge_products
 
 VERSION = 1
 
@@ -48,16 +48,15 @@ def project(conn, limit):
         linked = links[oid]
         if len(linked)>1:
             raise ValueError("ambiguous order")
+        journal=None
         if linked:
             link=linked[0]
             if any(link[k]!=row[k] for k in ("uid","exchange","symbol","side")):
                 raise ValueError("order identity mismatch")
             journal=product(link["payload_json"])
-            if raw and journal and raw!=journal:
-                raise ValueError("contradictory product")
-            raw=raw or journal
-        if raw:
-            evidence[oid].add(raw)
+        exact=merge_products(raw,journal,recorded_product(row))
+        if exact:
+            evidence[oid].add(exact)
     holdings = {}
     mappings = []
     for row in fills:
