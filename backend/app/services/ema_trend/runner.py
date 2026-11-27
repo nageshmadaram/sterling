@@ -21,6 +21,7 @@ from datetime import date
 
 log=logging.getLogger(__name__)
 _task=None
+_recovery_task=None
 _locks:dict[tuple[int,str],asyncio.Lock]={}
 _last_scan:dict[str,int]={}
 _last_management_scan:dict[tuple[str,str,str],int]={}
@@ -237,16 +238,8 @@ async def run_loop():
         for row in (await run_blocking(repo.list_documents, uid,"scan",limit=2000)):
             if row["status"] in {"QUEUED","RUNNING"}:
                 (await run_blocking(repo.put, uid,"scan",row["id"],{**row,"status":"FAILED","error":"PROCESS_RESTARTED","finished_ms":repo.now_ms()},row["revision"]))
-    next_recovery = 0.0
     while True:
         try:
-            now = asyncio.get_running_loop().time()
-            if now >= next_recovery:
-                try:
-                    await replay.recover()
-                except Exception:
-                    log.exception("EMA replay recovery failed")
-                next_recovery = now + 10.0
             for uid in (await run_blocking(repo.owners)):
                 try:
                     result=await run_user(uid)
@@ -266,16 +259,23 @@ async def run_loop():
 
 
 def start():
-    global _task
+    global _task, _recovery_task
     if _task is None or _task.done():
         _task=asyncio.create_task(run_loop(),name="ema-trend-paper-runner")
+    if _recovery_task is None or _recovery_task.done():
+        _recovery_task=asyncio.create_task(replay.recovery_loop(),name="ema-trend-replay-recovery")
     return _task
 
 
 async def stop():
-    global _task
-    tasks=[t for t in [_task,*scanner._tasks.values(),*replay._tasks.values()] if t is not None]
+    global _task, _recovery_task
+    # Stop producers before collecting their spawned jobs.
+    producers=[t for t in [_task,_recovery_task] if t is not None]
+    for task in producers:
+        task.cancel()
+    await asyncio.gather(*producers,return_exceptions=True)
+    tasks=[*scanner._tasks.values(),*replay._tasks.values()]
     for task in tasks:
         task.cancel()
     await asyncio.gather(*tasks,return_exceptions=True)
-    _task=None
+    _task=_recovery_task=None
