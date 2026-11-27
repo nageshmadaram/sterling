@@ -161,43 +161,87 @@ class SafeModeService:
     def path(self) -> Path:
         return self._path
 
+    def _read_snapshot(self) -> bytes | None:
+        """Read one bounded regular-file snapshot; never follow a symlink."""
+        import stat
+
+        try:
+            fd = os.open(self._path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+        except FileNotFoundError:
+            return None
+        with os.fdopen(fd, "rb") as handle:
+            before = os.fstat(handle.fileno())
+            if not stat.S_ISREG(before.st_mode) or before.st_size > 1_048_576:
+                raise ValueError("invalid safety record file type or size")
+            raw = handle.read(1_048_577)
+            after = os.fstat(handle.fileno())
+            current = self._path.lstat()
+            def identity(info):
+                return (info.st_dev, info.st_ino, info.st_size,
+                        info.st_mtime_ns, info.st_ctime_ns)
+            if (len(raw) > 1_048_576 or identity(before) != identity(after)
+                    or identity(after) != identity(current)):
+                raise ValueError("safety record changed during read")
+        return raw
+
+    @staticmethod
+    def _revision(raw: bytes | None) -> str:
+        return "missing" if raw is None else hashlib.sha256(raw).hexdigest()
+
     def file_revision(self) -> str | None:
         """Opaque identity of the observed file; absence is distinct from read error."""
         try:
-            return hashlib.sha256(self._path.read_bytes()).hexdigest()
-        except FileNotFoundError:
-            return "missing"
-        except OSError:
+            return self._revision(self._read_snapshot())
+        except (OSError, ValueError):
             return None
 
     def read_with_revision(self) -> tuple[SafeModeState, str | None]:
-        """Do not issue a review token for a state that changed during observation."""
-        before = self.file_revision()
-        state = self.read()
-        after = self.file_revision()
-        return state, before if before is not None and before == after else None
+        """Bind the reviewed state to the exact bytes decoded, not a second read."""
+        try:
+            raw = self._read_snapshot()
+        except (OSError, ValueError) as exc:
+            return self._unavailable(
+                f"safe-mode file unreadable ({type(exc).__name__}); refusing to assume NORMAL"
+            ), None
+        revision = self._revision(raw)
+        state = self._decode_snapshot(raw)
+        if self.file_revision() != revision:
+            return self._unavailable("safety state changed during review"), None
+        return state, revision
 
     def _require_revision(self, expected_revision: str | None) -> None:
         if expected_revision is not None and self.file_revision() != expected_revision:
             raise SafeModeError("safety state changed; refresh and review before resuming")
 
     def read(self) -> SafeModeState:
-        """Current state. A missing or unreadable file is NOT treated as NORMAL.
-
-        An unreadable safety file is itself an unknown, and the safe answer to an
-        unknown is to block new risk. The only thing that reads as NORMAL is a
-        file that says NORMAL.
-        """
-        if not self._path.exists():
-            # A missing file is the loudest unknown of all: nobody can say whether
-            # this is a machine that has never been initialised or one whose safety
-            # state was deleted while capital was at risk. Both get the same answer.
-            return self._unavailable(
-                "safety state missing; refusing to assume NORMAL"
-            )
+        """Current state; missing or unreadable records never authorize new risk."""
         try:
-            blob = json.loads(self._path.read_text(encoding="utf-8"))
-        except (OSError, UnicodeError, ValueError, RecursionError) as exc:
+            raw = self._read_snapshot()
+        except (OSError, ValueError) as exc:
+            return self._unavailable(
+                f"safe-mode file unreadable ({type(exc).__name__}); refusing to assume NORMAL"
+            )
+        return self._decode_snapshot(raw)
+
+    def _decode_snapshot(self, raw: bytes | None) -> SafeModeState:
+        if raw is None:
+            return self._unavailable("safety state missing; refusing to assume NORMAL")
+
+        def unique_keys(pairs):
+            result = {}
+            for key, value in pairs:
+                if key in result:
+                    raise ValueError("duplicate safety record key")
+                result[key] = value
+            return result
+
+        def invalid_constant(value):
+            raise ValueError("invalid JSON constant")
+
+        try:
+            blob = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_keys,
+                              parse_constant=invalid_constant)
+        except (UnicodeError, ValueError, RecursionError) as exc:
             return self._unavailable(
                 f"safe-mode file unreadable ({type(exc).__name__}); refusing to assume NORMAL"
             )
@@ -211,8 +255,10 @@ class SafeModeService:
                 or any(not isinstance(t, str) or t not in SafeModeTrigger.ALL
                        for t in triggers)):
             return self._unavailable("safe-mode triggers are invalid")
-        if state == NORMAL and triggers:
-            return self._unavailable("NORMAL conflicts with recorded safety triggers")
+        if state == NORMAL and (triggers or blob.get("entered_at") is not None):
+            return self._unavailable("NORMAL conflicts with recorded safety triggers or entry time")
+        if state == SAFE_MODE and not triggers:
+            return self._unavailable("SAFE_MODE has no recorded trigger; investigation required")
         for key in ("reason", "updated_at", "runtime_sha"):
             if key in blob and not isinstance(blob[key], str):
                 return self._unavailable(f"safe-mode metadata {key} is invalid")
