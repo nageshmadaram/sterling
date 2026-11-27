@@ -226,10 +226,23 @@ def reconcile_auto_open(uid:str,broker_slots:Set[str])->Set[str]:
 #: state and timestamps are kept for operators.
 _BREAKER_KEY = "kite_engine_drawdown_{uid}"
 _BREAKER_INITIALIZED_KEY = "kite_engine_breaker_initialized_{uid}"
+_BREAKER_EXTERNAL_MARKER = "external-v1"
 _BREAKER_LOCK = RLock()
 
 class BreakerStorageError(RuntimeError):
     """The drawdown safety state could not be read or durably saved."""
+
+
+def _breaker_witness_root(marker: str | None, *, require_existing: bool = False):
+    """A successfully witnessed record must not fall back to legacy admission."""
+    if marker not in (None, "1", _BREAKER_EXTERNAL_MARKER):
+        raise ValueError("drawdown breaker initialization marker invalid")
+    if require_existing and marker is None:
+        raise ValueError("drawdown breaker initialization marker missing")
+    root = drawdown_witness.configured_root()
+    if marker == _BREAKER_EXTERNAL_MARKER and root is None:
+        raise ValueError("required independent drawdown witness is not configured")
+    return root
 
 
 def _validate_permissive_breaker_state(peak: float, equity: float, saved_state: str) -> None:
@@ -254,10 +267,10 @@ def _load_breaker(uid: str, portfolio_value: float, *,
         # unsafe for a circuit breaker: a failed read could erase a HALT.
         # An absent row is first-ever only if the initialization marker is also absent.
         raw = db.get_config_strict(_BREAKER_KEY.format(uid=uid), default=None)
-        drawdown_witness.verify_configured(_BREAKER_KEY.format(uid=uid), raw)
         marker = db.get_config_strict(_BREAKER_INITIALIZED_KEY.format(uid=uid), default=None)
-        if marker not in (None, "1") or (require_existing and marker != "1"):
-            raise ValueError("drawdown breaker initialization marker missing or invalid")
+        root = _breaker_witness_root(marker, require_existing=require_existing)
+        if root is not None:
+            drawdown_witness.verify(root, _BREAKER_KEY.format(uid=uid), raw)
         peak = portfolio_value
         saved_state = None
         if raw is None and (require_existing or marker is not None):
@@ -308,16 +321,17 @@ def _compare_and_set_breaker(key: str, expected: str | None, payload: str) -> No
         # cannot be mistaken for first-ever initialization.
         marker = _BREAKER_INITIALIZED_KEY.format(uid=key.removeprefix("kite_engine_drawdown_"))
         witness = conn.execute("SELECT value FROM system_config WHERE key=?", (marker,)).fetchone()
-        if witness is not None:
-            if witness["value"] != "1":
-                raise ValueError("drawdown breaker initialization marker invalid")
-            if expected is None:
-                raise ValueError("previously initialized persisted breaker is missing")
+        previous_marker = witness["value"] if witness is not None else None
+        root = _breaker_witness_root(previous_marker)
+        if witness is not None and expected is None:
+            raise ValueError("previously initialized persisted breaker is missing")
         conn.execute("INSERT OR REPLACE INTO system_config (key,value) VALUES (?,?)", (key, payload))
-        conn.execute("INSERT OR REPLACE INTO system_config (key,value) VALUES (?,?)", (marker, "1"))
+        marker_value = _BREAKER_EXTERNAL_MARKER if root is not None else "1"
+        conn.execute("INSERT OR REPLACE INTO system_config (key,value) VALUES (?,?)", (marker, marker_value))
         # Advance the independent witness before the SQL transaction commits.
         # Any interrupted cross-store transition is a mismatch, not permission.
-        drawdown_witness.advance_configured(key, expected, payload)
+        if root is not None:
+            drawdown_witness.advance(root, key, expected, payload)
 
 
 def _persist_breaker(uid: str, brk: DrawdownCircuitBreaker,
@@ -334,9 +348,12 @@ def _persist_breaker(uid: str, brk: DrawdownCircuitBreaker,
         # until the exact durable safety state has been observed.
         if db.get_config_strict(key, default=None) != payload:
             raise ValueError("drawdown breaker write could not be verified")
-        if db.get_config_strict(_BREAKER_INITIALIZED_KEY.format(uid=uid), default=None) != "1":
-            raise ValueError("drawdown breaker initialization marker could not be verified")
-        drawdown_witness.verify_configured(key, payload)
+        marker = db.get_config_strict(_BREAKER_INITIALIZED_KEY.format(uid=uid), default=None)
+        root = _breaker_witness_root(marker, require_existing=True)
+        if root is not None:
+            if marker != _BREAKER_EXTERNAL_MARKER:
+                raise ValueError("external witness requirement could not be verified")
+            drawdown_witness.verify(root, key, payload)
         return payload
     except Exception as exc:  # noqa: BLE001 - caller MUST block new entries
         raise BreakerStorageError("drawdown breaker persistence failed") from exc
@@ -415,9 +432,12 @@ def _drawdown_multiplier_locked(uid: str, portfolio_value: float) -> tuple:
             try:
                 if db.get_config_strict(_BREAKER_KEY.format(uid=uid), default=None) != expected_raw:
                     raise ValueError("drawdown breaker changed during assessment")
-                if db.get_config_strict(_BREAKER_INITIALIZED_KEY.format(uid=uid), default=None) != "1":
-                    raise ValueError("drawdown breaker initialization marker changed during assessment")
-                drawdown_witness.verify_configured(_BREAKER_KEY.format(uid=uid), expected_raw)
+                marker = db.get_config_strict(_BREAKER_INITIALIZED_KEY.format(uid=uid), default=None)
+                root = _breaker_witness_root(marker, require_existing=True)
+                if root is not None:
+                    if marker != _BREAKER_EXTERNAL_MARKER:
+                        raise ValueError("independent witness adoption requires a fresh assessment")
+                    drawdown_witness.verify(root, _BREAKER_KEY.format(uid=uid), expected_raw)
             except Exception as exc:
                 raise BreakerStorageError("drawdown breaker read-back failed") from exc
         # Publish a freshly loaded breaker only after its initial durable write.
@@ -436,10 +456,10 @@ def drawdown_status(uid: str) -> dict:
                   "reset_dd": cfg.reset_dd}
     try:
         raw = db.get_config_strict(_BREAKER_KEY.format(uid=uid), default=None)
-        drawdown_witness.verify_configured(_BREAKER_KEY.format(uid=uid), raw)
         marker = db.get_config_strict(_BREAKER_INITIALIZED_KEY.format(uid=uid), default=None)
-        if marker not in (None, "1") or (uid in _breakers and marker != "1"):
-            raise ValueError("drawdown breaker initialization marker missing or invalid")
+        root = _breaker_witness_root(marker, require_existing=uid in _breakers)
+        if root is not None:
+            drawdown_witness.verify(root, _BREAKER_KEY.format(uid=uid), raw)
         if raw is None:
             if uid in _breakers or marker is not None:
                 raise ValueError("previously initialized persisted breaker is missing")
