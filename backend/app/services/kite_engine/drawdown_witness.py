@@ -121,8 +121,10 @@ def main() -> int:
             raise ValueError("database integrity check failed")
         row = conn.execute("SELECT value FROM system_config WHERE key=?", (key,)).fetchone()
         marker = conn.execute("SELECT value FROM system_config WHERE key=?", (marker_key,)).fetchone()
-        if marker is not None and (marker[0] != "1" or row is None):
+        if marker is not None and (marker[0] not in ("1", "external-v1") or row is None):
             raise ValueError("invalid or missing initialized drawdown record")
+        if marker is not None and marker[0] == "external-v1":
+            raise ValueError("record already requires independent witness; preserve and recover the original witness")
         raw = None if row is None else row[0]
         if row is not None and (not isinstance(raw, str) or not raw):
             raise ValueError("invalid drawdown record")
