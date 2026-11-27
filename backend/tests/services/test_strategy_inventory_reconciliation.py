@@ -201,3 +201,44 @@ def test_durable_product_conflict_blocks_new_exposure_without_registry():
     assert admission_blocker("alice","acct")[0]=="accounting_integrity"
     for effect in (ExposureEffect.REDUCE_EXPOSURE,ExposureEffect.PROTECT_POSITION):
         assert SafetySupervisor().authorize(effect.value,uid="alice",account_id="acct").allowed
+
+
+def test_late_fill_cannot_pool_products_at_historical_execution_time():
+    order("buy")
+    fill("buy")
+    order("sell",side="SELL",price=110)
+    fill("sell",side="SELL",price=110,stamp=STAMP+1000)
+    order("late",product="MIS")
+    result=ledger.record(account_id="acct",uid="alice",symbol="OPT",exchange="NFO",
+        side="BUY",order_id="late",cumulative_quantity=10,cumulative_value=1000,
+        source="entry",exchange_ts_ms=STAMP+500)
+    assert not result.accepted
+    assert result.reason=="inventory_product_conflict"
+    assert result.inventory.net_quantity==0
+    assert result.reconciliation_required
+
+
+def test_duplicate_closed_product_does_not_quarantine_new_product():
+    order("buy")
+    fill("buy")
+    order("sell",side="SELL",price=110)
+    fill("sell",side="SELL",price=110,stamp=STAMP+1000)
+    order("new",product="MIS")
+    fill("new",stamp=STAMP+2000)
+    repeated=ledger.record(account_id="acct",uid="alice",symbol="OPT",exchange="NFO",
+        side="BUY",order_id="buy",cumulative_quantity=10,cumulative_value=1000,
+        source="entry",exchange_ts_ms=STAMP)
+    assert repeated.reason=="duplicate"
+    assert not repeated.reconciliation_required
+    assert repeated.inventory.net_quantity==10
+
+
+def test_known_product_cannot_close_unknown_legacy_product_by_assumption():
+    fill("legacy")
+    order("sell",side="SELL",price=110)
+    result=ledger.record(account_id="acct",uid="alice",symbol="OPT",exchange="NFO",
+        side="SELL",order_id="sell",cumulative_quantity=10,cumulative_value=1100,
+        source="exit",exchange_ts_ms=STAMP+1000,reduce_only=True)
+    assert not result.accepted and result.reconciliation_required
+    assert result.reason=="inventory_product_evidence_unresolved"
+    assert result.inventory.net_quantity==10
