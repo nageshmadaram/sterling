@@ -1,0 +1,86 @@
+from decimal import Decimal as D
+from types import SimpleNamespace as NS
+
+import pytest
+
+from app.engines.apex.capture import Frame
+from app.engines.apex.scanner import Snapshot
+from app.engines.apex.journal import Journal
+from app.engines.apex import replay_paths as rp
+
+
+def fixture(monkeypatch):
+    config = {
+        "capital_inr": "100000", "stock_tokens": {"STOCK": 10},
+        "contracts": [{"token": 12, "symbol": "STOCKCE", "underlying": "STOCK",
+                       "exchange": "NFO", "segment": "NFO-OPT", "option_type": "CE",
+                       "expiry": "2026-12-29", "strike": "100", "tick": ".05", "lot_size": 1000}],
+        "settings": {"session_date": "2026-11-27", "entry_delay_ms": 10,
+                     "exit_delay_ms": 10, "horizon_ms": 1000, "max_gap_ms": 200,
+                     "trail_distance": "1", "adverse_points": "0",
+                     "round_trip_cost_inr": "10", "max_age_ms": 200,
+                     "max_exchange_age_ms": 200, "max_friction": "1"},
+    }
+    m = dict(option_bid_change=D(".2"), underlying_return=D(".002"),
+             option_velocity=D("1"), acceleration=D("0"), spread=D(".05"),
+             volume_delta=300)
+    snap = {k: str(v) if isinstance(v, D) else v for k, v in m.items()}
+    event = {"kind": "PAPER_SIGNAL", "token": 12, "signal_sequence": 4,
+             "entry_cap": "10.05", "initial_stop": "9.55", "target": "11.05",
+             "feature_snapshot": dict(snap, version=1, session="2026-11-27", epoch=1,
+                                      receipt_ms=400, underlying="STOCK", option_type="CE",
+                                      lot_size=1000)}
+    monkeypatch.setattr(rp, "assess", lambda *a, **k: NS(depth=NS(buy_vwap=D("10.05"), sell_vwap=D("10"))))
+    monkeypatch.setattr(rp, "pair", lambda c, x, spot, **k: NS(received_ms=x.received_ms))
+    monkeypatch.setattr(rp, "features", lambda *a, **k: NS(**m))
+    monkeypatch.setattr(rp, "continuation", lambda m: True)
+    frames = [(Frame(i, 10000+i*100, Snapshot({"instrument_token": 10 if i == 1 else 12}, i*100, 1)), True)
+              for i in range(1, 8)]
+    return config, event, frames
+
+
+def test_reconstruct_includes_later_quotes_and_excludes_signal_tick(monkeypatch):
+    cfg, event, frames = fixture(monkeypatch)
+    path, = rp.reconstruct("run", cfg, [event], frames)
+    assert path.identity == "run:4"
+    assert [q.time_ms for q in path.quotes] == [500, 600, 700]
+    assert all(q.continuation for q in path.quotes)
+
+
+@pytest.mark.parametrize("flag", [None, False])
+def test_unknown_or_rejected_admission_truncates_path(monkeypatch, flag):
+    cfg, event, frames = fixture(monkeypatch)
+    frames[5] = (frames[5][0], flag)
+    path, = rp.reconstruct("run", cfg, [event], frames)
+    assert [q.time_ms for q in path.quotes] == [500]
+
+
+def test_missing_signal_and_bound_fail_closed(monkeypatch):
+    cfg, event, frames = fixture(monkeypatch)
+    with pytest.raises(ValueError, match="missing originating"):
+        rp.reconstruct("run", cfg, [event], frames[:3])
+    with pytest.raises(ValueError, match="frame bound"):
+        rp.reconstruct("run", cfg, [event], frames, max_frames=5)
+
+
+def test_feature_mismatch_remains_in_cohort(monkeypatch):
+    cfg, event, frames = fixture(monkeypatch)
+    event["feature_snapshot"]["volume_delta"] += 1
+    path, = rp.reconstruct("run", cfg, [event], frames)
+    assert path.quotes == ()
+
+
+def test_journal_scope_and_terminal_state(monkeypatch, tmp_path):
+    cfg, event, frames = fixture(monkeypatch)
+    journal = Journal(tmp_path/"apex.db")
+    run = journal.create_run("owner", "account", cfg)
+    journal.append(run, "owner", "account", [f for f, _ in frames],
+                   admission={f.sequence: a for f, a in frames})
+    journal.event(run, "owner", "account", "signal", event)
+    with pytest.raises(ValueError, match="closed run"):
+        rp.journal_paths(journal, run, "owner", "account")
+    journal.close(run, "owner", "account")
+    with pytest.raises(ValueError):
+        rp.journal_paths(journal, run, "wrong", "account")
+    path, = rp.journal_paths(journal, run, "owner", "account")
+    assert len(path.quotes) == 3
