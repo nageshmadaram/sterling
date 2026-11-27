@@ -19,7 +19,7 @@ from app.engines.gamma_move import (
     trading_days_between,
 )
 from app.services.gamma_move import nfo_dump, stock_underlyings
-from app.engines.gamma_move.selection import default_tick
+from app.engines.gamma_move.selection import default_tick, in_band
 from app.engines.gamma_move.trigger import observed_oi, oi_drop
 
 log = get_logger(__name__)
@@ -488,6 +488,27 @@ async def mark_levels(
     }
 
 
+def _ranking_evidence_complete(rows, side, spot, edge, cfg) -> bool:
+    """Do not claim highest OI when a potentially eligible strike is missing."""
+    for row in rows:
+        strike = observed_oi(row.get("strike"))
+        if strike is None or strike <= 0:
+            return False
+        if not (strike < spot if side == "PE" else strike > spot):
+            continue
+        if not in_band(strike, edge, cfg.strike_band_pct):
+            continue
+        oi = observed_oi(row.get("oi"))
+        if oi is None or not oi.is_integer():
+            return False
+        # An observed zero is not eligible regardless of premium.
+        if oi > 0 and cfg.min_premium_ticks > 0:
+            premium = observed_oi(row.get("last_price"))
+            if premium is None:
+                return False
+    return True
+
+
 async def _watchlist_stage(uid: str, cfg: GammaMoveConfig, client,
                            levels: dict, spots: dict, atrs: dict,
                            underlying: dict, today: date) -> list[WatchContract]:
@@ -552,6 +573,12 @@ async def _watchlist_stage(uid: str, cfg: GammaMoveConfig, client,
                 lot = int(lot_raw) if lot_raw not in (None, "") else None
             except (TypeError, ValueError):
                 lot = None
+            if not _ranking_evidence_complete(selectable, spec.side, spots[name], edge, cfg):
+                diagnostics = _stats.setdefault(uid, {}).setdefault("ranking_diagnostics", [])
+                diagnostics.append({"underlying":name,"expiry":spec.expiry_date.isoformat(),
+                                    "side":spec.side,"reason":"incomplete_strike_ranking_evidence"})
+                del diagnostics[:-50]
+                continue
             for pick in select_strikes(
                     selectable, spec.side, spots[name], edge, lot, cfg):
                 token = int(pick.get("instrument_token") or 0)
@@ -1194,11 +1221,29 @@ def _forming_ts(ts_ms: int) -> int:
 
 
 def _tick_ts_ms(tick: dict, fallback: int) -> int:
-    for key in ("exchange_timestamp", "timestamp", "last_trade_time"):
-        if tick.get(key) is not None:
-            value = _ms(tick.get(key))
-            if value > 0:
-                return value
+    # Last trade time identifies a trade, not the observation time of OI
+    # and cumulative volume. Never manufacture a quote timestamp from it.
+    for key in ("exchange_timestamp", "timestamp"):
+        raw = tick.get(key)
+        if raw is None:
+            continue
+        if isinstance(raw,bool):
+            return 0
+        try:
+            if isinstance(raw,(int,float)):
+                if not math.isfinite(raw) or raw <= 0:
+                    return 0
+                value = _ms(raw)
+            else:
+                parsed = raw if isinstance(raw,datetime) else datetime.fromisoformat(str(raw))
+                # Kite's exchange-local naive timestamp is IST, independent of host TZ.
+                if parsed.tzinfo is None:
+                    parsed = parsed.replace(tzinfo=IST)
+                value = int(parsed.timestamp()*1000)
+            datetime.fromtimestamp(value/1000, IST)
+        except (ValueError, TypeError, OverflowError, OSError):
+            return 0
+        return value if value > 0 else 0
     return fallback
 
 
@@ -1252,6 +1297,8 @@ def process_ticks(uid: str, ticks: list[dict]) -> list:
     # Receipt time is diagnostic only: it must never invent an exchange bar.
     verified_ticks = []
     for tick in ticks or []:
+        if not isinstance(tick,dict):
+            continue
         stamp = _tick_ts_ms(tick, 0)
         local = datetime.fromtimestamp(stamp / 1000, IST) if stamp > 0 else None
         if local is None or not dtime(9, 15) <= local.time() < dtime(15, 30):
@@ -1269,13 +1316,19 @@ def process_ticks(uid: str, ticks: list[dict]) -> list:
     # Preserve exchange event order; Python sort is stable for equal stamps.
     # Processing an entire underlying batch first leaks later spot into E1.
     for tick in sorted(ticks, key=lambda item: _tick_ts_ms(item, 0)):
-        token = int(tick.get("instrument_token") or 0)
-        ltp = float(tick.get("last_price") or 0)
-        if not math.isfinite(ltp) or ltp <= 0:
+        from app.core.quantities import exact_quantity
+        token = exact_quantity(tick.get("instrument_token"))
+        ltp = observed_oi(tick.get("last_price"))
+        raw_volume = tick.get("volume_traded") if "volume_traded" in tick else tick.get("volume")
+        cumulative = observed_oi(raw_volume)
+        if not token or ltp is None or ltp <= 0 or cumulative is None or not cumulative.is_integer():
+            diagnostics = _stats.setdefault(uid, {}).setdefault("tick_diagnostics", [])
+            diagnostics.append({"token":token,"received_at_ms":fallback,
+                                "reason":"invalid_token_price_or_volume"})
+            del diagnostics[:-20]
             continue
-        ts_ms = _tick_ts_ms(tick, fallback)
+        ts_ms = _tick_ts_ms(tick, 0)
         tick_day = datetime.fromtimestamp(ts_ms / 1000, IST).date()
-        cumulative = float(tick.get("volume_traded") or tick.get("volume") or 0)
         for candidate in watches.values():
             if candidate.contract.underlying_token != token:
                 continue
@@ -1335,9 +1388,6 @@ def process_ticks(uid: str, ticks: list[dict]) -> list:
             b for b in rt.closed_bars
             if datetime.fromtimestamp(b.ts_ms / 1000, IST).date() == day
         ]
-        cumulative = float(
-            tick.get("volume_traded") or tick.get("volume") or 0
-        )
         done = sum(b.volume for b in closed_today)
         volume = max(0.0, cumulative - done) if cumulative > 0 else 0.0
         same = previous is not None and previous.ts_ms == slot
