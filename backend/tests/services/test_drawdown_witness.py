@@ -103,7 +103,11 @@ def test_restore_preflight_refuses_older_or_missing_witnessed_records(tmp_path):
     with sqlite3.connect(candidate) as conn:
         conn.executemany("INSERT INTO system_config VALUES (?,?)", [(key, "new"), (marker, "external-v1")])
     before = candidate.read_bytes()
-    assert witness.verify_restore_candidate(candidate, root) == {"matched_records": 1, "enrolled_absent": 1}
+    import hashlib
+    assert witness.verify_restore_candidate(candidate, root) == {
+        "matched_records": 1, "enrolled_absent": 1,
+        "candidate_sha256": hashlib.sha256(before).hexdigest(),
+    }
     assert candidate.read_bytes() == before
 
 
@@ -118,4 +122,66 @@ def test_restore_preflight_rejects_unenrolled_record_and_empty_witness_directory
         witness.verify_restore_candidate(candidate, root)
     witness.enroll(root, "kite_engine_drawdown_other", None)
     with pytest.raises(FileNotFoundError):
+        witness.verify_restore_candidate(candidate, root)
+
+
+@pytest.mark.parametrize("suffix", ["-wal", "-shm", "-journal"])
+def test_restore_preflight_refuses_sqlite_sidecars(tmp_path, suffix):
+    root = tmp_path / "witness"
+    root.mkdir()
+    candidate = tmp_path / "candidate.db"
+    with sqlite3.connect(candidate) as conn:
+        conn.execute("CREATE TABLE system_config (key TEXT PRIMARY KEY,value TEXT)")
+    witness.enroll(root, "kite_engine_drawdown_a", None)
+    sidecar = candidate.with_name(candidate.name + suffix)
+    sidecar.touch()
+    before = candidate.read_bytes()
+    with pytest.raises(ValueError, match="sidecars"):
+        witness.verify_restore_candidate(candidate, root)
+    assert candidate.read_bytes() == before
+    assert sidecar.exists()
+
+
+def test_restore_preflight_refuses_live_wal_view(tmp_path):
+    root = tmp_path / "witness"
+    root.mkdir()
+    candidate = tmp_path / "candidate.db"
+    key = "kite_engine_drawdown_a"
+    conn = sqlite3.connect(candidate)
+    try:
+        conn.execute("CREATE TABLE system_config (key TEXT PRIMARY KEY,value TEXT)")
+        conn.execute("INSERT INTO system_config VALUES (?,?)", (key, "old"))
+        conn.commit()
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("UPDATE system_config SET value='new' WHERE key=?", (key,))
+        conn.commit()
+        witness.enroll(root, key, "new")
+        with pytest.raises(ValueError, match="sidecars"):
+            witness.verify_restore_candidate(candidate, root)
+        assert conn.execute("SELECT value FROM system_config").fetchone() == ("new",)
+    finally:
+        conn.close()
+
+
+def test_restore_preflight_refuses_changed_witness_set(tmp_path, monkeypatch):
+    root = tmp_path / "witness"
+    root.mkdir()
+    candidate = tmp_path / "candidate.db"
+    key = "kite_engine_drawdown_a"
+    with sqlite3.connect(candidate) as conn:
+        conn.execute("CREATE TABLE system_config (key TEXT PRIMARY KEY,value TEXT)")
+        conn.execute("INSERT INTO system_config VALUES (?,?)", (key, "new"))
+    witness.enroll(root, key, "new")
+    original = witness._candidate_identity
+    calls = 0
+
+    def identity(path):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            witness.advance(root, key, "new", "newer")
+        return original(path)
+
+    monkeypatch.setattr(witness, "_candidate_identity", identity)
+    with pytest.raises(ValueError, match="witnesses changed"):
         witness.verify_restore_candidate(candidate, root)
