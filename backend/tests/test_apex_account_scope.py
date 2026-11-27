@@ -32,3 +32,26 @@ def test_report_discards_result_if_active_account_changes_during_read(monkeypatc
     monkeypatch.setattr(worker,"_workers",{"u":{"account":"old","run":"r",
         "journal":NS(report=report)}})
     assert asyncio.run(worker.report("u")) == {"recent_events":[],"recorded_frames":None}
+
+
+def test_validation_discards_result_after_active_account_switch(monkeypatch):
+    active = ["old"]
+    monkeypatch.setattr(worker,"_workers",{})
+    monkeypatch.setattr(worker,"_active_account_id",lambda owner:active[0])
+    monkeypatch.setattr(worker,"_apex_env",lambda suffix:"unused")
+    def read(*args):
+        assert args[-2:]==("u","old")
+        active[0]="new"
+        return {"status":"DESCRIPTIVE_PASS","private":"old"}
+    monkeypatch.setattr(worker,"read_validation",read)
+    result = asyncio.run(worker.validation("u"))
+    assert result["status"]=="ACCOUNT_CHANGED" and "private" not in result
+
+
+def test_validation_refuses_active_worker(monkeypatch):
+    monkeypatch.setattr(worker,"_workers",{"u":{"task":NS(done=lambda:False)}})
+    monkeypatch.setattr(worker,"_active_account_id",lambda owner:"a")
+    monkeypatch.setattr(worker,"read_validation",lambda *a: (_ for _ in ()).throw(AssertionError("must not replay")))
+    result = asyncio.run(worker.validation("u"))
+    assert result["status"]=="BUSY"
+    assert result["account_scope"]==worker.scope_key("u","a")

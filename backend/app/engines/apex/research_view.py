@@ -43,8 +43,6 @@ def summarize_report(report):
 def read_validation(path,db_path,owner,account):
     """One process-wide evaluation at a time, including abandoned HTTP requests."""
     from pathlib import Path
-    from .validate_cli import ReadOnlyJournal
-    from .validation_workflow import parse_plan,evaluate_runs
     if not path or not db_path:
         return blocked("NOT_CONFIGURED","SERVER_VALIDATION_DECLARATION_REQUIRED")
     if not _lock.acquire(blocking=False):
@@ -63,6 +61,8 @@ def read_validation(path,db_path,owner,account):
                 or any(not isinstance(r,str) or not 1<=len(r)<=128 for r in runs)
                 or len(set(runs))!=len(runs)):
             raise ValueError("invalid run list")
+        from .validate_cli import ReadOnlyJournal
+        from .validation_workflow import parse_plan,evaluate_runs
         plan = parse_plan(raw["plan"])
         return summarize_report(evaluate_runs(ReadOnlyJournal(db_path),runs,owner,account,plan))
     except (ValueError,KeyError,TypeError,OSError,ArithmeticError):

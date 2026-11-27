@@ -31,3 +31,23 @@ def test_scope_is_account_and_owner_specific():
 
 def test_unconfigured_validation_has_no_results():
     assert read_validation(None,None,"u","a")["status"]=="NOT_CONFIGURED"
+
+
+def test_invalid_declaration_is_rejected_before_replay_import(tmp_path):
+    import json
+    p = tmp_path/"plan.json"
+    p.write_text(json.dumps({"owner":"other","account":"a","plan":{},"runs":["r"]}))
+    assert read_validation(p,"unused","u","a")["status"]=="EVIDENCE_BLOCKED"
+    p.write_text(json.dumps({"owner":"u","account":"a","plan":{},"runs":["r","r"]}))
+    assert read_validation(p,"unused","u","a")["status"]=="EVIDENCE_BLOCKED"
+    p.write_bytes(b" "*262145)
+    assert read_validation(p,"unused","u","a")["status"]=="EVIDENCE_BLOCKED"
+
+
+def test_process_lock_does_not_queue_duplicate_replay():
+    from app.engines.apex import research_view as view
+    assert view._lock.acquire(blocking=False)
+    try:
+        assert read_validation("unused","unused","u","a")["status"]=="BUSY"
+    finally:
+        view._lock.release()
