@@ -1,0 +1,150 @@
+"""Restic-backed import of immutable Sterling recovery directories.
+
+No live database reads, deletion, pruning, or changes to execution controls.
+The caller supplies an already-consistent snapshot and encrypted scratch.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import subprocess
+import tempfile
+
+from app.core.backup_manifest import prove_restore, render_restore_proof
+
+_ID = re.compile(r"[0-9a-f]{64}")
+
+
+def _directory(path: Path) -> Path:
+    path = Path(path).absolute()
+    if path.resolve(strict=True) != path or not path.is_dir():
+        raise ValueError("Expected an existing absolute directory without symlinks")
+    return path
+
+
+def _disjoint(a: Path, b: Path) -> None:
+    if a == b or a in b.parents or b in a.parents:
+        raise ValueError("Source, repository and scratch must not overlap")
+
+
+def _inventory(root: Path) -> dict[str, tuple[str, int, str]]:
+    """Hash all regular files, retain empty directory names, reject special files."""
+    root = _directory(root)
+    device = root.stat().st_dev
+    result = {}
+    for p in sorted(root.rglob("*")):
+        before = p.lstat()
+        name = p.relative_to(root).as_posix()
+        if before.st_dev != device:
+            raise ValueError(f"Nested filesystem: {name}")
+        if stat.S_ISDIR(before.st_mode):
+            result[name] = ("directory", 0, "")
+            continue
+        if not stat.S_ISREG(before.st_mode):
+            raise ValueError(f"Non-regular backup member: {name}")
+        digest = hashlib.sha256()
+        fd = os.open(p, os.O_RDONLY | os.O_NOFOLLOW)
+        with os.fdopen(fd, "rb") as source:
+            opened = os.fstat(source.fileno())
+            if (opened.st_dev, opened.st_ino) != (before.st_dev, before.st_ino):
+                raise ValueError(f"Backup member replaced: {name}")
+            for chunk in iter(lambda: source.read(1024 * 1024), b""):
+                digest.update(chunk)
+            after = os.fstat(source.fileno())
+        if (before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (
+            after.st_size, after.st_mtime_ns, after.st_ctime_ns
+        ):
+            raise ValueError(f"Backup member changed: {name}")
+        result[name] = ("file", before.st_size, digest.hexdigest())
+    return result
+
+
+def _restic(repository: Path, password_file: Path, *args: str) -> str:
+    env = os.environ.copy()
+    # Explicit arguments prevent inherited repository/password selection.
+    for key in ("RESTIC_REPOSITORY", "RESTIC_REPOSITORY_FILE",
+                "RESTIC_PASSWORD", "RESTIC_PASSWORD_COMMAND", "RESTIC_PASSWORD_FILE"):
+        env.pop(key, None)
+    result = subprocess.run(
+        ["restic", "--repo", str(repository), "--password-file",
+         str(password_file), *args],
+        env=env, text=True, capture_output=True, check=False,
+    )
+    if result.returncode:
+        raise RuntimeError(f"Restic {args[0]} failed (exit {result.returncode})")
+    return result.stdout
+
+
+def _proof(source: Path, scratch: Path) -> None:
+    with tempfile.TemporaryDirectory(prefix="proof-", dir=scratch) as temp:
+        proof = prove_restore(source, destination=Path(temp))
+        if not proof.passed or proof.failures:
+            raise RuntimeError(render_restore_proof(proof))
+
+
+def import_snapshot(source: Path, repository: Path, scratch: Path,
+                    password_file: Path) -> dict:
+    """Import and restore-check; never remove the source.
+
+    Caller must supply offline, immutable source and trusted private encrypted
+    scratch. Restic repository must already be initialized with format v2.
+    """
+    source, repository, scratch = map(_directory, (source, repository, scratch))
+    for a, b in ((source, repository), (source, scratch), (repository, scratch)):
+        _disjoint(a, b)
+    password_file = Path(password_file).absolute()
+    if (password_file.resolve(strict=True) != password_file
+            or not password_file.is_file()
+            or password_file.stat().st_uid != os.getuid()
+            or password_file.stat().st_mode & 0o077):
+        raise ValueError("Password file must be owned by the operator and private")
+    for path in (source, repository, scratch):
+        if password_file == path or path in password_file.parents:
+            raise ValueError("Password file must be outside backup and scratch trees")
+    if scratch.stat().st_uid != os.getuid() or scratch.stat().st_mode & 0o077:
+        raise ValueError("Scratch directory must be private")
+    if not (source / "manifest.json").is_file():
+        raise ValueError("Sterling manifest missing")
+
+    config = json.loads(_restic(repository, password_file, "cat", "config"))
+    if config.get("version") != 2:
+        raise ValueError("Restic format v2 required for compression")
+    before = _inventory(source)
+    _proof(source, scratch)
+
+    output = _restic(repository, password_file, "backup", "--json", "--force",
+                     "--tag", "sterling-recovery", "--", str(source))
+    summaries = [item for item in map(json.loads, output.splitlines())
+                 if item.get("message_type") == "summary"]
+    if len(summaries) != 1:
+        raise RuntimeError("Restic did not return a unique snapshot summary")
+    short_id = summaries[0].get("snapshot_id", "")
+    if not re.fullmatch(r"[0-9a-f]{8,64}", short_id):
+        raise RuntimeError("Restic snapshot identity unavailable")
+    snapshots = json.loads(_restic(repository, password_file,
+                                   "snapshots", "--json", short_id))
+    if len(snapshots) != 1 or not _ID.fullmatch(snapshots[0].get("id", "")):
+        raise RuntimeError("Restic snapshot identity ambiguous")
+    snapshot_id = snapshots[0]["id"]
+    if snapshots[0].get("paths") != [str(source)]:
+        raise RuntimeError("Unexpected Restic source path")
+    with tempfile.TemporaryDirectory(prefix="restore-", dir=scratch) as temp:
+        _restic(repository, password_file, "restore", snapshot_id, "--target", temp)
+        restored = Path(temp) / source.relative_to("/")
+        if _inventory(restored) != before:
+            raise RuntimeError("Restored content differs from source")
+        _proof(restored, scratch)
+    if _inventory(source) != before:
+        raise RuntimeError("Original snapshot changed during import")
+    return {
+        "snapshot_id": snapshot_id,
+        "backup_id": source.name,
+        "logical_bytes": sum(size for _, size, _ in before.values()),
+        "restore_verified": True,
+        "source_retained": True,
+        "physical_bytes_added": summaries[0].get("data_added_packed"),
+    }
