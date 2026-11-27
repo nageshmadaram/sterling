@@ -202,3 +202,45 @@ def test_release_rechecks_storage_health_before_writing_normal(tmp_path, monkeyp
     with pytest.raises(SafeModeError, match="new storage fault"):
         svc.release(operator_ack=True)
     assert svc.path.read_bytes() == original
+
+
+def test_revision_compare_occurs_inside_transition_lock(tmp_path):
+    from app.services.safe_mode import SafeModeError
+
+    svc = SafeModeService(tmp_path / "safe.json")
+    svc.engage(trigger=SafeModeTrigger.OPERATOR)
+    observed, revision = svc.read_with_revision()
+    assert observed.active and revision
+    svc.engage(trigger=SafeModeTrigger.PROTECTION_FAILURE)
+    saved = svc.path.read_bytes()
+    with pytest.raises(SafeModeError, match="changed"):
+        svc.release(operator_ack=True, expected_revision=revision)
+    assert svc.path.read_bytes() == saved
+    assert SafeModeTrigger.PROTECTION_FAILURE in svc.read().triggers
+
+
+def test_missing_revision_cannot_overwrite_concurrent_initialization(tmp_path):
+    from app.services.safe_mode import SafeModeError
+
+    svc = SafeModeService(tmp_path / "safe.json")
+    _, revision = svc.read_with_revision()
+    assert revision == "missing"
+    svc.engage(trigger=SafeModeTrigger.OPERATOR)
+    with pytest.raises(SafeModeError, match="changed"):
+        svc.initialise(operator_ack=True, expected_revision=revision)
+    assert svc.read().active
+
+
+def test_read_with_revision_does_not_issue_token_for_changed_file(tmp_path, monkeypatch):
+    svc = SafeModeService(tmp_path / "safe.json")
+    svc.engage(trigger=SafeModeTrigger.OPERATOR)
+    original = svc.read
+
+    def read_with_new_file():
+        state = original()
+        svc.path.write_text('{"state":"SAFE_MODE","triggers":["PROTECTION_FAILURE"]}')
+        return state
+
+    monkeypatch.setattr(svc, "read", read_with_new_file)
+    _, revision = svc.read_with_revision()
+    assert revision is None
