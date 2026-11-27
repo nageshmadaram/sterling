@@ -393,7 +393,7 @@ class TestResumeSafeMode:
 
     def _resume(self, service, **overrides):
         kwargs = dict(actor="owner", confirm=lr.RESUME_CONFIRMATION, reason="checked the book",
-                      acknowledge_investigation=False, service=service)
+                      acknowledge_investigation=False, expected_revision=service.file_revision(), service=service)
         kwargs.update(overrides)
         return lr.resume_safe_mode(**kwargs)
 
@@ -541,7 +541,8 @@ class TestOpsApi:
 
     def _body(self, **overrides):
         body = {"confirm": lr.RESUME_CONFIRMATION, "reason": "owner checked",
-                "acknowledge_investigation": False}
+                "acknowledge_investigation": False,
+                "state_revision": lr._safe_mode_service().file_revision()}
         body.update(overrides)
         return body
 
@@ -553,6 +554,20 @@ class TestOpsApi:
         assert response.status_code == 200
         assert response.json()["state"] == SAFE_MODE
         assert response.json()["confirmation_phrase"] == lr.RESUME_CONFIRMATION
+
+    def test_resume_rejects_stale_or_missing_review_revision(self, client, safe_file):
+        svc = SafeModeService(safe_file)
+        svc.engage(trigger=SafeModeTrigger.OPERATOR)
+        reviewed = client.get("/api/v1/ops/safe-mode").json()["state_revision"]
+        svc.engage(trigger=SafeModeTrigger.STORAGE_UNAVAILABLE)
+        for revision in (reviewed, None):
+            response = client.post(
+                "/api/v1/ops/safe-mode/resume",
+                json=self._body(state_revision=revision, acknowledge_investigation=True),
+            )
+            assert response.status_code == 409
+            assert svc.read().active
+            assert SafeModeTrigger.STORAGE_UNAVAILABLE in svc.read().triggers
 
     def test_resume_lifts_an_operator_safe_mode(self, client, safe_file):
         SafeModeService(safe_file).engage(trigger=SafeModeTrigger.OPERATOR, reason="hold")
