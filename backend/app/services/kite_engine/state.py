@@ -230,6 +230,18 @@ class BreakerStorageError(RuntimeError):
     """The drawdown safety state could not be read or durably saved."""
 
 
+def _validate_permissive_breaker_state(peak: float, equity: float, saved_state: str) -> None:
+    """A permissive record must agree with the drawdown at its saved equity.
+
+    HALT and RESET are sticky operator latches, so recovered equity is valid
+    for those states. Never infer clearance from recovery of a latched record.
+    """
+    if saved_state in {"clear", "warning"}:
+        probe = DrawdownCircuitBreaker(CircuitBreakerConfig(), peak)
+        if probe.update(equity).value != saved_state:
+            raise ValueError("saved drawdown state contradicts recorded equity")
+
+
 def _load_breaker(uid: str, portfolio_value: float, *,
                   require_existing: bool = False) -> tuple[DrawdownCircuitBreaker, str | None]:
     # Only an ABSENT record may initialize a new peak. Corrupt or unreadable
@@ -257,6 +269,7 @@ def _load_breaker(uid: str, portfolio_value: float, *,
                 raise ValueError("invalid saved drawdown equity or peak")
             if saved_state not in {"clear", "warning", "halt", "reset"}:
                 raise ValueError("unknown saved drawdown state")
+            _validate_permissive_breaker_state(saved, observed, saved_state)
             # Return the actual saved peak. update() must observe and persist a
             # new high; pre-promoting it here would hide the change.
             peak = saved
@@ -410,6 +423,7 @@ def drawdown_status(uid: str) -> dict:
         if (not isfinite(peak) or not isfinite(equity)
                 or equity <= 0 or peak < equity):
             raise ValueError("invalid saved breaker values")
+        _validate_permissive_breaker_state(peak, equity, rec["state"])
         return {**rec, **thresholds, "storage_ok": True}
     except Exception as exc:  # noqa: BLE001 - fail honest in operator UI
         _logger.error("SuperTrend %s: breaker diagnostic unreadable: %s", uid, exc)
