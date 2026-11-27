@@ -615,3 +615,50 @@ def test_admin_reset_rejects_same_peak_changed_payload(uid, monkeypatch, replace
     assert state._breakers[uid].size_multiplier() == 0.0
     assert seen == [uid]
     assert json.loads(original(key)) == replacement
+
+
+@pytest.mark.parametrize(("saved_state", "saved_equity"), [
+    ("clear", 950_000.0),       # warning threshold
+    ("clear", 900_000.0),       # halt threshold
+    ("clear", 800_000.0),       # reset threshold
+    ("warning", 900_000.0),     # halt threshold
+    ("warning", 800_000.0),     # reset threshold
+    ("warning", 1_000_000.0),   # contradictory but more restrictive
+])
+def test_inconsistent_permissive_breaker_is_unknown_and_blocks_recovery(
+    uid, monkeypatch, saved_state, saved_equity,
+):
+    from app.services.simulation import halt
+    seen = []
+    monkeypatch.setattr(halt, "engage_kill_switch", lambda user, reason: seen.append(user))
+    key = f"kite_engine_drawdown_{uid}"
+    raw = json.dumps({"peak": 1_000_000.0, "equity": saved_equity,
+                      "state": saved_state, "updated_ms": 123})
+    db.set_config_strict(key, raw)
+    _restart(uid)
+
+    status = state.drawdown_status(uid)
+    assert status["state"] == "unknown" and status["storage_ok"] is False
+    assert state.drawdown_multiplier(uid, 1_000_000.0) == (0.0, "storage_unavailable")
+    assert db.get_config_strict(key) == raw
+    assert uid not in state._breakers
+    assert seen == [uid]
+
+
+@pytest.mark.parametrize(("saved_state", "saved_equity", "expected"), [
+    ("clear", 1_000_000.0, (1.0, "clear")),
+    ("warning", 940_000.0, (1.0, "clear")),
+    ("halt", 880_000.0, (0.0, "reset")),
+    ("reset", 1_000_000.0, (0.0, "reset")),
+])
+def test_consistent_or_latched_breaker_preserves_existing_recovery_policy(
+    uid, saved_state, saved_equity, expected,
+):
+    db.set_config_strict(f"kite_engine_drawdown_{uid}", json.dumps({
+        "peak": 1_000_000.0, "equity": saved_equity,
+        "state": saved_state, "updated_ms": 123,
+    }))
+    _restart(uid)
+    status = state.drawdown_status(uid)
+    assert status["state"] == saved_state and status["storage_ok"] is True
+    assert state.drawdown_multiplier(uid, 1_000_000.0) == expected
