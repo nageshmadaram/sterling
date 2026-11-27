@@ -521,3 +521,15 @@ def execution_attribution(account_id: str, start_day: str, end_day: str,
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=503, detail="Execution attribution unavailable") from exc
+
+
+@router.get("/lanes/inventory-reconciliation")
+def inventory_reconciliation(account_id: str, user: UserContext = Depends(get_current_user)) -> dict:
+    """Owner/view scoped recorded inventory and capital commitment diagnostics."""
+    from app.services.strategy_inventory_reconciliation import build_inventory_report
+    try:
+        return build_inventory_report(user.user_id, account_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Inventory reconciliation unavailable") from exc

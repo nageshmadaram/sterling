@@ -6,7 +6,7 @@
     "869": "e0d22c8d0382ea2f2c426d4dd14c40b756002491",
     "870": "1b8cf812bd00e64dd276da7ceaf2bc236795b730",
     "871": "cbc368cf61ee936a6c6e896cd0475a95145a62ac",
-    "872": "3ca6319f266be51b82d2f9d9b18fca03c45b12ab"
+    "872": "5e6d40d8b69f6e3ae85ef8fd85bf5c6f39f5d5e2"
   },
   "source_paths": [
     {
@@ -196,38 +196,43 @@
     },
     {
       "path": "backend/app/api/v1/endpoints/lanes.py",
-      "sha": "7ae450178c53cf4231030a22571aa9dab63f4b93",
-      "source": "3ca6319f266be51b82d2f9d9b18fca03c45b12ab"
+      "sha": "d8a6cc74730a486d173582d93532d31ffc22f770",
+      "source": "5e6d40d8b69f6e3ae85ef8fd85bf5c6f39f5d5e2"
     },
     {
       "path": "backend/app/services/db.py",
       "sha": "fc08e8d4bc5745518d150dd73dcb704707b4b224",
-      "source": "3ca6319f266be51b82d2f9d9b18fca03c45b12ab"
+      "source": "5e6d40d8b69f6e3ae85ef8fd85bf5c6f39f5d5e2"
     },
     {
       "path": "backend/app/services/execution_service.py",
       "sha": "87871eb0f8cffcb1318bcf30a6e9c4db84ee7774",
-      "source": "3ca6319f266be51b82d2f9d9b18fca03c45b12ab"
+      "source": "5e6d40d8b69f6e3ae85ef8fd85bf5c6f39f5d5e2"
     },
     {
       "path": "backend/app/services/strategy_execution_attempts.py",
       "sha": "cfd9ff003823f8cfcc379128527507db4b3ba987",
-      "source": "3ca6319f266be51b82d2f9d9b18fca03c45b12ab"
+      "source": "5e6d40d8b69f6e3ae85ef8fd85bf5c6f39f5d5e2"
     },
     {
       "path": "backend/app/services/strategy_execution_attribution.py",
       "sha": "1b4a53a639a78bf14d3695832f6231797b0056ff",
-      "source": "3ca6319f266be51b82d2f9d9b18fca03c45b12ab"
+      "source": "5e6d40d8b69f6e3ae85ef8fd85bf5c6f39f5d5e2"
     },
     {
       "path": "backend/tests/services/test_strategy_execution_attribution.py",
       "sha": "46e30f9fcfdf3a31fd78ea503d2b0c2b3960303b",
-      "source": "3ca6319f266be51b82d2f9d9b18fca03c45b12ab"
+      "source": "5e6d40d8b69f6e3ae85ef8fd85bf5c6f39f5d5e2"
     },
     {
       "path": "docs/qa/2026-11-27/strategy-execution-attribution.md",
       "sha": "d4409c4c98efd83ef7739fb48c83a597d65b8a2a",
-      "source": "3ca6319f266be51b82d2f9d9b18fca03c45b12ab"
+      "source": "5e6d40d8b69f6e3ae85ef8fd85bf5c6f39f5d5e2"
+    },
+    {
+      "path": "backend/app/services/strategy_inventory_reconciliation.py",
+      "sha": "023dec9aaf6b50c5de5212fe05c0a3037424883a",
+      "source": "5e6d40d8b69f6e3ae85ef8fd85bf5c6f39f5d5e2"
     }
   ],
   "overlap": "docs/ai/pending-tracking-updates.md",
