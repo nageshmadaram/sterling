@@ -15,6 +15,7 @@ from app.engines.ema_trend.contracts import Action, Campaign, Setup
 from app.engines.ema_trend.instruments import contract,entry_expiry_block
 from app.engines.ema_trend.sizing import size_plan, used_campaign_risk
 from app.engines.ema_trend.state_machine import apply_fill, finalize_entry, make_action
+from app.core.quantities import exact_quantity
 from app.services.execution_service import CanonicalExecutionService, ExecutionRequest, RiskApproval, ExposureEffect
 from app.services.kite_engine import fill_ledger, order_journal
 from app.services.simulation.identity import sim_uid, sim_account_id
@@ -401,8 +402,11 @@ async def reconcile_action(uid: str, action_id: str, *, client=None):
     for field,expected in (("exchange",ex),("tradingsymbol",symbol),("product",c.product),("transaction_type",action.side)):
         if observation.get(field) != expected:
             raise ValueError("VIRTUAL_ORDER_IDENTITY_MISMATCH")
-    qty,average = int(observation.get("filled_quantity",0)),D(observation.get("average_price",0))
+    qty=exact_quantity(observation.get("filled_quantity"))
+    average=D(observation.get("average_price"))
     status = str(observation["status"]).upper()
+    if qty is None or not average.is_finite() or average<0 or (qty>0 and average<=0):
+        raise ValueError("VIRTUAL_FILL_EVIDENCE_INVALID")
     if qty%c.lot_size:
         raise ValueError("VIRTUAL_FILL_QUANTITY_NOT_WHOLE_LOTS")
     if qty>action.quantity or qty<int(row["projected_quantity"]):
@@ -414,21 +418,37 @@ async def reconcile_action(uid: str, action_id: str, *, client=None):
     # Public Kite-shaped trades strip _sim charges/timestamps. The concrete
     # virtual ledger is the authoritative source for these modelled facts.
     trades=client.ledger.trades(repo.owner(uid),order_id=row["order_id"])
-    if sum(int(t["quantity"]) for t in trades)!=qty:
+    trade_quantities=[exact_quantity(t.get("quantity")) for t in trades]
+    if any(not q for q in trade_quantities) or sum(trade_quantities)!=qty:
         raise ValueError("VIRTUAL_TRADE_FILL_RECONCILIATION_REQUIRED")
-    fees=sum((D((t.get("_sim") or {}).get("charges",{}).get("total",0)) for t in trades),D(0))
+    trade_fees=[D((t.get("_sim") or {}).get("charges",{}).get("total")) for t in trades]
+    if any(not amount.is_finite() or amount<0 for amount in trade_fees):
+        raise ValueError("VIRTUAL_TRADE_FEE_EVIDENCE_INVALID")
+    fees=sum(trade_fees,D(0))
     value=D(qty)*average
+    prior_fees=D(row["projected_fees"])
+    prior_value=D(row["projected_value"])
     delta=qty-int(row["projected_quantity"])
+    if (not prior_value.is_finite() or not prior_fees.is_finite()
+            or prior_value<0 or prior_fees<0 or fees<prior_fees
+            or (delta==0 and (value!=prior_value or fees!=prior_fees))
+            or (delta>0 and value<=prior_value)):
+        raise ValueError("VIRTUAL_PROJECTED_WATERMARK_CONFLICT")
     old_net=c.realized_net
     if qty:
-        fill_ledger.record(uid=c.uid,account_id=c.account_id,symbol=symbol,exchange=ex,side=action.side,
+        applied=fill_ledger.record(uid=c.uid,account_id=c.account_id,symbol=symbol,exchange=ex,side=action.side,
             order_id=row["order_id"],cumulative_quantity=qty,cumulative_value=float(value),source="entry" if action.side=="BUY" else "exit",
-            lot_size=c.lot_size,raw=observation)
-        fill_ledger.apply_fees(uid=c.uid,account_id=c.account_id,symbol=symbol,order_id=row["order_id"],
-            fees=float(fees),source="VIRTUAL_EXCHANGE_MODEL_NOT_BROKER_FEES",expected_quantity=qty)
+            lot_size=c.lot_size,raw=observation,reduce_only=action.side=="SELL")
+        if applied.reconciliation_required or applied.reason not in {"accepted","duplicate"}:
+            raise ValueError("VIRTUAL_SIGNED_LEDGER_RECONCILIATION_REQUIRED")
+        settled=fill_ledger.apply_fees(uid=c.uid,account_id=c.account_id,symbol=symbol,order_id=row["order_id"],
+            fees=float(fees),source="VIRTUAL_EXCHANGE_MODEL_NOT_BROKER_FEES",expected_quantity=qty,
+            expected_value=float(value))
+        if settled is None or settled.reconciliation_required:
+            raise ValueError("VIRTUAL_SIGNED_FEE_RECONCILIATION_REQUIRED")
     if delta:
         incremental_price=(value-D(row["projected_value"]))/delta
-        fee_delta=max(D(0),fees-D(row["projected_fees"]))
+        fee_delta=fees-prior_fees
         if action.kind=="ENTRY" and c.entry_filled_qty==0:
             first_fill_ms=min((int((t.get("_sim") or {}).get("fill_ms",repo.now_ms())) for t in trades),default=repo.now_ms())
             c.first_fill_ms=first_fill_ms

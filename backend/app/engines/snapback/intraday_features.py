@@ -125,24 +125,67 @@ def calculate_adx(
     return adx
 
 
+def verified_warmup_predecessor(earlier_ms: int, later_ms: int, interval_ms: int,
+                                exchange: str, cas_eligible: bool) -> bool:
+    """Two complete cash-market bars on the verified regular-session grid.
+
+    Across sessions only the final complete grid bar and first complete bar
+    of the next verified regular trading day may be adjacent. No filling of
+    missing bars and no arbitrary overnight gap tolerance.
+    """
+    from app.core.session_calendar import next_trading_session, CalendarUnavailable
+    from app.services.kite_engine.market_hours import session_phase, continuous_close
+    ist = timezone(timedelta(hours=5, minutes=30))
+    step = timedelta(milliseconds=interval_ms)
+    try:
+        earlier = datetime.fromtimestamp(earlier_ms/1000, ist)
+        later = datetime.fromtimestamp(later_ms/1000, ist)
+        def grid(end):
+            opened = end.replace(hour=9, minute=15, second=0, microsecond=0)
+            closed = datetime.combine(end.date(), continuous_close(
+                end.date(), exchange, cas_eligible=cas_eligible), ist)
+            elapsed = end-opened
+            return (elapsed >= step and elapsed % step == timedelta(0)
+                    and end <= closed
+                    and session_phase(end-step, exchange=exchange, cas_eligible=cas_eligible) == "continuous"
+                    and session_phase(end-timedelta(milliseconds=1), exchange=exchange,
+                                      cas_eligible=cas_eligible) == "continuous"), opened, closed
+        a, ao, ac = grid(earlier)
+        b, bo, bc = grid(later)
+        if not a or not b or earlier >= later:
+            return False
+        if earlier.date() == later.date():
+            return later-earlier == step
+        return (earlier == ao + ((ac-ao)//step)*step
+                and later == bo+step
+                and next_trading_session(earlier.date(), exchange) == later.date())
+    except (CalendarUnavailable, ValueError, TypeError, OverflowError, OSError, ZeroDivisionError):
+        return False
+
+
 def build_feature_snapshot(
     completed_bars: List[Dict[str, Any]],
     cfg: SnapbackConfig,
     *,
     min_warmup_bars: int = 30,
     period: int = 20,
+    warmup_exchange: str | None = None,
+    cash_cas_eligible: bool = False,
 ) -> Optional[FeatureSnapshot]:
     """Extract causal features from a sequence of completed bars.
 
-    Returns None if fewer than min_warmup_bars contiguous bars are provided.
+    Default: same-session contiguous history. An explicit cash exchange opts
+    into a separate research hypothesis over verified adjacent sessions,
+    with the canonical multi-session history cap (400 bars).
     """
     if len(completed_bars) < min_warmup_bars:
         return None
 
     ist = timezone(timedelta(hours=5, minutes=30))
     interval_ms = cfg.scalp_timeframe_minutes * 60_000
-    if interval_ms <= 0:
+    if interval_ms <= 0 or warmup_exchange not in (None,"NSE","BSE"):
         return None
+    needed = max(min_warmup_bars, period)
 
     def stamp(bar):
         value = bar["time"]
@@ -150,26 +193,40 @@ def build_feature_snapshot(
             raise ValueError("invalid timestamp")
         if not math.isfinite(value) or value <= 0:
             raise ValueError("invalid timestamp")
-        return int(value * 1000 if value < 1e11 else value)
+        milliseconds = value * 1000 if value < 1e11 else value
+        if int(milliseconds) != milliseconds:
+            raise ValueError("fractional timestamp")
+        return int(milliseconds)
 
     try:
         ts_ms = stamp(completed_bars[-1])
         day = datetime.fromtimestamp(ts_ms / 1000, ist).date()
         tail = []
         expected = ts_ms
+        later = None
         for bar in reversed(completed_bars):
             at = stamp(bar)
-            if at != expected or datetime.fromtimestamp(at / 1000, ist).date() != day:
+            if warmup_exchange is None:
+                if at != expected or datetime.fromtimestamp(at / 1000, ist).date() != day:
+                    break
+            elif later is not None and not verified_warmup_predecessor(
+                    at,later,interval_ms,warmup_exchange,cash_cas_eligible):
                 break
-            o, h, l, c = (float(bar[key]) for key in ("open", "high", "low", "close"))
+            raw = [bar[key] for key in ("open", "high", "low", "close")]
+            if any(isinstance(v,bool) for v in raw):
+                break
+            o, h, l, c = map(float,raw)
             if (not all(math.isfinite(v) and v > 0 for v in (o, h, l, c))
                     or l > min(o, c) or h < max(o, c)):
                 break
             tail.append((h, l, c))
             expected -= interval_ms
+            later = at
+            if warmup_exchange is not None and len(tail) >= max(needed,400):
+                break
     except (KeyError, TypeError, ValueError, OverflowError, OSError):
         return None
-    if len(tail) < max(min_warmup_bars, period):
+    if len(tail) < needed:
         return None
     highs, lows, closes = map(list, zip(*reversed(tail)))
 

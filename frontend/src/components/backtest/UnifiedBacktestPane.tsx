@@ -1,3 +1,4 @@
+import { ExecutionAttributionDashboard } from './ExecutionAttributionDashboard';
 import { BacktestPane } from '../kite/BacktestPane';
 import { EmaTrendBacktestPanel } from './EmaTrendBacktestPanel';
 import React, { useState, useMemo, useRef } from 'react';
@@ -85,16 +86,17 @@ export function BacktestOpenPositions({positions}: {positions:BacktestOpenPositi
 
 /** Native strategy research is the default. The older generic surrogate remains
  * explicitly available for comparative experiments, never silently substituted. */
-export function UnifiedBacktestPane() {
-  const [lane, setLane] = useState<'native' | 'proxy' | 'ema'>('native');
+export function UnifiedBacktestPane({showEvidence=true}:{showEvidence?:boolean} = {}) {
+  const [lane, setLane] = useState<'native' | 'proxy' | 'ema' | 'evidence'>('native');
   return <section aria-label="Strategy research" style={{display:'flex', flexDirection:'column', height:'100%', minHeight:0}}>
     <div role="group" aria-label="Research engine" style={{display:'flex', gap:8, flexWrap:'wrap', padding:8, flexShrink:0}}>
       <button type="button" className="sb-tool" aria-pressed={lane==='native'} onClick={()=>setLane('native')}>Native SuperTrend</button>
       <button type="button" className="sb-tool" aria-pressed={lane==='ema'} onClick={()=>setLane('ema')}>EMA Trend replay</button>
       <button type="button" className="sb-tool" aria-pressed={lane==='proxy'} onClick={()=>setLane('proxy')}>Generic SuperTrend proxy</button>
+      {showEvidence&&<button type="button" className="sb-tool" aria-pressed={lane==='evidence'} onClick={()=>setLane('evidence')}>Execution evidence</button>}
     </div>
     <div style={{flex:1, minHeight:0, overflow:'auto'}}>
-      {lane==='native' ? <BacktestPane/> : lane==='ema' ? <EmaTrendBacktestPanel onBack={()=>setLane('native')}/> : <GenericBacktestPane/>}
+      {lane==='native' ? <BacktestPane/> : lane==='ema' ? <EmaTrendBacktestPanel onBack={()=>setLane('native')}/> : lane==='evidence'&&showEvidence ? <ExecutionAttributionDashboard/> : <GenericBacktestPane/>}
     </div>
   </section>;
 }

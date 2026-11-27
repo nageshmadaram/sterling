@@ -94,6 +94,7 @@ export function TradingModeControls() {
   const [feedback, setFeedback] = useState<string | null>(null);
   const [resumeReason, setResumeReason] = useState('');
   const [resumeAck, setResumeAck] = useState(false);
+  const [resumeRevision, setResumeRevision] = useState<string | null>(null);
 
   const active = data?.accounts?.find((a) => a.id === data.active_id)
     ?? data?.accounts?.find((a) => a.is_active);
@@ -108,6 +109,7 @@ export function TradingModeControls() {
 
   const live = liveResult?.available ? liveResult.status : null;
   const engaged = safeModeEngaged(live);
+  const resumeReviewCurrent = engaged === true && !!resumeRevision && live?.safeMode.stateRevision === resumeRevision;
   const recoveryBlocked = recoveryNeedsAttention(live);
 
   const sessionChip: { tone: Tone; text: string } = !accountKnown
@@ -189,8 +191,8 @@ export function TradingModeControls() {
 
   const handleResume = () => {
     const reason = resumeReason.trim();
-    if (!reason) return;
-    resumeSafeMode.mutate({ reason, acknowledgeInvestigation: resumeAck }, {
+    if (reason.length < 3 || !resumeRevision || !resumeReviewCurrent || (live?.safeMode.requiresAck && !resumeAck)) return;
+    resumeSafeMode.mutate({ reason, acknowledgeInvestigation: resumeAck, stateRevision: resumeRevision }, {
       onSuccess: () => { setConfirm(null); setResumeReason(''); setResumeAck(false); },
     });
   };
@@ -244,8 +246,13 @@ export function TradingModeControls() {
             {sim ? null : (
               <button
                 type="button"
-                onClick={() => setConfirm('resume')}
-                disabled={resumeSafeMode.isPending}
+                onClick={() => {
+                   setResumeRevision(live?.safeMode.stateRevision ?? null);
+                   setResumeReason('');
+                   setResumeAck(false);
+                   setConfirm('resume');
+                 }}
+                disabled={resumeSafeMode.isPending || !live?.safeMode.stateRevision}
                 style={{ flexShrink: 0, minHeight: 30, padding: '0 12px', background: 'var(--k-bg)', border: '1px solid #9b1c1c', color: '#9b1c1c', borderRadius: 6, fontSize: 11, fontWeight: 700, cursor: 'pointer' }}
               >
                 {resumeSafeMode.isPending ? 'Resuming…' : 'Resume trading'}
@@ -400,11 +407,12 @@ export function TradingModeControls() {
         <ConfirmModal
           title="Resume trading" accent="var(--k-red-brick)" busy={resumeSafeMode.isPending}
           confirmLabel={resumeSafeMode.isPending ? 'Resuming…' : 'Confirm resume'}
-          disabled={resumeReason.trim().length < 3 || (live?.safeMode.requiresAck === true && !resumeAck)}
+          disabled={!resumeReviewCurrent || resumeReason.trim().length < 3 || (live?.safeMode.requiresAck === true && !resumeAck)}
           onCancel={() => setConfirm(null)} onConfirm={handleResume}
           body={
             <>
-              <div>Turns safe mode off so new trades can open. Fix the cause first.</div>
+              <div>Clears safe mode only. All other entry restrictions still apply. Fix the cause first.</div>
+              {!resumeReviewCurrent && <div role="alert">Safety state changed or is unavailable. Close this dialog and review the latest status before resuming.</div>}
               <input
                 aria-label="Reason for resuming"
                 value={resumeReason}

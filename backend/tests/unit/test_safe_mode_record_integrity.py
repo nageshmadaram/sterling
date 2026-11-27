@@ -1,0 +1,246 @@
+"""Malformed or contradictory safety files must never authorize new exposure."""
+import json
+
+import pytest
+
+from app.services.safe_mode import NORMAL, SAFE_MODE, SafeModeService, SafeModeTrigger
+
+
+@pytest.fixture(autouse=True)
+def no_database_overlay(monkeypatch):
+    from app.services import db
+    monkeypatch.setattr(db, "storage_fault", lambda: {})
+
+
+@pytest.mark.parametrize("blob", [
+    None, [], 42, "NORMAL",
+    {"state": NORMAL, "triggers": [SafeModeTrigger.STORAGE_UNAVAILABLE]},
+    {"state": NORMAL, "triggers": "OPERATOR"},
+    {"state": NORMAL, "triggers": None},
+    {"state": NORMAL, "triggers": [123]},
+    {"state": NORMAL, "triggers": ["UNKNOWN_TRIGGER"]},
+    {"state": NORMAL, "reason": ["not a string"]},
+    {"state": NORMAL, "updated_at": 0},
+    {"state": NORMAL, "runtime_sha": {}},
+    {"state": NORMAL, "entered_at": False},
+])
+def test_malformed_or_contradictory_state_fails_closed(tmp_path, blob):
+    path = tmp_path / "safe.json"
+    path.write_text(json.dumps(blob), encoding="utf-8")
+    svc = SafeModeService(path)
+    result = svc.read()
+    assert result.state == SAFE_MODE
+    assert SafeModeTrigger.SAFETY_STATE_UNAVAILABLE in result.triggers
+    assert not svc.may_open_new_exposure()
+    assert result.may_manage_existing_exposure
+
+
+@pytest.mark.parametrize("raw", [b"\xff\xfe", b"{truncated", b"[" * 2000 + b"]" * 2000])
+def test_unreadable_file_fails_closed(tmp_path, raw):
+    path = tmp_path / "safe.json"
+    path.write_bytes(raw)
+    assert not SafeModeService(path).may_open_new_exposure()
+
+
+def test_valid_legacy_normal_remains_compatible(tmp_path):
+    path = tmp_path / "safe.json"
+    path.write_text(json.dumps({"state": NORMAL}), encoding="utf-8")
+    assert SafeModeService(path).may_open_new_exposure()
+
+
+def test_valid_halt_preserves_known_trigger(tmp_path):
+    path = tmp_path / "safe.json"
+    path.write_text(json.dumps({"state": SAFE_MODE, "triggers": [
+        SafeModeTrigger.STORAGE_UNAVAILABLE
+    ]}), encoding="utf-8")
+    result = SafeModeService(path).read()
+    assert result.active
+    assert result.triggers == (SafeModeTrigger.STORAGE_UNAVAILABLE,)
+    assert result.may_manage_existing_exposure
+
+
+def test_transitions_hold_exclusive_lock_through_write(tmp_path, monkeypatch):
+    import fcntl
+
+    path = tmp_path / "safe.json"
+    svc = SafeModeService(path)
+    original = svc._write
+    checked = []
+
+    def write(state):
+        with path.with_name(path.name + ".lock").open("rb") as contender:
+            with pytest.raises(BlockingIOError):
+                fcntl.flock(contender, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        checked.append(state.state)
+        original(state)
+
+    monkeypatch.setattr(svc, "_write", write)
+    svc.initialise(operator_ack=True)
+    svc.engage(trigger=SafeModeTrigger.OPERATOR)
+    svc.release()
+    assert checked == [NORMAL, SAFE_MODE, NORMAL]
+
+
+def test_concurrent_engagement_preserves_all_triggers(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    path = tmp_path / "safe.json"
+    svc = SafeModeService(path)
+    svc.initialise(operator_ack=True)
+    triggers = [SafeModeTrigger.STORAGE_UNAVAILABLE,
+                SafeModeTrigger.UNKNOWN_BROKER_EXPOSURE,
+                SafeModeTrigger.PROTECTION_FAILURE,
+                SafeModeTrigger.OPERATOR]
+    barrier = Barrier(len(triggers))
+
+    def engage(trigger):
+        barrier.wait(timeout=10)
+        SafeModeService(path).engage(trigger=trigger)
+
+    with ThreadPoolExecutor(max_workers=len(triggers)) as pool:
+        list(pool.map(engage, triggers))
+    result = svc.read()
+    assert result.active
+    assert set(result.triggers) == set(triggers)
+    assert not list(tmp_path.glob("*.staging"))
+
+
+def test_failed_replace_keeps_previous_safety_record(tmp_path, monkeypatch):
+    import os
+
+    path = tmp_path / "safe.json"
+    svc = SafeModeService(path)
+    svc.engage(trigger=SafeModeTrigger.STORAGE_UNAVAILABLE)
+    before = path.read_bytes()
+
+    def fail_replace(*args):
+        raise OSError("simulated rename failure")
+
+    monkeypatch.setattr(os, "replace", fail_replace)
+    with pytest.raises(OSError, match="simulated rename failure"):
+        svc.release(operator_ack=True)
+    assert path.read_bytes() == before
+    assert svc.read().active
+    assert not list(tmp_path.glob("*.staging"))
+
+
+def test_atomic_write_syncs_file_before_directory(tmp_path, monkeypatch):
+    import os
+    import stat
+
+    original = os.fsync
+    syncs = []
+
+    def observe(fd):
+        mode = os.fstat(fd).st_mode
+        syncs.append("directory" if stat.S_ISDIR(mode) else "file")
+        original(fd)
+
+    monkeypatch.setattr(os, "fsync", observe)
+    SafeModeService(tmp_path / "safe.json").initialise(operator_ack=True)
+    assert syncs == ["file", "directory"]
+
+
+@pytest.mark.parametrize("fault", [{"error": "disk unavailable"}, None, "invalid"])
+def test_storage_fault_or_invalid_health_never_allows_normal(tmp_path, monkeypatch, fault):
+    from app.services import db
+    from app.services.safe_mode import SafeModeError
+
+    path = tmp_path / "safe.json"
+    svc = SafeModeService(path)
+    svc.engage(trigger=SafeModeTrigger.OPERATOR)
+    before = path.read_bytes()
+    monkeypatch.setattr(db, "storage_fault", lambda: fault)
+
+    assert svc.read().active
+    assert SafeModeTrigger.STORAGE_UNAVAILABLE in svc.read().triggers
+    with pytest.raises(SafeModeError, match="refusing NORMAL"):
+        svc.release(operator_ack=True)
+    assert path.read_bytes() == before
+    missing = SafeModeService(tmp_path / "missing.json")
+    with pytest.raises(SafeModeError, match="refusing NORMAL"):
+        missing.initialise(operator_ack=True)
+    assert not missing.path.exists()
+
+    monkeypatch.setattr(db, "storage_fault", lambda: {})
+    assert svc.read().active
+    assert svc.release(operator_ack=True).state == NORMAL
+
+
+def test_storage_health_exception_blocks_normal_file_and_transitions(tmp_path, monkeypatch):
+    from app.services import db
+    from app.services.safe_mode import SafeModeError
+
+    svc = SafeModeService(tmp_path / "safe.json")
+    svc.initialise(operator_ack=True)
+    original = svc.path.read_bytes()
+
+    def broken_probe():
+        raise OSError("health authority inaccessible")
+
+    monkeypatch.setattr(db, "storage_fault", broken_probe)
+    state = svc.read()
+    assert state.active
+    assert SafeModeTrigger.STORAGE_UNAVAILABLE in state.triggers
+    assert not state.may_open_new_exposure
+    assert state.may_manage_existing_exposure
+    with pytest.raises(SafeModeError, match="health unreadable"):
+        svc.release(operator_ack=True)
+    assert svc.path.read_bytes() == original
+
+
+def test_release_rechecks_storage_health_before_writing_normal(tmp_path, monkeypatch):
+    from app.services import db
+    from app.services.safe_mode import SafeModeError
+
+    svc = SafeModeService(tmp_path / "safe.json")
+    svc.engage(trigger=SafeModeTrigger.OPERATOR)
+    original = svc.path.read_bytes()
+    observations = iter([{}, {"error": "new storage fault"}])
+    monkeypatch.setattr(db, "storage_fault", lambda: next(observations))
+    with pytest.raises(SafeModeError, match="new storage fault"):
+        svc.release(operator_ack=True)
+    assert svc.path.read_bytes() == original
+
+
+def test_revision_compare_occurs_inside_transition_lock(tmp_path):
+    from app.services.safe_mode import SafeModeError
+
+    svc = SafeModeService(tmp_path / "safe.json")
+    svc.engage(trigger=SafeModeTrigger.OPERATOR)
+    observed, revision = svc.read_with_revision()
+    assert observed.active and revision
+    svc.engage(trigger=SafeModeTrigger.PROTECTION_FAILURE)
+    saved = svc.path.read_bytes()
+    with pytest.raises(SafeModeError, match="changed"):
+        svc.release(operator_ack=True, expected_revision=revision)
+    assert svc.path.read_bytes() == saved
+    assert SafeModeTrigger.PROTECTION_FAILURE in svc.read().triggers
+
+
+def test_missing_revision_cannot_overwrite_concurrent_initialization(tmp_path):
+    from app.services.safe_mode import SafeModeError
+
+    svc = SafeModeService(tmp_path / "safe.json")
+    _, revision = svc.read_with_revision()
+    assert revision == "missing"
+    svc.engage(trigger=SafeModeTrigger.OPERATOR)
+    with pytest.raises(SafeModeError, match="changed"):
+        svc.initialise(operator_ack=True, expected_revision=revision)
+    assert svc.read().active
+
+
+def test_read_with_revision_does_not_issue_token_for_changed_file(tmp_path, monkeypatch):
+    svc = SafeModeService(tmp_path / "safe.json")
+    svc.engage(trigger=SafeModeTrigger.OPERATOR)
+    original = svc.read
+
+    def read_with_new_file():
+        state = original()
+        svc.path.write_text('{"state":"SAFE_MODE","triggers":["PROTECTION_FAILURE"]}')
+        return state
+
+    monkeypatch.setattr(svc, "read", read_with_new_file)
+    _, revision = svc.read_with_revision()
+    assert revision is None

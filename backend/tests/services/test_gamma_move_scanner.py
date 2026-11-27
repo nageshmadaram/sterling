@@ -215,7 +215,7 @@ def test_live_ticks_close_forming_bar_and_fire_reference_e1():
             "instrument_token": 111,
             "last_price": 102.0,
             "volume_traded": 210_000,
-            "exchange_timestamp": ts,
+            "exchange_timestamp": ts-1,
         },
         {
             "instrument_token": 222,

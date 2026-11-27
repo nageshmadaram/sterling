@@ -238,6 +238,11 @@ def _exit_bar(r, entry_i: int, want: int, longs, shorts, exit_mode: str, n: int,
     return int(exit_i), reason
 
 
+def _valid_replay_times(timestamps) -> bool:
+    return all(type(t) is int or isinstance(t,np.integer) for t in timestamps) and all(
+        0 < int(t) < 253402300799000 for t in timestamps)
+
+
 def _policy_exit_open(timestamps_ms, signal_i, entry_i, cfg, *, exchange, expiry, cash_signal):
     """Return a scheduled early-exit bar index, or None if the tape ends first.
 
@@ -254,7 +259,8 @@ def _policy_exit_open(timestamps_ms, signal_i, entry_i, cfg, *, exchange, expiry
     now = datetime.fromtimestamp(timestamps_ms[entry_i] / 1000, ist)
     signal = datetime.fromtimestamp(timestamps_ms[signal_i] / 1000, ist)
     minutes = policy.timeframe_minutes(cfg.horizon_mode, cfg.signal_timeframe_minutes)
-    if now.date() != signal.date() or timestamps_ms[entry_i] - timestamps_ms[signal_i] != minutes * 60000:
+    if (now.date() != signal.date()
+            or timestamps_ms[entry_i] - timestamps_ms[signal_i] != minutes * 60000):
         return None, "signal_not_contiguous"
     if not is_trading_session(now.date(), exchange):
         return None, "entry_not_trading_session"
@@ -365,8 +371,11 @@ def replay_premium_series(
             or not all(np.isfinite(x).all() for x in (o, h, l, c))
             or any(np.any(x <= 0) for x in (o, h, l, c))
             or np.any(l > np.minimum(o, c)) or np.any(h < np.maximum(o, c))
+            or not _valid_replay_times(timestamps_ms)
             or np.any(np.diff(timestamps_ms) <= 0)
-            or qty <= 0 or starting_capital <= 0):
+            or type(qty) is not int or qty <= 0
+            or isinstance(starting_capital,bool) or not np.isfinite(starting_capital)
+            or starting_capital <= 0):
         raise ValueError("invalid raw OHLC, timestamps, quantity or capital")
     trades: List[BacktestTrade] = []
     unresolved_positions: List[dict] = []
@@ -427,12 +436,12 @@ def replay_premium_series(
             exit_px = (min(float(o[exit_i]), level) if is_long
                        else max(float(o[exit_i]), level))
         elif reason == "series end":
-            exit_i, exit_px = n - 1, float(c[-1])
+            exit_i, exit_px = n - 1, float(o[-1])
             reason = "series-end mark (not a verified executable exit)"
         else:
             exit_i = exit_signal_i + 1
             if exit_i >= n:
-                exit_i, exit_px = n - 1, float(c[-1])
+                exit_i, exit_px = n - 1, float(o[-1])
                 reason = "series-end mark (not a verified executable exit)"
             else:
                 exit_px = float(o[exit_i])
@@ -514,9 +523,10 @@ def run_synthetic(
             or not all(np.isfinite(x).all() for x in (o, h, l, c))
             or any(np.any(x <= 0) for x in (o, h, l, c))
             or np.any(l > np.minimum(o, c)) or np.any(h < np.maximum(o, c))
+            or not _valid_replay_times(timestamps_ms)
             or np.any(np.diff(timestamps_ms) <= 0)
             or not np.isfinite([starting_capital, iv, dte_days, bars_per_day, moneyness_offset_pct]).all()
-            or qty <= 0 or starting_capital <= 0 or iv <= 0 or dte_days <= 0 or bars_per_day <= 0):
+            or type(qty) is not int or qty <= 0 or starting_capital <= 0 or iv <= 0 or dte_days <= 0 or bars_per_day <= 0):
         raise ValueError("invalid synthetic replay inputs")
     trades: List[BacktestTrade] = []
     unresolved_positions: List[dict] = []
@@ -566,7 +576,15 @@ def run_synthetic(
             if refusal:
                 i += 1
                 continue
-        last_valid_i = int(np.searchsorted(timestamps_ms, expiry_ms, side="right")) - 1
+        # Only complete bars ending by the modeled expiry may contribute
+        # intrabar extrema or closing signals. A bar starting at/before the
+        # expiry is not automatically a valid completed observation.
+        interval_ms = int(375*60_000/bars_per_day)
+        last_valid_i = int(np.searchsorted(timestamps_ms, expiry_ms-interval_ms, side="right")) - 1
+        if last_valid_i < entry_i:
+            rejections["model_horizon_below_replay_resolution"] = rejections.get("model_horizon_below_replay_resolution",0)+1
+            i += 1
+            continue
         last_valid_i = min(last_valid_i, n - 1)
         if policy_i is not None and policy_i > last_valid_i:
             policy_i = None
@@ -586,7 +604,9 @@ def run_synthetic(
             exit_spot = min(float(o[exit_i]), level) if is_long else max(float(o[exit_i]), level)
         elif reason == "series end" or exit_signal_i + 1 > last_valid_i:
             exit_i = last_valid_i
-            exit_spot = float(c[exit_i])
+            # Use the observed opening mark at its actual timestamp rather
+            # than valuing a later close as though it was known at the open.
+            exit_spot = float(o[exit_i])
             reason = "model horizon mark" if last_valid_i < n - 1 else "series-end mark"
         else:
             exit_i = exit_signal_i + 1

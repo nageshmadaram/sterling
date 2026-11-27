@@ -436,7 +436,8 @@ async def _paper_poll_ticks(uid: str) -> list[dict]:
         tick = dict(q)
         tick["instrument_token"] = token
         if "volume_traded" not in tick:
-            tick["volume_traded"] = q.get("volume") or 0
+            # Preserve missing volume as unknown; zero is a valid observation.
+            tick["volume_traded"] = q.get("volume")
         out.append(tick)
     return out
 

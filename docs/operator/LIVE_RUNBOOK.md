@@ -95,7 +95,7 @@ To resume, fix the cause first, then either:
 
 ```bash
 ./sterlingctl safe status
-./sterlingctl safe off --ack      # your statement that you looked and it is resolved
+./sterlingctl safe off --ack --revision REVISION --reason "reviewed cause"
 ```
 
 or, as an administrator, the **Resume trading** button in the Kite trading

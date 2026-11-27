@@ -1,6 +1,6 @@
 /**
  * Resuming from safe mode must speak the backend's contract: the confirmation phrase
- * it names, a reason, and the investigation acknowledgement. A 404 on live-status must
+ * it names, a reason, the reviewed revision, and the investigation acknowledgement. A 404 on live-status must
  * read as "not available", never as "healthy".
  */
 import React from 'react';
@@ -23,26 +23,24 @@ function wrapper({ children }: { children: React.ReactNode }) {
 beforeEach(() => { get.mockReset(); post.mockReset(); });
 
 describe('useResumeSafeMode', () => {
-  it('sends the phrase the backend names, the reason and the acknowledgement', async () => {
-    get.mockResolvedValue({ confirmation_phrase: 'RESUME TRADING' });
+  it('sends the reviewed revision without substituting a freshly fetched one', async () => {
     post.mockResolvedValue({ resumed: true });
     const { result } = renderHook(() => useResumeSafeMode(), { wrapper });
     await act(async () => {
-      await result.current.mutateAsync({ reason: 'Stops re-placed', acknowledgeInvestigation: true });
+      await result.current.mutateAsync({ reason: 'Stops re-placed', acknowledgeInvestigation: true, stateRevision: 'reviewed' });
     });
     expect(post).toHaveBeenCalledWith('/api/v1/ops/safe-mode/resume', {
-      confirm: 'RESUME TRADING', reason: 'Stops re-placed', acknowledge_investigation: true,
+      confirm: 'RESUME TRADING', reason: 'Stops re-placed', acknowledge_investigation: true, state_revision: 'reviewed',
     });
+    expect(get).not.toHaveBeenCalled();
   });
 
-  it('falls back to the documented phrase when the detail read fails', async () => {
-    get.mockRejectedValue(new Error('boom'));
-    post.mockResolvedValue({});
+  it('refuses to submit without a reviewed revision', async () => {
     const { result } = renderHook(() => useResumeSafeMode(), { wrapper });
-    await act(async () => { await result.current.mutateAsync({ reason: 'Operator check' }); });
-    expect(post.mock.calls[0][1]).toEqual({
-      confirm: 'RESUME TRADING', reason: 'Operator check', acknowledge_investigation: false,
+    await act(async () => {
+      await expect(result.current.mutateAsync({ reason: 'Operator check', stateRevision: '' })).rejects.toThrow('Refresh and review');
     });
+    expect(post).not.toHaveBeenCalled();
   });
 });
 

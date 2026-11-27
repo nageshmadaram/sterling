@@ -104,16 +104,29 @@ def _dirty_outcome():
 
 
 class TestSafeModeBoot:
-    def test_a_missing_state_is_initialised_normal_when_provably_clean(self, safe_file):
+    def test_a_missing_state_requires_operator_even_when_provably_clean(self, safe_file):
         result = lr.initialise_safe_mode_if_clean(
             check=lambda: lr.CleanCheck(clean=True)
         )
 
-        assert result.action == "initialised"
-        assert result.state == NORMAL
-        assert safe_file.exists()
-        assert SafeModeService(safe_file).read().state == NORMAL
-        assert "initialised at boot" in SafeModeService(safe_file).read().reason
+        assert result.action == "operator_ack_required"
+        assert result.state == SAFE_MODE
+        assert not safe_file.exists()
+        assert SafeModeService(safe_file).read().active
+        assert SafeModeTrigger.SAFETY_STATE_UNAVAILABLE in result.triggers
+
+    def test_deleted_halt_is_not_reinitialised_after_restart(self, safe_file):
+        service = SafeModeService(safe_file)
+        service.engage(trigger=SafeModeTrigger.STORAGE_UNAVAILABLE)
+        safe_file.unlink()
+        restarted = SafeModeService(safe_file)
+        result = lr.initialise_safe_mode_if_clean(
+            restarted, check=lambda: lr.CleanCheck(clean=True)
+        )
+        assert result.action == "operator_ack_required"
+        assert result.trading_blocked
+        assert not safe_file.exists()
+        assert restarted.read().active
 
     def test_an_unclean_system_is_left_in_safe_mode_and_nothing_is_written(self, safe_file):
         result = lr.initialise_safe_mode_if_clean(
@@ -165,7 +178,7 @@ class TestSafeModeBoot:
         assert result.state == SAFE_MODE
         assert not safe_file.exists()
 
-    def test_the_retry_initialises_once_the_system_becomes_clean(self, safe_file, monkeypatch):
+    def test_the_retry_requires_operator_once_the_system_becomes_clean(self, safe_file, monkeypatch):
         verdicts = iter([
             lr.CleanCheck(clean=False, blockers=("1 unresolved intent",)),
             lr.CleanCheck(clean=True),
@@ -178,8 +191,9 @@ class TestSafeModeBoot:
 
         lr._retry_safe_mode_init()
 
-        assert lr._STATE.safe_mode_boot.action == "initialised"
-        assert SafeModeService(safe_file).read().state == NORMAL
+        assert lr._STATE.safe_mode_boot.action == "operator_ack_required"
+        assert not safe_file.exists()
+        assert SafeModeService(safe_file).read().active
 
     def test_the_retry_never_touches_an_operator_decision(self, safe_file, monkeypatch):
         service = SafeModeService(safe_file)
@@ -372,6 +386,12 @@ class TestProvablyClean:
 
 
 class TestResumeSafeMode:
+    @pytest.fixture(autouse=True)
+    def clean_recovery_probe(self, monkeypatch):
+        # These service tests isolate the resume transition; TestProvablyClean
+        # exercises the actual local stores separately.
+        monkeypatch.setattr(lr, "provably_clean", lambda: lr.CleanCheck(clean=True))
+
     def _engage(self, safe_file, trigger, reason="x"):
         service = SafeModeService(safe_file)
         service.engage(trigger=trigger, reason=reason)
@@ -379,7 +399,7 @@ class TestResumeSafeMode:
 
     def _resume(self, service, **overrides):
         kwargs = dict(actor="owner", confirm=lr.RESUME_CONFIRMATION, reason="checked the book",
-                      acknowledge_investigation=False, service=service)
+                      acknowledge_investigation=False, expected_revision=service.file_revision(), service=service)
         kwargs.update(overrides)
         return lr.resume_safe_mode(**kwargs)
 
@@ -462,6 +482,66 @@ class TestResumeSafeMode:
         assert result["resumed"] is True
         assert service.read().state == NORMAL
 
+    def test_missing_file_resume_storage_refusal_is_audited(self, safe_file, monkeypatch):
+        from app.services import db
+
+        service = SafeModeService(safe_file)
+        monkeypatch.setattr(db, "storage_fault", lambda: {"error": "disk unavailable"})
+        with pytest.raises(lr.SafeModeResumeRefused, match="refusing NORMAL"):
+            self._resume(service, acknowledge_investigation=True)
+        assert not safe_file.exists()
+        audit = (safe_file.parent / "safe_mode_audit.jsonl").read_text().splitlines()
+        assert json.loads(audit[-1])["event"] == "SAFE_MODE_RESUME_REFUSED"
+
+    def test_missing_file_resume_cannot_claim_success_after_concurrent_halt(self, safe_file, monkeypatch):
+        service = SafeModeService(safe_file)
+
+        def concurrent_engage(**kwargs):
+            return service.engage(trigger=SafeModeTrigger.STORAGE_UNAVAILABLE)
+
+        monkeypatch.setattr(service, "initialise", concurrent_engage)
+        with pytest.raises(lr.SafeModeResumeRefused, match="remains engaged"):
+            self._resume(service, acknowledge_investigation=True)
+        assert service.read().active
+        audit = (safe_file.parent / "safe_mode_audit.jsonl").read_text().splitlines()
+        assert json.loads(audit[-1])["event"] == "SAFE_MODE_RESUME_REFUSED"
+
+    @pytest.mark.parametrize("missing", [False, True])
+    def test_resume_refuses_unclean_local_state_even_with_ack(self, safe_file, monkeypatch, missing):
+        service = SafeModeService(safe_file)
+        if not missing:
+            service.engage(trigger=SafeModeTrigger.UNRESOLVED_ORDER)
+        before = safe_file.read_bytes() if not missing else None
+        monkeypatch.setattr(lr, "provably_clean", lambda: lr.CleanCheck(
+            clean=False, blockers=("unresolved journal intent",),
+            triggers=(SafeModeTrigger.UNRESOLVED_ORDER,),
+        ))
+        with pytest.raises(lr.SafeModeResumeRefused, match="local recovery checks failed"):
+            self._resume(service, acknowledge_investigation=True)
+        assert service.read().active
+        assert (safe_file.read_bytes() if safe_file.exists() else None) == before
+        audit = (safe_file.parent / "safe_mode_audit.jsonl").read_text().splitlines()
+        assert json.loads(audit[-1])["event"] == "SAFE_MODE_RESUME_REFUSED"
+
+    def test_resume_refuses_unavailable_local_recovery_probe(self, safe_file, monkeypatch):
+        service = self._engage(safe_file, SafeModeTrigger.OPERATOR)
+        def unavailable():
+            raise OSError("journal unavailable")
+        monkeypatch.setattr(lr, "provably_clean", unavailable)
+        with pytest.raises(lr.SafeModeResumeRefused, match="checks unavailable"):
+            self._resume(service)
+        assert service.read().active
+
+    def test_resume_refuses_revision_changed_during_local_checks(self, safe_file, monkeypatch):
+        service = self._engage(safe_file, SafeModeTrigger.OPERATOR)
+        def new_halt():
+            service.engage(trigger=SafeModeTrigger.PROTECTION_FAILURE)
+            return lr.CleanCheck(clean=True)
+        monkeypatch.setattr(lr, "provably_clean", new_halt)
+        with pytest.raises(lr.SafeModeResumeRefused, match="changed"):
+            self._resume(service, acknowledge_investigation=True)
+        assert SafeModeTrigger.PROTECTION_FAILURE in service.read().triggers
+
     def test_resuming_a_normal_system_is_a_recorded_noop(self, safe_file):
         service = SafeModeService(safe_file)
         service.initialise(operator_ack=True)
@@ -503,7 +583,8 @@ class TestOpsApi:
 
     def _body(self, **overrides):
         body = {"confirm": lr.RESUME_CONFIRMATION, "reason": "owner checked",
-                "acknowledge_investigation": False}
+                "acknowledge_investigation": False,
+                "state_revision": lr._safe_mode_service().file_revision()}
         body.update(overrides)
         return body
 
@@ -515,6 +596,20 @@ class TestOpsApi:
         assert response.status_code == 200
         assert response.json()["state"] == SAFE_MODE
         assert response.json()["confirmation_phrase"] == lr.RESUME_CONFIRMATION
+
+    def test_resume_rejects_stale_or_missing_review_revision(self, client, safe_file):
+        svc = SafeModeService(safe_file)
+        svc.engage(trigger=SafeModeTrigger.OPERATOR)
+        reviewed = client.get("/api/v1/ops/safe-mode").json()["state_revision"]
+        svc.engage(trigger=SafeModeTrigger.STORAGE_UNAVAILABLE)
+        for revision in (reviewed, None):
+            response = client.post(
+                "/api/v1/ops/safe-mode/resume",
+                json=self._body(state_revision=revision, acknowledge_investigation=True),
+            )
+            assert response.status_code == 409
+            assert svc.read().active
+            assert SafeModeTrigger.STORAGE_UNAVAILABLE in svc.read().triggers
 
     def test_resume_lifts_an_operator_safe_mode(self, client, safe_file):
         SafeModeService(safe_file).engage(trigger=SafeModeTrigger.OPERATOR, reason="hold")
@@ -1247,7 +1342,9 @@ class TestEntriesBecomeReachable:
         assert {"safe_mode", "recovery_required"} & set(cold.snapshot.blockers)
 
         boot = lr.initialise_safe_mode_if_clean(check=lambda: lr.CleanCheck(clean=True))
-        assert boot.state == NORMAL
+        assert boot.trading_blocked
+        # Simulate explicit operator enrollment on this isolated test machine.
+        SafeModeService(safe_file).initialise(operator_ack=True)
         await lr.run_recovery_cycle(service=_Service(), kite_accounts=registry)
         await lr.refresh_exposure_once(kite_accounts=registry)
 
@@ -1323,7 +1420,9 @@ class TestEntriesBecomeReachable:
         lr._STATE.booted_ms = int(time.time() * 1000) + 5_000
 
         boot = lr.initialise_safe_mode_if_clean(check=lambda: lr.CleanCheck(clean=True))
-        assert boot.state == NORMAL
+        assert boot.trading_blocked
+        # Simulate explicit operator enrollment on this isolated test machine.
+        SafeModeService(safe_file).initialise(operator_ack=True)
         await lr.run_recovery_cycle(service=_Service(), kite_accounts=registry)
         await lr.refresh_exposure_once(kite_accounts=registry)
 
@@ -1584,9 +1683,9 @@ class TestLifespanHooks:
         handles = lr.start_live_runtime()
 
         try:
-            assert safe_file.exists()
-            assert SafeModeService(safe_file).read().state == NORMAL
-            assert lr._STATE.safe_mode_boot.action == "initialised"
+            assert not safe_file.exists()
+            assert SafeModeService(safe_file).read().active
+            assert lr._STATE.safe_mode_boot.action == "operator_ack_required"
             assert {t.get_name() for t in handles.tasks} == {"live-recovery", "live-exposure"}
             assert all(not t.done() for t in handles.tasks)
         finally:
