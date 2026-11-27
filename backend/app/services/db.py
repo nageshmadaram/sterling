@@ -957,16 +957,19 @@ def init() -> bool:
 
 
 @contextmanager
-def _conn():
+def _conn(*, diagnostic: bool = False):
     _refuse_live_db_under_test()
     try:
-        c = sqlite3.connect(_DB_PATH, timeout=30.0)
+        c = sqlite3.connect(_DB_PATH, timeout=0.1 if diagnostic else 30.0)
     except Exception as exc:
         if is_storage_fault(exc):
             note_storage_failure(exc)
         raise
     c.row_factory = sqlite3.Row
-    _configure(c)
+    # Diagnostic writes run only against an already-initialized store. Do not
+    # renegotiate WAL or install the normal 15s writer wait on the return path.
+    if not diagnostic:
+        _configure(c)
     try:
         yield c
         c.commit()
@@ -998,6 +1001,15 @@ def connection():
     rolls back and re-raises on any exception inside the `with` block."""
     with _conn() as c:
         yield c
+
+
+@contextmanager
+def diagnostic_connection():
+    """Short lock-wait SQLite connection; otherwise normal fault handling."""
+    if not is_available():
+        raise RuntimeError("Diagnostic store unavailable")
+    with _conn(diagnostic=True) as conn:
+        yield conn
 
 
 def _mirror_position_upsert(pos_dict: dict) -> None:
