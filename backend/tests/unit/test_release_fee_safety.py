@@ -542,3 +542,30 @@ def test_late_gamma_journal_cannot_hide_terminal_receipt_conflict():
     with db.connection() as conn:
         conn.execute("UPDATE kite_order_intents SET state='CANCELLED' WHERE intent_key='gi'")
     assert fee_safety.admission_blocker("u","a")[0]=="broker_fees_unreadable"
+
+
+def test_new_signed_fill_freezes_product_across_restart_and_repeat():
+    import json
+    common=dict(account_id="a",uid="u",symbol="OPT",exchange="NFO",side="BUY",
+                order_id="o1",source="entry")
+    assert ledger.record(**common,cumulative_quantity=10,cumulative_value=1000,
+                         raw={"product":"NRML"}).accepted
+    db.init()
+    assert ledger.record(**common,cumulative_quantity=20,cumulative_value=2000).accepted
+    with db.connection() as conn:
+        rows=conn.execute("""SELECT product_identity,raw_json FROM kite_execution_increments
+            WHERE account_id='a' AND order_id='o1' ORDER BY cumulative_quantity""").fetchall()
+        assert [row["product_identity"] for row in rows]==["NRML","NRML"]
+        assert json.loads(rows[1]["raw_json"])=={}
+    conflict=ledger.record(**common,cumulative_quantity=20,cumulative_value=2000,
+                           raw={"product":"MIS"})
+    assert not conflict.accepted and conflict.reconciliation_required
+    with db.connection() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM kite_execution_increments").fetchone()[0]==2
+
+
+def test_unknown_signed_fill_product_is_not_imputed_on_restart():
+    fill()
+    db.init()
+    with db.connection() as conn:
+        assert conn.execute("SELECT product_identity FROM kite_execution_increments").fetchone()[0]==""
