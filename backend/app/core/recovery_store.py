@@ -232,7 +232,8 @@ def capture_snapshot(repository: Path, scratch: Path, password_file: Path, *,
                     raise ValueError("Report callback requires explicit database identity")
                 report_callback(backup.directory / required_db_name)
             # Receipt is informational; never substitutes for fresh restore.
-            write_receipt(repository, result, backup.manifest)
+            write_receipt(repository, {**result, "source_kind": "temporary_capture"},
+                          backup.manifest)
             shutil.rmtree(staging)
             result["source_retained"] = False
             result["temporary_capture_removed"] = True
@@ -288,7 +289,10 @@ def configured_recovery() -> tuple[Path, Path, Path] | None:
     keys = ("STERLING_RECOVERY_REPOSITORY", "STERLING_RECOVERY_SCRATCH",
             "STERLING_RECOVERY_PASSWORD_FILE")
     values = [os.environ.get(key, "").strip() for key in keys]
-    if not any(values):
+    required = os.environ.get("STERLING_RECOVERY_REQUIRED", "").strip().lower()
+    if required not in ("", "0", "false", "1", "true"):
+        raise ValueError("Invalid STERLING_RECOVERY_REQUIRED value")
+    if not any(values) and required not in ("1", "true"):
         return None
     if not all(values):
         raise ValueError("Incomplete deduplicated recovery configuration")
