@@ -76,3 +76,46 @@ def test_witness_is_key_scoped(tmp_path):
     witness.verify(tmp_path, "second", "other")
     with pytest.raises(ValueError, match="mismatch"):
         witness.verify(tmp_path, "second", "new")
+
+
+def test_restore_preflight_refuses_older_or_missing_witnessed_records(tmp_path):
+    root = tmp_path / "witness"
+    root.mkdir()
+    candidate = tmp_path / "candidate.db"
+    key = "kite_engine_drawdown_a"
+    marker = "kite_engine_breaker_initialized_a"
+    witness.enroll(root, key, "old")
+    witness.advance(root, key, "old", "new")
+    witness.enroll(root, "kite_engine_drawdown_never", None)
+    with sqlite3.connect(candidate) as conn:
+        conn.execute("CREATE TABLE system_config (key TEXT PRIMARY KEY,value TEXT)")
+        conn.executemany("INSERT INTO system_config VALUES (?,?)", [(key, "old"), (marker, "1")])
+    before = candidate.read_bytes()
+    with pytest.raises(ValueError, match="mismatch"):
+        witness.verify_restore_candidate(candidate, root)
+    assert candidate.read_bytes() == before
+
+    with sqlite3.connect(candidate) as conn:
+        conn.execute("DELETE FROM system_config")
+    with pytest.raises(ValueError, match="omits"):
+        witness.verify_restore_candidate(candidate, root)
+
+    with sqlite3.connect(candidate) as conn:
+        conn.executemany("INSERT INTO system_config VALUES (?,?)", [(key, "new"), (marker, "external-v1")])
+    before = candidate.read_bytes()
+    assert witness.verify_restore_candidate(candidate, root) == {"matched_records": 1, "enrolled_absent": 1}
+    assert candidate.read_bytes() == before
+
+
+def test_restore_preflight_rejects_unenrolled_record_and_empty_witness_directory(tmp_path):
+    root = tmp_path / "witness"
+    root.mkdir()
+    candidate = tmp_path / "candidate.db"
+    with sqlite3.connect(candidate) as conn:
+        conn.execute("CREATE TABLE system_config (key TEXT PRIMARY KEY,value TEXT)")
+        conn.execute("INSERT INTO system_config VALUES ('kite_engine_drawdown_a', 'old')")
+    with pytest.raises(ValueError, match="no independent"):
+        witness.verify_restore_candidate(candidate, root)
+    witness.enroll(root, "kite_engine_drawdown_other", None)
+    with pytest.raises(FileNotFoundError):
+        witness.verify_restore_candidate(candidate, root)
