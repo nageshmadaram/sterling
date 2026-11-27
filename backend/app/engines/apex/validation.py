@@ -18,7 +18,7 @@ class Trial:
     net_inr: Decimal | None = None
 
     def __post_init__(self):
-        if not self.identity or self.status not in {"CLOSED","NO_FILL","UNRESOLVED"}:
+        if not self.identity or self.status not in {"CLOSED","NO_FILL","UNRESOLVED","ABSTAIN"}:
             raise ValueError("invalid trial")
         if self.status == "CLOSED":
             if any(not isinstance(v,Decimal) or not v.is_finite()
@@ -35,13 +35,14 @@ def summarize(rows):
         raise ValueError("duplicate trial")
     closed = [r for r in rows if r.status == "CLOSED"]
     unresolved = sum(r.status == "UNRESOLVED" for r in rows)
-    no_fill = len(rows)-len(closed)-unresolved
+    no_fill = sum(r.status == "NO_FILL" for r in rows)
+    abstained = sum(r.status == "ABSTAIN" for r in rows)
     wins = sum(r.net_inr > 0 for r in closed)
     points = sum(r.gross_points >= 1 for r in closed)
     total = sum((r.net_inr for r in closed),Decimal(0))
     n = len(rows)
     return {"signals":n,"closed":len(closed),"no_fill":no_fill,
-            "unresolved":unresolved,"sessions":len({r.session for r in rows}),
+            "unresolved":unresolved,"abstained":abstained,"sessions":len({r.session for r in rows}),
             "profitable_closed":wins,"one_point_closed":points,
             "net_observed_inr":str(total),
             "observed_net_per_signal_inr":str(total/n) if n and not unresolved else None,

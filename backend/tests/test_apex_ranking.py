@@ -46,3 +46,15 @@ def test_rank_gate_is_explicit_and_unknown_evidence_rejected():
     p.opportunity_rank = None
     with pytest.raises(ValueError,match="ranking evidence"):
         rank_admitted(p,gate)
+
+
+def test_abstention_is_not_execution_nonfill():
+    from datetime import date
+    from app.engines.apex.policy_comparison import Scenario, _trial
+    from app.engines.apex.validation import summarize
+    p = NS(session=date(2026,11,27),identity="a",opportunity_rank={"rank":2,"peers":3})
+    t = _trial(p,Scenario("rank",True,D("1"),require_top_rank=True))
+    result = summarize([t])
+    assert result["signals"] == 1 and result["abstained"] == 1
+    assert result["no_fill"] == 0 and result["unresolved"] == 0
+    assert D(result["observed_net_per_signal_inr"]) == 0

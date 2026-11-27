@@ -68,7 +68,9 @@ def reconstruct(run, config, signals, frames, *, max_frames=200_000,
         if len(expected) >= max_signals:
             raise ValueError("signal bound exceeded")
         c, snap = contracts[token], dict(event["feature_snapshot"])
-        snap["opportunity_rank"] = event.get("opportunity_rank")
+        recorded_rank = event.get("opportunity_rank")
+        snap["recorded_rank"] = recorded_rank
+        snap["opportunity_rank"] = None
         if (snap["version"] != 1 or snap["session"] != day.isoformat()
                 or snap["lot_size"] != c.lot_size or snap["underlying"] != c.underlying
                 or snap["option_type"] != c.option_type):
@@ -201,11 +203,12 @@ def reconstruct(run, config, signals, frames, *, max_frames=200_000,
             snap = expected[seq][1]
             keys = ("option_bid_change", "underlying_return", "option_velocity",
                     "acceleration", "spread")
-            if ranking is not None and rank_info != snap.get("opportunity_rank"):
-                # Ranking metadata is stored at the event level, not in the feature snapshot.
+            if ranking is not None and (rank_info is None or rank_info != snap["recorded_rank"]):
                 continue
             if (m is not None and all(getattr(m, k) == Decimal(snap[k]) for k in keys)
                     and m.volume_delta == snap["volume_delta"]):
+                # Expose only a reproduced rank, never unverified event metadata.
+                snap["opportunity_rank"] = rank_info
                 active[token].append(seq)
     if seen != expected.keys():
         raise ValueError("missing originating signal frame")

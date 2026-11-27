@@ -83,9 +83,8 @@ def rank_admitted(path, scenario):
 
 def _trial(path, scenario):
     if not rank_admitted(path,scenario):
-        # A deliberate policy abstention is not an execution nonfill.
-        # Per-signal metrics keep the original cohort denominator.
-        return Trial(path.session,path.identity,"NO_FILL",None,None)
+        # Keep policy abstention separate from attempted execution.
+        return Trial(path.session,path.identity,"ABSTAIN",None,None)
     p = scenario_policy(path, scenario)
     r = replay(path.plan, token=path.token, epoch=path.epoch, signal_ms=path.signal_ms,
                quotes=path.quotes, policy=p)

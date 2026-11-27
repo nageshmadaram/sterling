@@ -18,7 +18,7 @@ allocation. The first observed eligible candidate can still enter immediately.
 Independent episode reconstruction retains lower-ranked opportunities and
 their rank metadata. Scenario.require_top_rank can compare the fixed cohort
 with and without the rank veto. Unknown rank evidence rejects gated
-comparisons. Per-signal economic summaries currently represent deliberate
-abstentions as zero-execution NO_FILL for denominator compatibility; portfolio
-ledgers distinguish RANK_REJECTED. This is not full counterfactual discovery
+comparisons. Per-signal summaries report ABSTAIN separately from execution NO_FILL;
+portfolio ledgers distinguish RANK_REJECTED. Recorded signal ranks are
+exposed only after causal reconstruction reproduces the features and rank. This is not full counterfactual discovery
 or a validated predictive model. No live trading authority.
