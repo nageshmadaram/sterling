@@ -139,7 +139,7 @@ def test_atomic_write_syncs_file_before_directory(tmp_path, monkeypatch):
 
     monkeypatch.setattr(os, "fsync", observe)
     SafeModeService(tmp_path / "safe.json").initialise(operator_ack=True)
-    assert syncs == ["file", "directory"]
+    assert syncs == ["file", "directory", "file", "directory", "directory"]
 
 
 @pytest.mark.parametrize("fault", [{"error": "disk unavailable"}, None, "invalid"])
@@ -300,3 +300,76 @@ def test_reviewed_revision_is_digest_of_exact_decoded_bytes(tmp_path):
     state, revision = SafeModeService(path).read_with_revision()
     assert state.active and state.reason == "reviewed"
     assert revision == hashlib.sha256(raw).hexdigest()
+
+
+def test_failed_normal_directory_sync_never_authorizes_entries(tmp_path, monkeypatch):
+    import os
+    import stat
+    from app.services.safe_mode import SafeModeError
+
+    svc = SafeModeService(tmp_path / "safe.json")
+    svc.engage(trigger=SafeModeTrigger.OPERATOR)
+    _, revision = svc.read_with_revision()
+    original = os.fsync
+    directories = 0
+
+    def fail_second_directory(fd):
+        nonlocal directories
+        if stat.S_ISDIR(os.fstat(fd).st_mode):
+            directories += 1
+            if directories == 2:
+                raise OSError("state directory sync failed")
+        return original(fd)
+
+    monkeypatch.setattr(os, "fsync", fail_second_directory)
+    with pytest.raises(OSError, match="state directory sync failed"):
+        svc.release(expected_revision=revision)
+    assert json.loads(svc.path.read_text())["state"] == NORMAL
+    assert svc._pending_normal_path.exists()
+    restarted = SafeModeService(svc.path)
+    assert restarted.read().active
+    assert restarted.file_revision() is None
+    assert not restarted.may_open_new_exposure()
+    assert restarted.read().may_manage_existing_exposure
+    with pytest.raises(SafeModeError, match="changed"):
+        restarted.release(operator_ack=True, expected_revision=revision)
+
+    monkeypatch.setattr(os, "fsync", original)
+    recovered = restarted.engage(trigger=SafeModeTrigger.OPERATOR)
+    assert not restarted._pending_normal_path.exists()
+    assert SafeModeTrigger.SAFETY_STATE_UNAVAILABLE in recovered.triggers
+    with pytest.raises(SafeModeError, match="refusing"):
+        restarted.release()
+    assert restarted.read().active
+
+
+def test_normal_marker_sync_failure_preserves_previous_halt(tmp_path, monkeypatch):
+    import os
+    import stat
+
+    svc = SafeModeService(tmp_path / "safe.json")
+    svc.engage(trigger=SafeModeTrigger.OPERATOR)
+    before = svc.path.read_bytes()
+    original = os.fsync
+
+    def fail_directory(fd):
+        if stat.S_ISDIR(os.fstat(fd).st_mode):
+            raise OSError("marker directory sync failed")
+        return original(fd)
+
+    monkeypatch.setattr(os, "fsync", fail_directory)
+    with pytest.raises(OSError, match="marker directory sync failed"):
+        svc.release()
+    assert svc.path.read_bytes() == before
+    assert svc._pending_normal_path.exists()
+    assert SafeModeService(svc.path).read().active
+
+
+def test_successful_normal_transition_retires_marker(tmp_path):
+    svc = SafeModeService(tmp_path / "safe.json")
+    svc.initialise(operator_ack=True)
+    assert not svc._pending_normal_path.exists()
+    svc.engage(trigger=SafeModeTrigger.OPERATOR)
+    svc.release()
+    assert not svc._pending_normal_path.exists()
+    assert SafeModeService(svc.path).may_open_new_exposure()
