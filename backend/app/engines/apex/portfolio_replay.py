@@ -67,8 +67,8 @@ def simulate(paths, underlyings, scenario: Scenario, budget: Budget):
     """Reserve full premium and fees from signal until terminal evidence.
 
     Same-clock settlements are conservatively processed after admissions.
-    Signal ties use recorded sequence order when supplied by journal adapter;
-    generic callers must not supply simultaneous signals. No compounding of
+    Simultaneous signals are rejected until global sequence ordering is
+    available in the portfolio path representation. No compounding of
     gains: capital is capped at original budget, losses reduce it. An
     unresolved reservation blocks further sessions rather than resetting risk.
     """
@@ -89,6 +89,9 @@ def simulate(paths, underlyings, scenario: Scenario, budget: Budget):
     for p in sorted(paths, key=lambda p: (p.session,p.signal_ms)):
         if any(q.token != p.token or q.epoch != p.epoch for q in p.quotes):
             raise ValueError("invalid path identity")
+        clocks = [p.signal_ms, *(q.time_ms for q in p.quotes)]
+        if any(type(t) is not int or t < 0 for t in clocks) or any(b <= a for a,b in zip(clocks,clocks[1:])):
+            raise ValueError("nonmonotonic portfolio path clock")
         days.setdefault(p.session, []).append(p)
     ledger = []
     total = peak = drawdown = Decimal(0)
