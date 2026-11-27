@@ -197,3 +197,25 @@ async def test_audit_failure_cannot_recast_a_known_submission(monkeypatch):
     monkeypatch.setattr(strategy_execution_attempts,"record_outcome",failed)
     monkeypatch.setattr(system_alerts,"order_submission",lambda *args: None)
     assert await service.submit_order(_request()) is known
+
+@pytest.mark.parametrize("field,bad", [
+    ("signed_quantity", 0), ("signed_quantity", 10.5), ("signed_quantity", True),
+    ("side", "SELL"), ("side", "OTHER"), ("price", 0), ("price", -1),
+    ("fees", -1), ("fees", float("nan")), ("price", "bad"), ("fees", None),
+])
+def test_attribution_fill_amounts_refuse_malformed_economics(field, bad):
+    from app.services.strategy_execution_attribution import _fill_amounts
+    row = dict(signed_quantity=10, side="BUY", price=100, fees=2, realized_delta=-2)
+    row[field] = bad
+    with pytest.raises(ValueError, match="ATTRIBUTION_"):
+        _fill_amounts(row)
+
+
+def test_attribution_report_refuses_corrupt_recorded_quantity():
+    intent("snapback", "corrupt")
+    fill("corrupt")
+    with db.connection() as conn:
+        conn.execute("UPDATE kite_execution_increments SET signed_quantity=0 WHERE uid=? AND order_id=?",
+                     ("alice", "corrupt"))
+    with pytest.raises(ValueError, match="ATTRIBUTION_INVALID_FILL_QUANTITY_OR_SIDE"):
+        build_report("alice", "acct", DAY, DAY)
