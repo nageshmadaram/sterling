@@ -222,3 +222,52 @@ application acceptance remains blocked here. Use the updated offline runner
 in a disposable checkout with the locked Python 3.12 virtualenv and complete
 frontend dependencies. Do not copy production dotenv, credentials, live
 state or service-control sockets into QA. Keep live permissions unchanged.
+
+
+## Complete SAFE_MODE record-integrity regression and interrupted NORMAL fence
+
+Source checkpoint `ec173dba1c04ee5ac8b4bbeb7d6f87eeaf27caa1`.
+
+Executed the complete existing 42-case record-integrity pytest file against
+the exact prior service and witness modules at candidate
+`2a5484a0e413eacd6325e119a9af8a5e2fceac2e`: 42 passed in 0.20s.
+A separate actual fault injection reproduced an unsafe publication:
+directory fsync failed after replacing the safety JSON with NORMAL; release
+raised OSError but a subsequent reader saw NORMAL.
+
+Implemented a create-only, synchronized pending NORMAL marker before
+publication. Readers reject pending transitions and issue no review token.
+The marker is retired only after the new record is synchronized. Explicit
+SAFE_MODE engagement can recover a pending transition while retaining an
+investigation-required trigger. A cleanup sync failure after durable
+publication can cause a conservative halt on restart.
+
+Reran the entire expanded test file in a disposable local Python 3.13.5
+package with pytest 9.0.2, disabled plugin autoload, stub database-health
+module and absent notification service, real witness module and real
+temporary filesystem operations. All three complete source/test files
+were independently verified by git hash-object before execution:
+
+| File | Git blob |
+|---|---|
+| app/services/safe_mode.py | fe94e221fbf388dad596fb8ed8dbdb7f0e72c8df |
+| app/services/storage_fault_witness.py | 25250ba1db1fc9b8f9a2f3e9c93cb634a3f2feec |
+| test_safe_mode_record_integrity.py | e4beb7c4051a29eb6526dbabf832930c1d995530 |
+
+```text
+.............................................                            [100%]
+45 passed in 0.25s
+```
+
+The three new cases exercise post-rename sync failure with restart-style
+reader, pre-publication marker sync failure and successful retirement.
+The earlier 42 are included in the 45, not additive. This is complete
+module-level pytest, not full locked application regression. Main and
+production were not modified by this work.
+
+Latest main CI at `be05551a7a85d5f35366b3c938e9d68eb95b796b`:
+runs 45996777321, 45996777270, 45996777278 and 45996777320 completed
+with failure (9 failed jobs, 1 cancelled, 5 skipped). Four sampled job
+IDs 140498022200, 140498022573, 140498021699, 140498048306 returned
+empty step lists and HTTP 404 BlobNotFound for logs. Root cause unconfirmed;
+no actual test failure can be inferred from those job statuses alone.
