@@ -25,6 +25,8 @@ def _jobs(uid: str, account: str) -> list[dict]:
     start = int(datetime.fromisoformat(day + "T00:00:00+05:30").timestamp() * 1000)
     jobs = {}
     with db._conn() as conn:
+        conn.execute("PRAGMA query_only=ON")
+        conn.execute("BEGIN")
         # Quote the latest cumulative evidence for the entire order, not
         # the last missing-fee increment (which may precede later fills).
         rows = conn.execute("""SELECT f.* FROM kite_execution_increments f
