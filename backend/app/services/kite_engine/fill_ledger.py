@@ -400,7 +400,10 @@ def record(*, account_id: str, uid: str, symbol: str, exchange: str, side: str,
         # the same transaction, even for a repeated cumulative observation.
         from app.services.kite_engine.product_fence import product_conflict
         conflict = product_conflict(conn,account_id=account_id,uid=uid,exchange=exchange,
-                                    symbol=symbol,order_id=order_id,side=side,raw=raw or {})
+                                    symbol=symbol,order_id=order_id,side=side,raw=raw or {},
+                                    signed_delta=(max(0,cumulative_quantity-prior_qty)
+                                                  * (1 if side=="BUY" else -1)),
+                                    exchange_ts_ms=exchange_ts_ms,received_ts_ms=now)
         # Direct record(..., fees=...) is another writer, not just apply_fees.
         # Keep overlapping additive Gamma orders in the conflict ledger.
         fee_prefix = f"broker-fees:{account_id}:{order_id}:"
