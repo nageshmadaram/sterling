@@ -29,10 +29,19 @@ class Plan:
     baseline: Scenario
     candidate: Scenario
     stress: Scenario
+    sessions: tuple[date, ...]
 
     def __post_init__(self):
         if not isinstance(self.specification,Specification) or not isinstance(self.budget,Budget):
             raise ValueError("invalid validation plan")
+        if (type(self.sessions) is not tuple or not 1 <= len(self.sessions) <= 30
+                or any(type(d) is not date for d in self.sessions)
+                or tuple(sorted(set(self.sessions))) != self.sessions):
+            raise ValueError("planned sessions must be distinct chronological dates")
+        train = sum(d < self.specification.test_start for d in self.sessions)
+        test = len(self.sessions)-train
+        if train < self.specification.min_train_sessions or test < self.specification.min_test_sessions:
+            raise ValueError("insufficient planned training or holdout sessions")
         if any(not isinstance(s,Scenario) for s in (self.baseline,self.candidate,self.stress)):
             raise ValueError("invalid validation scenario")
         if len({s.name for s in (self.baseline,self.candidate,self.stress)}) != 3:
@@ -64,7 +73,7 @@ class Plan:
 
 
 def parse_plan(raw):
-    if not isinstance(raw,dict) or set(raw)!={"specification","budget","baseline","candidate","stress"}:
+    if not isinstance(raw,dict) or set(raw)!={"specification","budget","baseline","candidate","stress","sessions"}:
         raise ValueError("invalid validation plan fields")
     spec = dict(raw["specification"])
     spec["test_start"] = date.fromisoformat(spec["test_start"])
@@ -79,8 +88,11 @@ def parse_plan(raw):
                 row[k] = Decimal(str(row[k]))
         row["volatility_trail"] = parse_trail(row.get("volatility_trail"))
         return Scenario(**row)
+    if not isinstance(raw["sessions"],list):
+        raise ValueError("planned sessions must be a JSON array")
+    sessions = tuple(date.fromisoformat(d) for d in raw["sessions"])
     return Plan(Specification(**spec),Budget(**budget),*(scenario(raw[k]) for k in
-                ("baseline","candidate","stress")))
+                ("baseline","candidate","stress")),sessions=sessions)
 
 
 def evaluate(paths,sides,underlyings,days,plan):
@@ -90,6 +102,8 @@ def evaluate(paths,sides,underlyings,days,plan):
         raise ValueError("invalid declared validation cohort")
     if any(type(d) is not date for d in days) or not {p.session for p in paths}.issubset(days):
         raise ValueError("invalid session coverage")
+    if tuple(sorted(days)) != plan.sessions:
+        raise ValueError("observed sessions differ from frozen calendar")
     spec = plan.specification
     holdout_days = sorted(d for d in days if d>=spec.test_start)
     test = [p for p in paths if p.session>=spec.test_start]
@@ -141,4 +155,5 @@ def evaluate_runs(journal,runs,owner,account,plan):
     report["experiment_fingerprint"] = experiment[1]
     report["capture_coverage"] = coverage
     report["plan_bound_in_run_configuration"] = True
+    report["planned_session_calendar_matched"] = True
     return report

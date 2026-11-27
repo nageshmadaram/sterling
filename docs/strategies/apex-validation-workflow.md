@@ -12,13 +12,14 @@ Before collecting the intended experiment, put the returned digest into
 the top-level server configuration key `research_validation_digest`.
 Use a new experiment ID for changed plans; the existing configuration
 fingerprint also binds this key. The plan JSON has specification, budget,
-baseline, candidate and stress objects matching the dataclass fields in
+baseline, candidate and stress objects, plus a sessions array of distinct,
+sorted ISO session dates, matching the dataclass fields in
 validation_workflow.py and the corresponding policy modules.
 
 After collecting normally closed runs, invoke:
 `python -m app.engines.apex.validate_cli --plan /private/plan.json --db /private/apex.db --owner OWNER --account ACCOUNT --runs RUN1 RUN2 ...`.
-Supply the exact account and complete intended session cohort, including
-zero-opportunity days. The CLI opens an existing SQLite journal read-only.
+Supply the exact account and every frozen planned session, including
+zero-opportunity days. Missing or extra sessions block evaluation. The CLI opens an existing SQLite journal read-only.
 Keep output private because it includes research trade identities.
 
 EVIDENCE_BLOCKED means invalid or insufficient scoped evidence; CRITERIA_NOT_MET
@@ -26,5 +27,5 @@ means the descriptive comparison did not satisfy the fixed requirements;
 DESCRIPTIVE_PASS means those requirements were met on that observed cohort.
 Exit 2 means blocked or not met. None establishes profitability in future
 markets, calibration, or live eligibility. Run configuration binding is
-not independent timestamp attestation, does not prove all planned sessions
-were supplied, and cannot establish full exchange coverage. No broker calls.
+not independent timestamp attestation. Calendar matching proves the declared
+dates are represented, not uninterrupted capture or full exchange coverage. No broker calls.

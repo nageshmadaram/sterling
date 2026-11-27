@@ -17,9 +17,10 @@ def fixture():
                 for q in p.quotes)) if sides[p.identity]=="CE" else p for p in paths]
     candidate = Scenario("runner",False,D("1"))
     stress = replace(candidate,name="stress",additional_cost_inr=D("10"),additional_exit_delay_ms=1)
-    plan = Plan(spec,Budget(D("50000"),D("50000"),10),base,candidate,stress)
+    days = tuple(date(2026,11,d) for d in range(1,6))
+    plan = Plan(spec,Budget(D("50000"),D("50000"),10),base,candidate,stress,days)
     underlying = {p.identity:f"STOCK{p.token}" for p in paths}
-    return paths,sides,underlying,[date(2026,11,d) for d in range(1,6)],plan
+    return paths,sides,underlying,days,plan
 
 
 def test_plan_binds_stress_and_threshold():
@@ -60,3 +61,14 @@ def test_plan_json_roundtrip():
     *_,p = fixture()
     raw = json.loads(json.dumps(asdict(p),default=str))
     assert parse_plan(raw).digest == p.digest
+
+
+def test_calendar_is_bound_and_cannot_omit_zero_opportunity_day():
+    paths,sides,underlying,days,p = fixture()
+    assert replace(p,sessions=days[:-1]).digest != p.digest
+    with pytest.raises(ValueError,match="frozen calendar"):
+        evaluate(paths,sides,underlying,days[:-1],p)
+    with pytest.raises(ValueError,match="chronological dates"):
+        replace(p,sessions=tuple(reversed(days)))
+    with pytest.raises(ValueError,match="chronological dates"):
+        replace(p,sessions=days+(days[-1],))
