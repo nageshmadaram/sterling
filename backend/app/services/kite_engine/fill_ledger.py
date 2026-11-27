@@ -571,6 +571,20 @@ def inventory(account_id: str, uid: str, symbol: str) -> Optional[Inventory]:
         return _read_inventory(conn, account_id, uid, symbol)
 
 
+def product_holdings(account_id: str, uid: str, symbol: str) -> List[Dict[str, Any]]:
+    """Diagnostic exact-key projection; not a broker-flat or execution authority.
+
+    No change to the existing inventory(), holdings(), execution or risk paths.
+    Decimal values are retained; callers must serialize them explicitly.
+    """
+    _ready()
+    from app.services.kite_engine.product_inventory import project
+    with db._conn() as conn:
+        conn.execute("PRAGMA query_only=ON")
+        conn.execute("BEGIN")
+        return project(conn, account_id, uid, symbol)
+
+
 def holdings(uid: str, account_id: str = "") -> List[Inventory]:
     """Every non-flat holding, plus any flagged one. A flagged flat holding still
     matters: it means the quantity we believe we hold is in doubt."""
