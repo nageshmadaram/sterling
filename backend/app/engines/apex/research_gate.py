@@ -10,6 +10,8 @@ from decimal import Decimal
 from contextlib import closing
 import json
 
+from .experiment import require_same
+
 from .calibration import Trial as LabelTrial
 from .dataset import ResearchRow
 from .labels import Mark, first_passage
@@ -130,10 +132,7 @@ def evaluate_runs(journal, runs, owner, account, scenario, spec):
             if journal.authorize(db, run, owner, account) != "CLOSED":
                 raise ValueError("normally closed run required")
             cfg = json.loads(db.execute("SELECT config FROM runs WHERE id=?", (run,)).fetchone()[0])
-        key = cfg.get("research_experiment_id")
-        if not isinstance(key, str) or not key.strip() or (experiment is not None and key != experiment):
-            raise ValueError("one predeclared experiment required")
-        experiment = key
+        experiment = require_same(experiment, cfg)
         token_sides = {c["token"]: c["option_type"] for c in cfg["contracts"]}
         batch = journal_paths(journal, run, owner, account)
         paths.extend(batch)

@@ -11,6 +11,7 @@ from contextlib import closing
 from pathlib import Path
 
 from .capture import Frame
+from .experiment import experiment_key, require_same
 
 
 class Journal:
@@ -53,6 +54,13 @@ class Journal:
     def create_run(self, owner, account, config):
         if not owner or not account:
             raise ValueError("missing authenticated scope")
+        config = dict(config)
+        experiment = None
+        if "research_experiment_id" in config:
+            experiment = experiment_key(config)
+            config["research_fingerprint"] = experiment[1]
+        elif "research_fingerprint" in config:
+            raise ValueError("fingerprint requires experiment identity")
         run = uuid.uuid4().hex
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
@@ -61,8 +69,11 @@ class Journal:
                 raise ValueError("missing research session date")
             for (old,) in db.execute("SELECT config FROM runs WHERE owner=? AND account=?",
                                      (owner,account)):
-                if json.loads(old).get("settings", {}).get("session_date") == day:
+                previous = json.loads(old)
+                if previous.get("settings", {}).get("session_date") == day:
                     raise ValueError("Apex allows one paper run per account per session")
+                if experiment is not None and previous.get("research_experiment_id") == experiment[0]:
+                    require_same(experiment, previous)
             db.execute("INSERT INTO runs(id,owner,account,config) VALUES(?,?,?,?)",
                        (run,owner,account,self.encode(config)))
         return run
@@ -127,10 +138,24 @@ class Journal:
             raise ValueError("invalid report limit")
         with closing(self.connect()) as db:
             state = self.authorize(db,run,owner,account)
-            count = db.execute("SELECT count(*) FROM frames WHERE run=?",(run,)).fetchone()[0]
+            config = json.loads(db.execute("SELECT config FROM runs WHERE id=?", (run,)).fetchone()[0])
+            count, admitted, unknown, first, last = db.execute(
+                "SELECT count(*),coalesce(sum(a.admitted=1),0),"
+                "coalesce(sum(a.admitted IS NULL),0),min(f.seq),max(f.seq) "
+                "FROM frames f LEFT JOIN frame_admission a ON a.run=f.run AND a.seq=f.seq "
+                "WHERE f.run=?", (run,)).fetchone()
+            provenance = None
+            if "research_experiment_id" in config:
+                key, digest = experiment_key(config)
+                provenance = {"experiment_id":key,"fingerprint":digest,
+                              "recorded_at_creation":"research_fingerprint" in config}
+            coverage = {"admitted_frames":admitted,"unknown_admission":unknown,
+                        "internal_sequence_gaps":last-first+1-count if count else 0,
+                        "complete_exchange_coverage":False}
             events = db.execute("SELECT payload FROM events WHERE run=? ORDER BY rowid DESC LIMIT ?",
                                 (run,limit)).fetchall()
         return {"run":run,"state":state,"recorded_frames":count,
+                "provenance":provenance,"capture_coverage":coverage,
                 "recent_events":[json.loads(x[0]) for x in events],
                 "evidence":self.economic_evidence(run,owner,account)}
 
@@ -201,6 +226,7 @@ class Journal:
         if not owner or not account or not isinstance(experiment_id, str) or not experiment_id.strip():
             raise ValueError("missing research scope or experiment identity")
         rows = []
+        experiment = None
         with closing(self.connect()) as db:
             db.execute("BEGIN")
             runs = db.execute("SELECT id,config FROM runs WHERE owner=? AND account=? "
@@ -210,6 +236,7 @@ class Journal:
                 config = json.loads(raw)
                 if config.get("research_experiment_id") != experiment_id:
                     continue
+                experiment = require_same(experiment, config)
                 day = date.fromisoformat(config["settings"]["session_date"])
                 records = db.execute("SELECT payload FROM events WHERE run=? ORDER BY rowid",
                                      (run,)).fetchall()

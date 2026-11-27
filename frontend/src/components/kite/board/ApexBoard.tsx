@@ -8,7 +8,9 @@ type Capture = { started: boolean; connected?: boolean; dropped?: number; buffer
 type Status = { phase: string; mode: 'PAPER'; live_execution: false; configured: boolean; run: string | null; error?: string | null; runtime: Runtime | null; capture: Capture | null };
 type Event = { kind: string; token: number; symbol?: string; signal_sequence: number; status?: string; reason?: string; entry?: string; exit?: string; entry_cap?: string; initial_stop?: string; target?: string; net_inr?: string | null };
 type Evidence = { signals: number; closed: number; no_fill: number; unresolved: number; one_point_closed: number; profitable_closed: number; net_observed_inr: string; observed_net_per_signal_inr: string | null; point_capture_lower: string | null; point_capture_upper: string | null; calibrated: false; live_eligible: false };
-type Report = { recorded_frames: number | null; recent_events: Event[]; evidence?: Evidence };
+type Provenance = { experiment_id: string; fingerprint: string; recorded_at_creation: boolean };
+type Coverage = { admitted_frames: number; unknown_admission: number; internal_sequence_gaps: number; complete_exchange_coverage: false };
+type Report = { recorded_frames: number | null; recent_events: Event[]; evidence?: Evidence; provenance?: Provenance | null; capture_coverage?: Coverage };
 const base = '/api/v1/apex';
 const confirmedNonfills = new Set(['entry_expired','entry_rejected','entry_stop_invalidated','entry_risk_increased']);
 const eventStatus = (e: Event) => e.status === 'NO_FILL' && !confirmedNonfills.has(e.reason ?? '') ? 'UNRESOLVED' : e.status ?? e.kind;
@@ -61,6 +63,22 @@ export function ApexBoard() {
         ['Capture-rate bounds',percent(report.data.evidence.point_capture_lower)+' – '+percent(report.data.evidence.point_capture_upper)]
       ].map(([label,value])=><div key={label}><div style={{color:k.dim}}>{label}</div><strong>{value}</strong></div>)}
       </div><p style={{color:k.dim,marginBottom:0}}>Unresolved paths remain in the denominator; observed net P&amp;L excludes unknown outcomes. Capture-rate bounds are not confidence intervals. Live execution not eligible.</p>
+    </section>}
+    {!report.isError&&report.data?.capture_coverage&&<section aria-label="Research integrity" style={{border:'1px solid '+k.border,padding:10,marginBottom:12}}>
+      <h3 style={{fontSize:13,margin:'0 0 8px'}}>Research integrity</h3>
+      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(100px,1fr))',gap:8}}>
+        {[
+          ['Admitted frames',report.data.capture_coverage.admitted_frames],
+          ['Unknown admission',report.data.capture_coverage.unknown_admission],
+          ['Sequence gaps',report.data.capture_coverage.internal_sequence_gaps]
+        ].map(([label,value])=><div key={label}><div style={{color:k.dim}}>{label}</div><strong>{value}</strong></div>)}
+      </div>
+      {report.data.provenance?<details style={{marginTop:8}}>
+        <summary>Experiment identity · {report.data.provenance.recorded_at_creation?'Recorded':'Reconstructed from legacy configuration'}</summary>
+        <p style={{overflowWrap:'anywhere'}}>Experiment: {report.data.provenance.experiment_id}</p>
+        <code style={{overflowWrap:'anywhere'}}>{report.data.provenance.fingerprint}</code>
+      </details>:<p style={{color:k.dim}}>No declared experiment identity.</p>}
+      <p style={{color:k.dim,marginBottom:0}}>Configuration identity does not prove code identity or complete exchange coverage.</p>
     </section>}
     <h3 style={{fontSize:13,margin:'12px 0 5px'}}>Decision &amp; execution journal</h3>
     <div style={{overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse',whiteSpace:'nowrap',fontSize:11}}><thead><tr>{['Instrument','Event','Entry / cap','Exit / target','Net P&L','Reason'].map(x=><th key={x} scope="col" style={cell}>{x}</th>)}</tr></thead><tbody>

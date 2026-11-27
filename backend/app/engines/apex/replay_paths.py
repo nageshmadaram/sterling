@@ -10,6 +10,8 @@ from datetime import date
 from decimal import Decimal
 import json
 
+from .experiment import require_same
+
 from . import PricePlan
 from .entry import Rules, continuation, evaluate
 from .feed import pair
@@ -228,10 +230,7 @@ def compare_runs(journal, runs, owner, account, scenarios, *, first_test_day, mi
         with closing(journal.connect()) as db:
             journal.authorize(db, run, owner, account)
             cfg = json.loads(db.execute("SELECT config FROM runs WHERE id=?", (run,)).fetchone()[0])
-        key = cfg.get("research_experiment_id")
-        if not isinstance(key, str) or not key.strip() or (experiment is not None and key != experiment):
-            raise ValueError("one predeclared experiment required")
-        experiment = key
+        experiment = require_same(experiment, cfg)
         paths.extend(journal_paths(journal, run, owner, account))
         if len(paths) > 3000:
             raise ValueError("comparison signal bound exceeded")

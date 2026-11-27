@@ -11,6 +11,8 @@ from heapq import heappush, heappop
 from contextlib import closing
 import json
 
+from .experiment import require_same
+
 from .paper import Status, evidence_status, replay
 from .policy_comparison import Path, Scenario
 from .risk import Risk
@@ -199,10 +201,7 @@ def compare_runs(journal, runs, owner, account, scenarios, budget, *, first_test
                 "coalesce(sum(a.admitted IS NULL),0),min(f.seq),max(f.seq) "
                 "FROM frames f LEFT JOIN frame_admission a ON a.run=f.run AND a.seq=f.seq "
                 "WHERE f.run=?",(run,)).fetchone()
-        key = cfg.get("research_experiment_id")
-        if not isinstance(key,str) or not key.strip() or (experiment is not None and key != experiment):
-            raise ValueError("one predeclared experiment required")
-        experiment = key
+        experiment = require_same(experiment, cfg)
         day = date.fromisoformat(cfg["settings"]["session_date"])
         if day in days:
             raise ValueError("one run per session required")
