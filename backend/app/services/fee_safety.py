@@ -8,12 +8,12 @@ from __future__ import annotations
 
 import json
 import logging
-from math import isfinite, isclose
+from math import isclose
 from datetime import datetime
 from app.services import db
 from app.core.quantities import exact_quantity
 from app.services.broker_charge_evidence import binding, charge_quote_total, positive_price
-from app.services.kite_engine import fill_ledger, state
+from app.services.kite_engine import fill_ledger
 
 log = logging.getLogger(__name__)
 
@@ -173,16 +173,8 @@ async def refresh(client, uid: str, account_id: str) -> None:
                     expected_value=job["cumulative_value"]) is None:
                     raise ValueError("fee_ledger_order_disappeared")
             else:
-                prefix = f"broker-fees:{account_id}:{oid}:"
-                with db._conn() as conn:
-                    previous = -float(conn.execute(
-                        "SELECT COALESCE(SUM(pnl),0) FROM kite_realized_pnl_events "
-                        "WHERE uid=? AND substr(event_key,1,?)=?",
-                        (uid, len(prefix), prefix)).fetchone()[0])
-                if total < previous:
-                    raise ValueError("broker_fee_cumulative_regression")
-                state.record_realized_pnl_once(uid, f"{prefix}{quantity}", -(total - previous),
-                    day_iso=job["day"], source="broker_calculated_fees", account_id=account_id)
+                from app.services.gamma_fee_settlement import settle
+                settle(uid, account_id, body, job["day"], total)
         db.set_config_strict(f"fee_reconciliation_fault:{uid}:{account_id}", "")
     except Exception as exc:
         log.error("Broker fee reconciliation remains pending for %s/%s: %s", uid, account_id, exc)
