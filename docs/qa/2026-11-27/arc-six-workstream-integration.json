@@ -6,7 +6,7 @@
     "869": "e0d22c8d0382ea2f2c426d4dd14c40b756002491",
     "870": "1b8cf812bd00e64dd276da7ceaf2bc236795b730",
     "871": "cbc368cf61ee936a6c6e896cd0475a95145a62ac",
-    "872": "3bb01fd051b447796dc98b8c0a2c9b0e2b9d3d32"
+    "872": "96530093ddc33254f8c076cccca73d4550e97aa8"
   },
   "source_paths": [
     {
@@ -197,47 +197,52 @@
     {
       "path": "backend/app/api/v1/endpoints/lanes.py",
       "sha": "d8a6cc74730a486d173582d93532d31ffc22f770",
-      "source": "3bb01fd051b447796dc98b8c0a2c9b0e2b9d3d32"
+      "source": "96530093ddc33254f8c076cccca73d4550e97aa8"
     },
     {
       "path": "backend/app/services/db.py",
       "sha": "fc08e8d4bc5745518d150dd73dcb704707b4b224",
-      "source": "3bb01fd051b447796dc98b8c0a2c9b0e2b9d3d32"
+      "source": "96530093ddc33254f8c076cccca73d4550e97aa8"
     },
     {
       "path": "backend/app/services/execution_service.py",
       "sha": "87871eb0f8cffcb1318bcf30a6e9c4db84ee7774",
-      "source": "3bb01fd051b447796dc98b8c0a2c9b0e2b9d3d32"
+      "source": "96530093ddc33254f8c076cccca73d4550e97aa8"
     },
     {
       "path": "backend/app/services/strategy_execution_attempts.py",
       "sha": "cfd9ff003823f8cfcc379128527507db4b3ba987",
-      "source": "3bb01fd051b447796dc98b8c0a2c9b0e2b9d3d32"
+      "source": "96530093ddc33254f8c076cccca73d4550e97aa8"
     },
     {
       "path": "backend/app/services/strategy_execution_attribution.py",
       "sha": "1b4a53a639a78bf14d3695832f6231797b0056ff",
-      "source": "3bb01fd051b447796dc98b8c0a2c9b0e2b9d3d32"
+      "source": "96530093ddc33254f8c076cccca73d4550e97aa8"
     },
     {
       "path": "backend/tests/services/test_strategy_execution_attribution.py",
       "sha": "46e30f9fcfdf3a31fd78ea503d2b0c2b3960303b",
-      "source": "3bb01fd051b447796dc98b8c0a2c9b0e2b9d3d32"
+      "source": "96530093ddc33254f8c076cccca73d4550e97aa8"
     },
     {
       "path": "docs/qa/2026-11-27/strategy-execution-attribution.md",
       "sha": "d4409c4c98efd83ef7739fb48c83a597d65b8a2a",
-      "source": "3bb01fd051b447796dc98b8c0a2c9b0e2b9d3d32"
+      "source": "96530093ddc33254f8c076cccca73d4550e97aa8"
     },
     {
       "path": "backend/app/services/strategy_inventory_reconciliation.py",
-      "sha": "023dec9aaf6b50c5de5212fe05c0a3037424883a",
-      "source": "3bb01fd051b447796dc98b8c0a2c9b0e2b9d3d32"
+      "sha": "da500860df9fbdf91c3da346b1895c685d7e2841",
+      "source": "96530093ddc33254f8c076cccca73d4550e97aa8"
     },
     {
       "path": "backend/tests/services/test_strategy_inventory_reconciliation.py",
-      "sha": "e425aa1c1933c2b1b68aecf958ecb8d52065b542",
-      "source": "3bb01fd051b447796dc98b8c0a2c9b0e2b9d3d32"
+      "sha": "87b6cb8ea1e69bea45e0fc663e824cdb72daee13",
+      "source": "96530093ddc33254f8c076cccca73d4550e97aa8"
+    },
+    {
+      "path": "docs/qa/2026-11-27/strategy-inventory-reconciliation.md",
+      "sha": "0794a0a2e3b1022f560ad9f8e3e4e753d49ddb87",
+      "source": "96530093ddc33254f8c076cccca73d4550e97aa8"
     }
   ],
   "overlap": "docs/ai/pending-tracking-updates.md",

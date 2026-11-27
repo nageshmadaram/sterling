@@ -124,6 +124,7 @@ def test_reservations_match_existing_hold_filter_without_claiming_cash():
     assert held["intent_count"]==4
     assert Decimal(held["recorded_held_capital_inr"])==1400
     assert Decimal(held["by_order_origin"]["gamma_unwind"])==300
+    assert held["reservation_evidence_status_counts"]=={"RESERVATION_CAPITAL_EVIDENCE_MISSING":4}
     assert report["broker_available_capital_inr"] is None
     assert report["broker_reconciled_free_capital_inr"] is None
 
@@ -143,3 +144,17 @@ def test_sim_scope_and_cross_owner_order_collision():
         build_inventory_report("alice",account)
     with pytest.raises(ValueError,match="SCOPE_MISMATCH"):
         build_inventory_report(uid,"acct")
+
+
+@pytest.mark.parametrize("stamp,available,reason",[
+    (None,1000,"RESERVATION_CAPITAL_EVIDENCE_MISSING"),
+    (100001,1000,"RESERVATION_CAPITAL_EVIDENCE_INVALID"),
+    (99999,99,"RESERVATION_CAPITAL_EVIDENCE_INVALID"),
+    (99999,float("nan"),"RESERVATION_CAPITAL_EVIDENCE_INVALID"),
+    (39999,1000,"RESERVATION_CAPITAL_EVIDENCE_AGED"),
+    (40000,100,"RECENT_RECORDED_SNAPSHOT_NOT_CURRENT_MARGIN"),
+])
+def test_reservation_evidence_age_never_implies_current_broker_cash(stamp,available,reason):
+    from app.services.strategy_inventory_reconciliation import _capital_evidence_status
+    assert _capital_evidence_status({"capital_required":100,"capital_evidence_ms":stamp,
+        "capital_evidence_available":available},100000)==reason
