@@ -128,13 +128,13 @@ function ScopedDashboard({view}:{view:'live'|'simulation'}) {
   const choices=accounts.data?.tenant_kind===expected?accounts.data.accounts:[];
   const selected=choices.includes(account)?account:choices[0]||'';
   const valid=Boolean(selected&&start&&end&&end>=start&&(Date.parse(end)-Date.parse(start))/86400000<=30);
-  const active=selection&&selection.account===selected&&selection.start===start&&selection.end===end?selection:null;
+  const active=!accounts.isError&&selection&&selection.account===selected&&selection.start===start&&selection.end===end?selection:null;
   const params=active?new URLSearchParams({account_id:active.account,start_day:active.start,end_day:active.end}).toString():'';
   const attribution=useQuery<Attribution>({queryKey:['arc-evidence','attribution',view,active],enabled:Boolean(active),
-    queryFn:({signal})=>api.get(`${BASE}/attribution?${params}`,{signal}),retry:false,refetchOnWindowFocus:false,refetchOnReconnect:false});
+    queryFn:({signal})=>api.get(`${BASE}/attribution?${params}`,{signal}),retry:false,gcTime:0,refetchOnWindowFocus:false,refetchOnReconnect:false});
   const inventory=useQuery<Inventory>({queryKey:['arc-evidence','inventory',view,active],enabled:Boolean(active),
     queryFn:({signal})=>api.get(`${BASE}/inventory-reconciliation?account_id=${encodeURIComponent(active!.account)}`,{signal}),
-    retry:false,refetchOnWindowFocus:false,refetchOnReconnect:false});
+    retry:false,gcTime:0,refetchOnWindowFocus:false,refetchOnReconnect:false});
   function load(event:FormEvent) {event.preventDefault();if(valid)setSelection({account:selected,start,end,revision:(selection?.revision??0)+1});}
   const a=active&&attribution.data?.tenant_kind===expected&&attribution.data.account_id===selected&&attribution.data.start_day===start&&attribution.data.end_day===end?attribution.data:null;
   const i=active&&inventory.data?.tenant_kind===expected&&inventory.data.account_id===selected?inventory.data:null;
@@ -155,8 +155,8 @@ function ScopedDashboard({view}:{view:'live'|'simulation'}) {
     {active&&(attribution.isFetching||inventory.isFetching)&&<p role="status">Reading recorded evidence…</p>}
     {active&&attribution.isError&&<p role="alert">Execution report unavailable: {attribution.error.message}</p>}
     {active&&inventory.isError&&<p role="alert">Inventory report unavailable: {inventory.error.message}</p>}
-    {active&&!attribution.isError&&a&&<AttributionReport report={a}/>}
-    {active&&!inventory.isError&&i&&<InventoryReport report={i}/>}
+    {active&&!attribution.isError&&!attribution.isFetching&&a&&<AttributionReport report={a}/>}
+    {active&&!inventory.isError&&!inventory.isFetching&&i&&<InventoryReport report={i}/>}
     {active&&((attribution.isSuccess&&!a)||(inventory.isSuccess&&!i))&&<p role="alert">Report identity did not match the requested evidence scope.</p>}
   </section>;
 }
