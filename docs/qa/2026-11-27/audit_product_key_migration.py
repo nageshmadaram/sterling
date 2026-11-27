@@ -6,7 +6,7 @@ identifier disclosure. A clean report is necessary, not sufficient for cutover.
 """
 import argparse
 from collections import Counter, defaultdict
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 import json
 from pathlib import Path
 import sqlite3
@@ -103,6 +103,7 @@ def inspect(conn, limit=100000):
             links = orders.get(oid, [])
             if links and (qty != links[0]["observed_quantity"]
                           or qty > links[0]["quantity"]
+                          or (links[0]["state"] == "FILLED" and qty != links[0]["quantity"])
                           or abs(val-number(links[0]["observed_value"])) > EPS):
                 raise ValueError("journal watermark")
         except (ValueError, TypeError, KeyError, ArithmeticError):
@@ -179,6 +180,11 @@ def inspect(conn, limit=100000):
     # Gross/additive overlap is unsafe even if both legacy paths agree numerically.
     events = bounded(conn, "SELECT event_key FROM kite_realized_pnl_events WHERE event_key LIKE 'gamma-unwind:%' OR event_key LIKE 'broker-fees:%'",limit)
     gross = {r["event_key"] for r in events}
+    for key,count in Counter(r["event_key"] for r in events).items():
+        if count > 1:
+            reasons["AMBIGUOUS_ADDITIVE_EVENT_OWNER"] += 1
+        if key.startswith("gamma-unwind:") and (len(key.split(":"))!=3 or not all(key.split(":")[1:])):
+            reasons["INVALID_ADDITIVE_EVENT_KEY"] += 1
     for account,oid in grouped:
         if f"gamma-unwind:{account}:{oid}" in gross:
             reasons["SIGNED_ADDITIVE_OVERLAP"] += 1
