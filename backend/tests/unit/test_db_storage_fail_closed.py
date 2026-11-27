@@ -109,3 +109,44 @@ def test_an_application_permission_refusal_is_not_a_storage_fault():
     assert db.is_storage_fault(PermissionError("Designated administrator access required.")) is False
     assert db.is_storage_fault(PermissionError(errno.EACCES, "Permission denied", "/data/sterling.db")) is True
     assert db.is_storage_fault(OSError(errno.EIO, "Input/output error")) is True
+
+
+def test_reopen_retries_failed_durable_halt_before_clearing_fault(storage, monkeypatch):
+    original_write = storage.service._write
+
+    def unwritable(*args, **kwargs):
+        raise OSError("safety file unavailable")
+
+    monkeypatch.setattr(storage.service, "_write", unwritable)
+    monkeypatch.setattr(db, "sqlite3", _broken_sqlite())
+    assert db.init() is False
+    assert db.storage_fault()["safe_mode"] is False
+
+    monkeypatch.setattr(db, "sqlite3", sqlite3)
+    assert db.retry_reopen() is True
+    assert db.is_available() is True
+    # Reopened SQLite is not sufficient to clear the admission halt.
+    assert db.storage_fault()
+    assert storage.service.read().active
+    assert len(storage.delays) >= 2
+
+    monkeypatch.setattr(storage.service, "_write", original_write)
+    assert db.retry_reopen() is True
+    assert db.storage_fault() == {}
+    assert storage.service.read().active
+    assert SafeModeTrigger.STORAGE_UNAVAILABLE in storage.service.read().triggers
+
+
+def test_old_reopen_cannot_erase_new_storage_failure(storage, monkeypatch):
+    original_fault = {"error": "old", "attempts": 1, "since_ms": 1, "safe_mode": False}
+    db._storage_fault.update(original_fault)
+
+    def new_fault_during_halt(reason):
+        with db._storage_lock:
+            db._storage_fault.update(error="new", attempts=2)
+        return True
+
+    monkeypatch.setattr(db, "_engage_storage_safe_mode", new_fault_during_halt)
+    db._storage_recovered()
+    assert db.storage_fault()["error"] == "new"
+    assert db.storage_fault()["attempts"] == 2
