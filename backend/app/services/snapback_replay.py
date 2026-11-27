@@ -185,6 +185,8 @@ def _replay_contract_key(quote: dict) -> tuple | None:
         underlying = quote["underlying_id"]
         trading_symbol = quote["tradingsymbol"]
         side = quote["option_type"]
+        if isinstance(quote["strike"],bool) or isinstance(quote["tick_size"],bool):
+            return None
         strike = float(quote["strike"])
         expiry = date.fromisoformat(quote["expiry_date"])
         lot = quote["lot_size"]
@@ -248,12 +250,41 @@ def _replay_observed_quote(
         return None, "QUOTE_CONTRACT_OR_OBSERVATION_AMBIGUOUS"
     quote = next(iter(latest.values()))
     try:
+        if isinstance(quote["bid"],bool) or isinstance(quote["ask"],bool):
+            return None, "QUOTE_INVALID_OR_CROSSED"
         bid, ask = float(quote["bid"]), float(quote["ask"])
+        tick = next(iter(latest))[8]
         if not (math.isfinite(bid) and math.isfinite(ask) and 0 < bid <= ask):
             return None, "QUOTE_INVALID_OR_CROSSED"
+        if any(not math.isclose(px/tick,round(px/tick),rel_tol=0,abs_tol=1e-7) for px in (bid,ask)):
+            return None, "QUOTE_PRICE_OFF_CONTRACT_TICK"
     except (KeyError, TypeError, ValueError, OverflowError):
         return None, "QUOTE_INVALID_OR_CROSSED"
     return quote, ""
+
+
+def _canonical_replay_setup(rows, cfg, symbol, decision_ms):
+    """Adapt explicit completed-boundary OHLCV to the canonical open-time engine."""
+    from app.engines.snapback.models import Bars
+    from app.engines.snapback.intraday import evaluate_intraday
+    try:
+        columns = []
+        for row in rows:
+            raw = [row[k] for k in ("time","open","high","low","close","volume")]
+            if any(isinstance(v,bool) for v in raw):
+                return None
+            stamp = float(raw[0])
+            stamp = stamp / 1000 if stamp >= 1e11 else stamp
+            columns.append([stamp-cfg.scalp_timeframe_minutes*60,*map(float,raw[1:])])
+        data = np.asarray(columns,dtype=float)
+        if data.ndim != 2 or data.shape[1] != 6 or not np.isfinite(data).all():
+            return None
+        signals = evaluate_intraday(Bars(*data.T),cfg,symbol,asof=decision_ms/1000)
+        if len(signals)!=1 or signals[0].metrics.get("signal_close_timestamp_ms") != decision_ms:
+            return None
+        return signals[0]
+    except (KeyError,TypeError,ValueError,OverflowError,OSError):
+        return None
 
 
 def run_intraday_causal_replay(
@@ -265,6 +296,8 @@ def run_intraday_causal_replay(
     available_cash: float = 100000.0,
     *,
     assumed_target_ceiling: float | None = None,
+    warmup_exchange: str | None = None,
+    cash_cas_eligible: bool = False,
 ) -> dict[str, Any]:
     """Diagnostic intraday replay; never authoritative profitability evidence.
 
@@ -284,6 +317,7 @@ def run_intraday_causal_replay(
     from app.core.trade_horizon import HorizonUnavailable
     from app.services.kite_engine.market_hours import entry_block_reason, session_phase
     from app.engines.snapback.intraday_features import build_feature_snapshot
+    from app.engines.snapback.intraday import unsupported_entry_filters
     from app.engines.snapback.intraday_models import SetupDecision
     from app.engines.snapback.intraday_economics import build_trade_plan, modeled_option_order_charges
     from app.engines.snapback.intraday_lifecycle import create_initial_position, advance_position_lifecycle
@@ -293,9 +327,16 @@ def run_intraday_causal_replay(
     if mode not in {"ultra_scalping", "scalping", "intraday"}:
         raise ValueError("INTRADAY_REPLAY_MODE_UNSUPPORTED")
     minutes = timeframe_minutes(mode, cfg.scalp_timeframe_minutes)
-    if not math.isfinite(available_cash) or available_cash <= 0:
+    if (warmup_exchange not in (None,"NSE","BSE") or type(cash_cas_eligible) is not bool
+            or (cash_cas_eligible and warmup_exchange != "NSE")
+            or (warmup_exchange is not None and not (mode=="intraday" and minutes>=15))):
+        raise ValueError("REPLAY_WARMUP_SCOPE_INVALID")
+    if type(lot_size) is not int or lot_size <= 0:
+        raise ValueError("REPLAY_LOT_INVALID")
+    if isinstance(available_cash,bool) or not math.isfinite(available_cash) or available_cash <= 0:
         raise ValueError("REPLAY_CAPITAL_INVALID")
-    if assumed_target_ceiling is not None and (not math.isfinite(assumed_target_ceiling) or assumed_target_ceiling <= 0):
+    if assumed_target_ceiling is not None and (isinstance(assumed_target_ceiling,bool)
+            or not math.isfinite(assumed_target_ceiling) or assumed_target_ceiling <= 0):
         raise ValueError("REPLAY_TARGET_CEILING_INVALID")
     # Input time denotes the completed-bar availability boundary, not open time.
     # Without empirical horizon evidence a supplied ceiling is only an assumption.
@@ -306,11 +347,17 @@ def run_intraday_causal_replay(
     trades: list[dict] = []
     opportunities = 0
     rejections: list[str] = []
-    # The baseline requires 30 contiguous completed bars, plus a subsequent
-    # bar for re-entry. Coarse intervals cannot meet that requirement before
+    unsupported_filters = unsupported_entry_filters(cfg)
+    if unsupported_filters:
+        rejections.extend("UNSUPPORTED_ENTRY_FILTER:"+name for name in unsupported_filters)
+    # The canonical evaluator requires 30 contiguous completed bars. Coarse intervals cannot meet that requirement before
     # the configured entry window closes. Never label the empty tape a
     # completed zero-opportunity economic experiment.
-    warmup_window_possible = 555 + 31 * minutes < cfg.scalp_entry_end_minute
+    warmup_window_possible = (warmup_exchange is not None or
+                              555 + 30 * minutes < cfg.scalp_entry_end_minute)
+    feature_kwargs = dict(min_warmup_bars=30,warmup_exchange=warmup_exchange,
+                          cash_cas_eligible=cash_cas_eligible)
+    warmup_policy = "VERIFIED_ADJACENT_CASH_SESSIONS_RESEARCH" if warmup_exchange else "SAME_SESSION_BASELINE"
     if not warmup_window_possible:
         rejections.append("SAME_SESSION_WARMUP_EXCEEDS_ENTRY_WINDOW")
     active_position = None
@@ -320,6 +367,7 @@ def run_intraday_causal_replay(
     active_policy = None
     lock_cost_points = None
     last_quote_ms = None
+    last_decision_ms = None
     unresolved_reason = None
     quote_gaps = 0
     session_losses: dict[str, float] = {}
@@ -328,8 +376,8 @@ def run_intraday_causal_replay(
     last_exit_index: dict[str, int] = {}
     cash = available_cash
 
-    for i in range(30, len(spot_bars) if warmup_window_possible else 30):
-        feat = build_feature_snapshot(spot_bars[: i + 1], cfg, min_warmup_bars=30)
+    for i in range(29, len(spot_bars) if warmup_window_possible and not unsupported_filters else 29):
+        feat = build_feature_snapshot(spot_bars[: i + 1], cfg, **feature_kwargs)
         if feat is None:
             if active_position is not None:
                 unresolved_reason = "ACTIVE_POSITION_FEATURE_HISTORY_GAP"
@@ -346,6 +394,10 @@ def run_intraday_causal_replay(
             if session != active_session:
                 unresolved_reason = "INTRADAY_SESSION_ENDED_WITH_OPEN_EXPOSURE"
                 break
+            if ts_ms != last_decision_ms + minutes*60_000:
+                unresolved_reason = "ACTIVE_POSITION_DECISION_GRID_GAP"
+                break
+            last_decision_ms = ts_ms
             deadline = active_policy["replay_exit_boundary_ms"]
             if ts_ms > deadline or session_phase(now, exchange=active_key[0]) != "continuous":
                 unresolved_reason = "MISSED_EXECUTABLE_POLICY_EXIT_BOUNDARY"
@@ -424,20 +476,18 @@ def run_intraday_causal_replay(
                 lock_cost_points = None
             continue
 
-        previous = build_feature_snapshot(spot_bars[:i], cfg, min_warmup_bars=30)
-        if previous is None or feat.timestamp_ms - previous.timestamp_ms != cfg.scalp_timeframe_minutes * 60_000:
+        if not cfg.scalp_entry_start_minute <= minute_of_day < cfg.scalp_entry_end_minute:
+            if "ENTRY_OUTSIDE_CONFIGURED_WINDOW" not in rejections:
+                rejections.append("ENTRY_OUTSIDE_CONFIGURED_WINDOW")
             continue
-        if datetime.fromtimestamp(previous.timestamp_ms / 1000, tz=IST).date().isoformat() != session:
-            continue
-        up_reentry = previous.close > previous.upper_band and feat.close <= feat.upper_band
-        down_reentry = getattr(cfg, "allow_fade_down", False) and previous.close < previous.lower_band and feat.close >= feat.lower_band
-        if not (up_reentry or down_reentry):
+        # No independent Bollinger approximation: use the actual live/research
+        # setup evaluator (prior-window sample SD, candle direction, EMA, ADX,
+        # relative volume and supported experimental filters).
+        signal = _canonical_replay_setup(spot_bars[i+1-feat.warmup_bars:i+1],cfg,symbol,ts_ms)
+        if signal is None:
             continue
         opportunities += 1
-        side = "PE" if up_reentry else "CE"
-        if not cfg.scalp_entry_start_minute <= minute_of_day < cfg.scalp_entry_end_minute:
-            rejections.append("ENTRY_OUTSIDE_CONFIGURED_WINDOW")
-            continue
+        side = signal.option_type
         if session_entries.get(session, 0) >= min(cfg.scalp_max_trades_per_day, timeline_for(mode).max_new_entries_per_session):
             rejections.append("ENTRY_SESSION_TRADE_CAP")
             continue
@@ -461,7 +511,10 @@ def run_intraday_causal_replay(
         # input boundary is a completed close, so its opening instant is checked.
         from datetime import timedelta
         first_open = now - timedelta(minutes=minutes * feat.warmup_bars)
-        if session_phase(first_open, exchange=key[0]) != "continuous":
+        if warmup_exchange is not None and key[0] != {"NSE":"NFO","BSE":"BFO"}[warmup_exchange]:
+            rejections.append("ENTRY_SPOT_OPTION_VENUE_MISMATCH")
+            continue
+        if warmup_exchange is None and session_phase(first_open, exchange=key[0]) != "continuous":
             rejections.append("ENTRY_WARMUP_OUTSIDE_SESSION")
             continue
         try:
@@ -480,11 +533,13 @@ def run_intraday_causal_replay(
             continue
         policy = {**policy, "replay_exit_boundary_ms": boundary, "config_hash": config_hash,
                   "calendar_version": CALENDAR_VERSION, "entry_quote_ms": quote["timestamp_ms"],
-                  "target_ceiling_assumed": assumed_target_ceiling}
+                  "target_ceiling_assumed": assumed_target_ceiling,
+                  "warmup_policy":warmup_policy,"warmup_exchange":warmup_exchange,
+                  "cash_cas_eligible":cash_cas_eligible}
         setup = SetupDecision(
             setup_id=f"setup_{ts_ms}", timestamp_ms=ts_ms, symbol=symbol,
-            side=side, trigger_price=feat.close, mean_target=feat.mean,
-            invalidation_reference=feat.upper_band if up_reentry else feat.lower_band,
+            side=side, trigger_price=signal.entry, mean_target=signal.mean_target,
+            invalidation_reference=signal.level,
             band_reentry_confirmed=True, is_eligible=True,
         )
         ask_entry, bid_exit = float(quote["ask"]), float(quote["bid"])
@@ -496,6 +551,12 @@ def run_intraday_causal_replay(
             remaining_day_loss=remaining_day_loss, tick_size=key[8], now_ms=ts_ms,
             exchange=key[0], trade_date=now.date(), feasible_ceiling=ceiling,
         )
+        policy_hash = hashlib.sha256(json.dumps(policy,sort_keys=True,allow_nan=False).encode()).hexdigest()
+        plan = replace(plan,policy_hash=policy_hash,
+                       envelope=replace(plan.envelope,config_hash=config_hash,trading_mode=mode,
+                                        created_at_ms=ts_ms,available_at_ms=ts_ms,
+                                        source_kind="simulated",quality_status="DEGRADED",
+                                        quality_reason_codes=["QUOTE_MODEL_NOT_BROKER_FILL"]))
         if plan.quantity <= 0 or plan.feasibility_status != "FEASIBLE":
             rejections.append(f"PLAN_REJECTED:{plan.feasibility_status}")
             continue
@@ -535,6 +596,7 @@ def run_intraday_causal_replay(
         session_entries[session] = session_entries.get(session, 0) + 1
         active_plan, active_key, active_session = plan, key, session
         last_quote_ms = quote["timestamp_ms"]
+        last_decision_ms = ts_ms
         # The single-position replay now owns the exposure; the pending
         # reservation is no longer needed. No additional entries while open.
         risk_mgr.release_reservation(res.reservation_id)
@@ -571,6 +633,10 @@ def run_intraday_causal_replay(
         "config_hash": config_hash,
         "target_ceiling_status": "ASSUMPTION_ONLY" if assumed_target_ceiling is not None else "UNMEASURED",
         "premium_continuation_status": "NOT_OBSERVED_RUNNER_DISABLED",
+        "signal_basis":"CANONICAL_INTRADAY_EVALUATOR",
+        "unsupported_entry_filters":unsupported_filters,
         "session_entries": session_entries,
         "warmup_status": "POSSIBLE_NOT_DATA_CERTIFIED" if warmup_window_possible else "UNSUPPORTED_SESSION_WARMUP",
+        "warmup_policy":warmup_policy,"warmup_exchange":warmup_exchange,
+        "cash_cas_eligible":cash_cas_eligible,
     }

@@ -73,7 +73,12 @@ def test_reconciles_exclusive_closed_holding_without_claiming_economic_acceptanc
     ("snapback","MIS","PRODUCT_IDENTITY_NOT_EXCLUSIVE"),
 ])
 def test_shared_cost_basis_is_unallocated(strategy,product,reason):
-    closed_holding(strategy,product)
+    # Emulate history retained from before the writer-side product fence.
+    closed_holding(strategy,"NRML")
+    if product != "NRML":
+        with db.connection() as conn:
+            conn.execute("UPDATE kite_order_intents SET payload_json=? WHERE order_id='sell'",
+                         ('{"product":"MIS"}',))
     row=build_inventory_report("alice","acct")["holdings"][0]
     assert row["status"]=="UNALLOCATED"
     assert reason in row["reasons"]
@@ -158,3 +163,94 @@ def test_reservation_evidence_age_never_implies_current_broker_cash(stamp,availa
     from app.services.strategy_inventory_reconciliation import _capital_evidence_status
     assert _capital_evidence_status({"capital_required":100,"capital_evidence_ms":stamp,
         "capital_evidence_available":available},100000)==reason
+
+
+def test_product_mismatch_is_quarantined_at_signed_writer():
+    order("buy",product="NRML")
+    fill("buy")
+    order("sell",side="SELL",product="MIS")
+    result=ledger.record(account_id="acct",uid="alice",symbol="OPT",exchange="NFO",
+        side="SELL",order_id="sell",cumulative_quantity=10,cumulative_value=1100,
+        source="exit",reduce_only=True)
+    assert not result.accepted and result.reason=="inventory_product_conflict"
+    assert result.inventory.net_quantity==10 and result.reconciliation_required
+    assert "HISTORICAL_LEDGER_CONFLICT" in build_inventory_report("alice","acct")["holdings"][0]["reasons"]
+
+
+def test_explicit_broker_product_contradiction_is_not_an_idempotent_duplicate():
+    order("buy",product="NRML")
+    fill("buy")
+    result=ledger.record(account_id="acct",uid="alice",symbol="OPT",exchange="NFO",
+        side="BUY",order_id="buy",cumulative_quantity=10,cumulative_value=1000,
+        source="entry",raw={"product":"MIS"})
+    assert not result.accepted and result.reconciliation_required
+    assert result.inventory.net_quantity==10
+
+
+def test_durable_product_conflict_blocks_new_exposure_without_registry():
+    from app.services.protection_health import admission_blocker
+    from app.services.safety_supervisor import SafetySupervisor
+    from app.services.execution_service import ExposureEffect
+    order("buy",product="NRML")
+    fill("buy")
+    order("sell",side="SELL",product="MIS")
+    refused=ledger.record(account_id="acct",uid="alice",symbol="OPT",exchange="NFO",
+        side="SELL",order_id="sell",cumulative_quantity=10,cumulative_value=1100,
+        source="exit",reduce_only=True)
+    assert refused.reconciliation_required
+    assert admission_blocker("alice","acct")[0]=="accounting_integrity"
+    for effect in (ExposureEffect.REDUCE_EXPOSURE,ExposureEffect.PROTECT_POSITION):
+        assert SafetySupervisor().authorize(effect.value,uid="alice",account_id="acct").allowed
+
+
+def test_late_fill_cannot_pool_products_at_historical_execution_time():
+    order("buy")
+    fill("buy")
+    order("sell",side="SELL",price=110)
+    fill("sell",side="SELL",price=110,stamp=STAMP+1000)
+    order("late",product="MIS")
+    result=ledger.record(account_id="acct",uid="alice",symbol="OPT",exchange="NFO",
+        side="BUY",order_id="late",cumulative_quantity=10,cumulative_value=1000,
+        source="entry",exchange_ts_ms=STAMP+500)
+    assert not result.accepted
+    assert result.reason=="inventory_product_conflict"
+    assert result.inventory.net_quantity==0
+    assert result.reconciliation_required
+
+
+def test_duplicate_closed_product_does_not_quarantine_new_product():
+    order("buy")
+    fill("buy")
+    order("sell",side="SELL",price=110)
+    fill("sell",side="SELL",price=110,stamp=STAMP+1000)
+    order("new",product="MIS")
+    fill("new",stamp=STAMP+2000)
+    repeated=ledger.record(account_id="acct",uid="alice",symbol="OPT",exchange="NFO",
+        side="BUY",order_id="buy",cumulative_quantity=10,cumulative_value=1000,
+        source="entry",exchange_ts_ms=STAMP)
+    assert repeated.reason=="duplicate"
+    assert not repeated.reconciliation_required
+    assert repeated.inventory.net_quantity==10
+
+
+def test_known_product_cannot_close_unknown_legacy_product_by_assumption():
+    fill("legacy")
+    order("sell",side="SELL",price=110)
+    result=ledger.record(account_id="acct",uid="alice",symbol="OPT",exchange="NFO",
+        side="SELL",order_id="sell",cumulative_quantity=10,cumulative_value=1100,
+        source="exit",exchange_ts_ms=STAMP+1000,reduce_only=True)
+    assert not result.accepted and result.reconciliation_required
+    assert result.reason=="inventory_product_evidence_unresolved"
+    assert result.inventory.net_quantity==10
+
+
+def test_reduce_only_fill_cannot_precede_the_opening_fill():
+    order("buy")
+    fill("buy",stamp=STAMP+1000)
+    order("sell",side="SELL",price=110)
+    result=ledger.record(account_id="acct",uid="alice",symbol="OPT",exchange="NFO",
+        side="SELL",order_id="sell",cumulative_quantity=10,cumulative_value=1100,
+        source="exit",exchange_ts_ms=STAMP,reduce_only=True)
+    assert not result.accepted and result.reconciliation_required
+    assert result.reason=="historical_reduce_only_conflict"
+    assert result.inventory.net_quantity==10

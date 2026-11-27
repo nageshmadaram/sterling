@@ -369,9 +369,11 @@ async def observe(uid,r,client,oid,side,max_qty,intent="",reason=""):
         ts=_parse_ts(stamp)
         if ts is None:
             raise RuntimeError("fill_exchange_time_unknown")
-        fill_ledger.record(uid=uid,account_id=r["account_id"],symbol=r["symbol"],exchange=r["exchange"],side=side,
+        applied=fill_ledger.record(uid=uid,account_id=r["account_id"],symbol=r["symbol"],exchange=r["exchange"],side=side,
             order_id=oid,cumulative_quantity=qty,cumulative_value=qty*price,source="entry" if side=="BUY" else "exit",
-            lot_size=r["lot_size"],exchange_ts_ms=int(ts*1000),raw=row)
+            lot_size=r["lot_size"],exchange_ts_ms=int(ts*1000),raw=row,reduce_only=side=="SELL")
+        if applied.reconciliation_required or applied.reason not in {"accepted","duplicate"}:
+            raise RuntimeError("signed_fill_requires_reconciliation")
     def project(doc):
         p=doc["rules"][r["id"]]
         if side=="BUY":

@@ -8,7 +8,6 @@
 set -euo pipefail
 
 STERLING_ROOT="${STERLING_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
-STATE_FILE="${STERLING_SAFE_MODE_FILE:-$STERLING_ROOT/data/safe_mode.json}"
 PYTHON="${STERLING_PYTHON:-$STERLING_ROOT/backend/.venv/bin/python}"
 
 usage() {
@@ -16,10 +15,10 @@ usage() {
 Usage:
   sterling-safe-mode status        show whether new trades are blocked, and why
   sterling-safe-mode on [reason]   block new trades now
-  sterling-safe-mode off --ack     allow new trades again
+  sterling-safe-mode off --ack --revision REVISION --reason "reviewed cause"
 
-"off" requires --ack: it is your statement that you looked at the problem and
-fixed it. Sterling will refuse without it, on purpose.
+Review status first and copy its revision. "off" requires explicit acknowledgement,
+a reason and that exact reviewed revision. Other entry restrictions still apply.
 USAGE
 }
 
@@ -29,31 +28,37 @@ import sys, os
 sys.path.insert(0, os.path.join(os.environ["STERLING_ROOT"], "backend"))
 from app.core.runtime_env import load_sterling_env
 load_sterling_env()
-from app.services.safe_mode import SafeModeService, SafeModeError, SafeModeTrigger
+from app.services.safe_mode import SafeModeService, SafeModeTrigger
 
 action = sys.argv[1]
-service = SafeModeService(os.environ.get("STERLING_SAFE_MODE_FILE") or os.environ["STATE_FILE"])
-if action in {"on", "off"}:
+configured = os.environ.get("STERLING_SAFE_MODE_FILE")
+if configured:
+    service = SafeModeService(configured)
+else:
+    from app.services.safety_supervisor import safe_mode_path
+    service = SafeModeService(safe_mode_path())
+if action == "on":
     from app.services import db
     # A failed database must not prevent engaging the durable halt. init() marks
     # its availability; the alert remains failed visibly if it cannot persist.
     db.init()
 
 if action == "status":
-    state = service.read()
-    # Safe mode is one of two operator brakes. The durable kill switch lives in
-    # the execution-control table; "allowed" while it is HALTED would be a lie.
+    # Initialize the database before observing SAFE_MODE: init can engage a halt.
     from app.services import db
     try:
-        db.init()
+        if not db.init():
+            raise RuntimeError("trading database unavailable")
         halts = db.halted_execution_controls()
         halt_error = None
     except Exception as exc:  # noqa: BLE001
         halts, halt_error = [], f"{type(exc).__name__}: {exc}"
-    blocked = state.active or bool(halts) or halt_error is not None
+    state, revision = service.read_with_revision()
+    blocked = state.active or bool(halts) or halt_error is not None or revision is None
     print(f"SAFE MODE         {'ON' if state.active else 'OFF'}")
     print(f"KILL SWITCH       {'ENGAGED' if halts else ('UNKNOWN' if halt_error else 'released')}")
-    print(f"New trades        {'BLOCKED' if blocked else 'allowed'}")
+    print(f"New trades        {'BLOCKED' if blocked else 'not blocked by these two brakes; other gates apply'}")
+    print(f"Safety revision   {revision or 'unavailable'}")
     print("Closing trades    always allowed")
     for halt in halts:
         print(f"Kill switch       {db.describe_halt(halt)}")
@@ -64,8 +69,8 @@ if action == "status":
         print(f"Because           {state.reason or 'no reason recorded'}")
         print(f"Conditions        {', '.join(state.triggers) or 'none recorded'}")
         print()
-        print("To allow new trades again, fix the condition above, then run:")
-        print("  ./scripts/sterling-safe-mode off --ack")
+        print("After resolving the cause, review the latest status and use:")
+        print('  ./scripts/sterling-safe-mode off --ack --revision REVISION --reason "reviewed cause"')
     sys.exit(0)
 
 if action == "on":
@@ -76,14 +81,34 @@ if action == "on":
     sys.exit(0)
 
 if action == "off":
-    ack = "--ack" in sys.argv
+    import argparse
+    import pwd
+
+    parser = argparse.ArgumentParser(prog="sterling-safe-mode off")
+    parser.add_argument("--ack", action="store_true", required=True)
+    parser.add_argument("--revision", required=True)
+    parser.add_argument("--reason", required=True)
+    args = parser.parse_args(sys.argv[2:])
     try:
-        service.release(operator_ack=ack, note="released by operator")
-    except SafeModeError as exc:
+        from app.services import db, live_runtime
+        if not db.init():
+            raise RuntimeError("trading database unavailable")
+        result = live_runtime.resume_safe_mode(
+            actor="local:" + pwd.getpwuid(os.getuid()).pw_name,
+            confirm=live_runtime.RESUME_CONFIRMATION,
+            reason=args.reason,
+            acknowledge_investigation=args.ack,
+            expected_revision=args.revision,
+            service=service,
+            source="operator CLI",
+        )
+        if result.get("state") != "NORMAL":
+            raise RuntimeError("SAFE_MODE remains engaged")
+    except Exception as exc:
         print("REFUSED.")
         print(str(exc))
         sys.exit(1)
-    print("SAFE MODE is now OFF. Sterling may open new positions again.")
+    print("SAFE MODE is now OFF. All other entry restrictions still apply.")
     sys.exit(0)
 
 print(f"unknown action {action!r}")
@@ -93,7 +118,7 @@ PY
 
 case "${1:-}" in
   status|on|off)
-    export STERLING_ROOT STATE_FILE
+    export STERLING_ROOT
     run_python "$@"
     ;;
   ""|-h|--help|help) usage ;;

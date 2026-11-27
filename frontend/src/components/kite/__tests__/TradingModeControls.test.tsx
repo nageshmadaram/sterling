@@ -347,7 +347,7 @@ describe('live safety status', () => {
   });
 
   it('resumes only after a reason is given and confirmed', () => {
-    liveResult = available({ safe_mode: { state: 'SAFE_MODE', reason: 'Operator', triggers: ['OPERATOR'] } });
+    liveResult = available({ safe_mode: { state: 'SAFE_MODE', reason: 'Operator', triggers: ['OPERATOR'], state_revision: 'reviewed' } });
     render(<TradingModeControls />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Resume trading' }));
@@ -360,11 +360,11 @@ describe('live safety status', () => {
     fireEvent.click(confirm);
 
     expect(resumeMutate).toHaveBeenCalledTimes(1);
-    expect(resumeMutate.mock.calls[0][0]).toEqual({ reason: 'Checked positions', acknowledgeInvestigation: false });
+    expect(resumeMutate.mock.calls[0][0]).toEqual({ reason: 'Checked positions', acknowledgeInvestigation: false, stateRevision: 'reviewed' });
   });
 
   it('needs the investigation acknowledgement when the trigger is not an operator halt', () => {
-    liveResult = available({ safe_mode: { state: 'SAFE_MODE', reason: 'Unprotected position', triggers: ['MISSING_PROTECTION'] } });
+    liveResult = available({ safe_mode: { state: 'SAFE_MODE', reason: 'Unprotected position', triggers: ['MISSING_PROTECTION'], state_revision: 'reviewed' } });
     render(<TradingModeControls />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Resume trading' }));
@@ -375,7 +375,21 @@ describe('live safety status', () => {
     fireEvent.click(screen.getByRole('checkbox'));
     expect(confirm).not.toBeDisabled();
     fireEvent.click(confirm);
-    expect(resumeMutate.mock.calls[0][0]).toEqual({ reason: 'Stops re-placed', acknowledgeInvestigation: true });
+    expect(resumeMutate.mock.calls[0][0]).toEqual({ reason: 'Stops re-placed', acknowledgeInvestigation: true, stateRevision: 'reviewed' });
+  });
+
+  it('invalidates an open confirmation when the safety revision changes', () => {
+    liveResult = available({ safe_mode: { state: 'SAFE_MODE', reason: 'Operator', triggers: ['OPERATOR'], state_revision: 'first' } });
+    const { rerender } = render(<TradingModeControls />);
+    fireEvent.click(screen.getByRole('button', { name: 'Resume trading' }));
+    fireEvent.change(screen.getByLabelText('Reason for resuming'), { target: { value: 'Checked positions' } });
+    expect(screen.getByRole('button', { name: 'Confirm resume' })).not.toBeDisabled();
+
+    liveResult = available({ safe_mode: { state: 'SAFE_MODE', reason: 'Storage fault', triggers: ['STORAGE_UNAVAILABLE'], state_revision: 'second' } });
+    rerender(<TradingModeControls />);
+    expect(screen.getByRole('button', { name: 'Confirm resume' })).toBeDisabled();
+    expect(screen.getByText('Safety state changed or is unavailable.', { exact: false })).toBeInTheDocument();
+    expect(resumeMutate).not.toHaveBeenCalled();
   });
 
   it('reads the backend live-status shape (object execution, recovery.overall, exposure.age_seconds)', () => {

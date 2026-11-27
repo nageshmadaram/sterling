@@ -24,6 +24,8 @@ export interface LiveStatus {
     triggers: string[];
     /** true when lifting needs a person to say they investigated (non-OPERATOR triggers). */
     requiresAck: boolean;
+    /** Identity of the safety file actually shown to the operator. */
+    stateRevision: string | null;
   };
   /** false = new-entry origination is off (kill switch or master floor). */
   liveExecution: boolean | null;
@@ -94,6 +96,7 @@ export function normalizeLiveStatus(raw: unknown): LiveStatus | null {
       state: str(sm.state),
       reason: str(sm.reason),
       triggers,
+      stateRevision: str(sm.state_revision),
       requiresAck: typeof sm.requires_acknowledgement === 'boolean'
         ? sm.requires_acknowledgement
         : triggers.some((t) => t.toUpperCase() !== 'OPERATOR'),
@@ -173,32 +176,29 @@ export interface ResumeSafeModeArgs {
   reason: string;
   /** The operator says they looked at the condition. Needed for non-OPERATOR triggers. */
   acknowledgeInvestigation?: boolean;
+  stateRevision: string;
 }
 
 export function useResumeSafeMode() {
   const qc = useQueryClient();
   return useMutation<unknown, Error, ResumeSafeModeArgs>({
-    mutationFn: async ({ reason, acknowledgeInvestigation }) => {
-      // The backend names the phrase it wants; fall back to the documented one.
-      let phrase = RESUME_PHRASE;
-      try {
-        const detail = obj(await api.get<unknown>(`${OPS}/safe-mode`));
-        phrase = str(detail.confirmation_phrase) ?? RESUME_PHRASE;
-      } catch {
-        /* keep the default */
-      }
+    mutationFn: async ({ reason, acknowledgeInvestigation, stateRevision }) => {
+      // Never substitute a freshly fetched revision for the one the operator reviewed.
+      if (!stateRevision) throw new Error('Refresh and review the current safety state.');
       return api.post(`${OPS}/safe-mode/resume`, {
-        confirm: phrase,
+        confirm: RESUME_PHRASE,
         reason,
         acknowledge_investigation: acknowledgeInvestigation === true,
+        state_revision: stateRevision,
       });
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: LIVE_STATUS_KEY });
       qc.invalidateQueries({ queryKey: ['kite-engine-readiness'] });
-      notifyOrder({ kind: 'info', title: 'Trading resumed', message: 'Safe mode cleared. New entries are allowed again.' });
+      notifyOrder({ kind: 'info', title: 'Safety state updated', message: 'Safe mode cleared. All other entry restrictions still apply.' });
     },
     onError: (err) => {
+      qc.invalidateQueries({ queryKey: LIVE_STATUS_KEY });
       notifyOrder({ kind: 'error', title: 'Resume refused', message: err.message || 'Safe mode could not be cleared.' });
     },
   });

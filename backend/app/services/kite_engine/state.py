@@ -17,6 +17,7 @@ from app.engines.analytics.correlation import CorrelationTracker
 from app.engines.risk.circuit_breaker import CircuitBreakerConfig, DrawdownCircuitBreaker
 from app.engines.sterling_kite_engine.schemas import ActivityEvent, EngineConfigModel
 from app.services import db
+from app.services.kite_engine import drawdown_witness
 from app.services import trade_journal_adapters as _journal
 
 log = logging.getLogger(__name__)
@@ -224,10 +225,36 @@ def reconcile_auto_open(uid:str,broker_slots:Set[str])->Set[str]:
 #: of the peak, so persisting the peak is what makes a HALT survive a restart; the
 #: state and timestamps are kept for operators.
 _BREAKER_KEY = "kite_engine_drawdown_{uid}"
+_BREAKER_INITIALIZED_KEY = "kite_engine_breaker_initialized_{uid}"
+_BREAKER_EXTERNAL_MARKER = "external-v1"
 _BREAKER_LOCK = RLock()
 
 class BreakerStorageError(RuntimeError):
     """The drawdown safety state could not be read or durably saved."""
+
+
+def _breaker_witness_root(marker: str | None, *, require_existing: bool = False):
+    """A successfully witnessed record must not fall back to legacy admission."""
+    if marker not in (None, "1", _BREAKER_EXTERNAL_MARKER):
+        raise ValueError("drawdown breaker initialization marker invalid")
+    if require_existing and marker is None:
+        raise ValueError("drawdown breaker initialization marker missing")
+    root = drawdown_witness.configured_root()
+    if marker == _BREAKER_EXTERNAL_MARKER and root is None:
+        raise ValueError("required independent drawdown witness is not configured")
+    return root
+
+
+def _validate_permissive_breaker_state(peak: float, equity: float, saved_state: str) -> None:
+    """A permissive record must agree with the drawdown at its saved equity.
+
+    HALT and RESET are sticky operator latches, so recovered equity is valid
+    for those states. Never infer clearance from recovery of a latched record.
+    """
+    if saved_state in {"clear", "warning"}:
+        probe = DrawdownCircuitBreaker(CircuitBreakerConfig(), peak)
+        if probe.update(equity).value != saved_state:
+            raise ValueError("saved drawdown state contradicts recorded equity")
 
 
 def _load_breaker(uid: str, portfolio_value: float, *,
@@ -238,12 +265,16 @@ def _load_breaker(uid: str, portfolio_value: float, *,
     try:
         # get_config silently turns I/O failures into empty strings. That is
         # unsafe for a circuit breaker: a failed read could erase a HALT.
-        # None distinguishes an absent first-ever record from an invalid blank.
+        # An absent row is first-ever only if the initialization marker is also absent.
         raw = db.get_config_strict(_BREAKER_KEY.format(uid=uid), default=None)
+        marker = db.get_config_strict(_BREAKER_INITIALIZED_KEY.format(uid=uid), default=None)
+        root = _breaker_witness_root(marker, require_existing=require_existing)
+        if root is not None:
+            drawdown_witness.verify(root, _BREAKER_KEY.format(uid=uid), raw)
         peak = portfolio_value
         saved_state = None
-        if raw is None and require_existing:
-            raise ValueError("persisted breaker disappeared during an active session")
+        if raw is None and (require_existing or marker is not None):
+            raise ValueError("previously initialized persisted breaker is missing")
         if raw is not None:
             record = json.loads(raw)
             if not isinstance(record, dict):
@@ -257,6 +288,7 @@ def _load_breaker(uid: str, portfolio_value: float, *,
                 raise ValueError("invalid saved drawdown equity or peak")
             if saved_state not in {"clear", "warning", "halt", "reset"}:
                 raise ValueError("unknown saved drawdown state")
+            _validate_permissive_breaker_state(saved, observed, saved_state)
             # Return the actual saved peak. update() must observe and persist a
             # new high; pre-promoting it here would hide the change.
             peak = saved
@@ -284,7 +316,22 @@ def _compare_and_set_breaker(key: str, expected: str | None, payload: str) -> No
         row = conn.execute("SELECT value FROM system_config WHERE key=?", (key,)).fetchone()
         if (row["value"] if row is not None else None) != expected:
             raise ValueError("drawdown breaker changed during assessment")
+        # Commit the record and its initialization witness in the same transaction.
+        # Recheck the witness under the writer lock so a concurrent create/delete
+        # cannot be mistaken for first-ever initialization.
+        marker = _BREAKER_INITIALIZED_KEY.format(uid=key.removeprefix("kite_engine_drawdown_"))
+        witness = conn.execute("SELECT value FROM system_config WHERE key=?", (marker,)).fetchone()
+        previous_marker = witness["value"] if witness is not None else None
+        root = _breaker_witness_root(previous_marker)
+        if witness is not None and expected is None:
+            raise ValueError("previously initialized persisted breaker is missing")
         conn.execute("INSERT OR REPLACE INTO system_config (key,value) VALUES (?,?)", (key, payload))
+        marker_value = _BREAKER_EXTERNAL_MARKER if root is not None else "1"
+        conn.execute("INSERT OR REPLACE INTO system_config (key,value) VALUES (?,?)", (marker, marker_value))
+        # Advance the independent witness before the SQL transaction commits.
+        # Any interrupted cross-store transition is a mismatch, not permission.
+        if root is not None:
+            drawdown_witness.advance(root, key, expected, payload)
 
 
 def _persist_breaker(uid: str, brk: DrawdownCircuitBreaker,
@@ -301,6 +348,12 @@ def _persist_breaker(uid: str, brk: DrawdownCircuitBreaker,
         # until the exact durable safety state has been observed.
         if db.get_config_strict(key, default=None) != payload:
             raise ValueError("drawdown breaker write could not be verified")
+        marker = db.get_config_strict(_BREAKER_INITIALIZED_KEY.format(uid=uid), default=None)
+        root = _breaker_witness_root(marker, require_existing=True)
+        if root is not None:
+            if marker != _BREAKER_EXTERNAL_MARKER:
+                raise ValueError("external witness requirement could not be verified")
+            drawdown_witness.verify(root, key, payload)
         return payload
     except Exception as exc:  # noqa: BLE001 - caller MUST block new entries
         raise BreakerStorageError("drawdown breaker persistence failed") from exc
@@ -379,6 +432,12 @@ def _drawdown_multiplier_locked(uid: str, portfolio_value: float) -> tuple:
             try:
                 if db.get_config_strict(_BREAKER_KEY.format(uid=uid), default=None) != expected_raw:
                     raise ValueError("drawdown breaker changed during assessment")
+                marker = db.get_config_strict(_BREAKER_INITIALIZED_KEY.format(uid=uid), default=None)
+                root = _breaker_witness_root(marker, require_existing=True)
+                if root is not None:
+                    if marker != _BREAKER_EXTERNAL_MARKER:
+                        raise ValueError("independent witness adoption requires a fresh assessment")
+                    drawdown_witness.verify(root, _BREAKER_KEY.format(uid=uid), expected_raw)
             except Exception as exc:
                 raise BreakerStorageError("drawdown breaker read-back failed") from exc
         # Publish a freshly loaded breaker only after its initial durable write.
@@ -397,9 +456,13 @@ def drawdown_status(uid: str) -> dict:
                   "reset_dd": cfg.reset_dd}
     try:
         raw = db.get_config_strict(_BREAKER_KEY.format(uid=uid), default=None)
+        marker = db.get_config_strict(_BREAKER_INITIALIZED_KEY.format(uid=uid), default=None)
+        root = _breaker_witness_root(marker, require_existing=uid in _breakers)
+        if root is not None:
+            drawdown_witness.verify(root, _BREAKER_KEY.format(uid=uid), raw)
         if raw is None:
-            if uid in _breakers:
-                raise ValueError("persisted breaker disappeared during an active session")
+            if uid in _breakers or marker is not None:
+                raise ValueError("previously initialized persisted breaker is missing")
             return {**thresholds, "state": "uninitialized", "storage_ok": True}
         rec = json.loads(raw)
         if not isinstance(rec, dict) or rec.get("state") not in {
@@ -410,6 +473,7 @@ def drawdown_status(uid: str) -> dict:
         if (not isfinite(peak) or not isfinite(equity)
                 or equity <= 0 or peak < equity):
             raise ValueError("invalid saved breaker values")
+        _validate_permissive_breaker_state(peak, equity, rec["state"])
         return {**rec, **thresholds, "storage_ok": True}
     except Exception as exc:  # noqa: BLE001 - fail honest in operator UI
         _logger.error("SuperTrend %s: breaker diagnostic unreadable: %s", uid, exc)
@@ -561,6 +625,34 @@ def record_realized_pnl_once(
             if conn.execute("PRAGMA synchronous").fetchone()[0] != 2:
                 raise RuntimeError("realized_pnl_event_full_sync_unavailable")
             conn.execute("BEGIN IMMEDIATE")
+            if key.startswith("gamma-unwind:"):
+                # The signed ledger's broker-order identity is account-wide,
+                # not user-specific. Check under the same writer lock as the
+                # additive insert, even for an idempotent gross-event replay.
+                pieces = key.split(":")
+                if len(pieces) != 3 or not pieces[1] or not pieces[2]:
+                    raise ValueError("gamma_exit_event_identity_invalid")
+                _, event_account, order_id = pieces
+                if account_id and account_id != event_account:
+                    raise ValueError("realized_pnl_event_account_conflict")
+                prefix = f"broker-fees:{event_account}:{order_id}:"
+                if conn.execute("""SELECT 1 FROM kite_realized_pnl_events
+                    WHERE uid<>? AND (event_key=? OR substr(event_key,1,?)=?) LIMIT 1""",
+                    (user,key,len(prefix),prefix)).fetchone():
+                    raise ValueError("gamma_exit_event_owner_conflict")
+                # A durable canonical order link, when available, must name
+                # this Gamma owner and a SELL, never another strategy's exit.
+                intents = conn.execute("""SELECT uid,strategy_id,side FROM kite_order_intents
+                    WHERE account_id=? AND order_id=? LIMIT 2""",
+                    (event_account,order_id)).fetchall()
+                if intents and (len(intents)!=1 or
+                        (intents[0]["uid"],intents[0]["strategy_id"],intents[0]["side"])
+                        !=(user,"gamma_move","SELL")):
+                    raise ValueError("gamma_exit_event_order_conflict")
+                if conn.execute("""SELECT 1 FROM kite_execution_increments
+                    WHERE account_id=? AND order_id=? LIMIT 1""",
+                    (event_account, order_id)).fetchone():
+                    raise ValueError("fee_accounting_path_overlap")
             row = conn.execute(
                 "SELECT day_iso, pnl, source, account_id FROM kite_realized_pnl_events "
                 "WHERE uid=? AND event_key=?",

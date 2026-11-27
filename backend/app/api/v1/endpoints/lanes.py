@@ -533,3 +533,30 @@ def inventory_reconciliation(account_id: str, user: UserContext = Depends(get_cu
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=503, detail="Inventory reconciliation unavailable") from exc
+
+
+@router.get("/lanes/attribution/accounts")
+def attribution_accounts(user: UserContext = Depends(get_current_user)) -> dict:
+    """Discover historical evidence accounts, not credentials or broker sessions."""
+    from app.services.strategy_execution_attribution import evidence_accounts
+    try:
+        return evidence_accounts(user.user_id)
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Evidence accounts unavailable") from exc
+
+
+@router.get("/lanes/broker-reconciliation")
+async def broker_reconciliation(account_id: str, user: UserContext = Depends(get_current_user)) -> dict:
+    """Explicit read of the selected, authenticated real broker account."""
+    import asyncio
+    from app.services.strategy_broker_reconciliation import inspect
+    try:
+        return await asyncio.wait_for(inspect(user.user_id,account_id),timeout=20)
+    except PermissionError as exc:
+        raise HTTPException(status_code=409,detail="Broker account identity changed; reload evidence") from exc
+    except ValueError as exc:
+        if str(exc) in {"LIVE_BROKER_EVIDENCE_REQUIRES_REAL_TENANT","CURRENT_VERIFIED_KITE_ACCOUNT_REQUIRED"}:
+            raise HTTPException(status_code=422,detail=str(exc)) from exc
+        raise HTTPException(status_code=503,detail="Broker evidence invalid or incomplete") from exc
+    except Exception as exc:
+        raise HTTPException(status_code=503,detail="Broker evidence unavailable or changed during read") from exc

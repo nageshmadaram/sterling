@@ -156,6 +156,20 @@ def admission_blocker(uid: str, account_id: str, *, entry_request: Any = None) -
     try:
         from app.services import gamma_move_positions, snapback_live_positions, price_rules_store
         from app.services.kite_engine import positions
+        from app.services import db
+
+        # A durable fill conflict can outlive every in-memory strategy row.
+        # Refuse only new exposure; the supervisor's management path bypasses
+        # this admission check so verified reductions/protection remain available.
+        if not db.is_available():
+            raise RuntimeError("signed_inventory_store_unavailable")
+        with db.connection() as conn:
+            conn.execute("PRAGMA query_only=ON")
+            flagged = conn.execute("""SELECT 1 FROM kite_inventory
+                WHERE uid=? AND account_id=? AND reconciliation_required=1 LIMIT 1""",
+                (uid,account_id)).fetchone()
+        if flagged is not None:
+            return "accounting_integrity", "Signed inventory evidence requires reconciliation"
 
         reason = positions.unreadable_reason(uid)
         if reason:

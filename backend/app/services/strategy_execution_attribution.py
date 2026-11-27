@@ -6,7 +6,7 @@ different facts. In particular, shared average-cost P&L is not strategy P&L.
 """
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
 from zoneinfo import ZoneInfo
@@ -90,6 +90,39 @@ def _classify(fill: dict, matches: list[dict]) -> tuple[str, str, dict | None]:
     return _group(intent["strategy_id"]), "EXACT_ORDER_AND_SIGNAL_LINK", intent
 
 
+def fee_evidence_class(source: str) -> str:
+    """Never equate a calculated charge or a source label with a contract note."""
+    if not source:
+        return "MISSING"
+    if source in {"broker", "broker_calculated"}:
+        return "BROKER_CALCULATION"
+    if source == "VIRTUAL_EXCHANGE_MODEL_NOT_BROKER_FEES":
+        return "VIRTUAL_MODEL"
+    return "OTHER_UNVERIFIED_SOURCE"
+
+
+def evidence_accounts(uid: str) -> dict:
+    """List retained evidence accounts and registered real accounts for this owner."""
+    if not uid or not db.is_available():
+        raise RuntimeError("ATTRIBUTION_STORE_UNAVAILABLE")
+    if is_sim_uid(uid):
+        return {"accounts":[sim_account_id(uid)],"tenant_kind":"SIMULATION"}
+    with db.connection() as conn:
+        conn.execute("PRAGMA query_only=ON")
+        rows = _rows(conn, """SELECT account_id FROM kite_order_intents WHERE uid=?
+            UNION SELECT account_id FROM kite_execution_increments WHERE uid=?
+            UNION SELECT account_id FROM kite_inventory WHERE uid=?
+            UNION SELECT account_id FROM strategy_execution_attempts WHERE uid=?
+            UNION SELECT account_id FROM kite_realized_pnl_events WHERE uid=?
+            ORDER BY account_id""", (uid,uid,uid,uid,uid))
+    from app.services.exchanges.kite import accounts
+    retained = {row["account_id"] for row in rows
+                if row["account_id"] and not is_sim_account_id(row["account_id"])}
+    registered = {acct.id for acct in accounts.list_accounts(uid)
+                  if not acct.is_paper and not accounts.is_sim_account(acct)}
+    return {"accounts":sorted(retained|registered),"tenant_kind":"LIVE_TENANT"}
+
+
 def build_report(uid: str, account_id: str, start: date, end: date) -> dict:
     """One consistent SQLite snapshot, bounded by requested IST dates.
 
@@ -156,6 +189,8 @@ def build_report(uid: str, account_id: str, start: date, end: date) -> dict:
     reasons = Counter()
     trace = []
     ledger_realized = Decimal(0)
+    fee_classes = Counter()
+    fee_amounts = defaultdict(Decimal)
     for fill in fills:
         price, fees, realized = _fill_amounts(fill)
         group, reason, intent = _classify(fill, by_order.get(fill["order_id"], []))
@@ -167,13 +202,16 @@ def build_report(uid: str, account_id: str, start: date, end: date) -> dict:
         row["recorded_order_fees_inr"] += fees
         row["observed_turnover_inr"] += abs(fill["signed_quantity"])*price
         ledger_realized += realized
+        fee_class = fee_evidence_class(fill["fees_source"])
+        fee_classes[fee_class] += 1
+        fee_amounts[fee_class] += fees
         trace.append({
             "increment_id":fill["id"],"order_id":fill["order_id"],"exchange":fill["exchange"],
             "symbol":fill["symbol"],"side":fill["side"],"day_iso":fill["day_iso"],
             "signed_quantity":fill["signed_quantity"],"source":fill["source"],
             "cumulative_quantity":fill["cumulative_quantity"],
             "price":str(price),"recorded_fees_inr":str(fees),
-            "fee_source":fill["fees_source"] or None,"exchange_ts_ms":fill["exchange_ts_ms"] or None,
+            "fee_source":fill["fees_source"] or None,"fee_evidence_class":fee_class,"exchange_ts_ms":fill["exchange_ts_ms"] or None,
             "received_ts_ms":fill["received_ts_ms"],"strategy_group":group,"link_status":reason,
             "intent_key":intent["intent_key"] if intent else None,
             "signal_id":intent["signal_id"] if intent else None,
@@ -202,6 +240,12 @@ def build_report(uid: str, account_id: str, start: date, end: date) -> dict:
             "outcome_counts":dict(Counter(row["outcome"] for row in attempts)),
             "reason_counts":dict(Counter(row["reason_category"] for row in attempts)),
             "trace":attempts,
+        },
+        "fee_evidence":{
+            "increment_counts_by_class":dict(fee_classes),
+            "recorded_fees_inr_by_class":{k:str(v) for k,v in fee_amounts.items()},
+            "contract_note_reconciliation":"NOT_ESTABLISHED",
+            "scope":"SIGNED_LEDGER_INCREMENTS_ONLY",
         },
         "ledger_recorded_realized_delta_inr":str(ledger_realized),
         "separate_recorded_pnl_events":{"count":len(separate),"source_counts":dict(separate_sources),
