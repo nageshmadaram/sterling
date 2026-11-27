@@ -19,6 +19,7 @@ from .scanner import assess
 from .ranking import Ranking, validate_window
 from .paper_gate import PaperGate
 from .episodes import Episodes
+from .regime import RegimeRules, Regime, classify, permits
 
 
 @dataclass(frozen=True)
@@ -41,6 +42,7 @@ class Settings:
     volatility_trail: VolatilityTrail | None = None
     protect_net_point: bool = False
     ranking_window_ms: int | None = None
+    regime: RegimeRules | None = None
 
     def __post_init__(self):
         for v in (self.max_age_ms,self.max_exchange_age_ms,self.max_gap_ms,
@@ -49,6 +51,8 @@ class Settings:
             if type(v) is not int or v <= 0:
                 raise ValueError("invalid runtime limits")
         validate_window(self.ranking_window_ms,self.max_age_ms)
+        if self.regime is not None and not isinstance(self.regime,RegimeRules):
+            raise ValueError("invalid regime settings")
         if self.max_path > 4096:
             raise ValueError("unbounded replay path")
         Policy(1,self.entry_delay_ms,self.exit_delay_ms,self.horizon_ms,
@@ -93,6 +97,7 @@ class Runtime:
         self.rank_clock = None
         self.episodes = Episodes()
         self.last_settlement_ms = None
+        self.regime_counts = {}
 
     def _count(self, reason):
         self.diagnostics[reason] = self.diagnostics.get(reason,0)+1
@@ -178,24 +183,31 @@ class Runtime:
                 events.extend(self.interrupt("unexecutable_depth"))
             return events
         m = None
+        regime = Regime("UNAVAILABLE") if s.regime is not None else None
         try:
             o = pair(candidate,x,self.spots[self.stocks[c.underlying]],
                      stock_tokens=self.stocks,active_epoch=x.epoch,
                      now_ms=x.received_ms,now_unix_ms=frame.received_unix_ms,
                      max_spot_age_ms=s.max_age_ms,max_exchange_age_ms=s.max_exchange_age_ms)
-            h = self.hist.setdefault(token,deque(maxlen=3))
+            h = self.hist.setdefault(token,deque(maxlen=s.regime.window if s.regime else 3))
             if h and not 0 < o.received_ms-h[-1].received_ms <= s.max_gap_ms:
                 h.clear()
             h.append(o)
-            if len(h) == 3:
-                m = features(tuple(h),now_ms=x.received_ms,max_age_ms=s.max_age_ms,
+            if len(h) >= 3:
+                m = features(tuple(h)[-3:],now_ms=x.received_ms,max_age_ms=s.max_age_ms,
                              max_gap_ms=s.max_gap_ms,option_type=c.option_type)
+                if s.regime is not None:
+                    regime = classify(h,s.regime,now_ms=x.received_ms,
+                        max_age_ms=s.max_age_ms,max_gap_ms=s.max_gap_ms)
         except (KeyError,ValueError):
             self.hist.pop(token,None)
+            m = None
+        if regime is not None:
+            self.regime_counts[regime.state] = self.regime_counts.get(regime.state,0)+1
         static_valid = (m is not None and candidate.capital <= self.initial_capital
                         and candidate.friction_points <= s.max_friction)
         decision = evaluate(candidate,m,s.rules) if static_valid else None
-        eligible = decision is not None and decision.eligible
+        eligible = decision is not None and decision.eligible and permits(regime,c.option_type)
         onset = self.episodes.observe(token,eligible)
         rank_info = None
         if self.ranking is not None and eligible:
@@ -229,6 +241,10 @@ class Runtime:
             self.rejected += 1
             for reason in decision.reasons:
                 self._count(reason)
+            return events
+        if not permits(regime,c.option_type):
+            self._count("REGIME_"+regime.state)
+            self.rejected += 1
             return events
         if not onset:
             self._count("CONTINUOUS_ELIGIBLE_EPISODE")
@@ -264,6 +280,7 @@ class Runtime:
                        "signal_sequence":frame.sequence,"entry_cap":str(plan.entry),
                        "initial_stop":str(plan.initial_stop),"target":str(plan.first_target),
                        "opportunity_rank":rank_info,
+                       "underlying_regime":regime.report() if regime is not None else None,
                        "paper_probability":self.probability_gate.report() if self.probability_gate else None,
                        "feature_snapshot":{"version":1,"session":s.session_date.isoformat(),
                            "epoch":x.epoch,"receipt_ms":x.received_ms,
@@ -280,6 +297,8 @@ class Runtime:
                 "active_paths":len(self.active),"reserved_positions":len(self.risk.reservations),
                 "net_inr":str(self.risk.realized),"halted":self.risk.halted,
                 "session_capital":self.session_capital_evidence,
+                "regime":{"window":self.s.regime.window,"observations":dict(self.regime_counts)}
+                    if self.s.regime is not None else None,
                 "admissions":self.risk.trades,"last_sequence":self.last_seq,
                 "policy":{"mode":"IMMEDIATE_TARGET" if self.s.immediate_target else
                           "VOLATILITY_TRAIL" if self.s.volatility_trail else "FIXED_TRAIL",

@@ -22,6 +22,7 @@ from .policy_comparison import Path, compare
 from .scanner import Contract, assess
 from .ranking import Ranking, validate_window
 from .episodes import Episodes
+from .regime import parse_regime, Regime, classify, permits
 
 
 def reconstruct(run, config, signals, frames, *, max_frames=200_000,
@@ -48,13 +49,14 @@ def reconstruct(run, config, signals, frames, *, max_frames=200_000,
         raise ValueError("invalid configured path limit")
     max_quotes = min(max_quotes,path_limit)
     episode_protocol = config.get("admission_episode_protocol") == 1
+    regime_rules = parse_regime(s.get("regime"))
     trail = parse_trail(s.get("volatility_trail"))
     protect = s.get("protect_net_point", False)
     rules = parse_rules(s["rules"]) if independent or "rules" in s else None
     window = s.get("ranking_window_ms")
     validate_window(window,s["max_age_ms"])
     ranking = Ranking(window) if window is not None else None
-    if ranking is not None and rules is None:
+    if (ranking is not None or regime_rules is not None) and rules is None:
         raise ValueError("ranking requires explicit rules")
     day = date.fromisoformat(s["session_date"])
     stocks = dict(config["stock_tokens"])
@@ -80,6 +82,7 @@ def reconstruct(run, config, signals, frames, *, max_frames=200_000,
             raise ValueError("signal bound exceeded")
         c, snap = contracts[token], dict(event["feature_snapshot"])
         recorded_rank = event.get("opportunity_rank")
+        snap["recorded_regime"] = event.get("underlying_regime")
         snap["recorded_rank"] = recorded_rank
         snap["opportunity_rank"] = None
         if (snap["version"] != 1 or snap["session"] != day.isoformat()
@@ -156,19 +159,24 @@ def reconstruct(run, config, signals, frames, *, max_frames=200_000,
                 paths[seq] = []
             continue
         m = None
+        regime = Regime("UNAVAILABLE") if regime_rules is not None else None
         try:
             o = pair(candidate, x, spots[stocks[c.underlying]], stock_tokens=stocks,
                      active_epoch=epoch, now_ms=x.received_ms, now_unix_ms=frame.received_unix_ms,
                      max_spot_age_ms=s["max_age_ms"], max_exchange_age_ms=s["max_exchange_age_ms"])
-            h = histories.setdefault(token, deque(maxlen=3))
+            h = histories.setdefault(token, deque(maxlen=regime_rules.window if regime_rules else 3))
             if h and not 0 < o.received_ms - h[-1].received_ms <= s["max_gap_ms"]:
                 h.clear()
             h.append(o)
-            if len(h) == 3:
-                m = features(tuple(h), now_ms=x.received_ms, max_age_ms=s["max_age_ms"],
+            if len(h) >= 3:
+                m = features(tuple(h)[-3:], now_ms=x.received_ms, max_age_ms=s["max_age_ms"],
                              max_gap_ms=s["max_gap_ms"], option_type=c.option_type)
+                if regime_rules is not None:
+                    regime = classify(h,regime_rules,now_ms=x.received_ms,
+                        max_age_ms=s["max_age_ms"],max_gap_ms=s["max_gap_ms"])
         except (KeyError, ValueError):
             histories.pop(token, None)
+            m = None
         # Add this quote to every earlier signal on this contract, even if its
         # original execution has closed. Never append the signal quote itself.
         for old in tuple(active.get(token, ())):
@@ -180,20 +188,21 @@ def reconstruct(run, config, signals, frames, *, max_frames=200_000,
             quotes.append(Quote(token, epoch, x.received_ms, candidate.depth.buy_vwap,
                                 candidate.depth.sell_vwap, continuation(m, rules) if m is not None else None))
         rank_info = None
-        if ranking is not None and m is not None and candidate.capital <= Decimal(str(config["capital_inr"])) and candidate.friction_points <= Decimal(str(s["max_friction"])):
-            if evaluate(candidate,m,rules).eligible:
-                ranking.observe(candidate,m,x.received_ms)
-                rank_info = ranking.position(token,x.received_ms)
+        decision = None
+        if (independent or ranking is not None or regime_rules is not None) and (
+                m is not None and candidate.capital <= Decimal(str(config["capital_inr"]))
+                and candidate.friction_points <= Decimal(str(s["max_friction"]))):
+            decision = evaluate(candidate,m,rules)
+        eligible = decision is not None and decision.eligible and permits(regime,c.option_type)
+        if ranking is not None and eligible:
+            ranking.observe(candidate,m,x.received_ms)
+            rank_info = ranking.position(token,x.received_ms)
         if independent:
             # Opportunity onset is independent of open positions, risk halts,
             # execution outcomes and alternative capital budgets. One event per
             # continuous eligible episode avoids treating every tick as a trade.
             # Static experiment entry constraints remain unchanged.
-            valid = (m is not None
-                     and candidate.capital <= Decimal(str(config["capital_inr"]))
-                     and candidate.friction_points <= Decimal(str(s["max_friction"])))
-            decision = evaluate(candidate, m, rules) if valid else None
-            if episodes.observe(token,decision is not None and decision.eligible):
+            if episodes.observe(token,eligible):
                 if len(expected) >= max_signals:
                     raise ValueError("signal bound exceeded")
                 plan = decision.hypothetical_plan
@@ -203,7 +212,8 @@ def reconstruct(run, config, signals, frames, *, max_frames=200_000,
                            Decimal(str(s["round_trip_cost_inr"])), s.get("immediate_target", False),
                            trail, protect)
                 snap = {"receipt_ms": x.received_ms, "epoch": epoch,
-                        "opportunity_rank":rank_info}
+                        "opportunity_rank":rank_info,
+                        "underlying_regime":regime.report() if regime is not None else None}
                 expected[seq] = (token, snap, plan, p)
                 seen.add(seq)
                 paths[seq] = []
@@ -215,6 +225,8 @@ def reconstruct(run, config, signals, frames, *, max_frames=200_000,
             snap = expected[seq][1]
             keys = ("option_bid_change", "underlying_return", "option_velocity",
                     "acceleration", "spread")
+            if regime_rules is not None and (not eligible or regime.report()!=snap["recorded_regime"]):
+                continue
             if ranking is not None and (rank_info is None or rank_info != snap["recorded_rank"]):
                 continue
             if (m is not None and all(getattr(m, k) == Decimal(snap[k]) for k in keys)

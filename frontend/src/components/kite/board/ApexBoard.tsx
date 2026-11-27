@@ -6,7 +6,7 @@ import { k } from '../../../styles/kiteUI';
 type PaperPosition = { token: number; symbol: string; signal_sequence: number; phase: string; reason: string | null; entry: string | null; entry_cap: string; last_bid: string | null; high_water: string | null; desired_stop: string | null; trail_distance: string | null; net_point_floor: string | null; target: string; last_quote_ms: number | null };
 type PaperProbability = { plan_digest:string;source_fingerprint:string;last_evidence_day:string;expires:string;floor:string;minimum_known:number;side_probability:Record<string,string>;side_known:Record<string,number>;calibrated:false;live_eligible:false };
 type SessionCapital = {initial_inr:string;prior_net_inr:string;opening_inr:string;daily_loss_limit_inr:string;prior_sessions:number};
-type Runtime = { session_capital?:SessionCapital|null; paper_probability?:PaperProbability|null; signals: number; rejected: number; active_paths: number; reserved_positions: number; net_inr: string; halted: boolean; admissions: number; last_sequence: number | null; policy?: { mode: string; protect_net_point: boolean; max_deceleration?: string | null }; ranking?: { window_ms: number; recent_candidates: {token:number;symbol:string;score:string;age_ms:number}[] } | null; diagnostics?: Record<string, number>; exit_reasons?: Record<string, number>; positions?: PaperPosition[] };
+type Runtime = { regime?:{window:number;observations:Record<string,number>}|null; session_capital?:SessionCapital|null; paper_probability?:PaperProbability|null; signals: number; rejected: number; active_paths: number; reserved_positions: number; net_inr: string; halted: boolean; admissions: number; last_sequence: number | null; policy?: { mode: string; protect_net_point: boolean; max_deceleration?: string | null }; ranking?: { window_ms: number; recent_candidates: {token:number;symbol:string;score:string;age_ms:number}[] } | null; diagnostics?: Record<string, number>; exit_reasons?: Record<string, number>; positions?: PaperPosition[] };
 type Capture = { started: boolean; connected?: boolean; dropped?: number; buffered?: number };
 type Status = { phase: string; mode: 'PAPER'; live_execution: false; configured: boolean; run: string | null; error?: string | null; runtime: Runtime | null; capture: Capture | null };
 type Event = { kind: string; token: number; symbol?: string; signal_sequence: number; status?: string; reason?: string; entry?: string; exit?: string; entry_cap?: string; initial_stop?: string; target?: string; net_inr?: string | null };
@@ -92,6 +92,11 @@ export function ApexBoard() {
     </section>}
     {rt&&<section aria-label="Strategy decision diagnostics" style={{border:'1px solid '+k.border,padding:10,marginBottom:12}}>
       <h3 style={{fontSize:13,margin:'0 0 8px'}}>Decision intelligence · paper mode</h3>
+      {rt.regime?<div style={{border:'1px solid '+k.border,padding:8,marginBottom:8}}>
+        <strong>Underlying regime filter · {rt.regime.window} paired observations</strong>
+        {Object.entries(rt.regime.observations).map(([state,count])=><div key={state} style={{display:'flex',justifyContent:'space-between'}}><span>{state}</span><strong>{count}</strong></div>)}
+        <p style={{color:k.dim}}>Contract-sampled underlying states, not broad market breadth. Only direction-aligned trends permit new entries; exits remain independent.</p>
+      </div>:<p style={{color:k.dim}}>Underlying regime filter off.</p>}
       {rt.paper_probability?<div style={{border:'1px solid '+k.border,padding:8,marginBottom:8}}>
         <strong>Frozen paper probability gate</strong>
         <p>Evidence through {rt.paper_probability.last_evidence_day} · Expires {rt.paper_probability.expires} · Threshold {Number(rt.paper_probability.floor)*100}%</p>

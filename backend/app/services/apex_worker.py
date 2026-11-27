@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 
 from app.engines.apex.entry import parse_rules
 from app.engines.apex.adaptive_trail import parse_trail
+from app.engines.apex.regime import parse_regime
 from app.engines.apex.journal import Journal, CAPTURE_BOUNDARY_PROTOCOL
 from app.engines.apex.risk import Risk
 from app.engines.apex.runtime import Runtime, Settings
@@ -65,6 +66,7 @@ def _load(owner, cfg, live_snapshot=None):
     for k in ("max_friction","trail_distance","adverse_points","round_trip_cost_inr"):
         s[k] = Decimal(str(s[k]))
     s["volatility_trail"] = parse_trail(s.get("volatility_trail"))
+    s["regime"] = parse_regime(s.get("regime"))
     contracts = {}
     if "discovery" in cfg:
         d = cfg["discovery"]
