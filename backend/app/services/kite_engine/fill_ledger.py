@@ -504,7 +504,8 @@ def apply_fees(*, account_id: str, uid: str, symbol: str, order_id: str,
                fees: float, source: str = "broker",
                expected_quantity: Optional[int] = None,
                expected_value: Optional[float] = None,
-               expected_day: Optional[str] = None) -> Optional[Inventory]:
+               expected_day: Optional[str] = None,
+               expected_order: Optional[Dict[str, Any]] = None) -> Optional[Inventory]:
     """Attach an order's broker charges to the ledger and reproject.
 
     Charges are levied per ORDER, not per execution increment, so splitting them
@@ -524,7 +525,7 @@ def apply_fees(*, account_id: str, uid: str, symbol: str, order_id: str,
     fees = _amount(fees, "fees", minimum=0.0)
     with _transaction() as conn:
         rows = list(conn.execute(
-            """SELECT id, exchange, cumulative_quantity, cumulative_value, day_iso FROM kite_execution_increments
+            """SELECT id, exchange, side, raw_json, cumulative_quantity, cumulative_value, day_iso FROM kite_execution_increments
                 WHERE account_id=? AND uid=? AND symbol=? AND order_id=?
                 ORDER BY cumulative_quantity""",
             (account_id, uid, symbol, order_id)))
@@ -547,6 +548,10 @@ def apply_fees(*, account_id: str, uid: str, symbol: str, order_id: str,
                 float(rows[-1]["cumulative_value"]), _amount(expected_value, "expected_value", minimum=0.0),
                 rel_tol=1e-12, abs_tol=1e-8):
             raise ValueError("fee_value_changed_during_quote")
+        if expected_order is not None:
+            from app.services.broker_charge_evidence import validate_signed_charge_identity
+            validate_signed_charge_identity(conn,rows,account_id=account_id,uid=uid,
+                symbol=symbol,order_id=order_id,expected_order=expected_order)
         last = rows[-1]["id"]
         for row in rows:
             conn.execute("UPDATE kite_execution_increments SET fees=?, fees_source=? WHERE id=?",
