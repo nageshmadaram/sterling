@@ -161,13 +161,28 @@ class SafeModeService:
     def path(self) -> Path:
         return self._path
 
+    @property
+    def _pending_normal_path(self) -> Path:
+        return self._path.with_name(self._path.name + ".normal-pending")
+
+    def _normal_pending(self) -> bool:
+        try:
+            self._pending_normal_path.lstat()
+            return True
+        except FileNotFoundError:
+            return False
+
     def _read_snapshot(self) -> bytes | None:
         """Read one bounded regular-file snapshot; never follow a symlink."""
         import stat
 
+        if self._normal_pending():
+            raise ValueError("incomplete NORMAL transition; re-engage SAFE_MODE and investigate")
         try:
             fd = os.open(self._path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
         except FileNotFoundError:
+            if self._normal_pending():
+                raise ValueError("incomplete NORMAL transition")
             return None
         with os.fdopen(fd, "rb") as handle:
             before = os.fstat(handle.fileno())
@@ -182,6 +197,8 @@ class SafeModeService:
             if (len(raw) > 1_048_576 or identity(before) != identity(after)
                     or identity(after) != identity(current)):
                 raise ValueError("safety record changed during read")
+        if self._normal_pending():
+            raise ValueError("incomplete NORMAL transition")
         return raw
 
     @staticmethod
@@ -336,8 +353,25 @@ class SafeModeService:
         finally:
             os.close(fd)
 
+    def _sync_parent(self) -> None:
+        dir_fd = os.open(self._path.parent, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(dir_fd)
+        finally:
+            os.close(dir_fd)
+
     def _write(self, state: SafeModeState) -> None:
         self._path.parent.mkdir(parents=True, exist_ok=True)
+        # Before publishing NORMAL, persist a fail-closed marker. A failed or
+        # interrupted rename/fsync must never expose an uncommitted release.
+        pending = self._pending_normal_path
+        if state.state == NORMAL:
+            fd = os.open(pending, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+            self._sync_parent()
         blob = json.dumps(state.as_dict(), indent=1, sort_keys=True)
         fd, staging = tempfile.mkstemp(prefix=self._path.name + ".", suffix=".staging",
                                        dir=self._path.parent)
@@ -348,11 +382,23 @@ class SafeModeService:
                 os.fsync(fh.fileno())
             os.replace(staging, self._path)
             # Persist the rename itself, not merely the contents of the inode.
-            dir_fd = os.open(self._path.parent, os.O_RDONLY | os.O_DIRECTORY)
+            self._sync_parent()
+            # Only a durable NORMAL or SAFE_MODE record permits retirement.
+            # A crash before retirement leaves the marker and blocks entries.
             try:
-                os.fsync(dir_fd)
-            finally:
-                os.close(dir_fd)
+                pending.unlink()
+            except FileNotFoundError:
+                pass
+            else:
+                try:
+                    self._sync_parent()
+                except OSError:
+                    # The new state is already durable. Uncertain marker
+                    # removal can resurrect a halt on restart, never risk.
+                    import logging
+                    logging.getLogger(__name__).warning(
+                        "NORMAL-transition marker retirement durability uncertain; review on restart"
+                    )
         finally:
             try:
                 os.unlink(staging)
@@ -378,6 +424,10 @@ class SafeModeService:
             # it forward would leave every engaged state permanently claiming its own
             # file could not be read.
             inherited = set(current.triggers) - {SafeModeTrigger.SAFETY_STATE_UNAVAILABLE}
+            if self._normal_pending():
+                # Preserve the interrupted release as an investigation trigger
+                # even after writing a fresh, durable halt.
+                inherited.add(SafeModeTrigger.SAFETY_STATE_UNAVAILABLE)
             triggers = tuple(sorted(inherited | {trigger}))
             was_engaged = current.active and current.entered_at is not None
 
