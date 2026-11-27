@@ -470,6 +470,10 @@ def lane_doctor_checks() -> tuple[DoctorCheck, ...]:
 
     def _backup_age():
         """How old the newest backup is, and whether its restore was proved."""
+        from app.core.recovery_store import recovery_age
+        recovery = recovery_age()
+        if recovery is not None:
+            return recovery
         from datetime import datetime, timezone
 
         from app.core.backup_manifest import MAX_BACKUP_AGE, latest_backup_dir, read_backup_manifest
@@ -502,6 +506,12 @@ def lane_doctor_checks() -> tuple[DoctorCheck, ...]:
         return True, f"newest backup {directory.name}, {int(age.total_seconds() // 3600)}h old"
 
     def _restore_check():
+        from app.core.recovery_store import recovery_age
+        recovery = recovery_age()
+        if recovery is not None:
+            status, detail = recovery
+            # Do not run large restore jobs on every doctor/dashboard poll.
+            return (False if status is False else None), detail + "; use recovery-restore for fresh proof"
         from app.core.backup_manifest import latest_backup_dir, read_backup_manifest
 
         backup_root = Path(
