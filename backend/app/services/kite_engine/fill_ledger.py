@@ -395,6 +395,18 @@ def record(*, account_id: str, uid: str, symbol: str, exchange: str, side: str,
                    or _empty(account_id, uid, symbol, exchange))
             return Applied(False, "no_quantity", 0, 0.0, 0.0, inv)
 
+        # The symbol-keyed projection cannot safely net simultaneous distinct
+        # broker products. Check explicit/raw and canonical order evidence in
+        # the same transaction, even for a repeated cumulative observation.
+        from app.services.kite_engine.product_fence import product_conflict
+        conflict = product_conflict(conn,account_id=account_id,uid=uid,exchange=exchange,
+                                    symbol=symbol,order_id=order_id,side=side,raw=raw or {})
+        if conflict:
+            inv = _quarantine(conn,account_id=account_id,uid=uid,symbol=symbol,exchange=exchange,
+                              order_id=order_id,side=side,cumulative_quantity=cumulative_quantity,
+                              cumulative_value=cumulative_value,reason=conflict,raw=encoded_raw)
+            return Applied(False,conflict,0,0.0,0.0,inv)
+
         existing = conn.execute(
             """SELECT cumulative_value FROM kite_execution_increments
                 WHERE account_id=? AND order_id=? AND cumulative_quantity=?""",
