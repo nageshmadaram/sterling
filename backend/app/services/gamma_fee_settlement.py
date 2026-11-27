@@ -3,6 +3,7 @@ from datetime import date, datetime, timezone, timedelta
 from decimal import Decimal, InvalidOperation
 from math import isclose, isfinite
 import json
+from hashlib import sha256
 import time
 
 from app.core.quantities import exact_quantity
@@ -25,6 +26,8 @@ def _decimal(value):
 
 
 def fee_watermarks(conn,uid,account,oid,day):
+    if not all(isinstance(v,str) and v and v==v.strip() for v in (uid,account,oid)) or ":" in account or ":" in oid:
+        raise ValueError("invalid_gamma_fee_identity")
     prefix=f"broker-fees:{account}:{oid}:"
     prior = conn.execute("""SELECT event_key,pnl,source,account_id,day_iso
         FROM kite_realized_pnl_events WHERE uid=? AND substr(event_key,1,?)=?""",
@@ -40,6 +43,37 @@ def fee_watermarks(conn,uid,account,oid,day):
             raise ValueError("gamma_fee_watermark_history_invalid")
         chain[mark] = -pnl
     return chain
+
+
+def _terminal_key(uid,account,oid):
+    identity=json.dumps([uid,account,oid],separators=(",",":"),ensure_ascii=True)
+    return "gamma_fee_terminal:"+sha256(identity.encode()).hexdigest()
+
+
+def _exit_receipt(conn,uid,account,oid,day):
+    receipt=conn.execute("""SELECT account_id,day_iso,source FROM kite_realized_pnl_events
+        WHERE uid=? AND event_key=?""",(uid,f"gamma-unwind:{account}:{oid}")).fetchone()
+    if (receipt is None or receipt["account_id"]!=account or receipt["day_iso"]!=day
+            or not receipt["source"].startswith("gamma_unwind:")):
+        raise ValueError("gamma_fee_exit_receipt_unverified")
+
+
+def terminal_exit_costed(conn,uid,account,oid,day):
+    """A prior partial fee event is not proof of a terminal exit."""
+    _exit_receipt(conn,uid,account,oid,day)
+    chain=fee_watermarks(conn,uid,account,oid,day)
+    row=conn.execute("SELECT value FROM system_config WHERE key=?",
+                     (_terminal_key(uid,account,oid),)).fetchone()
+    if row is None:
+        return False
+    data=json.loads(row["value"])
+    qty=exact_quantity(data["quantity"])
+    total=Decimal(data["total"])
+    if (not qty or not chain or qty!=max(chain) or data["day"]!=day
+            or data["status"] not in {"COMPLETE","CANCELLED"}
+            or not total.is_finite() or abs(total-sum(chain.values(),Decimal(0)))>TOL):
+        raise ValueError("gamma_fee_terminal_receipt_invalid")
+    return True
 
 
 def settle_in_transaction(conn, uid, account, order, day, total, *, now_ms):
@@ -82,18 +116,24 @@ def settle_in_transaction(conn, uid, account, order, day, total, *, now_ms):
                 or not isclose(float(intent["observed_value"]), float(value), rel_tol=1e-12, abs_tol=1e-8)):
             raise ValueError("gamma_fee_order_watermark_changed")
     else:
-        # Existing legacy Gamma exit receipt (some historical rows lack an
-        # account column). The exact account-bearing key is mandatory.
-        receipt = conn.execute("""SELECT account_id,day_iso FROM kite_realized_pnl_events
-            WHERE uid=? AND event_key=?""", (uid,f"gamma-unwind:{account}:{oid}")).fetchone()
-        if receipt is None or receipt["account_id"] not in ("",account) or receipt["day_iso"] != day:
-            raise ValueError("gamma_fee_exit_receipt_missing")
+        # No journal watermark: only an exact account-scoped Gamma exit receipt
+        # plus terminal SELL evidence may certify the fallback's final charge.
+        _exit_receipt(conn,uid,account,oid,day)
+        if order.get("transaction_type")!="SELL" or order.get("broker_status") not in {"COMPLETE","CANCELLED"}:
+            raise ValueError("gamma_fee_terminal_exit_unverified")
+    def mark_terminal():
+        if not intents:
+            receipt=json.dumps({"quantity":qty,"day":day,"total":str(total),
+                                "status":order["broker_status"]},sort_keys=True)
+            conn.execute("INSERT OR REPLACE INTO system_config(key,value) VALUES (?,?)",
+                         (_terminal_key(uid,account,oid),receipt))
     chain = fee_watermarks(conn,uid,account,oid,day)
     if chain and max(chain)>qty:
         raise ValueError("gamma_fee_stale_watermark")
     previous = sum(chain.values(), Decimal(0))
     if qty in chain:
         if abs(previous-total)<=TOL:
+            mark_terminal()
             return False
         raise ValueError("gamma_fee_same_watermark_conflict")
     if total < previous:
@@ -104,6 +144,7 @@ def settle_in_transaction(conn, uid, account, order, day, total, *, now_ms):
     conn.execute("""INSERT INTO kite_realized_pnl_events
         (uid,event_key,day_iso,pnl,source,created_ms,account_id)
         VALUES (?,?,?,?,?,?,?)""", (uid,key,day,-delta,SOURCE,now_ms,account))
+    mark_terminal()
     return True
 
 
