@@ -224,6 +224,7 @@ def reconcile_auto_open(uid:str,broker_slots:Set[str])->Set[str]:
 #: of the peak, so persisting the peak is what makes a HALT survive a restart; the
 #: state and timestamps are kept for operators.
 _BREAKER_KEY = "kite_engine_drawdown_{uid}"
+_BREAKER_INITIALIZED_KEY = "kite_engine_breaker_initialized_{uid}"
 _BREAKER_LOCK = RLock()
 
 class BreakerStorageError(RuntimeError):
@@ -250,12 +251,13 @@ def _load_breaker(uid: str, portfolio_value: float, *,
     try:
         # get_config silently turns I/O failures into empty strings. That is
         # unsafe for a circuit breaker: a failed read could erase a HALT.
-        # None distinguishes an absent first-ever record from an invalid blank.
+        # An absent row is first-ever only if the initialization marker is also absent.
         raw = db.get_config_strict(_BREAKER_KEY.format(uid=uid), default=None)
         peak = portfolio_value
         saved_state = None
-        if raw is None and require_existing:
-            raise ValueError("persisted breaker disappeared during an active session")
+        if raw is None and (require_existing or db.get_config_strict(
+                _BREAKER_INITIALIZED_KEY.format(uid=uid), default=None) is not None):
+            raise ValueError("previously initialized persisted breaker is missing")
         if raw is not None:
             record = json.loads(raw)
             if not isinstance(record, dict):
@@ -297,7 +299,15 @@ def _compare_and_set_breaker(key: str, expected: str | None, payload: str) -> No
         row = conn.execute("SELECT value FROM system_config WHERE key=?", (key,)).fetchone()
         if (row["value"] if row is not None else None) != expected:
             raise ValueError("drawdown breaker changed during assessment")
+        # Commit the record and its initialization witness in the same transaction.
+        # Recheck the witness under the writer lock so a concurrent create/delete
+        # cannot be mistaken for first-ever initialization.
+        marker = _BREAKER_INITIALIZED_KEY.format(uid=key.removeprefix("kite_engine_drawdown_"))
+        if expected is None and conn.execute(
+                "SELECT 1 FROM system_config WHERE key=?", (marker,)).fetchone() is not None:
+            raise ValueError("previously initialized persisted breaker is missing")
         conn.execute("INSERT OR REPLACE INTO system_config (key,value) VALUES (?,?)", (key, payload))
+        conn.execute("INSERT OR REPLACE INTO system_config (key,value) VALUES (?,?)", (marker, "1"))
 
 
 def _persist_breaker(uid: str, brk: DrawdownCircuitBreaker,
@@ -314,6 +324,8 @@ def _persist_breaker(uid: str, brk: DrawdownCircuitBreaker,
         # until the exact durable safety state has been observed.
         if db.get_config_strict(key, default=None) != payload:
             raise ValueError("drawdown breaker write could not be verified")
+        if db.get_config_strict(_BREAKER_INITIALIZED_KEY.format(uid=uid), default=None) != "1":
+            raise ValueError("drawdown breaker initialization marker could not be verified")
         return payload
     except Exception as exc:  # noqa: BLE001 - caller MUST block new entries
         raise BreakerStorageError("drawdown breaker persistence failed") from exc
@@ -411,8 +423,9 @@ def drawdown_status(uid: str) -> dict:
     try:
         raw = db.get_config_strict(_BREAKER_KEY.format(uid=uid), default=None)
         if raw is None:
-            if uid in _breakers:
-                raise ValueError("persisted breaker disappeared during an active session")
+            if uid in _breakers or db.get_config_strict(
+                    _BREAKER_INITIALIZED_KEY.format(uid=uid), default=None) is not None:
+                raise ValueError("previously initialized persisted breaker is missing")
             return {**thresholds, "state": "uninitialized", "storage_ok": True}
         rec = json.loads(raw)
         if not isinstance(rec, dict) or rec.get("state") not in {
