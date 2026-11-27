@@ -186,3 +186,57 @@ def test_late_halt_result_cannot_certify_newer_fault(storage, monkeypatch):
     db.note_storage_failure(OSError("old fault"))
     assert db.storage_fault()["attempts"] == 2
     assert not db.storage_fault().get("safe_mode")
+
+
+def test_independent_marker_survives_failed_durable_halt(storage, tmp_path, monkeypatch):
+    from pathlib import Path
+    from app.services import storage_fault_witness
+
+    root = tmp_path / "independent"
+    root.mkdir()
+    monkeypatch.setenv(storage_fault_witness.ENV_KEY, str(root))
+    original_write = storage.service._write
+
+    def unwritable(*args):
+        raise OSError("safe file unavailable")
+
+    monkeypatch.setattr(storage.service, "_write", unwritable)
+    monkeypatch.setattr(db, "sqlite3", _broken_sqlite())
+    assert db.init() is False
+    marker = Path(db.storage_fault()["independent_marker"])
+    assert marker.exists()
+    assert storage_fault_witness.blocker()
+
+    monkeypatch.setattr(db, "sqlite3", sqlite3)
+    assert db.retry_reopen() is True
+    assert marker.exists()
+    assert db.storage_fault()
+
+    monkeypatch.setattr(storage.service, "_write", original_write)
+    assert db.retry_reopen() is True
+    assert not marker.exists()
+    assert db.storage_fault() == {}
+    assert storage.service.read().active
+    assert SafeModeTrigger.STORAGE_UNAVAILABLE in storage.service.read().triggers
+
+
+def test_other_process_marker_blocks_release_with_empty_local_fault(storage, tmp_path, monkeypatch):
+    from app.services import storage_fault_witness
+    from app.services.safe_mode import SafeModeError
+
+    root = tmp_path / "independent"
+    root.mkdir()
+    monkeypatch.setenv(storage_fault_witness.ENV_KEY, str(root))
+    marker = storage_fault_witness.begin()
+    before = storage.service.path.read_bytes()
+    assert db.storage_fault() == {}
+    assert storage.service.read().active
+    assert not storage.service.may_open_new_exposure()
+    assert storage.service.read().may_manage_existing_exposure
+    with pytest.raises(SafeModeError, match="independent storage fault witness"):
+        storage.service.release(operator_ack=True)
+    assert storage.service.path.read_bytes() == before
+    # Another process's successful SQLite init is not authorization to retire it.
+    assert db.init() is True
+    assert storage_fault_witness.blocker()
+    storage_fault_witness.finish(marker)
