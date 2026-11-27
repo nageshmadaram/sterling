@@ -7,19 +7,37 @@ requires offline operator recovery; a different process must not clear it.
 from __future__ import annotations
 
 import os
+import re
+import stat
 import uuid
 from pathlib import Path
 
 ENV_KEY = "STERLING_STORAGE_FAULT_WITNESS_DIR"
+IDENTITY_ENV_KEY = "STERLING_STORAGE_FAULT_WITNESS_ID"
+IDENTITY_FILE = ".sterling-storage-witness-id"
 
 
 def root() -> Path | None:
     configured = os.environ.get(ENV_KEY)
-    if not configured:
+    identity = os.environ.get(IDENTITY_ENV_KEY)
+    if configured is None and identity is None:
         return None
+    if not configured or not identity or not re.fullmatch(r"[0-9a-f]{32}", identity):
+        raise ValueError("independent storage fault witness identity not configured")
     path = Path(configured)
     if not path.is_absolute() or not path.is_dir():
         raise ValueError("independent storage fault witness directory unavailable")
+    # Do not initialize or recreate this file at runtime. An unmounted volume
+    # may leave an ordinary empty directory at the same configured path.
+    fd = os.open(path / IDENTITY_FILE, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise ValueError("invalid independent storage fault witness identity file")
+        actual = os.read(fd, 34)
+        if actual != (identity + "\n").encode("ascii"):
+            raise ValueError("independent storage fault witness identity mismatch")
+    finally:
+        os.close(fd)
     return path
 
 
