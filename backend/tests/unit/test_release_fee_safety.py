@@ -569,3 +569,39 @@ def test_unknown_signed_fill_product_is_not_imputed_on_restart():
     db.init()
     with db.connection() as conn:
         assert conn.execute("SELECT product_identity FROM kite_execution_increments").fetchone()[0]==""
+
+
+@pytest.mark.parametrize("mutation",["journal","raw"])
+def test_inventory_and_broker_attribution_reject_contradictory_product(mutation):
+    import json
+    from app.services.strategy_inventory_reconciliation import build_inventory_report
+    from app.services.strategy_broker_reconciliation import compare_derivatives
+
+    # A canonical signed strategy, not Gamma's separate additive path.
+    _gamma_intent()
+    with db.connection() as conn:
+        conn.execute("""UPDATE kite_order_intents
+            SET strategy_id='sterling-kite',state='FILLED',quantity=10
+            WHERE intent_key='gi'""")
+    assert ledger.record(account_id="a",uid="u",symbol="OPT",exchange="NFO",
+        side="BUY",order_id="go",cumulative_quantity=10,cumulative_value=1000,
+        source="entry",exchange_ts_ms=1700000000000,raw={"product":"NRML"},
+        fees=5,fees_source="broker_calculated").accepted
+    before=build_inventory_report("u","a")
+    assert before["holdings"][0]["status"]=="EXCLUSIVE_RECORDED_LEDGER",before
+    assert before["holdings"][0]["exclusive_product"]=="NRML"
+
+    with db.connection() as conn:
+        if mutation=="journal":
+            conn.execute("UPDATE kite_order_intents SET payload_json=? WHERE intent_key='gi'",
+                (json.dumps({"product":"MIS"}),))
+        else:
+            conn.execute("UPDATE kite_execution_increments SET raw_json=? WHERE order_id='go'",
+                (json.dumps({"product":"MIS"}),))
+    report=build_inventory_report("u","a")
+    holding=report["holdings"][0]
+    assert holding["status"]=="UNALLOCATED"
+    assert "PRODUCT_EVIDENCE_CONFLICT_OR_MISSING" in holding["reasons"]
+    assert holding["exclusive_product"] is None
+    assert holding["exclusive_open_cost_basis_inr"] is None
+    assert holding["exclusive_recorded_net_realized_inr"] is None
