@@ -31,6 +31,11 @@ class Journal:
                     epoch INTEGER NOT NULL, receipt INTEGER NOT NULL,
                     unix INTEGER NOT NULL, tick TEXT NOT NULL,
                     PRIMARY KEY(run,seq));
+                CREATE TABLE IF NOT EXISTS frame_admission (
+                    run TEXT NOT NULL, seq INTEGER NOT NULL,
+                    admitted INTEGER NOT NULL CHECK(admitted IN (0,1)),
+                    PRIMARY KEY(run,seq),
+                    FOREIGN KEY(run,seq) REFERENCES frames(run,seq));
                 CREATE TABLE IF NOT EXISTS events (
                     run TEXT NOT NULL REFERENCES runs(id), event_id TEXT NOT NULL,
                     payload TEXT NOT NULL, PRIMARY KEY(run,event_id));
@@ -70,8 +75,12 @@ class Journal:
             raise ValueError("unknown or closed research run")
         return row[0]
 
-    def append(self, run, owner, account, frames):
+    def append(self, run, owner, account, frames, *, admission=None):
         rows = []
+        frames = tuple(frames)
+        if admission is not None:
+            if set(admission) != {f.sequence for f in frames} or any(type(v) is not bool for v in admission.values()):
+                raise ValueError("invalid frame admission evidence")
         for f in frames:
             if not isinstance(f, Frame):
                 raise ValueError("invalid capture frame")
@@ -93,6 +102,13 @@ class Journal:
                         raise ValueError("conflicting frame identity")
                 else:
                     db.execute("INSERT INTO frames VALUES(?,?,?,?,?,?)",row)
+                if admission is not None:
+                    flag = int(admission[row[1]])
+                    old_flag = db.execute("SELECT admitted FROM frame_admission WHERE run=? AND seq=?",row[:2]).fetchone()
+                    if old_flag is not None and old_flag[0] != flag:
+                        raise ValueError("conflicting admission evidence")
+                    if old_flag is None:
+                        db.execute("INSERT INTO frame_admission VALUES(?,?,?)",(*row[:2],flag))
 
     def event(self, run, owner, account, event_id, payload):
         encoded = self.encode(payload)
@@ -150,6 +166,27 @@ class Journal:
                 Decimal(event["gross_points"]) if status == "CLOSED" else None,
                 Decimal(event["net_inr"]) if status == "CLOSED" else None))
         return summarize(trials)
+
+    def replay_frames(self, run, owner, account, *, after_sequence=0, limit=1000):
+        """Read bounded terminal-run pages, preserving original admission.
+
+        Legacy frames have an unknown (None) admission, not inferred approval.
+        """
+        from .scanner import Snapshot
+
+        if type(after_sequence) is not int or after_sequence < 0 or type(limit) is not int or not 1 <= limit <= 5000:
+            raise ValueError("invalid replay page")
+        with closing(self.connect()) as db:
+            if self.authorize(db,run,owner,account) == "OPEN":
+                raise ValueError("replay requires terminal run")
+            rows = db.execute(
+                "SELECT f.seq,f.epoch,f.receipt,f.unix,f.tick,a.admitted "
+                "FROM frames f LEFT JOIN frame_admission a ON a.run=f.run AND a.seq=f.seq "
+                "WHERE f.run=? AND f.seq>? ORDER BY f.seq LIMIT ?",
+                (run,after_sequence,limit)).fetchall()
+        return [(Frame(seq,unix,Snapshot(json.loads(tick),receipt,epoch)),
+                 None if admitted is None else bool(admitted))
+                for seq,epoch,receipt,unix,tick,admitted in rows]
 
     def calibration_dataset(self, owner, account, experiment_id):
         """Return owner-scoped terminal-run research rows, never a live model.

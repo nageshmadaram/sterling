@@ -182,8 +182,7 @@ async def _run(owner,state):
                 break
             frames = ticker.drain_apex_capture(owner,account)
             if frames:
-                await asyncio.to_thread(j.append,run,owner,account,frames)
-                events = []
+                admission = {}
                 for f in frames:
                     observed = datetime.fromtimestamp(f.received_unix_ms/1000,IST)
                     # Leave a conservative 15-minute buffer before the usual close;
@@ -193,7 +192,11 @@ async def _run(owner,state):
                         and session_phase(observed,exchange="NFO") == "continuous"
                         and time(9,20) <= observed.time() < time(15,15)
                         and 0 <= (now-observed).total_seconds()*1000 <= rt.s.max_age_ms)
-                    events.extend(rt.consume(f,admit_entries=bool(admissible)))
+                    admission[f.sequence] = bool(admissible)
+                await asyncio.to_thread(j.append,run,owner,account,frames,admission=admission)
+                events = []
+                for f in frames:
+                    events.extend(rt.consume(f,admit_entries=admission[f.sequence]))
                 await record(events)
             if not health.get("connected"):
                 await record(rt.interrupt("feed_disconnected"))
