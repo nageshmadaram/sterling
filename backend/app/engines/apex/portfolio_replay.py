@@ -161,9 +161,11 @@ def simulate(paths, underlyings, scenario: Scenario, budget: Budget):
             "full_opportunity_universe":False,"portfolio_validated":False,"live_eligible":False}
 
 
-def compare_runs(journal, runs, owner, account, scenarios, budget, *, first_test_day, min_test_sessions):
-    """Compare predeclared portfolios on held-out original signal cohorts."""
+def compare_runs(journal, runs, owner, account, scenarios, budget, *, first_test_day, min_test_sessions, all_opportunities=False):
+    """Compare fixed portfolios on original signals or independent opportunity episodes."""
     from datetime import date
+    if type(all_opportunities) is not bool:
+        raise ValueError("invalid opportunity cohort mode")
     runs, scenarios = tuple(runs), tuple(scenarios)
     if (type(first_test_day) is not date or type(min_test_sessions) is not int
             or min_test_sessions < 1 or not 1 <= len(runs) <= 30 or len(set(runs)) != len(runs)
@@ -188,7 +190,7 @@ def compare_runs(journal, runs, owner, account, scenarios, budget, *, first_test
         if day < first_test_day:
             continue
         tokens = {c["token"]:c["underlying"] for c in cfg["contracts"]}
-        batch = journal_paths(journal,run,owner,account)
+        batch = journal_paths(journal,run,owner,account,all_opportunities=all_opportunities)
         paths.extend(batch)
         if len(paths) > 3000:
             raise ValueError("portfolio signal bound exceeded")
@@ -197,4 +199,5 @@ def compare_runs(journal, runs, owner, account, scenarios, budget, *, first_test
         raise ValueError("insufficient chronological signal sessions")
     reports = {s.name:simulate(paths,underlying,s,budget) for s in scenarios}
     return {"baseline":scenarios[0].name,"scenarios":reports,
+            "portfolio_independent_episode_cohort":all_opportunities,
             "full_opportunity_universe":False,"portfolio_validated":False,"live_eligible":False}
