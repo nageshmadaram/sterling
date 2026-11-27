@@ -242,3 +242,15 @@ def test_known_product_cannot_close_unknown_legacy_product_by_assumption():
     assert not result.accepted and result.reconciliation_required
     assert result.reason=="inventory_product_evidence_unresolved"
     assert result.inventory.net_quantity==10
+
+
+def test_reduce_only_fill_cannot_precede_the_opening_fill():
+    order("buy")
+    fill("buy",stamp=STAMP+1000)
+    order("sell",side="SELL",price=110)
+    result=ledger.record(account_id="acct",uid="alice",symbol="OPT",exchange="NFO",
+        side="SELL",order_id="sell",cumulative_quantity=10,cumulative_value=1100,
+        source="exit",exchange_ts_ms=STAMP,reduce_only=True)
+    assert not result.accepted and result.reconciliation_required
+    assert result.reason=="historical_reduce_only_conflict"
+    assert result.inventory.net_quantity==10
