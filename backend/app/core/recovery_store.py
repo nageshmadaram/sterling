@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import stat
 import subprocess
 import tempfile
@@ -148,3 +149,37 @@ def import_snapshot(source: Path, repository: Path, scratch: Path,
         "source_retained": True,
         "physical_bytes_added": summaries[0].get("data_added_packed"),
     }
+
+
+def capture_snapshot(repository: Path, scratch: Path, password_file: Path) -> dict:
+    """Use the established SQLite online snapshot machinery, then import it.
+
+    Temporary full materialization is necessary for consistent SQLite reads.
+    It is removed only after the deduplicated recovery point passes restore.
+    A failed capture is retained for inspection; it is not a verified snapshot.
+    """
+    from app.core.backup_manifest import create_full_backup
+    from app.core.state_paths import state_root
+
+    repository, scratch = map(_directory, (repository, scratch))
+    _disjoint(repository, scratch)
+    state = state_root().resolve(strict=True)
+    _disjoint(state, scratch)
+    _disjoint(state, repository)
+    if scratch.stat().st_uid != os.getuid() or scratch.stat().st_mode & 0o077:
+        raise ValueError("Scratch directory must be private")
+    staging = Path(tempfile.mkdtemp(prefix="sterling-capture-", dir=scratch))
+    try:
+        backup = create_full_backup(backup_root=staging, root=state)
+        if backup.missing or backup.gaps:
+            raise RuntimeError("Incomplete backup coverage")
+        # Import uses its own non-overlapping private proof workspace.
+        with tempfile.TemporaryDirectory(prefix="sterling-verify-", dir=scratch) as work:
+            result = import_snapshot(backup.directory, repository, Path(work),
+                                     password_file)
+        shutil.rmtree(staging)
+        result["source_retained"] = False
+        result["temporary_capture_removed"] = True
+        return result
+    except Exception as exc:
+        raise RuntimeError(f"Recovery capture failed; staging retained at {staging}: {exc}") from exc
