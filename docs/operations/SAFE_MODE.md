@@ -170,3 +170,23 @@ halt write fail before process death. An unset or differently configured
 environment does not see the independent markers. It does not detect unrelated
 database rollback or establish physical mount independence. Production provisioning and
 cross-process recovery drills are required before relying on it.
+
+
+## Interrupted NORMAL transition
+
+A durable `safe_mode.json.normal-pending` marker (or the equivalent suffix on
+the configured safety-file path) is created before publishing NORMAL. Any
+remaining marker blocks new entries and prevents issuance of a reviewed
+revision, even if the JSON file currently says NORMAL. Do not remove the
+marker manually or restore it together with older runtime state.
+
+Keep the durable execution kill switch engaged, investigate and correct the
+storage failure, then use `sterlingctl safe on "interrupted safety transition"`
+to write a new durable halt. That operation retires the marker only after
+the SAFE_MODE record is synchronized and preserves SAFETY_STATE_UNAVAILABLE
+as an investigation trigger. Review status again and reconcile the broker,
+journal and protection before any separate authorized recovery. A failed
+marker-retirement synchronization may conservatively leave SAFE_MODE engaged
+after a restart. This mechanism requires cooperating readers and intact
+storage; it is not independent protection against loss of both record and
+marker.
