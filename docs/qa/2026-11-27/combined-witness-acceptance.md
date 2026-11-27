@@ -126,3 +126,30 @@ valid halt with digest, concurrent change during decoding, and stale revision
 refusal. Python 3.13.5; full application pytest not executed. No live state
 was read or changed. Digest identity is not independent rollback attestation;
 external writers restoring older matching bytes remain outside that guarantee.
+
+
+## Retry-safe durable halt and witness recovery
+
+Source checkpoint `d1f02dfefd06f16f4d295e52ce6832a7396cb989`.
+Every storage-fault recovery now renews durable SAFE_MODE before clearing its
+in-process incident, including incidents whose first halt write succeeded.
+Witness creation failure is recorded explicitly (even with an empty exception
+message); disabling configuration after that failure cannot certify recovery
+of the current incident. Recovery retries marker creation, retains ownership
+if retirement then fails, and schedules another reopen when retirement fails.
+A missing marker following an uncertain unlink/fsync is not automatically
+considered retired. An authorized offline investigation is still required.
+
+Four application regression cases authored. Actual local isolated execution:
+7/7 grouped cases passed using exact remote recovery functions (5183 characters,
+FNV-1a `fd91df5b`, db.py blob
+`3c9c84a1cb050e7adf380b4691b84c5be716a9d2`), Python threading locks,
+temporary marker files, and mock witness/notification/timer/SAFE_MODE
+callbacks. Verified renewed halt, failed renewal, retirement failure and retry,
+configuration downgrade refusal and recovery, empty exception preservation,
+stale generation refusal, and ownership retained across retirement failure.
+These are not full database or application regression tests.
+
+The error memory is process-local; it does not guarantee cross-process
+visibility if both independent marker persistence and durable halt persistence
+failed. No live state, credentials or production database were accessed.
