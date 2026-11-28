@@ -306,6 +306,33 @@ async def _run(owner,state):
         state["phase"] = terminal
 
 
+def _start_blockers(owner, account, market_phase):
+    """Read-only, redacted prerequisites; start() remains authoritative."""
+    if account is None:
+        return ["ACTIVE_ACCOUNT_REQUIRED"]
+    try:
+        if not _configured():
+            return ["CONFIGURATION_NOT_READY"]
+        cfg = _read_config(owner)
+        if str(cfg["account"]) != account:
+            return ["CONFIGURED_ACCOUNT_MISMATCH"]
+        current = _active_account(owner)
+        if current is None or str(current.id) != account:
+            return ["ACTIVE_ACCOUNT_CHANGED"]
+        if current.is_paper:
+            return ["LIVE_MARKET_DATA_ACCOUNT_REQUIRED"]
+        if not current.connected:
+            return ["BROKER_DISCONNECTED"]
+        if cfg.get("discovery", {}).get("source") == "kite":
+            if market_phase != "continuous":
+                return ["CONTINUOUS_MARKET_SESSION_REQUIRED"]
+        elif date.fromisoformat(cfg["settings"]["session_date"]) != datetime.now(IST).date():
+            return ["STALE_SESSION_CONFIGURATION"]
+    except (ValueError, KeyError, TypeError, OSError, AttributeError):
+        return ["CONFIGURATION_NOT_READY"]
+    return []
+
+
 def status(owner):
     state = _workers.get(owner)
     account = _active_account_id(owner)
@@ -317,10 +344,12 @@ def status(owner):
                 "mode":"PAPER","live_execution":False,
                 "configured":bool(account and not busy and _configured()),
                 "runtime":None,"capture":None,"run":None,
-                "account_scope":scope_key(owner,account), "market_phase":market_phase}
+                "account_scope":scope_key(owner,account), "market_phase":market_phase,
+                "start_blockers":["PREVIOUS_ACCOUNT_WORKER_ACTIVE"] if busy else _start_blockers(owner,account,market_phase)}
     return {"phase":state["phase"],"mode":"PAPER","live_execution":False,
             "configured":True,"run":state["run"],"error":state["error"],
             "account_scope":scope_key(owner,account), "market_phase":market_phase,
+            "start_blockers":["PAPER_WORKER_ACTIVE"] if not state["task"].done() else _start_blockers(owner,account,market_phase),
             "runtime":state["runtime"].status(),
             "capture":ticker.apex_capture_status(owner,state["account"])}
 
