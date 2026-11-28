@@ -2417,7 +2417,7 @@ sb|Solomon Islands|-9.6|160|OC|`;
   function renderCanvas(){
    if(!canvas?.isConnected||searchPending||composing)return;const ix=build();canvasKey=ix.key;const current=adapter.current?.();canvasAnchor=current?adapter.key(current):'';
    if(!canvas.querySelector('[data-discovery-search]')){
-    canvas.innerHTML=`<div class="sd-head sd-sr-only"><h2>Explore</h2><p data-discovery-stats></p></div><div class="sd-explore-feedback" data-explore-feedback role="status" aria-live="polite">Choose a country on the map, or search for a place or ${esc(nouns)}.</div><div class="sd-earth-scene"><div class="sd-earth-host" data-earth-host></div><div class="sd-explore-start" data-explore-start><strong>Discover ${esc(nouns)} worldwide</strong><p>Tap a country on the map to see available ${esc(nouns)}. Use Search for a place, language or name.</p><button type="button" data-open-search>Search ${esc(nouns)} and places</button></div><div class="sd-map-actions"><button type="button" data-open-search aria-label="Search map" aria-expanded="false" title="Search map">${svgIcon('search')}</button><button type="button" data-open-layers aria-label="Map layers" aria-expanded="false" title="Map layers">${svgIcon('layers')}</button><button type="button" data-fit-place aria-label="Recenter map" title="Recenter map">${svgIcon('globe')}</button></div><div class="sd-earth-toolbar" hidden><label><span class="sd-sr-only">Search countries, states, cities or ${esc(nouns)}</span><input type="search" role="combobox" aria-autocomplete="list" aria-controls="${uid}-options" aria-expanded="false" data-discovery-search autocomplete="off" placeholder="Search places or ${esc(nouns)}" maxlength="160"></label><button type="button" data-close-search aria-label="Close map search">×</button></div><div class="sd-map-layers" role="group" aria-label="Map layers" hidden>${[['earth','Earth'],['map','Map'],['satellite','Satellite'],['terrain','Terrain']].map(([key,label])=>`<button type="button" data-map-style="${key}" aria-pressed="${key==='earth'}"><span class="sd-layer-swatch sd-layer-${key}" aria-hidden="true"></span>${label}</button>`).join('')}</div><div class="sd-search-options" id="${uid}-options" role="listbox" aria-label="Search results" data-search-options hidden></div><p class="sd-search-status sd-sr-only" data-search-status role="status" aria-live="polite"></p><section class="sd-shelf sd-result-panel" data-result-panel aria-label="${esc(D.title(nouns))} results" hidden></section><div class="sd-earth-controls"><button type="button" data-earth-zoom="in" aria-label="Zoom in">+</button><button type="button" data-earth-zoom="out" aria-label="Zoom out">−</button></div></div><div class="sd-map-footer"><span class="sd-earth-credit" data-map-credit></span></div>`;
+    canvas.innerHTML=`<div class="sd-head sd-sr-only"><h2>Explore</h2><p data-discovery-stats></p></div><div class="sd-explore-feedback" data-explore-feedback role="status" aria-live="polite">Choose a country on the map, or search for a place or ${esc(nouns)}.</div><div class="sd-earth-scene"><div class="sd-earth-host" data-earth-host></div><div class="sd-map-actions"><button type="button" data-open-search aria-label="Search map" aria-expanded="false" title="Search map">${svgIcon('search')}</button><button type="button" data-open-layers aria-label="Map layers" aria-expanded="false" title="Map layers">${svgIcon('layers')}</button><button type="button" data-fit-place aria-label="Recenter map" title="Recenter map">${svgIcon('globe')}</button></div><div class="sd-earth-toolbar" hidden><label><span class="sd-sr-only">Search countries, states, cities or ${esc(nouns)}</span><input type="search" role="combobox" aria-autocomplete="list" aria-controls="${uid}-options" aria-expanded="false" data-discovery-search autocomplete="off" placeholder="Search places or ${esc(nouns)}" maxlength="160"></label><button type="button" data-close-search aria-label="Close map search">×</button></div><div class="sd-map-layers" role="group" aria-label="Map layers" hidden>${[['earth','Earth'],['map','Map'],['satellite','Satellite'],['terrain','Terrain']].map(([key,label])=>`<button type="button" data-map-style="${key}" aria-pressed="${key==='earth'}"><span class="sd-layer-swatch sd-layer-${key}" aria-hidden="true"></span>${label}</button>`).join('')}</div><div class="sd-search-options" id="${uid}-options" role="listbox" aria-label="Search results" data-search-options hidden></div><p class="sd-search-status sd-sr-only" data-search-status role="status" aria-live="polite"></p><section class="sd-shelf sd-result-panel" data-result-panel aria-label="${esc(D.title(nouns))} results" hidden></section><div class="sd-earth-controls"><button type="button" data-earth-zoom="in" aria-label="Zoom in">+</button><button type="button" data-earth-zoom="out" aria-label="Zoom out">−</button></div></div><div class="sd-map-footer"><span class="sd-earth-credit" data-map-credit></span></div>`;
     globe=Earth.create(canvas.querySelector('[data-earth-host]'),chooseCountry);installWorkbench();
    }
    canvas.querySelector('[data-discovery-stats]').textContent=ix.list.length.toLocaleString()+' '+nouns+' · '+ix.byIso.size+' countries';
@@ -2426,7 +2426,6 @@ sb|Solomon Islands|-9.6|160|OC|`;
    const rows=options.querySelectorAll('[role=option]');searchActive=Math.min(searchActive,Math.max(0,rows.length-1));rows.forEach((row,i)=>row.setAttribute('aria-selected',String(i===searchActive)));if(!options.hidden&&rows[searchActive])input.setAttribute('aria-activedescendant',rows[searchActive].id);else input.removeAttribute('aria-activedescendant');
    const content=canvas.querySelector('[data-result-panel]'),scroll=content.scrollTop,focused=content.contains(document.activeElement)?document.activeElement:null,focusId=focused?.id,focusData=focused?[...focused.attributes].find(a=>a.name.startsWith('data-')):null,detail=shelf(ix);content.innerHTML=detail;content.hidden=!detail;content.scrollTop=scroll;content.inert=false;content.removeAttribute('aria-busy');content.querySelector('h3')?.setAttribute('tabindex','-1');if(focused){const next=focusId?document.getElementById(focusId):focusData?[...content.querySelectorAll('['+focusData.name+']')].find(e=>e.getAttribute(focusData.name)===focusData.value):null;next?.focus({preventScroll:true});}
    const scene=canvas.querySelector('.sd-earth-scene');scene.dataset.hasPanel=String(Boolean(detail));scene.style.setProperty('--sd-panel-size',panelSize+'%');scene.dataset.basemap=mapStyle;scene.dataset.resultExpanded=String(panelSize>70);
-   const guide=canvas.querySelector('[data-explore-start]');if(guide)guide.hidden=Boolean(state.iso||state.query||searchOpen);
    const feedback=canvas.querySelector('[data-explore-feedback]');
    if(feedback) {
     const country=state.iso?D.countryByIso(state.iso)?.name||state.iso:'';
@@ -2462,10 +2461,10 @@ sb|Solomon Islands|-9.6|160|OC|`;
   function countryNotice(){
    if(!countryRequest||selectedCountry()!==countryRequest.iso)return '';
    const name=esc(D.countryByIso(countryRequest.iso)?.name||countryRequest.iso),status=countryRequest.status;
-   if(status==='loading')return `<p class="sd-country-status" role="status">Loading ${name} stations…</p>`;
-   if(['error','cancelled'].includes(status))return `<div class="sd-country-status" role="status">Couldn’t load more stations. <button type="button" class="sd-more" data-retry-country>Retry country</button></div>`;
-   if(status==='disabled'&&!selection(build(),['lang','tag']).length)return '<p class="sd-country-status">The world directory is off. Enable it in Station sources.</p>';
-   if(status==='empty')return `<p class="sd-country-status" role="status">No working stations returned for ${name}.</p>`;
+   if(status==='loading')return `<p class="sd-country-status" role="status">Loading ${name} ${esc(nouns)}…</p>`;
+   if(['error','cancelled'].includes(status))return `<div class="sd-country-status" role="status">Couldn’t load more ${esc(nouns)}. <button type="button" class="sd-more" data-retry-country>Retry country</button></div>`;
+   if(status==='disabled'&&!selection(build(),['lang','tag']).length)return `<p class="sd-country-status">The world directory is off. Enable it in ${adapter.kind==='tv'?'Channel sources':'Station sources'}.</p>`;
+   if(status==='empty')return `<p class="sd-country-status" role="status">No working ${esc(nouns)} returned for ${name}.</p>`;
    return '';
   }
   function flushSearch(){clearTimeout(searchTimer);searchPending=false;renderCanvas();ensureCountry();}
@@ -5644,22 +5643,6 @@ html.radio-tv-layout :is(#sp-chip-discover,#sp-mchip-discover)[aria-pressed=true
   border-radius:10px 10px 0 0;color:var(--sd-text);
   font-size:12px;font-weight:600;line-height:1.4;overflow-wrap:anywhere;
 }
-.sd-explore-start {
-  position:absolute;top:72px;left:12px;z-index:3;
-  box-sizing:border-box;width:min(320px,calc(100% - 24px));
-  padding:16px;border:1px solid var(--sd-line);border-radius:14px;
-  background:var(--sd-surface);color:var(--sd-text);
-  box-shadow:0 12px 36px #0007;pointer-events:auto;
-}
-.sd-explore-start[hidden] {display:none!important;}
-.sd-explore-start strong {display:block;font-size:17px;line-height:1.3;}
-.sd-explore-start p {font-size:13px;line-height:1.6;color:var(--sd-muted);margin:9px 0 14px;}
-.sd-explore-start button {
-  display:block;box-sizing:border-box;width:100%;min-height:44px;
-  padding:10px 12px;border:1px solid var(--sd-accent);
-  border-radius:9px;background:var(--sd-node);font-size:13px;
-  font-weight:700;touch-action:manipulation;
-}
 .sd-map-actions button,.sd-earth-controls button,
 .sd-detail-tools button,.sd-result-panel .sd-card,
 .sd-search-options button {touch-action:manipulation;}
@@ -5668,18 +5651,14 @@ html.radio-tv-layout :is(#sp-chip-discover,#sp-mchip-discover)[aria-pressed=true
   min-height:62px;border-bottom:1px solid var(--sd-line);
   border-radius:5px;padding:12px 9px;
 }
-.sd-result-panel .sd-card:focus-visible,
-.sd-explore-start button:focus-visible {outline:2px solid var(--sd-accent);outline-offset:-2px;}
+.sd-result-panel .sd-card:focus-visible {outline:2px solid var(--sd-accent);outline-offset:-2px;}
 .sd-result-panel .sd-card:active {background:var(--sd-surface-2);}
 .sd-detail-head h3 {max-width:100%;overflow-wrap:anywhere;}
 .sd-country-status {padding:8px;border-radius:8px;background:var(--sd-bg);}
 @media(max-width:700px){
  .sd-explore-feedback {padding:9px 12px;min-height:48px;font-size:12px;}
  .sd-earth-scene {height:var(--sd-scene-height,calc(100dvh - 180px));}
- .sd-explore-start {top:70px;padding:12px;}
- .sd-explore-start strong {font-size:15px;}
- .sd-explore-start p {font-size:12px;line-height:1.5;}
- .sd-result-panel {padding-bottom:calc(18px + env(safe-area-inset-bottom,0px));}
+    .sd-result-panel {padding-bottom:calc(18px + env(safe-area-inset-bottom,0px));}
  .sd-result-panel .sd-card {min-height:56px;}
  .sd-earth-toolbar input {font-size:16px;}
 }
