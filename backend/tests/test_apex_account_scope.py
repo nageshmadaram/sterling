@@ -19,7 +19,7 @@ def test_report_does_not_return_old_account_worker(monkeypatch):
     monkeypatch.setattr(worker,"_active_account_id",lambda owner:"new")
     monkeypatch.setattr(worker,"_apex_env",lambda suffix:None)
     result = asyncio.run(worker.report("u"))
-    assert result == {"recent_events":[],"recorded_frames":None}
+    assert result == {"recent_events":[],"recorded_frames":None,"account_scope":worker.scope_key("u","new")}
 
 
 def test_report_discards_result_if_active_account_changes_during_read(monkeypatch):
@@ -31,7 +31,7 @@ def test_report_discards_result_if_active_account_changes_during_read(monkeypatc
     monkeypatch.setattr(worker,"_active_account_id",lambda owner:active[0])
     monkeypatch.setattr(worker,"_workers",{"u":{"account":"old","run":"r",
         "journal":NS(report=report)}})
-    assert asyncio.run(worker.report("u")) == {"recent_events":[],"recorded_frames":None}
+    assert asyncio.run(worker.report("u")) == {"recent_events":[],"recorded_frames":None,"account_scope":None}
 
 
 def test_validation_discards_result_after_active_account_switch(monkeypatch):
@@ -133,3 +133,20 @@ def test_stop_waits_for_start_and_request_cancellation_does_not_cancel_worker(mo
             finish.set()
             await task
     asyncio.run(exercise())
+
+
+def test_report_attaches_authoritative_account_scope(monkeypatch):
+    monkeypatch.setattr(worker,"_active_account_id",lambda owner:"a")
+    monkeypatch.setattr(worker,"_workers",{"u":{"account":"a","run":"r",
+        "journal":NS(report=lambda *args:{"run":"r","recent_events":[]})}})
+    result = asyncio.run(worker.report("u"))
+    assert result["account_scope"] == worker.scope_key("u","a")
+
+
+def test_status_reports_market_phase_without_starting_worker(monkeypatch):
+    monkeypatch.setattr(worker,"_workers",{})
+    monkeypatch.setattr(worker,"_active_account_id",lambda owner:None)
+    monkeypatch.setattr(worker,"session_phase",lambda *args,**kwargs:"closed")
+    result = worker.status("u")
+    assert result["phase"] == "IDLE" and result["market_phase"] == "closed"
+    assert result["runtime"] is None and not result["configured"]
