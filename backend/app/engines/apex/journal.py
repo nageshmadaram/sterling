@@ -327,10 +327,16 @@ class Journal:
             events = db.execute("SELECT payload FROM events WHERE run=? ORDER BY rowid DESC LIMIT ?",
                                 (run,limit)).fetchall()
             evidence = self._economic_evidence(db,run,config)
+            # The persisted frame timestamp is the observed signal time, not a fill time.
+            last_signal_ms = db.execute(
+                "SELECT max(f.unix) FROM events e JOIN frames f ON f.run=e.run "
+                "AND f.seq=json_extract(e.payload, '$.signal_sequence') "
+                "WHERE e.run=? AND json_extract(e.payload, '$.kind')='PAPER_SIGNAL'", (run,)).fetchone()[0]
             ack = db.execute("SELECT digest,next_experiment,reason,recorded_utc FROM paper_abandonments WHERE run=?",
                              (run,)).fetchone()
             abandonment = dict(zip(("digest","next_experiment","reason","recorded_utc"),ack)) if ack else None
         return {"run":run,"state":state,"recorded_frames":count,
+                "session_date":config["settings"]["session_date"],"last_signal_frame_ms":last_signal_ms,
                 "provenance":provenance,"capture_coverage":coverage,
                 "recent_events":[json.loads(x[0]) for x in events],
                 "evidence":evidence,"paper_abandonment":abandonment,
