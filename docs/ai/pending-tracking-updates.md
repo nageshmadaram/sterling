@@ -903,3 +903,49 @@ Why it matters: Individual mergeability is not combined application compatibilit
 Verification: 1. Compare integrated tree to pinned base and source heads. 2. Verify unique tracking records. 3. Execute locked integrated regression and target-host acceptance.
 Validation: Source-level consolidation only; no new application test execution or economic acceptance.
 Delivery status: Isolated integration candidate; source PRs retained, no main merge or deployment.
+
+## Arc header and Apex consolidated repair — 28 November 2026
+
+```sterling-work-record
+{
+  "id": "pending:arc-header-apex-repair-20261128",
+  "status": "pending",
+  "title": "Repair workspace header and Apex paper signal diagnostics",
+  "branch": "fix/mobile-header-apex-access-20261128",
+  "goal": "One left-hand navigation control, visible workspace identity separator, and truthful account-scoped Apex paper telemetry without relaxing safety.",
+  "scope": "PR #894: Classic and Stellar-family headers, Apex authenticated status/report, worker lifecycle, evidence journal, account cache and focused tests.",
+  "blocker": "Live Sterling To-do runtime and authenticated production session unavailable; connected cloud machine startup refused because credit wallet is empty; isolated container cannot resolve github.com. GitHub jobs report failures and selected job logs return BlobNotFound.",
+  "plan": [
+    "Keep all source repairs in PR #894 and preserve existing administrator and paper-only permissions.",
+    "Correct header geometry, account/run isolation, read-only report handling, lifecycle races and diagnostic states.",
+    "Validate exact-head backend/frontend suites and browser geometry before merging; verify authenticated target-host Apex data without starting a worker."
+  ],
+  "verification": [
+    "On a verified candidate build, open Arc at phone and desktop widths; exactly one navigation trigger must be left of SterlingHQ, with a divider before Arc.",
+    "Open Echo, Space and Administration where granted; check workspace label, divider, chooser and navigation remain usable.",
+    "Open Apex as designated administrator; verify status, active account, current run and historical evidence; distinguish missing journal, zero signals and market closure.",
+    "Use a permitted non-administrator fixture; verify 403, no report data and no unauthorized execution controls.",
+    "Run targeted regressions, then production safety and compatibility gates; verify release notes only after authorized publication."
+  ],
+  "validation": [
+    "GitHub source publication verified; source changes through 9b4507c76aa2e13f19fa9c990954484e776aab7c committed to existing draft PR #894.",
+    "Executed isolated source-fragment Python checks: normal startup returns run; cancelled startup waits for creation and finalizes abandoned run FAILED. Both passed.",
+    "Executed isolated SQLite checks: timestamp query selects only the requested run and excludes non-signal/missing-frame events; empty history is null; read-only mode rejects writes. Both checks passed.",
+    "Full repository tests, TypeScript build, device acceptance, actual Apex worker/feed state, historical production signal count and deployment are not verified. CI failed; cause of failures not established."
+  ],
+  "reconciliation": "When live tracker access returns, find or create matching Sterling Arc To-do, save this record with PR #894 and exact verified head, read back real ID, and mark reconciled only with confirmed saved ID."
+}
+```
+
+Todo ID: pending:arc-header-apex-repair-20261128
+Tracking status: unavailable
+Tracking record: docs/ai/pending-tracking-updates.md
+User summary: Restore a consistent left navigation and workspace divider, and make Apex show verified paper-signal history or an explicit reason why data is unavailable.
+User detail: Keep one header navigation trigger and consistent SterlingHQ/workspace identity across shared Classic and Stellar-family shells.
+User detail: Distinguish authorization, market closure, broker readiness, missing history, worker transitions and reconciliation blockers.
+User detail: Isolate cached data by account and run, use read-only historical evidence, and safely finalize cancelled startup attempts.
+User detail: Keep administrator-only authorization, paper execution, risk fences and existing branch protections intact.
+Why it matters: Empty telemetry must not be interpreted as zero signals, and stale data must not be mistaken for the current account or run.
+Verification: 1. On the verified candidate, inspect Arc and other granted workspaces on phone and desktop. 2. Check one left navigation trigger and separator. 3. Inspect Apex as admin and non-admin; verify explicit history, readiness and access states. 4. Run regression and safety gates before release.
+Validation: Isolated startup-cancellation and SQLite checks passed in a local harness; source publication verified. Full application tests and physical-device/production acceptance not run. Earlier CI failed; logs unavailable.
+Delivery status: Source committed to draft PR #894; not merged or deployed; live tracking and authenticated runtime verification unavailable.
