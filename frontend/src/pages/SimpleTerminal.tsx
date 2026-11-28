@@ -479,7 +479,7 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
       </div>
 
       {/* The Simulation banner (virtual money, no real orders), or the chip that points to it. */}
-      {spectrum === 'kite' && compactAccountMenu && <MobileExperienceMenu navigationInHeader={kiteOnly} userName={sterlingProfile?.display_name || sterlingProfile?.username || undefined}
+      {spectrum === 'kite' && compactAccountMenu && <MobileExperienceMenu navigationInHeader userName={sterlingProfile?.display_name || sterlingProfile?.username || undefined}
         activeNav={kiteNav} onNavClick={handleKiteNav} tools={overflow}
         onSearch={() => {
           if (chooseSpectrum('kite','live')) {
