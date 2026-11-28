@@ -988,3 +988,30 @@ Why it matters: The prior branch-only fix was lost during main-based publication
 Verification: 1. Open Space > Explore on a phone and confirm no Discover worldwide card. 2. Use search and select then close a country. 3. Repeat in Echo and desktop. 4. Verify exact release identity and map assets after publication.
 Validation: Prior and current source compared; targeted source assertions and test coverage added; full browser/application execution not performed.
 Delivery status: Isolated source repair candidate; not yet merged or deployed. Live To-do unavailable.
+
+## Strict credential inspection — 29 November 2026
+
+```sterling-work-record
+{
+  "id": "pending:security-strict-config-inspection-20261129",
+  "status": "pending",
+  "title": "Fail closed on unreadable credential configuration",
+  "branch": "work/security",
+  "goal": "Prevent startup and live-broker security validation from treating a failed configuration enumeration as an empty registry.",
+  "scope": "Strict system_config reader and real SQLite read-denial regression tests for production and live posture. No deployment, trading or V2 changes.",
+  "blocker": "Private repository GitHub Actions has failed before recording any job steps; authenticated Sterling tracker and local full application test environment unavailable.",
+  "plan": [
+    "Use the existing strict configuration enumerator.",
+    "Inject SQLite authorizer read denial in a disposable test database.",
+    "Verify recovered access still rejects plaintext credentials and accepts valid encrypted credentials."
+  ],
+  "verification": [
+    "Canonical source uses get_all_configs, which catches database failures and returns an empty mapping.",
+    "Existing get_all_configs_strict propagates an explicit storage error."
+  ],
+  "validation": [
+    "Regression coverage added; execution in full repository remains pending."
+  ],
+  "reconciliation": "Reconcile the pending record in the Sterling tracker and attach exact-SHA test receipts before merge."
+}
+```
