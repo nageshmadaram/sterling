@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import fcntl
 import json
+import logging
 import os
 from pathlib import Path
 import re
@@ -15,12 +16,22 @@ import shutil
 import stat
 import subprocess
 import tempfile
+import time
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
 from app.core.backup_manifest import prove_restore, render_restore_proof
 
 _ID = re.compile(r"[0-9a-f]{64}")
+_LOG = logging.getLogger(__name__)
+
+
+def _phase(progress, name: str, started: float) -> None:
+    message = f"Recovery phase: {name} | elapsed={time.monotonic() - started:.1f}s"
+    if progress is None:
+        _LOG.info(message)
+    else:
+        progress(message)
 
 
 def _directory(path: Path) -> Path:
@@ -132,12 +143,23 @@ def _encrypted_scratch(path: Path) -> None:
 
 
 def import_snapshot(source: Path, repository: Path, scratch: Path,
-                    password_file: Path) -> dict:
-    """Import and restore-check; never remove the source.
+                    password_file: Path, *, progress=None) -> dict:
+    """Import an offline historical backup; never remove or skip its proof."""
+    return _import_snapshot(source, repository, scratch, password_file,
+                            fresh_capture=False, progress=progress)
 
-    Caller must supply offline, immutable source and trusted private encrypted
-    scratch. Restic repository must already be initialized with format v2.
+
+def _import_snapshot(source: Path, repository: Path, scratch: Path,
+                     password_file: Path, *, fresh_capture: bool, progress=None) -> dict:
+    """Only the internal fresh-capture path may defer proof until after import.
+
+    Fresh captures already ran SQLite integrity checks and generated manifests.
+    Both paths must restore exact bytes and pass the full restored SQLite and
+    release/coverage proof before any receipt or source cleanup is authorized.
+    A failed fresh import can leave an unverified Restic object; it is never
+    promoted to a verified receipt and the original staging remains.
     """
+    started = time.monotonic()
     source, repository, scratch = map(_directory, (source, repository, scratch))
     for a, b in ((source, repository), (source, scratch), (repository, scratch)):
         _disjoint(a, b)
@@ -149,9 +171,13 @@ def import_snapshot(source: Path, repository: Path, scratch: Path,
     config = json.loads(_restic(repository, password_file, "cat", "config"))
     if config.get("version") != 2:
         raise ValueError("Restic format v2 required for compression")
+    _phase(progress, "source inventory", started)
     before = _inventory(source)
-    _proof(source, scratch)
+    if not fresh_capture:
+        _phase(progress, "historical source restore proof", started)
+        _proof(source, scratch)
 
+    _phase(progress, "Restic deduplicated storage", started)
     output = _restic(repository, password_file, "backup", "--json", "--force",
                      "--tag", "sterling-recovery", "--", str(source))
     summaries = [item for item in map(json.loads, output.splitlines())
@@ -168,12 +194,16 @@ def import_snapshot(source: Path, repository: Path, scratch: Path,
     snapshot_id = snapshots[0]["id"]
     if snapshots[0].get("paths") != [str(source)]:
         raise RuntimeError("Unexpected Restic source path")
+    _phase(progress, "Restic isolated materialization", started)
     with tempfile.TemporaryDirectory(prefix="restore-", dir=scratch) as temp:
         _restic(repository, password_file, "restore", snapshot_id, "--target", temp)
         restored = Path(temp) / source.relative_to("/")
+        _phase(progress, "restored byte inventory comparison", started)
         if _inventory(restored) != before:
             raise RuntimeError("Restored content differs from source")
+        _phase(progress, "restored database and release integrity proof", started)
         _proof(restored, scratch)
+    _phase(progress, "original snapshot immutability recheck", started)
     if _inventory(source) != before:
         raise RuntimeError("Original snapshot changed during import")
     return {
@@ -247,13 +277,16 @@ def _capture_databases(state: Path) -> tuple[Path, ...]:
 
 
 def capture_snapshot(repository: Path, scratch: Path, password_file: Path, *,
-                     report_callback=None, required_db_name: str | None = None) -> dict:
+                     report_callback=None, required_db_name: str | None = None,
+                     progress=None) -> dict:
     """Use the established SQLite online snapshot machinery, then import it.
 
     Temporary full materialization is necessary for consistent SQLite reads.
     It is removed only after the deduplicated recovery point passes restore.
     A failed capture is retained for inspection; it is not a verified snapshot.
     """
+    started = time.monotonic()
+    _phase(progress, "capture preflight", started)
     from app.core.backup_manifest import create_full_backup
     from app.core.state_paths import state_root
 
@@ -279,6 +312,7 @@ def capture_snapshot(repository: Path, scratch: Path, password_file: Path, *,
             _disjoint(member.resolve(strict=True), repository)
         staging = Path(tempfile.mkdtemp(prefix="sterling-capture-", dir=scratch))
         try:
+            _phase(progress, "SQLite online capture and manifest", started)
             backup = create_full_backup(backup_root=staging, root=state, databases=databases)
             if backup.missing or backup.gaps:
                 raise RuntimeError("Incomplete backup coverage")
@@ -290,18 +324,22 @@ def capture_snapshot(repository: Path, scratch: Path, password_file: Path, *,
                 if required_db_name not in backup.manifest.row_counts:
                     raise RuntimeError("Report source missing from verified snapshot")
             with tempfile.TemporaryDirectory(prefix="sterling-verify-", dir=scratch) as work:
-                result = import_snapshot(backup.directory, repository, Path(work),
-                                         password_file)
+                result = _import_snapshot(backup.directory, repository, Path(work),
+                                          password_file, fresh_capture=True,
+                                          progress=progress)
             if report_callback is not None:
                 if required_db_name is None:
                     raise ValueError("Report callback requires explicit database identity")
+                _phase(progress, "daily report generation", started)
                 report_callback(backup.directory / required_db_name)
+            _phase(progress, "verified receipt and temporary cleanup", started)
             # Receipt is informational; never substitutes for fresh restore.
             write_receipt(repository, {**result, "source_kind": "temporary_capture"},
                           backup.manifest)
             shutil.rmtree(staging)
             result["source_retained"] = False
             result["temporary_capture_removed"] = True
+            result["elapsed_seconds"] = round(time.monotonic() - started, 3)
             return result
         except Exception as exc:
             raise RuntimeError(f"Recovery capture failed; staging retained at {staging}: {exc}") from exc
