@@ -92,9 +92,12 @@ test('Radio History and Liked hide Suggested, and Explore can be exited',async({
   await expect(regular).toBeHidden();
 
   await frame.locator('#sp-chip-discover').click();
-  await expect(frame.locator('#radio-explore [data-explore-start]')).toBeVisible();
-  await expect(frame.locator('#radio-explore [data-explore-feedback]')).toContainText('Explore');
-  await frame.locator('#radio-explore [data-explore-start] button').click();
+  const explore=frame.locator('#radio-explore');
+  await expect(explore.locator('[data-explore-start]')).toHaveCount(0);
+  await expect(explore.getByRole('button',{name:'Search map',exact:true})).toBeVisible();
+  await expect(explore.locator('[data-explore-feedback]')).toContainText('Explore');
+  await expect(explore.locator('[data-discovery-search]')).toBeHidden();
+  await explore.getByRole('button',{name:'Search map',exact:true}).click();
   await expect(frame.locator('#radio-explore [data-discovery-search]')).toBeVisible();
   await frame.locator('#sp-chip-te').click();
   await expect(frame.locator('#radio-explore')).toBeHidden();
@@ -106,9 +109,11 @@ test('TV Explore presents a discoverable search and restores player navigation',
   await frame.locator('.sd-discovery-nav [data-discovery-open]').click();
   const explore=frame.locator('#tv-explore');
   await expect(explore).toBeVisible();
-  await expect(explore.locator('[data-explore-start]')).toBeVisible();
+  await expect(explore.locator('[data-explore-start]')).toHaveCount(0);
+  await expect(explore.getByRole('button',{name:'Search map',exact:true})).toBeVisible();
   await expect(explore.locator('[data-explore-feedback]')).toContainText('Explore');
-  await explore.locator('[data-explore-start] button').click();
+  await expect(explore.locator('[data-discovery-search]')).toBeHidden();
+  await explore.getByRole('button',{name:'Search map',exact:true}).click();
   await expect(explore.locator('[data-discovery-search]')).toBeVisible();
   await frame.locator('.sd-discovery-nav [data-discovery-route=home]').click();
   await expect(explore).toBeHidden();
