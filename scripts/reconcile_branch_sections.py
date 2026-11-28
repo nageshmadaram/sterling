@@ -23,7 +23,7 @@ MIN_FREE = 2 * 1024**3
 
 def invoke(repo, *args, check=True, data=None, timeout=180):
     return subprocess.run(
-        ["git", "-C", str(repo), "-c", "gc.auto=0", "-c",
+        ["git", "--literal-pathspecs", "-C", str(repo), "-c", "gc.auto=0", "-c",
          "maintenance.auto=false", *args],
         input=data, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         check=check, timeout=timeout,
@@ -54,9 +54,10 @@ def overlaps(a, b):
 
 def overlap_paths(repo, ancestor, left, right, shared):
     conflicts = []
+    distinct = paths(repo, left, right)
     for path in sorted(shared):
         # Identical end states are not competing edits.
-        if not paths(repo, left, right).intersection({path}):
+        if path not in distinct:
             continue
         a = hunks(repo, ancestor, left, path)
         b = hunks(repo, ancestor, right, path)
@@ -71,10 +72,12 @@ def ordinary_source(repo, tree, path):
             {"secrets", "credentials", "node_modules", "dist", "runtime"}
             for x in parts)):
         return False
+    if re.search(r"(?i)(auth|login|broker|execution|order|risk|safety|token|session|vault|release|gateway|preferences|account|admin|trade|kill.switch|secret|credential)", path):
+        return False
     if Path(path).suffix.lower() not in {".ts", ".tsx", ".js", ".jsx", ".css", ".mjs"}:
         return False
     entry = git(repo, "ls-tree", tree, "--", path)
-    return not entry or entry.startswith("100644 blob ")
+    return entry.startswith("100644 blob ")
 
 def save(path, payload):
     temp = path.with_suffix(".tmp")
@@ -94,7 +97,8 @@ def main():
     assert repo.name == "repo" and repo.parent.name.startswith("sterling-reconciliation-")
     assert repo.parent.parent == (Path.home()/".local/share").resolve()
     assert (repo/".git").is_dir() and not (repo/".git").is_symlink()
-    assert evidence.is_dir()
+    assert evidence.is_dir() and not evidence.is_relative_to(repo)
+    assert shutil.disk_usage(evidence).free >= MIN_FREE
     plan = json.loads((evidence/"consolidated-integration-plan.json").read_text())
     audited = json.loads((evidence/"branch-audit.json").read_text())
     base_rows = [x for x in audited if x["ref"] == "refs/remotes/origin/main"]
@@ -105,6 +109,7 @@ def main():
     assert git(repo, "ls-remote", "origin", "refs/heads/main").split()[0] == base
     assert shutil.disk_usage(repo).free >= MIN_FREE
     todo = plan["unique_candidates"]
+    assert all(SHA.fullmatch(x["sha"]) for x in todo)
     assert len({x["sha"] for x in todo}) == len(todo)
     # Order is a queue heuristic only. Neither commit date nor branch tip
     # age authorizes replacing a current section.
@@ -113,6 +118,8 @@ def main():
         reverse=True)
     current = base
     results = []
+    # Keep candidate history outside any public branch. No caller can use
+    # this ref as a release authorization.
     owners = collections.defaultdict(set)
     # Pre-index all competing paths; path ownership is deliberately conservative
     # across unrelated histories, where common-base line coordinates differ.
@@ -185,6 +192,7 @@ def main():
             result.update(state="INSPECTION_ERROR", error=type(err).__name__)
         results.append(result)
         if i % 10 == 0 or i == len(ordered):
+            assert shutil.disk_usage(evidence).free >= MIN_FREE
             save(evidence/"section-reconciliation-ledger.json",
                  {"baseline": base, "candidate": current, "processed": i,
                   "total": len(ordered), "results": results,
