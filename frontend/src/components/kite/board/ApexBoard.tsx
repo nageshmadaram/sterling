@@ -13,7 +13,7 @@ type Event = { kind: string; token: number; symbol?: string; signal_sequence: nu
 type Evidence = { signals: number; closed: number; no_fill: number; unresolved: number; one_point_closed: number; profitable_closed: number; net_observed_inr: string; observed_net_per_signal_inr: string | null; point_capture_lower: string | null; point_capture_upper: string | null; calibrated: false; live_eligible: false };
 type Provenance = { experiment_id: string; fingerprint: string; recorded_at_creation: boolean };
 type Coverage = { admitted_frames: number; unknown_admission: number; internal_sequence_gaps: number; complete_exchange_coverage: false };
-type Report = { run?:string; account_scope?:string|null; session_date?:string; last_signal_frame_ms?:number|null; recorded_frames: number | null; recent_events: Event[]; evidence?: Evidence; provenance?: Provenance | null; capture_coverage?: Coverage };
+type Report = { history_state?:string; run?:string; account_scope?:string|null; session_date?:string; last_signal_frame_ms?:number|null; recorded_frames: number | null; recent_events: Event[]; evidence?: Evidence; provenance?: Provenance | null; capture_coverage?: Coverage };
 type ValidationPortfolio = {label:string;original_signals:number;admissions:number;closed:number;unresolved:number;complete_net_inr:string|null;observed_net_inr:string;realized_drawdown_inr:string;sessions:number;zero_opportunity_sessions:number};
 type ValidationResult = {status:string;account_scope?:string;failures:string[];plan_digest?:string|null;experiment_fingerprint?:string|null;holdout_sessions?:string[];portfolios?:ValidationPortfolio[];capture_coverage?:{session:string;recorded_frames:number;admitted_frames:number;observed_disconnects:number|null;window_start?:string|null;entry_end?:string|null;window_end?:string|null;max_observed_gap_ms?:number|null;window_coverage_matched?:boolean|null}[]};
 const base = '/api/v1/apex';
@@ -27,13 +27,14 @@ const money = (value: string | null | undefined) => value == null ? '—' : Numb
 export function ApexBoard() {
   const qc = useQueryClient();
   const status = useQuery({ queryKey: ['apex-status'], queryFn: ({signal}) => api.get<Status>(base + '/status',{signal}), refetchInterval: query => authFailed(query.state.error) ? false : 2000, retry: false, gcTime:0, refetchOnMount:'always', refetchOnWindowFocus: query => !authFailed(query.state.error), refetchOnReconnect: query => !authFailed(query.state.error) });
-  const report = useQuery({ queryKey: ['apex-report'], queryFn: ({signal}) => api.get<Report>(base + '/report',{signal}), enabled: status.isSuccess && !authFailed(status.error), refetchInterval: query => authFailed(query.state.error) ? false : 5000, retry: false, gcTime:0, refetchOnMount:'always', refetchOnWindowFocus: query => !authFailed(query.state.error), refetchOnReconnect: query => !authFailed(query.state.error) });
+  const report = useQuery({ queryKey: ['apex-report',status.data?.account_scope??null,status.data?.run??null], queryFn: ({signal}) => api.get<Report>(base + '/report',{signal}), enabled: status.isFetchedAfterMount && status.isSuccess && !!status.data?.account_scope && !authFailed(status.error), refetchInterval: query => authFailed(query.state.error) ? false : 5000, retry: false, gcTime:0, refetchOnMount:'always', refetchOnWindowFocus: query => !authFailed(query.state.error), refetchOnReconnect: query => !authFailed(query.state.error) });
   const control = useMutation({ mutationFn: (action: 'start' | 'stop') => api.post<Status>(base + '/' + action, {}), onSettled: () => { void qc.invalidateQueries({queryKey:['apex-status']}); void qc.invalidateQueries({queryKey:['apex-report']}); } });
   const validation = useMutation({mutationFn:()=>api.post<ValidationResult>(base+'/validation',{})});
   const forbidden = denied(status.error) || denied(report.error) || denied(control.error) || denied(validation.error);
   const unauthorized = [status.error,report.error,control.error,validation.error].some(authFailed);
   const data = status.isError || unauthorized || !status.isFetchedAfterMount ? undefined : status.data;
-  const visibleReport = !report.isError && !unauthorized && report.isFetchedAfterMount && data?.account_scope && report.data?.account_scope===data.account_scope && (!data.run || report.data.run===data.run) ? report.data : undefined;
+  const reportData = report.data;
+  const visibleReport = !report.isError && !unauthorized && report.isFetchedAfterMount && data?.account_scope && reportData && reportData.account_scope===data.account_scope && (!data.run || reportData.run===data.run) ? reportData : undefined;
   const validationResult = data?.account_scope && validation.data?.account_scope===data.account_scope ? validation.data : undefined;
   const rt = data?.runtime;
   const running = data?.phase === 'RUNNING';
@@ -65,7 +66,7 @@ export function ApexBoard() {
     <div style={{display:'flex',gap:8,flexWrap:'wrap',marginBottom:12}}>
       <button type="button" disabled={!data?.configured||startBlockers.length>0||running||switchingAccount||transitioning||validating||control.isPending||validation.isPending||status.isError} onClick={()=>control.mutate('start')}>Start paper algo</button>
       <button type="button" disabled={(!running&&!switchingAccount&&!transitioning)||control.isPending} onClick={()=>control.mutate('stop')}>Stop &amp; finalize paper run</button>
-      <button type="button" disabled={control.isPending||validation.isPending} onClick={()=>{control.reset();if(authFailed(validation.error))validation.reset();void status.refetch().then(result=>{if(result.isSuccess)void report.refetch();});}}>Refresh</button>
+      <button type="button" disabled={control.isPending||validation.isPending} onClick={()=>{control.reset();if(authFailed(validation.error))validation.reset();void status.refetch().then(result=>{if(result.isSuccess)void qc.invalidateQueries({queryKey:['apex-report']});});}}>Refresh</button>
     </div>
     {switchingAccount&&<p role="alert">The active account changed. Stop the previous paper worker before starting another. Previous-account runtime details are hidden.</p>}
     {data&&!data.configured&&!switchingAccount&&<p>Server research configuration or active account is not ready.</p>}
@@ -189,8 +190,8 @@ export function ApexBoard() {
     <div style={{overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse',whiteSpace:'nowrap',fontSize:11}}><thead><tr>{['Instrument','Event','Entry / cap','Exit / target','Net P&L','Reason'].map(x=><th key={x} scope="col" style={cell}>{x}</th>)}</tr></thead><tbody>
       {visibleReport?.recent_events.map((e,i)=><tr key={e.kind+':'+e.signal_sequence+':'+e.token+':'+i}><td style={cell}>{e.symbol??e.token}</td><td style={cell}>{eventStatus(e)}</td><td style={cell}>{e.entry??e.entry_cap??'—'}</td><td style={cell}>{e.exit??e.target??'—'}</td><td style={cell}>{money(e.net_inr)}</td><td style={cell}>{e.reason??'—'}</td></tr>)}
     </tbody></table></div>
-    {visibleReport&&!visibleReport.recent_events.length&&<p style={{color:k.dim}}>No recorded decisions yet.</p>}
-    {!visibleReport&&<p style={{color:k.dim}}>Decision journal unavailable until an authorized report is retrieved.</p>}
+    {visibleReport&&!visibleReport.recent_events.length&&<p style={{color:k.dim}}>{visibleReport.history_state==='JOURNAL_UNAVAILABLE'?'Research journal unavailable. No historical signal count established.':visibleReport.history_state==='NO_RECORDED_RUN'?'No recorded paper run for the active account.':visibleReport.recorded_frames===null?'Recorded evidence unavailable.':'No recorded decisions in this run.'}</p>}
+    {!visibleReport&&<p style={{color:k.dim}}>{data&&!data.account_scope?'Select an active broker account to inspect its journal.':report.isFetching?'Retrieving recorded decisions…':'Decision journal unavailable until an authorized, matching report is retrieved.'}</p>}
     <p style={{color:k.dim,fontSize:11,lineHeight:1.5}}>One premium point is a research milestone, not a guaranteed fill or profit ceiling. Results include modeled costs and latency; live order submission is unavailable.</p>
   </section>;
 }
