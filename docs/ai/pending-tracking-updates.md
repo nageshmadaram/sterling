@@ -988,3 +988,41 @@ Why it matters: The prior branch-only fix was lost during main-based publication
 Verification: 1. Open Space > Explore on a phone and confirm no Discover worldwide card. 2. Use search and select then close a country. 3. Repeat in Echo and desktop. 4. Verify exact release identity and map assets after publication.
 Validation: Prior and current source compared; targeted source assertions and test coverage added; full browser/application execution not performed.
 Delivery status: Isolated source repair candidate; not yet merged or deployed. Live To-do unavailable.
+
+
+```sterling-work-record
+{
+  "id": "pending:canonical-section-reconciliation-20261128",
+  "status": "pending",
+  "title": "Repository-wide latest-valid-section reconciliation",
+  "branch": "ops/latest-section-reconciliation-20261128",
+  "goal": "Integrate all valid outstanding changes without resurrecting superseded implementations.",
+  "scope": "611 remote branches, 757 inventoried references, 360 pending distinct tips, 11 dirty worktrees, and preserved stash evidence; isolated integration only.",
+  "blocker": "Direct execution machine cannot start because its credits are exhausted; production laptop evidence remains local; live Sterling To-do unavailable.",
+  "plan": [
+    "Pin canonical main and retain historical refs.",
+    "Use three-way merge and common-base overlap checks; protect newer canonical sections and hold ambiguous/sensitive changes.",
+    "Build only an isolated unvalidated candidate; review local edits, stashes, conflicts and semantic dependencies before merging or deploying."
+  ],
+  "verification": [
+    "Run the runner against the existing isolated audit and evidence folder; inspect the decision ledger and candidate diff.",
+    "Check every unresolved overlap and latest valid behavior; verify retained regression assertions, full integration acceptance, and release safety before production."
+  ],
+  "validation": [
+    "GitHub inventory: main dc6092c5ca445831244ddec4b9dad3c6cb1f44fb; zero open PRs at audit time; dev synchronized. Existing operator evidence reports 757 refs, 360 unique pending tips, 11 dirty worktrees.",
+    "Confirmed existing current-source fixes for quota handling, PCR styling, Kite IP link and keep-awake; no claim that all candidates are reconciled.",
+    "Host runner execution and integrated regression/deployment remain unverified."
+  ],
+  "reconciliation": "Find or create the live Sterling To-do, save exact candidate ledger, PR and remaining decisions, read back the ID, and reconcile when access returns."
+}
+```
+
+Todo ID: pending:canonical-section-reconciliation-20261128
+Tracking status: unavailable
+Tracking record: docs/ai/pending-tracking-updates.md
+User summary: Add latest-valid-section reconciliation controls so historical Sterling branches cannot silently overwrite newer fixes.
+User detail: Retain independent older fixes, detect overlapping changed sections, and isolate unvalidated integration candidates from production.
+Why it matters: Branch-only releases and duplicate histories previously restored already fixed defects.
+Verification: 1. Run the reconciliation runner against the isolated audit evidence. 2. Inspect candidate and conflict ledger. 3. Verify canonical regressions and safety before authorized release.
+Validation: Existing repository inventory and focused source comparisons verified; runner host execution and integration acceptance pending.
+Delivery status: Isolated reconciliation tooling and policy; no production source or runtime changes; live tracker unavailable.
