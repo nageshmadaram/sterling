@@ -55,7 +55,7 @@ export function ApexBoard() {
     <div style={{display:'flex',gap:8,flexWrap:'wrap',marginBottom:12}}>
       <button type="button" disabled={!data?.configured||running||switchingAccount||control.isPending||status.isError} onClick={()=>control.mutate('start')}>Start paper algo</button>
       <button type="button" disabled={(!running&&!switchingAccount)||control.isPending} onClick={()=>control.mutate('stop')}>Stop &amp; finalize paper run</button>
-      <button type="button" onClick={()=>{control.reset();validation.reset();void status.refetch();void report.refetch();}}>Refresh</button>
+      <button type="button" disabled={control.isPending||validation.isPending} onClick={()=>{control.reset();void status.refetch();void report.refetch();}}>Refresh</button>
     </div>
     {switchingAccount&&<p role="alert">The active account changed. Stop the previous paper worker before starting another. Previous-account runtime details are hidden.</p>}
     {data&&!data.configured&&!switchingAccount&&<p>Server research configuration or active account is not ready.</p>}
