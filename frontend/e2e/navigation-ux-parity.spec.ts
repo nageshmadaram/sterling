@@ -45,6 +45,9 @@ for(const width of [375,390,430,1280,1600,1920]){
     expect(await trigger.evaluate(node=>Boolean(node.compareDocumentPosition(
       document.querySelector('.st-header-brand-text')!)&Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
     await expect(header.locator('.st-brand-mark')).toHaveCount(0);
+    await expect(header.locator('.workspace-identity-separator')).toBeVisible();
+    await expect(header.getByTestId('workspace-active-name')).toHaveText('Arc');
+    expect((await trigger.boundingBox())!.x).toBeLessThan((await header.locator('.st-header-brand-text').boundingBox())!.x);
 
     if(width<=430){
       await trigger.click();
