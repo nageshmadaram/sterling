@@ -1698,3 +1698,9 @@ body > .appearance-modal:not(.sterling-profile-modal) > div {
 .stellar-app .st-workspace-identity>.st-workspace-name{font-size:var(--sdl-type-footnote-size);font-weight:650;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--k-text);}
 .stellar-app .st-workspace-identity>.st-header-brand-text{flex:0 0 auto;}
 @media(max-width:960px){.stellar-app .st-command-header>.st-workspace-identity{max-width:100%;overflow:hidden;gap:4px;}.stellar-app .st-workspace-identity>.st-header-brand-text{max-width:65%;flex:0 1 auto;}}
+
+.stellar-app .st-workspace-identity>.st-workspace-name{display:flex;align-items:center;appearance:none;background:none;border:0;padding:2px 0;cursor:pointer;min-height:24px;}
+.stellar-app .st-workspace-identity>.st-workspace-name>strong{font:inherit;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.stellar-app .st-workspace-identity>.st-workspace-name:focus-visible{outline:2px solid var(--st-accent,var(--k-brand));outline-offset:-2px;border-radius:3px;}
+@media(min-width:961px){.stellar-app .st-workspace-identity>.st-workspace-name{min-height:44px;}}
+@media(max-width:960px){.stellar-app .st-command-header:has(>.st-workspace-identity){grid-template-rows:24px 18px;}.stellar-app .st-workspace-identity>.st-header-brand-text{height:24px;line-height:24px;}}
