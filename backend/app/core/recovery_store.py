@@ -186,6 +186,66 @@ def import_snapshot(source: Path, repository: Path, scratch: Path,
     }
 
 
+def _capture_databases(state: Path) -> tuple[Path, ...]:
+    """Select every present declared/registered database before doing any I/O.
+
+    An explicit backup list remains strict. Only absent registry-defined
+    optional databases may be omitted from the default declaration. Registered
+    databases that exist must be captured even when an explicit list is used.
+    Missing required databases, dangling links, resolver failures and basename
+    collisions are errors, not permission to shrink a recovery point.
+    """
+    from app.core.backup_manifest import declared_databases, DEFAULT_DATABASE_ENV
+    from app.core.backup_coverage import ArtifactKind, resolve_artifacts
+
+    explicit = bool(os.environ.get(DEFAULT_DATABASE_ENV, "").strip())
+    registered = {}
+    for artifact, path in resolve_artifacts(state):
+        if artifact.kind is not ArtifactKind.DATABASE:
+            continue
+        if path is None:
+            raise ValueError(f"Cannot resolve database artifact: {artifact.name}")
+        path = Path(path).expanduser()
+        key = path.resolve(strict=False)
+        previous = registered.get(key)
+        registered[key] = (
+            path,
+            bool(artifact.required_before_live or (previous and previous[1])),
+        )
+
+    selected = {}
+    names = {}
+
+    def select(path: Path, *, required: bool) -> None:
+        path = Path(path).expanduser()
+        key = path.resolve(strict=False)
+        try:
+            info = path.stat()
+        except FileNotFoundError:
+            if required or path.is_symlink():
+                raise FileNotFoundError(f"Required recovery database missing: {path}")
+            return
+        if not stat.S_ISREG(info.st_mode):
+            raise ValueError(f"Recovery database is not a regular file: {path}")
+        previous = names.get(path.name)
+        if previous is not None and previous != key:
+            raise ValueError(f"Recovery database basename collision: {path.name}")
+        names[path.name] = key
+        selected.setdefault(key, path)
+
+    for path in declared_databases(state):
+        key = Path(path).expanduser().resolve(strict=False)
+        optional = key in registered and not registered[key][1]
+        select(path, required=explicit or not optional)
+
+    for path, required in registered.values():
+        select(path, required=required)
+
+    if not selected:
+        raise ValueError("No production databases available for recovery")
+    return tuple(selected.values())
+
+
 def capture_snapshot(repository: Path, scratch: Path, password_file: Path, *,
                      report_callback=None, required_db_name: str | None = None) -> dict:
     """Use the established SQLite online snapshot machinery, then import it.
@@ -203,9 +263,8 @@ def capture_snapshot(repository: Path, scratch: Path, password_file: Path, *,
     _disjoint(state, scratch)
     _disjoint(state, repository)
     _encrypted_scratch(scratch)
-    from app.core.backup_manifest import declared_databases
     from app.core.backup_coverage import resolve_artifacts
-    for member in [*declared_databases(state), *(p for _, p in resolve_artifacts(state) if p is not None)]:
+    for member in [*_capture_databases(state), *(p for _, p in resolve_artifacts(state) if p is not None)]:
         resolved = member.resolve(strict=False)
         _disjoint(resolved, scratch)
         _disjoint(resolved, repository)
@@ -214,11 +273,17 @@ def capture_snapshot(repository: Path, scratch: Path, password_file: Path, *,
         # One failed capture blocks subsequent captures instead of filling storage.
         if any(scratch.glob("sterling-capture-*")):
             raise RuntimeError("Unresolved recovery staging exists; inspect it before retry")
+        databases = _capture_databases(state)
+        for member in databases:
+            _disjoint(member.resolve(strict=True), scratch)
+            _disjoint(member.resolve(strict=True), repository)
         staging = Path(tempfile.mkdtemp(prefix="sterling-capture-", dir=scratch))
         try:
-            backup = create_full_backup(backup_root=staging, root=state)
+            backup = create_full_backup(backup_root=staging, root=state, databases=databases)
             if backup.missing or backup.gaps:
                 raise RuntimeError("Incomplete backup coverage")
+            if _capture_databases(state) != databases:
+                raise RuntimeError("Database inventory changed during capture")
             if required_db_name is not None:
                 if Path(required_db_name).name != required_db_name:
                     raise ValueError("Expected database basename")
