@@ -1015,7 +1015,9 @@ Delivery status: Isolated source repair candidate; not yet merged or deployed. L
     "Operator executed initial section fixtures: five passed. Branch simulation finished 360/360: 337 conflicts, 15 no-ops, four latest-section reviews, three scope reviews, one history review; no candidate staged. Eleven dirty worktrees and five inspected stashes remain open.",
     "Added per-path exact blob deduplication, compatible variant merging, competing variant review, isolated index and compact ledger; seven core merge-primitive checks passed in a separate local Git harness. Full patch runner and its fixture suite remain pending on host.",
     "Operator patch reconciliation completed: 12 fixture tests passed, 360 branch tips, 862 paths, 2635 variants, 37 PRESENT, 8 ELIGIBLE_UNVALIDATED, 816 REVIEW_REQUIRED, 1 COMPETING_VARIANTS_REVIEW. Local-only candidate c757c567931f0bd4fe0d8d02a26e2cd4cea2a380 with 74 insertions/19 deletions. No application changes published.",
-    "Added exact first-parent main path/blob/mode witnesses with strict post-fork ancestry and remote provenance, explicit broker-state hook review, and six new fixtures. Exact host execution pending. Eleven dirty worktrees and five inspected stashes remain open."
+    "Added exact first-parent main path/blob/mode witnesses with strict post-fork ancestry and remote provenance, explicit broker-state hook review, and six new fixtures. Exact host execution pending. Eleven dirty worktrees and five inspected stashes remain open.",
+    "Host canonical history pass: all 18 fixtures passed; 1,518 historical variants accounted for; 275 historical-only, 29 present, 11 unvalidated eligible and 547 review paths. Candidate 4468fac229f1a0979c4488dc4db1e192c8eaa5c6; whitespace passed. Actual diff local-only.",
+    "Confirmed malformed duplicate body selector in frontend/media/discovery.css from previous reconciliation. Replaced exact rule and added focused media fixture; standalone exports do not contain that malformed rule. Source only; fixture unexecuted."
   ],
   "reconciliation": "Find or create the live Sterling To-do, save exact candidate ledger, PR and remaining decisions, read back the ID, and reconcile when access returns."
 }
@@ -1053,3 +1055,15 @@ Why it matters: Hundreds of historical branches contain overlapping versions, an
 Verification: 1. Run the six canonical-history fixtures. 2. Reuse the completed patch ledger. 3. Review the actual candidate diff, canonical witnesses and remaining source variants. 4. Preserve and reconcile local work and validate before merging/deploying.
 Validation: Host reports all 12 original fixtures passed and completed 360 candidate tips, 862 paths, 2635 exact variants; 37 present, 8 eligible, 816 review, 1 competing. Local candidate c757c567931f0bd4fe0d8d02a26e2cd4cea2a380, 74 insertions/19 deletions. New history fixtures and runner unexecuted. No application regression run or production publication.
 Delivery status: Draft PR #896; no integrated release. Eleven dirty worktrees and five inspected stashes remain open. Direct host and live tracker unavailable.
+
+
+Todo ID: pending:canonical-section-reconciliation-20261128
+Tracking status: unavailable
+Tracking record: docs/ai/pending-tracking-updates.md
+User summary: Reconcile divergent branches without reviving obsolete implementations, and repair a malformed compact TV landscape control selector.
+User detail: Preserve canonical history evidence and independent fixes; protect broker and permission behavior, local edits and stashes.
+User detail: Correct the repeated body selector in discovery CSS; retain the Discover overlay removal and add a regression assertion.
+Why it matters: Old branches contain superseded versions, and a prior reconciliation introduced a selector that could not match.
+Verification: 1. Review exact 11-file candidate diff. 2. Run focused media and affected regression tests. 3. Review remaining held variants and local changes before merging/deploying. 4. Check Space Explore landscape controls and absence of retired overlay.
+Validation: Operator reports all 18 reconciliation fixtures passed, 1,518 historical variants, 11 unvalidated files and 547 review paths. Local candidate 4468fac229f1a0979c4488dc4db1e192c8eaa5c6 passed whitespace check. Exact duplicated selector confirmed and replaced; standalone exports lack that malformed selector. New regression test not executed; no application regression or production publication.
+Delivery status: Draft tooling and focused CSS fix; candidate diff and remaining local evidence unavailable. Eleven dirty worktrees and five inspected stashes pending. No production changes.
