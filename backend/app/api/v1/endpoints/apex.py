@@ -1,6 +1,6 @@
 """Authenticated Sterling Apex paper control. No live execution endpoint."""
 import sqlite3
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from app.core.auth import UserContext, require_admin
 from app.services import apex_worker as worker
 
@@ -14,12 +14,14 @@ def owner(user):
 
 
 @_paper_routes.get("/status")
-async def status(user: UserContext = Depends(require_admin)):
+async def status(response: Response, user: UserContext = Depends(require_admin)):
+    response.headers['Cache-Control'] = 'no-store, private'
     return worker.status(owner(user))
 
 
 @_paper_routes.get("/report")
-async def report(user: UserContext = Depends(require_admin)):
+async def report(response: Response, user: UserContext = Depends(require_admin)):
+    response.headers['Cache-Control'] = 'no-store, private'
     try:
         return await worker.report(owner(user))
     except (sqlite3.Error, OSError, ValueError, KeyError, TypeError) as exc:
