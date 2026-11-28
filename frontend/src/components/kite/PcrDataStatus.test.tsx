@@ -1,8 +1,9 @@
 import React from 'react';
-import {render,screen,cleanup,waitFor} from '@testing-library/react';
+import {render,screen,cleanup,waitFor,within} from '@testing-library/react';
 import {afterEach,expect,it,vi} from 'vitest';
 import {PcrPane} from './PcrPane';
-import type {PcrDeskPayload} from '../../lib/pcr/types';
+import {PCR_INDICES, type PcrDeskPayload, type PcrIndex} from '../../lib/pcr/types';
+import {DEFAULT_PREFS, savePrefs} from './pcrWidgets';
 import {fetchPcrDesk,normalizePcrPayload} from '../../lib/pcr/fetchPcr';
 const quotes=vi.hoisted(()=>({data:{} as Record<string,unknown>}));
 vi.mock('../../lib/pcr/fetchPcr',async()=>({...await vi.importActual('../../lib/pcr/fetchPcr'),fetchPcrDesk:vi.fn()}));
@@ -72,3 +73,36 @@ it('shows the forming boundary and actual print time in the tile, heat and tape'
  expect(container.querySelector('.kp-heat-row[data-live="true"]')).toHaveTextContent(label);
  expect(container.querySelector('.kp-tape-row[data-live="true"]')).toHaveTextContent(label);
 });
+
+
+it.each([
+ ['one', ['NIFTY'] as PcrIndex[]],
+ ['two', ['NIFTY', 'SENSEX'] as PcrIndex[]],
+ ['three', ['NIFTY', 'BANKNIFTY', 'SENSEX'] as PcrIndex[]],
+ ['five', PCR_INDICES.map((u) => u.id)],
+])('renders %s selected index columns using the current PCR time grid', async (_label, selected) => {
+ vi.useFakeTimers({toFake:['Date']});
+ vi.setSystemTime(new Date('2026-10-24T02:00:00+05:30'));
+ savePrefs({...DEFAULT_PREFS,
+   layout:'table',
+   indices:selected,
+   sections:{...DEFAULT_PREFS.sections,book:false,tape:false,legend:false,read:false,heat:true}
+ });
+ const seriesInput=Object.fromEntries(PCR_INDICES.map((u,i)=>[u.id,{
+   id:u.id,expiry:'2026-10-27',livePcr:1.1+i*.1,
+   spot:{ltp:22600,changePer:0,maxPain:null,vix:null,timestamp:'2026-10-23T15:30:00+05:30'},
+   marks:[{hhmm:'09:15',pcr:1.1+i*.1,volumePcr:1,changeOiPcr:0,indexClose:22600}],
+   latest:null
+ }]));
+ vi.mocked(fetchPcrDesk).mockResolvedValue(data({series:normalizePcrPayload({series:seriesInput})!.series}));
+ render(<PcrPane/>);
+ const region=await screen.findByRole('region',{name:'PCR time grid'});
+ expect(region).toHaveAttribute('data-columns',String(selected.length));
+ const grid=within(region).getByRole('table',{name:'15-minute PCR readings'});
+ expect(within(grid).getAllByRole('columnheader').map(h=>h.textContent?.trim()))
+   .toEqual(['Time',...PCR_INDICES.filter(u=>selected.includes(u.id)).map(u=>u.label)]);
+ expect(within(grid).getAllByRole('rowheader').length).toBeGreaterThan(0);
+ const firstRow=within(grid).getAllByRole('row')[1];
+ expect(within(firstRow).getAllByRole('cell')).toHaveLength(selected.length);
+});
+
