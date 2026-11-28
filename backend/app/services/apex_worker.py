@@ -16,7 +16,7 @@ from app.engines.apex.entry import parse_rules
 from app.engines.apex.adaptive_trail import parse_trail
 from app.engines.apex.regime import parse_regime
 from app.engines.apex.research_view import scope_key, blocked, read_validation
-from app.engines.apex.journal import Journal, CAPTURE_BOUNDARY_PROTOCOL
+from app.engines.apex.journal import Journal, ReadOnlyJournal, CAPTURE_BOUNDARY_PROTOCOL
 from app.engines.apex.risk import Risk
 from app.engines.apex.runtime import Runtime, Settings
 from app.engines.apex.paper_model_loader import load_gate
@@ -337,6 +337,12 @@ def status(owner):
     state = _workers.get(owner)
     account = _active_account_id(owner)
     market_phase = session_phase(datetime.now(IST), exchange="NFO")
+    lock = _locks.get(owner)
+    pending = _validations.get(owner)
+    transitioning = bool(lock and lock.locked())
+    validating = pending is not None and not pending.done()
+    transition_blockers = (["PAPER_WORKER_TRANSITION_IN_PROGRESS"] if transitioning
+                           else ["VALIDATION_IN_PROGRESS"] if validating else [])
     if state is None or account != state["account"]:
         # Do not reveal another account's runtime, even to the same owner.
         busy = state is not None and not state["task"].done()
@@ -345,11 +351,13 @@ def status(owner):
                 "configured":bool(account and not busy and _configured()),
                 "runtime":None,"capture":None,"run":None,
                 "account_scope":scope_key(owner,account), "market_phase":market_phase,
-                "start_blockers":["PREVIOUS_ACCOUNT_WORKER_ACTIVE"] if busy else _start_blockers(owner,account,market_phase)}
+                "transitioning":transitioning, "validating":validating,
+                "start_blockers":["PREVIOUS_ACCOUNT_WORKER_ACTIVE"] if busy else transition_blockers or _start_blockers(owner,account,market_phase)}
     return {"phase":state["phase"],"mode":"PAPER","live_execution":False,
             "configured":True,"run":state["run"],"error":state["error"],
             "account_scope":scope_key(owner,account), "market_phase":market_phase,
-            "start_blockers":["PAPER_WORKER_ACTIVE"] if not state["task"].done() else _start_blockers(owner,account,market_phase),
+            "transitioning":transitioning, "validating":validating,
+            "start_blockers":["PAPER_WORKER_ACTIVE"] if not state["task"].done() else transition_blockers or _start_blockers(owner,account,market_phase),
             "runtime":state["runtime"].status(),
             "capture":ticker.apex_capture_status(owner,state["account"])}
 
@@ -366,7 +374,7 @@ async def report(owner):
         path = _apex_env("DB")
         if not path or not Path(path).is_file():
             return empty
-        journal = await asyncio.to_thread(Journal,path)
+        journal = await asyncio.to_thread(ReadOnlyJournal,path)
         run = await asyncio.to_thread(journal.latest,owner,account)
         if run is None:
             return empty
