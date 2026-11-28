@@ -98,3 +98,113 @@ def test_concurrent_capture_refused(tmp_path):
         with pytest.raises(RuntimeError, match="Another"):
             with store.capture_lock(tmp_path):
                 pytest.fail("second lock unexpectedly acquired")
+
+
+@pytest.fixture
+def discovery(tmp_path, monkeypatch):
+    from app.core import backup_coverage, backup_manifest
+
+    monkeypatch.delenv("STERLING_BACKUP_DATABASES", raising=False)
+    state = tmp_path / "state"
+    state.mkdir()
+    runtime = state / "sterling_paper.db"
+    evidence = state / "observations.db"
+    engine = state / "kite_engine.db"
+    intent = state / "intents.db"
+    acceptance = state / "acceptance.sqlite3"
+    for path in (runtime, evidence):
+        path.touch()
+    declarations = [runtime, evidence, engine, intent]
+    artifacts = [
+        (backup_coverage.RequiredArtifact(
+            path.name, backup_coverage.ArtifactKind.DATABASE,
+            lambda root: None, "test database",
+            required_before_live=required,
+        ), path)
+        for path, required in (
+            (runtime, True), (evidence, True), (engine, False),
+            (intent, False), (acceptance, False),
+        )
+    ]
+    monkeypatch.setattr(backup_manifest, "declared_databases",
+                        lambda root: tuple(declarations))
+    monkeypatch.setattr(backup_coverage, "resolve_artifacts",
+                        lambda root: tuple(artifacts))
+    return state, declarations, artifacts, runtime, evidence, engine, intent, acceptance
+
+
+def test_discovery_allows_absent_registered_optional_databases(discovery):
+    state, _, _, runtime, evidence, *_ = discovery
+    assert store._capture_databases(state) == (runtime, evidence)
+
+
+def test_discovery_includes_new_registry_database(discovery):
+    state, _, _, runtime, evidence, engine, intent, acceptance = discovery
+    for path in (engine, intent, acceptance):
+        path.touch()
+    assert store._capture_databases(state) == (
+        runtime, evidence, engine, intent, acceptance
+    )
+
+
+def test_discovery_explicit_list_still_includes_present_registry(discovery, monkeypatch):
+    state, declarations, _, runtime, evidence, engine, _, acceptance = discovery
+    declarations[:] = [runtime]
+    monkeypatch.setenv("STERLING_BACKUP_DATABASES", str(runtime))
+    engine.touch()
+    acceptance.touch()
+    assert store._capture_databases(state) == (runtime, evidence, engine, acceptance)
+
+
+def test_discovery_rejects_explicit_missing_optional(discovery, monkeypatch):
+    state, declarations, _, runtime, _, engine, *_ = discovery
+    declarations[:] = [runtime, engine]
+    monkeypatch.setenv("STERLING_BACKUP_DATABASES", f"{runtime}:{engine}")
+    with pytest.raises(FileNotFoundError, match="Required recovery database missing"):
+        store._capture_databases(state)
+
+
+def test_discovery_rejects_missing_required_database(discovery):
+    state, _, _, runtime, *_ = discovery
+    runtime.unlink()
+    with pytest.raises(FileNotFoundError, match="Required recovery database missing"):
+        store._capture_databases(state)
+
+
+def test_discovery_rejects_unknown_missing_declaration(discovery):
+    state, declarations, *_ = discovery
+    declarations.append(state / "unknown.db")
+    with pytest.raises(FileNotFoundError, match="Required recovery database missing"):
+        store._capture_databases(state)
+
+
+def test_discovery_rejects_unresolved_database_registry(discovery):
+    state, _, artifacts, *_ = discovery
+    artifact, _ = artifacts[-1]
+    artifacts[-1] = (artifact, None)
+    with pytest.raises(ValueError, match="Cannot resolve database artifact"):
+        store._capture_databases(state)
+
+
+def test_discovery_rejects_basename_collision(discovery):
+    state, declarations, _, runtime, *_ = discovery
+    other = state / "other" / runtime.name
+    other.parent.mkdir()
+    other.touch()
+    declarations.append(other)
+    with pytest.raises(ValueError, match="basename collision"):
+        store._capture_databases(state)
+
+
+def test_discovery_rejects_nonregular_optional_path(discovery):
+    state, _, _, _, _, engine, *_ = discovery
+    engine.mkdir()
+    with pytest.raises(ValueError, match="not a regular file"):
+        store._capture_databases(state)
+
+
+def test_discovery_rejects_dangling_optional_symlink(discovery):
+    state, _, _, _, _, engine, *_ = discovery
+    engine.symlink_to(state / "missing.db")
+    with pytest.raises(FileNotFoundError, match="Required recovery database missing"):
+        store._capture_databases(state)
