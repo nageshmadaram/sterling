@@ -61,3 +61,23 @@ it('explains a closed market start blocker while retaining authorized historical
   expect(mocks.post).not.toHaveBeenCalled();
   client.clear();
 });
+
+it('does not request private reports when status authorization is denied',async()=>{
+  mocks.get.mockRejectedValue(Object.assign(new Error('Sign in required'),{status:401}));
+  const client=renderBoard();
+  await screen.findByText(/Your Sterling session is not authorized/);
+  expect(mocks.get.mock.calls.every(([path])=>path.endsWith('/status'))).toBe(true);
+  expect(screen.getByRole('button',{name:'Start paper algo'})).toBeDisabled();
+  client.clear();
+});
+it('keeps start and validation disabled during an authorized worker transition',async()=>{
+  mocks.get.mockImplementation((path:string)=>Promise.resolve(path.endsWith('/status')?
+    {phase:'IDLE',configured:true,mode:'PAPER',live_execution:false,runtime:null,capture:null,account_scope:'fixture',transitioning:true,start_blockers:['PAPER_WORKER_TRANSITION_IN_PROGRESS']}:
+    {account_scope:'fixture',recorded_frames:null,recent_events:[]}));
+  const client=renderBoard();
+  await screen.findByText('Worker startup or finalization is in progress');
+  expect(screen.getByRole('button',{name:'Start paper algo'})).toBeDisabled();
+  expect(screen.getByRole('button',{name:'Evaluate frozen plan'})).toBeDisabled();
+  expect(mocks.post).not.toHaveBeenCalled();
+  client.clear();
+});
