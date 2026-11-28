@@ -988,3 +988,32 @@ Why it matters: The prior branch-only fix was lost during main-based publication
 Verification: 1. Open Space > Explore on a phone and confirm no Discover worldwide card. 2. Use search and select then close a country. 3. Repeat in Echo and desktop. 4. Verify exact release identity and map assets after publication.
 Validation: Prior and current source compared; targeted source assertions and test coverage added; full browser/application execution not performed.
 Delivery status: Isolated source repair candidate; not yet merged or deployed. Live To-do unavailable.
+
+## Historical ARC reconciliation — 29 November 2026
+
+```sterling-work-record
+{
+  "id": "pending:historical-arc-reconciliation-20261129",
+  "status": "pending",
+  "title": "Historical ARC reconciliation and baseline regression",
+  "branch": "work/arc",
+  "goal": "Validate current canonical source against historical strategy safety intent without overwriting later safeguards.",
+  "scope": "Static source reconciliation evidence and isolated baseline regression of unchanged application source; no production deployment or broker access.",
+  "blocker": "Authenticated Sterling tracking service and local runtime are not available through the GitHub integration.",
+  "plan": [
+    "Review source on canonical main and six historical strategy tips.",
+    "Run existing GitHub Actions test gates on the documentation-only ARC branch.",
+    "Keep divergent references until regression and operational retirement checks are satisfied."
+  ],
+  "verification": [
+    "All 51 compared file instances exist in canonical main; 30 blob matches and 21 differences.",
+    "Static inspection found later safeguards in six strategy areas.",
+    "Both canonical main commits remain unchanged."
+  ],
+  "validation": [
+    "Static source inspection complete; integrated regression not yet passed.",
+    "Existing tests must execute on isolated CI runners; no live broker credentials."
+  ],
+  "reconciliation": "Create or reconcile the actual Sterling tracker record when authenticated tracker access is authorized; attach CI evidence and final dispositions."
+}
+```
