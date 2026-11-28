@@ -1,23 +1,10 @@
 """Local, read-only Apex validation command: python -m app.engines.apex.validate_cli."""
 import argparse
 import json
-import sqlite3
 from pathlib import Path
 
-from .journal import Journal
+from .journal import ReadOnlyJournal
 from .validation_workflow import evaluate_runs, parse_plan
-
-
-class ReadOnlyJournal(Journal):
-    def __init__(self,path):
-        self.path = Path(path).resolve(strict=True)
-        if not self.path.is_file():
-            raise ValueError("journal must be a file")
-
-    def connect(self):
-        db = sqlite3.connect(self.path.as_uri()+"?mode=ro",uri=True,timeout=5)
-        db.execute("PRAGMA query_only=ON")
-        return db
 
 
 def main():
