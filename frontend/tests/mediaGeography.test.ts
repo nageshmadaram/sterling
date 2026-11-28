@@ -85,3 +85,10 @@ it.each(['radio','tv'] as const)('Atlas %s never recreates its retired intro aft
  await country('India','in');assertClean();click('[data-close-place]');assertClean();
  engine.catalogueChanged();await new Promise(r=>setTimeout(r,120));engine.renderCanvas();assertClean();
 });
+
+it('keeps compact TV globe controls active in landscape without restoring the start card',()=>{
+ const css=readFileSync('media/discovery.css','utf8');
+ expect(css).toContain('body[data-discovery-section=true] #tv-explore .sd-earth-controls {bottom:4px;gap:2px;}');
+ expect(css).not.toMatch(/#tv-explore\s+body\[data-discovery-section=true\]/);
+ expect(css).not.toContain('sd-explore-start');
+});
