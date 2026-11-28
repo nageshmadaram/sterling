@@ -68,6 +68,8 @@ def test_routes_share_handlers_and_legacy_is_hidden(monkeypatch):
                 response = client.request(method.upper(),prefix+"/"+name)
                 assert response.status_code == 200
                 assert response.json() == {"handler":name,"owner":"test-owner"}
+                if method == "get":
+                    assert response.headers["cache-control"] == "no-store, private"
         assert calls == [(name,"test-owner") for _ in range(2) for name in methods]
 
         identity = UserContext(user_id="virtual-tenant",role="admin",
@@ -77,3 +79,20 @@ def test_routes_share_handlers_and_legacy_is_hidden(monkeypatch):
                 response = client.request(method.upper(),prefix+"/"+name)
                 assert response.status_code == 200
                 assert response.json() == {"handler":name,"owner":"real-owner"}
+
+
+def test_report_read_failure_is_redacted(monkeypatch):
+    import sqlite3
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from app.core.auth import UserContext, get_current_user
+    app = FastAPI()
+    app.include_router(apex_router)
+    app.dependency_overrides[get_current_user] = lambda: UserContext(user_id="u",role="admin")
+    async def fail(owner):
+        raise sqlite3.OperationalError("private filesystem path")
+    monkeypatch.setattr(worker,"report",fail)
+    with TestClient(app) as client:
+        response=client.get("/apex/report")
+        assert response.status_code==503
+        assert response.json()=={"detail":"Apex recorded evidence is temporarily unavailable"}
