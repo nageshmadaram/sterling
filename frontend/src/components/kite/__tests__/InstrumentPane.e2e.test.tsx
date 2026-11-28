@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { MockedFunction } from 'vitest';
 import { render, act, waitFor } from '@testing-library/react';
 import React from 'react';
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 
 let chartProps: any = null;
 vi.mock('../../charts/TradingViewKiteChart', () => ({
@@ -39,6 +40,11 @@ vi.mock('../../../utils/api', () => ({
 import { InstrumentPane, __resetGlobalChartStateCache } from '../InstrumentPane';
 
 const A = 'NSE:AAA';
+
+function renderChartPane() {
+  const queryClient = new QueryClient({defaultOptions:{queries:{retry:false,refetchOnWindowFocus:false}}});
+  return render(<QueryClientProvider client={queryClient}><InstrumentPane symbol={A}/></QueryClientProvider>);
+}
 const LOCAL_CHART_STATE_KEY = 'sterling:kite-chart-state:__global__:v1';
 const candles = [
   { time: 1, open: 1, high: 2, low: 0.5, close: 1.5, volume: 100 },
@@ -71,7 +77,7 @@ describe('InstrumentPane chart end-to-end flows', () => {
     };
     localStorage.setItem(LOCAL_CHART_STATE_KEY, JSON.stringify(cachedState));
 
-    render(<InstrumentPane symbol={A} />);
+    renderChartPane();
     await waitFor(() => expect(chartProps).toBeTruthy());
 
     expect(apiGet).not.toHaveBeenCalled();
@@ -89,7 +95,7 @@ describe('InstrumentPane chart end-to-end flows', () => {
     let resolveGet: (value: any) => void = () => {};
     apiGet.mockImplementation(() => new Promise((resolve) => { resolveGet = resolve; }));
 
-    const { unmount } = render(<InstrumentPane symbol={A} />);
+    const { unmount } = renderChartPane();
     await act(async () => { await Promise.resolve(); });
     expect(chartProps).toBeNull();
 
@@ -126,7 +132,7 @@ describe('InstrumentPane chart end-to-end flows', () => {
   });
 
   it('updates the local fast-start cache when chart config is saved', async () => {
-    const { unmount } = render(<InstrumentPane symbol={A} />);
+    const { unmount } = renderChartPane();
     await waitFor(() => expect(chartProps).toBeTruthy());
     await act(async () => { chartProps.onChartReady(`${A}|15m|2|1|2`); });
 
