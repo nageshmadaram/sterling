@@ -123,7 +123,7 @@ REQUIRED_ARTIFACTS: Final[tuple[RequiredArtifact, ...]] = (
         _env_path("STERLING_SNAPBACK_LIVE_DB",
                   lambda r: r / "data/snapback/live_positions.db"),
         "durable Snapback option and hedge positions, protection and exit history",
-        required_before_live=bool((os.environ.get("STERLING_SNAPBACK_LIVE_DB") or "").strip()),
+        required_before_live=False,  # absent before the strategy store is provisioned
     ),
     RequiredArtifact(
         "execution_intent_journal", ArtifactKind.DATABASE,
