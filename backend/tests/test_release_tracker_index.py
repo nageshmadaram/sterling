@@ -9,8 +9,7 @@ B = "b" * 40
 
 def fake(repo, path, token):
     assert token == "test-read-only"
-    if repo == "sterling-v2":
-        raise github.Unavailable("not installed")
+    assert repo == "sterling"
     if path == "/branches/main":
         return {"commit": {"sha": A}}
     if path == "/pulls?state=open&per_page=100&page=1":
@@ -22,17 +21,17 @@ def fake(repo, path, token):
     raise AssertionError(path)
 
 
-def test_index_enumerates_latest_heads_with_partial_repo_access(monkeypatch):
+def test_index_enumerates_only_active_sterling_heads(monkeypatch):
     with index.LOCK:
         index.CACHE.clear()
     monkeypatch.setattr(index, "_get", fake)
     result = index.collect("test-read-only")
-    main, v2 = result["repositories"]
+    main, = result["repositories"]
     assert main["accessible"] and main["complete"]
     assert len(main["items"]) == 4
     assert main["items"][0]["head_sha"] == A
     assert main["items"][1]["draft"] is True
-    assert not v2["accessible"] and not v2["items"] and not v2["complete"]
+    assert main["repository"] == "nageshmadaram/sterling"
     assert result["observed_at"]
 
 
@@ -63,41 +62,16 @@ def test_tracker_index_route_enforces_github_permission_and_no_store(monkeypatch
     assert response.headers["Cache-Control"] == "no-store, private"
 
 
-def test_v2_exact_head_uses_only_v2_read_transport(monkeypatch):
-    from copy import deepcopy
+def test_dormant_repository_is_rejected_before_any_transport(monkeypatch):
+    import pytest
     from app.services import github_release_control as release
-    with release._CACHE_LOCK:
-        release._EVIDENCE_CACHE.clear()
-    def fake_get(path, token):
-        assert token == "synthetic-token"
-        if path == "/branches/main":
-            return {"commit": {"sha": A}}
-        if path == "/pulls/555":
-            return {"number": 555, "head": {"sha": B}, "draft": True, "state": "open",
-                    "base": {"ref": "main", "repo": {"full_name": "nageshmadaram/sterling-v2"}},
-                    "updated_at": "2026-11-14T00:00:00Z"}
-        if path.startswith("/actions/runs?head_sha="):
-            return {"total_count": 0, "workflow_runs": []}
-        if path.startswith("/commits/") and "/check-runs" in path:
-            return {"total_count": 0, "check_runs": []}
-        if path == "/branches/main/protection/required_status_checks":
-            return {"checks": [], "contexts": []}
-        if path == "/rules/branches/main":
-            return []
-        if path.startswith("/commits/") and "/status?" in path:
-            return {"total_count": 0, "statuses": []}
-        raise AssertionError(path)
-    def v2_transport(url, *, token="", **kwargs):
-        prefix = "https://api.github.com/repos/nageshmadaram/sterling-v2"
-        assert url.startswith(prefix)
-        path = url[len(prefix):]
-        value = deepcopy(fake_get(path, token))
-        if path == "/pulls/555":
-            value["base"]["repo"]["full_name"] = "nageshmadaram/sterling-v2"
-        return value
-    monkeypatch.setattr(github, "_request", v2_transport)
-    result = release.collect(555, "synthetic-token", "sterling-v2")
-    assert result["repository"] == "nageshmadaram/sterling-v2"
-    assert result["target"] == "pr:555"
-    assert result["pr"]["draft"] is True
-    assert result["head_sha"] == B
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("Dormant repository must not trigger an upstream request")
+
+    monkeypatch.setattr(github, "repo_get", forbidden)
+    monkeypatch.setattr(github, "_request", forbidden)
+    with pytest.raises(github.Unavailable):
+        index._get("sterling-v2", "/branches/main", "synthetic")
+    with pytest.raises(github.Unavailable):
+        release.collect(555, "synthetic", "sterling-v2")

@@ -2,7 +2,7 @@
 
 Status: proposed policy, committed to work/platform only; not enforced server-side.
 Baseline: 2026-11-28 canonical main dc6092c5ca445831244ddec4b9dad3c6cb1f44fb.
-Scope: nageshmadaram/sterling; separate V2 rules below. No authorization for live trading or deployment.
+Scope: nageshmadaram/sterling only. No authorization for live trading or deployment.
 
 ## Canonical branches
 
@@ -35,9 +35,9 @@ All work branches were initialized from the canonical baseline. Their existence 
 - Scan operational files and external consumers before deleting a name; never rewrite history or silently remove a local checkout.
 - Do not delete or overwrite existing recovery tags. Tag and branch creation/deletion can invoke automation; inspect workflows and external consumers first.
 
-## V2 isolation
+## Dormant project boundary
 
-Keep the existing stacked draft PRs #5, #10, #13, #14, #15, #22, #31, #51, #57 and #66 and all their heads/bases. Preserve upgrade/evidence-traceability-20261029. Nine historical workflow-trigger dependencies remain; migrate trigger coverage on the appropriate stacked lanes, preserve all validation jobs and required checks, and validate before retiring names. Do not merge a draft to bypass readiness evidence.
+The separate experimental repository is suspended. Its verified recovery manifest is retained on the archive/dormant-20261129 branch of that repository; the ten draft PRs were closed without merging. No archived functionality is admitted into active Sterling without new explicit authorization and independent validation.
 
 ## Server-side policy (pending administrator enforcement)
 

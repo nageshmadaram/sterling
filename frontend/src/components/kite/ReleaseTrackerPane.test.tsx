@@ -27,9 +27,8 @@ describe('ReleaseTrackerPane read-only evidence',()=>{
   mockGet.mockImplementation((url:string)=>{
    if(url==='/api/v1/ops/release-tracker/index')return Promise.resolve({
     observed_at:observed(),repositories:[
-     {repository:'nageshmadaram/sterling',accessible:true,complete:true,
+     {repository:'nageshmadaram/sterling',accessible:true,complete:false,
       items:[{repository:'nageshmadaram/sterling',target:'main',head_sha:HEAD,title:'main',draft:false,state:'branch',updated_at:null,url:'https://github.com/nageshmadaram/sterling/tree/main'}]},
-     {repository:'nageshmadaram/sterling-v2',accessible:false,complete:false,items:[]},
     ],
    });
    if(typeof url==='string'&&url.startsWith('/api/v1/ops/release-control?'))return Promise.resolve({
@@ -42,8 +41,23 @@ describe('ReleaseTrackerPane read-only evidence',()=>{
   renderPane();
   await waitFor(()=>expect(screen.getAllByText(HEAD).length).toBeGreaterThanOrEqual(2));
   expect(screen.getByText(/Missing heads, checks and permissions/)).toBeInTheDocument();
+  expect(screen.queryByText(/Sterling V2/i)).toBeNull();
+  expect(screen.queryByRole('combobox',{name:'Repository'})).toBeNull();
+  expect(mockGet.mock.calls.every(args=>!String(args[0]).includes('sterling-v2'))).toBe(true);
   expect(screen.getByRole('heading',{name:'Guided validation checklist'})).toBeInTheDocument();
   expect(screen.getByText(/No failed results in the returned evidence/)).toBeInTheDocument();
   expect(screen.queryByRole('button',{name:/merge|deploy|execute trade|override/i})).toBeNull();
+ });
+ it('rejects a stale mixed-repository index without presenting archived targets',async()=>{
+  mockGet.mockImplementation((url:string)=>Promise.resolve(url==='/api/v1/ops/release-tracker/index'?{
+   observed_at:observed(),repositories:[
+    {repository:'nageshmadaram/sterling',accessible:true,complete:true,items:[]},
+    {repository:'nageshmadaram/sterling-v2',accessible:true,complete:true,items:[]},
+   ],
+  }:null));
+  renderPane();
+  await waitFor(()=>expect(screen.getByText(/Repository index is unavailable/)).toBeInTheDocument());
+  expect(screen.queryByText(/Sterling V2/i)).toBeNull();
+  expect(mockGet.mock.calls.every(args=>!String(args[0]).includes('sterling-v2'))).toBe(true);
  });
 });

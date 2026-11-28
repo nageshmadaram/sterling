@@ -25,6 +25,7 @@ const runtime=():DeliverySnapshot=>({
 describe('release-control fail-closed gates',()=>{
  it('validates identity and rejects incomplete evidence shapes',()=>{
   expect(releaseEvidenceValid(fixture())).toBe(true);
+  expect(releaseEvidenceValid({...fixture(),repository:'nageshmadaram/sterling-v2'})).toBe(false);
   expect(releaseEvidenceValid({...fixture(),head_sha:'fake'})).toBe(false);
   expect(releaseEvidenceValid({...fixture(),workflows:null})).toBe(false);
  });

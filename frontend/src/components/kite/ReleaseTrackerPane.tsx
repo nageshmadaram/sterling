@@ -6,7 +6,7 @@ import {type Gate,type ReleaseEvidence,type ReleaseState,releaseEvidenceValid,re
 import {ciFailures,FAILURE_LABELS,EVIDENCE_REQUIREMENTS,sourceStamp,stampChange,type SourceStamp} from './releaseTrackerModel';
 import './ReleaseTrackerPane.css';
 
-type Repo='sterling'|'sterling-v2';
+type Repo='sterling';
 type Target={repository:string;target:string;head_sha:string;title:string;draft:boolean;state:string;updated_at:string|null;url:string};
 type RepoIndex={repository:string;accessible:boolean;complete:boolean;items:Target[]};
 type Index={observed_at:string;repositories:RepoIndex[]};
@@ -27,7 +27,7 @@ function readHost(value:unknown):HostStatus{
  return v;
 }
 
-const REPOS:Repo[]=['sterling','sterling-v2'];
+const REPOS:Repo[]=['sterling'];
 const BASE='nageshmadaram/';
 const INDEX_LIMIT_MS=120_000;
 const VALID_SHA=/^[0-9a-f]{40}$/;
@@ -45,7 +45,7 @@ function readIndex(input:unknown):Index{
  if(!input||typeof input!=='object')throw Error('Release index unavailable');
  const value=input as Index;
  if(!Number.isFinite(Date.parse(value.observed_at))||!Array.isArray(value.repositories))throw Error('Invalid index timestamp');
- if(value.repositories.length!==2||value.repositories.some(repo=>!REPOS.some(r=>repo.repository===BASE+r)||
+ if(value.repositories.length!==1||value.repositories.some(repo=>!REPOS.some(r=>repo.repository===BASE+r)||
   typeof repo.accessible!=='boolean'||typeof repo.complete!=='boolean'||!Array.isArray(repo.items)||
   repo.items.length>350||repo.items.some(item=>item.repository!==repo.repository||
    !/^(main|pr:[1-9]\d{0,9})$/.test(item.target)||!VALID_SHA.test(item.head_sha)||
@@ -59,9 +59,6 @@ const PINNED:{repo:Repo;target:string;label:string}[]=[
  {repo:'sterling',target:'pr:465',label:'Sterling PR 465'},
  {repo:'sterling',target:'pr:567',label:'Phase 1 PR 567'},
  {repo:'sterling',target:'pr:568',label:'Phase 2 PR 568'},
- {repo:'sterling-v2',target:'main',label:'Sterling V2 main'},
- {repo:'sterling-v2',target:'pr:15',label:'V2 PR 15'},
- {repo:'sterling-v2',target:'pr:46',label:'V2 PR 46'},
 ];
 type Tracked={repo:Repo;target:string;label:string;item?:Target};
 type EventRow={at:string;description:string;key:string};
@@ -69,7 +66,7 @@ export function ReleaseTrackerPane(){
  const client=useQueryClient();
  const [selected,setSelected]=useState(key('sterling','main'));
  const [extra,setExtra]=useState<{repo:Repo;target:string;label:string}[]>([]);
- const [repoInput,setRepoInput]=useState<Repo>('sterling');
+ const repoInput:Repo='sterling';
  const [prInput,setPrInput]=useState('');
  const [history,setHistory]=useState<EventRow[]>([]);
  const [confirmed,setConfirmed]=useState<Record<string,boolean>>({});
@@ -183,7 +180,7 @@ export function ReleaseTrackerPane(){
   {(index.isError||indexStale||index.data?.repositories.some(r=>!r.complete))&&
    <p className="rt-warning" role="alert">Repository index is {index.isError?'unavailable':indexStale?'stale':'incomplete'}.
     {index.data?.repositories.filter(r=>!r.accessible).map(r=>' '+r.repository+' inaccessible.').join('')}
-    Missing heads, checks and permissions must remain unverified. A connected GitHub App needs read access to both repositories.</p>}
+    Missing heads, checks and permissions must remain unverified. A connected GitHub App needs read access to Sterling.</p>}
   <section className="rt-panel" aria-label="Tracked source heads">
    <header><h2>Tracked branches and pull requests</h2><span>{date(index.data?.observed_at)} · source listing only</span></header>
    <div className="rt-targets">{tracked.map(t=>{
@@ -197,7 +194,6 @@ export function ReleaseTrackerPane(){
      <State value={known?'verified':indexStale&&t.item?'stale':'unverified'}/></button>;
    })}</div>
    <form className="rt-add" onSubmit={event=>{event.preventDefault();add();}}>
-    <label>Repository <select value={repoInput} onChange={e=>setRepoInput(e.target.value as Repo)}><option value="sterling">Sterling</option><option value="sterling-v2">Sterling V2</option></select></label>
     <label>Track another PR <input inputMode="numeric" aria-label="Additional PR number" placeholder="PR number" value={prInput} onChange={e=>setPrInput(e.target.value)} maxLength={9}/></label>
     <button type="submit" disabled={!/^[1-9]\d{0,8}$/.test(prInput)}>Inspect PR</button>
    </form>
@@ -236,18 +232,13 @@ export function ReleaseTrackerPane(){
     {runtime.runtime.sites.map(site=><div key={site.id}><small>{site.id} served identity</small>
       <code>{site.sha||'Not observed'}</code><State value={Date.now()-Date.parse(runtime.runtime.observed_at)>45_000?'stale':site.verified?'verified':'unverified'}/></div>)}
    </div>}
-   <p className="rt-note">A matched served SHA is not a deployment receipt, successful backend upgrade, rollback proof or production authorization. V2 release work is never assumed deployed to Sterling.</p>
+   <p className="rt-note">A matched served SHA is not a deployment receipt, successful backend upgrade, rollback proof or production authorization.</p>
   </section>
   <div className="rt-two">
    <section className="rt-panel" aria-label="Blocker board"><header><h2>Blocker board</h2><span>{blocked.length} unresolved</span></header>
     <div className="rt-list">{blocked.map(g=><article key={g.id}><div><strong>{g.title}</strong><State value={g.state}/></div><p>{g.reason}</p><small>Evidence: {g.source}</small></article>)}</div></section>
    <section className="rt-panel" aria-label="Smallest safe next actions"><header><h2>Smallest-safe next actions</h2><span>Read-only and offline work first</span></header>
-    <ol className="rt-next">{[...new Set([
-      ...(target.repo==='sterling-v2'?[
-       'P0: Audit raw SQLite writes, reset-fence and cross-store crash-recovery gaps offline.',
-       'P0: Prove canonical partial-remainder SELL and UNKNOWN/restart behavior with simulated orders only.',
-       'P0: Validate tenant role/workspace boundaries, fresh broker inventory and protective GTT snapshots read-only.',
-      ]:[]),...next])].slice(0,10).map(text=><li key={text}>{text}</li>)}</ol></section>
+    <ol className="rt-next">{[...new Set(next)].slice(0,10).map(text=><li key={text}>{text}</li>)}</ol></section>
   </div>
   <section className="rt-panel" aria-label="CI diagnostics"><header><h2>CI diagnostics by failure mechanism</h2><span>Provider conclusions are not proof of executed test assertions</span></header>
    <div className="rt-classification">{(Object.keys(FAILURE_LABELS) as Array<keyof typeof FAILURE_LABELS>).map(c=>

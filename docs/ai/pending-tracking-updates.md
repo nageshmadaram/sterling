@@ -988,3 +988,31 @@ Why it matters: The prior branch-only fix was lost during main-based publication
 Verification: 1. Open Space > Explore on a phone and confirm no Discover worldwide card. 2. Use search and select then close a country. 3. Repeat in Echo and desktop. 4. Verify exact release identity and map assets after publication.
 Validation: Prior and current source compared; targeted source assertions and test coverage added; full browser/application execution not performed.
 Delivery status: Isolated source repair candidate; not yet merged or deployed. Live To-do unavailable.
+
+## Dormant project removal — 29 November 2026
+
+```sterling-work-record
+{
+  "id": "pending:sterling-dormant-v2-removal-20261129",
+  "status": "pending",
+  "title": "Remove dormant V2 integration from active Sterling",
+  "branch": "work/platform",
+  "goal": "Restrict the release tracker and active stores to Sterling only while preserving recovery of the separate project.",
+  "scope": "Web/mobile stores, preference hydration, release evidence API and service, release tracker UI and tests, unused simulation formatter, governance.",
+  "blocker": "Full CI execution and production deployment are not yet verified.",
+  "plan": [
+    "Preserve exact historical source refs in dormant repository archive.",
+    "Remove the second repository from live UI and backend allowlists.",
+    "Remove unused legacy flags and signal formatter; retain shared safeguards.",
+    "Run targeted and integrated regressions before publication."
+  ],
+  "verification": [
+    "Archive manifest includes 22 exact source tips; ten draft PRs closed without merge.",
+    "Canonical source searches identified the active release-tracker integration and stale preference switches."
+  ],
+  "validation": [
+    "Source changes and regression tests staged; full test execution pending."
+  ],
+  "reconciliation": "Attach actual test evidence and deployment receipt to the tracking record before release."
+}
+```

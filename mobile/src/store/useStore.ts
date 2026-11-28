@@ -3,7 +3,7 @@ import type { NativeThemeName } from '../styles/theme';
 
 // A single canonical allowlisted theme union for the palette and native store.
 type Theme = NativeThemeName;
-export type TabId = 'sterlingEngine' | 'grok' | 'sterling_v2' | 'positions' | 'backtest' | 'paper' | 'kite';
+export type TabId = 'sterlingEngine' | 'grok' | 'positions' | 'backtest' | 'paper' | 'kite';
 
 interface StoreState {
   selectedUnderlying: string;
@@ -21,8 +21,6 @@ interface StoreState {
   setAppMode: (m: 'basic' | 'pro') => void;
   engineMode: 'sterling' | 'grok';
   setEngineMode: (m: 'sterling' | 'grok') => void;
-  sterlingV2: boolean;
-  setSterlingV2: (on: boolean) => void;
   apiHost: string;
   setApiHost: (host: string) => void;
   refreshToken: string;
@@ -53,8 +51,6 @@ export const useStore = create<StoreState>((set) => ({
   setAppMode: (m) => set({ appMode: m }),
   engineMode: 'sterling',
   setEngineMode: (m) => set({ engineMode: m }),
-  sterlingV2: false,
-  setSterlingV2: (on) => set({ sterlingV2: on }),
   
   // Mobile specific setting: API host URL
   // Default to localhost, but on actual Android emulators it is 10.0.2.2.
@@ -80,7 +76,5 @@ export const useAppMode = () => useStore((s) => s.appMode);
 export const useSetAppMode = () => useStore((s) => s.setAppMode);
 export const useEngineMode = () => useStore((s) => s.engineMode);
 export const useSetEngineMode = () => useStore((s) => s.setEngineMode);
-export const useSterlingV2 = () => useStore((s) => s.sterlingV2);
-export const useSetSterlingV2 = () => useStore((s) => s.setSterlingV2);
 export const useApiHost = () => useStore((s) => s.apiHost);
 export const useSetApiHost = () => useStore((s) => s.setApiHost);

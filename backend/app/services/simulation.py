@@ -3680,25 +3680,6 @@ class SimulationRunner:
             "total_signals": len(signals),
         }
 
-    def get_v2_signals_response(self) -> Dict[str, Any]:
-        """Return signals formatted for /api/v1/sterling-v2/signals during simulation."""
-        now_ms = int(time.time() * 1000)
-        signals = []
-        for ev in self._stats.events:
-            ev_ms = ev.timestamp_ms if ev.timestamp_ms > 0 else now_ms
-            signals.append({
-                "id": f"sim_v2_{ev.instrument}_{ev.time_iso}",
-                "symbol": ev.instrument,
-                "track": ev.strategy,
-                "direction": ev.direction.lower(),
-                "entry": ev.entry,
-                "stop": ev.stop,
-                "target": ev.target,
-                "confidence": 0.90,
-                "timestamp_ms": ev_ms,
-            })
-        return {"signals": signals, "total": len(signals)}
-
     def _events_for(self, *names: str) -> list:
         want = {n.lower() for n in names}
         return [ev for ev in self._stats.events if str(ev.strategy).lower() in want]

@@ -1,6 +1,6 @@
-"""Authenticated, read-only, bounded cross-repository release index.
+"""Authenticated, read-only, bounded Sterling-only release index.
 
-There are exactly two permitted repositories. No client-supplied GitHub URL,
+Only the active Sterling repository is permitted. No client-supplied GitHub URL,
 credential, order command, merge action or deployment action is accepted.
 Unavailable/incomplete coverage is explicit, not interpreted as passing CI.
 """
@@ -15,8 +15,8 @@ import time
 
 from app.services import github_delivery as github
 
-REPOS = ("sterling", "sterling-v2")
-PINNED = {"sterling": (465, 567, 568), "sterling-v2": (15, 46)}
+REPOS = ("sterling",)
+PINNED = {"sterling": (465, 567, 568)}
 SHA = re.compile(r"^[0-9a-f]{40}$")
 LOCK = threading.Lock()
 CACHE: dict[str, tuple[float, dict]] = {}
@@ -26,9 +26,7 @@ TTL_SECONDS = 45
 def _get(repo: str, path: str, token: str):
     if repo not in REPOS or not path.startswith("/") or any(x in path for x in ("://", "..", "\\", "#")):
         raise github.Unavailable("Invalid release evidence scope")
-    if repo == "sterling":
-        return github.repo_get(path, token)
-    return github._request("https://api.github.com/repos/nageshmadaram/sterling-v2" + path, token=token)
+    return github.repo_get(path, token)
 
 
 def _item(repo: str, pr: dict):
