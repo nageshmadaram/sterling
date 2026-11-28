@@ -1,0 +1,125 @@
+"""Independent mirror retry and safety tests; Restic transport is mocked."""
+from datetime import datetime, timezone
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from app.core import backup_manifest, recovery_mirror as mirror, recovery_store as store, state_paths
+
+
+@pytest.fixture
+def setup(tmp_path, monkeypatch):
+    primary, independent, scratch, state = (
+        tmp_path / name for name in ("primary", "independent", "scratch", "state")
+    )
+    for path in (primary, independent, scratch, state):
+        path.mkdir(mode=0o700)
+    password = tmp_path / "password"
+    password.write_text("test-only")
+    password.chmod(0o600)
+    receipts = state / "data/manifests/recovery_receipts"
+    receipts.mkdir(parents=True)
+    sid, mid = "a" * 64, "b" * 64
+    aid, bid = "c" * 64, "d" * 64
+    now = datetime.now(timezone.utc).isoformat()
+    receipt = {"snapshot_id": sid, "repository": str(primary), "restore_verified": True,
+               "release_sha": "e" * 40, "backup_id": "backup-1",
+               "created_at": now, "verified_at": now}
+    (receipts / (sid + ".json")).write_text(json.dumps(receipt))
+    source = {"id": sid, "tree": "f" * 64, "paths": ["/capture/backup-1"],
+              "time": now, "tags": ["sterling-recovery"]}
+    destination = {**source, "id": mid}
+    calls = []
+    copied = []
+    failure = []
+
+    monkeypatch.setattr(state_paths, "state_root", lambda: state)
+    monkeypatch.setattr(store, "_encrypted_scratch", store._private)
+    monkeypatch.setattr(mirror, "_verify_mounts", lambda *args: None)
+
+    def restic(repo, pw, *args):
+        assert pw == password
+        calls.append(args[0])
+        if args[0] == "cat":
+            return json.dumps({"id": aid if repo == primary else bid, "version": 2})
+        if args[0] == "snapshots":
+            return json.dumps([source] if repo == primary else copied)
+        if args[0] == "copy":
+            assert repo == independent and args[-1] == sid
+            copied.append(destination)
+            return ""
+        raise AssertionError(args)
+
+    def materialize(snapshot, repo, work, pw):
+        calls.append("proof")
+        assert snapshot == mid and repo == independent and pw == password
+        if failure:
+            raise RuntimeError("restore failed")
+        path = work / "restored"
+        path.mkdir()
+        return {"snapshot_id": mid, "restore_verified": True, "backup": str(path)}
+
+    monkeypatch.setattr(store, "_restic", restic)
+    monkeypatch.setattr(store, "materialize_snapshot", materialize)
+    monkeypatch.setattr(backup_manifest, "read_backup_manifest",
+                        lambda path: SimpleNamespace(**receipt))
+
+    def run(**kwargs):
+        return mirror.mirror_pending(primary, independent, scratch, password,
+                                     primary_id=aid, independent_id=bid,
+                                     primary_device="/dev/primary", independent_device="/dev/other",
+                                     **kwargs)
+    return SimpleNamespace(run=run, calls=calls, copied=copied, failure=failure,
+                           destination=destination, sid=sid, mid=mid,
+                           ledger=receipts.parent / "recovery_mirror_receipts", scratch=scratch)
+
+
+def test_mirror_is_idempotent(setup):
+    assert setup.run()[0]["status"] == "MIRRORED"
+    assert setup.run()[0]["status"] == "ALREADY_VERIFIED"
+    assert setup.calls.count("copy") == setup.calls.count("proof") == 1
+    assert not list(setup.scratch.glob("sterling-mirror-*"))
+
+
+def test_failed_proof_retries_existing_copy_not_live_capture(setup):
+    setup.failure.append(True)
+    with pytest.raises(RuntimeError, match="restore failed"):
+        setup.run()
+    assert not list(setup.ledger.glob("*.json"))
+    setup.failure.clear()
+    assert setup.run()[0]["status"] == "MIRRORED"
+    assert setup.calls.count("copy") == 1
+    assert setup.calls.count("proof") == 2
+
+
+def test_previously_verified_manual_baseline_requires_exact_identity(setup):
+    setup.copied.append(setup.destination)
+    assert setup.run(baseline=(setup.sid, setup.mid))[0]["status"] == "OPERATOR_VERIFIED_BASELINE"
+    assert "copy" not in setup.calls and "proof" not in setup.calls
+    assert not list(setup.ledger.glob("*.json"))
+
+
+def test_wrong_baseline_is_rejected(setup):
+    setup.copied.append(setup.destination)
+    with pytest.raises(ValueError, match="baseline tree differs"):
+        setup.run(baseline=(setup.sid, "9" * 64))
+
+
+def test_missing_recorded_mirror_is_not_a_pass(setup):
+    setup.run()
+    setup.copied.clear()
+    with pytest.raises(ValueError, match="Recorded independent recovery identity differs"):
+        setup.run()
+
+
+def test_ambiguous_mirror_is_rejected(setup):
+    setup.copied.extend([setup.destination, {**setup.destination, "id": "9" * 64}])
+    with pytest.raises(ValueError, match="Ambiguous"):
+        setup.run()
+
+
+def test_same_mount_cannot_be_independent(tmp_path):
+    with pytest.raises(ValueError, match="separate repository mounts"):
+        mirror._verify_mounts(tmp_path, tmp_path, "/dev/same", "/dev/same")
