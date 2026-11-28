@@ -155,12 +155,15 @@ def bootstrap() -> None:
     global _loaded
     if _loaded:
         return
-    _init_table()
+    from app.services import db
+    if not db.maintenance_readonly():
+        _init_table()
     for u in _load_from_db():
         _users[u.id] = u
-    _maybe_seed_admin()
-    from app.services.auth import mfa
-    mfa.migrate()
+    if not db.maintenance_readonly():
+        _maybe_seed_admin()
+        from app.services.auth import mfa
+        mfa.migrate()
     _loaded = True
 
 
