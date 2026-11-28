@@ -81,3 +81,13 @@ it('keeps start and validation disabled during an authorized worker transition',
   expect(mocks.post).not.toHaveBeenCalled();
   client.clear();
 });
+
+it('distinguishes absent journal from zero observed signals',async()=>{
+  mocks.get.mockImplementation((path:string)=>Promise.resolve(path.endsWith('/status')?
+    {phase:'IDLE',configured:false,mode:'PAPER',live_execution:false,runtime:null,capture:null,account_scope:'fixture'}:
+    {account_scope:'fixture',history_state:'JOURNAL_UNAVAILABLE',recorded_frames:null,recent_events:[]}));
+  const client=renderBoard();
+  await screen.findByText(/Research journal unavailable. No historical signal count established/);
+  expect(screen.getByText('Latest recorded run signals').parentElement).toHaveTextContent('—');
+  client.clear();
+});
