@@ -8,7 +8,7 @@ type PaperProbability = { plan_digest:string;source_fingerprint:string;last_evid
 type SessionCapital = {initial_inr:string;prior_net_inr:string;opening_inr:string;daily_loss_limit_inr:string;prior_sessions:number};
 type Runtime = { regime?:{window:number;observations:Record<string,number>}|null; session_capital?:SessionCapital|null; paper_probability?:PaperProbability|null; signals: number; rejected: number; active_paths: number; reserved_positions: number; net_inr: string; halted: boolean; admissions: number; last_sequence: number | null; policy?: { mode: string; protect_net_point: boolean; max_deceleration?: string | null }; ranking?: { window_ms: number; recent_candidates: {token:number;symbol:string;score:string;age_ms:number}[] } | null; diagnostics?: Record<string, number>; exit_reasons?: Record<string, number>; positions?: PaperPosition[] };
 type Capture = { started: boolean; connected?: boolean; dropped?: number; buffered?: number };
-type Status = { market_phase?:string; account_scope?:string|null; phase: string; mode: 'PAPER'; live_execution: false; configured: boolean; run: string | null; error?: string | null; runtime: Runtime | null; capture: Capture | null };
+type Status = { start_blockers?:string[]; market_phase?:string; account_scope?:string|null; phase: string; mode: 'PAPER'; live_execution: false; configured: boolean; run: string | null; error?: string | null; runtime: Runtime | null; capture: Capture | null };
 type Event = { kind: string; token: number; symbol?: string; signal_sequence: number; status?: string; reason?: string; entry?: string; exit?: string; entry_cap?: string; initial_stop?: string; target?: string; net_inr?: string | null };
 type Evidence = { signals: number; closed: number; no_fill: number; unresolved: number; one_point_closed: number; profitable_closed: number; net_observed_inr: string; observed_net_per_signal_inr: string | null; point_capture_lower: string | null; point_capture_upper: string | null; calibrated: false; live_eligible: false };
 type Provenance = { experiment_id: string; fingerprint: string; recorded_at_creation: boolean };
@@ -35,6 +35,7 @@ export function ApexBoard() {
   const validationResult = data?.account_scope && validation.data?.account_scope===data.account_scope ? validation.data : undefined;
   const rt = data?.runtime;
   const running = data?.phase === 'RUNNING';
+  const startBlockers = data?.start_blockers ?? [];
   const marketPhase = data?.market_phase;
   const marketLabel = marketPhase==='closed'?'Closed':marketPhase==='continuous'?'Continuous session':marketPhase==='calendar_unknown'?'Calendar unavailable':marketPhase?marketPhase.replaceAll('_',' '):'Unknown';
   const lastSignal = visibleReport?.last_signal_frame_ms;
@@ -58,12 +59,13 @@ export function ApexBoard() {
     <p role="status" style={{color:data?.error||rt?.halted?k.red:k.text}}>Engine: {forbidden?'Access restricted':status.isError?'Unavailable':data?.phase??'Loading'} · Feed: {!data?'Unknown':data.capture?.connected?'Connected':data.capture?.started?'Disconnected':'Not active'} · Risk: {rt?rt.halted?'HALTED':'Monitoring':'Unknown'}</p>
     <p style={{color:k.dim}}>Market: {marketLabel} · Latest recorded session: {visibleReport?.session_date??'Unknown'} · Last observed signal frame: {lastSignalLabel}</p>
     <div style={{display:'flex',gap:8,flexWrap:'wrap',marginBottom:12}}>
-      <button type="button" disabled={!data?.configured||running||switchingAccount||control.isPending||status.isError} onClick={()=>control.mutate('start')}>Start paper algo</button>
+      <button type="button" disabled={!data?.configured||startBlockers.length>0||running||switchingAccount||control.isPending||status.isError} onClick={()=>control.mutate('start')}>Start paper algo</button>
       <button type="button" disabled={(!running&&!switchingAccount)||control.isPending} onClick={()=>control.mutate('stop')}>Stop &amp; finalize paper run</button>
       <button type="button" disabled={control.isPending||validation.isPending} onClick={()=>{control.reset();void status.refetch();void report.refetch();}}>Refresh</button>
     </div>
     {switchingAccount&&<p role="alert">The active account changed. Stop the previous paper worker before starting another. Previous-account runtime details are hidden.</p>}
     {data&&!data.configured&&!switchingAccount&&<p>Server research configuration or active account is not ready.</p>}
+    {data&&!running&&!switchingAccount&&startBlockers.length>0&&<section aria-label="Paper worker prerequisites" style={{border:'1px solid '+k.border,padding:8,marginBottom:8}}><strong>Paper start prerequisites</strong><ul style={{margin:'6px 0',paddingInlineStart:18}}>{startBlockers.map(reason=><li key={reason}>{({ACTIVE_ACCOUNT_REQUIRED:'Select an active broker account',CONFIGURATION_NOT_READY:'Server research configuration missing or invalid',CONFIGURED_ACCOUNT_MISMATCH:'Active account does not match the server research configuration',ACTIVE_ACCOUNT_CHANGED:'Active account changed during inspection',LIVE_MARKET_DATA_ACCOUNT_REQUIRED:'A connected market-data broker account is required',BROKER_DISCONNECTED:'Broker account is disconnected',CONTINUOUS_MARKET_SESSION_REQUIRED:'Waiting for a continuous market session',STALE_SESSION_CONFIGURATION:'Server instrument/session configuration is out of date',PAPER_WORKER_ACTIVE:'An existing paper worker is still active'} as Record<string,string>)[reason]??reason.replaceAll('_',' ')}</li>)}</ul></section>}
     {data&&marketPhase==='closed'&&<p style={{color:k.dim}}>Market closed. Recorded research remains available; no fresh continuous-session opportunity is expected.</p>}
     {data?.error&&<p role="alert">Worker error: {data.error}</p>}
     {forbidden?<p role="alert">Apex is restricted to administrators. Sign in with an authorized Sterling administrator account to view paper signals and diagnostics. Engine and feed status are unknown; no signal count has been established.</p>:(status.isError||report.isError||control.isError)&&<p role="alert">Apex request failed: {String((control.error||status.error||report.error)?.message??'Unknown error')}</p>}
