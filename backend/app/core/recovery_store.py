@@ -240,7 +240,9 @@ def _capture_databases(state: Path) -> tuple[Path, ...]:
         previous = registered.get(key)
         registered[key] = (
             path,
-            bool(artifact.required_before_live or (previous and previous[1])),
+            bool(artifact.required_before_live or (previous and previous[1])
+                 or (artifact.name == "snapback_live_positions"
+                     and (os.environ.get("STERLING_SNAPBACK_LIVE_DB") or "").strip())),
         )
 
     selected = {}

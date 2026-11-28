@@ -99,22 +99,61 @@ def blockers(*, exposure, safe_mode, global_control, proof, backup_sha, running_
     return failures
 
 
-def check(backup: Path, destination: Path):
+def require_snapback_rollback_coverage(backup: Path, manifest) -> None:
+    """Do not authorize restart from a backup that omits a provisioned store."""
+    from app.services.snapback_live_positions import db_path
+
+    current = db_path()
+    if not current.exists() and not current.is_symlink():
+        if (os.environ.get("STERLING_SNAPBACK_LIVE_DB") or "").strip():
+            raise RuntimeError("Configured Snapback position database is missing")
+        return
+    current = current.resolve(strict=True)
+    if not current.is_file():
+        raise RuntimeError("Snapback position database is not a regular file")
+    rows = json.loads((backup / "coverage.json").read_text(encoding="utf-8"))
+    matches = [row for row in rows if row.get("name") == "snapback_live_positions"]
+    if (len(matches) != 1 or matches[0].get("coverage") != "COPIED"
+            or matches[0].get("kind") != "database"
+            or not matches[0].get("path")
+            or Path(matches[0]["path"]).resolve(strict=False) != current
+            or current.name not in manifest.row_counts
+            or current.name not in manifest.schema_signatures
+            or current.name not in manifest.file_checksums
+            or not (backup / current.name).is_file()):
+        raise RuntimeError("Rollback backup omits verified Snapback position database coverage")
+
+
+def check(backup: Path, destination: Path, *, read_only: bool = False, progress=None):
     from app.core.backup_manifest import prove_restore, read_backup_manifest
     from app.services import db
     from app.services.exchanges.kite import accounts
     from app.services.exposure_snapshot import exposure_snapshot
     from app.services.live_runtime import _safe_mode_service
 
-    if not db.init():
-        raise RuntimeError('Runtime database unavailable')
-    accounts.bootstrap()
+    if progress is not None:
+        progress("Checking running backend identity")
+    if not read_only:
+        if not db.init():
+            raise RuntimeError('Runtime database unavailable')
+        accounts.bootstrap()
     with urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/live', timeout=10) as response:
         live = json.load(response)
     if live.get('alive') is not True:
         raise RuntimeError('Existing backend is not healthy')
     manifest = read_backup_manifest(backup / 'manifest.json')
+    if read_only:
+        require_snapback_rollback_coverage(backup, manifest)
+    if progress is not None:
+        progress("Verifying isolated rollback restoration")
     proof = prove_restore(backup, destination=destination)
+    if read_only:
+        if progress is not None:
+            progress("Opening existing runtime database read-only; no migrations")
+        db.begin_maintenance_inspection()
+        accounts.bootstrap()
+    if progress is not None:
+        progress("Checking current local and live broker exposure")
     exposure = exposure_snapshot(include_broker=True)
     control = db.get_execution_control(uid='default', account_id='default')
     safe = _safe_mode_service().read()

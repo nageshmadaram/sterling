@@ -832,18 +832,20 @@ print("restore_test_status is UNTESTED until `sterlingctl restore-check` passes.
 PY
     ;;
 
-  maintenance-check)
+  maintenance-check|maintenance-check-readonly)
     [ -n "${2:-}" ] && [ -n "${3:-}" ] || {
-      echo 'usage: sterlingctl maintenance-check BACKUP_DIRECTORY ISOLATED_RESTORE_DIRECTORY' >&2
+      echo 'usage: sterlingctl maintenance-check[-readonly] BACKUP_DIRECTORY ISOLATED_RESTORE_DIRECTORY' >&2
       exit 64
     }
-    STERLING_MAINTENANCE_BACKUP="$2" STERLING_MAINTENANCE_RESTORE="$3" run_py <<'PY'
+    STERLING_MAINTENANCE_COMMAND="$1" STERLING_MAINTENANCE_BACKUP="$2" STERLING_MAINTENANCE_RESTORE="$3" run_py <<'PY'
 import json, os, sys
 from pathlib import Path
 from app.core.maintenance_release import check
 try:
     result = check(Path(os.environ['STERLING_MAINTENANCE_BACKUP']),
-                   Path(os.environ['STERLING_MAINTENANCE_RESTORE']))
+                   Path(os.environ['STERLING_MAINTENANCE_RESTORE']),
+                   read_only=os.environ['STERLING_MAINTENANCE_COMMAND'] == 'maintenance-check-readonly',
+                   progress=lambda message: print(message, file=sys.stderr, flush=True))
 except Exception as exc:
     print(f'Maintenance check UNKNOWN: {type(exc).__name__}: {exc}')
     sys.exit(2)

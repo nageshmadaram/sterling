@@ -978,8 +978,53 @@ def _storage_recovered(expected_epoch: int | None = None) -> None:
 _announced_paths: set = set()
 
 
+# Explicit one-shot maintenance inspection; never selected from deployment env.
+# The CLI runs in a separate process. Runtime boot and normal writers retain
+# their existing initialization and connection behavior.
+_maintenance_readonly = False
+
+
+def maintenance_readonly() -> bool:
+    return _maintenance_readonly
+
+
+def open_existing_readonly(path):
+    from pathlib import Path
+
+    path = Path(path).resolve(strict=True)
+    if not path.is_file():
+        raise RuntimeError("Maintenance database is not a regular file")
+    conn = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=5.0)
+    try:
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA query_only=ON")
+        return conn
+    except BaseException:
+        conn.close()
+        raise
+
+
+def begin_maintenance_inspection() -> None:
+    """One-shot CLI only: attach to a bootstrapped database without migrations."""
+    global _available, _maintenance_readonly
+    _refuse_live_db_under_test()
+    if _available or _maintenance_readonly:
+        raise RuntimeError("Maintenance inspection requires a fresh process")
+    conn = open_existing_readonly(_DB_PATH)
+    try:
+        for table in ("execution_control", "system_config", "kite_accounts",
+                      "users", "kite_order_intents"):
+            conn.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone()
+    finally:
+        conn.close()
+    _maintenance_readonly = True
+    _available = True
+
+
 def init() -> bool:
     global _available
+    if _maintenance_readonly:
+        raise RuntimeError("Schema initialization refused in maintenance inspection")
     conn = None
     # Snapshot before opening SQLite, not after an expensive reopen/migration.
     with _storage_lock:
@@ -1028,6 +1073,13 @@ def init() -> bool:
 @contextmanager
 def _conn(*, diagnostic: bool = False):
     _refuse_live_db_under_test()
+    if _maintenance_readonly:
+        conn = open_existing_readonly(_DB_PATH)
+        try:
+            yield conn
+        finally:
+            conn.close()
+        return
     try:
         c = sqlite3.connect(_DB_PATH, timeout=0.1 if diagnostic else 30.0)
     except Exception as exc:

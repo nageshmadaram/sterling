@@ -180,6 +180,8 @@ def load(uid: str) -> dict[str, PositionState]:
         current_rows.append(row)
 
     if legacy:
+        if db.maintenance_readonly():
+            raise RuntimeError("Legacy Gamma registry requires migration outside maintenance inspection")
         # The retired Gamma-Move schema lacks the reference strategy's
         # list/tier/underlying/zone/base/T1/T2 context. Preserve it verbatim,
         # remove it from the active registry, and never manufacture that missing

@@ -351,6 +351,14 @@ def declared_databases(root: Path | str | None = None) -> tuple[Path, ...]:
             Path(engine),
             Path(intent),
         ]
+        # Preserve compatibility with hosts where the Snapback store has never
+        # been provisioned; an explicit override is a strict declaration.
+        snapback_override = (os.environ.get("STERLING_SNAPBACK_LIVE_DB") or "").strip()
+        snapback = Path(snapback_override).expanduser() if snapback_override else (
+            base / "data/snapback/live_positions.db"
+        )
+        if snapback_override or snapback.exists() or snapback.is_symlink():
+            candidates.append(snapback)
 
     seen: dict[str, Path] = {}
     for path in candidates:
