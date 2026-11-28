@@ -949,3 +949,42 @@ Why it matters: Empty telemetry must not be interpreted as zero signals, and sta
 Verification: 1. On the verified candidate, inspect Arc and other granted workspaces on phone and desktop. 2. Check one left navigation trigger and separator. 3. Inspect Apex as admin and non-admin; verify explicit history, readiness and access states. 4. Run regression and safety gates before release.
 Validation: Isolated startup-cancellation and SQLite checks passed in a local harness; source publication verified. Full application tests and physical-device/production acceptance not run. Earlier CI failed; logs unavailable.
 Delivery status: Source committed to draft PR #894; not merged or deployed; live tracking and authenticated runtime verification unavailable.
+
+
+```sterling-work-record
+{
+  "id": "pending:atlas-intro-reconciliation-20261128",
+  "status": "pending",
+  "title": "Restore compact globe Explore without duplicated introduction",
+  "branch": "fix/atlas-intro-reconciliation-20261128",
+  "goal": "Remove the obstructive retired Discover worldwide card in Space and Echo and preserve current map navigation.",
+  "scope": "Canonical discovery JS/CSS, TV and Radio standalone copies, and targeted unit/browser regressions.",
+  "blocker": "Live Sterling To-do runtime unavailable; connected execution machine previously refused startup because credits were exhausted.",
+  "plan": [
+    "Reconcile the exact previously fixed discovery source from b3c27397080ef56323277be1f81c1c594a529a2c into main without reverting newer TV viewport CSS.",
+    "Synchronize the embedded discovery sections in both standalone exports and restore prior regression assertions.",
+    "Verify source parity and publish an isolated frontend-only candidate."
+  ],
+  "verification": [
+    "Open Space > Explore on a phone; the globe is unobstructed and the Search map button remains available.",
+    "Select and close a country, search and dismiss, then return to Explore; the retired introduction never reappears. Repeat in Echo and on desktop."
+  ],
+  "validation": [
+    "Compared production 22cf3f258adad03c9227669b00e9194d0a4ed3cc against earlier b3c27397080ef56323277be1f81c1c594a529a2c; divergent history confirmed and only six discovery JS lines differed, all related to the missing fix.",
+    "Focused assertions restored and extended; browser/application tests not executed in this session."
+  ],
+  "reconciliation": "Find or create the live Sterling To-do, record the PR and exact release identity, save and read back real ID, and mark reconciled only after successful save."
+}
+```
+
+Todo ID: pending:atlas-intro-reconciliation-20261128
+Tracking status: unavailable
+Tracking record: docs/ai/pending-tracking-updates.md
+User summary: Restore the uncluttered Space and Echo Explore maps; remove the previously retired Discover worldwide card.
+User detail: Reconcile the earlier branch fix into current main rather than hide the card with responsive CSS.
+User detail: Keep map search, layers, zoom, country results and the latest Space viewport navigation.
+User detail: Restore correct TV channel and Radio station terminology and guard against the card returning after selection or refresh.
+Why it matters: The prior branch-only fix was lost during main-based publication; retaining it in canonical source prevents the same branch reconciliation failure.
+Verification: 1. Open Space > Explore on a phone and confirm no Discover worldwide card. 2. Use search and select then close a country. 3. Repeat in Echo and desktop. 4. Verify exact release identity and map assets after publication.
+Validation: Prior and current source compared; targeted source assertions and test coverage added; full browser/application execution not performed.
+Delivery status: Isolated source repair candidate; not yet merged or deployed. Live To-do unavailable.
