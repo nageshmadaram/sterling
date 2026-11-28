@@ -223,3 +223,18 @@ def test_operator_cannot_supply_opening_capital(tmp_path):
     cfg.pop("research_experiment_id")
     with pytest.raises(ValueError,match="declared experiment"):
         j.create_run("u","a",cfg)
+
+
+def test_report_last_signal_uses_persisted_frame_and_not_latest_decision(tmp_path):
+    journal = Journal(tmp_path/"signal-time.sqlite")
+    run = journal.create_run("u","a",config())
+    with journal.connect() as db:
+        db.executemany("INSERT INTO frames(run,seq,epoch,receipt,unix,tick) VALUES(?,?,?,?,?,?)",
+                       [(run,1,1,100,1795756500000,"{}"),(run,2,1,200,1795756501000,"{}")])
+    journal.event(run,"u","a","s",{"kind":"PAPER_SIGNAL","token":100,"signal_sequence":1})
+    journal.event(run,"u","a","r",{"kind":"PAPER_RESULT","token":100,"signal_sequence":1,
+                                  "status":"NO_FILL","reason":"entry_rejected"})
+    report = journal.report(run,"u","a",limit=1)
+    assert report["session_date"] == "2026-11-27"
+    assert report["last_signal_frame_ms"] == 1795756500000
+    assert report["evidence"]["signals"] == 1
