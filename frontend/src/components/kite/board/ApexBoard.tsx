@@ -28,10 +28,10 @@ export function ApexBoard() {
   const status = useQuery({ queryKey: ['apex-status'], queryFn: () => api.get<Status>(base + '/status'), refetchInterval: query => denied(query.state.error) ? false : 2000, retry: false });
   const report = useQuery({ queryKey: ['apex-report'], queryFn: () => api.get<Report>(base + '/report'), refetchInterval: query => denied(query.state.error) ? false : 5000, retry: false });
   const control = useMutation({ mutationFn: (action: 'start' | 'stop') => api.post<Status>(base + '/' + action, {}), onSettled: () => { void qc.invalidateQueries({queryKey:['apex-status']}); void qc.invalidateQueries({queryKey:['apex-report']}); } });
-  const forbidden = denied(status.error) || denied(report.error) || denied(control.error);
+  const validation = useMutation({mutationFn:()=>api.post<ValidationResult>(base+'/validation',{})});
+  const forbidden = denied(status.error) || denied(report.error) || denied(control.error) || denied(validation.error);
   const data = status.isError || forbidden ? undefined : status.data;
   const visibleReport = !report.isError && !forbidden && data?.account_scope && report.data?.account_scope===data.account_scope ? report.data : undefined;
-  const validation = useMutation({mutationFn:()=>api.post<ValidationResult>(base+'/validation',{})});
   const validationResult = data?.account_scope && validation.data?.account_scope===data.account_scope ? validation.data : undefined;
   const rt = data?.runtime;
   const running = data?.phase === 'RUNNING';
@@ -59,9 +59,9 @@ export function ApexBoard() {
     <p role="status" style={{color:data?.error||rt?.halted?k.red:k.text}}>Engine: {forbidden?'Access restricted':status.isError?'Unavailable':data?.phase??'Loading'} · Feed: {!data?'Unknown':data.capture?.connected?'Connected':data.capture?.started?'Disconnected':'Not active'} · Risk: {rt?rt.halted?'HALTED':'Monitoring':'Unknown'}</p>
     <p style={{color:k.dim}}>Market: {marketLabel} · Latest recorded session: {visibleReport?.session_date??'Unknown'} · Last observed signal frame: {lastSignalLabel}</p>
     <div style={{display:'flex',gap:8,flexWrap:'wrap',marginBottom:12}}>
-      <button type="button" disabled={!data?.configured||startBlockers.length>0||running||switchingAccount||control.isPending||status.isError} onClick={()=>control.mutate('start')}>Start paper algo</button>
+      <button type="button" disabled={!data?.configured||startBlockers.length>0||running||switchingAccount||control.isPending||validation.isPending||status.isError} onClick={()=>control.mutate('start')}>Start paper algo</button>
       <button type="button" disabled={(!running&&!switchingAccount)||control.isPending} onClick={()=>control.mutate('stop')}>Stop &amp; finalize paper run</button>
-      <button type="button" disabled={control.isPending||validation.isPending} onClick={()=>{control.reset();void status.refetch();void report.refetch();}}>Refresh</button>
+      <button type="button" disabled={control.isPending||validation.isPending} onClick={()=>{control.reset();if(denied(validation.error))validation.reset();void status.refetch();void report.refetch();}}>Refresh</button>
     </div>
     {switchingAccount&&<p role="alert">The active account changed. Stop the previous paper worker before starting another. Previous-account runtime details are hidden.</p>}
     {data&&!data.configured&&!switchingAccount&&<p>Server research configuration or active account is not ready.</p>}
