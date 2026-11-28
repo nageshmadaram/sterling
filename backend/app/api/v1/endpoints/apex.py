@@ -1,4 +1,5 @@
 """Authenticated Sterling Apex paper control. No live execution endpoint."""
+import sqlite3
 from fastapi import APIRouter, Depends, HTTPException
 from app.core.auth import UserContext, require_admin
 from app.services import apex_worker as worker
@@ -19,7 +20,10 @@ async def status(user: UserContext = Depends(require_admin)):
 
 @_paper_routes.get("/report")
 async def report(user: UserContext = Depends(require_admin)):
-    return await worker.report(owner(user))
+    try:
+        return await worker.report(owner(user))
+    except (sqlite3.Error, OSError, ValueError, KeyError, TypeError) as exc:
+        raise HTTPException(503, detail="Apex recorded evidence is temporarily unavailable") from exc
 
 
 @_paper_routes.post("/validation")
