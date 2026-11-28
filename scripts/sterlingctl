@@ -758,17 +758,21 @@ PY
     STERLING_RECOVERY_REPO="$2" STERLING_RECOVERY_SCRATCH="$3" STERLING_RECOVERY_PASSWORD="$4" run_py <<'PY'
 import json
 import os
+import sys
 from pathlib import Path
 from app.core.recovery_store import capture_snapshot, import_snapshot
+
+def progress(message):
+    print(message, file=sys.stderr, flush=True)
 
 repo = Path(os.environ["STERLING_RECOVERY_REPO"])
 scratch = Path(os.environ["STERLING_RECOVERY_SCRATCH"])
 password = Path(os.environ["STERLING_RECOVERY_PASSWORD"])
 source = os.environ["STERLING_IMPORT_SOURCE"]
 if source:
-    result = import_snapshot(Path(source), repo, scratch, password)
+    result = import_snapshot(Path(source), repo, scratch, password, progress=progress)
 else:
-    result = capture_snapshot(repo, scratch, password)
+    result = capture_snapshot(repo, scratch, password, progress=progress)
 print(json.dumps(result, indent=2))
 PY
     ;;
@@ -784,7 +788,8 @@ from app.core.recovery_store import configured_recovery, capture_snapshot
 recovery = configured_recovery()
 if recovery is not None:
     import json
-    result = capture_snapshot(*recovery)
+    result = capture_snapshot(*recovery, progress=lambda message: print(
+        message, file=sys.stderr, flush=True))
     print("recovery " + result["snapshot_id"])
     print(json.dumps(result, indent=2))
     # Deliberately do not print a fictitious full-backup directory.

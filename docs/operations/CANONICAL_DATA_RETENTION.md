@@ -28,6 +28,53 @@ Use a single scheduler: disable the obsolete host full-backup timer after the ne
 
 The doctor reports recovery age and historical proof honestly (not a fresh restore). Release certification materializes the exact recorded snapshot and runs the original exact-SHA, age, checksum, fresh restore and frozen-contract checks. The maintenance gate remains unchanged. For release updates, use a compatible verified recovery point before restart and create a deduplicated post-freeze recovery point for the new release, never a synthetic PASS.
 
+## Recovery performance and independent mirroring
+
+The fresh capture path uses the SQLite online capture's integrity check, then
+stores and restores the exact snapshot. The final full database, checksum,
+release, lane and coverage proof remains mandatory. Only the redundant
+pre-import isolated restore of a freshly generated capture is omitted.
+Historical imports retain both proofs. Phase messages are emitted to stderr
+by the operator CLI; JSON results remain on stdout. A failed fresh import may
+leave an unverified repository object and its original capture staging; do not
+treat either as a verified receipt. A failed capture still requires operator
+review before another capture.
+
+Database selection includes all existing registry-defined database artifacts,
+including acceptance and execution journals, in addition to declared databases.
+Only default optional registry entries may be absent; explicit declarations,
+required artifacts, unresolved database locations and collisions fail closed.
+Do not pin a permanent two-database list on a host that may acquire new databases.
+
+Use a separate user timer for independent mirroring, not a second live capture
+scheduler. Run the following command from the deployed backend with its
+effective state root (set STERLING_ROOT to the actual deployment root if needed):
+
+    python -m app.core.recovery_mirror --primary REPO --independent SECOND_REPO \\
+        --scratch ENCRYPTED_SCRATCH --password PRIVATE_PASSWORD_FILE \\
+        --primary-id FULL_PRIMARY_REPOSITORY_ID --independent-id FULL_SECOND_REPOSITORY_ID \\
+        --primary-device EXPECTED_MOUNT_SOURCE --independent-device EXPECTED_SECOND_MOUNT_SOURCE
+
+The operator must establish physical independence before provisioning the timer.
+The job checks the pinned mount sources, distinct filesystem devices and exact
+repository identities, holds the same scratch capture lock, and processes all
+verified primary capture receipts. It copies only missing snapshots, verifies
+the exact matching tree and independently restores/proves each newly mirrored
+point. Durable mirror receipts make subsequent runs idempotent. A failed mirror
+or proof can retry the existing repository snapshot; it never captures live
+state. Only disposable mirror restore scratch is automatically removed; original
+recovery snapshots are retained. A missing or changed recorded mirror fails
+closed rather than being silently accepted.
+
+For an existing manually verified mirror, optionally supply
+`--baseline FULL_PRIMARY_SNAPSHOT_ID FULL_INDEPENDENT_SNAPSHOT_ID` after checking
+the prior independent restore evidence. This skips repeating that one proof
+only, after exact tree matching. The status is OPERATOR_VERIFIED_BASELINE,
+not a newly measured automated proof, and no automated success receipt is
+fabricated. The timer must retain that explicit baseline pair until an
+independent proof is intentionally renewed. Historical receipts do not certify
+present disk health; periodic independent restore drills remain required.
+
 ## Migration audit
 
 Run against explicitly selected offline legacy directories, not arbitrary live directories:
