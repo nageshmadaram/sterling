@@ -38,6 +38,7 @@ export function ApexBoard() {
   const validationResult = data?.account_scope && validation.data?.account_scope===data.account_scope ? validation.data : undefined;
   const rt = data?.runtime;
   const running = data?.phase === 'RUNNING';
+  const reportUnavailable = report.isError && !authFailed(report.error);
   const startBlockers = data?.start_blockers ?? [];
   const transitioning = data?.transitioning === true;
   const validating = data?.validating === true;
@@ -71,8 +72,9 @@ export function ApexBoard() {
     {switchingAccount&&<p role="alert">The active account changed. Stop the previous paper worker before starting another. Previous-account runtime details are hidden.</p>}
     {data&&!data.configured&&!switchingAccount&&<p>Server research configuration or active account is not ready.</p>}
     {data&&!running&&!switchingAccount&&startBlockers.length>0&&<section aria-label="Paper worker prerequisites" style={{border:'1px solid '+k.border,padding:8,marginBottom:8}}><strong>Paper start prerequisites</strong><ul style={{margin:'6px 0',paddingInlineStart:18}}>{startBlockers.map(reason=><li key={reason}>{({ACTIVE_ACCOUNT_REQUIRED:'Select an active broker account',CONFIGURATION_NOT_READY:'Server research configuration missing or invalid',CONFIGURED_ACCOUNT_MISMATCH:'Active account does not match the server research configuration',ACTIVE_ACCOUNT_CHANGED:'Active account changed during inspection',LIVE_MARKET_DATA_ACCOUNT_REQUIRED:'A connected market-data broker account is required',BROKER_DISCONNECTED:'Broker account is disconnected',CONTINUOUS_MARKET_SESSION_REQUIRED:'Waiting for a continuous market session',STALE_SESSION_CONFIGURATION:'Server instrument/session configuration is out of date',PAPER_WORKER_ACTIVE:'An existing paper worker is still active',PAPER_WORKER_TRANSITION_IN_PROGRESS:'Worker startup or finalization is in progress',VALIDATION_IN_PROGRESS:'Research validation is in progress'} as Record<string,string>)[reason]??reason.replaceAll('_',' ')}</li>)}</ul></section>}
-    {data&&marketPhase==='closed'&&<p style={{color:k.dim}}>Market closed. Recorded research remains available; no fresh continuous-session opportunity is expected.</p>}
+    {data&&marketPhase==='closed'&&<p style={{color:k.dim}}>Market closed. No fresh continuous-session opportunity is expected.</p>}
     {data?.error&&<p role="alert">Worker error: {data.error}</p>}
+    {reportUnavailable&&data&&<p style={{color:k.dim}}>Recorded evidence could not be retrieved. Current worker status is shown independently.</p>}
     {forbidden?<p role="alert">Apex is restricted to administrators. Sign in with an authorized Sterling administrator account to view paper signals and diagnostics. Engine and feed status are unknown; no signal count has been established.</p>:unauthorized?<p role="alert">Your Sterling session is not authorized. Sign in again to retrieve paper telemetry.</p>:(status.isError||report.isError||control.isError)&&<p role="alert">Apex request failed: {String((control.error||status.error||report.error)?.message??'Unknown error')}</p>}
     <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(120px,1fr))',gap:8,marginBottom:12}}>
       {cards.map(([label,value])=><div key={label} style={{border:'1px solid '+k.border,padding:9,minWidth:0}}><div style={{color:k.dim,fontSize:11}}>{label}</div><strong style={{fontSize:16}}>{value}</strong></div>)}
