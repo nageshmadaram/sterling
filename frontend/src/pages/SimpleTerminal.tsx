@@ -354,13 +354,14 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
           height: 56, minHeight: 56, boxSizing: 'border-box', padding: '0 16px',
         }}>
           {!applicationSidebar&&<>
-            {!stellarLayout&&!(stellarAppearance==='lightv2'&&selectedTheme==='light')&&!(kiteOnly&&spectrum==='kite'&&compactAccountMenu)&&
-              <ClassicMobileNavigation activeNav={kiteNav} onNavClick={handleKiteNav}/>}
+            {!stellarLayout&&!(stellarAppearance==='lightv2'&&selectedTheme==='light')&&
+              <ClassicMobileNavigation activeNav={kiteNav} onNavClick={handleKiteNav} onSearch={()=>{if(chooseSpectrum('kite','live'))requestAnimationFrame(()=>window.dispatchEvent(new CustomEvent('kite-open-watchlist-search')));}}/>}
             <button type="button" className="sterling-home-button workspace-wordmark"
               aria-label="SterlingHQ choose workspace" title="Choose workspace" onClick={openFromLogo}>
               <span className="sterling-brand-text">SterlingHQ</span>
             </button>
           </>}
+          {kiteOnly && !applicationSidebar && <span className="workspace-identity-separator" aria-hidden="true"/>}
           {kiteOnly && <span className="workspace-current workspace-active-name" data-testid="kite-current-workspace" aria-current="page">{WORKSPACE_NAMES.kite}</span>}
           {!kiteOnly && (spectrum === 'kite' ? <SpectrumNavigation workspace={spectrum} onSelect={chooseSpectrum} /> : <div className="sterling-media-destinations"><SpectrumNavigation workspace={spectrum} onSelect={chooseSpectrum} /></div>)}
 
@@ -478,7 +479,7 @@ export function SimpleTerminal({ kiteOnly = false }: { kiteOnly?: boolean } = {}
       </div>
 
       {/* The Simulation banner (virtual money, no real orders), or the chip that points to it. */}
-      {spectrum === 'kite' && compactAccountMenu && <MobileExperienceMenu userName={sterlingProfile?.display_name || sterlingProfile?.username || undefined}
+      {spectrum === 'kite' && compactAccountMenu && <MobileExperienceMenu navigationInHeader={kiteOnly} userName={sterlingProfile?.display_name || sterlingProfile?.username || undefined}
         activeNav={kiteNav} onNavClick={handleKiteNav} tools={overflow}
         onSearch={() => {
           if (chooseSpectrum('kite','live')) {
