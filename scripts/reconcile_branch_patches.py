@@ -36,12 +36,17 @@ def blob(repo, entry):
 
 def merge_bytes(ours, base, theirs):
     """Return the exact clean three-way merge or a review disposition."""
+    if any(x is None or b"\0" in x for x in (ours, base, theirs)):
+        return "STRUCTURAL_REVIEW", None
+    try:
+        for data in (ours, base, theirs):
+            data.decode("utf-8")
+    except UnicodeDecodeError:
+        return "STRUCTURAL_REVIEW", None
     if ours == theirs or base == theirs:
         return "PRESENT", ours
     if ours == base:
         return "CLEAN", theirs
-    if any(x is None or b"\0" in x for x in (ours, base, theirs)):
-        return "STRUCTURAL_REVIEW", None
     # merge-file has no repository/index side effects.
     with tempfile.TemporaryDirectory(prefix="sterling-merge-") as td:
         files = [Path(td)/x for x in ("ours", "base", "theirs")]
@@ -50,10 +55,30 @@ def merge_bytes(ours, base, theirs):
         p = subprocess.run(["git", "merge-file", "-p", "--diff3",
                             *map(str, files)], capture_output=True, timeout=60)
         if p.returncode == 0:
-            return "CLEAN", p.stdout
+            return ("PRESENT" if p.stdout == ours else "CLEAN"), p.stdout
         if 1 <= p.returncode <= 127:
             return "OVERLAP_REVIEW", None
         return "MERGE_ERROR_REVIEW", None
+
+def combine_clean_results(baseline, results):
+    """Combine independent changes relative to the same baseline.
+
+    Two orderings must produce identical content. Any conflict or differing
+    result is held for review rather than resolved by timestamp or file age.
+    This is textual compatibility, not semantic or regression validation.
+    """
+    variants = sorted(set(results))
+    def fold(order):
+        current = baseline
+        for proposed in order:
+            state, merged = merge_bytes(current, baseline, proposed)
+            if state not in ("PRESENT", "CLEAN"):
+                return None
+            current = merged
+        return current
+    forward = fold(variants)
+    reverse = fold(reversed(variants))
+    return forward if forward is not None and forward == reverse else None
 
 def hunk_key(path, old, new):
     return (path, old, new)
@@ -107,12 +132,11 @@ def evaluate(repo, base, candidates, baseline):
     return groups, branch_results
 
 def resolve_path(repo, base, path, variants, live, allowed_sources):
-    """Stage only unanimous clean end states. Competing results remain open.
+    """Combine compatible clean variants; hold any unresolved overlap.
 
     Multiple variants of one file may represent partial versions of a single
-    change. Selecting the newest timestamp would be unsafe. If all variants
-    independently yield the same result, the change is unambiguous. Otherwise
-    retain all alternatives for semantic review.
+    change. Selecting the newest timestamp would be unsafe. Preserve disjoint
+    changes and require explicit review of incompatible alternatives.
     """
     rows = []
     clean = {}
@@ -134,8 +158,13 @@ def resolve_path(repo, base, path, variants, live, allowed_sources):
                 else:
                     clean.setdefault(result, []).append(record)
         rows.append(record)
-    if len(clean) == 1 and all(r["state"] in ("CLEAN", "PRESENT") for r in rows):
-        return "ELIGIBLE_UNVALIDATED", next(iter(clean)), rows
+    if clean and all(r["state"] in ("CLEAN", "PRESENT") for r in rows):
+        merged = combine_clean_results(live_bytes, clean)
+        if merged is not None and merged != live_bytes:
+            return "ELIGIBLE_UNVALIDATED", merged, rows
+        if merged == live_bytes:
+            return "PRESENT", None, rows
+        return "COMPETING_VARIANTS_REVIEW", None, rows
     if all(r["state"] == "PRESENT" for r in rows):
         return "PRESENT", None, rows
     return "REVIEW_REQUIRED", None, rows
