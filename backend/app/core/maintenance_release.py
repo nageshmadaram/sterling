@@ -99,22 +99,34 @@ def blockers(*, exposure, safe_mode, global_control, proof, backup_sha, running_
     return failures
 
 
-def check(backup: Path, destination: Path):
+def check(backup: Path, destination: Path, *, read_only: bool = False, progress=None):
     from app.core.backup_manifest import prove_restore, read_backup_manifest
     from app.services import db
     from app.services.exchanges.kite import accounts
     from app.services.exposure_snapshot import exposure_snapshot
     from app.services.live_runtime import _safe_mode_service
 
-    if not db.init():
-        raise RuntimeError('Runtime database unavailable')
-    accounts.bootstrap()
+    if progress is not None:
+        progress("Checking running backend identity")
+    if not read_only:
+        if not db.init():
+            raise RuntimeError('Runtime database unavailable')
+        accounts.bootstrap()
     with urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/live', timeout=10) as response:
         live = json.load(response)
     if live.get('alive') is not True:
         raise RuntimeError('Existing backend is not healthy')
     manifest = read_backup_manifest(backup / 'manifest.json')
+    if progress is not None:
+        progress("Verifying isolated rollback restoration")
     proof = prove_restore(backup, destination=destination)
+    if read_only:
+        if progress is not None:
+            progress("Opening existing runtime database read-only; no migrations")
+        db.begin_maintenance_inspection()
+        accounts.bootstrap()
+    if progress is not None:
+        progress("Checking current local and live broker exposure")
     exposure = exposure_snapshot(include_broker=True)
     control = db.get_execution_control(uid='default', account_id='default')
     safe = _safe_mode_service().read()
