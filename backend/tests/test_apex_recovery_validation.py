@@ -238,3 +238,21 @@ def test_report_last_signal_uses_persisted_frame_and_not_latest_decision(tmp_pat
     assert report["session_date"] == "2026-11-27"
     assert report["last_signal_frame_ms"] == 1795756500000
     assert report["evidence"]["signals"] == 1
+
+
+def test_read_only_journal_never_initializes_missing_database(tmp_path):
+    import sqlite3
+    from contextlib import closing
+    from app.engines.apex.journal import ReadOnlyJournal
+    missing = tmp_path/"missing.sqlite"
+    with pytest.raises(FileNotFoundError):
+        ReadOnlyJournal(missing)
+    assert not missing.exists()
+    path = tmp_path/"evidence.sqlite"
+    journal = Journal(path)
+    run = journal.create_run("u","a",config())
+    reader = ReadOnlyJournal(path)
+    assert reader.report(run,"u","a")["evidence"]["signals"] == 0
+    with closing(reader.connect()) as db, pytest.raises(sqlite3.OperationalError):
+        db.execute("DELETE FROM runs")
+    assert journal.report(run,"u","a")["state"] == "OPEN"
