@@ -48,3 +48,16 @@ it('does not display a report from another account scope',async()=>{
   expect(screen.getByText('Recorded frames').parentElement).toHaveTextContent('—');
   client.clear();
 });
+
+it('explains a closed market start blocker while retaining authorized historical evidence',async()=>{
+  mocks.get.mockImplementation((path:string)=>Promise.resolve(path.endsWith('/status')?
+    {phase:'IDLE',configured:true,mode:'PAPER',live_execution:false,runtime:null,capture:null,account_scope:'fixture',market_phase:'closed',start_blockers:['CONTINUOUS_MARKET_SESSION_REQUIRED']}:
+    {account_scope:'fixture',session_date:'2026-11-27',last_signal_frame_ms:1795756500000,recorded_frames:10,recent_events:[]}));
+  const client=renderBoard();
+  await screen.findByText('Waiting for a continuous market session');
+  expect(screen.getByRole('button',{name:'Start paper algo'})).toBeDisabled();
+  await screen.findByText(/Latest recorded session: 2026-11-27/);
+  expect(screen.getByText('Recorded frames').parentElement).toHaveTextContent('10');
+  expect(mocks.post).not.toHaveBeenCalled();
+  client.clear();
+});
