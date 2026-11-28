@@ -933,6 +933,3 @@ button,a{-webkit-tap-highlight-color:transparent}
   body .workspace-shell.is-kite .sterling-header-row > .sterling-home-button.workspace-wordmark{margin:0!important;}
 }
 
-@media(min-width:901px){
-  .stellar-app .st-command-header > .st-header-brand-text{border-inline-end:1px solid var(--k-border,currentColor);padding-inline-end:10px;}
-}
