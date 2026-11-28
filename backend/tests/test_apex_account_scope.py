@@ -19,7 +19,7 @@ def test_report_does_not_return_old_account_worker(monkeypatch):
     monkeypatch.setattr(worker,"_active_account_id",lambda owner:"new")
     monkeypatch.setattr(worker,"_apex_env",lambda suffix:None)
     result = asyncio.run(worker.report("u"))
-    assert result == {"recent_events":[],"recorded_frames":None,"account_scope":worker.scope_key("u","new")}
+    assert result == {"recent_events":[],"recorded_frames":None,"account_scope":worker.scope_key("u","new"),"history_state":"JOURNAL_UNAVAILABLE"}
 
 
 def test_report_discards_result_if_active_account_changes_during_read(monkeypatch):
@@ -31,7 +31,7 @@ def test_report_discards_result_if_active_account_changes_during_read(monkeypatc
     monkeypatch.setattr(worker,"_active_account_id",lambda owner:active[0])
     monkeypatch.setattr(worker,"_workers",{"u":{"account":"old","run":"r",
         "journal":NS(report=report)}})
-    assert asyncio.run(worker.report("u")) == {"recent_events":[],"recorded_frames":None,"account_scope":None}
+    assert asyncio.run(worker.report("u")) == {"recent_events":[],"recorded_frames":None,"account_scope":None,"history_state":"ACCOUNT_CHANGED"}
 
 
 def test_validation_discards_result_after_active_account_switch(monkeypatch):
@@ -180,3 +180,17 @@ def test_status_exposes_transition_and_validation_fences(monkeypatch):
         assert status["validating"] and status["start_blockers"] == ["VALIDATION_IN_PROGRESS"]
         pending.cancel()
     asyncio.run(exercise())
+
+
+def test_report_distinguishes_missing_account_journal_and_empty_history(monkeypatch,tmp_path):
+    from app.engines.apex.journal import Journal
+    monkeypatch.setattr(worker,"_workers",{})
+    monkeypatch.setattr(worker,"_active_account_id",lambda owner:None)
+    assert asyncio.run(worker.report("u"))["history_state"]=="ACTIVE_ACCOUNT_REQUIRED"
+    monkeypatch.setattr(worker,"_active_account_id",lambda owner:"a")
+    path = tmp_path/"empty.sqlite"
+    monkeypatch.setattr(worker,"_apex_env",lambda suffix:str(path))
+    assert asyncio.run(worker.report("u"))["history_state"]=="JOURNAL_UNAVAILABLE"
+    assert not path.exists()
+    Journal(path)
+    assert asyncio.run(worker.report("u"))["history_state"]=="NO_RECORDED_RUN"
