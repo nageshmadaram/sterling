@@ -194,3 +194,30 @@ def test_report_distinguishes_missing_account_journal_and_empty_history(monkeypa
     assert not path.exists()
     Journal(path)
     assert asyncio.run(worker.report("u"))["history_state"]=="NO_RECORDED_RUN"
+
+
+def test_cancelled_startup_journal_creation_finalizes_abandoned_run():
+    from threading import Event
+    import pytest
+    started, release = Event(), Event()
+    closed = []
+    def create(*args):
+        started.set()
+        if not release.wait(5):
+            raise AssertionError("creation was not released")
+        return "run"
+    journal=NS(create_run=create,close=lambda *args:closed.append(args))
+    async def exercise():
+        request=asyncio.create_task(worker._create_run_cancellation_safe(journal,"u","a",{}))
+        try:
+            assert await asyncio.to_thread(started.wait,5)
+            request.cancel()
+            await asyncio.sleep(0)
+            assert not request.done()
+            release.set()
+            with pytest.raises(asyncio.CancelledError):
+                await request
+            assert closed==[("run","u","a","FAILED")]
+        finally:
+            release.set()
+    asyncio.run(exercise())
