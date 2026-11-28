@@ -494,6 +494,8 @@ def _load_from_db() -> List[_Account]:
             if problem:
                 # Fail closed: a row that blurs the live/simulation line is not an
                 # account at all. ensure_sim_account() rewrites the canonical one.
+                if db.maintenance_readonly():
+                    raise RuntimeError("Malformed broker account identity during maintenance inspection")
                 log.error("ignoring malformed account row %s: %s", row.id, problem)
                 continue
             out.append(row)
@@ -507,7 +509,9 @@ def bootstrap() -> None:
     global _loaded
     if _loaded:
         return
-    _init_table()
+    from app.services import db
+    if not db.maintenance_readonly():
+        _init_table()
     for a in _load_from_db():
         _accounts[a.id] = a
     _loaded = True
