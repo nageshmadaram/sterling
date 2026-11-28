@@ -478,3 +478,15 @@ class Journal:
                     if cfg["capture_boundary_protocol"] != CAPTURE_BOUNDARY_PROTOCOL or stopped != [(last,)]:
                         raise ValueError("normal close requires final capture boundary")
             db.execute("UPDATE runs SET state=? WHERE id=?",(state,run))
+
+
+class ReadOnlyJournal(Journal):
+    def __init__(self,path):
+        self.path = Path(path).resolve(strict=True)
+        if not self.path.is_file():
+            raise ValueError("journal must be a file")
+
+    def connect(self):
+        db = sqlite3.connect(self.path.as_uri()+"?mode=ro",uri=True,timeout=5)
+        db.execute("PRAGMA query_only=ON")
+        return db
