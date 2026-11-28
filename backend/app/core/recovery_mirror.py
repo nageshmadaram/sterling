@@ -23,6 +23,15 @@ def _mount_source(path: Path) -> str:
     ).stdout.strip()
 
 
+def _verify_mounts(primary: Path, independent: Path,
+                   primary_device: str, independent_device: str) -> None:
+    if (not primary_device or not independent_device or primary_device == independent_device
+            or _mount_source(primary) != primary_device
+            or _mount_source(independent) != independent_device
+            or primary.stat().st_dev == independent.stat().st_dev):
+        raise ValueError("Expected separate repository mounts not verified")
+
+
 def _snapshot(repo: Path, password: Path, snapshot_id: str) -> dict:
     if not store._ID.fullmatch(snapshot_id):
         raise ValueError("Full snapshot identity required")
@@ -109,11 +118,7 @@ def mirror_pending(primary: Path, independent: Path, scratch: Path, password: Pa
         store._disjoint(a, b)
     store._encrypted_scratch(scratch)
     password = store._credentials(password, primary, independent, scratch, state)
-    if (not primary_device or not independent_device or primary_device == independent_device
-            or _mount_source(primary) != primary_device
-            or _mount_source(independent) != independent_device
-            or primary.stat().st_dev == independent.stat().st_dev):
-        raise ValueError("Expected separate repository mounts not verified")
+    _verify_mounts(primary, independent, primary_device, independent_device)
     if primary_id == independent_id or not all(store._ID.fullmatch(i) for i in (primary_id, independent_id)):
         raise ValueError("Distinct full repository IDs required")
 
