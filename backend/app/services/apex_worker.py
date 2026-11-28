@@ -309,6 +309,7 @@ async def _run(owner,state):
 def status(owner):
     state = _workers.get(owner)
     account = _active_account_id(owner)
+    market_phase = session_phase(datetime.now(IST), exchange="NFO")
     if state is None or account != state["account"]:
         # Do not reveal another account's runtime, even to the same owner.
         busy = state is not None and not state["task"].done()
@@ -316,17 +317,17 @@ def status(owner):
                 "mode":"PAPER","live_execution":False,
                 "configured":bool(account and not busy and _configured()),
                 "runtime":None,"capture":None,"run":None,
-                "account_scope":scope_key(owner,account)}
+                "account_scope":scope_key(owner,account), "market_phase":market_phase}
     return {"phase":state["phase"],"mode":"PAPER","live_execution":False,
             "configured":True,"run":state["run"],"error":state["error"],
-            "account_scope":scope_key(owner,account),
+            "account_scope":scope_key(owner,account), "market_phase":market_phase,
             "runtime":state["runtime"].status(),
             "capture":ticker.apex_capture_status(owner,state["account"])}
 
 
 async def report(owner):
-    empty = {"recent_events":[],"recorded_frames":None}
     account = _active_account_id(owner)
+    empty = {"recent_events":[],"recorded_frames":None,"account_scope":scope_key(owner,account)}
     if account is None:
         return empty
     state = _workers.get(owner)
@@ -342,7 +343,9 @@ async def report(owner):
             return empty
     result = await asyncio.to_thread(journal.report,run,owner,account)
     # Account selection can change while the asynchronous SQLite read runs.
-    return result if _active_account_id(owner) == account else empty
+    if _active_account_id(owner) != account:
+        return {"recent_events":[],"recorded_frames":None,"account_scope":None}
+    return {**result,"account_scope":scope_key(owner,account)}
 
 
 async def validation(owner):
