@@ -24,8 +24,9 @@ def _setup(tmp_path):
     return source, repo, scratch, password
 
 
+@pytest.mark.parametrize("fresh", [False, True])
 @pytest.mark.parametrize("corrupt", [False, True])
-def test_import_preserves_source_and_requires_exact_restored_bytes(tmp_path, monkeypatch, corrupt):
+def test_import_preserves_source_and_requires_exact_restored_bytes(tmp_path, monkeypatch, corrupt, fresh):
     source, repo, scratch, password = _setup(tmp_path)
     snapshot_id = "a" * 64
     proof_paths = []
@@ -49,16 +50,28 @@ def test_import_preserves_source_and_requires_exact_restored_bytes(tmp_path, mon
         raise AssertionError(args)
 
     monkeypatch.setattr(store, "_restic", restic)
+    phases = []
+
+    def run_import():
+        if fresh:
+            return store._import_snapshot(source, repo, scratch, password,
+                                          fresh_capture=True, progress=phases.append)
+        return store.import_snapshot(source, repo, scratch, password,
+                                     progress=phases.append)
+
     if corrupt:
         with pytest.raises(RuntimeError, match="differs"):
-            store.import_snapshot(source, repo, scratch, password)
-        assert len(proof_paths) == 1
+            run_import()
+        assert len(proof_paths) == (0 if fresh else 1)
     else:
-        result = store.import_snapshot(source, repo, scratch, password)
+        result = run_import()
         assert result["restore_verified"] is True
         assert result["snapshot_id"] == snapshot_id
         assert result["source_retained"] is True
-        assert len(proof_paths) == 2
+        assert len(proof_paths) == (1 if fresh else 2)
+        assert "restored database and release integrity proof" in " ".join(phases)
+    assert ("historical source restore proof" in " ".join(phases)) is not fresh
+    assert "Restic isolated materialization" in " ".join(phases)
     assert (source / "sterling_paper.db").read_bytes() == b"historical records"
     assert not list(scratch.iterdir())
 
@@ -208,3 +221,72 @@ def test_discovery_rejects_dangling_optional_symlink(discovery):
     engine.symlink_to(state / "missing.db")
     with pytest.raises(FileNotFoundError, match="Required recovery database missing"):
         store._capture_databases(state)
+
+
+@pytest.mark.parametrize("fail_final", [False, True])
+def test_fresh_capture_receipt_requires_final_proof(tmp_path, monkeypatch, fail_final):
+    from types import SimpleNamespace
+    from app.core import backup_manifest, backup_coverage, state_paths
+
+    _, repo, scratch, password = _setup(tmp_path)
+    state = tmp_path / "state"
+    state.mkdir()
+    database = state / "sterling_paper.db"
+    database.touch()
+    monkeypatch.setattr(state_paths, "state_root", lambda: state)
+    monkeypatch.setattr(backup_coverage, "resolve_artifacts", lambda root: ())
+    monkeypatch.setattr(store, "_capture_databases", lambda root: (database,))
+    monkeypatch.setattr(store, "_encrypted_scratch", store._private)
+    manifest = SimpleNamespace(row_counts={database.name: {}})
+    receipts = []
+    phases = []
+    proof_paths = []
+
+    def capture(*, backup_root, root, databases):
+        assert root == state and databases == (database,)
+        source = backup_root / "capture"
+        source.mkdir()
+        (source / "manifest.json").write_text("{}")
+        (source / database.name).write_bytes(b"captured database")
+        return SimpleNamespace(directory=source, manifest=manifest,
+                               missing=(), gaps=())
+
+    def restic(repository, password_file, *args):
+        if args[0] == "cat":
+            return '{"version":2}'
+        if args[0] == "backup":
+            return json.dumps({"message_type": "summary", "snapshot_id": "b" * 8})
+        if args[0] == "snapshots":
+            source = next(scratch.glob("sterling-capture-*/capture"))
+            return json.dumps([{"id": "b" * 64, "paths": [str(source)]}])
+        if args[0] == "restore":
+            source = next(scratch.glob("sterling-capture-*/capture"))
+            shutil.copytree(source, Path(args[-1]) / source.relative_to("/"))
+            return ""
+        raise AssertionError(args)
+
+    def proof(path, work):
+        proof_paths.append(path)
+        if fail_final:
+            raise RuntimeError("integrity failure")
+
+    monkeypatch.setattr(backup_manifest, "create_full_backup", capture)
+    monkeypatch.setattr(store, "_restic", restic)
+    monkeypatch.setattr(store, "_proof", proof)
+    monkeypatch.setattr(store, "write_receipt",
+                        lambda *args: receipts.append(args))
+
+    if fail_final:
+        with pytest.raises(RuntimeError, match="staging retained.*integrity failure"):
+            store.capture_snapshot(repo, scratch, password, progress=phases.append)
+        assert not receipts
+        assert list(scratch.glob("sterling-capture-*/capture/manifest.json"))
+    else:
+        result = store.capture_snapshot(repo, scratch, password, progress=phases.append)
+        assert result["restore_verified"] is True
+        assert result["temporary_capture_removed"] is True
+        assert len(receipts) == 1
+        assert not list(scratch.glob("sterling-capture-*"))
+    assert len(proof_paths) == 1
+    assert "restored database and release integrity proof" in " ".join(phases)
+    assert "historical source restore proof" not in " ".join(phases)
