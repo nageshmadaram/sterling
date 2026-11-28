@@ -1013,7 +1013,9 @@ Delivery status: Isolated source repair candidate; not yet merged or deployed. L
     "Confirmed existing current-source fixes for quota handling, PCR styling, Kite IP link and keep-awake; no claim that all candidates are reconciled.",
     "Host runner execution and integrated regression/deployment remain unverified.",
     "Operator executed initial section fixtures: five passed. Branch simulation finished 360/360: 337 conflicts, 15 no-ops, four latest-section reviews, three scope reviews, one history review; no candidate staged. Eleven dirty worktrees and five inspected stashes remain open.",
-    "Added per-path exact blob deduplication, compatible variant merging, competing variant review, isolated index and compact ledger; seven core merge-primitive checks passed in a separate local Git harness. Full patch runner and its fixture suite remain pending on host."
+    "Added per-path exact blob deduplication, compatible variant merging, competing variant review, isolated index and compact ledger; seven core merge-primitive checks passed in a separate local Git harness. Full patch runner and its fixture suite remain pending on host.",
+    "Operator patch reconciliation completed: 12 fixture tests passed, 360 branch tips, 862 paths, 2635 variants, 37 PRESENT, 8 ELIGIBLE_UNVALIDATED, 816 REVIEW_REQUIRED, 1 COMPETING_VARIANTS_REVIEW. Local-only candidate c757c567931f0bd4fe0d8d02a26e2cd4cea2a380 with 74 insertions/19 deletions. No application changes published.",
+    "Added exact first-parent main path/blob/mode witnesses with strict post-fork ancestry and remote provenance, explicit broker-state hook review, and six new fixtures. Exact host execution pending. Eleven dirty worktrees and five inspected stashes remain open."
   ],
   "reconciliation": "Find or create the live Sterling To-do, save exact candidate ledger, PR and remaining decisions, read back the ID, and reconcile when access returns."
 }
@@ -1039,3 +1041,15 @@ Why it matters: Whole-branch conflicts prevented all 360 candidates from yieldin
 Verification: 1. Run both focused fixture suites. 2. Run the pinned patch reconciler against the existing isolated audit. 3. Inspect eligible changes and held alternatives. 4. Reconcile local changes and validate before merging or deploying.
 Validation: Five initial host fixture tests passed; 360 branch simulations completed, with 337 conflicts and no staged changes. Seven local merge-primitive assertions passed; full new patch runner and integration remain unexecuted.
 Delivery status: Draft PR #896; tooling only, no canonical source integration or new production deployment. Live tracker unavailable.
+
+
+Todo ID: pending:canonical-section-reconciliation-20261128
+Tracking status: unavailable
+Tracking record: docs/ai/pending-tracking-updates.md
+User summary: Reconcile divergent Sterling histories without resurrecting superseded fixes.
+User detail: Preserve newer canonical behavior, deduplicate exact historical file versions with post-fork ancestry witnesses, and combine independent changes in an isolated candidate.
+User detail: Keep broker state, conflicting variants, sensitive changes and local work open for review.
+Why it matters: Hundreds of historical branches contain overlapping versions, and prior branch-only releases restored already-fixed defects.
+Verification: 1. Run the six canonical-history fixtures. 2. Reuse the completed patch ledger. 3. Review the actual candidate diff, canonical witnesses and remaining source variants. 4. Preserve and reconcile local work and validate before merging/deploying.
+Validation: Host reports all 12 original fixtures passed and completed 360 candidate tips, 862 paths, 2635 exact variants; 37 present, 8 eligible, 816 review, 1 competing. Local candidate c757c567931f0bd4fe0d8d02a26e2cd4cea2a380, 74 insertions/19 deletions. New history fixtures and runner unexecuted. No application regression run or production publication.
+Delivery status: Draft PR #896; no integrated release. Eleven dirty worktrees and five inspected stashes remain open. Direct host and live tracker unavailable.
