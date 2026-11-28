@@ -94,7 +94,7 @@ def _restic(repository: Path, password_file: Path, *args: str) -> str:
         ["restic", "--repo", str(repository), "--password-file",
          str(password_file), *args],
         env=env, text=True, capture_output=True, check=False,
-        timeout=3600 if args[0] in ("backup", "restore") else 30,
+        timeout=3600 if args[0] in ("backup", "restore", "copy") else 30,
     )
     if result.returncode:
         raise RuntimeError(f"Restic {args[0]} failed (exit {result.returncode})")
