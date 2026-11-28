@@ -8,12 +8,12 @@ type PaperProbability = { plan_digest:string;source_fingerprint:string;last_evid
 type SessionCapital = {initial_inr:string;prior_net_inr:string;opening_inr:string;daily_loss_limit_inr:string;prior_sessions:number};
 type Runtime = { regime?:{window:number;observations:Record<string,number>}|null; session_capital?:SessionCapital|null; paper_probability?:PaperProbability|null; signals: number; rejected: number; active_paths: number; reserved_positions: number; net_inr: string; halted: boolean; admissions: number; last_sequence: number | null; policy?: { mode: string; protect_net_point: boolean; max_deceleration?: string | null }; ranking?: { window_ms: number; recent_candidates: {token:number;symbol:string;score:string;age_ms:number}[] } | null; diagnostics?: Record<string, number>; exit_reasons?: Record<string, number>; positions?: PaperPosition[] };
 type Capture = { started: boolean; connected?: boolean; dropped?: number; buffered?: number };
-type Status = { account_scope?:string|null; phase: string; mode: 'PAPER'; live_execution: false; configured: boolean; run: string | null; error?: string | null; runtime: Runtime | null; capture: Capture | null };
+type Status = { market_phase?:string; account_scope?:string|null; phase: string; mode: 'PAPER'; live_execution: false; configured: boolean; run: string | null; error?: string | null; runtime: Runtime | null; capture: Capture | null };
 type Event = { kind: string; token: number; symbol?: string; signal_sequence: number; status?: string; reason?: string; entry?: string; exit?: string; entry_cap?: string; initial_stop?: string; target?: string; net_inr?: string | null };
 type Evidence = { signals: number; closed: number; no_fill: number; unresolved: number; one_point_closed: number; profitable_closed: number; net_observed_inr: string; observed_net_per_signal_inr: string | null; point_capture_lower: string | null; point_capture_upper: string | null; calibrated: false; live_eligible: false };
 type Provenance = { experiment_id: string; fingerprint: string; recorded_at_creation: boolean };
 type Coverage = { admitted_frames: number; unknown_admission: number; internal_sequence_gaps: number; complete_exchange_coverage: false };
-type Report = { recorded_frames: number | null; recent_events: Event[]; evidence?: Evidence; provenance?: Provenance | null; capture_coverage?: Coverage };
+type Report = { account_scope?:string|null; session_date?:string; last_signal_frame_ms?:number|null; recorded_frames: number | null; recent_events: Event[]; evidence?: Evidence; provenance?: Provenance | null; capture_coverage?: Coverage };
 type ValidationPortfolio = {label:string;original_signals:number;admissions:number;closed:number;unresolved:number;complete_net_inr:string|null;observed_net_inr:string;realized_drawdown_inr:string;sessions:number;zero_opportunity_sessions:number};
 type ValidationResult = {status:string;account_scope?:string;failures:string[];plan_digest?:string|null;experiment_fingerprint?:string|null;holdout_sessions?:string[];portfolios?:ValidationPortfolio[];capture_coverage?:{session:string;recorded_frames:number;admitted_frames:number;observed_disconnects:number|null;window_start?:string|null;entry_end?:string|null;window_end?:string|null;max_observed_gap_ms?:number|null;window_coverage_matched?:boolean|null}[]};
 const base = '/api/v1/apex';
@@ -30,11 +30,15 @@ export function ApexBoard() {
   const control = useMutation({ mutationFn: (action: 'start' | 'stop') => api.post<Status>(base + '/' + action, {}), onSettled: () => { void qc.invalidateQueries({queryKey:['apex-status']}); void qc.invalidateQueries({queryKey:['apex-report']}); } });
   const forbidden = denied(status.error) || denied(report.error) || denied(control.error);
   const data = status.isError || forbidden ? undefined : status.data;
-  const visibleReport = report.isError || forbidden ? undefined : report.data;
+  const visibleReport = !report.isError && !forbidden && data?.account_scope && report.data?.account_scope===data.account_scope ? report.data : undefined;
   const validation = useMutation({mutationFn:()=>api.post<ValidationResult>(base+'/validation',{})});
   const validationResult = data?.account_scope && validation.data?.account_scope===data.account_scope ? validation.data : undefined;
   const rt = data?.runtime;
   const running = data?.phase === 'RUNNING';
+  const marketPhase = data?.market_phase;
+  const marketLabel = marketPhase==='closed'?'Closed':marketPhase==='continuous'?'Continuous session':marketPhase==='calendar_unknown'?'Calendar unavailable':marketPhase?marketPhase.replaceAll('_',' '):'Unknown';
+  const lastSignal = visibleReport?.last_signal_frame_ms;
+  const lastSignalLabel = typeof lastSignal==='number' && Number.isFinite(lastSignal) && Math.abs(lastSignal)<=8.64e15 ? new Date(lastSignal).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+' IST' : 'Unknown';
   const switchingAccount = data?.phase === 'ACCOUNT_CHANGED';
   const cards = [
     ['Net paper P&L', money(rt?.net_inr)],
@@ -52,6 +56,7 @@ export function ApexBoard() {
       <span style={{border:'1px solid '+k.border,padding:'5px 8px'}}>PAPER ONLY</span>
     </header>
     <p role="status" style={{color:data?.error||rt?.halted?k.red:k.text}}>Engine: {forbidden?'Access restricted':status.isError?'Unavailable':data?.phase??'Loading'} · Feed: {!data?'Unknown':data.capture?.connected?'Connected':data.capture?.started?'Disconnected':'Not active'} · Risk: {rt?rt.halted?'HALTED':'Monitoring':'Unknown'}</p>
+    <p style={{color:k.dim}}>Market: {marketLabel} · Latest recorded session: {visibleReport?.session_date??'Unknown'} · Last observed signal frame: {lastSignalLabel}</p>
     <div style={{display:'flex',gap:8,flexWrap:'wrap',marginBottom:12}}>
       <button type="button" disabled={!data?.configured||running||switchingAccount||control.isPending||status.isError} onClick={()=>control.mutate('start')}>Start paper algo</button>
       <button type="button" disabled={(!running&&!switchingAccount)||control.isPending} onClick={()=>control.mutate('stop')}>Stop &amp; finalize paper run</button>
@@ -59,6 +64,7 @@ export function ApexBoard() {
     </div>
     {switchingAccount&&<p role="alert">The active account changed. Stop the previous paper worker before starting another. Previous-account runtime details are hidden.</p>}
     {data&&!data.configured&&!switchingAccount&&<p>Server research configuration or active account is not ready.</p>}
+    {data&&marketPhase==='closed'&&<p style={{color:k.dim}}>Market closed. Recorded research remains available; no fresh continuous-session opportunity is expected.</p>}
     {data?.error&&<p role="alert">Worker error: {data.error}</p>}
     {forbidden?<p role="alert">Apex is restricted to administrators. Sign in with an authorized Sterling administrator account to view paper signals and diagnostics. Engine and feed status are unknown; no signal count has been established.</p>:(status.isError||report.isError||control.isError)&&<p role="alert">Apex request failed: {String((control.error||status.error||report.error)?.message??'Unknown error')}</p>}
     <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(120px,1fr))',gap:8,marginBottom:12}}>
