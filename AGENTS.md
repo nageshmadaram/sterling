@@ -162,3 +162,13 @@ release fields; these support release information in the UI. Do not make
 `Work record` or its Travis replacement a required merge check without renewed
 authorization. Preserve all other branch protections. Advisory or unavailable
 CI is not a passing CI result, deployment approval or permission for live trading.
+
+
+## Canonical reconciliation and regression prevention
+
+- Start every active development task from verified current main. Before continuing an older branch, fetch main, inventory local modifications and stashes, and reconcile rather than reset or force-push.
+- Main plus verified production fixes are the canonical behavioral baseline. Every branch-only publication must have a corresponding integration record and canonical main reconciliation; a release branch is not a replacement for main.
+- Decide overlapping changes by affected symbol/section and originating commits, not whole-file freshness, branch name, or commit timestamp. Prefer the newest **valid and verified** implementation of the same requirement; retain independent older fixes. Chronology is only a review hint. Never use blanket ours/theirs or replace a current file with an older branch copy.
+- A clean three-way merge is not semantic validation. If a branch touches a section changed in main, preserve the current implementation pending explicit provenance review. If multiple candidates overlap, resolve the cluster together; record the accepted version and why the other versions are superseded. Do not mark unresolved work as merged.
+- Preserve historical references, uncommitted files, conflict stages, and stashes before integration. Do not upload secrets, runtime databases or local configuration. Keep candidate integration isolated; review generated assets, dependency upgrades, authentication, broker/execution and recovery changes separately.
+- Maintain exact source and deployed SHA identities, release notes and regression assertions; verify latest fixed behavior after integration. No force-push, runtime safety bypass, or deployment of unvalidated candidate trees. Synchronize active branches only after their unique work is preserved and reconciled.
