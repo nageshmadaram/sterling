@@ -43,7 +43,7 @@ it('does not display a report from another account scope',async()=>{
     {phase:'IDLE',configured:true,mode:'PAPER',live_execution:false,runtime:null,capture:null,account_scope:'new',market_phase:'closed'}:
     {account_scope:'old',recorded_frames:99,recent_events:[{kind:'PAPER_SIGNAL',token:1,symbol:'PRIVATE OLD',signal_sequence:1}]}));
   const client=renderBoard();
-  await screen.findByText(/Market closed. Recorded research/);
+  await screen.findByText(/Market closed. No fresh continuous-session/);
   expect(screen.queryByText('PRIVATE OLD')).toBeNull();
   expect(screen.getByText('Recorded frames').parentElement).toHaveTextContent('—');
   client.clear();
@@ -89,5 +89,17 @@ it('distinguishes absent journal from zero observed signals',async()=>{
   const client=renderBoard();
   await screen.findByText(/Research journal unavailable. No historical signal count established/);
   expect(screen.getByText('Latest recorded run signals').parentElement).toHaveTextContent('—');
+  client.clear();
+});
+
+it('keeps stop available when a running worker has an unavailable journal report',async()=>{
+  mocks.get.mockImplementation((path:string)=>path.endsWith('/status')?
+    Promise.resolve({phase:'RUNNING',configured:true,mode:'PAPER',live_execution:false,runtime:null,capture:null,account_scope:'fixture',run:'run'}):
+    Promise.reject(Object.assign(new Error('Apex recorded evidence is temporarily unavailable'),{status:503})));
+  const client=renderBoard();
+  await screen.findByText(/Recorded evidence could not be retrieved/);
+  expect(screen.getByRole('button',{name:'Stop & finalize paper run'})).toBeEnabled();
+  expect(screen.getByRole('button',{name:'Start paper algo'})).toBeDisabled();
+  expect(mocks.post).not.toHaveBeenCalled();
   client.clear();
 });
