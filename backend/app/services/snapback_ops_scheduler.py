@@ -325,70 +325,108 @@ class SnapbackOpsScheduler:
             result.status = "PARTIAL_FAILURE"
             return result
 
-        # 1. Backup + 2. checksum verification
-        backup_ok = False
-        artifact = None
-        try:
-            artifact = self.backup_fn(
-                source_db=self.source_db,
-                backup_root=self.backup_root,
-                freeze_record=self.freeze_record if Path(self.freeze_record).exists() else None,
-                now=now_ist.astimezone(timezone.utc),
-            )
-            backup_ok = bool(self.verify_backup_fn(artifact.db_path, artifact.checksum_path))
-            if not backup_ok:
-                result.errors.append("backup_verification_failed")
-            else:
-                # Section 14.1 asks for the runtime databases and the release
-                # identity too. Additive on purpose: the evidence snapshot above
-                # is the verified one, and a failure here must not discard it.
-                try:
-                    from app.core.backup_manifest import augment_backup_directory
+        # Deduplicated mode must never fall back to date-directory snapshots
+        # when repository configuration, capture or reporting fails.
+        from app.core.recovery_store import configured_recovery, capture_snapshot
 
-                    augment = self.augment_backup_fn or augment_backup_directory
-                    extra = augment(
-                        artifact.directory, already_included=[artifact.db_path]
-                    )
-                    for name in extra.missing:
-                        result.errors.append(f"backup_database_absent:{name}")
-                    for name in extra.gaps:
-                        result.errors.append(f"backup_artifact_gap:{name}")
-                    if extra.missing or extra.gaps:
-                        # A verified evidence snapshot is NOT a complete
-                        # recoverable backup. Preserve its bytes, report the
-                        # missing coverage, and retry the session instead of
-                        # falsely recording package_complete.
-                        backup_ok = False
-                except Exception as exc:  # noqa: BLE001
-                    log.warning("Snapback ops: backup not augmented: %s", exc)
-                    result.errors.append(f"backup_manifest_failed:{exc}")
-                    backup_ok = False
+        backup_ok = report_ok = False
+        try:
+            recovery = configured_recovery()
         except Exception as exc:
-            log.exception("Snapback ops: evidence backup failed: %s", exc)
-            result.errors.append(f"backup_failed:{exc}")
+            recovery = False
+            result.errors.append(f"recovery_configuration_failed:{exc}")
+
+        if recovery is False:
+            result.errors.append("report_skipped_no_verified_snapshot")
+        elif recovery is not None:
+            try:
+                def report_from_snapshot(path: Path) -> None:
+                    self.report_fn(
+                        output_root=self.report_root,
+                        report_date=session_date,
+                        snapshot_db_path=path,
+                    )
+
+                receipt = capture_snapshot(
+                    *recovery, report_callback=report_from_snapshot,
+                    required_db_name=self.source_db.name,
+                )
+                backup_ok = report_ok = receipt.get("restore_verified") is True
+                if not backup_ok:
+                    result.errors.append("deduplicated_recovery_unverified")
+            except Exception as exc:
+                log.exception("Snapback ops: deduplicated recovery failed")
+                result.errors.append(f"deduplicated_recovery_failed:{exc}")
+        else:
+            # 1. Backup + 2. checksum verification
+            backup_ok = False
+            artifact = None
+            try:
+                artifact = self.backup_fn(
+                    source_db=self.source_db,
+                    backup_root=self.backup_root,
+                    freeze_record=self.freeze_record if Path(self.freeze_record).exists() else None,
+                    now=now_ist.astimezone(timezone.utc),
+                )
+                backup_ok = bool(self.verify_backup_fn(artifact.db_path, artifact.checksum_path))
+                if not backup_ok:
+                    result.errors.append("backup_verification_failed")
+                else:
+                    # Section 14.1 asks for the runtime databases and the release
+                    # identity too. Additive on purpose: the evidence snapshot above
+                    # is the verified one, and a failure here must not discard it.
+                    try:
+                        from app.core.backup_manifest import augment_backup_directory
+
+                        augment = self.augment_backup_fn or augment_backup_directory
+                        extra = augment(
+                            artifact.directory, already_included=[artifact.db_path]
+                        )
+                        for name in extra.missing:
+                            result.errors.append(f"backup_database_absent:{name}")
+                        for name in extra.gaps:
+                            result.errors.append(f"backup_artifact_gap:{name}")
+                        if extra.missing or extra.gaps:
+                            # A verified evidence snapshot is NOT a complete
+                            # recoverable backup. Preserve its bytes, report the
+                            # missing coverage, and retry the session instead of
+                            # falsely recording package_complete.
+                            backup_ok = False
+                    except Exception as exc:  # noqa: BLE001
+                        log.warning("Snapback ops: backup not augmented: %s", exc)
+                        result.errors.append(f"backup_manifest_failed:{exc}")
+                        backup_ok = False
+            except Exception as exc:
+                log.exception("Snapback ops: evidence backup failed: %s", exc)
+                result.errors.append(f"backup_failed:{exc}")
+            result.backup_ok = backup_ok
+            self._last_backup_ok = backup_ok
+
+            # 3. Daily evidence report, read from the verified snapshot.
+            #
+            # Reporting from the live database reads a file that is still being
+            # written: the numbers are real but they are not any single moment. An
+            # unverified snapshot is worse than none, because its report is
+            # indistinguishable from a good one.
+            report_ok = False
+            if not backup_ok:
+                result.errors.append("report_skipped_no_verified_snapshot")
+            else:
+                try:
+                    self.report_fn(
+                        output_root=self.report_root,
+                        report_date=session_date,
+                        snapshot_db_path=Path(artifact.db_path),
+                    )
+                    report_ok = True
+                except Exception as exc:
+                    log.exception("Snapback ops: evidence report failed: %s", exc)
+                    result.errors.append(f"report_failed:{exc}")
+            result.report_ok = report_ok
+
+
         result.backup_ok = backup_ok
         self._last_backup_ok = backup_ok
-
-        # 3. Daily evidence report, read from the verified snapshot.
-        #
-        # Reporting from the live database reads a file that is still being
-        # written: the numbers are real but they are not any single moment. An
-        # unverified snapshot is worse than none, because its report is
-        # indistinguishable from a good one.
-        report_ok = False
-        if not backup_ok:
-            result.errors.append("report_skipped_no_verified_snapshot")
-        else:
-            try:
-                self.report_fn(
-                    output_root=self.report_root,
-                    report_date=session_date,
-                    snapshot_db_path=Path(artifact.db_path),
-                )
-                report_ok = True
-            except Exception as exc:
-                log.exception("Snapback ops: evidence report failed: %s", exc)
-                result.errors.append(f"report_failed:{exc}")
         result.report_ok = report_ok
 
         # 4. Health + 5. alerts. Always runs, even when the steps above failed.

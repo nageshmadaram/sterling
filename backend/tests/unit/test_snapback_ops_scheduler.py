@@ -433,3 +433,39 @@ def test_health_poll_dispatches_operational_fault_without_waiting_for_close(
 
     assert "broker_disconnected" in codes
 
+
+
+def test_deduplicated_scheduler_never_creates_legacy_copy(tmp_path, monkeypatch):
+    from app.core import recovery_store
+    calls = []
+    configured = (tmp_path / "repo", tmp_path / "scratch", tmp_path / "password")
+    monkeypatch.setattr(recovery_store, "configured_recovery", lambda: configured)
+
+    def capture(*paths, report_callback, required_db_name):
+        assert paths == configured
+        assert required_db_name == "prospective.db"
+        calls.append("capture")
+        report_callback(tmp_path / "verified.db")
+        return {"restore_verified": True}
+
+    monkeypatch.setattr(recovery_store, "capture_snapshot", capture)
+    result = _scheduler(tmp_path, calls).run_due(now_ist=_dt(15, 40))
+    assert result.status == "COMPLETE"
+    assert calls == ["capture", "report", "health"]
+
+
+def test_deduplicated_scheduler_failure_does_not_fallback(tmp_path, monkeypatch):
+    from app.core import recovery_store
+    calls = []
+    monkeypatch.setattr(recovery_store, "configured_recovery", lambda: (None, None, None))
+
+    def fail(*args, **kwargs):
+        calls.append("capture")
+        raise RuntimeError("repository unavailable")
+
+    monkeypatch.setattr(recovery_store, "capture_snapshot", fail)
+    result = _scheduler(tmp_path, calls).run_due(now_ist=_dt(15, 40))
+    assert result.status == "PARTIAL_FAILURE"
+    assert not result.backup_ok and not result.report_ok
+    assert calls == ["capture", "health"]
+    assert not (tmp_path / "ops-state.json").exists()

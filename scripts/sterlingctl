@@ -92,6 +92,10 @@ Usage: sterlingctl <command>
   safe on|off      block or allow new trades (off needs --ack)
   reconcile        compare local state against the broker
   backup           take a checksummed backup, with a manifest
+  recovery-import BACKUP REPO SCRATCH PASSWORD_FILE   deduplicate and verify an existing backup
+  recovery-capture REPO SCRATCH PASSWORD_FILE   capture and verify an incremental recovery point
+  recovery-restore SNAPSHOT REPO SCRATCH PASSWORD_FILE   materialize a verified recovery point
+  recovery-maintenance-check SNAPSHOT REPO SCRATCH PASSWORD_FILE   prove halted restart from a repository snapshot
   restore-check    restore the latest backup in isolation and verify it
   maintenance-check BACKUP RESTORE_DIR   prove a halted maintenance restart is safe
   manifest         show the frozen release identity of all ten lanes
@@ -697,12 +701,94 @@ sys.exit(1)
 PY
     ;;
 
+  recovery-maintenance-check)
+    [ "$#" -eq 5 ] || { echo 'usage: sterlingctl recovery-maintenance-check SNAPSHOT REPO SCRATCH PASSWORD_FILE' >&2; exit 64; }
+    STERLING_RECOVERY_ID="$2" STERLING_RECOVERY_REPO="$3" STERLING_RECOVERY_SCRATCH="$4" STERLING_RECOVERY_PASSWORD="$5" run_py <<'PY'
+import json
+import os
+import sys
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from app.core.maintenance_release import check
+from app.core.recovery_store import (
+    _directory, _encrypted_scratch, _disjoint, capture_lock, materialize_snapshot,
+)
+
+repo = _directory(Path(os.environ["STERLING_RECOVERY_REPO"]))
+scratch = _directory(Path(os.environ["STERLING_RECOVERY_SCRATCH"]))
+password = Path(os.environ["STERLING_RECOVERY_PASSWORD"])
+_disjoint(repo, scratch)
+_encrypted_scratch(scratch)
+with capture_lock(scratch), TemporaryDirectory(prefix="maintenance-", dir=scratch) as work:
+    result = materialize_snapshot(os.environ["STERLING_RECOVERY_ID"], repo, Path(work), password)
+    with TemporaryDirectory(prefix="proof-", dir=work) as destination:
+        verdict = check(Path(result["backup"]), Path(destination))
+    print(json.dumps(verdict, indent=2))
+    sys.exit(0 if verdict["maintenance_restart_allowed"] else 1)
+PY
+    ;;
+
+  recovery-restore)
+    [ "$#" -eq 5 ] || { echo 'usage: sterlingctl recovery-restore SNAPSHOT REPO SCRATCH PASSWORD_FILE' >&2; exit 64; }
+    STERLING_RECOVERY_ID="$2" STERLING_RECOVERY_REPO="$3" STERLING_RECOVERY_SCRATCH="$4" STERLING_RECOVERY_PASSWORD="$5" run_py <<'PY'
+import json
+import os
+from pathlib import Path
+from app.core.recovery_store import materialize_snapshot
+
+result = materialize_snapshot(
+    os.environ["STERLING_RECOVERY_ID"],
+    Path(os.environ["STERLING_RECOVERY_REPO"]),
+    Path(os.environ["STERLING_RECOVERY_SCRATCH"]),
+    Path(os.environ["STERLING_RECOVERY_PASSWORD"]),
+)
+print(json.dumps(result, indent=2))
+PY
+    ;;
+
+  recovery-import|recovery-capture)
+    if [[ "$1" == recovery-import ]]; then
+      [ "$#" -eq 5 ] || { echo 'usage: sterlingctl recovery-import BACKUP REPO SCRATCH PASSWORD_FILE' >&2; exit 64; }
+      export STERLING_IMPORT_SOURCE="$2"
+      shift
+    else
+      [ "$#" -eq 4 ] || { echo 'usage: sterlingctl recovery-capture REPO SCRATCH PASSWORD_FILE' >&2; exit 64; }
+      export STERLING_IMPORT_SOURCE=""
+    fi
+    STERLING_RECOVERY_REPO="$2" STERLING_RECOVERY_SCRATCH="$3" STERLING_RECOVERY_PASSWORD="$4" run_py <<'PY'
+import json
+import os
+from pathlib import Path
+from app.core.recovery_store import capture_snapshot, import_snapshot
+
+repo = Path(os.environ["STERLING_RECOVERY_REPO"])
+scratch = Path(os.environ["STERLING_RECOVERY_SCRATCH"])
+password = Path(os.environ["STERLING_RECOVERY_PASSWORD"])
+source = os.environ["STERLING_IMPORT_SOURCE"]
+if source:
+    result = import_snapshot(Path(source), repo, scratch, password)
+else:
+    result = capture_snapshot(repo, scratch, password)
+print(json.dumps(result, indent=2))
+PY
+    ;;
+
   backup)
     run_py <<'PY'
 import os, sys
 from pathlib import Path
 
 from app.core.backup_manifest import create_full_backup, manifest_path
+from app.core.recovery_store import configured_recovery, capture_snapshot
+
+recovery = configured_recovery()
+if recovery is not None:
+    import json
+    result = capture_snapshot(*recovery)
+    print("recovery " + result["snapshot_id"])
+    print(json.dumps(result, indent=2))
+    # Deliberately do not print a fictitious full-backup directory.
+    sys.exit(0)
 
 root = Path(os.environ["STERLING_STATE_ROOT"])
 backup_root = Path(os.environ["STERLING_BACKUP_ROOT"])
@@ -777,6 +863,13 @@ from app.core.backup_manifest import (
 
 root = Path(os.environ["STERLING_STATE_ROOT"])
 backup_root = Path(os.environ["STERLING_BACKUP_ROOT"])
+
+from app.core.recovery_store import configured_recovery, latest_materialized_recovery
+if configured_recovery() is not None:
+    with latest_materialized_recovery() as directory:
+        manifest = read_backup_manifest(directory / "manifest.json")
+        print(f"restore-check {manifest.backup_id}: PASSED (deduplicated recovery)")
+    sys.exit(0)
 
 directory = latest_backup_dir(backup_root)
 if directory is None:

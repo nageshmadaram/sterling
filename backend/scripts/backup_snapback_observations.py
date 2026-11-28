@@ -24,7 +24,6 @@ from app.services.snapback_backup import (  # noqa: E402
     DEFAULT_KEEP_DAILY,
     DEFAULT_KEEP_WEEKLY,
     create_backup,
-    prune_backups,
     verify_backup,
 )
 
@@ -51,6 +50,16 @@ def main() -> int:
     parser.add_argument("--no-prune", action="store_true")
     args = parser.parse_args()
 
+    # Legacy direct invocation must not create new date directories when
+    # the installation has selected the canonical recovery repository.
+    from app.core.recovery_store import configured_recovery, capture_snapshot
+
+    recovery = configured_recovery()
+    if recovery is not None:
+        import json
+        print(json.dumps(capture_snapshot(*recovery), indent=2))
+        return 0
+
     now = datetime.now(timezone.utc)
     freeze_record = Path(args.freeze_record)
 
@@ -69,14 +78,9 @@ def main() -> int:
     print(f"backup_sha256={artifact.checksum}")
     print(f"freeze_record={artifact.freeze_record_path}")
 
-    if not args.no_prune:
-        result = prune_backups(
-            backup_root=Path(args.backup_root),
-            keep_daily=args.keep_daily,
-            keep_weekly=args.keep_weekly,
-            now=now,
-        )
-        print(f"pruned={result.removed_count} kept={len(result.kept)}")
+    # Age does not establish redundancy. Keep legacy snapshots until a
+    # separate, verified migration establishes that no historical record is lost.
+    print("Age-based pruning disabled; historical snapshots retained.")
 
     return 0
 
