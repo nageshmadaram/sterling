@@ -28,7 +28,7 @@ describe('Apex access and evidence states',()=>{
   it('renders an authorized idle engine with recorded run signals separately',async()=>{
     mocks.get.mockImplementation((path:string)=>Promise.resolve(path.endsWith('/status')?
       {phase:'IDLE',configured:true,mode:'PAPER',live_execution:false,runtime:null,capture:null,account_scope:'fixture'}:
-      {recorded_frames:10,recent_events:[],evidence:{signals:3,closed:0,no_fill:0,unresolved:3,one_point_closed:0,profitable_closed:0,net_observed_inr:'0',observed_net_per_signal_inr:null,point_capture_lower:null,point_capture_upper:null,calibrated:false,live_eligible:false}}));
+      {account_scope:'fixture',recorded_frames:10,recent_events:[],evidence:{signals:3,closed:0,no_fill:0,unresolved:3,one_point_closed:0,profitable_closed:0,net_observed_inr:'0',observed_net_per_signal_inr:null,point_capture_lower:null,point_capture_upper:null,calibrated:false,live_eligible:false}}));
     const client=renderBoard();
     await waitFor(()=>expect(screen.getByText('Latest recorded run signals').parentElement).toHaveTextContent('3'));
     expect(screen.getByRole('status')).toHaveTextContent('Engine: IDLE · Feed: Not active');
@@ -36,4 +36,15 @@ describe('Apex access and evidence states',()=>{
     expect(mocks.post).not.toHaveBeenCalled();
     client.clear();
   });
+});
+
+it('does not display a report from another account scope',async()=>{
+  mocks.get.mockImplementation((path:string)=>Promise.resolve(path.endsWith('/status')?
+    {phase:'IDLE',configured:true,mode:'PAPER',live_execution:false,runtime:null,capture:null,account_scope:'new',market_phase:'closed'}:
+    {account_scope:'old',recorded_frames:99,recent_events:[{kind:'PAPER_SIGNAL',token:1,symbol:'PRIVATE OLD',signal_sequence:1}]}));
+  const client=renderBoard();
+  await screen.findByText(/Market closed. Recorded research/);
+  expect(screen.queryByText('PRIVATE OLD')).toBeNull();
+  expect(screen.getByText('Recorded frames').parentElement).toHaveTextContent('—');
+  client.clear();
 });
