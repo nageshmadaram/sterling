@@ -195,7 +195,9 @@ def main():
                       check=False).returncode == 1, "Existing candidate; preserve and review"
     baseline = tree_entries(repo, base)
     candidates = plan["unique_candidates"]
-    allowed = {x["sha"] for x in candidates if all(
+    # A local alias of an already-remote commit does not make its exact
+    # immutable content local-only. Purely local commits remain held.
+    allowed = {x["sha"] for x in candidates if any(
         ref.startswith("refs/remotes/origin/") for ref in x["references"])}
     groups, branches = evaluate(repo, base, candidates, baseline)
     ledger, selected = [], {}
@@ -233,6 +235,12 @@ def main():
     print("Path states:", dict(collections.Counter(x["state"] for x in ledger)))
     print("Exact unique variants:", sum(len(x["variants"]) for x in ledger))
     print("Eligible paths:", len(selected))
+    for path in sorted(selected)[:25]:
+        print("  ELIGIBLE:", path)
+    print("Top competing paths (max 20):")
+    for row in sorted((x for x in ledger if "REVIEW" in x["state"]),
+                      key=lambda x: (-len(x["variants"]), x["path"]))[:20]:
+        print(" ", len(row["variants"]), row["state"], row["path"])
     print("Candidate:", candidate)
     print("All review items, local edits and stashes remain open. No publication performed.")
 
