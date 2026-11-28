@@ -1017,3 +1017,30 @@ Delivery status: Isolated source repair candidate; not yet merged or deployed. L
   "reconciliation": "Create or reconcile the actual Sterling tracker record when authenticated tracker access is authorized; attach CI evidence and final dispositions."
 }
 ```
+
+## Repeated cancellation safety — 29 November 2026
+
+```sterling-work-record
+{
+  "id": "pending:arc-repeated-cancellation-20261129",
+  "status": "pending",
+  "title": "Preserve blocking work across repeated cancellation",
+  "branch": "work/arc",
+  "goal": "Prevent repeated cancellation from prematurely releasing durable transaction waiters or EMA replay capacity.",
+  "scope": "Shared async blocking helper and EMA replay cancellation cleanup; synthetic tests; no deployment or trading changes.",
+  "blocker": "GitHub Actions jobs previously failed before runner steps; local application environment unavailable to this integration.",
+  "plan": [
+    "Shield worker during repeated cancellation.",
+    "Preserve cancellation outcome after worker settles.",
+    "Exercise success, worker error and repeated cancellation paths."
+  ],
+  "verification": [
+    "Static source inspection identified unshielded gather and second-cancellation escape.",
+    "Source and regression tests prepared on work/arc."
+  ],
+  "validation": [
+    "Full repository tests and CI remain required; no claim of production acceptance."
+  ],
+  "reconciliation": "Reconcile this deferred record against the actual Sterling tracker and attach exact test results before merge."
+}
+```

@@ -8,7 +8,7 @@ import asyncio
 import logging
 from uuid import uuid4
 
-from app.core.async_work import run_blocking
+from app.core.async_work import drain_cancelled_work, run_blocking
 from app.engines.ema_trend.config import EmaTrendConfig, canonical_mode, stable_id
 from app.engines.ema_trend.contracts import Bar
 from app.engines.ema_trend.dataset import pair_manifest
@@ -146,10 +146,7 @@ async def _run(uid: str, ident: str):
     except asyncio.CancelledError:
         # to_thread cancellation cannot stop its worker. Drain the pure
         # computation before relinquishing the local CPU slot; never publish.
-        try:
-            await asyncio.shield(work)
-        except Exception:
-            log.debug("Cancelled EMA replay computation ended with error", exc_info=True)
+        await drain_cancelled_work(work)
         raise
     finally:
         if not work.done():
