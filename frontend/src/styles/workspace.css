@@ -918,3 +918,18 @@ button,a{-webkit-tap-highlight-color:transparent}
   }
   .workspace-media-layer iframe { min-width: 0; min-height: 0; }
 }
+
+/* Shared Classic workspace identity. Decorative separator has its own geometry,
+   independent of legacy label border resets and theme-specific button rules. */
+.workspace-shell :is(.workspace-header,.sterling-header-row) > .workspace-identity-separator {
+  display:block; flex:0 0 1px; width:1px; min-width:1px; height:22px;
+  background:var(--k-border, currentColor); pointer-events:none;
+}
+@media(max-width:900px){
+  body .workspace-shell.is-kite .sterling-header-row{column-gap:5px!important;padding-inline:8px!important;}
+  body .workspace-shell.is-kite .sterling-header-row > .sterling-classic-nav-trigger{
+    display:inline-flex!important; flex:0 0 42px; width:42px; min-width:42px; order:0;
+  }
+  body .workspace-shell.is-kite .sterling-header-row > .sterling-home-button.workspace-wordmark{margin:0!important;}
+}
+

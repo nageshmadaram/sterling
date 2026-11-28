@@ -240,7 +240,7 @@ it('keeps wordmark and visual breadcrumb in independent header grid cells',()=>{
   const brand=within(header).getByRole('button',{name:'SterlingHQ choose workspace'});
   const route=within(header).getByRole('navigation',{name:'Breadcrumb'});
   expect(brand).toHaveClass('st-header-brand-text');
-  expect(brand.parentElement).toBe(header);
+  expect(brand.parentElement).toHaveClass('st-workspace-identity');
   expect(route.parentElement).toHaveClass('st-breadcrumb');
   expect(route.parentElement?.parentElement).toBe(header);
   expect(route.querySelector('.sg-glyph--home')).not.toBeNull();

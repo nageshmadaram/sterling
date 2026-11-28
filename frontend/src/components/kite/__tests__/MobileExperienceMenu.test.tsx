@@ -81,3 +81,10 @@ it('offers Magic and Magic Dark beside Europe in the KITE mobile menu',()=>{
   expect(screen.getByRole('button',{name:'Dark'})).toHaveAttribute('aria-pressed','false');
   expect(screen.getByRole('button',{name:/Europe/})).toHaveAttribute('aria-pressed','false');
 });
+
+it('does not duplicate or relocate a header-owned navigation trigger',()=>{
+  render(<><div id="sterling-mobile-header-actions"/><MobileExperienceMenu activeNav="dashboard" onNavClick={vi.fn()} navigationInHeader/></>);
+  expect(screen.queryByRole('button',{name:'Open navigation'})).toBeNull();
+  expect(screen.getByRole('button',{name:'Search watchlist'})).toBeVisible();
+  expect(screen.getByRole('button',{name:'Menu'})).toBeVisible();
+});

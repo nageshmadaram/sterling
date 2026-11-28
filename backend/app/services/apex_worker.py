@@ -16,7 +16,7 @@ from app.engines.apex.entry import parse_rules
 from app.engines.apex.adaptive_trail import parse_trail
 from app.engines.apex.regime import parse_regime
 from app.engines.apex.research_view import scope_key, blocked, read_validation
-from app.engines.apex.journal import Journal, CAPTURE_BOUNDARY_PROTOCOL
+from app.engines.apex.journal import Journal, ReadOnlyJournal, CAPTURE_BOUNDARY_PROTOCOL
 from app.engines.apex.risk import Risk
 from app.engines.apex.runtime import Runtime, Settings
 from app.engines.apex.paper_model_loader import load_gate
@@ -168,6 +168,22 @@ def _active_account_id(owner):
     return str(account.id) if account is not None else None
 
 
+async def _create_run_cancellation_safe(journal, owner, account, cfg):
+    """Keep the startup fence while a non-cancellable SQLite write settles."""
+    creation = asyncio.create_task(asyncio.to_thread(journal.create_run,owner,account,cfg))
+    try:
+        return await asyncio.shield(creation)
+    except asyncio.CancelledError:
+        # Cancelling the HTTP coroutine does not cancel the thread. If it
+        # committed, mark the abandoned startup failed before releasing the lock.
+        try:
+            run = await asyncio.shield(creation)
+            await asyncio.to_thread(journal.close,run,owner,account,"FAILED")
+        except Exception:
+            pass  # A durable OPEN run remains fenced by recovery.
+        raise
+
+
 async def start(owner):
     async with _locks.setdefault(owner,asyncio.Lock()):
         pending = _validations.get(owner)
@@ -210,13 +226,16 @@ async def start(owner):
         window = parse_window(cfg.get("research_capture_window"))
         if window is not None:
             window.check_start(rt.s.session_date,datetime.now(IST))
-        run = await asyncio.to_thread(journal.create_run,owner,account,cfg)
+        run = await _create_run_cancellation_safe(journal,owner,account,cfg)
         tokens = sorted(set(rt.contracts)|set(rt.stocks.values()))
         try:
             evidence = await asyncio.to_thread(journal.session_capital,run,owner,account)
             rt.risk = Risk(Decimal(evidence["opening_inr"]),Decimal(evidence["daily_loss_limit_inr"]),
                            rt.risk.max_trades,rt.risk.max_positions)
             rt.session_capital_evidence = evidence
+            current = _active_account(owner)
+            if current is None or str(current.id) != account or not current.connected or current.is_paper:
+                raise ValueError("Apex active account changed before capture start")
             await ticker.start_apex_capture(owner,account,tokens)
         except BaseException:
             await asyncio.to_thread(journal.close,run,owner,account,"FAILED")
@@ -306,9 +325,43 @@ async def _run(owner,state):
         state["phase"] = terminal
 
 
+def _start_blockers(owner, account, market_phase):
+    """Read-only, redacted prerequisites; start() remains authoritative."""
+    if account is None:
+        return ["ACTIVE_ACCOUNT_REQUIRED"]
+    try:
+        if not _configured():
+            return ["CONFIGURATION_NOT_READY"]
+        cfg = _read_config(owner)
+        if str(cfg["account"]) != account:
+            return ["CONFIGURED_ACCOUNT_MISMATCH"]
+        current = _active_account(owner)
+        if current is None or str(current.id) != account:
+            return ["ACTIVE_ACCOUNT_CHANGED"]
+        if current.is_paper:
+            return ["LIVE_MARKET_DATA_ACCOUNT_REQUIRED"]
+        if not current.connected:
+            return ["BROKER_DISCONNECTED"]
+        if cfg.get("discovery", {}).get("source") == "kite":
+            if market_phase != "continuous":
+                return ["CONTINUOUS_MARKET_SESSION_REQUIRED"]
+        elif date.fromisoformat(cfg["settings"]["session_date"]) != datetime.now(IST).date():
+            return ["STALE_SESSION_CONFIGURATION"]
+    except (ValueError, KeyError, TypeError, OSError, AttributeError):
+        return ["CONFIGURATION_NOT_READY"]
+    return []
+
+
 def status(owner):
     state = _workers.get(owner)
     account = _active_account_id(owner)
+    market_phase = session_phase(datetime.now(IST), exchange="NFO")
+    lock = _locks.get(owner)
+    pending = _validations.get(owner)
+    transitioning = bool(lock and lock.locked())
+    validating = pending is not None and not pending.done()
+    transition_blockers = (["PAPER_WORKER_TRANSITION_IN_PROGRESS"] if transitioning
+                           else ["VALIDATION_IN_PROGRESS"] if validating else [])
     if state is None or account != state["account"]:
         # Do not reveal another account's runtime, even to the same owner.
         busy = state is not None and not state["task"].done()
@@ -316,33 +369,41 @@ def status(owner):
                 "mode":"PAPER","live_execution":False,
                 "configured":bool(account and not busy and _configured()),
                 "runtime":None,"capture":None,"run":None,
-                "account_scope":scope_key(owner,account)}
+                "account_scope":scope_key(owner,account), "market_phase":market_phase,
+                "transitioning":transitioning, "validating":validating,
+                "start_blockers":["PREVIOUS_ACCOUNT_WORKER_ACTIVE"] if busy else transition_blockers or _start_blockers(owner,account,market_phase)}
     return {"phase":state["phase"],"mode":"PAPER","live_execution":False,
             "configured":True,"run":state["run"],"error":state["error"],
-            "account_scope":scope_key(owner,account),
+            "account_scope":scope_key(owner,account), "market_phase":market_phase,
+            "transitioning":transitioning, "validating":validating,
+            "start_blockers":["PAPER_WORKER_ACTIVE"] if not state["task"].done() else transition_blockers or _start_blockers(owner,account,market_phase),
             "runtime":state["runtime"].status(),
             "capture":ticker.apex_capture_status(owner,state["account"])}
 
 
 async def report(owner):
-    empty = {"recent_events":[],"recorded_frames":None}
     account = _active_account_id(owner)
+    empty = {"recent_events":[],"recorded_frames":None,"account_scope":scope_key(owner,account)}
     if account is None:
-        return empty
+        return {**empty,"history_state":"ACTIVE_ACCOUNT_REQUIRED"}
     state = _workers.get(owner)
     if state is not None and state["account"] == account:
         journal, run = state["journal"], state["run"]
     else:
         path = _apex_env("DB")
         if not path or not Path(path).is_file():
-            return empty
-        journal = await asyncio.to_thread(Journal,path)
+            return {**empty,"history_state":"JOURNAL_UNAVAILABLE"}
+        journal = await asyncio.to_thread(ReadOnlyJournal,path)
         run = await asyncio.to_thread(journal.latest,owner,account)
         if run is None:
-            return empty
+            if _active_account_id(owner) != account:
+                return {"recent_events":[],"recorded_frames":None,"account_scope":None,"history_state":"ACCOUNT_CHANGED"}
+            return {**empty,"history_state":"NO_RECORDED_RUN"}
     result = await asyncio.to_thread(journal.report,run,owner,account)
     # Account selection can change while the asynchronous SQLite read runs.
-    return result if _active_account_id(owner) == account else empty
+    if _active_account_id(owner) != account:
+        return {"recent_events":[],"recorded_frames":None,"account_scope":None,"history_state":"ACCOUNT_CHANGED"}
+    return {**result,"account_scope":scope_key(owner,account),"history_state":"RECORDED_RUN"}
 
 
 async def validation(owner):

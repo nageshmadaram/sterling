@@ -1,5 +1,6 @@
 """Authenticated Sterling Apex paper control. No live execution endpoint."""
-from fastapi import APIRouter, Depends, HTTPException
+import sqlite3
+from fastapi import APIRouter, Depends, HTTPException, Response
 from app.core.auth import UserContext, require_admin
 from app.services import apex_worker as worker
 
@@ -13,13 +14,19 @@ def owner(user):
 
 
 @_paper_routes.get("/status")
-async def status(user: UserContext = Depends(require_admin)):
+async def status(response: Response, user: UserContext = Depends(require_admin)):
+    response.headers['Cache-Control'] = 'no-store, private'
     return worker.status(owner(user))
 
 
 @_paper_routes.get("/report")
-async def report(user: UserContext = Depends(require_admin)):
-    return await worker.report(owner(user))
+async def report(response: Response, user: UserContext = Depends(require_admin)):
+    response.headers['Cache-Control'] = 'no-store, private'
+    try:
+        return await worker.report(owner(user))
+    except (sqlite3.Error, OSError, ValueError, KeyError, TypeError) as exc:
+        raise HTTPException(503, detail="Apex recorded evidence is temporarily unavailable",
+                            headers={"Cache-Control":"no-store, private"}) from exc
 
 
 @_paper_routes.post("/validation")
@@ -32,7 +39,21 @@ async def start(user: UserContext = Depends(require_admin)):
     try:
         return await worker.start(owner(user))
     except (ValueError, KeyError, TypeError, OSError) as e:
-        raise HTTPException(409,detail="Apex configuration, account or feed is not ready") from e
+        # Only fixed, reviewed messages are public. Never expose raw config
+        # values, broker responses, paths or exception internals.
+        reasons = {
+            "Apex validation is still running":"Research validation is still running.",
+            "Apex already running":"A paper worker is already running.",
+            "Apex live discovery requires continuous market session":"Wait for the continuous market session.",
+            "Interrupted Apex run requires operator reconciliation before restart":"An interrupted paper run requires operator reconciliation.",
+            "Unresolved Apex exposure requires operator reconciliation":"Unresolved paper exposure requires operator reconciliation.",
+            "Previous Apex run requires operator reconciliation":"The previous paper run requires operator reconciliation.",
+            "Apex allows one paper run per account per session":"A paper run already exists for this account and session.",
+            "instrument universe is not current for this session":"The instrument universe is out of date.",
+            "Apex active account changed before capture start":"The active broker account changed before capture started.",
+        }
+        detail = reasons.get(str(e),"Apex configuration, account or feed is not ready") if isinstance(e,ValueError) else "Apex configuration, account or feed is not ready"
+        raise HTTPException(409,detail=detail,headers={"Cache-Control":"no-store, private"}) from e
 
 
 @_paper_routes.post("/stop")

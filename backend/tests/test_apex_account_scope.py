@@ -19,7 +19,7 @@ def test_report_does_not_return_old_account_worker(monkeypatch):
     monkeypatch.setattr(worker,"_active_account_id",lambda owner:"new")
     monkeypatch.setattr(worker,"_apex_env",lambda suffix:None)
     result = asyncio.run(worker.report("u"))
-    assert result == {"recent_events":[],"recorded_frames":None}
+    assert result == {"recent_events":[],"recorded_frames":None,"account_scope":worker.scope_key("u","new"),"history_state":"JOURNAL_UNAVAILABLE"}
 
 
 def test_report_discards_result_if_active_account_changes_during_read(monkeypatch):
@@ -31,7 +31,7 @@ def test_report_discards_result_if_active_account_changes_during_read(monkeypatc
     monkeypatch.setattr(worker,"_active_account_id",lambda owner:active[0])
     monkeypatch.setattr(worker,"_workers",{"u":{"account":"old","run":"r",
         "journal":NS(report=report)}})
-    assert asyncio.run(worker.report("u")) == {"recent_events":[],"recorded_frames":None}
+    assert asyncio.run(worker.report("u")) == {"recent_events":[],"recorded_frames":None,"account_scope":None,"history_state":"ACCOUNT_CHANGED"}
 
 
 def test_validation_discards_result_after_active_account_switch(monkeypatch):
@@ -132,4 +132,92 @@ def test_stop_waits_for_start_and_request_cancellation_does_not_cancel_worker(mo
         finally:
             finish.set()
             await task
+    asyncio.run(exercise())
+
+
+def test_report_attaches_authoritative_account_scope(monkeypatch):
+    monkeypatch.setattr(worker,"_active_account_id",lambda owner:"a")
+    monkeypatch.setattr(worker,"_workers",{"u":{"account":"a","run":"r",
+        "journal":NS(report=lambda *args:{"run":"r","recent_events":[]})}})
+    result = asyncio.run(worker.report("u"))
+    assert result["account_scope"] == worker.scope_key("u","a")
+
+
+def test_status_reports_market_phase_without_starting_worker(monkeypatch):
+    monkeypatch.setattr(worker,"_workers",{})
+    monkeypatch.setattr(worker,"_active_account_id",lambda owner:None)
+    monkeypatch.setattr(worker,"session_phase",lambda *args,**kwargs:"closed")
+    result = worker.status("u")
+    assert result["phase"] == "IDLE" and result["market_phase"] == "closed"
+    assert result["runtime"] is None and not result["configured"]
+
+
+def test_start_blockers_are_redacted_and_distinguish_broker_market_and_configuration(monkeypatch):
+    monkeypatch.setattr(worker,"_configured",lambda:True)
+    monkeypatch.setattr(worker,"_read_config",lambda owner:{"account":"a","discovery":{"source":"kite"}})
+    monkeypatch.setattr(worker,"_active_account",lambda owner:NS(id="a",is_paper=False,connected=False))
+    assert worker._start_blockers("u","a","closed") == ["BROKER_DISCONNECTED"]
+    monkeypatch.setattr(worker,"_active_account",lambda owner:NS(id="a",is_paper=False,connected=True))
+    assert worker._start_blockers("u","a","closed") == ["CONTINUOUS_MARKET_SESSION_REQUIRED"]
+    assert worker._start_blockers("u","a","continuous") == []
+    monkeypatch.setattr(worker,"_read_config",lambda owner:{"account":"different-private-account"})
+    assert worker._start_blockers("u","a","continuous") == ["CONFIGURED_ACCOUNT_MISMATCH"]
+
+
+def test_status_exposes_transition_and_validation_fences(monkeypatch):
+    monkeypatch.setattr(worker,"_workers",{})
+    monkeypatch.setattr(worker,"_locks",{})
+    monkeypatch.setattr(worker,"_validations",{})
+    monkeypatch.setattr(worker,"_active_account_id",lambda owner:"a")
+    monkeypatch.setattr(worker,"_start_blockers",lambda *args:[])
+    async def exercise():
+        async with worker._locks.setdefault("u",asyncio.Lock()):
+            status = worker.status("u")
+            assert status["transitioning"] and status["start_blockers"] == ["PAPER_WORKER_TRANSITION_IN_PROGRESS"]
+        pending = asyncio.get_running_loop().create_future()
+        worker._validations["u"] = pending
+        status = worker.status("u")
+        assert status["validating"] and status["start_blockers"] == ["VALIDATION_IN_PROGRESS"]
+        pending.cancel()
+    asyncio.run(exercise())
+
+
+def test_report_distinguishes_missing_account_journal_and_empty_history(monkeypatch,tmp_path):
+    from app.engines.apex.journal import Journal
+    monkeypatch.setattr(worker,"_workers",{})
+    monkeypatch.setattr(worker,"_active_account_id",lambda owner:None)
+    assert asyncio.run(worker.report("u"))["history_state"]=="ACTIVE_ACCOUNT_REQUIRED"
+    monkeypatch.setattr(worker,"_active_account_id",lambda owner:"a")
+    path = tmp_path/"empty.sqlite"
+    monkeypatch.setattr(worker,"_apex_env",lambda suffix:str(path))
+    assert asyncio.run(worker.report("u"))["history_state"]=="JOURNAL_UNAVAILABLE"
+    assert not path.exists()
+    Journal(path)
+    assert asyncio.run(worker.report("u"))["history_state"]=="NO_RECORDED_RUN"
+
+
+def test_cancelled_startup_journal_creation_finalizes_abandoned_run():
+    from threading import Event
+    import pytest
+    started, release = Event(), Event()
+    closed = []
+    def create(*args):
+        started.set()
+        if not release.wait(5):
+            raise AssertionError("creation was not released")
+        return "run"
+    journal=NS(create_run=create,close=lambda *args:closed.append(args))
+    async def exercise():
+        request=asyncio.create_task(worker._create_run_cancellation_safe(journal,"u","a",{}))
+        try:
+            assert await asyncio.to_thread(started.wait,5)
+            request.cancel()
+            await asyncio.sleep(0)
+            assert not request.done()
+            release.set()
+            with pytest.raises(asyncio.CancelledError):
+                await request
+            assert closed==[("run","u","a","FAILED")]
+        finally:
+            release.set()
     asyncio.run(exercise())

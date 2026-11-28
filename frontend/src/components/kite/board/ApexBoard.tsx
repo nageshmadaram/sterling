@@ -8,15 +8,17 @@ type PaperProbability = { plan_digest:string;source_fingerprint:string;last_evid
 type SessionCapital = {initial_inr:string;prior_net_inr:string;opening_inr:string;daily_loss_limit_inr:string;prior_sessions:number};
 type Runtime = { regime?:{window:number;observations:Record<string,number>}|null; session_capital?:SessionCapital|null; paper_probability?:PaperProbability|null; signals: number; rejected: number; active_paths: number; reserved_positions: number; net_inr: string; halted: boolean; admissions: number; last_sequence: number | null; policy?: { mode: string; protect_net_point: boolean; max_deceleration?: string | null }; ranking?: { window_ms: number; recent_candidates: {token:number;symbol:string;score:string;age_ms:number}[] } | null; diagnostics?: Record<string, number>; exit_reasons?: Record<string, number>; positions?: PaperPosition[] };
 type Capture = { started: boolean; connected?: boolean; dropped?: number; buffered?: number };
-type Status = { account_scope?:string|null; phase: string; mode: 'PAPER'; live_execution: false; configured: boolean; run: string | null; error?: string | null; runtime: Runtime | null; capture: Capture | null };
+type Status = { transitioning?:boolean; validating?:boolean; start_blockers?:string[]; market_phase?:string; account_scope?:string|null; phase: string; mode: 'PAPER'; live_execution: false; configured: boolean; run: string | null; error?: string | null; runtime: Runtime | null; capture: Capture | null };
 type Event = { kind: string; token: number; symbol?: string; signal_sequence: number; status?: string; reason?: string; entry?: string; exit?: string; entry_cap?: string; initial_stop?: string; target?: string; net_inr?: string | null };
 type Evidence = { signals: number; closed: number; no_fill: number; unresolved: number; one_point_closed: number; profitable_closed: number; net_observed_inr: string; observed_net_per_signal_inr: string | null; point_capture_lower: string | null; point_capture_upper: string | null; calibrated: false; live_eligible: false };
 type Provenance = { experiment_id: string; fingerprint: string; recorded_at_creation: boolean };
 type Coverage = { admitted_frames: number; unknown_admission: number; internal_sequence_gaps: number; complete_exchange_coverage: false };
-type Report = { recorded_frames: number | null; recent_events: Event[]; evidence?: Evidence; provenance?: Provenance | null; capture_coverage?: Coverage };
+type Report = { history_state?:string; run?:string; account_scope?:string|null; session_date?:string; last_signal_frame_ms?:number|null; recorded_frames: number | null; recent_events: Event[]; evidence?: Evidence; provenance?: Provenance | null; capture_coverage?: Coverage };
 type ValidationPortfolio = {label:string;original_signals:number;admissions:number;closed:number;unresolved:number;complete_net_inr:string|null;observed_net_inr:string;realized_drawdown_inr:string;sessions:number;zero_opportunity_sessions:number};
 type ValidationResult = {status:string;account_scope?:string;failures:string[];plan_digest?:string|null;experiment_fingerprint?:string|null;holdout_sessions?:string[];portfolios?:ValidationPortfolio[];capture_coverage?:{session:string;recorded_frames:number;admitted_frames:number;observed_disconnects:number|null;window_start?:string|null;entry_end?:string|null;window_end?:string|null;max_observed_gap_ms?:number|null;window_coverage_matched?:boolean|null}[]};
 const base = '/api/v1/apex';
+const denied = (error: unknown) => (error as {status?:number}|null)?.status === 403;
+const authFailed = (error: unknown) => denied(error) || (error as {status?:number}|null)?.status === 401;
 const confirmedNonfills = new Set(['entry_expired','entry_rejected','entry_stop_invalidated','entry_risk_increased']);
 const eventStatus = (e: Event) => e.status === 'NO_FILL' && !confirmedNonfills.has(e.reason ?? '') ? 'UNRESOLVED' : e.status ?? e.kind;
 const percent = (v: string | null) => v !== null && Number.isFinite(Number(v)) && Number(v) >= 0 && Number(v) <= 1 ? (Number(v)*100).toFixed(1)+'%' : '—';
@@ -24,14 +26,26 @@ const money = (value: string | null | undefined) => value == null ? '—' : Numb
 
 export function ApexBoard() {
   const qc = useQueryClient();
-  const status = useQuery({ queryKey: ['apex-status'], queryFn: () => api.get<Status>(base + '/status'), refetchInterval: 2000, retry: false });
-  const report = useQuery({ queryKey: ['apex-report'], queryFn: () => api.get<Report>(base + '/report'), refetchInterval: 5000, retry: false });
+  const status = useQuery({ queryKey: ['apex-status'], queryFn: ({signal}) => api.get<Status>(base + '/status',{signal}), refetchInterval: query => authFailed(query.state.error) ? false : 2000, retry: false, gcTime:0, refetchOnMount:'always', refetchOnWindowFocus: query => !authFailed(query.state.error), refetchOnReconnect: query => !authFailed(query.state.error) });
+  const report = useQuery({ queryKey: ['apex-report',status.data?.account_scope??null,status.data?.run??null], queryFn: ({signal}) => api.get<Report>(base + '/report',{signal}), enabled: status.isFetchedAfterMount && status.isSuccess && !!status.data?.account_scope && !authFailed(status.error), refetchInterval: query => authFailed(query.state.error) ? false : 5000, retry: false, gcTime:0, refetchOnMount:'always', refetchOnWindowFocus: query => !authFailed(query.state.error), refetchOnReconnect: query => !authFailed(query.state.error) });
   const control = useMutation({ mutationFn: (action: 'start' | 'stop') => api.post<Status>(base + '/' + action, {}), onSettled: () => { void qc.invalidateQueries({queryKey:['apex-status']}); void qc.invalidateQueries({queryKey:['apex-report']}); } });
-  const data = status.isError ? undefined : status.data;
   const validation = useMutation({mutationFn:()=>api.post<ValidationResult>(base+'/validation',{})});
+  const forbidden = denied(status.error) || denied(report.error) || denied(control.error) || denied(validation.error);
+  const unauthorized = [status.error,report.error,control.error,validation.error].some(authFailed);
+  const data = status.isError || unauthorized || !status.isFetchedAfterMount ? undefined : status.data;
+  const reportData = report.data;
+  const visibleReport = !report.isError && !unauthorized && report.isFetchedAfterMount && data?.account_scope && reportData && reportData.account_scope===data.account_scope && (!data.run || reportData.run===data.run) ? reportData : undefined;
   const validationResult = data?.account_scope && validation.data?.account_scope===data.account_scope ? validation.data : undefined;
   const rt = data?.runtime;
   const running = data?.phase === 'RUNNING';
+  const reportUnavailable = report.isError && !authFailed(report.error);
+  const startBlockers = data?.start_blockers ?? [];
+  const transitioning = data?.transitioning === true;
+  const validating = data?.validating === true;
+  const marketPhase = data?.market_phase;
+  const marketLabel = marketPhase==='closed'?'Closed':marketPhase==='continuous'?'Continuous session':marketPhase==='calendar_unknown'?'Calendar unavailable':marketPhase?marketPhase.replaceAll('_',' '):'Unknown';
+  const lastSignal = visibleReport?.last_signal_frame_ms;
+  const lastSignalLabel = typeof lastSignal==='number' && Number.isFinite(lastSignal) && Math.abs(lastSignal)<=8.64e15 ? new Date(lastSignal).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+' IST' : 'Unknown';
   const switchingAccount = data?.phase === 'ACCOUNT_CHANGED';
   const cards = [
     ['Net paper P&L', money(rt?.net_inr)],
@@ -39,7 +53,8 @@ export function ApexBoard() {
     ['Active paths', rt?.active_paths ?? '—'],
     ['Risk reservations', rt?.reserved_positions ?? '—'],
     ['Rejected', rt?.rejected ?? '—'],
-    ['Recorded frames', report.isError ? '—' : report.data?.recorded_frames ?? '—'],
+    ['Recorded frames', visibleReport?.recorded_frames ?? '—'],
+    ['Latest recorded run signals', visibleReport?.evidence?.signals ?? '—'],
   ];
   const cell: React.CSSProperties = { padding: '8px 6px', textAlign: 'left', borderBottom: '1px solid ' + k.border, verticalAlign: 'top' };
   return <section aria-label="Sterling Apex automated strategy" style={{height:'100%',overflow:'auto',padding:12,color:k.text,background:k.bg,fontSize:12}}>
@@ -47,16 +62,20 @@ export function ApexBoard() {
       <div><h2 style={{fontSize:18,margin:'0 0 5px'}}>Sterling Apex</h2><div style={{color:k.dim}}>Automated stock-option scalping · adaptive exits</div></div>
       <span style={{border:'1px solid '+k.border,padding:'5px 8px'}}>PAPER ONLY</span>
     </header>
-    <p role="status" style={{color:data?.error||rt?.halted?k.red:k.text}}>Engine: {status.isError?'Unavailable':data?.phase??'Loading'} · Feed: {data?.capture?.connected?'Connected':data?.capture?.started?'Disconnected':'Not active'} · Risk: {rt?rt.halted?'HALTED':'Monitoring':'Unknown'}</p>
+    <p role="status" style={{color:data?.error||rt?.halted?k.red:k.text}}>Engine: {forbidden?'Access restricted':unauthorized?'Sign-in required':status.isError?'Unavailable':transitioning?'Transition in progress':data?.phase??'Loading'} · Feed: {!data?'Unknown':data.capture?.connected?'Connected':data.capture?.started?'Disconnected':'Not active'} · Risk: {rt?rt.halted?'HALTED':'Monitoring':'Unknown'}</p>
+    <p style={{color:k.dim}}>Market: {marketLabel} · Latest recorded session: {visibleReport?.session_date??'Unknown'} · Last observed signal frame: {lastSignalLabel}</p>
     <div style={{display:'flex',gap:8,flexWrap:'wrap',marginBottom:12}}>
-      <button type="button" disabled={!data?.configured||running||switchingAccount||control.isPending||status.isError} onClick={()=>control.mutate('start')}>Start paper algo</button>
-      <button type="button" disabled={(!running&&!switchingAccount)||control.isPending} onClick={()=>control.mutate('stop')}>Stop &amp; finalize paper run</button>
-      <button type="button" onClick={()=>{void status.refetch();void report.refetch();}}>Refresh</button>
+      <button type="button" disabled={!data?.configured||startBlockers.length>0||running||switchingAccount||transitioning||validating||control.isPending||validation.isPending||status.isError} onClick={()=>control.mutate('start')}>Start paper algo</button>
+      <button type="button" disabled={(!running&&!switchingAccount&&!transitioning)||control.isPending} onClick={()=>control.mutate('stop')}>Stop &amp; finalize paper run</button>
+      <button type="button" disabled={control.isPending||validation.isPending} onClick={()=>{control.reset();if(authFailed(validation.error))validation.reset();void status.refetch().then(result=>{if(result.isSuccess)void qc.invalidateQueries({queryKey:['apex-report']});});}}>Refresh</button>
     </div>
     {switchingAccount&&<p role="alert">The active account changed. Stop the previous paper worker before starting another. Previous-account runtime details are hidden.</p>}
     {data&&!data.configured&&!switchingAccount&&<p>Server research configuration or active account is not ready.</p>}
+    {data&&!running&&!switchingAccount&&startBlockers.length>0&&<section aria-label="Paper worker prerequisites" style={{border:'1px solid '+k.border,padding:8,marginBottom:8}}><strong>Paper start prerequisites</strong><ul style={{margin:'6px 0',paddingInlineStart:18}}>{startBlockers.map(reason=><li key={reason}>{({ACTIVE_ACCOUNT_REQUIRED:'Select an active broker account',CONFIGURATION_NOT_READY:'Server research configuration missing or invalid',CONFIGURED_ACCOUNT_MISMATCH:'Active account does not match the server research configuration',ACTIVE_ACCOUNT_CHANGED:'Active account changed during inspection',LIVE_MARKET_DATA_ACCOUNT_REQUIRED:'A connected market-data broker account is required',BROKER_DISCONNECTED:'Broker account is disconnected',CONTINUOUS_MARKET_SESSION_REQUIRED:'Waiting for a continuous market session',STALE_SESSION_CONFIGURATION:'Server instrument/session configuration is out of date',PAPER_WORKER_ACTIVE:'An existing paper worker is still active',PAPER_WORKER_TRANSITION_IN_PROGRESS:'Worker startup or finalization is in progress',VALIDATION_IN_PROGRESS:'Research validation is in progress'} as Record<string,string>)[reason]??reason.replaceAll('_',' ')}</li>)}</ul></section>}
+    {data&&marketPhase==='closed'&&<p style={{color:k.dim}}>Market closed. No fresh continuous-session opportunity is expected.</p>}
     {data?.error&&<p role="alert">Worker error: {data.error}</p>}
-    {(status.isError||report.isError||control.isError)&&<p role="alert">Apex request failed: {String((control.error||status.error||report.error)?.message??'Unknown error')}</p>}
+    {reportUnavailable&&data&&<p style={{color:k.dim}}>Recorded evidence could not be retrieved. Current worker status is shown independently.</p>}
+    {forbidden?<p role="alert">Apex is restricted to administrators. Sign in with an authorized Sterling administrator account to view paper signals and diagnostics. Engine and feed status are unknown; no signal count has been established.</p>:unauthorized?<p role="alert">Your Sterling session is not authorized. Sign in again to retrieve paper telemetry.</p>:(status.isError||report.isError||control.isError)&&<p role="alert">Apex request failed: {String((control.error||status.error||report.error)?.message??'Unknown error')}</p>}
     <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(120px,1fr))',gap:8,marginBottom:12}}>
       {cards.map(([label,value])=><div key={label} style={{border:'1px solid '+k.border,padding:9,minWidth:0}}><div style={{color:k.dim,fontSize:11}}>{label}</div><strong style={{fontSize:16}}>{value}</strong></div>)}
     </div>
@@ -118,39 +137,39 @@ export function ApexBoard() {
       </div>)}
       <p style={{color:k.dim,marginBottom:0}}>Diagnostics count observations, not unique trades; one rejected observation may have multiple reasons. Desired protection is not a guaranteed fill.</p>
     </section>}
-    {!report.isError&&report.data?.evidence&&<section aria-label="Economic evidence" style={{border:'1px solid '+k.border,padding:10,marginBottom:12}}>
+    {visibleReport?.evidence&&<section aria-label="Economic evidence" style={{border:'1px solid '+k.border,padding:10,marginBottom:12}}>
       <h3 style={{fontSize:13,margin:'0 0 8px'}}>Economic evidence · uncalibrated</h3>
       <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(110px,1fr))',gap:8}}>
       {[
-        ['Closed',report.data.evidence.closed],['No fill',report.data.evidence.no_fill],
-        ['Unresolved',report.data.evidence.unresolved],['Captured ≥1 point',report.data.evidence.one_point_closed],
-        ['Net profitable',report.data.evidence.profitable_closed],
-        ['Observed net P&L',money(report.data.evidence.net_observed_inr)],
-        ['Net per signal',money(report.data.evidence.observed_net_per_signal_inr)],
-        ['Capture-rate bounds',percent(report.data.evidence.point_capture_lower)+' – '+percent(report.data.evidence.point_capture_upper)]
+        ['Closed',visibleReport.evidence.closed],['No fill',visibleReport.evidence.no_fill],
+        ['Unresolved',visibleReport.evidence.unresolved],['Captured ≥1 point',visibleReport.evidence.one_point_closed],
+        ['Net profitable',visibleReport.evidence.profitable_closed],
+        ['Observed net P&L',money(visibleReport.evidence.net_observed_inr)],
+        ['Net per signal',money(visibleReport.evidence.observed_net_per_signal_inr)],
+        ['Capture-rate bounds',percent(visibleReport.evidence.point_capture_lower)+' – '+percent(visibleReport.evidence.point_capture_upper)]
       ].map(([label,value])=><div key={label}><div style={{color:k.dim}}>{label}</div><strong>{value}</strong></div>)}
       </div><p style={{color:k.dim,marginBottom:0}}>Unresolved paths remain in the denominator; observed net P&amp;L excludes unknown outcomes. Capture-rate bounds are not confidence intervals. Live execution not eligible.</p>
     </section>}
-    {!report.isError&&report.data?.capture_coverage&&<section aria-label="Research integrity" style={{border:'1px solid '+k.border,padding:10,marginBottom:12}}>
+    {visibleReport?.capture_coverage&&<section aria-label="Research integrity" style={{border:'1px solid '+k.border,padding:10,marginBottom:12}}>
       <h3 style={{fontSize:13,margin:'0 0 8px'}}>Research integrity</h3>
       <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(100px,1fr))',gap:8}}>
         {[
-          ['Admitted frames',report.data.capture_coverage.admitted_frames],
-          ['Unknown admission',report.data.capture_coverage.unknown_admission],
-          ['Sequence gaps',report.data.capture_coverage.internal_sequence_gaps]
+          ['Admitted frames',visibleReport.capture_coverage.admitted_frames],
+          ['Unknown admission',visibleReport.capture_coverage.unknown_admission],
+          ['Sequence gaps',visibleReport.capture_coverage.internal_sequence_gaps]
         ].map(([label,value])=><div key={label}><div style={{color:k.dim}}>{label}</div><strong>{value}</strong></div>)}
       </div>
-      {report.data.provenance?<details style={{marginTop:8}}>
-        <summary>Experiment identity · {report.data.provenance.recorded_at_creation?'Recorded':'Reconstructed from legacy configuration'}</summary>
-        <p style={{overflowWrap:'anywhere'}}>Experiment: {report.data.provenance.experiment_id}</p>
-        <code style={{overflowWrap:'anywhere'}}>{report.data.provenance.fingerprint}</code>
+      {visibleReport.provenance?<details style={{marginTop:8}}>
+        <summary>Experiment identity · {visibleReport.provenance.recorded_at_creation?'Recorded':'Reconstructed from legacy configuration'}</summary>
+        <p style={{overflowWrap:'anywhere'}}>Experiment: {visibleReport.provenance.experiment_id}</p>
+        <code style={{overflowWrap:'anywhere'}}>{visibleReport.provenance.fingerprint}</code>
       </details>:<p style={{color:k.dim}}>No declared experiment identity.</p>}
       <p style={{color:k.dim,marginBottom:0}}>Configuration identity does not prove code identity or complete exchange coverage.</p>
     </section>}
     <section aria-label="Frozen research validation" style={{border:'1px solid '+k.border,padding:10,marginBottom:12}}>
       <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,flexWrap:'wrap'}}>
         <h3 style={{fontSize:13,margin:0}}>Research command center · offline comparison</h3>
-        <button type="button" disabled={!data?.account_scope||running||switchingAccount||control.isPending||validation.isPending||status.isError} onClick={()=>validation.mutate()}>{validation.isPending?'Evaluating…':'Evaluate frozen plan'}</button>
+        <button type="button" disabled={!data?.account_scope||running||switchingAccount||transitioning||validating||control.isPending||validation.isPending||status.isError} onClick={()=>validation.mutate()}>{validation.isPending?'Evaluating…':'Evaluate frozen plan'}</button>
       </div>
       <p style={{color:k.dim}}>Uses the server-declared plan and closed account-scoped runs. Stop the worker before evaluation. No model activation or order submission.</p>
       {validation.isError&&<p role="alert">Validation request failed. No result established.</p>}
@@ -167,13 +186,14 @@ export function ApexBoard() {
         {validationResult.plan_digest&&<details><summary>Frozen plan and experiment provenance</summary><p style={{overflowWrap:'anywhere'}}>{validationResult.plan_digest}</p><p style={{overflowWrap:'anywhere'}}>{validationResult.experiment_fingerprint}</p></details>}
         <p style={{color:k.dim}}>A descriptive pass is not calibrated probability, proof of profitability, or live eligibility. Incomplete net is displayed as unavailable, not zero.</p>
       </div>}
-      {!validationResult&&!validation.isPending&&!validation.isError&&<p style={{color:k.dim}}>No validation result for the current account.</p>}
+      {!forbidden&&!validationResult&&!validation.isPending&&!validation.isError&&<p style={{color:k.dim}}>No validation result for the current account.</p>}
     </section>
     <h3 style={{fontSize:13,margin:'12px 0 5px'}}>Decision &amp; execution journal</h3>
     <div style={{overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse',whiteSpace:'nowrap',fontSize:11}}><thead><tr>{['Instrument','Event','Entry / cap','Exit / target','Net P&L','Reason'].map(x=><th key={x} scope="col" style={cell}>{x}</th>)}</tr></thead><tbody>
-      {!report.isError&&report.data?.recent_events.map((e,i)=><tr key={e.kind+':'+e.signal_sequence+':'+e.token+':'+i}><td style={cell}>{e.symbol??e.token}</td><td style={cell}>{eventStatus(e)}</td><td style={cell}>{e.entry??e.entry_cap??'—'}</td><td style={cell}>{e.exit??e.target??'—'}</td><td style={cell}>{money(e.net_inr)}</td><td style={cell}>{e.reason??'—'}</td></tr>)}
+      {visibleReport?.recent_events.map((e,i)=><tr key={e.kind+':'+e.signal_sequence+':'+e.token+':'+i}><td style={cell}>{e.symbol??e.token}</td><td style={cell}>{eventStatus(e)}</td><td style={cell}>{e.entry??e.entry_cap??'—'}</td><td style={cell}>{e.exit??e.target??'—'}</td><td style={cell}>{money(e.net_inr)}</td><td style={cell}>{e.reason??'—'}</td></tr>)}
     </tbody></table></div>
-    {!report.isError&&!report.data?.recent_events.length&&<p style={{color:k.dim}}>No recorded decisions yet.</p>}
+    {visibleReport&&!visibleReport.recent_events.length&&<p style={{color:k.dim}}>{visibleReport.history_state==='JOURNAL_UNAVAILABLE'?'Research journal unavailable. No historical signal count established.':visibleReport.history_state==='NO_RECORDED_RUN'?'No recorded paper run for the active account.':visibleReport.recorded_frames===null?'Recorded evidence unavailable.':'No recorded decisions in this run.'}</p>}
+    {!visibleReport&&<p style={{color:k.dim}}>{data&&!data.account_scope?'Select an active broker account to inspect its journal.':report.isFetching?'Retrieving recorded decisions…':'Decision journal unavailable until an authorized, matching report is retrieved.'}</p>}
     <p style={{color:k.dim,fontSize:11,lineHeight:1.5}}>One premium point is a research milestone, not a guaranteed fill or profit ceiling. Results include modeled costs and latency; live order submission is unavailable.</p>
   </section>;
 }

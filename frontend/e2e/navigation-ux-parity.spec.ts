@@ -45,6 +45,9 @@ for(const width of [375,390,430,1280,1600,1920]){
     expect(await trigger.evaluate(node=>Boolean(node.compareDocumentPosition(
       document.querySelector('.st-header-brand-text')!)&Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
     await expect(header.locator('.st-brand-mark')).toHaveCount(0);
+    await expect(header.locator('.workspace-identity-separator')).toBeVisible();
+    await expect(header.getByTestId('workspace-active-name')).toHaveText('Arc');
+    expect((await trigger.boundingBox())!.x).toBeLessThan((await header.locator('.st-header-brand-text').boundingBox())!.x);
 
     if(width<=430){
       await trigger.click();
@@ -136,16 +139,19 @@ for(const width of [390,1440]){
     await page.goto('/kite?page=pcr');
     await expect(page.locator('html')).toHaveAttribute('data-startup','ready',{timeout:30000});
     const header=page.locator('.sterling-header-row');
-    // Compact mobile actions own the Classic drawer; the desktop header keeps its trigger.
+    // Both compact and desktop Classic place their one drawer trigger before the brand.
     const trigger=page.getByRole('button',{name:'Open navigation',exact:true});
     await expect(trigger).toHaveCount(1);
     await expect(trigger).toBeVisible();
     await expect(header.getByRole('button',{name:'SterlingHQ choose workspace'})).toBeVisible();
-    if(width===1440){
-      expect(await trigger.evaluate(node=>Boolean(node.compareDocumentPosition(
-        document.querySelector('.sterling-header-row .workspace-wordmark')!)&
-        Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
-    }
+    const brand=header.locator('.workspace-wordmark');
+    expect(await trigger.evaluate(node=>Boolean(node.compareDocumentPosition(
+      document.querySelector('.sterling-header-row .workspace-wordmark')!)&
+      Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
+    expect((await trigger.boundingBox())!.x).toBeLessThan((await brand.boundingBox())!.x);
+    const separator=header.locator('.workspace-identity-separator');
+    await expect(separator).toBeVisible();
+    expect((await separator.boundingBox())!.x).toBeGreaterThanOrEqual((await brand.boundingBox())!.x+(await brand.boundingBox())!.width-1);
     const desk=page.locator('.kite-pcr .kp-head');
     await expect(desk).toBeVisible();
     await expect(desk.locator('.kp-desk-route .sx-route-breadcrumb')).toContainText('Home');
