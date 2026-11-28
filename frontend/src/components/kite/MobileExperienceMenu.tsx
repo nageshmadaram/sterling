@@ -14,11 +14,12 @@ const pages=NAV_OPTIONS.map(([id,label])=>({id,label}));
 /** The classic mobile header has one account owner and an independent left
  * navigation drawer. This avoids passing pages as AccountMenu children, which
  * previously disabled its unified mobile account overview. */
-export function MobileExperienceMenu({activeNav,onNavClick,onSearch}:{
+export function MobileExperienceMenu({activeNav,onNavClick,onSearch,navigationInHeader=false}:{
   activeNav:NavItem;
   onNavClick:(nav:NavItem)=>boolean|void;
   userName?:string;tools?:Array<{id:NavItem;label:string}>;
   onSearch?:()=>void;
+  navigationInHeader?:boolean;
 }){
   const options=useExperienceOptions(s=>s.options);
   const preset=useAppearance(s=>s.settings.preset);
@@ -33,7 +34,7 @@ export function MobileExperienceMenu({activeNav,onNavClick,onSearch}:{
   const active=pagesEligible.some(item=>item.id===activeNav);
   return host?createPortal(
     <div className="sterling-mobile-controls">
-      {!hasShellDrawer&&<ClassicMobileNavigation activeNav={activeNav} onNavClick={onNavClick} onSearch={onSearch}/>}
+      {!hasShellDrawer&&!navigationInHeader&&<ClassicMobileNavigation activeNav={activeNav} onNavClick={onNavClick} onSearch={onSearch}/>}
       <button type="button" className="sterling-mobile-search" aria-label="Search watchlist"
         onClick={onSearch||(()=>window.dispatchEvent(new Event('kite-open-watchlist-search')))}>⌕</button>
       <AccountMenu showEurope/>
