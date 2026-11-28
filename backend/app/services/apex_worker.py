@@ -366,23 +366,23 @@ async def report(owner):
     account = _active_account_id(owner)
     empty = {"recent_events":[],"recorded_frames":None,"account_scope":scope_key(owner,account)}
     if account is None:
-        return empty
+        return {**empty,"history_state":"ACTIVE_ACCOUNT_REQUIRED"}
     state = _workers.get(owner)
     if state is not None and state["account"] == account:
         journal, run = state["journal"], state["run"]
     else:
         path = _apex_env("DB")
         if not path or not Path(path).is_file():
-            return empty
+            return {**empty,"history_state":"JOURNAL_UNAVAILABLE"}
         journal = await asyncio.to_thread(ReadOnlyJournal,path)
         run = await asyncio.to_thread(journal.latest,owner,account)
         if run is None:
-            return empty
+            return {**empty,"history_state":"NO_RECORDED_RUN"}
     result = await asyncio.to_thread(journal.report,run,owner,account)
     # Account selection can change while the asynchronous SQLite read runs.
     if _active_account_id(owner) != account:
-        return {"recent_events":[],"recorded_frames":None,"account_scope":None}
-    return {**result,"account_scope":scope_key(owner,account)}
+        return {"recent_events":[],"recorded_frames":None,"account_scope":None,"history_state":"ACCOUNT_CHANGED"}
+    return {**result,"account_scope":scope_key(owner,account),"history_state":"RECORDED_RUN"}
 
 
 async def validation(owner):
