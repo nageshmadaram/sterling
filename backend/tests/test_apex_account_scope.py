@@ -162,3 +162,21 @@ def test_start_blockers_are_redacted_and_distinguish_broker_market_and_configura
     assert worker._start_blockers("u","a","continuous") == []
     monkeypatch.setattr(worker,"_read_config",lambda owner:{"account":"different-private-account"})
     assert worker._start_blockers("u","a","continuous") == ["CONFIGURED_ACCOUNT_MISMATCH"]
+
+
+def test_status_exposes_transition_and_validation_fences(monkeypatch):
+    monkeypatch.setattr(worker,"_workers",{})
+    monkeypatch.setattr(worker,"_locks",{})
+    monkeypatch.setattr(worker,"_validations",{})
+    monkeypatch.setattr(worker,"_active_account_id",lambda owner:"a")
+    monkeypatch.setattr(worker,"_start_blockers",lambda *args:[])
+    async def exercise():
+        async with worker._locks.setdefault("u",asyncio.Lock()):
+            status = worker.status("u")
+            assert status["transitioning"] and status["start_blockers"] == ["PAPER_WORKER_TRANSITION_IN_PROGRESS"]
+        pending = asyncio.get_running_loop().create_future()
+        worker._validations["u"] = pending
+        status = worker.status("u")
+        assert status["validating"] and status["start_blockers"] == ["VALIDATION_IN_PROGRESS"]
+        pending.cancel()
+    asyncio.run(exercise())
