@@ -75,7 +75,7 @@ for(const width of [390,1440])for(const preset of ['light','dark','grey','stella
 });
 for(const viewport of [{width:390,height:844},{width:900,height:900},{width:1440,height:900},{width:844,height:390}])for(const scheme of ['light','dark'] as const)test(`Embedded TV Explore access and player clearance ${scheme} ${viewport.width}`,async({page})=>{
  await page.setViewportSize(viewport);const frame=await openPlayer(page,'tv');await page.locator('#player').evaluate((el,scheme)=>(el as HTMLIFrameElement).contentWindow!.postMessage({type:'sterling.tv.command',action:'appearance',value:scheme},'*'),scheme);await expect(frame.locator('html')).toHaveAttribute('data-color-scheme',scheme);
- await expect(frame.locator('.sd-discovery-nav [data-discovery-open]')).toBeVisible();await frame.locator('.sd-discovery-nav [data-discovery-open]').click();const explore=frame.locator('#tv-explore');await expect(explore).toBeVisible();await expect(explore.locator('input')).toBeHidden();await chooseCountry(explore,'India','in');await expect(explore.locator('.sd-detail-head h3')).toHaveText('India');
+ await expect(frame.locator('.sd-discovery-nav [data-discovery-open]')).toBeVisible();await frame.locator('.sd-discovery-nav [data-discovery-open]').click();const explore=frame.locator('#tv-explore');await expect(explore).toBeVisible();await expect(explore.locator('input')).toBeHidden();await expect(explore.locator('[data-explore-start]')).toHaveCount(0);await expect(explore.getByRole('button',{name:'Search map',exact:true})).toHaveCount(1);await chooseCountry(explore,'India','in');await expect(explore.locator('.sd-detail-head h3')).toHaveText('India');
  const clearance=await explore.evaluate(el=>{const r=el.getBoundingClientRect();const mini=document.querySelector('#tv-mobile-mini')!.getBoundingClientRect();return {bottom:r.bottom,limit:mini.width&&mini.height?mini.top:innerHeight};});expect(clearance.bottom).toBeLessThanOrEqual(clearance.limit-5);
  await page.screenshot({path:`test-results/media/tv-workbench-${scheme}-${viewport.width}.png`});
  await frame.locator('.sd-discovery-nav [data-discovery-route=telugu]').click();await expect(explore).toBeHidden();
@@ -152,12 +152,11 @@ test('Search remains available without graphics acceleration',async({page})=>{
  await page.addInitScript(()=>{HTMLCanvasElement.prototype.getContext=(()=>null) as any;});await page.emulateMedia({reducedMotion:'reduce'});const frame=await openPlayer(page,'radio');await frame.locator('#sp-mchip-discover').click();const explore=frame.locator('#radio-explore');await expect(explore.locator('.sd-earth-unavailable')).toBeVisible();await chooseCountry(explore,'India','in');await expect(explore.locator('.sd-detail-head h3')).toHaveText('India');
 });
 
-// The empty-state prompt and persistent toolbar both open search. Returning
-// focus to the first matching node fails once the prompt is hidden by results.
+// The persistent map-search toolbar remains the only opener after country selection.
 test('Map search Escape returns to its visible toolbar after choosing a country',async({page})=>{
  await page.setViewportSize({width:390,height:844});const frame=await openPlayer(page,'radio');
  await frame.locator('#sp-mchip-discover').click();const explore=frame.locator('#radio-explore');
- await chooseCountry(explore,'India','in');await expect(explore.locator('[data-explore-start]')).toBeHidden();
+ await chooseCountry(explore,'India','in');await expect(explore.locator('[data-explore-start]')).toHaveCount(0);
  const trigger=explore.getByRole('button',{name:'Search map',exact:true});await trigger.click();
  const input=explore.getByRole('combobox',{name:/Search countries/});await expect(input).toBeFocused();
  await expect(trigger).toHaveAttribute('aria-expanded','true');await input.press('Escape');
