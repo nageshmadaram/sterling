@@ -119,6 +119,13 @@ REQUIRED_ARTIFACTS: Final[tuple[RequiredArtifact, ...]] = (
         required_before_live=False,
     ),
     RequiredArtifact(
+        "snapback_live_positions", ArtifactKind.DATABASE,
+        _env_path("STERLING_SNAPBACK_LIVE_DB",
+                  lambda r: r / "data/snapback/live_positions.db"),
+        "durable Snapback option and hedge positions, protection and exit history",
+        required_before_live=bool((os.environ.get("STERLING_SNAPBACK_LIVE_DB") or "").strip()),
+    ),
+    RequiredArtifact(
         "execution_intent_journal", ArtifactKind.DATABASE,
         _env_path("STERLING_INTENT_DB", lambda r: r / "data/intents.db"),
         "the pre-submit durable intent ledger used to distinguish unsent from "
