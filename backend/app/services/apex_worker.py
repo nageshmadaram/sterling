@@ -168,6 +168,22 @@ def _active_account_id(owner):
     return str(account.id) if account is not None else None
 
 
+async def _create_run_cancellation_safe(journal, owner, account, cfg):
+    """Keep the startup fence while a non-cancellable SQLite write settles."""
+    creation = asyncio.create_task(asyncio.to_thread(journal.create_run,owner,account,cfg))
+    try:
+        return await asyncio.shield(creation)
+    except asyncio.CancelledError:
+        # Cancelling the HTTP coroutine does not cancel the thread. If it
+        # committed, mark the abandoned startup failed before releasing the lock.
+        try:
+            run = await asyncio.shield(creation)
+            await asyncio.to_thread(journal.close,run,owner,account,"FAILED")
+        except Exception:
+            pass  # A durable OPEN run remains fenced by recovery.
+        raise
+
+
 async def start(owner):
     async with _locks.setdefault(owner,asyncio.Lock()):
         pending = _validations.get(owner)
@@ -210,13 +226,16 @@ async def start(owner):
         window = parse_window(cfg.get("research_capture_window"))
         if window is not None:
             window.check_start(rt.s.session_date,datetime.now(IST))
-        run = await asyncio.to_thread(journal.create_run,owner,account,cfg)
+        run = await _create_run_cancellation_safe(journal,owner,account,cfg)
         tokens = sorted(set(rt.contracts)|set(rt.stocks.values()))
         try:
             evidence = await asyncio.to_thread(journal.session_capital,run,owner,account)
             rt.risk = Risk(Decimal(evidence["opening_inr"]),Decimal(evidence["daily_loss_limit_inr"]),
                            rt.risk.max_trades,rt.risk.max_positions)
             rt.session_capital_evidence = evidence
+            current = _active_account(owner)
+            if current is None or str(current.id) != account or not current.connected or current.is_paper:
+                raise ValueError("Apex active account changed before capture start")
             await ticker.start_apex_capture(owner,account,tokens)
         except BaseException:
             await asyncio.to_thread(journal.close,run,owner,account,"FAILED")
@@ -377,6 +396,8 @@ async def report(owner):
         journal = await asyncio.to_thread(ReadOnlyJournal,path)
         run = await asyncio.to_thread(journal.latest,owner,account)
         if run is None:
+            if _active_account_id(owner) != account:
+                return {"recent_events":[],"recorded_frames":None,"account_scope":None,"history_state":"ACCOUNT_CHANGED"}
             return {**empty,"history_state":"NO_RECORDED_RUN"}
     result = await asyncio.to_thread(journal.report,run,owner,account)
     # Account selection can change while the asynchronous SQLite read runs.
