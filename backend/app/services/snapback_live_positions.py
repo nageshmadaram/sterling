@@ -241,10 +241,21 @@ def _now_ms() -> int:
 class LivePositionStore:
     def __init__(self, path: Optional[Path | str] = None) -> None:
         self.path = Path(path) if path else db_path()
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self._init()
+        from app.services import db
+        if db.maintenance_readonly():
+            conn = self._connect()
+            try:
+                conn.execute("SELECT 1 FROM snapback_live_positions LIMIT 1").fetchone()
+            finally:
+                conn.close()
+        else:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            self._init()
 
     def _connect(self) -> sqlite3.Connection:
+        from app.services import db
+        if db.maintenance_readonly():
+            return db.open_existing_readonly(self.path)
         conn = sqlite3.connect(str(self.path), timeout=15.0, isolation_level=None)
         conn.row_factory = sqlite3.Row
         conn.execute("PRAGMA journal_mode=WAL")
