@@ -150,3 +150,15 @@ def test_status_reports_market_phase_without_starting_worker(monkeypatch):
     result = worker.status("u")
     assert result["phase"] == "IDLE" and result["market_phase"] == "closed"
     assert result["runtime"] is None and not result["configured"]
+
+
+def test_start_blockers_are_redacted_and_distinguish_broker_market_and_configuration(monkeypatch):
+    monkeypatch.setattr(worker,"_configured",lambda:True)
+    monkeypatch.setattr(worker,"_read_config",lambda owner:{"account":"a","discovery":{"source":"kite"}})
+    monkeypatch.setattr(worker,"_active_account",lambda owner:NS(id="a",is_paper=False,connected=False))
+    assert worker._start_blockers("u","a","closed") == ["BROKER_DISCONNECTED"]
+    monkeypatch.setattr(worker,"_active_account",lambda owner:NS(id="a",is_paper=False,connected=True))
+    assert worker._start_blockers("u","a","closed") == ["CONTINUOUS_MARKET_SESSION_REQUIRED"]
+    assert worker._start_blockers("u","a","continuous") == []
+    monkeypatch.setattr(worker,"_read_config",lambda owner:{"account":"different-private-account"})
+    assert worker._start_blockers("u","a","continuous") == ["CONFIGURED_ACCOUNT_MISMATCH"]
