@@ -1011,7 +1011,9 @@ Delivery status: Isolated source repair candidate; not yet merged or deployed. L
   "validation": [
     "GitHub inventory: main dc6092c5ca445831244ddec4b9dad3c6cb1f44fb; zero open PRs at audit time; dev synchronized. Existing operator evidence reports 757 refs, 360 unique pending tips, 11 dirty worktrees.",
     "Confirmed existing current-source fixes for quota handling, PCR styling, Kite IP link and keep-awake; no claim that all candidates are reconciled.",
-    "Host runner execution and integrated regression/deployment remain unverified."
+    "Host runner execution and integrated regression/deployment remain unverified.",
+    "Operator executed initial section fixtures: five passed. Branch simulation finished 360/360: 337 conflicts, 15 no-ops, four latest-section reviews, three scope reviews, one history review; no candidate staged. Eleven dirty worktrees and five inspected stashes remain open.",
+    "Added per-path exact blob deduplication, compatible variant merging, competing variant review, isolated index and compact ledger; seven core merge-primitive checks passed in a separate local Git harness. Full patch runner and its fixture suite remain pending on host."
   ],
   "reconciliation": "Find or create the live Sterling To-do, save exact candidate ledger, PR and remaining decisions, read back the ID, and reconcile when access returns."
 }
@@ -1026,3 +1028,14 @@ Why it matters: Branch-only releases and duplicate histories previously restored
 Verification: 1. Run the reconciliation runner against the isolated audit evidence. 2. Inspect candidate and conflict ledger. 3. Verify canonical regressions and safety before authorized release.
 Validation: Existing repository inventory and focused source comparisons verified; runner host execution and integration acceptance pending.
 Delivery status: Isolated reconciliation tooling and policy; no production source or runtime changes; live tracker unavailable.
+
+
+Todo ID: pending:canonical-section-reconciliation-20261128
+Tracking status: unavailable
+Tracking record: docs/ai/pending-tracking-updates.md
+User summary: Recover independent changes from historical branches without replacing newer valid fixes.
+User detail: Detect exact blob duplicates, reconcile paths independently, combine compatible variants, hold ambiguous overlaps, and preserve all local work.
+Why it matters: Whole-branch conflicts prevented all 360 candidates from yielding a staged change, even when independent fixes may exist.
+Verification: 1. Run both focused fixture suites. 2. Run the pinned patch reconciler against the existing isolated audit. 3. Inspect eligible changes and held alternatives. 4. Reconcile local changes and validate before merging or deploying.
+Validation: Five initial host fixture tests passed; 360 branch simulations completed, with 337 conflicts and no staged changes. Seven local merge-primitive assertions passed; full new patch runner and integration remain unexecuted.
+Delivery status: Draft PR #896; tooling only, no canonical source integration or new production deployment. Live tracker unavailable.
