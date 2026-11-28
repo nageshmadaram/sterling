@@ -1017,7 +1017,8 @@ Delivery status: Isolated source repair candidate; not yet merged or deployed. L
     "Operator patch reconciliation completed: 12 fixture tests passed, 360 branch tips, 862 paths, 2635 variants, 37 PRESENT, 8 ELIGIBLE_UNVALIDATED, 816 REVIEW_REQUIRED, 1 COMPETING_VARIANTS_REVIEW. Local-only candidate c757c567931f0bd4fe0d8d02a26e2cd4cea2a380 with 74 insertions/19 deletions. No application changes published.",
     "Added exact first-parent main path/blob/mode witnesses with strict post-fork ancestry and remote provenance, explicit broker-state hook review, and six new fixtures. Exact host execution pending. Eleven dirty worktrees and five inspected stashes remain open.",
     "Host canonical history pass: all 18 fixtures passed; 1,518 historical variants accounted for; 275 historical-only, 29 present, 11 unvalidated eligible and 547 review paths. Candidate 4468fac229f1a0979c4488dc4db1e192c8eaa5c6; whitespace passed. Actual diff local-only.",
-    "Confirmed malformed duplicate body selector in frontend/media/discovery.css from previous reconciliation. Replaced exact rule and added focused media fixture; standalone exports do not contain that malformed rule. Source only; fixture unexecuted."
+    "Confirmed malformed duplicate body selector in frontend/media/discovery.css from previous reconciliation. Replaced exact rule and added focused media fixture; standalone exports do not contain that malformed rule. Source only; fixture unexecuted.",
+    "Published candidate integration/canonical-recovered-20261128 at 4468fac229f1a0979c4488dc4db1e192c8eaa5c6 inspected against main. Retained/adapted rail-explore-regression, InstrumentPane.e2e, PcrDataStatus tests; PCR stale CSS assertions omitted. Held RadioWorkspace/TvWorkspace missing useStellarMediaMaterial import; permission capability tier mismatch; stale icon, ConnectPane, notification and magic theme labels; playback deadline readyState>=2 mismatch. Original candidate branch retained. Application test execution pending."
   ],
   "reconciliation": "Find or create the live Sterling To-do, save exact candidate ledger, PR and remaining decisions, read back the ID, and reconcile when access returns."
 }
@@ -1067,3 +1068,15 @@ Why it matters: Old branches contain superseded versions, and a prior reconcilia
 Verification: 1. Review exact 11-file candidate diff. 2. Run focused media and affected regression tests. 3. Review remaining held variants and local changes before merging/deploying. 4. Check Space Explore landscape controls and absence of retired overlay.
 Validation: Operator reports all 18 reconciliation fixtures passed, 1,518 historical variants, 11 unvalidated files and 547 review paths. Local candidate 4468fac229f1a0979c4488dc4db1e192c8eaa5c6 passed whitespace check. Exact duplicated selector confirmed and replaced; standalone exports lack that malformed selector. New regression test not executed; no application regression or production publication.
 Delivery status: Draft tooling and focused CSS fix; candidate diff and remaining local evidence unavailable. Eleven dirty worktrees and five inspected stashes pending. No production changes.
+
+
+Todo ID: pending:canonical-section-reconciliation-20261128
+Tracking status: unavailable
+Tracking record: docs/ai/pending-tracking-updates.md
+User summary: Reconcile recovered source against current main and fix landscape Explore controls without reviving superseded behavior.
+User detail: Recover three compatible regression fixtures; retain explicit absence of the old overlay, chart query provider and current PCR table semantics.
+User detail: Preserve eight incompatible alternatives on the original candidate branch; do not import missing media hooks, incompatible permission tier assumptions, or stale labels and styling expectations.
+Why it matters: Even a conflict-free textual merge can introduce build failures or undo newer behavior.
+Verification: 1. Run 18 reconciliation fixtures, focused Vitest tests and media browser acceptance. 2. Verify source and standalone media integrity. 3. Review all remaining held variants, local work and safety gates before final deployment.
+Validation: Host reports 18 reconciliation tests passed; 1,518 historical variants, 547 review paths and eleven eligible candidate files. Published candidate 4468fac229f1a0979c4488dc4db1e192c8eaa5c6 inspected. Three test files retained/adapted; eight held with concrete incompatibilities; CSS selector corrected. New application tests not executed. No production publication.
+Delivery status: Draft PR #896, partial integration only; 547 unresolved review paths, 11 dirty worktrees and five stashes still pending. Live tracker unavailable.
