@@ -139,6 +139,6 @@ body[data-discovery-section=true] #tv-explore > .sd-earth-scene {
 }
 body.tm-host-header[data-discovery-section=true] #tv-mobile-shell .tm-context {display:none!important;}
 @media(max-height:500px) {
-  body[data-discovery-section=true] #tv-explore   body[data-discovery-section=true] #tv-explore .sd-earth-controls {bottom:4px;gap:2px;}
+  body[data-discovery-section=true] #tv-explore .sd-earth-controls {bottom:4px;gap:2px;}
   body[data-discovery-section=true] #tv-explore .sd-earth-controls button {width:36px;height:36px;}
 }
