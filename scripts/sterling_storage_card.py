@@ -86,15 +86,57 @@ class Storage:
     def paths(properties):
         return [Path(bytes(p).rstrip(b'\0').decode()) for p in properties['MountPoints']]
 
-    def mounted(self, obj, ensure):
+    def mounted(self, obj, ensure, *, expected=None, views=None):
         mounts = self.paths(self.props(obj, SERVICE + '.Filesystem'))
+
         if mounts:
-            if len(mounts) != 1:
-                raise StorageError('ambiguous storage mountpoints')
-            return mounts[0]
+            if expected is None:
+                if len(mounts) != 1:
+                    raise StorageError('ambiguous storage mountpoints')
+                return mounts[0]
+
+            if expected not in mounts:
+                raise StorageError('canonical storage mount is missing')
+
+            allowed = views or {}
+
+            for mounted_path in mounts:
+                if mounted_path == expected:
+                    continue
+
+                original = allowed.get(mounted_path)
+
+                if original is None:
+                    raise StorageError('unexpected storage mountpoint')
+
+                if mounted_path.resolve(strict=True) != mounted_path:
+                    raise StorageError('storage view contains a symlink')
+
+                if original.resolve(strict=True) != original:
+                    raise StorageError('storage source contains a symlink')
+
+                result = subprocess.run(
+                    ['mountpoint', '-q', str(mounted_path)],
+                    capture_output=True,
+                )
+
+                if result.returncode != 0:
+                    raise StorageError('storage view is not mounted')
+
+                if not os.path.samestat(
+                    mounted_path.stat(), original.stat()
+                ):
+                    raise StorageError('storage view identity mismatch')
+
+            return expected
+
         if not ensure:
             raise StorageError('required storage is not mounted')
-        return Path(self.call(obj, SERVICE + '.Filesystem', 'Mount', '(a{sv})', (self.options(),))[0])
+
+        return Path(self.call(
+            obj, SERVICE + '.Filesystem', 'Mount',
+            '(a{sv})', (self.options(),)
+        )[0])
 
     def verify(self, config, ensure=False):
         objects = self.objects()
@@ -141,7 +183,22 @@ class Storage:
         fs = self.props(clear, SERVICE + '.Block')
         if fs['IdType'] != 'ext4' or fs['IdUUID'] != config['filesystem_uuid'] or fs['CryptoBackingDevice'] != loop:
             raise StorageError('Linux filesystem identity mismatch')
-        mount = self.mounted(clear, ensure)
+        expected = Path(config['mountpoint'])
+        application = expected / 'Sterling'
+        hq = outer_mount / 'SterlingHQ'
+
+        views = {
+            hq / 'Production': expected,
+            hq / 'Code': application,
+            hq / 'Data': application / 'data',
+            hq / 'Logs': application / 'backend/logs',
+            hq / 'Runtime': application / '.runtime',
+            hq / 'Temporary': expected / 'sterling-recovery-scratch',
+        }
+
+        mount = self.mounted(
+            clear, ensure, expected=expected, views=views
+        )
         if mount != Path(config['mountpoint']) or not mount.is_mount():
             raise StorageError('required volume is mounted at an unexpected path')
         observed = subprocess.check_output(['findmnt', '-rn', '-M', str(mount), '-o', 'UUID'], text=True).strip()
