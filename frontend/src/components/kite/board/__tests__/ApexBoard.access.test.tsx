@@ -1,0 +1,39 @@
+import React from 'react';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {cleanup, render, screen, waitFor} from '@testing-library/react';
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+import {ApexBoard} from '../ApexBoard';
+const mocks=vi.hoisted(()=>({get:vi.fn(),post:vi.fn()}));
+vi.mock('../../../../utils/api',()=>({api:mocks}));
+function renderBoard(){
+  const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+  render(<QueryClientProvider client={client}><ApexBoard/></QueryClientProvider>);
+  return client;
+}
+beforeEach(()=>{mocks.get.mockReset();mocks.post.mockReset();});
+afterEach(()=>cleanup());
+describe('Apex access and evidence states',()=>{
+  it('distinguishes authorization denial from zero signals or a disconnected feed',async()=>{
+    mocks.get.mockRejectedValue(Object.assign(new Error('Administrator privileges required'),{status:403}));
+    const client=renderBoard();
+    await screen.findByText(/Apex is restricted to administrators/);
+    expect(screen.getByRole('status')).toHaveTextContent('Engine: Access restricted · Feed: Unknown · Risk: Unknown');
+    expect(screen.getByRole('button',{name:'Start paper algo'})).toBeDisabled();
+    expect(screen.getByRole('button',{name:'Stop & finalize paper run'})).toBeDisabled();
+    expect(screen.getByRole('button',{name:'Evaluate frozen plan'})).toBeDisabled();
+    expect(screen.queryByText('No recorded decisions yet.')).toBeNull();
+    expect(mocks.post).not.toHaveBeenCalled();
+    client.clear();
+  });
+  it('renders an authorized idle engine with recorded run signals separately',async()=>{
+    mocks.get.mockImplementation((path:string)=>Promise.resolve(path.endsWith('/status')?
+      {phase:'IDLE',configured:true,mode:'PAPER',live_execution:false,runtime:null,capture:null,account_scope:'fixture'}:
+      {recorded_frames:10,recent_events:[],evidence:{signals:3,closed:0,no_fill:0,unresolved:3,one_point_closed:0,profitable_closed:0,net_observed_inr:'0',observed_net_per_signal_inr:null,point_capture_lower:null,point_capture_upper:null,calibrated:false,live_eligible:false}}));
+    const client=renderBoard();
+    await waitFor(()=>expect(screen.getByText('Latest recorded run signals').parentElement).toHaveTextContent('3'));
+    expect(screen.getByRole('status')).toHaveTextContent('Engine: IDLE · Feed: Not active');
+    expect(screen.getByText('Signals',{exact:true}).parentElement).toHaveTextContent('—');
+    expect(mocks.post).not.toHaveBeenCalled();
+    client.clear();
+  });
+});
