@@ -998,19 +998,22 @@ Delivery status: Isolated source repair candidate; not yet merged or deployed. L
   "title": "Fail closed on unreadable credential configuration",
   "branch": "work/security",
   "goal": "Prevent startup and live-broker security validation from treating a failed configuration enumeration as an empty registry.",
-  "scope": "Strict system_config reader and real SQLite read-denial regression tests for production and live posture. No deployment, trading or V2 changes.",
+  "scope": "Strict configuration inspection; real SQLite read denial; production and live posture tests; historical Telegram fingerprint regression. No deployment, trading or V2 changes.",
   "blocker": "Private repository GitHub Actions has failed before recording any job steps; authenticated Sterling tracker and local full application test environment unavailable.",
   "plan": [
     "Use the existing strict configuration enumerator.",
     "Inject SQLite authorizer read denial in a disposable test database.",
-    "Verify recovered access still rejects plaintext credentials and accepts valid encrypted credentials."
+    "Verify recovered access still rejects plaintext credentials and accepts valid encrypted credentials.",
+    "Reconcile the historical live-broker fingerprint test with the new strict inspection regression."
   ],
   "verification": [
     "Canonical source uses get_all_configs, which catches database failures and returns an empty mapping.",
     "Existing get_all_configs_strict propagates an explicit storage error."
   ],
   "validation": [
-    "Regression coverage added; execution in full repository remains pending."
+    "Regression coverage added; execution in full repository remains pending.",
+    "Restored the historical live-broker fingerprint regression in 5a73253d4ec6ad945cd10410bfafe7f7e28c7819; its actual test execution is pending.",
+    "Latest sampled GitHub frontend job has no executed steps; failure cause is not verified. Full repository regression is pending."
   ],
   "reconciliation": "Reconcile the pending record in the Sterling tracker and attach exact-SHA test receipts before merge."
 }
