@@ -75,7 +75,11 @@ export function ApexBoard() {
     void status.refetch().then(result => { if(result.isSuccess) void qc.invalidateQueries({queryKey:['apex-report']}); });
   };
   const startDisabled = !data?.configured || startBlockers.length>0 || running || switchingAccount || transitioning || validating || control.isPending || validation.isPending || status.isError;
-  const stopDisabled = (!running && !switchingAccount && !transitioning) || control.isPending;
+  // Stop is owner-scoped and idempotent on the server. A transient status
+  // failure must not remove the operator's ability to request paper shutdown.
+  // Authorization errors still hide every mutation control.
+  const stopWithoutStatus = status.isError && !unauthorized;
+  const stopDisabled = unauthorized || (!running && !switchingAccount && !transitioning && !stopWithoutStatus) || control.isPending;
   const evaluationDisabled = (data?.provisioning!=null && (data.provisioning.validation!=='PRESENT'||data.provisioning.db!=='PRESENT')) || !data?.account_scope || running || switchingAccount || transitioning || validating || control.isPending || validation.isPending || status.isError;
   const cell: React.CSSProperties = { padding: '8px 6px', textAlign: 'left', borderBottom: '1px solid ' + k.border, verticalAlign: 'top' };
   if (unauthorized) return <section aria-label="Sterling Apex automated strategy" style={{height:'100%',minWidth:0,overflow:'auto',padding:16,color:k.text,background:k.bg,fontSize:13,lineHeight:1.5}}>
@@ -105,6 +109,7 @@ export function ApexBoard() {
       <button type="button" style={buttonStyle(stopDisabled)} disabled={stopDisabled} onClick={()=>control.mutate('stop')}>{control.isPending&&control.variables==='stop'?'Finalizing…':'Stop & finalize paper run'}</button>
       <button type="button" style={buttonStyle(control.isPending||validation.isPending||status.isFetching)} disabled={control.isPending||validation.isPending||status.isFetching} onClick={refresh}>{status.isFetching?'Refreshing…':'Refresh'}</button>
     </div>
+    {stopWithoutStatus&&<p>Worker status is unavailable. You may still request paper shutdown; refresh to verify finalization. Starting a new run remains blocked.</p>}
     {switchingAccount&&<p role="alert">The active account changed. Stop the previous paper worker before starting another. Previous-account runtime details are hidden.</p>}
     {data&&!data.configured&&!switchingAccount&&<p>Server research configuration or active account is not ready.</p>}
     {data?.provisioning&&<section aria-label="Server provisioning" style={panel}>
