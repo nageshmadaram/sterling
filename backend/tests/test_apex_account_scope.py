@@ -221,3 +221,19 @@ def test_cancelled_startup_journal_creation_finalizes_abandoned_run():
         finally:
             release.set()
     asyncio.run(exercise())
+
+
+def test_static_universe_cannot_start_outside_continuous_session(monkeypatch):
+    import pytest
+    monkeypatch.setattr(worker, "_workers", {})
+    monkeypatch.setattr(worker, "_locks", {})
+    monkeypatch.setattr(worker, "_validations", {})
+    monkeypatch.setattr(worker, "_configured", lambda: True)
+    monkeypatch.setattr(worker, "_read_config", lambda owner: {"account": "a", "settings": {}})
+    monkeypatch.setattr(worker, "_active_account", lambda owner: NS(id="a", is_paper=False, connected=True))
+    monkeypatch.setattr(worker, "session_phase", lambda *args, **kwargs: "closed")
+    monkeypatch.setattr(worker, "_load", lambda *args: pytest.fail("Closed market must not prepare a run"))
+    assert worker._start_blockers("u", "a", "closed") == ["CONTINUOUS_MARKET_SESSION_REQUIRED"]
+    with pytest.raises(ValueError, match="requires continuous market session"):
+        asyncio.run(worker.start("u"))
+    assert worker._workers == {}
