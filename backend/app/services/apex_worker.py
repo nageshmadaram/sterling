@@ -195,6 +195,14 @@ def _load(owner, cfg, live_snapshot=None):
     return cfg,rt,journal
 
 
+def _capture_start_allowed(now, window=None):
+    """A start must leave an actual admitted observation interval."""
+    if session_phase(now, exchange="NFO") != "continuous":
+        return False
+    end = window.times()[1] if window else time(15,15)
+    return now.time() < end
+
+
 def _active_account(owner):
     from app.services.exchanges.kite import accounts
     return accounts.get_active(owner)
@@ -236,7 +244,7 @@ async def start(owner):
             raise ValueError("Apex active account is not ready")
         # Even a static universe consumes live quote capture and a daily journal
         # slot. Refuse closed/unknown sessions before preparing or creating it.
-        if session_phase(datetime.now(IST), exchange="NFO") != "continuous":
+        if not _capture_start_allowed(datetime.now(IST)):
             raise ValueError("Apex live discovery requires continuous market session")
         snapshot = None
         discovery = cfg.get("discovery",{})
@@ -279,7 +287,7 @@ async def start(owner):
         if window is not None:
             window.check_start(rt.s.session_date,datetime.now(IST))
         # Broker discovery and journal inspection may cross the closing boundary.
-        if session_phase(datetime.now(IST), exchange="NFO") != "continuous":
+        if not _capture_start_allowed(datetime.now(IST), window):
             raise ValueError("Apex live discovery requires continuous market session")
         run = await _create_run_cancellation_safe(journal,owner,account,cfg)
         tokens = sorted(set(rt.contracts)|set(rt.stocks.values()))
@@ -291,7 +299,12 @@ async def start(owner):
             current = _active_account(owner)
             if current is None or str(current.id) != account or not current.connected or current.is_paper:
                 raise ValueError("Apex active account changed before capture start")
+            if not _capture_start_allowed(datetime.now(IST), window):
+                raise ValueError("Apex live discovery requires continuous market session")
             await ticker.start_apex_capture(owner,account,tokens)
+            if not _capture_start_allowed(datetime.now(IST), window):
+                await ticker.stop_apex_capture(owner,account)
+                raise ValueError("Apex live discovery requires continuous market session")
         except BaseException:
             await asyncio.to_thread(journal.close,run,owner,account,"FAILED")
             raise
@@ -349,7 +362,7 @@ async def _run(owner,state):
                 await record(rt.interrupt("feed_disconnected"))
             else:
                 last_disconnect_boundary = None
-            if now.time() >= (end_time if window else time(15,30)):
+            if now.time() >= end_time:
                 break
             await asyncio.sleep(.1)
     except asyncio.CancelledError:
@@ -399,7 +412,10 @@ def _start_blockers(owner, account, market_phase):
             return ["BROKER_DISCONNECTED"]
         if market_phase != "continuous":
             return ["CONTINUOUS_MARKET_SESSION_REQUIRED"]
-        today = datetime.now(IST).date()
+        now = datetime.now(IST)
+        if now.time() >= time(15,15):
+            return ["CAPTURE_WINDOW_ENDED"]
+        today = now.date()
         effective_date = today if cfg.get("discovery", {}).get("source") == "kite" else date.fromisoformat(cfg["settings"]["session_date"])
         if effective_date != today:
             return ["STALE_SESSION_CONFIGURATION"]
