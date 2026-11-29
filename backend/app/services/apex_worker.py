@@ -56,21 +56,41 @@ def _read_config(owner):
         raise ValueError("Apex server configuration is not provisioned")
     with open(path, encoding="utf-8") as f:
         cfg = json.load(f)
-    if cfg["owner"] != owner:
+    if not isinstance(cfg, dict) or cfg.get("owner") != owner:
         raise ValueError("Apex configuration belongs to another owner")
     return cfg
 
 
-def _load(owner, cfg, live_snapshot=None):
+def _settings_and_risk(cfg, session_date):
+    """Pure configuration preflight; no broker, journal or capture effects."""
     s = dict(cfg["settings"])
-    s["session_date"] = date.fromisoformat(s["session_date"])
-    if s["session_date"] != datetime.now(IST).date():
+    s["session_date"] = session_date
+    try:
+        s["rules"] = parse_rules(s["rules"])
+        for key in ("max_friction", "trail_distance", "adverse_points", "round_trip_cost_inr"):
+            s[key] = Decimal(str(s[key]))
+        if not s["max_friction"].is_finite() or s["max_friction"] < 0:
+            raise ValueError("invalid scanner friction limit")
+        s["volatility_trail"] = parse_trail(s.get("volatility_trail"))
+        s["regime"] = parse_regime(s.get("regime"))
+        if type(cfg.get("max_positions", 1)) is not int or cfg.get("max_positions", 1) != 1:
+            raise ValueError("Apex paper worker supports one position until multi-position parity is verified")
+        risk = Risk(Decimal(str(cfg["capital_inr"])), Decimal(str(cfg["daily_loss_limit_inr"])), cfg["max_trades"])
+        return Settings(**s), risk
+    except ArithmeticError as exc:
+        raise ValueError("invalid Apex numerical configuration") from exc
+
+
+def _load(owner, cfg, live_snapshot=None):
+    session_date = date.fromisoformat(cfg["settings"]["session_date"])
+    if session_date != datetime.now(IST).date():
         raise ValueError("instrument universe is not current for this session")
+    settings, risk = _settings_and_risk(cfg, session_date)
     # Bind the complete declaration before collecting any research evidence.
     raw_plan = cfg.get("research_validation_plan")
     if raw_plan is not None:
         plan = parse_plan(raw_plan)
-        if plan.capture_window is None or s["session_date"] not in plan.sessions:
+        if plan.capture_window is None or session_date not in plan.sessions:
             raise ValueError("session absent from frozen research window plan")
         if cfg.get("research_validation_digest",plan.digest) != plan.digest:
             raise ValueError("frozen plan digest mismatch")
@@ -85,11 +105,6 @@ def _load(owner, cfg, live_snapshot=None):
         if plan.capture_window is None:
             raise ValueError("forward model requires frozen capture window")
         cfg["research_capture_window"] = asdict(plan.capture_window)
-    s["rules"] = parse_rules(s["rules"])
-    for k in ("max_friction","trail_distance","adverse_points","round_trip_cost_inr"):
-        s[k] = Decimal(str(s[k]))
-    s["volatility_trail"] = parse_trail(s.get("volatility_trail"))
-    s["regime"] = parse_regime(s.get("regime"))
     contracts = {}
     if "discovery" in cfg:
         d = cfg["discovery"]
@@ -106,8 +121,8 @@ def _load(owner, cfg, live_snapshot=None):
         if spot_time.tzinfo is None or not 0 <= (now-spot_time).total_seconds() <= 60:
             raise ValueError("reference spot snapshot is stale or future")
         universe = discover(snapshot["nse_rows"],snapshot["nfo_rows"],snapshot["spots"],
-            session_date=s["session_date"],master_date=master_date,
-            min_lot=s.get("min_lot",1000),max_dte=d.get("max_dte",35),
+            session_date=session_date,master_date=master_date,
+            min_lot=settings.min_lot,max_dte=d.get("max_dte",35),
             strikes_per_side=d.get("strikes_per_side",2),max_tokens=d.get("max_tokens",512))
         contracts = {x.token:x for x in universe.contracts}
         cfg["stock_tokens"] = universe.stock_tokens
@@ -130,11 +145,6 @@ def _load(owner, cfg, live_snapshot=None):
             if contract.token in contracts:
                 raise ValueError("duplicate contract token")
             contracts[contract.token] = contract
-    if type(cfg.get("max_positions",1)) is not int or cfg.get("max_positions",1)!=1:
-        raise ValueError("Apex paper worker supports one position until multi-position parity is verified")
-    risk = Risk(Decimal(str(cfg["capital_inr"])),Decimal(str(cfg["daily_loss_limit_inr"])),
-                cfg["max_trades"])
-    settings = Settings(**s)
     window = parse_window(cfg.get("research_capture_window"))
     if window is not None:
         extra_exit = plan.stress.additional_exit_delay_ms
@@ -203,6 +213,11 @@ async def start(owner):
             raise ValueError("Apex live discovery requires continuous market session")
         snapshot = None
         discovery = cfg.get("discovery",{})
+        today = datetime.now(IST).date()
+        effective_date = today if discovery.get("source") == "kite" else date.fromisoformat(cfg["settings"]["session_date"])
+        if effective_date != today:
+            raise ValueError("instrument universe is not current for this session")
+        _settings_and_risk(cfg, effective_date)
         if discovery.get("source") == "kite":
             from app.services.exchanges.kite import accounts
             acct = accounts.get_active(owner)
@@ -349,9 +364,12 @@ def _start_blockers(owner, account, market_phase):
             return ["BROKER_DISCONNECTED"]
         if market_phase != "continuous":
             return ["CONTINUOUS_MARKET_SESSION_REQUIRED"]
-        if cfg.get("discovery", {}).get("source") != "kite" and date.fromisoformat(cfg["settings"]["session_date"]) != datetime.now(IST).date():
+        today = datetime.now(IST).date()
+        effective_date = today if cfg.get("discovery", {}).get("source") == "kite" else date.fromisoformat(cfg["settings"]["session_date"])
+        if effective_date != today:
             return ["STALE_SESSION_CONFIGURATION"]
-    except (ValueError, KeyError, TypeError, OSError, AttributeError):
+        _settings_and_risk(cfg, effective_date)
+    except (ValueError, KeyError, TypeError, OSError, AttributeError, ArithmeticError):
         return ["CONFIGURATION_NOT_READY"]
     return []
 
