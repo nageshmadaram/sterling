@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Validate an exact Apex candidate outside the running checkout.
+# No deployment, service restart, broker login, or production state changes.
+set -Eeuo pipefail
+umask 077
+
+die() { printf 'BLOCKED: %s\n' "$*" >&2; exit 2; }
+[[ $# == 1 && "$1" =~ ^[0-9a-f]{40}$ ]] || die 'Pass an exact candidate commit SHA.'
+TARGET="$1"
+ROOT="$(git rev-parse --show-toplevel)"
+ROOT="$(realpath "$ROOT")"
+git -C "$ROOT" cat-file -e "$TARGET^{commit}" || die 'Candidate is not fetched.'
+PY="$ROOT/backend/.venv/bin/python"
+[[ -x "$PY" ]] || die 'Backend Python environment missing.'
+[[ -d "$ROOT/frontend/node_modules" ]] || die 'Frontend dependencies missing.'
+PARENT="$(dirname "$ROOT")"
+[[ -w "$PARENT" ]] || die 'Candidate staging location is not writable.'
+
+# Estimate extracted bytes plus an independent dependency copy. Leave 2 GiB
+# untouched on the source filesystem. Never link mutable test dependencies
+# to production node_modules.
+SOURCE_BYTES="$(git -C "$ROOT" ls-tree -rl "$TARGET" -- backend frontend | awk '$2=="blob" && $4~/^[0-9]+$/ {s+=$4} END {printf "%.0f",s+0}')"
+DEPS_BYTES="$(du -sb "$ROOT/frontend/node_modules" | awk '{print $1}')"
+FREE="$(df -PB1 "$PARENT" | awk 'NR==2{print $4}')"
+[[ "$SOURCE_BYTES" =~ ^[0-9]+$ && "$DEPS_BYTES" =~ ^[0-9]+$ && "$FREE" =~ ^[0-9]+$ ]] || die 'Cannot establish staging disk headroom.'
+(( FREE > SOURCE_BYTES + DEPS_BYTES + 2*1024*1024*1024 )) || die 'Insufficient space for isolated staging and 2 GiB reserve.'
+
+STAGE="$(mktemp -d "$PARENT/.apex-qa-XXXXXXXX")"
+EVIDENCE="$(mktemp -d "$PARENT/apex-qa-evidence-XXXXXXXX")"
+trap 'rm -rf -- "$STAGE"' EXIT
+printf '%s\n' "$TARGET" > "$EVIDENCE/candidate.txt"
+echo "EVIDENCE=$EVIDENCE"
+mkdir -p "$STAGE/home" "$STAGE/tmp" "$STAGE/state"
+git -C "$ROOT" archive "$TARGET" backend frontend | tar -x -C "$STAGE"
+[[ ! -e "$STAGE/backend/.env" && ! -L "$STAGE/backend/.env" ]] || die 'Candidate contains a backend environment file.'
+[[ ! -e "$STAGE/frontend/node_modules" && ! -L "$STAGE/frontend/node_modules" ]] || die 'Candidate contains frontend dependencies.'
+cp -a --reflink=auto "$ROOT/frontend/node_modules" "$STAGE/frontend/node_modules"
+[[ -x "$STAGE/frontend/node_modules/.bin/vitest" && -x "$STAGE/frontend/node_modules/.bin/tsc" ]] || die 'Test tools unavailable in staged dependencies.'
+
+# Tests inherit only synthetic/disposable state; never the service environment.
+CLEAN=(env -i "HOME=$STAGE/home" "TMPDIR=$STAGE/tmp" "PATH=$PATH"
+  "LANG=C.UTF-8" "PYTHONDONTWRITEBYTECODE=1" "PYTHONNOUSERSITE=1"
+  "STERLING_UNDER_TEST=1" "STERLING_ROOT=$STAGE"
+  "STERLING_STATE_ROOT=$STAGE/state" "STERLING_DB_PATH=$STAGE/tmp/sterling_test.db"
+  "PYTHONPATH=$STAGE/backend" "npm_config_cache=$STAGE/tmp/npm"
+  "CI=1")
+run_check() {
+  local name="$1" directory="$2" result
+  shift 2
+  echo "=== $name ==="
+  if (cd "$directory" && "${CLEAN[@]}" "$@") 2>&1 | tee "$EVIDENCE/$name.log"; then
+    result=PASS
+  else
+    result=FAIL
+  fi
+  printf '%s %s\n' "$name" "$result" | tee -a "$EVIDENCE/summary.txt"
+  [[ "$result" == PASS ]]
+}
+
+failed=0
+shopt -s nullglob
+tests=("$STAGE"/backend/tests/test_apex_*.py)
+(( ${#tests[@]} > 0 )) || die 'No Apex backend tests found.'
+run_check backend "$STAGE/backend" "$PY" -m pytest -q "${tests[@]}" || failed=1
+run_check frontend "$STAGE/frontend" ./node_modules/.bin/vitest run src/components/kite/board/__tests__/ApexBoard.access.test.tsx || failed=1
+run_check typescript "$STAGE/frontend" ./node_modules/.bin/tsc --noEmit || failed=1
+echo "=== CANDIDATE SUMMARY ==="
+cat "$EVIDENCE/summary.txt"
+echo "EVIDENCE=$EVIDENCE"
+exit "$failed"
