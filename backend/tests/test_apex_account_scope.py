@@ -153,6 +153,8 @@ def test_status_reports_market_phase_without_starting_worker(monkeypatch):
 
 
 def test_start_blockers_are_redacted_and_distinguish_broker_market_and_configuration(monkeypatch):
+    from datetime import datetime
+    monkeypatch.setattr(worker,"datetime",NS(now=lambda tz:datetime(2026,11,27,10,0,tzinfo=tz)))
     monkeypatch.setattr(worker,"_configured",lambda:True)
     monkeypatch.setattr(worker,"_read_config",lambda owner:{"account":"a","discovery":{"source":"kite"}})
     monkeypatch.setattr(worker,"_active_account",lambda owner:NS(id="a",is_paper=False,connected=False))
@@ -274,6 +276,8 @@ def test_configuration_preflight_rejects_invalid_numbers_without_side_effects(mo
 
 def test_invalid_dynamic_configuration_blocks_start_before_broker_acquisition(monkeypatch):
     import pytest
+    from datetime import datetime
+    monkeypatch.setattr(worker,"datetime",NS(now=lambda tz:datetime(2026,11,27,10,0,tzinfo=tz)))
     monkeypatch.setattr(worker, "_workers", {})
     monkeypatch.setattr(worker, "_locks", {})
     monkeypatch.setattr(worker, "_validations", {})
@@ -306,3 +310,19 @@ def test_provisioning_reports_only_redacted_states(monkeypatch,tmp_path):
     assert not (tmp_path/"new.sqlite").exists()
     monkeypatch.setenv("STERLING_POINTGUARD_CONFIG",str(tmp_path/"different"))
     assert worker._provisioning()["config"] == "CONFLICT_OR_INVALID_PATH"
+
+
+def test_capture_start_requires_time_before_observation_end(monkeypatch):
+    from datetime import datetime
+    from app.engines.apex.capture_window import Window
+    monkeypatch.setattr(worker, "session_phase", lambda *a, **k: "continuous")
+    def clock(hour, minute, second=0):
+        return datetime(2026,11,27,hour,minute,second,tzinfo=worker.IST)
+    assert worker._capture_start_allowed(clock(15,14,59))
+    assert not worker._capture_start_allowed(clock(15,15))
+    assert not worker._capture_start_allowed(clock(15,29))
+    window = Window("09:20","09:22",10000,"09:21")
+    assert worker._capture_start_allowed(clock(9,21,59),window)
+    assert not worker._capture_start_allowed(clock(9,22),window)
+    monkeypatch.setattr(worker, "session_phase", lambda *a, **k: "closed")
+    assert not worker._capture_start_allowed(clock(10,0))
