@@ -169,3 +169,19 @@ it('shows missing provisioning separately and disables unavailable research eval
   expect(mocks.post).not.toHaveBeenCalled();
   client.clear();
 });
+
+
+it('allows only paper shutdown when worker status is temporarily unavailable',async()=>{
+  mocks.get.mockRejectedValue(Object.assign(new Error('Apex worker status is temporarily unavailable'),{status:503}));
+  mocks.post.mockResolvedValue({phase:'CLOSED',mode:'PAPER',live_execution:false});
+  const client=renderBoard();
+  await screen.findByText(/Worker status is unavailable. You may still request paper shutdown/);
+  expect(screen.getByRole('button',{name:'Start paper algo'})).toBeDisabled();
+  expect(screen.getByRole('button',{name:'Evaluate frozen plan'})).toBeDisabled();
+  const stop=screen.getByRole('button',{name:'Stop & finalize paper run'});
+  expect(stop).toBeEnabled();
+  fireEvent.click(stop);
+  await waitFor(()=>expect(mocks.post).toHaveBeenCalledWith('/api/v1/apex/stop',{}));
+  expect(mocks.post).toHaveBeenCalledTimes(1);
+  client.clear();
+});
