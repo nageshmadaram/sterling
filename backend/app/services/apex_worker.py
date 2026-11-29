@@ -25,7 +25,7 @@ from app.engines.apex.capture_window import parse_window
 from app.engines.apex.scanner import Contract
 from app.engines.apex.universe import discover
 from app.engines.apex.market_data import prepare
-from app.engines.apex.provisioning import journal_state
+from app.engines.apex.provisioning import journal_state, read_declaration, same_file
 from app.services.exchanges.kite import ticker_manager as ticker
 from app.services.kite_engine.market_hours import session_phase
 
@@ -82,8 +82,7 @@ def _read_config(owner):
     path = _apex_env("CONFIG")
     if not path:
         raise ValueError("Apex server configuration is not provisioned")
-    with open(path, encoding="utf-8") as f:
-        cfg = json.load(f)
+    cfg = read_declaration(path)
     if not isinstance(cfg, dict) or cfg.get("owner") != owner:
         raise ValueError("Apex configuration belongs to another owner")
     return cfg
@@ -249,6 +248,10 @@ async def start(owner):
         journal_path = _apex_env("DB")
         if not journal_path or await asyncio.to_thread(journal_state, journal_path) not in {"PRESENT", "NOT_CREATED"}:
             raise ValueError("Apex journal path is not safe or ready")
+        for suffix in ("CONFIG", "VALIDATION"):
+            declaration = _apex_env(suffix)
+            if declaration and same_file(journal_path, declaration):
+                raise ValueError("Apex journal path is not safe or ready")
         if discovery.get("source") == "kite":
             from app.services.exchanges.kite import accounts
             acct = accounts.get_active(owner)
