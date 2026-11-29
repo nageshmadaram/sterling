@@ -56,30 +56,56 @@ export function ApexBoard() {
     ['Recorded frames', visibleReport?.recorded_frames ?? '—'],
     ['Latest recorded run signals', visibleReport?.evidence?.signals ?? '—'],
   ];
+  const panel: React.CSSProperties = { border: '1px solid '+k.border, borderRadius: 10, padding: 12, minWidth: 0, marginBottom: 12 };
+  const action: React.CSSProperties = { border: '1px solid '+k.border, borderRadius: 8, background: k.bg, color: k.text, font: 'inherit', fontWeight: 600, padding: '10px 12px', minHeight: 44, minWidth: 0, cursor: 'pointer', overflowWrap: 'anywhere' };
+  const primary: React.CSSProperties = { ...action, background: 'var(--k-brand)', color: '#fff', borderColor: 'var(--k-brand)' };
+  const buttonStyle = (disabled: boolean, base: React.CSSProperties = action): React.CSSProperties => disabled ? {...base, background:k.bg, color:k.dim, borderColor:k.border, opacity:0.65, cursor:'not-allowed'} : base;
+  const refresh = () => {
+    control.reset();
+    if (authFailed(validation.error)) validation.reset();
+    void status.refetch().then(result => { if(result.isSuccess) void qc.invalidateQueries({queryKey:['apex-report']}); });
+  };
+  const startDisabled = !data?.configured || startBlockers.length>0 || running || switchingAccount || transitioning || validating || control.isPending || validation.isPending || status.isError;
+  const stopDisabled = (!running && !switchingAccount && !transitioning) || control.isPending;
+  const evaluationDisabled = !data?.account_scope || running || switchingAccount || transitioning || validating || control.isPending || validation.isPending || status.isError;
   const cell: React.CSSProperties = { padding: '8px 6px', textAlign: 'left', borderBottom: '1px solid ' + k.border, verticalAlign: 'top' };
-  return <section aria-label="Sterling Apex automated strategy" style={{height:'100%',overflow:'auto',padding:12,color:k.text,background:k.bg,fontSize:12}}>
+  if (unauthorized) return <section aria-label="Sterling Apex automated strategy" style={{height:'100%',minWidth:0,overflow:'auto',padding:16,color:k.text,background:k.bg,fontSize:13,lineHeight:1.5}}>
+    <header style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap',marginBottom:16}}>
+      <h2 style={{fontSize:19,margin:0}}>Sterling Apex</h2>
+      <span style={{border:'1px solid '+k.border,borderRadius:20,padding:'4px 10px',fontSize:11,fontWeight:600}}>PAPER ONLY</span>
+    </header>
+    <div style={panel}>
+      <h3 style={{margin:'0 0 8px',fontSize:16}}>{forbidden?'Administrator access required':'Sign in required'}</h3>
+      <p role="status" style={{color:k.dim,margin:'0 0 12px'}}>Engine: {forbidden?'Access restricted':'Sign-in required'} · Feed: Unknown · Risk: Unknown</p>
+      <p role="alert" style={{margin:'0 0 12px'}}>{forbidden?'Apex is restricted to administrators. Use an authorized Sterling administrator account.':'Your Sterling session is not authorized. Sign in again to retrieve paper telemetry.'}</p>
+      <p style={{color:k.dim,margin:'0 0 12px'}}>Open your Sterling account menu to verify your signed-in identity, then refresh access. A broker login alone does not grant Sterling administrator permissions. No signal count has been established.</p>
+      <button type="button" style={action} onClick={refresh} disabled={status.isFetching}>{status.isFetching?'Checking access…':'Refresh access'}</button>
+    </div>
+    <p style={{color:k.dim}}>Paper controls, account data and research results are unavailable until access is verified. Live order submission is not supported.</p>
+  </section>;
+  return <section aria-label="Sterling Apex automated strategy" style={{height:'100%',minWidth:0,overflow:'auto',padding:12,color:k.text,background:k.bg,fontSize:13,lineHeight:1.45,boxSizing:'border-box'}}>
     <header style={{display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:12,flexWrap:'wrap'}}>
       <div><h2 style={{fontSize:18,margin:'0 0 5px'}}>Sterling Apex</h2><div style={{color:k.dim}}>Automated stock-option scalping · adaptive exits</div></div>
-      <span style={{border:'1px solid '+k.border,padding:'5px 8px'}}>PAPER ONLY</span>
+      <span style={{border:'1px solid '+k.border,borderRadius:20,padding:'4px 10px',fontSize:11,fontWeight:600}}>PAPER ONLY</span>
     </header>
     <p role="status" style={{color:data?.error||rt?.halted?k.red:k.text}}>Engine: {forbidden?'Access restricted':unauthorized?'Sign-in required':status.isError?'Unavailable':transitioning?'Transition in progress':data?.phase??'Loading'} · Feed: {!data?'Unknown':data.capture?.connected?'Connected':data.capture?.started?'Disconnected':'Not active'} · Risk: {rt?rt.halted?'HALTED':'Monitoring':'Unknown'}</p>
     <p style={{color:k.dim}}>Market: {marketLabel} · Latest recorded session: {visibleReport?.session_date??'Unknown'} · Last observed signal frame: {lastSignalLabel}</p>
-    <div style={{display:'flex',gap:8,flexWrap:'wrap',marginBottom:12}}>
-      <button type="button" disabled={!data?.configured||startBlockers.length>0||running||switchingAccount||transitioning||validating||control.isPending||validation.isPending||status.isError} onClick={()=>control.mutate('start')}>Start paper algo</button>
-      <button type="button" disabled={(!running&&!switchingAccount&&!transitioning)||control.isPending} onClick={()=>control.mutate('stop')}>Stop &amp; finalize paper run</button>
-      <button type="button" disabled={control.isPending||validation.isPending} onClick={()=>{control.reset();if(authFailed(validation.error))validation.reset();void status.refetch().then(result=>{if(result.isSuccess)void qc.invalidateQueries({queryKey:['apex-report']});});}}>Refresh</button>
+    <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,135px),1fr))',gap:8,marginBottom:12}}>
+      <button type="button" style={buttonStyle(startDisabled,primary)} disabled={startDisabled} onClick={()=>control.mutate('start')}>{control.isPending&&control.variables==='start'?'Starting…':'Start paper algo'}</button>
+      <button type="button" style={buttonStyle(stopDisabled)} disabled={stopDisabled} onClick={()=>control.mutate('stop')}>{control.isPending&&control.variables==='stop'?'Finalizing…':'Stop & finalize paper run'}</button>
+      <button type="button" style={buttonStyle(control.isPending||validation.isPending||status.isFetching)} disabled={control.isPending||validation.isPending||status.isFetching} onClick={refresh}>{status.isFetching?'Refreshing…':'Refresh'}</button>
     </div>
     {switchingAccount&&<p role="alert">The active account changed. Stop the previous paper worker before starting another. Previous-account runtime details are hidden.</p>}
     {data&&!data.configured&&!switchingAccount&&<p>Server research configuration or active account is not ready.</p>}
-    {data&&!running&&!switchingAccount&&startBlockers.length>0&&<section aria-label="Paper worker prerequisites" style={{border:'1px solid '+k.border,padding:8,marginBottom:8}}><strong>Paper start prerequisites</strong><ul style={{margin:'6px 0',paddingInlineStart:18}}>{startBlockers.map(reason=><li key={reason}>{({ACTIVE_ACCOUNT_REQUIRED:'Select an active broker account',CONFIGURATION_NOT_READY:'Server research configuration missing or invalid',CONFIGURED_ACCOUNT_MISMATCH:'Active account does not match the server research configuration',ACTIVE_ACCOUNT_CHANGED:'Active account changed during inspection',LIVE_MARKET_DATA_ACCOUNT_REQUIRED:'A connected market-data broker account is required',BROKER_DISCONNECTED:'Broker account is disconnected',CONTINUOUS_MARKET_SESSION_REQUIRED:'Waiting for a continuous market session',STALE_SESSION_CONFIGURATION:'Server instrument/session configuration is out of date',PAPER_WORKER_ACTIVE:'An existing paper worker is still active',PAPER_WORKER_TRANSITION_IN_PROGRESS:'Worker startup or finalization is in progress',VALIDATION_IN_PROGRESS:'Research validation is in progress'} as Record<string,string>)[reason]??reason.replaceAll('_',' ')}</li>)}</ul></section>}
+    {data&&!running&&!switchingAccount&&startBlockers.length>0&&<section aria-label="Paper worker prerequisites" style={{border:'1px solid '+k.border,padding:8,marginBottom:8}}><strong>Paper start prerequisites</strong><ul style={{margin:'6px 0',paddingInlineStart:18}}>{startBlockers.map(reason=><li key={reason}>{({ACTIVE_ACCOUNT_REQUIRED:'Select an active broker account',CONFIGURATION_NOT_READY:'Server research configuration missing or invalid',CONFIGURED_ACCOUNT_MISMATCH:'Active account does not match the server research configuration',ACTIVE_ACCOUNT_CHANGED:'Active account changed during inspection',LIVE_MARKET_DATA_ACCOUNT_REQUIRED:'A connected market-data broker account is required',BROKER_DISCONNECTED:'Broker account is disconnected',CONTINUOUS_MARKET_SESSION_REQUIRED:'Waiting for a continuous market session',STALE_SESSION_CONFIGURATION:'Server instrument/session configuration is out of date',PAPER_WORKER_ACTIVE:'An existing paper worker is still active',PREVIOUS_ACCOUNT_WORKER_ACTIVE:'Stop the previous account’s paper worker',PAPER_WORKER_TRANSITION_IN_PROGRESS:'Worker startup or finalization is in progress',VALIDATION_IN_PROGRESS:'Research validation is in progress'} as Record<string,string>)[reason]??reason.replaceAll('_',' ')}</li>)}</ul></section>}
     {data&&marketPhase==='closed'&&<p style={{color:k.dim}}>Market closed. No fresh continuous-session opportunity is expected.</p>}
     {data?.error&&<p role="alert">Worker error: {data.error}</p>}
     {reportUnavailable&&data&&<p style={{color:k.dim}}>Recorded evidence could not be retrieved. Current worker status is shown independently.</p>}
     {forbidden?<p role="alert">Apex is restricted to administrators. Sign in with an authorized Sterling administrator account to view paper signals and diagnostics. Engine and feed status are unknown; no signal count has been established.</p>:unauthorized?<p role="alert">Your Sterling session is not authorized. Sign in again to retrieve paper telemetry.</p>:(status.isError||report.isError||control.isError)&&<p role="alert">Apex request failed: {String((control.error||status.error||report.error)?.message??'Unknown error')}</p>}
-    <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(120px,1fr))',gap:8,marginBottom:12}}>
-      {cards.map(([label,value])=><div key={label} style={{border:'1px solid '+k.border,padding:9,minWidth:0}}><div style={{color:k.dim,fontSize:11}}>{label}</div><strong style={{fontSize:16}}>{value}</strong></div>)}
+    <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,140px),1fr))',gap:8,marginBottom:12}}>
+      {cards.map(([label,value])=><div key={label} style={{border:'1px solid '+k.border,borderRadius:10,padding:10,minWidth:0,overflowWrap:'anywhere'}}><div style={{color:k.dim,fontSize:11}}>{label}</div><strong style={{fontSize:16}}>{value}</strong></div>)}
     </div>
-    {rt?.session_capital&&<section aria-label="Paper capital accounting" style={{border:'1px solid '+k.border,padding:10,marginBottom:12}}>
+    {rt?.session_capital&&<section aria-label="Paper capital accounting" style={panel}>
       <h3 style={{fontSize:13,margin:'0 0 8px'}}>Paper capital · {rt.session_capital.prior_sessions} prior sessions</h3>
       <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(110px,1fr))',gap:8}}>
         {[
@@ -91,7 +117,7 @@ export function ApexBoard() {
       </div>
       <p style={{color:k.dim,marginBottom:0}}>Persisted opening values, not current free capital or broker balance. Cumulative gains cannot increase the initial budget. Reserved exposure and current-session losses reduce admission capacity separately.</p>
     </section>}
-    {rt&&<section aria-label="Paper position management" style={{border:'1px solid '+k.border,padding:10,marginBottom:12}}>
+    {rt&&<section aria-label="Paper position management" style={panel}>
       <h3 style={{fontSize:13,margin:'0 0 8px'}}>Paper position management</h3>
       {rt.positions?.length?rt.positions.map(p=><article key={p.token+':'+p.signal_sequence} style={{border:'1px solid '+k.border,padding:9,marginBottom:8}}>
         <div style={{display:'flex',justifyContent:'space-between',flexWrap:'wrap',gap:8}}><strong>{p.symbol}</strong><span>{p.phase.replaceAll('_',' ')}</span></div>
@@ -107,13 +133,13 @@ export function ApexBoard() {
       </article>):<p style={{color:k.dim}}>No active simulated position.</p>}
       <p style={{color:k.dim,marginBottom:0}}>Stops are desired research levels, not broker orders. Unresolved reservations may remain after a path ends.</p>
     </section>}
-    {rt?.ranking&&<section aria-label="Recent opportunity ranking" style={{border:'1px solid '+k.border,padding:10,marginBottom:12}}>
+    {rt?.ranking&&<section aria-label="Recent opportunity ranking" style={panel}>
       <h3 style={{fontSize:13,margin:'0 0 8px'}}>Recent eligible candidates · {rt.ranking.window_ms} ms window</h3>
       {rt.ranking.recent_candidates.map((r,i)=><div key={r.token} style={{display:'flex',justifyContent:'space-between',gap:8,padding:'4px 0'}}><span>{i+1}. {r.symbol}</span><span>{Number(r.score).toFixed(2)} /s · {r.age_ms} ms</span></div>)}
       {!rt.ranking.recent_candidates.length&&<p>No recent eligible candidates.</p>}
       <p style={{color:k.dim,marginBottom:0}}>Velocity / executable friction, not a probability. Ages relative to latest processed capture, not wall clock. Only the current top-ranked observation may enter; portfolio checks still apply.</p>
     </section>}
-    {rt&&<section aria-label="Strategy decision diagnostics" style={{border:'1px solid '+k.border,padding:10,marginBottom:12}}>
+    {rt&&<section aria-label="Strategy decision diagnostics" style={panel}>
       <h3 style={{fontSize:13,margin:'0 0 8px'}}>Decision intelligence · paper mode</h3>
       {rt.regime?<div style={{border:'1px solid '+k.border,padding:8,marginBottom:8}}>
         <strong>Underlying regime filter · {rt.regime.window} paired observations</strong>
@@ -137,7 +163,7 @@ export function ApexBoard() {
       </div>)}
       <p style={{color:k.dim,marginBottom:0}}>Diagnostics count observations, not unique trades; one rejected observation may have multiple reasons. Desired protection is not a guaranteed fill.</p>
     </section>}
-    {visibleReport?.evidence&&<section aria-label="Economic evidence" style={{border:'1px solid '+k.border,padding:10,marginBottom:12}}>
+    {visibleReport?.evidence&&<section aria-label="Economic evidence" style={panel}>
       <h3 style={{fontSize:13,margin:'0 0 8px'}}>Economic evidence · uncalibrated</h3>
       <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(110px,1fr))',gap:8}}>
       {[
@@ -150,7 +176,7 @@ export function ApexBoard() {
       ].map(([label,value])=><div key={label}><div style={{color:k.dim}}>{label}</div><strong>{value}</strong></div>)}
       </div><p style={{color:k.dim,marginBottom:0}}>Unresolved paths remain in the denominator; observed net P&amp;L excludes unknown outcomes. Capture-rate bounds are not confidence intervals. Live execution not eligible.</p>
     </section>}
-    {visibleReport?.capture_coverage&&<section aria-label="Research integrity" style={{border:'1px solid '+k.border,padding:10,marginBottom:12}}>
+    {visibleReport?.capture_coverage&&<section aria-label="Research integrity" style={panel}>
       <h3 style={{fontSize:13,margin:'0 0 8px'}}>Research integrity</h3>
       <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(100px,1fr))',gap:8}}>
         {[
@@ -166,10 +192,10 @@ export function ApexBoard() {
       </details>:<p style={{color:k.dim}}>No declared experiment identity.</p>}
       <p style={{color:k.dim,marginBottom:0}}>Configuration identity does not prove code identity or complete exchange coverage.</p>
     </section>}
-    <section aria-label="Frozen research validation" style={{border:'1px solid '+k.border,padding:10,marginBottom:12}}>
+    <section aria-label="Frozen research validation" style={panel}>
       <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8,flexWrap:'wrap'}}>
         <h3 style={{fontSize:13,margin:0}}>Research command center · offline comparison</h3>
-        <button type="button" disabled={!data?.account_scope||running||switchingAccount||transitioning||validating||control.isPending||validation.isPending||status.isError} onClick={()=>validation.mutate()}>{validation.isPending?'Evaluating…':'Evaluate frozen plan'}</button>
+        <button type="button" style={buttonStyle(evaluationDisabled)} disabled={evaluationDisabled} onClick={()=>validation.mutate()}>{validation.isPending?'Evaluating…':'Evaluate frozen plan'}</button>
       </div>
       <p style={{color:k.dim}}>Uses the server-declared plan and closed account-scoped runs. Stop the worker before evaluation. No model activation or order submission.</p>
       {validation.isError&&<p role="alert">Validation request failed. No result established.</p>}
