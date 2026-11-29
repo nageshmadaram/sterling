@@ -7,7 +7,7 @@ type PaperPosition = { token: number; symbol: string; signal_sequence: number; p
 type PaperProbability = { plan_digest:string;source_fingerprint:string;last_evidence_day:string;expires:string;floor:string;minimum_known:number;side_probability:Record<string,string>;side_known:Record<string,number>;calibrated:false;live_eligible:false };
 type SessionCapital = {initial_inr:string;prior_net_inr:string;opening_inr:string;daily_loss_limit_inr:string;prior_sessions:number};
 type Runtime = { regime?:{window:number;observations:Record<string,number>}|null; session_capital?:SessionCapital|null; paper_probability?:PaperProbability|null; signals: number; rejected: number; active_paths: number; reserved_positions: number; net_inr: string; halted: boolean; admissions: number; last_sequence: number | null; policy?: { mode: string; protect_net_point: boolean; max_deceleration?: string | null }; ranking?: { window_ms: number; recent_candidates: {token:number;symbol:string;score:string;age_ms:number}[] } | null; diagnostics?: Record<string, number>; exit_reasons?: Record<string, number>; positions?: PaperPosition[] };
-type Capture = { started: boolean; connected?: boolean; dropped?: number; buffered?: number };
+type Capture = { started: boolean; connected?: boolean; dropped?: number; buffered?: number; sequence?:number; invalid?:number; token_count?:number; epoch?:number };
 type Status = { transitioning?:boolean; validating?:boolean; start_blockers?:string[]; market_phase?:string; account_scope?:string|null; phase: string; mode: 'PAPER'; live_execution: false; configured: boolean; run: string | null; error?: string | null; runtime: Runtime | null; capture: Capture | null };
 type Event = { kind: string; token: number; symbol?: string; signal_sequence: number; status?: string; reason?: string; entry?: string; exit?: string; entry_cap?: string; initial_stop?: string; target?: string; net_inr?: string | null };
 type Evidence = { signals: number; closed: number; no_fill: number; unresolved: number; one_point_closed: number; profitable_closed: number; net_observed_inr: string; observed_net_per_signal_inr: string | null; point_capture_lower: string | null; point_capture_upper: string | null; calibrated: false; live_eligible: false };
@@ -55,6 +55,7 @@ export function ApexBoard() {
     ['Rejected', rt?.rejected ?? '—'],
     ['Recorded frames', visibleReport?.recorded_frames ?? '—'],
     ['Latest recorded run signals', visibleReport?.evidence?.signals ?? '—'],
+    ['Recorded observed net',money(visibleReport?.evidence?.net_observed_inr)],
   ];
   const panel: React.CSSProperties = { border: '1px solid '+k.border, borderRadius: 10, padding: 12, minWidth: 0, marginBottom: 12 };
   const action: React.CSSProperties = { border: '1px solid '+k.border, borderRadius: 8, background: k.bg, color: k.text, font: 'inherit', fontWeight: 600, padding: '10px 12px', minHeight: 44, minWidth: 0, cursor: 'pointer', overflowWrap: 'anywhere' };
@@ -101,13 +102,46 @@ export function ApexBoard() {
     {data&&marketPhase==='closed'&&<p style={{color:k.dim}}>Market closed. No fresh continuous-session opportunity is expected.</p>}
     {data?.error&&<p role="alert">Worker error: {data.error}</p>}
     {reportUnavailable&&data&&<p style={{color:k.dim}}>Recorded evidence could not be retrieved. Current worker status is shown independently.</p>}
-    {forbidden?<p role="alert">Apex is restricted to administrators. Sign in with an authorized Sterling administrator account to view paper signals and diagnostics. Engine and feed status are unknown; no signal count has been established.</p>:unauthorized?<p role="alert">Your Sterling session is not authorized. Sign in again to retrieve paper telemetry.</p>:(status.isError||report.isError||control.isError)&&<p role="alert">Apex request failed: {String((control.error||status.error||report.error)?.message??'Unknown error')}</p>}
+    {(status.isError||control.isError)&&<p role="alert">Apex request failed: {String((control.error||status.error)?.message??'Unknown error')}</p>}
+    {data?.capture?.started&&<section aria-label="Real-time quote capture" style={panel}>
+      <h3 style={{fontSize:14,margin:'0 0 8px'}}>Real-time quote capture</h3>
+      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,120px),1fr))',gap:8}}>
+        {[
+          ['Subscribed tokens',data.capture.token_count],
+          ['Capture sequence',data.capture.sequence],
+          ['Buffered frames',data.capture.buffered],
+          ['Dropped frames',data.capture.dropped],
+          ['Invalid frames',data.capture.invalid],
+          ['Connection epoch',data.capture.epoch],
+        ].map(([label,value])=><div key={label}><div style={{color:k.dim}}>{label}</div><strong>{value??'—'}</strong></div>)}
+      </div>
+      <p style={{color:k.dim,marginBottom:0}}>Received capture telemetry, not complete exchange coverage. A connected feed alone does not establish a fresh actionable signal.</p>
+    </section>}
     <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,140px),1fr))',gap:8,marginBottom:12}}>
       {cards.map(([label,value])=><div key={label} style={{border:'1px solid '+k.border,borderRadius:10,padding:10,minWidth:0,overflowWrap:'anywhere'}}><div style={{color:k.dim,fontSize:11}}>{label}</div><strong style={{fontSize:16}}>{value}</strong></div>)}
     </div>
+    <section aria-label="Decision and execution journal" style={panel}>
+      <h3 style={{fontSize:14,margin:'0 0 8px'}}>Decision &amp; execution journal</h3>
+      {visibleReport?.recent_events.map((e,i)=><article key={e.kind+':'+e.signal_sequence+':'+e.token+':'+i} style={{borderTop:'1px solid '+k.border,padding:'10px 0',minWidth:0}}>
+        <div style={{display:'flex',justifyContent:'space-between',gap:8,flexWrap:'wrap'}}>
+          <strong style={{overflowWrap:'anywhere'}}>{e.symbol??e.token}</strong>
+          <span style={{color:k.dim,overflowWrap:'anywhere'}}>{eventStatus(e).replaceAll('_',' ')}</span>
+        </div>
+        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,100px),1fr))',gap:8,marginTop:8}}>
+          {[
+            ['Entry / cap',e.entry??e.entry_cap??'—'],
+            ['Exit / target',e.exit??e.target??'—'],
+            ['Net P&L',money(e.net_inr)],
+          ].map(([label,value])=><div key={label}><div style={{color:k.dim,fontSize:11}}>{label}</div><strong>{value}</strong></div>)}
+        </div>
+        {e.reason&&<div style={{color:k.dim,marginTop:6,overflowWrap:'anywhere'}}>Reason: {e.reason.replaceAll('_',' ')}</div>}
+      </article>)}
+      {visibleReport&&!visibleReport.recent_events.length&&<p style={{color:k.dim}}>{visibleReport.history_state==='JOURNAL_UNAVAILABLE'?'Research journal unavailable. No historical signal count established.':visibleReport.history_state==='NO_RECORDED_RUN'?'No recorded paper run for the active account.':visibleReport.recorded_frames===null?'Recorded evidence unavailable.':'No recorded decisions in this run.'}</p>}
+      {!visibleReport&&<p style={{color:k.dim}}>{data&&!data.account_scope?'Select an active broker account to inspect its journal.':report.isFetching?'Retrieving recorded decisions…':'Decision journal unavailable until an authorized, matching report is retrieved.'}</p>}
+    </section>
     {rt?.session_capital&&<section aria-label="Paper capital accounting" style={panel}>
       <h3 style={{fontSize:13,margin:'0 0 8px'}}>Paper capital · {rt.session_capital.prior_sessions} prior sessions</h3>
-      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(110px,1fr))',gap:8}}>
+      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,110px),1fr))',gap:8}}>
         {[
           ['Initial experiment budget',money(rt.session_capital.initial_inr)],
           ['Carried realized P&L',money(rt.session_capital.prior_net_inr)],
@@ -121,7 +155,7 @@ export function ApexBoard() {
       <h3 style={{fontSize:13,margin:'0 0 8px'}}>Paper position management</h3>
       {rt.positions?.length?rt.positions.map(p=><article key={p.token+':'+p.signal_sequence} style={{border:'1px solid '+k.border,padding:9,marginBottom:8}}>
         <div style={{display:'flex',justifyContent:'space-between',flexWrap:'wrap',gap:8}}><strong>{p.symbol}</strong><span>{p.phase.replaceAll('_',' ')}</span></div>
-        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(100px,1fr))',gap:8,marginTop:8}}>
+        <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,100px),1fr))',gap:8,marginTop:8}}>
           {[
             ['Entry / cap',p.entry??p.entry_cap],['Observed bid',p.last_bid],
             ['High-water mark',p.high_water],['Desired stop',p.desired_stop],
@@ -165,7 +199,7 @@ export function ApexBoard() {
     </section>}
     {visibleReport?.evidence&&<section aria-label="Economic evidence" style={panel}>
       <h3 style={{fontSize:13,margin:'0 0 8px'}}>Economic evidence · uncalibrated</h3>
-      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(110px,1fr))',gap:8}}>
+      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,110px),1fr))',gap:8}}>
       {[
         ['Closed',visibleReport.evidence.closed],['No fill',visibleReport.evidence.no_fill],
         ['Unresolved',visibleReport.evidence.unresolved],['Captured ≥1 point',visibleReport.evidence.one_point_closed],
@@ -178,7 +212,7 @@ export function ApexBoard() {
     </section>}
     {visibleReport?.capture_coverage&&<section aria-label="Research integrity" style={panel}>
       <h3 style={{fontSize:13,margin:'0 0 8px'}}>Research integrity</h3>
-      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(100px,1fr))',gap:8}}>
+      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,100px),1fr))',gap:8}}>
         {[
           ['Admitted frames',visibleReport.capture_coverage.admitted_frames],
           ['Unknown admission',visibleReport.capture_coverage.unknown_admission],
@@ -214,12 +248,6 @@ export function ApexBoard() {
       </div>}
       {!forbidden&&!validationResult&&!validation.isPending&&!validation.isError&&<p style={{color:k.dim}}>No validation result for the current account.</p>}
     </section>
-    <h3 style={{fontSize:13,margin:'12px 0 5px'}}>Decision &amp; execution journal</h3>
-    <div style={{overflowX:'auto'}}><table style={{width:'100%',borderCollapse:'collapse',whiteSpace:'nowrap',fontSize:11}}><thead><tr>{['Instrument','Event','Entry / cap','Exit / target','Net P&L','Reason'].map(x=><th key={x} scope="col" style={cell}>{x}</th>)}</tr></thead><tbody>
-      {visibleReport?.recent_events.map((e,i)=><tr key={e.kind+':'+e.signal_sequence+':'+e.token+':'+i}><td style={cell}>{e.symbol??e.token}</td><td style={cell}>{eventStatus(e)}</td><td style={cell}>{e.entry??e.entry_cap??'—'}</td><td style={cell}>{e.exit??e.target??'—'}</td><td style={cell}>{money(e.net_inr)}</td><td style={cell}>{e.reason??'—'}</td></tr>)}
-    </tbody></table></div>
-    {visibleReport&&!visibleReport.recent_events.length&&<p style={{color:k.dim}}>{visibleReport.history_state==='JOURNAL_UNAVAILABLE'?'Research journal unavailable. No historical signal count established.':visibleReport.history_state==='NO_RECORDED_RUN'?'No recorded paper run for the active account.':visibleReport.recorded_frames===null?'Recorded evidence unavailable.':'No recorded decisions in this run.'}</p>}
-    {!visibleReport&&<p style={{color:k.dim}}>{data&&!data.account_scope?'Select an active broker account to inspect its journal.':report.isFetching?'Retrieving recorded decisions…':'Decision journal unavailable until an authorized, matching report is retrieved.'}</p>}
     <p style={{color:k.dim,fontSize:11,lineHeight:1.5}}>One premium point is a research milestone, not a guaranteed fill or profit ceiling. Results include modeled costs and latency; live order submission is unavailable.</p>
   </section>;
 }
