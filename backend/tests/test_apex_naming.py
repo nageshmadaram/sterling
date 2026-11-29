@@ -68,8 +68,7 @@ def test_routes_share_handlers_and_legacy_is_hidden(monkeypatch):
                 response = client.request(method.upper(),prefix+"/"+name)
                 assert response.status_code == 200
                 assert response.json() == {"handler":name,"owner":"test-owner"}
-                if method == "get":
-                    assert response.headers["cache-control"] == "no-store, private"
+                assert response.headers["cache-control"] == "no-store, private"
         assert calls == [(name,"test-owner") for _ in range(2) for name in methods]
 
         identity = UserContext(user_id="virtual-tenant",role="admin",
@@ -117,3 +116,31 @@ def test_start_rejection_exposes_only_reviewed_messages(monkeypatch):
         response=client.post("/apex/start",json={})
         assert response.status_code==409
         assert response.json()["detail"]=="Apex configuration, account or feed is not ready"
+
+
+@pytest.mark.parametrize("name,method,detail", [
+    ("status","GET","Apex worker status is temporarily unavailable"),
+    ("start","POST","Apex journal is temporarily unavailable"),
+    ("stop","POST","Apex finalization status is temporarily unavailable; refresh before retrying"),
+    ("validation","POST","Apex research validation is temporarily unavailable"),
+])
+def test_operational_failure_is_redacted_and_noncacheable(monkeypatch,name,method,detail):
+    import sqlite3
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from app.core.auth import UserContext, get_current_user
+    app = FastAPI()
+    app.include_router(apex_router)
+    app.include_router(router)
+    app.dependency_overrides[get_current_user] = lambda: UserContext(user_id="u",role="admin")
+    def fail(owner):
+        raise sqlite3.OperationalError("private filesystem path")
+    async def afail(owner):
+        fail(owner)
+    monkeypatch.setattr(worker,name,fail if name=="status" else afail)
+    with TestClient(app) as client:
+        for prefix in ("/apex","/pointguard"):
+            response = client.request(method,prefix+"/"+name)
+            assert response.status_code==503
+            assert response.json()=={"detail":detail}
+            assert response.headers["cache-control"]=="no-store, private"
