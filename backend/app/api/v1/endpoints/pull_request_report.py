@@ -416,7 +416,7 @@ def github_merge_submit(number: int, body: GitHubMergeRequest, response: Respons
 def release_control_evidence(
     response: Response,
     pr_number: int | None = None,
-    repository: Literal["sterling", "sterling-v2"] = "sterling",
+    repository: Literal["sterling"] = "sterling",
     user: UserContext = Depends(get_current_user),
 ):
     """On-demand, read-only evidence. No browser-provided URL, SHA or repo."""

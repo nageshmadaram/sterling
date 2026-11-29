@@ -95,7 +95,7 @@ export function ReleasesWorkspace({onBack,onHome,showBreadcrumb=false,kiteAllowe
    <PullRequestReportPane compact/>
   </div>}
   {!connection.isLoading&&!connection.isError&&!refused&&view==='tracker'&&<div className="releases-home__panel">
-   <header className="releases-home__section"><h2>Release tracker</h2><p>Check current source, build failures and exact evidence for SterlingHQ and Sterling V2.</p></header>
+   <header className="releases-home__section"><h2>Release tracker</h2><p>Check current SterlingHQ source, build failures and exact release evidence.</p></header>
    <ReleaseTrackerPane/>
   </div>}
   {view==='control'&&releaseControlAllowed&&<div className="releases-home__panel">

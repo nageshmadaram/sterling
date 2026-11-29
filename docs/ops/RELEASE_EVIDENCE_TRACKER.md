@@ -3,12 +3,12 @@
 ## Scope and admission
 This implementation adds a read-only page in the KITE Tools sidebar and the System/Work & Delivery module list, reachable via `/kite?page=release-tracker` after authenticated KITE-workspace admission. The existing GitHub *view* permission is also enforced by both backend report adapters. The page cannot create, merge, or edit PRs, mutate branch rules, start workflows, deploy software, authenticate brokers, or submit/modify trades.
 
-Two repositories are explicitly allowlisted: `nageshmadaram/sterling` and `nageshmadaram/sterling-v2`. Their code and CI evidence must never be conflated. The shared GitHub App must have read access to each repository; if it lacks either, that repository is **unverified** rather than silently absent.
+Only `nageshmadaram/sterling` is allowlisted. The shared GitHub App must have read access to Sterling; unavailable evidence remains unverified.
 
 ## Evidence endpoints
-- `GET /api/v1/ops/release-tracker/index`: resolves both current `main` heads and all open PR heads across bounded pages. Historically relevant PRs #465, #567 and #568 (Sterling), and #15 and #46 (V2), are inspected even if closed. The index is server-cached for up to 45 seconds; the frontend polls every 60 seconds while the page is mounted.
-- `GET /api/v1/ops/release-control?repository=sterling|sterling-v2[&pr_number=N]`: re-resolves the selected current head before returning bounded GitHub Actions workflow runs, exact jobs/steps, GitHub check-runs/annotations, provider commit statuses, reported required contexts, and rule/merge metadata. Existing backend token and permission handling is retained. Cached CI observations are scoped to the exact SHA, repository and credential; PR draft/merged state is fetched anew.
-- `GET /api/v1/ops/delivery-view`: Sterling runtime site observations and backend/frontend compatibility proof (not for V2).
+- `GET /api/v1/ops/release-tracker/index`: resolves the current Sterling `main` head and all open PR heads across bounded pages. Historically relevant PRs #465, #567 and #568 are inspected even if closed. The index is server-cached for up to 45 seconds; the frontend polls every 60 seconds while the page is mounted.
+- `GET /api/v1/ops/release-control?repository=sterling[&pr_number=N]`: re-resolves the selected current head before returning bounded GitHub Actions workflow runs, exact jobs/steps, GitHub check-runs/annotations, provider commit statuses, reported required contexts, and rule/merge metadata. Existing backend token and permission handling is retained. Cached CI observations are scoped to the exact SHA, repository and credential; PR draft/merged state is fetched anew.
+- `GET /api/v1/ops/delivery-view`: Sterling runtime site observations and backend/frontend compatibility proof.
 - `GET /api/v1/deployment/control/status`: independently observed GitHub/fetched/published/Cloudflare frontend and running-backend identities.
 
 All four are authenticated, read-only requests. Current URL, CI controls, and broker/trade paths cannot be supplied to upstream API callers. The page cannot use a green checkmark to change any server-side authorization state.
@@ -32,7 +32,7 @@ Provider failures are partitioned into:
 A workflow failure alone (including startup failure) does not prove a test assertion failed, nor by itself prove no-runner. GitHub Jobs/step metadata and check annotations are bounded; raw logs remain at their approved provider links to avoid exposing token-bearing logs through Sterling. Travis evidence is limited to GitHub's commit/check status records and original approved Travis links when visible. Without Travis API authorization/runner logs, **Travis job-level failure causes remain unverified**. Missing GitHub App permissions and failed provider calls must never create a green CI status.
 
 ## Outstanding independent evidence
-The evidence matrix explicitly keeps the following unverified until separately validated and attached to exact release SHAs: MFA, login-only routing, authorization and tenant isolation; backup coverage and isolated restore; rollback and frontend/backend compatibility; mobile/SuperTrend; Echo/Space/Safari; canonical V2 SELL remainder and GTT; raw SQLite/reset fences; cross-store crash recovery; fresh Kite inventory and protective stops; UNKNOWN-order recovery; SAFE_MODE/SHADOW, live authorization, and independent approval.
+The evidence matrix explicitly keeps the following unverified until separately validated and attached to exact release SHAs: MFA, login-only routing, authorization and tenant isolation; backup coverage and isolated restore; rollback and frontend/backend compatibility; mobile/SuperTrend; Echo/Space/Safari; canonical SELL remainder and GTT; raw SQLite/reset fences; cross-store crash recovery; fresh Kite inventory and protective stops; UNKNOWN-order recovery; SAFE_MODE/SHADOW, live authorization, and independent approval.
 
 ## Non-negotiable safety boundary
 This feature must never:

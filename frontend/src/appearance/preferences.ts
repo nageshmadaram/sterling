@@ -183,7 +183,7 @@ function clearLegacyAccountUiState() {
   'kite_engine_pins','kite_detail_section_order','kite_detail_section_collapsed'])
   originalRemove.call(localStorage,key);
 }
-function uiState() { const s=useStore.getState();return {selectedUnderlying:s.selectedUnderlying,tradingMode:s.tradingMode,routerMode:s.routerMode,theme:s.theme,appMode:s.appMode,engineMode:s.engineMode,sterlingV2:s.sterlingV2,zoomLevel:s.zoomLevel,density:s.density,autoFitDensity:s.autoFitDensity}; }
+function uiState() { const s=useStore.getState();return {selectedUnderlying:s.selectedUnderlying,tradingMode:s.tradingMode,routerMode:s.routerMode,theme:s.theme,appMode:s.appMode,engineMode:s.engineMode,zoomLevel:s.zoomLevel,density:s.density,autoFitDensity:s.autoFitDensity}; }
 function queue(key:string,value:string|null) { if(!owner||hydrating||!isPreferenceKey(key))return;if(!fitsPreference(key,value)){console.warn('Sterling setting too large to sync; kept on this device:',key);return;}pending[key]=value;persistOutbox(owner);usePreferenceSync.setState({state:'pending',error:''});clearTimeout(timer);timer=setTimeout(()=>void flushPreferences(),250); }
 function install() {
  if(installed)return;installed=true;
@@ -221,7 +221,6 @@ async function hydrateStores() {
  const theme=saved.theme??read('sterling_theme','light');s.setTheme(theme==='dark'||theme==='grey'?theme:'light');
  s.setAppMode((saved.appMode??read('sterling_app_mode','basic'))==='pro'?'pro':'basic');
  s.setEngineMode((saved.engineMode??read('sterling_engine_mode','sterling'))==='grok'?'grok':'sterling');
- s.setSterlingV2((saved.sterlingV2??(read('sterling_v2_enabled','false')==='true'))===true);
  s.setZoomLevel(Number(saved.zoomLevel??read('sterling_zoom','1'))||1);
  const density=saved.density??read('sterling_density',DEFAULT_DENSITY);s.setDensity(DENSITY_ORDER.includes(density as typeof DEFAULT_DENSITY)?density as typeof DEFAULT_DENSITY:DEFAULT_DENSITY);
  s.setAutoFitDensity((saved.autoFitDensity??(read('sterling_autofit','false')==='true'))===true);

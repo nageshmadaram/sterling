@@ -12,7 +12,7 @@ export type ReleaseWorkflow={id:number;name:string;status:string;conclusion:stri
 export type ReleaseCheck={name:string;status:string;conclusion:string|null;url:string|null;
   title:string;summary:string;classification:FailureClass;
   annotations:{path:string;line:number|null;message:string}[]};
-export type ReleaseEvidence={repository:'nageshmadaram/sterling'|'nageshmadaram/sterling-v2';fetched_at:string;stale:boolean;
+export type ReleaseEvidence={repository:'nageshmadaram/sterling';fetched_at:string;stale:boolean;
   main_sha:string;target:string;head_sha:string;complete:boolean;required_checks:string[]|null;
   rulesets_checked:boolean;ruleset_requires_review:boolean;merge_queue_required:boolean;
   pr:null|{number:number;draft:boolean;state:string;merged:boolean;mergeable:boolean|null;mergeable_state:string;
@@ -54,7 +54,7 @@ const prInfo=(value:unknown):value is NonNullable<ReleaseEvidence['pr']>=>obj(va
  (value.merge_sha===null||str(value.merge_sha)&&SHA.test(value.merge_sha));
 export function releaseEvidenceValid(value:unknown):value is ReleaseEvidence {
  if(!obj(value))return false;
- if(!['nageshmadaram/sterling','nageshmadaram/sterling-v2'].includes(String(value.repository))||!str(value.main_sha)||!SHA.test(value.main_sha)||
+ if(value.repository!=='nageshmadaram/sterling'||!str(value.main_sha)||!SHA.test(value.main_sha)||
   !str(value.head_sha)||!SHA.test(value.head_sha)||!iso(value.fetched_at)||
   typeof value.stale!=='boolean'||typeof value.complete!=='boolean'||
   typeof value.rulesets_checked!=='boolean'||typeof value.ruleset_requires_review!=='boolean'||

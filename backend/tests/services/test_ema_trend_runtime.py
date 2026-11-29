@@ -1049,7 +1049,9 @@ async def test_replay_computation_error_has_single_failed_publication(monkeypatc
 
 
 @pytest.mark.asyncio
-async def test_cancelled_worker_retains_local_slot_until_thread_drained(monkeypatch):
+@pytest.mark.parametrize("cancellations", [1, 3])
+@pytest.mark.parametrize("worker_fails", [False, True])
+async def test_cancelled_worker_retains_local_slot_until_thread_drained(monkeypatch, cancellations, worker_fails):
     import asyncio
     from threading import Event
     from app.services.ema_trend import replay
@@ -1059,19 +1061,22 @@ async def test_cancelled_worker_retains_local_slot_until_thread_drained(monkeypa
     def compute(*args):
         started.set()
         assert release.wait(5)
+        if worker_fails:
+            raise ValueError("fixture computation failed after cancellation")
         return {"result":"fixture"}
     monkeypatch.setattr(replay,"_compute",compute)
     monkeypatch.setattr(replay,"_finish",lambda *args:calls.append(args))
     task=asyncio.create_task(replay._run("alice","fixture"))
     try:
         assert await asyncio.to_thread(started.wait,2)
-        task.cancel()
-        await asyncio.sleep(0.01)
-        assert not task.done()
+        for _ in range(cancellations):
+            task.cancel()
+            await asyncio.sleep(0)
+            assert not task.done()
     finally:
         release.set()
-    with pytest.raises(asyncio.CancelledError):
-        await task
+        with pytest.raises(asyncio.CancelledError):
+            await task
     assert not calls
 
 

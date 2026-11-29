@@ -136,17 +136,12 @@ def _pr_snapshot(pr, pr_number):
 
 
 def collect(pr_number: int | None, token: str, repository: str = "sterling"):
-    if repository not in ("sterling", "sterling-v2"):
+    if repository != "sterling":
         raise github.Unavailable("Repository is not in the read-only allowlist")
-    full_repo = "nageshmadaram/" + repository
+    full_repo = "nageshmadaram/sterling"
 
     def get(path: str, credential: str):
-        if repository == "sterling":
-            return github.repo_get(path, credential)
-        if not path.startswith("/") or any(part in path for part in ("://", "..", "\\", "#")):
-            raise github.Unavailable("Invalid upstream path")
-        return github._request("https://api.github.com/repos/" + full_repo + path,
-                               token=credential)
+        return github.repo_get(path, credential)
 
     if not token:
         raise github.Unavailable("Connect the shared GitHub App for release evidence")

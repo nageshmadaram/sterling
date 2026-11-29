@@ -4,7 +4,7 @@ import type {ReleaseEvidence} from './releaseControlModel';
 
 const SHA='a'.repeat(40);
 const fixture=():ReleaseEvidence=>({
- repository:'nageshmadaram/sterling-v2',fetched_at:'2026-11-14T00:00:00Z',stale:false,
+ repository:'nageshmadaram/sterling',fetched_at:'2026-11-14T00:00:00Z',stale:false,
  target:'main',main_sha:SHA,head_sha:SHA,complete:false,pr:null,
  required_checks:null,rulesets_checked:false,ruleset_requires_review:false,merge_queue_required:false,
  workflows:[{id:12,name:'test',status:'completed',conclusion:'failure',created_at:null,updated_at:null,url:null,

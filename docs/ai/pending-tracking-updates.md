@@ -988,3 +988,124 @@ Why it matters: The prior branch-only fix was lost during main-based publication
 Verification: 1. Open Space > Explore on a phone and confirm no Discover worldwide card. 2. Use search and select then close a country. 3. Repeat in Echo and desktop. 4. Verify exact release identity and map assets after publication.
 Validation: Prior and current source compared; targeted source assertions and test coverage added; full browser/application execution not performed.
 Delivery status: Isolated source repair candidate; not yet merged or deployed. Live To-do unavailable.
+
+## Dormant project removal — 29 November 2026
+
+```sterling-work-record
+{
+  "id": "pending:sterling-dormant-v2-removal-20261129",
+  "status": "pending",
+  "title": "Remove dormant V2 integration from active Sterling",
+  "branch": "work/platform",
+  "goal": "Restrict the release tracker and active stores to Sterling only while preserving recovery of the separate project.",
+  "scope": "Web/mobile stores, preferences, release evidence adapters, simulation formatter, branch governance, Telegram UI regressions and scoped pane refresh cancellation.; ARC durable worker cancellation and EMA replay; strict credential-store inspection and live broker fingerprint regression.",
+  "blocker": "Full CI execution and production deployment are not yet verified.",
+  "plan": [
+    "Preserve exact historical source refs in dormant repository archive.",
+    "Remove the second repository from live UI and backend allowlists.",
+    "Remove unused legacy flags and signal formatter; retain shared safeguards.",
+    "Run targeted and integrated regressions before publication.",
+    "Reconcile platform governance, Telegram diagnostics coverage, and pane touch cancellation into the existing platform candidate.",
+    "Combine exact ARC candidate source blobs and preserve its independent tracking records before integrated validation.",
+    "Combine exact security candidate source blobs and preserve independent security work record. Validate all three former lanes on the same immutable head."
+  ],
+  "verification": [
+    "Archive manifest includes 22 exact source tips; ten draft PRs closed without merge.",
+    "Canonical source searches identified the active release-tracker integration and stale preference switches."
+  ],
+  "validation": [
+    "Source changes and regression tests staged; full test execution pending.",
+    "Governance, Telegram diagnostic and pane refresh fixes are committed; current test execution remains pending.",
+    "Latest sampled GitHub frontend job has no executed steps; failure cause is not verified. Full repository regression is pending.",
+    "ARC and platform candidates share only the append-only work-record document; both source sets preserved in a candidate merge.",
+    "Security and combined ARC/platform share only the append-only work-record document. Exact candidate source blobs retained; full tests remain pending."
+  ],
+  "reconciliation": "Attach actual test evidence and deployment receipt to the tracking record before release."
+}
+```
+
+## Historical ARC reconciliation — 29 November 2026
+
+```sterling-work-record
+{
+  "id": "pending:historical-arc-reconciliation-20261129",
+  "status": "pending",
+  "title": "Historical ARC reconciliation and baseline regression",
+  "branch": "work/arc",
+  "goal": "Validate current canonical source against historical strategy safety intent without overwriting later safeguards.",
+  "scope": "Static source reconciliation evidence and isolated baseline regression of unchanged application source; no production deployment or broker access.",
+  "blocker": "Authenticated Sterling tracking service and local runtime are not available through the GitHub integration.",
+  "plan": [
+    "Review source on canonical main and six historical strategy tips.",
+    "Run existing GitHub Actions test gates on the documentation-only ARC branch.",
+    "Keep divergent references until regression and operational retirement checks are satisfied."
+  ],
+  "verification": [
+    "All 51 compared file instances exist in canonical main; 30 blob matches and 21 differences.",
+    "Static inspection found later safeguards in six strategy areas.",
+    "Both canonical main commits remain unchanged."
+  ],
+  "validation": [
+    "Static source inspection complete; integrated regression not yet passed.",
+    "Existing tests must execute on isolated CI runners; no live broker credentials."
+  ],
+  "reconciliation": "Create or reconcile the actual Sterling tracker record when authenticated tracker access is authorized; attach CI evidence and final dispositions."
+}
+```
+
+## Repeated cancellation safety — 29 November 2026
+
+```sterling-work-record
+{
+  "id": "pending:arc-repeated-cancellation-20261129",
+  "status": "pending",
+  "title": "Preserve blocking work across repeated cancellation",
+  "branch": "work/arc",
+  "goal": "Prevent repeated cancellation from prematurely releasing durable transaction waiters or EMA replay capacity.",
+  "scope": "Shared async blocking helper and EMA replay cancellation cleanup; synthetic tests; no deployment or trading changes.",
+  "blocker": "GitHub Actions jobs previously failed before runner steps; local application environment unavailable to this integration.",
+  "plan": [
+    "Shield worker during repeated cancellation.",
+    "Preserve cancellation outcome after worker settles.",
+    "Exercise success, worker error and repeated cancellation paths."
+  ],
+  "verification": [
+    "Static source inspection identified unshielded gather and second-cancellation escape.",
+    "Source and regression tests prepared on work/arc."
+  ],
+  "validation": [
+    "Full repository tests and CI remain required; no claim of production acceptance."
+  ],
+  "reconciliation": "Reconcile this deferred record against the actual Sterling tracker and attach exact test results before merge."
+}
+```
+
+## Strict credential inspection — 29 November 2026
+
+```sterling-work-record
+{
+  "id": "pending:security-strict-config-inspection-20261129",
+  "status": "pending",
+  "title": "Fail closed on unreadable credential configuration",
+  "branch": "work/security",
+  "goal": "Prevent startup and live-broker security validation from treating a failed configuration enumeration as an empty registry.",
+  "scope": "Strict configuration inspection; real SQLite read denial; production and live posture tests; historical Telegram fingerprint regression. No deployment, trading or V2 changes.",
+  "blocker": "Private repository GitHub Actions has failed before recording any job steps; authenticated Sterling tracker and local full application test environment unavailable.",
+  "plan": [
+    "Use the existing strict configuration enumerator.",
+    "Inject SQLite authorizer read denial in a disposable test database.",
+    "Verify recovered access still rejects plaintext credentials and accepts valid encrypted credentials.",
+    "Reconcile the historical live-broker fingerprint test with the new strict inspection regression."
+  ],
+  "verification": [
+    "Canonical source uses get_all_configs, which catches database failures and returns an empty mapping.",
+    "Existing get_all_configs_strict propagates an explicit storage error."
+  ],
+  "validation": [
+    "Regression coverage added; execution in full repository remains pending.",
+    "Restored the historical live-broker fingerprint regression in 5a73253d4ec6ad945cd10410bfafe7f7e28c7819; its actual test execution is pending.",
+    "Latest sampled GitHub frontend job has no executed steps; failure cause is not verified. Full repository regression is pending."
+  ],
+  "reconciliation": "Reconcile the pending record in the Sterling tracker and attach exact-SHA test receipts before merge."
+}
+```

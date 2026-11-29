@@ -51,6 +51,16 @@ def _strong_live_env(monkeypatch):
     monkeypatch.setenv("STERLING_ADMIN_PASSWORD", ADMIN_PASSWORD)
 
 
+def test_live_broker_security_accepts_only_typed_bot_fingerprint(isolated_live_store, monkeypatch):
+    _strong_live_env(monkeypatch)
+    db.set_config('telegram_user_bot_token_sha256', 'a' * 64)
+    security.validate_live_security()
+    db.set_config('telegram_bot_token', 'plaintext-token')
+    with pytest.raises(RuntimeError, match='is not Fernet-encrypted'):
+        security.validate_live_security()
+
+
+
 def test_restored_operator_does_not_require_plaintext_bootstrap_password(
     isolated_live_store, monkeypatch,
 ):

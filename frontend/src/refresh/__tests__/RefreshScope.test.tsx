@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { useRef } from 'react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { RefreshScope, usePaneRefresh } from '../RefreshScope';
+import { PullToRefresh } from '../PaneFreshness';
 
 afterEach(cleanup);
 
@@ -53,5 +55,39 @@ describe('RefreshScope', () => {
   it('is null outside a section', () => {
     render(<QueryClientProvider client={new QueryClient()}><Probe /></QueryClientProvider>);
     expect(screen.getByTestId('fresh')).toHaveTextContent('none');
+  });
+});
+
+function TouchablePane({ fetcher }: { fetcher: () => Promise<string> }) {
+  const target = useRef<HTMLDivElement>(null);
+  return <div ref={target} data-testid="touch-pane"><PullToRefresh target={target} /><Data name="touch" fetcher={fetcher} /></div>;
+}
+
+describe('pane pull-to-refresh cancellation', () => {
+  it.each(['touchcancel', 'second touch', 'empty move'] as const)('discards a ready gesture after %s and allows a new release', async (kind) => {
+    const client = new QueryClient();
+    const fetcher = vi.fn(async () => 'data');
+    render(<QueryClientProvider client={client}><RefreshScope id="touch"><TouchablePane fetcher={fetcher} /></RefreshScope></QueryClientProvider>);
+    await screen.findByText('touch:data');
+    const target = screen.getByTestId('touch-pane');
+    const beginPull = () => {
+      fireEvent.touchStart(target, { touches: [{ clientY: 0, clientX: 0 }] });
+      fireEvent.touchMove(target, { touches: [{ clientY: 160, clientX: 0 }] });
+      expect(screen.getByText('Release to refresh')).toBeInTheDocument();
+    };
+    beginPull();
+    if (kind === 'touchcancel') {
+      fireEvent.touchCancel(target, { touches: [] });
+    } else if (kind === 'second touch') {
+      fireEvent.touchStart(target, { touches: [{ clientY: 160 }, { clientY: 170 }] });
+    } else {
+      fireEvent.touchMove(target, { touches: [] });
+    }
+    fireEvent.touchEnd(target, { touches: [] });
+    expect(screen.queryByText('Release to refresh')).toBeNull();
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    beginPull();
+    fireEvent.touchEnd(target, { touches: [] });
+    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
   });
 });

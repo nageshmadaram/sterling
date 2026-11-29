@@ -63,6 +63,36 @@ describe('system Telegram bot', () => {
     expect(put).not.toHaveBeenCalled();
   });
 
+  it('rejects a revoked bot token without changing credentials', async () => {
+    get.mockResolvedValue(bot);
+    post.mockResolvedValue({ ok: false, error_code: 'INVALID_TOKEN',
+      message: 'Bot token is invalid or revoked.' });
+    wrap(<SystemTelegramBot />);
+    const btn = await screen.findByRole('button', { name: 'Check bot connection' });
+    await waitFor(() => expect(btn).not.toBeDisabled());
+    fireEvent.click(btn);
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/kite/telegram/control/check', {}));
+    expect(await screen.findByRole('alert')).toHaveTextContent('INVALID_TOKEN');
+    expect(screen.getByRole('alert')).toHaveTextContent('invalid or revoked');
+    expect(put).not.toHaveBeenCalled();
+    expect(patch).not.toHaveBeenCalled();
+  });
+
+  it('reports failed delivery independently of polling', async () => {
+    get.mockResolvedValue(bot);
+    post.mockResolvedValue({ ok: false, error_code: 'SEND_FAILED',
+      message: 'Telegram did not accept a test message.' });
+    wrap(<SystemTelegramBot />);
+    const btn = await screen.findByRole('button', { name: 'Send test to system chat' });
+    await waitFor(() => expect(btn).not.toBeDisabled());
+    fireEvent.click(btn);
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/api/v1/kite/telegram/system/test', {}));
+    expect(await screen.findByRole('alert')).toHaveTextContent('SEND_FAILED');
+    expect(screen.queryByText(/Bot connected and polling/)).toBeNull();
+    expect(put).not.toHaveBeenCalled();
+    expect(patch).not.toHaveBeenCalled();
+  });
+
   it('explains instead of offering a form when backend/.env owns the token', async () => {
     get.mockResolvedValue({ ...bot, source: 'environment', env_overrides: { bot_token: true, chat_id: false } });
     wrap(<SystemTelegramBot />);
