@@ -159,6 +159,7 @@ def test_start_blockers_are_redacted_and_distinguish_broker_market_and_configura
     assert worker._start_blockers("u","a","closed") == ["BROKER_DISCONNECTED"]
     monkeypatch.setattr(worker,"_active_account",lambda owner:NS(id="a",is_paper=False,connected=True))
     assert worker._start_blockers("u","a","closed") == ["CONTINUOUS_MARKET_SESSION_REQUIRED"]
+    monkeypatch.setattr(worker,"_settings_and_risk",lambda *args:None)
     assert worker._start_blockers("u","a","continuous") == []
     monkeypatch.setattr(worker,"_read_config",lambda owner:{"account":"different-private-account"})
     assert worker._start_blockers("u","a","continuous") == ["CONFIGURED_ACCOUNT_MISMATCH"]
@@ -235,5 +236,55 @@ def test_static_universe_cannot_start_outside_continuous_session(monkeypatch):
     monkeypatch.setattr(worker, "_load", lambda *args: pytest.fail("Closed market must not prepare a run"))
     assert worker._start_blockers("u", "a", "closed") == ["CONTINUOUS_MARKET_SESSION_REQUIRED"]
     with pytest.raises(ValueError, match="requires continuous market session"):
+        asyncio.run(worker.start("u"))
+    assert worker._workers == {}
+
+
+def test_configuration_preflight_rejects_invalid_numbers_without_side_effects(monkeypatch):
+    import pytest
+    from datetime import date
+    from decimal import Decimal
+
+    cfg = {
+        "settings": {"rules": {
+            "min_velocity":"0.5", "min_underlying_return":"0.001",
+            "min_volume_delta":1, "max_spread":"0.5", "max_chase_points":"2",
+            "max_loss_inr":"500", "stop_points":"0.5",
+        }, "max_age_ms":1000, "max_exchange_age_ms":2000, "max_gap_ms":1000,
+            "max_friction":"0.5", "entry_delay_ms":100, "exit_delay_ms":100,
+            "horizon_ms":10000, "trail_distance":"0.5", "adverse_points":"0",
+            "round_trip_cost_inr":"50"},
+        "capital_inr":"50000", "daily_loss_limit_inr":"10000", "max_trades":2,
+    }
+    day = date(2026, 11, 30)
+    monkeypatch.setattr(worker, "Journal", lambda *args: pytest.fail("Preflight must not open journal"))
+    settings, risk = worker._settings_and_risk(cfg, day)
+    assert settings.session_date == day
+    assert settings.max_friction == Decimal("0.5")
+    assert risk.max_trades == 2 and risk.capital == Decimal("50000")
+    for value in ("NaN", "Infinity", "-1", "bad"):
+        cfg["settings"]["max_friction"] = value
+        with pytest.raises(ValueError):
+            worker._settings_and_risk(cfg, day)
+    cfg["settings"]["max_friction"] = "0.5"
+    cfg["capital_inr"] = "bad"
+    with pytest.raises(ValueError):
+        worker._settings_and_risk(cfg, day)
+
+
+def test_invalid_dynamic_configuration_blocks_start_before_broker_acquisition(monkeypatch):
+    import pytest
+    monkeypatch.setattr(worker, "_workers", {})
+    monkeypatch.setattr(worker, "_locks", {})
+    monkeypatch.setattr(worker, "_validations", {})
+    monkeypatch.setattr(worker, "_configured", lambda: True)
+    monkeypatch.setattr(worker, "_read_config", lambda owner: {
+        "account":"a", "discovery":{"source":"kite"}, "settings":{},
+    })
+    monkeypatch.setattr(worker, "_active_account", lambda owner: NS(id="a", is_paper=False, connected=True))
+    monkeypatch.setattr(worker, "session_phase", lambda *args, **kwargs: "continuous")
+    monkeypatch.setattr(worker, "prepare", lambda *args, **kwargs: pytest.fail("Invalid settings must not fetch market data"))
+    assert worker._start_blockers("u", "a", "continuous") == ["CONFIGURATION_NOT_READY"]
+    with pytest.raises(KeyError):
         asyncio.run(worker.start("u"))
     assert worker._workers == {}
