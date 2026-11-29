@@ -25,6 +25,7 @@ from app.engines.apex.capture_window import parse_window
 from app.engines.apex.scanner import Contract
 from app.engines.apex.universe import discover
 from app.engines.apex.market_data import prepare
+from app.engines.apex.provisioning import journal_state
 from app.services.exchanges.kite import ticker_manager as ticker
 from app.services.kite_engine.market_hours import session_phase
 
@@ -245,6 +246,9 @@ async def start(owner):
         if effective_date != today:
             raise ValueError("instrument universe is not current for this session")
         _settings_and_risk(cfg, effective_date)
+        journal_path = _apex_env("DB")
+        if not journal_path or await asyncio.to_thread(journal_state, journal_path) not in {"PRESENT", "NOT_CREATED"}:
+            raise ValueError("Apex journal path is not safe or ready")
         if discovery.get("source") == "kite":
             from app.services.exchanges.kite import accounts
             acct = accounts.get_active(owner)
