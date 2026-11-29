@@ -89,17 +89,24 @@ export function PullToRefresh({ target }: { target: RefObject<HTMLElement | null
   useEffect(() => {
     const node = target.current;
     if (!node || !refresh) return;
+    const cancel = () => {
+      gesture.current = null;
+      pulled.current = 0;
+      setPull(0);
+    };
     const start = (event: TouchEvent) => {
+      cancel();
       if (event.touches.length !== 1 || busy) return;
       gesture.current = atTop(event.target, node) ? { y: event.touches[0].clientY, active: false } : null;
     };
     const move = (event: TouchEvent) => {
+      if (event.touches.length !== 1) { cancel(); return; }
       const g = gesture.current;
       if (!g) return;
       const dy = event.touches[0].clientY - g.y;
       if (dy <= 0) { if (g.active) { pulled.current = 0; setPull(0); } gesture.current = g.active ? g : null; return; }
       g.active = true;
-      event.preventDefault(); // this pull belongs to the section, not the page
+      if (event.cancelable) event.preventDefault(); // this pull belongs to the section, not the page
       pulled.current = Math.min(PULL_THRESHOLD * 1.6, dy * 0.5);
       setPull(pulled.current);
     };
@@ -118,12 +125,12 @@ export function PullToRefresh({ target }: { target: RefObject<HTMLElement | null
     node.addEventListener('touchstart', start, { passive: true });
     node.addEventListener('touchmove', move, { passive: false });
     node.addEventListener('touchend', end);
-    node.addEventListener('touchcancel', end);
+    node.addEventListener('touchcancel', cancel);
     return () => {
       node.removeEventListener('touchstart', start);
       node.removeEventListener('touchmove', move);
       node.removeEventListener('touchend', end);
-      node.removeEventListener('touchcancel', end);
+      node.removeEventListener('touchcancel', cancel);
     };
   }, [target, refresh, busy]);
 
