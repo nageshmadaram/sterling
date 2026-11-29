@@ -288,3 +288,21 @@ def test_invalid_dynamic_configuration_blocks_start_before_broker_acquisition(mo
     with pytest.raises(KeyError):
         asyncio.run(worker.start("u"))
     assert worker._workers == {}
+
+
+def test_provisioning_reports_only_redacted_states(monkeypatch,tmp_path):
+    for suffix in ("CONFIG","DB","VALIDATION"):
+        for prefix in ("STERLING_APEX_","STERLING_POINTGUARD_"):
+            monkeypatch.delenv(prefix+suffix, raising=False)
+    assert worker._provisioning() == {
+        "config":"NOT_CONFIGURED","db":"NOT_CONFIGURED","validation":"NOT_CONFIGURED"}
+    cfg = tmp_path/"private.json"
+    cfg.write_text("{}")
+    monkeypatch.setenv("STERLING_APEX_CONFIG",str(cfg))
+    monkeypatch.setenv("STERLING_APEX_DB",str(tmp_path/"new.sqlite"))
+    monkeypatch.setenv("STERLING_APEX_VALIDATION",str(tmp_path/"missing.json"))
+    assert worker._provisioning() == {
+        "config":"PRESENT","db":"NOT_CREATED","validation":"FILE_MISSING"}
+    assert not (tmp_path/"new.sqlite").exists()
+    monkeypatch.setenv("STERLING_POINTGUARD_CONFIG",str(tmp_path/"different"))
+    assert worker._provisioning()["config"] == "CONFLICT_OR_INVALID_PATH"
