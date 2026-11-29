@@ -50,6 +50,33 @@ def _configured():
         return False
 
 
+def _provisioning():
+    """Report only redacted path readiness, never file contents or identities."""
+    result = {}
+    for suffix in ("CONFIG", "DB", "VALIDATION"):
+        try:
+            value = _apex_env(suffix)
+            if not value:
+                state = "NOT_CONFIGURED"
+            else:
+                path = Path(value)
+                if path.is_file():
+                    state = "PRESENT" if os.access(path, os.R_OK) else "UNREADABLE"
+                elif path.exists():
+                    state = "NOT_A_FILE"
+                elif suffix == "DB":
+                    # A new journal is created only by explicit paper start.
+                    state = "NOT_CREATED"
+                else:
+                    state = "FILE_MISSING"
+        except ValueError:
+            state = "CONFLICT_OR_INVALID_PATH"
+        except OSError:
+            state = "UNAVAILABLE"
+        result[suffix.lower()] = state
+    return result
+
+
 def _read_config(owner):
     path = _apex_env("CONFIG")
     if not path:
@@ -393,11 +420,13 @@ def status(owner):
                 "runtime":None,"capture":None,"run":None,
                 "account_scope":scope_key(owner,account), "market_phase":market_phase,
                 "transitioning":transitioning, "validating":validating,
+                "provisioning":_provisioning(),
                 "start_blockers":["PREVIOUS_ACCOUNT_WORKER_ACTIVE"] if busy else transition_blockers or _start_blockers(owner,account,market_phase)}
     return {"phase":state["phase"],"mode":"PAPER","live_execution":False,
             "configured":True,"run":state["run"],"error":state["error"],
             "account_scope":scope_key(owner,account), "market_phase":market_phase,
             "transitioning":transitioning, "validating":validating,
+                "provisioning":_provisioning(),
             "start_blockers":["PAPER_WORKER_ACTIVE"] if not state["task"].done() else transition_blockers or _start_blockers(owner,account,market_phase),
             "runtime":state["runtime"].status(),
             "capture":ticker.apex_capture_status(owner,state["account"])}
