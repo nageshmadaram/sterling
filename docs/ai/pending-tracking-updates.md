@@ -998,20 +998,23 @@ Delivery status: Isolated source repair candidate; not yet merged or deployed. L
   "title": "Remove dormant V2 integration from active Sterling",
   "branch": "work/platform",
   "goal": "Restrict the release tracker and active stores to Sterling only while preserving recovery of the separate project.",
-  "scope": "Web/mobile stores, preference hydration, release evidence API and service, release tracker UI and tests, unused simulation formatter, governance.",
+  "scope": "Web/mobile stores, preferences, release evidence adapters, simulation formatter, branch governance, Telegram UI regressions and scoped pane refresh cancellation.",
   "blocker": "Full CI execution and production deployment are not yet verified.",
   "plan": [
     "Preserve exact historical source refs in dormant repository archive.",
     "Remove the second repository from live UI and backend allowlists.",
     "Remove unused legacy flags and signal formatter; retain shared safeguards.",
-    "Run targeted and integrated regressions before publication."
+    "Run targeted and integrated regressions before publication.",
+    "Reconcile platform governance, Telegram diagnostics coverage, and pane touch cancellation into the existing platform candidate."
   ],
   "verification": [
     "Archive manifest includes 22 exact source tips; ten draft PRs closed without merge.",
     "Canonical source searches identified the active release-tracker integration and stale preference switches."
   ],
   "validation": [
-    "Source changes and regression tests staged; full test execution pending."
+    "Source changes and regression tests staged; full test execution pending.",
+    "Governance, Telegram diagnostic and pane refresh fixes are committed; current test execution remains pending.",
+    "Latest sampled GitHub frontend job has no executed steps; failure cause is not verified. Full repository regression is pending."
   ],
   "reconciliation": "Attach actual test evidence and deployment receipt to the tracking record before release."
 }
