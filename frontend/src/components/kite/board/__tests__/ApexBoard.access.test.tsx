@@ -1,6 +1,6 @@
 import React from 'react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import {cleanup, render, screen, waitFor} from '@testing-library/react';
+import {cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {ApexBoard} from '../ApexBoard';
 const mocks=vi.hoisted(()=>({get:vi.fn(),post:vi.fn()}));
@@ -18,9 +18,11 @@ describe('Apex access and evidence states',()=>{
     const client=renderBoard();
     await screen.findByText(/Apex is restricted to administrators/);
     expect(screen.getByRole('status')).toHaveTextContent('Engine: Access restricted · Feed: Unknown · Risk: Unknown');
-    expect(screen.getByRole('button',{name:'Start paper algo'})).toBeDisabled();
-    expect(screen.getByRole('button',{name:'Stop & finalize paper run'})).toBeDisabled();
-    expect(screen.getByRole('button',{name:'Evaluate frozen plan'})).toBeDisabled();
+    expect(screen.queryByRole('button',{name:'Start paper algo'})).toBeNull();
+    expect(screen.queryByRole('button',{name:'Stop & finalize paper run'})).toBeNull();
+    expect(screen.queryByRole('button',{name:'Evaluate frozen plan'})).toBeNull();
+    expect(screen.queryByText('Recorded frames')).toBeNull();
+    expect(screen.getByRole('button',{name:'Refresh access'})).toBeEnabled();
     expect(screen.queryByText('No recorded decisions yet.')).toBeNull();
     expect(mocks.post).not.toHaveBeenCalled();
     client.clear();
@@ -67,7 +69,7 @@ it('does not request private reports when status authorization is denied',async(
   const client=renderBoard();
   await screen.findByText(/Your Sterling session is not authorized/);
   expect(mocks.get.mock.calls.every(([path])=>path.endsWith('/status'))).toBe(true);
-  expect(screen.getByRole('button',{name:'Start paper algo'})).toBeDisabled();
+  expect(screen.queryByRole('button',{name:'Start paper algo'})).toBeNull();
   client.clear();
 });
 it('keeps start and validation disabled during an authorized worker transition',async()=>{
@@ -100,6 +102,21 @@ it('keeps stop available when a running worker has an unavailable journal report
   await screen.findByText(/Recorded evidence could not be retrieved/);
   expect(screen.getByRole('button',{name:'Stop & finalize paper run'})).toBeEnabled();
   expect(screen.getByRole('button',{name:'Start paper algo'})).toBeDisabled();
+  expect(mocks.post).not.toHaveBeenCalled();
+  client.clear();
+});
+
+it('recovers from access denial via explicit refresh without a paper mutation',async()=>{
+  mocks.get.mockRejectedValue(Object.assign(new Error('Administrator privileges required'),{status:403}));
+  const client=renderBoard();
+  await screen.findByRole('button',{name:'Refresh access'});
+  mocks.get.mockImplementation((path:string)=>Promise.resolve(path.endsWith('/status')?
+    {phase:'IDLE',configured:true,mode:'PAPER',live_execution:false,runtime:null,capture:null,account_scope:'fixture',market_phase:'closed',start_blockers:['CONTINUOUS_MARKET_SESSION_REQUIRED']}:
+    {account_scope:'fixture',recorded_frames:4,recent_events:[]}));
+  fireEvent.click(screen.getByRole('button',{name:'Refresh access'}));
+  await screen.findByText('Waiting for a continuous market session');
+  await waitFor(()=>expect(screen.getByText('Recorded frames').parentElement).toHaveTextContent('4'));
+  expect(screen.queryByText(/Apex is restricted to administrators/)).toBeNull();
   expect(mocks.post).not.toHaveBeenCalled();
   client.clear();
 });
