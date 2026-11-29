@@ -14,6 +14,34 @@ def binding(env, suffix):
     return a if a is not None else b
 
 
+MAX_DECLARATION_BYTES = 262144
+
+
+def read_declaration(path):
+    """Read a bounded JSON object without executing configuration content."""
+    with Path(path).open("rb") as f:
+        raw = f.read(MAX_DECLARATION_BYTES + 1)
+    if len(raw) > MAX_DECLARATION_BYTES:
+        raise ValueError("DECLARATION_TOO_LARGE")
+    try:
+        data = json.loads(raw)
+    except (UnicodeError, ValueError) as exc:
+        raise ValueError("INVALID_DECLARATION") from exc
+    if not isinstance(data, dict):
+        raise ValueError("INVALID_DECLARATION")
+    return data
+
+
+def same_file(a, b):
+    a, b = Path(a), Path(b)
+    if a.resolve() == b.resolve():
+        return True
+    try:
+        return a.samefile(b)
+    except FileNotFoundError:
+        return False
+
+
 def journal_state(path):
     """Reject existing unrelated SQLite databases rather than initializing them."""
     p = Path(path)
@@ -30,7 +58,7 @@ def journal_state(path):
         with closing(sqlite3.connect(p.resolve().as_uri()+"?mode=ro", uri=True, timeout=1)) as db:
             db.execute("PRAGMA query_only=ON")
             tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-            if not {"runs", "frames", "events"}.issubset(tables):
+            if not {"runs", "frames", "events"}.issubset(tables) or tables & {"users", "kite_accounts", "positions", "system_config"}:
                 return "WRONG_JOURNAL_SCHEMA"
             expected = {
                 "runs": {"id", "owner", "account", "config", "state"},
@@ -62,20 +90,18 @@ def audit(env):
             elif not p.is_file():
                 result[key] = "FILE_MISSING"
             else:
-                with p.open(encoding="utf-8") as f:
-                    raw = f.read(262145)
-                if len(raw) > 262144:
-                    result[key] = "DECLARATION_TOO_LARGE"
-                    continue
-                data = json.loads(raw)
+                data = read_declaration(p)
                 required = {"owner", "account", "settings"} if suffix == "CONFIG" else {"owner", "account", "plan", "runs"}
                 result[key] = "PRESENT" if isinstance(data, dict) and required.issubset(data) else "INVALID_DECLARATION"
         except (OSError, ValueError, UnicodeError) as exc:
-            result[key] = "CONFLICT" if str(exc) == "CONFLICT" else "UNAVAILABLE"
+            result[key] = str(exc) if str(exc) in {"CONFLICT", "DECLARATION_TOO_LARGE", "INVALID_DECLARATION"} else "UNAVAILABLE"
     if "db" in paths:
         for other in ("config", "validation"):
-            if other in paths and paths["db"].resolve() == paths[other].resolve():
-                result["db"] = "PATH_COLLISION"
+            try:
+                if other in paths and same_file(paths["db"], paths[other]):
+                    result["db"] = "PATH_COLLISION"
+            except (OSError, RuntimeError, ValueError):
+                result["db"] = "UNAVAILABLE"
     return result
 
 
