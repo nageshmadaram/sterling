@@ -259,7 +259,8 @@ async def start(owner):
             cfg["settings"]["session_date"] = today.isoformat()
             snapshot = await prepare(client,session_date=today,
                 min_lot=cfg["settings"].get("min_lot",1000),
-                stocks=discovery.get("stocks"),max_age_s=discovery.get("max_age_s",30))
+                stocks=discovery.get("stocks"),max_age_s=discovery.get("max_age_s",30),
+                max_dte=discovery.get("max_dte",35))
             current = accounts.get_active(owner)
             if not current or str(current.id) != account or not current.connected or current.is_paper:
                 raise ValueError("Apex account changed during preparation")
