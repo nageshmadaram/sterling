@@ -152,3 +152,20 @@ it.each([
   expect(mocks.post).not.toHaveBeenCalled();
   client.clear();
 });
+
+
+it('shows missing provisioning separately and disables unavailable research evaluation',async()=>{
+  mocks.get.mockImplementation((path:string)=>Promise.resolve(path.endsWith('/status')?
+    {phase:'IDLE',configured:false,mode:'PAPER',live_execution:false,account_scope:'fixture',
+      runtime:null,capture:null,provisioning:{config:'NOT_CONFIGURED',db:'NOT_CONFIGURED',validation:'NOT_CONFIGURED'},
+      start_blockers:['CONFIGURATION_NOT_READY']}:
+    {account_scope:'fixture',history_state:'JOURNAL_UNAVAILABLE',recorded_frames:null,recent_events:[]}));
+  const client=renderBoard();
+  const panel=await screen.findByRole('region',{name:'Server provisioning'});
+  expect(panel).toHaveTextContent('Paper configuration');
+  expect(panel).toHaveTextContent('NOT CONFIGURED');
+  expect(screen.getByRole('button',{name:'Start paper algo'})).toBeDisabled();
+  expect(screen.getByRole('button',{name:'Evaluate frozen plan'})).toBeDisabled();
+  expect(mocks.post).not.toHaveBeenCalled();
+  client.clear();
+});
