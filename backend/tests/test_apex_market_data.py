@@ -23,9 +23,9 @@ class Client:
             return [{"exchange":"NSE","segment":"NSE","instrument_type":"EQ",
                      "tradingsymbol":"ABC","instrument_token":1}]
         return [{"exchange":"NFO","segment":"NFO-OPT","instrument_type":"CE",
-                 "name":"ABC","lot_size":1000},
+                 "name":"ABC","lot_size":1000,"expiry":"2026-12-24"},
                 {"exchange":"NFO","segment":"NFO-OPT","instrument_type":"CE",
-                 "name":"NIFTY","lot_size":1000}]
+                 "name":"NIFTY","lot_size":1000,"expiry":"2026-12-24"}]
 
     async def get_quote(self, keys):
         self.calls.append(keys)
@@ -63,3 +63,18 @@ def test_oldest_timestamp_is_used_and_naive_exchange_time_is_ist():
 def test_unknown_explicit_stock_filter_fails_closed():
     with pytest.raises(ValueError):
         run(Client(),stocks=["NIFTY"])
+
+
+def test_expiry_horizon_excludes_ineligible_stocks_before_quote_request():
+    c = Client()
+    with pytest.raises(ValueError, match="requires 1–400 stocks"):
+        run(c, max_dte=7)
+    assert c.calls == ["NSE","NFO"]
+
+
+@pytest.mark.parametrize("price", [None, "bad", "NaN", "Infinity", -1, 0])
+def test_invalid_reference_price_is_rejected(price):
+    row = quote()
+    row["last_price"] = price
+    with pytest.raises(ValueError, match="invalid Apex spot price"):
+        run(Client({"NSE:ABC":row}))
