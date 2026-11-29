@@ -45,3 +45,28 @@ def test_symlink_and_colliding_path_are_refused(tmp_path):
     link.symlink_to(config)
     assert journal_state(link) == "SYMLINK_REFUSED"
     assert audit({"STERLING_APEX_CONFIG":str(config),"STERLING_APEX_DB":str(config)})["db"] == "PATH_COLLISION"
+
+
+def test_declaration_bounds_and_hard_link_collision(tmp_path):
+    import os
+    from app.engines.apex.provisioning import MAX_DECLARATION_BYTES
+    config = tmp_path/"config.json"
+    config.write_text("[]")
+    env = {"STERLING_APEX_CONFIG":str(config)}
+    assert audit(env)["config"] == "INVALID_DECLARATION"
+    config.write_bytes(b" "*(MAX_DECLARATION_BYTES+1))
+    assert audit(env)["config"] == "DECLARATION_TOO_LARGE"
+    config.write_text('{"owner":"o","account":"a","settings":{}}')
+    alias = tmp_path/"alias.sqlite"
+    os.link(config,alias)
+    env["STERLING_APEX_DB"] = str(alias)
+    assert audit(env)["db"] == "PATH_COLLISION"
+
+
+def test_mixed_main_database_rejected_even_with_journal_tables(tmp_path):
+    from app.engines.apex.journal import Journal
+    path = tmp_path/"mixed.sqlite"
+    Journal(path)
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("CREATE TABLE positions (id INTEGER)")
+    assert journal_state(path) == "WRONG_JOURNAL_SCHEMA"
