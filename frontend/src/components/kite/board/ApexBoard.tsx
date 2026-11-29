@@ -32,6 +32,13 @@ export function ApexBoard() {
   const validation = useMutation({mutationFn:()=>api.post<ValidationResult>(base+'/validation',{})});
   const forbidden = denied(status.error) || denied(report.error) || denied(control.error) || denied(validation.error);
   const unauthorized = [status.error,report.error,control.error,validation.error].some(authFailed);
+  const identity = useQuery({
+    queryKey: ['apex-access-identity'],
+    queryFn: ({signal}) => api.get<{role:string}>('/api/v1/auth/me',{signal}),
+    enabled: forbidden,
+    retry: false, gcTime:0, refetchOnMount:'always', refetchOnWindowFocus:false,
+  });
+  const identityRole = identity.isSuccess && identity.isFetchedAfterMount ? identity.data?.role : undefined;
   const data = status.isError || unauthorized || !status.isFetchedAfterMount ? undefined : status.data;
   const reportData = report.data;
   const visibleReport = !report.isError && !unauthorized && report.isFetchedAfterMount && data?.account_scope && reportData && reportData.account_scope===data.account_scope && (!data.run || reportData.run===data.run) ? reportData : undefined;
@@ -63,6 +70,7 @@ export function ApexBoard() {
   const buttonStyle = (disabled: boolean, base: React.CSSProperties = action): React.CSSProperties => disabled ? {...base, background:k.bg, color:k.dim, borderColor:k.border, opacity:0.65, cursor:'not-allowed'} : base;
   const refresh = () => {
     control.reset();
+    if (forbidden) void identity.refetch();
     if (authFailed(validation.error)) validation.reset();
     void status.refetch().then(result => { if(result.isSuccess) void qc.invalidateQueries({queryKey:['apex-report']}); });
   };
@@ -79,6 +87,7 @@ export function ApexBoard() {
       <h3 style={{margin:'0 0 8px',fontSize:16}}>{forbidden?'Administrator access required':'Sign in required'}</h3>
       <p role="status" style={{color:k.dim,margin:'0 0 12px'}}>Engine: {forbidden?'Access restricted':'Sign-in required'} · Feed: Unknown · Risk: Unknown</p>
       <p role="alert" style={{margin:'0 0 12px'}}>{forbidden?'Apex is restricted to administrators. Use an authorized Sterling administrator account.':'Your Sterling session is not authorized. Sign in again to retrieve paper telemetry.'}</p>
+      {forbidden&&<p style={{margin:'0 0 12px',overflowWrap:'anywhere'}}><strong>Session role: </strong>{identity.isFetching?'Checking…':identityRole==='admin'?'Administrator — API permission mismatch; contact the operator':identityRole==='user'?'Standard user — sign in with the designated administrator':'Not verified'}</p>}
       <p style={{color:k.dim,margin:'0 0 12px'}}>Open your Sterling account menu to verify your signed-in identity, then refresh access. A broker login alone does not grant Sterling administrator permissions. No signal count has been established.</p>
       <button type="button" style={action} onClick={refresh} disabled={status.isFetching}>{status.isFetching?'Checking access…':'Refresh access'}</button>
     </div>
