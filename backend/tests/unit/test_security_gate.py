@@ -188,3 +188,40 @@ def test_security_gate_inspects_nested_telegram_credentials(monkeypatch, tmp_pat
     db.set_config('kite_tg_targets:default', json.dumps([{'id': 'target', 'bot_token_enc': token}]))
     with pytest.raises(RuntimeError, match='Telegram target credentials require verified migration'):
         validate_production_security()
+
+@pytest.mark.parametrize("validate", [validate_production_security, security.validate_live_security])
+def test_security_gate_refuses_unreadable_config_registry(strict_store, monkeypatch, validate):
+    """A denied system_config read must not be mistaken for an empty registry."""
+    import sqlite3
+    from contextlib import contextmanager
+
+    db.set_config("telegram_bot_token", "synthetic-unencrypted-token")
+    original_conn = db._conn
+
+    def authorize(action, table, column, database, source):
+        if action == sqlite3.SQLITE_READ and table == "system_config":
+            return sqlite3.SQLITE_DENY
+        return sqlite3.SQLITE_OK
+
+    @contextmanager
+    def restricted_conn(*args, **kwargs):
+        with original_conn(*args, **kwargs) as conn:
+            conn.set_authorizer(authorize)
+            try:
+                yield conn
+            finally:
+                conn.set_authorizer(None)
+
+    with monkeypatch.context() as scoped:
+        scoped.setattr(db, "_conn", restricted_conn)
+        # The compatibility reader really does hide this SQLite failure.
+        assert db.get_all_configs() == {}
+        # Strict startup and live-broker posture must reject unknown evidence.
+        with pytest.raises(RuntimeError, match="Credential store inspection failed"):
+            validate()
+
+    # After access is restored, the actual plaintext credential is detected.
+    with pytest.raises(RuntimeError, match="not Fernet-encrypted"):
+        validate()
+    db.set_config("telegram_bot_token", encrypt("synthetic-token"))
+    validate()

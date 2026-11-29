@@ -178,7 +178,8 @@ def _validate_strict_security(scope: str) -> None:
         )
 
     try:
-        configs = db.get_all_configs()
+        # A failed credential scan is UNKNOWN, never an empty credential store.
+        configs = db.get_all_configs_strict()
         for k, v in configs.items():
             if k == "telegram_user_bot_token_sha256" and v:
                 # Token-bound username metadata, written as a SHA-256 digest
