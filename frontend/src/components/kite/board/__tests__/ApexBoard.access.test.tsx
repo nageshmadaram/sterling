@@ -138,3 +138,17 @@ it('shows real capture counters and keeps recorded net distinct from runtime net
   expect(mocks.post).not.toHaveBeenCalled();
   client.clear();
 });
+
+
+it.each([
+  ['user','Standard user — sign in with the designated administrator'],
+  ['admin','Administrator — API permission mismatch; contact the operator'],
+])('explains a denied %s identity without requesting private journal or paper mutations',async(role, message)=>{
+  mocks.get.mockImplementation((path:string)=>path==='/api/v1/auth/me'?
+    Promise.resolve({role}):Promise.reject(Object.assign(new Error('Administrator privileges required'),{status:403})));
+  const client=renderBoard();
+  await screen.findByText(message);
+  expect(mocks.get.mock.calls.every(([path])=>path.endsWith('/status')||path==='/api/v1/auth/me')).toBe(true);
+  expect(mocks.post).not.toHaveBeenCalled();
+  client.clear();
+});
