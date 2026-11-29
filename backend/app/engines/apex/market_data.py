@@ -3,7 +3,7 @@
 No order or session mutation. Missing/stale spot quotes refuse preparation;
 the selected watchlist is bounded and is not a full-market coverage claim.
 """
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
@@ -22,18 +22,23 @@ def quote_spot(row, expected_token, now, max_age_s):
         stamp = stamp.replace(tzinfo=IST)
     if not 0 <= (now-stamp).total_seconds() <= max_age_s:
         raise ValueError("stale or future Apex spot quote")
-    price = Decimal(str(row.get("last_price")))
+    try:
+        price = Decimal(str(row.get("last_price")))
+    except ArithmeticError as exc:
+        raise ValueError("invalid Apex spot price") from exc
     if not price.is_finite() or price <= 0:
         raise ValueError("invalid Apex spot price")
     return str(price),stamp
 
 
-async def prepare(client, *, session_date, min_lot, stocks=None, max_age_s=30,
+async def prepare(client, *, session_date, min_lot, stocks=None, max_age_s=30, max_dte=35,
                   clock=lambda: datetime.now(IST)):
     if type(max_age_s) is not int or not 1 <= max_age_s <= 60:
         raise ValueError("invalid quote age")
     if type(min_lot) is not int or min_lot <= 0:
         raise ValueError("invalid lot size")
+    if type(max_dte) is not int or max_dte <= 0:
+        raise ValueError("invalid expiry horizon")
     if stocks is not None and (not isinstance(stocks,list) or not stocks or
             any(not isinstance(x,str) or not x for x in stocks)):
         raise ValueError("invalid stock filter")
@@ -50,11 +55,24 @@ async def prepare(client, *, session_date, min_lot, stocks=None, max_age_s=30,
             if name in cash and cash[name] != token:
                 raise ValueError("ambiguous cash instrument")
             cash[name] = token
-    names = {r.get("name") for r in nfo if r.get("exchange") == "NFO"
-             and r.get("segment") == "NFO-OPT"
-             and r.get("instrument_type") in {"CE","PE"}
-             and type(r.get("lot_size")) is int and r["lot_size"] >= min_lot}
-    names &= cash.keys()
+    names = set()
+    for r in nfo:
+        name = r.get("name")
+        if (name not in cash or r.get("exchange") != "NFO"
+                or r.get("segment") != "NFO-OPT"
+                or r.get("instrument_type") not in {"CE", "PE"}
+                or type(r.get("lot_size")) is not int or r["lot_size"] < min_lot):
+            continue
+        expiry = r.get("expiry")
+        if isinstance(expiry, datetime):
+            expiry = expiry.date()
+        elif isinstance(expiry, str):
+            try:
+                expiry = date.fromisoformat(expiry)
+            except ValueError:
+                raise ValueError("invalid Apex contract expiry") from None
+        if isinstance(expiry, date) and 1 <= (expiry-session_date).days <= max_dte:
+            names.add(name)
     if stocks is not None:
         if set(stocks)-names:
             raise ValueError("requested stock not in eligible broker master")
