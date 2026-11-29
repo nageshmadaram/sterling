@@ -120,3 +120,21 @@ it('recovers from access denial via explicit refresh without a paper mutation',a
   expect(mocks.post).not.toHaveBeenCalled();
   client.clear();
 });
+
+it('shows real capture counters and keeps recorded net distinct from runtime net',async()=>{
+  mocks.get.mockImplementation((path:string)=>Promise.resolve(path.endsWith('/status')?
+    {phase:'RUNNING',configured:true,mode:'PAPER',live_execution:false,account_scope:'fixture',run:'r',
+      capture:{started:true,connected:true,token_count:20,sequence:42,buffered:0,dropped:2,invalid:1,epoch:3},
+      runtime:{signals:4,rejected:2,active_paths:1,reserved_positions:1,net_inr:'12',halted:false,admissions:1,last_sequence:42}}:
+    {account_scope:'fixture',run:'r',recorded_frames:42,recent_events:[{kind:'PAPER_SIGNAL',symbol:'TEST CE',token:1,signal_sequence:2,entry_cap:'10',target:'11'}],
+      evidence:{signals:3,closed:1,no_fill:0,unresolved:2,one_point_closed:1,profitable_closed:1,net_observed_inr:'8',observed_net_per_signal_inr:null,point_capture_lower:null,point_capture_upper:null,calibrated:false,live_eligible:false}}));
+  const client=renderBoard();
+  await screen.findByText('TEST CE');
+  expect(screen.getByText('Subscribed tokens').parentElement).toHaveTextContent('20');
+  expect(screen.getByText('Dropped frames').parentElement).toHaveTextContent('2');
+  expect(screen.getByText('Buffered frames').parentElement).toHaveTextContent('0');
+  expect(screen.getByText('Recorded observed net').parentElement).toHaveTextContent('8');
+  expect(screen.getByRole('region',{name:'Decision and execution journal'})).toHaveTextContent('PAPER SIGNAL');
+  expect(mocks.post).not.toHaveBeenCalled();
+  client.clear();
+});
