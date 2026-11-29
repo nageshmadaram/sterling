@@ -197,6 +197,10 @@ async def start(owner):
         if (current is None or str(current.id) != account or
                 not current.connected or current.is_paper):
             raise ValueError("Apex active account is not ready")
+        # Even a static universe consumes live quote capture and a daily journal
+        # slot. Refuse closed/unknown sessions before preparing or creating it.
+        if session_phase(datetime.now(IST), exchange="NFO") != "continuous":
+            raise ValueError("Apex live discovery requires continuous market session")
         snapshot = None
         discovery = cfg.get("discovery",{})
         if discovery.get("source") == "kite":
@@ -206,8 +210,6 @@ async def start(owner):
                 raise ValueError("Apex active account is not ready")
             client = await accounts.acquire_client(acct)
             today = datetime.now(IST).date()
-            if session_phase(datetime.now(IST),exchange="NFO") != "continuous":
-                raise ValueError("Apex live discovery requires continuous market session")
             cfg["settings"]["session_date"] = today.isoformat()
             snapshot = await prepare(client,session_date=today,
                 min_lot=cfg["settings"].get("min_lot",1000),
@@ -226,6 +228,9 @@ async def start(owner):
         window = parse_window(cfg.get("research_capture_window"))
         if window is not None:
             window.check_start(rt.s.session_date,datetime.now(IST))
+        # Broker discovery and journal inspection may cross the closing boundary.
+        if session_phase(datetime.now(IST), exchange="NFO") != "continuous":
+            raise ValueError("Apex live discovery requires continuous market session")
         run = await _create_run_cancellation_safe(journal,owner,account,cfg)
         tokens = sorted(set(rt.contracts)|set(rt.stocks.values()))
         try:
@@ -342,10 +347,9 @@ def _start_blockers(owner, account, market_phase):
             return ["LIVE_MARKET_DATA_ACCOUNT_REQUIRED"]
         if not current.connected:
             return ["BROKER_DISCONNECTED"]
-        if cfg.get("discovery", {}).get("source") == "kite":
-            if market_phase != "continuous":
-                return ["CONTINUOUS_MARKET_SESSION_REQUIRED"]
-        elif date.fromisoformat(cfg["settings"]["session_date"]) != datetime.now(IST).date():
+        if market_phase != "continuous":
+            return ["CONTINUOUS_MARKET_SESSION_REQUIRED"]
+        if cfg.get("discovery", {}).get("source") != "kite" and date.fromisoformat(cfg["settings"]["session_date"]) != datetime.now(IST).date():
             return ["STALE_SESSION_CONFIGURATION"]
     except (ValueError, KeyError, TypeError, OSError, AttributeError):
         return ["CONFIGURATION_NOT_READY"]
