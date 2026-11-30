@@ -360,6 +360,11 @@ def declared_databases(root: Path | str | None = None) -> tuple[Path, ...]:
         if snapback_override or snapback.exists() or snapback.is_symlink():
             candidates.append(snapback)
 
+    # Capture existing signal history even with an explicit database list.
+    apex_history = base / "data/apex-signals.sqlite3"
+    if apex_history.exists() or apex_history.is_symlink():
+        candidates.append(apex_history)
+
     seen: dict[str, Path] = {}
     for path in candidates:
         expanded = path.expanduser()
