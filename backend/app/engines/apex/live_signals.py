@@ -1,0 +1,116 @@
+"""Quote-only Apex baseline. No orders, simulated fills or capital reservations."""
+from collections import deque
+from decimal import Decimal, ROUND_FLOOR
+
+from . import PricePlan
+from .episodes import Episodes
+from .feed import pair
+from .momentum import features
+from .scanner import assess
+
+# Explicit uncalibrated strategy baseline; not a profitability claim.
+MIN_LOT = 1000
+MAX_AGE_MS = 5000
+MAX_EXCHANGE_AGE_MS = 5000
+MAX_GAP_MS = 5000
+MAX_FRICTION = Decimal("0.50")
+MIN_VELOCITY = Decimal("0.50")
+MIN_SPOT_RETURN = Decimal("0.0001")
+MAX_CHASE = Decimal("2")
+STOP_POINTS = Decimal("1")
+SIGNAL_TTL_MS = 15000
+
+
+class SignalEngine:
+    def __init__(self, universe, session_date):
+        self.contracts = {c.token:c for c in universe.contracts}
+        self.stocks = dict(universe.stock_tokens)
+        self.stock_ids = set(self.stocks.values())
+        self.session_date = session_date
+        self.spots = {}
+        self.hist = {}
+        self.episodes = Episodes()
+        self.active = {}
+        self.recent = deque(maxlen=100)
+        self.epoch = None
+        self.sequence = None
+        self.frames = 0
+        self.signals = 0
+        self.rejected = 0
+
+    def reset(self):
+        self.spots.clear()
+        self.hist.clear()
+        self.episodes.clear()
+        self.active.clear()
+
+    def consume(self, frame, *, now_ms, connected, epoch):
+        x = frame.snapshot
+        if self.epoch != x.epoch or (self.sequence is not None and frame.sequence != self.sequence + 1):
+            self.reset()
+        self.epoch, self.sequence = x.epoch, frame.sequence
+        if not connected or x.epoch != epoch or not 0 <= now_ms-frame.received_unix_ms <= MAX_AGE_MS:
+            self.reset()
+            return
+        self.frames += 1
+        token = x.tick.get("instrument_token")
+        if token in self.stock_ids:
+            self.spots[token] = x
+            return
+        c = self.contracts.get(token)
+        if c is None:
+            return
+        try:
+            candidate = assess(c,x,stock_tokens=self.stocks,session_date=self.session_date,
+                active_epoch=epoch,now_ms=x.received_ms,now_unix_ms=now_ms,
+                max_receipt_age_ms=MAX_AGE_MS,max_exchange_age_ms=MAX_EXCHANGE_AGE_MS,
+                capital_limit=Decimal("1e30"),max_friction_points=MAX_FRICTION,min_lot=MIN_LOT)
+            obs = pair(candidate,x,self.spots[self.stocks[c.underlying]],stock_tokens=self.stocks,
+                active_epoch=epoch,now_ms=x.received_ms,now_unix_ms=now_ms,
+                max_spot_age_ms=MAX_AGE_MS,max_exchange_age_ms=MAX_EXCHANGE_AGE_MS)
+            h = self.hist.setdefault(token,deque(maxlen=3))
+            if h and not 0 < obs.received_ms-h[-1].received_ms <= MAX_GAP_MS:
+                h.clear()
+                self.episodes.discard(token)
+            h.append(obs)
+            m = features(tuple(h),now_ms=x.received_ms,max_age_ms=MAX_AGE_MS,
+                         max_gap_ms=MAX_GAP_MS,option_type=c.option_type)
+        except (KeyError,ValueError,TypeError,ArithmeticError):
+            self.rejected += 1
+            self.active.pop(token,None)
+            self.episodes.discard(token)
+            return
+        entry = candidate.depth.worst_buy
+        stop = ((entry-STOP_POINTS)/c.tick).to_integral_value(rounding=ROUND_FLOOR)*c.tick
+        eligible = (m.option_velocity >= MIN_VELOCITY and m.underlying_return >= MIN_SPOT_RETURN
+                    and m.volume_delta > 0 and 0 < m.option_bid_change <= MAX_CHASE
+                    and 0 < stop < candidate.depth.worst_sell)
+        onset = self.episodes.observe(token,eligible)
+        # Invalidate on loss of momentum, stale data or price-plan failure.
+        if not eligible:
+            self.active.pop(token,None)
+            self.rejected += 1
+            return
+        previous = self.active.get(token)
+        if previous and (now_ms-previous["timestamp_ms"] > SIGNAL_TTL_MS
+                         or entry > Decimal(previous["entry"])+MAX_CHASE):
+            self.active.pop(token,None)
+        if not onset:
+            return
+        plan = PricePlan(entry,c.tick,stop)
+        row = {"symbol":c.symbol,"token":token,"underlying":c.underlying,
+               "side":c.option_type,"lot_size":c.lot_size,"entry":str(entry),
+               "target":str(plan.first_target),"stop":str(stop),
+               "velocity":str(m.option_velocity),"spread":str(m.spread),
+               "timestamp_ms":frame.received_unix_ms,"sequence":frame.sequence}
+        self.active[token] = row
+        self.recent.appendleft(row)
+        self.signals += 1
+
+    def snapshot(self, now_ms, connected):
+        current = [r for r in self.active.values()
+                   if connected and 0 <= now_ms-r["timestamp_ms"] <= SIGNAL_TTL_MS]
+        return {"signals":sorted(current,key=lambda r:r["timestamp_ms"],reverse=True),
+                "recent_signals":list(self.recent),"generated":self.signals,
+                "frames":self.frames,"rejected":self.rejected,
+                "contracts":len(self.contracts),"stocks":len(self.stocks)}
