@@ -1,0 +1,133 @@
+from datetime import date, datetime
+from decimal import Decimal as D
+from types import SimpleNamespace as NS
+from zoneinfo import ZoneInfo
+
+from app.engines.apex.capture import Frame
+from app.engines.apex.live_signals import SignalEngine
+from app.engines.apex.scanner import Contract, Snapshot
+from app.services import apex_signals as scanner
+
+
+def engine():
+    c=Contract(123,"TEST26DEC100CE","TEST","NFO","NFO-OPT","CE",
+               date(2026,12,29),D("100"),D(".05"),1000)
+    return SignalEngine(NS(contracts=[c],stock_tokens={"TEST":456}),date(2026,11,30))
+
+
+def feed(e, epoch=2):
+    for i in range(3):
+        t=1000000+i*1000
+        spot={"instrument_token":456,"mode":"full","tradable":True,
+              "exchange_timestamp":t//1000,"last_price":100+i*.05}
+        opt={"instrument_token":123,"mode":"full","tradable":True,
+             "exchange_timestamp":t//1000,"volume_traded":1000+i*100,
+             "depth":{"buy":[{"price":str(D("10")+D(".60")*i),"quantity":1000}],
+                      "sell":[{"price":str(D("10.05")+D(".60")*i),"quantity":1000}]}}
+        e.consume(Frame(2*i+1,t,Snapshot(spot,t,epoch)),now_ms=t,connected=True,epoch=epoch)
+        e.consume(Frame(2*i+2,t+1,Snapshot(opt,t+1,epoch)),now_ms=t+1,connected=True,epoch=epoch)
+    return t+1
+
+
+def test_real_quote_frames_generate_signal_without_capital_or_journal():
+    e=engine()
+    now=feed(e)
+    d=e.snapshot(now,True)
+    assert d["generated"]==1 and d["frames"]==6
+    row=d["signals"][0]
+    assert row["symbol"]=="TEST26DEC100CE"
+    assert D(row["entry"])==D("11.25")
+    assert D(row["target"])-D(row["entry"])==1
+    assert D(row["stop"])==D("10.25")
+    assert d["signals"]==d["recent_signals"]
+
+
+def test_expired_disconnected_and_wrong_epoch_are_not_current_signals():
+    e=engine()
+    now=feed(e)
+    assert not e.snapshot(now,False)["signals"]
+    assert not e.snapshot(now+5001,True)["signals"]
+    e.consume(Frame(7,now+10,Snapshot({"instrument_token":456},now+10,3)),
+              now_ms=now+10,connected=True,epoch=2)
+    assert not e.snapshot(now+10,True)["signals"]
+    assert e.snapshot(now+10,True)["generated"]==1
+
+
+def test_status_no_config_and_scoped_account(monkeypatch):
+    monkeypatch.setattr(scanner,"_states",{})
+    monkeypatch.setattr(scanner,"_now",lambda:datetime(2026,11,30,10,tzinfo=ZoneInfo("Asia/Kolkata")))
+    monkeypatch.setattr(scanner,"session_phase",lambda *a,**k:"continuous")
+    monkeypatch.setattr(scanner,"_account",lambda owner:NS(id="a",connected=True,is_paper=False) if owner=="u" else None)
+    assert scanner.status("u")["phase"]=="READY"
+    assert scanner.status("other")["reason"]=="CONNECT_MARKET_DATA_ACCOUNT"
+    monkeypatch.setattr(scanner,"_states",{"u":{"account":"old","task":NS(done=lambda:False)}})
+    assert scanner.status("u")["reason"]=="ACCOUNT_TRANSITION"
+    assert scanner.status("u")["data"] is None
+
+
+def test_standard_authenticated_user_routes_are_not_admin_or_paper_gated(monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from app.core.auth import UserContext,get_current_user
+    from app.api.v1.endpoints.apex import apex_router,router
+    app=FastAPI()
+    app.include_router(apex_router)
+    app.include_router(router)
+    app.dependency_overrides[get_current_user]=lambda:UserContext(user_id="u",role="user")
+    monkeypatch.setattr(scanner,"status",lambda uid:{"owner":uid,"mode":"SIGNALS"})
+    async def action(uid):
+        return {"owner":uid,"mode":"SIGNALS"}
+    monkeypatch.setattr(scanner,"start",action)
+    monkeypatch.setattr(scanner,"stop",action)
+    with TestClient(app) as client:
+        for prefix in ("/apex","/pointguard"):
+            for method,name in (("GET","status"),("POST","start"),("POST","stop")):
+                response=client.request(method,prefix+"/signals/"+name)
+                assert response.status_code==200
+                assert response.json()=={"owner":"u","mode":"SIGNALS"}
+                assert response.headers["cache-control"]=="no-store, private"
+
+
+def test_scanner_starts_once_and_stops_without_paper_configuration(monkeypatch):
+    import asyncio
+    fixed=datetime(2026,11,30,10,tzinfo=ZoneInfo("Asia/Kolkata"))
+    account=NS(id="a",connected=True,is_paper=False)
+    universe=NS(contracts=list(engine().contracts.values()),stock_tokens={"TEST":456})
+    calls=[]
+    running=[False]
+    monkeypatch.setattr(scanner,"_states",{})
+    monkeypatch.setattr(scanner,"_now",lambda:fixed)
+    monkeypatch.setattr(scanner,"session_phase",lambda *a,**k:"continuous")
+    monkeypatch.setattr(scanner,"_account",lambda uid:account)
+    async def client(a):
+        assert a is account
+        return object()
+    async def prepare(*args,**kwargs):
+        assert kwargs["allow_partial"]
+        return {"nse_rows":[],"nfo_rows":[],"spots":{},"master_date":"2026-11-30",
+                "reference_stocks":1,"requested_reference_stocks":1}
+    async def start_capture(uid,aid,tokens):
+        calls.append(("start",uid,aid,tokens))
+        running[0]=True
+    async def stop_capture(uid,aid):
+        calls.append(("stop",uid,aid))
+        running[0]=False
+    monkeypatch.setattr(scanner.accounts,"acquire_client",client)
+    monkeypatch.setattr(scanner,"prepare",prepare)
+    monkeypatch.setattr(scanner,"discover",lambda *a,**k:universe)
+    monkeypatch.setattr(scanner.ticker,"start_apex_capture",start_capture)
+    monkeypatch.setattr(scanner.ticker,"stop_apex_capture",stop_capture)
+    monkeypatch.setattr(scanner.ticker,"apex_capture_status",lambda *a:{"started":running[0],"connected":running[0],"epoch":2})
+    monkeypatch.setattr(scanner.ticker,"drain_apex_capture",lambda *a:())
+    async def exercise():
+        assert (await scanner.start("u"))["phase"]=="STARTING"
+        assert (await scanner.start("u"))["phase"]=="STARTING"
+        for _ in range(100):
+            if scanner.status("u")["phase"]=="RUNNING":
+                break
+            await asyncio.sleep(.01)
+        assert scanner.status("u")["phase"]=="RUNNING"
+        assert scanner.status("u")["data"]["contracts"]==1
+        assert (await scanner.stop("u"))["phase"]=="STOPPED"
+        assert calls==[("start","u","a",[123,456]),("stop","u","a")]
+    asyncio.run(exercise())
