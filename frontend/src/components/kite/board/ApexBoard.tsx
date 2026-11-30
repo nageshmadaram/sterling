@@ -32,6 +32,10 @@ export function ApexBoard(){
   const historyDate=selection.date||s?.session_date||'';
   const historyOffset=selection.offset;
   const history=useQuery({queryKey:['apex-signal-history',s?.account_scope,historyDate,historyOffset],queryFn:({signal})=>api.get<SignalHistory>(base+'/history?session_date='+encodeURIComponent(historyDate)+'&limit='+pageSize+'&offset='+historyOffset,{signal}),enabled:!!s?.account_scope&&!!historyDate,retry:false,gcTime:0,refetchOnMount:'always',refetchInterval:q=>forbidden(q.state.error)||historyDate!==s?.session_date||historyOffset>0?false:5000});
+  // Today's durable total remains independent of the selected historical page.
+  const today=s?.session_date||'';
+  const currentHistory=useQuery({queryKey:['apex-signal-history',s?.account_scope,today,0],queryFn:({signal})=>api.get<SignalHistory>(base+'/history?session_date='+encodeURIComponent(today)+'&limit='+pageSize+'&offset=0',{signal}),enabled:!!s?.account_scope&&!!today,retry:false,gcTime:0,refetchOnMount:'always',refetchInterval:q=>forbidden(q.state.error)?false:5000});
+  const todayTotal=currentHistory.isSuccess&&!currentHistory.isError&&currentHistory.data.account_scope===s?.account_scope&&currentHistory.data.session_date===today&&currentHistory.data.state==='RECORDED'?currentHistory.data.total:undefined;
   const saved=history.isSuccess&&!history.isError&&history.data.account_scope===s?.account_scope&&history.data.session_date===historyDate&&history.data.state==='RECORDED'?history.data:undefined;
   const pending=action.isPending;
   const mutate=action.mutate;
@@ -60,14 +64,14 @@ export function ApexBoard(){
       <div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:8}}>
         <button type="button" style={btn} disabled={!canStart} onClick={()=>mutate('start')}>Start scanner</button>
         <button type="button" style={btn} disabled={!canStop} onClick={()=>mutate('stop')}>Stop scanner</button>
-        <button type="button" style={btn} onClick={()=>{action.reset();void status.refetch();if(s?.account_scope&&historyDate)void history.refetch();}}>Refresh</button>
+        <button type="button" style={btn} onClick={()=>{action.reset();void status.refetch();if(s?.account_scope&&historyDate)void history.refetch();if(s?.account_scope&&today&&(historyDate!==today||historyOffset!==0))void currentHistory.refetch();}}>Refresh</button>
       </div>
     </div>
     <div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:8}}>
-      {[['Active signals',active?signals.length:'—'],['Generated this session',historyDate===s?.session_date&&saved?saved.total:d?.generated??'—'],['Stocks monitored',d?.stocks??'—'],['Option contracts',d?.contracts??'—'],['Observed frames',d?.frames??'—'],['Rejected observations',d?.rejected??'—']].map(([label,value])=><div key={label} style={panel}><div style={{color:k.dim,fontSize:11}}>{label}</div><strong style={{fontSize:18}}>{value}</strong></div>)}
+      {[['Active signals',active?signals.length:'—'],['Generated this session',todayTotal??'—'],['Stocks monitored',d?.stocks??'—'],['Option contracts',d?.contracts??'—'],['Observed frames',d?.frames??'—'],['Rejected observations',d?.rejected??'—']].map(([label,value])=><div key={label} style={panel}><div style={{color:k.dim,fontSize:11}}>{label}</div><strong style={{fontSize:18}}>{value}</strong></div>)}
     </div>
     {s?.reference_stocks!=null&&<p style={{color:k.dim}}>Fresh reference quotes: {s.fresh_reference_stocks??'—'} / {s.reference_stocks} eligible stocks.</p>}
-    <section aria-label="Current live signals"><h3>Current signals</h3>{signals.length?signals.map(renderSignal):<p style={{color:k.dim}}>{active?'No qualifying fresh signals at this time.':'Waiting for the server scanner and fresh quotes.'}</p>}</section>
+    <section aria-label="Current live signals"><h3>Current signals</h3>{signals.length?signals.map(renderSignal):<p style={{color:k.dim}}>{active?'No qualifying fresh signals at this time.':s?.phase==='MARKET_CLOSED'?'Market closed. Review recorded signals below.':'Waiting for the server scanner and fresh quotes.'}</p>}</section>
     <section aria-label="Recent signal history"><h3>Signal history</h3>
       <p style={{color:k.dim}}>Recorded signals only · Not current trade recommendations.</p>
       <div style={{display:'flex',flexWrap:'wrap',gap:8,alignItems:'center',marginBottom:8}}>
