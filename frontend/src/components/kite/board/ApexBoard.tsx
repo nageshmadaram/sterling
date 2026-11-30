@@ -65,7 +65,7 @@ export function ApexBoard() {
     ['Recorded observed net',money(visibleReport?.evidence?.net_observed_inr)],
   ];
   const panel: React.CSSProperties = { border: '1px solid '+k.border, borderRadius: 10, padding: 12, minWidth: 0, marginBottom: 12 };
-  const action: React.CSSProperties = { border: '1px solid '+k.border, borderRadius: 8, background: k.bg, color: k.text, font: 'inherit', fontWeight: 600, padding: '10px 12px', minHeight: 44, minWidth: 0, cursor: 'pointer', overflowWrap: 'anywhere' };
+  const action: React.CSSProperties = { borderWidth: 1, borderStyle: 'solid', borderColor: k.border, borderRadius: 8, background: k.bg, color: k.text, font: 'inherit', fontWeight: 600, padding: '10px 12px', minHeight: 44, minWidth: 0, cursor: 'pointer', overflowWrap: 'anywhere' };
   const primary: React.CSSProperties = { ...action, background: 'var(--k-brand)', color: '#fff', borderColor: 'var(--k-brand)' };
   const buttonStyle = (disabled: boolean, base: React.CSSProperties = action): React.CSSProperties => disabled ? {...base, background:k.bg, color:k.dim, borderColor:k.border, opacity:0.65, cursor:'not-allowed'} : base;
   const refresh = () => {
