@@ -32,7 +32,7 @@ def quote_spot(row, expected_token, now, max_age_s):
 
 
 async def prepare(client, *, session_date, min_lot, stocks=None, max_age_s=30, max_dte=35,
-                  clock=lambda: datetime.now(IST)):
+                  clock=lambda: datetime.now(IST), allow_partial=False):
     if type(max_age_s) is not int or not 1 <= max_age_s <= 60:
         raise ValueError("invalid quote age")
     if type(min_lot) is not int or min_lot <= 0:
@@ -86,11 +86,18 @@ async def prepare(client, *, session_date, min_lot, stocks=None, max_age_s=30, m
         raise ValueError("Apex session date changed during preparation")
     spots, stamps = {}, []
     for name in sorted(names):
-        spots[name],stamp = quote_spot(quotes.get("NSE:"+name),cash[name],now,max_age_s)
+        try:
+            spots[name],stamp = quote_spot(quotes.get("NSE:"+name),cash[name],now,max_age_s)
+        except (ValueError, TypeError, ArithmeticError):
+            if not allow_partial:
+                raise
+            continue
         stamps.append(stamp)
+    if not stamps:
+        raise ValueError("no fresh stock reference quotes")
     # Oldest exchange quote time is the conservative freshness boundary.
     return {"master_date":session_date.isoformat(),
             "spot_observed_at":min(stamps).isoformat(),
             "nse_rows":nse,"nfo_rows":nfo,"spots":spots,
             "source":"authenticated_kite_master_and_quote",
-            "reference_stocks":len(spots)}
+            "reference_stocks":len(spots),"requested_reference_stocks":len(names)}
