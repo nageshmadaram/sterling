@@ -2,7 +2,7 @@
 import asyncio
 import logging
 import sqlite3
-import time
+from time import monotonic
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
@@ -150,7 +150,7 @@ async def _scan(owner, state):
             except Exception:
                 state.update(phase="UNAVAILABLE",reason="CAPTURE_CLEANUP_REQUIRED")
         state["captured"] = False
-        state["finished_at"] = time.monotonic()
+        state["finished_at"] = monotonic()
 
 
 def history(owner, session_date=None, limit=100, offset=0):
@@ -269,7 +269,7 @@ async def supervise_once(max_starting=2):
                 and state.get("login_stamp")==getattr(acct,"last_login_at_ms",None)):
             retryable = (state.get("automatic") and state.get("reason") in _RETRYABLE
                          and state.get("auto_attempts",0)<MAX_AUTO_ATTEMPTS
-                         and time.monotonic()-state.get("finished_at",float("inf"))>=AUTO_RETRY_SECONDS)
+                         and monotonic()-state.get("finished_at",float("inf"))>=AUTO_RETRY_SECONDS)
             if not retryable:
                 continue
         if _pauses.get(owner)==(account,day):
