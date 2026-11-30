@@ -1,4 +1,4 @@
-import React, {useEffect,useRef,useState} from 'react';
+import React, {useState} from 'react';
 import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query';
 import {api} from '../../../utils/api';
 import {k} from '../../../styles/kiteUI';
@@ -10,6 +10,7 @@ type SignalHistory = {account_scope:string|null;session_date:string;state:'RECOR
 const base='/api/v1/apex/signals';
 const pageSize=100;
 const reasons:Record<string,string>={
+  PAUSED_FOR_SESSION:'Scanner paused for this session. Start scanner to resume.',
   CONNECT_MARKET_DATA_ACCOUNT:'Connect your active Zerodha market-data account.',
   ACCOUNT_TRANSITION:'Previous account scanner is shutting down.',
   ACCOUNT_CHANGED:'The selected account changed during scanner startup.',
@@ -24,26 +25,16 @@ const stamp=(ms:number)=>new Date(ms).toLocaleTimeString('en-IN',{timeZone:'Asia
 const forbidden=(e:unknown)=>[401,403].includes((e as {status?:number}|null)?.status??0);
 export function ApexBoard(){
   const qc=useQueryClient();
-  const attempted=useRef<string|null>(null);
-  const paused=useRef<string|null>(null);
   const [selection,setSelection]=useState<{date:string;offset:number}>({date:'',offset:0});
   const status=useQuery({queryKey:['apex-live-signals'],queryFn:({signal})=>api.get<ScanStatus>(base+'/status',{signal}),refetchInterval:q=>forbidden(q.state.error)?false:2000,retry:false,gcTime:0,refetchOnMount:'always'});
   const action=useMutation({mutationFn:(verb:'start'|'stop')=>api.post<ScanStatus>(base+'/'+verb,{}),onSettled:()=>{void qc.invalidateQueries({queryKey:['apex-live-signals']});}});
   const s=status.isSuccess&&status.isFetchedAfterMount&&!status.isError?status.data:undefined;
-  const scope=s?.account_scope&&s?.session_date?s.account_scope+':'+s.session_date:null;
   const historyDate=selection.date||s?.session_date||'';
   const historyOffset=selection.offset;
   const history=useQuery({queryKey:['apex-signal-history',s?.account_scope,historyDate,historyOffset],queryFn:({signal})=>api.get<SignalHistory>(base+'/history?session_date='+encodeURIComponent(historyDate)+'&limit='+pageSize+'&offset='+historyOffset,{signal}),enabled:!!s?.account_scope&&!!historyDate,retry:false,gcTime:0,refetchOnMount:'always',refetchInterval:q=>forbidden(q.state.error)||historyDate!==s?.session_date||historyOffset>0?false:5000});
   const saved=history.isSuccess&&!history.isError&&history.data.account_scope===s?.account_scope&&history.data.session_date===historyDate&&history.data.state==='RECORDED'?history.data:undefined;
-  const ready=s?.phase==='READY'&&s.market_phase==='continuous';
   const pending=action.isPending;
   const mutate=action.mutate;
-  useEffect(()=>{
-    if(scope&&ready&&!pending&&attempted.current!==scope&&paused.current!==scope){
-      attempted.current=scope;
-      mutate('start');
-    }
-  },[scope,ready,pending,mutate]);
   const d=s?.data;
   const panel:React.CSSProperties={border:'1px solid '+k.border,borderRadius:10,padding:12,marginBottom:12,minWidth:0};
   const btn:React.CSSProperties={border:'1px solid '+k.border,borderRadius:8,padding:10,minHeight:44,background:k.bg,color:k.text,font:'inherit',fontWeight:600};
@@ -67,8 +58,8 @@ export function ApexBoard(){
       {status.isError&&<p role="alert">{forbidden(status.error)?'Sign in again to access your live signals.':'Signal scanner status is unavailable.'}</p>}
       {action.isError&&<p role="alert">Scanner request failed. Refresh before retrying.</p>}
       <div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:8}}>
-        <button type="button" style={btn} disabled={!canStart} onClick={()=>{paused.current=null;attempted.current=scope;mutate('start');}}>Start scanner</button>
-        <button type="button" style={btn} disabled={!canStop} onClick={()=>{paused.current=scope;mutate('stop');}}>Stop scanner</button>
+        <button type="button" style={btn} disabled={!canStart} onClick={()=>mutate('start')}>Start scanner</button>
+        <button type="button" style={btn} disabled={!canStop} onClick={()=>mutate('stop')}>Stop scanner</button>
         <button type="button" style={btn} onClick={()=>{action.reset();void status.refetch();if(s?.account_scope&&historyDate)void history.refetch();}}>Refresh</button>
       </div>
     </div>
@@ -76,7 +67,7 @@ export function ApexBoard(){
       {[['Active signals',active?signals.length:'—'],['Generated this session',historyDate===s?.session_date&&saved?saved.total:d?.generated??'—'],['Stocks monitored',d?.stocks??'—'],['Option contracts',d?.contracts??'—'],['Observed frames',d?.frames??'—'],['Rejected observations',d?.rejected??'—']].map(([label,value])=><div key={label} style={panel}><div style={{color:k.dim,fontSize:11}}>{label}</div><strong style={{fontSize:18}}>{value}</strong></div>)}
     </div>
     {s?.reference_stocks!=null&&<p style={{color:k.dim}}>Fresh reference quotes: {s.fresh_reference_stocks??'—'} / {s.reference_stocks} eligible stocks.</p>}
-    <section aria-label="Current live signals"><h3>Current signals</h3>{signals.length?signals.map(renderSignal):<p style={{color:k.dim}}>{active?'No qualifying fresh signals at this time.':'Waiting for an active scanner and fresh quotes.'}</p>}</section>
+    <section aria-label="Current live signals"><h3>Current signals</h3>{signals.length?signals.map(renderSignal):<p style={{color:k.dim}}>{active?'No qualifying fresh signals at this time.':'Waiting for the server scanner and fresh quotes.'}</p>}</section>
     <section aria-label="Recent signal history"><h3>Signal history</h3>
       <p style={{color:k.dim}}>Recorded signals only · Not current trade recommendations.</p>
       <div style={{display:'flex',flexWrap:'wrap',gap:8,alignItems:'center',marginBottom:8}}>
