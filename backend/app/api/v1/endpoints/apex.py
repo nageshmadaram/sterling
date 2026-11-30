@@ -1,6 +1,8 @@
 """Authenticated Sterling Apex paper control. No live execution endpoint."""
+import asyncio
 import sqlite3
-from fastapi import APIRouter, Depends, HTTPException, Response
+from datetime import date
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from app.core.auth import UserContext, get_current_user
 from app.services import apex_worker as worker, apex_signals
 
@@ -129,6 +131,18 @@ async def signals_start(response: Response, user: UserContext = Depends(get_curr
 async def signals_stop(response: Response, user: UserContext = Depends(get_current_user)):
     response.headers.update(_PRIVATE)
     return await apex_signals.stop(owner(user))
+
+
+@_paper_routes.get("/signals/history")
+async def signals_history(response: Response, session_date: date | None = None,
+                          limit: int = Query(100, ge=1, le=100),
+                          offset: int = Query(0, ge=0),
+                          user: UserContext = Depends(get_current_user)):
+    response.headers.update(_PRIVATE)
+    try:
+        return await asyncio.to_thread(apex_signals.history, owner(user), session_date, limit, offset)
+    except _STORAGE_FAILURES as exc:
+        raise HTTPException(503, detail="Apex signal history is temporarily unavailable", headers=_PRIVATE) from exc
 
 
 # Canonical API and compatibility alias share the same authenticated worker.
