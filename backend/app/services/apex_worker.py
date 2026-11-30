@@ -12,13 +12,11 @@ from decimal import Decimal
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from app.engines.apex.entry import parse_rules
-from app.engines.apex.adaptive_trail import parse_trail
-from app.engines.apex.regime import parse_regime
+from app.engines.apex.configuration import settings_and_risk as _settings_and_risk
 from app.engines.apex.research_view import scope_key, blocked, read_validation
 from app.engines.apex.journal import Journal, ReadOnlyJournal, CAPTURE_BOUNDARY_PROTOCOL
 from app.engines.apex.risk import Risk
-from app.engines.apex.runtime import Runtime, Settings
+from app.engines.apex.runtime import Runtime
 from app.engines.apex.paper_model_loader import load_gate
 from app.engines.apex.validation_workflow import parse_plan
 from app.engines.apex.capture_window import parse_window
@@ -87,25 +85,6 @@ def _read_config(owner):
         raise ValueError("Apex configuration belongs to another owner")
     return cfg
 
-
-def _settings_and_risk(cfg, session_date):
-    """Pure configuration preflight; no broker, journal or capture effects."""
-    s = dict(cfg["settings"])
-    s["session_date"] = session_date
-    try:
-        s["rules"] = parse_rules(s["rules"])
-        for key in ("max_friction", "trail_distance", "adverse_points", "round_trip_cost_inr"):
-            s[key] = Decimal(str(s[key]))
-        if not s["max_friction"].is_finite() or s["max_friction"] < 0:
-            raise ValueError("invalid scanner friction limit")
-        s["volatility_trail"] = parse_trail(s.get("volatility_trail"))
-        s["regime"] = parse_regime(s.get("regime"))
-        if type(cfg.get("max_positions", 1)) is not int or cfg.get("max_positions", 1) != 1:
-            raise ValueError("Apex paper worker supports one position until multi-position parity is verified")
-        risk = Risk(Decimal(str(cfg["capital_inr"])), Decimal(str(cfg["daily_loss_limit_inr"])), cfg["max_trades"])
-        return Settings(**s), risk
-    except ArithmeticError as exc:
-        raise ValueError("invalid Apex numerical configuration") from exc
 
 
 def _load(owner, cfg, live_snapshot=None):
