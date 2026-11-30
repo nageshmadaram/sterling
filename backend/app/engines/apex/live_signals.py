@@ -22,11 +22,12 @@ SIGNAL_TTL_MS = 15000
 
 
 class SignalEngine:
-    def __init__(self, universe, session_date):
+    def __init__(self, universe, session_date, on_signal=None):
         self.contracts = {c.token:c for c in universe.contracts}
         self.stocks = dict(universe.stock_tokens)
         self.stock_ids = set(self.stocks.values())
         self.session_date = session_date
+        self.on_signal = on_signal
         self.spots = {}
         self.hist = {}
         self.episodes = Episodes()
@@ -112,6 +113,8 @@ class SignalEngine:
                "target":str(plan.first_target),"stop":str(stop),
                "velocity":str(m.option_velocity),"spread":str(m.spread),
                "timestamp_ms":frame.received_unix_ms,"last_quote_ms":frame.received_unix_ms,"sequence":frame.sequence}
+        if self.on_signal is not None:
+            self.on_signal(row)
         self.active[token] = row
         self.recent.appendleft(row)
         self.signals += 1
