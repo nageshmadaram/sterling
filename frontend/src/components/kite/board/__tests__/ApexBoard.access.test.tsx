@@ -14,10 +14,13 @@ function board(){
 beforeEach(()=>{mocks.get.mockReset();mocks.post.mockReset();});
 afterEach(()=>cleanup());
 describe('Apex real-time signals',()=>{
-  it('automatically starts the scanner once for an eligible session without paper prerequisites',async()=>{
+  it('leaves automatic startup to the server and permits an explicit start',async()=>{
     mocks.get.mockResolvedValue(fixture);
     mocks.post.mockResolvedValue({...fixture,phase:'STARTING'});
     const client=board();
+    await screen.findByText(/Scanner: READY/);
+    expect(mocks.post).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button',{name:'Start scanner'}));
     await waitFor(()=>expect(mocks.post).toHaveBeenCalledWith('/api/v1/apex/signals/start',{}));
     expect(mocks.post).toHaveBeenCalledTimes(1);
     expect(screen.getByText('LIVE SIGNALS')).toBeTruthy();
