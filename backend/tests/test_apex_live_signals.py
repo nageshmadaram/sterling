@@ -86,3 +86,48 @@ def test_standard_authenticated_user_routes_are_not_admin_or_paper_gated(monkeyp
                 assert response.status_code==200
                 assert response.json()=={"owner":"u","mode":"SIGNALS"}
                 assert response.headers["cache-control"]=="no-store, private"
+
+
+def test_scanner_starts_once_and_stops_without_paper_configuration(monkeypatch):
+    import asyncio
+    fixed=datetime(2026,11,30,10,tzinfo=ZoneInfo("Asia/Kolkata"))
+    account=NS(id="a",connected=True,is_paper=False)
+    universe=NS(contracts=list(engine().contracts.values()),stock_tokens={"TEST":456})
+    calls=[]
+    running=[False]
+    monkeypatch.setattr(scanner,"_states",{})
+    monkeypatch.setattr(scanner,"_now",lambda:fixed)
+    monkeypatch.setattr(scanner,"session_phase",lambda *a,**k:"continuous")
+    monkeypatch.setattr(scanner,"_account",lambda uid:account)
+    async def client(a):
+        assert a is account
+        return object()
+    async def prepare(*args,**kwargs):
+        assert kwargs["allow_partial"]
+        return {"nse_rows":[],"nfo_rows":[],"spots":{},"master_date":"2026-11-30",
+                "reference_stocks":1,"requested_reference_stocks":1}
+    async def start_capture(uid,aid,tokens):
+        calls.append(("start",uid,aid,tokens))
+        running[0]=True
+    async def stop_capture(uid,aid):
+        calls.append(("stop",uid,aid))
+        running[0]=False
+    monkeypatch.setattr(scanner.accounts,"acquire_client",client)
+    monkeypatch.setattr(scanner,"prepare",prepare)
+    monkeypatch.setattr(scanner,"discover",lambda *a,**k:universe)
+    monkeypatch.setattr(scanner.ticker,"start_apex_capture",start_capture)
+    monkeypatch.setattr(scanner.ticker,"stop_apex_capture",stop_capture)
+    monkeypatch.setattr(scanner.ticker,"apex_capture_status",lambda *a:{"started":running[0],"connected":running[0],"epoch":2})
+    monkeypatch.setattr(scanner.ticker,"drain_apex_capture",lambda *a:())
+    async def exercise():
+        assert (await scanner.start("u"))["phase"]=="STARTING"
+        assert (await scanner.start("u"))["phase"]=="STARTING"
+        for _ in range(100):
+            if scanner.status("u")["phase"]=="RUNNING":
+                break
+            await asyncio.sleep(.01)
+        assert scanner.status("u")["phase"]=="RUNNING"
+        assert scanner.status("u")["data"]["contracts"]==1
+        assert (await scanner.stop("u"))["phase"]=="STOPPED"
+        assert calls==[("start","u","a",[123,456]),("stop","u","a")]
+    asyncio.run(exercise())
