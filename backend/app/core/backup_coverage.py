@@ -119,6 +119,12 @@ REQUIRED_ARTIFACTS: Final[tuple[RequiredArtifact, ...]] = (
         required_before_live=False,
     ),
     RequiredArtifact(
+        "apex_signal_history", ArtifactKind.DATABASE,
+        lambda r: r / "data/apex-signals.sqlite3",
+        "durable account-scoped Apex signal emissions",
+        required_before_live=False,
+    ),
+    RequiredArtifact(
         "snapback_live_positions", ArtifactKind.DATABASE,
         _env_path("STERLING_SNAPBACK_LIVE_DB",
                   lambda r: r / "data/snapback/live_positions.db"),
