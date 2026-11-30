@@ -124,13 +124,19 @@ async def signals_status(response: Response, user: UserContext = Depends(get_cur
 @_paper_routes.post("/signals/start")
 async def signals_start(response: Response, user: UserContext = Depends(get_current_user)):
     response.headers.update(_PRIVATE)
-    return await apex_signals.start(owner(user))
+    try:
+        return await apex_signals.start(owner(user))
+    except _STORAGE_FAILURES as exc:
+        raise HTTPException(503, detail="Apex scanner state is temporarily unavailable", headers=_PRIVATE) from exc
 
 
 @_paper_routes.post("/signals/stop")
 async def signals_stop(response: Response, user: UserContext = Depends(get_current_user)):
     response.headers.update(_PRIVATE)
-    return await apex_signals.stop(owner(user))
+    try:
+        return await apex_signals.stop(owner(user))
+    except _STORAGE_FAILURES as exc:
+        raise HTTPException(503, detail="Apex scanner state is temporarily unavailable", headers=_PRIVATE) from exc
 
 
 @_paper_routes.get("/signals/history")
