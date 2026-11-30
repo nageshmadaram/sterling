@@ -22,7 +22,7 @@ describe('Apex real-time signals',()=>{
     expect(mocks.post).toHaveBeenCalledTimes(1);
     expect(screen.getByText('LIVE SIGNALS')).toBeTruthy();
     expect(screen.queryByText(/paper/i)).toBeNull();
-    expect(mocks.get.mock.calls.every(([path])=>path==='/api/v1/apex/signals/status')).toBe(true);
+    expect(mocks.get.mock.calls.every(([path])=>path==='/api/v1/apex/signals/status'||path.startsWith('/api/v1/apex/signals/history?'))).toBe(true);
     client.clear();
   });
   it('does not start with no connected broker',async()=>{
@@ -67,6 +67,21 @@ describe('Apex real-time signals',()=>{
     await screen.findByText(/Scanner: RUNNING/);
     fireEvent.click(screen.getByRole('button',{name:'Stop scanner'}));
     await waitFor(()=>expect(mocks.post).toHaveBeenCalledWith('/api/v1/apex/signals/stop',{}));
+    client.clear();
+  });
+  it('shows recorded signals after close and retrieves earlier dates without starting a scanner',async()=>{
+    const row={signal_id:'record-1',symbol:'HISTORY CE',token:10,underlying:'TEST',side:'CE',lot_size:1000,entry:'10',target:'11',stop:'9',velocity:'1',spread:'0.2',sequence:5,timestamp_ms:1796028000000};
+    mocks.get.mockImplementation(async(path:string)=>path.includes('/history?')?{
+      account_scope:'fixture',session_date:path.includes('2026-11-29')?'2026-11-29':'2026-11-30',
+      state:'RECORDED',signals:path.includes('2026-11-29')?[row]:[],total:path.includes('2026-11-29')?1:0
+    }:{...fixture,phase:'MARKET_CLOSED',market_phase:'closed',reason:'closed'});
+    const client=board();
+    await screen.findByText(/No recorded signals for this date/);
+    fireEvent.change(screen.getByLabelText('Signal history date'),{target:{value:'2026-11-29'}});
+    await screen.findByText('HISTORY CE');
+    expect(screen.getByText('1 recorded signal · 2026-11-29')).toBeTruthy();
+    expect(mocks.post).not.toHaveBeenCalled();
+    expect(screen.getByRole('button',{name:'Start scanner'})).toBeDisabled();
     client.clear();
   });
   it('requires a valid session rather than an administrator role',async()=>{
