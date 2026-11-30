@@ -1,6 +1,6 @@
 # Apex research command center
 
-The admin-only POST /api/v1/apex/validation endpoint runs the same frozen
+The authenticated, owner-scoped POST /api/v1/apex/validation endpoint runs the same frozen
 validation workflow as the local CLI. No request payload selects runs,
 paths or settings. Provision STERLING_APEX_VALIDATION to a private JSON
 file with exactly owner, account, plan, runs. The plan is the exact frozen

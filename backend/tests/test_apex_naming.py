@@ -55,12 +55,42 @@ def test_routes_share_handlers_and_legacy_is_hidden(monkeypatch):
 
     identity = UserContext(user_id="test-owner",role="user")
     app.dependency_overrides[get_current_user] = lambda: identity
+    monkeypatch.setattr(worker,"has_active_worker",lambda uid: False)
+    def unbound(uid):
+        raise ValueError("foreign or absent declaration")
+    monkeypatch.setattr(worker,"_read_config",unbound)
     with TestClient(app) as client:
+        for prefix in ("/apex","/pointguard"):
+            response = client.get(prefix+"/status")
+            assert response.status_code == 200
+            assert response.json()["start_blockers"] == ["OWNER_PROVISIONING_REQUIRED"]
+            assert response.json()["account_scope"] is None
+            assert response.headers["cache-control"] == "no-store, private"
+            response = client.get(prefix+"/report")
+            assert response.status_code == 200
+            assert response.json()["recent_events"] == []
+            for name in ("start","stop","validation"):
+                response = client.post(prefix+"/"+name)
+                assert response.status_code == 403
+        assert calls == []
+
+        def bound(uid):
+            if uid != "test-owner":
+                raise ValueError("foreign owner")
+            return {"owner":uid}
+        monkeypatch.setattr(worker,"_read_config",bound)
         for prefix in ("/apex","/pointguard"):
             for name, method in methods.items():
                 response = client.request(method.upper(),prefix+"/"+name)
-                assert response.status_code == 403
-        assert calls == []
+                assert response.status_code == 200
+                assert response.json() == {"handler":name,"owner":"test-owner"}
+        identity = UserContext(user_id="other-owner",role="user")
+        assert client.get("/apex/status").json()["account_scope"] is None
+        assert client.post("/apex/start").status_code == 403
+        assert client.post("/pointguard/validation").status_code == 403
+        assert client.post("/apex/stop").status_code == 403
+        assert calls == [(name,"test-owner") for _ in range(2) for name in methods]
+        calls.clear()
 
         identity = UserContext(user_id="test-owner",role="admin")
         for prefix in ("/apex","/pointguard"):

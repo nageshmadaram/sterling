@@ -16,7 +16,7 @@ describe('Apex access and evidence states',()=>{
   it('distinguishes authorization denial from zero signals or a disconnected feed',async()=>{
     mocks.get.mockRejectedValue(Object.assign(new Error('Administrator privileges required'),{status:403}));
     const client=renderBoard();
-    await screen.findByText(/Apex is restricted to administrators/);
+    await screen.findByText(/Apex paper access is not authorized for this session/);
     expect(screen.getByRole('status')).toHaveTextContent('Engine: Access restricted · Feed: Unknown · Risk: Unknown');
     expect(screen.queryByRole('button',{name:'Start paper algo'})).toBeNull();
     expect(screen.queryByRole('button',{name:'Stop & finalize paper run'})).toBeNull();
@@ -116,7 +116,7 @@ it('recovers from access denial via explicit refresh without a paper mutation',a
   fireEvent.click(screen.getByRole('button',{name:'Refresh access'}));
   await screen.findByText('Waiting for a continuous market session');
   await waitFor(()=>expect(screen.getByText('Recorded frames').parentElement).toHaveTextContent('4'));
-  expect(screen.queryByText(/Apex is restricted to administrators/)).toBeNull();
+  expect(screen.queryByText(/Apex paper access is not authorized for this session/)).toBeNull();
   expect(mocks.post).not.toHaveBeenCalled();
   client.clear();
 });
@@ -141,7 +141,7 @@ it('shows real capture counters and keeps recorded net distinct from runtime net
 
 
 it.each([
-  ['user','Standard user — sign in with the designated administrator'],
+  ['user','Standard user — verify your account-scoped Apex configuration'],
   ['admin','Administrator — API permission mismatch; contact the operator'],
 ])('explains a denied %s identity without requesting private journal or paper mutations',async(role, message)=>{
   mocks.get.mockImplementation((path:string)=>path==='/api/v1/auth/me'?
@@ -183,5 +183,19 @@ it('allows only paper shutdown when worker status is temporarily unavailable',as
   fireEvent.click(stop);
   await waitFor(()=>expect(mocks.post).toHaveBeenCalledWith('/api/v1/apex/stop',{}));
   expect(mocks.post).toHaveBeenCalledTimes(1);
+  client.clear();
+});
+
+
+it('shows an unprovisioned standard user the board without an administrator gate',async()=>{
+  mocks.get.mockResolvedValue({phase:'IDLE',configured:false,mode:'PAPER',live_execution:false,
+    runtime:null,capture:null,account_scope:null,start_blockers:['OWNER_PROVISIONING_REQUIRED']});
+  const client=renderBoard();
+  await screen.findByText(/Apex paper configuration must be provisioned for your Sterling account/);
+  expect(screen.queryByText('Administrator access required')).toBeNull();
+  expect(screen.getByRole('button',{name:'Start paper algo'})).toBeDisabled();
+  expect(screen.getByRole('button',{name:'Evaluate frozen plan'})).toBeDisabled();
+  expect(mocks.get.mock.calls.every(([path])=>path.endsWith('/status'))).toBe(true);
+  expect(mocks.post).not.toHaveBeenCalled();
   client.clear();
 });

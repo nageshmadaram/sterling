@@ -1,7 +1,7 @@
 """Authenticated Sterling Apex paper control. No live execution endpoint."""
 import sqlite3
 from fastapi import APIRouter, Depends, HTTPException, Response
-from app.core.auth import UserContext, require_admin
+from app.core.auth import UserContext, get_current_user
 from app.services import apex_worker as worker
 
 _paper_routes = APIRouter()
@@ -15,9 +15,38 @@ def owner(user):
     return user.user_id
 
 
+def _has_access(user):
+    # Administrator policy is retained for existing operator workflows.
+    # Standard users can operate only a server-declared experiment owned by
+    # their authenticated identity, or finalize their own existing worker.
+    if user.role == "admin":
+        return True
+    uid = owner(user)
+    if not uid:
+        return False
+    if worker.has_active_worker(uid):
+        return True
+    try:
+        worker._read_config(uid)
+        return True
+    except (OSError, ValueError, TypeError, KeyError):
+        return False
+
+
+def _require_access(user):
+    if not _has_access(user):
+        raise HTTPException(403, detail="Apex paper access requires an owner-bound server configuration", headers=_PRIVATE)
+
+
 @_paper_routes.get("/status")
-async def status(response: Response, user: UserContext = Depends(require_admin)):
+async def status(response: Response, user: UserContext = Depends(get_current_user)):
     response.headers['Cache-Control'] = 'no-store, private'
+    if not _has_access(user):
+        # Missing and foreign declarations are indistinguishable. Do not
+        # expose another tenant's configuration, broker or journal readiness.
+        return {"phase":"IDLE","mode":"PAPER","live_execution":False,
+                "configured":False,"runtime":None,"capture":None,"run":None,
+                "account_scope":None,"start_blockers":["OWNER_PROVISIONING_REQUIRED"]}
     try:
         return worker.status(owner(user))
     except _STORAGE_FAILURES as exc:
@@ -25,8 +54,11 @@ async def status(response: Response, user: UserContext = Depends(require_admin))
 
 
 @_paper_routes.get("/report")
-async def report(response: Response, user: UserContext = Depends(require_admin)):
+async def report(response: Response, user: UserContext = Depends(get_current_user)):
     response.headers['Cache-Control'] = 'no-store, private'
+    if not _has_access(user):
+        return {"recent_events":[],"recorded_frames":None,"account_scope":None,
+                "history_state":"OWNER_PROVISIONING_REQUIRED"}
     try:
         return await worker.report(owner(user))
     except _STORAGE_FAILURES as exc:
@@ -35,8 +67,9 @@ async def report(response: Response, user: UserContext = Depends(require_admin))
 
 
 @_paper_routes.post("/validation")
-async def validation(response: Response, user: UserContext = Depends(require_admin)):
+async def validation(response: Response, user: UserContext = Depends(get_current_user)):
     response.headers.update(_PRIVATE)
+    _require_access(user)
     try:
         return await worker.validation(owner(user))
     except _STORAGE_FAILURES as exc:
@@ -44,8 +77,9 @@ async def validation(response: Response, user: UserContext = Depends(require_adm
 
 
 @_paper_routes.post("/start")
-async def start(response: Response, user: UserContext = Depends(require_admin)):
+async def start(response: Response, user: UserContext = Depends(get_current_user)):
     response.headers.update(_PRIVATE)
+    _require_access(user)
     try:
         return await worker.start(owner(user))
     except sqlite3.Error as exc:
@@ -69,8 +103,9 @@ async def start(response: Response, user: UserContext = Depends(require_admin)):
 
 
 @_paper_routes.post("/stop")
-async def stop(response: Response, user: UserContext = Depends(require_admin)):
+async def stop(response: Response, user: UserContext = Depends(get_current_user)):
     response.headers.update(_PRIVATE)
+    _require_access(user)
     try:
         return await worker.stop(owner(user))
     except _STORAGE_FAILURES as exc:
