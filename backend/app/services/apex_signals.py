@@ -1,5 +1,6 @@
 """Live market-data scanner; never submits orders or creates paper runs."""
 import asyncio
+import logging
 import sqlite3
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
@@ -9,11 +10,15 @@ from app.engines.apex.market_data import prepare
 from app.engines.apex.research_view import scope_key
 from app.engines.apex.universe import discover
 from app.services import apex_signal_history
+from app.services.auth import user_store
 from app.services.exchanges.kite import accounts, ticker_manager as ticker
 from app.services.kite_engine.market_hours import session_phase
 
 IST = ZoneInfo("Asia/Kolkata")
 _states = {}
+_controls = {}
+_pauses = {}
+_log = logging.getLogger(__name__)
 
 
 def _now():
@@ -25,7 +30,7 @@ def _account(owner):
 
 
 def _usable(acct):
-    return bool(acct and acct.connected and not acct.is_paper)
+    return bool(acct and acct.connected and not acct.is_paper and not accounts.is_sim_account(acct))
 
 
 def status(owner):
@@ -58,6 +63,8 @@ def status(owner):
         return result
     if market != "continuous":
         result.update(phase="MARKET_CLOSED",reason=market)
+    elif _pauses.get(owner) == (account, now.date()):
+        result.update(phase="STOPPED",reason="PAUSED_FOR_SESSION")
     return result
 
 
@@ -105,8 +112,9 @@ async def _scan(owner, state):
             engine = state["engine"]
             if not health.get("connected") or engine.epoch!=health.get("epoch"):
                 engine.reset()
-            for frame in ticker.drain_apex_capture(owner,account):
-                engine.consume(frame,now_ms=int(now.timestamp()*1000),
+            frames = ticker.drain_apex_capture(owner,account)
+            for frame in frames:
+                engine.consume(frame,now_ms=int(_now().timestamp()*1000),
                                connected=bool(health.get("connected")),epoch=health["epoch"])
             await asyncio.sleep(.1)
         if state["phase"]=="RUNNING":
@@ -139,26 +147,135 @@ def history(owner, session_date=None, limit=100, offset=0):
     return {"account_scope":scope,"session_date":day.isoformat(),"state":"RECORDED","signals":rows,"total":total}
 
 
-async def start(owner):
-    now = _now()
-    acct = _account(owner)
-    if not _usable(acct) or session_phase(now,exchange="NFO")!="continuous":
+def _owner_active(owner):
+    user = user_store.get_by_id(owner)
+    return bool(user and user.is_active and user.archived_at_ms is None
+                and user_store.session_is_current(owner, user.token_version, require_mfa=False))
+
+
+async def start(owner, *, automatic=False):
+    async with _controls.setdefault(owner, asyncio.Lock()):
+        now = _now()
+        acct = _account(owner)
+        if not _usable(acct) or session_phase(now,exchange="NFO")!="continuous":
+            return status(owner)
+        if automatic and (not acct.token_is_live or not _owner_active(owner)):
+            return status(owner)
+        state = _states.get(owner)
+        if state and not state["task"].done():
+            return status(owner)
+        account = str(acct.id)
+        scope = scope_key(owner, account)
+        day = now.date()
+        paused = await asyncio.to_thread(apex_signal_history.is_paused, scope, day)
+        if automatic and paused:
+            _pauses[owner] = (account, day)
+            return status(owner)
+        if paused:
+            await asyncio.to_thread(apex_signal_history.set_paused, scope, day, False)
+        _pauses.pop(owner, None)
+        # Revalidate after awaiting storage; account switches cannot start a stale scan.
+        current = _account(owner)
+        if not _usable(current) or str(current.id)!=account or _now().date()!=day:
+            return status(owner)
+        if automatic and (not current.token_is_live or not _owner_active(owner)):
+            return status(owner)
+        state = {"account":account,"date":day,"phase":"STARTING","reason":None,
+                 "stop":asyncio.Event(),"captured":False,"automatic":automatic,
+                 "login_stamp":getattr(current,"last_login_at_ms",None)}
+        _states[owner] = state
+        state["task"] = asyncio.create_task(_scan(owner,state))
         return status(owner)
-    state = _states.get(owner)
-    if state and not state["task"].done():
-        return status(owner)
-    account = str(acct.id)
-    state = {"account":account,"date":now.date(),"phase":"STARTING","reason":None,
-             "stop":asyncio.Event(),"captured":False}
-    _states[owner] = state
-    state["task"] = asyncio.create_task(_scan(owner,state))
-    return status(owner)
 
 
 async def stop(owner):
-    state = _states.get(owner)
-    acct = _account(owner)
-    if state and acct and str(acct.id)==state["account"] and not state["task"].done():
-        state["stop"].set()
-        await asyncio.shield(state["task"])
-    return status(owner)
+    async with _controls.setdefault(owner, asyncio.Lock()):
+        state = _states.get(owner)
+        acct = _account(owner)
+        if acct and not acct.is_paper and not accounts.is_sim_account(acct):
+            day = _now().date()
+            account = str(acct.id)
+            # Signal stop is applied even if persistence fails. A failed pause
+            # is surfaced to the caller rather than claiming durable success.
+            if state and account==state["account"] and not state["task"].done():
+                state["stop"].set()
+            _pauses[owner] = (account, day)
+            await asyncio.to_thread(apex_signal_history.set_paused, scope_key(owner,account), day, True)
+            if state and account==state["account"] and not state["task"].done():
+                await asyncio.shield(state["task"])
+        return status(owner)
+
+
+async def supervise_once(max_starting=2):
+    """Start quote-only scanners independently of any browser session.
+
+    One attempt per owner/account/login/session, unless a user explicitly starts
+    again. This avoids retry storms and respects a persisted session pause.
+    """
+    now = _now()
+    if session_phase(now, exchange="NFO") != "continuous":
+        return
+    day = now.date()
+    eligible = {}
+    for acct in accounts.live_accounts():
+        owner = acct.user_id
+        if (acct.is_active and _usable(acct) and acct.token_is_live
+                and _owner_active(owner)):
+            current = _account(owner)
+            if current and str(current.id)==str(acct.id):
+                eligible[owner] = current
+
+    # Terminate revoked/superseded automatic captures; never create another
+    # capture while the previous account's task is still finalizing.
+    for owner, state in list(_states.items()):
+        if state["task"].done() or not state.get("automatic"):
+            continue
+        acct = eligible.get(owner)
+        if (acct is None or str(acct.id)!=state["account"]
+                or state.get("login_stamp")!=getattr(acct,"last_login_at_ms",None)):
+            state["stop"].set()
+
+    starting = sum(s["phase"]=="STARTING" and not s["task"].done()
+                   for s in _states.values())
+    for owner, acct in eligible.items():
+        if starting >= max_starting:
+            break
+        state = _states.get(owner)
+        account = str(acct.id)
+        if state and not state["task"].done():
+            continue
+        if (state and state["date"]==day and state["account"]==account
+                and state.get("login_stamp")==getattr(acct,"last_login_at_ms",None)):
+            continue
+        if _pauses.get(owner)==(account,day):
+            continue
+        try:
+            result = await start(owner,automatic=True)
+            if result["phase"]=="STARTING":
+                starting += 1
+        except (sqlite3.Error,OSError,ValueError):
+            _log.warning("Apex automatic scanner admission unavailable")
+
+
+async def supervise(interval=15):
+    try:
+        while True:
+            try:
+                await supervise_once()
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                _log.exception("Apex scanner supervision failed")
+            await asyncio.sleep(interval)
+    finally:
+        tasks = []
+        for state in list(_states.values()):
+            task = state["task"]
+            if not task.done():
+                state["stop"].set()
+                tasks.append(task)
+        if tasks:
+            done,pending = await asyncio.wait(tasks,timeout=65)
+            for task in pending:
+                task.cancel()
+            await asyncio.gather(*tasks,return_exceptions=True)
