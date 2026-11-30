@@ -48,7 +48,9 @@ def status(owner):
         connected = bool(market=="continuous" and state["phase"]=="RUNNING" and health.get("connected")
                          and engine is not None and engine.epoch==health.get("epoch"))
         result.update(phase=state["phase"],reason=state.get("reason"),capture=health or None,
-                      data=engine.snapshot(int(now.timestamp()*1000),connected) if engine else None)
+                      data=engine.snapshot(int(now.timestamp()*1000),connected) if engine else None,
+                      reference_stocks=state.get("reference_stocks"),
+                      fresh_reference_stocks=state.get("fresh_reference_stocks"))
         if market!="continuous":
             result.update(phase="MARKET_CLOSED",reason=market)
         return result
@@ -67,11 +69,13 @@ async def _scan(owner, state):
             return
         client = await accounts.acquire_client(acct)
         day = state["date"]
-        snap = await asyncio.wait_for(prepare(client,session_date=day,min_lot=MIN_LOT),timeout=60)
+        snap = await asyncio.wait_for(prepare(client,session_date=day,min_lot=MIN_LOT,allow_partial=True),timeout=60)
         universe = await asyncio.to_thread(discover,snap["nse_rows"],snap["nfo_rows"],snap["spots"],
             session_date=day,master_date=date.fromisoformat(snap["master_date"]),
             min_lot=MIN_LOT,strikes_per_side=1,max_tokens=512)
         state["engine"] = SignalEngine(universe,day)
+        state["reference_stocks"] = snap["requested_reference_stocks"]
+        state["fresh_reference_stocks"] = snap["reference_stocks"]
         current = _account(owner)
         if not _usable(current) or str(current.id)!=account:
             state.update(phase="BLOCKED",reason="ACCOUNT_CHANGED")
