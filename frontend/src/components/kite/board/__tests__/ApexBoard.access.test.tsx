@@ -83,6 +83,7 @@ describe('Apex real-time signals',()=>{
     fireEvent.change(screen.getByLabelText('Signal history date'),{target:{value:'2026-11-29'}});
     await screen.findByText('HISTORY CE');
     expect(screen.getByText('1 recorded signal · 2026-11-29')).toBeTruthy();
+    expect(screen.getByText('Generated this session').parentElement).toHaveTextContent('0');
     expect(mocks.post).not.toHaveBeenCalled();
     expect(screen.getByRole('button',{name:'Start scanner'})).toBeDisabled();
     client.clear();
