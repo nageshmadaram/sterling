@@ -88,7 +88,10 @@ def test_standard_authenticated_user_routes_are_not_admin_or_paper_gated(monkeyp
                 assert response.headers["cache-control"]=="no-store, private"
 
 
-def test_scanner_starts_once_and_stops_without_paper_configuration(monkeypatch):
+def test_scanner_starts_once_and_stops_without_paper_configuration(monkeypatch,tmp_path):
+    monkeypatch.setenv("STERLING_STATE_ROOT",str(tmp_path))
+    monkeypatch.setattr(scanner,"_controls",{})
+    monkeypatch.setattr(scanner,"_pauses",{})
     import asyncio
     fixed=datetime(2026,11,30,10,tzinfo=ZoneInfo("Asia/Kolkata"))
     account=NS(id="a",connected=True,is_paper=False)
@@ -230,3 +233,65 @@ def test_signal_history_is_included_in_canonical_online_backup(monkeypatch,tmp_p
     snapshot_database(path,restored/"data/apex-signals.sqlite3")
     monkeypatch.setenv("STERLING_STATE_ROOT",str(restored))
     assert store.read(scope,day)[1]==1
+
+
+def test_server_supervisor_starts_once_without_browser_and_respects_durable_pause(monkeypatch,tmp_path):
+    import asyncio
+    from app.services import apex_signal_history as store
+    from app.engines.apex.research_view import scope_key
+    fixed=datetime(2026,11,30,10,tzinfo=ZoneInfo("Asia/Kolkata"))
+    active=NS(id="a",user_id="u",is_active=True,connected=True,is_paper=False,token_is_live=True,last_login_at_ms=1)
+    revoked=NS(id="b",user_id="v",is_active=True,connected=True,is_paper=False,token_is_live=True,last_login_at_ms=1)
+    expired=NS(id="c",user_id="w",is_active=True,connected=True,is_paper=False,token_is_live=False,last_login_at_ms=1)
+    users={a.user_id:a for a in (active,revoked,expired)}
+    calls=[]
+    monkeypatch.setenv("STERLING_STATE_ROOT",str(tmp_path))
+    monkeypatch.setattr(scanner,"_states",{})
+    monkeypatch.setattr(scanner,"_controls",{})
+    monkeypatch.setattr(scanner,"_pauses",{})
+    monkeypatch.setattr(scanner,"_now",lambda:fixed)
+    monkeypatch.setattr(scanner,"session_phase",lambda *a,**k:"continuous")
+    monkeypatch.setattr(scanner,"_owner_active",lambda uid:uid!="v")
+    monkeypatch.setattr(scanner.accounts,"live_accounts",lambda:list(users.values()))
+    monkeypatch.setattr(scanner,"_account",lambda uid:users.get(uid))
+    async def scan(owner,state):
+        calls.append(owner)
+        state.update(phase="RUNNING")
+        await state["stop"].wait()
+        state.update(phase="STOPPED")
+    monkeypatch.setattr(scanner,"_scan",scan)
+    async def exercise():
+        await scanner.supervise_once()
+        await asyncio.sleep(0)
+        assert calls==["u"]
+        await scanner.supervise_once()
+        assert calls==["u"]
+        await scanner.stop("u")
+        assert store.is_paused(scope_key("u","a"),fixed.date())
+        # Simulate loss of all runtime state on backend restart.
+        scanner._states.clear()
+        scanner._pauses.clear()
+        scanner._controls.clear()
+        await scanner.supervise_once()
+        await asyncio.sleep(0)
+        assert calls==["u"]
+        assert scanner.status("u")["phase"]=="STOPPED"
+        await scanner.start("u")
+        await asyncio.sleep(0)
+        assert calls==["u","u"]
+        assert not store.is_paused(scope_key("u","a"),fixed.date())
+        await scanner.stop("u")
+    asyncio.run(exercise())
+    assert store.is_paused(scope_key("u","a"),fixed.date())
+    assert not store.is_paused(scope_key("v","a"),fixed.date())
+    assert not store.is_paused(scope_key("u","b"),fixed.date())
+    assert not store.is_paused(scope_key("u","a"),date(2026,12,1))
+
+
+def test_supervisor_stays_idle_when_market_closed(monkeypatch):
+    import asyncio
+    monkeypatch.setattr(scanner,"session_phase",lambda *a,**k:"closed")
+    def unexpected():
+        raise AssertionError("closed market must not discover accounts")
+    monkeypatch.setattr(scanner.accounts,"live_accounts",unexpected)
+    asyncio.run(scanner.supervise_once())
