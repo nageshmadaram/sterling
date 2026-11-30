@@ -416,6 +416,10 @@ async def _application_lifespan(app: FastAPI):
     from app.services.notifications.notification_router import notification_router
     notification_task = asyncio.create_task(notification_router.run(), name="notification-router")
 
+    # Quote-only Apex starts automatically during the continuous NFO session.
+    from app.services import apex_signals as _apex_signals
+    apex_scanner_task = asyncio.create_task(_apex_signals.supervise(), name="apex-scanner")
+
     app.state.critical_workers = {
         'supertrend': kite_engine_task,
         'gamma_unwind': gamma_move_task,
@@ -423,6 +427,7 @@ async def _application_lifespan(app: FastAPI):
         'snapback_execution': snapback_dispatcher_task,
         'ema_trend': ema_trend_task,
         'ticker_watchdog': ticker_watchdog_task,
+        'apex_scanner': apex_scanner_task,
         'broker_session_keeper': kite_session_task,
         'telegram_control': tg_bot_task,
         'telegram_user': tg_user_bot_task,
@@ -433,6 +438,9 @@ async def _application_lifespan(app: FastAPI):
     from app.services import tv_epg
     asyncio.get_running_loop().call_later(90, tv_epg.warm)
     yield
+
+    apex_scanner_task.cancel()
+    await asyncio.gather(apex_scanner_task, return_exceptions=True)
 
     web_push_task.cancel()
     notification_task.cancel()
