@@ -314,7 +314,7 @@ def test_auto_retry_is_bounded_and_not_applied_to_storage_faults(monkeypatch,tmp
     monkeypatch.setattr(scanner,"_owner_active",lambda uid:True)
     monkeypatch.setattr(scanner.accounts,"live_accounts",lambda:[acct])
     monkeypatch.setattr(scanner,"_account",lambda uid:acct)
-    monkeypatch.setattr(scanner.time,"monotonic",lambda:clock[0])
+    monkeypatch.setattr(scanner,"monotonic",lambda:clock[0])
     async def scan(owner,state):
         calls.append(owner)
         state.update(phase="UNAVAILABLE",reason=failure[0],finished_at=clock[0])
