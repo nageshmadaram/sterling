@@ -73,10 +73,13 @@ class SignalEngine:
                 h.clear()
                 self.episodes.discard(token)
             h.append(obs)
+            if len(h)<3:
+                return
             m = features(tuple(h),now_ms=x.received_ms,max_age_ms=MAX_AGE_MS,
                          max_gap_ms=MAX_GAP_MS,option_type=c.option_type)
         except (KeyError,ValueError,TypeError,ArithmeticError):
             self.rejected += 1
+            self.hist.pop(token,None)
             self.active.pop(token,None)
             self.episodes.discard(token)
             return
@@ -92,9 +95,15 @@ class SignalEngine:
             self.rejected += 1
             return
         previous = self.active.get(token)
-        if previous and (now_ms-previous["timestamp_ms"] > SIGNAL_TTL_MS
-                         or entry > Decimal(previous["entry"])+MAX_CHASE):
-            self.active.pop(token,None)
+        if previous:
+            bid = candidate.depth.worst_sell
+            if (now_ms-previous["timestamp_ms"] > SIGNAL_TTL_MS
+                or entry > Decimal(previous["entry"])+MAX_CHASE
+                or bid <= Decimal(previous["stop"])
+                or bid >= Decimal(previous["target"])):
+                self.active.pop(token,None)
+            else:
+                self.active[token] = {**previous,"last_quote_ms":frame.received_unix_ms}
         if not onset:
             return
         plan = PricePlan(entry,c.tick,stop)
@@ -102,14 +111,15 @@ class SignalEngine:
                "side":c.option_type,"lot_size":c.lot_size,"entry":str(entry),
                "target":str(plan.first_target),"stop":str(stop),
                "velocity":str(m.option_velocity),"spread":str(m.spread),
-               "timestamp_ms":frame.received_unix_ms,"sequence":frame.sequence}
+               "timestamp_ms":frame.received_unix_ms,"last_quote_ms":frame.received_unix_ms,"sequence":frame.sequence}
         self.active[token] = row
         self.recent.appendleft(row)
         self.signals += 1
 
     def snapshot(self, now_ms, connected):
         current = [r for r in self.active.values()
-                   if connected and 0 <= now_ms-r["timestamp_ms"] <= SIGNAL_TTL_MS]
+                   if connected and 0 <= now_ms-r["timestamp_ms"] <= SIGNAL_TTL_MS
+                   and 0 <= now_ms-r["last_quote_ms"] <= MAX_AGE_MS]
         return {"signals":sorted(current,key=lambda r:r["timestamp_ms"],reverse=True),
                 "recent_signals":list(self.recent),"generated":self.signals,
                 "frames":self.frames,"rejected":self.rejected,
