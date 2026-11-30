@@ -295,3 +295,54 @@ def test_supervisor_stays_idle_when_market_closed(monkeypatch):
         raise AssertionError("closed market must not discover accounts")
     monkeypatch.setattr(scanner.accounts,"live_accounts",unexpected)
     asyncio.run(scanner.supervise_once())
+
+
+def test_auto_retry_is_bounded_and_not_applied_to_storage_faults(monkeypatch,tmp_path):
+    import asyncio
+    fixed=datetime(2026,11,30,10,tzinfo=ZoneInfo("Asia/Kolkata"))
+    acct=NS(id="a",user_id="u",is_active=True,connected=True,is_paper=False,
+            token_is_live=True,last_login_at_ms=1)
+    clock=[100.]
+    calls=[]
+    failure=["MARKET_DATA_OR_DISCOVERY_UNAVAILABLE"]
+    monkeypatch.setenv("STERLING_STATE_ROOT",str(tmp_path))
+    monkeypatch.setattr(scanner,"_states",{})
+    monkeypatch.setattr(scanner,"_controls",{})
+    monkeypatch.setattr(scanner,"_pauses",{})
+    monkeypatch.setattr(scanner,"_now",lambda:fixed)
+    monkeypatch.setattr(scanner,"session_phase",lambda *a,**k:"continuous")
+    monkeypatch.setattr(scanner,"_owner_active",lambda uid:True)
+    monkeypatch.setattr(scanner.accounts,"live_accounts",lambda:[acct])
+    monkeypatch.setattr(scanner,"_account",lambda uid:acct)
+    monkeypatch.setattr(scanner.time,"monotonic",lambda:clock[0])
+    async def scan(owner,state):
+        calls.append(owner)
+        state.update(phase="UNAVAILABLE",reason=failure[0],finished_at=clock[0])
+    monkeypatch.setattr(scanner,"_scan",scan)
+    async def exercise():
+        await scanner.supervise_once()
+        await asyncio.sleep(0)
+        assert len(calls)==1
+        await scanner.supervise_once()
+        assert len(calls)==1
+        clock[0]+=scanner.AUTO_RETRY_SECONDS
+        await scanner.supervise_once()
+        await asyncio.sleep(0)
+        assert len(calls)==2
+        clock[0]+=scanner.AUTO_RETRY_SECONDS
+        await scanner.supervise_once()
+        await asyncio.sleep(0)
+        assert len(calls)==3
+        clock[0]+=scanner.AUTO_RETRY_SECONDS*10
+        await scanner.supervise_once()
+        assert len(calls)==3
+        # A renewed broker login permits a new attempt. A storage fault does not.
+        acct.last_login_at_ms=2
+        failure[0]="SIGNAL_STORAGE_OR_IO_UNAVAILABLE"
+        await scanner.supervise_once()
+        await asyncio.sleep(0)
+        assert len(calls)==4
+        clock[0]+=scanner.AUTO_RETRY_SECONDS*10
+        await scanner.supervise_once()
+        assert len(calls)==4
+    asyncio.run(exercise())
