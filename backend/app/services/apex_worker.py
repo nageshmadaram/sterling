@@ -12,19 +12,18 @@ from decimal import Decimal
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from app.engines.apex.entry import parse_rules
-from app.engines.apex.adaptive_trail import parse_trail
-from app.engines.apex.regime import parse_regime
+from app.engines.apex.configuration import settings_and_risk as _settings_and_risk
 from app.engines.apex.research_view import scope_key, blocked, read_validation
 from app.engines.apex.journal import Journal, ReadOnlyJournal, CAPTURE_BOUNDARY_PROTOCOL
 from app.engines.apex.risk import Risk
-from app.engines.apex.runtime import Runtime, Settings
+from app.engines.apex.runtime import Runtime
 from app.engines.apex.paper_model_loader import load_gate
 from app.engines.apex.validation_workflow import parse_plan
 from app.engines.apex.capture_window import parse_window
 from app.engines.apex.scanner import Contract
 from app.engines.apex.universe import discover
 from app.engines.apex.market_data import prepare
+from app.engines.apex.provisioning import journal_state, read_declaration, same_file
 from app.services.exchanges.kite import ticker_manager as ticker
 from app.services.kite_engine.market_hours import session_phase
 
@@ -50,27 +49,54 @@ def _configured():
         return False
 
 
+def _provisioning():
+    """Report only redacted path readiness, never file contents or identities."""
+    result = {}
+    for suffix in ("CONFIG", "DB", "VALIDATION"):
+        try:
+            value = _apex_env(suffix)
+            if not value:
+                state = "NOT_CONFIGURED"
+            else:
+                path = Path(value)
+                if path.is_file():
+                    state = "PRESENT" if os.access(path, os.R_OK) else "UNREADABLE"
+                elif path.exists():
+                    state = "NOT_A_FILE"
+                elif suffix == "DB":
+                    # A new journal is created only by explicit paper start.
+                    state = "NOT_CREATED"
+                else:
+                    state = "FILE_MISSING"
+        except ValueError:
+            state = "CONFLICT_OR_INVALID_PATH"
+        except OSError:
+            state = "UNAVAILABLE"
+        result[suffix.lower()] = state
+    return result
+
+
 def _read_config(owner):
     path = _apex_env("CONFIG")
     if not path:
         raise ValueError("Apex server configuration is not provisioned")
-    with open(path, encoding="utf-8") as f:
-        cfg = json.load(f)
-    if cfg["owner"] != owner:
+    cfg = read_declaration(path)
+    if not isinstance(cfg, dict) or cfg.get("owner") != owner:
         raise ValueError("Apex configuration belongs to another owner")
     return cfg
 
 
+
 def _load(owner, cfg, live_snapshot=None):
-    s = dict(cfg["settings"])
-    s["session_date"] = date.fromisoformat(s["session_date"])
-    if s["session_date"] != datetime.now(IST).date():
+    session_date = date.fromisoformat(cfg["settings"]["session_date"])
+    if session_date != datetime.now(IST).date():
         raise ValueError("instrument universe is not current for this session")
+    settings, risk = _settings_and_risk(cfg, session_date)
     # Bind the complete declaration before collecting any research evidence.
     raw_plan = cfg.get("research_validation_plan")
     if raw_plan is not None:
         plan = parse_plan(raw_plan)
-        if plan.capture_window is None or s["session_date"] not in plan.sessions:
+        if plan.capture_window is None or session_date not in plan.sessions:
             raise ValueError("session absent from frozen research window plan")
         if cfg.get("research_validation_digest",plan.digest) != plan.digest:
             raise ValueError("frozen plan digest mismatch")
@@ -85,11 +111,6 @@ def _load(owner, cfg, live_snapshot=None):
         if plan.capture_window is None:
             raise ValueError("forward model requires frozen capture window")
         cfg["research_capture_window"] = asdict(plan.capture_window)
-    s["rules"] = parse_rules(s["rules"])
-    for k in ("max_friction","trail_distance","adverse_points","round_trip_cost_inr"):
-        s[k] = Decimal(str(s[k]))
-    s["volatility_trail"] = parse_trail(s.get("volatility_trail"))
-    s["regime"] = parse_regime(s.get("regime"))
     contracts = {}
     if "discovery" in cfg:
         d = cfg["discovery"]
@@ -106,8 +127,8 @@ def _load(owner, cfg, live_snapshot=None):
         if spot_time.tzinfo is None or not 0 <= (now-spot_time).total_seconds() <= 60:
             raise ValueError("reference spot snapshot is stale or future")
         universe = discover(snapshot["nse_rows"],snapshot["nfo_rows"],snapshot["spots"],
-            session_date=s["session_date"],master_date=master_date,
-            min_lot=s.get("min_lot",1000),max_dte=d.get("max_dte",35),
+            session_date=session_date,master_date=master_date,
+            min_lot=settings.min_lot,max_dte=d.get("max_dte",35),
             strikes_per_side=d.get("strikes_per_side",2),max_tokens=d.get("max_tokens",512))
         contracts = {x.token:x for x in universe.contracts}
         cfg["stock_tokens"] = universe.stock_tokens
@@ -130,11 +151,6 @@ def _load(owner, cfg, live_snapshot=None):
             if contract.token in contracts:
                 raise ValueError("duplicate contract token")
             contracts[contract.token] = contract
-    if type(cfg.get("max_positions",1)) is not int or cfg.get("max_positions",1)!=1:
-        raise ValueError("Apex paper worker supports one position until multi-position parity is verified")
-    risk = Risk(Decimal(str(cfg["capital_inr"])),Decimal(str(cfg["daily_loss_limit_inr"])),
-                cfg["max_trades"])
-    settings = Settings(**s)
     window = parse_window(cfg.get("research_capture_window"))
     if window is not None:
         extra_exit = plan.stress.additional_exit_delay_ms
@@ -156,6 +172,14 @@ def _load(owner, cfg, live_snapshot=None):
     model = load_gate(journal,owner,str(cfg["account"]),cfg,settings,risk)
     rt = Runtime(contracts,cfg["stock_tokens"],settings,risk,probability_gate=model,capture_window=window)
     return cfg,rt,journal
+
+
+def _capture_start_allowed(now, window=None):
+    """A start must leave an actual admitted observation interval."""
+    if session_phase(now, exchange="NFO") != "continuous":
+        return False
+    end = window.times()[1] if window else time(15,15)
+    return now.time() < end
 
 
 def _active_account(owner):
@@ -197,8 +221,24 @@ async def start(owner):
         if (current is None or str(current.id) != account or
                 not current.connected or current.is_paper):
             raise ValueError("Apex active account is not ready")
+        # Even a static universe consumes live quote capture and a daily journal
+        # slot. Refuse closed/unknown sessions before preparing or creating it.
+        if not _capture_start_allowed(datetime.now(IST)):
+            raise ValueError("Apex live discovery requires continuous market session")
         snapshot = None
         discovery = cfg.get("discovery",{})
+        today = datetime.now(IST).date()
+        effective_date = today if discovery.get("source") == "kite" else date.fromisoformat(cfg["settings"]["session_date"])
+        if effective_date != today:
+            raise ValueError("instrument universe is not current for this session")
+        _settings_and_risk(cfg, effective_date)
+        journal_path = _apex_env("DB")
+        if not journal_path or await asyncio.to_thread(journal_state, journal_path) not in {"PRESENT", "NOT_CREATED"}:
+            raise ValueError("Apex journal path is not safe or ready")
+        for suffix in ("CONFIG", "VALIDATION"):
+            declaration = _apex_env(suffix)
+            if declaration and same_file(journal_path, declaration):
+                raise ValueError("Apex journal path is not safe or ready")
         if discovery.get("source") == "kite":
             from app.services.exchanges.kite import accounts
             acct = accounts.get_active(owner)
@@ -206,12 +246,11 @@ async def start(owner):
                 raise ValueError("Apex active account is not ready")
             client = await accounts.acquire_client(acct)
             today = datetime.now(IST).date()
-            if session_phase(datetime.now(IST),exchange="NFO") != "continuous":
-                raise ValueError("Apex live discovery requires continuous market session")
             cfg["settings"]["session_date"] = today.isoformat()
             snapshot = await prepare(client,session_date=today,
                 min_lot=cfg["settings"].get("min_lot",1000),
-                stocks=discovery.get("stocks"),max_age_s=discovery.get("max_age_s",30))
+                stocks=discovery.get("stocks"),max_age_s=discovery.get("max_age_s",30),
+                max_dte=discovery.get("max_dte",35))
             current = accounts.get_active(owner)
             if not current or str(current.id) != account or not current.connected or current.is_paper:
                 raise ValueError("Apex account changed during preparation")
@@ -226,6 +265,9 @@ async def start(owner):
         window = parse_window(cfg.get("research_capture_window"))
         if window is not None:
             window.check_start(rt.s.session_date,datetime.now(IST))
+        # Broker discovery and journal inspection may cross the closing boundary.
+        if not _capture_start_allowed(datetime.now(IST), window):
+            raise ValueError("Apex live discovery requires continuous market session")
         run = await _create_run_cancellation_safe(journal,owner,account,cfg)
         tokens = sorted(set(rt.contracts)|set(rt.stocks.values()))
         try:
@@ -236,7 +278,12 @@ async def start(owner):
             current = _active_account(owner)
             if current is None or str(current.id) != account or not current.connected or current.is_paper:
                 raise ValueError("Apex active account changed before capture start")
+            if not _capture_start_allowed(datetime.now(IST), window):
+                raise ValueError("Apex live discovery requires continuous market session")
             await ticker.start_apex_capture(owner,account,tokens)
+            if not _capture_start_allowed(datetime.now(IST), window):
+                await ticker.stop_apex_capture(owner,account)
+                raise ValueError("Apex live discovery requires continuous market session")
         except BaseException:
             await asyncio.to_thread(journal.close,run,owner,account,"FAILED")
             raise
@@ -294,7 +341,7 @@ async def _run(owner,state):
                 await record(rt.interrupt("feed_disconnected"))
             else:
                 last_disconnect_boundary = None
-            if now.time() >= (end_time if window else time(15,30)):
+            if now.time() >= end_time:
                 break
             await asyncio.sleep(.1)
     except asyncio.CancelledError:
@@ -342,12 +389,17 @@ def _start_blockers(owner, account, market_phase):
             return ["LIVE_MARKET_DATA_ACCOUNT_REQUIRED"]
         if not current.connected:
             return ["BROKER_DISCONNECTED"]
-        if cfg.get("discovery", {}).get("source") == "kite":
-            if market_phase != "continuous":
-                return ["CONTINUOUS_MARKET_SESSION_REQUIRED"]
-        elif date.fromisoformat(cfg["settings"]["session_date"]) != datetime.now(IST).date():
+        if market_phase != "continuous":
+            return ["CONTINUOUS_MARKET_SESSION_REQUIRED"]
+        now = datetime.now(IST)
+        if now.time() >= time(15,15):
+            return ["CAPTURE_WINDOW_ENDED"]
+        today = now.date()
+        effective_date = today if cfg.get("discovery", {}).get("source") == "kite" else date.fromisoformat(cfg["settings"]["session_date"])
+        if effective_date != today:
             return ["STALE_SESSION_CONFIGURATION"]
-    except (ValueError, KeyError, TypeError, OSError, AttributeError):
+        _settings_and_risk(cfg, effective_date)
+    except (ValueError, KeyError, TypeError, OSError, AttributeError, ArithmeticError):
         return ["CONFIGURATION_NOT_READY"]
     return []
 
@@ -371,11 +423,13 @@ def status(owner):
                 "runtime":None,"capture":None,"run":None,
                 "account_scope":scope_key(owner,account), "market_phase":market_phase,
                 "transitioning":transitioning, "validating":validating,
+                "provisioning":_provisioning(),
                 "start_blockers":["PREVIOUS_ACCOUNT_WORKER_ACTIVE"] if busy else transition_blockers or _start_blockers(owner,account,market_phase)}
     return {"phase":state["phase"],"mode":"PAPER","live_execution":False,
             "configured":True,"run":state["run"],"error":state["error"],
             "account_scope":scope_key(owner,account), "market_phase":market_phase,
             "transitioning":transitioning, "validating":validating,
+                "provisioning":_provisioning(),
             "start_blockers":["PAPER_WORKER_ACTIVE"] if not state["task"].done() else transition_blockers or _start_blockers(owner,account,market_phase),
             "runtime":state["runtime"].status(),
             "capture":ticker.apex_capture_status(owner,state["account"])}
