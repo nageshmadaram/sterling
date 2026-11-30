@@ -70,3 +70,36 @@ def test_mixed_main_database_rejected_even_with_journal_tables(tmp_path):
     with closing(sqlite3.connect(path)) as db, db:
         db.execute("CREATE TABLE positions (id INTEGER)")
     assert journal_state(path) == "WRONG_JOURNAL_SCHEMA"
+
+
+def test_binding_plan_requires_explicit_new_journal_and_preserves_files(tmp_path):
+    import json
+    import pytest
+    from app.engines.apex.provision_plan import prepare
+    config = tmp_path / "config.json"
+    journal = tmp_path / "new.sqlite"
+    cfg = {
+        "owner":"fixture", "account":"fixture", "research_experiment_id":"fixture",
+        "discovery":{"source":"kite"},
+        "settings":{"rules":{"min_velocity":"0.5","min_underlying_return":"0.001",
+            "min_volume_delta":1,"max_spread":"0.5","max_chase_points":"2",
+            "max_loss_inr":"500","stop_points":"0.5"},
+            "max_age_ms":1000,"max_exchange_age_ms":2000,"max_gap_ms":1000,
+            "max_friction":"0.5","entry_delay_ms":100,"exit_delay_ms":100,
+            "horizon_ms":10000,"trail_distance":"0.5","adverse_points":"0",
+            "round_trip_cost_inr":"50"},
+        "capital_inr":"50000","daily_loss_limit_inr":"10000","max_trades":2,
+    }
+    config.write_text(json.dumps(cfg))
+    before = config.read_bytes()
+    with pytest.raises(ValueError, match="Journal: NOT_CREATED"):
+        prepare(config, journal)
+    env, states = prepare(config,journal,new_journal=True)
+    assert env["STERLING_APEX_CONFIG"] == str(config)
+    assert env["STERLING_APEX_DB"] == str(journal)
+    assert states["db"] == "NOT_CREATED"
+    assert config.read_bytes() == before and not journal.exists()
+    cfg["capital_inr"] = "bad"
+    config.write_text(json.dumps(cfg))
+    with pytest.raises(ValueError):
+        prepare(config,journal,new_journal=True)
