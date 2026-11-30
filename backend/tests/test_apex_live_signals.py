@@ -131,3 +131,102 @@ def test_scanner_starts_once_and_stops_without_paper_configuration(monkeypatch):
         assert (await scanner.stop("u"))["phase"]=="STOPPED"
         assert calls==[("start","u","a",[123,456]),("stop","u","a")]
     asyncio.run(exercise())
+
+
+def test_emitted_signal_history_survives_reset_and_is_scoped(monkeypatch, tmp_path):
+    from app.services import apex_signal_history as store
+    from app.engines.apex.research_view import scope_key
+    monkeypatch.setenv("STERLING_STATE_ROOT", str(tmp_path))
+    day = date(2026,11,30)
+    scope = scope_key("u","a")
+    e = engine()
+    e.on_signal = lambda row: store.record(scope, day, row)
+    now = feed(e)
+    row = e.snapshot(now,True)["signals"][0]
+    store.record(scope, day, row)
+    e.reset()
+    del e
+    records,total = store.read(scope, day)
+    assert total == 1
+    assert records[0]["symbol"] == row["symbol"]
+    assert records[0]["entry"] == row["entry"]
+    assert records[0]["timestamp_ms"] == row["timestamp_ms"]
+    assert store.read(scope_key("other","a"),day) == ([],0)
+    assert store.read(scope_key("u","b"),day) == ([],0)
+    assert store.read(scope,date(2026,11,29)) == ([],0)
+    assert store.read(scope,day,limit=1,offset=1) == ([],1)
+
+
+def test_storage_failure_does_not_publish_unrecorded_signal():
+    import pytest
+    e = engine()
+    def fail(row):
+        raise OSError("storage unavailable")
+    e.on_signal = fail
+    with pytest.raises(OSError):
+        feed(e)
+    assert e.signals == 0
+    assert not e.active and not e.recent
+
+
+def test_history_available_after_close_and_disconnected_broker(monkeypatch,tmp_path):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from app.core.auth import UserContext,get_current_user
+    from app.api.v1.endpoints.apex import apex_router
+    from app.services import apex_signal_history as store
+    from app.engines.apex.research_view import scope_key
+    day=date(2026,11,30)
+    monkeypatch.setenv("STERLING_STATE_ROOT",str(tmp_path))
+    monkeypatch.setattr(scanner,"_states",{})
+    monkeypatch.setattr(scanner,"_now",lambda:datetime(2026,12,1,18,tzinfo=ZoneInfo("Asia/Kolkata")))
+    monkeypatch.setattr(scanner,"session_phase",lambda *a,**k:"closed")
+    monkeypatch.setattr(scanner,"_account",lambda uid:NS(id="a",connected=False,is_paper=False))
+    e=engine()
+    e.on_signal=lambda row:store.record(scope_key("u","a"),day,row)
+    feed(e)
+    app=FastAPI()
+    app.include_router(apex_router)
+    app.dependency_overrides[get_current_user]=lambda:UserContext(user_id="u",role="user")
+    with TestClient(app) as client:
+        res=client.get("/apex/signals/history?session_date=2026-11-30")
+        assert res.status_code==200
+        assert res.headers["cache-control"]=="no-store, private"
+        assert res.json()["total"]==1
+        assert res.json()["signals"][0]["symbol"]=="TEST26DEC100CE"
+        assert client.get("/apex/signals/history").json()["total"]==0
+        assert client.get("/apex/signals/history?limit=101").status_code==422
+        app.dependency_overrides[get_current_user]=lambda:UserContext(user_id="other",role="user")
+        assert client.get("/apex/signals/history?session_date=2026-11-30").json()["total"]==0
+
+
+def test_signal_history_is_included_in_canonical_online_backup(monkeypatch,tmp_path):
+    from app.core.backup_manifest import declared_databases, snapshot_database
+    from app.core.backup_coverage import resolve_artifacts, coverage_report, Coverage
+    from app.core.recovery_store import _capture_databases
+    from app.services import apex_signal_history as store
+    from app.engines.apex.research_view import scope_key
+    import sqlite3
+    monkeypatch.setenv("STERLING_STATE_ROOT",str(tmp_path))
+    runtime=tmp_path/"data/sterling_paper.db"
+    evidence=tmp_path/"data/snapback_observations.db"
+    runtime.parent.mkdir(parents=True)
+    for name,p in (("STERLING_DB_PATH",runtime),("STERLING_EVIDENCE_DB",evidence)):
+        monkeypatch.setenv(name,str(p))
+        with sqlite3.connect(p) as db:
+            db.execute("CREATE TABLE fixture (id INTEGER)")
+    monkeypatch.setenv("STERLING_BACKUP_DATABASES",str(runtime)+":"+str(evidence))
+    day=date(2026,11,30)
+    scope=scope_key("u","a")
+    e=engine()
+    e.on_signal=lambda row:store.record(scope,day,row)
+    feed(e)
+    path=tmp_path/"data/apex-signals.sqlite3"
+    assert path in declared_databases(tmp_path)
+    assert path in _capture_databases(tmp_path)
+    assert {a.name:p for a,p in resolve_artifacts(tmp_path)}["apex_signal_history"]==path
+    assert next(s for s in coverage_report(tmp_path) if s.artifact.name=="apex_signal_history").coverage==Coverage.GAP
+    restored=tmp_path/"restore"
+    snapshot_database(path,restored/"data/apex-signals.sqlite3")
+    monkeypatch.setenv("STERLING_STATE_ROOT",str(restored))
+    assert store.read(scope,day)[1]==1

@@ -1,12 +1,14 @@
-import React, {useEffect,useRef} from 'react';
+import React, {useEffect,useRef,useState} from 'react';
 import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query';
 import {api} from '../../../utils/api';
 import {k} from '../../../styles/kiteUI';
 
-type Signal = {symbol:string;token:number;underlying:string;side:'CE'|'PE';lot_size:number;entry:string;target:string;stop:string;velocity:string;spread:string;timestamp_ms:number;sequence:number};
+type Signal = {signal_id?:string;symbol:string;token:number;underlying:string;side:'CE'|'PE';lot_size:number;entry:string;target:string;stop:string;velocity:string;spread:string;timestamp_ms:number;sequence:number};
 type ScanData = {signals:Signal[];recent_signals:Signal[];generated:number;frames:number;rejected:number;contracts:number;stocks:number};
 type ScanStatus = {reference_stocks?:number|null;fresh_reference_stocks?:number|null;account_scope:string|null;session_date:string;market_phase:string;phase:string;reason:string|null;capture:{connected?:boolean;token_count?:number;sequence?:number;dropped?:number}|null;data:ScanData|null;mode:'SIGNALS';live_execution:false};
+type SignalHistory = {account_scope:string|null;session_date:string;state:'RECORDED'|'ACCOUNT_REQUIRED';signals:Signal[];total:number};
 const base='/api/v1/apex/signals';
+const pageSize=100;
 const reasons:Record<string,string>={
   CONNECT_MARKET_DATA_ACCOUNT:'Connect your active Zerodha market-data account.',
   ACCOUNT_TRANSITION:'Previous account scanner is shutting down.',
@@ -14,6 +16,7 @@ const reasons:Record<string,string>={
   EXISTING_APEX_CAPTURE:'An existing Apex capture is active. Stop it before starting the signal scanner.',
   CAPTURE_ENDED_OR_ACCOUNT_CHANGED:'Market-data capture ended or the selected account changed.',
   MARKET_DATA_OR_DISCOVERY_UNAVAILABLE:'Market data or instrument discovery is unavailable. Check your broker session and retry.',
+  SIGNAL_STORAGE_OR_IO_UNAVAILABLE:'Signal storage or market-data I/O is unavailable. Scanner stopped; retry after resolving the fault.',
   CAPTURE_CLEANUP_REQUIRED:'Market-data capture cleanup requires operator attention.',
   closed:'Market closed.',calendar_unknown:'Exchange calendar unavailable.',
 };
@@ -23,10 +26,15 @@ export function ApexBoard(){
   const qc=useQueryClient();
   const attempted=useRef<string|null>(null);
   const paused=useRef<string|null>(null);
+  const [selection,setSelection]=useState<{date:string;offset:number}>({date:'',offset:0});
   const status=useQuery({queryKey:['apex-live-signals'],queryFn:({signal})=>api.get<ScanStatus>(base+'/status',{signal}),refetchInterval:q=>forbidden(q.state.error)?false:2000,retry:false,gcTime:0,refetchOnMount:'always'});
   const action=useMutation({mutationFn:(verb:'start'|'stop')=>api.post<ScanStatus>(base+'/'+verb,{}),onSettled:()=>{void qc.invalidateQueries({queryKey:['apex-live-signals']});}});
   const s=status.isSuccess&&status.isFetchedAfterMount&&!status.isError?status.data:undefined;
   const scope=s?.account_scope&&s?.session_date?s.account_scope+':'+s.session_date:null;
+  const historyDate=selection.date||s?.session_date||'';
+  const historyOffset=selection.offset;
+  const history=useQuery({queryKey:['apex-signal-history',s?.account_scope,historyDate,historyOffset],queryFn:({signal})=>api.get<SignalHistory>(base+'/history?session_date='+encodeURIComponent(historyDate)+'&limit='+pageSize+'&offset='+historyOffset,{signal}),enabled:!!s?.account_scope&&!!historyDate,retry:false,gcTime:0,refetchOnMount:'always',refetchInterval:q=>forbidden(q.state.error)||historyDate!==s?.session_date||historyOffset>0?false:5000});
+  const saved=history.isSuccess&&!history.isError&&history.data.account_scope===s?.account_scope&&history.data.session_date===historyDate&&history.data.state==='RECORDED'?history.data:undefined;
   const ready=s?.phase==='READY'&&s.market_phase==='continuous';
   const pending=action.isPending;
   const mutate=action.mutate;
@@ -43,7 +51,7 @@ export function ApexBoard(){
   const signals=active?d?.signals??[]:[];
   const canStart=!!s&&s.market_phase==='continuous'&&!!s.account_scope&&(['READY','STOPPED','UNAVAILABLE'].includes(s.phase)||(s.phase==='BLOCKED'&&s.reason==='EXISTING_APEX_CAPTURE'))&&!pending;
   const canStop=!!s&&['RUNNING','STARTING'].includes(s.phase)&&!pending;
-  const renderSignal=(row:Signal)=><article key={row.token+':'+row.sequence} style={{...panel,marginBottom:8}}>
+  const renderSignal=(row:Signal)=><article key={row.signal_id??(row.token+':'+row.timestamp_ms+':'+row.sequence)} style={{...panel,marginBottom:8}}>
     <div style={{display:'flex',justifyContent:'space-between',gap:8,flexWrap:'wrap'}}><strong>{row.symbol}</strong><span>{row.side} · {row.lot_size} qty</span></div>
     <div style={{display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',gap:8,marginTop:8}}>
       {[['Entry',row.entry],['Target',row.target],['Stop',row.stop]].map(([label,value])=><div key={label}><div style={{color:k.dim,fontSize:11}}>{label}</div><strong>{value}</strong></div>)}
@@ -61,15 +69,27 @@ export function ApexBoard(){
       <div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:8}}>
         <button type="button" style={btn} disabled={!canStart} onClick={()=>{paused.current=null;attempted.current=scope;mutate('start');}}>Start scanner</button>
         <button type="button" style={btn} disabled={!canStop} onClick={()=>{paused.current=scope;mutate('stop');}}>Stop scanner</button>
-        <button type="button" style={btn} onClick={()=>{action.reset();void status.refetch();}}>Refresh</button>
+        <button type="button" style={btn} onClick={()=>{action.reset();void status.refetch();if(s?.account_scope&&historyDate)void history.refetch();}}>Refresh</button>
       </div>
     </div>
     <div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:8}}>
-      {[['Active signals',active?signals.length:'—'],['Generated this session',d?.generated??'—'],['Stocks monitored',d?.stocks??'—'],['Option contracts',d?.contracts??'—'],['Observed frames',d?.frames??'—'],['Rejected observations',d?.rejected??'—']].map(([label,value])=><div key={label} style={panel}><div style={{color:k.dim,fontSize:11}}>{label}</div><strong style={{fontSize:18}}>{value}</strong></div>)}
+      {[['Active signals',active?signals.length:'—'],['Generated this session',historyDate===s?.session_date&&saved?saved.total:d?.generated??'—'],['Stocks monitored',d?.stocks??'—'],['Option contracts',d?.contracts??'—'],['Observed frames',d?.frames??'—'],['Rejected observations',d?.rejected??'—']].map(([label,value])=><div key={label} style={panel}><div style={{color:k.dim,fontSize:11}}>{label}</div><strong style={{fontSize:18}}>{value}</strong></div>)}
     </div>
     {s?.reference_stocks!=null&&<p style={{color:k.dim}}>Fresh reference quotes: {s.fresh_reference_stocks??'—'} / {s.reference_stocks} eligible stocks.</p>}
     <section aria-label="Current live signals"><h3>Current signals</h3>{signals.length?signals.map(renderSignal):<p style={{color:k.dim}}>{active?'No qualifying fresh signals at this time.':'Waiting for an active scanner and fresh quotes.'}</p>}</section>
-    <section aria-label="Recent signal history"><h3>Recent signals · current session</h3>{d?.recent_signals?.length?d.recent_signals.map(renderSignal):<p style={{color:k.dim}}>No session signals recorded.</p>}</section>
-    <p style={{color:k.dim,fontSize:11}}>Quote-derived opportunities, not executed orders. Coverage is limited to discovered eligible contracts. Recent signals are in-memory session observations, not persistent trading records. Thresholds are uncalibrated; a one-point target is not a guaranteed outcome.</p>
+    <section aria-label="Recent signal history"><h3>Signal history</h3>
+      <p style={{color:k.dim}}>Recorded signals only · Not current trade recommendations.</p>
+      <div style={{display:'flex',flexWrap:'wrap',gap:8,alignItems:'center',marginBottom:8}}>
+        <label>Session date <input aria-label="Signal history date" type="date" value={historyDate} max={s?.session_date} onChange={e=>setSelection({date:e.target.value,offset:0})} /></label>
+        <button type="button" style={btn} onClick={()=>setSelection({date:'',offset:0})}>Today</button>
+      </div>
+      {!s?.account_scope?<p style={{color:k.dim}}>Select an account to access its signal history.</p>:history.isError?<p role="alert">Signal history unavailable. Refresh to retry.</p>:history.isPending?<p>Loading recorded signals…</p>:saved?<><p>{saved.total} recorded signal{saved.total===1?'':'s'} · {saved.session_date}</p>
+        {saved.signals.length?saved.signals.map(renderSignal):<p style={{color:k.dim}}>No recorded signals for this date. Historical coverage is not guaranteed.</p>}
+        <div style={{display:'flex',gap:8}}>
+          <button type="button" style={btn} disabled={!historyOffset} onClick={()=>setSelection({date:historyDate,offset:Math.max(0,historyOffset-pageSize)})}>Previous page</button>
+          <button type="button" style={btn} disabled={historyOffset+pageSize>=saved.total} onClick={()=>setSelection({date:historyDate,offset:historyOffset+pageSize})}>Next page</button>
+        </div></>:<p style={{color:k.dim}}>Signal history is not available for the selected account.</p>}
+    </section>
+    <p style={{color:k.dim,fontSize:11}}>Quote-derived opportunities, not executed orders. Coverage is limited to discovered eligible contracts. History contains persisted signal emissions, not simulated or executed trades. Earlier unrecorded signals cannot be assumed to exist. Thresholds are uncalibrated; a one-point target is not a guaranteed outcome.</p>
   </section>;
 }

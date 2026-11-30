@@ -1,5 +1,6 @@
 """Live market-data scanner; never submits orders or creates paper runs."""
 import asyncio
+import sqlite3
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
@@ -7,6 +8,7 @@ from app.engines.apex.live_signals import SignalEngine, MIN_LOT
 from app.engines.apex.market_data import prepare
 from app.engines.apex.research_view import scope_key
 from app.engines.apex.universe import discover
+from app.services import apex_signal_history
 from app.services.exchanges.kite import accounts, ticker_manager as ticker
 from app.services.kite_engine.market_hours import session_phase
 
@@ -73,7 +75,8 @@ async def _scan(owner, state):
         universe = await asyncio.to_thread(discover,snap["nse_rows"],snap["nfo_rows"],snap["spots"],
             session_date=day,master_date=date.fromisoformat(snap["master_date"]),
             min_lot=MIN_LOT,strikes_per_side=1,max_tokens=512)
-        state["engine"] = SignalEngine(universe,day)
+        scope = scope_key(owner, account)
+        state["engine"] = SignalEngine(universe,day,on_signal=lambda row: apex_signal_history.record(scope,day,row))
         state["reference_stocks"] = snap["requested_reference_stocks"]
         state["fresh_reference_stocks"] = snap["reference_stocks"]
         current = _account(owner)
@@ -111,6 +114,8 @@ async def _scan(owner, state):
     except asyncio.CancelledError:
         state.update(phase="STOPPED",reason=None)
         raise
+    except (sqlite3.Error, OSError):
+        state.update(phase="UNAVAILABLE",reason="SIGNAL_STORAGE_OR_IO_UNAVAILABLE")
     except Exception:
         state.update(phase="UNAVAILABLE",reason="MARKET_DATA_OR_DISCOVERY_UNAVAILABLE")
     finally:
@@ -122,6 +127,16 @@ async def _scan(owner, state):
             except Exception:
                 state.update(phase="UNAVAILABLE",reason="CAPTURE_CLEANUP_REQUIRED")
         state["captured"] = False
+
+
+def history(owner, session_date=None, limit=100, offset=0):
+    day = session_date or _now().date()
+    acct = _account(owner) if owner else None
+    scope = scope_key(owner, str(acct.id)) if acct and not acct.is_paper else None
+    if not scope:
+        return {"account_scope":None,"session_date":day.isoformat(),"state":"ACCOUNT_REQUIRED","signals":[],"total":0}
+    rows, total = apex_signal_history.read(scope,day,limit,offset)
+    return {"account_scope":scope,"session_date":day.isoformat(),"state":"RECORDED","signals":rows,"total":total}
 
 
 async def start(owner):
