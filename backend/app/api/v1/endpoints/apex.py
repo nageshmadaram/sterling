@@ -2,7 +2,7 @@
 import sqlite3
 from fastapi import APIRouter, Depends, HTTPException, Response
 from app.core.auth import UserContext, get_current_user
-from app.services import apex_worker as worker
+from app.services import apex_worker as worker, apex_signals
 
 _paper_routes = APIRouter()
 _PRIVATE = {"Cache-Control":"no-store, private"}
@@ -110,6 +110,25 @@ async def stop(response: Response, user: UserContext = Depends(get_current_user)
         return await worker.stop(owner(user))
     except _STORAGE_FAILURES as exc:
         raise HTTPException(503, detail="Apex finalization status is temporarily unavailable; refresh before retrying", headers=_PRIVATE) from exc
+
+
+# Quote-only scanner is independent of paper authorization and declarations.
+@_paper_routes.get("/signals/status")
+async def signals_status(response: Response, user: UserContext = Depends(get_current_user)):
+    response.headers.update(_PRIVATE)
+    return apex_signals.status(owner(user))
+
+
+@_paper_routes.post("/signals/start")
+async def signals_start(response: Response, user: UserContext = Depends(get_current_user)):
+    response.headers.update(_PRIVATE)
+    return await apex_signals.start(owner(user))
+
+
+@_paper_routes.post("/signals/stop")
+async def signals_stop(response: Response, user: UserContext = Depends(get_current_user)):
+    response.headers.update(_PRIVATE)
+    return await apex_signals.stop(owner(user))
 
 
 # Canonical API and compatibility alias share the same authenticated worker.
