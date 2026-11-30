@@ -5,7 +5,7 @@ import {k} from '../../../styles/kiteUI';
 
 type Signal = {symbol:string;token:number;underlying:string;side:'CE'|'PE';lot_size:number;entry:string;target:string;stop:string;velocity:string;spread:string;timestamp_ms:number;sequence:number};
 type ScanData = {signals:Signal[];recent_signals:Signal[];generated:number;frames:number;rejected:number;contracts:number;stocks:number};
-type ScanStatus = {account_scope:string|null;session_date:string;market_phase:string;phase:string;reason:string|null;capture:{connected?:boolean;token_count?:number;sequence?:number;dropped?:number}|null;data:ScanData|null;mode:'SIGNALS';live_execution:false};
+type ScanStatus = {reference_stocks?:number|null;fresh_reference_stocks?:number|null;account_scope:string|null;session_date:string;market_phase:string;phase:string;reason:string|null;capture:{connected?:boolean;token_count?:number;sequence?:number;dropped?:number}|null;data:ScanData|null;mode:'SIGNALS';live_execution:false};
 const base='/api/v1/apex/signals';
 const reasons:Record<string,string>={
   CONNECT_MARKET_DATA_ACCOUNT:'Connect your active Zerodha market-data account.',
@@ -41,7 +41,7 @@ export function ApexBoard(){
   const btn:React.CSSProperties={border:'1px solid '+k.border,borderRadius:8,padding:10,minHeight:44,background:k.bg,color:k.text,font:'inherit',fontWeight:600};
   const active=s?.phase==='RUNNING'&&s.market_phase==='continuous'&&s.capture?.connected===true;
   const signals=active?d?.signals??[]:[];
-  const canStart=!!s&&s.market_phase==='continuous'&&!!s.account_scope&&['READY','STOPPED','UNAVAILABLE'].includes(s.phase)&&!pending;
+  const canStart=!!s&&s.market_phase==='continuous'&&!!s.account_scope&&(['READY','STOPPED','UNAVAILABLE'].includes(s.phase)||(s.phase==='BLOCKED'&&s.reason==='EXISTING_APEX_CAPTURE'))&&!pending;
   const canStop=!!s&&['RUNNING','STARTING'].includes(s.phase)&&!pending;
   const renderSignal=(row:Signal)=><article key={row.token+':'+row.sequence} style={{...panel,marginBottom:8}}>
     <div style={{display:'flex',justifyContent:'space-between',gap:8,flexWrap:'wrap'}}><strong>{row.symbol}</strong><span>{row.side} · {row.lot_size} qty</span></div>
@@ -67,6 +67,7 @@ export function ApexBoard(){
     <div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:8}}>
       {[['Active signals',active?signals.length:'—'],['Generated this session',d?.generated??'—'],['Stocks monitored',d?.stocks??'—'],['Option contracts',d?.contracts??'—'],['Observed frames',d?.frames??'—'],['Rejected observations',d?.rejected??'—']].map(([label,value])=><div key={label} style={panel}><div style={{color:k.dim,fontSize:11}}>{label}</div><strong style={{fontSize:18}}>{value}</strong></div>)}
     </div>
+    {s?.reference_stocks!=null&&<p style={{color:k.dim}}>Fresh reference quotes: {s.fresh_reference_stocks??'—'} / {s.reference_stocks} eligible stocks.</p>}
     <section aria-label="Current live signals"><h3>Current signals</h3>{signals.length?signals.map(renderSignal):<p style={{color:k.dim}}>{active?'No qualifying fresh signals at this time.':'Waiting for an active scanner and fresh quotes.'}</p>}</section>
     <section aria-label="Recent signal history"><h3>Recent signals · current session</h3>{d?.recent_signals?.length?d.recent_signals.map(renderSignal):<p style={{color:k.dim}}>No session signals recorded.</p>}</section>
     <p style={{color:k.dim,fontSize:11}}>Quote-derived opportunities, not executed orders. Coverage is limited to discovered eligible contracts. Recent signals are in-memory session observations, not persistent trading records. Thresholds are uncalibrated; a one-point target is not a guaranteed outcome.</p>
