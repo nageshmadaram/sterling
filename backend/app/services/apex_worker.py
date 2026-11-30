@@ -33,6 +33,13 @@ _locks = {}
 _validations = {}
 
 
+def has_active_worker(owner):
+    """Only the authenticated owner's own active lifecycle is considered."""
+    state = _workers.get(owner)
+    lock = _locks.get(owner)
+    return bool((state and not state["task"].done()) or (lock and lock.locked()))
+
+
 def _apex_env(suffix):
     """Prefer the Apex name; reject conflicting legacy configuration."""
     canonical = os.getenv(f"STERLING_APEX_{suffix}")
