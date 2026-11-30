@@ -2,6 +2,7 @@
 import asyncio
 import logging
 import sqlite3
+import time
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
@@ -19,6 +20,9 @@ _states = {}
 _controls = {}
 _pauses = {}
 _log = logging.getLogger(__name__)
+MAX_AUTO_ATTEMPTS = 3
+AUTO_RETRY_SECONDS = 60
+_RETRYABLE = {"MARKET_DATA_OR_DISCOVERY_UNAVAILABLE", "CAPTURE_ENDED_OR_ACCOUNT_CHANGED"}
 
 
 def _now():
@@ -60,6 +64,8 @@ def status(owner):
                       fresh_reference_stocks=state.get("fresh_reference_stocks"))
         if market!="continuous":
             result.update(phase="MARKET_CLOSED",reason=market)
+        elif _pauses.get(owner)==(account,now.date()) and state["task"].done():
+            result.update(phase="STOPPED",reason="PAUSED_FOR_SESSION")
         return result
     if market != "continuous":
         result.update(phase="MARKET_CLOSED",reason=market)
@@ -87,10 +93,14 @@ async def _scan(owner, state):
         state["reference_stocks"] = snap["requested_reference_stocks"]
         state["fresh_reference_stocks"] = snap["reference_stocks"]
         current = _account(owner)
-        if not _usable(current) or str(current.id)!=account:
+        if (not _usable(current) or str(current.id)!=account
+                or getattr(current,"last_login_at_ms",None)!=state.get("login_stamp")):
             state.update(phase="BLOCKED",reason="ACCOUNT_CHANGED")
             return
-        if state["stop"].is_set() or session_phase(_now(),exchange="NFO")!="continuous":
+        if state.get("automatic") and (not current.token_is_live or not _owner_active(owner)):
+            state.update(phase="BLOCKED",reason="ACCOUNT_CHANGED")
+            return
+        if state["stop"].is_set() or _now().date()!=day or session_phase(_now(),exchange="NFO")!="continuous":
             state.update(phase="STOPPED",reason=None)
             return
         if ticker.apex_capture_status(owner,account).get("started"):
@@ -104,6 +114,11 @@ async def _scan(owner, state):
             now = _now()
             if now.date()!=day or session_phase(now,exchange="NFO")!="continuous":
                 state.update(phase="MARKET_CLOSED",reason=None)
+                break
+            current = _account(owner)
+            if (not _usable(current) or str(current.id)!=account
+                    or getattr(current,"last_login_at_ms",None)!=state.get("login_stamp")):
+                state.update(phase="BLOCKED",reason="ACCOUNT_CHANGED")
                 break
             health = ticker.apex_capture_status(owner,account)
             if not health.get("started"):
@@ -135,12 +150,13 @@ async def _scan(owner, state):
             except Exception:
                 state.update(phase="UNAVAILABLE",reason="CAPTURE_CLEANUP_REQUIRED")
         state["captured"] = False
+        state["finished_at"] = time.monotonic()
 
 
 def history(owner, session_date=None, limit=100, offset=0):
     day = session_date or _now().date()
     acct = _account(owner) if owner else None
-    scope = scope_key(owner, str(acct.id)) if acct and not acct.is_paper else None
+    scope = scope_key(owner, str(acct.id)) if acct and not acct.is_paper and not accounts.is_sim_account(acct) else None
     if not scope:
         return {"account_scope":None,"session_date":day.isoformat(),"state":"ACCOUNT_REQUIRED","signals":[],"total":0}
     rows, total = apex_signal_history.read(scope,day,limit,offset)
@@ -176,12 +192,17 @@ async def start(owner, *, automatic=False):
         _pauses.pop(owner, None)
         # Revalidate after awaiting storage; account switches cannot start a stale scan.
         current = _account(owner)
-        if not _usable(current) or str(current.id)!=account or _now().date()!=day:
+        if (not _usable(current) or str(current.id)!=account or _now().date()!=day
+                or session_phase(_now(),exchange="NFO")!="continuous"):
             return status(owner)
         if automatic and (not current.token_is_live or not _owner_active(owner)):
             return status(owner)
+        same_attempt = bool(state and state["account"]==account and state["date"]==day
+                            and state.get("login_stamp")==getattr(current,"last_login_at_ms",None))
+        attempts = state.get("auto_attempts",0) if same_attempt else 0
         state = {"account":account,"date":day,"phase":"STARTING","reason":None,
                  "stop":asyncio.Event(),"captured":False,"automatic":automatic,
+                 "auto_attempts":attempts+int(automatic),
                  "login_stamp":getattr(current,"last_login_at_ms",None)}
         _states[owner] = state
         state["task"] = asyncio.create_task(_scan(owner,state))
@@ -209,8 +230,8 @@ async def stop(owner):
 async def supervise_once(max_starting=2):
     """Start quote-only scanners independently of any browser session.
 
-    One attempt per owner/account/login/session, unless a user explicitly starts
-    again. This avoids retry storms and respects a persisted session pause.
+    Bounded quote-only recovery for transient discovery/capture failures;
+    never retries storage faults, manual stops, or existing-capture conflicts.
     """
     now = _now()
     if session_phase(now, exchange="NFO") != "continuous":
@@ -228,7 +249,7 @@ async def supervise_once(max_starting=2):
     # Terminate revoked/superseded automatic captures; never create another
     # capture while the previous account's task is still finalizing.
     for owner, state in list(_states.items()):
-        if state["task"].done() or not state.get("automatic"):
+        if state["task"].done():
             continue
         acct = eligible.get(owner)
         if (acct is None or str(acct.id)!=state["account"]
@@ -246,7 +267,11 @@ async def supervise_once(max_starting=2):
             continue
         if (state and state["date"]==day and state["account"]==account
                 and state.get("login_stamp")==getattr(acct,"last_login_at_ms",None)):
-            continue
+            retryable = (state.get("automatic") and state.get("reason") in _RETRYABLE
+                         and state.get("auto_attempts",0)<MAX_AUTO_ATTEMPTS
+                         and time.monotonic()-state.get("finished_at",float("inf"))>=AUTO_RETRY_SECONDS)
+            if not retryable:
+                continue
         if _pauses.get(owner)==(account,day):
             continue
         try:
