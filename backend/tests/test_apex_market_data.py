@@ -78,3 +78,20 @@ def test_invalid_reference_price_is_rejected(price):
     row["last_price"] = price
     with pytest.raises(ValueError, match="invalid Apex spot price"):
         run(Client({"NSE:ABC":row}))
+
+
+def test_signal_discovery_skips_stale_stock_without_fabricating_quote():
+    class TwoStocks(Client):
+        async def get_apex_instrument_master(self, exchange):
+            rows = await super().get_apex_instrument_master(exchange)
+            if exchange == "NSE":
+                return rows + [{"exchange":"NSE","segment":"NSE","instrument_type":"EQ",
+                               "tradingsymbol":"XYZ","instrument_token":2}]
+            return rows + [{"exchange":"NFO","segment":"NFO-OPT","instrument_type":"PE",
+                           "name":"XYZ","lot_size":1000,"expiry":"2026-12-24"}]
+    result = run(TwoStocks({"NSE:ABC":quote(),
+                            "NSE:XYZ":quote(token=2,stamp=NOW-timedelta(seconds=31))}),
+                 allow_partial=True)
+    assert result["spots"] == {"ABC":"101"}
+    assert result["reference_stocks"] == 1
+    assert result["requested_reference_stocks"] == 2
