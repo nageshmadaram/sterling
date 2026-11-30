@@ -45,6 +45,30 @@ budget, the worker refuses to start rather than silently claiming full-market
 coverage. Explicitly narrow the universe or reduce strikes per side. No
 additional market-data entitlement is assumed.
 
+## Offline binding preparation
+
+If the running backend has no Apex bindings, first recover the exact private
+declaration and its historical journal. From the candidate backend directory,
+using its Python environment, run:
+
+```sh
+python -m app.engines.apex.provision_plan \
+  --config /private/apex/config.json \
+  --db /private/apex/journal.sqlite
+```
+
+Supply `--validation /private/apex/validation.json` only if a matching frozen
+declaration already exists. If no journal has ever been created, explicitly
+approve a new dedicated path with `--new-journal`. The tool never creates,
+updates or installs files, never logs into a broker and never starts a worker.
+It validates declaration shape, experiment identity presence, risk/settings
+parsing, file separation and journal schema; it cannot prove live account
+identity, session entitlement, recovery eligibility or strategy performance.
+Its output is a proposed environment fragment, not authorization to restart.
+Check existing canonical and legacy environment bindings before installing it
+through the controlled maintenance procedure. Do not bind a backup copy as the
+active journal.
+
 ## Verification
 
 Run from the backend environment:
