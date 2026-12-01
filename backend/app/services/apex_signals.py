@@ -24,8 +24,9 @@ _pauses = {}
 _admission = {}
 _log = logging.getLogger(__name__)
 MAX_AUTO_ATTEMPTS = 3
+NO_FRESH_FRAME_TIMEOUT = 90
 AUTO_RETRY_SECONDS = 60
-_RETRYABLE = {"MARKET_DATA_OR_DISCOVERY_UNAVAILABLE", "CAPTURE_ENDED_OR_ACCOUNT_CHANGED"}
+_RETRYABLE = {"MARKET_DATA_OR_DISCOVERY_UNAVAILABLE", "CAPTURE_ENDED_OR_ACCOUNT_CHANGED", "NO_FRESH_MARKET_FRAMES"}
 
 
 def _now():
@@ -161,7 +162,7 @@ async def _scan(owner, state):
         captured = state["captured"] = True
         state.update(phase="RUNNING",reason=None)
         await _persist_run(owner,state)
-        last_checkpoint=monotonic()
+        last_checkpoint=last_fresh=monotonic()
         while not state["stop"].is_set():
             now = _now()
             if now.date()!=day or session_phase(now,exchange="NFO")!="continuous":
@@ -180,9 +181,15 @@ async def _scan(owner, state):
             if not health.get("connected") or engine.epoch!=health.get("epoch"):
                 engine.reset()
             frames = ticker.drain_apex_capture(owner,account)
+            before_frames=engine.frames
             for frame in frames:
                 engine.consume(frame,now_ms=int(_now().timestamp()*1000),
                                connected=bool(health.get("connected")),epoch=health["epoch"])
+            if engine.frames>before_frames:
+                last_fresh=monotonic()
+            if monotonic()-last_fresh>=NO_FRESH_FRAME_TIMEOUT:
+                state.update(phase="UNAVAILABLE",reason="NO_FRESH_MARKET_FRAMES")
+                break
             if monotonic()-last_checkpoint>=30:
                 await _persist_run(owner,state)
                 last_checkpoint=monotonic()
