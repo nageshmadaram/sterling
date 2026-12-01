@@ -13,7 +13,7 @@
 pyarrow==26.0.1        # parquet + arrow tables (core)
 httpx==0.28.1          # async HTTP to the Kite API (core)
 kiteconnect            # login flow + WebSocket tick recording (auth/ticks only)
-polars==2.1.0         # fast reads, resampling (analysis layer)
+polars==2.2.0         # fast reads, resampling (analysis layer)
 duckdb==2.0.1          # SQL catalog over the parquet tree (analysis layer)
 zstandard              # zstd codec backing the parquet compression
 tenacity               # retry helpers
