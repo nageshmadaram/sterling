@@ -58,7 +58,7 @@ export function ApexBoard(){
   const btn:React.CSSProperties={border:'1px solid '+k.border,borderRadius:8,padding:10,minHeight:44,background:k.bg,color:k.text,font:'inherit',fontWeight:600};
   const active=s?.phase==='RUNNING'&&s.market_phase==='continuous'&&s.capture?.connected===true;
   const signals=active?d?.signals??[]:[];
-  const canStart=!!s&&s.market_phase==='continuous'&&!!s.account_scope&&(['READY','STOPPED','UNAVAILABLE'].includes(s.phase)||(s.phase==='BLOCKED'&&s.reason==='EXISTING_APEX_CAPTURE'))&&!pending;
+  const canStart=!!s&&s.market_phase==='continuous'&&!!s.account_scope&&(['READY','STOPPED','UNAVAILABLE'].includes(s.phase)||(s.phase==='BLOCKED'&&['EXISTING_APEX_CAPTURE','BROKER_MARKET_DATA_PERMISSION_REQUIRED'].includes(s.reason??'')))&&!pending;
   const canStop=!!s&&['RUNNING','STARTING'].includes(s.phase)&&!pending;
   const renderSignal=(row:Signal)=><article key={row.signal_id??(row.token+':'+row.timestamp_ms+':'+row.sequence)} style={{...panel,marginBottom:8}}>
     <div style={{display:'flex',justifyContent:'space-between',gap:8,flexWrap:'wrap'}}><strong>{row.symbol}</strong><span>{row.side} · {row.lot_size} qty</span></div>
