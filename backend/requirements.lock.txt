@@ -1,7 +1,7 @@
 # Verified complete dependency closure: Linux, CPython 3.12, 2026-10-18.
 # Includes the application and regression-test dependencies from requirements.txt.
 # The optional Kite SDK is intentionally excluded from the API environment.
-alembic==1.20.0
+alembic==1.20.1
 annotated-doc==0.0.5
 annotated-types==0.8.0
 anyio==4.16.0
