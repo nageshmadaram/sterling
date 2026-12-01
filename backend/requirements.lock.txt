@@ -72,7 +72,7 @@ yarl==1.25.1
 
 # Apprise notification closure (requests/urllib3/click/pyyaml/certifi pinned above).
 apprise==2.1.0
-markdown==3.11.3
+markdown==3.11.4
 oauthlib==4.0.1
 requests-oauthlib==2.0.0
 
