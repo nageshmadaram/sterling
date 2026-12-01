@@ -17,6 +17,8 @@ const reasons:Record<string,string>={
   BROKER_CREDENTIALS_REQUIRED:'Broker API credentials are missing.',
   BROKER_LOGIN_REQUIRED:'Zerodha login required. Reconnect to receive live market data.',
   BROKER_SESSION_EXPIRED_OR_UNKNOWN:'The broker token is expired or its validity cannot be established. Reconnect to verify.',
+  BROKER_MARKET_DATA_PERMISSION_REQUIRED:'Zerodha refused the market-data resource. Verify API subscription and permissions.',
+  NO_FRESH_MARKET_FRAMES:'No fresh eligible quote frames for 90 seconds. Automatic quote-only recovery is bounded.',
   BROKER_SESSION_REJECTED:'Zerodha rejected the session. Reconnect to restore live data.',
   PAUSED_FOR_SESSION:'Scanner paused for this session. Start scanner to resume.',
   CONNECT_MARKET_DATA_ACCOUNT:'Connect your active Zerodha market-data account.',
