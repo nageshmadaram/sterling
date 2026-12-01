@@ -20,6 +20,11 @@ def _ensure_schema(db):
     )""")
     db.execute("""CREATE INDEX IF NOT EXISTS apex_signals_by_session
         ON apex_signals(scope, session_date, timestamp_ms DESC, signal_id DESC)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS apex_session_runs (
+        scope TEXT NOT NULL, session_date TEXT NOT NULL, run_id TEXT NOT NULL,
+        updated_ms INTEGER NOT NULL, payload TEXT NOT NULL,
+        PRIMARY KEY(scope, session_date, run_id)
+    )""")
     db.execute("""CREATE TABLE IF NOT EXISTS apex_scanner_pauses (
         scope TEXT NOT NULL, session_date TEXT NOT NULL,
         PRIMARY KEY (scope, session_date)
@@ -87,3 +92,47 @@ def read(scope, session_date, limit=100, offset=0):
             WHERE scope=? AND session_date=? ORDER BY timestamp_ms DESC, signal_id DESC
             LIMIT ? OFFSET ?""", (*args, limit, offset)).fetchall()
         return [{**json.loads(payload), "signal_id": signal_id} for signal_id, payload in records], total
+
+
+def save_coverage(scope, session_date, run_id, updated_ms, payload):
+    """Persist bounded cumulative counters per run, never individual quote frames."""
+    if not scope or not run_id:
+        raise ValueError("Missing coverage identity")
+    path = _path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with closing(sqlite3.connect(path, timeout=2)) as db, db:
+        _ensure_schema(db)
+        db.execute("""INSERT INTO apex_session_runs VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(scope,session_date,run_id) DO UPDATE SET
+              updated_ms=excluded.updated_ms,payload=excluded.payload
+            WHERE excluded.updated_ms>=apex_session_runs.updated_ms""",
+            (scope, session_date.isoformat(), run_id, updated_ms,
+             json.dumps(payload,allow_nan=False,separators=(",",":"))))
+
+
+def coverage(scope, session_date):
+    """A missing ledger is unknown coverage, not a completed zero-signal scan."""
+    path = _path()
+    try:
+        path.stat()
+    except FileNotFoundError:
+        return None
+    with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro", uri=True, timeout=2)) as db:
+        db.execute("BEGIN")
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='apex_session_runs'").fetchone():
+            return None
+        rows=db.execute("""SELECT updated_ms,payload FROM apex_session_runs
+              WHERE scope=? AND session_date=? ORDER BY updated_ms DESC,run_id DESC""",
+              (scope,session_date.isoformat())).fetchall()
+    if not rows:
+        return None
+    records=[json.loads(row[1]) for row in rows]
+    newest=records[0]
+    return {"state":"OBSERVED_FRAMES" if any(r["frames"]>0 for r in records) else "NO_OBSERVED_FRAMES",
+            "frames":sum(r["frames"] for r in records),
+            "rejected":sum(r["rejected"] for r in records),
+            "stocks":max((r["stocks"] for r in records),default=0),
+            "contracts":max((r["contracts"] for r in records),default=0),
+            "attempts":sum(r.get("attempt",False) for r in records),
+            "last_phase":newest["phase"],"last_reason":newest.get("reason"),
+            "last_updated_ms":rows[0][0],"complete_session":False}
