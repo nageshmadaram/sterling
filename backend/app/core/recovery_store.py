@@ -173,6 +173,10 @@ def _import_snapshot(source: Path, repository: Path, scratch: Path,
         raise ValueError("Restic format v2 required for compression")
     _phase(progress, "source inventory", started)
     before = _inventory(source)
+    logical = sum(size for _, size, _ in before.values())
+    # This private work directory shares its underlying filesystem with any
+    # sibling capture or repository directory. Recheck after actual Restic growth.
+    _require_capacity(((scratch, 2*logical), (repository, logical)), reserve=512*1024**2)
     if not fresh_capture:
         _phase(progress, "historical source restore proof", started)
         _proof(source, scratch)
@@ -194,6 +198,7 @@ def _import_snapshot(source: Path, repository: Path, scratch: Path,
     snapshot_id = snapshots[0]["id"]
     if snapshots[0].get("paths") != [str(source)]:
         raise RuntimeError("Unexpected Restic source path")
+    _require_capacity(((scratch, 2*logical),), reserve=512*1024**2)
     _phase(progress, "Restic isolated materialization", started)
     with tempfile.TemporaryDirectory(prefix="restore-", dir=scratch) as temp:
         _restic(repository, password_file, "restore", snapshot_id, "--target", temp)
@@ -321,7 +326,7 @@ def _logical_estimate(state, databases):
     return size
 
 
-def _require_capacity(requirements):
+def _require_capacity(requirements, *, reserve=_SPACE_RESERVE):
     """Combine competing temporary allocations on the same filesystem."""
     devices = {}
     for path, size in requirements:
@@ -330,7 +335,7 @@ def _require_capacity(requirements):
         devices[device] = (path, prior[1] + size)
     for path, size in devices.values():
         free = shutil.disk_usage(path).free
-        required = size + _SPACE_RESERVE
+        required = size + reserve
         if free < required:
             raise RuntimeError(
                 f"RECOVERY_CAPACITY: {path}: available={free} required={required}; "
@@ -380,7 +385,9 @@ def capture_snapshot(repository: Path, scratch: Path, password_file: Path, *,
         # Budget one capture, two isolated verification copies, and one
         # conservative full repository increment (dedup savings not assumed).
         estimate = _logical_estimate(state, databases)
-        _require_capacity(((scratch, estimate), (proof, 2*estimate), (repository, estimate)))
+        _require_capacity(((scratch, estimate),))
+        _require_capacity(((scratch, estimate), (proof, 2*estimate), (repository, estimate)),
+                          reserve=512*1024**2)
         _phase(progress, "capacity preflight passed", started)
         staging = Path(tempfile.mkdtemp(prefix="sterling-capture-", dir=scratch))
         try:
@@ -395,8 +402,6 @@ def capture_snapshot(repository: Path, scratch: Path, password_file: Path, *,
                     raise ValueError("Expected database basename")
                 if required_db_name not in backup.manifest.row_counts:
                     raise RuntimeError("Report source missing from verified snapshot")
-            logical = sum(size for _, size, _ in _inventory(backup.directory).values())
-            _require_capacity(((proof, 2*logical), (repository, logical)))
             with tempfile.TemporaryDirectory(prefix="sterling-verify-", dir=proof) as work:
                 result = _import_snapshot(backup.directory, repository, Path(work),
                                           password_file, fresh_capture=True,
