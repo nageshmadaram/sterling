@@ -59,7 +59,7 @@ def test_status_no_config_and_scoped_account(monkeypatch):
     monkeypatch.setattr(scanner,"session_phase",lambda *a,**k:"continuous")
     monkeypatch.setattr(scanner,"_account",lambda owner:NS(id="a",connected=True,is_paper=False) if owner=="u" else None)
     assert scanner.status("u")["phase"]=="READY"
-    assert scanner.status("other")["reason"]=="CONNECT_MARKET_DATA_ACCOUNT"
+    assert scanner.status("other")["reason"]=="NO_ACTIVE_ACCOUNT"
     monkeypatch.setattr(scanner,"_states",{"u":{"account":"old","task":NS(done=lambda:False)}})
     assert scanner.status("u")["reason"]=="ACCOUNT_TRANSITION"
     assert scanner.status("u")["data"] is None
@@ -346,3 +346,38 @@ def test_auto_retry_is_bounded_and_not_applied_to_storage_faults(monkeypatch,tmp
         await scanner.supervise_once()
         assert len(calls)==4
     asyncio.run(exercise())
+
+
+def test_connection_reason_distinguishes_missing_expired_and_simulated_sessions():
+    assert scanner._connection_reason(None)=="NO_ACTIVE_ACCOUNT"
+    assert scanner._connection_reason(NS(id="a",connected=False,is_paper=False))=="BROKER_LOGIN_REQUIRED"
+    assert scanner._connection_reason(NS(id="a",connected=True,is_paper=False,token_is_live=False))=="BROKER_SESSION_EXPIRED_OR_UNKNOWN"
+    assert scanner._connection_reason(NS(id="a",connected=True,is_paper=True))=="REAL_MARKET_DATA_REQUIRED"
+    assert scanner._connection_reason(NS(id="a",connected=True,is_paper=False,has_credentials=False))=="BROKER_CREDENTIALS_REQUIRED"
+
+
+def test_coverage_survives_restarts_and_does_not_double_count_checkpoints(monkeypatch,tmp_path):
+    from app.services import apex_signal_history as store
+    from app.engines.apex.research_view import scope_key
+    monkeypatch.setenv("STERLING_STATE_ROOT",str(tmp_path))
+    scope=scope_key("u","a")
+    day=date(2026,12,1)
+    assert store.coverage(scope,day) is None
+    blocked={"phase":"BLOCKED","reason":"BROKER_LOGIN_REQUIRED","frames":0,
+             "rejected":0,"stocks":0,"contracts":0,"attempt":False}
+    store.save_coverage(scope,day,"admission",1,blocked)
+    assert store.coverage(scope,day)["state"]=="NO_OBSERVED_FRAMES"
+    run={"phase":"RUNNING","reason":None,"frames":10,"rejected":1,
+         "stocks":2,"contracts":4,"attempt":True}
+    store.save_coverage(scope,day,"r1",2,run)
+    store.save_coverage(scope,day,"r1",3,{**run,"frames":20})
+    store.save_coverage(scope,day,"r2",4,{**run,"frames":5,"phase":"MARKET_CLOSED"})
+    # Older checkpoints cannot replace newer counts.
+    store.save_coverage(scope,day,"r1",2,run)
+    result=store.coverage(scope,day)
+    assert result["frames"]==25 and result["attempts"]==2
+    assert result["last_phase"]=="MARKET_CLOSED" and not result["complete_session"]
+    assert store.coverage(scope_key("other","a"),day) is None
+    assert store.coverage(scope_key("u","b"),day) is None
+    assert store.coverage(scope,date(2026,12,2)) is None
+    assert store.read(scope,day)==([],0)

@@ -3,6 +3,7 @@ import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
 import {ApexBoard} from '../ApexBoard';
+import {useKiteStatusCardStore} from '../../../../store/useKiteStatusCardStore';
 const mocks=vi.hoisted(()=>({get:vi.fn(),post:vi.fn()}));
 vi.mock('../../../../utils/api',()=>({api:mocks}));
 const fixture={phase:'READY',mode:'SIGNALS',account_scope:'fixture',session_date:'2026-11-30',market_phase:'continuous',capture:null,data:null,reason:null,live_execution:false};
@@ -11,7 +12,7 @@ function board(){
   render(<QueryClientProvider client={client}><ApexBoard/></QueryClientProvider>);
   return client;
 }
-beforeEach(()=>{mocks.get.mockReset();mocks.post.mockReset();});
+beforeEach(()=>{mocks.get.mockReset();mocks.post.mockReset();useKiteStatusCardStore.getState().closeCard();});
 afterEach(()=>cleanup());
 describe('Apex real-time signals',()=>{
   it('leaves automatic startup to the server and permits an explicit start',async()=>{
@@ -33,6 +34,14 @@ describe('Apex real-time signals',()=>{
     const client=board();
     await screen.findByText(/Connect your active Zerodha/);
     expect(screen.getByRole('button',{name:'Start scanner'})).toBeDisabled();
+    expect(mocks.post).not.toHaveBeenCalled();
+    client.clear();
+  });
+  it('opens the existing authenticated broker reconnect flow',async()=>{
+    mocks.get.mockResolvedValue({...fixture,phase:'BLOCKED',reason:'BROKER_LOGIN_REQUIRED'});
+    const client=board();
+    fireEvent.click(await screen.findByRole('button',{name:'Connect Zerodha'}));
+    expect(useKiteStatusCardStore.getState().loginRequested).toBe(true);
     expect(mocks.post).not.toHaveBeenCalled();
     client.clear();
   });

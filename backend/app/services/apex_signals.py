@@ -3,6 +3,7 @@ import asyncio
 import logging
 import sqlite3
 from time import monotonic
+from uuid import uuid4
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
@@ -14,15 +15,18 @@ from app.services import apex_signal_history
 from app.services.auth import user_store
 from app.services.exchanges.kite import accounts, ticker_manager as ticker
 from app.services.kite_engine.market_hours import session_phase
+from app.services.exchanges.kite.errors import KiteTokenError, KitePermissionError
 
 IST = ZoneInfo("Asia/Kolkata")
 _states = {}
 _controls = {}
 _pauses = {}
+_admission = {}
 _log = logging.getLogger(__name__)
 MAX_AUTO_ATTEMPTS = 3
+NO_FRESH_FRAME_TIMEOUT = 90
 AUTO_RETRY_SECONDS = 60
-_RETRYABLE = {"MARKET_DATA_OR_DISCOVERY_UNAVAILABLE", "CAPTURE_ENDED_OR_ACCOUNT_CHANGED"}
+_RETRYABLE = {"MARKET_DATA_OR_DISCOVERY_UNAVAILABLE", "CAPTURE_ENDED_OR_ACCOUNT_CHANGED", "NO_FRESH_MARKET_FRAMES"}
 
 
 def _now():
@@ -37,6 +41,49 @@ def _usable(acct):
     return bool(acct and acct.connected and not acct.is_paper and not accounts.is_sim_account(acct))
 
 
+def _connection_reason(acct):
+    if acct is None:
+        return "NO_ACTIVE_ACCOUNT"
+    if acct.is_paper or accounts.is_sim_account(acct):
+        return "REAL_MARKET_DATA_REQUIRED"
+    if getattr(acct,"has_credentials",True) is False:
+        return "BROKER_CREDENTIALS_REQUIRED"
+    if not acct.connected:
+        return "BROKER_LOGIN_REQUIRED"
+    if getattr(acct,"token_is_live",True) is False:
+        return "BROKER_SESSION_EXPIRED_OR_UNKNOWN"
+    return None
+
+
+def _coverage_payload(state):
+    engine = state.get("engine")
+    return {"phase":state["phase"],"reason":state.get("reason"),
+            "frames":engine.frames if engine else 0,
+            "rejected":engine.rejected if engine else 0,
+            "stocks":len(engine.stocks) if engine else 0,
+            "contracts":len(engine.contracts) if engine else 0,
+            "attempt":True}
+
+
+async def _persist_run(owner,state):
+    await asyncio.to_thread(apex_signal_history.save_coverage,
+        scope_key(owner,state["account"]),state["date"],state["run_id"],
+        int(_now().timestamp()*1000),_coverage_payload(state))
+
+
+async def _record_admission(owner,acct,day,reason):
+    # One small row per distinct account/day admission state, not every quote.
+    scope=scope_key(owner,str(acct.id))
+    key=(day,scope,reason)
+    if _admission.get(owner)==key:
+        return
+    await asyncio.to_thread(apex_signal_history.save_coverage,scope,day,
+        "admission-"+reason,int(_now().timestamp()*1000),
+        {"phase":"BLOCKED","reason":reason,"frames":0,"rejected":0,
+         "stocks":0,"contracts":0,"attempt":False})
+    _admission[owner]=key
+
+
 def status(owner):
     now = _now()
     market = session_phase(now, exchange="NFO")
@@ -47,8 +94,11 @@ def status(owner):
     result = {"account_scope":scope,"session_date":now.date().isoformat(),
               "market_phase":market,"mode":"SIGNALS","live_execution":False,
               "phase":"READY","reason":None,"capture":None,"data":None}
-    if not _usable(acct):
-        result.update(phase="BLOCKED", reason="CONNECT_MARKET_DATA_ACCOUNT")
+    reason = _connection_reason(acct)
+    result["connection_reason"] = reason
+    result["session_expires_at_ms"] = getattr(acct,"token_expires_at",None)
+    if reason:
+        result.update(phase="BLOCKED", reason=reason)
         return result
     if state and state["account"] != account and not state["task"].done():
         result.update(phase="BLOCKED",reason="ACCOUNT_TRANSITION")
@@ -77,13 +127,14 @@ def status(owner):
 async def _scan(owner, state):
     account = state["account"]
     captured = False
+    day = state["date"]
     try:
+        await _persist_run(owner,state)
         acct = _account(owner)
         if not _usable(acct) or str(acct.id)!=account:
             state.update(phase="BLOCKED",reason="CONNECT_MARKET_DATA_ACCOUNT")
             return
         client = await accounts.acquire_client(acct)
-        day = state["date"]
         snap = await asyncio.wait_for(prepare(client,session_date=day,min_lot=MIN_LOT,allow_partial=True),timeout=60)
         universe = await asyncio.to_thread(discover,snap["nse_rows"],snap["nfo_rows"],snap["spots"],
             session_date=day,master_date=date.fromisoformat(snap["master_date"]),
@@ -110,6 +161,8 @@ async def _scan(owner, state):
         await ticker.start_apex_capture(owner,account,tokens)
         captured = state["captured"] = True
         state.update(phase="RUNNING",reason=None)
+        await _persist_run(owner,state)
+        last_checkpoint=last_fresh=monotonic()
         while not state["stop"].is_set():
             now = _now()
             if now.date()!=day or session_phase(now,exchange="NFO")!="continuous":
@@ -128,15 +181,28 @@ async def _scan(owner, state):
             if not health.get("connected") or engine.epoch!=health.get("epoch"):
                 engine.reset()
             frames = ticker.drain_apex_capture(owner,account)
+            before_frames=engine.frames
             for frame in frames:
                 engine.consume(frame,now_ms=int(_now().timestamp()*1000),
                                connected=bool(health.get("connected")),epoch=health["epoch"])
+            if engine.frames>before_frames:
+                last_fresh=monotonic()
+            if monotonic()-last_fresh>=NO_FRESH_FRAME_TIMEOUT:
+                state.update(phase="UNAVAILABLE",reason="NO_FRESH_MARKET_FRAMES")
+                break
+            if monotonic()-last_checkpoint>=30:
+                await _persist_run(owner,state)
+                last_checkpoint=monotonic()
             await asyncio.sleep(.1)
         if state["phase"]=="RUNNING":
             state.update(phase="STOPPED",reason=None)
     except asyncio.CancelledError:
         state.update(phase="STOPPED",reason=None)
         raise
+    except KiteTokenError:
+        state.update(phase="BLOCKED",reason="BROKER_SESSION_REJECTED")
+    except KitePermissionError:
+        state.update(phase="BLOCKED",reason="BROKER_MARKET_DATA_PERMISSION_REQUIRED")
     except (sqlite3.Error, OSError):
         state.update(phase="UNAVAILABLE",reason="SIGNAL_STORAGE_OR_IO_UNAVAILABLE")
     except Exception:
@@ -151,6 +217,11 @@ async def _scan(owner, state):
                 state.update(phase="UNAVAILABLE",reason="CAPTURE_CLEANUP_REQUIRED")
         state["captured"] = False
         state["finished_at"] = monotonic()
+        try:
+            await _persist_run(owner,state)
+        except (sqlite3.Error,OSError):
+            state.update(phase="UNAVAILABLE",reason="SIGNAL_STORAGE_OR_IO_UNAVAILABLE")
+            _log.warning("Apex scanner coverage persistence failed")
 
 
 def history(owner, session_date=None, limit=100, offset=0):
@@ -160,7 +231,10 @@ def history(owner, session_date=None, limit=100, offset=0):
     if not scope:
         return {"account_scope":None,"session_date":day.isoformat(),"state":"ACCOUNT_REQUIRED","signals":[],"total":0}
     rows, total = apex_signal_history.read(scope,day,limit,offset)
-    return {"account_scope":scope,"session_date":day.isoformat(),"state":"RECORDED","signals":rows,"total":total}
+    coverage = apex_signal_history.coverage(scope,day)
+    return {"account_scope":scope,"session_date":day.isoformat(),"state":"RECORDED","signals":rows,"total":total,
+            "coverage":coverage,"coverage_state":coverage["state"] if coverage else "UNKNOWN",
+            "historical_replay":"NOT_AVAILABLE_WITHOUT_VERIFIED_QUOTE_FRAMES"}
 
 
 def _owner_active(owner):
@@ -173,7 +247,7 @@ async def start(owner, *, automatic=False):
     async with _controls.setdefault(owner, asyncio.Lock()):
         now = _now()
         acct = _account(owner)
-        if not _usable(acct) or session_phase(now,exchange="NFO")!="continuous":
+        if _connection_reason(acct) or session_phase(now,exchange="NFO")!="continuous":
             return status(owner)
         if automatic and (not acct.token_is_live or not _owner_active(owner)):
             return status(owner)
@@ -195,6 +269,8 @@ async def start(owner, *, automatic=False):
         if (not _usable(current) or str(current.id)!=account or _now().date()!=day
                 or session_phase(_now(),exchange="NFO")!="continuous"):
             return status(owner)
+        if _connection_reason(current):
+            return status(owner)
         if automatic and (not current.token_is_live or not _owner_active(owner)):
             return status(owner)
         same_attempt = bool(state and state["account"]==account and state["date"]==day
@@ -202,7 +278,7 @@ async def start(owner, *, automatic=False):
         attempts = state.get("auto_attempts",0) if same_attempt else 0
         state = {"account":account,"date":day,"phase":"STARTING","reason":None,
                  "stop":asyncio.Event(),"captured":False,"automatic":automatic,
-                 "auto_attempts":attempts+int(automatic),
+                 "auto_attempts":attempts+int(automatic),"run_id":uuid4().hex,
                  "login_stamp":getattr(current,"last_login_at_ms",None)}
         _states[owner] = state
         state["task"] = asyncio.create_task(_scan(owner,state))
@@ -240,11 +316,19 @@ async def supervise_once(max_starting=2):
     eligible = {}
     for acct in accounts.live_accounts():
         owner = acct.user_id
-        if (acct.is_active and _usable(acct) and acct.token_is_live
-                and _owner_active(owner)):
-            current = _account(owner)
-            if current and str(current.id)==str(acct.id):
-                eligible[owner] = current
+        if not acct.is_active or not _owner_active(owner):
+            continue
+        current = _account(owner)
+        if current is None or str(current.id)!=str(acct.id):
+            continue
+        reason = _connection_reason(current)
+        if reason:
+            try:
+                await _record_admission(owner,current,day,reason)
+            except (sqlite3.Error,OSError):
+                _log.warning("Apex blocked-session coverage unavailable")
+            continue
+        eligible[owner] = current
 
     # Terminate revoked/superseded automatic captures; never create another
     # capture while the previous account's task is still finalizing.
