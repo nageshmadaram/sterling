@@ -15,7 +15,7 @@ from app.services import apex_signal_history
 from app.services.auth import user_store
 from app.services.exchanges.kite import accounts, ticker_manager as ticker
 from app.services.kite_engine.market_hours import session_phase
-from app.services.exchanges.kite.errors import KiteTokenError
+from app.services.exchanges.kite.errors import KiteTokenError, KitePermissionError
 
 IST = ZoneInfo("Asia/Kolkata")
 _states = {}
@@ -201,6 +201,8 @@ async def _scan(owner, state):
         raise
     except KiteTokenError:
         state.update(phase="BLOCKED",reason="BROKER_SESSION_REJECTED")
+    except KitePermissionError:
+        state.update(phase="BLOCKED",reason="BROKER_MARKET_DATA_PERMISSION_REQUIRED")
     except (sqlite3.Error, OSError):
         state.update(phase="UNAVAILABLE",reason="SIGNAL_STORAGE_OR_IO_UNAVAILABLE")
     except Exception:
@@ -266,6 +268,8 @@ async def start(owner, *, automatic=False):
         current = _account(owner)
         if (not _usable(current) or str(current.id)!=account or _now().date()!=day
                 or session_phase(_now(),exchange="NFO")!="continuous"):
+            return status(owner)
+        if _connection_reason(current):
             return status(owner)
         if automatic and (not current.token_is_live or not _owner_active(owner)):
             return status(owner)
