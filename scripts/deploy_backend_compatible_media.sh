@@ -7,6 +7,9 @@ umask 077
 export GIT_PAGER=cat SYSTEMD_PAGER=cat PAGER=cat
 ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
+umask 077
+source "$ROOT/scripts/web_release_lock.sh"
+sterling_web_release_lock
 
 APPROVED_SHA=56e9300fa23a6b33861dcb99431a8c5e3cf7f077
 # Independently reviewed web-manager code; do not silently adopt future main
