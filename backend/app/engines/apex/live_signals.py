@@ -26,6 +26,7 @@ OBSERVATION_HORIZON_MS = 15 * 60 * 1000
 # Fixed categories only; never persist arbitrary exception text.
 _REJECTION_REASONS = {
     'depth friction limit': 'friction_rejected',
+    'worst depth friction limit': 'worst_depth_friction_rejected',
     'insufficient displayed depth': 'insufficient_depth',
     'missing depth': 'missing_depth',
     'missing exchange timestamp': 'missing_exchange_timestamp',
@@ -268,6 +269,12 @@ class SignalEngine:
             self._observe_outcome(token, candidate, frame, now_ms)
             if candidate.friction_points > MAX_FRICTION:
                 raise ValueError("depth friction limit")
+            self.diagnostics["vwap_friction_pass"] += 1
+            # Entry and stop are anchored to marginal one-lot prices, not VWAP.
+            # Apply the existing friction budget to that same conservative basis.
+            worst_spread = candidate.depth.worst_buy - candidate.depth.worst_sell
+            if worst_spread > MAX_FRICTION:
+                raise ValueError("worst depth friction limit")
             self.diagnostics['depth_pass'] += 1
             self.diagnostics['friction_pass'] += 1
             stage = 'pair'
@@ -293,6 +300,7 @@ class SignalEngine:
             h.append(obs)
             if len(h)<3:
                 self.diagnostics['history_warmup'] += 1
+                self.active.pop(token,None)
                 return
             m = features(tuple(h),now_ms=x.received_ms,max_age_ms=MAX_AGE_MS,
                          max_gap_ms=MAX_GAP_MS,option_type=c.option_type)
@@ -356,6 +364,13 @@ class SignalEngine:
             self.diagnostics['episode_deduplicated'] += 1
             return
         self.diagnostics['episode_onset'] += 1
+        # Record causal entry evidence for prospective calibration. Do not fit
+        # new momentum gates to the five observed stops in the old cohort.
+        a, b, latest = h
+        first_leg_velocity = (b.bid_vwap - a.bid_vwap) * 1000 / (b.received_ms - a.received_ms)
+        two_rising_legs = a.bid_vwap < b.bid_vwap < latest.bid_vwap
+        self.diagnostics["emission_two_rising_legs" if two_rising_legs else
+                         "emission_without_two_rising_legs"] += 1
         plan = PricePlan(entry,c.tick,stop)
         row = {"symbol":c.symbol,"token":token,"underlying":c.underlying,
                "side":c.option_type,"lot_size":c.lot_size,"entry":str(entry),
@@ -371,6 +386,20 @@ class SignalEngine:
                "min_observed_bid":str(candidate.depth.worst_sell),
                "max_observed_bid":str(candidate.depth.worst_sell),
                "observation_horizon_ms":OBSERVATION_HORIZON_MS,
+               "signal_policy":"APEX_MARGINAL_FRICTION_V1",
+               "entry_bid":str(candidate.depth.worst_sell),
+               "entry_buy_vwap":str(candidate.depth.buy_vwap),
+               "entry_sell_vwap":str(candidate.depth.sell_vwap),
+               "entry_worst_spread":str(worst_spread),
+               "entry_stop_buffer":str(candidate.depth.worst_sell-stop),
+               "entry_history_span_ms":latest.received_ms-a.received_ms,
+               "entry_latest_leg_ms":latest.received_ms-b.received_ms,
+               "entry_first_leg_velocity":str(first_leg_velocity),
+               "entry_acceleration":str(m.acceleration),
+               "entry_directional_stock_return":str(m.underlying_return),
+               "entry_volume_delta":m.volume_delta,
+               "entry_bid_change":str(m.option_bid_change),
+               "entry_two_rising_legs":two_rising_legs,
                "velocity":str(m.option_velocity),"spread":str(m.spread),
                "timestamp_ms":frame.received_unix_ms,"last_quote_ms":frame.received_unix_ms,"sequence":frame.sequence}
         if self.on_signal is not None:

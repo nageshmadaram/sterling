@@ -45,6 +45,7 @@ def emit(label, value):
 def summarize(rows, now_ms, cost):
     states, levels, cohorts, classes = Counter(), Counter(), Counter(), Counter()
     gross = Decimal(0)
+    policy_results = {}
     for row in rows:
         state = row.get("outcome_state", "UNKNOWN")
         reached = row.get("target_reached")
@@ -68,13 +69,24 @@ def summarize(rows, now_ms, cost):
         else:
             category = "UNRESOLVED"
         classes[category] += 1
+        policy = row.get("signal_policy") or "LEGACY_UNVERSIONED"
+        bucket = policy_results.setdefault(policy, {"total": 0, "classes": Counter(),
+                                                     "resolved": 0, "gross_reference": Decimal(0)})
+        bucket["total"] += 1
+        bucket["classes"][category] += 1
         if ref is not None:
             gross += ref
+            bucket["resolved"] += 1
+            bucket["gross_reference"] += ref
         emit("SIGNAL", {key: row.get(key) for key in (
             "underlying", "symbol", "side", "lot_size", "strike", "expiry", "entry",
             "stop", "targets", "target_reached", "outcome_state", "exit_reference",
             "target_first_observed_ms", "min_observed_bid", "max_observed_bid",
-            "coverage_end_reason", "outcome_evidence_version"
+            "coverage_end_reason", "outcome_evidence_version", "signal_policy",
+            "entry_bid", "entry_buy_vwap", "entry_sell_vwap", "entry_worst_spread",
+            "entry_stop_buffer", "entry_history_span_ms", "entry_latest_leg_ms",
+            "entry_first_leg_velocity", "entry_acceleration", "entry_directional_stock_return",
+            "entry_volume_delta", "entry_bid_change", "entry_two_rising_legs"
         )} | {"time_ist": clock(row["timestamp_ms"]), "outcome_time_ist": clock(row.get("outcome_at_ms")),
               "class": category, "hypothetical_one_lot_T1_gross_inr": ref})
     resolved = classes["T1_OBSERVED"] + classes["STOP_BEFORE_T1"]
@@ -90,6 +102,12 @@ def summarize(rows, now_ms, cost):
         result["illustrative_flat_round_trip_cost_inr"] = cost
         result["illustrative_net_reference_inr_resolved_only"] = gross - cost * resolved
     emit("SUMMARY", result)
+    for policy, bucket in sorted(policy_results.items()):
+        emit("POLICY_COHORT", {"policy": policy, "total": bucket["total"],
+                               "classes": dict(bucket["classes"]),
+                               "resolved": bucket["resolved"],
+                               "gross_reference_inr_resolved_only":
+                                   bucket["gross_reference"] if bucket["resolved"] else None})
 
 
 def main():
