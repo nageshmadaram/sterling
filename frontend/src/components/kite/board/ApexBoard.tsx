@@ -132,6 +132,7 @@ export function ApexBoard(){
     const entryMove=priceMove(row.entry,liveOption);
     const quoteStamp=live?.last_quote_ms!=null&&Number.isFinite(live.last_quote_ms)?stamp(live.last_quote_ms)+' IST':null;
     const targets=row.targets?.length?row.targets:[row.target];
+    const quoteState=!live?'unavailable':liveOption==null?'partial':'observed';
     const tone=entryOpen?'good':row.outcome_state==='STOP_OBSERVED'?'danger':row.outcome_state==='COVERAGE_INTERRUPTED'?'warn':'neutral';
     return <article key={row.signal_id??identity(row)} className="apx-card" data-entry-window={entryOpen}>
       <div className="apx-card-top">
@@ -150,18 +151,18 @@ export function ApexBoard(){
           <div><dt>Stock price at signal</dt><dd>{priceValue(row.spot_at_signal)}</dd></div>
           <div><dt>Current stock price (LTP)</dt><dd>{priceValue(pairedSpot)}</dd></div>
         </dl>
-        <p className="apx-quote-note">{quoteStamp?'Quote observed '+quoteStamp:'Live quote unavailable'}{live&&pairedSpot==null?' · Stock quote not paired':!live?' · No verified live tracking quote':''}</p>
+        <p className="apx-quote-note" data-quote-state={quoteState}><span className="apx-quote-indicator" aria-hidden="true"/><span>{quoteStamp?'Quote observed '+quoteStamp:'Live quote unavailable'}{live&&liveOption==null?' · Option LTP unavailable':''}{live&&pairedSpot==null?' · Stock quote not paired':''}{!live?' · No verified live tracking quote':''}</span></p>
         {!live&&row.last_observed_option_ltp!=null&&<p className="apx-quote-note">Last recorded option LTP: {row.last_observed_option_ltp}{row.last_quote_ms!=null&&Number.isFinite(row.last_quote_ms)?' · '+stamp(row.last_quote_ms)+' IST':''}</p>}
       </div>
-      <dl className="apx-fields">
+      <dl className="apx-fields apx-trade-levels">
         {([['Entry',row.entry],['Stop loss',row.stop],['Current option bid',live?.option_bid],...(row.exit_reference!=null?[['Observed exit bid',row.exit_reference]]:[])] as const).map(([label,v])=><div className="apx-field" data-kind={label==='Entry'?'entry':label==='Stop loss'?'stop':undefined} key={label}><dt>{label}</dt><dd>{value(v)}</dd></div>)}
       </dl>
       <div className="apx-target-line">
         <div className="apx-target-heading"><span className="apx-muted">Observed targets</span><span className="apx-muted">{row.target_reached==null?'Outcome unknown':row.target_reached===0?'None observed':'Highest: T'+row.target_reached}</span></div>
-        <div aria-label="Observed target progress" className="apx-targets">
+        <div role="group" aria-label="Observed target progress" className="apx-targets">
           {targets.map((target,index)=>{
             const hit=row.target_reached!=null&&row.target_reached>=index+1;
-            return <div key={index} className="apx-target" data-hit={hit}><span className="apx-target-label">T{index+1}{hit?' · Hit':''}</span><strong>{target}</strong></div>;
+            return <div key={index} className="apx-target" data-hit={hit} data-observation={row.target_reached==null?'unknown':hit?'hit':'not-observed'}><span className="apx-target-track" aria-hidden="true"/><span className="apx-target-label">T{index+1}{hit?' · Hit':''}</span><strong>{target}</strong></div>;
           })}
         </div>
       </div>
@@ -214,7 +215,7 @@ export function ApexBoard(){
             <button type="button" aria-pressed={compact} className="apx-toggle" onClick={()=>setCompact(v=>!v)}>Compact view</button>
             {filtering&&<button type="button" onClick={clearFilters}>Clear filters</button>}
           </div>
-          <p className="apx-muted">{filtering?displayedCount+' matching on this page · ':''}Filters apply to loaded signals only.</p>
+          <p className="apx-filter-note apx-muted">{filtering?displayedCount+' matching on this page · ':''}Filters apply to loaded signals only.</p>
         </div>}
         {!s?.account_scope?<div className="apx-empty" role="status">{status.isPending?'Loading signals…':'No signal account selected.'}</div>:history.isError?<><p className="apx-notice" role="alert">Recorded signals unavailable.</p><div className="apx-list">{filteredRecent.map(renderSignal)}</div></>:history.isPending?<>{recentRows.length?(filteredRecent.length?<div className="apx-list">{filteredRecent.map(renderSignal)}</div>:filterEmpty):<p className="apx-empty" role="status">Loading signals…</p>}</>:saved?<>
           {rows.length?(filteredRows.length?<div className="apx-list">{filteredRows.map(renderSignal)}</div>:filterEmpty):<div role="status" className="apx-empty">
