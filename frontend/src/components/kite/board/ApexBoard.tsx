@@ -32,6 +32,15 @@ const reasons:Record<string,string>={
   closed:'Market closed.',calendar_unknown:'Exchange calendar unavailable.',
 };
 const stamp=(ms:number)=>new Date(ms).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata',hour12:false});
+const priceValue=(v:string|number|null|undefined)=>v==null?'—':v;
+const priceMove=(original:string|null|undefined,current:string|null|undefined)=>{
+  if(original==null||current==null||!original.trim()||!current.trim())return null;
+  const a=Number(original),b=Number(current);
+  if(!Number.isFinite(a)||!Number.isFinite(b)||a<=0||b<=0)return null;
+  const delta=b-a;
+  const points=delta.toFixed(2),pct=(delta/a*100).toFixed(2);
+  return {text:(Number(points)>0?'+':'')+points+' ('+(Number(pct)>0?'+':'')+pct+'%)',tone:delta>0?'up':delta<0?'down':'flat'};
+};
 const forbidden=(e:unknown)=>[401,403].includes((e as {status?:number}|null)?.status??0);
 type LotPreferences={enabled:boolean;minimum:number};
 type SettingsResponse={account_scope:string|null;preferences:LotPreferences|null;effective:LotPreferences|null};
@@ -90,7 +99,9 @@ export function ApexBoard(){
   const entryIds=new Set(signals.map(identity));
   const liveById=new Map([...signals,...(active?d?.tracked_signals??[]:[])].map(row=>[identity(row),row]));
   const isToday=historyDate===today;
-  const recordedRows=(saved?.signals??[]).map(row=>({...row,...(isToday?liveById.get(identity(row)):undefined)}));
+  const recordedById=new Map((saved?.signals??[]).map(row=>[identity(row),row]));
+  const trackedById=new Map((active?d?.tracked_signals??[]:[]).map(row=>[identity(row),row]));
+  const recordedRows=(saved?.signals??[]).map(row=>({...row,...(isToday?liveById.get(identity(row)):undefined),spot_at_signal:row.spot_at_signal,option_ltp:row.option_ltp}));
   const recordedKeys=new Set(recordedRows.map(identity));
   // The server persists an emission before returning it as active. Show it
   // immediately on today's first page, without duplicating the history row.
@@ -109,7 +120,14 @@ export function ApexBoard(){
     const outcomes:Record<string,string>={OBSERVING:fresh?'Tracking':'Outcome unconfirmed',STOP_OBSERVED:'Stop observed',FINAL_TARGET_OBSERVED:'T4 observed',WINDOW_ENDED:'Observation ended',COVERAGE_INTERRUPTED:'Coverage interrupted'};
     const outcome=row.outcome_state?outcomes[row.outcome_state]??'Outcome unknown':'Outcome unknown';
     const entryOpen=fresh&&entryIds.has(identity(row));
-    const pairedSpot=fresh&&row.spot_paired_quote_ms!=null&&row.spot_paired_quote_ms===row.last_quote_ms?row.spot_ltp:undefined;
+    const live=fresh?liveById.get(identity(row)):undefined;
+    const original=recordedById.get(identity(row))??(isToday?trackedById.get(identity(row)):undefined);
+    const initialOption=original?original.option_ltp:row.last_quote_ms===row.timestamp_ms?row.option_ltp:undefined;
+    const pairedSpot=live&&live.spot_paired_quote_ms!=null&&live.spot_paired_quote_ms===live.last_quote_ms?live.spot_ltp:undefined;
+    const liveOption=live?.last_observed_option_ltp;
+    const stockMove=priceMove(row.spot_at_signal,pairedSpot);
+    const optionMove=priceMove(initialOption,liveOption);
+    const quoteStamp=live?.last_quote_ms!=null&&Number.isFinite(live.last_quote_ms)?stamp(live.last_quote_ms)+' IST':null;
     const targets=row.targets?.length?row.targets:[row.target];
     const tone=entryOpen?'good':row.outcome_state==='STOP_OBSERVED'?'danger':row.outcome_state==='COVERAGE_INTERRUPTED'?'warn':'neutral';
     return <article key={row.signal_id??identity(row)} className="apx-card" data-entry-window={entryOpen}>
@@ -120,8 +138,20 @@ export function ApexBoard(){
         </div>
         <span className="apx-status" data-tone={tone}>{stamp(row.timestamp_ms)} IST · {entryOpen?'Entry window':outcome}</span>
       </div>
+      <div className="apx-price-board" aria-label="Stock and option price comparison">
+        <div className="apx-price-head"><strong>Price comparison</strong><span className="apx-muted">{quoteStamp?'Quote observed '+quoteStamp:'Live quote unavailable'}</span></div>
+        <div className="apx-price-grid">
+          {([{name:'Stock',initial:row.spot_at_signal,current:pairedSpot,move:stockMove},{name:'Option',initial:initialOption,current:liveOption,move:optionMove}]).map(item=><div className="apx-price-pair" key={item.name}>
+            <h4>{item.name}</h4>
+            <dl><div><dt>{item.name} price at signal</dt><dd>{priceValue(item.initial)}</dd></div><div><dt>Current {item.name.toLowerCase()} price (LTP)</dt><dd>{priceValue(item.current)}</dd></div></dl>
+            <p className="apx-price-move" data-tone={item.move?.tone??'flat'}>{item.move?.text??'Change unavailable'}</p>
+          </div>)}
+        </div>
+        <p className="apx-muted">{!live?'No verified live tracking quote for this signal. Recorded prices are not current.':pairedSpot==null?'Stock quote not paired with the current option observation.':'Current prices are quote observations, not execution prices.'}</p>
+        {!live&&row.last_observed_option_ltp!=null&&<p className="apx-muted">Last recorded option LTP: {row.last_observed_option_ltp}{row.last_quote_ms!=null&&Number.isFinite(row.last_quote_ms)?' · '+stamp(row.last_quote_ms)+' IST':''}</p>}
+      </div>
       <dl className="apx-fields">
-        {([['Entry',row.entry],['Stop loss',row.stop],['Stock at signal',row.spot_at_signal],...(fresh?[['Paired stock',pairedSpot],['Option LTP',row.last_observed_option_ltp],['Observed bid',row.option_bid]]:[['Option at signal',row.option_ltp]]),...(row.exit_reference!=null?[['Observed exit bid',row.exit_reference]]:[])] as const).map(([label,v])=><div className="apx-field" data-kind={label==='Entry'?'entry':label==='Stop loss'?'stop':undefined} key={label}><dt>{label}</dt><dd>{value(v)}</dd></div>)}
+        {([['Entry',row.entry],['Stop loss',row.stop],['Current option bid',live?.option_bid],...(row.exit_reference!=null?[['Observed exit bid',row.exit_reference]]:[])] as const).map(([label,v])=><div className="apx-field" data-kind={label==='Entry'?'entry':label==='Stop loss'?'stop':undefined} key={label}><dt>{label}</dt><dd>{value(v)}</dd></div>)}
       </dl>
       <div>
         <div className="apx-muted">Observed target progress</div>
