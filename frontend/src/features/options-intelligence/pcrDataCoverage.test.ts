@@ -35,3 +35,13 @@ it('does not crash on malformed rows',()=>{
  expect(status(s,'Total OI PCR')).toBe('Missing');
  expect(status(s,'Option LTP')).toBe('Missing');
 });
+
+it('requires actual depth quantities, master metadata and valid book ordering',()=>{
+ const c={...snapshot.rows[0].call,lot_size:50,tick_size:.05,bid:3,ask:4,
+  depth:{buy:[{price:3,quantity:50,orders:1}],sell:[{price:4,quantity:20,orders:1}]}};
+ const s={...snapshot,rows:[{...snapshot.rows[0],call:c}]};
+ expect(status(s,'Market depth (up to five levels)')).toBe('Partial');
+ expect(status(s,'Lot size / tick size')).toBe('Partial');
+ const bad={...s,rows:[{...s.rows[0],call:{...c,depth:{...c.depth,buy:[{price:3,quantity:0,orders:1}]}}}]};
+ expect(status(bad,'Market depth (up to five levels)')).toBe('Missing');
+});

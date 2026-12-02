@@ -8,6 +8,7 @@ export type PcrInputLeg={
   symbol?:unknown;oi?:unknown;ltp?:unknown;iv?:unknown;
   delta?:unknown;gamma?:unknown;theta?:unknown;vega?:unknown;
   volume?:unknown;quote_timestamp_ms?:unknown;bid?:unknown;ask?:unknown;
+  lot_size?:unknown;tick_size?:unknown;depth?:unknown;
 };
 export type PcrInputRow={strike:number;call?:PcrInputLeg|null;put?:PcrInputLeg|null};
 export type PcrSourceSnapshot={

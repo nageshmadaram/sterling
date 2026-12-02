@@ -1480,6 +1480,9 @@ async def _option_chain_payload(underlying: str, user: UserContext, *, research:
                 quote_timestamp_ms=o.last_updated_ms,
                 bid=o.bid if valid_book else None,
                 ask=o.ask if valid_book else None,
+                lot_size=getattr(o, "lot_size", None),
+                tick_size=getattr(o, "tick_size", None),
+                depth=getattr(o, "depth", None),
             )
         strikes = by_expiry.setdefault(o.expiry_date, {})
         row = strikes.setdefault(o.strike, {"strike": o.strike, "call": None, "put": None})

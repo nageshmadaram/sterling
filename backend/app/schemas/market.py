@@ -46,3 +46,10 @@ class OptionSummary(BaseModel):
     # Defaults to 0 so legacy responses validate; aggregate consumers should
     # treat 0 as "unknown" rather than "zero spread".
     spread_pct: float = 0.0
+
+
+class ResearchOptionSummary(OptionSummary):
+    """Read-only Kite research metadata; never passed to the execution path."""
+    lot_size: int | None = None
+    tick_size: float | None = None
+    depth: dict | None = None
