@@ -6,6 +6,9 @@ umask 077
 cd "$(git rev-parse --show-toplevel)"
 ROOT="$(pwd -P)"
 cd "$ROOT"
+umask 077
+source "$ROOT/scripts/web_release_lock.sh"
+sterling_web_release_lock
 TARGET="${1:?usage: activate_reviewed_presentation.sh <reviewed target SHA>}"
 stop() { printf 'BLOCKED: %s\n' "$*" >&2; exit 2; }
 [[ "$TARGET" =~ ^[a-f0-9]{40}$ ]] || stop 'invalid commit identity'
