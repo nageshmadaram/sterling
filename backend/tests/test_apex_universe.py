@@ -35,3 +35,15 @@ def test_conflicting_contract_metadata_rejected():
     with pytest.raises(ValueError,match="conflicting"):
         discover([equity("ABC",1)],[option(11,100),option(11,105)],{"ABC":100},
                  session_date=DAY,master_date=DAY)
+
+
+def test_opt_in_bounded_selection_keeps_complete_stock_pairs():
+    rows=[option(11,100,name="ABC",lot=250),option(12,100,"PE",name="ABC",lot=250),
+          option(13,100,name="DEF",lot=500),option(14,100,"PE",name="DEF",lot=500)]
+    u=discover([equity("ABC",1),equity("DEF",2)],rows,{"ABC":100,"DEF":100},
+               session_date=DAY,master_date=DAY,min_lot=1,strikes_per_side=1,
+               max_tokens=3,bounded_selection=True)
+    assert u.eligible_contracts==4 and u.eligible_stocks==2
+    assert len(u.contracts)==2 and len(u.stock_tokens)==1
+    assert {c.underlying for c in u.contracts}==set(u.stock_tokens)
+    assert {c.option_type for c in u.contracts}=={"CE","PE"}
