@@ -197,6 +197,11 @@ describe('Apex signals-first view',()=>{
     await screen.findByText('Current stock price (LTP)');
     expect(screen.getByText('Stock price at signal').nextElementSibling?.textContent).toBe('100.1');
     expect(screen.getByText('Current stock price (LTP)').nextElementSibling?.textContent).toBe('101.1');
+    const symbolLine=screen.getByText('Current stock price (LTP)').closest('.apx-symbol-line');
+    expect(symbolLine).toHaveTextContent('TEST');
+    expect(symbolLine).toHaveTextContent('101.1');
+    expect(screen.getAllByText('Current stock price (LTP)')).toHaveLength(1);
+    expect(screen.getByText('Stock price at signal').closest('.apx-contract')).toBe(symbolLine?.parentElement);
     expect(screen.getByText('Option price at signal').nextElementSibling?.textContent).toBe('10.45');
     expect(screen.getByText('Current option price (LTP)').nextElementSibling).toHaveTextContent('11.45');
     expect(screen.getByLabelText('Option points from entry').parentElement).toBe(screen.getByText('Current option price (LTP)').nextElementSibling);
