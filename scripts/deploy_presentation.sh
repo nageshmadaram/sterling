@@ -10,13 +10,14 @@ cd "$ROOT"
 umask 077
 source "$ROOT/scripts/web_release_lock.sh"
 sterling_web_release_lock
+export GIT_TERMINAL_PROMPT=0 GIT_OPTIONAL_LOCKS=0
 
 abort() { echo "BLOCKED: $*" >&2; exit 2; }
 [[ "$(git branch --show-current)" == main ]] || abort 'Run on the local main branch'
 git diff --quiet HEAD -- || abort 'Tracked working-tree edits present; preserving them'
 git diff --cached --quiet || abort 'Staged changes present; preserving them'
-[[ "$(systemctl --user show sterling-backend.service -p ActiveState --value 2>/dev/null)" == active ]] || abort 'Backend service inactive'
-[[ "$(systemctl --user show sterling-web.service -p ActiveState --value 2>/dev/null)" == active ]] || abort 'Presentation service inactive'
+[[ "$(timeout 20s systemctl --user show sterling-backend.service -p ActiveState --value 2>/dev/null)" == active ]] || abort 'Backend service inactive'
+[[ "$(timeout 20s systemctl --user show sterling-web.service -p ActiveState --value 2>/dev/null)" == active ]] || abort 'Presentation service inactive'
 
 # Refuse a release when local block/inode capacity is exhausted.
 free_kib="$(df -Pk . | awk 'NR==2 {print $4}')"
@@ -38,7 +39,7 @@ print(sha)
 PY
 )" || abort 'Running backend identity unavailable'
 
-git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
+timeout 90s git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
 target="$(git rev-parse --verify 'refs/remotes/origin/main^{commit}')"
 local_head="$(git rev-parse HEAD)"
 [[ "$target" =~ ^[a-f0-9]{40}$ ]] || abort 'Invalid remote release SHA'
@@ -94,6 +95,10 @@ printf 'Deploying reviewed presentation: %s -> %s (backend stays %s)\n' \
 # Fast-forward updates the two tracked protected-media template files in the
 # checkout. It preserves all untracked runtime files and never restarts services.
 if [[ "$local_head" != "$target" ]]; then
+    index_lock="$(git rev-parse --path-format=absolute --git-path index.lock)"
+    [[ ! -e "$index_lock" && ! -L "$index_lock" ]] ||
+      abort "Git index lock exists: $index_lock; establish ownership before retrying"
+    echo 'Fast-forwarding reviewed source; no backend restart.'
     git merge --ff-only "$target"
 fi
 
