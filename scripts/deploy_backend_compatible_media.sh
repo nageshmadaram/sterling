@@ -10,6 +10,7 @@ cd "$ROOT"
 umask 077
 source "$ROOT/scripts/web_release_lock.sh"
 sterling_web_release_lock
+export GIT_TERMINAL_PROMPT=0 GIT_OPTIONAL_LOCKS=0
 
 APPROVED_SHA=56e9300fa23a6b33861dcb99431a8c5e3cf7f077
 # Independently reviewed web-manager code; do not silently adopt future main
@@ -25,13 +26,13 @@ abort() { printf 'BLOCKED: %s\n' "$*" >&2; exit 2; }
 [[ -d .git || -f .git ]] || abort 'no Git checkout'
 [[ -f backend/.env && ! -L backend/.env ]] || abort 'existing backend/.env is unavailable or a symlink'
 [[ -d scripts && ! -L scripts ]] || abort 'scripts directory is not a regular directory'
-[[ "$(systemctl --user show sterling-backend.service -p ActiveState --value)" == active ]] || abort 'trading backend service inactive'
-[[ "$(systemctl --user show sterling-web.service -p ActiveState --value)" == active ]] || abort 'web service inactive'
-BEFORE_BACKEND_PID="$(systemctl --user show sterling-backend.service -p MainPID --value)"
+[[ "$(timeout 20s systemctl --user show sterling-backend.service -p ActiveState --value)" == active ]] || abort 'trading backend service inactive'
+[[ "$(timeout 20s systemctl --user show sterling-web.service -p ActiveState --value)" == active ]] || abort 'web service inactive'
+BEFORE_BACKEND_PID="$(timeout 20s systemctl --user show sterling-backend.service -p MainPID --value)"
 [[ "$BEFORE_BACKEND_PID" =~ ^[1-9][0-9]*$ ]] || abort 'cannot verify broker backend supervisor identity'
 
 # Freeze both reviewed manager source and approved UI branch independently.
-git fetch --no-tags origin \
+timeout 90s git fetch --no-tags origin \
   "refs/heads/$RELEASE_BRANCH:$RELEASE_REF" \
   refs/heads/main:refs/remotes/origin/main
 [[ "$(git rev-parse --verify "$RELEASE_REF^{commit}")" == "$APPROVED_SHA" ]] || abort 'approved presentation branch unexpectedly changed'
@@ -98,7 +99,7 @@ if urlsplit(values.get('STERLING_CLOUDFLARE_HOSTNAME','')).hostname!=name:
 PY
 
 # Service ownership must match this checkout before a web-only override.
-SERVICE_ENTRY="$(systemctl --user show sterling-web.service -p ExecStart --value)"
+SERVICE_ENTRY="$(timeout 20s systemctl --user show sterling-web.service -p ExecStart --value)"
 [[ "$SERVICE_ENTRY" == *"$ROOT/scripts/"* && "$SERVICE_ENTRY" == *' run --skip-build'* ]] || abort 'web service entrypoint does not belong to Sterling checkout'
 
 # Stage the approved immutable UI in a distinct temporary source tree.
@@ -216,7 +217,7 @@ TMP_DROPIN="$(mktemp "$WEB_DROPIN_DIR/.compatible-media-stage-XXXXXXXX.conf")"
 chmod 600 "$TMP_DROPIN"
 mv -f -- "$TMP_DROPIN" "$WEB_DROPIN"
 systemctl --user daemon-reload
-ACTIVE_EXEC="$(systemctl --user show sterling-web.service -p ExecStart --value)"
+ACTIVE_EXEC="$(timeout 20s systemctl --user show sterling-web.service -p ExecStart --value)"
 [[ "$ACTIVE_EXEC" == *"$PIN run --skip-build"* ]] || abort 'systemd did not accept reviewed web-only entrypoint'
 
 # The only service interruption is for the public web manager; do NOT restart
@@ -224,7 +225,7 @@ ACTIVE_EXEC="$(systemctl --user show sterling-web.service -p ExecStart --value)"
 echo "Activating approved media UI $APPROVED_SHA on existing Cloudflare domain."
 WEB_RESTART_ATTEMPTED=1
 systemctl --user restart sterling-web.service || abort 'web service restart failed'
-[[ "$(systemctl --user show sterling-backend.service -p MainPID --value)" == "$BEFORE_BACKEND_PID" ]] || abort 'broker backend supervisor changed during web-only release'
+[[ "$(timeout 20s systemctl --user show sterling-backend.service -p MainPID --value)" == "$BEFORE_BACKEND_PID" ]] || abort 'broker backend supervisor changed during web-only release'
 
 # Verify the actual service and both local/public release identities.
 for ((i=1;i<=40;i++)); do
