@@ -39,8 +39,9 @@ const priceMove=(original:string|null|undefined,current:string|null|undefined)=>
   if(!Number.isFinite(a)||!Number.isFinite(b)||a<=0||b<=0)return null;
   const delta=b-a,percent=delta/a*100;
   if(!Number.isFinite(delta)||!Number.isFinite(percent))return null;
-  const points=delta.toFixed(2),pct=percent.toFixed(2);
-  return {text:(Number(points)>0?'+':'')+points+' ('+(Number(pct)>0?'+':'')+pct+'%)',tone:delta>0?'up':delta<0?'down':'flat'};
+  const points=Number(delta.toFixed(2)),pct=Number(percent.toFixed(2));
+  const signed=(n:number)=>(n>0?'+':'')+n.toFixed(2);
+  return {points:signed(points),text:signed(points)+' ('+signed(pct)+'%)',tone:points>0?'up':points<0?'down':'flat'};
 };
 const forbidden=(e:unknown)=>[401,403].includes((e as {status?:number}|null)?.status??0);
 type LotPreferences={enabled:boolean;minimum:number};
@@ -128,6 +129,7 @@ export function ApexBoard(){
     const liveOption=live?.last_observed_option_ltp;
     const stockMove=priceMove(row.spot_at_signal,pairedSpot);
     const optionMove=priceMove(initialOption,liveOption);
+    const entryMove=priceMove(row.entry,liveOption);
     const quoteStamp=live?.last_quote_ms!=null&&Number.isFinite(live.last_quote_ms)?stamp(live.last_quote_ms)+' IST':null;
     const targets=row.targets?.length?row.targets:[row.target];
     const tone=entryOpen?'good':row.outcome_state==='STOP_OBSERVED'?'danger':row.outcome_state==='COVERAGE_INTERRUPTED'?'warn':'neutral';
@@ -144,8 +146,8 @@ export function ApexBoard(){
         <div className="apx-price-grid">
           {([{name:'Stock',initial:row.spot_at_signal,current:pairedSpot,move:stockMove},{name:'Option',initial:initialOption,current:liveOption,move:optionMove}]).map(item=><div className="apx-price-pair" key={item.name}>
             <h4>{item.name}</h4>
-            <dl><div><dt>{item.name} price at signal</dt><dd>{priceValue(item.initial)}</dd></div><div><dt>Current {item.name.toLowerCase()} price (LTP)</dt><dd>{priceValue(item.current)}</dd></div></dl>
-            <p className="apx-price-move" data-tone={item.move?.tone??'flat'}>{item.move?.text??'Change unavailable'}</p>
+            <dl><div><dt>{item.name} price at signal</dt><dd>{priceValue(item.initial)}</dd></div><div><dt>Current {item.name.toLowerCase()} price (LTP)</dt><dd>{priceValue(item.current)}{item.name==='Option'&&<span className="apx-entry-delta" data-tone={entryMove?.tone??'flat'} aria-label="Option points from entry">{entryMove?entryMove.points+' pts':'— pts'} <span>from entry</span></span>}</dd></div></dl>
+            <p className="apx-price-move" data-tone={item.move?.tone??'flat'}>{item.move?item.move.text+(item.name==='Option'?' vs signal LTP':' vs signal stock price'):'Change from signal unavailable'}</p>
           </div>)}
         </div>
         <p className="apx-muted">{!live?'No verified live tracking quote for this signal. Recorded prices are not current.':pairedSpot==null?'Stock quote not paired with the current option observation.':'Current prices are quote observations, not execution prices.'}</p>
