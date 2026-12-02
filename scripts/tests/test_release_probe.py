@@ -19,6 +19,8 @@ def test_release_probe_hmac_matches_exact_uri_and_no_other_endpoints(tmp_path, m
     monkeypatch.setattr(release_probe, 'KEY', key)
     url='https://www.sterlinghq.me/__sterling_web_health'
     header=release_probe.probe_headers(url)
+    assert header['User-Agent'] == 'Sterling-Launcher/1'
+    assert header['x-sterling-launcher'] == '1'
     signature=header['X-Sterling-Release-Probe']
     stamp, digest = signature.split('.')
     assert abs(time.time()-int(stamp)) < 3
