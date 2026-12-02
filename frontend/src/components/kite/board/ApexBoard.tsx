@@ -132,7 +132,7 @@ export function ApexBoard(){
     const entryMove=priceMove(row.entry,liveOption);
     const quoteStamp=live?.last_quote_ms!=null&&Number.isFinite(live.last_quote_ms)?stamp(live.last_quote_ms)+' IST':null;
     const targets=row.targets?.length?row.targets:[row.target];
-    const quoteState=!live?'unavailable':liveOption==null?'partial':'observed';
+    const quoteState=!live?'unavailable':liveOption==null||pairedSpot==null||quoteStamp==null?'partial':'observed';
     const tone=entryOpen?'good':row.outcome_state==='STOP_OBSERVED'?'danger':row.outcome_state==='COVERAGE_INTERRUPTED'?'warn':'neutral';
     return <article key={row.signal_id??identity(row)} className="apx-card" data-entry-window={entryOpen}>
       <div className="apx-card-top">
