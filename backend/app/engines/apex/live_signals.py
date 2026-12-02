@@ -390,6 +390,7 @@ class SignalEngine:
                          "emission_without_two_rising_legs"] += 1
         plan = PricePlan(entry,c.tick,stop)
         row = {"symbol":c.symbol,"token":token,"underlying":c.underlying,
+               "exchange":c.exchange,
                "side":c.option_type,"lot_size":c.lot_size,"entry":str(entry),
                "strike":str(c.strike),"expiry":c.expiry.isoformat(),
                "spot_at_signal":str(obs.underlying_price),"spot_ltp":str(obs.underlying_price),

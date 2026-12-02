@@ -10,7 +10,7 @@ import sqlite3
 from collections import Counter
 from contextlib import closing
 from datetime import date, datetime
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 from types import SimpleNamespace
 from zoneinfo import ZoneInfo
@@ -19,6 +19,7 @@ from app.core.runtime_env import load_sterling_env
 load_sterling_env()
 from app.core.state_paths import state_path
 from app.services import db
+from app.services.snapback_costs_v2 import statutory_charges_v2, COST_SCHEDULE_VERSION_V2
 from app.services.exchanges.kite.accounts import is_sim_account
 from app.engines.apex.research_view import scope_key
 
@@ -42,7 +43,41 @@ def emit(label, value):
     print(label, json.dumps(value, sort_keys=True, default=str, allow_nan=False))
 
 
-def summarize(rows, now_ms, cost):
+def cost_reference(row, exit_price, day, slippage):
+    """One buy and one sell, estimated from the repo's versioned fee model.
+
+    Worst-depth quote prices already include displayed execution friction.
+    Only the explicitly selected extra per-leg slippage is added. No fill
+    certainty, order latency, taxes on profits, or fee verification is implied.
+    """
+    if day < date(2026, 4, 1):
+        return None
+    # Apex's stock-option scanner admits only NFO-OPT. Old records predate
+    # the explicit exchange field; do not infer other venues from symbols.
+    if row.get("exchange", "NFO") != "NFO" or row.get("side") not in ("CE", "PE"):
+        return None
+    if exit_price is None or type(row.get("lot_size")) is not int or row["lot_size"] <= 0:
+        return None
+    qty = row["lot_size"]
+    entry = Decimal(row["entry"]) + slippage
+    exit_px = Decimal(exit_price) - slippage
+    if not entry.is_finite() or not exit_px.is_finite() or entry <= 0 or exit_px <= 0:
+        return None
+    fee = Decimal(0)
+    for side, px in (("BUY", entry), ("SELL", exit_px)):
+        charge = statutory_charges_v2(exchange="NFO", segment="OPTIONS",
+                                      side=side, price=float(px), quantity=qty)
+        fee += Decimal(str(charge["total"]))
+    money = Decimal("0.01")
+    fee = fee.quantize(money, rounding=ROUND_HALF_UP)
+    gross = ((exit_px - entry) * qty).quantize(money, rounding=ROUND_HALF_UP)
+    return {"model": COST_SCHEDULE_VERSION_V2, "gross_inr": gross,
+            "estimated_charges_inr": fee, "net_inr": gross - fee,
+            "entry_capital_inr": (entry * qty).quantize(money, rounding=ROUND_HALF_UP),
+            "extra_slippage_points_per_leg": slippage}
+
+
+def summarize(rows, now_ms, cost, day, slippage):
     states, levels, cohorts, classes = Counter(), Counter(), Counter(), Counter()
     gross = Decimal(0)
     policy_results = {}
@@ -51,6 +86,7 @@ def summarize(rows, now_ms, cost):
     trail_gross = Decimal(0)
     paired_count = 0
     paired_fixed = paired_trail = Decimal(0)
+    modeled = {}
     for row in rows:
         state = row.get("outcome_state", "UNKNOWN")
         reached = row.get("target_reached")
@@ -61,12 +97,15 @@ def summarize(rows, now_ms, cost):
             if type(reached) is int and reached >= level:
                 levels[str(level)] += 1
         ref = None
+        fixed_exit = None
         targets = row.get("targets") or []
         if type(reached) is int and reached >= 1 and targets:
             category = "T1_OBSERVED"
+            fixed_exit = targets[0]
             ref = (Decimal(targets[0]) - Decimal(row["entry"])) * row["lot_size"]
         elif reached == 0 and state == "STOP_OBSERVED" and row.get("exit_reference") is not None:
             category = "STOP_BEFORE_T1"
+            fixed_exit = row["exit_reference"]
             ref = (Decimal(row["exit_reference"]) - Decimal(row["entry"])) * row["lot_size"]
         elif state == "OBSERVING":
             last = row.get("last_quote_ms", row["timestamp_ms"])
@@ -110,6 +149,22 @@ def summarize(rows, now_ms, cost):
                 paired_count += 1
                 paired_fixed += ref
                 paired_trail += trail_ref
+        fixed_cost = cost_reference(row, fixed_exit, day, slippage)
+        trail_cost = cost_reference(row, trail.get("exit_reference") if trail_ref is not None else None,
+                                    day, slippage)
+        planned_t1 = cost_reference(row, targets[0] if targets else row.get("target"), day, slippage)
+        planned_stop = cost_reference(row, row.get("stop"), day, slippage)
+        for label, estimate in (("FIXED_T1", fixed_cost), ("TRAILING", trail_cost)):
+            key = (policy, group, label)
+            acc = modeled.setdefault(key, {"total_signals": 0, "priced": 0, "positive": 0,
+                                           "gross": Decimal(0), "fees": Decimal(0), "net": Decimal(0)})
+            acc["total_signals"] += 1
+            if estimate is not None:
+                acc["priced"] += 1
+                acc["positive"] += int(estimate["net_inr"] > 0)
+                acc["gross"] += estimate["gross_inr"]
+                acc["fees"] += estimate["estimated_charges_inr"]
+                acc["net"] += estimate["net_inr"]
         emit("SIGNAL", {key: row.get(key) for key in (
             "underlying", "symbol", "side", "lot_size", "strike", "expiry", "entry",
             "stop", "targets", "target_reached", "outcome_state", "exit_reference",
@@ -122,7 +177,10 @@ def summarize(rows, now_ms, cost):
             "entry_stock_continuation", "entry_confirmation_shadow"
         )} | {"time_ist": clock(row["timestamp_ms"]), "outcome_time_ist": clock(row.get("outcome_at_ms")),
               "class": category, "hypothetical_one_lot_T1_gross_inr": ref,
-              "hypothetical_one_lot_trailing_gross_inr": trail_ref})
+              "hypothetical_one_lot_trailing_gross_inr": trail_ref,
+              "fixed_cost_reference": fixed_cost, "trailing_cost_reference": trail_cost,
+              "planned_t1_cost_reference_not_outcome": planned_t1,
+              "planned_stop_cost_reference_not_outcome": planned_stop})
     resolved = classes["T1_OBSERVED"] + classes["STOP_BEFORE_T1"]
     result = {
         "total_signals": len(rows), "observed_targets": {str(i): levels[str(i)] for i in range(1, 5)},
@@ -148,6 +206,19 @@ def summarize(rows, now_ms, cost):
         "paired_difference_inr": paired_trail - paired_fixed if paired_count else None,
         "selection_warning": "Paired resolved subset only; excludes censored outcomes; not actual P&L."
     })
+    for (policy, group, exit_policy), acc in sorted(modeled.items()):
+        priced = acc["priced"]
+        emit("COST_COHORT", {"entry_policy": policy, "confirmation": group,
+                             "exit_policy": exit_policy, "total_signals": acc["total_signals"],
+                             "priced_resolved": priced,
+                             "unpriced_or_unresolved": acc["total_signals"] - priced,
+                             "positive_net_references": acc["positive"] if priced else None,
+                             "gross_inr_resolved_only": acc["gross"] if priced else None,
+                             "estimated_charges_inr_resolved_only": acc["fees"] if priced else None,
+                             "net_inr_resolved_only": acc["net"] if priced else None,
+                             "cost_schedule": COST_SCHEDULE_VERSION_V2,
+                             "extra_slippage_points_per_leg": slippage,
+                             "warning": "Model estimate, not broker contract-note reconciliation."})
     for (policy, shadow_policy, group), bucket in sorted(confirmation_groups.items()):
         result = {"entry_policy": policy, "shadow_policy": shadow_policy, "group": group,
                   "total": bucket["total"], "classes": dict(bucket["classes"]),
@@ -171,7 +242,11 @@ def main():
     parser.add_argument("--date", type=date.fromisoformat, required=True)
     parser.add_argument("--illustrative-cost", type=Decimal, default=None,
                         help="Optional assumed INR round-trip cost per one-lot reference, not actual fees.")
+    parser.add_argument("--slippage-per-leg", type=Decimal, default=Decimal("0"),
+                        help="Extra adverse points per buy and sell beyond the displayed depth reference.")
     args = parser.parse_args()
+    if not args.slippage_per_leg.is_finite() or args.slippage_per_leg < 0:
+        parser.error("slippage must be finite and nonnegative")
     if args.illustrative_cost is not None and (
             not args.illustrative_cost.is_finite() or args.illustrative_cost < 0):
         parser.error("illustrative cost must be finite and nonnegative")
@@ -205,7 +280,7 @@ def main():
                     WHERE scope=? AND session_date=? ORDER BY timestamp_ms,signal_id
                 """, (scope, day)).fetchall()
             rows = [{**json.loads(r["original"]), **json.loads(r["progress"] or "{}")} for r in records]
-            summarize(rows, now_ms, args.illustrative_cost)
+            summarize(rows, now_ms, args.illustrative_cost, args.date, args.slippage_per_leg)
             if "apex_session_runs" not in tables:
                 print("COVERAGE UNKNOWN")
                 continue
