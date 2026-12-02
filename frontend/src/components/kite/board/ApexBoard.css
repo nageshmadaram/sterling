@@ -166,9 +166,6 @@
 }
 
 /* Observation tracks report only recorded target hits; no estimated fill/progress. */
-.apex-board .apx-target-track { height: 3px; border-radius: 2px; background: var(--apx-line); margin-bottom: 3px; }
-.apex-board .apx-target[data-observation="hit"] .apx-target-track { background: var(--apx-good); }
-.apex-board .apx-target[data-observation="unknown"] .apx-target-track { background: transparent; border-top: 1px dashed var(--apx-muted); }
 .apex-board .apx-target strong { font-size: 13px; font-weight: 650; line-height: 1.3; }
 .apex-board .apx-quote-note[data-quote-state] { display: flex; align-items: baseline; gap: 5px; }
 .apex-board .apx-quote-indicator { display: inline-block; flex: 0 0 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--apx-muted); align-self: center; }
@@ -185,9 +182,6 @@
   .apex-board .apx-filter-note { grid-column: 1 / -1; }
 }
 @media (forced-colors: active) {
-  .apex-board .apx-target-track { forced-color-adjust: none; background: CanvasText; opacity: .35; }
-  .apex-board .apx-target[data-observation="hit"] .apx-target-track { background: Highlight; opacity: 1; }
-  .apex-board .apx-target[data-observation="unknown"] .apx-target-track { background: transparent; border-color: CanvasText; }
   .apex-board .apx-segment button[aria-pressed="true"] { border-bottom-color: Highlight; }
 }
 
@@ -201,7 +195,6 @@
 .apex-board .apx-trade-levels .apx-field dd { font-size: 15px; line-height: 1.3; }
 .apex-board .apx-trade-levels .apx-field[data-kind="stop"] dt { color: var(--apx-danger); }
 .apex-board .apx-target-line { border-top: none; padding-block: 8px 3px; }
-.apex-board .apx-target-track { height: 4px; margin-bottom: 3px; }
 .apex-board .apx-target[data-observation="not-observed"] strong { color: var(--apx-muted); }
 .apex-board .apx-card[data-entry-window="true"] { border-inline-start: 0; padding-inline-start: 0; }
 .apex-board .apx-card[data-entry-window="true"] .apx-contract strong { color: var(--apx-text); }
@@ -236,3 +229,32 @@
 .apex-board[data-density="compact"] .apx-symbol-line > strong { font-size: 16px; }
 .apex-board[data-density="compact"] .apx-symbol-quote dd { font-size: 14px; }
 .apex-board[data-density="compact"] .apx-contract-option { margin-top: 3px; }
+
+/* The ladder is a linear price scale; no fabricated historical sparkline. */
+.apex-board .apx-price-ladder { display: block; width: 100%; height: 44px; overflow: visible; }
+.apex-board .apx-ladder-axis { stroke: var(--apx-line); stroke-width: 2; stroke-linecap: round; }
+.apex-board .apx-ladder-risk { stroke: var(--apx-danger); stroke-width: 2; opacity: .55; stroke-linecap: round; }
+.apex-board .apx-ladder-reward { stroke: var(--apx-accent); stroke-width: 2; opacity: .35; stroke-linecap: round; }
+.apex-board .apx-ladder-stop { stroke: var(--apx-danger); stroke-width: 1.8; stroke-linecap: round; fill: none; }
+.apex-board .apx-ladder-entry { stroke: var(--apx-accent); fill: var(--apx-accent); stroke-width: 1.5; }
+.apex-board .apx-ladder-target { stroke: var(--apx-muted); fill: var(--apx-bg); stroke-width: 1.4; }
+.apex-board .apx-ladder-target[data-hit="true"] { stroke: var(--apx-good); fill: var(--apx-good); }
+.apex-board .apx-ladder-target[data-known="false"] { stroke-dasharray: 1.5 1; }
+.apex-board .apx-ladder-current { stroke: var(--apx-muted); fill: var(--apx-muted); stroke-width: 1.2; }
+.apex-board .apx-ladder-current[data-tone="up"] { stroke: var(--apx-good); fill: var(--apx-good); }
+.apex-board .apx-ladder-current[data-tone="down"] { stroke: var(--apx-danger); fill: var(--apx-danger); }
+.apex-board .apx-target { grid-template-columns: 7px minmax(0,1fr); align-items: center; gap: 2px 5px; }
+.apex-board .apx-target strong { grid-column: 2; }
+.apex-board .apx-target-dot { width: 6px; height: 6px; border-radius: 50%; border: 1px solid var(--apx-muted); }
+.apex-board .apx-target[data-observation="hit"] .apx-target-dot { border-color: var(--apx-good); background: var(--apx-good); }
+.apex-board .apx-target[data-observation="unknown"] .apx-target-dot { border-style: dashed; }
+.apex-board .apx-target-heading { justify-content: flex-end; }
+.apex-board .apx-target-line { gap: 2px; padding-block: 2px; }
+.apex-board[data-density="compact"] .apx-price-ladder { height: 34px; }
+@media (forced-colors: active) {
+  .apex-board .apx-price-ladder { forced-color-adjust: none; }
+  .apex-board .apx-ladder-axis, .apex-board .apx-ladder-risk, .apex-board .apx-ladder-reward, .apex-board .apx-ladder-stop { stroke: CanvasText; }
+  .apex-board .apx-ladder-entry, .apex-board .apx-ladder-current { stroke: Highlight; fill: Highlight; }
+  .apex-board .apx-ladder-target { stroke: CanvasText; fill: Canvas; }
+  .apex-board .apx-ladder-target[data-hit="true"] { stroke: Highlight; fill: Highlight; }
+}
