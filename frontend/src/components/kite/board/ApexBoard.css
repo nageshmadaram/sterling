@@ -50,7 +50,7 @@
 .apex-board .apx-empty strong { color: var(--apx-text); font-size: 15px; }
 .apex-board .apx-empty-icon { display: grid; place-items: center; width: 32px; height: 32px; color: var(--apx-accent); }
 .apex-board .apx-list { display: grid; gap: 0; min-width: 0; }
-.apex-board .apx-card { padding: 14px 0; border-bottom: 1px solid var(--apx-line); display: grid; gap: 9px; min-width: 0; overflow-wrap: anywhere; }
+.apex-board .apx-card { padding: 16px 0; border-bottom: 1px solid var(--apx-line); display: grid; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
 .apex-board .apx-contract { min-width: 0; }
 .apex-board .apx-contract strong { font-size: 17px; letter-spacing: -.02em; line-height: 1.3; }
 .apex-board .apx-side { display: inline-block; color: var(--apx-accent); font-size: 12px; font-weight: 750; vertical-align: baseline; }
@@ -60,8 +60,8 @@
 .apex-board .apx-field dd { margin-top: 2px; font-size: 14px; font-weight: 650; font-variant-numeric: tabular-nums; }
 .apex-board .apx-field[data-kind="entry"] { color: var(--apx-text); }
 .apex-board .apx-field[data-kind="stop"] { color: var(--apx-danger); }
-.apex-board .apx-targets { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,54px),1fr)); gap: 6px 10px; }
-.apex-board .apx-target { display: grid; gap: 2px; min-width: 0; font-variant-numeric: tabular-nums; }
+.apex-board .apx-targets { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,54px),1fr)); gap: 6px 6px; }
+.apex-board .apx-target { display: grid; gap: 3px; min-width: 0; font-variant-numeric: tabular-nums; }
 .apex-board .apx-target[data-hit="true"] { color: var(--apx-good); }
 .apex-board .apx-target[data-hit="true"] .apx-target-label { color: var(--apx-good); }
 .apex-board .apx-card-footer { color: var(--apx-muted); font-size: 11px; }
@@ -166,4 +166,30 @@
 @container apex (max-width: 250px) {
   .apex-board .apx-option-hero { grid-template-columns: minmax(0,1fr); gap: 5px; }
   .apex-board .apx-hero-reference { text-align: start; }
+}
+
+/* Observation tracks report only recorded target hits; no estimated fill/progress. */
+.apex-board .apx-target-track { height: 3px; border-radius: 2px; background: var(--apx-line); margin-bottom: 3px; }
+.apex-board .apx-target[data-observation="hit"] .apx-target-track { background: var(--apx-good); }
+.apex-board .apx-target[data-observation="unknown"] .apx-target-track { background: transparent; border-top: 1px dashed var(--apx-muted); }
+.apex-board .apx-target strong { font-size: 13px; font-weight: 650; line-height: 1.3; }
+.apex-board .apx-quote-note[data-quote-state] { display: flex; align-items: baseline; gap: 5px; }
+.apex-board .apx-quote-indicator { display: inline-block; flex: 0 0 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--apx-muted); align-self: center; }
+.apex-board .apx-quote-note[data-quote-state="observed"] .apx-quote-indicator { background: var(--apx-good); }
+.apex-board .apx-quote-note[data-quote-state="partial"] .apx-quote-indicator { background: var(--apx-warn); }
+.apex-board .apx-trade-levels { grid-template-columns: repeat(auto-fit,minmax(min(100%,68px),1fr)); gap: 6px 10px; }
+.apex-board .apx-card-top { align-items: baseline; }
+.apex-board .apx-hero-primary .apx-current-value { gap: 2px 8px; }
+.apex-board .apx-segment button { border-radius: 4px; background: transparent; }
+.apex-board .apx-segment button[aria-pressed="true"] { border-color: transparent; border-bottom: 2px solid var(--apx-accent); background: transparent; }
+.apex-board .apx-filter-note { font-size: 11px; }
+@container apex (min-width: 620px) {
+  .apex-board .apx-filter-panel { grid-template-columns: minmax(180px,1fr) minmax(0,auto); align-items: end; column-gap: 12px; }
+  .apex-board .apx-filter-note { grid-column: 1 / -1; }
+}
+@media (forced-colors: active) {
+  .apex-board .apx-target-track { forced-color-adjust: none; background: CanvasText; opacity: .35; }
+  .apex-board .apx-target[data-observation="hit"] .apx-target-track { background: Highlight; opacity: 1; }
+  .apex-board .apx-target[data-observation="unknown"] .apx-target-track { background: transparent; border-color: CanvasText; }
+  .apex-board .apx-segment button[aria-pressed="true"] { border-bottom-color: Highlight; }
 }
