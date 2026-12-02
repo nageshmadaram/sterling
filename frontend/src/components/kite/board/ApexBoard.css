@@ -265,3 +265,12 @@
 .apex-board .apx-contract-expiry { color: var(--apx-text); font-size: 13px; font-weight: 650; font-variant-numeric: tabular-nums; }
 .apex-board[data-density="compact"] .apx-strike { font-size: 17px; }
 .apex-board[data-density="compact"] .apx-contract-expiry { font-size: 12px; }
+
+/* Single disclosure control: quote freshness left, details affordance right. */
+.apex-board .apx-signal-details > summary { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-width: 0; list-style: none; }
+.apex-board .apx-signal-details > summary::-webkit-details-marker { display: none; }
+.apex-board .apx-signal-details > summary::marker { content: ''; }
+.apex-board .apx-signal-details > summary .apx-quote-note { flex: 1 1 auto; min-width: 0; font-weight: 400; }
+.apex-board .apx-details-label { display: inline-flex; align-items: center; gap: 7px; flex: 0 0 auto; color: var(--apx-text); }
+.apex-board .apx-disclosure-chevron { display: inline-block; width: 7px; height: 7px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); margin: -3px 2px 0; }
+.apex-board .apx-signal-details[open] .apx-disclosure-chevron { transform: rotate(225deg); margin-top: 3px; }
