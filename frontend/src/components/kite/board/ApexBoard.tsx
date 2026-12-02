@@ -159,8 +159,7 @@ export function ApexBoard(){
         <div className="apx-contract">
           <div className="apx-symbol-line"><strong>{row.underlying}</strong><dl className="apx-symbol-quote"><div><dt className="apx-sr-only">Current stock price (LTP)</dt><dd>{priceValue(pairedSpot)}</dd></div></dl></div>
           <dl className="apx-stock-reference"><div><dt>Stock price at signal</dt><dd>{priceValue(row.spot_at_signal)}</dd></div></dl>
-          <div className="apx-contract-option">{value(row.strike)} <span className="apx-side" data-side={row.side}>{row.side}</span></div>
-          <div className="apx-card-meta">{row.symbol} · Expiry {value(row.expiry)} · Lot {row.lot_size}</div>
+          <div className="apx-contract-option">{value(row.strike)} <span className="apx-side" data-side={row.side}>{row.side}</span><span className="apx-card-meta"> · Expiry {value(row.expiry)} · Lot {row.lot_size}</span></div>
         </div>
         <span className="apx-status" data-tone={tone}>{stamp(row.timestamp_ms)} IST · {entryOpen?'Entry window':outcome}</span>
       </div>
@@ -169,26 +168,22 @@ export function ApexBoard(){
           <div className="apx-entry-anchor" data-kind="entry"><dt>Entry</dt><dd>{value(row.entry)}</dd></div>
           <div className="apx-hero-primary"><dt>Current option price (LTP)</dt><dd className="apx-current-value" data-price-kind="option"><span>{priceValue(liveOption)}</span><span className="apx-entry-delta" data-tone={entryMove?.tone??'flat'} aria-label="Option points from entry">{entryMove?entryMove.points+' pts':'— pts'} <span>from entry</span></span></dd></div>
         </dl>
-
-
       </div>
-      <dl className="apx-fields apx-trade-levels">
-        {([['Stop loss',row.stop],['Current option bid',live?.option_bid],['Option price at signal',initialOption],...(row.exit_reference!=null?[['Observed exit bid',row.exit_reference]]:[])] as const).map(([label,v])=><div className="apx-field" data-kind={label==='Stop loss'?'stop':undefined} key={label}><dt>{label}</dt><dd>{value(v)}</dd></div>)}
-      </dl>
       <div className="apx-target-line">
         <ApexPriceLadder entry={row.entry} stop={row.stop} targets={targets} current={liveOption} reached={row.target_reached}/>
-        <div className="apx-target-heading"><span className="apx-muted apx-sr-only">Observed targets</span><span className="apx-muted">{row.target_reached==null?'Outcome unknown':row.target_reached===0?'None observed':'Highest: T'+row.target_reached}</span></div>
-        <div role="group" aria-label="Observed target progress" className="apx-targets">
+        <div role="group" aria-label="Stop and observed target levels" className="apx-targets" style={{gridTemplateColumns:`repeat(${targets.length+1},minmax(0,1fr))`}}>
+          <div className="apx-target apx-stop-level"><span className="apx-target-dot" aria-hidden="true"/><span className="apx-target-label">SL</span><strong>{value(row.stop)}</strong></div>
           {targets.map((target,index)=>{
             const hit=row.target_reached!=null&&row.target_reached>=index+1;
-            return <div key={index} className="apx-target" data-hit={hit} data-observation={row.target_reached==null?'unknown':hit?'hit':'not-observed'}><span className="apx-target-dot" aria-hidden="true"/><span className="apx-target-label">T{index+1}{hit?' · Hit':''}</span><strong>{target}</strong></div>;
+            return <div key={index} className="apx-target" data-hit={hit} data-observation={row.target_reached==null?'unknown':hit?'hit':'not-observed'}><span className="apx-target-dot" aria-hidden="true"/><span className="apx-target-label">T{index+1}{hit?' ✓':row.target_reached==null?' ?':''}</span><strong>{target}</strong></div>;
           })}
         </div>
+        {row.target_reached==null&&<span className="apx-quote-note">Target outcome unknown</span>}
       </div>
         <p className="apx-quote-note" data-quote-state={quoteState}><span className="apx-quote-indicator" aria-hidden="true"/><span>{quoteStamp?'Quote observed '+quoteStamp:'Live quote unavailable'}{live&&liveOption==null?' · Option LTP unavailable':''}{live&&pairedSpot==null?' · Stock quote not paired':''}{!live?' · No verified live tracking quote':''}</span></p>
         {!live&&row.last_observed_option_ltp!=null&&<p className="apx-quote-note">Last recorded option LTP: {row.last_observed_option_ltp}{row.last_quote_ms!=null&&Number.isFinite(row.last_quote_ms)?' · '+stamp(row.last_quote_ms)+' IST':''}</p>}
-      <details className="apx-signal-details"><summary>Signal evidence</summary><dl className="apx-fields"><div className="apx-field"><dt>Option change from signal LTP</dt><dd className="apx-price-move" data-tone={optionMove?.tone??'flat'}>{optionMove?optionMove.text+' vs signal LTP':'—'}</dd></div><div className="apx-field"><dt>Stock change from signal price</dt><dd className="apx-price-move" data-tone={stockMove?.tone??'flat'}>{stockMove?stockMove.text+' vs signal stock price':'—'}</dd></div><div className="apx-field"><dt>Velocity at signal (points/s)</dt><dd>{value(row.velocity)}</dd></div><div className="apx-field"><dt>Spread at signal (points)</dt><dd>{value(row.spread)}</dd></div><div className="apx-field"><dt>Last observed quote (IST)</dt><dd>{row.last_quote_ms!=null&&Number.isFinite(row.last_quote_ms)?stamp(row.last_quote_ms):'—'}</dd></div></dl></details>
-      <div className="apx-card-footer">Quote observations, not fills</div>
+      <details className="apx-signal-details"><summary>Details</summary><dl className="apx-fields"><div className="apx-field"><dt>Contract</dt><dd>{row.symbol}</dd></div><div className="apx-field"><dt>Current option bid</dt><dd>{value(live?.option_bid)}</dd></div><div className="apx-field"><dt>Option price at signal</dt><dd>{value(initialOption)}</dd></div>{row.exit_reference!=null&&<div className="apx-field"><dt>Observed exit bid</dt><dd>{value(row.exit_reference)}</dd></div>}<div className="apx-field"><dt>Option change from signal LTP</dt><dd className="apx-price-move" data-tone={optionMove?.tone??'flat'}>{optionMove?optionMove.text+' vs signal LTP':'—'}</dd></div><div className="apx-field"><dt>Stock change from signal price</dt><dd className="apx-price-move" data-tone={stockMove?.tone??'flat'}>{stockMove?stockMove.text+' vs signal stock price':'—'}</dd></div><div className="apx-field"><dt>Velocity at signal (points/s)</dt><dd>{value(row.velocity)}</dd></div><div className="apx-field"><dt>Spread at signal (points)</dt><dd>{value(row.spread)}</dd></div><div className="apx-field"><dt>Last observed quote (IST)</dt><dd>{row.last_quote_ms!=null&&Number.isFinite(row.last_quote_ms)?stamp(row.last_quote_ms):'—'}</dd></div></dl></details>
+
     </article>;
   };
   const statusLabel=status.isError?'Service unavailable':!s?'Checking connection':active?'Scanner active':s.market_phase==='closed'?'Market closed':s.phase?.replaceAll('_',' ')??'Unknown';
