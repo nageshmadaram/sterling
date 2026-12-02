@@ -20,6 +20,9 @@ MIN_SPOT_RETURN = Decimal("0.0001")
 MAX_CHASE = Decimal("2")
 STOP_POINTS = Decimal("1")
 SIGNAL_TTL_MS = 15000
+# Prospective sensitivity scenario only; not an empirical latency estimate.
+ENTRY_REFERENCE_DELAY_MS = 1000
+ENTRY_REFERENCE_DEADLINE_MS = 5000
 SPOT_HISTORY_LIMIT = 128
 # Separate entry freshness from the provisional quote-observation horizon.
 OBSERVATION_HORIZON_MS = 15 * 60 * 1000
@@ -84,7 +87,7 @@ class SignalEngine:
                     "last_quote_ms", "option_bid", "last_observed_option_ltp",
                     "outcome_at_ms", "exit_reference", "target_first_observed_ms",
                     "min_observed_bid", "max_observed_bid", "coverage_end_reason",
-                    "trailing_reference") if key in row
+                    "trailing_reference", "entry_latency_reference") if key in row
             })
 
     def _finish(self, token, state, now_ms, *, exit_reference=None, reason=None):
@@ -99,6 +102,11 @@ class SignalEngine:
         if "trailing_reference" in row:
             row["trailing_reference"] = trailing_reference.censor(
                 row["trailing_reference"], state, now_ms, reason)
+        latency = row.get("entry_latency_reference")
+        if latency and latency["state"] == "WAITING":
+            row["entry_latency_reference"] = {**latency,
+                "state": "NO_VALID_DELAYED_QUOTE", "ended_at_ms": now_ms,
+                "reason": reason or state}
         self.active.pop(token, None)
         self.diagnostics["outcome_" + state.lower()] += 1
         if reason is not None:
@@ -127,6 +135,23 @@ class SignalEngine:
             self._finish(token, "WINDOW_ENDED", now_ms)
             return
         bid = candidate.depth.worst_sell
+        previous_latency = row["entry_latency_reference"]
+        latency = previous_latency
+        if previous_latency["state"] == "WAITING":
+            elapsed = quote_ms - row["timestamp_ms"]
+            if elapsed > ENTRY_REFERENCE_DEADLINE_MS:
+                latency = {**previous_latency, "state": "NO_VALID_DELAYED_QUOTE",
+                           "ended_at_ms": quote_ms, "reason": "DEADLINE"}
+            elif elapsed >= ENTRY_REFERENCE_DELAY_MS:
+                ask = candidate.depth.worst_buy
+                # Only a price/depth observation. Momentum, order submission
+                # and exchange acceptance are not modeled by this reference.
+                supported = ask <= Decimal(row["entry"]) and bid > Decimal(row["stop"])
+                latency = {**previous_latency,
+                           "state": "PRICE_SUPPORTED" if supported else "PRICE_NOT_SUPPORTED",
+                           "observed_at_ms": quote_ms, "elapsed_ms": elapsed,
+                           "ask": str(ask), "bid": str(bid),
+                           "ask_change_points": str(ask - Decimal(row["entry"]))}
         reached = sum(bid >= Decimal(target) for target in row["targets"])
         previous = row["target_reached"]
         previous_trail = row["trailing_reference"]
@@ -138,6 +163,7 @@ class SignalEngine:
         row = {**row, "last_quote_ms": quote_ms, "option_bid": str(bid),
                "target_first_observed_ms": first_seen,
                "trailing_reference": trail,
+               "entry_latency_reference": latency,
                "min_observed_bid": str(min(bid, Decimal(row["min_observed_bid"]))),
                "max_observed_bid": str(max(bid, Decimal(row["max_observed_bid"]))),
                "last_observed_option_ltp": _optional_price(frame.snapshot.tick.get("last_price")),
@@ -147,7 +173,7 @@ class SignalEngine:
             self._finish(token, "STOP_OBSERVED", quote_ms, exit_reference=bid)
         elif reached == len(row["targets"]):
             self._finish(token, "FINAL_TARGET_OBSERVED", quote_ms, exit_reference=bid)
-        elif reached > previous or trail != previous_trail:
+        elif reached > previous or trail != previous_trail or latency != previous_latency:
             self._publish_progress(row)
 
     def reset(self, reason="STREAM_RESET_OR_SHUTDOWN"):
@@ -400,7 +426,11 @@ class SignalEngine:
                "target":str(plan.first_target),"stop":str(stop),
                "targets":[str(ceil_tick(entry + Decimal(i), c.tick)) for i in range(1,5)],
                "target_reached":0,"outcome_state":"OBSERVING",
-               "outcome_evidence_version":3,"target_first_observed_ms":{},
+               "outcome_evidence_version":4,"target_first_observed_ms":{},
+               "entry_latency_reference":{"policy":"FIRST_VALID_QUOTE_1S_TO_5S_V1",
+                                          "state":"WAITING",
+                                          "minimum_delay_ms":ENTRY_REFERENCE_DELAY_MS,
+                                          "deadline_ms":ENTRY_REFERENCE_DEADLINE_MS},
                "trailing_reference":trailing_reference.initial(stop, candidate.depth.worst_sell),
                "min_observed_bid":str(candidate.depth.worst_sell),
                "max_observed_bid":str(candidate.depth.worst_sell),

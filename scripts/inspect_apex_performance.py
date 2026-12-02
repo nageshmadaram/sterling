@@ -82,6 +82,7 @@ def summarize(rows, now_ms, cost, day, slippage):
     gross = Decimal(0)
     policy_results = {}
     confirmation_groups = {}
+    latency_groups = Counter()
     trail_classes = Counter()
     trail_gross = Decimal(0)
     paired_count = 0
@@ -149,6 +150,8 @@ def summarize(rows, now_ms, cost, day, slippage):
                 paired_count += 1
                 paired_fixed += ref
                 paired_trail += trail_ref
+        latency = row.get("entry_latency_reference") or {}
+        latency_groups[(policy, latency.get("state", "NO_EVIDENCE"))] += 1
         fixed_cost = cost_reference(row, fixed_exit, day, slippage)
         trail_cost = cost_reference(row, trail.get("exit_reference") if trail_ref is not None else None,
                                     day, slippage)
@@ -174,7 +177,7 @@ def summarize(rows, now_ms, cost, day, slippage):
             "entry_stop_buffer", "entry_history_span_ms", "entry_latest_leg_ms",
             "entry_first_leg_velocity", "entry_acceleration", "entry_directional_stock_return",
             "entry_volume_delta", "entry_bid_change", "entry_two_rising_legs", "trailing_reference",
-            "entry_stock_continuation", "entry_confirmation_shadow"
+            "entry_stock_continuation", "entry_confirmation_shadow", "entry_latency_reference"
         )} | {"time_ist": clock(row["timestamp_ms"]), "outcome_time_ist": clock(row.get("outcome_at_ms")),
               "class": category, "hypothetical_one_lot_T1_gross_inr": ref,
               "hypothetical_one_lot_trailing_gross_inr": trail_ref,
@@ -194,6 +197,9 @@ def summarize(rows, now_ms, cost, day, slippage):
         result["illustrative_flat_round_trip_cost_inr"] = cost
         result["illustrative_net_reference_inr_resolved_only"] = gross - cost * resolved
     emit("SUMMARY", result)
+    for (policy, state), count in sorted(latency_groups.items()):
+        emit("ENTRY_LATENCY_COHORT", {"entry_policy": policy, "state": state, "count": count,
+                                     "warning": "Delayed quote price support only; not fillability or measured latency."})
     emit("TRAILING_COMPARISON", {
         "states": dict(trail_classes),
         "resolved_trailing": sum(trail_classes[k] for k in
