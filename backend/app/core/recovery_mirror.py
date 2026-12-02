@@ -9,6 +9,7 @@ import argparse
 from datetime import datetime, timezone
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import tempfile
@@ -23,13 +24,63 @@ def _mount_source(path: Path) -> str:
     ).stdout.strip()
 
 
+def _physical_disks(device: str) -> frozenset[str]:
+    """Resolve Linux block ancestry; fail closed if no physical disk is proven."""
+    if not device.startswith("/dev/"):
+        raise ValueError("Unverified recovery block device")
+    result = subprocess.run(
+        ["lsblk", "--inverse", "--json", "--paths", "--output",
+         "NAME,TYPE,MAJ:MIN", "--", device],
+        check=True, capture_output=True, text=True, timeout=10,
+    )
+    rows = json.loads(result.stdout).get("blockdevices")
+    if not isinstance(rows, list) or len(rows) != 1:
+        raise ValueError("Unverified recovery block ancestry")
+    disks = set()
+
+    def walk(node):
+        if not isinstance(node, dict):
+            raise ValueError("Unverified recovery block ancestry")
+        children = node.get("children", [])
+        if not isinstance(children, list):
+            raise ValueError("Unverified recovery block ancestry")
+        if children:
+            for child in children:
+                walk(child)
+        elif node.get("type") == "disk":
+            identity = node.get("maj:min")
+            if not isinstance(identity, str) or not re.fullmatch(r"[0-9]+:[0-9]+", identity):
+                raise ValueError("Unverified recovery physical disk identity")
+            disks.add(identity)
+        else:
+            raise ValueError("Unverified recovery physical disk ancestry")
+
+    walk(rows[0])
+    if not disks:
+        raise ValueError("Unverified recovery physical disk ancestry")
+    return frozenset(disks)
+
+
 def _verify_mounts(primary: Path, independent: Path,
-                   primary_device: str, independent_device: str) -> None:
+                   primary_device: str, independent_device: str,
+                   scratch: Path | None = None, state: Path | None = None) -> None:
     if (not primary_device or not independent_device or primary_device == independent_device
             or _mount_source(primary) != primary_device
             or _mount_source(independent) != independent_device
             or primary.stat().st_dev == independent.stat().st_dev):
         raise ValueError("Expected separate repository mounts not verified")
+    primary_disks = _physical_disks(primary_device)
+    independent_disks = _physical_disks(independent_device)
+    if primary_disks & independent_disks:
+        raise ValueError("Recovery repositories share a physical disk")
+    busy_disks = primary_disks
+    if state is not None:
+        state_disks = _physical_disks(_mount_source(state))
+        if state_disks & independent_disks:
+            raise ValueError("Independent repository shares a production physical disk")
+        busy_disks = busy_disks | state_disks
+    if scratch is not None and busy_disks & _physical_disks(_mount_source(scratch)):
+        raise ValueError("Mirror proof scratch shares a primary or production physical disk")
 
 
 def _snapshot(repo: Path, password: Path, snapshot_id: str) -> dict:
@@ -118,7 +169,7 @@ def mirror_pending(primary: Path, independent: Path, scratch: Path, password: Pa
         store._disjoint(a, b)
     store._encrypted_scratch(scratch)
     password = store._credentials(password, primary, independent, scratch, state)
-    _verify_mounts(primary, independent, primary_device, independent_device)
+    _verify_mounts(primary, independent, primary_device, independent_device, scratch, state)
     if primary_id == independent_id or not all(store._ID.fullmatch(i) for i in (primary_id, independent_id)):
         raise ValueError("Distinct full repository IDs required")
 

@@ -123,3 +123,51 @@ def test_ambiguous_mirror_is_rejected(setup):
 def test_same_mount_cannot_be_independent(tmp_path):
     with pytest.raises(ValueError, match="separate repository mounts"):
         mirror._verify_mounts(tmp_path, tmp_path, "/dev/same", "/dev/same")
+
+
+def test_physical_disks_resolve_partition_and_encryption(monkeypatch):
+    tree = {"blockdevices":[{"type":"crypt","children":[
+        {"type":"part","children":[{"type":"disk","maj:min":"179:0"}]}]}]}
+    monkeypatch.setattr(mirror.subprocess, "run",
+                        lambda *a, **k: SimpleNamespace(stdout=json.dumps(tree)))
+    assert mirror._physical_disks("/dev/dm-0") == frozenset({"179:0"})
+
+
+@pytest.mark.parametrize("tree", [
+    {"blockdevices":[]},
+    {"blockdevices":[{"type":"loop","maj:min":"7:0"}]},
+    {"blockdevices":[{"type":"part","maj:min":"179:1"}]},
+    {"blockdevices":[{"type":"disk","maj:min":None}]},
+])
+def test_unverified_block_ancestry_is_refused(monkeypatch, tree):
+    monkeypatch.setattr(mirror.subprocess, "run",
+                        lambda *a, **k: SimpleNamespace(stdout=json.dumps(tree)))
+    with pytest.raises(ValueError, match="Unverified recovery"):
+        mirror._physical_disks("/dev/dm-0")
+
+
+@pytest.mark.parametrize("destination,scratch,error", [
+    ("sd","nvme","repositories share a physical disk"),
+    ("nvme","sd","proof scratch shares a primary or production physical disk"),
+    ("nvme","nvme",None),
+    ("production","nvme","Independent repository shares a production physical disk"),
+    ("nvme","production","proof scratch shares a primary or production physical disk"),
+])
+def test_mirror_requires_physical_independence(monkeypatch, destination, scratch, error):
+    paths = {name: SimpleNamespace(stat=lambda n=n: SimpleNamespace(st_dev=n))
+             for n,name in enumerate(("primary","independent","scratch","state"),1)}
+    devices = {id(paths[name]): "/dev/"+name for name in paths}
+    disks = {"/dev/primary":"sd","/dev/independent":destination,
+             "/dev/scratch":scratch,"/dev/state":"production"}
+    monkeypatch.setattr(mirror,"_mount_source",lambda path: devices[id(path)])
+    monkeypatch.setattr(mirror,"_physical_disks",lambda device: frozenset({disks[device]}))
+
+    def verify():
+        mirror._verify_mounts(paths["primary"], paths["independent"],
+                              "/dev/primary", "/dev/independent",
+                              paths["scratch"], paths["state"])
+    if error:
+        with pytest.raises(ValueError,match=error):
+            verify()
+    else:
+        verify()
