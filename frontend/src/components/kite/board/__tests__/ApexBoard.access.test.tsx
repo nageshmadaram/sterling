@@ -131,7 +131,9 @@ describe('Apex signals-first view',()=>{
     const client=board();
     const hit=await screen.findByText('T1 · Hit');
     expect(hit.closest('[data-hit]')).toHaveAttribute('data-hit','true');
+    expect(hit.closest('[data-observation]')).toHaveAttribute('data-observation','hit');
     expect(screen.getByText('T2').closest('[data-hit]')).toHaveAttribute('data-hit','false');
+    expect(screen.getByText('T2').closest('[data-observation]')).toHaveAttribute('data-observation','not-observed');
     expect(screen.getByText('Highest: T1')).toBeVisible();
     expect(screen.getByText('Quote observations, not fills')).toBeVisible();
     expect(mocks.post).not.toHaveBeenCalled();
@@ -141,6 +143,7 @@ describe('Apex signals-first view',()=>{
     mockData({...fixture,phase:'RUNNING',capture:{connected:true},data:{signals:[{...signal,spot_ltp:'999',last_quote_ms:1796028001000,spot_paired_quote_ms:1796028000000}],recent_signals:[],generated:1,frames:10,rejected:0,contracts:2,stocks:1}},[signal]);
     const client=board();
     await screen.findByText(/IST · Entry window/);
+    expect(screen.getByText(/Stock quote not paired/).closest('[data-quote-state]')).toHaveAttribute('data-quote-state','partial');
     expect(screen.queryByText('999')).toBeNull();
     expect(mocks.post).not.toHaveBeenCalled();
     client.clear();
@@ -199,6 +202,7 @@ describe('Apex signals-first view',()=>{
     expect(screen.getByLabelText('Option points from entry').parentElement).toBe(screen.getByText('Current option price (LTP)').nextElementSibling);
     expect(screen.getByLabelText('Option points from entry')).toHaveTextContent('+0.95 pts from entry');
     expect(screen.getByText('Current option bid').nextElementSibling?.textContent).toBe('11.40');
+    expect(screen.getByText(/Quote observed .* IST/).closest('[data-quote-state]')).toHaveAttribute('data-quote-state','observed');
     const signalMove=screen.getByText('+1.00 (+9.57%) vs signal LTP');
     expect(signalMove).not.toBeVisible();
     fireEvent.click(screen.getByText('Signal evidence'));
@@ -215,6 +219,8 @@ describe('Apex signals-first view',()=>{
     expect(screen.getByText('Current option price (LTP)').nextElementSibling).toHaveTextContent(/^—/);
     expect(screen.getByLabelText('Option points from entry')).toHaveTextContent('— pts from entry');
     expect(screen.getByText(/Last recorded option LTP: 12.34/)).toBeVisible();
+    expect(screen.getByText(/Live quote unavailable · No verified live tracking quote/).closest('[data-quote-state]')).toHaveAttribute('data-quote-state','unavailable');
+    expect(screen.getByText('T1').closest('[data-observation]')).toHaveAttribute('data-observation','unknown');
     expect(screen.queryByText('999')).toBeNull();
     expect(mocks.post).not.toHaveBeenCalled();
     client.clear();
