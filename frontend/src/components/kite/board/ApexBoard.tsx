@@ -43,6 +43,26 @@ const priceMove=(original:string|null|undefined,current:string|null|undefined)=>
   const signed=(n:number)=>(n>0?'+':'')+n.toFixed(2);
   return {points:signed(points),text:signed(points)+' ('+signed(pct)+'%)',tone:points>0?'up':points<0?'down':'flat'};
 };
+// A price scale, not a time series: positions derive only from verified price levels.
+function ApexPriceLadder({entry,stop,targets,current,reached}:{entry:string;stop:string;targets:string[];current?:string|null;reached?:number}){
+  const price=(v:string|null|undefined)=>v!=null&&String(v).trim()&&Number.isFinite(Number(v))&&Number(v)>0?Number(v):null;
+  const e=price(entry),sl=price(stop),now=price(current),levels=targets.map(price);
+  const values=[e,sl,now,...levels].filter((v):v is number=>v!==null);
+  if(e===null||sl===null||levels.some(v=>v===null)||!values.length)return null;
+  const min=Math.min(...values),max=Math.max(...values),span=max-min;
+  if(!Number.isFinite(span)||span<=0)return null;
+  const x=(v:number)=>12+(v-min)/span*296;
+  const hit=(i:number)=>reached!=null&&reached>=i+1;
+  return <svg className="apx-price-ladder" viewBox="0 0 320 38" role="img" aria-label="Option price ladder: stop, entry, observed target levels and current LTP. Positions use premium prices, not time.">
+    <line x1="12" y1="23" x2="308" y2="23" className="apx-ladder-axis"/>
+    <line x1={x(sl)} y1="23" x2={x(e)} y2="23" className="apx-ladder-risk"/>
+    <line x1={x(e)} y1="23" x2={x(Math.max(e,...levels.filter((v):v is number=>v!==null)))} y2="23" className="apx-ladder-reward"/>
+    <g className="apx-ladder-stop"><title>Stop loss {stop}</title><path d={`M ${x(sl)-3} 20 l 6 6 m 0 -6 l -6 6`} /></g>
+    <g className="apx-ladder-entry"><title>Entry {entry}</title><line x1={x(e)} y1="16" x2={x(e)} y2="30"/><circle cx={x(e)} cy="23" r="3.5"/></g>
+    {levels.map((v,i)=>v!==null&&<g key={i} className="apx-ladder-target" data-hit={hit(i)} data-known={reached!=null}><title>T{i+1}: {targets[i]} · {reached==null?'Unknown':hit(i)?'Observed':'Not observed'}</title><circle cx={x(v)} cy="23" r="3.5"/></g>)}
+    {now!==null&&<g className="apx-ladder-current" data-tone={now>e?'up':now<e?'down':'flat'} data-current-marker="true"><title>Current option LTP {current}</title><line x1={x(now)} y1="8" x2={x(now)} y2="19"/><path d={`M ${x(now)} 19 l -4 -6 h 8 Z`}/><circle cx={x(now)} cy="7" r="3.5"/></g>}
+  </svg>;
+}
 const forbidden=(e:unknown)=>[401,403].includes((e as {status?:number}|null)?.status??0);
 type LotPreferences={enabled:boolean;minimum:number};
 type SettingsResponse={account_scope:string|null;preferences:LotPreferences|null;effective:LotPreferences|null};
@@ -156,11 +176,12 @@ export function ApexBoard(){
         {([['Stop loss',row.stop],['Current option bid',live?.option_bid],['Option price at signal',initialOption],...(row.exit_reference!=null?[['Observed exit bid',row.exit_reference]]:[])] as const).map(([label,v])=><div className="apx-field" data-kind={label==='Stop loss'?'stop':undefined} key={label}><dt>{label}</dt><dd>{value(v)}</dd></div>)}
       </dl>
       <div className="apx-target-line">
-        <div className="apx-target-heading"><span className="apx-muted">Observed targets</span><span className="apx-muted">{row.target_reached==null?'Outcome unknown':row.target_reached===0?'None observed':'Highest: T'+row.target_reached}</span></div>
+        <ApexPriceLadder entry={row.entry} stop={row.stop} targets={targets} current={liveOption} reached={row.target_reached}/>
+        <div className="apx-target-heading"><span className="apx-muted apx-sr-only">Observed targets</span><span className="apx-muted">{row.target_reached==null?'Outcome unknown':row.target_reached===0?'None observed':'Highest: T'+row.target_reached}</span></div>
         <div role="group" aria-label="Observed target progress" className="apx-targets">
           {targets.map((target,index)=>{
             const hit=row.target_reached!=null&&row.target_reached>=index+1;
-            return <div key={index} className="apx-target" data-hit={hit} data-observation={row.target_reached==null?'unknown':hit?'hit':'not-observed'}><span className="apx-target-track" aria-hidden="true"/><span className="apx-target-label">T{index+1}{hit?' · Hit':''}</span><strong>{target}</strong></div>;
+            return <div key={index} className="apx-target" data-hit={hit} data-observation={row.target_reached==null?'unknown':hit?'hit':'not-observed'}><span className="apx-target-dot" aria-hidden="true"/><span className="apx-target-label">T{index+1}{hit?' · Hit':''}</span><strong>{target}</strong></div>;
           })}
         </div>
       </div>
