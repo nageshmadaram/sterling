@@ -609,3 +609,26 @@ def test_progress_checkpoint_failure_is_not_silently_acknowledged():
     with pytest.raises(OSError):
         _next_quote(e,7,t,tick)
     assert e.progress_checkpoint_ms[123] == now
+
+
+def test_signal_record_replay_validates_identity_without_cross_scope_mutation(monkeypatch, tmp_path):
+    import pytest
+    from app.services import apex_signal_history as store
+    monkeypatch.setenv("STERLING_STATE_ROOT", str(tmp_path))
+    day = date(2026,11,30)
+    e = engine()
+    e.on_signal = lambda row: store.record("scope-a", day, row)
+    now = feed(e)
+    original = e.snapshot(now, True)["signals"][0]
+    sid = original["signal_id"]
+    assert store.record("scope-a", day, original) == sid
+    assert store.read("scope-a", day)[1] == 1
+    with pytest.raises(ValueError, match="Signal identity"):
+        store.record("scope-a", day, {**original, "entry": "99"})
+    with pytest.raises(ValueError, match="Signal identity"):
+        store.record("scope-a", day, {**original, "signal_id": "wrong"})
+    assert store.read("scope-a", day)[1] == 1
+    assert store.read("scope-b", day) == ([], 0)
+    assert store.record("scope-b", day, original) == sid
+    assert store.read("scope-b", day)[1] == 1
+    assert store.read("scope-a", day)[1] == 1
