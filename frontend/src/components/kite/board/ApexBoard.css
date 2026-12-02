@@ -136,3 +136,10 @@
 .apex-board .apx-price-move[data-tone="down"] { color: var(--apx-danger); }
 .apex-board[data-density="compact"] .apx-price-board, .apex-board[data-density="compact"] .apx-price-pair { padding: 7px; }
 .apex-board[data-density="compact"] .apx-price-pair dd { font-size: 14px; }
+
+/* Entry-relative premium movement sits beside the verified option LTP. */
+.apex-board .apx-entry-delta { display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: 4px; margin-inline-start: 6px; font-size: 12px; line-height: 1.4; font-weight: 700; color: var(--apx-muted); font-variant-numeric: tabular-nums; max-width: 100%; }
+.apex-board .apx-entry-delta[data-tone="up"] { color: var(--apx-good); }
+.apex-board .apx-entry-delta[data-tone="down"] { color: var(--apx-danger); }
+.apex-board .apx-entry-delta > span { font-size: 10px; font-weight: 500; color: var(--apx-muted); }
+.apex-board[data-density="compact"] .apx-entry-delta { font-size: 11px; margin-inline-start: 4px; }
