@@ -4,7 +4,7 @@ import {api} from '../../../utils/api';
 import {k} from '../../../styles/kiteUI';
 import {useKiteStatusCardStore} from '../../../store/useKiteStatusCardStore';
 
-type Signal = {signal_id?:string;symbol:string;token:number;underlying:string;side:'CE'|'PE';lot_size:number;entry:string;target:string;stop:string;velocity:string;spread:string;timestamp_ms:number;sequence:number};
+type Signal = {signal_id?:string;symbol:string;token:number;underlying:string;side:'CE'|'PE';lot_size:number;entry:string;target:string;stop:string;velocity:string;spread:string;timestamp_ms:number;sequence:number;strike?:string;expiry?:string;spot_at_signal?:string;option_bid?:string;option_ltp?:string;spot_ltp?:string;target_reached?:number;exit_reference?:string};
 type ScanData = {signals:Signal[];recent_signals:Signal[];generated:number;frames:number;rejected:number;contracts:number;stocks:number};
 type ScanStatus = {connection_reason?:string|null;session_expires_at_ms?:number|null;reference_stocks?:number|null;fresh_reference_stocks?:number|null;account_scope:string|null;session_date:string;market_phase:string;phase:string;reason:string|null;capture:{connected?:boolean;token_count?:number;sequence?:number;dropped?:number}|null;data:ScanData|null;mode:'SIGNALS';live_execution:false};
 type Coverage = {state:'OBSERVED_FRAMES'|'NO_OBSERVED_FRAMES';frames:number;rejected:number;stocks:number;contracts:number;attempts:number;last_phase:string;last_reason:string|null;last_updated_ms:number;complete_session:false};
@@ -60,50 +60,55 @@ export function ApexBoard(){
   const signals=active?d?.signals??[]:[];
   const canStart=!!s&&s.market_phase==='continuous'&&!!s.account_scope&&(['READY','STOPPED','UNAVAILABLE'].includes(s.phase)||(s.phase==='BLOCKED'&&['EXISTING_APEX_CAPTURE','BROKER_MARKET_DATA_PERMISSION_REQUIRED'].includes(s.reason??'')))&&!pending;
   const canStop=!!s&&['RUNNING','STARTING'].includes(s.phase)&&!pending;
-  const renderSignal=(row:Signal)=><article key={row.signal_id??(row.token+':'+row.timestamp_ms+':'+row.sequence)} style={{...panel,marginBottom:8}}>
-    <div style={{display:'flex',justifyContent:'space-between',gap:8,flexWrap:'wrap'}}><strong>{row.symbol}</strong><span>{row.side} · {row.lot_size} qty</span></div>
-    <div style={{display:'grid',gridTemplateColumns:'repeat(3,minmax(0,1fr))',gap:8,marginTop:8}}>
-      {[['Entry',row.entry],['Target',row.target],['Stop',row.stop]].map(([label,value])=><div key={label}><div style={{color:k.dim,fontSize:11}}>{label}</div><strong>{value}</strong></div>)}
-    </div><p style={{color:k.dim,marginBottom:0}}>Observed {stamp(row.timestamp_ms)} IST · Velocity {Number(row.velocity).toFixed(2)} pts/s · Spread {row.spread}</p>
-  </article>;
-  return <section aria-label="Sterling Apex real-time signals" style={{height:'100%',overflow:'auto',minWidth:0,padding:12,boxSizing:'border-box',color:k.text,background:k.bg,fontSize:13,lineHeight:1.5}}>
-    <header style={{display:'flex',justifyContent:'space-between',flexWrap:'wrap',gap:8,alignItems:'center'}}><h2 style={{fontSize:19,margin:0}}>Sterling Apex</h2><span style={{border:'1px solid '+k.border,borderRadius:20,padding:'4px 10px',fontWeight:600}}>LIVE SIGNALS</span></header>
-    <p style={{color:k.dim}}>Stock-option momentum · 1-point target · minimum lot 1,000</p>
-    <div style={panel}>
-      <p role="status" style={{marginTop:0}}>Scanner: {status.isError?'Unavailable':s?.phase?.replaceAll('_',' ')??'Loading'} · Feed: {s?.capture?.connected?'Connected':s?.capture?'Disconnected':'Not active'}</p>
-      <p>Market: {s?.market_phase?.replaceAll('_',' ')??'Unknown'} · Session: {s?.session_date??'—'}</p>
-      {s?.reason&&<p role="alert">{reasons[s.reason]??s.reason.replaceAll('_',' ')}</p>}
-      {s?.connection_reason&&s.connection_reason!==s.reason&&<p role="alert">{reasons[s.connection_reason]??s.connection_reason}</p>}
-      {s?.session_expires_at_ms!=null&&<p>Broker token validity window ends: {new Date(s.session_expires_at_ms).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST</p>}
-      {reconnect&&<button type="button" style={{...btn,width:'100%',marginBottom:8}} onClick={()=>requestLogin()}>Connect Zerodha</button>}
-      {status.isError&&<p role="alert">{forbidden(status.error)?'Sign in again to access your live signals.':'Signal scanner status is unavailable.'}</p>}
-      {action.isError&&<p role="alert">Scanner request failed. Refresh before retrying.</p>}
-      <div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:8}}>
-        <button type="button" style={btn} disabled={!canStart} onClick={()=>mutate('start')}>Start scanner</button>
-        <button type="button" style={btn} disabled={!canStop} onClick={()=>mutate('stop')}>Stop scanner</button>
-        <button type="button" style={btn} onClick={()=>{action.reset();void status.refetch();if(s?.account_scope&&historyDate)void history.refetch();if(s?.account_scope&&today&&(historyDate!==today||historyOffset!==0))void currentHistory.refetch();}}>Refresh</button>
+  // Durable emissions are the list; the current feed only enriches matching rows.
+  const identity=(row:Signal)=>row.token+':'+row.timestamp_ms+':'+row.sequence;
+  const liveById=new Map(signals.map(row=>[identity(row),row]));
+  const isToday=historyDate===today;
+  const rows=(saved?.signals??[]).map(row=>({...row,...(isToday?liveById.get(identity(row)):undefined)}));
+  const renderSignal=(row:Signal)=>{
+    const fresh=isToday&&liveById.has(identity(row));
+    const value=(v:string|number|undefined)=>v==null?'—':v;
+    return <article key={row.signal_id??identity(row)} style={{borderBottom:'1px solid '+k.border,padding:'14px 0',minWidth:0}}>
+      <div style={{display:'flex',justifyContent:'space-between',alignItems:'baseline',gap:8,flexWrap:'wrap'}}>
+        <strong style={{fontSize:16}}>{row.underlying} · {value(row.strike)} {row.side}</strong>
+        <span style={{color:k.dim}}>{stamp(row.timestamp_ms)} IST · {fresh?'Fresh':'Recorded'}</span>
       </div>
-    </div>
-    <div style={{display:'grid',gridTemplateColumns:'repeat(2,minmax(0,1fr))',gap:8}}>
-      {[['Active signals',active?signals.length:'—'],['Generated this session',todayTotal??'—'],['Stocks monitored',coverage?.stocks??d?.stocks??'—'],['Option contracts',coverage?.contracts??d?.contracts??'—'],['Observed frames',coverage?.frames??d?.frames??'—'],['Rejected observations',coverage?.rejected??d?.rejected??'—']].map(([label,value])=><div key={label} style={panel}><div style={{color:k.dim,fontSize:11}}>{label}</div><strong style={{fontSize:18}}>{value}</strong></div>)}
-    </div>
-    {currentSaved&&<p role="status">{coverage?.state==='OBSERVED_FRAMES'?'Observed quote coverage (not a complete-session guarantee).':coverage?.state==='NO_OBSERVED_FRAMES'?'No eligible quote frames recorded this session.':currentSaved.total>0?'Signals recorded; session coverage unknown.':'No coverage record for this session.'}{coverage?.last_reason?' Last recorded reason: '+(reasons[coverage.last_reason]??coverage.last_reason):''}</p>}
-    {s?.reference_stocks!=null&&<p style={{color:k.dim}}>Fresh reference quotes: {s.fresh_reference_stocks??'—'} / {s.reference_stocks} eligible stocks.</p>}
-    <section aria-label="Current live signals"><h3>Current signals</h3>{signals.length?signals.map(renderSignal):<p style={{color:k.dim}}>{active?'No qualifying fresh signals at this time.':s?.market_phase==='closed'?'Market closed. Review recorded signals below.':reconnect?'Live signals require a connected broker session.':'Waiting for the server scanner and fresh quotes.'}</p>}</section>
-    <section aria-label="Recent signal history"><h3>Signal history</h3>
-      <p style={{color:k.dim}}>Recorded signals only · Not current trade recommendations.</p>
-      <div style={{display:'flex',flexWrap:'wrap',gap:8,alignItems:'center',marginBottom:8}}>
-        <label>Session date <input aria-label="Signal history date" type="date" value={historyDate} max={s?.session_date} onChange={e=>setSelection({date:e.target.value,offset:0})} /></label>
-        <button type="button" style={btn} onClick={()=>setSelection({date:'',offset:0})}>Today</button>
+      <div style={{color:k.dim,fontSize:12,overflowWrap:'anywhere'}}>{row.symbol} · Expiry {value(row.expiry)} · Lot {row.lot_size}</div>
+      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(88px,1fr))',gap:'12px 8px',marginTop:12}}>
+        {([['Stock price',fresh?row.spot_ltp:undefined],['Option LTP',fresh?row.option_ltp:undefined],['Entry',row.entry],['Stop loss',row.stop],['T1',row.target],['Exit reference',row.exit_reference],['Target reached',row.target_reached===undefined?undefined:row.target_reached===0?'None':'T'+row.target_reached]] as const).map(([label,v])=><div key={label}><div style={{color:k.dim,fontSize:11}}>{label}</div><strong style={{fontVariantNumeric:'tabular-nums'}}>{value(v)}</strong></div>)}
       </div>
-      {!s?.account_scope?<p style={{color:k.dim}}>Select an account to access its signal history.</p>:history.isError?<p role="alert">Signal history unavailable. Refresh to retry.</p>:history.isPending?<p>Loading recorded signals…</p>:saved?<><p>{saved.total} recorded signal{saved.total===1?'':'s'} · {saved.session_date}</p>
-        {saved.historical_replay==='NOT_AVAILABLE_WITHOUT_VERIFIED_QUOTE_FRAMES'&&<p style={{color:k.dim}}>Historical replay requires separately verified timestamped depth and stock quotes. Recorded emissions are not replayed signals.</p>}
-        {saved.signals.length?saved.signals.map(renderSignal):<p style={{color:k.dim}}>No recorded signals for this date. {saved.coverage?.state==='OBSERVED_FRAMES'?'Quote frames were observed; full-session coverage is not guaranteed.':saved.coverage?.state==='NO_OBSERVED_FRAMES'?'No eligible quote frames were recorded.':'Historical coverage is unknown.'}</p>}
-        <div style={{display:'flex',gap:8}}>
-          <button type="button" style={btn} disabled={!historyOffset} onClick={()=>setSelection({date:historyDate,offset:Math.max(0,historyOffset-pageSize)})}>Previous page</button>
-          <button type="button" style={btn} disabled={historyOffset+pageSize>=saved.total} onClick={()=>setSelection({date:historyDate,offset:historyOffset+pageSize})}>Next page</button>
-        </div></>:<p style={{color:k.dim}}>Signal history is not available for the selected account.</p>}
+    </article>;
+  };
+  return <section aria-label="Sterling Apex real-time signals" style={{height:'100%',overflow:'auto',minWidth:0,padding:16,boxSizing:'border-box',color:k.text,background:k.bg,fontSize:13,lineHeight:1.5}}>
+    <header style={{display:'flex',justifyContent:'space-between',flexWrap:'wrap',gap:8,alignItems:'center',marginBottom:12}}>
+      <h2 style={{fontSize:19,margin:0}}>Apex signals</h2>
+      <label><span style={{position:'absolute',width:1,height:1,overflow:'hidden',clipPath:'inset(50%)'}}>Signal history date</span><input aria-label="Signal history date" type="date" value={historyDate} max={s?.session_date} onChange={e=>setSelection({date:e.target.value,offset:0})} /></label>
+    </header>
+    {status.isError?<p role="alert">{forbidden(status.error)?'Sign in again to access signals.':'Signal service unavailable.'}</p>:reconnect?<div role="status" style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap'}}><span>{reasons[s?.connection_reason??s?.reason??'']??'Market data connection required.'}</span><button type="button" style={btn} onClick={()=>requestLogin()}>Connect Zerodha</button></div>:s?.reason&&!active&&s.market_phase==='continuous'?<p role="alert">{reasons[s.reason]??'Scanner unavailable.'}</p>:null}
+    <section aria-label="Generated signals">
+      {!s?.account_scope?<p role="status" style={{color:k.dim}}>{status.isPending?'Loading signals…':'No signal account selected.'}</p>:history.isError?<p role="alert">Recorded signals unavailable.</p>:history.isPending?<p role="status">Loading signals…</p>:saved?<>
+        {rows.length?<><div style={{color:k.dim,fontSize:12}}>{saved.total} generated signal{saved.total===1?'':'s'}</div>{rows.map(renderSignal)}</>:<div role="status" style={{textAlign:'center',padding:'48px 12px',color:k.dim}}><strong style={{color:k.text}}>No signals generated</strong><div>{isToday?(active?'Monitoring for qualifying opportunities.':s?.market_phase==='closed'?'Market closed.':'Live scanner not currently receiving verified quotes.'):'No recorded signals for this date.'}</div>{saved.coverage?.state!=='OBSERVED_FRAMES'&&<div>Market coverage is not established for this session.</div>}</div>}
+        {(historyOffset>0||historyOffset+pageSize<saved.total)&&<div style={{display:'flex',gap:8,marginTop:12}}><button type="button" style={btn} disabled={!historyOffset} onClick={()=>setSelection({date:historyDate,offset:Math.max(0,historyOffset-pageSize)})}>Previous page</button><button type="button" style={btn} disabled={historyOffset+pageSize>=saved.total} onClick={()=>setSelection({date:historyDate,offset:historyOffset+pageSize})}>Next page</button></div>}
+      </>:<p role="status">Signal history unavailable for this account.</p>}
     </section>
-    <p style={{color:k.dim,fontSize:11}}>Quote-derived opportunities, not executed orders. Coverage is limited to discovered eligible contracts. History contains persisted signal emissions, not simulated or executed trades. Earlier unrecorded signals cannot be assumed to exist. Thresholds are uncalibrated; a one-point target is not a guaranteed outcome.</p>
+    <details style={{marginTop:16,color:k.dim}}>
+      <summary style={{cursor:'pointer'}}>Strategy settings &amp; diagnostics</summary>
+      <div style={{...panel,marginTop:8}}>
+        <p>Scanner: {s?.phase?.replaceAll('_',' ')??'Unknown'} · Feed: {s?.capture?.connected?'Connected':'Not connected'}</p>
+        <p>Market: {s?.market_phase??'Unknown'} · Session: {today||'—'}</p>
+        <p>Active: {active?signals.length:'—'} · Generated today: {todayTotal??'—'}</p>
+        <p>Stocks: {coverage?.stocks??d?.stocks??'—'} · Contracts: {coverage?.contracts??d?.contracts??'—'} · Frames: {coverage?.frames??d?.frames??'—'} · Rejected: {coverage?.rejected??d?.rejected??'—'}</p>
+        <p>Fresh references: {s?.fresh_reference_stocks??'—'} / {s?.reference_stocks??'—'}</p>
+        {coverage?.last_reason&&<p>Last recorded reason: {reasons[coverage.last_reason]??coverage.last_reason}</p>}
+        {s?.session_expires_at_ms!=null&&<p>Broker token window ends: {new Date(s.session_expires_at_ms).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST</p>}
+        {action.isError&&<p role="alert">Scanner request failed.</p>}
+        <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+          <button type="button" style={btn} disabled={!canStart} onClick={()=>mutate('start')}>Start scanner</button>
+          <button type="button" style={btn} disabled={!canStop} onClick={()=>mutate('stop')}>Stop scanner</button>
+          <button type="button" style={btn} onClick={()=>{action.reset();void status.refetch();if(s?.account_scope&&historyDate)void history.refetch();if(s?.account_scope&&today&&(historyDate!==today||historyOffset!==0))void currentHistory.refetch();}}>Refresh</button>
+        </div>
+        <p>Quote-derived signals, not orders or fills. Unknown prices and outcomes are shown as —. Historical coverage may be incomplete.</p>
+      </div>
+    </details>
   </section>;
 }
