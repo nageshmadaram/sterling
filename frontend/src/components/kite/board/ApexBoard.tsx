@@ -58,7 +58,7 @@ function ApexPriceLadder({entry,stop,targets,current}:{entry:string;stop:string;
     {now!==null&&<line x1={x(e)} y1="24" x2={x(now)} y2="24" className="apx-ladder-movement" data-tone={now>e?'up':now<e?'down':'flat'}/>}
     <line x1={x(sl)} y1="21" x2={x(sl)} y2="27" className="apx-ladder-stop-tick"/>
     {levels.map((v,i)=>v!==null&&<line key={i} data-target-index={i+1} x1={x(v)} y1="21" x2={x(v)} y2="27" className="apx-ladder-target-tick"/>)}
-    <g className="apx-ladder-entry"><title>Entry reference</title><text x={x(e)} y="11" textAnchor="middle" className="apx-ladder-entry-label">Entry</text><line x1={x(e)} y1="16" x2={x(e)} y2="32"/></g>
+    <g className="apx-ladder-entry"><title>Entry reference</title><text x={x(e)} y="11" textAnchor="middle" className="apx-ladder-entry-label">ENTRY</text><line x1={x(e)} y1="16" x2={x(e)} y2="32"/></g>
     {now!==null&&<g className="apx-ladder-current" data-tone={now>e?'up':now<e?'down':'flat'} data-current-marker="true"><title>Current option LTP position</title><circle cx={x(now)} cy="24" r="4.5"/></g>}
   </svg>;
 }
