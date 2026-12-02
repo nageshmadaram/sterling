@@ -124,18 +124,9 @@
 
 /* Signal-time versus current quotes: never use colour as the only cue. */
 .apex-board .apx-price-board { display: grid; gap: 5px; min-width: 0; }
-.apex-board .apx-price-head { display: flex; flex-wrap: wrap; justify-content: flex-start; align-items: baseline; gap: 4px; }
-.apex-board .apx-price-grid { display: grid; gap: 8px; min-width: 0; }
-.apex-board .apx-price-pair { min-width: 0; }
-.apex-board .apx-price-pair dl { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0,3fr); gap: 8px; align-items: baseline; }
-.apex-board .apx-price-pair dt { color: var(--apx-muted); font-size: 11px; line-height: 1.35; }
-.apex-board .apx-price-pair dd { margin-top: 3px; font-size: 15px; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.apex-board .apx-price-pair dl > div:first-child dd { color: var(--apx-muted); }
 .apex-board .apx-price-move { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--apx-muted); overflow-wrap: anywhere; }
 .apex-board .apx-price-move[data-tone="up"] { color: var(--apx-good); }
 .apex-board .apx-price-move[data-tone="down"] { color: var(--apx-danger); }
-.apex-board[data-density="compact"] .apx-price-grid { gap: 5px; }
-.apex-board[data-density="compact"] .apx-price-pair dd { font-size: 14px; }
 
 /* Entry-relative premium movement sits beside the verified option LTP. */
 .apex-board .apx-entry-delta { display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: 4px; font-size: 12px; line-height: 1.4; font-weight: 700; color: var(--apx-muted); font-variant-numeric: tabular-nums; max-width: 100%; }
@@ -146,13 +137,33 @@
 
 /* Flat price rows with a single visual focal point and comfortable touch controls. */
 .apex-board .apx-current-value { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 6px; }
-.apex-board .apx-price-pair dd[data-price-kind="option"] > span:first-child { font-size: 22px; line-height: 1.1; font-weight: 750; color: var(--apx-text); }
-.apex-board[data-density="compact"] .apx-price-pair dd[data-price-kind="option"] > span:first-child { font-size: 19px; }
 .apex-board .apx-target-line { display: grid; gap: 3px; }
 .apex-board .apx-toggle { border-color: transparent; }
 .apex-board .apx-mode-note { overflow-wrap: anywhere; }
 .apex-board .apx-card .apx-price-board > .apx-muted { font-size: 11px; }
 @container apex (max-width: 250px) {
-  .apex-board .apx-price-pair dl { grid-template-columns: minmax(0,1fr); }
   .apex-board .apx-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+
+/* LTP is the primary reading; signal-time references stay quiet and aligned. */
+.apex-board .apx-option-hero, .apex-board .apx-stock-row { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 10px; align-items: baseline; }
+.apex-board .apx-option-hero > div, .apex-board .apx-stock-row > div { min-width: 0; }
+.apex-board .apx-option-hero dt, .apex-board .apx-stock-row dt { font-size: 11px; color: var(--apx-muted); line-height: 1.35; }
+.apex-board .apx-option-hero dd, .apex-board .apx-stock-row dd { margin-top: 3px; font-size: 14px; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.apex-board .apx-hero-primary .apx-current-value > span:first-child { font-size: 27px; line-height: 1.12; font-weight: 750; letter-spacing: -.035em; }
+.apex-board .apx-hero-reference { text-align: end; }
+.apex-board .apx-hero-reference dd { font-size: 16px; color: var(--apx-muted); }
+.apex-board .apx-stock-row { grid-template-columns: repeat(2,minmax(0,1fr)); padding-top: 5px; }
+.apex-board .apx-stock-row > div:last-child { text-align: end; }
+.apex-board .apx-stock-row dd { font-size: 15px; }
+.apex-board .apx-quote-note { font-size: 11px; color: var(--apx-muted); overflow-wrap: anywhere; }
+.apex-board .apx-target-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
+.apex-board .apx-targets { margin-top: 2px; }
+.apex-board .apx-target-line { padding-block: 5px; border-top: 1px solid var(--apx-line); }
+.apex-board .apx-card-footer { font-size: 10px; }
+.apex-board[data-density="compact"] .apx-hero-primary .apx-current-value > span:first-child { font-size: 23px; }
+.apex-board[data-density="compact"] .apx-stock-row { padding-top: 2px; }
+@container apex (max-width: 250px) {
+  .apex-board .apx-option-hero { grid-template-columns: minmax(0,1fr); gap: 5px; }
+  .apex-board .apx-hero-reference { text-align: start; }
 }
