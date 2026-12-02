@@ -5,6 +5,7 @@ Commands:
   plan    Fetch Git ref and compare source/runtime; no service or publication changes.
   deploy  Stage if necessary, select a publisher ref and verify local + public identity.
   status  Show observed state; no publication side effects.
+  verify  Recheck an already published exact SHA; no restart or rebuild.
 
 This runs on the self-hosted Ubuntu operator computer, never inside an API
 request, browser, GitHub CI runner or the broker execution engine.
@@ -12,7 +13,6 @@ request, browser, GitHub CI runner or the broker execution engine.
 from __future__ import annotations
 
 import argparse
-import fcntl
 import json
 import os
 from pathlib import Path
@@ -28,6 +28,7 @@ from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from scripts.release_checkpoint import record, web_release_lock
 STATE = ROOT / ".runtime/stack"
 ENV = ROOT / "backend/.env"
 EXPECTED_HOST = "https://www.sterlinghq.me"
@@ -346,6 +347,35 @@ def save_env(ref: str, auto: bool, notify: bool, target: Path) -> None:
     os.chmod(target, 0o600)
 
 
+def checkpoint(info: dict, phase: str) -> None:
+    path = record(STATE, info["target"], info["backend"], phase)
+    print(f"Release phase: {phase} | evidence={path}", flush=True)
+
+
+def verify_current(info: dict) -> int:
+    """Resume verification without repeating any publication or service restart."""
+    sha = info["target"]
+    require(info["previous"] == sha and staged_valid(sha),
+            "TARGET_NOT_INSTALLED: run the normal reviewed deployment")
+    require(service_pid("sterling-backend.service") == info["backend_pid"],
+            "Backend supervisor changed during verification")
+    require(backend_identity() == info["backend"], "Backend identity changed")
+    require(verified_local(sha), "Local release identity unverified")
+    checkpoint(info, "local_verified")
+    public_ok = checked_public(sha, info["origin"])
+    require(service_pid("sterling-backend.service") == info["backend_pid"]
+            and backend_identity() == info["backend"],
+            "Backend identity changed during public verification")
+    require(verified_local(sha), "Local identity changed during public verification")
+    checkpoint(info, "verified" if public_ok else "public_unverified")
+    if not public_ok:
+        print("PUBLIC_VERIFICATION_REQUIRED: local release retained; rerun verify only",
+              file=sys.stderr)
+        return 3
+    print("VERIFIED: exact local/public release; no service changes", flush=True)
+    return 0
+
+
 def deploy(info: dict, public: str, auto: bool, notify: bool) -> int:
     sha, ref = info["target"], info["ref"]
     before_pid = info["backend_pid"]
@@ -355,6 +385,7 @@ def deploy(info: dict, public: str, auto: bool, notify: bool) -> int:
     shutil.copy2(ENV, backup_env)
     was_activated = False
     try:
+        checkpoint(info, "activating")
         temp_env = ENV.parent / (".release-v2-" + str(os.getpid()) + ".tmp")
         try:
             save_env(ref, auto, notify, temp_env)
@@ -362,9 +393,14 @@ def deploy(info: dict, public: str, auto: bool, notify: bool) -> int:
         finally:
             temp_env.unlink(missing_ok=True)
         was_activated = True
+        print("Restarting web supervisor only", flush=True)
         shell("systemctl", "--user", "restart", "sterling-web.service", timeout=30)
         local_ok = False
-        for _ in range(35):
+        deadline = time.monotonic() + 300
+        attempt = 0
+        while time.monotonic() < deadline and attempt < 35:
+            attempt += 1
+            print(f"Web readiness check {attempt}/35", flush=True)
             require(service_pid("sterling-backend.service") == before_pid,
                     "Backend PID changed; inspect broker recovery separately")
             latest = status()
@@ -382,7 +418,13 @@ def deploy(info: dict, public: str, auto: bool, notify: bool) -> int:
                 break
             time.sleep(2)
         require(local_ok, "LOCAL_PUBLICATION_FAILED")
+        checkpoint(info, "local_verified")
+        print("Checking public release identity", flush=True)
         public_ok = checked_public(sha, info["origin"])
+        require(service_pid("sterling-backend.service") == before_pid,
+                "Backend supervisor changed during public verification")
+        require(verified_local(sha), "Local identity changed during public verification")
+        checkpoint(info, "verified" if public_ok else "public_unverified")
         # After local publication is verified, a Cloudflare proxy error is a
         # distinct partial outcome, never a reason to roll back a working UI.
         # The operator can retry a read-only public check later.
@@ -426,7 +468,7 @@ def deploy(info: dict, public: str, auto: bool, notify: bool) -> int:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("status", "plan", "deploy"))
+    parser.add_argument("command", choices=("status", "plan", "deploy", "verify"))
     parser.add_argument("--ref", default="origin/main")
     parser.add_argument("--sha", help="Expected immutable target SHA; refuses moved refs")
     parser.add_argument("--ci", choices=("advisory", "required"), default="advisory")
@@ -443,6 +485,12 @@ def main() -> int:
                   "local_release_commit", "cloudflare_release_commit"):
             print(f"{k}: {s.get(k)}")
         return 0
+    if args.command == "verify":
+        require(bool(args.sha and SHA.fullmatch(args.sha)),
+                "Verification requires an explicit immutable --sha")
+        with web_release_lock(STATE):
+            info = preflight(args.ref, args.sha, update=False)
+            return verify_current(info)
     require(args.updates != "auto" or args.ref == "origin/main",
             "Auto-follow is allowed only for origin/main")
     require(args.command != "deploy" or args.yes,
@@ -467,12 +515,13 @@ def main() -> int:
         }, indent=2))
         return 0
     require(STATE.is_dir(), "Host release manager is unavailable")
-    with (STATE / "release-v2.lock").open("a+b") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    with web_release_lock(STATE):
         info = preflight(args.ref, args.sha, update=True)
         print("Target:", info["target"], "Running backend:", info["backend"])
-        print(optional_ci(info["target"], args.ci))
+        checkpoint(info, "preflight")
+        print(optional_ci(info["target"], args.ci), flush=True)
         stage(info["target"], args.ref)
+        checkpoint(info, "staged")
         return deploy(info, args.public, args.updates == "auto", args.notify == "on")
 
 
