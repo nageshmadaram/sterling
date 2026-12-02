@@ -274,3 +274,28 @@
 .apex-board .apx-details-label { display: inline-flex; align-items: center; gap: 7px; flex: 0 0 auto; color: var(--apx-text); }
 .apex-board .apx-disclosure-chevron { display: inline-block; width: 7px; height: 7px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); margin: -3px 2px 0; }
 .apex-board .apx-signal-details[open] .apx-disclosure-chevron { transform: rotate(225deg); margin-top: 3px; }
+
+/* Final compact contract: one identity line, one generation time, three prices. */
+.apex-board .apx-contract-title strong { font-size: 16px; line-height: 1.35; letter-spacing: -.015em; font-variant-numeric: tabular-nums; }
+.apex-board .apx-contract-title .apx-side { font-size: inherit; }
+.apex-board .apx-option-hero { grid-template-columns: minmax(0,1fr) minmax(0,1.35fr) minmax(0,1fr); gap: 10px; align-items: start; }
+.apex-board .apx-hero-primary { padding-inline-start: 10px; }
+.apex-board .apx-stock-ltp { border-inline-start: 1px solid var(--apx-line); padding-inline-start: 10px; }
+.apex-board .apx-stock-ltp dd { font-size: 20px; font-weight: 700; line-height: 1.2; letter-spacing: -.02em; }
+.apex-board .apx-entry-delta { display: flex; }
+.apex-board .apx-hero-primary .apx-current-value { flex-direction: column; gap: 3px; }
+.apex-board .apx-summary-state { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; flex: 1; min-width: 0; }
+.apex-board .apx-summary-state .apx-status { font-weight: 500; }
+.apex-board[data-density="compact"] .apx-stock-ltp dd { font-size: 18px; }
+.apex-board[data-density="compact"] .apx-contract-title strong { font-size: 15px; }
+@container apex (max-width: 340px) {
+  .apex-board .apx-contract-title strong { font-size: 14px; }
+  .apex-board .apx-option-hero { gap: 6px; }
+  .apex-board .apx-hero-primary, .apex-board .apx-stock-ltp { padding-inline-start: 6px; }
+  .apex-board .apx-entry-anchor dd, .apex-board .apx-hero-primary .apx-current-value > span:first-child { font-size: 21px; }
+  .apex-board .apx-stock-ltp dd { font-size: 17px; }
+}
+@container apex (max-width: 250px) {
+  .apex-board .apx-option-hero { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .apex-board .apx-stock-ltp { grid-column: 1 / -1; border-inline-start: 0; padding-inline-start: 0; }
+}
