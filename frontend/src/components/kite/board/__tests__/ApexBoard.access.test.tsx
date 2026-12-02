@@ -76,7 +76,8 @@ describe('Apex signals-first view',()=>{
     expect(screen.getAllByRole('article',{name:'TEST CE'})).toHaveLength(1);
     expect(screen.getByText('11.50')).not.toBeVisible();
     expect(screen.getByText('100.2')).toBeVisible();
-    expect(screen.getByText(/2026-12-29 · Lot 250/)).toBeVisible();
+    expect(screen.getByText('2026-12-29').closest('.apx-contract-expiry')).toBeVisible();
+    expect(screen.getByText('Lot quantity')).not.toBeVisible();
     expect(screen.getByText(/Frames: 10/)).not.toBeVisible();
     expect(screen.queryByText('T2')).toBeNull();
     expect(mocks.post).not.toHaveBeenCalled();
@@ -213,7 +214,9 @@ describe('Apex signals-first view',()=>{
     expect(symbolLine).toHaveTextContent('TEST');
     expect(symbolLine).toHaveTextContent('101.1');
     expect(screen.getAllByText('Current stock price (LTP)')).toHaveLength(1);
-    expect(screen.getByText('Stock price at signal').closest('.apx-contract')).toBe(symbolLine?.parentElement);
+    expect(screen.getByText('Stock price at signal')).not.toBeVisible();
+    expect(screen.getByText('Stock price at signal').closest('.apx-expanded-content')).not.toBeNull();
+    expect(symbolLine?.parentElement?.querySelector('.apx-strike')).toHaveTextContent('100 CE');
     expect(screen.getByText('Option price at signal').nextElementSibling?.textContent).toBe('10.45');
     expect(screen.getByText('Current option price (LTP)').nextElementSibling).toHaveTextContent('11.45');
     expect(screen.getByLabelText('Option points from entry').parentElement).toBe(screen.getByText('Current option price (LTP)').nextElementSibling);
@@ -237,6 +240,10 @@ describe('Apex signals-first view',()=>{
     expect(signalMove).not.toBeVisible();
     fireEvent.click(screen.getByText('Details'));
     await waitFor(()=>expect(signalMove).toBeVisible());
+    expect(screen.getByText('Stock price at signal')).toBeVisible();
+    expect(screen.getByText('Stock price at signal').nextElementSibling).toHaveTextContent('100.1');
+    expect(screen.getByText('Option price at signal')).toBeVisible();
+    expect(screen.getByText('Lot quantity')).toBeVisible();
     expect(mocks.post).not.toHaveBeenCalled();
     client.clear();
   });
