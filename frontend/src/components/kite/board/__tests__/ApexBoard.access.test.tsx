@@ -8,7 +8,7 @@ const mocks=vi.hoisted(()=>({get:vi.fn(),post:vi.fn()}));
 vi.mock('../../../../utils/api',()=>({api:mocks}));
 const fixture={phase:'READY',mode:'SIGNALS',account_scope:'fixture',session_date:'2026-11-30',market_phase:'continuous',capture:null,data:null,reason:null,live_execution:false};
 const signal={signal_id:'record-1',symbol:'TEST CE',underlying:'TEST',token:10,side:'CE',strike:'100',expiry:'2026-12-29',lot_size:250,entry:'10.50',target:'11.50',stop:'9.50',velocity:'0.8',spread:'0.25',sequence:5,timestamp_ms:1796028000000,spot_at_signal:'100.1',option_ltp:'10.45'};
-function mockData(status:Record<string,unknown>={...fixture},rows:typeof signal[]=[], historical:typeof signal[]=[]){
+function mockData(status:Record<string,unknown>={...fixture},rows:typeof signal[]=[], historical:(typeof signal & {last_observed_option_ltp?:string})[]=[]){
   mocks.get.mockImplementation(async(path:string)=>{
     if(path.endsWith('/settings'))return {account_scope:'fixture',preferences:{enabled:false,minimum:1000},effective:null};
     if(path.endsWith('/history/sessions'))return {account_scope:'fixture',session_date:'2026-11-30',state:'RECORDED',calendar_state:'VERIFIED',sessions:['2026-11-30','2026-11-27','2026-11-26','2026-11-25','2026-11-23','2026-11-20'].map((session_date,i)=>({session_date,total:i===0?rows.length:i===1?historical.length:0,coverage_state:i===1?'OBSERVED_FRAMES':'UNKNOWN'}))};
