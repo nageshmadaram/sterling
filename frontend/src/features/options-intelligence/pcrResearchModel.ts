@@ -1,9 +1,9 @@
-import type {ResearchOptionChain} from '../../hooks/useKiteResearchOptionChain';
+import type {PcrSourceSnapshot} from './pcrDataContract';
 
-type Leg = {symbol:string; oi:number; premium:number|null; iv:number|null};
+type Leg = {symbol:string; oi:number; premium:number|null; iv:number|null; volume:number|null; quoteTime:number|null; bid:number|null; ask:number|null};
 type Row = {strike:number; call:Leg; put:Leg};
 export type PcrObservation = {
-  account:string; venue:string; underlying:string; expiry:string;
+  provider:PcrSourceSnapshot['provider']; account:string; venue:string; underlying:string; expiry:string;
   sourceTime:number; spot:number|null; rows:Row[];
 };
 const finitePositive=(x:unknown):x is number=>typeof x==='number'&&Number.isFinite(x)&&x>0;
@@ -12,19 +12,20 @@ function leg(value:unknown):Leg|null {
   if(!value||typeof value!=='object')return null;
   const x=value as Record<string,unknown>;
   if(typeof x.symbol!=='string'||!x.symbol.trim()||!Number.isSafeInteger(x.oi)||!nonnegative(x.oi))return null;
-  return {symbol:x.symbol,oi:x.oi,premium:finitePositive(x.ltp)?x.ltp:null,iv:finitePositive(x.iv)?x.iv:null};
+  const twoSided=finitePositive(x.bid)&&finitePositive(x.ask)&&x.bid<=x.ask;
+  return {symbol:x.symbol,oi:x.oi,premium:finitePositive(x.ltp)?x.ltp:null,iv:finitePositive(x.iv)?x.iv:null,
+    volume:nonnegative(x.volume)&&Number.isSafeInteger(x.volume)?x.volume:null,
+    quoteTime:finitePositive(x.quote_timestamp_ms)&&Number.isSafeInteger(x.quote_timestamp_ms)?x.quote_timestamp_ms:null,
+    bid:twoSided&&finitePositive(x.bid)?x.bid:null,ask:twoSided&&finitePositive(x.ask)?x.ask:null};
 }
 /** Called only with the parent pane's admitted account/venue/source-time snapshot.
  * Oldest quote time is a coverage bound, not synchronized per-leg time.
  */
-export function observePcr(chain:ResearchOptionChain|undefined,expiry:string):PcrObservation|null {
-  if(!chain||!expiry||!Number.isSafeInteger(chain.oldest_quote_timestamp_ms)||
-    !finitePositive(chain.oldest_quote_timestamp_ms)||!chain.account_id||
-    !['NFO','BFO'].includes(chain.option_exchange)||chain.research_adapter_version!==1||
-    typeof chain.underlying!=='string'||!chain.underlying.trim()||
-    !Array.isArray(chain.expiries)||!chain.expiries.some(x=>x.date===expiry))return null;
-  const input=chain.chain?.[expiry];
-  if(!Array.isArray(input)||!input.length)return null;
+export function observePcr(snapshot:PcrSourceSnapshot|undefined):PcrObservation|null {
+  if(!snapshot||!snapshot.expiry||!snapshot.account||!snapshot.underlying||
+    !Number.isSafeInteger(snapshot.sourceTime)||!finitePositive(snapshot.sourceTime)||
+    !Array.isArray(snapshot.rows)||!snapshot.rows.length)return null;
+  const input=snapshot.rows;
   const strikes=new Set<number>(), symbols=new Set<string>(),rows:Row[]=[];
   for(const item of input){
     if(!item||!finitePositive(item.strike)||strikes.has(item.strike))return null;
@@ -33,8 +34,8 @@ export function observePcr(chain:ResearchOptionChain|undefined,expiry:string):Pc
     strikes.add(item.strike);symbols.add(call.symbol);symbols.add(put.symbol);
     rows.push({strike:item.strike,call,put});
   }
-  return {account:chain.account_id,venue:chain.option_exchange,underlying:chain.underlying,expiry,
-    sourceTime:chain.oldest_quote_timestamp_ms,spot:finitePositive(chain.spot)?chain.spot:null,
+  return {provider:snapshot.provider,account:snapshot.account,venue:snapshot.venue,underlying:snapshot.underlying,expiry:snapshot.expiry,
+    sourceTime:snapshot.sourceTime,spot:finitePositive(snapshot.spot)?snapshot.spot:null,
     rows:rows.sort((a,b)=>a.strike-b.strike)};
 }
 export function closestStrike(observation:PcrObservation):Row|null {
@@ -49,13 +50,18 @@ export function imbalance(put:number,call:number):number|null {
 }
 export function comparePcr(before:PcrObservation,after:PcrObservation){
   // Refuse changed contract universes rather than inventing additions from missing rows.
-  if(before.account!==after.account||before.venue!==after.venue||before.underlying!==after.underlying||
+  if(before.provider!==after.provider||before.account!==after.account||before.venue!==after.venue||before.underlying!==after.underlying||
     before.expiry!==after.expiry||after.sourceTime<=before.sourceTime||
     before.rows.length!==after.rows.length)return null;
   let callAdds=0,putAdds=0,callReductions=0,putReductions=0;
   for(let i=0;i<before.rows.length;i++){
     const a=before.rows[i],b=after.rows[i];
     if(a.strike!==b.strike||a.call.symbol!==b.call.symbol||a.put.symbol!==b.put.symbol)return null;
+    // Source quote time is not a separate OI update timestamp.
+    for(const side of ['call','put'] as const){
+      const prior=a[side].quoteTime,next=b[side].quoteTime;
+      if(prior!==null&&next!==null&&(next<prior||(next===prior&&a[side].oi!==b[side].oi)))return null;
+    }
     const dc=b.call.oi-a.call.oi,dp=b.put.oi-a.put.oi;
     callAdds+=Math.max(dc,0);putAdds+=Math.max(dp,0);
     callReductions+=Math.max(-dc,0);putReductions+=Math.max(-dp,0);

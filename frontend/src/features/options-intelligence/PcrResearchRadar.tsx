@@ -1,6 +1,8 @@
 import {useMemo,useState} from 'react';
 import type {ResearchOptionChain} from '../../hooks/useKiteResearchOptionChain';
 import {closestStrike,comparePcr,observePcr,type PcrObservation} from './pcrResearchModel';
+import {adaptKitePcr} from './kitePcrAdapter';
+import {PcrDataCoverage} from './PcrDataCoverage';
 import './pcrResearchRadar.css';
 
 const modes=['All','Scalp','Intraday','BTST','Expiry','Dual'] as const;
@@ -11,8 +13,10 @@ const time=(n:number)=>new Date(n).toLocaleString('en-IN',{timeZone:'Asia/Kolkat
 
 export function PcrResearchRadar({chain,expiry,marketDate}:{chain?:ResearchOptionChain;expiry:string;marketDate:string}){
   const [mode,setMode]=useState<Mode>('All');
+  const [tab,setTab]=useState<'signals'|'coverage'>('signals');
   const [baseline,setBaseline]=useState<PcrObservation|null>(null);
-  const observation=useMemo(()=>observePcr(chain,expiry),[chain,expiry]);
+  const snapshot=useMemo(()=>adaptKitePcr(chain,expiry),[chain,expiry]);
+  const observation=useMemo(()=>observePcr(snapshot),[snapshot]);
   const comparison=baseline&&observation?comparePcr(baseline,observation):null;
   const near=observation?closestStrike(observation):null;
   // Do not carry a prior observation onto an expired or unavailable chain.
@@ -27,6 +31,8 @@ export function PcrResearchRadar({chain,expiry,marketDate}:{chain?:ResearchOptio
   ]:[];
   return <section className="pcr-radar" aria-label="PCR opportunity radar">
     <header><div><h3>Opportunity radar</h3><p>Research only · selected underlying and expiry</p></div><span className="pcr-radar-count">0 qualified</span></header>
+    <nav aria-label="PCR workspace views"><button type="button" aria-pressed={tab==='signals'} onClick={()=>setTab('signals')}>Signals</button><button type="button" aria-pressed={tab==='coverage'} onClick={()=>setTab('coverage')}>Data coverage</button></nav>
+    {tab==='coverage'?<PcrDataCoverage snapshot={snapshot}/>:<>
     <nav aria-label="PCR signal horizons">{modes.map(item=><button key={item} type="button" aria-pressed={mode===item} onClick={()=>setMode(item)}>{item}</button>)}</nav>
     <p role="status" className="pcr-radar-status">No validated {mode==='All'?'PCR':mode} signals. Entry, stop and target require executable quotes and independently validated evidence.</p>
     {eligible&&observation?<><div className="pcr-radar-capture">
@@ -53,8 +59,9 @@ export function PcrResearchRadar({chain,expiry,marketDate}:{chain?:ResearchOptio
     {(mode==='All'||mode==='Dual')&&showDual&&near&&<details className="pcr-radar-card"><summary>
       <div className="pcr-radar-top"><strong>{observation.underlying} <small>{money(observation.spot)}</small></strong><time>{time(observation.sourceTime)}</time></div>
       <div className="pcr-radar-main"><div><strong>{near.strike} CE + PE</strong><small>{expiry} · Dual premium observation</small></div><div><strong>{near.call.premium!==null&&near.put.premium!==null?money(near.call.premium+near.put.premium):'Unavailable'}</strong><small>Sum of reported LTPs</small></div></div>
-    </summary><dl><div><dt>CE LTP</dt><dd>{money(near.call.premium)}</dd></div><div><dt>PE LTP</dt><dd>{money(near.put.premium)}</dd></div></dl><p>Per-leg times and executable bids/asks are not attested. This sum is not a synchronized tradable basket value, entry, target or profit.</p></details>}
+    </summary><dl><div><dt>CE LTP</dt><dd>{money(near.call.premium)}</dd></div><div><dt>PE LTP</dt><dd>{money(near.put.premium)}</dd></div></dl><p>This reported LTP sum is not a synchronized tradable basket value, entry, target or profit. Two-sided quotes, size and synchronization must qualify separately.</p></details>}
     {mode==='Dual'&&!showDual&&<p>Dual premium observation is limited to selected NIFTY or SENSEX expiry-day research.</p>}
     </>:<p>Verified current option observation unavailable. No synthetic data.</p>}
+    </>}
   </section>;
 }

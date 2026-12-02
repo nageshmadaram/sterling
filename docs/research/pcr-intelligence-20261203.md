@@ -17,3 +17,6 @@ Scope: original six-point PCR approach; no book-derived models. Existing Extende
 6. Run TypeScript, unit, account/venue/entitlement regression, mobile browser tests, historical/shadow validation, independent review. Keep live entry blocked.
 
 This is a first increment, not completed strategy implementation or release.
+
+## Data coverage increment
+Kite only. Canonical single-source read contract with explicit provider and account/venue identity. No provider mixing, fallback or order actions. Actual field coverage is computed from the admitted selected snapshot, not from published API capability. Expose validated bid/ask prices in research-only endpoint. Volume and per-leg quote timestamps were already emitted by backend; frontend now declares them. Kite raw IV is absent; existing enrichment requires positive IV, so no IV/Greeks readiness claim. TrueData already has separate credentials, diagnostics, tick/history storage and stream services; future PCR integration requires verified subscription scope, contract/unit mapping, permission for intended use and actual feed evidence. Do not treat TrueData login or historic fallback as live readiness. FYERS/Dhan/Upstox remain inactive in PCR. No automatic subscription or account changes.

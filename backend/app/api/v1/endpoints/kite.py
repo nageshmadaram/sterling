@@ -1469,7 +1469,18 @@ async def _option_chain_payload(underlying: str, user: UserContext, *, research:
             "symbol": o.instrument_name,
         }
         if research:
-            leg.update(volume=o.volume_24h if o.volume_24h >= 0 else None, quote_timestamp_ms=o.last_updated_ms)
+            # Expose only observed, valid two-sided prices in the read-only
+            # research contract. Zero/missing/crossed depth is not executable.
+            valid_book = (
+                isfinite(o.bid) and isfinite(o.ask)
+                and 0 < o.bid <= o.ask
+            )
+            leg.update(
+                volume=o.volume_24h if isfinite(o.volume_24h) and o.volume_24h >= 0 else None,
+                quote_timestamp_ms=o.last_updated_ms,
+                bid=o.bid if valid_book else None,
+                ask=o.ask if valid_book else None,
+            )
         strikes = by_expiry.setdefault(o.expiry_date, {})
         row = strikes.setdefault(o.strike, {"strike": o.strike, "call": None, "put": None})
         row["call" if o.option_type == "call" else "put"] = leg

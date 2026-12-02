@@ -1,0 +1,49 @@
+import type {PcrSourceSnapshot,PcrInputLeg} from './pcrDataContract';
+import {analyzeVisibleChain} from './model';
+
+type Origin='API'|'Instrument master'|'Calculated'|'Inferred'|'Unavailable';
+type State='Received'|'Partial'|'Missing'|'Not checked'|'Calculated'|'Not implemented'|'Not exposed'|'Unavailable';
+export type CoverageRow={field:string;origin:Origin;status:State;detail:string};
+const positive=(x:unknown):x is number=>typeof x==='number'&&Number.isFinite(x)&&x>0;
+const finite=(x:unknown):x is number=>typeof x==='number'&&Number.isFinite(x);
+const count=(x:unknown)=>typeof x==='number'&&Number.isSafeInteger(x)&&x>=0;
+export function pcrCoverage(s:PcrSourceSnapshot|undefined):CoverageRow[]{
+  const rows=Array.isArray(s?.rows)?s.rows:[];
+  const legs=rows.flatMap(row=>[row?.call,row?.put]);
+  const field=(name:string,origin:Origin,valid:(x:PcrInputLeg)=>boolean,detail:string):CoverageRow=>{
+    const received=legs.filter(x=>x&&valid(x)).length;
+    return {field:name,origin,status:!s?'Not checked':!received?'Missing':received===legs.length?'Received':'Partial',
+      detail:(s?received+'/'+legs.length+' returned strike legs. ':'')+detail};
+  };
+  const staticRow=(name:string,origin:Origin,status:State,detail:string):CoverageRow=>({field:name,origin,status,detail});
+  const verifiedRows=rows.map(row=>({strike:row.strike,
+    call:count(row.call?.oi)?{oi:row.call!.oi as number}:null,put:count(row.put?.oi)?{oi:row.put!.oi as number}:null}));
+  const metrics=s?analyzeVisibleChain(verifiedRows):null;
+  const volumeComplete=legs.length>0&&legs.every(x=>x&&count(x.volume));
+  return [
+    staticRow('Underlying price','API',!s?'Not checked':positive(s.spot)?'Received':'Missing','Spot timestamp is not independently supplied in this snapshot.'),
+    field('Option LTP','API',x=>positive(x.ltp),'Last trade price; not a fill price.'),
+    field('Open interest (OI)','API',x=>count(x.oi),'Reported outstanding quantity, not signed seller positions.'),
+    field('Session volume','API',x=>count(x.volume),'Cumulative volume; zero is valid.'),
+    field('Option quote timestamp','API',x=>positive(x.quote_timestamp_ms)&&Number.isSafeInteger(x.quote_timestamp_ms),'Quote time, not an independent OI-update time.'),
+    field('Best bid / ask','API',x=>positive(x.bid)&&positive(x.ask)&&x.bid<=x.ask,'Observed two-sided quote; depth size and fill are not certified.'),
+    staticRow('Five-level market depth','API','Not exposed','Kite full quotes support depth; research payload does not expose it.'),
+    staticRow('OHLC / OHLCV','API','Not exposed','Quote and historical endpoints exist; not in selected chain payload.'),
+    staticRow('Strike / expiry','Instrument master',!s?'Not checked':rows.length&&rows.every(x=>positive(x.strike))?'Received':'Missing','Selected returned contracts only; no full-market coverage claim.'),
+    staticRow('Lot size / tick size','Instrument master','Not exposed','Required before quantity, rounding or cost qualification.'),
+    field('Implied volatility (IV)',s?.ivOrigin==='provider'?'API':'Calculated',x=>positive(x.iv),'Kite raw quote lacks IV. Current adapter may return zero for unavailable IV; zero is not accepted.'),
+    field('Delta / gamma / theta / vega',s?.ivOrigin==='provider'?'API':'Calculated',x=>[x.delta,x.gamma,x.theta,x.vega].every(finite)&&positive(x.iv),'All four fields must be present; model validity not certified.'),
+    staticRow('Total OI PCR','Calculated',!s?'Not checked':metrics?.pcr!=null?'Calculated':'Missing',metrics?.pcr!=null?metrics.pcr.toFixed(3)+' · returned strikes only':'Needs complete CE/PE OI and nonzero CE denominator.'),
+    staticRow('Volume PCR','Calculated',!s?'Not checked':volumeComplete?'Not implemented':'Missing','Requires complete volume and nonzero CE denominator; session volume, not classified opening trades.'),
+    staticRow('Fresh OI / reductions','Calculated','Not checked','Use a newer same-provider, same-contract comparison in Signals.'),
+    staticRow('OI walls / max pain','Calculated',!s?'Not checked':metrics?.maxPainVisible!=null?'Calculated':'Missing',metrics?.maxPainVisible!=null?'Visible max pain '+metrics.maxPainVisible+'; returned strikes only.':'Needs complete observed OI.'),
+    staticRow('PCR velocity / migration','Calculated','Not implemented','Needs multiple ordered snapshots with stable contract coverage.'),
+    staticRow('Price action / futures correlation','Calculated','Not exposed','Requires synchronized spot/futures observations and historical windows.'),
+    staticRow('Combined CE+PE executable value','Calculated','Not implemented','Requires synchronized valid quotes, size and risk/cost inputs; LTP sum is not executable.'),
+    staticRow('Positioning stress','Inferred','Not implemented','Research hypothesis only; seller identity and hedges unknown.'),
+    staticRow('Expired option history / depth archive','API','Not checked','Audit existing archives and provider entitlements separately.'),
+    staticRow('Live stream / subscription entitlement','API','Not checked','REST quote reception does not certify WebSocket subscription, permission, latency or continuity.'),
+    staticRow('Actual seller entry / dealer hedge','Unavailable','Unavailable','Cannot establish from public aggregate chain data.'),
+    staticRow('Net expectancy / target probability','Calculated','Not implemented','Requires validated outcomes, costs, realistic fills and out-of-sample tests.'),
+  ];
+}
