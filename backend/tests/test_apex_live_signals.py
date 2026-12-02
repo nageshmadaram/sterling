@@ -42,7 +42,7 @@ def test_real_quote_frames_generate_signal_without_capital_or_journal():
     assert d["signals"]==d["recent_signals"]
 
 
-def test_expired_disconnected_and_wrong_epoch_are_not_current_signals():
+def test_obsolete_epoch_frame_is_discarded_and_real_disconnect_clears_signals():
     e=engine()
     now=feed(e)
     # A packet from another epoch is discarded, not a stream transition.
@@ -168,6 +168,12 @@ def test_emitted_signal_history_survives_reset_and_is_scoped(monkeypatch, tmp_pa
     now = feed(e)
     row = e.snapshot(now,True)["signals"][0]
     assert store.record(scope, day, row) == row["signal_id"]
+    import pytest
+    # A mismatched identity must not silently add a second emission.
+    with pytest.raises(ValueError, match="immutable emission"):
+        store.record(scope, day, {**row, "entry":"999"})
+    with pytest.raises(ValueError, match="immutable emission"):
+        store.record(scope, day, {**row, "signal_id":"incorrect"})
     e.reset()
     del e
     records,total = store.read(scope, day)
