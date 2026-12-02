@@ -186,6 +186,32 @@ describe('Apex signals-first view',()=>{
     expect(mocks.post).not.toHaveBeenCalled();
     client.clear();
   });
+  it('preserves signal-time prices and displays current paired stock and option LTP separately',async()=>{
+    const live={...signal,spot_ltp:'101.1',option_ltp:'11.45',last_observed_option_ltp:'11.45',last_quote_ms:1796028001000,spot_paired_quote_ms:1796028001000,option_bid:'11.40'};
+    mockData({...fixture,phase:'RUNNING',capture:{connected:true},data:{signals:[live],recent_signals:[],generated:1,frames:10,rejected:0,contracts:1,stocks:1}},[signal]);
+    const client=board();
+    await screen.findByText('Current stock price (LTP)');
+    expect(screen.getByText('Stock price at signal').nextElementSibling?.textContent).toBe('100.1');
+    expect(screen.getByText('Current stock price (LTP)').nextElementSibling?.textContent).toBe('101.1');
+    expect(screen.getByText('Option price at signal').nextElementSibling?.textContent).toBe('10.45');
+    expect(screen.getByText('Current option price (LTP)').nextElementSibling?.textContent).toBe('11.45');
+    expect(screen.getByText('Current option bid').nextElementSibling?.textContent).toBe('11.40');
+    expect(screen.getByText('+1.00 (+9.57%)')).toBeVisible();
+    expect(mocks.post).not.toHaveBeenCalled();
+    client.clear();
+  });
+  it('keeps recorded prices separate and does not present disconnected quotes as current',async()=>{
+    const row={...signal,spot_ltp:'999',last_observed_option_ltp:'12.34',last_quote_ms:1796028001000};
+    mockData({...fixture,phase:'STOPPED'},[row]);
+    const client=board();
+    await screen.findByText('Current stock price (LTP)');
+    expect(screen.getByText('Current stock price (LTP)').nextElementSibling?.textContent).toBe('—');
+    expect(screen.getByText('Current option price (LTP)').nextElementSibling?.textContent).toBe('—');
+    expect(screen.getByText(/Last recorded option LTP: 12.34/)).toBeVisible();
+    expect(screen.queryByText('999')).toBeNull();
+    expect(mocks.post).not.toHaveBeenCalled();
+    client.clear();
+  });
   it('requires a valid session rather than an administrator role',async()=>{
     mocks.get.mockRejectedValue(Object.assign(new Error('Sign in required'),{status:401}));
     const client=board();
