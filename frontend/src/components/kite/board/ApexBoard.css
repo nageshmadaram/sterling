@@ -146,16 +146,17 @@
 }
 
 /* LTP is the primary reading; signal-time references stay quiet and aligned. */
-.apex-board .apx-option-hero, .apex-board .apx-stock-row { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 10px; align-items: baseline; }
+.apex-board .apx-option-hero, .apex-board .apx-stock-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); gap: 12px; align-items: start; }
 .apex-board .apx-option-hero > div, .apex-board .apx-stock-row > div { min-width: 0; }
 .apex-board .apx-option-hero dt, .apex-board .apx-stock-row dt { font-size: 11px; color: var(--apx-muted); line-height: 1.35; }
 .apex-board .apx-option-hero dd, .apex-board .apx-stock-row dd { margin-top: 3px; font-size: 14px; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.apex-board .apx-hero-primary .apx-current-value > span:first-child { font-size: 27px; line-height: 1.12; font-weight: 750; letter-spacing: -.035em; }
-.apex-board .apx-hero-reference { text-align: end; }
-.apex-board .apx-hero-reference dd { font-size: 16px; color: var(--apx-muted); }
-.apex-board .apx-stock-row { grid-template-columns: repeat(2,minmax(0,1fr)); padding-top: 5px; }
-.apex-board .apx-stock-row > div:last-child { text-align: end; }
-.apex-board .apx-stock-row dd { font-size: 15px; }
+.apex-board .apx-hero-primary .apx-current-value > span:first-child { font-size: 28px; line-height: 1.15; font-weight: 750; letter-spacing: -.035em; }
+.apex-board .apx-hero-primary { padding-inline-start: 12px; border-inline-start: 1px solid var(--apx-line); }
+.apex-board .apx-entry-anchor dt { color: var(--apx-accent); font-weight: 650; letter-spacing: .025em; }
+.apex-board .apx-entry-anchor dd { color: var(--apx-accent); font-size: 25px; line-height: 1.15; font-weight: 750; letter-spacing: -.025em; }
+.apex-board .apx-stock-row { grid-template-columns: repeat(2,minmax(0,1fr)); padding-top: 8px; border-top: 1px solid var(--apx-line); }
+.apex-board .apx-stock-row dd { font-size: 14px; }
+.apex-board .apx-stock-row > div:first-child dd { color: var(--apx-muted); }
 .apex-board .apx-quote-note { font-size: 11px; color: var(--apx-muted); overflow-wrap: anywhere; }
 .apex-board .apx-target-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
 .apex-board .apx-targets { margin-top: 2px; }
@@ -164,8 +165,8 @@
 .apex-board[data-density="compact"] .apx-hero-primary .apx-current-value > span:first-child { font-size: 23px; }
 .apex-board[data-density="compact"] .apx-stock-row { padding-top: 2px; }
 @container apex (max-width: 250px) {
-  .apex-board .apx-option-hero { grid-template-columns: minmax(0,1fr); gap: 5px; }
-  .apex-board .apx-hero-reference { text-align: start; }
+  .apex-board .apx-option-hero { grid-template-columns: minmax(0,1fr); gap: 8px; }
+  .apex-board .apx-hero-primary { border-inline-start: 0; padding-inline-start: 0; }
 }
 
 /* Observation tracks report only recorded target hits; no estimated fill/progress. */
@@ -194,11 +195,36 @@
   .apex-board .apx-segment button[aria-pressed="true"] { border-bottom-color: Highlight; }
 }
 
-/* Entry is the fixed price reference, distinct from live premium movement. */
-.apex-board .apx-trade-levels [data-kind="entry"] { border-inline-start: 2px solid var(--apx-accent); padding-inline-start: 8px; }
-.apex-board .apx-trade-levels [data-kind="entry"] dt { color: var(--apx-accent); font-weight: 650; }
-.apex-board .apx-trade-levels [data-kind="entry"] dd { font-size: 18px; font-weight: 750; line-height: 1.2; }
-.apex-board[data-density="compact"] .apx-trade-levels [data-kind="entry"] dd { font-size: 16px; }
-@media (forced-colors: active) {
-  .apex-board .apx-trade-levels [data-kind="entry"] { border-inline-start-color: Highlight; }
+/* Decision-first signal layout: one entry/LTP anchor, secondary levels, targets, stock context. */
+.apex-board .apx-price-board { padding-block: 7px 4px; }
+.apex-board .apx-option-hero { align-items: stretch; }
+.apex-board .apx-entry-anchor, .apex-board .apx-hero-primary { display: grid; align-content: start; gap: 2px; }
+.apex-board .apx-entry-delta { white-space: normal; gap: 2px 4px; }
+.apex-board .apx-entry-delta > span { white-space: nowrap; }
+.apex-board .apx-trade-levels { grid-template-columns: repeat(auto-fit,minmax(min(100%,84px),1fr)); gap: 8px 12px; }
+.apex-board .apx-trade-levels .apx-field dd { font-size: 15px; line-height: 1.3; }
+.apex-board .apx-trade-levels .apx-field[data-kind="stop"] dt { color: var(--apx-danger); }
+.apex-board .apx-target-line { border-top: none; padding-block: 8px 3px; }
+.apex-board .apx-target-track { height: 4px; margin-bottom: 3px; }
+.apex-board .apx-target[data-observation="not-observed"] strong { color: var(--apx-muted); }
+.apex-board .apx-card[data-entry-window="true"] { border-inline-start: 0; padding-inline-start: 0; }
+.apex-board .apx-card[data-entry-window="true"] .apx-contract strong { color: var(--apx-text); }
+.apex-board .apx-card-top { align-items: start; }
+.apex-board .apx-card { gap: 8px; padding-block: 16px; }
+.apex-board .apx-card-footer { margin-top: -3px; }
+.apex-board[data-density="compact"] .apx-card { gap: 5px; padding-block: 11px; }
+.apex-board[data-density="compact"] .apx-entry-anchor dd { font-size: 21px; }
+.apex-board[data-density="compact"] .apx-price-board { padding-block: 3px; }
+.apex-board[data-density="compact"] .apx-trade-levels .apx-field dd { font-size: 13px; }
+.apex-board[data-density="compact"] .apx-stock-row { padding-top: 5px; }
+.apex-board[data-density="compact"] .apx-target-line { padding-block: 3px; }
+@container apex (max-width: 340px) {
+  .apex-board .apx-option-hero { gap: 8px; }
+  .apex-board .apx-hero-primary { padding-inline-start: 8px; }
+  .apex-board .apx-entry-anchor dd { font-size: 23px; }
+  .apex-board .apx-hero-primary .apx-current-value > span:first-child { font-size: 25px; }
+  .apex-board .apx-trade-levels { grid-template-columns: repeat(auto-fit,minmax(min(100%,70px),1fr)); gap: 6px 8px; }
+}
+@container apex (max-width: 250px) {
+  .apex-board .apx-hero-primary { padding-inline-start: 0; }
 }
