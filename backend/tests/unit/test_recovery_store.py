@@ -31,6 +31,7 @@ def test_import_preserves_source_and_requires_exact_restored_bytes(tmp_path, mon
     snapshot_id = "a" * 64
     proof_paths = []
     monkeypatch.setattr(store, "_encrypted_scratch", store._private)
+    monkeypatch.setattr(store, "_require_capacity", lambda *a, **k: None)
     monkeypatch.setattr(store, "_proof", lambda path, work: proof_paths.append(path))
 
     def restic(repository, password_file, *args):
@@ -224,7 +225,8 @@ def test_discovery_rejects_dangling_optional_symlink(discovery):
 
 
 @pytest.mark.parametrize("fail_final", [False, True])
-def test_fresh_capture_receipt_requires_final_proof(tmp_path, monkeypatch, fail_final):
+@pytest.mark.parametrize("split_proof", [False, True])
+def test_fresh_capture_receipt_requires_final_proof(tmp_path, monkeypatch, fail_final, split_proof):
     from types import SimpleNamespace
     from app.core import backup_manifest, backup_coverage, state_paths
 
@@ -237,6 +239,13 @@ def test_fresh_capture_receipt_requires_final_proof(tmp_path, monkeypatch, fail_
     monkeypatch.setattr(backup_coverage, "resolve_artifacts", lambda root: ())
     monkeypatch.setattr(store, "_capture_databases", lambda root: (database,))
     monkeypatch.setattr(store, "_encrypted_scratch", store._private)
+    monkeypatch.setattr(store, "_require_capacity", lambda *a, **k: None)
+    monkeypatch.delenv("STERLING_RECOVERY_PROOF_SCRATCH", raising=False)
+    proof_root = scratch
+    if split_proof:
+        proof_root = tmp_path / "proof-volume"
+        proof_root.mkdir(mode=0o700)
+        monkeypatch.setenv("STERLING_RECOVERY_PROOF_SCRATCH", str(proof_root))
     manifest = SimpleNamespace(row_counts={database.name: {}})
     receipts = []
     phases = []
@@ -267,6 +276,8 @@ def test_fresh_capture_receipt_requires_final_proof(tmp_path, monkeypatch, fail_
 
     def proof(path, work):
         proof_paths.append(path)
+        assert proof_root in work.parents
+        assert proof_root in path.parents
         if fail_final:
             raise RuntimeError("integrity failure")
 
@@ -290,3 +301,49 @@ def test_fresh_capture_receipt_requires_final_proof(tmp_path, monkeypatch, fail_
     assert len(proof_paths) == 1
     assert "restored database and release integrity proof" in " ".join(phases)
     assert "historical source restore proof" not in " ".join(phases)
+
+
+def test_capacity_combines_allocations_on_same_filesystem(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    a=tmp_path/"capture"
+    b=tmp_path/"proof"
+    a.mkdir()
+    b.mkdir()
+    monkeypatch.setattr(store.shutil,"disk_usage",lambda p:SimpleNamespace(free=100))
+    with pytest.raises(RuntimeError,match="RECOVERY_CAPACITY"):
+        store._require_capacity(((a,50),(b,45)),reserve=10)
+    store._require_capacity(((a,40),(b,45)),reserve=10)
+
+
+def test_insufficient_capacity_never_creates_staging(tmp_path,monkeypatch):
+    from types import SimpleNamespace
+    from app.core import backup_coverage,state_paths,backup_manifest
+    _,repo,scratch,password=_setup(tmp_path)
+    state=tmp_path/"state"
+    state.mkdir()
+    database=state/"sterling_paper.db"
+    database.write_bytes(b"data")
+    monkeypatch.setattr(state_paths,"state_root",lambda:state)
+    monkeypatch.setattr(backup_coverage,"resolve_artifacts",lambda root:())
+    monkeypatch.setattr(store,"_capture_databases",lambda root:(database,))
+    monkeypatch.setattr(store,"_encrypted_scratch",store._private)
+    monkeypatch.delenv("STERLING_RECOVERY_PROOF_SCRATCH",raising=False)
+    monkeypatch.setattr(store.shutil,"disk_usage",lambda p:SimpleNamespace(free=0))
+    def forbidden(**kw):
+        pytest.fail("capture must not begin without reserve")
+    monkeypatch.setattr(backup_manifest,"create_full_backup",forbidden)
+    with pytest.raises(RuntimeError,match="RECOVERY_CAPACITY"):
+        store.capture_snapshot(repo,scratch,password)
+    assert not list(scratch.glob("sterling-capture-*"))
+
+
+def test_proof_scratch_rejects_overlap(tmp_path,monkeypatch):
+    _,repo,scratch,password=_setup(tmp_path)
+    state=tmp_path/"state"
+    state.mkdir()
+    nested=scratch/"proof"
+    nested.mkdir(mode=0o700)
+    monkeypatch.setattr(store,"_encrypted_scratch",store._private)
+    monkeypatch.setenv("STERLING_RECOVERY_PROOF_SCRATCH",str(nested))
+    with pytest.raises(ValueError,match="overlap"):
+        store._proof_scratch(repo,scratch,state,password)

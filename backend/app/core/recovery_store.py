@@ -17,7 +17,7 @@ import stat
 import subprocess
 import tempfile
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, ExitStack
 from datetime import datetime, timezone
 
 from app.core.backup_manifest import prove_restore, render_restore_proof
@@ -173,6 +173,10 @@ def _import_snapshot(source: Path, repository: Path, scratch: Path,
         raise ValueError("Restic format v2 required for compression")
     _phase(progress, "source inventory", started)
     before = _inventory(source)
+    logical = sum(size for _, size, _ in before.values())
+    # This private work directory shares its underlying filesystem with any
+    # sibling capture or repository directory. Recheck after actual Restic growth.
+    _require_capacity(((scratch, 2*logical), (repository, logical)), reserve=512*1024**2)
     if not fresh_capture:
         _phase(progress, "historical source restore proof", started)
         _proof(source, scratch)
@@ -194,6 +198,7 @@ def _import_snapshot(source: Path, repository: Path, scratch: Path,
     snapshot_id = snapshots[0]["id"]
     if snapshots[0].get("paths") != [str(source)]:
         raise RuntimeError("Unexpected Restic source path")
+    _require_capacity(((scratch, 2*logical),), reserve=512*1024**2)
     _phase(progress, "Restic isolated materialization", started)
     with tempfile.TemporaryDirectory(prefix="restore-", dir=scratch) as temp:
         _restic(repository, password_file, "restore", snapshot_id, "--target", temp)
@@ -278,6 +283,65 @@ def _capture_databases(state: Path) -> tuple[Path, ...]:
     return tuple(selected.values())
 
 
+# Reserve accounts for SQLite transient journals, manifests and filesystem overhead.
+# Estimates are deliberately conservative, not guarantees against concurrent growth.
+_SPACE_RESERVE = 1024**3
+
+
+def _proof_scratch(repository, scratch, state, password_file):
+    """Use an explicitly configured private encrypted verification directory."""
+    value = os.environ.get("STERLING_RECOVERY_PROOF_SCRATCH", "").strip()
+    proof = _directory(Path(value)) if value else scratch
+    _encrypted_scratch(proof)
+    _disjoint(repository, proof)
+    _disjoint(state, proof)
+    _credentials(password_file, state, repository, scratch, proof)
+    if proof != scratch:
+        _disjoint(scratch, proof)
+    return proof
+
+
+def _logical_estimate(state, databases):
+    from app.core.backup_coverage import ArtifactKind, resolve_artifacts
+    size = 0
+    for path in databases:
+        size += path.stat().st_size
+        for suffix in ("-wal", "-journal"):
+            sidecar = Path(str(path)+suffix)
+            if sidecar.exists():
+                size += sidecar.stat().st_size
+    for artifact, path in resolve_artifacts(state):
+        if path is None or not path.exists() or artifact.kind in (ArtifactKind.DATABASE, ArtifactKind.REFERENCED):
+            continue
+        if path.is_symlink():
+            raise ValueError("Symlinked recovery artifact")
+        if path.is_dir():
+            for member in path.rglob("*"):
+                if member.is_symlink():
+                    raise ValueError("Symlinked recovery artifact member")
+                if member.is_file():
+                    size += member.stat().st_size
+        else:
+            size += path.stat().st_size
+    return size
+
+
+def _require_capacity(requirements, *, reserve=_SPACE_RESERVE):
+    """Combine competing temporary allocations on the same filesystem."""
+    devices = {}
+    for path, size in requirements:
+        device = path.stat().st_dev
+        prior = devices.get(device, (path, 0))
+        devices[device] = (path, prior[1] + size)
+    for path, size in devices.values():
+        free = shutil.disk_usage(path).free
+        required = size + reserve
+        if free < required:
+            raise RuntimeError(
+                f"RECOVERY_CAPACITY: {path}: available={free} required={required}; "
+                "no new capture authorized")
+
+
 def capture_snapshot(repository: Path, scratch: Path, password_file: Path, *,
                      report_callback=None, required_db_name: str | None = None,
                      progress=None) -> dict:
@@ -304,7 +368,13 @@ def capture_snapshot(repository: Path, scratch: Path, password_file: Path, *,
         _disjoint(resolved, scratch)
         _disjoint(resolved, repository)
     password_file = _credentials(password_file, repository, scratch, state)
-    with capture_lock(scratch):
+    proof = _proof_scratch(repository, scratch, state, password_file)
+    for member in [*_capture_databases(state), *(p for _, p in resolve_artifacts(state) if p is not None)]:
+        _disjoint(member.resolve(strict=False), proof)
+    with ExitStack() as locks:
+        # Canonical path ordering prevents cross-configuration lock inversion.
+        for path in sorted({scratch, proof}):
+            locks.enter_context(capture_lock(path))
         # One failed capture blocks subsequent captures instead of filling storage.
         if any(scratch.glob("sterling-capture-*")):
             raise RuntimeError("Unresolved recovery staging exists; inspect it before retry")
@@ -312,6 +382,13 @@ def capture_snapshot(repository: Path, scratch: Path, password_file: Path, *,
         for member in databases:
             _disjoint(member.resolve(strict=True), scratch)
             _disjoint(member.resolve(strict=True), repository)
+        # Budget one capture, two isolated verification copies, and one
+        # conservative full repository increment (dedup savings not assumed).
+        estimate = _logical_estimate(state, databases)
+        _require_capacity(((scratch, estimate),))
+        _require_capacity(((scratch, estimate), (proof, 2*estimate), (repository, estimate)),
+                          reserve=512*1024**2)
+        _phase(progress, "capacity preflight passed", started)
         staging = Path(tempfile.mkdtemp(prefix="sterling-capture-", dir=scratch))
         try:
             _phase(progress, "SQLite online capture and manifest", started)
@@ -325,7 +402,7 @@ def capture_snapshot(repository: Path, scratch: Path, password_file: Path, *,
                     raise ValueError("Expected database basename")
                 if required_db_name not in backup.manifest.row_counts:
                     raise RuntimeError("Report source missing from verified snapshot")
-            with tempfile.TemporaryDirectory(prefix="sterling-verify-", dir=scratch) as work:
+            with tempfile.TemporaryDirectory(prefix="sterling-verify-", dir=proof) as work:
                 result = _import_snapshot(backup.directory, repository, Path(work),
                                           password_file, fresh_capture=True,
                                           progress=progress)
@@ -516,11 +593,18 @@ def latest_materialized_recovery():
         yield None
         return
     repository, scratch, password = configured
-    with capture_lock(scratch):
+    from app.core.state_paths import state_root
+    proof = _proof_scratch(repository, scratch, state_root().resolve(strict=True), password)
+    with ExitStack() as locks:
+        for path in sorted({scratch, proof}):
+            locks.enter_context(capture_lock(path))
         receipt = latest_receipt(repository)
+        logical = receipt.get("logical_bytes")
+        if type(logical) is int and logical > 0:
+            _require_capacity(((proof, 2*logical),))
         # Materialization remains bounded and is automatically cleaned after
         # checks; legacy originals and repository chunks are never removed.
-        with tempfile.TemporaryDirectory(prefix="sterling-check-", dir=scratch) as work:
+        with tempfile.TemporaryDirectory(prefix="sterling-check-", dir=proof) as work:
             result = materialize_snapshot(receipt["snapshot_id"], repository,
                                           Path(work), password, stamp_proof=True)
             path = Path(result["backup"])
