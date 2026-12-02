@@ -347,3 +347,78 @@ def test_proof_scratch_rejects_overlap(tmp_path,monkeypatch):
     monkeypatch.setenv("STERLING_RECOVERY_PROOF_SCRATCH",str(nested))
     with pytest.raises(ValueError,match="overlap"):
         store._proof_scratch(repo,scratch,state,password)
+
+
+@pytest.mark.parametrize("stats", [
+    {}, {"total_size": None}, {"total_size": 0}, {"total_size": -1},
+    {"total_size": True}, {"total_size": "1024"}, [],
+])
+def test_materialization_rejects_unknown_restore_size(tmp_path, monkeypatch, stats):
+    source, repo, scratch, password = _setup(tmp_path)
+    sid = "a" * 64
+    state = tmp_path / "state"
+    state.mkdir()
+    from app.core import state_paths
+    monkeypatch.setattr(state_paths, "state_root", lambda: state)
+    monkeypatch.setattr(store, "_encrypted_scratch", store._private)
+
+    def restic(repository, password_file, *args):
+        if args[0] == "snapshots":
+            return json.dumps([{"id": sid, "paths": [str(source)],
+                                "tags": ["sterling-recovery"]}])
+        if args[0] == "stats":
+            assert args == ("stats", "--mode", "restore-size", "--json", sid)
+            return json.dumps(stats)
+        raise AssertionError(args)
+
+    monkeypatch.setattr(store, "_restic", restic)
+    with pytest.raises(RuntimeError, match="RECOVERY_CAPACITY"):
+        store.materialize_snapshot(sid, repo, scratch, password)
+    assert not list(scratch.iterdir())
+
+
+@pytest.mark.parametrize("enough", [False, True])
+def test_materialization_reserves_restore_and_proof_space(tmp_path, monkeypatch, enough):
+    source, repo, scratch, password = _setup(tmp_path)
+    sid = "a" * 64
+    state = tmp_path / "state"
+    state.mkdir()
+    from app.core import state_paths
+    monkeypatch.setattr(state_paths, "state_root", lambda: state)
+    monkeypatch.setattr(store, "_encrypted_scratch", store._private)
+    calls = []
+    logical = 4096
+
+    def restic(repository, password_file, *args):
+        calls.append(args[0])
+        if args[0] == "snapshots":
+            return json.dumps([{"id": sid, "paths": [str(source)],
+                                "tags": ["sterling-recovery"]}])
+        if args[0] == "stats":
+            assert args == ("stats", "--mode", "restore-size", "--json", sid)
+            return json.dumps({"total_size": logical})
+        if args[0] == "restore":
+            shutil.copytree(source, Path(args[-1]) / source.relative_to("/"))
+            return ""
+        raise AssertionError(args)
+
+    def capacity(requirements):
+        calls.append("capacity")
+        assert requirements == ((scratch, 2 * logical),)
+        assert not list(scratch.iterdir())
+        if not enough:
+            raise RuntimeError("RECOVERY_CAPACITY: insufficient scratch")
+
+    monkeypatch.setattr(store, "_restic", restic)
+    monkeypatch.setattr(store, "_require_capacity", capacity)
+    monkeypatch.setattr(store, "_proof", lambda *args: calls.append("proof"))
+    if not enough:
+        with pytest.raises(RuntimeError, match="RECOVERY_CAPACITY"):
+            store.materialize_snapshot(sid, repo, scratch, password)
+        assert calls == ["snapshots", "stats", "capacity"]
+        assert not list(scratch.iterdir())
+    else:
+        result = store.materialize_snapshot(sid, repo, scratch, password)
+        assert result["restore_verified"] is True
+        assert result["snapshot_id"] == sid
+        assert calls == ["snapshots", "stats", "capacity", "restore", "proof"]

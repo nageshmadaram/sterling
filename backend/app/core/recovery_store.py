@@ -447,6 +447,16 @@ def materialize_snapshot(snapshot_id: str, repository: Path, scratch: Path,
     original = Path(paths[0])
     if not original.is_absolute() or ".." in original.parts or original == Path("/"):
         raise ValueError("Unsafe recovery snapshot source path")
+    # The mirror and manual callers reach this path without the capture
+    # preflight. Use the exact snapshot's logical restore size, not the
+    # compressed repository size. Materialization and application proof
+    # coexist on scratch; retain the existing recovery-space reserve.
+    stats = json.loads(_restic(repository, password_file, "stats",
+                               "--mode", "restore-size", "--json", snapshot_id))
+    logical = stats.get("total_size") if isinstance(stats, dict) else None
+    if type(logical) is not int or logical <= 0:
+        raise RuntimeError("RECOVERY_CAPACITY: snapshot restore size unavailable")
+    _require_capacity(((scratch, 2 * logical),))
     target = Path(tempfile.mkdtemp(prefix="sterling-materialized-", dir=scratch))
     try:
         _restic(repository, password_file, "restore", snapshot_id, "--target", str(target))
