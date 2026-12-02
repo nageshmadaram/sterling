@@ -70,11 +70,27 @@ fi
 bash scripts/enable_remote_ui_updates.sh >/dev/null
 
 DROPIN_DIR="$HOME/.config/systemd/user/sterling-web.service.d"
-DROPIN="$DROPIN_DIR/zzzzzz-reviewed-presentation-main.conf"
+# Reuse the higher-priority managed slot used by the legacy media publisher.
+DROPIN="$DROPIN_DIR/zzzzzzzz-compatible-media-ui.conf"
 mkdir -p "$DROPIN_DIR"
 [[ ! -L "$DROPIN_DIR" && ! -L "$DROPIN" ]] || stop 'unsafe web drop-in location'
 if [[ -e "$DROPIN" ]]; then
-  grep -q '^# Sterling managed reviewed presentation release$' "$DROPIN" || stop 'existing operator-managed drop-in; will not overwrite'
+  [[ -f "$DROPIN" ]] || stop 'existing drop-in is not a regular file'
+  python3 - "$DROPIN" "$ROOT" <<'PYDROP' || stop 'existing drop-in is not an exact Sterling-managed entrypoint'
+import pathlib, re, shlex, sys
+p, root = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]).resolve()
+lines = p.read_text().splitlines()
+assert len(lines) == 4
+assert lines[0] in {"# Sterling approved media presentation release", "# Sterling managed reviewed presentation release"}
+assert lines[1:3] == ["[Service]", "ExecStart="]
+assert lines[3].startswith("ExecStart=")
+argv = shlex.split(lines[3].split("=", 1)[1])
+assert len(argv) == 4 and argv[2:] == ["run", "--skip-build"]
+assert pathlib.Path(argv[0]).resolve() == (root / "backend/.venv/bin/python").resolve()
+manager = pathlib.Path(argv[1])
+assert manager.parent.resolve() == root / "scripts"
+assert re.fullmatch(r"\.sterling-web-[a-f0-9]{40}\.py", manager.name)
+PYDROP
 fi
 # Roll back only our web-only systemd override on activation failure. The
 # original service entrypoint remains untouched; never alter the backend unit.
@@ -86,6 +102,7 @@ if [[ -f "$DROPIN" ]]; then
   cp -p -- "$DROPIN" "$BACKUP_DROP"
 fi
 DROPIN_ACTIVATED=0
+WEB_RESTART_ATTEMPTED=0
 cleanup_activation() {
   result=$?
   trap - EXIT
@@ -97,7 +114,9 @@ cleanup_activation() {
       rm -f -- "$DROPIN"
     fi
     systemctl --user daemon-reload || true
-    systemctl --user restart sterling-web.service || true
+    if (( WEB_RESTART_ATTEMPTED == 1 )); then
+      systemctl --user restart sterling-web.service || true
+    fi
   fi
   if [[ -n "${TMP_DROP:-}" ]]; then rm -f -- "$TMP_DROP"; fi
   if [[ -n "$BACKUP_DROP" ]]; then rm -f -- "$BACKUP_DROP"; fi
@@ -116,9 +135,13 @@ mv -f "$TMP_DROP" "$DROPIN"
 DROPIN_ACTIVATED=1
 systemctl --user daemon-reload
 loaded_command="$(systemctl --user show sterling-web.service -p ExecStart --value)"
-[[ "$loaded_command" == *"$PIN run --skip-build"* ]] || stop 'reviewed web service override was not loaded; backend unchanged'
+if [[ "$loaded_command" != *"$PIN run --skip-build"* ]]; then
+  systemctl --user show sterling-web.service -p FragmentPath -p DropInPaths
+  stop 'reviewed web service override was not loaded; inspect precedence, backend unchanged'
+fi
 
 printf 'Activating reviewed web manager %s (trading backend unchanged)\n' "${TARGET:0:12}"
+WEB_RESTART_ATTEMPTED=1
 systemctl --user restart sterling-web.service || stop 'web-only restart failed; inspect journalctl --user -u sterling-web.service'
 [[ "$(systemctl --user show sterling-backend.service -p MainPID --value)" == "$BACKEND_PID" ]] || stop 'backend supervisor PID changed unexpectedly; verify broker health'
 [[ "$(systemctl --user show sterling-backend.service -p ActiveState --value)" == active ]] || stop 'backend service no longer active'
