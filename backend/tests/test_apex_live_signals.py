@@ -115,7 +115,10 @@ def test_scanner_starts_once_and_stops_without_paper_configuration(monkeypatch,t
         assert kwargs["allow_partial"]
         return {"nse_rows":[],"nfo_rows":[],"spots":{},"master_date":"2026-11-30",
                 "reference_stocks":1,"requested_reference_stocks":1}
-    async def start_capture(uid,aid,tokens):
+    async def start_capture(uid,aid,tokens,*,forward_partial_ticks=False):
+        # The live scanner needs partial packets to invalidate only the affected
+        # instrument rather than silently dropping the continuity boundary.
+        assert forward_partial_ticks is True
         calls.append(("start",uid,aid,tokens))
         running[0]=True
     async def stop_capture(uid,aid):
@@ -135,8 +138,9 @@ def test_scanner_starts_once_and_stops_without_paper_configuration(monkeypatch,t
             if scanner.status("u")["phase"]=="RUNNING":
                 break
             await asyncio.sleep(.01)
-        assert scanner.status("u")["phase"]=="RUNNING"
-        assert scanner.status("u")["data"]["contracts"]==1
+        current = scanner.status("u")
+        assert current["phase"]=="RUNNING", current.get("reason")
+        assert current["data"]["contracts"]==1
         assert (await scanner.stop("u"))["phase"]=="STOPPED"
         assert calls==[("start","u","a",[123,456]),("stop","u","a")]
     asyncio.run(exercise())

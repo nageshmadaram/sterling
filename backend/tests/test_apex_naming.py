@@ -35,9 +35,13 @@ def test_routes_share_handlers_and_legacy_is_hidden(monkeypatch):
     app.include_router(router)
     methods = {"status":"get","report":"get","start":"post","stop":"post","validation":"post"}
     schema = app.openapi()["paths"]
-    assert set(schema) == {"/apex/"+name for name in methods} | {"/apex/signals/status","/apex/signals/start","/apex/signals/stop","/apex/signals/history"}
-    for name, method in methods.items():
-        assert set(schema["/apex/"+name]) == {method}
+    signal_methods = {"status":{"get"}, "start":{"post"}, "stop":{"post"},
+                      "history":{"get"}, "settings":{"get","post"}}
+    expected = {"/apex/"+name: {method} for name, method in methods.items()}
+    expected.update({"/apex/signals/"+name: verbs for name, verbs in signal_methods.items()})
+    assert set(schema) == set(expected)
+    for path, verbs in expected.items():
+        assert set(schema[path]) == verbs
 
     calls = []
     def handler(name):
