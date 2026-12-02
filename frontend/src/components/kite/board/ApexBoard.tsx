@@ -98,7 +98,7 @@ export function ApexBoard(){
   // Never join rows from a different account when the selection changes.
   // A legacy server without the catalog can still serve the original date API.
   const historyScope=accessDenied?null:catalog?(s&&catalog.account_scope!==s.account_scope?null:catalog.account_scope):s?.account_scope??null;
-  const availableSessions=historyScope&&catalog?.account_scope===historyScope?catalog.sessions:[];
+  const availableSessions=historyScope&&catalog&&catalog.account_scope===historyScope?catalog.sessions:[];
   const today=s?.session_date||catalog?.session_date||'';
   const historyDate=selection.date||today;
   const historyOffset=selection.offset;
@@ -115,7 +115,7 @@ export function ApexBoard(){
   const pending=action.isPending;
   const mutate=action.mutate;
   const d=s?.data;
-  const active=!accessDenied&&!!historyScope&&s?.account_scope===historyScope&&s.phase==='RUNNING'&&s.market_phase==='continuous'&&s.capture?.connected===true;
+  const active=!accessDenied&&!!historyScope&&!!s&&s.account_scope===historyScope&&s.phase==='RUNNING'&&s.market_phase==='continuous'&&s.capture?.connected===true;
   const signals=active?d?.signals??[]:[];
   const canStart=!!s&&s.market_phase==='continuous'&&!!s.account_scope&&(['READY','STOPPED','UNAVAILABLE'].includes(s.phase)||(s.phase==='BLOCKED'&&['EXISTING_APEX_CAPTURE','BROKER_MARKET_DATA_PERMISSION_REQUIRED'].includes(s.reason??'')))&&!pending;
   const canStop=!!s&&['RUNNING','STARTING'].includes(s.phase)&&!pending;
@@ -139,7 +139,7 @@ export function ApexBoard(){
   const clearFilters=()=>{setSearch('');setSideFilter('ALL');setEntryOnly(false);};
   const selectDate=(date:string)=>{clearFilters();setSelection({date,offset:0});};
   const pastSessions=availableSessions.filter(day=>day.session_date!==today);
-  const historyLabel=isRecent?'Last 5 trading days':isToday?'Session signals':dayLabel(historyDate)+' signals';
+  const historyLabel=isRecent?'Recorded signals · Last 5 trading days':isToday?'Session signals':dayLabel(historyDate)+' signals';
   const filterEmpty=<div className="apx-empty" role="status"><strong>No matching signals on this page</strong><span>Adjust the filters or check another history page.</span></div>;
   const renderSignal=(row:Signal)=>{
     const fresh=isToday&&liveById.has(identity(row));
@@ -252,7 +252,7 @@ export function ApexBoard(){
         {!historyScope?<div className="apx-empty" role="status">{accessDenied?'Sign in again to access recorded signals.':status.isPending||catalogQuery.isPending?'Loading signals…':catalogQuery.isError?'Recorded history unavailable.':'No signal account selected.'}</div>:history.isError?<><p className="apx-notice" role="alert">Recorded signals unavailable.</p><div className="apx-list">{filteredRecent.map(renderSignal)}</div></>:history.isPending?<>{recentRows.length?(filteredRecent.length?<div className="apx-list">{filteredRecent.map(renderSignal)}</div>:filterEmpty):<p className="apx-empty" role="status">Loading signals…</p>}</>:saved?<>
           {rows.length?(filteredRows.length?<div className="apx-list">{filteredRows.map(renderSignal)}</div>:filterEmpty):<div role="status" className="apx-empty">
             <span className="apx-empty-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l6-6"/></svg></span>
-            <strong>No signals generated</strong><div>{isToday?(active?'Monitoring for qualifying opportunities.':s?.market_phase==='closed'?'Market closed.':'Live scanner not currently receiving verified quotes.'):isRecent?'No recorded signals in the available previous trading sessions.':'No recorded signals for this date.'}</div>{isRecent?<div>Review the daily counts and coverage above. Missing records do not establish a completed scan.</div>:saved.coverage?.state!=='OBSERVED_FRAMES'&&<div>Market coverage is not established for this session.</div>}
+            <strong>{isToday?'No signals generated':'No recorded signals'}</strong><div>{isToday?(active?'Monitoring for qualifying opportunities.':s?.market_phase==='closed'?'Market closed.':'Live scanner not currently receiving verified quotes.'):isRecent?'No recorded signals in the available previous trading sessions.':'No recorded signals for this date.'}</div>{isRecent?<div>Review the daily counts and coverage above. Missing records do not establish a completed scan.</div>:saved.coverage?.state!=='OBSERVED_FRAMES'&&<div>Market coverage is not established for this session.</div>}
           </div>}
           {(historyOffset>0||historyOffset+pageSize<saved.total)&&<div className="apx-pagination"><button type="button" disabled={!historyOffset} onClick={()=>setSelection({date:historyDate,offset:Math.max(0,historyOffset-pageSize)})}>Previous page</button><span className="apx-muted">Page {Math.floor(historyOffset/pageSize)+1}</span><button type="button" disabled={historyOffset+pageSize>=saved.total} onClick={()=>setSelection({date:historyDate,offset:historyOffset+pageSize})}>Next page</button></div>}
         </>:<p className="apx-empty" role="status">Signal history unavailable for this account.</p>}
