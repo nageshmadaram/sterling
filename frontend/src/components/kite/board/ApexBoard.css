@@ -147,9 +147,9 @@
 
 /* LTP is the primary reading; signal-time references stay quiet and aligned. */
 .apex-board .apx-option-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); gap: 12px; align-items: start; }
-.apex-board .apx-option-hero > div > div { min-width: 0; }
-.apex-board .apx-option-hero dt dt { font-size: 11px; color: var(--apx-muted); line-height: 1.35; }
-.apex-board .apx-option-hero dd dd { margin-top: 3px; font-size: 14px; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.apex-board .apx-option-hero > div { min-width: 0; }
+.apex-board .apx-option-hero dt { font-size: 11px; color: var(--apx-muted); line-height: 1.35; }
+.apex-board .apx-option-hero dd { margin-top: 3px; font-size: 14px; font-weight: 650; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .apex-board .apx-hero-primary .apx-current-value > span:first-child { font-size: 28px; line-height: 1.15; font-weight: 750; letter-spacing: -.035em; }
 .apex-board .apx-hero-primary { padding-inline-start: 12px; border-inline-start: 1px solid var(--apx-line); }
 .apex-board .apx-entry-anchor dt { color: var(--apx-accent); font-weight: 650; letter-spacing: .025em; }
