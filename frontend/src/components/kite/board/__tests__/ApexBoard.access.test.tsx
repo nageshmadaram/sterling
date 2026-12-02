@@ -194,9 +194,10 @@ describe('Apex signals-first view',()=>{
     expect(screen.getByText('Stock price at signal').nextElementSibling?.textContent).toBe('100.1');
     expect(screen.getByText('Current stock price (LTP)').nextElementSibling?.textContent).toBe('101.1');
     expect(screen.getByText('Option price at signal').nextElementSibling?.textContent).toBe('10.45');
-    expect(screen.getByText('Current option price (LTP)').nextElementSibling?.textContent).toBe('11.45');
+    expect(screen.getByText('Current option price (LTP)').nextElementSibling).toHaveTextContent('11.45');
+    expect(screen.getByLabelText('Option points from entry')).toHaveTextContent('+0.95 pts from entry');
     expect(screen.getByText('Current option bid').nextElementSibling?.textContent).toBe('11.40');
-    expect(screen.getByText('+1.00 (+9.57%)')).toBeVisible();
+    expect(screen.getByText('+1.00 (+9.57%) vs signal LTP')).toBeVisible();
     expect(mocks.post).not.toHaveBeenCalled();
     client.clear();
   });
@@ -206,9 +207,20 @@ describe('Apex signals-first view',()=>{
     const client=board();
     await screen.findByText('Current stock price (LTP)');
     expect(screen.getByText('Current stock price (LTP)').nextElementSibling?.textContent).toBe('—');
-    expect(screen.getByText('Current option price (LTP)').nextElementSibling?.textContent).toBe('—');
+    expect(screen.getByText('Current option price (LTP)').nextElementSibling).toHaveTextContent(/^—/);
+    expect(screen.getByLabelText('Option points from entry')).toHaveTextContent('— pts from entry');
     expect(screen.getByText(/Last recorded option LTP: 12.34/)).toBeVisible();
     expect(screen.queryByText('999')).toBeNull();
+    expect(mocks.post).not.toHaveBeenCalled();
+    client.clear();
+  });
+  it.each([['11.80','+1.30','up'],['9.80','-0.70','down'],['10.50','0.00','flat'],['10.499','0.00','flat']])('shows current LTP %s as signed entry-relative points',async(ltp,expected,tone)=>{
+    const live={...signal,side:'PE',last_observed_option_ltp:ltp,last_quote_ms:1796028001000,spot_paired_quote_ms:1796028001000};
+    mockData({...fixture,phase:'RUNNING',capture:{connected:true},data:{signals:[live],recent_signals:[],generated:1,frames:10,rejected:0,contracts:1,stocks:1}},[{...signal,side:'PE'}]);
+    const client=board();
+    const delta=await screen.findByLabelText('Option points from entry');
+    expect(delta).toHaveTextContent(expected+' pts from entry');
+    expect(delta).toHaveAttribute('data-tone',tone);
     expect(mocks.post).not.toHaveBeenCalled();
     client.clear();
   });
