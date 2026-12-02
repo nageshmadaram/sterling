@@ -544,3 +544,68 @@ def test_real_sequence_gap_interrupts_all_open_coverage():
         assert row["outcome_state"] == "COVERAGE_INTERRUPTED"
         assert row["coverage_end_reason"] == "STREAM_SEQUENCE_GAP"
         assert "exit_reference" not in row
+
+
+def test_quiet_outcome_checkpoints_are_bounded_and_durable(monkeypatch, tmp_path):
+    from app.services import apex_signal_history as store
+    from app.engines.apex.live_signals import OUTCOME_CHECKPOINT_MS
+    monkeypatch.setenv("STERLING_STATE_ROOT", str(tmp_path))
+    day = date(2026,11,30)
+    e = engine()
+    writes = []
+    e.on_signal = lambda row: store.record("scope-a", day, row)
+
+    def progress(sid, row):
+        store.record_progress("scope-a", day, sid, row)
+        writes.append(row)
+
+    e.on_progress = progress
+    now = feed(e)
+
+    def option(seq, at, bid):
+        tick = {"instrument_token":123,"mode":"full","tradable":True,
+                "exchange_timestamp":at//1000,"volume_traded":1300,
+                "depth":{"buy":[{"price":str(bid),"quantity":1000}],
+                         "sell":[{"price":str(bid+D(".05")),"quantity":1000}]}}
+        _next_quote(e, seq, at, tick)
+
+    # Resolve latency immediately; subsequent declining bids do not change
+    # the target or trailing reference, but do change the durable minimum.
+    option(7, now+1000, D("11.10"))
+    assert len(writes) == 1
+    option(8, now+1000+OUTCOME_CHECKPOINT_MS-1, D("10.90"))
+    assert len(writes) == 1
+    option(9, now+1000+OUTCOME_CHECKPOINT_MS, D("10.80"))
+    assert len(writes) == 2
+    rows, total = store.read("scope-a", day)
+    assert total == 1
+    assert rows[0]["last_quote_ms"] == now+1000+OUTCOME_CHECKPOINT_MS
+    assert D(rows[0]["min_observed_bid"]) == D("10.80")
+    assert rows[0]["outcome_state"] == "OBSERVING"
+    assert store.read("scope-b", day) == ([],0)
+
+    # A terminal stop is persisted immediately, irrespective of the interval.
+    option(10, now+1001+OUTCOME_CHECKPOINT_MS, D("10.20"))
+    assert len(writes) == 3
+    assert not e.tracking and not e.progress_checkpoint_ms
+    rows, _ = store.read("scope-a", day)
+    assert rows[0]["outcome_state"] == "STOP_OBSERVED"
+    assert D(rows[0]["exit_reference"]) == D("10.20")
+
+
+def test_progress_checkpoint_failure_is_not_silently_acknowledged():
+    import pytest
+    e = engine()
+    e.on_signal = lambda row: "test-id"
+    now = feed(e)
+    def fail(sid, row):
+        raise OSError("storage unavailable")
+    e.on_progress = fail
+    t = now+1000
+    tick = {"instrument_token":123,"mode":"full","tradable":True,
+            "exchange_timestamp":t//1000,"volume_traded":1300,
+            "depth":{"buy":[{"price":"11.10","quantity":1000}],
+                     "sell":[{"price":"11.15","quantity":1000}]}}
+    with pytest.raises(OSError):
+        _next_quote(e,7,t,tick)
+    assert e.progress_checkpoint_ms[123] == now

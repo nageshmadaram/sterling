@@ -26,6 +26,8 @@ ENTRY_REFERENCE_DEADLINE_MS = 5000
 SPOT_HISTORY_LIMIT = 128
 # Separate entry freshness from the provisional quote-observation horizon.
 OBSERVATION_HORIZON_MS = 15 * 60 * 1000
+# Bound quiet quote evidence loss without persisting every market-data frame.
+OUTCOME_CHECKPOINT_MS = 2000
 
 # Fixed categories only; never persist arbitrary exception text.
 _REJECTION_REASONS = {
@@ -68,6 +70,7 @@ class SignalEngine:
         self.on_signal = on_signal
         self.on_progress = on_progress
         self.tracking = {}
+        self.progress_checkpoint_ms = {}
         self.last_clock_ms = None
         self.spots = {}
         self.hist = {}
@@ -92,6 +95,7 @@ class SignalEngine:
 
     def _finish(self, token, state, now_ms, *, exit_reference=None, reason=None):
         row = self.tracking.pop(token, None)
+        self.progress_checkpoint_ms.pop(token, None)
         if row is None:
             return
         row = {**row, "outcome_state": state, "outcome_at_ms": now_ms}
@@ -173,8 +177,10 @@ class SignalEngine:
             self._finish(token, "STOP_OBSERVED", quote_ms, exit_reference=bid)
         elif reached == len(row["targets"]):
             self._finish(token, "FINAL_TARGET_OBSERVED", quote_ms, exit_reference=bid)
-        elif reached > previous or trail != previous_trail or latency != previous_latency:
+        elif (reached > previous or trail != previous_trail or latency != previous_latency
+              or quote_ms - self.progress_checkpoint_ms.get(token, row["timestamp_ms"]) >= OUTCOME_CHECKPOINT_MS):
             self._publish_progress(row)
+            self.progress_checkpoint_ms[token] = quote_ms
 
     def reset(self, reason="STREAM_RESET_OR_SHUTDOWN"):
         for token, row in list(self.tracking.items()):
@@ -472,6 +478,7 @@ class SignalEngine:
             if isinstance(signal_id, str):
                 row = {**row, "signal_id": signal_id}
         self.tracking[token] = row
+        self.progress_checkpoint_ms[token] = row["timestamp_ms"]
         self.active[token] = row
         self.recent.appendleft(row)
         self.signals += 1
