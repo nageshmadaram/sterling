@@ -4,7 +4,8 @@
 set -Eeuo pipefail
 umask 077
 cd "$(git rev-parse --show-toplevel)"
-ROOT="$PWD"
+ROOT="$(pwd -P)"
+cd "$ROOT"
 TARGET="${1:?usage: activate_reviewed_presentation.sh <reviewed target SHA>}"
 stop() { printf 'BLOCKED: %s\n' "$*" >&2; exit 2; }
 [[ "$TARGET" =~ ^[a-f0-9]{40}$ ]] || stop 'invalid commit identity'
@@ -65,84 +66,96 @@ fi
 [[ ! -L "$PIN" && -f "$PIN" ]] || stop 'reviewed pinned manager is not a regular file'
 [[ "$(git hash-object "$PIN")" == "$SOURCE_BLOB" ]] || stop 'pinned manager content mismatch'
 
-# The helper updates ONLY the two presentation enrollment variables in the
-# existing .env via a restricted atomic rewrite; it does not touch credentials.
-bash scripts/enable_remote_ui_updates.sh >/dev/null
-
+# Resolve the complete effective drop-in precedence and preserve startup flags
+# before changing .env or service configuration. The stable slot never grows.
 DROPIN_DIR="$HOME/.config/systemd/user/sterling-web.service.d"
-# Reuse the higher-priority managed slot used by the legacy media publisher.
-DROPIN="$DROPIN_DIR/zzzzzzzz-compatible-media-ui.conf"
 mkdir -p "$DROPIN_DIR"
-[[ ! -L "$DROPIN_DIR" && ! -L "$DROPIN" ]] || stop 'unsafe web drop-in location'
-if [[ -e "$DROPIN" ]]; then
-  [[ -f "$DROPIN" ]] || stop 'existing drop-in is not a regular file'
-  python3 - "$DROPIN" "$ROOT" <<'PYDROP' || stop 'existing drop-in is not an exact Sterling-managed entrypoint'
-import pathlib, re, shlex, sys
-p, root = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]).resolve()
-lines = p.read_text().splitlines()
-assert len(lines) == 4
-assert lines[0] in {"# Sterling approved media presentation release", "# Sterling managed reviewed presentation release"}
-assert lines[1:3] == ["[Service]", "ExecStart="]
-assert lines[3].startswith("ExecStart=")
-argv = shlex.split(lines[3].split("=", 1)[1])
-assert len(argv) == 4 and argv[2:] == ["run", "--skip-build"]
-assert pathlib.Path(argv[0]).resolve() == (root / "backend/.venv/bin/python").resolve()
-manager = pathlib.Path(argv[1])
-assert manager.parent.resolve() == root / "scripts"
-assert re.fullmatch(r"\.sterling-web-[a-f0-9]{40}\.py", manager.name)
-PYDROP
-fi
-# Roll back only our web-only systemd override on activation failure. The
-# original service entrypoint remains untouched; never alter the backend unit.
+ACTIVE_DROPINS="$(systemctl --user show sterling-web.service -p DropInPaths --value)"
+PLAN="$(python3 scripts/web_entrypoint.py plan "$ROOT" "$PIN" "$current_command" "$DROPIN_DIR" "$ACTIVE_DROPINS")" ||
+  stop 'web entrypoint plan refused; no configuration changed'
+mapfile -t PLAN_LINES <<< "$PLAN"
+[[ "${#PLAN_LINES[@]}" == 2 ]] || stop 'invalid web entrypoint plan'
+DROPIN="${PLAN_LINES[0]}"
+EXPECTED_ARGV="${PLAN_LINES[1]}"
+# Preserve exact existing configuration in private evidence until activation
+# succeeds; do not replace unrelated changes during a failed rollback.
+ROLLBACK="$(mktemp -d "$ROOT/.runtime/stack/.web-activation-XXXXXXXX")"
+chmod 700 "$ROLLBACK"
+cp -p backend/.env "$ROLLBACK/env.before"
 HAD_DROPIN=0
-BACKUP_DROP=''
 if [[ -f "$DROPIN" ]]; then
   HAD_DROPIN=1
-  BACKUP_DROP="$(mktemp "$DROPIN_DIR/.previous-reviewed-web-XXXXXXXX.conf")"
-  cp -p -- "$DROPIN" "$BACKUP_DROP"
+  cp -p "$DROPIN" "$ROLLBACK/dropin.before"
 fi
 DROPIN_ACTIVATED=0
 WEB_RESTART_ATTEMPTED=0
+ENV_ATTEMPTED=0
 cleanup_activation() {
   result=$?
   trap - EXIT
-  if (( result != 0 && DROPIN_ACTIVATED == 1 )); then
-    echo 'Web-only manager activation failed; restoring previous web service entrypoint.' >&2
-    if (( HAD_DROPIN == 1 )); then
-      cp -p -- "$BACKUP_DROP" "$DROPIN"
-    else
-      rm -f -- "$DROPIN"
+  if (( result != 0 )); then
+    if (( ENV_ATTEMPTED == 1 )); then
+      if [[ -f "$ROLLBACK/env.after" ]] && cmp -s backend/.env "$ROLLBACK/env.after"; then
+        temp="$(mktemp "$ROOT/backend/.env.rollback.XXXXXXXX")"
+        if cp -p "$ROLLBACK/env.before" "$temp" && mv -f "$temp" backend/.env; then
+          echo 'Previous publisher enrollment restored.' >&2
+        else
+          rm -f "$temp"
+          echo 'BLOCKED: publisher environment restoration failed; inspect private evidence.' >&2
+        fi
+      elif ! cmp -s backend/.env "$ROLLBACK/env.before"; then
+        echo 'BLOCKED: publisher environment changed; refusing to overwrite unrelated edits.' >&2
+      fi
     fi
-    systemctl --user daemon-reload || true
-    if (( WEB_RESTART_ATTEMPTED == 1 )); then
-      systemctl --user restart sterling-web.service || true
+    if (( DROPIN_ACTIVATED == 1 )); then
+      echo 'Web-only manager activation failed; restoring previous entrypoint.' >&2
+      if cmp -s "$DROPIN" "$ROLLBACK/dropin.installed"; then
+        if (( HAD_DROPIN == 1 )); then
+          cp -p -- "$ROLLBACK/dropin.before" "$DROPIN" || echo 'Drop-in restore failed' >&2
+        else
+          rm -f -- "$DROPIN" || echo 'Drop-in removal failed' >&2
+        fi
+      else
+        echo 'BLOCKED: web drop-in changed; refusing to overwrite unrelated edits.' >&2
+      fi
+      timeout 30s systemctl --user daemon-reload || true
+      if (( WEB_RESTART_ATTEMPTED == 1 )); then
+        timeout 30s systemctl --user restart --no-block sterling-web.service || true
+      fi
     fi
+    echo "Private rollback evidence retained: $ROLLBACK" >&2
+  else
+    rm -rf -- "$ROLLBACK"
   fi
   if [[ -n "${TMP_DROP:-}" ]]; then rm -f -- "$TMP_DROP"; fi
-  if [[ -n "$BACKUP_DROP" ]]; then rm -f -- "$BACKUP_DROP"; fi
   exit "$result"
 }
 trap cleanup_activation EXIT
+echo 'Web activation: enrolling verified frontend ref.'
+ENV_ATTEMPTED=1
+timeout 90s bash scripts/enable_remote_ui_updates.sh >/dev/null
+cp -p backend/.env "$ROLLBACK/env.after"
 TMP_DROP="$(mktemp "$DROPIN_DIR/.reviewed-web-XXXXXXXX.conf")"
 {
-  echo '# Sterling managed reviewed presentation release'
+  echo '# Sterling managed canonical web entrypoint'
   echo '[Service]'
   echo 'ExecStart='
-  printf 'ExecStart=%s/backend/.venv/bin/python %s run --skip-build\n' "$ROOT" "$PIN"
+  printf 'ExecStart=%s\n' "$EXPECTED_ARGV"
 } > "$TMP_DROP"
+cp -p "$TMP_DROP" "$ROLLBACK/dropin.installed"
 chmod 600 "$TMP_DROP"
 mv -f "$TMP_DROP" "$DROPIN"
 DROPIN_ACTIVATED=1
-systemctl --user daemon-reload
+timeout 30s systemctl --user daemon-reload
 loaded_command="$(systemctl --user show sterling-web.service -p ExecStart --value)"
-if [[ "$loaded_command" != *"$PIN run --skip-build"* ]]; then
+if ! python3 scripts/web_entrypoint.py check "$ROOT" "$PIN" "$loaded_command" "$DROPIN_DIR" "$ACTIVE_DROPINS" --expected "$EXPECTED_ARGV"; then
   systemctl --user show sterling-web.service -p FragmentPath -p DropInPaths
   stop 'reviewed web service override was not loaded; inspect precedence, backend unchanged'
 fi
 
 printf 'Activating reviewed web manager %s (trading backend unchanged)\n' "${TARGET:0:12}"
 WEB_RESTART_ATTEMPTED=1
-systemctl --user restart sterling-web.service || stop 'web-only restart failed; inspect journalctl --user -u sterling-web.service'
+timeout 30s systemctl --user restart --no-block sterling-web.service || stop 'web-only restart failed; inspect journalctl --user -u sterling-web.service'
 [[ "$(systemctl --user show sterling-backend.service -p MainPID --value)" == "$BACKEND_PID" ]] || stop 'backend supervisor PID changed unexpectedly; verify broker health'
 [[ "$(systemctl --user show sterling-backend.service -p ActiveState --value)" == active ]] || stop 'backend service no longer active'
 
@@ -150,11 +163,16 @@ systemctl --user restart sterling-web.service || stop 'web-only restart failed; 
 # enrollment before the caller attempts any one-shot promotion. Public health
 # can take longer as Cloudflare reconnects; check local release first.
 for ((check=1;check<=30;check++)); do
+  printf 'Web manager readiness check %s/30\n' "$check" >&2
+  [[ "$(systemctl --user show sterling-backend.service -p MainPID --value)" == "$BACKEND_PID" ]] || stop 'backend PID changed during web readiness'
   if TARGET_SHA="$TARGET" python3 - <<'PYREADY'
 import json,os,subprocess,sys,urllib.request
+from scripts.release_probe import probe_headers
 try:
     s=json.loads(subprocess.check_output(['./sterling.sh','status'],timeout=6))
-    with urllib.request.urlopen('http://127.0.0.1:5180/__sterling_web_health',timeout=3) as response:
+    url='http://127.0.0.1:5180/__sterling_web_health'
+    request=urllib.request.Request(url,headers=probe_headers(url))
+    with urllib.request.urlopen(request,timeout=3) as response:
         h=json.load(response)
 except (OSError,ValueError,subprocess.SubprocessError):
     sys.exit(1)
