@@ -253,13 +253,13 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
             background: 'transparent', color: k.text, fontSize: 9.5, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer' }}>
           PRICE RULES
         </button>) : null}
-        <button type="button" role="tab" aria-selected={engine === 'apex'} aria-label="Open Apex automated paper strategy"
+        <button type="button" role="tab" aria-selected={engine === 'apex'} aria-label="Open Apex signals strategy" title="Apex quote-derived stock-option signals"
           onClick={() => { touched.current = true; setEngine('apex'); }}
           className="sb-tab" style={{ flexShrink: 0, padding: '7px 8px', border: 0, borderLeft: `1px solid ${k.border}`, borderBottom: engine === 'apex' ? '2px solid var(--k-brand)' : '2px solid transparent', background: 'transparent', color: k.text, fontSize: 9.5, fontWeight: 600, cursor: 'pointer' }}>APEX</button></>} />
 
         <button className="strategy-scroll-next" aria-label="Show next strategy" onClick={e=>e.currentTarget.parentElement?.querySelector('[role="tablist"]')?.scrollBy({left:200,behavior:'smooth'})}>›</button>
         <PaneHeaderActions pane="signals">
-          {(scanning || scanPending) ? (
+          {engine !== 'apex' && ((scanning || scanPending) ? (
             <ToolbarButton
               title={
                 activeManualScan === 'supertrend' || (!activeManualScan && scanning)
@@ -288,7 +288,7 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
                 autoScan={!!sig?.auto_scan && sig?.market_open !== false}
                 scanning={scanPending} />
             </ToolbarButton>
-          )}
+          ))}
           <ToolbarButton title={Object.values(priority.stages).includes('error')?'Data and strategy information · some sources unavailable':'Data and strategy information'}
             onClick={()=>openWorkspaceInformation({section:'strategies',engine: engine === 'apex' ? undefined : engine})}>
             <span style={{display:'inline-flex',position:'relative',color:'var(--k-ink-3)'}}>
@@ -297,15 +297,15 @@ export function AdaptiveEdgeRightSidebar({ onSelectSignal, onOpenChart, onOpenBo
                 style={{position:'absolute',top:-3,right:-3,width:6,height:6,borderRadius:'50%',background:'var(--k-red)'}}/>}
             </span>
           </ToolbarButton>
-          <span data-signal-table-settings style={{ display: 'inline-flex' }}>
+          {engine !== 'apex' && <span data-signal-table-settings style={{ display: 'inline-flex' }}>
             <ToolbarButton title="Board settings" active={settingsOpen} onClick={() => setSettingsOpen((v) => !v)}>
               <Icons.Settings />
             </ToolbarButton>
-          </span>
+          </span>}
         </PaneHeaderActions>
       </div>
 
-      {settingsOpen && (
+      {engine !== 'apex' && settingsOpen && (
         <div style={{ flexShrink: 0, overflow: 'hidden' }}>
           <Suspense fallback={<Icons8Loader size="small" scenario="random" text="Loading board settings…" />}><SignalTableSettingsPanel /></Suspense>
         </div>
