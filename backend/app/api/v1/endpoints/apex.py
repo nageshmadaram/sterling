@@ -168,6 +168,15 @@ async def signals_stop(response: Response, user: UserContext = Depends(get_curre
         raise HTTPException(503, detail="Apex scanner state is temporarily unavailable", headers=_PRIVATE) from exc
 
 
+@_paper_routes.get("/signals/history/sessions")
+async def signal_history_sessions(response: Response, user: UserContext = Depends(get_current_user)):
+    response.headers.update(_PRIVATE)
+    try:
+        return await asyncio.to_thread(apex_signals.history_sessions, owner(user))
+    except _STORAGE_FAILURES as exc:
+        raise HTTPException(503, detail="Apex session history is temporarily unavailable", headers=_PRIVATE) from exc
+
+
 @_paper_routes.get("/signals/history")
 async def signals_history(response: Response, session_date: date | None = None,
                           limit: int = Query(100, ge=1, le=100),
