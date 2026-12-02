@@ -146,5 +146,32 @@ class ReleaseWorkflowTests(unittest.TestCase):
             self.assertIn("STERLING_DEPLOY_NOTIFY=0",env.read_text())
 
 
+    def test_resume_verification_never_restarts_or_rebuilds(self):
+        info = {"target":TARGET,"previous":TARGET,"backend":BACKEND,
+                "backend_pid":123,"origin":M.EXPECTED_HOST}
+        with tempfile.TemporaryDirectory() as dirname:
+            state=Path(dirname)
+            with mock.patch.object(M,"STATE",state), \
+                 mock.patch.object(M,"staged_valid",return_value=True), \
+                 mock.patch.object(M,"service_pid",return_value=123), \
+                 mock.patch.object(M,"backend_identity",return_value=BACKEND), \
+                 mock.patch.object(M,"verified_local",return_value=True), \
+                 mock.patch.object(M,"checked_public",side_effect=[False,True]), \
+                 mock.patch.object(M,"shell") as shell:
+                self.assertEqual(M.verify_current(info),3)
+                receipt=state/"release-checkpoints"/(TARGET+".json")
+                self.assertEqual(json.loads(receipt.read_text())["phase"],"public_unverified")
+                self.assertEqual(M.verify_current(info),0)
+                self.assertEqual(json.loads(receipt.read_text())["phase"],"verified")
+                shell.assert_not_called()
+
+    def test_resume_refuses_uninstalled_target_even_if_previous_receipt_passed(self):
+        info={"target":TARGET,"previous":BACKEND,"backend":BACKEND}
+        with mock.patch.object(M,"checked_public") as public:
+            with self.assertRaisesRegex(M.Blocked,"TARGET_NOT_INSTALLED"):
+                M.verify_current(info)
+            public.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()
