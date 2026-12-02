@@ -200,6 +200,11 @@ describe('Apex signals-first view',()=>{
     expect(screen.getByText('Option price at signal').nextElementSibling?.textContent).toBe('10.45');
     expect(screen.getByText('Current option price (LTP)').nextElementSibling).toHaveTextContent('11.45');
     expect(screen.getByLabelText('Option points from entry').parentElement).toBe(screen.getByText('Current option price (LTP)').nextElementSibling);
+    const anchor=screen.getByText('Entry').closest('[data-kind="entry"]');
+    const current=screen.getByText('Current option price (LTP)').closest('.apx-hero-primary');
+    expect(anchor?.parentElement).toBe(current?.parentElement);
+    expect(anchor?.nextElementSibling).toBe(current);
+    expect(anchor).toHaveTextContent('10.50');
     expect(screen.getByLabelText('Option points from entry')).toHaveTextContent('+0.95 pts from entry');
     expect(screen.getByText('Current option bid').nextElementSibling?.textContent).toBe('11.40');
     expect(screen.getByText(/Quote observed .* IST/).closest('[data-quote-state]')).toHaveAttribute('data-quote-state','observed');
