@@ -137,12 +137,14 @@ export function ApexBoard(){
     return <article key={row.signal_id??identity(row)} className="apx-card" data-entry-window={entryOpen}>
       <div className="apx-card-top">
         <div className="apx-contract">
-          <strong>{row.underlying} · {value(row.strike)} <span className="apx-side" data-side={row.side}>{row.side}</span></strong>
+          <div className="apx-symbol-line"><strong>{row.underlying}</strong><dl className="apx-symbol-quote"><div><dt className="apx-sr-only">Current stock price (LTP)</dt><dd>{priceValue(pairedSpot)}</dd></div></dl></div>
+          <dl className="apx-stock-reference"><div><dt>Stock price at signal</dt><dd>{priceValue(row.spot_at_signal)}</dd></div></dl>
+          <div className="apx-contract-option">{value(row.strike)} <span className="apx-side" data-side={row.side}>{row.side}</span></div>
           <div className="apx-card-meta">{row.symbol} · Expiry {value(row.expiry)} · Lot {row.lot_size}</div>
         </div>
         <span className="apx-status" data-tone={tone}>{stamp(row.timestamp_ms)} IST · {entryOpen?'Entry window':outcome}</span>
       </div>
-      <div className="apx-price-board" aria-label="Stock and option price comparison">
+      <div className="apx-price-board" aria-label="Option entry and current price">
         <dl className="apx-option-hero">
           <div className="apx-entry-anchor" data-kind="entry"><dt>Entry</dt><dd>{value(row.entry)}</dd></div>
           <div className="apx-hero-primary"><dt>Current option price (LTP)</dt><dd className="apx-current-value" data-price-kind="option"><span>{priceValue(liveOption)}</span><span className="apx-entry-delta" data-tone={entryMove?.tone??'flat'} aria-label="Option points from entry">{entryMove?entryMove.points+' pts':'— pts'} <span>from entry</span></span></dd></div>
@@ -162,7 +164,6 @@ export function ApexBoard(){
           })}
         </div>
       </div>
-      <dl className="apx-stock-row"><div><dt>Stock price at signal</dt><dd>{priceValue(row.spot_at_signal)}</dd></div><div><dt>Current stock price (LTP)</dt><dd>{priceValue(pairedSpot)}</dd></div></dl>
         <p className="apx-quote-note" data-quote-state={quoteState}><span className="apx-quote-indicator" aria-hidden="true"/><span>{quoteStamp?'Quote observed '+quoteStamp:'Live quote unavailable'}{live&&liveOption==null?' · Option LTP unavailable':''}{live&&pairedSpot==null?' · Stock quote not paired':''}{!live?' · No verified live tracking quote':''}</span></p>
         {!live&&row.last_observed_option_ltp!=null&&<p className="apx-quote-note">Last recorded option LTP: {row.last_observed_option_ltp}{row.last_quote_ms!=null&&Number.isFinite(row.last_quote_ms)?' · '+stamp(row.last_quote_ms)+' IST':''}</p>}
       <details className="apx-signal-details"><summary>Signal evidence</summary><dl className="apx-fields"><div className="apx-field"><dt>Option change from signal LTP</dt><dd className="apx-price-move" data-tone={optionMove?.tone??'flat'}>{optionMove?optionMove.text+' vs signal LTP':'—'}</dd></div><div className="apx-field"><dt>Stock change from signal price</dt><dd className="apx-price-move" data-tone={stockMove?.tone??'flat'}>{stockMove?stockMove.text+' vs signal stock price':'—'}</dd></div><div className="apx-field"><dt>Velocity at signal (points/s)</dt><dd>{value(row.velocity)}</dd></div><div className="apx-field"><dt>Spread at signal (points)</dt><dd>{value(row.spread)}</dd></div><div className="apx-field"><dt>Last observed quote (IST)</dt><dd>{row.last_quote_ms!=null&&Number.isFinite(row.last_quote_ms)?stamp(row.last_quote_ms):'—'}</dd></div></dl></details>
