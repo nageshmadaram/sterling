@@ -50,11 +50,25 @@ while IFS= read -r -d '' config_key; do
   fi
 done < <("$PYTHON" - <<'PY'
 import os, sys
-sys.path.insert(0, os.path.join(os.environ['STERLING_ROOT'], 'backend'))
-from app.core.runtime_env import load_sterling_env
-for key in load_sterling_env():
-    sys.stdout.write(key + '\0' + os.environ[key] + '\0')
-sys.stdout.write('__STERLING_CONFIG_LOADED__\0')
+from contextlib import nullcontext
+root = os.environ['STERLING_ROOT']
+sys.path.insert(0, os.path.join(root, 'backend'))
+operation = os.environ.get('STERLING_CTL_OPERATION', '')
+context = nullcontext()
+if operation in {'freeze', 'verify', 'backup', 'restore-check',
+                 'recovery-maintenance-check', 'recovery-capture',
+                 'recovery-import', 'recovery-restore',
+                 'maintenance-check', 'maintenance-check-readonly'}:
+    sys.path.insert(0, os.path.join(root, 'scripts'))
+    from operator_progress import OperationProgress
+    context = OperationProgress(operation, enabled=True).running()
+with context as progress:
+    if progress is not None:
+        progress.phase("loading initial runtime configuration")
+    from app.core.runtime_env import load_sterling_env
+    for key in load_sterling_env():
+        sys.stdout.write(key + '\0' + os.environ[key] + '\0')
+    sys.stdout.write('__STERLING_CONFIG_LOADED__\0')
 PY
 )
 if (( _config_complete != 1 )); then
@@ -149,16 +163,20 @@ run_py() {
 import os, sys
 backend = os.path.abspath(os.path.join(os.environ["STERLING_ROOT"], "backend"))
 sys.path.insert(0, backend)
-sys.path.insert(0, os.path.join(os.environ["STERLING_ROOT"], "scripts"))
-from operator_progress import OperationProgress
+from contextlib import nullcontext
 operation = os.environ.get("STERLING_CTL_OPERATION", "")
-progress = OperationProgress(operation, enabled=operation in {
+context = nullcontext()
+if operation in {
     "freeze", "verify", "backup", "restore-check",
     "recovery-maintenance-check", "recovery-capture", "recovery-import",
     "recovery-restore", "maintenance-check", "maintenance-check-readonly",
-})
-with progress.running():
-    progress.phase("loading configuration and settings")
+}:
+    sys.path.insert(0, os.path.join(os.environ["STERLING_ROOT"], "scripts"))
+    from operator_progress import OperationProgress
+    context = OperationProgress(operation, enabled=True).running()
+with context as progress:
+    if progress is not None:
+        progress.phase("loading configuration and settings")
     from app.core.runtime_env import load_sterling_env
     load_sterling_env()
     cwd = os.getcwd()
@@ -167,7 +185,8 @@ with progress.running():
         from app.core.config import settings
     finally:
         os.chdir(cwd)
-    progress.phase("executing command")
+    if progress is not None:
+        progress.phase("executing command")
     exec(sys.stdin.read())
 '
 }
@@ -784,17 +803,17 @@ import sys
 from pathlib import Path
 from app.core.recovery_store import capture_snapshot, import_snapshot
 
-def progress(message):
-    print(message, file=sys.stderr, flush=True)
+def recovery_progress(message):
+    progress.phase(message)
 
 repo = Path(os.environ["STERLING_RECOVERY_REPO"])
 scratch = Path(os.environ["STERLING_RECOVERY_SCRATCH"])
 password = Path(os.environ["STERLING_RECOVERY_PASSWORD"])
 source = os.environ["STERLING_IMPORT_SOURCE"]
 if source:
-    result = import_snapshot(Path(source), repo, scratch, password, progress=progress)
+    result = import_snapshot(Path(source), repo, scratch, password, progress=recovery_progress)
 else:
-    result = capture_snapshot(repo, scratch, password, progress=progress)
+    result = capture_snapshot(repo, scratch, password, progress=recovery_progress)
 print(json.dumps(result, indent=2))
 PY
     ;;
@@ -810,8 +829,7 @@ from app.core.recovery_store import configured_recovery, capture_snapshot
 recovery = configured_recovery()
 if recovery is not None:
     import json
-    result = capture_snapshot(*recovery, progress=lambda message: print(
-        message, file=sys.stderr, flush=True))
+    result = capture_snapshot(*recovery, progress=progress.phase)
     print("recovery " + result["snapshot_id"])
     print(json.dumps(result, indent=2))
     # Deliberately do not print a fictitious full-backup directory.
