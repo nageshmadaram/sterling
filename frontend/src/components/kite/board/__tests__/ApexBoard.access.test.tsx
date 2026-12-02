@@ -72,8 +72,8 @@ describe('Apex signals-first view',()=>{
   it('renders a single durable signal with quote-derived levels and contract metadata',async()=>{
     mockData({...fixture,phase:'RUNNING',capture:{connected:true},data:{signals:[{...signal,spot_ltp:'100.2',last_quote_ms:1796028001000,spot_paired_quote_ms:1796028001000}],recent_signals:[],generated:1,frames:10,rejected:2,stocks:1,contracts:2}},[signal]);
     const client=board();
-    await screen.findByText(/TEST CE · Expiry/);
-    expect(screen.getAllByText(/TEST CE · Expiry/)).toHaveLength(1);
+    await screen.findByRole('article',{name:'TEST CE'});
+    expect(screen.getAllByRole('article',{name:'TEST CE'})).toHaveLength(1);
     expect(screen.getByText('11.50')).toBeVisible();
     expect(screen.getByText('100.2')).toBeVisible();
     expect(screen.getByText(/2026-12-29 · Lot 250/)).toBeVisible();
@@ -85,7 +85,7 @@ describe('Apex signals-first view',()=>{
   it('never labels a disconnected quote as fresh',async()=>{
     mockData({...fixture,phase:'RUNNING',capture:{connected:false},data:{signals:[{...signal,spot_ltp:'999'}],recent_signals:[],generated:1,frames:10,rejected:0,stocks:1,contracts:2}},[signal]);
     const client=board();
-    await screen.findByText(/TEST CE · Expiry/);
+    await screen.findByRole('article',{name:'TEST CE'});
     expect(screen.getByText(/IST · Outcome unknown/)).toBeVisible();
     expect(screen.queryByText('999')).toBeNull();
     expect(screen.queryByText(/IST · Fresh/)).toBeNull();
@@ -105,7 +105,7 @@ describe('Apex signals-first view',()=>{
     const client=board();
     await screen.findByText('No signals generated');
     fireEvent.change(screen.getByLabelText('Signal history date'),{target:{value:'2026-11-29'}});
-    await screen.findByText(/HISTORY CE · Expiry/);
+    await screen.findByRole('article',{name:'HISTORY CE'});
     expect(screen.getByText('1 generated signal')).toBeVisible();
     fireEvent.click(screen.getByRole('button',{name:'Today'}));
     await screen.findByText('No signals generated');
@@ -129,13 +129,13 @@ describe('Apex signals-first view',()=>{
     const row={...signal,targets:['11.50','12.50','13.50','14.50'],target_reached:1,outcome_state:'WINDOW_ENDED'};
     mockData({...fixture},[row]);
     const client=board();
-    const hit=await screen.findByText('T1 · Hit');
+    const hit=await screen.findByText('T1 ✓');
     expect(hit.closest('[data-hit]')).toHaveAttribute('data-hit','true');
     expect(hit.closest('[data-observation]')).toHaveAttribute('data-observation','hit');
     expect(screen.getByText('T2').closest('[data-hit]')).toHaveAttribute('data-hit','false');
     expect(screen.getByText('T2').closest('[data-observation]')).toHaveAttribute('data-observation','not-observed');
-    expect(screen.getByText('Highest: T1')).toBeVisible();
-    expect(screen.getByText('Quote observations, not fills')).toBeVisible();
+    expect(screen.getByText('T1 ✓')).toBeVisible();
+    expect(screen.getByText(/Signals only · No live execution/)).toBeVisible();
     const ladder=screen.getByRole('img',{name:/Option price ladder/});
     expect(ladder.querySelectorAll('.apx-ladder-target')).toHaveLength(4);
     expect(ladder.querySelectorAll('.apx-ladder-target[data-hit="true"]')).toHaveLength(1);
@@ -156,27 +156,27 @@ describe('Apex signals-first view',()=>{
     const other={...signal,signal_id:'record-2',token:11,underlying:'SECOND',symbol:'SECOND PE',side:'PE'};
     mockData({...fixture},[signal,other]);
     const client=board();
-    await screen.findByText(/SECOND PE · Expiry/);
+    await screen.findByRole('article',{name:'SECOND PE'});
     fireEvent.click(screen.getByRole('button',{name:'CE',exact:true}));
-    expect(screen.queryByText(/SECOND PE · Expiry/)).toBeNull();
+    expect(screen.queryByRole('article',{name:'SECOND PE'})).toBeNull();
     expect(screen.getByText('2 generated signals')).toBeVisible();
     fireEvent.change(screen.getByRole('searchbox',{name:'Search loaded signals'}),{target:{value:'SECOND'}});
     expect(screen.getByText('No matching signals on this page')).toBeVisible();
     fireEvent.click(screen.getByRole('button',{name:'Clear filters'}));
-    expect(screen.getByText(/SECOND PE · Expiry/)).toBeVisible();
+    expect(screen.getByRole('article',{name:'SECOND PE'})).toBeVisible();
     expect(mocks.post).not.toHaveBeenCalled();
     client.clear();
   });
   it('switches density without hiding evidence or issuing a mutation',async()=>{
     mockData({...fixture},[signal]);
     const client=board();
-    await screen.findByText(/TEST CE · Expiry/);
+    await screen.findByRole('article',{name:'TEST CE'});
     const compact=screen.getByRole('button',{name:'Compact view'});
     fireEvent.click(compact);
     expect(compact).toHaveAttribute('aria-pressed','true');
     expect(screen.getByRole('region',{name:'Sterling Apex real-time signals'})).toHaveAttribute('data-density','compact');
     expect(screen.getByText('11.50')).toBeVisible();
-    const evidence=screen.getByText('Signal evidence');
+    const evidence=screen.getByText('Details');
     fireEvent.click(evidence);
     await waitFor(()=>expect(evidence.closest('details')?.open).toBe(true));
     expect(screen.getByText('Velocity at signal (points/s)')).toBeVisible();
@@ -187,10 +187,10 @@ describe('Apex signals-first view',()=>{
     const old={...signal,signal_id:'record-2',token:11,symbol:'OLD CE',underlying:'OLD'};
     mockData({...fixture,phase:'RUNNING',capture:{connected:true},data:{signals:[signal],recent_signals:[],generated:2,frames:10,rejected:0,contracts:2,stocks:2}},[signal,old]);
     const client=board();
-    await screen.findByText(/OLD CE · Expiry/);
+    await screen.findByRole('article',{name:'OLD CE'});
     fireEvent.click(screen.getByRole('button',{name:'Entry windows only'}));
-    expect(screen.queryByText(/OLD CE · Expiry/)).toBeNull();
-    expect(screen.getByText(/TEST CE · Expiry/)).toBeVisible();
+    expect(screen.queryByRole('article',{name:'OLD CE'})).toBeNull();
+    expect(screen.getByRole('article',{name:'TEST CE'})).toBeVisible();
     expect(mocks.post).not.toHaveBeenCalled();
     client.clear();
   });
@@ -222,10 +222,12 @@ describe('Apex signals-first view',()=>{
     expect(currentX).toBeGreaterThan(entryX);
     expect(currentX).toBeLessThan(targetX);
     expect(screen.getByText('Current option bid').nextElementSibling?.textContent).toBe('11.40');
+    expect(screen.getByText('Current option bid')).not.toBeVisible();
+    expect(screen.getByText('Option price at signal')).not.toBeVisible();
     expect(screen.getByText(/Quote observed .* IST/).closest('[data-quote-state]')).toHaveAttribute('data-quote-state','observed');
     const signalMove=screen.getByText('+1.00 (+9.57%) vs signal LTP');
     expect(signalMove).not.toBeVisible();
-    fireEvent.click(screen.getByText('Signal evidence'));
+    fireEvent.click(screen.getByText('Details'));
     await waitFor(()=>expect(signalMove).toBeVisible());
     expect(mocks.post).not.toHaveBeenCalled();
     client.clear();
@@ -240,8 +242,8 @@ describe('Apex signals-first view',()=>{
     expect(screen.getByLabelText('Option points from entry')).toHaveTextContent('— pts from entry');
     expect(screen.getByRole('img',{name:/Option price ladder/}).querySelector('[data-current-marker]')).toBeNull();
     expect(screen.getByText(/Last recorded option LTP: 12.34/)).toBeVisible();
-    expect(screen.getByText(/Live quote unavailable · No verified live tracking quote/).closest('[data-quote-state]')).toHaveAttribute('data-quote-state','unavailable');
-    expect(screen.getByText('T1').closest('[data-observation]')).toHaveAttribute('data-observation','unknown');
+    expect(screen.getByText(/Live quote unavailable/).closest('[data-quote-state]')).toHaveAttribute('data-quote-state','unavailable');
+    expect(screen.getByText('T1 ?').closest('[data-observation]')).toHaveAttribute('data-observation','unknown');
     expect(screen.queryByText('999')).toBeNull();
     expect(mocks.post).not.toHaveBeenCalled();
     client.clear();
