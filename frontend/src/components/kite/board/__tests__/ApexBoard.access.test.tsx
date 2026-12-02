@@ -11,10 +11,13 @@ const signal={signal_id:'record-1',symbol:'TEST CE',underlying:'TEST',token:10,s
 function mockData(status:Record<string,unknown>={...fixture},rows:typeof signal[]=[], historical:typeof signal[]=[]){
   mocks.get.mockImplementation(async(path:string)=>{
     if(path.endsWith('/settings'))return {account_scope:'fixture',preferences:{enabled:false,minimum:1000},effective:null};
+    if(path.endsWith('/history/sessions'))return {account_scope:'fixture',session_date:'2026-11-30',state:'RECORDED',calendar_state:'VERIFIED',sessions:['2026-11-30','2026-11-27','2026-11-26','2026-11-25','2026-11-23','2026-11-20'].map((session_date,i)=>({session_date,total:i===0?rows.length:i===1?historical.length:0,coverage_state:i===1?'OBSERVED_FRAMES':'UNKNOWN'}))};
+    if(path.includes('/history/recent?'))return {account_scope:'fixture',session_date:'2026-11-30',state:'RECORDED',range:'PREVIOUS_FIVE',signals:historical.map(row=>({...row,session_date:'2026-11-27'})),total:historical.length};
     if(path.includes('/history?')){
-      const past=path.includes('2026-11-29');
+      const day=new URLSearchParams(path.split('?')[1]).get('session_date');
+      const past=day!=='2026-11-30';
       const data=past?historical:rows;
-      return {account_scope:'fixture',session_date:past?'2026-11-29':'2026-11-30',state:'RECORDED',signals:data,total:data.length,coverage:{state:'OBSERVED_FRAMES',frames:10,rejected:2,stocks:1,contracts:2}};
+      return {account_scope:'fixture',session_date:day,state:'RECORDED',signals:data,total:data.length,coverage:{state:'OBSERVED_FRAMES',frames:10,rejected:2,stocks:1,contracts:2}};
     }
     return status;
   });
@@ -111,6 +114,56 @@ describe('Apex signals-first view',()=>{
     expect(screen.getByText('1 generated signal')).toBeVisible();
     fireEvent.click(screen.getByRole('button',{name:'Today'}));
     await screen.findByText('No signals generated');
+    expect(mocks.post).not.toHaveBeenCalled();
+    client.clear();
+  });
+  it('exposes all five preceding exchange dates and combined recorded history when the broker is disconnected',async()=>{
+    mockData({...fixture,phase:'BLOCKED',reason:'BROKER_LOGIN_REQUIRED'},[],[{...signal,symbol:'PAST CE',last_observed_option_ltp:'12.25'}]);
+    const client=board();
+    const past=await screen.findByRole('button',{name:/Last 5 trading days/});
+    const dates=await screen.findByRole('group',{name:'Previous trading dates'});
+    expect(dates.querySelectorAll('button')).toHaveLength(5);
+    expect(screen.getByRole('button',{name:/2026-11-27 · 1 recorded signals/})).toBeVisible();
+    expect(screen.getByRole('button',{name:/2026-11-26 · 0 recorded signals · coverage unknown/})).toBeVisible();
+    fireEvent.click(past);
+    await screen.findByRole('article',{name:'PAST CE'});
+    expect(screen.getByText('Last recorded LTP').nextElementSibling).toHaveTextContent('12.25');
+    expect(screen.getByText('Stock at signal').nextElementSibling).toHaveTextContent('100.1');
+    expect(screen.getByLabelText('Signal generated at')).toHaveTextContent('27 Nov');
+    expect(screen.queryByText('Entry window')).toBeNull();
+    expect(screen.queryByText('Option LTP')).toBeNull();
+    fireEvent.click(screen.getByRole('button',{name:/2026-11-27 · 1 recorded signals/}));
+    await screen.findByRole('article',{name:'PAST CE'});
+    expect(mocks.get).toHaveBeenCalledWith(expect.stringContaining('session_date=2026-11-27'),expect.anything());
+    expect(mocks.post).not.toHaveBeenCalled();
+    client.clear();
+  });
+  it('reads stored history even if live scanner status fails',async()=>{
+    mockData({...fixture},[],[{...signal,symbol:'PAST CE'}]);
+    const original=mocks.get.getMockImplementation()!;
+    mocks.get.mockImplementation(async(path:string,...args:unknown[])=>{
+      if(path.endsWith('/status'))throw Object.assign(new Error('Unavailable'),{status:503});
+      return original(path,...args);
+    });
+    const client=board();
+    fireEvent.click(await screen.findByRole('button',{name:/Last 5 trading days/}));
+    await screen.findByRole('article',{name:'PAST CE'});
+    expect(screen.getByText(/Live scanner status unavailable/)).toBeVisible();
+    expect(mocks.post).not.toHaveBeenCalled();
+    client.clear();
+  });
+  it('does not display history returned under a different account scope',async()=>{
+    mockData({...fixture},[],[{...signal,symbol:'FOREIGN CE'}]);
+    const original=mocks.get.getMockImplementation()!;
+    mocks.get.mockImplementation(async(path:string,...args:unknown[])=>{
+      const response=await original(path,...args);
+      if(path.includes('/history/recent?'))return {...response,account_scope:'foreign'};
+      return response;
+    });
+    const client=board();
+    fireEvent.click(await screen.findByRole('button',{name:/Last 5 trading days/}));
+    await screen.findByText('Signal history unavailable for this account.');
+    expect(screen.queryByRole('article',{name:'FOREIGN CE'})).toBeNull();
     expect(mocks.post).not.toHaveBeenCalled();
     client.clear();
   });
