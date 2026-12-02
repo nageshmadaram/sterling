@@ -43,8 +43,8 @@ const priceMove=(original:string|null|undefined,current:string|null|undefined)=>
   const signed=(n:number)=>(n>0?'+':'')+n.toFixed(2);
   return {points:signed(points),text:signed(points)+' ('+signed(pct)+'%)',tone:points>0?'up':points<0?'down':'flat'};
 };
-// Linear premium rail: a fixed entry tick and current observation only.
-// Exact stop and target levels remain in the adjacent legend.
+// Linear premium rail. The entry tick is explicitly labelled at its own
+// coordinate; the separate levels list is not a set of axis annotations.
 function ApexPriceLadder({entry,stop,targets,current}:{entry:string;stop:string;targets:string[];current?:string|null}){
   const price=(v:string|null|undefined)=>v!=null&&String(v).trim()&&Number.isFinite(Number(v))&&Number(v)>0?Number(v):null;
   const e=price(entry),sl=price(stop),now=price(current),levels=targets.map(price);
@@ -52,12 +52,14 @@ function ApexPriceLadder({entry,stop,targets,current}:{entry:string;stop:string;
   if(e===null||sl===null||levels.some(v=>v===null)||!values.length)return null;
   const min=Math.min(...values),max=Math.max(...values),span=max-min;
   if(!Number.isFinite(span)||span<=0)return null;
-  const x=(v:number)=>8+(v-min)/span*304;
-  return <svg className="apx-price-ladder" viewBox="0 0 320 24" role="img" aria-label="Option price ladder: entry reference and current LTP on a linear price scale, not a time series.">
-    <line x1="8" y1="12" x2="312" y2="12" className="apx-ladder-axis"/>
-    {now!==null&&<line x1={x(e)} y1="12" x2={x(now)} y2="12" className="apx-ladder-movement" data-tone={now>e?'up':now<e?'down':'flat'}/>}
-    <g className="apx-ladder-entry"><title>Entry reference</title><line x1={x(e)} y1="5" x2={x(e)} y2="19"/></g>
-    {now!==null&&<g className="apx-ladder-current" data-tone={now>e?'up':now<e?'down':'flat'} data-current-marker="true"><title>Current option LTP position</title><circle cx={x(now)} cy="12" r="4.5"/></g>}
+  const x=(v:number)=>18+(v-min)/span*284;
+  return <svg className="apx-price-ladder" viewBox="0 0 320 36" role="img" aria-label="Option price ladder: labelled entry reference, current LTP and separate target ticks on a linear price scale, not a time series.">
+    <line x1="18" y1="24" x2="302" y2="24" className="apx-ladder-axis"/>
+    {now!==null&&<line x1={x(e)} y1="24" x2={x(now)} y2="24" className="apx-ladder-movement" data-tone={now>e?'up':now<e?'down':'flat'}/>}
+    <line x1={x(sl)} y1="21" x2={x(sl)} y2="27" className="apx-ladder-stop-tick"/>
+    {levels.map((v,i)=>v!==null&&<line key={i} data-target-index={i+1} x1={x(v)} y1="21" x2={x(v)} y2="27" className="apx-ladder-target-tick"/>)}
+    <g className="apx-ladder-entry"><title>Entry reference</title><text x={x(e)} y="11" textAnchor="middle" className="apx-ladder-entry-label">Entry</text><line x1={x(e)} y1="16" x2={x(e)} y2="32"/></g>
+    {now!==null&&<g className="apx-ladder-current" data-tone={now>e?'up':now<e?'down':'flat'} data-current-marker="true"><title>Current option LTP position</title><circle cx={x(now)} cy="24" r="4.5"/></g>}
   </svg>;
 }
 const forbidden=(e:unknown)=>[401,403].includes((e as {status?:number}|null)?.status??0);
@@ -168,12 +170,13 @@ export function ApexBoard(){
       </div>
       <div className="apx-target-line">
         <ApexPriceLadder entry={row.entry} stop={row.stop} targets={targets} current={liveOption}/>
-        <div role="group" aria-label="Stop and observed target levels" className="apx-targets" style={{gridTemplateColumns:`repeat(${targets.length+1},minmax(0,1fr))`}}>
+        <div className="apx-level-legend"><div role="group" aria-label="Stop and observed target levels" className="apx-targets" style={{gridTemplateColumns:`repeat(${targets.length+1},minmax(0,1fr))`}}>
           <div className="apx-target apx-stop-level"><span className="apx-target-label" aria-label="Stop loss">SL</span><strong>{value(row.stop)}</strong></div>
           {targets.map((target,index)=>{
             const hit=row.target_reached!=null&&row.target_reached>=index+1;
             return <div key={index} className="apx-target" data-hit={hit} data-observation={row.target_reached==null?'unknown':hit?'hit':'not-observed'}><span className="apx-target-label">T{index+1}{hit?' ✓':row.target_reached==null?' ?':''}</span><strong>{target}</strong></div>;
           })}
+        </div>
         </div>
         {row.target_reached==null&&<span className="apx-sr-only">Target outcome unknown</span>}
       </div>
