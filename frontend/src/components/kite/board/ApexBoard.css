@@ -120,3 +120,19 @@
   .apex-board .apx-segment button { flex: 1 1 44px; }
   .apex-board .apx-toggle { flex: 1 1 120px; }
 }
+
+/* Signal-time versus current quotes: never use colour as the only cue. */
+.apex-board .apx-price-board { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--apx-line); border-radius: 10px; background: var(--apx-bg); min-width: 0; }
+.apex-board .apx-price-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 10px; }
+.apex-board .apx-price-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,180px),1fr)); gap: 8px; }
+.apex-board .apx-price-pair { display: grid; gap: 7px; background: var(--apx-panel); padding: 10px; border-radius: 8px; min-width: 0; }
+.apex-board .apx-price-pair h4 { margin: 0; font-size: 12px; font-weight: 700; }
+.apex-board .apx-price-pair dl { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+.apex-board .apx-price-pair dt { color: var(--apx-muted); font-size: 11px; line-height: 1.35; }
+.apex-board .apx-price-pair dd { margin-top: 4px; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.apex-board .apx-price-pair dl > div:first-child dd { color: var(--apx-muted); }
+.apex-board .apx-price-move { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--apx-muted); overflow-wrap: anywhere; }
+.apex-board .apx-price-move[data-tone="up"] { color: var(--apx-good); }
+.apex-board .apx-price-move[data-tone="down"] { color: var(--apx-danger); }
+.apex-board[data-density="compact"] .apx-price-board, .apex-board[data-density="compact"] .apx-price-pair { padding: 7px; }
+.apex-board[data-density="compact"] .apx-price-pair dd { font-size: 14px; }
