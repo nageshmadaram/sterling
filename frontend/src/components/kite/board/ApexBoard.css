@@ -230,33 +230,23 @@
 .apex-board[data-density="compact"] .apx-symbol-quote dd { font-size: 14px; }
 .apex-board[data-density="compact"] .apx-contract-option { margin-top: 3px; }
 
-/* The ladder is a linear price scale; no fabricated historical sparkline. */
-.apex-board .apx-price-ladder { display: block; width: 100%; height: 44px; overflow: visible; }
+/* Minimal premium rail: only the entry tick and one live price marker. */
+.apex-board .apx-price-ladder { display: block; width: 100%; height: 26px; overflow: visible; }
 .apex-board .apx-ladder-axis { stroke: var(--apx-line); stroke-width: 2; stroke-linecap: round; }
-.apex-board .apx-ladder-risk { stroke: var(--apx-danger); stroke-width: 2; opacity: .55; stroke-linecap: round; }
-.apex-board .apx-ladder-reward { stroke: var(--apx-accent); stroke-width: 2; opacity: .35; stroke-linecap: round; }
-.apex-board .apx-ladder-stop { stroke: var(--apx-danger); stroke-width: 1.8; stroke-linecap: round; fill: none; }
-.apex-board .apx-ladder-entry { stroke: var(--apx-accent); fill: var(--apx-accent); stroke-width: 1.5; }
-.apex-board .apx-ladder-target { stroke: var(--apx-muted); fill: var(--apx-bg); stroke-width: 1.4; }
-.apex-board .apx-ladder-target[data-hit="true"] { stroke: var(--apx-good); fill: var(--apx-good); }
-.apex-board .apx-ladder-target[data-known="false"] { stroke-dasharray: 1.5 1; }
-.apex-board .apx-ladder-current { stroke: var(--apx-muted); fill: var(--apx-muted); stroke-width: 1.2; }
-.apex-board .apx-ladder-current[data-tone="up"] { stroke: var(--apx-good); fill: var(--apx-good); }
-.apex-board .apx-ladder-current[data-tone="down"] { stroke: var(--apx-danger); fill: var(--apx-danger); }
-.apex-board .apx-target { grid-template-columns: 7px minmax(0,1fr); align-items: center; gap: 2px 5px; }
-.apex-board .apx-target strong { grid-column: 2; }
-.apex-board .apx-target-dot { width: 6px; height: 6px; border-radius: 50%; border: 1px solid var(--apx-muted); }
-.apex-board .apx-target[data-observation="hit"] .apx-target-dot { border-color: var(--apx-good); background: var(--apx-good); }
-.apex-board .apx-target[data-observation="unknown"] .apx-target-dot { border-style: dashed; }
-.apex-board .apx-target-heading { justify-content: flex-end; }
-.apex-board .apx-target-line { gap: 2px; padding-block: 2px; }
-.apex-board[data-density="compact"] .apx-price-ladder { height: 34px; }
+.apex-board .apx-ladder-movement { stroke: var(--apx-muted); stroke-width: 2.5; stroke-linecap: round; }
+.apex-board .apx-ladder-entry { stroke: var(--apx-accent); stroke-width: 2; }
+.apex-board .apx-ladder-current { stroke: var(--apx-bg); stroke-width: 1.5; fill: var(--apx-muted); }
+.apex-board .apx-ladder-movement[data-tone="up"] { stroke: var(--apx-good); }
+.apex-board .apx-ladder-movement[data-tone="down"] { stroke: var(--apx-danger); }
+.apex-board .apx-ladder-current[data-tone="up"] { fill: var(--apx-good); }
+.apex-board .apx-ladder-current[data-tone="down"] { fill: var(--apx-danger); }
+.apex-board .apx-target-line { gap: 4px; padding-block: 2px; }
+.apex-board[data-density="compact"] .apx-price-ladder { height: 22px; }
 @media (forced-colors: active) {
   .apex-board .apx-price-ladder { forced-color-adjust: none; }
-  .apex-board .apx-ladder-axis, .apex-board .apx-ladder-risk, .apex-board .apx-ladder-reward, .apex-board .apx-ladder-stop { stroke: CanvasText; }
-  .apex-board .apx-ladder-entry, .apex-board .apx-ladder-current { stroke: Highlight; fill: Highlight; }
-  .apex-board .apx-ladder-target { stroke: CanvasText; fill: Canvas; }
-  .apex-board .apx-ladder-target[data-hit="true"] { stroke: Highlight; fill: Highlight; }
+  .apex-board .apx-ladder-axis { stroke: CanvasText; }
+  .apex-board .apx-ladder-entry, .apex-board .apx-ladder-movement { stroke: Highlight; }
+  .apex-board .apx-ladder-current { fill: Highlight; stroke: Canvas; }
 }
 
 /* Single graphical legend: exact stop and target prices appear once. */
@@ -264,7 +254,6 @@
 .apex-board .apx-contract-option .apx-card-meta { font-weight: 400; }
 .apex-board .apx-targets { gap: 4px; }
 .apex-board .apx-target { grid-template-columns: minmax(0,1fr); text-align: center; justify-items: center; gap: 2px; }
-.apex-board .apx-target-dot { display: none; }
 .apex-board .apx-target strong { grid-column: 1; font-variant-numeric: tabular-nums; }
 .apex-board .apx-stop-level, .apex-board .apx-stop-level .apx-target-label { color: var(--apx-danger); }
 .apex-board .apx-signal-details summary { font-size: 11px; padding-block: 10px; }
