@@ -19,6 +19,21 @@ MIN_SPOT_RETURN = Decimal("0.0001")
 MAX_CHASE = Decimal("2")
 STOP_POINTS = Decimal("1")
 SIGNAL_TTL_MS = 15000
+SPOT_HISTORY_LIMIT = 128
+
+# Fixed categories only; never persist arbitrary exception text.
+_REJECTION_REASONS = {
+    'depth friction limit': 'friction_rejected',
+    'insufficient displayed depth': 'insufficient_depth',
+    'missing depth': 'missing_depth',
+    'missing exchange timestamp': 'missing_exchange_timestamp',
+    'future or stale exchange timestamp': 'option_exchange_time_rejected',
+    'not a matching full tradable tick': 'option_full_quote_required',
+    'locked or crossed book': 'locked_or_crossed_book',
+    'invalid or off-tick price': 'invalid_depth_price',
+    'lot size below minimum': 'lot_preference_rejected',
+}
+
 
 
 def _optional_price(value):
@@ -57,6 +72,42 @@ class SignalEngine:
         self.episodes.clear()
         self.active.clear()
 
+    def _paired_observation(self, candidate, option, *, now_ms, epoch):
+        """Use the newest valid already-received causal stock observation.
+
+        A later stock exchange timestamp can precede an older option update
+        in arrival order. Never use that future stock observation.
+        """
+        stock_token = self.stocks[candidate.contract.underlying]
+        history = self.spots.get(stock_token)
+        if not history:
+            raise KeyError(stock_token)
+        option_ts = option.tick.get("exchange_timestamp")
+        had_future = False
+        had_causal = False
+        for spot in reversed(history):
+            if option.received_ms - spot.received_ms > MAX_AGE_MS:
+                break
+            ts = spot.tick.get("exchange_timestamp")
+            if type(ts) is not int or type(option_ts) is not int:
+                continue
+            if ts > option_ts:
+                had_future = True
+                continue
+            had_causal = True
+            try:
+                observation = pair(candidate, option, spot, stock_tokens=self.stocks,
+                    active_epoch=epoch, now_ms=option.received_ms, now_unix_ms=now_ms,
+                    max_spot_age_ms=MAX_AGE_MS, max_exchange_age_ms=MAX_EXCHANGE_AGE_MS)
+            except (ValueError, TypeError, ArithmeticError):
+                continue
+            if spot is not history[-1]:
+                self.diagnostics['causal_spot_fallback'] += 1
+            return observation
+        if had_future and not had_causal:
+            raise ValueError("no causal underlying quote")
+        raise ValueError("no valid fresh underlying quote")
+
     def consume(self, frame, *, now_ms, connected, epoch):
         x = frame.snapshot
         self.diagnostics['received'] += 1
@@ -73,7 +124,10 @@ class SignalEngine:
         token = x.tick.get("instrument_token")
         if token in self.stock_ids:
             self.diagnostics['stock_frame'] += 1
-            self.spots[token] = x
+            history = self.spots.setdefault(token, deque(maxlen=SPOT_HISTORY_LIMIT))
+            history.append(x)
+            while history and x.received_ms - history[0].received_ms > MAX_AGE_MS:
+                history.popleft()
             return
         c = self.contracts.get(token)
         if c is None:
@@ -88,9 +142,7 @@ class SignalEngine:
                 capital_limit=Decimal("1e30"),max_friction_points=MAX_FRICTION,min_lot=self.min_lot)
             self.diagnostics['depth_pass'] += 1
             stage = 'pair'
-            obs = pair(candidate,x,self.spots[self.stocks[c.underlying]],stock_tokens=self.stocks,
-                active_epoch=epoch,now_ms=x.received_ms,now_unix_ms=now_ms,
-                max_spot_age_ms=MAX_AGE_MS,max_exchange_age_ms=MAX_EXCHANGE_AGE_MS)
+            obs = self._paired_observation(candidate, x, now_ms=now_ms, epoch=epoch)
             self.diagnostics['pair_pass'] += 1
             stage = 'history'
             h = self.hist.setdefault(token,deque(maxlen=3))
@@ -110,13 +162,23 @@ class SignalEngine:
             m = features(tuple(h),now_ms=x.received_ms,max_age_ms=MAX_AGE_MS,
                          max_gap_ms=MAX_GAP_MS,option_type=c.option_type)
         except (KeyError,ValueError,TypeError,ArithmeticError) as exc:
-            reason = ('friction_rejected' if stage == 'depth' and str(exc) == 'depth friction limit' else
-                      'missing_spot' if stage == 'pair' and isinstance(exc, KeyError) else stage + '_rejected')
+            if stage == 'pair':
+                reason = ('missing_spot' if isinstance(exc, KeyError) else
+                          'no_causal_spot' if str(exc) == 'no causal underlying quote' else
+                          'no_fresh_valid_spot')
+            elif stage == 'depth':
+                reason = _REJECTION_REASONS.get(str(exc), 'depth_rejected')
+            else:
+                reason = 'history_rejected'
             self.diagnostics[reason] += 1
             self.rejected += 1
-            self.hist.pop(token,None)
+            # A missing asynchronous stock update is not a feed discontinuity.
+            # Preserve earlier valid observations; the next valid observation
+            # still enforces max gap, epoch and nondecreasing cumulative volume.
+            if stage != 'pair':
+                self.hist.pop(token,None)
+                self.episodes.discard(token)
             self.active.pop(token,None)
-            self.episodes.discard(token)
             return
         entry = candidate.depth.worst_buy
         stop = ((entry-STOP_POINTS)/c.tick).to_integral_value(rounding=ROUND_FLOOR)*c.tick
