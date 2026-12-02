@@ -40,6 +40,8 @@ describe('Apex signals-first view',()=>{
     const client=board();
     expect(await screen.findByText('No signals generated')).toBeVisible();
     expect(screen.getByText('Apex signals')).toBeVisible();
+    expect(screen.getByText(/Signals only · No live execution/)).toBeVisible();
+    expect(screen.getByRole('region',{name:'Sterling Apex real-time signals'})).toHaveClass('apex-board');
     expect(screen.getByText(/Scanner: READY/)).not.toBeVisible();
     expect(mocks.post).not.toHaveBeenCalled();
     await diagnostics();
@@ -68,7 +70,7 @@ describe('Apex signals-first view',()=>{
     client.clear();
   });
   it('renders a single durable signal with quote-derived levels and contract metadata',async()=>{
-    mockData({...fixture,phase:'RUNNING',capture:{connected:true},data:{signals:[{...signal,spot_ltp:'100.2'}],recent_signals:[],generated:1,frames:10,rejected:2,stocks:1,contracts:2}},[signal]);
+    mockData({...fixture,phase:'RUNNING',capture:{connected:true},data:{signals:[{...signal,spot_ltp:'100.2',last_quote_ms:1796028001000,spot_paired_quote_ms:1796028001000}],recent_signals:[],generated:1,frames:10,rejected:2,stocks:1,contracts:2}},[signal]);
     const client=board();
     await screen.findByText(/TEST CE · Expiry/);
     expect(screen.getAllByText(/TEST CE · Expiry/)).toHaveLength(1);
@@ -84,7 +86,7 @@ describe('Apex signals-first view',()=>{
     mockData({...fixture,phase:'RUNNING',capture:{connected:false},data:{signals:[{...signal,spot_ltp:'999'}],recent_signals:[],generated:1,frames:10,rejected:0,stocks:1,contracts:2}},[signal]);
     const client=board();
     await screen.findByText(/TEST CE · Expiry/);
-    expect(screen.getByText(/IST · Recorded/)).toBeVisible();
+    expect(screen.getByText(/IST · Outcome unknown/)).toBeVisible();
     expect(screen.queryByText('999')).toBeNull();
     expect(screen.queryByText(/IST · Fresh/)).toBeNull();
     client.clear();
@@ -105,6 +107,8 @@ describe('Apex signals-first view',()=>{
     fireEvent.change(screen.getByLabelText('Signal history date'),{target:{value:'2026-11-29'}});
     await screen.findByText(/HISTORY CE · Expiry/);
     expect(screen.getByText('1 generated signal')).toBeVisible();
+    fireEvent.click(screen.getByRole('button',{name:'Today'}));
+    await screen.findByText('No signals generated');
     expect(mocks.post).not.toHaveBeenCalled();
     client.clear();
   });
@@ -119,6 +123,25 @@ describe('Apex signals-first view',()=>{
     fireEvent.change(screen.getByRole('spinbutton'),{target:{value:'250'}});
     fireEvent.click(screen.getByRole('button',{name:'Save settings'}));
     await waitFor(()=>expect(mocks.post).toHaveBeenCalledWith('/api/v1/apex/signals/settings',{account_scope:'fixture',enabled:true,minimum:250}));
+    client.clear();
+  });
+  it('distinguishes observed target hits from unobserved levels without implying a fill',async()=>{
+    const row={...signal,targets:['11.50','12.50','13.50','14.50'],target_reached:1,outcome_state:'WINDOW_ENDED'};
+    mockData({...fixture},[row]);
+    const client=board();
+    const hit=await screen.findByText('T1 · Hit');
+    expect(hit.closest('[data-hit]')).toHaveAttribute('data-hit','true');
+    expect(screen.getByText('T2').closest('[data-hit]')).toHaveAttribute('data-hit','false');
+    expect(screen.getByText(/Highest observed target: T1 · Quote observations, not fills/)).toBeVisible();
+    expect(mocks.post).not.toHaveBeenCalled();
+    client.clear();
+  });
+  it('withholds unpaired underlying quotes while keeping the entry window visible',async()=>{
+    mockData({...fixture,phase:'RUNNING',capture:{connected:true},data:{signals:[{...signal,spot_ltp:'999',last_quote_ms:1796028001000,spot_paired_quote_ms:1796028000000}],recent_signals:[],generated:1,frames:10,rejected:0,contracts:2,stocks:1}},[signal]);
+    const client=board();
+    await screen.findByText(/IST · Entry window/);
+    expect(screen.queryByText('999')).toBeNull();
+    expect(mocks.post).not.toHaveBeenCalled();
     client.clear();
   });
   it('requires a valid session rather than an administrator role',async()=>{
