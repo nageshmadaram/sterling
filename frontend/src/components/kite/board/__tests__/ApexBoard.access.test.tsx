@@ -132,7 +132,8 @@ describe('Apex signals-first view',()=>{
     const hit=await screen.findByText('T1 · Hit');
     expect(hit.closest('[data-hit]')).toHaveAttribute('data-hit','true');
     expect(screen.getByText('T2').closest('[data-hit]')).toHaveAttribute('data-hit','false');
-    expect(screen.getByText(/Highest observed target: T1 · Quote observations, not fills/)).toBeVisible();
+    expect(screen.getByText('Highest: T1')).toBeVisible();
+    expect(screen.getByText('Quote observations, not fills')).toBeVisible();
     expect(mocks.post).not.toHaveBeenCalled();
     client.clear();
   });
