@@ -3,6 +3,7 @@ import asyncio
 import sqlite3
 from datetime import date
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from pydantic import BaseModel, StrictBool, StrictInt, StrictStr
 from app.core.auth import UserContext, get_current_user
 from app.services import apex_worker as worker, apex_signals
 
@@ -115,6 +116,34 @@ async def stop(response: Response, user: UserContext = Depends(get_current_user)
 
 
 # Quote-only scanner is independent of paper authorization and declarations.
+class SignalPreferences(BaseModel):
+    account_scope: StrictStr
+    enabled: StrictBool
+    minimum: StrictInt
+
+
+@_paper_routes.get("/signals/settings")
+async def signal_settings(response: Response, user: UserContext = Depends(get_current_user)):
+    response.headers.update(_PRIVATE)
+    try:
+        return await asyncio.to_thread(apex_signals.settings, owner(user))
+    except _STORAGE_FAILURES as exc:
+        raise HTTPException(503,detail="Apex settings unavailable",headers=_PRIVATE) from exc
+
+
+@_paper_routes.post("/signals/settings")
+async def save_signal_settings(body: SignalPreferences, response: Response, user: UserContext = Depends(get_current_user)):
+    response.headers.update(_PRIVATE)
+    if not 1 <= body.minimum <= 2147483647:
+        raise HTTPException(422,detail="Minimum lot quantity must be a positive integer",headers=_PRIVATE)
+    try:
+        return await apex_signals.update_settings(owner(user),body.account_scope,body.enabled,body.minimum)
+    except ValueError as exc:
+        raise HTTPException(409,detail="Apex account or settings changed; reload before retrying",headers=_PRIVATE) from exc
+    except _STORAGE_FAILURES as exc:
+        raise HTTPException(503,detail="Apex settings unavailable",headers=_PRIVATE) from exc
+
+
 @_paper_routes.get("/signals/status")
 async def signals_status(response: Response, user: UserContext = Depends(get_current_user)):
     response.headers.update(_PRIVATE)

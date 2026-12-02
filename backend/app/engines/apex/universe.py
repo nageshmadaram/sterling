@@ -19,7 +19,7 @@ class Universe:
 
 def discover(nse_rows, nfo_rows, spots, *, session_date: date,
              master_date: date, min_lot=1000, max_dte=35,
-             strikes_per_side=2, max_tokens=512):
+             strikes_per_side=2, max_tokens=512, bounded_selection=False):
     if master_date != session_date:
         raise ValueError("stale instrument master")
     for v in (min_lot,max_dte,strikes_per_side,max_tokens):
@@ -78,6 +78,25 @@ def discover(nse_rows, nfo_rows, spots, *, session_date: date,
     if not selected:
         raise ValueError("no eligible listed stock options")
     if len(selected)+len(stock_tokens)>max_tokens:
-        raise ValueError("watchlist exceeds capture capacity; narrow the stock universe explicitly")
+        if not bounded_selection:
+            raise ValueError("watchlist exceeds capture capacity; narrow the stock universe explicitly")
+        # Keep complete stock groups (underlying and selected options) together.
+        # Rotate the stable order by session date; this is bounded coverage, not
+        # a claim of full-market scanning or a ranking by expected return.
+        names = sorted(stock_tokens)
+        pivot = session_date.toordinal() % len(names)
+        by_stock = {}
+        for c in selected.values():
+            by_stock.setdefault(c.underlying, []).append(c)
+        kept = {}
+        kept_stocks = {}
+        for name in names[pivot:] + names[:pivot]:
+            contracts = by_stock[name]
+            if len(kept) + len(kept_stocks) + len(contracts) + 1 <= max_tokens:
+                kept.update({c.token:c for c in contracts})
+                kept_stocks[name] = stock_tokens[name]
+        if not kept:
+            raise ValueError("capture capacity cannot fit any stock group")
+        selected, stock_tokens = kept, kept_stocks
     return Universe(tuple(sorted(selected.values(),key=lambda c:c.token)),
                     stock_tokens,len(seen),len({c.underlying for c in seen.values()}))

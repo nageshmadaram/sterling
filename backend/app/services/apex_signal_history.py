@@ -30,6 +30,55 @@ def _ensure_schema(db):
         PRIMARY KEY (scope, session_date)
     )""")
 
+    db.execute("""CREATE TABLE IF NOT EXISTS apex_signal_progress (
+        scope TEXT NOT NULL, signal_id TEXT NOT NULL, payload TEXT NOT NULL,
+        PRIMARY KEY(scope, signal_id)
+    )""")
+    db.execute("""CREATE TABLE IF NOT EXISTS apex_signal_preferences (
+        scope TEXT PRIMARY KEY, enabled INTEGER NOT NULL, minimum INTEGER NOT NULL
+    )""")
+
+
+def _validate_preferences(enabled, minimum):
+    if type(enabled) is not bool or type(minimum) is not int or not 1 <= minimum <= 2147483647:
+        raise ValueError("invalid minimum lot preference")
+
+
+def read_preferences(scope):
+    if not scope:
+        raise ValueError("Apex signal scope is required")
+    path = _path()
+    try:
+        path.stat()
+    except FileNotFoundError:
+        return {"enabled":False,"minimum":1000}
+    with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro", uri=True, timeout=2)) as db:
+        db.execute("BEGIN")
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='apex_signal_preferences'").fetchone():
+            return {"enabled":False,"minimum":1000}
+        row = db.execute("SELECT enabled, minimum FROM apex_signal_preferences WHERE scope=?", (scope,)).fetchone()
+        if row is None:
+            return {"enabled":False,"minimum":1000}
+        if row[0] not in (0,1):
+            raise ValueError("invalid persisted preference")
+        enabled, minimum = bool(row[0]), row[1]
+        _validate_preferences(enabled,minimum)
+        return {"enabled":enabled,"minimum":minimum}
+
+
+def write_preferences(scope, enabled, minimum):
+    if not scope:
+        raise ValueError("Apex signal scope is required")
+    _validate_preferences(enabled,minimum)
+    path = _path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with closing(sqlite3.connect(path,timeout=2)) as db, db:
+        _ensure_schema(db)
+        db.execute("""INSERT INTO apex_signal_preferences VALUES (?,?,?)
+            ON CONFLICT(scope) DO UPDATE SET enabled=excluded.enabled, minimum=excluded.minimum""",
+            (scope,int(enabled),minimum))
+    return {"enabled":enabled,"minimum":minimum}
+
 
 def is_paused(scope, session_date):
     if not scope:
@@ -74,6 +123,21 @@ def record(scope, session_date, row):
         db.execute("""INSERT INTO apex_signals(scope, signal_id, session_date, timestamp_ms, payload)
             VALUES (?, ?, ?, ?, ?) ON CONFLICT(scope, signal_id) DO NOTHING""",
             (scope, signal_id, session_date.isoformat(), row["timestamp_ms"], payload))
+    return signal_id
+
+
+def record_progress(scope, session_date, signal_id, progress):
+    if not scope or not signal_id:
+        raise ValueError("Missing signal progress identity")
+    payload = json.dumps(progress, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    with closing(sqlite3.connect(_path(), timeout=2)) as db, db:
+        _ensure_schema(db)
+        if not db.execute("SELECT 1 FROM apex_signals WHERE scope=? AND session_date=? AND signal_id=?",
+                          (scope, session_date.isoformat(), signal_id)).fetchone():
+            raise ValueError("Unknown scoped signal")
+        db.execute("""INSERT INTO apex_signal_progress VALUES (?, ?, ?)
+            ON CONFLICT(scope, signal_id) DO UPDATE SET payload=excluded.payload""",
+            (scope, signal_id, payload))
 
 
 def read(scope, session_date, limit=100, offset=0):
@@ -91,7 +155,15 @@ def read(scope, session_date, limit=100, offset=0):
         records = db.execute("""SELECT signal_id, payload FROM apex_signals
             WHERE scope=? AND session_date=? ORDER BY timestamp_ms DESC, signal_id DESC
             LIMIT ? OFFSET ?""", (*args, limit, offset)).fetchall()
-        return [{**json.loads(payload), "signal_id": signal_id} for signal_id, payload in records], total
+        progress = {}
+        if records and db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='apex_signal_progress'").fetchone():
+            ids = [signal_id for signal_id, _ in records]
+            slots = ",".join("?" for _ in ids)
+            progress = dict(db.execute(
+                "SELECT signal_id,payload FROM apex_signal_progress WHERE scope=? AND signal_id IN (" + slots + ")",
+                (scope, *ids)).fetchall())
+        return [{**json.loads(payload), **json.loads(progress.get(signal_id, "{}")),
+                 "signal_id": signal_id} for signal_id, payload in records], total
 
 
 def save_coverage(scope, session_date, run_id, updated_ms, payload):
@@ -128,6 +200,10 @@ def coverage(scope, session_date):
         return None
     records=[json.loads(row[1]) for row in rows]
     newest=records[0]
+    from collections import Counter
+    diagnostics = Counter()
+    for record in records:
+        diagnostics.update(record.get("diagnostics",{}))
     return {"state":"OBSERVED_FRAMES" if any(r["frames"]>0 for r in records) else "NO_OBSERVED_FRAMES",
             "frames":sum(r["frames"] for r in records),
             "rejected":sum(r["rejected"] for r in records),
@@ -135,4 +211,5 @@ def coverage(scope, session_date):
             "contracts":max((r["contracts"] for r in records),default=0),
             "attempts":sum(r.get("attempt",False) for r in records),
             "last_phase":newest["phase"],"last_reason":newest.get("reason"),
-            "last_updated_ms":rows[0][0],"complete_session":False}
+            "last_updated_ms":rows[0][0],"complete_session":False,
+            "diagnostics":dict(diagnostics) if any("diagnostics" in r for r in records) else None}

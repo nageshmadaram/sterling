@@ -514,11 +514,12 @@ async def subscribe(user_id: str, tokens: List[int], mode: str = K.MODE_QUOTE,
 
 
 async def start_apex_capture(user_id: str, account_id: str,
-                                  tokens: List[int], capacity: int = 4096) -> dict:
+                                  tokens: List[int], capacity: int = 4096, *,
+                                  forward_partial_ticks: bool = False) -> dict:
     """Start an explicit account-scoped research buffer on the existing socket."""
     if _sim_identity.is_sim_uid(user_id):
         raise ValueError("capture requires the real feed owner")
-    capture = Capture(tokens, capacity)
+    capture = Capture(tokens, capacity, forward_partial_ticks=forward_partial_ticks)
     async with _lifecycle_locks.setdefault(user_id, asyncio.Lock()):
         if user_id in _apex_captures:
             raise ValueError("capture already started")
