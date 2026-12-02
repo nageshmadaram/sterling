@@ -1,14 +1,16 @@
 import {useState} from 'react';
 import type {PcrSourceSnapshot} from './pcrDataContract';
+import type {PcrObservation} from './pcrResearchModel';
 import {pcrCoverage} from './pcrDataCoverage';
 
-export function PcrDataCoverage({snapshot}:{snapshot?:PcrSourceSnapshot}){
+export function PcrDataCoverage({snapshot,baseline}:{snapshot?:PcrSourceSnapshot;baseline?:PcrObservation|null}){
   const [filter,setFilter]=useState<'all'|'gaps'>('all');
-  const rows=pcrCoverage(snapshot);
+  const rows=pcrCoverage(snapshot,baseline);
   const good=rows.filter(x=>x.status==='Received'||x.status==='Calculated').length;
   return <section aria-label="PCR data coverage" className="pcr-coverage">
     <h3>Data coverage</h3>
     <p>Active source: Zerodha Kite · REST research snapshot · No broker data merging.</p>
+    {snapshot&&<p>{snapshot.underlying} · {snapshot.venue} · {snapshot.expiry} · Oldest option quote {new Date(snapshot.sourceTime).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST</p>}
     <p role="status">{snapshot?good+' of '+rows.length+' requirements received or calculated for this returned snapshot.':'No admitted snapshot. Received fields are not verified.'} This is not a trading-readiness or subscription score.</p>
     <p>FYERS, Dhan, Upstox and TrueData: future PCR adapters; not active. Existing broker and TrueData settings are unchanged.</p>
     <nav aria-label="Data coverage filter"><button type="button" aria-pressed={filter==='all'} onClick={()=>setFilter('all')}>All fields</button><button type="button" aria-pressed={filter==='gaps'} onClick={()=>setFilter('gaps')}>Gaps only</button></nav>

@@ -2,7 +2,7 @@ import {describe,it,expect} from 'vitest';
 import {pcrCoverage} from './pcrDataCoverage';
 import type {PcrSourceSnapshot} from './pcrDataContract';
 const snapshot:PcrSourceSnapshot={provider:'kite',account:'a',venue:'NFO',underlying:'NIFTY',expiry:'2026-12-08',sourceTime:1000,spot:100,transport:'rest-snapshot',ivOrigin:'calculated',
-  rows:[{strike:100,call:{oi:10,ltp:4,volume:0,iv:0,bid:3,ask:4,quote_timestamp_ms:1000},put:{oi:20,ltp:5,volume:5,iv:0,bid:6,ask:5,quote_timestamp_ms:1000}}]};
+  rows:[{strike:100,call:{symbol:'C',oi:10,ltp:4,volume:0,iv:0,bid:3,ask:4,quote_timestamp_ms:1000},put:{symbol:'P',oi:20,ltp:5,volume:5,iv:0,bid:6,ask:5,quote_timestamp_ms:1000}}]};
 const status=(s:PcrSourceSnapshot|undefined,name:string)=>pcrCoverage(s).find(r=>r.field===name)?.status;
 describe('PCR data coverage',()=>{
  it('reports missing observations without pretending capability is actual data',()=>{
@@ -13,6 +13,7 @@ describe('PCR data coverage',()=>{
   expect(status(snapshot,'Implied volatility (IV)')).toBe('Missing');
   expect(status(snapshot,'Best bid / ask')).toBe('Partial');
   expect(status(snapshot,'Total OI PCR')).toBe('Calculated');
+  expect(status(snapshot,'Volume PCR')).toBe('Missing');
  });
  it('does not claim a live subscription or validated signals from REST data',()=>{
   expect(status(snapshot,'Live stream / subscription entitlement')).toBe('Not checked');
@@ -23,4 +24,14 @@ describe('PCR data coverage',()=>{
   expect(status(partial,'Open interest (OI)')).toBe('Partial');
   expect(status(partial,'Total OI PCR')).toBe('Missing');
  });
+});
+
+it('computes volume PCR only on complete identified contracts',()=>{
+ const s={...snapshot,rows:[{...snapshot.rows[0],call:{...snapshot.rows[0].call,volume:10}}]};
+ expect(pcrCoverage(s).find(r=>r.field==='Volume PCR')?.detail).toContain('0.500');
+});
+it('does not crash on malformed rows',()=>{
+ const s={...snapshot,rows:[null]} as unknown as PcrSourceSnapshot;
+ expect(status(s,'Total OI PCR')).toBe('Missing');
+ expect(status(s,'Option LTP')).toBe('Missing');
 });

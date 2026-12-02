@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {comparePcr,imbalance,observePcr,closestStrike,type PcrObservation} from './pcrResearchModel';
+import {comparePcr,imbalance,observePcr,closestStrike,volumePcr,type PcrObservation} from './pcrResearchModel';
 import {adaptKitePcr} from './kitePcrAdapter';
 import type {ResearchOptionChain} from '../../hooks/useKiteResearchOptionChain';
 
@@ -35,4 +35,17 @@ describe('PCR observed snapshot research',()=>{
     const row=closestStrike(observePcr(adaptKitePcr(a,'2026-12-03'))!)!;
     expect(row.call.premium).toBeNull();expect(row.put.iv).toBeNull();
   });
+});
+
+it('calculates complete cumulative session volume PCR, rejects missing or zero denominator',()=>{
+ const a=snapshot();
+ a.rows[0].call.volume=10;a.rows[0].put.volume=20;
+ expect(volumePcr(a)).toBe(2);
+ a.rows[0].call.volume=0;expect(volumePcr(a)).toBeNull();
+ a.rows[0].call.volume=10;a.rows[0].put.volume=null;expect(volumePcr(a)).toBeNull();
+});
+it('rejects changed OI at an unchanged per-leg quote timestamp',()=>{
+ const a=snapshot(),b=snapshot(2000);
+ a.rows[0].call.quoteTime=1000;b.rows[0].call.quoteTime=1000;b.rows[0].call.oi=101;
+ expect(comparePcr(a,b)).toBeNull();
 });

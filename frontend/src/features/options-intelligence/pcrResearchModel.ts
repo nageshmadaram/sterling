@@ -70,3 +70,19 @@ export function comparePcr(before:PcrObservation,after:PcrObservation){
   return {callAdds,putAdds,callReductions,putReductions,addImbalance:imbalance(putAdds,callAdds),
     reductionImbalance:imbalance(putReductions,callReductions)};
 }
+
+/** Descriptive volume PCR across the same observed contract universe.
+ * Zero reported volume is valid; missing, unsafe or zero denominator is not.
+ * This is cumulative session volume, not signed trade flow.
+ */
+export function volumePcr(observation:PcrObservation|null):number|null {
+  if(!observation||!observation.rows.length)return null;
+  let call=0,put=0;
+  for(const row of observation.rows){
+    if(row.call.volume===null||row.put.volume===null||
+      !Number.isSafeInteger(row.call.volume)||!Number.isSafeInteger(row.put.volume)||
+      row.call.volume<0||row.put.volume<0)return null;
+    call+=row.call.volume;put+=row.put.volume;
+  }
+  return Number.isSafeInteger(call)&&Number.isSafeInteger(put)&&call>0?put/call:null;
+}
