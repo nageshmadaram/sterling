@@ -4,7 +4,7 @@ import {api} from '../../../utils/api';
 import {k} from '../../../styles/kiteUI';
 import {useKiteStatusCardStore} from '../../../store/useKiteStatusCardStore';
 
-type Signal = {signal_id?:string;symbol:string;token:number;underlying:string;side:'CE'|'PE';lot_size:number;entry:string;target:string;stop:string;velocity:string;spread:string;timestamp_ms:number;sequence:number;strike?:string;expiry?:string;spot_at_signal?:string;option_bid?:string;option_ltp?:string|null;spot_ltp?:string;target_reached?:number;exit_reference?:string;targets?:string[];outcome_state?:string;last_observed_option_ltp?:string|null};
+type Signal = {signal_id?:string;symbol:string;token:number;underlying:string;side:'CE'|'PE';lot_size:number;entry:string;target:string;stop:string;velocity:string;spread:string;timestamp_ms:number;sequence:number;strike?:string;expiry?:string;spot_at_signal?:string;option_bid?:string;option_ltp?:string|null;spot_ltp?:string;target_reached?:number;exit_reference?:string;targets?:string[];outcome_state?:string;last_observed_option_ltp?:string|null;last_quote_ms?:number;spot_paired_quote_ms?:number};
 type ScanData = {signals:Signal[];tracked_signals?:Signal[];recent_signals:Signal[];generated:number;frames:number;rejected:number;contracts:number;stocks:number;diagnostics?:Record<string,number>};
 type ScanStatus = {connection_reason?:string|null;session_expires_at_ms?:number|null;reference_stocks?:number|null;fresh_reference_stocks?:number|null;eligible_stocks?:number|null;eligible_contracts?:number|null;account_scope:string|null;session_date:string;market_phase:string;phase:string;reason:string|null;capture:{connected?:boolean;token_count?:number;sequence?:number;dropped?:number}|null;data:ScanData|null;mode:'SIGNALS';live_execution:false};
 type Coverage = {state:'OBSERVED_FRAMES'|'NO_OBSERVED_FRAMES';frames:number;rejected:number;stocks:number;contracts:number;attempts:number;last_phase:string;last_reason:string|null;last_updated_ms:number;complete_session:false;diagnostics?:Record<string,number>|null};
@@ -85,6 +85,7 @@ export function ApexBoard(){
   const canStop=!!s&&['RUNNING','STARTING'].includes(s.phase)&&!pending;
   // Durable emissions are the list; the current feed only enriches matching rows.
   const identity=(row:Signal)=>row.token+':'+row.timestamp_ms+':'+row.sequence;
+  const entryIds=new Set(signals.map(identity));
   const liveById=new Map([...signals,...(active?d?.tracked_signals??[]:[])].map(row=>[identity(row),row]));
   const isToday=historyDate===today;
   const recordedRows=(saved?.signals??[]).map(row=>({...row,...(isToday?liveById.get(identity(row)):undefined)}));
@@ -98,15 +99,17 @@ export function ApexBoard(){
     const value=(v:string|number|null|undefined)=>v==null?'—':v;
     const outcomes:Record<string,string>={OBSERVING:fresh?'Tracking':'Outcome unconfirmed',STOP_OBSERVED:'Stop observed',FINAL_TARGET_OBSERVED:'T4 observed',WINDOW_ENDED:'Observation ended',COVERAGE_INTERRUPTED:'Coverage interrupted'};
     const outcome=row.outcome_state?outcomes[row.outcome_state]??'Outcome unknown':'Outcome unknown';
+    const entryOpen=fresh&&entryIds.has(identity(row));
+    const pairedSpot=fresh&&row.spot_paired_quote_ms!=null&&row.spot_paired_quote_ms===row.last_quote_ms?row.spot_ltp:undefined;
     const targets=row.targets?.length?row.targets:[row.target];
     return <article key={row.signal_id??identity(row)} style={{borderBottom:'1px solid '+k.border,padding:'14px 0',minWidth:0}}>
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'baseline',gap:8,flexWrap:'wrap'}}>
         <strong style={{fontSize:16}}>{row.underlying} · {value(row.strike)} {row.side}</strong>
-        <span style={{color:k.dim}}>{stamp(row.timestamp_ms)} IST · {outcome}</span>
+        <span style={{color:k.dim}}>{stamp(row.timestamp_ms)} IST · {entryOpen?'Entry window':outcome}</span>
       </div>
       <div style={{color:k.dim,fontSize:12,overflowWrap:'anywhere'}}>{row.symbol} · Expiry {value(row.expiry)} · Lot {row.lot_size}</div>
       <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(88px,1fr))',gap:'12px 8px',marginTop:12}}>
-        {([['Stock at signal',row.spot_at_signal],[fresh?'Option LTP':'Option at signal',fresh?row.last_observed_option_ltp??row.option_ltp:row.option_ltp],['Entry',row.entry],['Stop loss',row.stop],...(row.exit_reference!=null?[['Observed exit bid',row.exit_reference]]:[])] as const).map(([label,v])=><div key={label}><div style={{color:k.dim,fontSize:11}}>{label}</div><strong style={{fontVariantNumeric:'tabular-nums'}}>{value(v)}</strong></div>)}
+        {([['Stock at signal',row.spot_at_signal],...(fresh?[['Paired stock',pairedSpot],['Option LTP',row.last_observed_option_ltp],['Observed bid',row.option_bid]]:[['Option at signal',row.option_ltp]]),['Entry',row.entry],['Stop loss',row.stop],...(row.exit_reference!=null?[['Observed exit bid',row.exit_reference]]:[])] as const).map(([label,v])=><div key={label}><div style={{color:k.dim,fontSize:11}}>{label}</div><strong style={{fontVariantNumeric:'tabular-nums'}}>{value(v)}</strong></div>)}
       </div>
       <div aria-label="Observed target progress" style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(68px,1fr))',gap:8,marginTop:12}}>
         {targets.map((target,index)=><div key={index} style={{padding:'6px 8px',border:'1px solid '+k.border,borderRadius:6,minWidth:0}}>

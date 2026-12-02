@@ -210,6 +210,10 @@ class SignalEngine:
             stage = 'pair'
             obs = self._paired_observation(candidate, x, now_ms=now_ms, epoch=epoch)
             self.diagnostics['pair_pass'] += 1
+            if token in self.tracking:
+                self.tracking[token] = {**self.tracking[token],
+                    "spot_ltp":str(obs.underlying_price),
+                    "spot_paired_quote_ms":frame.received_unix_ms}
             stage = 'history'
             h = self.hist.setdefault(token,deque(maxlen=3))
             if h and obs.received_ms == h[-1].received_ms and obs.cumulative_volume >= h[-1].cumulative_volume:
@@ -289,7 +293,9 @@ class SignalEngine:
                "side":c.option_type,"lot_size":c.lot_size,"entry":str(entry),
                "strike":str(c.strike),"expiry":c.expiry.isoformat(),
                "spot_at_signal":str(obs.underlying_price),"spot_ltp":str(obs.underlying_price),
+               "spot_paired_quote_ms":frame.received_unix_ms,
                "option_ltp":_optional_price(x.tick.get("last_price")),"option_bid":str(candidate.depth.worst_sell),
+               "last_observed_option_ltp":_optional_price(x.tick.get("last_price")),
                "target":str(plan.first_target),"stop":str(stop),
                "targets":[str(ceil_tick(entry + Decimal(i), c.tick)) for i in range(1,5)],
                "target_reached":0,"outcome_state":"OBSERVING",
