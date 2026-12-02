@@ -1,7 +1,7 @@
 import React, {useState, useEffect} from 'react';
 import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query';
 import {api} from '../../../utils/api';
-import {k} from '../../../styles/kiteUI';
+import './ApexBoard.css';
 import {useKiteStatusCardStore} from '../../../store/useKiteStatusCardStore';
 
 type Signal = {signal_id?:string;symbol:string;token:number;underlying:string;side:'CE'|'PE';lot_size:number;entry:string;target:string;stop:string;velocity:string;spread:string;timestamp_ms:number;sequence:number;strike?:string;expiry?:string;spot_at_signal?:string;option_bid?:string;option_ltp?:string|null;spot_ltp?:string;target_reached?:number;exit_reference?:string;targets?:string[];outcome_state?:string;last_observed_option_ltp?:string|null;last_quote_ms?:number;spot_paired_quote_ms?:number};
@@ -46,11 +46,11 @@ function ApexLotSettings({scope}:{scope:string}){
   const valid=/^[0-9]+$/.test(minimum)&&Number.isSafeInteger(Number(minimum))&&Number(minimum)>=1&&Number(minimum)<=2147483647;
   const dirty=!!prefs&&(enabled!==prefs.enabled||(enabled&&Number(minimum)!==prefs.minimum));
   if(!prefs)return <p role="status">{settings.isError?'Settings unavailable.':'Loading strategy settings…'}</p>;
-  return <form onSubmit={e=>{e.preventDefault();if((valid||!enabled)&&dirty&&!save.isPending)save.mutate();}} style={{display:'grid',gap:10,maxWidth:420}}>
-    <label style={{display:'flex',gap:8,alignItems:'center'}}><input type="checkbox" checked={enabled} disabled={save.isPending} onChange={e=>{save.reset();setEnabled(e.target.checked);}} />Enable minimum lot quantity</label>
-    <label>Minimum units per exchange lot <input type="number" inputMode="numeric" min={1} max={2147483647} step={1} value={minimum} disabled={!enabled||save.isPending} onChange={e=>{save.reset();setMinimum(e.target.value);}} style={{width:'100%',boxSizing:'border-box'}} /></label>
-    <small style={{color:k.dim}}>Off scans eligible stock options regardless of lot size. The exchange lot size is unchanged. Saving an active scanner preference refreshes its quote subscription.</small>
-    <button type="submit" disabled={(!valid&&enabled)||!dirty||save.isPending} style={{border:'1px solid '+k.border,background:k.bg,color:k.text,borderRadius:8,minHeight:44,font:'inherit'}}> {save.isPending?'Saving…':'Save settings'}</button>
+  return <form onSubmit={e=>{e.preventDefault();if((valid||!enabled)&&dirty&&!save.isPending)save.mutate();}} className="apx-settings">
+    <label className="apx-check"><input type="checkbox" checked={enabled} disabled={save.isPending} onChange={e=>{save.reset();setEnabled(e.target.checked);}} />Enable minimum lot quantity</label>
+    <label>Minimum units per exchange lot <input type="number" inputMode="numeric" min={1} max={2147483647} step={1} value={minimum} disabled={!enabled||save.isPending} onChange={e=>{save.reset();setMinimum(e.target.value);}} /></label>
+    <small className="apx-muted">Off scans eligible stock options regardless of lot size. The exchange lot size is unchanged. Saving an active scanner preference refreshes its quote subscription.</small>
+    <button type="submit" disabled={(!valid&&enabled)||!dirty||save.isPending} className="apx-primary"> {save.isPending?'Saving…':'Save settings'}</button>
     {save.isError&&<p role="alert">Settings request failed. Reopen settings to verify the saved value.</p>}
     {save.isSuccess&&save.data.account_scope===scope&&<p role="status">Preferences saved. Scanner status reflects the refreshed run.</p>}
   </form>;
@@ -77,8 +77,6 @@ export function ApexBoard(){
   const pending=action.isPending;
   const mutate=action.mutate;
   const d=s?.data;
-  const panel:React.CSSProperties={border:'1px solid '+k.border,borderRadius:10,padding:12,marginBottom:12,minWidth:0};
-  const btn:React.CSSProperties={border:'1px solid '+k.border,borderRadius:8,padding:10,minHeight:44,background:k.bg,color:k.text,font:'inherit',fontWeight:600};
   const active=s?.phase==='RUNNING'&&s.market_phase==='continuous'&&s.capture?.connected===true;
   const signals=active?d?.signals??[]:[];
   const canStart=!!s&&s.market_phase==='continuous'&&!!s.account_scope&&(['READY','STOPPED','UNAVAILABLE'].includes(s.phase)||(s.phase==='BLOCKED'&&['EXISTING_APEX_CAPTURE','BROKER_MARKET_DATA_PERMISSION_REQUIRED'].includes(s.reason??'')))&&!pending;
@@ -102,58 +100,98 @@ export function ApexBoard(){
     const entryOpen=fresh&&entryIds.has(identity(row));
     const pairedSpot=fresh&&row.spot_paired_quote_ms!=null&&row.spot_paired_quote_ms===row.last_quote_ms?row.spot_ltp:undefined;
     const targets=row.targets?.length?row.targets:[row.target];
-    return <article key={row.signal_id??identity(row)} style={{borderBottom:'1px solid '+k.border,padding:'14px 0',minWidth:0}}>
-      <div style={{display:'flex',justifyContent:'space-between',alignItems:'baseline',gap:8,flexWrap:'wrap'}}>
-        <strong style={{fontSize:16}}>{row.underlying} · {value(row.strike)} {row.side}</strong>
-        <span style={{color:k.dim}}>{stamp(row.timestamp_ms)} IST · {entryOpen?'Entry window':outcome}</span>
+    const tone=entryOpen?'good':fresh?'neutral':row.outcome_state==='COVERAGE_INTERRUPTED'?'warn':'neutral';
+    return <article key={row.signal_id??identity(row)} className="apx-card">
+      <div className="apx-card-top">
+        <div className="apx-contract">
+          <strong>{row.underlying} · {value(row.strike)} <span className="apx-side">{row.side}</span></strong>
+          <div className="apx-card-meta">{row.symbol} · Expiry {value(row.expiry)} · Lot {row.lot_size}</div>
+        </div>
+        <span className="apx-status" data-tone={tone}>{stamp(row.timestamp_ms)} IST · {entryOpen?'Entry window':outcome}</span>
       </div>
-      <div style={{color:k.dim,fontSize:12,overflowWrap:'anywhere'}}>{row.symbol} · Expiry {value(row.expiry)} · Lot {row.lot_size}</div>
-      <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(88px,1fr))',gap:'12px 8px',marginTop:12}}>
-        {([['Stock at signal',row.spot_at_signal],...(fresh?[['Paired stock',pairedSpot],['Option LTP',row.last_observed_option_ltp],['Observed bid',row.option_bid]]:[['Option at signal',row.option_ltp]]),['Entry',row.entry],['Stop loss',row.stop],...(row.exit_reference!=null?[['Observed exit bid',row.exit_reference]]:[])] as const).map(([label,v])=><div key={label}><div style={{color:k.dim,fontSize:11}}>{label}</div><strong style={{fontVariantNumeric:'tabular-nums'}}>{value(v)}</strong></div>)}
+      <dl className="apx-fields">
+        {([['Stock at signal',row.spot_at_signal],...(fresh?[['Paired stock',pairedSpot],['Option LTP',row.last_observed_option_ltp],['Observed bid',row.option_bid]]:[['Option at signal',row.option_ltp]]),['Entry',row.entry],['Stop loss',row.stop],...(row.exit_reference!=null?[['Observed exit bid',row.exit_reference]]:[])] as const).map(([label,v])=><div className="apx-field" data-kind={label==='Entry'?'entry':label==='Stop loss'?'stop':undefined} key={label}><dt>{label}</dt><dd>{value(v)}</dd></div>)}
+      </dl>
+      <div>
+        <div className="apx-muted">Observed target progress</div>
+        <div aria-label="Observed target progress" className="apx-targets">
+          {targets.map((target,index)=>{
+            const hit=row.target_reached!=null&&row.target_reached>=index+1;
+            return <div key={index} className="apx-target" data-hit={hit}><span className="apx-target-label">T{index+1}{hit?' · Hit':''}</span><strong>{target}</strong></div>;
+          })}
+        </div>
       </div>
-      <div aria-label="Observed target progress" style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(68px,1fr))',gap:8,marginTop:12}}>
-        {targets.map((target,index)=><div key={index} style={{padding:'6px 8px',border:'1px solid '+k.border,borderRadius:6,minWidth:0}}>
-          <div style={{fontSize:11,color:k.dim}}>T{index+1}{row.target_reached!=null&&row.target_reached>=index+1?' · Hit':''}</div>
-          <strong style={{fontVariantNumeric:'tabular-nums'}}>{target}</strong>
-        </div>)}
-      </div>
-      <div style={{fontSize:11,color:k.dim,marginTop:6}}>{row.target_reached==null?'Target outcome unknown':row.target_reached===0?'No target observed yet':'Highest observed target: T'+row.target_reached} · Quote observations, not fills</div>
+      <div className="apx-card-footer">{row.target_reached==null?'Target outcome unknown':row.target_reached===0?'No target observed yet':'Highest observed target: T'+row.target_reached} · Quote observations, not fills</div>
     </article>;
   };
-  return <section aria-label="Sterling Apex real-time signals" style={{height:'100%',overflow:'auto',minWidth:0,padding:16,boxSizing:'border-box',color:k.text,background:k.bg,fontSize:13,lineHeight:1.5}}>
-    <header style={{display:'flex',justifyContent:'space-between',flexWrap:'wrap',gap:8,alignItems:'center',marginBottom:12}}>
-      <h2 style={{fontSize:19,margin:0}}>Apex signals</h2>
-      <label><span style={{position:'absolute',width:1,height:1,overflow:'hidden',clipPath:'inset(50%)'}}>Signal history date</span><input aria-label="Signal history date" type="date" value={historyDate} max={s?.session_date} onChange={e=>setSelection({date:e.target.value,offset:0})} /></label>
+  const statusLabel=status.isError?'Service unavailable':!s?'Checking connection':active?'Scanner active':s.market_phase==='closed'?'Market closed':s.phase?.replaceAll('_',' ')??'Unknown';
+  const statusTone=active?'good':status.isError||reconnect||s?.phase==='BLOCKED'||s?.phase==='UNAVAILABLE'||s?.phase==='RUNNING'?'warn':'neutral';
+  const refresh=()=>{action.reset();void status.refetch();if(s?.account_scope&&historyDate)void history.refetch();if(s?.account_scope&&today&&(historyDate!==today||historyOffset!==0))void currentHistory.refetch();};
+  const count=saved?saved.total+recentRows.length:undefined;
+  return <section aria-label="Sterling Apex real-time signals" className="apex-board">
+    <header className="apx-header">
+      <div className="apx-header-top">
+        <div>
+          <div className="apx-eyebrow">Sterling / Stock options</div>
+          <h2 className="apx-title">Apex signals</h2>
+          <p className="apx-subtitle">Real-time opportunity scanner · NSE derivatives</p>
+        </div>
+        <span className="apx-status" data-tone={statusTone}>{statusLabel}</span>
+      </div>
+      <dl className="apx-metrics" aria-label="Current session overview">
+        <div className="apx-metric"><dt>Generated today</dt><dd>{todayTotal??'—'}</dd></div>
+        <div className="apx-metric"><dt>Active entries</dt><dd>{active?signals.length:'—'}</dd></div>
+        <div className="apx-metric"><dt>Feed connection</dt><dd>{s?.capture?.connected===true?'Connected':s?'Not connected':'—'}</dd></div>
+      </dl>
+      <p className="apx-mode-note">Signals only · No live execution · {today||'Session unknown'} · IST</p>
     </header>
-    {status.isError?<p role="alert">{forbidden(status.error)?'Sign in again to access signals.':'Signal service unavailable.'}</p>:reconnect?<div role="status" style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap'}}><span>{reasons[s?.connection_reason??s?.reason??'']??'Market data connection required.'}</span><button type="button" style={btn} onClick={()=>requestLogin()}>Connect Zerodha</button></div>:s?.reason&&!active&&s.market_phase==='continuous'?<p role="alert">{reasons[s.reason]??'Scanner unavailable.'}</p>:null}
-    <section aria-label="Generated signals">
-      {!s?.account_scope?<p role="status" style={{color:k.dim}}>{status.isPending?'Loading signals…':'No signal account selected.'}</p>:history.isError?<><p role="alert">Recorded signals unavailable.</p>{recentRows.map(renderSignal)}</>:history.isPending?<>{recentRows.length?recentRows.map(renderSignal):<p role="status">Loading signals…</p>}</>:saved?<>
-        {rows.length?<><div style={{color:k.dim,fontSize:12}}>{saved.total+recentRows.length} generated signal{saved.total+recentRows.length===1?'':'s'}</div>{rows.map(renderSignal)}</>:<div role="status" style={{textAlign:'center',padding:'48px 12px',color:k.dim}}><strong style={{color:k.text}}>No signals generated</strong><div>{isToday?(active?'Monitoring for qualifying opportunities.':s?.market_phase==='closed'?'Market closed.':'Live scanner not currently receiving verified quotes.'):'No recorded signals for this date.'}</div>{saved.coverage?.state!=='OBSERVED_FRAMES'&&<div>Market coverage is not established for this session.</div>}</div>}
-        {(historyOffset>0||historyOffset+pageSize<saved.total)&&<div style={{display:'flex',gap:8,marginTop:12}}><button type="button" style={btn} disabled={!historyOffset} onClick={()=>setSelection({date:historyDate,offset:Math.max(0,historyOffset-pageSize)})}>Previous page</button><button type="button" style={btn} disabled={historyOffset+pageSize>=saved.total} onClick={()=>setSelection({date:historyDate,offset:historyOffset+pageSize})}>Next page</button></div>}
-      </>:<p role="status">Signal history unavailable for this account.</p>}
-    </section>
-    <details style={{marginTop:16,color:k.dim}} onToggle={e=>setSettingsOpen(e.currentTarget.open)}>
-      <summary style={{cursor:'pointer'}}>Strategy settings</summary>
-      {settingsOpen&&(s?.account_scope?<ApexLotSettings key={s.account_scope} scope={s.account_scope} />:<p>Select a real market-data account.</p>)}
+    <div className="apx-section">
+      {status.isError?<p className="apx-notice" role="alert">{forbidden(status.error)?'Sign in again to access signals.':'Signal service unavailable.'}</p>:reconnect?<div role="status" className="apx-notice"><span>{reasons[s?.connection_reason??s?.reason??'']??'Market data connection required.'}</span><button type="button" className="apx-primary" onClick={()=>requestLogin()}>Connect Zerodha</button></div>:s?.reason&&!active&&s.market_phase==='continuous'?<p className="apx-notice" role="alert">{reasons[s.reason]??'Scanner unavailable.'}</p>:null}
+      <section aria-label="Generated signals" className="apx-section-content">
+        <div className="apx-section-head">
+          <div>
+            <h3>{isToday?'Session signals':'Signal history'}</h3>
+            {count!=null&&count>0&&<p className="apx-muted">{count} generated signal{count===1?'':'s'}</p>}
+          </div>
+          <div className="apx-toolbar">
+            <label className="apx-date">History date<input aria-label="Signal history date" type="date" value={historyDate} max={s?.session_date} onChange={e=>setSelection({date:e.target.value,offset:0})} /></label>
+            <button type="button" disabled={isToday&&historyOffset===0||!today} onClick={()=>setSelection({date:'',offset:0})}>Today</button>
+          </div>
+        </div>
+        {!s?.account_scope?<div className="apx-empty" role="status">{status.isPending?'Loading signals…':'No signal account selected.'}</div>:history.isError?<><p className="apx-notice" role="alert">Recorded signals unavailable.</p><div className="apx-list">{recentRows.map(renderSignal)}</div></>:history.isPending?<>{recentRows.length?<div className="apx-list">{recentRows.map(renderSignal)}</div>:<p className="apx-empty" role="status">Loading signals…</p>}</>:saved?<>
+          {rows.length?<div className="apx-list">{rows.map(renderSignal)}</div>:<div role="status" className="apx-empty">
+            <span className="apx-empty-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l6-6"/></svg></span>
+            <strong>No signals generated</strong><div>{isToday?(active?'Monitoring for qualifying opportunities.':s?.market_phase==='closed'?'Market closed.':'Live scanner not currently receiving verified quotes.'):'No recorded signals for this date.'}</div>{saved.coverage?.state!=='OBSERVED_FRAMES'&&<div>Market coverage is not established for this session.</div>}
+          </div>}
+          {(historyOffset>0||historyOffset+pageSize<saved.total)&&<div className="apx-pagination"><button type="button" disabled={!historyOffset} onClick={()=>setSelection({date:historyDate,offset:Math.max(0,historyOffset-pageSize)})}>Previous page</button><span className="apx-muted">Page {Math.floor(historyOffset/pageSize)+1}</span><button type="button" disabled={historyOffset+pageSize>=saved.total} onClick={()=>setSelection({date:historyDate,offset:historyOffset+pageSize})}>Next page</button></div>}
+        </>:<p className="apx-empty" role="status">Signal history unavailable for this account.</p>}
+      </section>
+    </div>
+    <details className="apx-disclosure" onToggle={e=>setSettingsOpen(e.currentTarget.open)}>
+      <summary>Strategy settings</summary>
+      <div className="apx-disclosure-body">
+        <p className="apx-muted">Configure the stock-option universe for the selected account.</p>
+        {settingsOpen&&(s?.account_scope?<ApexLotSettings key={s.account_scope} scope={s.account_scope} />:<p>Select a real market-data account.</p>)}
+      </div>
     </details>
-    <details style={{marginTop:12,color:k.dim}}>
-      <summary style={{cursor:'pointer'}}>Diagnostics</summary>
-      <div style={{...panel,marginTop:8}}>
+    <details className="apx-disclosure">
+      <summary>Diagnostics</summary>
+      <div className="apx-disclosure-body apx-diagnostics">
         <p>Scanner: {s?.phase?.replaceAll('_',' ')??'Unknown'} · Feed: {s?.capture?.connected?'Connected':'Not connected'}</p>
         <p>Market: {s?.market_phase??'Unknown'} · Session: {today||'—'}</p>
         <p>Active: {active?signals.length:'—'} · Generated today: {todayTotal??'—'}</p>
         <p>Stocks: {coverage?.stocks??d?.stocks??'—'} · Contracts: {coverage?.contracts??d?.contracts??'—'} · Frames: {coverage?.frames??d?.frames??'—'} · Rejected: {coverage?.rejected??d?.rejected??'—'}</p>
         <p>Fresh references: {s?.fresh_reference_stocks??'—'} / {s?.reference_stocks??'—'} · Eligible stocks: {s?.eligible_stocks??'—'} · Eligible contracts: {s?.eligible_contracts??'—'}</p>
-        {(coverage?.diagnostics??d?.diagnostics)&&<dl style={{display:'grid',gridTemplateColumns:'1fr auto',gap:4}}>{Object.entries(coverage?.diagnostics??d?.diagnostics??{}).sort(([a],[b])=>a.localeCompare(b)).map(([key,count])=><React.Fragment key={key}><dt>{key.replaceAll('_',' ')}</dt><dd style={{margin:0}}>{count}</dd></React.Fragment>)}</dl>}
+        {(coverage?.diagnostics??d?.diagnostics)&&<dl className="apx-diagnostic-list">{Object.entries(coverage?.diagnostics??d?.diagnostics??{}).sort(([a],[b])=>a.localeCompare(b)).map(([key,count])=><React.Fragment key={key}><dt>{key.replaceAll('_',' ')}</dt><dd>{count}</dd></React.Fragment>)}</dl>}
         {coverage?.last_reason&&<p>Last recorded reason: {reasons[coverage.last_reason]??coverage.last_reason}</p>}
         {s?.session_expires_at_ms!=null&&<p>Broker token window ends: {new Date(s.session_expires_at_ms).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST</p>}
-        {action.isError&&<p role="alert">Scanner request failed.</p>}
-        <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
-          <button type="button" style={btn} disabled={!canStart} onClick={()=>mutate('start')}>Start scanner</button>
-          <button type="button" style={btn} disabled={!canStop} onClick={()=>mutate('stop')}>Stop scanner</button>
-          <button type="button" style={btn} onClick={()=>{action.reset();void status.refetch();if(s?.account_scope&&historyDate)void history.refetch();if(s?.account_scope&&today&&(historyDate!==today||historyOffset!==0))void currentHistory.refetch();}}>Refresh</button>
+        {action.isError&&<p role="alert" className="apx-notice">Scanner request failed.</p>}
+        <div className="apx-actions">
+          <button type="button" disabled={!canStart} onClick={()=>mutate('start')}>Start scanner</button>
+          <button type="button" disabled={!canStop} onClick={()=>mutate('stop')}>Stop scanner</button>
+          <button type="button" onClick={refresh}>Refresh</button>
         </div>
-        <p>Quote-derived signals, not orders or fills. Unknown prices and outcomes are shown as —. Historical coverage may be incomplete.</p>
+        <p className="apx-mode-note">Quote-derived signals, not orders or fills. Unknown prices and outcomes are shown as —. Historical coverage may be incomplete.</p>
       </div>
     </details>
   </section>;
