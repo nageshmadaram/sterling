@@ -195,9 +195,13 @@ describe('Apex signals-first view',()=>{
     expect(screen.getByText('Current stock price (LTP)').nextElementSibling?.textContent).toBe('101.1');
     expect(screen.getByText('Option price at signal').nextElementSibling?.textContent).toBe('10.45');
     expect(screen.getByText('Current option price (LTP)').nextElementSibling).toHaveTextContent('11.45');
+    expect(screen.getByLabelText('Option points from entry').parentElement).toBe(screen.getByText('Current option price (LTP)').nextElementSibling);
     expect(screen.getByLabelText('Option points from entry')).toHaveTextContent('+0.95 pts from entry');
     expect(screen.getByText('Current option bid').nextElementSibling?.textContent).toBe('11.40');
-    expect(screen.getByText('+1.00 (+9.57%) vs signal LTP')).toBeVisible();
+    const signalMove=screen.getByText('+1.00 (+9.57%) vs signal LTP');
+    expect(signalMove).not.toBeVisible();
+    fireEvent.click(screen.getByText('Signal evidence'));
+    await waitFor(()=>expect(signalMove).toBeVisible());
     expect(mocks.post).not.toHaveBeenCalled();
     client.clear();
   });
