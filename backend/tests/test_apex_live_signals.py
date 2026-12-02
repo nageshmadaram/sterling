@@ -49,8 +49,14 @@ def test_expired_disconnected_and_wrong_epoch_are_not_current_signals():
     assert not e.snapshot(now+5001,True)["signals"]
     e.consume(Frame(7,now+10,Snapshot({"instrument_token":456},now+10,3)),
               now_ms=now+10,connected=True,epoch=2)
-    assert not e.snapshot(now+10,True)["signals"]
+    # An obsolete queued packet is ignored, not treated as a new epoch.
+    assert e.snapshot(now+10,True)["signals"]
+    assert e.diagnostics["obsolete_epoch_frame"] == 1
     assert e.snapshot(now+10,True)["generated"]==1
+    e.sync_stream(True, 3)
+    assert not e.snapshot(now+10,True)["signals"]
+    assert not e.tracking
+    assert e.diagnostics["coverage_end_stream_epoch_changed"] == 1
 
 
 def test_status_no_config_and_scoped_account(monkeypatch):
@@ -462,3 +468,79 @@ def test_scanner_settings_do_not_unpause_or_cross_account(monkeypatch,tmp_path):
     assert result["preferences"]=={"enabled":True,"minimum":250}
     assert store.is_paused(scope,day)
     assert not scanner._states
+
+
+def _two_stock_signals():
+    from dataclasses import replace
+    first = engine().contracts[123]
+    second = replace(first, token=124, symbol="OTHER26DEC100CE", underlying="OTHER")
+    progress = {}
+    e = SignalEngine(NS(contracts=[first, second], stock_tokens={"TEST":456,"OTHER":457}),
+                     date(2026,11,30), on_signal=lambda row: str(row["token"]),
+                     on_progress=lambda sid, row: progress.update({sid:row}))
+    seq = 0
+    for i in range(3):
+        t = 1000000 + i*1000
+        for stock, option in ((456,123),(457,124)):
+            spot = {"instrument_token":stock,"mode":"full","tradable":True,
+                    "exchange_timestamp":t//1000,"last_price":100+i*.05}
+            opt = {"instrument_token":option,"mode":"full","tradable":True,
+                   "exchange_timestamp":t//1000,"volume_traded":1000+i*100,
+                   "depth":{"buy":[{"price":str(D("10")+D(".60")*i),"quantity":1000}],
+                            "sell":[{"price":str(D("10.05")+D(".60")*i),"quantity":1000}]}}
+            for tick, at in ((spot,t),(opt,t+1)):
+                seq += 1
+                e.consume(Frame(seq,at,Snapshot(tick,at,2)),now_ms=at,connected=True,epoch=2)
+    assert set(e.active) == set(e.tracking) == {123,124}
+    return e, progress, seq, t+1
+
+
+def _next_quote(e, seq, now, tick):
+    e.consume(Frame(seq,now,Snapshot(tick,now,2)),now_ms=now,connected=True,epoch=2)
+
+
+def test_invalid_full_stock_quote_is_scoped_and_outcomes_remain_independent():
+    for overrides in ({"last_price":0}, {"last_price":"NaN"},
+                      {"tradable":False}, {"exchange_timestamp":None},
+                      {"exchange_timestamp":1}, {"exchange_timestamp":99999}):
+        e, progress, seq, now = _two_stock_signals()
+        t = now+1000
+        stock = {"instrument_token":456,"mode":"full","tradable":True,
+                 "exchange_timestamp":t//1000,"last_price":101,**overrides}
+        _next_quote(e,seq+1,t,stock)
+        assert e.diagnostics["invalid_stock_quote"] == 1
+        assert 456 not in e.spots and 123 not in e.hist and 123 not in e.active
+        assert 457 in e.spots and 124 in e.hist and 124 in e.active
+        assert set(e.tracking) == {123,124}
+        assert not progress
+        opt = {"instrument_token":123,"mode":"full","tradable":True,
+               "exchange_timestamp":t//1000,"volume_traded":1500,
+               "depth":{"buy":[{"price":"12.25","quantity":1000}],
+                        "sell":[{"price":"12.30","quantity":1000}]}}
+        _next_quote(e,seq+2,t+1,opt)
+        assert e.tracking[123]["target_reached"] == 1
+        assert progress["123"]["target_first_observed_ms"]["1"] == t+1
+        assert progress["123"]["entry_latency_reference"]["state"] == "PRICE_NOT_SUPPORTED"
+        assert "124" not in progress
+
+
+def test_partial_option_interrupts_only_its_coverage():
+    e, progress, seq, now = _two_stock_signals()
+    _next_quote(e,seq+1,now+1,{"instrument_token":123,"mode":"ltp"})
+    assert set(e.tracking) == set(e.active) == {124}
+    assert progress["123"]["outcome_state"] == "COVERAGE_INTERRUPTED"
+    assert progress["123"]["coverage_end_reason"] == "PARTIAL_OPTION_QUOTE"
+    assert "exit_reference" not in progress["123"]
+    assert "124" not in progress
+
+
+def test_real_sequence_gap_interrupts_all_open_coverage():
+    e, progress, seq, now = _two_stock_signals()
+    _next_quote(e,seq+2,now+1,{"instrument_token":456,"mode":"ltp"})
+    assert not e.tracking and not e.active and not e.hist
+    assert set(progress) == {"123","124"}
+    assert e.diagnostics["sequence_reset"] == 1
+    for row in progress.values():
+        assert row["outcome_state"] == "COVERAGE_INTERRUPTED"
+        assert row["coverage_end_reason"] == "STREAM_SEQUENCE_GAP"
+        assert "exit_reference" not in row

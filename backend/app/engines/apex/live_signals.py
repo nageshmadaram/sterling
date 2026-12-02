@@ -282,6 +282,19 @@ class SignalEngine:
         self.frames += 1
         if token in self.stock_ids:
             self.diagnostics['stock_frame'] += 1
+            # An explicitly invalid full stock packet is not an asynchronous
+            # causal pairing miss. Discard only dependent entry observations;
+            # option-only outcome tracking must remain independent.
+            try:
+                ts = x.tick.get("exchange_timestamp")
+                if (x.tick.get("tradable") is not True or type(ts) is not int
+                        or ts <= 0 or not 0 <= now_ms - ts * 1000 <= MAX_EXCHANGE_AGE_MS
+                        or _decimal(x.tick.get("last_price")) <= 0):
+                    raise ValueError("invalid stock quote")
+            except (ValueError, TypeError, ArithmeticError):
+                self.diagnostics["invalid_stock_quote"] += 1
+                self._invalidate_instrument(token, frame.received_unix_ms, "INVALID_STOCK_QUOTE")
+                return
             history = self.spots.setdefault(token, deque(maxlen=SPOT_HISTORY_LIMIT))
             history.append(x)
             while history and x.received_ms - history[0].received_ms > MAX_AGE_MS:
