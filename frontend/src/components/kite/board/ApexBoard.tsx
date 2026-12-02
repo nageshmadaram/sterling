@@ -58,6 +58,10 @@ function ApexLotSettings({scope}:{scope:string}){
 export function ApexBoard(){
   const qc=useQueryClient();
   const [settingsOpen,setSettingsOpen]=useState(false);
+  const [search,setSearch]=useState('');
+  const [sideFilter,setSideFilter]=useState<'ALL'|'CE'|'PE'>('ALL');
+  const [entryOnly,setEntryOnly]=useState(false);
+  const [compact,setCompact]=useState(false);
   const requestLogin=useKiteStatusCardStore(state=>state.requestLogin);
   const [selection,setSelection]=useState<{date:string;offset:number}>({date:'',offset:0});
   const status=useQuery({queryKey:['apex-live-signals'],queryFn:({signal})=>api.get<ScanStatus>(base+'/status',{signal}),refetchInterval:q=>forbidden(q.state.error)?false:2000,retry:false,gcTime:0,refetchOnMount:'always'});
@@ -92,6 +96,13 @@ export function ApexBoard(){
   // immediately on today's first page, without duplicating the history row.
   const recentRows=isToday&&historyOffset===0?Array.from(liveById.values()).filter(row=>!recordedKeys.has(identity(row))):[];
   const rows=[...recordedRows,...recentRows].sort((a,b)=>b.timestamp_ms-a.timestamp_ms||b.sequence-a.sequence);
+  const query=search.trim().toLocaleLowerCase('en-IN');
+  const matches=(row:Signal)=>(sideFilter==='ALL'||row.side===sideFilter)&&(!entryOnly||!isToday||entryIds.has(identity(row)))&&(!query||[row.symbol,row.underlying,row.strike??'',row.expiry??''].some(value=>value.toLocaleLowerCase('en-IN').includes(query)));
+  const filteredRows=rows.filter(matches);
+  const filteredRecent=recentRows.filter(matches);
+  const filtering=!!query||sideFilter!=='ALL'||(entryOnly&&isToday);
+  const clearFilters=()=>{setSearch('');setSideFilter('ALL');setEntryOnly(false);};
+  const filterEmpty=<div className="apx-empty" role="status"><strong>No matching signals on this page</strong><span>Adjust the filters or check another history page.</span><button type="button" onClick={clearFilters}>Clear filters</button></div>;
   const renderSignal=(row:Signal)=>{
     const fresh=isToday&&liveById.has(identity(row));
     const value=(v:string|number|null|undefined)=>v==null?'—':v;
@@ -100,17 +111,17 @@ export function ApexBoard(){
     const entryOpen=fresh&&entryIds.has(identity(row));
     const pairedSpot=fresh&&row.spot_paired_quote_ms!=null&&row.spot_paired_quote_ms===row.last_quote_ms?row.spot_ltp:undefined;
     const targets=row.targets?.length?row.targets:[row.target];
-    const tone=entryOpen?'good':fresh?'neutral':row.outcome_state==='COVERAGE_INTERRUPTED'?'warn':'neutral';
-    return <article key={row.signal_id??identity(row)} className="apx-card">
+    const tone=entryOpen?'good':row.outcome_state==='STOP_OBSERVED'?'danger':row.outcome_state==='COVERAGE_INTERRUPTED'?'warn':'neutral';
+    return <article key={row.signal_id??identity(row)} className="apx-card" data-entry-window={entryOpen}>
       <div className="apx-card-top">
         <div className="apx-contract">
-          <strong>{row.underlying} · {value(row.strike)} <span className="apx-side">{row.side}</span></strong>
+          <strong>{row.underlying} · {value(row.strike)} <span className="apx-side" data-side={row.side}>{row.side}</span></strong>
           <div className="apx-card-meta">{row.symbol} · Expiry {value(row.expiry)} · Lot {row.lot_size}</div>
         </div>
         <span className="apx-status" data-tone={tone}>{stamp(row.timestamp_ms)} IST · {entryOpen?'Entry window':outcome}</span>
       </div>
       <dl className="apx-fields">
-        {([['Stock at signal',row.spot_at_signal],...(fresh?[['Paired stock',pairedSpot],['Option LTP',row.last_observed_option_ltp],['Observed bid',row.option_bid]]:[['Option at signal',row.option_ltp]]),['Entry',row.entry],['Stop loss',row.stop],...(row.exit_reference!=null?[['Observed exit bid',row.exit_reference]]:[])] as const).map(([label,v])=><div className="apx-field" data-kind={label==='Entry'?'entry':label==='Stop loss'?'stop':undefined} key={label}><dt>{label}</dt><dd>{value(v)}</dd></div>)}
+        {([['Entry',row.entry],['Stop loss',row.stop],['Stock at signal',row.spot_at_signal],...(fresh?[['Paired stock',pairedSpot],['Option LTP',row.last_observed_option_ltp],['Observed bid',row.option_bid]]:[['Option at signal',row.option_ltp]]),...(row.exit_reference!=null?[['Observed exit bid',row.exit_reference]]:[])] as const).map(([label,v])=><div className="apx-field" data-kind={label==='Entry'?'entry':label==='Stop loss'?'stop':undefined} key={label}><dt>{label}</dt><dd>{value(v)}</dd></div>)}
       </dl>
       <div>
         <div className="apx-muted">Observed target progress</div>
@@ -121,6 +132,7 @@ export function ApexBoard(){
           })}
         </div>
       </div>
+      <details className="apx-signal-details"><summary>Signal evidence</summary><dl className="apx-fields"><div className="apx-field"><dt>Velocity at signal (points/s)</dt><dd>{value(row.velocity)}</dd></div><div className="apx-field"><dt>Spread at signal (points)</dt><dd>{value(row.spread)}</dd></div><div className="apx-field"><dt>Last observed quote (IST)</dt><dd>{row.last_quote_ms!=null&&Number.isFinite(row.last_quote_ms)?stamp(row.last_quote_ms):'—'}</dd></div></dl></details>
       <div className="apx-card-footer">{row.target_reached==null?'Target outcome unknown':row.target_reached===0?'No target observed yet':'Highest observed target: T'+row.target_reached} · Quote observations, not fills</div>
     </article>;
   };
@@ -128,7 +140,8 @@ export function ApexBoard(){
   const statusTone=active?'good':status.isError||reconnect||s?.phase==='BLOCKED'||s?.phase==='UNAVAILABLE'||s?.phase==='RUNNING'?'warn':'neutral';
   const refresh=()=>{action.reset();void status.refetch();if(s?.account_scope&&historyDate)void history.refetch();if(s?.account_scope&&today&&(historyDate!==today||historyOffset!==0))void currentHistory.refetch();};
   const count=saved?saved.total+recentRows.length:undefined;
-  return <section aria-label="Sterling Apex real-time signals" className="apex-board">
+  const displayedCount=saved?filteredRows.length:filteredRecent.length;
+  return <section aria-label="Sterling Apex real-time signals" className="apex-board" data-density={compact?'compact':'comfortable'}>
     <header className="apx-header">
       <div className="apx-header-top">
         <div>
@@ -154,12 +167,24 @@ export function ApexBoard(){
             {count!=null&&count>0&&<p className="apx-muted">{count} generated signal{count===1?'':'s'}</p>}
           </div>
           <div className="apx-toolbar">
-            <label className="apx-date">History date<input aria-label="Signal history date" type="date" value={historyDate} max={s?.session_date} onChange={e=>setSelection({date:e.target.value,offset:0})} /></label>
+            <label className="apx-date">History date<input aria-label="Signal history date" type="date" value={historyDate} max={s?.session_date} onChange={e=>{setEntryOnly(false);setSelection({date:e.target.value,offset:0});}} /></label>
             <button type="button" disabled={isToday&&historyOffset===0||!today} onClick={()=>setSelection({date:'',offset:0})}>Today</button>
           </div>
         </div>
-        {!s?.account_scope?<div className="apx-empty" role="status">{status.isPending?'Loading signals…':'No signal account selected.'}</div>:history.isError?<><p className="apx-notice" role="alert">Recorded signals unavailable.</p><div className="apx-list">{recentRows.map(renderSignal)}</div></>:history.isPending?<>{recentRows.length?<div className="apx-list">{recentRows.map(renderSignal)}</div>:<p className="apx-empty" role="status">Loading signals…</p>}</>:saved?<>
-          {rows.length?<div className="apx-list">{rows.map(renderSignal)}</div>:<div role="status" className="apx-empty">
+        {!!s?.account_scope&&<div className="apx-filter-panel">
+          <label className="apx-search">Search loaded signals<input type="search" value={search} placeholder="Stock, symbol, strike, expiry" onChange={e=>setSearch(e.target.value)} /></label>
+          <div className="apx-filter-row">
+            <div role="group" aria-label="Option side" className="apx-segment">
+              {(['ALL','CE','PE'] as const).map(side=><button type="button" key={side} aria-pressed={sideFilter===side} onClick={()=>setSideFilter(side)}>{side==='ALL'?'All':side}</button>)}
+            </div>
+            {isToday&&<button type="button" aria-pressed={entryOnly} className="apx-toggle" onClick={()=>setEntryOnly(v=>!v)}>Entry windows only</button>}
+            <button type="button" aria-pressed={compact} className="apx-toggle" onClick={()=>setCompact(v=>!v)}>Compact view</button>
+            {filtering&&<button type="button" onClick={clearFilters}>Clear filters</button>}
+          </div>
+          <p className="apx-muted">{filtering?displayedCount+' matching on this page · ':''}Filters apply to loaded signals only.</p>
+        </div>}
+        {!s?.account_scope?<div className="apx-empty" role="status">{status.isPending?'Loading signals…':'No signal account selected.'}</div>:history.isError?<><p className="apx-notice" role="alert">Recorded signals unavailable.</p><div className="apx-list">{filteredRecent.map(renderSignal)}</div></>:history.isPending?<>{recentRows.length?(filteredRecent.length?<div className="apx-list">{filteredRecent.map(renderSignal)}</div>:filterEmpty):<p className="apx-empty" role="status">Loading signals…</p>}</>:saved?<>
+          {rows.length?(filteredRows.length?<div className="apx-list">{filteredRows.map(renderSignal)}</div>:filterEmpty):<div role="status" className="apx-empty">
             <span className="apx-empty-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l6-6"/></svg></span>
             <strong>No signals generated</strong><div>{isToday?(active?'Monitoring for qualifying opportunities.':s?.market_phase==='closed'?'Market closed.':'Live scanner not currently receiving verified quotes.'):'No recorded signals for this date.'}</div>{saved.coverage?.state!=='OBSERVED_FRAMES'&&<div>Market coverage is not established for this session.</div>}
           </div>}
@@ -189,7 +214,7 @@ export function ApexBoard(){
         <div className="apx-actions">
           <button type="button" disabled={!canStart} onClick={()=>mutate('start')}>Start scanner</button>
           <button type="button" disabled={!canStop} onClick={()=>mutate('stop')}>Stop scanner</button>
-          <button type="button" onClick={refresh}>Refresh</button>
+          <button type="button" onClick={refresh} disabled={status.isFetching||history.isFetching||currentHistory.isFetching}>{status.isFetching||history.isFetching||currentHistory.isFetching?'Refreshing…':'Refresh'}</button>
         </div>
         <p className="apx-mode-note">Quote-derived signals, not orders or fills. Unknown prices and outcomes are shown as —. Historical coverage may be incomplete.</p>
       </div>
