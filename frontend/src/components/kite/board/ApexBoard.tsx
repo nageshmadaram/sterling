@@ -140,7 +140,7 @@ export function ApexBoard(){
       </div>
       <dl className="apx-metrics" aria-label="Current session overview">
         <div className="apx-metric"><dt>Generated today</dt><dd>{todayTotal??'—'}</dd></div>
-        <div className="apx-metric"><dt>Active entries</dt><dd>{active?signals.length:'—'}</dd></div>
+        <div className="apx-metric"><dt>Entry windows</dt><dd>{active?signals.length:'—'}</dd></div>
         <div className="apx-metric"><dt>Feed connection</dt><dd>{s?.capture?.connected===true?'Connected':s?'Not connected':'—'}</dd></div>
       </dl>
       <p className="apx-mode-note">Signals only · No live execution · {today||'Session unknown'} · IST</p>
