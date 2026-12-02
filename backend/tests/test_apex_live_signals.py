@@ -95,7 +95,7 @@ def test_scanner_starts_once_and_stops_without_paper_configuration(monkeypatch,t
     import asyncio
     fixed=datetime(2026,11,30,10,tzinfo=ZoneInfo("Asia/Kolkata"))
     account=NS(id="a",connected=True,is_paper=False)
-    universe=NS(contracts=list(engine().contracts.values()),stock_tokens={"TEST":456})
+    universe=NS(contracts=list(engine().contracts.values()),stock_tokens={"TEST":456},eligible_stocks=1,eligible_contracts=1)
     calls=[]
     running=[False]
     monkeypatch.setattr(scanner,"_states",{})
@@ -381,3 +381,84 @@ def test_coverage_survives_restarts_and_does_not_double_count_checkpoints(monkey
     assert store.coverage(scope_key("u","b"),day) is None
     assert store.coverage(scope,date(2026,12,2)) is None
     assert store.read(scope,day)==([],0)
+
+
+def test_signal_metadata_and_gate_counters():
+    e=engine()
+    row=e.snapshot(feed(e),True)["signals"][0]
+    assert row["strike"]=="100" and row["expiry"]=="2026-12-29"
+    assert row["spot_at_signal"]=="100.1"
+    assert row["option_ltp"] is None  # Missing last price is not guessed from depth.
+    d=e.diagnostics
+    assert d["received"]==6 and d["fresh"]==6 and d["stock_frame"]==3
+    assert d["option_frame"]==d["depth_pass"]==d["pair_pass"]==3
+    assert d["history_warmup"]==2 and d["history_pass"]==d["emitted"]==1
+
+
+def test_same_millisecond_option_observations_do_not_reset_history():
+    e=engine()
+    seq=0
+    for i in range(3):
+        t=1000000+i*1000
+        spot={"instrument_token":456,"mode":"full","tradable":True,
+              "exchange_timestamp":t//1000,"last_price":100+i*.05}
+        opt={"instrument_token":123,"mode":"full","tradable":True,
+             "exchange_timestamp":t//1000,"volume_traded":1000+i*100,
+             "depth":{"buy":[{"price":str(D("10")+D(".60")*i),"quantity":1000}],
+                      "sell":[{"price":str(D("10.05")+D(".60")*i),"quantity":1000}]}}
+        seq+=1
+        e.consume(Frame(seq,t,Snapshot(spot,t,2)),now_ms=t,connected=True,epoch=2)
+        for _ in range(2):
+            seq+=1
+            e.consume(Frame(seq,t+1,Snapshot(opt,t+1,2)),now_ms=t+1,connected=True,epoch=2)
+    assert e.signals==1
+    assert e.diagnostics["same_millisecond_coalesced"]==3
+    assert e.diagnostics["history_reset"]==0
+
+
+def test_account_scoped_optional_lot_filter_persistence(monkeypatch,tmp_path):
+    import pytest
+    from app.services import apex_signal_history as store
+    from app.engines.apex.research_view import scope_key
+    monkeypatch.setenv("STERLING_STATE_ROOT",str(tmp_path))
+    a,b=scope_key("u","a"),scope_key("u","b")
+    assert store.read_preferences(a)=={"enabled":False,"minimum":1000}
+    assert store.write_preferences(a,True,250)=={"enabled":True,"minimum":250}
+    assert store.read_preferences(a)=={"enabled":True,"minimum":250}
+    assert store.read_preferences(b)=={"enabled":False,"minimum":1000}
+    assert store.read_preferences(scope_key("other","a"))=={"enabled":False,"minimum":1000}
+    store.write_preferences(a,False,250)
+    assert store.read_preferences(a)=={"enabled":False,"minimum":250}
+    for bad in (0,-1,True,1.5,2147483648):
+        with pytest.raises(ValueError):
+            store.write_preferences(a,True,bad)
+
+
+def test_quote_engine_uses_configured_lot_filter():
+    c=Contract(123,"TEST26DEC100CE","TEST","NFO","NFO-OPT","CE",
+               date(2026,12,29),D("100"),D(".05"),250)
+    u=NS(contracts=[c],stock_tokens={"TEST":456})
+    for minimum,expected in ((1,1),(250,1),(251,0)):
+        e=SignalEngine(u,date(2026,11,30),min_lot=minimum)
+        feed(e)
+        assert e.signals==expected
+
+
+def test_scanner_settings_do_not_unpause_or_cross_account(monkeypatch,tmp_path):
+    import asyncio
+    import pytest
+    from app.services import apex_signal_history as store
+    from app.engines.apex.research_view import scope_key
+    monkeypatch.setenv("STERLING_STATE_ROOT",str(tmp_path))
+    monkeypatch.setattr(scanner,"_states",{})
+    monkeypatch.setattr(scanner,"_controls",{})
+    monkeypatch.setattr(scanner,"_account",lambda uid:NS(id="a",connected=True,is_paper=False))
+    day=date(2026,11,30)
+    scope=scope_key("u","a")
+    store.set_paused(scope,day,True)
+    with pytest.raises(ValueError):
+        asyncio.run(scanner.update_settings("u",scope_key("u","b"),True,250))
+    result=asyncio.run(scanner.update_settings("u",scope,True,250))
+    assert result["preferences"]=={"enabled":True,"minimum":250}
+    assert store.is_paused(scope,day)
+    assert not scanner._states
