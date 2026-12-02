@@ -144,6 +144,48 @@ describe('Apex signals-first view',()=>{
     expect(mocks.post).not.toHaveBeenCalled();
     client.clear();
   });
+  it('filters loaded signals by symbol and side without changing durable totals or starting the scanner',async()=>{
+    const other={...signal,signal_id:'record-2',token:11,underlying:'SECOND',symbol:'SECOND PE',side:'PE'};
+    mockData({...fixture},[signal,other]);
+    const client=board();
+    await screen.findByText(/SECOND PE · Expiry/);
+    fireEvent.click(screen.getByRole('button',{name:'CE',exact:true}));
+    expect(screen.queryByText(/SECOND PE · Expiry/)).toBeNull();
+    expect(screen.getByText('2 generated signals')).toBeVisible();
+    fireEvent.change(screen.getByRole('searchbox',{name:'Search loaded signals'}),{target:{value:'SECOND'}});
+    expect(screen.getByText('No matching signals on this page')).toBeVisible();
+    fireEvent.click(screen.getByRole('button',{name:'Clear filters'}));
+    expect(screen.getByText(/SECOND PE · Expiry/)).toBeVisible();
+    expect(mocks.post).not.toHaveBeenCalled();
+    client.clear();
+  });
+  it('switches density without hiding evidence or issuing a mutation',async()=>{
+    mockData({...fixture},[signal]);
+    const client=board();
+    await screen.findByText(/TEST CE · Expiry/);
+    const compact=screen.getByRole('button',{name:'Compact view'});
+    fireEvent.click(compact);
+    expect(compact).toHaveAttribute('aria-pressed','true');
+    expect(screen.getByRole('region',{name:'Sterling Apex real-time signals'})).toHaveAttribute('data-density','compact');
+    expect(screen.getByText('11.50')).toBeVisible();
+    const evidence=screen.getByText('Signal evidence');
+    fireEvent.click(evidence);
+    await waitFor(()=>expect(evidence.closest('details')?.open).toBe(true));
+    expect(screen.getByText('Velocity at signal (points/s)')).toBeVisible();
+    expect(mocks.post).not.toHaveBeenCalled();
+    client.clear();
+  });
+  it('shows entry windows only from the active current feed',async()=>{
+    const old={...signal,signal_id:'record-2',token:11,symbol:'OLD CE',underlying:'OLD'};
+    mockData({...fixture,phase:'RUNNING',capture:{connected:true},data:{signals:[signal],recent_signals:[],generated:2,frames:10,rejected:0,contracts:2,stocks:2}},[signal,old]);
+    const client=board();
+    await screen.findByText(/OLD CE · Expiry/);
+    fireEvent.click(screen.getByRole('button',{name:'Entry windows only'}));
+    expect(screen.queryByText(/OLD CE · Expiry/)).toBeNull();
+    expect(screen.getByText(/TEST CE · Expiry/)).toBeVisible();
+    expect(mocks.post).not.toHaveBeenCalled();
+    client.clear();
+  });
   it('requires a valid session rather than an administrator role',async()=>{
     mocks.get.mockRejectedValue(Object.assign(new Error('Sign in required'),{status:401}));
     const client=board();
