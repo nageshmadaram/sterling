@@ -33,6 +33,14 @@ const reasons:Record<string,string>={
 };
 const stamp=(ms:number)=>new Date(ms).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata',hour12:false});
 const priceValue=(v:string|number|null|undefined)=>v==null?'—':v;
+const expiryLabel=(expiry:string|undefined,sessionDate:string)=>{
+  if(!expiry)return '—';
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(expiry))return expiry;
+  const date=new Date(expiry+'T00:00:00Z');
+  if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==expiry)return expiry;
+  const label=date.toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'UTC'});
+  return expiry.slice(0,4)===sessionDate.slice(0,4)?label:label+' '+expiry.slice(0,4);
+};
 const priceMove=(original:string|null|undefined,current:string|null|undefined)=>{
   if(original==null||current==null||!String(original).trim()||!String(current).trim())return null;
   const a=Number(original),b=Number(current);
@@ -138,7 +146,7 @@ export function ApexBoard(){
       <div className="apx-card-top">
         <div className="apx-contract">
           <div className="apx-symbol-line"><strong>{row.underlying}</strong><dl className="apx-symbol-quote"><div><dt className="apx-sr-only">Current stock price (LTP)</dt><dd>{priceValue(pairedSpot)}</dd></div></dl></div>
-          <div className="apx-contract-option"><span className="apx-strike">{value(row.strike)} <span className="apx-side" data-side={row.side}>{row.side}</span></span><span className="apx-contract-expiry"><span className="apx-sr-only">Expiry </span>{value(row.expiry)}</span></div>
+          <div className="apx-contract-option"><span className="apx-strike">{value(row.strike)} <span className="apx-side" data-side={row.side}>{row.side}</span></span><span className="apx-contract-expiry" title={row.expiry?'Expiry '+row.expiry:undefined}><span className="apx-sr-only">Expiry </span>{expiryLabel(row.expiry,historyDate)}</span></div>
         </div>
         <div className="apx-card-status">
           <time className="apx-signal-time" aria-label="Signal generated at" dateTime={Number.isFinite(row.timestamp_ms)?new Date(row.timestamp_ms).toISOString():undefined}>{Number.isFinite(row.timestamp_ms)?stamp(row.timestamp_ms)+' IST':'—'}</time>
@@ -151,9 +159,10 @@ export function ApexBoard(){
           <div className="apx-hero-primary"><dt>Current option price (LTP)</dt><dd className="apx-current-value" data-price-kind="option"><span>{priceValue(liveOption)}</span><span className="apx-entry-delta" data-tone={entryMove?.tone??'flat'} aria-label="Option points from entry">{entryMove?entryMove.points+' pts':'— pts'} <span>from entry</span></span></dd></div>
         </dl>
       </div>
-        <p className="apx-quote-note" data-quote-state={quoteState}><span className="apx-quote-indicator" aria-hidden="true"/><span>{quoteStamp?'Quote observed '+quoteStamp:'Live quote unavailable'}{live&&liveOption==null?' · Option LTP unavailable':''}{live&&pairedSpot==null?' · Stock quote not paired':''}</span></p>
-        {!live&&row.last_observed_option_ltp!=null&&<p className="apx-quote-note">Last recorded option LTP: {row.last_observed_option_ltp}{row.last_quote_ms!=null&&Number.isFinite(row.last_quote_ms)?' · '+stamp(row.last_quote_ms)+' IST':''}</p>}
-      <details className="apx-signal-details"><summary>Details</summary><div className="apx-expanded-content">
+      <details className="apx-signal-details">
+        <summary><span className="apx-quote-note" data-quote-state={quoteState}><span className="apx-quote-indicator" aria-hidden="true"/><span>{quoteStamp?'Quote observed '+quoteStamp:'Live quote unavailable'}{live&&liveOption==null?' · Option LTP unavailable':''}{live&&pairedSpot==null?' · Stock quote not paired':''}</span></span><span className="apx-details-label">Details<span aria-hidden="true" className="apx-disclosure-chevron"/></span></summary>
+        <div className="apx-expanded-content">
+          {!live&&row.last_observed_option_ltp!=null&&<p className="apx-quote-note">Last recorded option LTP: {row.last_observed_option_ltp}{row.last_quote_ms!=null&&Number.isFinite(row.last_quote_ms)?' · '+stamp(row.last_quote_ms)+' IST':''}</p>}
       <div className="apx-target-line">
         <div className="apx-level-legend"><div role="group" aria-label="Stop and observed target levels" className="apx-targets" style={{gridTemplateColumns:`repeat(${targets.length+1},minmax(0,1fr))`}}>
           <div className="apx-target apx-stop-level"><span className="apx-target-label" aria-label="Stop loss">SL</span><strong>{value(row.stop)}</strong></div>
