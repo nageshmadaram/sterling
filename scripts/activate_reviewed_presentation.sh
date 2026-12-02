@@ -9,22 +9,23 @@ cd "$ROOT"
 umask 077
 source "$ROOT/scripts/web_release_lock.sh"
 sterling_web_release_lock
+export GIT_TERMINAL_PROMPT=0 GIT_OPTIONAL_LOCKS=0
 TARGET="${1:?usage: activate_reviewed_presentation.sh <reviewed target SHA>}"
 stop() { printf 'BLOCKED: %s\n' "$*" >&2; exit 2; }
 [[ "$TARGET" =~ ^[a-f0-9]{40}$ ]] || stop 'invalid commit identity'
 [[ "$(git rev-parse origin/main)" == "$TARGET" ]] || stop 'origin/main advanced during release'
 [[ -f backend/.env && ! -L backend/.env ]] || stop 'backend/.env not a regular file'
 [[ -d scripts && ! -L scripts ]] || stop 'scripts directory not trusted'
-[[ "$(systemctl --user show sterling-backend.service -p ActiveState --value)" == active ]] || stop 'trading backend service inactive'
-[[ "$(systemctl --user show sterling-web.service -p ActiveState --value)" == active ]] || stop 'web supervisor service inactive'
+[[ "$(timeout 20s systemctl --user show sterling-backend.service -p ActiveState --value)" == active ]] || stop 'trading backend service inactive'
+[[ "$(timeout 20s systemctl --user show sterling-web.service -p ActiveState --value)" == active ]] || stop 'web supervisor service inactive'
 # Check both current service executable and named tunnel contract before altering anything.
-[[ "$(systemctl --user show sterling-web.service -p MainPID --value)" =~ ^[1-9][0-9]*$ ]] || stop 'missing web service process ID'
-BACKEND_PID="$(systemctl --user show sterling-backend.service -p MainPID --value)"
+[[ "$(timeout 20s systemctl --user show sterling-web.service -p MainPID --value)" =~ ^[1-9][0-9]*$ ]] || stop 'missing web service process ID'
+BACKEND_PID="$(timeout 20s systemctl --user show sterling-backend.service -p MainPID --value)"
 [[ "$BACKEND_PID" =~ ^[1-9][0-9]*$ ]] || stop 'missing backend supervisor process ID'
-current_command="$(systemctl --user show sterling-web.service -p ExecStart --value)"
+current_command="$(timeout 20s systemctl --user show sterling-web.service -p ExecStart --value)"
 [[ "$current_command" == *"$ROOT/scripts/"* && "$current_command" == *' run '* ]] || stop 'unrecognized web manager ExecStart; cannot safely replace'
 
-read_status() { ./sterling.sh status; }
+read_status() { timeout 20s ./sterling.sh status; }
 status="$(read_status)" || stop 'unable to inspect current presentation state'
 CURRENT_STATUS="$status" ROOT="$ROOT" python3 - <<'PY' || stop 'named tunnel or web-manager ownership preflight failed'
 import json, os, pathlib, sys
@@ -73,7 +74,7 @@ fi
 # before changing .env or service configuration. The stable slot never grows.
 DROPIN_DIR="$HOME/.config/systemd/user/sterling-web.service.d"
 mkdir -p "$DROPIN_DIR"
-ACTIVE_DROPINS="$(systemctl --user show sterling-web.service -p DropInPaths --value)"
+ACTIVE_DROPINS="$(timeout 20s systemctl --user show sterling-web.service -p DropInPaths --value)"
 PLAN="$(python3 scripts/web_entrypoint.py plan "$ROOT" "$PIN" "$current_command" "$DROPIN_DIR" "$ACTIVE_DROPINS")" ||
   stop 'web entrypoint plan refused; no configuration changed'
 mapfile -t PLAN_LINES <<< "$PLAN"
@@ -138,7 +139,7 @@ echo 'Web activation: enrolling verified frontend ref.'
 ENV_ATTEMPTED=1
 timeout 90s bash scripts/enable_remote_ui_updates.sh >/dev/null
 cp -p backend/.env "$ROLLBACK/env.after"
-TMP_DROP="$(mktemp "$DROPIN_DIR/.reviewed-web-XXXXXXXX.conf")"
+TMP_DROP="$(mktemp "$DROPIN_DIR/.reviewed-web-XXXXXXXX.tmp")"
 {
   echo '# Sterling managed canonical web entrypoint'
   echo '[Service]'
@@ -150,7 +151,7 @@ chmod 600 "$TMP_DROP"
 mv -f "$TMP_DROP" "$DROPIN"
 DROPIN_ACTIVATED=1
 timeout 30s systemctl --user daemon-reload
-loaded_command="$(systemctl --user show sterling-web.service -p ExecStart --value)"
+loaded_command="$(timeout 20s systemctl --user show sterling-web.service -p ExecStart --value)"
 if ! python3 scripts/web_entrypoint.py check "$ROOT" "$PIN" "$loaded_command" "$DROPIN_DIR" "$ACTIVE_DROPINS" --expected "$EXPECTED_ARGV"; then
   systemctl --user show sterling-web.service -p FragmentPath -p DropInPaths
   stop 'reviewed web service override was not loaded; inspect precedence, backend unchanged'
@@ -159,15 +160,15 @@ fi
 printf 'Activating reviewed web manager %s (trading backend unchanged)\n' "${TARGET:0:12}"
 WEB_RESTART_ATTEMPTED=1
 timeout 30s systemctl --user restart --no-block sterling-web.service || stop 'web-only restart failed; inspect journalctl --user -u sterling-web.service'
-[[ "$(systemctl --user show sterling-backend.service -p MainPID --value)" == "$BACKEND_PID" ]] || stop 'backend supervisor PID changed unexpectedly; verify broker health'
-[[ "$(systemctl --user show sterling-backend.service -p ActiveState --value)" == active ]] || stop 'backend service no longer active'
+[[ "$(timeout 20s systemctl --user show sterling-backend.service -p MainPID --value)" == "$BACKEND_PID" ]] || stop 'backend supervisor PID changed unexpectedly; verify broker health'
+[[ "$(timeout 20s systemctl --user show sterling-backend.service -p ActiveState --value)" == active ]] || stop 'backend service no longer active'
 
 # The new supervisor must have loaded the reviewed manager and origin/main
 # enrollment before the caller attempts any one-shot promotion. Public health
 # can take longer as Cloudflare reconnects; check local release first.
 for ((check=1;check<=30;check++)); do
   printf 'Web manager readiness check %s/30\n' "$check" >&2
-  [[ "$(systemctl --user show sterling-backend.service -p MainPID --value)" == "$BACKEND_PID" ]] || stop 'backend PID changed during web readiness'
+  [[ "$(timeout 20s systemctl --user show sterling-backend.service -p MainPID --value)" == "$BACKEND_PID" ]] || stop 'backend PID changed during web readiness'
   if TARGET_SHA="$TARGET" python3 - <<'PYREADY'
 import json,os,subprocess,sys,urllib.request
 from scripts.release_probe import probe_headers
