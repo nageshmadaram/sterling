@@ -6,6 +6,9 @@ set -Eeuo pipefail
 ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
 umask 077
+source "$ROOT/scripts/web_release_lock.sh"
+sterling_web_release_lock
+umask 077
 
 [[ -f scripts/sterling_stack.py && -f sterling.sh ]] || {
   echo "BLOCKED: Not the Sterling checkout" >&2
