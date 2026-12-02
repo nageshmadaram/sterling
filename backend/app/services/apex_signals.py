@@ -246,28 +246,46 @@ def _history_scope(owner):
     return scope_key(owner, str(acct.id)) if acct and not acct.is_paper and not accounts.is_sim_account(acct) else None
 
 
-def history_sessions(owner):
-    """Today plus five preceding verified NFO trading dates, newest first."""
-    today = _now().date()
-    scope = _history_scope(owner)
+def _previous_history_days(today):
+    """Only verified NFO sessions; never invent sessions in unknown years."""
     previous = []
-    unknown = False
     for offset in range(1, 32):
         day = today - timedelta(days=offset)
         if not calendar_covers(day):
-            unknown = True
             break
         if is_trading_day(day, exchange="NFO") or special_session(day) is not None:
             previous.append(day)
             if len(previous) == 5:
                 break
+    return previous
+
+
+def history_sessions(owner):
+    """Today plus five preceding verified NFO trading dates, newest first."""
+    today = _now().date()
+    scope = _history_scope(owner)
+    previous = _previous_history_days(today)
     response = {"account_scope":scope, "session_date":today.isoformat(),
-                "calendar_state":"VERIFIED" if len(previous)==5 and not unknown else "INCOMPLETE",
+                "calendar_state":"VERIFIED" if len(previous)==5 else "INCOMPLETE",
                 "state":"RECORDED" if scope else "ACCOUNT_REQUIRED",
                 "sessions":[]}
     if scope:
         response["sessions"] = apex_signal_history.session_summaries(scope, [today, *previous])
     return response
+
+
+def recent_history(owner, limit=100, offset=0):
+    today = _now().date()
+    scope = _history_scope(owner)
+    previous = _previous_history_days(today)
+    result = {"account_scope":scope, "session_date":today.isoformat(),
+              "range":"PREVIOUS_FIVE", "session_dates":[day.isoformat() for day in previous],
+              "calendar_state":"VERIFIED" if len(previous)==5 else "INCOMPLETE",
+              "state":"RECORDED" if scope else "ACCOUNT_REQUIRED",
+              "signals":[], "total":0}
+    if scope:
+        result["signals"], result["total"] = apex_signal_history.read_sessions(scope, previous, limit, offset)
+    return result
 
 
 def history(owner, session_date=None, limit=100, offset=0):
