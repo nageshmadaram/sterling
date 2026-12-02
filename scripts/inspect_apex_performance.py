@@ -46,6 +46,10 @@ def summarize(rows, now_ms, cost):
     states, levels, cohorts, classes = Counter(), Counter(), Counter(), Counter()
     gross = Decimal(0)
     policy_results = {}
+    trail_classes = Counter()
+    trail_gross = Decimal(0)
+    paired_count = 0
+    paired_fixed = paired_trail = Decimal(0)
     for row in rows:
         state = row.get("outcome_state", "UNKNOWN")
         reached = row.get("target_reached")
@@ -78,6 +82,17 @@ def summarize(rows, now_ms, cost):
             gross += ref
             bucket["resolved"] += 1
             bucket["gross_reference"] += ref
+        trail = row.get("trailing_reference") or {}
+        trail_state = trail.get("state", "NO_TRAILING_EVIDENCE")
+        trail_classes[trail_state] += 1
+        trail_ref = None
+        if trail_state in ("TRAIL_STOP_OBSERVED", "INITIAL_STOP_OBSERVED", "T4_CAP_OBSERVED") and trail.get("exit_reference") is not None:
+            trail_ref = (Decimal(trail["exit_reference"]) - Decimal(row["entry"])) * row["lot_size"]
+            trail_gross += trail_ref
+            if ref is not None:
+                paired_count += 1
+                paired_fixed += ref
+                paired_trail += trail_ref
         emit("SIGNAL", {key: row.get(key) for key in (
             "underlying", "symbol", "side", "lot_size", "strike", "expiry", "entry",
             "stop", "targets", "target_reached", "outcome_state", "exit_reference",
@@ -86,9 +101,10 @@ def summarize(rows, now_ms, cost):
             "entry_bid", "entry_buy_vwap", "entry_sell_vwap", "entry_worst_spread",
             "entry_stop_buffer", "entry_history_span_ms", "entry_latest_leg_ms",
             "entry_first_leg_velocity", "entry_acceleration", "entry_directional_stock_return",
-            "entry_volume_delta", "entry_bid_change", "entry_two_rising_legs"
+            "entry_volume_delta", "entry_bid_change", "entry_two_rising_legs", "trailing_reference"
         )} | {"time_ist": clock(row["timestamp_ms"]), "outcome_time_ist": clock(row.get("outcome_at_ms")),
-              "class": category, "hypothetical_one_lot_T1_gross_inr": ref})
+              "class": category, "hypothetical_one_lot_T1_gross_inr": ref,
+              "hypothetical_one_lot_trailing_gross_inr": trail_ref})
     resolved = classes["T1_OBSERVED"] + classes["STOP_BEFORE_T1"]
     result = {
         "total_signals": len(rows), "observed_targets": {str(i): levels[str(i)] for i in range(1, 5)},
@@ -102,6 +118,17 @@ def summarize(rows, now_ms, cost):
         result["illustrative_flat_round_trip_cost_inr"] = cost
         result["illustrative_net_reference_inr_resolved_only"] = gross - cost * resolved
     emit("SUMMARY", result)
+    emit("TRAILING_COMPARISON", {
+        "states": dict(trail_classes),
+        "resolved_trailing": sum(trail_classes[k] for k in
+                                 ("TRAIL_STOP_OBSERVED", "INITIAL_STOP_OBSERVED", "T4_CAP_OBSERVED")),
+        "gross_trailing_reference_inr": trail_gross,
+        "paired_count": paired_count,
+        "paired_fixed_t1_gross_inr": paired_fixed if paired_count else None,
+        "paired_trailing_gross_inr": paired_trail if paired_count else None,
+        "paired_difference_inr": paired_trail - paired_fixed if paired_count else None,
+        "selection_warning": "Paired resolved subset only; excludes censored outcomes; not actual P&L."
+    })
     for policy, bucket in sorted(policy_results.items()):
         emit("POLICY_COHORT", {"policy": policy, "total": bucket["total"],
                                "classes": dict(bucket["classes"]),

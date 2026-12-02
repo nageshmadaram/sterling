@@ -7,6 +7,7 @@ from .episodes import Episodes
 from .feed import pair
 from .momentum import features
 from .scanner import assess, _decimal
+from . import trailing_reference
 
 # Explicit uncalibrated strategy baseline; not a profitability claim.
 MIN_LOT = 1  # No preference filter; exchange lots must still be positive.
@@ -82,7 +83,8 @@ class SignalEngine:
                 key: row[key] for key in ("target_reached", "outcome_state",
                     "last_quote_ms", "option_bid", "last_observed_option_ltp",
                     "outcome_at_ms", "exit_reference", "target_first_observed_ms",
-                    "min_observed_bid", "max_observed_bid", "coverage_end_reason") if key in row
+                    "min_observed_bid", "max_observed_bid", "coverage_end_reason",
+                    "trailing_reference") if key in row
             })
 
     def _finish(self, token, state, now_ms, *, exit_reference=None, reason=None):
@@ -94,6 +96,9 @@ class SignalEngine:
             row["exit_reference"] = str(exit_reference)
         if reason is not None:
             row["coverage_end_reason"] = reason
+        if "trailing_reference" in row:
+            row["trailing_reference"] = trailing_reference.censor(
+                row["trailing_reference"], state, now_ms, reason)
         self.active.pop(token, None)
         self.diagnostics["outcome_" + state.lower()] += 1
         if reason is not None:
@@ -124,11 +129,15 @@ class SignalEngine:
         bid = candidate.depth.worst_sell
         reached = sum(bid >= Decimal(target) for target in row["targets"])
         previous = row["target_reached"]
+        previous_trail = row["trailing_reference"]
+        trail = trailing_reference.observe(previous_trail, bid, candidate.contract.tick,
+                                           row["targets"], quote_ms)
         first_seen = dict(row["target_first_observed_ms"])
         for level in range(previous + 1, reached + 1):
             first_seen[str(level)] = quote_ms
         row = {**row, "last_quote_ms": quote_ms, "option_bid": str(bid),
                "target_first_observed_ms": first_seen,
+               "trailing_reference": trail,
                "min_observed_bid": str(min(bid, Decimal(row["min_observed_bid"]))),
                "max_observed_bid": str(max(bid, Decimal(row["max_observed_bid"]))),
                "last_observed_option_ltp": _optional_price(frame.snapshot.tick.get("last_price")),
@@ -138,7 +147,7 @@ class SignalEngine:
             self._finish(token, "STOP_OBSERVED", quote_ms, exit_reference=bid)
         elif reached == len(row["targets"]):
             self._finish(token, "FINAL_TARGET_OBSERVED", quote_ms, exit_reference=bid)
-        elif reached > previous:
+        elif reached > previous or trail != previous_trail:
             self._publish_progress(row)
 
     def reset(self, reason="STREAM_RESET_OR_SHUTDOWN"):
@@ -382,7 +391,8 @@ class SignalEngine:
                "target":str(plan.first_target),"stop":str(stop),
                "targets":[str(ceil_tick(entry + Decimal(i), c.tick)) for i in range(1,5)],
                "target_reached":0,"outcome_state":"OBSERVING",
-               "outcome_evidence_version":2,"target_first_observed_ms":{},
+               "outcome_evidence_version":3,"target_first_observed_ms":{},
+               "trailing_reference":trailing_reference.initial(stop, candidate.depth.worst_sell),
                "min_observed_bid":str(candidate.depth.worst_sell),
                "max_observed_bid":str(candidate.depth.worst_sell),
                "observation_horizon_ms":OBSERVATION_HORIZON_MS,
