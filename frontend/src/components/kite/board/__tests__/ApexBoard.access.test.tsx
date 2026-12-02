@@ -136,6 +136,10 @@ describe('Apex signals-first view',()=>{
     expect(screen.getByText('T2').closest('[data-observation]')).toHaveAttribute('data-observation','not-observed');
     expect(screen.getByText('Highest: T1')).toBeVisible();
     expect(screen.getByText('Quote observations, not fills')).toBeVisible();
+    const ladder=screen.getByRole('img',{name:/Option price ladder/});
+    expect(ladder.querySelectorAll('.apx-ladder-target')).toHaveLength(4);
+    expect(ladder.querySelectorAll('.apx-ladder-target[data-hit="true"]')).toHaveLength(1);
+    expect(ladder.querySelector('[data-current-marker]')).toBeNull();
     expect(mocks.post).not.toHaveBeenCalled();
     client.clear();
   });
@@ -211,6 +215,12 @@ describe('Apex signals-first view',()=>{
     expect(anchor?.nextElementSibling).toBe(current);
     expect(anchor).toHaveTextContent('10.50');
     expect(screen.getByLabelText('Option points from entry')).toHaveTextContent('+0.95 pts from entry');
+    const ladder=screen.getByRole('img',{name:/Option price ladder/});
+    const entryX=Number(ladder.querySelector('.apx-ladder-entry circle')?.getAttribute('cx'));
+    const currentX=Number(ladder.querySelector('[data-current-marker] circle')?.getAttribute('cx'));
+    const targetX=Number(ladder.querySelector('.apx-ladder-target circle')?.getAttribute('cx'));
+    expect(currentX).toBeGreaterThan(entryX);
+    expect(currentX).toBeLessThan(targetX);
     expect(screen.getByText('Current option bid').nextElementSibling?.textContent).toBe('11.40');
     expect(screen.getByText(/Quote observed .* IST/).closest('[data-quote-state]')).toHaveAttribute('data-quote-state','observed');
     const signalMove=screen.getByText('+1.00 (+9.57%) vs signal LTP');
@@ -228,6 +238,7 @@ describe('Apex signals-first view',()=>{
     expect(screen.getByText('Current stock price (LTP)').nextElementSibling?.textContent).toBe('—');
     expect(screen.getByText('Current option price (LTP)').nextElementSibling).toHaveTextContent(/^—/);
     expect(screen.getByLabelText('Option points from entry')).toHaveTextContent('— pts from entry');
+    expect(screen.getByRole('img',{name:/Option price ladder/}).querySelector('[data-current-marker]')).toBeNull();
     expect(screen.getByText(/Last recorded option LTP: 12.34/)).toBeVisible();
     expect(screen.getByText(/Live quote unavailable · No verified live tracking quote/).closest('[data-quote-state]')).toHaveAttribute('data-quote-state','unavailable');
     expect(screen.getByText('T1').closest('[data-observation]')).toHaveAttribute('data-observation','unknown');
