@@ -20,12 +20,15 @@ class Frame:
 
 
 class Capture:
-    def __init__(self, tokens: Sequence[int], capacity: int = 4096):
+    def __init__(self, tokens: Sequence[int], capacity: int = 4096, *, forward_partial_ticks: bool = False):
         if (not tokens or len(tokens) > 512 or
                 any(type(t) is not int or t <= 0 for t in tokens)):
             raise ValueError("invalid capture universe")
         if type(capacity) is not int or not 1 <= capacity <= 16384:
             raise ValueError("invalid capture capacity")
+        if type(forward_partial_ticks) is not bool:
+            raise ValueError("invalid partial tick policy")
+        self.forward_partial_ticks = forward_partial_ticks
         self.tokens = frozenset(tokens)
         self.capacity = capacity
         self._frames = deque()
@@ -53,8 +56,11 @@ class Capture:
                 continue
             if tick.get("mode") != "full":
                 self.invalid += 1
-                self.epoch += 1
-                continue
+                if not self.forward_partial_ticks:
+                    self.epoch += 1
+                    continue
+                # Live signals invalidate only the affected instrument; carry the
+                # partial packet in sequence so the consumer sees the gap.
             if len(self._frames) == self.capacity:
                 self.dropped += len(self._frames)
                 self._frames.clear()

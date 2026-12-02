@@ -164,7 +164,7 @@ async def _scan(owner, state):
             state.update(phase="BLOCKED",reason="EXISTING_APEX_CAPTURE")
             return
         tokens = sorted(set(state["engine"].contracts)|state["engine"].stock_ids)
-        await ticker.start_apex_capture(owner,account,tokens)
+        await ticker.start_apex_capture(owner,account,tokens,forward_partial_ticks=True)
         captured = state["captured"] = True
         state.update(phase="RUNNING",reason=None)
         await _persist_run(owner,state)
@@ -186,12 +186,12 @@ async def _scan(owner, state):
             engine = state["engine"]
             if not health.get("connected") or engine.epoch!=health.get("epoch"):
                 engine.reset()
-            engine.advance_clock(int(_now().timestamp()*1000))
             frames = ticker.drain_apex_capture(owner,account)
             before_frames=engine.frames
             for frame in frames:
                 engine.consume(frame,now_ms=int(_now().timestamp()*1000),
                                connected=bool(health.get("connected")),epoch=health["epoch"])
+            engine.advance_clock(int(_now().timestamp()*1000))
             if engine.frames>before_frames:
                 last_fresh=monotonic()
             if monotonic()-last_fresh>=NO_FRESH_FRAME_TIMEOUT:

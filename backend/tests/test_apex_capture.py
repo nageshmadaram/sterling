@@ -53,3 +53,14 @@ def test_non_full_tick_breaks_continuity():
     first, last = c.drain()
     assert c.invalid == 1
     assert first.snapshot.epoch != last.snapshot.epoch
+
+
+def test_live_capture_forwards_partial_tick_without_global_epoch_reset():
+    c = Capture([11, 12], forward_partial_ticks=True)
+    c.transition(True)
+    c.push([tick(11), tick(12, mode="ltp"), tick(11)], received_ms=1, unix_ms=1001)
+    frames = c.drain()
+    assert [f.sequence for f in frames] == [1, 2, 3]
+    assert len({f.snapshot.epoch for f in frames}) == 1
+    assert frames[1].snapshot.tick["mode"] == "ltp"
+    assert c.invalid == 1

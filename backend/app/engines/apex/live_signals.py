@@ -55,6 +55,10 @@ class SignalEngine:
         self.contracts = {c.token:c for c in universe.contracts}
         self.stocks = dict(universe.stock_tokens)
         self.stock_ids = set(self.stocks.values())
+        self.options_by_stock = {}
+        for c in universe.contracts:
+            stock_token = self.stocks[c.underlying]
+            self.options_by_stock.setdefault(stock_token, set()).add(c.token)
         self.session_date = session_date
         self.on_signal = on_signal
         self.on_progress = on_progress
@@ -172,18 +176,37 @@ class SignalEngine:
     def consume(self, frame, *, now_ms, connected, epoch):
         x = frame.snapshot
         self.diagnostics['received'] += 1
-        self.advance_clock(now_ms)
         if self.epoch != x.epoch or (self.sequence is not None and frame.sequence != self.sequence + 1):
             self.diagnostics['epoch_or_sequence_reset'] += 1
+            if self.epoch != x.epoch:
+                self.diagnostics['epoch_reset'] += 1
+            elif self.sequence is not None:
+                self.diagnostics['sequence_reset'] += 1
             self.reset()
         self.epoch, self.sequence = x.epoch, frame.sequence
         if not connected or x.epoch != epoch or not 0 <= now_ms-frame.received_unix_ms <= MAX_AGE_MS:
             self.diagnostics['stale_or_disconnected'] += 1
             self.reset()
             return
-        self.frames += 1
         self.diagnostics['fresh'] += 1
         token = x.tick.get("instrument_token")
+        if x.tick.get('mode') != 'full':
+            self.diagnostics['partial_quote'] += 1
+            if token in self.stock_ids:
+                self.diagnostics['partial_stock_quote'] += 1
+                self.spots.pop(token, None)
+                for option_token in self.options_by_stock.get(token, ()):
+                    self.hist.pop(option_token, None)
+                    self.active.pop(option_token, None)
+                    self.episodes.discard(option_token)
+            elif token in self.contracts:
+                self.diagnostics['partial_option_quote'] += 1
+                self.hist.pop(token, None)
+                self.episodes.discard(token)
+                self._finish(token, 'COVERAGE_INTERRUPTED', frame.received_unix_ms)
+                self.active.pop(token, None)
+            return
+        self.frames += 1
         if token in self.stock_ids:
             self.diagnostics['stock_frame'] += 1
             history = self.spots.setdefault(token, deque(maxlen=SPOT_HISTORY_LIMIT))
@@ -202,11 +225,13 @@ class SignalEngine:
                 active_epoch=epoch,now_ms=x.received_ms,now_unix_ms=now_ms,
                 max_receipt_age_ms=MAX_AGE_MS,max_exchange_age_ms=MAX_EXCHANGE_AGE_MS,
                 capital_limit=Decimal("1e30"),max_friction_points=Decimal("1e30"),min_lot=self.min_lot)
+            self.diagnostics['valid_depth'] += 1
             # Observe existing signals even when the entry spread is no longer acceptable.
             self._observe_outcome(token, candidate, frame, now_ms)
             if candidate.friction_points > MAX_FRICTION:
                 raise ValueError("depth friction limit")
             self.diagnostics['depth_pass'] += 1
+            self.diagnostics['friction_pass'] += 1
             stage = 'pair'
             obs = self._paired_observation(candidate, x, now_ms=now_ms, epoch=epoch)
             self.diagnostics['pair_pass'] += 1
@@ -220,6 +245,8 @@ class SignalEngine:
                 # Coalesce same-clock ticks; never invent a positive elapsed time.
                 h[-1] = obs
                 self.diagnostics['same_millisecond_coalesced'] += 1
+                # No new elapsed time: do not keep an earlier entry actionable.
+                self.active.pop(token, None)
                 return
             if h and (not 0 < obs.received_ms-h[-1].received_ms <= MAX_GAP_MS or obs.cumulative_volume < h[-1].cumulative_volume):
                 h.clear()
