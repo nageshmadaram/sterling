@@ -2,7 +2,7 @@
 from collections import Counter, deque
 from decimal import Decimal, ROUND_FLOOR
 
-from . import PricePlan
+from . import PricePlan, ceil_tick
 from .episodes import Episodes
 from .feed import pair
 from .momentum import features
@@ -20,6 +20,8 @@ MAX_CHASE = Decimal("2")
 STOP_POINTS = Decimal("1")
 SIGNAL_TTL_MS = 15000
 SPOT_HISTORY_LIMIT = 128
+# Separate entry freshness from the provisional quote-observation horizon.
+OBSERVATION_HORIZON_MS = 15 * 60 * 1000
 
 # Fixed categories only; never persist arbitrary exception text.
 _REJECTION_REASONS = {
@@ -45,7 +47,7 @@ def _optional_price(value):
 
 
 class SignalEngine:
-    def __init__(self, universe, session_date, on_signal=None, *, min_lot=MIN_LOT):
+    def __init__(self, universe, session_date, on_signal=None, *, min_lot=MIN_LOT, on_progress=None):
         if type(min_lot) is not int or min_lot <= 0:
             raise ValueError("invalid minimum lot preference")
         self.min_lot = min_lot
@@ -55,6 +57,9 @@ class SignalEngine:
         self.stock_ids = set(self.stocks.values())
         self.session_date = session_date
         self.on_signal = on_signal
+        self.on_progress = on_progress
+        self.tracking = {}
+        self.last_clock_ms = None
         self.spots = {}
         self.hist = {}
         self.episodes = Episodes()
@@ -66,7 +71,63 @@ class SignalEngine:
         self.signals = 0
         self.rejected = 0
 
+    def _publish_progress(self, row):
+        if self.on_progress is not None and row.get("signal_id"):
+            self.on_progress(row["signal_id"], {
+                key: row[key] for key in ("target_reached", "outcome_state",
+                    "last_quote_ms", "option_bid", "last_observed_option_ltp",
+                    "outcome_at_ms", "exit_reference") if key in row
+            })
+
+    def _finish(self, token, state, now_ms, *, exit_reference=None):
+        row = self.tracking.pop(token, None)
+        if row is None:
+            return
+        row = {**row, "outcome_state": state, "outcome_at_ms": now_ms}
+        if exit_reference is not None:
+            row["exit_reference"] = str(exit_reference)
+        self.active.pop(token, None)
+        self._publish_progress(row)
+
+    def advance_clock(self, now_ms):
+        if self.last_clock_ms is not None and 0 <= now_ms - self.last_clock_ms < 1000:
+            return
+        self.last_clock_ms = now_ms
+        for token, row in list(self.tracking.items()):
+            if now_ms - row["last_quote_ms"] > MAX_AGE_MS:
+                self._finish(token, "COVERAGE_INTERRUPTED", now_ms)
+            elif now_ms - row["timestamp_ms"] >= OBSERVATION_HORIZON_MS:
+                self._finish(token, "WINDOW_ENDED", now_ms)
+
+    def _observe_outcome(self, token, candidate, frame, now_ms):
+        row = self.tracking.get(token)
+        if row is None:
+            return
+        quote_ms = frame.received_unix_ms
+        if quote_ms < row["last_quote_ms"] or quote_ms - row["last_quote_ms"] > MAX_AGE_MS:
+            self._finish(token, "COVERAGE_INTERRUPTED", now_ms)
+            return
+        if quote_ms - row["timestamp_ms"] >= OBSERVATION_HORIZON_MS:
+            self._finish(token, "WINDOW_ENDED", now_ms)
+            return
+        bid = candidate.depth.worst_sell
+        reached = sum(bid >= Decimal(target) for target in row["targets"])
+        previous = row["target_reached"]
+        row = {**row, "last_quote_ms": quote_ms, "option_bid": str(bid),
+               "last_observed_option_ltp": _optional_price(frame.snapshot.tick.get("last_price")),
+               "target_reached": max(previous, reached)}
+        self.tracking[token] = row
+        if bid <= Decimal(row["stop"]):
+            self._finish(token, "STOP_OBSERVED", quote_ms, exit_reference=bid)
+        elif reached == len(row["targets"]):
+            self._finish(token, "FINAL_TARGET_OBSERVED", quote_ms, exit_reference=bid)
+        elif reached > previous:
+            self._publish_progress(row)
+
     def reset(self):
+        for token, row in list(self.tracking.items()):
+            # The last observed quote is not a simulated exit.
+            self._finish(token, "COVERAGE_INTERRUPTED", row["last_quote_ms"])
         self.spots.clear()
         self.hist.clear()
         self.episodes.clear()
@@ -111,6 +172,7 @@ class SignalEngine:
     def consume(self, frame, *, now_ms, connected, epoch):
         x = frame.snapshot
         self.diagnostics['received'] += 1
+        self.advance_clock(now_ms)
         if self.epoch != x.epoch or (self.sequence is not None and frame.sequence != self.sequence + 1):
             self.diagnostics['epoch_or_sequence_reset'] += 1
             self.reset()
@@ -139,7 +201,11 @@ class SignalEngine:
             candidate = assess(c,x,stock_tokens=self.stocks,session_date=self.session_date,
                 active_epoch=epoch,now_ms=x.received_ms,now_unix_ms=now_ms,
                 max_receipt_age_ms=MAX_AGE_MS,max_exchange_age_ms=MAX_EXCHANGE_AGE_MS,
-                capital_limit=Decimal("1e30"),max_friction_points=MAX_FRICTION,min_lot=self.min_lot)
+                capital_limit=Decimal("1e30"),max_friction_points=Decimal("1e30"),min_lot=self.min_lot)
+            # Observe existing signals even when the entry spread is no longer acceptable.
+            self._observe_outcome(token, candidate, frame, now_ms)
+            if candidate.friction_points > MAX_FRICTION:
+                raise ValueError("depth friction limit")
             self.diagnostics['depth_pass'] += 1
             stage = 'pair'
             obs = self._paired_observation(candidate, x, now_ms=now_ms, epoch=epoch)
@@ -214,7 +280,7 @@ class SignalEngine:
                 self.active[token] = {**previous,"last_quote_ms":frame.received_unix_ms,
                                       "spot_ltp":str(obs.underlying_price),"option_ltp":_optional_price(x.tick.get('last_price')),
                                       "option_bid":str(bid)}
-        if not onset:
+        if not onset or token in self.tracking:
             self.diagnostics['episode_deduplicated'] += 1
             return
         self.diagnostics['episode_onset'] += 1
@@ -225,10 +291,16 @@ class SignalEngine:
                "spot_at_signal":str(obs.underlying_price),"spot_ltp":str(obs.underlying_price),
                "option_ltp":_optional_price(x.tick.get("last_price")),"option_bid":str(candidate.depth.worst_sell),
                "target":str(plan.first_target),"stop":str(stop),
+               "targets":[str(ceil_tick(entry + Decimal(i), c.tick)) for i in range(1,5)],
+               "target_reached":0,"outcome_state":"OBSERVING",
+               "observation_horizon_ms":OBSERVATION_HORIZON_MS,
                "velocity":str(m.option_velocity),"spread":str(m.spread),
                "timestamp_ms":frame.received_unix_ms,"last_quote_ms":frame.received_unix_ms,"sequence":frame.sequence}
         if self.on_signal is not None:
-            self.on_signal(row)
+            signal_id = self.on_signal(row)
+            if isinstance(signal_id, str):
+                row = {**row, "signal_id": signal_id}
+        self.tracking[token] = row
         self.active[token] = row
         self.recent.appendleft(row)
         self.signals += 1
@@ -238,7 +310,9 @@ class SignalEngine:
         current = [r for r in self.active.values()
                    if connected and 0 <= now_ms-r["timestamp_ms"] <= SIGNAL_TTL_MS
                    and 0 <= now_ms-r["last_quote_ms"] <= MAX_AGE_MS]
+        tracked = [r for r in self.tracking.values() if connected and 0 <= now_ms-r["last_quote_ms"] <= MAX_AGE_MS]
         return {"signals":sorted(current,key=lambda r:r["timestamp_ms"],reverse=True),
+                "tracked_signals":sorted(tracked,key=lambda r:r["timestamp_ms"],reverse=True),
                 "recent_signals":list(self.recent),"generated":self.signals,
                 "frames":self.frames,"rejected":self.rejected,"diagnostics":dict(self.diagnostics),
                 "contracts":len(self.contracts),"stocks":len(self.stocks)}

@@ -143,7 +143,8 @@ async def _scan(owner, state):
             session_date=day,master_date=date.fromisoformat(snap["master_date"]),
             min_lot=min_lot,strikes_per_side=1,max_tokens=512,bounded_selection=True)
         scope = scope_key(owner, account)
-        state["engine"] = SignalEngine(universe,day,on_signal=lambda row: apex_signal_history.record(scope,day,row),min_lot=min_lot)
+        state["engine"] = SignalEngine(universe,day,on_signal=lambda row: apex_signal_history.record(scope,day,row),min_lot=min_lot,
+            on_progress=lambda signal_id, progress: apex_signal_history.record_progress(scope,day,signal_id,progress))
         state["eligible_stocks"] = universe.eligible_stocks
         state["eligible_contracts"] = universe.eligible_contracts
         state["reference_stocks"] = snap["requested_reference_stocks"]
@@ -185,6 +186,7 @@ async def _scan(owner, state):
             engine = state["engine"]
             if not health.get("connected") or engine.epoch!=health.get("epoch"):
                 engine.reset()
+            engine.advance_clock(int(_now().timestamp()*1000))
             frames = ticker.drain_apex_capture(owner,account)
             before_frames=engine.frames
             for frame in frames:
@@ -214,7 +216,11 @@ async def _scan(owner, state):
         state.update(phase="UNAVAILABLE",reason="MARKET_DATA_OR_DISCOVERY_UNAVAILABLE")
     finally:
         if state.get("engine"):
-            state["engine"].reset()
+            try:
+                state["engine"].reset()
+            except (sqlite3.Error, OSError):
+                state.update(phase="UNAVAILABLE",reason="SIGNAL_STORAGE_OR_IO_UNAVAILABLE")
+                _log.warning("Apex outcome persistence failed during shutdown")
         if captured:
             try:
                 await ticker.stop_apex_capture(owner,account)

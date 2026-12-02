@@ -30,6 +30,10 @@ def _ensure_schema(db):
         PRIMARY KEY (scope, session_date)
     )""")
 
+    db.execute("""CREATE TABLE IF NOT EXISTS apex_signal_progress (
+        scope TEXT NOT NULL, signal_id TEXT NOT NULL, payload TEXT NOT NULL,
+        PRIMARY KEY(scope, signal_id)
+    )""")
     db.execute("""CREATE TABLE IF NOT EXISTS apex_signal_preferences (
         scope TEXT PRIMARY KEY, enabled INTEGER NOT NULL, minimum INTEGER NOT NULL
     )""")
@@ -119,6 +123,21 @@ def record(scope, session_date, row):
         db.execute("""INSERT INTO apex_signals(scope, signal_id, session_date, timestamp_ms, payload)
             VALUES (?, ?, ?, ?, ?) ON CONFLICT(scope, signal_id) DO NOTHING""",
             (scope, signal_id, session_date.isoformat(), row["timestamp_ms"], payload))
+    return signal_id
+
+
+def record_progress(scope, session_date, signal_id, progress):
+    if not scope or not signal_id:
+        raise ValueError("Missing signal progress identity")
+    payload = json.dumps(progress, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    with closing(sqlite3.connect(_path(), timeout=2)) as db, db:
+        _ensure_schema(db)
+        if not db.execute("SELECT 1 FROM apex_signals WHERE scope=? AND session_date=? AND signal_id=?",
+                          (scope, session_date.isoformat(), signal_id)).fetchone():
+            raise ValueError("Unknown scoped signal")
+        db.execute("""INSERT INTO apex_signal_progress VALUES (?, ?, ?)
+            ON CONFLICT(scope, signal_id) DO UPDATE SET payload=excluded.payload""",
+            (scope, signal_id, payload))
 
 
 def read(scope, session_date, limit=100, offset=0):
@@ -136,7 +155,15 @@ def read(scope, session_date, limit=100, offset=0):
         records = db.execute("""SELECT signal_id, payload FROM apex_signals
             WHERE scope=? AND session_date=? ORDER BY timestamp_ms DESC, signal_id DESC
             LIMIT ? OFFSET ?""", (*args, limit, offset)).fetchall()
-        return [{**json.loads(payload), "signal_id": signal_id} for signal_id, payload in records], total
+        progress = {}
+        if records and db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='apex_signal_progress'").fetchone():
+            ids = [signal_id for signal_id, _ in records]
+            slots = ",".join("?" for _ in ids)
+            progress = dict(db.execute(
+                "SELECT signal_id,payload FROM apex_signal_progress WHERE scope=? AND signal_id IN (" + slots + ")",
+                (scope, *ids)).fetchall())
+        return [{**json.loads(payload), **json.loads(progress.get(signal_id, "{}")),
+                 "signal_id": signal_id} for signal_id, payload in records], total
 
 
 def save_coverage(scope, session_date, run_id, updated_ms, payload):
