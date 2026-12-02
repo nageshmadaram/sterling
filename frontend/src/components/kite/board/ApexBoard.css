@@ -89,3 +89,8 @@
 @media (forced-colors: active) {
   .apex-board .apx-status, .apex-board .apx-target, .apex-board button { border: 1px solid ButtonText; }
 }
+
+.apex-board .apx-section-content { display: grid; gap: 12px; min-width: 0; }
+.apex-board .apx-metric:last-child dd { font-size: 15px; line-height: 1.5; }
+.apex-board .apx-targets { margin-top: 5px; }
+.apex-board .apx-header-top > div { min-width: 0; }
