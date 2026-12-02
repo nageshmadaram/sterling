@@ -184,8 +184,11 @@ async def _scan(owner, state):
                 state.update(phase="BLOCKED",reason="CAPTURE_ENDED_OR_ACCOUNT_CHANGED")
                 break
             engine = state["engine"]
-            if not health.get("connected") or engine.epoch!=health.get("epoch"):
-                engine.reset()
+            engine.sync_stream(bool(health.get("connected")), health["epoch"])
+            for key in ("dropped", "invalid"):
+                value = health.get(key)
+                if type(value) is int and value >= 0:
+                    engine.diagnostics["capture_" + key] = value
             frames = ticker.drain_apex_capture(owner,account)
             before_frames=engine.frames
             for frame in frames:
@@ -217,7 +220,7 @@ async def _scan(owner, state):
     finally:
         if state.get("engine"):
             try:
-                state["engine"].reset()
+                state["engine"].reset(reason="SESSION_ENDED" if state["phase"] == "MARKET_CLOSED" else "SCANNER_STOPPED")
             except (sqlite3.Error, OSError):
                 state.update(phase="UNAVAILABLE",reason="SIGNAL_STORAGE_OR_IO_UNAVAILABLE")
                 _log.warning("Apex outcome persistence failed during shutdown")

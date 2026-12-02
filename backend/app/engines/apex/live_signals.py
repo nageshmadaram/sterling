@@ -7,6 +7,7 @@ from .episodes import Episodes
 from .feed import pair
 from .momentum import features
 from .scanner import assess, _decimal
+from . import trailing_reference
 
 # Explicit uncalibrated strategy baseline; not a profitability claim.
 MIN_LOT = 1  # No preference filter; exchange lots must still be positive.
@@ -19,6 +20,9 @@ MIN_SPOT_RETURN = Decimal("0.0001")
 MAX_CHASE = Decimal("2")
 STOP_POINTS = Decimal("1")
 SIGNAL_TTL_MS = 15000
+# Prospective sensitivity scenario only; not an empirical latency estimate.
+ENTRY_REFERENCE_DELAY_MS = 1000
+ENTRY_REFERENCE_DEADLINE_MS = 5000
 SPOT_HISTORY_LIMIT = 128
 # Separate entry freshness from the provisional quote-observation horizon.
 OBSERVATION_HORIZON_MS = 15 * 60 * 1000
@@ -26,6 +30,7 @@ OBSERVATION_HORIZON_MS = 15 * 60 * 1000
 # Fixed categories only; never persist arbitrary exception text.
 _REJECTION_REASONS = {
     'depth friction limit': 'friction_rejected',
+    'worst depth friction limit': 'worst_depth_friction_rejected',
     'insufficient displayed depth': 'insufficient_depth',
     'missing depth': 'missing_depth',
     'missing exchange timestamp': 'missing_exchange_timestamp',
@@ -80,17 +85,32 @@ class SignalEngine:
             self.on_progress(row["signal_id"], {
                 key: row[key] for key in ("target_reached", "outcome_state",
                     "last_quote_ms", "option_bid", "last_observed_option_ltp",
-                    "outcome_at_ms", "exit_reference") if key in row
+                    "outcome_at_ms", "exit_reference", "target_first_observed_ms",
+                    "min_observed_bid", "max_observed_bid", "coverage_end_reason",
+                    "trailing_reference", "entry_latency_reference") if key in row
             })
 
-    def _finish(self, token, state, now_ms, *, exit_reference=None):
+    def _finish(self, token, state, now_ms, *, exit_reference=None, reason=None):
         row = self.tracking.pop(token, None)
         if row is None:
             return
         row = {**row, "outcome_state": state, "outcome_at_ms": now_ms}
         if exit_reference is not None:
             row["exit_reference"] = str(exit_reference)
+        if reason is not None:
+            row["coverage_end_reason"] = reason
+        if "trailing_reference" in row:
+            row["trailing_reference"] = trailing_reference.censor(
+                row["trailing_reference"], state, now_ms, reason)
+        latency = row.get("entry_latency_reference")
+        if latency and latency["state"] == "WAITING":
+            row["entry_latency_reference"] = {**latency,
+                "state": "NO_VALID_DELAYED_QUOTE", "ended_at_ms": now_ms,
+                "reason": reason or state}
         self.active.pop(token, None)
+        self.diagnostics["outcome_" + state.lower()] += 1
+        if reason is not None:
+            self.diagnostics["coverage_end_" + reason.lower()] += 1
         self._publish_progress(row)
 
     def advance_clock(self, now_ms):
@@ -99,7 +119,7 @@ class SignalEngine:
         self.last_clock_ms = now_ms
         for token, row in list(self.tracking.items()):
             if now_ms - row["last_quote_ms"] > MAX_AGE_MS:
-                self._finish(token, "COVERAGE_INTERRUPTED", now_ms)
+                self._finish(token, "COVERAGE_INTERRUPTED", now_ms, reason="QUOTE_TIMEOUT")
             elif now_ms - row["timestamp_ms"] >= OBSERVATION_HORIZON_MS:
                 self._finish(token, "WINDOW_ENDED", now_ms)
 
@@ -109,15 +129,43 @@ class SignalEngine:
             return
         quote_ms = frame.received_unix_ms
         if quote_ms < row["last_quote_ms"] or quote_ms - row["last_quote_ms"] > MAX_AGE_MS:
-            self._finish(token, "COVERAGE_INTERRUPTED", now_ms)
+            self._finish(token, "COVERAGE_INTERRUPTED", now_ms, reason="QUOTE_GAP_OR_CLOCK_REGRESSION")
             return
         if quote_ms - row["timestamp_ms"] >= OBSERVATION_HORIZON_MS:
             self._finish(token, "WINDOW_ENDED", now_ms)
             return
         bid = candidate.depth.worst_sell
+        previous_latency = row["entry_latency_reference"]
+        latency = previous_latency
+        if previous_latency["state"] == "WAITING":
+            elapsed = quote_ms - row["timestamp_ms"]
+            if elapsed > ENTRY_REFERENCE_DEADLINE_MS:
+                latency = {**previous_latency, "state": "NO_VALID_DELAYED_QUOTE",
+                           "ended_at_ms": quote_ms, "reason": "DEADLINE"}
+            elif elapsed >= ENTRY_REFERENCE_DELAY_MS:
+                ask = candidate.depth.worst_buy
+                # Only a price/depth observation. Momentum, order submission
+                # and exchange acceptance are not modeled by this reference.
+                supported = ask <= Decimal(row["entry"]) and bid > Decimal(row["stop"])
+                latency = {**previous_latency,
+                           "state": "PRICE_SUPPORTED" if supported else "PRICE_NOT_SUPPORTED",
+                           "observed_at_ms": quote_ms, "elapsed_ms": elapsed,
+                           "ask": str(ask), "bid": str(bid),
+                           "ask_change_points": str(ask - Decimal(row["entry"]))}
         reached = sum(bid >= Decimal(target) for target in row["targets"])
         previous = row["target_reached"]
+        previous_trail = row["trailing_reference"]
+        trail = trailing_reference.observe(previous_trail, bid, candidate.contract.tick,
+                                           row["targets"], quote_ms)
+        first_seen = dict(row["target_first_observed_ms"])
+        for level in range(previous + 1, reached + 1):
+            first_seen[str(level)] = quote_ms
         row = {**row, "last_quote_ms": quote_ms, "option_bid": str(bid),
+               "target_first_observed_ms": first_seen,
+               "trailing_reference": trail,
+               "entry_latency_reference": latency,
+               "min_observed_bid": str(min(bid, Decimal(row["min_observed_bid"]))),
+               "max_observed_bid": str(max(bid, Decimal(row["max_observed_bid"]))),
                "last_observed_option_ltp": _optional_price(frame.snapshot.tick.get("last_price")),
                "target_reached": max(previous, reached)}
         self.tracking[token] = row
@@ -125,13 +173,13 @@ class SignalEngine:
             self._finish(token, "STOP_OBSERVED", quote_ms, exit_reference=bid)
         elif reached == len(row["targets"]):
             self._finish(token, "FINAL_TARGET_OBSERVED", quote_ms, exit_reference=bid)
-        elif reached > previous:
+        elif reached > previous or trail != previous_trail or latency != previous_latency:
             self._publish_progress(row)
 
-    def reset(self):
+    def reset(self, reason="STREAM_RESET_OR_SHUTDOWN"):
         for token, row in list(self.tracking.items()):
             # The last observed quote is not a simulated exit.
-            self._finish(token, "COVERAGE_INTERRUPTED", row["last_quote_ms"])
+            self._finish(token, "COVERAGE_INTERRUPTED", row["last_quote_ms"], reason=reason)
         self.spots.clear()
         self.hist.clear()
         self.episodes.clear()
@@ -173,38 +221,63 @@ class SignalEngine:
             raise ValueError("no causal underlying quote")
         raise ValueError("no valid fresh underlying quote")
 
+    def sync_stream(self, connected, epoch):
+        """A real stream discontinuity invalidates all dependent observations."""
+        if not connected:
+            if self.epoch is not None:
+                self.diagnostics["stream_disconnected"] += 1
+                self.reset(reason="STREAM_DISCONNECTED")
+            self.epoch = self.sequence = None
+            return
+        if self.epoch != epoch:
+            if self.epoch is not None:
+                self.diagnostics["epoch_or_sequence_reset"] += 1
+                self.diagnostics["epoch_reset"] += 1
+                self.reset(reason="STREAM_EPOCH_CHANGED")
+            self.epoch, self.sequence = epoch, None
+
+    def _invalidate_instrument(self, token, quote_ms, reason):
+        # A bad stock packet invalidates its dependent entry histories, not
+        # unrelated contracts or otherwise valid option-only outcome quotes.
+        if token in self.stock_ids:
+            self.spots.pop(token, None)
+            for option_token in self.options_by_stock.get(token, ()):
+                self.hist.pop(option_token, None)
+                self.active.pop(option_token, None)
+                self.episodes.discard(option_token)
+        elif token in self.contracts:
+            self.hist.pop(token, None)
+            self.episodes.discard(token)
+            self._finish(token, "COVERAGE_INTERRUPTED", quote_ms, reason=reason)
+            self.active.pop(token, None)
+
     def consume(self, frame, *, now_ms, connected, epoch):
         x = frame.snapshot
-        self.diagnostics['received'] += 1
-        if self.epoch != x.epoch or (self.sequence is not None and frame.sequence != self.sequence + 1):
-            self.diagnostics['epoch_or_sequence_reset'] += 1
-            if self.epoch != x.epoch:
-                self.diagnostics['epoch_reset'] += 1
-            elif self.sequence is not None:
-                self.diagnostics['sequence_reset'] += 1
-            self.reset()
-        self.epoch, self.sequence = x.epoch, frame.sequence
-        if not connected or x.epoch != epoch or not 0 <= now_ms-frame.received_unix_ms <= MAX_AGE_MS:
-            self.diagnostics['stale_or_disconnected'] += 1
-            self.reset()
+        self.diagnostics["received"] += 1
+        self.sync_stream(connected, epoch)
+        if not connected or x.epoch != epoch:
+            self.diagnostics["stale_or_disconnected"] += 1
+            self.diagnostics["obsolete_epoch_frame" if connected else "disconnected_frame"] += 1
             return
-        self.diagnostics['fresh'] += 1
+        if self.sequence is not None and frame.sequence != self.sequence + 1:
+            self.diagnostics["epoch_or_sequence_reset"] += 1
+            self.diagnostics["sequence_reset"] += 1
+            self.reset(reason="STREAM_SEQUENCE_GAP")
+        self.sequence = frame.sequence
         token = x.tick.get("instrument_token")
-        if x.tick.get('mode') != 'full':
-            self.diagnostics['partial_quote'] += 1
+        if not 0 <= now_ms - frame.received_unix_ms <= MAX_AGE_MS:
+            self.diagnostics["stale_or_disconnected"] += 1
+            self.diagnostics["invalid_receipt_age"] += 1
+            self._invalidate_instrument(token, now_ms, "INVALID_RECEIPT_AGE")
+            return
+        self.diagnostics["fresh"] += 1
+        if x.tick.get("mode") != "full":
+            self.diagnostics["partial_quote"] += 1
             if token in self.stock_ids:
-                self.diagnostics['partial_stock_quote'] += 1
-                self.spots.pop(token, None)
-                for option_token in self.options_by_stock.get(token, ()):
-                    self.hist.pop(option_token, None)
-                    self.active.pop(option_token, None)
-                    self.episodes.discard(option_token)
+                self.diagnostics["partial_stock_quote"] += 1
             elif token in self.contracts:
-                self.diagnostics['partial_option_quote'] += 1
-                self.hist.pop(token, None)
-                self.episodes.discard(token)
-                self._finish(token, 'COVERAGE_INTERRUPTED', frame.received_unix_ms)
-                self.active.pop(token, None)
+                self.diagnostics["partial_option_quote"] += 1
+            self._invalidate_instrument(token, frame.received_unix_ms, "PARTIAL_OPTION_QUOTE")
             return
         self.frames += 1
         if token in self.stock_ids:
@@ -226,10 +299,17 @@ class SignalEngine:
                 max_receipt_age_ms=MAX_AGE_MS,max_exchange_age_ms=MAX_EXCHANGE_AGE_MS,
                 capital_limit=Decimal("1e30"),max_friction_points=Decimal("1e30"),min_lot=self.min_lot)
             self.diagnostics['valid_depth'] += 1
+            stage = 'friction'
             # Observe existing signals even when the entry spread is no longer acceptable.
             self._observe_outcome(token, candidate, frame, now_ms)
             if candidate.friction_points > MAX_FRICTION:
                 raise ValueError("depth friction limit")
+            self.diagnostics["vwap_friction_pass"] += 1
+            # Entry and stop are anchored to marginal one-lot prices, not VWAP.
+            # Apply the existing friction budget to that same conservative basis.
+            worst_spread = candidate.depth.worst_buy - candidate.depth.worst_sell
+            if worst_spread > MAX_FRICTION:
+                raise ValueError("worst depth friction limit")
             self.diagnostics['depth_pass'] += 1
             self.diagnostics['friction_pass'] += 1
             stage = 'pair'
@@ -255,6 +335,7 @@ class SignalEngine:
             h.append(obs)
             if len(h)<3:
                 self.diagnostics['history_warmup'] += 1
+                self.active.pop(token,None)
                 return
             m = features(tuple(h),now_ms=x.received_ms,max_age_ms=MAX_AGE_MS,
                          max_gap_ms=MAX_GAP_MS,option_type=c.option_type)
@@ -263,8 +344,11 @@ class SignalEngine:
                 reason = ('missing_spot' if isinstance(exc, KeyError) else
                           'no_causal_spot' if str(exc) == 'no causal underlying quote' else
                           'no_fresh_valid_spot')
-            elif stage == 'depth':
+            elif stage in ('depth', 'friction'):
                 reason = _REJECTION_REASONS.get(str(exc), 'depth_rejected')
+                if stage == 'depth':
+                    self._finish(token, 'COVERAGE_INTERRUPTED', frame.received_unix_ms,
+                                 reason='INVALID_OPTION_BOOK_OR_TIMESTAMP')
             else:
                 reason = 'history_rejected'
             self.diagnostics[reason] += 1
@@ -303,7 +387,9 @@ class SignalEngine:
         if previous:
             bid = candidate.depth.worst_sell
             if (now_ms-previous["timestamp_ms"] > SIGNAL_TTL_MS
-                or entry > Decimal(previous["entry"])+MAX_CHASE
+                # Do not advertise an old entry when the conservative ask
+                # no longer supports that reference price.
+                or entry > Decimal(previous["entry"])
                 or bid <= Decimal(previous["stop"])
                 or bid >= Decimal(previous["target"])):
                 self.active.pop(token,None)
@@ -315,8 +401,22 @@ class SignalEngine:
             self.diagnostics['episode_deduplicated'] += 1
             return
         self.diagnostics['episode_onset'] += 1
+        # Record causal entry evidence for prospective calibration. Do not fit
+        # new momentum gates to the five observed stops in the old cohort.
+        a, b, latest = h
+        first_leg_velocity = (b.bid_vwap - a.bid_vwap) * 1000 / (b.received_ms - a.received_ms)
+        two_rising_legs = a.bid_vwap < b.bid_vwap < latest.bid_vwap
+        direction = 1 if c.option_type == "CE" else -1
+        stock_continuation = (direction * (b.underlying_price-a.underlying_price) >= 0
+                              and direction * (latest.underlying_price-b.underlying_price) >= 0)
+        confirmation = two_rising_legs and stock_continuation
+        self.diagnostics["confirmation_shadow_pass" if confirmation else
+                         "confirmation_shadow_fail"] += 1
+        self.diagnostics["emission_two_rising_legs" if two_rising_legs else
+                         "emission_without_two_rising_legs"] += 1
         plan = PricePlan(entry,c.tick,stop)
         row = {"symbol":c.symbol,"token":token,"underlying":c.underlying,
+               "exchange":c.exchange,
                "side":c.option_type,"lot_size":c.lot_size,"entry":str(entry),
                "strike":str(c.strike),"expiry":c.expiry.isoformat(),
                "spot_at_signal":str(obs.underlying_price),"spot_ltp":str(obs.underlying_price),
@@ -326,7 +426,32 @@ class SignalEngine:
                "target":str(plan.first_target),"stop":str(stop),
                "targets":[str(ceil_tick(entry + Decimal(i), c.tick)) for i in range(1,5)],
                "target_reached":0,"outcome_state":"OBSERVING",
+               "outcome_evidence_version":4,"target_first_observed_ms":{},
+               "entry_latency_reference":{"policy":"FIRST_VALID_QUOTE_1S_TO_5S_V1",
+                                          "state":"WAITING",
+                                          "minimum_delay_ms":ENTRY_REFERENCE_DELAY_MS,
+                                          "deadline_ms":ENTRY_REFERENCE_DEADLINE_MS},
+               "trailing_reference":trailing_reference.initial(stop, candidate.depth.worst_sell),
+               "min_observed_bid":str(candidate.depth.worst_sell),
+               "max_observed_bid":str(candidate.depth.worst_sell),
                "observation_horizon_ms":OBSERVATION_HORIZON_MS,
+               "signal_policy":"APEX_MARGINAL_FRICTION_V1",
+               "entry_bid":str(candidate.depth.worst_sell),
+               "entry_buy_vwap":str(candidate.depth.buy_vwap),
+               "entry_sell_vwap":str(candidate.depth.sell_vwap),
+               "entry_worst_spread":str(worst_spread),
+               "entry_stop_buffer":str(candidate.depth.worst_sell-stop),
+               "entry_history_span_ms":latest.received_ms-a.received_ms,
+               "entry_latest_leg_ms":latest.received_ms-b.received_ms,
+               "entry_first_leg_velocity":str(first_leg_velocity),
+               "entry_acceleration":str(m.acceleration),
+               "entry_directional_stock_return":str(m.underlying_return),
+               "entry_volume_delta":m.volume_delta,
+               "entry_bid_change":str(m.option_bid_change),
+               "entry_two_rising_legs":two_rising_legs,
+               "entry_stock_continuation":stock_continuation,
+               "entry_confirmation_shadow":{"policy":"TWO_RISING_BIDS_NONREVERSING_STOCK_V1",
+                                            "passed":confirmation},
                "velocity":str(m.option_velocity),"spread":str(m.spread),
                "timestamp_ms":frame.received_unix_ms,"last_quote_ms":frame.received_unix_ms,"sequence":frame.sequence}
         if self.on_signal is not None:
