@@ -712,6 +712,7 @@ from tempfile import TemporaryDirectory
 from app.core.maintenance_release import check
 from app.core.recovery_store import (
     _directory, _encrypted_scratch, _disjoint, capture_lock, materialize_snapshot,
+    recovery_job_lock,
 )
 
 repo = _directory(Path(os.environ["STERLING_RECOVERY_REPO"]))
@@ -719,7 +720,7 @@ scratch = _directory(Path(os.environ["STERLING_RECOVERY_SCRATCH"]))
 password = Path(os.environ["STERLING_RECOVERY_PASSWORD"])
 _disjoint(repo, scratch)
 _encrypted_scratch(scratch)
-with capture_lock(scratch), TemporaryDirectory(prefix="maintenance-", dir=scratch) as work:
+with recovery_job_lock(), capture_lock(scratch), TemporaryDirectory(prefix="maintenance-", dir=scratch) as work:
     result = materialize_snapshot(os.environ["STERLING_RECOVERY_ID"], repo, Path(work), password)
     with TemporaryDirectory(prefix="proof-", dir=work) as destination:
         verdict = check(Path(result["backup"]), Path(destination))

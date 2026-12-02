@@ -5,6 +5,7 @@ No live database deletion, pruning, or changes to execution controls.
 """
 from __future__ import annotations
 
+import errno
 import hashlib
 import fcntl
 import json
@@ -13,6 +14,8 @@ import os
 from pathlib import Path
 import re
 import shutil
+import socket
+import threading
 import stat
 import subprocess
 import tempfile
@@ -24,6 +27,34 @@ from app.core.backup_manifest import prove_restore, render_restore_proof
 
 _ID = re.compile(r"[0-9a-f]{64}")
 _LOG = logging.getLogger(__name__)
+_JOB_OWNER = threading.local()
+
+
+@contextmanager
+def recovery_job_lock():
+    """Serialize managed recovery operations for this Linux user.
+
+    Abstract Unix sockets are released by the kernel on process exit and
+    require no writes to a congested recovery filesystem. The lock is scoped
+    to the current network namespace and UID. Nested synchronous calls in
+    the owning thread share the lock; other threads/processes fail closed.
+    """
+    pid = os.getpid()
+    if getattr(_JOB_OWNER, "pid", None) == pid:
+        yield
+        return
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as guard:
+        try:
+            guard.bind(f"\x00sterling-recovery-job-v1-{os.getuid()}")
+        except OSError as exc:
+            if exc.errno == errno.EADDRINUSE:
+                raise RuntimeError("Another managed recovery job is running") from exc
+            raise
+        _JOB_OWNER.pid = pid
+        try:
+            yield
+        finally:
+            del _JOB_OWNER.pid
 
 
 def _phase(progress, name: str, started: float) -> None:
@@ -142,6 +173,7 @@ def _encrypted_scratch(path: Path) -> None:
         raise ValueError("Recovery scratch must be on an encrypted mapped filesystem")
 
 
+@recovery_job_lock()
 def import_snapshot(source: Path, repository: Path, scratch: Path,
                     password_file: Path, *, progress=None) -> dict:
     """Import an offline historical backup; never remove or skip its proof."""
@@ -342,6 +374,7 @@ def _require_capacity(requirements, *, reserve=_SPACE_RESERVE):
                 "no new capture authorized")
 
 
+@recovery_job_lock()
 def capture_snapshot(repository: Path, scratch: Path, password_file: Path, *,
                      report_callback=None, required_db_name: str | None = None,
                      progress=None) -> dict:
@@ -425,6 +458,7 @@ def capture_snapshot(repository: Path, scratch: Path, password_file: Path, *,
 
 
 
+@recovery_job_lock()
 def materialize_snapshot(snapshot_id: str, repository: Path, scratch: Path,
                          password_file: Path, *, stamp_proof: bool = False) -> dict:
     """Restore exact immutable snapshot to a new private directory; never live."""
@@ -605,7 +639,7 @@ def latest_materialized_recovery():
     repository, scratch, password = configured
     from app.core.state_paths import state_root
     proof = _proof_scratch(repository, scratch, state_root().resolve(strict=True), password)
-    with ExitStack() as locks:
+    with recovery_job_lock(), ExitStack() as locks:
         for path in sorted({scratch, proof}):
             locks.enter_context(capture_lock(path))
         receipt = latest_receipt(repository)

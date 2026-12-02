@@ -422,3 +422,41 @@ def test_materialization_reserves_restore_and_proof_space(tmp_path, monkeypatch,
         assert result["restore_verified"] is True
         assert result["snapshot_id"] == sid
         assert calls == ["snapshots", "stats", "capacity", "restore", "proof"]
+
+
+def test_managed_recovery_lock_serializes_threads_and_allows_nested_owner():
+    from concurrent.futures import ThreadPoolExecutor
+
+    def try_other():
+        with pytest.raises(RuntimeError, match="Another managed recovery job"):
+            with store.recovery_job_lock():
+                pytest.fail("concurrent recovery unexpectedly acquired")
+
+    with store.recovery_job_lock():
+        with store.recovery_job_lock():
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                pool.submit(try_other).result(timeout=5)
+    with store.recovery_job_lock():
+        pass
+
+
+def test_managed_recovery_lock_serializes_processes_and_releases_on_error():
+    import os
+    import subprocess
+    import sys
+
+    code = (
+        "import errno, os, socket\n"
+        "with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as guard:\n"
+        "    try:\n"
+        "        guard.bind('\\x00sterling-recovery-job-v1-' + str(os.getuid()))\n"
+        "    except OSError as exc:\n"
+        "        raise SystemExit(3 if exc.errno == errno.EADDRINUSE else 4)\n"
+    )
+    with pytest.raises(ValueError, match="test failure"):
+        with store.recovery_job_lock():
+            result = subprocess.run([sys.executable, "-c", code], timeout=5)
+            assert result.returncode == 3
+            raise ValueError("test failure")
+    result = subprocess.run([sys.executable, "-c", code], timeout=5)
+    assert result.returncode == 0

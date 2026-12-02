@@ -8,7 +8,7 @@ from pathlib import Path
 
 from app.core.recovery_store import (
     _directory, _disjoint, _encrypted_scratch, _credentials, _inventory,
-    capture_lock, import_snapshot,
+    capture_lock, import_snapshot, recovery_job_lock,
 )
 
 
@@ -26,6 +26,7 @@ def allocated_bytes(directory: Path) -> int:
     return total
 
 
+@recovery_job_lock()
 def migrate(sources, repository, scratch, password_file, *, apply=False):
     repository, scratch = map(_directory, (repository, scratch))
     _disjoint(repository, scratch)

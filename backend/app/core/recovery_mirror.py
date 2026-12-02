@@ -122,7 +122,7 @@ def mirror_pending(primary: Path, independent: Path, scratch: Path, password: Pa
     if primary_id == independent_id or not all(store._ID.fullmatch(i) for i in (primary_id, independent_id)):
         raise ValueError("Distinct full repository IDs required")
 
-    with store.capture_lock(scratch):
+    with store.recovery_job_lock(), store.capture_lock(scratch):
         for repository, expected in ((primary, primary_id), (independent, independent_id)):
             config = json.loads(store._restic(repository, password, "cat", "config"))
             if config.get("id") != expected or config.get("version") != 2:
