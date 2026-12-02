@@ -512,8 +512,11 @@ def test_five_previous_nfo_sessions_are_scoped_and_readable_without_broker_conne
     store.record(scope,date(2026,11,25),{"symbol":"OLDER","timestamp_ms":8000})
     store.record(scope,date(2026,12,3),{"symbol":"TODAY","timestamp_ms":7000})
     store.record(scope_key("other","b"),days[0],{"symbol":"FOREIGN","timestamp_ms":9999})
-    store.save_coverage(scope,days[2],"r1",1,{"frames":5})
-    store.save_coverage(scope,days[1],"r2",1,{"frames":0})
+    run={"phase":"MARKET_CLOSED","reason":None,"frames":5,"rejected":0,
+         "stocks":1,"contracts":2,"attempt":True}
+    store.save_coverage(scope,days[2],"r1",1,run)
+    store.save_coverage(scope,days[1],"r2",1,{**run,"frames":0,
+        "phase":"BLOCKED","reason":"BROKER_LOGIN_REQUIRED","attempt":False})
     app=FastAPI()
     app.include_router(apex_router)
     app.include_router(router)
@@ -557,3 +560,22 @@ def test_previous_trading_dates_skip_holiday_and_do_not_invent_unknown_calendar(
     assert catalog["sessions"]==[{"session_date":"2027-01-05","total":0,"coverage_state":"UNKNOWN"}]
     assert scanner.recent_history("u")["signals"]==[]
     assert not (tmp_path/"data/apex-signals.sqlite3").exists()
+
+
+def test_history_never_falls_back_to_another_account_when_selection_changes(monkeypatch,tmp_path):
+    from app.services import apex_signal_history as store
+    from app.engines.apex.research_view import scope_key
+    monkeypatch.setenv("STERLING_STATE_ROOT",str(tmp_path))
+    monkeypatch.setattr(scanner,"_now",lambda:datetime(2026,12,3,3,30,tzinfo=ZoneInfo("Asia/Kolkata")))
+    day=date(2026,12,2)
+    store.record(scope_key("u","original"),day,{"symbol":"OWNED","timestamp_ms":1})
+    selected=[NS(id="original",connected=False,is_paper=False)]
+    monkeypatch.setattr(scanner,"_account",lambda owner:selected[0])
+    assert scanner.recent_history("u")["total"]==1
+    selected[0]=NS(id="different",connected=False,is_paper=False)
+    assert scanner.recent_history("u")["total"]==0
+    selected[0]=None
+    assert scanner.history_sessions("u")["state"]=="ACCOUNT_REQUIRED"
+    assert scanner.recent_history("u")["signals"]==[]
+    selected[0]=NS(id="original",connected=True,is_paper=True)
+    assert scanner.recent_history("u")["state"]=="ACCOUNT_REQUIRED"
