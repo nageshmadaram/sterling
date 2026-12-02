@@ -1,0 +1,11 @@
+.pcr-radar{display:grid;gap:12px;min-width:0;border-block:1px solid var(--border-subtle,rgba(128,128,128,.25));padding:12px 0;color:inherit}
+.pcr-radar header,.pcr-radar-top,.pcr-radar-main,.pcr-radar-capture{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;min-width:0;flex-wrap:wrap}
+.pcr-radar h3,.pcr-radar p{margin:0}.pcr-radar p,.pcr-radar small,.pcr-radar time,.pcr-radar dt{font-size:11px;opacity:.8}
+.pcr-radar nav{display:flex;flex-wrap:wrap;gap:4px}.pcr-radar button{font:inherit;font-size:12px;color:inherit;background:transparent;border:1px solid var(--border-subtle,rgba(128,128,128,.3));border-radius:6px;padding:6px 9px;cursor:pointer;min-height:32px}
+.pcr-radar button[aria-pressed=true]{border-color:currentColor;font-weight:650}.pcr-radar button:focus-visible,.pcr-radar summary:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.pcr-radar-count{font-size:12px;font-weight:650}.pcr-radar-status{padding:8px 0}
+.pcr-radar-card{border-bottom:1px solid var(--border-subtle,rgba(128,128,128,.25));padding:10px 0;min-width:0;overflow-wrap:anywhere}.pcr-radar-card summary{cursor:pointer;display:grid;gap:5px;list-style:none}.pcr-radar-card summary::-webkit-details-marker{display:none}.pcr-radar-card summary:after{content:'Expand details +';font-size:11px;opacity:.8}.pcr-radar-card[open] summary:after{content:'Collapse details −'}
+.pcr-radar-top strong{font-size:13px}.pcr-radar-top small{font-weight:400}.pcr-radar-main>div{display:grid;gap:2px;min-width:0}.pcr-radar-main>div:last-child{text-align:end}.pcr-radar-main strong{font-size:17px;line-height:1.3;font-variant-numeric:tabular-nums}
+.pcr-radar-ce{color:var(--color-positive,#16a34a)}.pcr-radar-pe{color:var(--color-negative,#dc2626)}
+.pcr-radar dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}.pcr-radar dd{margin:2px 0;font-size:13px;font-variant-numeric:tabular-nums}.pcr-radar-comparison{border-top:1px solid var(--border-subtle,rgba(128,128,128,.25));padding-top:8px}
+@media(max-width:420px){.pcr-radar-main strong{font-size:15px}.pcr-radar-top time{font-size:10px}}
