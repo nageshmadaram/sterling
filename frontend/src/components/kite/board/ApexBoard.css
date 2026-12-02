@@ -58,7 +58,7 @@
 .apex-board .apx-fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,78px),1fr)); gap: 8px 12px; }
 .apex-board .apx-field { min-width: 0; }
 .apex-board .apx-field dd { margin-top: 2px; font-size: 14px; font-weight: 650; font-variant-numeric: tabular-nums; }
-.apex-board .apx-field[data-kind="entry"] { color: var(--apx-text); }
+.apex-board .apx-field[data-kind="entry"] { color: var(--apx-accent); }
 .apex-board .apx-field[data-kind="stop"] { color: var(--apx-danger); }
 .apex-board .apx-targets { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,54px),1fr)); gap: 6px 6px; }
 .apex-board .apx-target { display: grid; gap: 3px; min-width: 0; font-variant-numeric: tabular-nums; }
@@ -192,4 +192,13 @@
   .apex-board .apx-target[data-observation="hit"] .apx-target-track { background: Highlight; opacity: 1; }
   .apex-board .apx-target[data-observation="unknown"] .apx-target-track { background: transparent; border-color: CanvasText; }
   .apex-board .apx-segment button[aria-pressed="true"] { border-bottom-color: Highlight; }
+}
+
+/* Entry is the fixed price reference, distinct from live premium movement. */
+.apex-board .apx-trade-levels [data-kind="entry"] { border-inline-start: 2px solid var(--apx-accent); padding-inline-start: 8px; }
+.apex-board .apx-trade-levels [data-kind="entry"] dt { color: var(--apx-accent); font-weight: 650; }
+.apex-board .apx-trade-levels [data-kind="entry"] dd { font-size: 18px; font-weight: 750; line-height: 1.2; }
+.apex-board[data-density="compact"] .apx-trade-levels [data-kind="entry"] dd { font-size: 16px; }
+@media (forced-colors: active) {
+  .apex-board .apx-trade-levels [data-kind="entry"] { border-inline-start-color: Highlight; }
 }
