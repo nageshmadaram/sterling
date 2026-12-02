@@ -1,0 +1,154 @@
+#!/usr/bin/env python3
+"""Read-only operator report of actual Apex emissions and quote observations.
+
+Run from backend with PYTHONPATH pointing to the deployed backend. Never
+contacts a broker, writes a database, or treats a quote as an executed fill.
+"""
+import argparse
+import json
+import sqlite3
+from collections import Counter
+from contextlib import closing
+from datetime import date, datetime
+from decimal import Decimal
+from pathlib import Path
+from types import SimpleNamespace
+from zoneinfo import ZoneInfo
+
+from app.core.runtime_env import load_sterling_env
+load_sterling_env()
+from app.core.state_paths import state_path
+from app.services import db
+from app.services.exchanges.kite.accounts import is_sim_account
+from app.engines.apex.research_view import scope_key
+
+IST = ZoneInfo("Asia/Kolkata")
+
+
+def readonly(path):
+    conn = sqlite3.connect(Path(path).resolve(strict=True).as_uri() + "?mode=ro",
+                           uri=True, timeout=5)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA query_only=ON")
+    conn.execute("BEGIN")
+    return conn
+
+
+def clock(value):
+    return datetime.fromtimestamp(value / 1000, IST).isoformat() if value is not None else None
+
+
+def emit(label, value):
+    print(label, json.dumps(value, sort_keys=True, default=str, allow_nan=False))
+
+
+def summarize(rows, now_ms, cost):
+    states, levels, cohorts, classes = Counter(), Counter(), Counter(), Counter()
+    gross = Decimal(0)
+    for row in rows:
+        state = row.get("outcome_state", "UNKNOWN")
+        reached = row.get("target_reached")
+        cohort = row.get("outcome_evidence_version", 1)
+        states[state] += 1
+        cohorts[str(cohort)] += 1
+        for level in range(1, 5):
+            if type(reached) is int and reached >= level:
+                levels[str(level)] += 1
+        ref = None
+        targets = row.get("targets") or []
+        if type(reached) is int and reached >= 1 and targets:
+            category = "T1_OBSERVED"
+            ref = (Decimal(targets[0]) - Decimal(row["entry"])) * row["lot_size"]
+        elif reached == 0 and state == "STOP_OBSERVED" and row.get("exit_reference") is not None:
+            category = "STOP_BEFORE_T1"
+            ref = (Decimal(row["exit_reference"]) - Decimal(row["entry"])) * row["lot_size"]
+        elif state == "OBSERVING":
+            last = row.get("last_quote_ms", row["timestamp_ms"])
+            category = "OBSERVING_STALE_OR_UNFINALIZED" if now_ms - last > 5000 else "OBSERVING"
+        else:
+            category = "UNRESOLVED"
+        classes[category] += 1
+        if ref is not None:
+            gross += ref
+        emit("SIGNAL", {key: row.get(key) for key in (
+            "underlying", "symbol", "side", "lot_size", "strike", "expiry", "entry",
+            "stop", "targets", "target_reached", "outcome_state", "exit_reference",
+            "target_first_observed_ms", "min_observed_bid", "max_observed_bid",
+            "coverage_end_reason", "outcome_evidence_version"
+        )} | {"time_ist": clock(row["timestamp_ms"]), "outcome_time_ist": clock(row.get("outcome_at_ms")),
+              "class": category, "hypothetical_one_lot_T1_gross_inr": ref})
+    resolved = classes["T1_OBSERVED"] + classes["STOP_BEFORE_T1"]
+    result = {
+        "total_signals": len(rows), "observed_targets": {str(i): levels[str(i)] for i in range(1, 5)},
+        "outcome_states": dict(states), "outcome_classes": dict(classes),
+        "evidence_versions": dict(cohorts), "resolved_reference_count": resolved,
+        "unresolved_count": len(rows) - resolved,
+        "gross_reference_inr_resolved_only": gross if resolved else None,
+        "actual_fills_and_realized_pnl": "UNKNOWN"
+    }
+    if cost is not None and resolved:
+        result["illustrative_flat_round_trip_cost_inr"] = cost
+        result["illustrative_net_reference_inr_resolved_only"] = gross - cost * resolved
+    emit("SUMMARY", result)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--date", type=date.fromisoformat, required=True)
+    parser.add_argument("--illustrative-cost", type=Decimal, default=None,
+                        help="Optional assumed INR round-trip cost per one-lot reference, not actual fees.")
+    args = parser.parse_args()
+    if args.illustrative_cost is not None and (
+            not args.illustrative_cost.is_finite() or args.illustrative_cost < 0):
+        parser.error("illustrative cost must be finite and nonnegative")
+    now_ms = int(datetime.now(IST).timestamp() * 1000)
+    day = args.date.isoformat()
+    with closing(readonly(db._DB_PATH)) as accounts:
+        registry = accounts.execute("""
+            SELECT a.id,a.user_id,a.is_paper,a.is_active,u.is_active AS owner_active
+            FROM kite_accounts a JOIN users u ON a.user_id=u.id ORDER BY a.id
+        """).fetchall()
+    real = [r for r in registry if not r["is_paper"] and not is_sim_account(
+        SimpleNamespace(id=r["id"], user_id=r["user_id"]))]
+    with closing(readonly(state_path("data/apex-signals.sqlite3"))) as conn:
+        tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if "apex_signals" not in tables:
+            raise SystemExit("Apex signal ledger unavailable; coverage unknown")
+        for i, acct in enumerate(real, 1):
+            if not acct["owner_active"]:
+                continue
+            scope = scope_key(acct["user_id"], acct["id"])
+            print(f"ACCOUNT {i} DATE {day} ACTIVE {bool(acct['is_active'])}")
+            if "apex_signal_progress" in tables:
+                records = conn.execute("""
+                    SELECT s.payload AS original,p.payload AS progress FROM apex_signals s
+                    LEFT JOIN apex_signal_progress p ON p.scope=s.scope AND p.signal_id=s.signal_id
+                    WHERE s.scope=? AND s.session_date=? ORDER BY s.timestamp_ms,s.signal_id
+                """, (scope, day)).fetchall()
+            else:
+                records = conn.execute("""
+                    SELECT payload AS original,NULL AS progress FROM apex_signals
+                    WHERE scope=? AND session_date=? ORDER BY timestamp_ms,signal_id
+                """, (scope, day)).fetchall()
+            rows = [{**json.loads(r["original"]), **json.loads(r["progress"] or "{}")} for r in records]
+            summarize(rows, now_ms, args.illustrative_cost)
+            if "apex_session_runs" not in tables:
+                print("COVERAGE UNKNOWN")
+                continue
+            runs = conn.execute("""
+                SELECT updated_ms,payload FROM apex_session_runs
+                WHERE scope=? AND session_date=? ORDER BY updated_ms,run_id
+            """, (scope, day)).fetchall()
+            if not runs:
+                print("COVERAGE UNKNOWN")
+            for j, run in enumerate(runs, 1):
+                p = json.loads(run["payload"])
+                emit("RUN", {"run": j, "updated_ist": clock(run["updated_ms"]),
+                             **{k: p.get(k) for k in ("phase", "reason", "frames",
+                                 "rejected", "stocks", "contracts", "diagnostics")}})
+    print("Quote reference only; no actual fills, no realized P&L, no complete-session or profitability claim.")
+    print("No broker calls, orders, database writes or service changes.")
+
+
+if __name__ == "__main__":
+    main()
