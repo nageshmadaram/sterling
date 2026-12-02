@@ -76,7 +76,8 @@ describe('Apex signals-first view',()=>{
     expect(screen.getAllByRole('article',{name:'TEST CE'})).toHaveLength(1);
     expect(screen.getByText('11.50')).not.toBeVisible();
     expect(screen.getByText('100.2')).toBeVisible();
-    expect(screen.getByText('2026-12-29').closest('.apx-contract-expiry')).toBeVisible();
+    expect(screen.getByText('29 Dec').closest('.apx-contract-expiry')).toBeVisible();
+    expect(screen.getByTitle('Expiry 2026-12-29')).toBeVisible();
     expect(screen.getByText('Lot quantity')).not.toBeVisible();
     expect(screen.getByText(/Frames: 10/)).not.toBeVisible();
     expect(screen.queryByText('T2')).toBeNull();
@@ -135,7 +136,7 @@ describe('Apex signals-first view',()=>{
     expect(details.closest('details')).not.toHaveAttribute('open');
     expect(hit).not.toBeVisible();
     expect(screen.getByText('SL')).not.toBeVisible();
-    fireEvent.click(details);
+    fireEvent.click(details.closest('summary')!);
     await waitFor(()=>expect(hit).toBeVisible());
     expect(screen.getByText('SL')).toBeVisible();
     expect(hit.closest('[data-hit]')).toHaveAttribute('data-hit','true');
@@ -146,7 +147,7 @@ describe('Apex signals-first view',()=>{
     expect(screen.getByText(/Signals only · No live execution/)).toBeVisible();
     expect(screen.queryByRole('img',{name:/Option price ladder/})).toBeNull();
     expect(screen.getByRole('group',{name:'Stop and observed target levels'}).querySelectorAll('[data-observation="hit"]')).toHaveLength(1);
-    fireEvent.click(details);
+    fireEvent.click(details.closest('summary')!);
     await waitFor(()=>expect(hit).not.toBeVisible());
     expect(mocks.post).not.toHaveBeenCalled();
     client.clear();
@@ -185,7 +186,7 @@ describe('Apex signals-first view',()=>{
     expect(screen.getByRole('region',{name:'Sterling Apex real-time signals'})).toHaveAttribute('data-density','compact');
     expect(screen.getByText('11.50')).not.toBeVisible();
     const evidence=screen.getByText('Details');
-    fireEvent.click(evidence);
+    fireEvent.click(evidence.closest('summary')!);
     await waitFor(()=>expect(evidence.closest('details')?.open).toBe(true));
     expect(screen.getByText('Velocity at signal (points/s)')).toBeVisible();
     expect(screen.getByText('11.50')).toBeVisible();
@@ -236,9 +237,11 @@ describe('Apex signals-first view',()=>{
     expect(screen.getByText('Current option bid')).not.toBeVisible();
     expect(screen.getByText('Option price at signal')).not.toBeVisible();
     expect(screen.getByText(/Quote observed .* IST/).closest('[data-quote-state]')).toHaveAttribute('data-quote-state','observed');
+    expect(screen.getByText(/Quote observed .* IST/).closest('summary')).toBe(screen.getByText('Details').closest('summary'));
+    expect(generated).not.toHaveTextContent(screen.getByText(/Quote observed .* IST/).textContent ?? '');
     const signalMove=screen.getByText('+1.00 (+9.57%) vs signal LTP');
     expect(signalMove).not.toBeVisible();
-    fireEvent.click(screen.getByText('Details'));
+    fireEvent.click(screen.getByText('Details').closest('summary')!);
     await waitFor(()=>expect(signalMove).toBeVisible());
     expect(screen.getByText('Stock price at signal')).toBeVisible();
     expect(screen.getByText('Stock price at signal').nextElementSibling).toHaveTextContent('100.1');
@@ -256,7 +259,9 @@ describe('Apex signals-first view',()=>{
     expect(screen.getByText('Current option price (LTP)').nextElementSibling).toHaveTextContent(/^—/);
     expect(screen.getByLabelText('Option points from entry')).toHaveTextContent('— pts from entry');
     expect(screen.queryByRole('img',{name:/Option price ladder/})).toBeNull();
-    expect(screen.getByText(/Last recorded option LTP: 12.34/)).toBeVisible();
+    expect(screen.getByText(/Last recorded option LTP: 12.34/)).not.toBeVisible();
+    fireEvent.click(screen.getByText('Details').closest('summary')!);
+    await waitFor(()=>expect(screen.getByText(/Last recorded option LTP: 12.34/)).toBeVisible());
     expect(screen.getByText(/Live quote unavailable/).closest('[data-quote-state]')).toHaveAttribute('data-quote-state','unavailable');
     expect(screen.getByText('T1 ?').closest('[data-observation]')).toHaveAttribute('data-observation','unknown');
     expect(screen.queryByText('999')).toBeNull();
