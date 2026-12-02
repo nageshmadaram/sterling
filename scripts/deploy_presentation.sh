@@ -161,13 +161,24 @@ STERLING_DEPLOY_EXPECTED_SHA="$target" \
     bash -c "$(git show "$target:scripts/promote_prebuilt_ui.sh")"
 
 TARGET_SHA="$target" python3 - <<'PY'
-import json, os, urllib.request
+import json, os, urllib.error, urllib.request
 from scripts.release_probe import probe_headers
 for url in ('http://127.0.0.1:5180/__sterling_web_health',
             'https://www.sterlinghq.me/__sterling_web_health'):
     request=urllib.request.Request(url, headers={'User-Agent':'Sterling-Presentation-Release/1', 'Accept':'application/json', **probe_headers(url)})
-    with urllib.request.urlopen(request, timeout=12) as response:
-        status=json.load(response)
+    try:
+        with urllib.request.urlopen(request, timeout=12) as response:
+            status=json.load(response)
+    except urllib.error.HTTPError as exc:
+        raise SystemExit(
+            f"NOT VERIFIED: {url} returned HTTP {exc.code}; "
+            "inspect access policy or origin connectivity before retrying. "
+            "Do not interpret a rejected probe as proof of a bad build."
+        ) from None
+    except (OSError, ValueError, TypeError) as exc:
+        raise SystemExit(
+            f"NOT VERIFIED: {url}: {type(exc).__name__}"
+        ) from None
     published=status.get('release_commit')
     print(f'{url} : {published}')
     if published!=os.environ['TARGET_SHA']:
