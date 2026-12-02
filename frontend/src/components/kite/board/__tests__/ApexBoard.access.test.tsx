@@ -137,8 +137,9 @@ describe('Apex signals-first view',()=>{
     expect(screen.getByText('T1 ✓')).toBeVisible();
     expect(screen.getByText(/Signals only · No live execution/)).toBeVisible();
     const ladder=screen.getByRole('img',{name:/Option price ladder/});
-    expect(ladder.querySelectorAll('.apx-ladder-target')).toHaveLength(4);
-    expect(ladder.querySelectorAll('.apx-ladder-target[data-hit="true"]')).toHaveLength(1);
+    expect(ladder.querySelectorAll('.apx-ladder-target')).toHaveLength(0);
+    expect(ladder.querySelectorAll('.apx-ladder-entry')).toHaveLength(1);
+    expect(screen.getByRole('group',{name:'Stop and observed target levels'}).querySelectorAll('[data-observation="hit"]')).toHaveLength(1);
     expect(ladder.querySelector('[data-current-marker]')).toBeNull();
     expect(mocks.post).not.toHaveBeenCalled();
     client.clear();
@@ -216,9 +217,10 @@ describe('Apex signals-first view',()=>{
     expect(anchor).toHaveTextContent('10.50');
     expect(screen.getByLabelText('Option points from entry')).toHaveTextContent('+0.95 pts from entry');
     const ladder=screen.getByRole('img',{name:/Option price ladder/});
-    const entryX=Number(ladder.querySelector('.apx-ladder-entry circle')?.getAttribute('cx'));
+    const entryX=Number(ladder.querySelector('.apx-ladder-entry line')?.getAttribute('x1'));
     const currentX=Number(ladder.querySelector('[data-current-marker] circle')?.getAttribute('cx'));
-    const targetX=Number(ladder.querySelector('.apx-ladder-target circle')?.getAttribute('cx'));
+    const targetX=Number(ladder.querySelector('.apx-ladder-axis')?.getAttribute('x2'));
+    expect(ladder.querySelectorAll('[data-current-marker]')).toHaveLength(1);
     expect(currentX).toBeGreaterThan(entryX);
     expect(currentX).toBeLessThan(targetX);
     expect(screen.getByText('Current option bid').nextElementSibling?.textContent).toBe('11.40');
