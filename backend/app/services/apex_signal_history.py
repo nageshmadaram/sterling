@@ -114,8 +114,15 @@ def set_paused(scope, session_date, paused):
 def record(scope, session_date, row):
     if not scope:
         raise ValueError("Apex signal scope is required")
-    payload = json.dumps(row, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    # signal_id is derived from immutable emission evidence, not part of it.
+    # Re-recording the same emission after the engine attaches its identity
+    # must remain idempotent. Mutable progress belongs to record_progress.
+    emission = dict(row)
+    supplied_id = emission.pop("signal_id", None)
+    payload = json.dumps(emission, sort_keys=True, separators=(",", ":"), allow_nan=False)
     signal_id = sha256(payload.encode()).hexdigest()
+    if supplied_id is not None and supplied_id != signal_id:
+        raise ValueError("Signal identity does not match immutable emission")
     path = _path()
     path.parent.mkdir(parents=True, exist_ok=True)
     with closing(sqlite3.connect(path, timeout=2)) as db, db:

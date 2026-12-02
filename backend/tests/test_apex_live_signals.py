@@ -42,15 +42,35 @@ def test_real_quote_frames_generate_signal_without_capital_or_journal():
     assert d["signals"]==d["recent_signals"]
 
 
-def test_expired_disconnected_and_wrong_epoch_are_not_current_signals():
+def test_obsolete_epoch_frame_is_discarded_and_real_disconnect_clears_signals():
     e=engine()
     now=feed(e)
-    assert not e.snapshot(now,False)["signals"]
-    assert not e.snapshot(now+5001,True)["signals"]
+    # A packet from another epoch is discarded, not a stream transition.
+    original=e.snapshot(now,True)["signals"]
+    assert len(original)==1
     e.consume(Frame(7,now+10,Snapshot({"instrument_token":456},now+10,3)),
               now_ms=now+10,connected=True,epoch=2)
-    assert not e.snapshot(now+10,True)["signals"]
-    assert e.snapshot(now+10,True)["generated"]==1
+    assert e.diagnostics["obsolete_epoch_frame"]==1
+    assert e.snapshot(now+10,True)["signals"]==original
+    assert not e.snapshot(now+10,False)["signals"]
+    assert not e.snapshot(now+5001,True)["signals"]
+    # Actual disconnect/epoch change must clear current and tracked state.
+    e.sync_stream(False,2)
+    e.sync_stream(True,3)
+    assert not e.snapshot(now+5002,True)["signals"]
+    assert not e.snapshot(now+5002,True)["tracked_signals"]
+    assert e.snapshot(now+5002,True)["generated"]==1
+
+def test_real_epoch_change_rejects_late_old_epoch_packet():
+    e=engine()
+    now=feed(e)
+    e.consume(Frame(7,now+1,Snapshot({"instrument_token":456},now+1,2)),
+              now_ms=now+1,connected=True,epoch=3)
+    assert e.epoch==3
+    assert not e.snapshot(now+1,True)["signals"]
+    assert not e.snapshot(now+1,True)["tracked_signals"]
+    assert e.diagnostics["epoch_reset"]==1
+    assert e.diagnostics["obsolete_epoch_frame"]==1
 
 
 def test_status_no_config_and_scoped_account(monkeypatch):
@@ -109,7 +129,8 @@ def test_scanner_starts_once_and_stops_without_paper_configuration(monkeypatch,t
         assert kwargs["allow_partial"]
         return {"nse_rows":[],"nfo_rows":[],"spots":{},"master_date":"2026-11-30",
                 "reference_stocks":1,"requested_reference_stocks":1}
-    async def start_capture(uid,aid,tokens):
+    async def start_capture(uid,aid,tokens,*,forward_partial_ticks=False):
+        assert forward_partial_ticks is True
         calls.append(("start",uid,aid,tokens))
         running[0]=True
     async def stop_capture(uid,aid):
@@ -129,7 +150,7 @@ def test_scanner_starts_once_and_stops_without_paper_configuration(monkeypatch,t
             if scanner.status("u")["phase"]=="RUNNING":
                 break
             await asyncio.sleep(.01)
-        assert scanner.status("u")["phase"]=="RUNNING"
+        assert scanner.status("u")["phase"]=="RUNNING", scanner.status("u")["reason"]
         assert scanner.status("u")["data"]["contracts"]==1
         assert (await scanner.stop("u"))["phase"]=="STOPPED"
         assert calls==[("start","u","a",[123,456]),("stop","u","a")]
@@ -146,7 +167,13 @@ def test_emitted_signal_history_survives_reset_and_is_scoped(monkeypatch, tmp_pa
     e.on_signal = lambda row: store.record(scope, day, row)
     now = feed(e)
     row = e.snapshot(now,True)["signals"][0]
-    store.record(scope, day, row)
+    assert store.record(scope, day, row) == row["signal_id"]
+    import pytest
+    # A mismatched identity must not silently add a second emission.
+    with pytest.raises(ValueError, match="immutable emission"):
+        store.record(scope, day, {**row, "entry":"999"})
+    with pytest.raises(ValueError, match="immutable emission"):
+        store.record(scope, day, {**row, "signal_id":"incorrect"})
     e.reset()
     del e
     records,total = store.read(scope, day)
