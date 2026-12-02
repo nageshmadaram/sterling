@@ -34,11 +34,12 @@ const reasons:Record<string,string>={
 const stamp=(ms:number)=>new Date(ms).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata',hour12:false});
 const priceValue=(v:string|number|null|undefined)=>v==null?'—':v;
 const priceMove=(original:string|null|undefined,current:string|null|undefined)=>{
-  if(original==null||current==null||!original.trim()||!current.trim())return null;
+  if(original==null||current==null||!String(original).trim()||!String(current).trim())return null;
   const a=Number(original),b=Number(current);
   if(!Number.isFinite(a)||!Number.isFinite(b)||a<=0||b<=0)return null;
-  const delta=b-a;
-  const points=delta.toFixed(2),pct=(delta/a*100).toFixed(2);
+  const delta=b-a,percent=delta/a*100;
+  if(!Number.isFinite(delta)||!Number.isFinite(percent))return null;
+  const points=delta.toFixed(2),pct=percent.toFixed(2);
   return {text:(Number(points)>0?'+':'')+points+' ('+(Number(pct)>0?'+':'')+pct+'%)',tone:delta>0?'up':delta<0?'down':'flat'};
 };
 const forbidden=(e:unknown)=>[401,403].includes((e as {status?:number}|null)?.status??0);
