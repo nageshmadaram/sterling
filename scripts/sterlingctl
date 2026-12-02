@@ -149,7 +149,8 @@ run_py() {
 import os, sys
 backend = os.path.abspath(os.path.join(os.environ["STERLING_ROOT"], "backend"))
 sys.path.insert(0, backend)
-from app.core.operator_progress import OperationProgress
+sys.path.insert(0, os.path.join(os.environ["STERLING_ROOT"], "scripts"))
+from operator_progress import OperationProgress
 operation = os.environ.get("STERLING_CTL_OPERATION", "")
 progress = OperationProgress(operation, enabled=operation in {
     "freeze", "verify", "backup", "restore-check",
