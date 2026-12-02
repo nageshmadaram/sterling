@@ -248,3 +248,14 @@
 .apex-board .apx-expanded-content .apx-target-line { padding: 0; }
 .apex-board .apx-expanded-content .apx-level-legend { padding-bottom: 10px; border-bottom: 1px solid var(--apx-line); }
 .apex-board[data-density="compact"] .apx-expanded-content { gap: 8px; }
+
+/* Keep generation time fixed at the top right, independently of live quote time. */
+.apex-board .apx-card-top { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: start; gap: 6px 12px; }
+.apex-board .apx-card-status { display: grid; justify-items: end; text-align: end; gap: 3px; min-width: 0; }
+.apex-board .apx-signal-time { font-size: 12px; font-weight: 650; color: var(--apx-text); font-variant-numeric: tabular-nums; white-space: nowrap; line-height: 1.3; }
+.apex-board .apx-card-status .apx-status { justify-content: flex-end; }
+@container apex (max-width: 340px) {
+  .apex-board .apx-card-top { gap: 6px; }
+  .apex-board .apx-signal-time { font-size: 11px; }
+  .apex-board .apx-card-status { max-width: 112px; }
+}
