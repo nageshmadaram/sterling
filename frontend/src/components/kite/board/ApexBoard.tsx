@@ -4,11 +4,15 @@ import {api} from '../../../utils/api';
 import './ApexBoard.css';
 import {useKiteStatusCardStore} from '../../../store/useKiteStatusCardStore';
 
-type Signal = {signal_id?:string;symbol:string;token:number;underlying:string;side:'CE'|'PE';lot_size:number;entry:string;target:string;stop:string;velocity:string;spread:string;timestamp_ms:number;sequence:number;strike?:string;expiry?:string;spot_at_signal?:string;option_bid?:string;option_ltp?:string|null;spot_ltp?:string;target_reached?:number;exit_reference?:string;targets?:string[];outcome_state?:string;last_observed_option_ltp?:string|null;last_quote_ms?:number;spot_paired_quote_ms?:number};
+type Signal = {session_date?:string;signal_id?:string;symbol:string;token:number;underlying:string;side:'CE'|'PE';lot_size:number;entry:string;target:string;stop:string;velocity:string;spread:string;timestamp_ms:number;sequence:number;strike?:string;expiry?:string;spot_at_signal?:string;option_bid?:string;option_ltp?:string|null;spot_ltp?:string;target_reached?:number;exit_reference?:string;targets?:string[];outcome_state?:string;last_observed_option_ltp?:string|null;last_quote_ms?:number;spot_paired_quote_ms?:number};
 type ScanData = {signals:Signal[];tracked_signals?:Signal[];recent_signals:Signal[];generated:number;frames:number;rejected:number;contracts:number;stocks:number;diagnostics?:Record<string,number>};
 type ScanStatus = {connection_reason?:string|null;session_expires_at_ms?:number|null;reference_stocks?:number|null;fresh_reference_stocks?:number|null;eligible_stocks?:number|null;eligible_contracts?:number|null;account_scope:string|null;session_date:string;market_phase:string;phase:string;reason:string|null;capture:{connected?:boolean;token_count?:number;sequence?:number;dropped?:number}|null;data:ScanData|null;mode:'SIGNALS';live_execution:false};
 type Coverage = {state:'OBSERVED_FRAMES'|'NO_OBSERVED_FRAMES';frames:number;rejected:number;stocks:number;contracts:number;attempts:number;last_phase:string;last_reason:string|null;last_updated_ms:number;complete_session:false;diagnostics?:Record<string,number>|null};
-type SignalHistory = {coverage?:Coverage|null;coverage_state?:string;historical_replay?:string;account_scope:string|null;session_date:string;state:'RECORDED'|'ACCOUNT_REQUIRED';signals:Signal[];total:number};
+type SignalHistory = {range?:'PREVIOUS_FIVE';session_dates?:string[];calendar_state?:string;coverage?:Coverage|null;coverage_state?:string;historical_replay?:string;account_scope:string|null;session_date:string;state:'RECORDED'|'ACCOUNT_REQUIRED';signals:Signal[];total:number};
+type HistorySession = {session_date:string;total:number;coverage_state:'OBSERVED_FRAMES'|'NO_OBSERVED_FRAMES'|'UNKNOWN'};
+type HistoryCatalog = {account_scope:string|null;session_date:string;calendar_state:'VERIFIED'|'INCOMPLETE';state:'RECORDED'|'ACCOUNT_REQUIRED';sessions:HistorySession[]};
+const recentDate='recent';
+const dayLabel=(day:string)=>new Date(day+'T00:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'UTC'});
 const base='/api/v1/apex/signals';
 const pageSize=100;
 const reasons:Record<string,string>={
@@ -86,21 +90,32 @@ export function ApexBoard(){
   const status=useQuery({queryKey:['apex-live-signals'],queryFn:({signal})=>api.get<ScanStatus>(base+'/status',{signal}),refetchInterval:q=>forbidden(q.state.error)?false:2000,retry:false,gcTime:0,refetchOnMount:'always'});
   const action=useMutation({mutationFn:(verb:'start'|'stop')=>api.post<ScanStatus>(base+'/'+verb,{}),onSettled:()=>{void qc.invalidateQueries({queryKey:['apex-live-signals']});}});
   const s=status.isSuccess&&status.isFetchedAfterMount&&!status.isError?status.data:undefined;
-  const historyDate=selection.date||s?.session_date||'';
+  // Stored history has its own authenticated read path. A transient scanner
+  // failure is not evidence that previously recorded signals disappeared.
+  const catalogQuery=useQuery({queryKey:['apex-history-sessions',s?.account_scope],queryFn:({signal})=>api.get<HistoryCatalog>(base+'/history/sessions',{signal}),enabled:!forbidden(status.error),retry:false,gcTime:0,refetchOnMount:'always',refetchInterval:q=>forbidden(q.state.error)?false:10000});
+  const catalog=catalogQuery.isSuccess&&catalogQuery.isFetchedAfterMount&&!catalogQuery.isError&&Array.isArray(catalogQuery.data.sessions)?catalogQuery.data:undefined;
+  const accessDenied=forbidden(status.error)||forbidden(catalogQuery.error);
+  // Never join rows from a different account when the selection changes.
+  // A legacy server without the catalog can still serve the original date API.
+  const historyScope=accessDenied?null:catalog?(s&&catalog.account_scope!==s.account_scope?null:catalog.account_scope):s?.account_scope??null;
+  const availableSessions=historyScope&&catalog&&catalog.account_scope===historyScope?catalog.sessions:[];
+  const today=s?.session_date||catalog?.session_date||'';
+  const historyDate=selection.date||today;
   const historyOffset=selection.offset;
-  const history=useQuery({queryKey:['apex-signal-history',s?.account_scope,historyDate,historyOffset],queryFn:({signal})=>api.get<SignalHistory>(base+'/history?session_date='+encodeURIComponent(historyDate)+'&limit='+pageSize+'&offset='+historyOffset,{signal}),enabled:!!s?.account_scope&&!!historyDate,retry:false,gcTime:0,refetchOnMount:'always',refetchInterval:q=>forbidden(q.state.error)||historyDate!==s?.session_date||historyOffset>0?false:5000});
+  const isRecent=historyDate===recentDate;
+  const isToday=!isRecent&&historyDate===today;
+  const history=useQuery({queryKey:['apex-signal-history',historyScope,historyDate,historyOffset,isRecent?today:''],queryFn:({signal})=>api.get<SignalHistory>(base+(isRecent?'/history/recent?':'/history?session_date='+encodeURIComponent(historyDate)+'&')+'limit='+pageSize+'&offset='+historyOffset,{signal}),enabled:!!historyScope&&!!historyDate&&(!isRecent||!!today),retry:false,gcTime:0,refetchOnMount:'always',refetchInterval:q=>forbidden(q.state.error)||!isToday||historyOffset>0?false:5000});
   // Today's durable total remains independent of the selected historical page.
-  const today=s?.session_date||'';
-  const currentHistory=useQuery({queryKey:['apex-signal-history',s?.account_scope,today,0],queryFn:({signal})=>api.get<SignalHistory>(base+'/history?session_date='+encodeURIComponent(today)+'&limit='+pageSize+'&offset=0',{signal}),enabled:!!s?.account_scope&&!!today,retry:false,gcTime:0,refetchOnMount:'always',refetchInterval:q=>forbidden(q.state.error)?false:5000});
-  const currentSaved=currentHistory.isSuccess&&!currentHistory.isError&&currentHistory.data.account_scope===s?.account_scope&&currentHistory.data.session_date===today&&currentHistory.data.state==='RECORDED'?currentHistory.data:undefined;
-  const todayTotal=currentSaved?.total;
+  const currentHistory=useQuery({queryKey:['apex-signal-history',historyScope,today,0,''],queryFn:({signal})=>api.get<SignalHistory>(base+'/history?session_date='+encodeURIComponent(today)+'&limit='+pageSize+'&offset=0',{signal}),enabled:!!historyScope&&!!today,retry:false,gcTime:0,refetchOnMount:'always',refetchInterval:q=>forbidden(q.state.error)?false:5000});
+  const currentSaved=currentHistory.isSuccess&&!currentHistory.isError&&!!historyScope&&currentHistory.data.account_scope===historyScope&&currentHistory.data.session_date===today&&currentHistory.data.state==='RECORDED'?currentHistory.data:undefined;
+  const todayTotal=currentSaved?.total??availableSessions.find(row=>row.session_date===today)?.total;
   const coverage=currentSaved?.coverage;
   const reconnect=!!s&&[s.reason,s.connection_reason].some(reason=>['NO_ACTIVE_ACCOUNT','REAL_MARKET_DATA_REQUIRED','BROKER_CREDENTIALS_REQUIRED','BROKER_LOGIN_REQUIRED','BROKER_SESSION_EXPIRED_OR_UNKNOWN','BROKER_SESSION_REJECTED','CONNECT_MARKET_DATA_ACCOUNT'].includes(reason??''));
-  const saved=history.isSuccess&&!history.isError&&history.data.account_scope===s?.account_scope&&history.data.session_date===historyDate&&history.data.state==='RECORDED'?history.data:undefined;
+  const saved=history.isSuccess&&!history.isError&&!!historyScope&&history.data.account_scope===historyScope&&history.data.session_date===(isRecent?today:historyDate)&&history.data.state==='RECORDED'&&(!isRecent||history.data.range==='PREVIOUS_FIVE')?history.data:undefined;
   const pending=action.isPending;
   const mutate=action.mutate;
   const d=s?.data;
-  const active=s?.phase==='RUNNING'&&s.market_phase==='continuous'&&s.capture?.connected===true;
+  const active=!accessDenied&&!!historyScope&&!!s&&s.account_scope===historyScope&&s.phase==='RUNNING'&&s.market_phase==='continuous'&&s.capture?.connected===true;
   const signals=active?d?.signals??[]:[];
   const canStart=!!s&&s.market_phase==='continuous'&&!!s.account_scope&&(['READY','STOPPED','UNAVAILABLE'].includes(s.phase)||(s.phase==='BLOCKED'&&['EXISTING_APEX_CAPTURE','BROKER_MARKET_DATA_PERMISSION_REQUIRED'].includes(s.reason??'')))&&!pending;
   const canStop=!!s&&['RUNNING','STARTING'].includes(s.phase)&&!pending;
@@ -108,7 +123,6 @@ export function ApexBoard(){
   const identity=(row:Signal)=>row.token+':'+row.timestamp_ms+':'+row.sequence;
   const entryIds=new Set(signals.map(identity));
   const liveById=new Map([...signals,...(active?d?.tracked_signals??[]:[])].map(row=>[identity(row),row]));
-  const isToday=historyDate===today;
   const recordedById=new Map((saved?.signals??[]).map(row=>[identity(row),row]));
   const trackedById=new Map((active?d?.tracked_signals??[]:[]).map(row=>[identity(row),row]));
   const recordedRows=(saved?.signals??[]).map(row=>({...row,...(isToday?liveById.get(identity(row)):undefined),spot_at_signal:row.spot_at_signal,option_ltp:row.option_ltp}));
@@ -116,13 +130,16 @@ export function ApexBoard(){
   // The server persists an emission before returning it as active. Show it
   // immediately on today's first page, without duplicating the history row.
   const recentRows=isToday&&historyOffset===0?Array.from(liveById.values()).filter(row=>!recordedKeys.has(identity(row))):[];
-  const rows=[...recordedRows,...recentRows].sort((a,b)=>b.timestamp_ms-a.timestamp_ms||b.sequence-a.sequence);
+  const rows=[...recordedRows,...recentRows].sort((a,b)=>(isRecent?(b.session_date??'').localeCompare(a.session_date??''):0)||b.timestamp_ms-a.timestamp_ms||b.sequence-a.sequence);
   const query=search.trim().toLocaleLowerCase('en-IN');
   const matches=(row:Signal)=>(sideFilter==='ALL'||row.side===sideFilter)&&(!entryOnly||!isToday||entryIds.has(identity(row)))&&(!query||[row.symbol,row.underlying,row.strike??'',row.expiry??''].some(value=>String(value).toLocaleLowerCase('en-IN').includes(query)));
   const filteredRows=rows.filter(matches);
   const filteredRecent=recentRows.filter(matches);
   const filtering=!!query||sideFilter!=='ALL'||(entryOnly&&isToday);
   const clearFilters=()=>{setSearch('');setSideFilter('ALL');setEntryOnly(false);};
+  const selectDate=(date:string)=>{clearFilters();setSelection({date,offset:0});};
+  const pastSessions=availableSessions.filter(day=>day.session_date!==today);
+  const historyLabel=isRecent?'Recorded signals · Last 5 trading days':isToday?'Session signals':dayLabel(historyDate)+' signals';
   const filterEmpty=<div className="apx-empty" role="status"><strong>No matching signals on this page</strong><span>Adjust the filters or check another history page.</span></div>;
   const renderSignal=(row:Signal)=>{
     const fresh=isToday&&liveById.has(identity(row));
@@ -137,7 +154,9 @@ export function ApexBoard(){
     const liveOption=live?.last_observed_option_ltp;
     const stockMove=priceMove(row.spot_at_signal,pairedSpot);
     const optionMove=priceMove(initialOption,liveOption);
-    const entryMove=priceMove(row.entry,liveOption);
+    const displayedOption=isToday?liveOption:row.last_observed_option_ltp??initialOption;
+    const displayedSpot=isToday?pairedSpot:row.spot_at_signal;
+    const entryMove=priceMove(row.entry,displayedOption);
     const validQuoteTime=live?.last_quote_ms!=null&&Number.isFinite(live.last_quote_ms);
     const targets=row.targets?.length?row.targets:[row.target];
     const quoteState=!live?'unavailable':liveOption==null||pairedSpot==null||!validQuoteTime?'partial':'observed';
@@ -145,21 +164,21 @@ export function ApexBoard(){
     return <article key={row.signal_id??identity(row)} className="apx-card" aria-label={row.symbol} data-entry-window={entryOpen}>
       <div className="apx-card-top">
         <div className="apx-contract apx-contract-title">
-          <strong>{row.underlying} <span title={row.expiry?'Expiry '+row.expiry:undefined}>{expiryMonth(row.expiry,historyDate)}</span> {value(row.strike)} <span className="apx-side" data-side={row.side}>{row.side}</span></strong>
+          <strong>{row.underlying} <span title={row.expiry?'Expiry '+row.expiry:undefined}>{expiryMonth(row.expiry,row.session_date??historyDate)}</span> {value(row.strike)} <span className="apx-side" data-side={row.side}>{row.side}</span></strong>
         </div>
         <div className="apx-card-status">
-          <time className="apx-signal-time" aria-label="Signal generated at" dateTime={Number.isFinite(row.timestamp_ms)?new Date(row.timestamp_ms).toISOString():undefined}>{Number.isFinite(row.timestamp_ms)?stamp(row.timestamp_ms)+' IST':'—'}</time>
+          <time className="apx-signal-time" aria-label="Signal generated at" dateTime={Number.isFinite(row.timestamp_ms)?new Date(row.timestamp_ms).toISOString():undefined}>{Number.isFinite(row.timestamp_ms)?(isRecent&&row.session_date?dayLabel(row.session_date)+' · ':'')+stamp(row.timestamp_ms)+' IST':'—'}</time>
         </div>
       </div>
-      <div className="apx-price-board" aria-label="Entry and current prices">
+      <div className="apx-price-board" aria-label={isToday?"Entry and current prices":"Entry and historical prices"}>
         <dl className="apx-option-hero">
           <div className="apx-entry-anchor" data-kind="entry"><dt>Entry</dt><dd>{value(row.entry)}</dd></div>
-          <div className="apx-hero-primary"><dt>Option LTP</dt><dd className="apx-current-value" data-price-kind="option"><span>{priceValue(liveOption)}</span><span className="apx-entry-delta" data-tone={entryMove?.tone??'flat'} aria-label="Option points from entry">{entryMove?entryMove.points+' pts':'— pts'} <span>from entry</span></span></dd></div>
-          <div className="apx-stock-ltp"><dt>Stock LTP</dt><dd>{priceValue(pairedSpot)}</dd></div>
+          <div className="apx-hero-primary"><dt>{isToday?'Option LTP':row.last_observed_option_ltp!=null?'Last recorded LTP':'Signal LTP'}</dt><dd className="apx-current-value" data-price-kind="option"><span>{priceValue(displayedOption)}</span><span className="apx-entry-delta" data-tone={entryMove?.tone??'flat'} aria-label="Option points from entry">{entryMove?entryMove.points+' pts':'— pts'} <span>from entry</span></span></dd></div>
+          <div className="apx-stock-ltp"><dt>{isToday?'Stock LTP':'Stock at signal'}</dt><dd>{priceValue(displayedSpot)}</dd></div>
         </dl>
       </div>
       <details className="apx-signal-details">
-        <summary><span className="apx-summary-state">{quoteState!=='observed'&&<span className="apx-quote-note" data-quote-state={quoteState}>{!live?'Live quote unavailable':[liveOption==null?'Option LTP unavailable':'',pairedSpot==null?'Stock quote not paired':'',!validQuoteTime?'Quote time unavailable':''].filter(Boolean).join(' · ')}</span>}{(entryOpen||outcome)&&<span className="apx-status" data-tone={tone}>{entryOpen?'Entry window':outcome}</span>}</span><span className="apx-details-label">Details<span aria-hidden="true" className="apx-disclosure-chevron"/></span></summary>
+        <summary><span className="apx-summary-state">{quoteState!=='observed'&&<span className="apx-quote-note" data-quote-state={quoteState}>{!live?(isToday?'Live quote unavailable':'Recorded history'):[liveOption==null?'Option LTP unavailable':'',pairedSpot==null?'Stock quote not paired':'',!validQuoteTime?'Quote time unavailable':''].filter(Boolean).join(' · ')}</span>}{(entryOpen||outcome)&&<span className="apx-status" data-tone={tone}>{entryOpen?'Entry window':outcome}</span>}</span><span className="apx-details-label">Details<span aria-hidden="true" className="apx-disclosure-chevron"/></span></summary>
         <div className="apx-expanded-content">
           {!live&&row.last_observed_option_ltp!=null&&<p className="apx-quote-note">Last recorded option LTP: {row.last_observed_option_ltp}</p>}
       <div className="apx-target-line">
@@ -179,7 +198,7 @@ export function ApexBoard(){
   };
   const statusLabel=status.isError?'Service unavailable':!s?'Checking connection':active?'Scanner active':s.market_phase==='closed'?'Market closed':s.phase?.replaceAll('_',' ')??'Unknown';
   const statusTone=active?'good':status.isError||reconnect||s?.phase==='BLOCKED'||s?.phase==='UNAVAILABLE'||s?.phase==='RUNNING'?'warn':'neutral';
-  const refresh=()=>{action.reset();void status.refetch();if(s?.account_scope&&historyDate)void history.refetch();if(s?.account_scope&&today&&(historyDate!==today||historyOffset!==0))void currentHistory.refetch();};
+  const refresh=()=>{action.reset();void status.refetch();void catalogQuery.refetch();if(historyScope&&historyDate)void history.refetch();if(historyScope&&today&&(!isToday||historyOffset!==0))void currentHistory.refetch();};
   const count=saved?saved.total+recentRows.length:undefined;
   const displayedCount=saved?filteredRows.length:filteredRecent.length;
   return <section aria-label="Sterling Apex real-time signals" className="apex-board" data-density={compact?'compact':'comfortable'}>
@@ -200,19 +219,25 @@ export function ApexBoard(){
       <p className="apx-mode-note">Signals only · No live execution · {today||'Session unknown'} · IST</p>
     </header>
     <div className="apx-section">
-      {status.isError?<p className="apx-notice" role="alert">{forbidden(status.error)?'Sign in again to access signals.':'Signal service unavailable.'}</p>:reconnect?<div role="status" className="apx-notice"><span>{reasons[s?.connection_reason??s?.reason??'']??'Market data connection required.'}</span><button type="button" className="apx-primary" onClick={()=>requestLogin()}>Connect Zerodha</button></div>:s?.reason&&!active&&s.market_phase==='continuous'?<p className="apx-notice" role="alert">{reasons[s.reason]??'Scanner unavailable.'}</p>:null}
+      {status.isError?<p className="apx-notice" role="alert">{forbidden(status.error)?'Sign in again to access signals.':'Live scanner status unavailable. Recorded history can still be read.'}</p>:reconnect?<div role="status" className="apx-notice"><span>{reasons[s?.connection_reason??s?.reason??'']??'Market data connection required.'}</span><button type="button" className="apx-primary" onClick={()=>requestLogin()}>Connect Zerodha</button></div>:s?.reason&&!active&&s.market_phase==='continuous'?<p className="apx-notice" role="alert">{reasons[s.reason]??'Scanner unavailable.'}</p>:null}
       <section aria-label="Generated signals" className="apx-section-content">
         <div className="apx-section-head">
           <div>
-            <h3>{isToday?'Session signals':'Signal history'}</h3>
+            <h3>{historyDate?historyLabel:'Signal history'}</h3>
             {count!=null&&count>0&&<p className="apx-muted">{count} generated signal{count===1?'':'s'}</p>}
           </div>
           <div className="apx-toolbar">
-            <label className="apx-date">History date<input aria-label="Signal history date" type="date" value={historyDate} max={s?.session_date} onChange={e=>{setEntryOnly(false);setSelection({date:e.target.value,offset:0});}} /></label>
-            <button type="button" disabled={isToday&&historyOffset===0||!today} onClick={()=>{setEntryOnly(false);setSelection({date:'',offset:0});}}>Today</button>
+            <label className="apx-date">History date<input aria-label="Signal history date" type="date" value={isRecent?'':historyDate} max={today||undefined} onChange={e=>selectDate(e.target.value)} /></label>
+            <button type="button" disabled={isToday&&historyOffset===0||!today} onClick={()=>selectDate('')}>Today</button>
           </div>
         </div>
-        {!!s?.account_scope&&<div className="apx-filter-panel">
+        {historyScope&&<div className="apx-history-nav" aria-label="Recent trading sessions">
+          <button type="button" className="apx-history-all" aria-pressed={isRecent} onClick={()=>selectDate(recentDate)}>Last 5 trading days{pastSessions.length>0&&<span> · {pastSessions.reduce((total,day)=>total+day.total,0)} recorded</span>}</button>
+          {pastSessions.length>0&&<div className="apx-history-dates" role="group" aria-label="Previous trading dates">{pastSessions.map(day=><button type="button" key={day.session_date} aria-pressed={historyDate===day.session_date} aria-label={day.session_date+' · '+day.total+' recorded signals · '+(day.coverage_state==='OBSERVED_FRAMES'?'quotes observed':day.coverage_state==='NO_OBSERVED_FRAMES'?'no observed quotes':'coverage unknown')} onClick={()=>selectDate(day.session_date)}><span>{dayLabel(day.session_date)}</span><strong>{day.total}</strong><span className="apx-history-coverage" data-coverage={day.coverage_state}>{day.coverage_state==='OBSERVED_FRAMES'?'Observed':day.coverage_state==='NO_OBSERVED_FRAMES'?'No quotes':'Unknown'}</span></button>)}</div>}
+          {catalog?.calendar_state==='INCOMPLETE'&&<p className="apx-muted">Verified calendar incomplete. Use the date picker for other recorded sessions.</p>}
+          {catalogQuery.isError&&<p className="apx-muted">Session list unavailable. You can still select a history date.</p>}
+        </div>}
+        {!!historyScope&&<div className="apx-filter-panel">
           <label className="apx-search">Search loaded signals<input type="search" value={search} placeholder="Stock, symbol, strike, expiry" onChange={e=>setSearch(e.target.value)} /></label>
           <div className="apx-filter-row">
             <div role="group" aria-label="Option side" className="apx-segment">
@@ -224,10 +249,10 @@ export function ApexBoard(){
           </div>
           <p className="apx-filter-note apx-muted">{filtering?displayedCount+' matching on this page · ':''}Filters apply to loaded signals only.</p>
         </div>}
-        {!s?.account_scope?<div className="apx-empty" role="status">{status.isPending?'Loading signals…':'No signal account selected.'}</div>:history.isError?<><p className="apx-notice" role="alert">Recorded signals unavailable.</p><div className="apx-list">{filteredRecent.map(renderSignal)}</div></>:history.isPending?<>{recentRows.length?(filteredRecent.length?<div className="apx-list">{filteredRecent.map(renderSignal)}</div>:filterEmpty):<p className="apx-empty" role="status">Loading signals…</p>}</>:saved?<>
+        {!historyScope?<div className="apx-empty" role="status">{accessDenied?'Sign in again to access recorded signals.':status.isPending||catalogQuery.isPending?'Loading signals…':catalogQuery.isError?'Recorded history unavailable.':'No signal account selected.'}</div>:history.isError?<><p className="apx-notice" role="alert">Recorded signals unavailable.</p><div className="apx-list">{filteredRecent.map(renderSignal)}</div></>:history.isPending?<>{recentRows.length?(filteredRecent.length?<div className="apx-list">{filteredRecent.map(renderSignal)}</div>:filterEmpty):<p className="apx-empty" role="status">Loading signals…</p>}</>:saved?<>
           {rows.length?(filteredRows.length?<div className="apx-list">{filteredRows.map(renderSignal)}</div>:filterEmpty):<div role="status" className="apx-empty">
             <span className="apx-empty-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="M12 12l6-6"/></svg></span>
-            <strong>No signals generated</strong><div>{isToday?(active?'Monitoring for qualifying opportunities.':s?.market_phase==='closed'?'Market closed.':'Live scanner not currently receiving verified quotes.'):'No recorded signals for this date.'}</div>{saved.coverage?.state!=='OBSERVED_FRAMES'&&<div>Market coverage is not established for this session.</div>}
+            <strong>{isToday?'No signals generated':'No recorded signals'}</strong><div>{isToday?(active?'Monitoring for qualifying opportunities.':s?.market_phase==='closed'?'Market closed.':'Live scanner not currently receiving verified quotes.'):isRecent?'No recorded signals in the available previous trading sessions.':'No recorded signals for this date.'}</div>{isRecent?<div>Review the daily counts and coverage above. Missing records do not establish a completed scan.</div>:saved.coverage?.state!=='OBSERVED_FRAMES'&&<div>Market coverage is not established for this session.</div>}
           </div>}
           {(historyOffset>0||historyOffset+pageSize<saved.total)&&<div className="apx-pagination"><button type="button" disabled={!historyOffset} onClick={()=>setSelection({date:historyDate,offset:Math.max(0,historyOffset-pageSize)})}>Previous page</button><span className="apx-muted">Page {Math.floor(historyOffset/pageSize)+1}</span><button type="button" disabled={historyOffset+pageSize>=saved.total} onClick={()=>setSelection({date:historyDate,offset:historyOffset+pageSize})}>Next page</button></div>}
         </>:<p className="apx-empty" role="status">Signal history unavailable for this account.</p>}
@@ -255,7 +280,7 @@ export function ApexBoard(){
         <div className="apx-actions">
           <button type="button" disabled={!canStart} onClick={()=>mutate('start')}>Start scanner</button>
           <button type="button" disabled={!canStop} onClick={()=>mutate('stop')}>Stop scanner</button>
-          <button type="button" onClick={refresh} disabled={status.isFetching||history.isFetching||currentHistory.isFetching}>{status.isFetching||history.isFetching||currentHistory.isFetching?'Refreshing…':'Refresh'}</button>
+          <button type="button" onClick={refresh} disabled={status.isFetching||history.isFetching||currentHistory.isFetching||catalogQuery.isFetching}>{status.isFetching||history.isFetching||currentHistory.isFetching||catalogQuery.isFetching?'Refreshing…':'Refresh'}</button>
         </div>
         <p className="apx-mode-note">Quote-derived signals, not orders or fills. Unknown prices and outcomes are shown as —. Historical coverage may be incomplete.</p>
       </div>

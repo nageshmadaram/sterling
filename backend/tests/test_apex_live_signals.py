@@ -489,3 +489,93 @@ def test_scanner_settings_do_not_unpause_or_cross_account(monkeypatch,tmp_path):
     assert result["preferences"]=={"enabled":True,"minimum":250}
     assert store.is_paused(scope,day)
     assert not scanner._states
+
+
+def test_five_previous_nfo_sessions_are_scoped_and_readable_without_broker_connection(monkeypatch,tmp_path):
+    from app.services import apex_signal_history as store
+    from app.engines.apex.research_view import scope_key
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from app.core.auth import UserContext,get_current_user
+    from app.api.v1.endpoints.apex import apex_router,router
+    monkeypatch.setenv("STERLING_STATE_ROOT",str(tmp_path))
+    monkeypatch.setattr(scanner,"_now",lambda:datetime(2026,12,3,3,30,tzinfo=ZoneInfo("Asia/Kolkata")))
+    monkeypatch.setattr(scanner,"_account",lambda owner:NS(id="a",connected=False,is_paper=False) if owner=="u" else NS(id="b",connected=False,is_paper=False))
+    days=[date(2026,12,2),date(2026,12,1),date(2026,11,30),date(2026,11,27),date(2026,11,26)]
+    assert scanner._previous_history_days(date(2026,12,3))==days
+    scope=scope_key("u","a")
+    for index,day in enumerate(days):
+        if index==2:
+            continue
+        store.record(scope,day,{"symbol":"TEST"+str(index),"timestamp_ms":1000+index,"entry":"10"})
+    store.record(scope,date(2026,11,29),{"symbol":"WEEKEND","timestamp_ms":9000})
+    store.record(scope,date(2026,11,25),{"symbol":"OLDER","timestamp_ms":8000})
+    store.record(scope,date(2026,12,3),{"symbol":"TODAY","timestamp_ms":7000})
+    store.record(scope_key("other","b"),days[0],{"symbol":"FOREIGN","timestamp_ms":9999})
+    run={"phase":"MARKET_CLOSED","reason":None,"frames":5,"rejected":0,
+         "stocks":1,"contracts":2,"attempt":True}
+    store.save_coverage(scope,days[2],"r1",1,run)
+    store.save_coverage(scope,days[1],"r2",1,{**run,"frames":0,
+        "phase":"BLOCKED","reason":"BROKER_LOGIN_REQUIRED","attempt":False})
+    app=FastAPI()
+    app.include_router(apex_router)
+    app.include_router(router)
+    app.dependency_overrides[get_current_user]=lambda:UserContext(user_id="u",role="user")
+    with TestClient(app) as client:
+        for prefix in ("/apex","/pointguard"):
+            catalog=client.get(prefix+"/signals/history/sessions")
+            assert catalog.status_code==200
+            assert catalog.headers["cache-control"]=="no-store, private"
+            body=catalog.json()
+            assert body["calendar_state"]=="VERIFIED"
+            assert [r["session_date"] for r in body["sessions"]]==["2026-12-03",*[day.isoformat() for day in days]]
+            assert [r["total"] for r in body["sessions"]]==[1,1,1,0,1,1]
+            assert body["sessions"][3]["coverage_state"]=="OBSERVED_FRAMES"
+            assert body["sessions"][2]["coverage_state"]=="NO_OBSERVED_FRAMES"
+            response=client.get(prefix+"/signals/history/recent?limit=2&offset=0")
+            assert response.status_code==200
+            assert response.headers["cache-control"]=="no-store, private"
+            result=response.json()
+            assert result["total"]==4
+            assert result["range"]=="PREVIOUS_FIVE"
+            assert [r["session_date"] for r in result["signals"]]==[d.isoformat() for d in days[:2]]
+            second=client.get(prefix+"/signals/history/recent?limit=2&offset=2").json()
+            assert [r["symbol"] for r in second["signals"]]==["TEST3","TEST4"]
+            assert client.get(prefix+"/signals/history/recent?limit=101").status_code==422
+        app.dependency_overrides[get_current_user]=lambda:UserContext(user_id="other",role="user")
+        result=client.get("/apex/signals/history/recent").json()
+        assert result["total"]==1
+        assert [r["symbol"] for r in result["signals"]]==["FOREIGN"]
+
+
+def test_previous_trading_dates_skip_holiday_and_do_not_invent_unknown_calendar(monkeypatch,tmp_path):
+    monkeypatch.setenv("STERLING_STATE_ROOT",str(tmp_path))
+    # Thanksgiving is a regular Indian trading day; Nov 24 is the verified holiday.
+    assert scanner._previous_history_days(date(2026,11,26))==[
+        date(2026,11,25),date(2026,11,23),date(2026,11,20),date(2026,11,19),date(2026,11,18)]
+    monkeypatch.setattr(scanner,"_now",lambda:datetime(2027,1,5,3,30,tzinfo=ZoneInfo("Asia/Kolkata")))
+    monkeypatch.setattr(scanner,"_account",lambda owner:NS(id="a",connected=False,is_paper=False))
+    catalog=scanner.history_sessions("u")
+    assert catalog["calendar_state"]=="INCOMPLETE"
+    assert catalog["sessions"]==[{"session_date":"2027-01-05","total":0,"coverage_state":"UNKNOWN"}]
+    assert scanner.recent_history("u")["signals"]==[]
+    assert not (tmp_path/"data/apex-signals.sqlite3").exists()
+
+
+def test_history_never_falls_back_to_another_account_when_selection_changes(monkeypatch,tmp_path):
+    from app.services import apex_signal_history as store
+    from app.engines.apex.research_view import scope_key
+    monkeypatch.setenv("STERLING_STATE_ROOT",str(tmp_path))
+    monkeypatch.setattr(scanner,"_now",lambda:datetime(2026,12,3,3,30,tzinfo=ZoneInfo("Asia/Kolkata")))
+    day=date(2026,12,2)
+    store.record(scope_key("u","original"),day,{"symbol":"OWNED","timestamp_ms":1})
+    selected=[NS(id="original",connected=False,is_paper=False)]
+    monkeypatch.setattr(scanner,"_account",lambda owner:selected[0])
+    assert scanner.recent_history("u")["total"]==1
+    selected[0]=NS(id="different",connected=False,is_paper=False)
+    assert scanner.recent_history("u")["total"]==0
+    selected[0]=None
+    assert scanner.history_sessions("u")["state"]=="ACCOUNT_REQUIRED"
+    assert scanner.recent_history("u")["signals"]==[]
+    selected[0]=NS(id="original",connected=True,is_paper=True)
+    assert scanner.recent_history("u")["state"]=="ACCOUNT_REQUIRED"

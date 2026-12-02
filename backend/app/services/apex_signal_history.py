@@ -148,8 +148,20 @@ def record_progress(scope, session_date, signal_id, progress):
 
 
 def read(scope, session_date, limit=100, offset=0):
-    if not scope or not 1 <= limit <= 100 or offset < 0:
+    return _read_sessions(scope, [session_date], limit, offset, include_date=False)
+
+
+def read_sessions(scope, session_dates, limit=100, offset=0):
+    """Read recorded emissions across bounded sessions, newest first."""
+    return _read_sessions(scope, session_dates, limit, offset, include_date=True)
+
+
+def _read_sessions(scope, session_dates, limit, offset, *, include_date):
+    dates = tuple(dict.fromkeys(day.isoformat() for day in session_dates))
+    if not scope or not 1 <= limit <= 100 or offset < 0 or len(dates) > 31:
         raise ValueError("Invalid Apex history query")
+    if not dates:
+        return [], 0
     path = _path()
     try:
         path.stat()
@@ -157,20 +169,67 @@ def read(scope, session_date, limit=100, offset=0):
         return [], 0
     with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro", uri=True, timeout=2)) as db:
         db.execute("BEGIN")
-        args = (scope, session_date.isoformat())
-        total = db.execute("SELECT COUNT(*) FROM apex_signals WHERE scope=? AND session_date=?", args).fetchone()[0]
-        records = db.execute("""SELECT signal_id, payload FROM apex_signals
-            WHERE scope=? AND session_date=? ORDER BY timestamp_ms DESC, signal_id DESC
-            LIMIT ? OFFSET ?""", (*args, limit, offset)).fetchall()
+        slots = ",".join("?" for _ in dates)
+        args = (scope, *dates)
+        where = " WHERE scope=? AND session_date IN (" + slots + ")"
+        total = db.execute("SELECT COUNT(*) FROM apex_signals" + where, args).fetchone()[0]
+        records = db.execute("SELECT signal_id, payload, session_date FROM apex_signals" + where +
+            " ORDER BY session_date DESC, timestamp_ms DESC, signal_id DESC LIMIT ? OFFSET ?",
+            (*args, limit, offset)).fetchall()
         progress = {}
         if records and db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='apex_signal_progress'").fetchone():
-            ids = [signal_id for signal_id, _ in records]
+            ids = [signal_id for signal_id, _, _ in records]
             slots = ",".join("?" for _ in ids)
             progress = dict(db.execute(
                 "SELECT signal_id,payload FROM apex_signal_progress WHERE scope=? AND signal_id IN (" + slots + ")",
                 (scope, *ids)).fetchall())
-        return [{**json.loads(payload), **json.loads(progress.get(signal_id, "{}")),
-                 "signal_id": signal_id} for signal_id, payload in records], total
+        rows = []
+        for signal_id, payload, session_date in records:
+            row = {**json.loads(payload), **json.loads(progress.get(signal_id, "{}")),
+                   "signal_id": signal_id}
+            if include_date:
+                row["session_date"] = session_date
+            rows.append(row)
+        return rows, total
+
+
+def session_summaries(scope, days):
+    """One read-only transaction for bounded, account-scoped session counts.
+
+    Include requested dates even when there is no stored signal or coverage.
+    A missing database is unknown coverage, never proof of a complete scan.
+    """
+    days = tuple(dict.fromkeys(day.isoformat() for day in days))
+    if not scope or not 1 <= len(days) <= 31:
+        raise ValueError("Invalid Apex session summary query")
+    result = {day: {"session_date": day, "total": 0,
+                    "coverage_state": "UNKNOWN"} for day in days}
+    path = _path()
+    try:
+        path.stat()
+    except FileNotFoundError:
+        return list(result.values())
+    slots = ",".join("?" for _ in days)
+    args = (scope, *days)
+    with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro", uri=True, timeout=2)) as db:
+        db.execute("BEGIN")
+        tables = {row[0] for row in db.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'")}
+        if "apex_signals" in tables:
+            for day, total in db.execute(
+                "SELECT session_date, COUNT(*) FROM apex_signals WHERE scope=? "
+                "AND session_date IN (" + slots + ") GROUP BY session_date", args):
+                result[day]["total"] = total
+        if "apex_session_runs" in tables:
+            for day, payload in db.execute(
+                "SELECT session_date,payload FROM apex_session_runs WHERE scope=? "
+                "AND session_date IN (" + slots + ")", args):
+                frames = json.loads(payload)["frames"]
+                if frames > 0:
+                    result[day]["coverage_state"] = "OBSERVED_FRAMES"
+                elif result[day]["coverage_state"] == "UNKNOWN":
+                    result[day]["coverage_state"] = "NO_OBSERVED_FRAMES"
+    return list(result.values())
 
 
 def save_coverage(scope, session_date, run_id, updated_ms, payload):

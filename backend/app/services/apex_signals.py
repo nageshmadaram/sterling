@@ -4,7 +4,7 @@ import logging
 import sqlite3
 from time import monotonic
 from uuid import uuid4
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from app.engines.apex.live_signals import SignalEngine, MIN_LOT
@@ -14,7 +14,8 @@ from app.engines.apex.universe import discover
 from app.services import apex_signal_history
 from app.services.auth import user_store
 from app.services.exchanges.kite import accounts, ticker_manager as ticker
-from app.services.kite_engine.market_hours import session_phase
+from app.services.kite_engine.market_hours import session_phase, is_trading_day, calendar_covers
+from app.core.exchange_calendar import special_session
 from app.services.exchanges.kite.errors import KiteTokenError, KitePermissionError
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -238,10 +239,58 @@ async def _scan(owner, state):
             _log.warning("Apex scanner coverage persistence failed")
 
 
+def _history_scope(owner):
+    # History is read-only and needs a current Sterling identity and owned
+    # real account, not a connected Kite token or a running live scanner.
+    acct = _account(owner) if owner else None
+    return scope_key(owner, str(acct.id)) if acct and not acct.is_paper and not accounts.is_sim_account(acct) else None
+
+
+def _previous_history_days(today):
+    """Only verified NFO sessions; never invent sessions in unknown years."""
+    previous = []
+    for offset in range(1, 32):
+        day = today - timedelta(days=offset)
+        if not calendar_covers(day):
+            break
+        if is_trading_day(day, exchange="NFO") or special_session(day) is not None:
+            previous.append(day)
+            if len(previous) == 5:
+                break
+    return previous
+
+
+def history_sessions(owner):
+    """Today plus five preceding verified NFO trading dates, newest first."""
+    today = _now().date()
+    scope = _history_scope(owner)
+    previous = _previous_history_days(today)
+    response = {"account_scope":scope, "session_date":today.isoformat(),
+                "calendar_state":"VERIFIED" if len(previous)==5 else "INCOMPLETE",
+                "state":"RECORDED" if scope else "ACCOUNT_REQUIRED",
+                "sessions":[]}
+    if scope:
+        response["sessions"] = apex_signal_history.session_summaries(scope, [today, *previous])
+    return response
+
+
+def recent_history(owner, limit=100, offset=0):
+    today = _now().date()
+    scope = _history_scope(owner)
+    previous = _previous_history_days(today)
+    result = {"account_scope":scope, "session_date":today.isoformat(),
+              "range":"PREVIOUS_FIVE", "session_dates":[day.isoformat() for day in previous],
+              "calendar_state":"VERIFIED" if len(previous)==5 else "INCOMPLETE",
+              "state":"RECORDED" if scope else "ACCOUNT_REQUIRED",
+              "signals":[], "total":0}
+    if scope:
+        result["signals"], result["total"] = apex_signal_history.read_sessions(scope, previous, limit, offset)
+    return result
+
+
 def history(owner, session_date=None, limit=100, offset=0):
     day = session_date or _now().date()
-    acct = _account(owner) if owner else None
-    scope = scope_key(owner, str(acct.id)) if acct and not acct.is_paper and not accounts.is_sim_account(acct) else None
+    scope = _history_scope(owner)
     if not scope:
         return {"account_scope":None,"session_date":day.isoformat(),"state":"ACCOUNT_REQUIRED","signals":[],"total":0}
     rows, total = apex_signal_history.read(scope,day,limit,offset)

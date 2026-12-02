@@ -299,3 +299,18 @@
   .apex-board .apx-option-hero { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .apex-board .apx-stock-ltp { grid-column: 1 / -1; border-inline-start: 0; padding-inline-start: 0; }
 }
+
+/* History remains immediately discoverable on narrow Arc panes. */
+.apex-board .apx-history-nav { display: grid; gap: 8px; min-width: 0; margin: 8px 0; }
+.apex-board .apx-history-all { justify-self: start; text-align: start; }
+.apex-board .apx-history-all span { color: var(--apx-muted); font-weight: 500; font-size: 11px; }
+.apex-board .apx-history-dates { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 5px; }
+.apex-board .apx-history-dates button { display: grid; gap: 2px; padding: 6px 3px; align-content: center; justify-items: center; text-align: center; font-size: 11px; line-height: 1.3; }
+.apex-board .apx-history-dates strong { font-size: 16px; font-variant-numeric: tabular-nums; }
+.apex-board .apx-history-coverage { font-size: 10px; color: var(--apx-muted); font-weight: 400; overflow-wrap: anywhere; }
+.apex-board .apx-history-nav button[aria-pressed="true"] { border-color: var(--apx-accent); color: var(--apx-accent); background: var(--apx-panel); }
+.apex-board .apx-history-coverage[data-coverage="NO_OBSERVED_FRAMES"] { color: var(--apx-warn); }
+@container apex (max-width: 360px) {
+  .apex-board .apx-history-dates { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .apex-board .apx-signal-time { white-space: normal; }
+}
