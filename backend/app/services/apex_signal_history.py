@@ -173,6 +173,46 @@ def read(scope, session_date, limit=100, offset=0):
                  "signal_id": signal_id} for signal_id, payload in records], total
 
 
+
+def session_summaries(scope, days):
+    """One read-only transaction for bounded, account-scoped session counts.
+
+    Include requested dates even when there is no stored signal or coverage.
+    A missing database is unknown coverage, never proof of a complete scan.
+    """
+    days = tuple(dict.fromkeys(day.isoformat() for day in days))
+    if not scope or not 1 <= len(days) <= 31:
+        raise ValueError("Invalid Apex session summary query")
+    result = {day: {"session_date": day, "total": 0,
+                    "coverage_state": "UNKNOWN"} for day in days}
+    path = _path()
+    try:
+        path.stat()
+    except FileNotFoundError:
+        return list(result.values())
+    slots = ",".join("?" for _ in days)
+    args = (scope, *days)
+    with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro", uri=True, timeout=2)) as db:
+        db.execute("BEGIN")
+        tables = {row[0] for row in db.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'")}
+        if "apex_signals" in tables:
+            for day, total in db.execute(
+                "SELECT session_date, COUNT(*) FROM apex_signals WHERE scope=? "
+                "AND session_date IN (" + slots + ") GROUP BY session_date", args):
+                result[day]["total"] = total
+        if "apex_session_runs" in tables:
+            for day, payload in db.execute(
+                "SELECT session_date,payload FROM apex_session_runs WHERE scope=? "
+                "AND session_date IN (" + slots + ")", args):
+                frames = json.loads(payload)["frames"]
+                if frames > 0:
+                    result[day]["coverage_state"] = "OBSERVED_FRAMES"
+                elif result[day]["coverage_state"] == "UNKNOWN":
+                    result[day]["coverage_state"] = "NO_OBSERVED_FRAMES"
+    return list(result.values())
+
+
 def save_coverage(scope, session_date, run_id, updated_ms, payload):
     """Persist bounded cumulative counters per run, never individual quote frames."""
     if not scope or not run_id:
