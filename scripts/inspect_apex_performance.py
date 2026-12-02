@@ -46,6 +46,7 @@ def summarize(rows, now_ms, cost):
     states, levels, cohorts, classes = Counter(), Counter(), Counter(), Counter()
     gross = Decimal(0)
     policy_results = {}
+    confirmation_groups = {}
     trail_classes = Counter()
     trail_gross = Decimal(0)
     paired_count = 0
@@ -82,6 +83,22 @@ def summarize(rows, now_ms, cost):
             gross += ref
             bucket["resolved"] += 1
             bucket["gross_reference"] += ref
+        shadow = row.get("entry_confirmation_shadow") or {}
+        passed = shadow.get("passed")
+        group = ("PASS" if passed is True else "FAIL" if passed is False else "UNKNOWN")
+        key = (policy, shadow.get("policy") or "NO_EVIDENCE", group)
+        cb = confirmation_groups.setdefault(key, {"total": 0, "classes": Counter(),
+                                                   "resolved": 0, "gross": Decimal(0),
+                                                   "rapid_stops_20s": 0})
+        cb["total"] += 1
+        cb["classes"][category] += 1
+        if ref is not None:
+            cb["resolved"] += 1
+            cb["gross"] += ref
+        if category == "STOP_BEFORE_T1" and row.get("outcome_at_ms") is not None:
+            elapsed = row["outcome_at_ms"] - row["timestamp_ms"]
+            if 0 <= elapsed <= 20000:
+                cb["rapid_stops_20s"] += 1
         trail = row.get("trailing_reference") or {}
         trail_state = trail.get("state", "NO_TRAILING_EVIDENCE")
         trail_classes[trail_state] += 1
@@ -101,7 +118,8 @@ def summarize(rows, now_ms, cost):
             "entry_bid", "entry_buy_vwap", "entry_sell_vwap", "entry_worst_spread",
             "entry_stop_buffer", "entry_history_span_ms", "entry_latest_leg_ms",
             "entry_first_leg_velocity", "entry_acceleration", "entry_directional_stock_return",
-            "entry_volume_delta", "entry_bid_change", "entry_two_rising_legs", "trailing_reference"
+            "entry_volume_delta", "entry_bid_change", "entry_two_rising_legs", "trailing_reference",
+            "entry_stock_continuation", "entry_confirmation_shadow"
         )} | {"time_ist": clock(row["timestamp_ms"]), "outcome_time_ist": clock(row.get("outcome_at_ms")),
               "class": category, "hypothetical_one_lot_T1_gross_inr": ref,
               "hypothetical_one_lot_trailing_gross_inr": trail_ref})
@@ -122,13 +140,24 @@ def summarize(rows, now_ms, cost):
         "states": dict(trail_classes),
         "resolved_trailing": sum(trail_classes[k] for k in
                                  ("TRAIL_STOP_OBSERVED", "INITIAL_STOP_OBSERVED", "T4_CAP_OBSERVED")),
-        "gross_trailing_reference_inr": trail_gross,
+        "gross_trailing_reference_inr": trail_gross if any(
+            trail_classes[k] for k in ("TRAIL_STOP_OBSERVED", "INITIAL_STOP_OBSERVED", "T4_CAP_OBSERVED")) else None,
         "paired_count": paired_count,
         "paired_fixed_t1_gross_inr": paired_fixed if paired_count else None,
         "paired_trailing_gross_inr": paired_trail if paired_count else None,
         "paired_difference_inr": paired_trail - paired_fixed if paired_count else None,
         "selection_warning": "Paired resolved subset only; excludes censored outcomes; not actual P&L."
     })
+    for (policy, shadow_policy, group), bucket in sorted(confirmation_groups.items()):
+        result = {"entry_policy": policy, "shadow_policy": shadow_policy, "group": group,
+                  "total": bucket["total"], "classes": dict(bucket["classes"]),
+                  "resolved": bucket["resolved"],
+                  "unresolved": bucket["total"] - bucket["resolved"],
+                  "rapid_stops_within_20_seconds": bucket["rapid_stops_20s"],
+                  "gross_reference_inr_resolved_only": bucket["gross"] if bucket["resolved"] else None}
+        if cost is not None and bucket["resolved"]:
+            result["illustrative_net_reference_inr_resolved_only"] = bucket["gross"] - cost * bucket["resolved"]
+        emit("ENTRY_CONFIRMATION_COHORT", result)
     for policy, bucket in sorted(policy_results.items()):
         emit("POLICY_COHORT", {"policy": policy, "total": bucket["total"],
                                "classes": dict(bucket["classes"]),

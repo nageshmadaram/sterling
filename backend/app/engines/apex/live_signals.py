@@ -361,7 +361,9 @@ class SignalEngine:
         if previous:
             bid = candidate.depth.worst_sell
             if (now_ms-previous["timestamp_ms"] > SIGNAL_TTL_MS
-                or entry > Decimal(previous["entry"])+MAX_CHASE
+                # Do not advertise an old entry when the conservative ask
+                # no longer supports that reference price.
+                or entry > Decimal(previous["entry"])
                 or bid <= Decimal(previous["stop"])
                 or bid >= Decimal(previous["target"])):
                 self.active.pop(token,None)
@@ -378,6 +380,12 @@ class SignalEngine:
         a, b, latest = h
         first_leg_velocity = (b.bid_vwap - a.bid_vwap) * 1000 / (b.received_ms - a.received_ms)
         two_rising_legs = a.bid_vwap < b.bid_vwap < latest.bid_vwap
+        direction = 1 if c.option_type == "CE" else -1
+        stock_continuation = (direction * (b.underlying_price-a.underlying_price) >= 0
+                              and direction * (latest.underlying_price-b.underlying_price) >= 0)
+        confirmation = two_rising_legs and stock_continuation
+        self.diagnostics["confirmation_shadow_pass" if confirmation else
+                         "confirmation_shadow_fail"] += 1
         self.diagnostics["emission_two_rising_legs" if two_rising_legs else
                          "emission_without_two_rising_legs"] += 1
         plan = PricePlan(entry,c.tick,stop)
@@ -410,6 +418,9 @@ class SignalEngine:
                "entry_volume_delta":m.volume_delta,
                "entry_bid_change":str(m.option_bid_change),
                "entry_two_rising_legs":two_rising_legs,
+               "entry_stock_continuation":stock_continuation,
+               "entry_confirmation_shadow":{"policy":"TWO_RISING_BIDS_NONREVERSING_STOCK_V1",
+                                            "passed":confirmation},
                "velocity":str(m.option_velocity),"spread":str(m.spread),
                "timestamp_ms":frame.received_unix_ms,"last_quote_ms":frame.received_unix_ms,"sequence":frame.sequence}
         if self.on_signal is not None:
