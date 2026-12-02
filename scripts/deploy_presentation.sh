@@ -7,6 +7,9 @@ set -Eeuo pipefail
 export GIT_PAGER=cat SYSTEMD_PAGER=cat PAGER=cat
 ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
+umask 077
+source "$ROOT/scripts/web_release_lock.sh"
+sterling_web_release_lock
 
 abort() { echo "BLOCKED: $*" >&2; exit 2; }
 [[ "$(git branch --show-current)" == main ]] || abort 'Run on the local main branch'
