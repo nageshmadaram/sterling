@@ -97,12 +97,12 @@ export function ApexBoard(){
   const recentRows=isToday&&historyOffset===0?Array.from(liveById.values()).filter(row=>!recordedKeys.has(identity(row))):[];
   const rows=[...recordedRows,...recentRows].sort((a,b)=>b.timestamp_ms-a.timestamp_ms||b.sequence-a.sequence);
   const query=search.trim().toLocaleLowerCase('en-IN');
-  const matches=(row:Signal)=>(sideFilter==='ALL'||row.side===sideFilter)&&(!entryOnly||!isToday||entryIds.has(identity(row)))&&(!query||[row.symbol,row.underlying,row.strike??'',row.expiry??''].some(value=>value.toLocaleLowerCase('en-IN').includes(query)));
+  const matches=(row:Signal)=>(sideFilter==='ALL'||row.side===sideFilter)&&(!entryOnly||!isToday||entryIds.has(identity(row)))&&(!query||[row.symbol,row.underlying,row.strike??'',row.expiry??''].some(value=>String(value).toLocaleLowerCase('en-IN').includes(query)));
   const filteredRows=rows.filter(matches);
   const filteredRecent=recentRows.filter(matches);
   const filtering=!!query||sideFilter!=='ALL'||(entryOnly&&isToday);
   const clearFilters=()=>{setSearch('');setSideFilter('ALL');setEntryOnly(false);};
-  const filterEmpty=<div className="apx-empty" role="status"><strong>No matching signals on this page</strong><span>Adjust the filters or check another history page.</span><button type="button" onClick={clearFilters}>Clear filters</button></div>;
+  const filterEmpty=<div className="apx-empty" role="status"><strong>No matching signals on this page</strong><span>Adjust the filters or check another history page.</span></div>;
   const renderSignal=(row:Signal)=>{
     const fresh=isToday&&liveById.has(identity(row));
     const value=(v:string|number|null|undefined)=>v==null?'—':v;
@@ -168,7 +168,7 @@ export function ApexBoard(){
           </div>
           <div className="apx-toolbar">
             <label className="apx-date">History date<input aria-label="Signal history date" type="date" value={historyDate} max={s?.session_date} onChange={e=>{setEntryOnly(false);setSelection({date:e.target.value,offset:0});}} /></label>
-            <button type="button" disabled={isToday&&historyOffset===0||!today} onClick={()=>setSelection({date:'',offset:0})}>Today</button>
+            <button type="button" disabled={isToday&&historyOffset===0||!today} onClick={()=>{setEntryOnly(false);setSelection({date:'',offset:0});}}>Today</button>
           </div>
         </div>
         {!!s?.account_scope&&<div className="apx-filter-panel">
