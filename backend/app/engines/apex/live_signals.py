@@ -80,16 +80,19 @@ class SignalEngine:
             self.on_progress(row["signal_id"], {
                 key: row[key] for key in ("target_reached", "outcome_state",
                     "last_quote_ms", "option_bid", "last_observed_option_ltp",
-                    "outcome_at_ms", "exit_reference") if key in row
+                    "outcome_at_ms", "exit_reference", "target_first_observed_ms",
+                    "min_observed_bid", "max_observed_bid", "coverage_end_reason") if key in row
             })
 
-    def _finish(self, token, state, now_ms, *, exit_reference=None):
+    def _finish(self, token, state, now_ms, *, exit_reference=None, reason=None):
         row = self.tracking.pop(token, None)
         if row is None:
             return
         row = {**row, "outcome_state": state, "outcome_at_ms": now_ms}
         if exit_reference is not None:
             row["exit_reference"] = str(exit_reference)
+        if reason is not None:
+            row["coverage_end_reason"] = reason
         self.active.pop(token, None)
         self._publish_progress(row)
 
@@ -99,7 +102,7 @@ class SignalEngine:
         self.last_clock_ms = now_ms
         for token, row in list(self.tracking.items()):
             if now_ms - row["last_quote_ms"] > MAX_AGE_MS:
-                self._finish(token, "COVERAGE_INTERRUPTED", now_ms)
+                self._finish(token, "COVERAGE_INTERRUPTED", now_ms, reason="QUOTE_TIMEOUT")
             elif now_ms - row["timestamp_ms"] >= OBSERVATION_HORIZON_MS:
                 self._finish(token, "WINDOW_ENDED", now_ms)
 
@@ -109,7 +112,7 @@ class SignalEngine:
             return
         quote_ms = frame.received_unix_ms
         if quote_ms < row["last_quote_ms"] or quote_ms - row["last_quote_ms"] > MAX_AGE_MS:
-            self._finish(token, "COVERAGE_INTERRUPTED", now_ms)
+            self._finish(token, "COVERAGE_INTERRUPTED", now_ms, reason="QUOTE_GAP_OR_CLOCK_REGRESSION")
             return
         if quote_ms - row["timestamp_ms"] >= OBSERVATION_HORIZON_MS:
             self._finish(token, "WINDOW_ENDED", now_ms)
@@ -117,7 +120,13 @@ class SignalEngine:
         bid = candidate.depth.worst_sell
         reached = sum(bid >= Decimal(target) for target in row["targets"])
         previous = row["target_reached"]
+        first_seen = dict(row["target_first_observed_ms"])
+        for level in range(previous + 1, reached + 1):
+            first_seen[str(level)] = quote_ms
         row = {**row, "last_quote_ms": quote_ms, "option_bid": str(bid),
+               "target_first_observed_ms": first_seen,
+               "min_observed_bid": str(min(bid, Decimal(row["min_observed_bid"]))),
+               "max_observed_bid": str(max(bid, Decimal(row["max_observed_bid"]))),
                "last_observed_option_ltp": _optional_price(frame.snapshot.tick.get("last_price")),
                "target_reached": max(previous, reached)}
         self.tracking[token] = row
@@ -131,7 +140,7 @@ class SignalEngine:
     def reset(self):
         for token, row in list(self.tracking.items()):
             # The last observed quote is not a simulated exit.
-            self._finish(token, "COVERAGE_INTERRUPTED", row["last_quote_ms"])
+            self._finish(token, "COVERAGE_INTERRUPTED", row["last_quote_ms"], reason="STREAM_RESET_OR_SHUTDOWN")
         self.spots.clear()
         self.hist.clear()
         self.episodes.clear()
@@ -203,7 +212,7 @@ class SignalEngine:
                 self.diagnostics['partial_option_quote'] += 1
                 self.hist.pop(token, None)
                 self.episodes.discard(token)
-                self._finish(token, 'COVERAGE_INTERRUPTED', frame.received_unix_ms)
+                self._finish(token, 'COVERAGE_INTERRUPTED', frame.received_unix_ms, reason='PARTIAL_OPTION_QUOTE')
                 self.active.pop(token, None)
             return
         self.frames += 1
@@ -226,6 +235,7 @@ class SignalEngine:
                 max_receipt_age_ms=MAX_AGE_MS,max_exchange_age_ms=MAX_EXCHANGE_AGE_MS,
                 capital_limit=Decimal("1e30"),max_friction_points=Decimal("1e30"),min_lot=self.min_lot)
             self.diagnostics['valid_depth'] += 1
+            stage = 'friction'
             # Observe existing signals even when the entry spread is no longer acceptable.
             self._observe_outcome(token, candidate, frame, now_ms)
             if candidate.friction_points > MAX_FRICTION:
@@ -263,8 +273,11 @@ class SignalEngine:
                 reason = ('missing_spot' if isinstance(exc, KeyError) else
                           'no_causal_spot' if str(exc) == 'no causal underlying quote' else
                           'no_fresh_valid_spot')
-            elif stage == 'depth':
+            elif stage in ('depth', 'friction'):
                 reason = _REJECTION_REASONS.get(str(exc), 'depth_rejected')
+                if stage == 'depth':
+                    self._finish(token, 'COVERAGE_INTERRUPTED', frame.received_unix_ms,
+                                 reason='INVALID_OPTION_BOOK_OR_TIMESTAMP')
             else:
                 reason = 'history_rejected'
             self.diagnostics[reason] += 1
@@ -326,6 +339,9 @@ class SignalEngine:
                "target":str(plan.first_target),"stop":str(stop),
                "targets":[str(ceil_tick(entry + Decimal(i), c.tick)) for i in range(1,5)],
                "target_reached":0,"outcome_state":"OBSERVING",
+               "outcome_evidence_version":2,"target_first_observed_ms":{},
+               "min_observed_bid":str(candidate.depth.worst_sell),
+               "max_observed_bid":str(candidate.depth.worst_sell),
                "observation_horizon_ms":OBSERVATION_HORIZON_MS,
                "velocity":str(m.option_velocity),"spread":str(m.spread),
                "timestamp_ms":frame.received_unix_ms,"last_quote_ms":frame.received_unix_ms,"sequence":frame.sequence}
