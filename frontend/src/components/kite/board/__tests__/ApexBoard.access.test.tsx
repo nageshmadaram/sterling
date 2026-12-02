@@ -139,6 +139,11 @@ describe('Apex signals-first view',()=>{
     const ladder=screen.getByRole('img',{name:/Option price ladder/});
     expect(ladder.querySelectorAll('.apx-ladder-target')).toHaveLength(0);
     expect(ladder.querySelectorAll('.apx-ladder-entry')).toHaveLength(1);
+    expect(ladder.querySelector('.apx-ladder-entry-label')).toHaveTextContent('ENTRY');
+    const entryTick=Number(ladder.querySelector('.apx-ladder-entry line')?.getAttribute('x1'));
+    const firstTargetTick=Number(ladder.querySelector('[data-target-index="1"]')?.getAttribute('x1'));
+    expect(firstTargetTick).toBeGreaterThan(entryTick);
+    expect(ladder.querySelectorAll('[data-target-index]')).toHaveLength(4);
     expect(screen.getByRole('group',{name:'Stop and observed target levels'}).querySelectorAll('[data-observation="hit"]')).toHaveLength(1);
     expect(ladder.querySelector('[data-current-marker]')).toBeNull();
     expect(mocks.post).not.toHaveBeenCalled();
