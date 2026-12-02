@@ -1,13 +1,13 @@
-import React, {useState} from 'react';
+import React, {useState, useEffect} from 'react';
 import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query';
 import {api} from '../../../utils/api';
 import {k} from '../../../styles/kiteUI';
 import {useKiteStatusCardStore} from '../../../store/useKiteStatusCardStore';
 
 type Signal = {signal_id?:string;symbol:string;token:number;underlying:string;side:'CE'|'PE';lot_size:number;entry:string;target:string;stop:string;velocity:string;spread:string;timestamp_ms:number;sequence:number;strike?:string;expiry?:string;spot_at_signal?:string;option_bid?:string;option_ltp?:string;spot_ltp?:string;target_reached?:number;exit_reference?:string};
-type ScanData = {signals:Signal[];recent_signals:Signal[];generated:number;frames:number;rejected:number;contracts:number;stocks:number};
-type ScanStatus = {connection_reason?:string|null;session_expires_at_ms?:number|null;reference_stocks?:number|null;fresh_reference_stocks?:number|null;account_scope:string|null;session_date:string;market_phase:string;phase:string;reason:string|null;capture:{connected?:boolean;token_count?:number;sequence?:number;dropped?:number}|null;data:ScanData|null;mode:'SIGNALS';live_execution:false};
-type Coverage = {state:'OBSERVED_FRAMES'|'NO_OBSERVED_FRAMES';frames:number;rejected:number;stocks:number;contracts:number;attempts:number;last_phase:string;last_reason:string|null;last_updated_ms:number;complete_session:false};
+type ScanData = {signals:Signal[];recent_signals:Signal[];generated:number;frames:number;rejected:number;contracts:number;stocks:number;diagnostics?:Record<string,number>};
+type ScanStatus = {connection_reason?:string|null;session_expires_at_ms?:number|null;reference_stocks?:number|null;fresh_reference_stocks?:number|null;eligible_stocks?:number|null;eligible_contracts?:number|null;account_scope:string|null;session_date:string;market_phase:string;phase:string;reason:string|null;capture:{connected?:boolean;token_count?:number;sequence?:number;dropped?:number}|null;data:ScanData|null;mode:'SIGNALS';live_execution:false};
+type Coverage = {state:'OBSERVED_FRAMES'|'NO_OBSERVED_FRAMES';frames:number;rejected:number;stocks:number;contracts:number;attempts:number;last_phase:string;last_reason:string|null;last_updated_ms:number;complete_session:false;diagnostics?:Record<string,number>|null};
 type SignalHistory = {coverage?:Coverage|null;coverage_state?:string;historical_replay?:string;account_scope:string|null;session_date:string;state:'RECORDED'|'ACCOUNT_REQUIRED';signals:Signal[];total:number};
 const base='/api/v1/apex/signals';
 const pageSize=100;
@@ -33,8 +33,31 @@ const reasons:Record<string,string>={
 };
 const stamp=(ms:number)=>new Date(ms).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata',hour12:false});
 const forbidden=(e:unknown)=>[401,403].includes((e as {status?:number}|null)?.status??0);
+type LotPreferences={enabled:boolean;minimum:number};
+type SettingsResponse={account_scope:string|null;preferences:LotPreferences|null;effective:LotPreferences|null};
+function ApexLotSettings({scope}:{scope:string}){
+  const qc=useQueryClient();
+  const settings=useQuery({queryKey:['apex-signal-settings',scope],queryFn:({signal})=>api.get<SettingsResponse>(base+'/settings',{signal}),retry:false,gcTime:0,refetchOnMount:'always'});
+  const prefs=settings.isSuccess&&!settings.isError&&settings.data.account_scope===scope?settings.data.preferences:null;
+  const [enabled,setEnabled]=useState(false);
+  const [minimum,setMinimum]=useState('');
+  useEffect(()=>{if(prefs){setEnabled(prefs.enabled);setMinimum(String(prefs.minimum));}},[prefs?.enabled,prefs?.minimum]);
+  const save=useMutation({mutationFn:()=>api.post<SettingsResponse>(base+'/settings',{account_scope:scope,enabled,minimum:Number(minimum)}),onSuccess:()=>{void qc.invalidateQueries({queryKey:['apex-signal-settings',scope]});void qc.invalidateQueries({queryKey:['apex-live-signals']});}});
+  const valid=/^[0-9]+$/.test(minimum)&&Number.isSafeInteger(Number(minimum))&&Number(minimum)>=1&&Number(minimum)<=2147483647;
+  const dirty=!!prefs&&(enabled!==prefs.enabled||Number(minimum)!==prefs.minimum);
+  if(!prefs)return <p role="status">{settings.isError?'Settings unavailable.':'Loading strategy settings…'}</p>;
+  return <form onSubmit={e=>{e.preventDefault();if(valid&&dirty&&!save.isPending)save.mutate();}} style={{display:'grid',gap:10,maxWidth:420}}>
+    <label style={{display:'flex',gap:8,alignItems:'center'}}><input type="checkbox" checked={enabled} disabled={save.isPending} onChange={e=>{save.reset();setEnabled(e.target.checked);}} />Enable minimum lot quantity</label>
+    <label>Minimum units per exchange lot <input type="number" inputMode="numeric" min={1} max={2147483647} step={1} value={minimum} disabled={!enabled||save.isPending} onChange={e=>{save.reset();setMinimum(e.target.value);}} style={{width:'100%',boxSizing:'border-box'}} /></label>
+    <small style={{color:k.dim}}>Off scans eligible stock options regardless of lot size. The exchange lot size is unchanged. Saving an active scanner preference refreshes its quote subscription.</small>
+    <button type="submit" disabled={!valid||!dirty||save.isPending} style={{border:'1px solid '+k.border,background:k.bg,color:k.text,borderRadius:8,minHeight:44,font:'inherit'}}> {save.isPending?'Saving…':'Save settings'}</button>
+    {save.isError&&<p role="alert">Settings request failed. Reopen settings to verify the saved value.</p>}
+    {save.isSuccess&&save.data.account_scope===scope&&<p role="status">Preferences saved. Scanner status reflects the refreshed run.</p>}
+  </form>;
+}
 export function ApexBoard(){
   const qc=useQueryClient();
+  const [settingsOpen,setSettingsOpen]=useState(false);
   const requestLogin=useKiteStatusCardStore(state=>state.requestLogin);
   const [selection,setSelection]=useState<{date:string;offset:number}>({date:'',offset:0});
   const status=useQuery({queryKey:['apex-live-signals'],queryFn:({signal})=>api.get<ScanStatus>(base+'/status',{signal}),refetchInterval:q=>forbidden(q.state.error)?false:2000,retry:false,gcTime:0,refetchOnMount:'always'});
@@ -67,7 +90,7 @@ export function ApexBoard(){
   const rows=(saved?.signals??[]).map(row=>({...row,...(isToday?liveById.get(identity(row)):undefined)}));
   const renderSignal=(row:Signal)=>{
     const fresh=isToday&&liveById.has(identity(row));
-    const value=(v:string|number|undefined)=>v==null?'—':v;
+    const value=(v:string|number|null|undefined)=>v==null?'—':v;
     return <article key={row.signal_id??identity(row)} style={{borderBottom:'1px solid '+k.border,padding:'14px 0',minWidth:0}}>
       <div style={{display:'flex',justifyContent:'space-between',alignItems:'baseline',gap:8,flexWrap:'wrap'}}>
         <strong style={{fontSize:16}}>{row.underlying} · {value(row.strike)} {row.side}</strong>
@@ -75,7 +98,7 @@ export function ApexBoard(){
       </div>
       <div style={{color:k.dim,fontSize:12,overflowWrap:'anywhere'}}>{row.symbol} · Expiry {value(row.expiry)} · Lot {row.lot_size}</div>
       <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(88px,1fr))',gap:'12px 8px',marginTop:12}}>
-        {([['Stock price',fresh?row.spot_ltp:undefined],['Option LTP',fresh?row.option_ltp:undefined],['Entry',row.entry],['Stop loss',row.stop],['T1',row.target],['Exit reference',row.exit_reference],['Target reached',row.target_reached===undefined?undefined:row.target_reached===0?'None':'T'+row.target_reached]] as const).map(([label,v])=><div key={label}><div style={{color:k.dim,fontSize:11}}>{label}</div><strong style={{fontVariantNumeric:'tabular-nums'}}>{value(v)}</strong></div>)}
+        {([[fresh?'Stock price':'Stock at signal',fresh?row.spot_ltp:row.spot_at_signal],[fresh?'Option LTP':'Option at signal',row.option_ltp],['Entry',row.entry],['Stop loss',row.stop],['T1',row.target],...(row.exit_reference!=null?[['Exit reference',row.exit_reference]]:[]),...(row.target_reached!=null?[['Target reached',row.target_reached===0?'None':'T'+row.target_reached]]:[])] as const).map(([label,v])=><div key={label}><div style={{color:k.dim,fontSize:11}}>{label}</div><strong style={{fontVariantNumeric:'tabular-nums'}}>{value(v)}</strong></div>)}
       </div>
     </article>;
   };
@@ -91,14 +114,19 @@ export function ApexBoard(){
         {(historyOffset>0||historyOffset+pageSize<saved.total)&&<div style={{display:'flex',gap:8,marginTop:12}}><button type="button" style={btn} disabled={!historyOffset} onClick={()=>setSelection({date:historyDate,offset:Math.max(0,historyOffset-pageSize)})}>Previous page</button><button type="button" style={btn} disabled={historyOffset+pageSize>=saved.total} onClick={()=>setSelection({date:historyDate,offset:historyOffset+pageSize})}>Next page</button></div>}
       </>:<p role="status">Signal history unavailable for this account.</p>}
     </section>
-    <details style={{marginTop:16,color:k.dim}}>
-      <summary style={{cursor:'pointer'}}>Strategy settings &amp; diagnostics</summary>
+    <details style={{marginTop:16,color:k.dim}} onToggle={e=>setSettingsOpen(e.currentTarget.open)}>
+      <summary style={{cursor:'pointer'}}>Strategy settings</summary>
+      {settingsOpen&&(s?.account_scope?<ApexLotSettings key={s.account_scope} scope={s.account_scope} />:<p>Select a real market-data account.</p>)}
+    </details>
+    <details style={{marginTop:12,color:k.dim}}>
+      <summary style={{cursor:'pointer'}}>Diagnostics</summary>
       <div style={{...panel,marginTop:8}}>
         <p>Scanner: {s?.phase?.replaceAll('_',' ')??'Unknown'} · Feed: {s?.capture?.connected?'Connected':'Not connected'}</p>
         <p>Market: {s?.market_phase??'Unknown'} · Session: {today||'—'}</p>
         <p>Active: {active?signals.length:'—'} · Generated today: {todayTotal??'—'}</p>
         <p>Stocks: {coverage?.stocks??d?.stocks??'—'} · Contracts: {coverage?.contracts??d?.contracts??'—'} · Frames: {coverage?.frames??d?.frames??'—'} · Rejected: {coverage?.rejected??d?.rejected??'—'}</p>
-        <p>Fresh references: {s?.fresh_reference_stocks??'—'} / {s?.reference_stocks??'—'}</p>
+        <p>Fresh references: {s?.fresh_reference_stocks??'—'} / {s?.reference_stocks??'—'} · Eligible stocks: {s?.eligible_stocks??'—'} · Eligible contracts: {s?.eligible_contracts??'—'}</p>
+        {(coverage?.diagnostics??d?.diagnostics)&&<dl style={{display:'grid',gridTemplateColumns:'1fr auto',gap:4}}>{Object.entries(coverage?.diagnostics??d?.diagnostics??{}).sort(([a],[b])=>a.localeCompare(b)).map(([key,count])=><React.Fragment key={key}><dt>{key.replaceAll('_',' ')}</dt><dd style={{margin:0}}>{count}</dd></React.Fragment>)}</dl>}
         {coverage?.last_reason&&<p>Last recorded reason: {reasons[coverage.last_reason]??coverage.last_reason}</p>}
         {s?.session_expires_at_ms!=null&&<p>Broker token window ends: {new Date(s.session_expires_at_ms).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST</p>}
         {action.isError&&<p role="alert">Scanner request failed.</p>}
