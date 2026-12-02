@@ -222,7 +222,7 @@ function AccountResearchPane({initialScreen='all',researchSurface='chain-oi',ini
       </select></label>}
       {researchSurface==='pcr'&&effectiveChainVersion==='enhanced'&&
         <PcrResearchRadar key={brokerAccountId+':'+expectedVenue+':'+symbol+':'+expiry}
-          chain={chainQuery.isFetching?undefined:chain} expiry={expiry} marketDate={marketDate}/>}
+          chain={chainQuery.isFetching?undefined:chain} expiry={expiry} marketDate={marketDate} now={Math.max(Date.now(),researchClock)}/>}
       {!chainExchangeEnabled ? null : bfoResearchExpected&&effectiveChainVersion==='kite' ? <p role="status">The native KITE OI view has not been verified for BFO. Select Sterling Enhanced OI to inspect an exchange-attested read-only BFO research chain without changing KITE order controls.</p> : effectiveChainVersion===null ? <p role="alert">The selected OI implementation is not permitted in this usage mode. No data has been shown.</p> : effectiveChainVersion==='kite' ? (symbol ? <section aria-label="KITE open interest version"><p className="options-lab-note">KITE original OI interface, selected in Settings → Feature Versions. It uses its own expiry controls and observed-session comparison rules.</p><Suspense fallback={<p role="status">Loading KITE OI view…</p>}><KiteOiView symbol={symbol} mode="total" allowPlaceholder={false} /></Suspense></section> : <p role="status">No verified option-chain data available to display in the KITE OI view. Placeholder data is not permitted here.</p>) : metrics ? <>
         <div className="options-lab-metrics" data-depth={depth}>
           <div><span>Call OI</span><strong>{fmt(metrics.callOi)}</strong></div>

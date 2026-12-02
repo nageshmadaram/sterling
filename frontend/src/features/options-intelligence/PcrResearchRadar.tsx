@@ -3,6 +3,7 @@ import type {ResearchOptionChain} from '../../hooks/useKiteResearchOptionChain';
 import {closestStrike,comparePcr,observePcr,volumePcr,type PcrObservation} from './pcrResearchModel';
 import {adaptKitePcr} from './kitePcrAdapter';
 import {PcrDataCoverage} from './PcrDataCoverage';
+import {quoteLot,quotePair} from './pcrQuoteEconomics';
 import './pcrResearchRadar.css';
 
 const modes=['All','Scalp','Intraday','BTST','Expiry','Dual'] as const;
@@ -11,7 +12,7 @@ const fmt=(n:number|null)=>n===null?'Unavailable':n.toLocaleString('en-IN',{maxi
 const money=(n:number|null)=>n===null?'Unavailable':'₹'+n.toFixed(2);
 const time=(n:number)=>new Date(n).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'short',timeStyle:'medium'});
 
-export function PcrResearchRadar({chain,expiry,marketDate}:{chain?:ResearchOptionChain;expiry:string;marketDate:string}){
+export function PcrResearchRadar({chain,expiry,marketDate,now}:{chain?:ResearchOptionChain;expiry:string;marketDate:string;now:number}){
   const [mode,setMode]=useState<Mode>('All');
   const [tab,setTab]=useState<'signals'|'coverage'>('signals');
   const [baseline,setBaseline]=useState<PcrObservation|null>(null);
@@ -20,6 +21,8 @@ export function PcrResearchRadar({chain,expiry,marketDate}:{chain?:ResearchOptio
   const comparison=baseline&&observation?comparePcr(baseline,observation):null;
   const near=observation?closestStrike(observation):null;
   const volumeRatio=volumePcr(observation);
+  const rawNear=near?snapshot?.rows.find(row=>row?.strike===near.strike):undefined;
+  const pair=near?quotePair(snapshot,near.strike,now):null;
   // Do not carry a prior observation onto an expired or unavailable chain.
   const eligible=observation&&expiry>=marketDate;
   const showDual=Boolean(eligible&&expiry===marketDate&&
@@ -27,13 +30,13 @@ export function PcrResearchRadar({chain,expiry,marketDate}:{chain?:ResearchOptio
      observation.underlying.toUpperCase().replace(/^(NSE|BSE):/,'')==='NIFTY 50'||
      observation.underlying.toUpperCase().replace(/^(NSE|BSE):/,'')==='SENSEX'));
   const cards=near&&eligible?[
-    {key:'CE',title:near.strike+' CE',premium:near.call.premium,oi:near.call.oi,iv:near.call.iv,bid:near.call.bid,ask:near.call.ask,volume:near.call.volume},
-    {key:'PE',title:near.strike+' PE',premium:near.put.premium,oi:near.put.oi,iv:near.put.iv,bid:near.put.bid,ask:near.put.ask,volume:near.put.volume},
+    {key:'CE',title:near.strike+' CE',premium:near.call.premium,oi:near.call.oi,iv:near.call.iv,bid:near.call.bid,ask:near.call.ask,volume:near.call.volume,lot:quoteLot(rawNear?.call,now)},
+    {key:'PE',title:near.strike+' PE',premium:near.put.premium,oi:near.put.oi,iv:near.put.iv,bid:near.put.bid,ask:near.put.ask,volume:near.put.volume,lot:quoteLot(rawNear?.put,now)},
   ]:[];
   return <section className="pcr-radar" aria-label="PCR opportunity radar">
     <header><div><h3>Opportunity radar</h3><p>Research only · selected underlying and expiry</p></div><span className="pcr-radar-count">0 qualified</span></header>
     <nav aria-label="PCR workspace views"><button type="button" aria-pressed={tab==='signals'} onClick={()=>setTab('signals')}>Signals</button><button type="button" aria-pressed={tab==='coverage'} onClick={()=>setTab('coverage')}>Data coverage</button></nav>
-    {tab==='coverage'?<PcrDataCoverage snapshot={snapshot} baseline={baseline}/>:<>
+    {tab==='coverage'?<PcrDataCoverage snapshot={snapshot} baseline={baseline} now={now}/>:<>
     <nav aria-label="PCR signal horizons">{modes.map(item=><button key={item} type="button" aria-pressed={mode===item} onClick={()=>setMode(item)}>{item}</button>)}</nav>
     <p role="status" className="pcr-radar-status">No validated {mode==='All'?'PCR':mode} signals. Entry, stop and target require executable quotes and independently validated evidence.</p>
     {eligible&&observation?<><div className="pcr-radar-capture">
@@ -56,12 +59,12 @@ export function PcrResearchRadar({chain,expiry,marketDate}:{chain?:ResearchOptio
     {mode!=='Dual'&&cards.map(card=><details className="pcr-radar-card" key={card.key}>
       <summary><div className="pcr-radar-top"><strong>{observation.underlying} <small>{money(observation.spot)}</small></strong><time>{time(observation.sourceTime)}</time></div>
         <div className="pcr-radar-main"><div><strong className={'pcr-radar-'+card.key.toLowerCase()}>{card.title}</strong><small>{expiry} · Observation</small></div><div><strong>{money(card.premium)}</strong><small>Reported LTP · not executable</small></div></div>
-      </summary><dl><div><dt>Open interest</dt><dd>{fmt(card.oi)}</dd></div><div><dt>Reported IV</dt><dd>{fmt(card.iv)}</dd></div><div><dt>Observed bid / ask</dt><dd>{money(card.bid)} / {money(card.ask)}</dd></div><div><dt>Session volume</dt><dd>{fmt(card.volume)}</dd></div></dl><p>No entry reference, SL, target or P&amp;L: this is not a signal.</p>
+      </summary><dl><div><dt>Open interest</dt><dd>{fmt(card.oi)}</dd></div><div><dt>Reported IV</dt><dd>{fmt(card.iv)}</dd></div><div><dt>Observed bid / ask</dt><dd>{money(card.bid)} / {money(card.ask)}</dd></div><div><dt>Session volume</dt><dd>{fmt(card.volume)}</dd></div></dl>{card.lot&&<p>Displayed one-lot buy / sell: {money(card.lot.entry)} / {money(card.lot.exit)} · {card.lot.quantity} units · book spread cost {money(card.lot.spreadCost)} before fees.</p>}<p>No entry reference, SL, target or P&amp;L: this is not a signal.</p>
     </details>)}
     {(mode==='All'||mode==='Dual')&&showDual&&near&&<details className="pcr-radar-card"><summary>
       <div className="pcr-radar-top"><strong>{observation.underlying} <small>{money(observation.spot)}</small></strong><time>{time(observation.sourceTime)}</time></div>
       <div className="pcr-radar-main"><div><strong>{near.strike} CE + PE</strong><small>{expiry} · Dual premium observation</small></div><div><strong>{near.call.premium!==null&&near.put.premium!==null?money(near.call.premium+near.put.premium):'Unavailable'}</strong><small>Sum of reported LTPs</small></div></div>
-    </summary><dl><div><dt>CE LTP</dt><dd>{money(near.call.premium)}</dd></div><div><dt>PE LTP</dt><dd>{money(near.put.premium)}</dd></div></dl><p>This reported LTP sum is not a synchronized tradable basket value, entry, target or profit. Two-sided quotes, size and synchronization must qualify separately.</p></details>}
+    </summary><dl><div><dt>CE LTP</dt><dd>{money(near.call.premium)}</dd></div><div><dt>PE LTP</dt><dd>{money(near.put.premium)}</dd></div></dl>{pair?<><dl><div><dt>Combined buy from displayed depth</dt><dd>{money(pair.entry)}</dd></div><div><dt>Combined sell from displayed depth</dt><dd>{money(pair.exit)}</dd></div><div><dt>One-lot debit · {pair.quantity} units per leg</dt><dd>{money(pair.debit)}</dd></div><div><dt>Immediate spread cost</dt><dd>{money(pair.spreadCost)}</dd></div></dl><p>Quote-only estimate before charges; fills and simultaneous execution are not guaranteed.</p></>:<p>Combined book valuation unavailable: fresh synchronized two-sided depth and equal lot quantities required.</p>}</details>}
     {mode==='Dual'&&!showDual&&<p>Dual premium observation is limited to selected NIFTY or SENSEX expiry-day research.</p>}
     </>:<p>Verified current option observation unavailable. No synthetic data.</p>}
     </>}
