@@ -94,6 +94,9 @@ class SignalEngine:
         if reason is not None:
             row["coverage_end_reason"] = reason
         self.active.pop(token, None)
+        self.diagnostics["outcome_" + state.lower()] += 1
+        if reason is not None:
+            self.diagnostics["coverage_end_" + reason.lower()] += 1
         self._publish_progress(row)
 
     def advance_clock(self, now_ms):
@@ -137,10 +140,10 @@ class SignalEngine:
         elif reached > previous:
             self._publish_progress(row)
 
-    def reset(self):
+    def reset(self, reason="STREAM_RESET_OR_SHUTDOWN"):
         for token, row in list(self.tracking.items()):
             # The last observed quote is not a simulated exit.
-            self._finish(token, "COVERAGE_INTERRUPTED", row["last_quote_ms"], reason="STREAM_RESET_OR_SHUTDOWN")
+            self._finish(token, "COVERAGE_INTERRUPTED", row["last_quote_ms"], reason=reason)
         self.spots.clear()
         self.hist.clear()
         self.episodes.clear()
@@ -182,38 +185,63 @@ class SignalEngine:
             raise ValueError("no causal underlying quote")
         raise ValueError("no valid fresh underlying quote")
 
+    def sync_stream(self, connected, epoch):
+        """A real stream discontinuity invalidates all dependent observations."""
+        if not connected:
+            if self.epoch is not None:
+                self.diagnostics["stream_disconnected"] += 1
+                self.reset(reason="STREAM_DISCONNECTED")
+            self.epoch = self.sequence = None
+            return
+        if self.epoch != epoch:
+            if self.epoch is not None:
+                self.diagnostics["epoch_or_sequence_reset"] += 1
+                self.diagnostics["epoch_reset"] += 1
+                self.reset(reason="STREAM_EPOCH_CHANGED")
+            self.epoch, self.sequence = epoch, None
+
+    def _invalidate_instrument(self, token, quote_ms, reason):
+        # A bad stock packet invalidates its dependent entry histories, not
+        # unrelated contracts or otherwise valid option-only outcome quotes.
+        if token in self.stock_ids:
+            self.spots.pop(token, None)
+            for option_token in self.options_by_stock.get(token, ()):
+                self.hist.pop(option_token, None)
+                self.active.pop(option_token, None)
+                self.episodes.discard(option_token)
+        elif token in self.contracts:
+            self.hist.pop(token, None)
+            self.episodes.discard(token)
+            self._finish(token, "COVERAGE_INTERRUPTED", quote_ms, reason=reason)
+            self.active.pop(token, None)
+
     def consume(self, frame, *, now_ms, connected, epoch):
         x = frame.snapshot
-        self.diagnostics['received'] += 1
-        if self.epoch != x.epoch or (self.sequence is not None and frame.sequence != self.sequence + 1):
-            self.diagnostics['epoch_or_sequence_reset'] += 1
-            if self.epoch != x.epoch:
-                self.diagnostics['epoch_reset'] += 1
-            elif self.sequence is not None:
-                self.diagnostics['sequence_reset'] += 1
-            self.reset()
-        self.epoch, self.sequence = x.epoch, frame.sequence
-        if not connected or x.epoch != epoch or not 0 <= now_ms-frame.received_unix_ms <= MAX_AGE_MS:
-            self.diagnostics['stale_or_disconnected'] += 1
-            self.reset()
+        self.diagnostics["received"] += 1
+        self.sync_stream(connected, epoch)
+        if not connected or x.epoch != epoch:
+            self.diagnostics["stale_or_disconnected"] += 1
+            self.diagnostics["obsolete_epoch_frame" if connected else "disconnected_frame"] += 1
             return
-        self.diagnostics['fresh'] += 1
+        if self.sequence is not None and frame.sequence != self.sequence + 1:
+            self.diagnostics["epoch_or_sequence_reset"] += 1
+            self.diagnostics["sequence_reset"] += 1
+            self.reset(reason="STREAM_SEQUENCE_GAP")
+        self.sequence = frame.sequence
         token = x.tick.get("instrument_token")
-        if x.tick.get('mode') != 'full':
-            self.diagnostics['partial_quote'] += 1
+        if not 0 <= now_ms - frame.received_unix_ms <= MAX_AGE_MS:
+            self.diagnostics["stale_or_disconnected"] += 1
+            self.diagnostics["invalid_receipt_age"] += 1
+            self._invalidate_instrument(token, now_ms, "INVALID_RECEIPT_AGE")
+            return
+        self.diagnostics["fresh"] += 1
+        if x.tick.get("mode") != "full":
+            self.diagnostics["partial_quote"] += 1
             if token in self.stock_ids:
-                self.diagnostics['partial_stock_quote'] += 1
-                self.spots.pop(token, None)
-                for option_token in self.options_by_stock.get(token, ()):
-                    self.hist.pop(option_token, None)
-                    self.active.pop(option_token, None)
-                    self.episodes.discard(option_token)
+                self.diagnostics["partial_stock_quote"] += 1
             elif token in self.contracts:
-                self.diagnostics['partial_option_quote'] += 1
-                self.hist.pop(token, None)
-                self.episodes.discard(token)
-                self._finish(token, 'COVERAGE_INTERRUPTED', frame.received_unix_ms, reason='PARTIAL_OPTION_QUOTE')
-                self.active.pop(token, None)
+                self.diagnostics["partial_option_quote"] += 1
+            self._invalidate_instrument(token, frame.received_unix_ms, "PARTIAL_OPTION_QUOTE")
             return
         self.frames += 1
         if token in self.stock_ids:
