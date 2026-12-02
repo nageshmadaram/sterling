@@ -16,8 +16,8 @@ describe('PCR displayed-book economics',()=>{
   expect(quoteLot({...leg('C'),lot_size:51},1500)).toBeNull();
   expect(quoteLot(leg('C'),31001)).toBeNull();
   expect(quoteLot(leg('C'),999)).toBeNull();
-  expect(quotePair({...snap,rows:[{strike:100,call:leg('C'),put:{...leg('P'),lot_size:20}}]},1500)).toBeNull();
-  expect(quotePair({...snap,rows:[{strike:100,call:leg('C'),put:{...leg('P'),quote_timestamp_ms:3001}}]},4000)).toBeNull();
+  expect(quotePair({...snap,rows:[{strike:100,call:leg('C'),put:{...leg('P'),lot_size:20}}]},100,1500)).toBeNull();
+  expect(quotePair({...snap,rows:[{strike:100,call:leg('C'),put:{...leg('P'),quote_timestamp_ms:3001}}]},100,4000)).toBeNull();
  });
  it('rejects crossed, inconsistent, malformed or duplicate books and contracts',()=>{
   expect(readBook({...leg('C'),bid:8})).toBeNull();
