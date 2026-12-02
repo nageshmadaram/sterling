@@ -258,3 +258,15 @@
   .apex-board .apx-ladder-target { stroke: CanvasText; fill: Canvas; }
   .apex-board .apx-ladder-target[data-hit="true"] { stroke: Highlight; fill: Highlight; }
 }
+
+/* Single graphical legend: exact stop and target prices appear once. */
+.apex-board .apx-contract-option { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 5px; }
+.apex-board .apx-contract-option .apx-card-meta { font-weight: 400; }
+.apex-board .apx-targets { gap: 4px; }
+.apex-board .apx-target { grid-template-columns: minmax(0,1fr); text-align: center; justify-items: center; gap: 2px; }
+.apex-board .apx-target-dot { display: none; }
+.apex-board .apx-target strong { grid-column: 1; font-variant-numeric: tabular-nums; }
+.apex-board .apx-stop-level, .apex-board .apx-stop-level .apx-target-label { color: var(--apx-danger); }
+.apex-board .apx-signal-details summary { font-size: 11px; padding-block: 10px; }
+.apex-board .apx-card { gap: 6px; }
+.apex-board[data-density="compact"] .apx-card { gap: 4px; }
