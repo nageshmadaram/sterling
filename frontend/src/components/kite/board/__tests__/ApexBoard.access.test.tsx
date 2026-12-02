@@ -165,7 +165,7 @@ describe('Apex signals-first view',()=>{
     mockData({...fixture},[signal,other]);
     const client=board();
     await screen.findByRole('article',{name:'SECOND PE'});
-    fireEvent.click(screen.getByRole('button',{name:'CE',exact:true}));
+    fireEvent.click(screen.getByRole('button',{name:/^CE$/}));
     expect(screen.queryByRole('article',{name:'SECOND PE'})).toBeNull();
     expect(screen.getByText('2 generated signals')).toBeVisible();
     fireEvent.change(screen.getByRole('searchbox',{name:'Search loaded signals'}),{target:{value:'SECOND'}});
@@ -217,7 +217,7 @@ describe('Apex signals-first view',()=>{
     expect(screen.getByText('Stock price at signal')).not.toBeVisible();
     expect(screen.getByText('Stock price at signal').closest('.apx-expanded-content')).not.toBeNull();
     expect(symbolLine?.parentElement?.querySelector('.apx-strike')).toHaveTextContent('100 CE');
-    expect(screen.getByText('Option price at signal').nextElementSibling?.textContent).toBe('10.45');
+    await waitFor(()=>expect(screen.getByText('Option price at signal').nextElementSibling?.textContent).toBe('10.45'));
     expect(screen.getByText('Current option price (LTP)').nextElementSibling).toHaveTextContent('11.45');
     expect(screen.getByLabelText('Option points from entry').parentElement).toBe(screen.getByText('Current option price (LTP)').nextElementSibling);
     const anchor=screen.getByText('Entry').closest('[data-kind="entry"]');
