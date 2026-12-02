@@ -126,8 +126,8 @@ def test_same_mount_cannot_be_independent(tmp_path):
 
 
 def test_physical_disks_resolve_partition_and_encryption(monkeypatch):
-    tree = {"blockdevices":[{"type":"crypt","children":[
-        {"type":"part","children":[{"type":"disk","maj:min":"179:0"}]}]}]}
+    tree = {"blockdevices":[{"type":"crypt","maj:min":"253:0","children":[
+        {"type":"part","maj:min":"179:1","children":[{"type":"disk","maj:min":"179:0"}]}]}]}
     monkeypatch.setattr(mirror.subprocess, "run",
                         lambda *a, **k: SimpleNamespace(stdout=json.dumps(tree)))
     assert mirror._physical_disks("/dev/dm-0") == frozenset({"179:0"})
@@ -135,7 +135,6 @@ def test_physical_disks_resolve_partition_and_encryption(monkeypatch):
 
 @pytest.mark.parametrize("tree", [
     {"blockdevices":[]},
-    {"blockdevices":[{"type":"loop","maj:min":"7:0"}]},
     {"blockdevices":[{"type":"part","maj:min":"179:1"}]},
     {"blockdevices":[{"type":"disk","maj:min":None}]},
 ])
@@ -171,3 +170,46 @@ def test_mirror_requires_physical_independence(monkeypatch, destination, scratch
             verify()
     else:
         verify()
+
+
+def test_loop_backed_encrypted_images_resolve_to_same_physical_disk(monkeypatch):
+    def run(args, **kwargs):
+        device = args[-1]
+        if device == "/dev/mmcblk0p1":
+            tree = {"type":"part","maj:min":"179:1","children":[
+                {"type":"disk","maj:min":"179:0"}]}
+        else:
+            idx = 3 if device == "/dev/dm-1" else 25
+            tree = {"type":"crypt","maj:min":f"253:{idx}","children":[
+                {"type":"loop","maj:min":f"7:{idx}"}]}
+        return SimpleNamespace(stdout=json.dumps({"blockdevices":[tree]}))
+
+    monkeypatch.setattr(mirror.subprocess, "run", run)
+    monkeypatch.setattr(mirror, "_loop_backing_device", lambda _: "/dev/mmcblk0p1")
+    assert mirror._physical_disks("/dev/dm-1") == frozenset({"179:0"})
+    assert mirror._physical_disks("/dev/dm-0") == frozenset({"179:0"})
+
+
+def test_loop_ancestry_cycle_rejected(monkeypatch):
+    tree = {"blockdevices":[{"type":"loop","maj:min":"7:25"}]}
+    monkeypatch.setattr(mirror.subprocess, "run",
+                        lambda *a, **k: SimpleNamespace(stdout=json.dumps(tree)))
+    monkeypatch.setattr(mirror, "_loop_backing_device", lambda _: "/dev/loop25")
+    with pytest.raises(ValueError, match="cyclic"):
+        mirror._physical_disks("/dev/loop25")
+
+
+@pytest.mark.parametrize("raw", ["", "relative.img", "/removed.img (deleted)", "/missing.img"])
+def test_unverified_loop_backing_file_rejected(monkeypatch, raw):
+    monkeypatch.setattr(Path, "read_text", lambda self: raw)
+    monkeypatch.setattr(Path, "is_file", lambda self: False)
+    with pytest.raises(ValueError, match="Unverified recovery loop backing"):
+        mirror._loop_backing_device("7:25")
+
+
+def test_loop_backing_file_uses_host_filesystem(monkeypatch, tmp_path):
+    image = tmp_path / "encrypted volume.img"
+    image.touch()
+    monkeypatch.setattr(Path, "read_text", lambda self: str(image) + "\n")
+    monkeypatch.setattr(mirror, "_mount_source", lambda p: "/dev/mmcblk0p1" if p == image else "")
+    assert mirror._loop_backing_device("7:25") == "/dev/mmcblk0p1"

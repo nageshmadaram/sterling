@@ -24,38 +24,65 @@ def _mount_source(path: Path) -> str:
     ).stdout.strip()
 
 
+def _loop_backing_device(identity: str) -> str:
+    """Resolve the mounted filesystem hosting an active loop backing file."""
+    try:
+        raw = (Path("/sys/dev/block") / identity / "loop/backing_file").read_text().rstrip("\n")
+        backing = Path(raw)
+        if not backing.is_absolute() or raw.endswith(" (deleted)") or not backing.is_file():
+            raise ValueError("Unverified recovery loop backing file")
+        device = _mount_source(backing)
+        if not device.startswith("/dev/"):
+            raise ValueError("Unverified recovery loop backing device")
+        return device
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise ValueError("Unverified recovery loop backing file") from exc
+
+
 def _physical_disks(device: str) -> frozenset[str]:
-    """Resolve Linux block ancestry; fail closed if no physical disk is proven."""
-    if not device.startswith("/dev/"):
-        raise ValueError("Unverified recovery block device")
-    result = subprocess.run(
-        ["lsblk", "--inverse", "--json", "--paths", "--output",
-         "NAME,TYPE,MAJ:MIN", "--", device],
-        check=True, capture_output=True, text=True, timeout=10,
-    )
-    rows = json.loads(result.stdout).get("blockdevices")
-    if not isinstance(rows, list) or len(rows) != 1:
-        raise ValueError("Unverified recovery block ancestry")
+    """Resolve physical ancestry, including loop-backed encrypted images."""
     disks = set()
 
-    def walk(node):
+    def identity_of(node):
+        identity = node.get("maj:min")
+        if not isinstance(identity, str) or not re.fullmatch(r"[0-9]+:[0-9]+", identity):
+            raise ValueError("Unverified recovery physical disk identity")
+        return identity
+
+    def resolve(source, ancestors):
+        if not source.startswith("/dev/") or len(ancestors) >= 32:
+            raise ValueError("Unverified recovery block device or excessive ancestry")
+        result = subprocess.run(
+            ["lsblk", "--inverse", "--json", "--paths", "--output",
+             "NAME,TYPE,MAJ:MIN", "--", source],
+            check=True, capture_output=True, text=True, timeout=10,
+        )
+        rows = json.loads(result.stdout).get("blockdevices")
+        if not isinstance(rows, list) or len(rows) != 1:
+            raise ValueError("Unverified recovery block ancestry")
+        walk(rows[0], ancestors)
+
+    def walk(node, ancestors):
         if not isinstance(node, dict):
             raise ValueError("Unverified recovery block ancestry")
+        identity = identity_of(node)
+        if identity in ancestors or len(ancestors) >= 32:
+            raise ValueError("Unverified recovery cyclic or excessive block ancestry")
+        lineage = ancestors | {identity}
         children = node.get("children", [])
         if not isinstance(children, list):
             raise ValueError("Unverified recovery block ancestry")
         if children:
             for child in children:
-                walk(child)
+                walk(child, lineage)
         elif node.get("type") == "disk":
-            identity = node.get("maj:min")
-            if not isinstance(identity, str) or not re.fullmatch(r"[0-9]+:[0-9]+", identity):
-                raise ValueError("Unverified recovery physical disk identity")
             disks.add(identity)
+        elif node.get("type") == "loop":
+            resolve(_loop_backing_device(identity), lineage)
         else:
             raise ValueError("Unverified recovery physical disk ancestry")
 
-    walk(rows[0])
+    resolve(device, set())
     if not disks:
         raise ValueError("Unverified recovery physical disk ancestry")
     return frozenset(disks)
