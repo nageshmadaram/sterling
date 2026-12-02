@@ -4,7 +4,7 @@ import {api} from '../../../utils/api';
 import {k} from '../../../styles/kiteUI';
 import {useKiteStatusCardStore} from '../../../store/useKiteStatusCardStore';
 
-type Signal = {signal_id?:string;symbol:string;token:number;underlying:string;side:'CE'|'PE';lot_size:number;entry:string;target:string;stop:string;velocity:string;spread:string;timestamp_ms:number;sequence:number;strike?:string;expiry?:string;spot_at_signal?:string;option_bid?:string;option_ltp?:string;spot_ltp?:string;target_reached?:number;exit_reference?:string};
+type Signal = {signal_id?:string;symbol:string;token:number;underlying:string;side:'CE'|'PE';lot_size:number;entry:string;target:string;stop:string;velocity:string;spread:string;timestamp_ms:number;sequence:number;strike?:string;expiry?:string;spot_at_signal?:string;option_bid?:string;option_ltp?:string|null;spot_ltp?:string;target_reached?:number;exit_reference?:string};
 type ScanData = {signals:Signal[];recent_signals:Signal[];generated:number;frames:number;rejected:number;contracts:number;stocks:number;diagnostics?:Record<string,number>};
 type ScanStatus = {connection_reason?:string|null;session_expires_at_ms?:number|null;reference_stocks?:number|null;fresh_reference_stocks?:number|null;eligible_stocks?:number|null;eligible_contracts?:number|null;account_scope:string|null;session_date:string;market_phase:string;phase:string;reason:string|null;capture:{connected?:boolean;token_count?:number;sequence?:number;dropped?:number}|null;data:ScanData|null;mode:'SIGNALS';live_execution:false};
 type Coverage = {state:'OBSERVED_FRAMES'|'NO_OBSERVED_FRAMES';frames:number;rejected:number;stocks:number;contracts:number;attempts:number;last_phase:string;last_reason:string|null;last_updated_ms:number;complete_session:false;diagnostics?:Record<string,number>|null};
@@ -42,15 +42,15 @@ function ApexLotSettings({scope}:{scope:string}){
   const [enabled,setEnabled]=useState(false);
   const [minimum,setMinimum]=useState('');
   useEffect(()=>{if(prefs){setEnabled(prefs.enabled);setMinimum(String(prefs.minimum));}},[prefs?.enabled,prefs?.minimum]);
-  const save=useMutation({mutationFn:()=>api.post<SettingsResponse>(base+'/settings',{account_scope:scope,enabled,minimum:Number(minimum)}),onSuccess:()=>{void qc.invalidateQueries({queryKey:['apex-signal-settings',scope]});void qc.invalidateQueries({queryKey:['apex-live-signals']});}});
+  const save=useMutation({mutationFn:()=>api.post<SettingsResponse>(base+'/settings',{account_scope:scope,enabled,minimum:enabled?Number(minimum):prefs?.minimum??1000}),onSuccess:()=>{void qc.invalidateQueries({queryKey:['apex-signal-settings',scope]});void qc.invalidateQueries({queryKey:['apex-live-signals']});}});
   const valid=/^[0-9]+$/.test(minimum)&&Number.isSafeInteger(Number(minimum))&&Number(minimum)>=1&&Number(minimum)<=2147483647;
-  const dirty=!!prefs&&(enabled!==prefs.enabled||Number(minimum)!==prefs.minimum);
+  const dirty=!!prefs&&(enabled!==prefs.enabled||(enabled&&Number(minimum)!==prefs.minimum));
   if(!prefs)return <p role="status">{settings.isError?'Settings unavailable.':'Loading strategy settings…'}</p>;
-  return <form onSubmit={e=>{e.preventDefault();if(valid&&dirty&&!save.isPending)save.mutate();}} style={{display:'grid',gap:10,maxWidth:420}}>
+  return <form onSubmit={e=>{e.preventDefault();if((valid||!enabled)&&dirty&&!save.isPending)save.mutate();}} style={{display:'grid',gap:10,maxWidth:420}}>
     <label style={{display:'flex',gap:8,alignItems:'center'}}><input type="checkbox" checked={enabled} disabled={save.isPending} onChange={e=>{save.reset();setEnabled(e.target.checked);}} />Enable minimum lot quantity</label>
     <label>Minimum units per exchange lot <input type="number" inputMode="numeric" min={1} max={2147483647} step={1} value={minimum} disabled={!enabled||save.isPending} onChange={e=>{save.reset();setMinimum(e.target.value);}} style={{width:'100%',boxSizing:'border-box'}} /></label>
     <small style={{color:k.dim}}>Off scans eligible stock options regardless of lot size. The exchange lot size is unchanged. Saving an active scanner preference refreshes its quote subscription.</small>
-    <button type="submit" disabled={!valid||!dirty||save.isPending} style={{border:'1px solid '+k.border,background:k.bg,color:k.text,borderRadius:8,minHeight:44,font:'inherit'}}> {save.isPending?'Saving…':'Save settings'}</button>
+    <button type="submit" disabled={(!valid&&enabled)||!dirty||save.isPending} style={{border:'1px solid '+k.border,background:k.bg,color:k.text,borderRadius:8,minHeight:44,font:'inherit'}}> {save.isPending?'Saving…':'Save settings'}</button>
     {save.isError&&<p role="alert">Settings request failed. Reopen settings to verify the saved value.</p>}
     {save.isSuccess&&save.data.account_scope===scope&&<p role="status">Preferences saved. Scanner status reflects the refreshed run.</p>}
   </form>;
@@ -87,7 +87,12 @@ export function ApexBoard(){
   const identity=(row:Signal)=>row.token+':'+row.timestamp_ms+':'+row.sequence;
   const liveById=new Map(signals.map(row=>[identity(row),row]));
   const isToday=historyDate===today;
-  const rows=(saved?.signals??[]).map(row=>({...row,...(isToday?liveById.get(identity(row)):undefined)}));
+  const recordedRows=(saved?.signals??[]).map(row=>({...row,...(isToday?liveById.get(identity(row)):undefined)}));
+  const recordedKeys=new Set(recordedRows.map(identity));
+  // The server persists an emission before returning it as active. Show it
+  // immediately on today's first page, without duplicating the history row.
+  const recentRows=isToday&&historyOffset===0?signals.filter(row=>!recordedKeys.has(identity(row))):[];
+  const rows=[...recordedRows,...recentRows].sort((a,b)=>b.timestamp_ms-a.timestamp_ms||b.sequence-a.sequence);
   const renderSignal=(row:Signal)=>{
     const fresh=isToday&&liveById.has(identity(row));
     const value=(v:string|number|null|undefined)=>v==null?'—':v;
@@ -109,8 +114,8 @@ export function ApexBoard(){
     </header>
     {status.isError?<p role="alert">{forbidden(status.error)?'Sign in again to access signals.':'Signal service unavailable.'}</p>:reconnect?<div role="status" style={{display:'flex',alignItems:'center',gap:8,flexWrap:'wrap'}}><span>{reasons[s?.connection_reason??s?.reason??'']??'Market data connection required.'}</span><button type="button" style={btn} onClick={()=>requestLogin()}>Connect Zerodha</button></div>:s?.reason&&!active&&s.market_phase==='continuous'?<p role="alert">{reasons[s.reason]??'Scanner unavailable.'}</p>:null}
     <section aria-label="Generated signals">
-      {!s?.account_scope?<p role="status" style={{color:k.dim}}>{status.isPending?'Loading signals…':'No signal account selected.'}</p>:history.isError?<p role="alert">Recorded signals unavailable.</p>:history.isPending?<p role="status">Loading signals…</p>:saved?<>
-        {rows.length?<><div style={{color:k.dim,fontSize:12}}>{saved.total} generated signal{saved.total===1?'':'s'}</div>{rows.map(renderSignal)}</>:<div role="status" style={{textAlign:'center',padding:'48px 12px',color:k.dim}}><strong style={{color:k.text}}>No signals generated</strong><div>{isToday?(active?'Monitoring for qualifying opportunities.':s?.market_phase==='closed'?'Market closed.':'Live scanner not currently receiving verified quotes.'):'No recorded signals for this date.'}</div>{saved.coverage?.state!=='OBSERVED_FRAMES'&&<div>Market coverage is not established for this session.</div>}</div>}
+      {!s?.account_scope?<p role="status" style={{color:k.dim}}>{status.isPending?'Loading signals…':'No signal account selected.'}</p>:history.isError?<><p role="alert">Recorded signals unavailable.</p>{recentRows.map(renderSignal)}</>:history.isPending?<>{recentRows.length?recentRows.map(renderSignal):<p role="status">Loading signals…</p>}</>:saved?<>
+        {rows.length?<><div style={{color:k.dim,fontSize:12}}>{saved.total+recentRows.length} generated signal{saved.total+recentRows.length===1?'':'s'}</div>{rows.map(renderSignal)}</>:<div role="status" style={{textAlign:'center',padding:'48px 12px',color:k.dim}}><strong style={{color:k.text}}>No signals generated</strong><div>{isToday?(active?'Monitoring for qualifying opportunities.':s?.market_phase==='closed'?'Market closed.':'Live scanner not currently receiving verified quotes.'):'No recorded signals for this date.'}</div>{saved.coverage?.state!=='OBSERVED_FRAMES'&&<div>Market coverage is not established for this session.</div>}</div>}
         {(historyOffset>0||historyOffset+pageSize<saved.total)&&<div style={{display:'flex',gap:8,marginTop:12}}><button type="button" style={btn} disabled={!historyOffset} onClick={()=>setSelection({date:historyDate,offset:Math.max(0,historyOffset-pageSize)})}>Previous page</button><button type="button" style={btn} disabled={historyOffset+pageSize>=saved.total} onClick={()=>setSelection({date:historyDate,offset:historyOffset+pageSize})}>Next page</button></div>}
       </>:<p role="status">Signal history unavailable for this account.</p>}
     </section>
