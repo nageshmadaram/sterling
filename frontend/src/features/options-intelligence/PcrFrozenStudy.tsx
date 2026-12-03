@@ -56,24 +56,47 @@ export function validStudy(s:Study,scope:ReplayScope,expectedId?:string,expected
   }catch{return false;}
 }
 
+// A form draft can contain missing or invalid values. Only construct a Plan
+// after every required numeric field has passed its shared field validator.
+export function parseStudyPlan(values:Record<string,string>,scope:ReplayScope):Plan|null{
+  const number=(key:typeof batchFields[number]['key'])=>{
+    const f=batchFields.find(field=>field.key===key);
+    return f?explicitNumber(values[key]??'',f.min,f.max,'integer' in f&&f.integer):null;
+  };
+  const window_size=number('window_size'),min_spot_bps=number('min_spot_bps'),
+    min_imbalance=number('min_imbalance'),lots=number('lots'),cost_rupees=number('cost_rupees'),
+    target_rupees=number('target_rupees'),stop_rupees=number('stop_rupees'),
+    max_gap_ms=number('max_gap_ms'),min_delay_ms=number('min_delay_ms'),
+    max_entry_delay_ms=number('max_entry_delay_ms'),
+    embargo_days=explicitNumber(values.embargo_days??'',1,7,true);
+  if(window_size===null||min_spot_bps===null||min_imbalance===null||lots===null||
+      cost_rupees===null||target_rupees===null||stop_rupees===null||max_gap_ms===null||
+      min_delay_ms===null||max_entry_delay_ms===null||embargo_days===null)return null;
+  const plan:Plan={underlying:scope.underlying,exchange:scope.venue,expiry:values.expiry??'',
+    train_from:values.train_from??'',train_to:values.train_to??'',
+    validation_from:values.validation_from??'',validation_to:values.validation_to??'',
+    test_from:values.test_from??'',test_to:values.test_to??'',
+    window_size,min_spot_bps,min_imbalance,lots,cost_rupees,target_rupees,stop_rupees,
+    max_gap_ms,min_delay_ms,max_entry_delay_ms,embargo_days};
+  return validPlan(plan)?plan:null;
+}
+
 export function PcrFrozenStudy({scope}:{scope:ReplayScope}){
   const [values,setValues]=useState<Record<string,string>>({}),[lookup,setLookup]=useState('');
   const [study,setStudy]=useState<Study|null>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false);
   const lock=useRef(false);
-  const numbers=Object.fromEntries(batchFields.map(f=>[f.key,explicitNumber(values[f.key]??'',f.min,f.max,'integer' in f&&f.integer)]));
-  const plan={underlying:scope.underlying,exchange:scope.venue,expiry:values.expiry??'',
-    ...Object.fromEntries(dateFields.map(k=>[k,values[k]??''])),...numbers,
-    embargo_days:explicitNumber(values.embargo_days??'',1,7,true)} as Plan;
+  const plan=parseStudyPlan(values,scope);
   function change(key:string,value:string){setValues(v=>({...v,[key]:value}));setStudy(null);setError('');}
   async function request(mode:'register'|'load'|'run'){
-    if(lock.current||mode==='register'&&!validPlan(plan)||mode==='load'&&!id(lookup)||mode==='run'&&study?.state!=='registered')return;
+    if(lock.current||mode==='register'&&plan===null||mode==='load'&&!id(lookup)||mode==='run'&&study?.state!=='registered')return;
     const expected=mode==='load'?lookup:mode==='run'?study!.id:undefined;
+    const expectedPlan=mode==='register'?plan??undefined:mode==='run'?study?.manifest.plan:undefined;
     lock.current=true;setBusy(true);setError('');setStudy(null);
     try{
       const x=mode==='register'?await api.post<Study>(base,{account_id:scope.account,...plan}):
         mode==='load'?await api.get<Study>(base+'/'+lookup+'?'+new URLSearchParams({account_id:scope.account})):
         await api.post<Study>(base+'/run',{account_id:scope.account,study_id:expected});
-      if(!validStudy(x,scope,expected,mode==='register'?plan:undefined)||
+      if(!validStudy(x,scope,expected,expectedPlan)||
           mode==='run'&&x.state!=='completed')throw new Error('Study identity, scope or result coverage could not be verified');
       setStudy(x);setLookup(x.id);
     }catch(e){setError(e instanceof Error?e.message:'Study unavailable');}
@@ -87,7 +110,7 @@ export function PcrFrozenStudy({scope}:{scope:ReplayScope}){
       <label>Study expiry<input type="date" required value={values.expiry??''} onChange={e=>change('expiry',e.target.value)}/></label>
       <label>Embargo days<input type="number" required min="1" max="7" step="1" value={values.embargo_days??''} onChange={e=>change('embargo_days',e.target.value)}/></label>
       {batchFields.map(f=><label key={f.key}>{f.label}<input required type="number" min={f.min} max={f.max} step={'integer' in f?'1':'any'} value={values[f.key]??''} onChange={e=>change(f.key,e.target.value)}/></label>)}
-      <button type="submit" disabled={!validPlan(plan)||busy}>Register frozen study</button>
+      <button type="submit" disabled={plan===null||busy}>Register frozen study</button>
     </fieldset></form>
     <label>Saved study ID<input value={lookup} disabled={busy} onChange={e=>{setLookup(e.target.value);setStudy(null);setError('');}}/></label>
     <button type="button" disabled={busy||!id(lookup)} onClick={()=>void request('load')}>Load saved study</button>
