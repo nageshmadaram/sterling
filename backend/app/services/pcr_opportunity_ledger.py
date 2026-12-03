@@ -97,6 +97,29 @@ def publish_scalp_batch(owner,account,results):
         return [_persist(conn,owner,account,p) for p in payloads]
 
 
+CONTEXT_MODES={"continuation":"Intraday","breakout":"Intraday","reversal":"Intraday",
+               "btst":"BTST","directional":"Expiry","dual":"Dual","hero_zero":"Expiry"}
+
+
+def publish_contextual(owner,account,reply):
+    """Internal only, called after trusted context adapter evaluation."""
+    req,r=reply["request"],reply["result"]
+    mode=req["mode"]
+    if (mode not in CONTEXT_MODES or reply["account_id"]!=account or req["account_id"]!=account
+            or any(req[k]!=reply[k] for k in ("underlying","exchange"))
+            or r["version"]!="pcr-contextual-archive-outcome-v1" or r["qualified"] is not False
+            or r["live_entry_authorized"] is not False or r["actual_net_pnl"] is not None
+            or r["status"] not in ("candidate","wait")):
+        raise store.ResearchError("Invalid contextual research publication")
+    payload={"strategy":CONTEXT_MODES[mode],"subtype":"context_"+mode,
+             "instrument_class":"unknown","underlying":reply["underlying"],
+             "exchange":reply["exchange"],"expiry":req["expiry"],"status":r["status"],
+             "qualified":False,"live":False,"reply":reply}
+    with store.connection() as conn:
+        _schema(conn)
+        return _persist(conn,owner,account,payload)
+
+
 def index(owner,account):
     """Bounded metadata and compact card results; full evidence via detail read."""
     with store.connection() as conn:
@@ -108,11 +131,15 @@ def index(owner,account):
             item=_decode(row)
             reply=item.pop("reply")
             result={k:v for k,v in reply["result"].items() if k!="decision"}
+            if item["subtype"].startswith("context_"):
+                # Display only the selected strike/side from the decision.
+                d=reply["result"]["decision"] or {}
+                result["selection"]={k:d.get(k) for k in ("strike","side")}
             output.append({**item,"result":result,"request":reply["request"],
                            "later_snapshot_ids":reply["later_snapshot_ids"]})
         return {"account_id":account,"rows":output,"truncated":len(rows)>50,
                 "coverage":"saved_historical_results_only","qualified_count":0,
-                "connected_strategies":["Intraday","Scalp"],"market_wide":False}
+                "connected_strategies":["Intraday","Scalp","BTST","Expiry","Dual"],"market_wide":False}
 
 
 def get(owner,account,identity):
