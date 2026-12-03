@@ -181,7 +181,8 @@ def evaluate(c: Candidate) -> Decision:
             fail("RVOL20_BELOW_2_OR_UNKNOWN")
         if type(c.flag_minutes) is not int or c.flag_minutes not in (15, 30):
             fail("FLAG_TIMEFRAME")
-    if c.play is Play.MID_VCP:
+    if c.play is Play.MID_VCP or (c.play is Play.SIP and present("midmarket_vcp_entry")):
+        require(*_REQUIRED[Play.MID_VCP])
         if not present("validated_liquid_watchlist") and not _at_least(c.rvol30, 2):
             fail("RVOL30_BELOW_2_OR_UNKNOWN")
         if not _positive(c.base_minutes) or c.base_minutes > 150:
