@@ -240,3 +240,41 @@ def observation(identity: str,account_id: str = Query(min_length=1,max_length=12
     owned(user,account_id)
     record=safe(lambda:store.find(user.user_id,account_id,identity))
     return {'account_id':account_id,'snapshot':{'id':identity,**record}}
+
+
+class PcrPricingScenario(BaseModel):
+    """Explicit assumptions on an owned archived quote observation."""
+    model_config = ConfigDict(extra="forbid", strict=True)
+    account_id: str = Field(min_length=1, max_length=128)
+    snapshot_id: str = Field(pattern=r"^[a-f0-9]{64}$")
+    expiry: str = Field(min_length=10, max_length=10)
+    expiry_ms: int = Field(gt=0, le=4_102_444_800_000)
+    discount: float = Field(gt=0, le=2, allow_inf_nan=False)
+    strikes: list[float] = Field(min_length=2, max_length=12)
+
+
+@router.post("/pcr/pricing-scenario")
+def pcr_pricing_scenario(body: PcrPricingScenario, user: UserContext = Depends(get_current_user)):
+    from app.engines.pcr.research_parity import parity_scenario
+    import math
+    owned(user, body.account_id)
+    observation = safe(lambda: store.find(user.user_id, body.account_id, body.snapshot_id))
+    if observation.get("kind") != "chain" or observation.get("provider") != "kite" or observation.get("quote_evidence_version") != 1:
+        raise HTTPException(422, "A versioned Kite quote evidence capture is required")
+    if datetime.fromtimestamp(body.expiry_ms/1000, store.IST).date().isoformat() != body.expiry:
+        raise HTTPException(422, "Assumed expiry instant does not match the selected contract date")
+    expiry = next((e for e in observation.get("expiries", []) if e["expiry"] == body.expiry), None)
+    if expiry is None or len(set(body.strikes)) != len(body.strikes) or any(not math.isfinite(k) or k <= 0 for k in body.strikes):
+        raise HTTPException(422, "Select distinct recorded strikes for the requested expiry")
+    rows = [row for row in expiry["rows"] if row["strike"] in body.strikes]
+    if len(rows) != len(body.strikes):
+        raise HTTPException(422, "Requested strikes are absent from the archived observation")
+    result = parity_scenario(rows, discount=body.discount, expiry_ms=body.expiry_ms)
+    if result is None:
+        raise HTTPException(422, "No consistent synchronized forward interval for these quotes and assumptions")
+    return {"account_id": body.account_id, "snapshot_id": body.snapshot_id,
+            "underlying": observation["underlying"], "exchange": observation["exchange"],
+            "expiry": body.expiry, "result": result,
+            "limitations": ["Explicit assumed discount and expiry instant, not exchange-verified inputs",
+                            "Conditional model IV in decimal units; forward Greeks, not spot Greeks",
+                            "Archived quote observation, not live executable prices or a signal"]}
