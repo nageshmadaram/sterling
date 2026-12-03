@@ -554,3 +554,51 @@ def pcr_strike_comparison(body: PcrStrikeComparison,user: UserContext = Depends(
             "chain_id":body.chain_id,"curve_id":body.curve_id,"expiry":body.expiry,
             "calendar_policy":POLICY_VERSION,"rules":body.model_dump(exclude={"account_id","underlying","exchange","chain_id","curve_id","expiry","mode"}),
             "result":result}
+
+
+class PcrContinuationSelection(PcrStrikeComparison):
+    mode: Literal["continuation"]
+    prior_chain_ids: list[str] = Field(min_length=2,max_length=2)
+    min_spot_bps: float = Field(gt=0,le=1000,allow_inf_nan=False)
+    min_imbalance: float = Field(ge=0,le=1,allow_inf_nan=False)
+
+
+@router.post("/pcr/continuation-selection")
+def pcr_continuation_selection(body: PcrContinuationSelection,user: UserContext = Depends(get_current_user)):
+    import re
+    from app.engines.pcr.continuation_selection import select
+    from app.engines.pcr.strike_comparison import Rules
+    from app.engines.pcr.sampled_replay import ReplayError
+    from app.services.kite_engine.market_hours import is_market_open, POLICY_VERSION
+    owned(user,body.account_id)
+    ids=[*body.prior_chain_ids,body.chain_id]
+    if len(set(ids+[body.curve_id]))!=4 or any(not re.fullmatch(r"[a-f0-9]{64}",x) for x in ids):
+        raise HTTPException(422,"Three distinct ordered chain observations and one curve required")
+    frames=safe(lambda:store.find_many(user.user_id,body.account_id,ids))
+    curve=safe(lambda:store.find(user.user_id,body.account_id,body.curve_id))
+    if any(x.get("underlying")!=body.underlying or x.get("exchange")!=body.exchange for x in [*frames,curve]):
+        raise HTTPException(422,"Requested underlying or exchange mismatch")
+    params=body.model_dump(exclude={"account_id","underlying","exchange","chain_id","curve_id","expiry",
+                                   "mode","prior_chain_ids","min_spot_bps","min_imbalance"})
+    def session_allowed(stamp,exchange):
+        moment=datetime.fromtimestamp(stamp/1000,store.IST)
+        return moment.hour*60+moment.minute<930 and is_market_open(moment,exchange=exchange,include_special=False)
+    try:
+        result=select(frames,curve,expiry=body.expiry,rules=Rules(**params),
+                      min_spot_bps=body.min_spot_bps,min_imbalance=body.min_imbalance,session_allowed=session_allowed)
+    except ReplayError as error:
+        raise HTTPException(422,str(error)) from None
+    return {"account_id":body.account_id,"underlying":body.underlying,"exchange":body.exchange,
+            "chain_id":body.chain_id,"prior_chain_ids":body.prior_chain_ids,"curve_id":body.curve_id,
+            "expiry":body.expiry,"calendar_policy":POLICY_VERSION,
+            "rules":{**params,"min_spot_bps":body.min_spot_bps,"min_imbalance":body.min_imbalance},
+            "result":result}
+
+
+@router.get("/pcr/comparison-index")
+def pcr_comparison_index(account_id: str = Query(min_length=1,max_length=128),
+                         underlying: str = Query(min_length=1,max_length=50),
+                         exchange: Literal["NFO","BFO"] = Query(),
+                         user: UserContext = Depends(get_current_user)):
+    owned(user,account_id)
+    return safe(lambda:store.comparison_index(user.user_id,account_id,underlying,exchange))
