@@ -219,3 +219,7 @@ frontend/media/v3-compat.generated.css
 # Runtime Apex signal history and SQLite sidecars are never source artifacts.
 /data/apex-signals.sqlite3
 /data/apex-signals.sqlite3-*
+
+# Exact-SHA generated supervisor copies are runtime files. Their Git blob is
+# independently verified before activation; ignoring them is not trust.
+/scripts/.sterling-web-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f].py

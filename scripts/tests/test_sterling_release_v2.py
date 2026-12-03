@@ -146,5 +146,69 @@ class ReleaseWorkflowTests(unittest.TestCase):
             self.assertIn("STERLING_DEPLOY_NOTIFY=0",env.read_text())
 
 
+    def test_resume_verification_never_restarts_or_rebuilds(self):
+        info = {"target":TARGET,"previous":TARGET,"backend":BACKEND,
+                "backend_pid":123,"origin":M.EXPECTED_HOST}
+        with tempfile.TemporaryDirectory() as dirname:
+            state=Path(dirname)
+            with mock.patch.object(M,"STATE",state), \
+                 mock.patch.object(M,"staged_valid",return_value=True), \
+                 mock.patch.object(M,"service_pid",return_value=123), \
+                 mock.patch.object(M,"backend_identity",return_value=BACKEND), \
+                 mock.patch.object(M,"verified_local",return_value=True), \
+                 mock.patch.object(M,"checked_public",side_effect=[False,True]), \
+                 mock.patch.object(M,"shell") as shell:
+                self.assertEqual(M.verify_current(info),3)
+                receipt=state/"release-checkpoints"/(TARGET+".json")
+                self.assertEqual(json.loads(receipt.read_text())["phase"],"public_unverified")
+                self.assertEqual(M.verify_current(info),0)
+                self.assertEqual(json.loads(receipt.read_text())["phase"],"verified")
+                shell.assert_not_called()
+
+    def test_resume_refuses_uninstalled_target_even_if_previous_receipt_passed(self):
+        info={"target":TARGET,"previous":BACKEND,"backend":BACKEND}
+        with mock.patch.object(M,"checked_public") as public:
+            with self.assertRaisesRegex(M.Blocked,"TARGET_NOT_INSTALLED"):
+                M.verify_current(info)
+            public.assert_not_called()
+
+
+    def test_public_identity_contradiction_cannot_fall_back_to_previous_evidence(self):
+        with mock.patch.object(M,"release_json",return_value={
+                "service":"sterling-web","ready":True,"release_commit":BACKEND}), \
+             mock.patch.object(M,"status") as status:
+            self.assertFalse(M.checked_public(TARGET,M.EXPECTED_HOST))
+            status.assert_not_called()
+
+    def test_public_http_failure_reports_status_and_needs_fresh_exact_evidence(self):
+        error=M.urllib.error.HTTPError(M.EXPECTED_HOST,403,"Forbidden",{},None)
+        fresh={"release_identity_checked_at_ms":int(M.time.time()*1000),
+               "manager_running":True,"gateway_running":True,"backend_ready":True,
+               "public_ready":{"cloudflare":True},"cloudflare_url":M.EXPECTED_HOST,
+               "cloudflare_release_commit":TARGET,"url_consistency":"consistent"}
+        with mock.patch.object(M,"release_json",side_effect=error), \
+             mock.patch.object(M,"status",return_value=fresh):
+            self.assertTrue(M.checked_public(TARGET,M.EXPECTED_HOST))
+            fresh["release_identity_checked_at_ms"]-=60_000
+            self.assertFalse(M.checked_public(TARGET,M.EXPECTED_HOST))
+
+    def test_redirected_signed_probe_is_refused(self):
+        self.assertIsNone(M.NoProbeRedirect().redirect_request(
+            None,None,302,"Found",{},"https://untrusted.invalid"))
+
+    def test_atomic_environment_writer_does_not_follow_destination_symlink(self):
+        with tempfile.TemporaryDirectory() as dirname:
+            root=Path(dirname)
+            original=root/"operator-owned"
+            original.write_bytes(b"preserve")
+            link=root/"env"
+            link.symlink_to(original)
+            M.write_private(link,b"replacement")
+            self.assertFalse(link.is_symlink())
+            self.assertEqual(original.read_bytes(),b"preserve")
+            self.assertEqual(link.read_bytes(),b"replacement")
+            self.assertEqual(link.stat().st_mode & 0o777,0o600)
+
+
 if __name__ == "__main__":
     unittest.main()

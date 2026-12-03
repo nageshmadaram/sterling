@@ -7,13 +7,17 @@ set -Eeuo pipefail
 export GIT_PAGER=cat SYSTEMD_PAGER=cat PAGER=cat
 ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
+umask 077
+source "$ROOT/scripts/web_release_lock.sh"
+sterling_web_release_lock
+export GIT_TERMINAL_PROMPT=0 GIT_OPTIONAL_LOCKS=0
 
 abort() { echo "BLOCKED: $*" >&2; exit 2; }
 [[ "$(git branch --show-current)" == main ]] || abort 'Run on the local main branch'
 git diff --quiet HEAD -- || abort 'Tracked working-tree edits present; preserving them'
 git diff --cached --quiet || abort 'Staged changes present; preserving them'
-[[ "$(systemctl --user show sterling-backend.service -p ActiveState --value 2>/dev/null)" == active ]] || abort 'Backend service inactive'
-[[ "$(systemctl --user show sterling-web.service -p ActiveState --value 2>/dev/null)" == active ]] || abort 'Presentation service inactive'
+[[ "$(timeout 20s systemctl --user show sterling-backend.service -p ActiveState --value 2>/dev/null)" == active ]] || abort 'Backend service inactive'
+[[ "$(timeout 20s systemctl --user show sterling-web.service -p ActiveState --value 2>/dev/null)" == active ]] || abort 'Presentation service inactive'
 
 # Refuse a release when local block/inode capacity is exhausted.
 free_kib="$(df -Pk . | awk 'NR==2 {print $4}')"
@@ -35,7 +39,7 @@ print(sha)
 PY
 )" || abort 'Running backend identity unavailable'
 
-git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
+timeout 90s git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
 target="$(git rev-parse --verify 'refs/remotes/origin/main^{commit}')"
 local_head="$(git rev-parse HEAD)"
 [[ "$target" =~ ^[a-f0-9]{40}$ ]] || abort 'Invalid remote release SHA'
@@ -91,6 +95,10 @@ printf 'Deploying reviewed presentation: %s -> %s (backend stays %s)\n' \
 # Fast-forward updates the two tracked protected-media template files in the
 # checkout. It preserves all untracked runtime files and never restarts services.
 if [[ "$local_head" != "$target" ]]; then
+    index_lock="$(git rev-parse --path-format=absolute --git-path index.lock)"
+    [[ ! -e "$index_lock" && ! -L "$index_lock" ]] ||
+      abort "Git index lock exists: $index_lock; establish ownership before retrying"
+    echo 'Fast-forwarding reviewed source; no backend restart.'
     git merge --ff-only "$target"
 fi
 
@@ -161,13 +169,24 @@ STERLING_DEPLOY_EXPECTED_SHA="$target" \
     bash -c "$(git show "$target:scripts/promote_prebuilt_ui.sh")"
 
 TARGET_SHA="$target" python3 - <<'PY'
-import json, os, urllib.request
+import json, os, urllib.error, urllib.request
 from scripts.release_probe import probe_headers
 for url in ('http://127.0.0.1:5180/__sterling_web_health',
             'https://www.sterlinghq.me/__sterling_web_health'):
     request=urllib.request.Request(url, headers={'User-Agent':'Sterling-Presentation-Release/1', 'Accept':'application/json', **probe_headers(url)})
-    with urllib.request.urlopen(request, timeout=12) as response:
-        status=json.load(response)
+    try:
+        with urllib.request.urlopen(request, timeout=12) as response:
+            status=json.load(response)
+    except urllib.error.HTTPError as exc:
+        raise SystemExit(
+            f"NOT VERIFIED: {url} returned HTTP {exc.code}; "
+            "inspect access policy or origin connectivity before retrying. "
+            "Do not interpret a rejected probe as proof of a bad build."
+        ) from None
+    except (OSError, ValueError, TypeError) as exc:
+        raise SystemExit(
+            f"NOT VERIFIED: {url}: {type(exc).__name__}"
+        ) from None
     published=status.get('release_commit')
     print(f'{url} : {published}')
     if published!=os.environ['TARGET_SHA']:

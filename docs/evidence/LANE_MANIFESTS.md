@@ -17,7 +17,7 @@ evidence and its own verdict, and none of that leaks sideways.
 - `data/manifests/release.json` — the frozen release and all ten identities
 - `data/manifests/strategies/<strategy>__<mode>.json` — one file per lane
 
-Regenerate them with `./sterlingctl freeze`, read them with
+Regenerate them with `./sterlingctl freeze --maintenance` during halted routine maintenance (no full restore), or `./sterlingctl freeze --full-certification` for the explicit go-live workflow. Read them with
 `./sterlingctl manifest`, and check for drift with `./sterlingctl verify`.
 
 These files are **not tracked in git**. They name the commit that is running, so

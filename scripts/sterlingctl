@@ -22,6 +22,11 @@ STERLING_ROOT="${STERLING_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 PYTHON="${STERLING_PYTHON:-$STERLING_ROOT/backend/.venv/bin/python}"
 [ -x "$PYTHON" ] || PYTHON="$(command -v python3)"
 export STERLING_ROOT PYTHON
+export STERLING_CTL_OPERATION="${1:-}"
+case "$STERLING_CTL_OPERATION" in
+  freeze|verify|backup|restore-check|recovery-maintenance-check|recovery-capture|recovery-import|recovery-restore|maintenance-check|maintenance-check-readonly)
+    printf "[sterlingctl %s] loading runtime configuration\n" "$STERLING_CTL_OPERATION" >&2 ;;
+esac
 
 # Load the runtime configuration before supplying CLI defaults. Otherwise these
 # exports override .env and doctor/backup inspect a different database from the
@@ -45,11 +50,25 @@ while IFS= read -r -d '' config_key; do
   fi
 done < <("$PYTHON" - <<'PY'
 import os, sys
-sys.path.insert(0, os.path.join(os.environ['STERLING_ROOT'], 'backend'))
-from app.core.runtime_env import load_sterling_env
-for key in load_sterling_env():
-    sys.stdout.write(key + '\0' + os.environ[key] + '\0')
-sys.stdout.write('__STERLING_CONFIG_LOADED__\0')
+from contextlib import nullcontext
+root = os.environ['STERLING_ROOT']
+sys.path.insert(0, os.path.join(root, 'backend'))
+operation = os.environ.get('STERLING_CTL_OPERATION', '')
+context = nullcontext()
+if operation in {'freeze', 'verify', 'backup', 'restore-check',
+                 'recovery-maintenance-check', 'recovery-capture',
+                 'recovery-import', 'recovery-restore',
+                 'maintenance-check', 'maintenance-check-readonly'}:
+    sys.path.insert(0, os.path.join(root, 'scripts'))
+    from operator_progress import OperationProgress
+    context = OperationProgress(operation, enabled=True).running()
+with context as progress:
+    if progress is not None:
+        progress.phase("loading initial runtime configuration")
+    from app.core.runtime_env import load_sterling_env
+    for key in load_sterling_env():
+        sys.stdout.write(key + '\0' + os.environ[key] + '\0')
+    sys.stdout.write('__STERLING_CONFIG_LOADED__\0')
 PY
 )
 if (( _config_complete != 1 )); then
@@ -99,7 +118,7 @@ Usage: sterlingctl <command>
   restore-check    restore the latest backup in isolation and verify it
   maintenance-check BACKUP RESTORE_DIR   prove a halted maintenance restart is safe
   manifest         show the frozen release identity of all ten lanes
-  freeze           write the release manifest for this build
+  freeze [--maintenance|--full-certification]  write exact release identity (routine default: no full restore)
   verify           compare the frozen manifest against what is running
   report [DATE]    daily evidence completeness report (default: today)
   lanes            the ten lanes and the release originators: state, and whether they may originate
@@ -140,19 +159,35 @@ run_py() {
   # directory as the deployed backend, irrespective of the caller's cwd.
   # Restore cwd before executing the command so relative operator arguments
   # retain their original meaning (e.g. maintenance-check paths).
-  "$PYTHON" -c '
+  "$PYTHON" -u -c '
 import os, sys
 backend = os.path.abspath(os.path.join(os.environ["STERLING_ROOT"], "backend"))
 sys.path.insert(0, backend)
-from app.core.runtime_env import load_sterling_env
-load_sterling_env()
-cwd = os.getcwd()
-try:
-    os.chdir(backend)
-    from app.core.config import settings
-finally:
-    os.chdir(cwd)
-exec(sys.stdin.read())
+from contextlib import nullcontext
+operation = os.environ.get("STERLING_CTL_OPERATION", "")
+context = nullcontext()
+if operation in {
+    "freeze", "verify", "backup", "restore-check",
+    "recovery-maintenance-check", "recovery-capture", "recovery-import",
+    "recovery-restore", "maintenance-check", "maintenance-check-readonly",
+}:
+    sys.path.insert(0, os.path.join(os.environ["STERLING_ROOT"], "scripts"))
+    from operator_progress import OperationProgress
+    context = OperationProgress(operation, enabled=True).running()
+with context as progress:
+    if progress is not None:
+        progress.phase("loading configuration and settings")
+    from app.core.runtime_env import load_sterling_env
+    load_sterling_env()
+    cwd = os.getcwd()
+    try:
+        os.chdir(backend)
+        from app.core.config import settings
+    finally:
+        os.chdir(cwd)
+    if progress is not None:
+        progress.phase("executing command")
+    exec(sys.stdin.read())
 '
 }
 
@@ -719,12 +754,18 @@ scratch = _directory(Path(os.environ["STERLING_RECOVERY_SCRATCH"]))
 password = Path(os.environ["STERLING_RECOVERY_PASSWORD"])
 _disjoint(repo, scratch)
 _encrypted_scratch(scratch)
+progress.phase("acquiring maintenance recovery lock")
 with capture_lock(scratch), TemporaryDirectory(prefix="maintenance-", dir=scratch) as work:
+    progress.phase("materializing and proving exact recovery snapshot")
     result = materialize_snapshot(os.environ["STERLING_RECOVERY_ID"], repo, Path(work), password)
     with TemporaryDirectory(prefix="proof-", dir=work) as destination:
-        verdict = check(Path(result["backup"]), Path(destination))
-    print(json.dumps(verdict, indent=2))
-    sys.exit(0 if verdict["maintenance_restart_allowed"] else 1)
+        verdict = check(Path(result["backup"]), Path(destination), progress=progress.phase)
+        progress.phase("cleaning isolated rollback proof")
+    progress.phase("cleaning isolated recovery materialization")
+# Report authorization only after all temporary cleanup and lock release.
+progress.phase("returning maintenance verdict")
+print(json.dumps(verdict, indent=2))
+sys.exit(0 if verdict["maintenance_restart_allowed"] else 1)
 PY
     ;;
 
@@ -762,17 +803,17 @@ import sys
 from pathlib import Path
 from app.core.recovery_store import capture_snapshot, import_snapshot
 
-def progress(message):
-    print(message, file=sys.stderr, flush=True)
+def recovery_progress(message):
+    progress.phase(message)
 
 repo = Path(os.environ["STERLING_RECOVERY_REPO"])
 scratch = Path(os.environ["STERLING_RECOVERY_SCRATCH"])
 password = Path(os.environ["STERLING_RECOVERY_PASSWORD"])
 source = os.environ["STERLING_IMPORT_SOURCE"]
 if source:
-    result = import_snapshot(Path(source), repo, scratch, password, progress=progress)
+    result = import_snapshot(Path(source), repo, scratch, password, progress=recovery_progress)
 else:
-    result = capture_snapshot(repo, scratch, password, progress=progress)
+    result = capture_snapshot(repo, scratch, password, progress=recovery_progress)
 print(json.dumps(result, indent=2))
 PY
     ;;
@@ -788,8 +829,7 @@ from app.core.recovery_store import configured_recovery, capture_snapshot
 recovery = configured_recovery()
 if recovery is not None:
     import json
-    result = capture_snapshot(*recovery, progress=lambda message: print(
-        message, file=sys.stderr, flush=True))
+    result = capture_snapshot(*recovery, progress=progress.phase)
     print("recovery " + result["snapshot_id"])
     print(json.dumps(result, indent=2))
     # Deliberately do not print a fictitious full-backup directory.
@@ -915,7 +955,11 @@ PY
     ;;
 
   freeze)
-    run_py <<'PY'
+    if [[ $# -gt 2 || ( "${2:-}" != "" && "${2:-}" != --maintenance && "${2:-}" != --full-certification ) ]]; then
+      echo 'usage: sterlingctl freeze [--maintenance|--full-certification]' >&2
+      exit 64
+    fi
+    STERLING_FREEZE_MODE="${2:---maintenance}" run_py <<'PY'
 import os
 import sys
 
@@ -933,6 +977,7 @@ from app.services.release_certification import (
 )
 from app.services.exposure_snapshot import exposure_snapshot
 
+progress.phase("checking runtime SHA, clean tree and immutable tag")
 tag = (os.environ.get("STERLING_RELEASE_TAG") or "").strip()
 sha = runtime_sha()
 if not tag:
@@ -952,37 +997,65 @@ if release_tag_points_at(tag, sha) is not True:
 # Freeze is a release-critical one-shot action, not a dashboard poll. Ask the
 # broker NOW and bind that exact observation to the certification report; a
 # 59-second-old cached "flat" account is not enough to freeze a release.
-fresh_exposure = exposure_snapshot(include_broker=True)
-report = certification_report(
-    sha=sha,
-    tag=tag,
-    exposure_snapshot_value=fresh_exposure,
-)
-# Release certification is waived for this release, so the pre-freeze gates are
-# advisory: the tag and the clean-tree checks above are what freeze insists on
-# (they are what makes the manifest name an exact build). Gates that are not
-# PASS are listed, never blocking.
-from app.core.waivers import WAIVER_NOTE
+mode = os.environ["STERLING_FREEZE_MODE"]
+progress.phase("reading current local and broker exposure")
+if mode == "--maintenance":
+    import json
+    from urllib.request import urlopen
+    from app.services import db
+    from app.services.exchanges.kite import accounts
+    from app.services.live_runtime import _safe_mode_service
+    # Identity freeze only, not restart authorization. No database migrations.
+    with urlopen("http://127.0.0.1:8000/api/v1/health/live", timeout=10) as response:
+        health = json.load(response)
+    if health.get("alive") is not True or health.get("backend_sha") != sha:
+        sys.exit("BLOCKED: running backend does not match freeze source")
+    db.begin_maintenance_inspection()
+    accounts.bootstrap()
+    fresh_exposure = exposure_snapshot(include_broker=True)
+    control = db.get_execution_control(uid="default", account_id="default")
+    external = fresh_exposure.external
+    if (fresh_exposure.total != 0 or external is None
+            or external.readable is not True or not external.accounts
+            or external.automation or external.owned_automation
+            or control.get("initialized") != 1
+            or control.get("operator_state") != "HALTED"
+            or _safe_mode_service().read().active is not True):
+        sys.exit("BLOCKED: routine freeze requires known flat broker inventory, initialized HALT and SAFE_MODE")
+    print("ROUTINE MAINTENANCE IDENTITY ONLY; RELEASE CERTIFICATION NOT_RUN")
+else:
+    # Explicit certification path retains the original full restore gate.
+    fresh_exposure = exposure_snapshot(include_broker=True)
+    progress.phase("evaluating full release certification (explicit request)")
+    report = certification_report(sha=sha, tag=tag, exposure_snapshot_value=fresh_exposure)
+    from app.core.waivers import WAIVER_NOTE
+    advisory = pre_freeze_blockers(report)
+    if advisory:
+        print(f"waived pre-freeze release gates ({WAIVER_NOTE}):")
+        for gate in advisory:
+            print(f"  {gate.key:<24}{gate.status:<10}{gate.detail}")
+        print()
 
-advisory = pre_freeze_blockers(report)
-if advisory:
-    print(f"waived pre-freeze release gates ({WAIVER_NOTE}):")
-    for gate in advisory:
-        print(f"  {gate.key:<24}{gate.status:<10}{gate.detail}")
-    print()
-
+progress.phase("building release and lane identities")
 manifest = build_release_manifest(sha=sha, tag=tag)
+progress.phase("writing frozen release and lane manifests")
 path = write_manifest(manifest=manifest)
+progress.phase("rendering completed manifest")
 print(render_manifest(manifest))
 print()
 print(f"written to {path}")
 print()
-print("Next: take a fresh POST-FREEZE backup, prove it restores, then verify:")
-print("  sterlingctl backup")
-print("  sterlingctl restore-check")
-print("  sterlingctl verify")
-print("  sterlingctl certify     (advisory: waived for this release)")
-print("Push the already-created immutable tag once backup, restore-check and verify pass.")
+if mode == "--maintenance":
+    print("Next: sterlingctl verify")
+    print("No automatic post-freeze capture or full restore. New-release recovery: separate scheduled or explicit workflow.")
+    print("This freeze does not authorize restart or live entry; certification NOT_RUN.")
+else:
+    print("Full certification workflow: establish exact target recovery and full certification separately.")
+    print("  sterlingctl backup")
+    print("  sterlingctl restore-check")
+    print("  sterlingctl verify")
+    print("  sterlingctl certify")
+    print("Push the already-created immutable tag once backup, restore-check and verify pass.")
 PY
     ;;
   verify)
@@ -996,6 +1069,7 @@ if stored is None:
     print("No frozen release manifest to verify. Run `sterlingctl freeze`.")
     sys.exit(2)
 
+progress.phase("comparing frozen release and lane identities")
 verdict, lane_file_drift = verify_frozen_manifest(stored)
 if verdict.matches and not lane_file_drift:
     print("Release identity and all frozen lane manifest files match.")

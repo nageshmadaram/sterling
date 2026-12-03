@@ -157,7 +157,7 @@ Track receipt references and unresolved checks at
       freeze resolves to the same backend, checkout and gateway commit
       established in A5. Confirm the working tree is clean, create an
       **immutable local Git tag on that exact SHA**, and set
-      `STERLING_RELEASE_TAG` to that tag. `scripts/sterlingctl freeze`
+      `STERLING_RELEASE_TAG` to that tag. `scripts/sterlingctl freeze --full-certification`
       refuses a missing/mismatched tag or dirty tree; it also requests a
       **fresh broker exposure snapshot**. Independently verify a broker-flat
       account with zero pending orders before freezing. If exposure is

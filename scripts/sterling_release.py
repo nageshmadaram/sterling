@@ -5,6 +5,7 @@ Commands:
   plan    Fetch Git ref and compare source/runtime; no service or publication changes.
   deploy  Stage if necessary, select a publisher ref and verify local + public identity.
   status  Show observed state; no publication side effects.
+  verify  Recheck an already published exact SHA; no restart or rebuild.
 
 This runs on the self-hosted Ubuntu operator computer, never inside an API
 request, browser, GitHub CI runner or the broker execution engine.
@@ -12,7 +13,6 @@ request, browser, GitHub CI runner or the broker execution engine.
 from __future__ import annotations
 
 import argparse
-import fcntl
 import json
 import os
 from pathlib import Path
@@ -28,6 +28,8 @@ from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from scripts.release_checkpoint import record, web_release_lock
+from scripts.operator_progress import OperationProgress
 STATE = ROOT / ".runtime/stack"
 ENV = ROOT / "backend/.env"
 EXPECTED_HOST = "https://www.sterlinghq.me"
@@ -63,10 +65,16 @@ def require(condition: bool, reason: str) -> None:
 
 
 def shell(*argv: str, timeout: int = 20, check: bool = True) -> str:
-    p = subprocess.run(argv, cwd=ROOT, capture_output=True, text=True,
-                       timeout=timeout, check=False)
+    name = Path(argv[0]).name
+    try:
+        p = subprocess.run(argv, cwd=ROOT, capture_output=True, text=True,
+                           env={**os.environ, "GIT_TERMINAL_PROMPT": "0",
+                                "GIT_OPTIONAL_LOCKS": "0"},
+                           timeout=timeout, check=False)
+    except subprocess.TimeoutExpired:
+        raise Blocked(f"{name}: deadline exceeded ({timeout}s); inspect active process before retrying") from None
     if check and p.returncode:
-        raise Blocked("Command unavailable or failed: " + Path(argv[0]).name)
+        raise Blocked(f"{name}: command failed (exit {p.returncode})")
     return p.stdout.strip()
 
 
@@ -115,8 +123,9 @@ def backend_identity() -> str:
     with opener.open(request, timeout=6) as response:
         raw = json.load(response)
     value = raw.get("backend_sha") if isinstance(raw, dict) else None
-    require(isinstance(value, str) and bool(SHA.fullmatch(value)),
-            "Cannot verify exact running backend identity")
+    require(isinstance(raw, dict) and raw.get("alive") is True
+            and isinstance(value, str) and bool(SHA.fullmatch(value)),
+            "Cannot verify healthy exact running backend identity")
     return value
 
 
@@ -242,8 +251,10 @@ def stage(sha: str, ref: str) -> None:
         require(git("hash-object", str(script)) == blob,
                 "Staging helper blob failed identity verification")
         try:
-            result = shell(sys.executable, str(script), sha, ref, timeout=1100)
-            print(result)
+            with OperationProgress("web-stage", enabled=True).running() as progress:
+                progress.phase("building immutable frontend; inspect isolated-stage-build.log")
+                result = shell(sys.executable, str(script), sha, ref, timeout=1100)
+            print(result, flush=True)
         except Blocked:
             raise Blocked("STAGE_FAILED: inspect .runtime/stack/isolated-stage-build.log") from None
     finally:
@@ -273,29 +284,54 @@ def optional_ci(sha: str, policy: str) -> str:
     return f"{len(rows)} GitHub checks completed successfully (test execution separate)"
 
 
+class NoProbeRedirect(urllib.request.HTTPRedirectHandler):
+    """Never forward a signed release proof to a redirected origin."""
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+def release_json(url: str, timeout: int) -> dict:
+    from scripts.release_probe import probe_headers
+    req = urllib.request.Request(url, headers={
+        "Accept": "application/json", **probe_headers(url)
+    })
+    opener = urllib.request.build_opener(
+        urllib.request.ProxyHandler({}), NoProbeRedirect()
+    )
+    with opener.open(req, timeout=timeout) as response:
+        raw = response.read(65537)
+        if response.status != 200 or len(raw) > 65536:
+            raise ValueError("Untrusted release probe response")
+        data = json.loads(raw)
+    if not isinstance(data, dict):
+        raise ValueError("Release probe returned non-object JSON")
+    return data
+
+
 def checked_public(sha: str, origin: str) -> bool:
-    # Direct signed remote proof first. A Cloudflare challenge or edge policy
-    # may reject the operator's probe even while the supervised signed probe
-    # has freshly verified the exact public build. Accept only that fresh
-    # supervisor evidence as an alternate authority, never plain HTTP 200.
+    # Fresh signed remote proof first. Only unavailable probes may use the
+    # existing fresh supervisor evidence; a contradictory HTTP 200 must
+    # never be overridden by a remembered observation.
     try:
-        from scripts.release_probe import probe_headers
-        url = origin + "/__sterling_web_health"
-        req = urllib.request.Request(url, headers={
-            "Accept": "application/json", **probe_headers(url)
-        })
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        with opener.open(req, timeout=8) as response:
-            data = json.load(response)
-        if data.get("service") == "sterling-web" and data.get("ready") is True and data.get("release_commit") == sha:
-            return True
-    except (OSError, ValueError, TypeError, urllib.error.URLError):
-        pass
+        data = release_json(origin + "/__sterling_web_health", 8)
+        matches = (data.get("service") == "sterling-web"
+                   and data.get("ready") is True
+                   and data.get("release_commit") == sha)
+        if not matches:
+            print("PUBLIC_IDENTITY_MISMATCH: signed response did not match target",
+                  file=sys.stderr, flush=True)
+        return matches
+    except urllib.error.HTTPError as exc:
+        print(f"Public release probe: HTTP {exc.code}", file=sys.stderr, flush=True)
+        exc.close()
+    except (OSError, ValueError, TypeError) as exc:
+        print(f"Public release probe unavailable: {type(exc).__name__}",
+              file=sys.stderr, flush=True)
     try:
         seen = status()
         stamp = seen.get("release_identity_checked_at_ms")
         recent = (type(stamp) is int and 0 <= int(time.time()*1000)-stamp <= 30_000)
-        return bool(
+        verified = bool(
             recent and seen.get("manager_running") is True
             and seen.get("gateway_running") is True
             and seen.get("backend_ready") is True
@@ -304,20 +340,19 @@ def checked_public(sha: str, origin: str) -> bool:
             and seen.get("cloudflare_release_commit") == sha
             and seen.get("url_consistency") == "consistent"
         )
+        if verified:
+            print("Public identity verified by fresh supervisor evidence",
+                  flush=True)
+        return verified
     except (OSError, ValueError, TypeError, Blocked):
         return False
 
 
 def verified_local(sha: str) -> bool:
     try:
-        from scripts.release_probe import probe_headers
-        url = "http://127.0.0.1:5180/__sterling_web_health"
-        req = urllib.request.Request(url, headers=probe_headers(url))
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        with opener.open(req, timeout=4) as response:
-            data = json.load(response)
+        data = release_json("http://127.0.0.1:5180/__sterling_web_health", 4)
         return data.get("service") == "sterling-web" and data.get("ready") is True and data.get("release_commit") == sha
-    except (OSError, ValueError, TypeError, urllib.error.URLError):
+    except (OSError, ValueError, TypeError):
         return False
 
 
@@ -342,8 +377,49 @@ def save_env(ref: str, auto: bool, notify: bool, target: Path) -> None:
     for key, value in overrides.items():
         if key not in seen:
             out.append(f"{key}={value}\n")
-    target.write_text("".join(out))
-    os.chmod(target, 0o600)
+    write_private(target, "".join(out).encode())
+
+
+def write_private(path: Path, payload: bytes) -> None:
+    fd, name = tempfile.mkstemp(prefix=".release-config-", dir=path.parent)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(payload)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(name, path)
+    finally:
+        if os.path.exists(name):
+            os.unlink(name)
+
+
+def checkpoint(info: dict, phase: str) -> None:
+    path = record(STATE, info["target"], info["backend"], phase)
+    print(f"Release phase: {phase} | evidence={path}", flush=True)
+
+
+def verify_current(info: dict) -> int:
+    """Resume verification without repeating any publication or service restart."""
+    sha = info["target"]
+    require(info["previous"] == sha and staged_valid(sha),
+            "TARGET_NOT_INSTALLED: run the normal reviewed deployment")
+    require(service_pid("sterling-backend.service") == info["backend_pid"],
+            "Backend supervisor changed during verification")
+    require(backend_identity() == info["backend"], "Backend identity changed")
+    require(verified_local(sha), "Local release identity unverified")
+    checkpoint(info, "local_verified")
+    public_ok = checked_public(sha, info["origin"])
+    require(service_pid("sterling-backend.service") == info["backend_pid"]
+            and backend_identity() == info["backend"],
+            "Backend identity changed during public verification")
+    require(verified_local(sha), "Local identity changed during public verification")
+    checkpoint(info, "verified" if public_ok else "public_unverified")
+    if not public_ok:
+        print("PUBLIC_VERIFICATION_REQUIRED: local release retained; rerun verify only",
+              file=sys.stderr)
+        return 3
+    print("VERIFIED: exact local/public release; no service changes", flush=True)
+    return 0
 
 
 def deploy(info: dict, public: str, auto: bool, notify: bool) -> int:
@@ -352,19 +428,26 @@ def deploy(info: dict, public: str, auto: bool, notify: bool) -> int:
     backup = Path(tempfile.mkdtemp(prefix=".release-v2-", dir=STATE))
     os.chmod(backup, 0o700)
     backup_env = backup / "backend.env"
-    shutil.copy2(ENV, backup_env)
+    write_private(backup_env, ENV.read_bytes())
     was_activated = False
+    installed_env = None
     try:
-        temp_env = ENV.parent / (".release-v2-" + str(os.getpid()) + ".tmp")
-        try:
-            save_env(ref, auto, notify, temp_env)
-            os.replace(temp_env, ENV)
-        finally:
-            temp_env.unlink(missing_ok=True)
+        checkpoint(info, "activating")
+        # A private atomic replacement, never a world-readable temporary
+        # copy of broker credentials. Preserve concurrent operator edits.
+        require(ENV.read_bytes() == backup_env.read_bytes(),
+                "Environment changed before publisher activation")
+        save_env(ref, auto, notify, ENV)
+        installed_env = ENV.read_bytes()
         was_activated = True
+        print("Restarting web supervisor only", flush=True)
         shell("systemctl", "--user", "restart", "sterling-web.service", timeout=30)
         local_ok = False
-        for _ in range(35):
+        deadline = time.monotonic() + 300
+        attempt = 0
+        while time.monotonic() < deadline and attempt < 35:
+            attempt += 1
+            print(f"Web readiness check {attempt}/35", flush=True)
             require(service_pid("sterling-backend.service") == before_pid,
                     "Backend PID changed; inspect broker recovery separately")
             latest = status()
@@ -382,7 +465,13 @@ def deploy(info: dict, public: str, auto: bool, notify: bool) -> int:
                 break
             time.sleep(2)
         require(local_ok, "LOCAL_PUBLICATION_FAILED")
+        checkpoint(info, "local_verified")
+        print("Checking public release identity", flush=True)
         public_ok = checked_public(sha, info["origin"])
+        require(service_pid("sterling-backend.service") == before_pid,
+                "Backend supervisor changed during public verification")
+        require(verified_local(sha), "Local identity changed during public verification")
+        checkpoint(info, "verified" if public_ok else "public_unverified")
         # After local publication is verified, a Cloudflare proxy error is a
         # distinct partial outcome, never a reason to roll back a working UI.
         # The operator can retry a read-only public check later.
@@ -415,18 +504,23 @@ def deploy(info: dict, public: str, auto: bool, notify: bool) -> int:
                 print("TARGET_UI_INSTALLED: retaining publisher for operator inspection", file=sys.stderr)
             else:
                 print("Local publication failed: restoring prior publisher configuration", file=sys.stderr)
-                shutil.copy2(backup_env, ENV)
-                try:
-                    shell("systemctl", "--user", "restart", "sterling-web.service", timeout=30)
-                except Exception:
-                    print("Web-only config recovery needs inspection", file=sys.stderr)
+                if (installed_env is not None and not ENV.is_symlink()
+                        and ENV.read_bytes() == installed_env):
+                    write_private(ENV, backup_env.read_bytes())
+                    try:
+                        shell("systemctl", "--user", "restart", "sterling-web.service", timeout=30)
+                    except Exception:
+                        print("Web-only config recovery needs inspection", file=sys.stderr)
+                else:
+                    print("Environment changed; refusing automatic rollback of operator edits",
+                          file=sys.stderr)
         print(f"Recovery evidence retained: {backup}", file=sys.stderr)
         raise
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("status", "plan", "deploy"))
+    parser.add_argument("command", choices=("status", "plan", "deploy", "verify"))
     parser.add_argument("--ref", default="origin/main")
     parser.add_argument("--sha", help="Expected immutable target SHA; refuses moved refs")
     parser.add_argument("--ci", choices=("advisory", "required"), default="advisory")
@@ -443,6 +537,12 @@ def main() -> int:
                   "local_release_commit", "cloudflare_release_commit"):
             print(f"{k}: {s.get(k)}")
         return 0
+    if args.command == "verify":
+        require(bool(args.sha and SHA.fullmatch(args.sha)),
+                "Verification requires an explicit immutable --sha")
+        with web_release_lock(STATE):
+            info = preflight(args.ref, args.sha, update=False)
+            return verify_current(info)
     require(args.updates != "auto" or args.ref == "origin/main",
             "Auto-follow is allowed only for origin/main")
     require(args.command != "deploy" or args.yes,
@@ -467,12 +567,13 @@ def main() -> int:
         }, indent=2))
         return 0
     require(STATE.is_dir(), "Host release manager is unavailable")
-    with (STATE / "release-v2.lock").open("a+b") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    with web_release_lock(STATE):
         info = preflight(args.ref, args.sha, update=True)
         print("Target:", info["target"], "Running backend:", info["backend"])
-        print(optional_ci(info["target"], args.ci))
+        checkpoint(info, "preflight")
+        print(optional_ci(info["target"], args.ci), flush=True)
         stage(info["target"], args.ref)
+        checkpoint(info, "staged")
         return deploy(info, args.public, args.updates == "auto", args.notify == "on")
 
 

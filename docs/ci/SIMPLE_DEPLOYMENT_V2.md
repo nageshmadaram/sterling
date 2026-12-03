@@ -45,6 +45,10 @@ The user can modify operational preferences, not GitHub branch protection or
 live-trading approvals. Advisory CI never means tests passed. Production backend
 rollouts still require their own approval, recovery and risk procedure.
 
+## Routine recovery policy
+
+The project-wide [routine recovery policy](../operations/ROUTINE_DEPLOYMENT_RECOVERY.md) forbids automatic backup, full restore or certification solely for compatible presentation publication. Preserve backend PID and existing safety controls. Coordinated backend updates need an explicit reviewed maintenance scope; a routine identity freeze is not restart authorization. The full recovery and go-live commands remain separate.
+
 ## Unconditional invariants
 
 - Verified host services and backend process identity.
@@ -99,3 +103,47 @@ rollouts still require their own approval, recovery and risk procedure.
 
 This PR changes source only. No running Ubuntu process, broker, GitHub
 merge, deployment or production approval was executed in this change session.
+
+
+## Recovery after a failed public verification
+
+Do not repeat a successful build or restart merely because an HTTP client was
+denied by Cloudflare. Use the installed release's exact SHA:
+
+    python3 scripts/sterling_release.py verify --ref origin/main --sha FULL_SHA
+
+This verifies the current immutable pointer, local gateway, running backend
+identity and public route. It never activates a service. Exit 3 means the
+local release was verified but public verification remains incomplete; exit 2
+means a required check failed. Re-run verification only after the reported
+condition is resolved. A contradictory public SHA is a failure, not a cached
+success. Signed canonical launcher headers are restricted to release probes;
+this does not weaken gateway authentication or authorize broker execution.
+
+Presentation deployment records the observed phase in
+`.runtime/stack/release-checkpoints/<SHA>.json`. These are atomic diagnostic
+receipts, not permission to skip fresh identity or maintenance checks. The
+web deployment CLI and the legacy presentation entrypoints share
+`.runtime/stack/release-v2.lock`, refusing concurrent attempts rather than
+waiting. Do not delete a lock file to defeat an active flock.
+
+The reviewed web activation uses a single stable managed systemd override
+slot, preserves known startup flags, and checks effective loaded ExecStart
+before restarting the web service. Unknown higher-priority or operator-owned
+overrides block activation. Older storage/network drop-ins are intentionally
+preserved; host-wide consolidation requires a separate inventory and rehearsal.
+
+Offline validation of an exact operations candidate:
+
+    bash scripts/verify_release_ops_candidate.sh FULL_SHA
+
+The validator archives only committed operator source and targeted tests into
+private temporary storage, checks shell/Python syntax, runs offline tests and
+verifies the generated-manager ignore rule. It never starts services or reads
+production credentials. Full coordinated backend deployment, recovery mirror
+independence and real host activation remain separate acceptance scopes.
+
+Heartbeat messages mean a process is still emitting diagnostics, not that
+storage is advancing. A Linux uninterruptible I/O wait cannot be made reliably
+terminable by a userspace timeout. Do not clear safety state or retry a capture
+while another operation may still own it.

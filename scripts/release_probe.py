@@ -36,4 +36,11 @@ def probe_headers(url: str) -> dict[str, str]:
         os.close(fd)
     timestamp = str(int(time.time()))
     digest = hmac.new(bytes.fromhex(key_hex), f'{timestamp}\nGET\n{pathname}'.encode(), hashlib.sha256).hexdigest()
-    return {'X-Sterling-Release-Probe': f'{timestamp}.{digest}'}
+    # Match the deployed supervisor's authenticated read-only probe. Generic
+    # urllib fingerprints can be rejected by Cloudflare before reaching the
+    # origin (observed HTTP 403 / 1010). This does not relax HMAC validation.
+    return {
+        'User-Agent': 'Sterling-Launcher/1',
+        'x-sterling-launcher': '1',
+        'X-Sterling-Release-Probe': f'{timestamp}.{digest}',
+    }

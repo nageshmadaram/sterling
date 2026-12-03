@@ -6,6 +6,10 @@ set -Eeuo pipefail
 ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
 umask 077
+source "$ROOT/scripts/web_release_lock.sh"
+sterling_web_release_lock
+export GIT_TERMINAL_PROMPT=0 GIT_OPTIONAL_LOCKS=0
+umask 077
 
 [[ -f scripts/sterling_stack.py && -f sterling.sh ]] || {
   echo "BLOCKED: Not the Sterling checkout" >&2
@@ -22,7 +26,7 @@ free_kib="$(df -Pk . | awk 'NR==2 {print $4}')"
   exit 2
 }
 
-git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
+timeout 90s git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
 target="$(git rev-parse --verify 'refs/remotes/origin/main^{commit}')"
 [[ "$target" =~ ^[a-f0-9]{40}$ ]] || {
   echo "BLOCKED: Remote main identity is invalid" >&2
