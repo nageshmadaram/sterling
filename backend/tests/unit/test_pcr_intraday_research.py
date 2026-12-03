@@ -121,3 +121,58 @@ def test_replay_arguments_cannot_override_decision():
         experiment(frames,mode="continuation",expiry=EXP,rules=RULES,
                    market_context=MARKET,session_allowed=lambda t,e:True,
                    replay_rules={**REPLAY,"decision_available_ms":T-1})
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode",["continuation","breakout","reversal"])
+async def test_contextual_intraday_publication_is_decision_only(monkeypatch,tmp_path,mode):
+
+    from app.services import db,research_workspace as store,pcr_opportunity_ledger as ledger
+    from app.services.pcr_contextual_publication import evaluate_and_publish
+    from app.engines.pcr.recorder import Receipt
+    monkeypatch.setattr(db,"_DB_PATH",str(tmp_path/"contextual.db"))
+    monkeypatch.setattr(db,"_available",True)
+    async def allow(*args):
+        return True
+
+    data=sample((100,98,100)) if mode=="reversal" else sample()
+    market=replace(MARKET,vwap=99,regime="range") if mode=="reversal" else MARKET
+    for f in data:
+        a=f["asof_ms"]+100
+        monkeypatch.setattr(store.time,"time",lambda:a/1000+1)
+        store.archive("u","a",f,receipt=Receipt(a-100,a-50,a))
+    async def load(*args):
+        return {"market_context":market}
+    kw=dict(underlying="NIFTY",exchange="NFO",expiry_date=EXP,mode=mode,start_ms=T,end_ms=T+2000,
+            authorize=allow,load_context=load,rules=RULES,session_allowed=lambda t,e:True)
+    saved=await evaluate_and_publish("u","a",**kw)
+    assert saved["reply"]["result"]["status"]=="candidate",saved
+    assert saved["reply"]["result"]["outcome"] is None
+    assert saved["subtype"]=="context_"+mode
+    async def deny(*args):
+        return False
+    with pytest.raises(store.ResearchError,match="authorization"):
+        await evaluate_and_publish("u","a",**{**kw,"authorize":deny})
+    assert len(ledger.index("u","a")["rows"])==1
+
+@pytest.mark.asyncio
+async def test_contextual_legacy_receipts_remain_wait(monkeypatch,tmp_path):
+
+    from app.services import db,research_workspace as store,pcr_opportunity_ledger as ledger
+    from app.services.pcr_contextual_publication import evaluate_and_publish
+    from app.engines.pcr.recorder import Receipt
+    monkeypatch.setattr(db,"_DB_PATH",str(tmp_path/"contextual.db"))
+    monkeypatch.setattr(db,"_available",True)
+    async def allow(*args):
+        return True
+
+    for f in sample():
+        store.archive("u","a",f)
+    async def load(*args):
+        raise AssertionError("Missing receipts must block context loading")
+    saved=await evaluate_and_publish("u","a",underlying="NIFTY",exchange="NFO",expiry_date=EXP,
+        mode="breakout",start_ms=T,end_ms=T+2000,authorize=allow,load_context=load,rules=RULES,
+        session_allowed=lambda t,e:True)
+    assert saved["reply"]["result"]["status"]=="wait"
+    assert saved["reply"]["result"]["reason"]=="Stored decision availability evidence missing"
+    assert saved["reply"]["result"]["outcome"] is None
