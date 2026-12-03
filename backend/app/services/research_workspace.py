@@ -312,3 +312,17 @@ def screen(owner,account):
         s=json.loads(row['payload'])
         result.append({'id':row['id'],'underlying':s['underlying'],'exchange':s['exchange'],'asof_ms':s['asof_ms'],'spot':s['spot'],'expiries':[{'expiry':e['expiry'],'call_oi':e['call_oi'],'put_oi':e['put_oi'],'pcr':e['pcr']} for e in s['expiries']]})
     return {'account_id':account,'coverage':'latest_saved_chain_per_underlying_and_venue_only','limit':200,'truncated':len(records)>200,'rows':result}
+
+
+def find_many(owner, account, identities):
+    """Bounded same-account read; preserve requested order, never sort away errors."""
+    if not 3 <= len(identities) <= 120 or len(set(identities)) != len(identities):
+        raise ResearchError("Invalid bounded snapshot sequence")
+    placeholders = ",".join("?" for _ in identities)
+    with connection() as conn:
+        rows = conn.execute("SELECT id,payload FROM research_snapshots WHERE owner=? AND account=? AND id IN ("+placeholders+")",
+                            [owner,account,*identities]).fetchall()
+    if len(rows)!=len(identities):
+        raise ResearchError("One or more observations unavailable to this research account")
+    by_id={r["id"]:json.loads(r["payload"]) for r in rows}
+    return [by_id[i] for i in identities]
