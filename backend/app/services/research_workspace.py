@@ -15,6 +15,7 @@ from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 
 from app.services import db
+from app.engines.pcr import recorder
 from app.engines.pcr.archive_evidence import quote_evidence, quote_time, quote_ohlc
 
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -222,6 +223,7 @@ def connection():
             if "exchange" not in {row[1] for row in conn.execute("PRAGMA table_info(research_snapshots)")}:
                 conn.execute("ALTER TABLE research_snapshots ADD COLUMN exchange TEXT")
             conn.execute("CREATE INDEX IF NOT EXISTS research_snapshot_scope ON research_snapshots(owner,account,symbol,asof)")
+            recorder.prepare(conn)
             # Schema changes precede the explicit write lock; all subsequent mutations are atomic.
             conn.commit()
             conn.execute("BEGIN IMMEDIATE")
@@ -230,24 +232,92 @@ def connection():
         raise ResearchUnavailable("Research storage unavailable; no save was performed") from None
 
 
-def archive(owner, account, snapshot, *, guard=None):
-    raw = json.dumps(snapshot, sort_keys=True, allow_nan=False, separators=(",", ":"))
-    if len(raw.encode()) > 500000:
-        raise ResearchError("Research snapshot exceeds the supported storage size")
-    identity = hashlib.sha256(raw.encode()).hexdigest()
+def _archive_usage(conn, owner, account):
+    count, account_bytes = conn.execute(
+        "SELECT COUNT(*),COALESCE(SUM(LENGTH(CAST(payload AS BLOB))),0) FROM research_snapshots WHERE owner=? AND account=?",
+        (owner,account),
+    ).fetchone()
+    total_bytes = conn.execute(
+        "SELECT COALESCE(SUM(LENGTH(CAST(payload AS BLOB))),0) FROM research_snapshots"
+    ).fetchone()[0]
+    return count, account_bytes, total_bytes
+
+
+def _require_capacity(conn, owner, account, payload_bytes=0):
+    count, account_bytes, total_bytes = _archive_usage(conn,owner,account)
+    if count >= MAX_SNAPSHOTS:
+        raise ResearchError("Research archive quota reached; export and manage stored history before capturing more")
+    if (total_bytes + payload_bytes > MAX_ARCHIVE_BYTES
+            or account_bytes + payload_bytes > MAX_ACCOUNT_ARCHIVE_BYTES
+            or (not payload_bytes and (total_bytes >= MAX_ARCHIVE_BYTES
+                                       or account_bytes >= MAX_ACCOUNT_ARCHIVE_BYTES))):
+        raise ResearchError("Research archive size limit reached; no existing observations were removed")
+
+
+def begin_record(owner, account):
     with connection() as conn:
+        _require_capacity(conn,owner,account)
+        return recorder.reserve(conn,owner,account,int(time.time()*1000))
+
+
+def cancel_record(owner, account, token):
+    with connection() as conn:
+        recorder.release(conn,owner,account,token)
+
+
+def recording_status(owner, account):
+    with connection() as conn:
+        count, used, total = _archive_usage(conn,owner,account)
+        return {**recorder.status(conn,owner,account,int(time.time()*1000)),
+                "account_id":account,"snapshot_count":count,
+                "account_payload_bytes":used,"account_payload_limit":MAX_ACCOUNT_ARCHIVE_BYTES,
+                "account_record_limit":MAX_SNAPSHOTS,
+                "archive_capacity_available":count < MAX_SNAPSHOTS and used < MAX_ACCOUNT_ARCHIVE_BYTES and total < MAX_ARCHIVE_BYTES,
+                "payload_bytes_only":True}
+
+
+def capture_receipt(owner, account, identity):
+    with connection() as conn:
+        if not conn.execute("SELECT 1 FROM research_snapshots WHERE owner=? AND account=? AND id=?",
+                            (owner,account,identity)).fetchone():
+            raise ResearchError("Observation is unavailable to this research account")
+        return recorder.get_receipt(conn,owner,account,identity)
+
+
+def archive(owner, account, snapshot, *, guard=None, receipt=None, lease=None):
+    raw = json.dumps(snapshot, sort_keys=True, allow_nan=False, separators=(",", ":"))
+    payload_bytes = len(raw.encode("utf-8"))
+    if payload_bytes > 500000:
+        raise ResearchError("Research snapshot exceeds the supported storage size")
+    if lease is not None and receipt is None:
+        raise ResearchError("Recorder requires server receipt evidence")
+    identity = hashlib.sha256(raw.encode("utf-8")).hexdigest()
+    with connection() as conn:
+        now = int(time.time()*1000)
         if guard is not None:
             guard(conn)
-        if conn.execute("SELECT 1 FROM research_snapshots WHERE owner=? AND account=? AND id=?", (owner, account, identity)).fetchone():
-            return {"id": identity, **snapshot}
-        if conn.execute("SELECT COUNT(*) FROM research_snapshots WHERE owner=? AND account=?", (owner, account)).fetchone()[0] >= MAX_SNAPSHOTS:
-            raise ResearchError("Research archive quota reached; export and manage stored history before capturing more")
-        total_bytes = conn.execute("SELECT COALESCE(SUM(LENGTH(payload)),0) FROM research_snapshots").fetchone()[0]
-        account_bytes = conn.execute("SELECT COALESCE(SUM(LENGTH(payload)),0) FROM research_snapshots WHERE owner=? AND account=?", (owner, account)).fetchone()[0]
-        if total_bytes + len(raw) > MAX_ARCHIVE_BYTES or account_bytes + len(raw) > MAX_ACCOUNT_ARCHIVE_BYTES:
-            raise ResearchError("Research archive size limit reached; no existing observations were removed")
-        conn.execute("INSERT INTO research_snapshots (owner,account,id,kind,symbol,exchange,asof,payload) VALUES (?,?,?,?,?,?,?,?)", (owner, account, identity, snapshot["kind"], snapshot["underlying"], snapshot["exchange"], snapshot["asof_ms"], raw))
-    return {"id": identity, **snapshot}
+        if lease is not None:
+            recorder.assert_lease(conn,owner,account,lease,now)
+        if receipt is not None:
+            try:
+                receipt.validate(now)
+            except ValueError as exc:
+                raise ResearchError(str(exc)) from None
+        existing = conn.execute("SELECT 1 FROM research_snapshots WHERE owner=? AND account=? AND id=?", (owner, account, identity)).fetchone()
+        if not existing:
+            _require_capacity(conn,owner,account,payload_bytes)
+            conn.execute("INSERT INTO research_snapshots (owner,account,id,kind,symbol,exchange,asof,payload) VALUES (?,?,?,?,?,?,?,?)", (owner, account, identity, snapshot["kind"], snapshot["underlying"], snapshot["exchange"], snapshot["asof_ms"], raw))
+            if receipt is not None:
+                recorder.put_receipt(conn,owner,account,identity,receipt,now)
+        # Duplicates preserve the original receipt and never backfill unknown
+        # provenance on older records. Snapshot identity excludes receipt times.
+        if lease is not None:
+            recorder.release(conn,owner,account,lease)
+        result = {"id":identity,**snapshot}
+        if receipt is not None:
+            result["capture_receipt"] = recorder.get_receipt(conn,owner,account,identity)
+            result["deduplicated"] = bool(existing)
+        return result
 
 
 def read(owner, account, underlying, cursor=""):
