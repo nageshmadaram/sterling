@@ -380,7 +380,45 @@ class Journal:
             trials.append(Trial(day,str(key),status,
                 Decimal(event["gross_points"]) if status == "CLOSED" else None,
                 Decimal(event["net_inr"]) if status == "CLOSED" else None))
-        return summarize(trials)
+        # Results are inserted in settlement order, not originating signal order.
+        # Drawdown is realized-only; unresolved exposure is never valued at zero.
+        summary = summarize(trials)
+        running = peak = drawdown = gross = costs = Decimal(0)
+        priced = 0
+        excursions = []
+        closed_by_key = {key: event for key, event in results.items()
+                         if evidence_status(event["status"], event.get("reason")) == "CLOSED"}
+        for key, event in closed_by_key.items():
+            net = Decimal(event["net_inr"])
+            running += net
+            peak = max(peak, running)
+            drawdown = max(drawdown, peak - running)
+            observation = event.get("observed_bid_excursion")
+            if isinstance(observation, dict) and observation.get("version") == 1:
+                mae, mfe = (Decimal(observation[k]) for k in ("mae_points", "mfe_points"))
+                if (type(observation.get("samples")) is int and observation["samples"] > 0
+                        and all(v.is_finite() and v >= 0 for v in (mae, mfe))):
+                    excursions.append((mae, mfe))
+            qty = signals[key].get("lot_size")
+            if type(qty) is int and qty > 0:
+                amount = Decimal(event["gross_points"]) * qty
+                gross += amount
+                costs += amount - net
+                priced += 1
+        closed_count = summary["closed"]
+        summary.update(
+            gross_observed_inr=str(gross) if closed_count and priced == closed_count else None,
+            modeled_charges_inr=str(costs) if closed_count and priced == closed_count else None,
+            realized_drawdown_inr=str(drawdown) if closed_count else None,
+            closed_win_rate=str(Decimal(summary["profitable_closed"])/closed_count) if closed_count else None,
+            mean_closed_net_inr=str(running/closed_count) if closed_count else None,
+            excursion_sample_count=len(excursions),
+            mean_observed_mae_points=str(sum((x[0] for x in excursions), Decimal(0))/len(excursions)) if excursions else None,
+            mean_observed_mfe_points=str(sum((x[1] for x in excursions), Decimal(0))/len(excursions)) if excursions else None,
+            economic_coverage="PARTIAL" if summary["unresolved"] else "RESOLVED",
+            complete_exchange_coverage=False,
+        )
+        return summary
 
     def replay_frames(self, run, owner, account, *, after_sequence=0, limit=1000):
         """Read bounded terminal-run pages, preserving original admission.

@@ -326,3 +326,39 @@ def test_capture_start_requires_time_before_observation_end(monkeypatch):
     assert not worker._capture_start_allowed(clock(9,22),window)
     monkeypatch.setattr(worker, "session_phase", lambda *a, **k: "closed")
     assert not worker._capture_start_allowed(clock(10,0))
+
+
+def test_scoped_paper_controls_reject_stale_account(monkeypatch):
+    import pytest
+    monkeypatch.setattr(worker, "_workers", {})
+    monkeypatch.setattr(worker, "_locks", {})
+    monkeypatch.setattr(worker, "_validations", {})
+    monkeypatch.setattr(worker, "_read_config", lambda owner: {"account":"new"})
+    monkeypatch.setattr(worker, "_active_account_id", lambda owner: "new")
+    stale = worker.scope_key("u", "old")
+    with pytest.raises(ValueError, match="account changed"):
+        asyncio.run(worker.start("u", expected_scope=stale))
+    with pytest.raises(ValueError, match="account changed"):
+        asyncio.run(worker.stop("u", expected_scope=stale))
+    result = asyncio.run(worker.validation("u", expected_scope=stale))
+    assert result["status"] == "ACCOUNT_CHANGED"
+    assert worker._workers == {}
+
+
+def test_scoped_paper_start_requires_durable_scanner_pause(monkeypatch):
+    import pytest
+    from datetime import datetime
+    from app.services import apex_signals, apex_signal_history
+    monkeypatch.setattr(worker, "_workers", {})
+    monkeypatch.setattr(worker, "_locks", {})
+    monkeypatch.setattr(worker, "_validations", {})
+    monkeypatch.setattr(worker, "_read_config", lambda owner: {"account":"a"})
+    monkeypatch.setattr(worker, "_active_account", lambda owner: NS(id="a", connected=True, is_paper=False))
+    monkeypatch.setattr(worker, "datetime", NS(now=lambda tz:datetime(2026,12,3,10,0,tzinfo=tz)))
+    monkeypatch.setattr(worker, "session_phase", lambda *args, **kwargs: "continuous")
+    scope = worker.scope_key("u","a")
+    monkeypatch.setattr(apex_signals, "status", lambda owner: {"account_scope":scope,"phase":"STOPPED","reason":"PAUSED_FOR_SESSION"})
+    monkeypatch.setattr(apex_signal_history, "is_paused", lambda *args: False)
+    with pytest.raises(ValueError, match="Pause the quote-only scanner"):
+        asyncio.run(worker.start("u", expected_scope=scope))
+    assert worker._workers == {}

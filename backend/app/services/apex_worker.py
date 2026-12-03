@@ -215,7 +215,7 @@ async def _create_run_cancellation_safe(journal, owner, account, cfg):
         raise
 
 
-async def start(owner):
+async def start(owner, *, expected_scope=None):
     async with _locks.setdefault(owner,asyncio.Lock()):
         pending = _validations.get(owner)
         if pending is not None and not pending.done():
@@ -224,6 +224,8 @@ async def start(owner):
             raise ValueError("Apex already running")
         cfg = await asyncio.to_thread(_read_config,owner)
         account = str(cfg["account"])
+        if expected_scope is not None and scope_key(owner, account) != expected_scope:
+            raise ValueError("Apex paper account changed")
         current = _active_account(owner)
         if (current is None or str(current.id) != account or
                 not current.connected or current.is_paper):
@@ -232,6 +234,15 @@ async def start(owner):
         # slot. Refuse closed/unknown sessions before preparing or creating it.
         if not _capture_start_allowed(datetime.now(IST)):
             raise ValueError("Apex live discovery requires continuous market session")
+        if expected_scope is not None:
+            from app.services import apex_signals, apex_signal_history
+            scan = apex_signals.status(owner)
+            paused = await asyncio.to_thread(apex_signal_history.is_paused,
+                expected_scope, datetime.now(IST).date())
+            if (not paused or scan["account_scope"] != expected_scope
+                    or scan["phase"] != "STOPPED" or scan["reason"] != "PAUSED_FOR_SESSION"
+                    or ticker.apex_capture_status(owner, account).get("started")):
+                raise ValueError("Pause the quote-only scanner before paper start")
         snapshot = None
         discovery = cfg.get("discovery",{})
         today = datetime.now(IST).date()
@@ -467,8 +478,10 @@ async def report(owner):
     return {**result,"account_scope":scope_key(owner,account),"history_state":"RECORDED_RUN"}
 
 
-async def validation(owner):
+async def validation(owner, *, expected_scope=None):
     account = _active_account_id(owner)
+    if expected_scope is not None and scope_key(owner, account) != expected_scope:
+        return blocked("ACCOUNT_CHANGED","ACTIVE_ACCOUNT_CHANGED")
     if account is None:
         return blocked("NOT_CONFIGURED","ACTIVE_ACCOUNT_REQUIRED")
     state = _workers.get(owner)
@@ -502,10 +515,14 @@ async def validation(owner):
     return {**result,"account_scope":scope_key(owner,account)}
 
 
-async def stop(owner):
+async def stop(owner, *, expected_scope=None):
     # Serialize stop with startup so a stop cannot miss a run being created.
     async with _locks.setdefault(owner,asyncio.Lock()):
         state = _workers.get(owner)
+        if expected_scope is not None and (
+                scope_key(owner, _active_account_id(owner)) != expected_scope
+                or (state and scope_key(owner, state["account"]) != expected_scope)):
+            raise ValueError("Apex paper account changed")
         if state is not None:
             state["stop"].set()
             # An HTTP disconnect must not cancel worker finalization.
