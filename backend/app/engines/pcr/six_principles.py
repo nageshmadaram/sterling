@@ -4,7 +4,7 @@ Only three chronological, aligned, same-contract archive frames are used.
 The existing continuation experiment remains unchanged. Quote timestamps are
 not OI event times or proof of real-time availability.
 """
-from decimal import Decimal
+from fractions import Fraction
 from math import isfinite
 from app.engines.pcr.continuation import context, change, imbalance
 from app.engines.pcr.archive_evidence import positive
@@ -16,6 +16,11 @@ SIDES = ("call", "put")
 
 def ratio(n, d):
     return n / d if d > 0 else None
+
+
+def percent_change(new, old, scale):
+    value = (new / old - 1) * scale
+    return value if isfinite(value) else None
 
 
 def sign(x):
@@ -76,15 +81,15 @@ def pain_reference(frame):
     # piecewise-linear objective a minimum occurs at a listed strike.
     # Evaluate using prefix/suffix totals in O(n log n), exact decimal strikes.
     strikes = sorted(frame["rows"])
-    call_n = Decimal(0)
-    call_k = Decimal(0)
-    put_n = sum(Decimal(frame["rows"][k]["put"]["oi"]) for k in strikes)
-    put_k = sum(Decimal(str(k))*frame["rows"][k]["put"]["oi"] for k in strikes)
+    call_n = Fraction(0)
+    call_k = Fraction(0)
+    put_n = sum(Fraction(frame["rows"][k]["put"]["oi"]) for k in strikes)
+    put_k = sum(Fraction(str(k))*frame["rows"][k]["put"]["oi"] for k in strikes)
     if not any(row[s]["oi"] for row in frame["rows"].values() for s in SIDES):
         return None
     best, tied = None, []
     for k in strikes:
-        x = Decimal(str(k))
+        x = Fraction(str(k))
         r = frame["rows"][k]
         put_n -= r["put"]["oi"]
         put_k -= x*r["put"]["oi"]
@@ -133,7 +138,7 @@ def evaluate(frames, *, expiry, session_allowed):
             item[s] = {"symbol":new["identity"][0], "oi":new["oi"],"delta_oi":delta,
                        "relative_oi_change":ratio(delta,old["oi"]),
                        "additions":max(delta,0),"reductions":max(-delta,0),
-                       "premium_change_pct":(new["price"]/old["price"]-1)*100,
+                       "premium_change_pct":percent_change(new["price"],old["price"],100),
                        "quadrant":quadrant(old,new)}
         rows.append(item)
     return {
@@ -162,7 +167,7 @@ def evaluate(frames, *, expiry, session_allowed):
                   "reported_atm_put_change_pp":iv_p-iv_old_p if iv_p is not None and iv_old_p is not None else None,
                   "iv_term_structure":None,"premium_attribution":None},
         "max_pain":pain_reference(c),
-        "price_action":{"spot_returns_bps":[(b["spot"]/a["spot"]-1)*10000,(c["spot"]/b["spot"]-1)*10000],
+        "price_action":{"spot_returns_bps":[percent_change(b["spot"],a["spot"],10000),percent_change(c["spot"],b["spot"],10000)],
                         "spot":c["spot"],"futures":None,"breadth":None,"opening_range":None,"regime":None},
         "limitations":["Reported option-chain observations only; futures, breadth, opening range and regime unavailable",
                        "Raw OI units unspecified; no inference of writers, covering, position transfers or settlement",
