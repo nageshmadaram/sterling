@@ -361,3 +361,117 @@ def test_pcr_replay_index_does_not_return_other_accounts_or_payloads(isolated):
     assert result["rows"]==[{"id":own["id"],"asof_ms":NOW}]
     assert store.replay_index("owner","b","NIFTY","NFO")["rows"]==[]
     assert store.replay_index("owner","a","NIFTY","BFO")["rows"]==[]
+
+
+def test_recorder_receipt_is_atomic_deduplicated_and_scoped(isolated,monkeypatch):
+    from app.engines.pcr import recorder
+    monkeypatch.setattr(store.time,"time",lambda:NOW/1000)
+    s=snapshot()
+    receipt=recorder.Receipt(NOW-20,NOW-10,NOW)
+    token=store.begin_record("owner","a")
+    result=store.archive("owner","a",s,receipt=receipt,lease=token)
+    assert not result["deduplicated"]
+    original=result["capture_receipt"]
+    assert original["payload_available_ms"]==NOW-10
+    assert original["wire_receipt_known"] is False
+    assert original["oi_event_time_known"] is False
+    assert store.recording_status("owner","a")["active"] is False
+    with pytest.raises(recorder.RecorderBusy):
+        store.begin_record("owner","a")
+    monkeypatch.setattr(store.time,"time",lambda:(NOW+recorder.INTERVAL_MS)/1000)
+    token=store.begin_record("owner","a")
+    later=recorder.Receipt(NOW,NOW,NOW)
+    same=store.archive("owner","a",s,receipt=later,lease=token)
+    assert same["id"]==result["id"] and same["deduplicated"]
+    assert same["capture_receipt"]==original
+    assert store.recording_status("owner","a")["receipt_count"]==1
+    assert store.recording_status("other","a")["receipt_count"]==0
+    with pytest.raises(store.ResearchError):
+        store.capture_receipt("other","a",result["id"])
+
+
+def test_legacy_duplicate_never_backfills_receipt(isolated,monkeypatch):
+    from app.engines.pcr import recorder
+    monkeypatch.setattr(store.time,"time",lambda:NOW/1000)
+    s=snapshot()
+    old=store.archive("owner","a",s)
+    token=store.begin_record("owner","a")
+    new=store.archive("owner","a",s,lease=token,receipt=recorder.Receipt(NOW,NOW,NOW))
+    assert new["id"]==old["id"] and new["deduplicated"]
+    assert new["capture_receipt"] is None
+    assert store.recording_status("owner","a")["receipt_count"]==0
+
+
+def test_recorder_restart_expiry_fences_late_writer_and_release(isolated,monkeypatch):
+    from app.engines.pcr import recorder
+    monkeypatch.setattr(store.time,"time",lambda:NOW/1000)
+    old=store.begin_record("owner","a")
+    with pytest.raises(recorder.RecorderBusy):
+        store.begin_record("owner","a")
+    monkeypatch.setattr(store.time,"time",lambda:(NOW+recorder.LEASE_MS+1)/1000)
+    new=store.begin_record("owner","a")
+    assert old!=new
+    store.cancel_record("owner","a",old)
+    assert store.recording_status("owner","a")["active"]
+    with pytest.raises(recorder.RecorderBusy):
+        store.archive("owner","a",snapshot(),lease=old,receipt=recorder.Receipt(NOW,NOW,NOW))
+    assert store.recording_status("owner","a")["snapshot_count"]==0
+    store.archive("owner","a",snapshot(),lease=new,receipt=recorder.Receipt(NOW,NOW,NOW))
+    assert store.recording_status("owner","a")["snapshot_count"]==1
+
+
+def test_recorder_capacity_and_invalid_receipt_preserve_existing_data(isolated,monkeypatch):
+    from app.engines.pcr import recorder
+    monkeypatch.setattr(store.time,"time",lambda:NOW/1000)
+    monkeypatch.setattr(recorder,"MAX_ACTIVE",1)
+    token=store.begin_record("owner","a")
+    with pytest.raises(recorder.RecorderBusy):
+        store.begin_record("other","b")
+    with pytest.raises(store.ResearchError,match="clock regressed"):
+        store.archive("owner","a",snapshot(),lease=token,receipt=recorder.Receipt(NOW,NOW-1,NOW))
+    assert store.recording_status("owner","a")["snapshot_count"]==0
+    store.archive("owner","a",snapshot(),lease=token,receipt=recorder.Receipt(NOW,NOW,NOW))
+    monkeypatch.setattr(store,"MAX_SNAPSHOTS",1)
+    with pytest.raises(store.ResearchError,match="quota"):
+        store.begin_record("owner","a")
+    assert store.recording_status("owner","a")["snapshot_count"]==1
+
+
+def test_recording_endpoint_opt_in_cooldown_and_receipt(api_client,monkeypatch):
+    client,user=api_client
+    monkeypatch.setattr(endpoint.time,"time",lambda:NOW/1000)
+    read=AsyncMock(return_value=chain())
+    monkeypatch.setattr(kite,"_option_chain_payload",read)
+    base="/api/v1/kite/research-workspace"
+    body={"account_id":"a","underlying":"NIFTY","exchange":"NFO","kind":"chain","recording":True}
+    response=client.post(base+"/capture",json=body)
+    assert response.status_code==200,response.text
+    saved=response.json()["snapshot"]
+    assert saved["capture_receipt"]["payload_available_ms"]==NOW
+    assert client.post(base+"/capture",json=body).status_code==429
+    assert read.await_count==1
+    status=client.get(base+"/pcr/recorder-status",params={"account_id":"a"})
+    assert status.status_code==200
+    assert status.json()["automatic_recording"] is False
+    assert status.json()["receipt_count"]==1
+    obs=client.get(base+"/observation/"+saved["id"],params={"account_id":"a"})
+    assert obs.json()["capture_receipt"]==saved["capture_receipt"]
+    assert client.get(base+"/pcr/recorder-status",params={"account_id":"b"}).status_code==403
+    user.view="simulation"
+    assert client.post(base+"/capture",json=body).status_code==403
+    assert read.await_count==1
+
+
+def test_recording_failed_provider_does_not_save_or_retry(api_client,monkeypatch):
+    from fastapi import HTTPException
+    client,_=api_client
+    monkeypatch.setattr(endpoint.time,"time",lambda:NOW/1000)
+    read=AsyncMock(side_effect=HTTPException(503,"source unavailable"))
+    monkeypatch.setattr(kite,"_option_chain_payload",read)
+    base="/api/v1/kite/research-workspace"
+    body={"account_id":"a","underlying":"NIFTY","exchange":"NFO","kind":"chain","recording":True}
+    assert client.post(base+"/capture",json=body).status_code==503
+    assert client.post(base+"/capture",json=body).status_code==429
+    status=client.get(base+"/pcr/recorder-status",params={"account_id":"a"}).json()
+    assert not status["active"] and status["receipt_count"]==0 and status["snapshot_count"]==0
+    assert read.await_count==1
