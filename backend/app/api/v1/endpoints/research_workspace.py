@@ -1,6 +1,7 @@
 """Extended research persistence and read-only provider acquisition."""
 from datetime import date, datetime
 from typing import Literal
+import asyncio
 import time
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -8,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.core.auth import UserContext, get_current_user
 from app.services.exchanges.kite import accounts
 from app.services import research_workspace as store
+from app.engines.pcr import recorder
 from starlette.concurrency import run_in_threadpool
 
 router = APIRouter(prefix="/research-workspace", tags=["kite-research"])
@@ -22,6 +24,7 @@ class Scope(BaseModel):
 
 class Capture(Scope):
     kind: Literal["chain", "curve"]
+    recording: bool = False
 
 
 class History(Scope):
@@ -51,6 +54,8 @@ def owned(user, account):
 def safe(fn):
     try:
         return fn()
+    except recorder.RecorderBusy as error:
+        raise HTTPException(429,str(error)) from None
     except store.ResearchUnavailable as error:
         raise HTTPException(503,str(error)) from None
     except store.ResearchError as error:
@@ -64,12 +69,41 @@ def workspace(account_id: str = Query(min_length=1, max_length=128), underlying:
     return safe(lambda: store.read(user.user_id, account_id, underlying, cursor))
 
 
+@router.get("/pcr/recorder-status")
+def recorder_status(account_id: str = Query(min_length=1,max_length=128), user: UserContext = Depends(get_current_user)):
+    owned(user,account_id)
+    return safe(lambda:store.recording_status(user.user_id,account_id))
+
+
 @router.post("/capture")
 async def capture(body: Capture, user: UserContext = Depends(get_current_user)):
+    owned(user,body.account_id)
+    if not body.recording:
+        return await _capture(body,user)
+    if body.kind != "chain":
+        raise HTTPException(422,"PCR recording only supports chain observations")
+    lease = await run_in_threadpool(lambda:safe(lambda:store.begin_record(user.user_id,body.account_id)))
+    try:
+        async with asyncio.timeout(90):
+            return await _capture(body,user,lease=lease)
+    except TimeoutError:
+        raise HTTPException(503,"Research acquisition timed out; no automatic retry") from None
+    finally:
+        try:
+            await run_in_threadpool(lambda:store.cancel_record(user.user_id,body.account_id,lease))
+        except store.ResearchUnavailable:
+            # A failed release cannot authorize another writer. The persisted
+            # lease expires and a late writer is fenced by its token.
+            pass
+
+
+async def _capture(body, user, *, lease=None):
     from app.api.v1.endpoints.kite import _run, _option_chain_payload, _resolve_chain_instrument
-    owned(user, body.account_id)
+    receipt = None
     if body.kind == "chain":
+        requested = int(time.time()*1000)
         raw = await _option_chain_payload(body.underlying, user, research=True, account_id=body.account_id)
+        available = int(time.time()*1000)
         if raw.get("option_exchange") != body.exchange:
             raise HTTPException(422, "Selected exchange does not match the broker chain")
         keys = sorted({body.exchange + ":" + leg["symbol"] for rows in raw.get("chain", {}).values() for row in rows for side in ("call", "put") if isinstance((leg := row.get(side)), dict) and isinstance(leg.get("symbol"), str)})
@@ -77,7 +111,9 @@ async def capture(body: Capture, user: UserContext = Depends(get_current_user)):
             async def metadata(client):
                 return await client.get_research_contract_metadata(keys)
             raw["contract_metadata"] = await _run(user, metadata, expected_account_id=body.account_id)
-        snapshot = safe(lambda: store.chain_snapshot({**raw, "account_id": body.account_id}, body.underlying, body.account_id, int(time.time() * 1000)))
+        ready = int(time.time()*1000)
+        snapshot = safe(lambda: store.chain_snapshot({**raw, "account_id": body.account_id}, body.underlying, body.account_id, ready))
+        receipt = recorder.Receipt(requested,available,int(time.time()*1000))
     else:
         async def read_curve(client):
             master = await client.get_research_futures_universe(body.exchange)
@@ -91,7 +127,8 @@ async def capture(body: Capture, user: UserContext = Depends(get_current_user)):
             quotes = await client.get_quote(keys)
             return safe(lambda: store.curve_snapshot(contracts, quotes, spot_key, body.underlying, body.exchange, int(time.time() * 1000)))
         snapshot = await _run(user, read_curve, expected_account_id=body.account_id)
-    return {"account_id": body.account_id, "snapshot": await run_in_threadpool(lambda: safe(lambda: store.archive(user.user_id, body.account_id, snapshot)))}
+    owned(user,body.account_id)
+    return {"account_id": body.account_id, "snapshot": await run_in_threadpool(lambda: safe(lambda: store.archive(user.user_id, body.account_id, snapshot, receipt=receipt, lease=lease)))}
 
 
 @router.post("/historical")
@@ -239,7 +276,7 @@ async def capture_screen(body: ScreenCapture,user: UserContext = Depends(get_cur
 def observation(identity: str,account_id: str = Query(min_length=1,max_length=128),user: UserContext = Depends(get_current_user)):
     owned(user,account_id)
     record=safe(lambda:store.find(user.user_id,account_id,identity))
-    return {'account_id':account_id,'snapshot':{'id':identity,**record}}
+    return {'account_id':account_id,'snapshot':{'id':identity,**record},'capture_receipt':safe(lambda:store.capture_receipt(user.user_id,account_id,identity))}
 
 
 class PcrPricingScenario(BaseModel):
