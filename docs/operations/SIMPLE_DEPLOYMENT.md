@@ -16,6 +16,9 @@ One-time enrollment installs a user systemd timer that follows committed main re
 
 ## Routine policy
 
+> **Mandatory feature-branch lifecycle — owner-directed, 2026-12-03.** `main` and `dev` are the only permanent development branches. After a feature/fix/ops branch has been merged into canonical history, `dev` is synchronized, and its changes are verified deployed to production, delete the merged branch from origin and any safely removable local copy. This is part of completing every deployment, not a separate approval or backup job. Never delete `main`, `dev`, tags, explicitly retained recovery/archive refs, a checked-out branch, or a branch with commits not reachable from the deployed revision and both canonical branches. Do not delete on merge alone or on a failed/unverified deployment. Use the routine post-publication cleanup in `scripts/cleanup_merged_branches.py`; report deletion failures separately without rebuilding or restarting services. Squash/rebase or otherwise ambiguous history requires proof of equivalent integration before deletion; do not force-delete unique work.
+
+
 - No required PR, independent code review, CI/CD job, automated test suite, repeated certification, backup capture, restore drill or proof receipt solely to deliver a routine change.
 - Do not delete or overwrite existing backups, broker configuration, untracked data, tests or historical evidence. Schedule backups independently. This policy does not claim a recovery point exists for each new build.
 - Existing immutable frontend publisher performs the necessary compilation and verifies actual release identity. It does not restart an unchanged trading backend. Already published builds are not rebuilt by the timer.
