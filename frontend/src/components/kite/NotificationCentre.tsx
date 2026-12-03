@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icons } from '../../styles/kiteUI';
 import {
@@ -8,7 +8,6 @@ import {
 import { openSettingsSection } from './config/registry';
 import {KiteSheetFrame,useKiteSheetHeight} from './KiteExpandableSheet';
 import {useFocusTrap,useScrollLock} from './replay/primitives/useFocusTrap';
-import {toLayoutPx} from '../../styles/applyViewportScale';
 import {useMobileBackLayer} from '../../hooks/useMobileBackLayer';
 
 const SEVERITY_CHIP: Record<AlertSeverity, { tone: string; label: string }> = {
@@ -56,64 +55,10 @@ export function AlertBody({ alert }: { alert: AlertItem }) {
   );
 }
 
-/** Measure visible bottom chrome rather than guessing a phone-only offset. */
-function useCriticalAlertBottom() {
-  const [bottom, setBottom] = useState(0);
-  useEffect(() => {
-    const elements = () => [...document.querySelectorAll('.mobile-pane-tabs, .sterling-workspace-footer, .st-workspace-footnote')];
-    const measure = () => {
-      const edges = elements().map(el => el.getBoundingClientRect()).filter(r =>
-        r.height > 0 && r.width > 0 && r.top >= window.innerHeight / 2 && r.top < window.innerHeight);
-      setBottom(toLayoutPx(Math.max(0, ...edges.map(r => window.innerHeight - r.top))));
-    };
-    measure();
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
-    elements().forEach(el => observer?.observe(el));
-    let frame = 0;
-    const resized = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { elements().forEach(el => observer?.observe(el)); measure(); }); };
-    window.addEventListener('resize', resized);
-    window.visualViewport?.addEventListener('resize', measure);
-    return () => { observer?.disconnect(); cancelAnimationFrame(frame); window.removeEventListener('resize', resized); window.visualViewport?.removeEventListener('resize', measure); };
-  }, []);
-  return bottom;
-}
-
-/** Persistent bottom notice. Only explicit successful acknowledgement removes it. */
-export function CriticalAlertBanner() {
-  const { data } = useAlertList();
-  const ack = useAcknowledgeAlerts();
-  const bottom = useCriticalAlertBottom();
-  const open = (data?.items ?? []).filter(item => item.severity === 'CRITICAL' && !item.acknowledged);
-  if (!open.length) return null;
-  const top = open[0];
-  return createPortal(
-    <section role="alert" aria-label="Unacknowledged critical alert" data-testid="critical-alert-banner"
-      className="kite-critical-banner" style={{'--critical-bottom': `${bottom}px`} as React.CSSProperties}>
-      <div className="kite-critical-banner__header">
-        <span className="kite-critical-banner__severity"><Icons.Warning/>Critical</span>
-        {open.length > 1 && <span className="kite-critical-banner__count">+{open.length - 1} more</span>}
-      </div>
-      <strong className="kite-critical-banner__title">{top.title}</strong>
-      <div className="kite-critical-banner__body" tabIndex={0} role="region" aria-label="Alert instructions">
-        <p className="kite-critical-banner__status">{blockedText(top.trading_blocked)}</p>
-        <p className="kite-critical-banner__text">{top.next_action}</p>
-        {undeliveredEverywhere(top) && <p className="kite-critical-banner__delivery">Not delivered to any phone or chat channel yet.</p>}
-      </div>
-      <div className="kite-critical-banner__actions">
-        {undeliveredEverywhere(top) && <button type="button" className="sdl-btn sdl-btn--compact kite-critical-banner__secondary"
-          aria-label="Alert channels" onClick={() => openSettingsSection('alertChannels')}>Alert channels</button>}
-        <button type="button" className="sdl-btn sdl-btn--compact kite-critical-banner__primary" disabled={ack.isPending}
-          onClick={() => ack.mutate([top.id])}>{ack.isPending ? 'Acknowledging…' : 'Acknowledge'}</button>
-      </div>
-      {ack.isError && <p className="kite-critical-banner__error" role="status">Could not acknowledge. Please try again.</p>}
-    </section>, document.body,
-  );
-}
-
-/** Mounted once per tab: live socket bridge + the critical banner. */
+/** Mounted once per tab: keep notifications current without interrupting navigation. */
 export function NotificationCentre() {
   useAlertStream();
-  return <CriticalAlertBanner />;
+  return null;
 }
 
 function AlertRow({ alert, onAck, busy }: { alert: AlertItem; onAck: () => void; busy: boolean }) {

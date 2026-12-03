@@ -81,19 +81,26 @@ export function MobileFooterToggle({expanded,onToggle,order}:{expanded:boolean;o
     errors:orderErrors,
   });
   const color=indicatorColors[health.tone];
+  const unread=alerts.data?.unacknowledged??0;
+  const description=unread>0 ? `${health.reason}; ${unread} pending alert acknowledgements` : health.reason;
   return (
     <button type="button" className="mobile-footer-toggle" data-testid="mobile-footer-toggle"
       data-health={health.tone} onClick={onToggle}
-      aria-label={`${expanded?'Hide':'Show'} status`} aria-description={health.reason}
-      title={health.reason} aria-controls="sterling-mobile-footer" aria-expanded={expanded}
+      aria-label={`${expanded?'Hide':'Show'} status`} aria-description={description}
+      title={description} aria-controls="sterling-mobile-footer" aria-expanded={expanded}
       style={{position:'relative',flexShrink:0,color:'var(--k-text)',order}}>
       <span aria-hidden="true" style={{display:'inline-flex',transform:expanded?'rotate(180deg)':'none',transition:'transform .16s'}}>
         <Glyph name="arrow-down" size={20} weight={2}/>
       </span>
+      {unread>0 ? <span aria-hidden="true" data-testid="mobile-footer-unread"
+        style={{position:'absolute',right:3,top:3,minWidth:16,height:16,padding:'0 3px',
+          display:'inline-flex',alignItems:'center',justifyContent:'center',borderRadius:9,
+          background:'var(--k-bg)',color,border:`1px solid ${color}`,fontSize:10,fontWeight:700,
+          fontVariantNumeric:'tabular-nums',lineHeight:1}}>{unread>99?'99+':unread}</span> :
       <span aria-hidden="true" className="mobile-footer-health-dot"
         style={{position:'absolute',right:13,top:5,width:9,height:9,
           borderRadius:'50%',background:color,border:'1.5px solid var(--k-bg)',
-          boxShadow:`0 0 0 1px ${color}`}} />
+          boxShadow:`0 0 0 1px ${color}`}} />}
       <span aria-hidden="true">Status</span>
     </button>
   );

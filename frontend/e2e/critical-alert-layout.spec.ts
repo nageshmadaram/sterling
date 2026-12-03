@@ -1,50 +1,48 @@
 import {expect,test} from '@playwright/test';
 const path='/e2e/fixtures/critical-alert.html';
-test('critical notice is above bottom chrome, responsive, unclipped by transformed workspace',async({page})=>{
- await page.goto(path);
- const card=page.getByTestId('critical-alert-banner');await expect(card).toBeVisible();
- expect(await card.evaluate(el=>el.parentElement===document.body)).toBe(true);
- const bounds=await card.boundingBox();expect(bounds).not.toBeNull();
- expect(bounds!.x).toBeGreaterThanOrEqual(0);
- expect(bounds!.x+bounds!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
- const mobile=page.viewportSize()!.width<=900;
- const chrome=await page.locator(mobile?'.preview-mobile':'.preview-footer').boundingBox();
- expect(bounds!.y+bounds!.height).toBeLessThan(chrome!.y);
- expect(bounds!.y).toBeGreaterThan(page.viewportSize()!.height/3);
- await expect(card).toContainText('New trading is blocked');await expect(card).toContainText('Not delivered');await expect(card).toContainText('+1 more');
- await page.setViewportSize({width:390,height:844});
- await expect.poll(async()=>{const a=await card.boundingBox(),n=await page.locator('.preview-mobile').boundingBox();return !!a&&!!n&&a.x>=0&&a.x+a.width<=390&&a.y+a.height<n.y;}).toBe(true);
+test('45 critical alerts do not interrupt the workspace; one action acknowledges all',async({page})=>{
+ await page.goto(path+'?many=1');
+ const bell=page.getByRole('button',{name:'Notifications, 45 unread, 45 critical'});
+ await expect(bell).toBeVisible();
+ await expect(page.getByTestId('critical-alert-banner')).toHaveCount(0);
+ await expect(page.getByRole('dialog')).toHaveCount(0);
+ await bell.click();
+ const panel=page.getByRole('dialog',{name:'Notification centre'});
+ await expect(panel).toBeVisible();
+ await expect(panel.getByRole('button',{name:'Acknowledge',exact:true})).toHaveCount(45);
+ await panel.getByRole('button',{name:'Acknowledge all'}).click();
+ await expect(page.getByRole('button',{name:'Notifications',exact:true})).toBeVisible();
+ await panel.getByRole('button',{name:'Close notifications'}).click();
+ await expect(panel).toBeHidden();
 });
-test('alert colours follow all existing appearance families with readable primary action',async({page})=>{
+test('critical badge and opt-in notification panel remain available across appearance families',async({page})=>{
  for(const theme of ['default','dark','magic','magic-dark','europe','meridian','meridian-dark','stellar','stellar-dark','sterling-control','sterling-control-dark']){
-  await page.goto(path+'?theme='+theme);const card=page.getByTestId('critical-alert-banner');await expect(card).toBeVisible();
-  const colors=await card.evaluate(el=>{
-   const style=getComputedStyle(el),root=getComputedStyle(document.documentElement);
-   const action=getComputedStyle(el.querySelector('.kite-critical-banner__primary')!);
-   const probe=document.createElement('span');probe.style.color=root.getPropertyValue('--k-bg');document.body.appendChild(probe);const expected=getComputedStyle(probe).color;probe.remove();
-   return {background:style.backgroundColor,expected,ink:style.color,actionInk:action.color,actionBg:action.backgroundColor};
-  });
-  expect(colors.background,theme).toBe(colors.expected);
-  function lum(rgb:string){const c=rgb.match(/[\d.]+/g)!.slice(0,3).map(Number).map(n=>{n/=255;return n<=.04045?n/12.92:((n+.055)/1.055)**2.4;});return c[0]*.2126+c[1]*.7152+c[2]*.0722;}
-  function contrast(a:string,b:string){const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);}
-  expect(contrast(colors.ink,colors.background),theme).toBeGreaterThanOrEqual(4.5);
-  expect(contrast(colors.actionInk,colors.actionBg),theme).toBeGreaterThanOrEqual(4.5);
+  await page.goto(path+'?theme='+theme);
+  await expect(page.getByTestId('critical-alert-banner')).toHaveCount(0);
+  const bell=page.getByRole('button',{name:'Notifications, 2 unread, 2 critical'});
+  await expect(bell).toBeVisible();
+  await expect(page.getByTestId('notification-unread')).toHaveAttribute('data-critical','true');
+  await bell.click();
+  const panel=page.getByRole('dialog',{name:'Notification centre'});
+  await expect(panel).toBeVisible();
+  await expect(panel).toContainText('New trading is blocked');
+  await expect(panel).toContainText('Not delivered');
+  const box=await panel.boundingBox();expect(box!.width).toBeLessThanOrEqual(page.viewportSize()!.width);expect(box!.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+  await panel.getByRole('button',{name:'Close notifications'}).click();
+  await expect(panel).toBeHidden();await expect(bell).toBeVisible();
  }
 });
-test('long instructions scroll without losing controls; failed acknowledgement stays visible',async({page})=>{
- await page.goto(path+'?long=1&ack-fails=1');const card=page.getByTestId('critical-alert-banner');await expect(card).toBeVisible();
- expect(await card.locator('.kite-critical-banner__body').evaluate(el=>el.scrollHeight>el.clientHeight)).toBe(true);
- await card.getByRole('button',{name:'Acknowledge',exact:true}).click();
- await expect(card.getByRole('button',{name:'Acknowledging…'})).toBeDisabled();
- await expect(card.getByText('Could not acknowledge. Please try again.')).toBeVisible();
- await expect(card.getByRole('button',{name:'Acknowledge',exact:true})).toBeEnabled();
- await expect(card).toBeVisible();
-});
-test('notification panel follows theme, fits screen and closes without acknowledging',async({page})=>{
- await page.goto(path+'?theme=magic-dark');await page.getByRole('button',{name:/Notifications, 2 unread/}).click();
- const panel=page.getByRole('dialog',{name:'Notification centre'});await expect(panel).toBeVisible();
- expect(await panel.locator('..').evaluate(el=>Number(getComputedStyle(el).zIndex))).toBeGreaterThan(await page.getByTestId('critical-alert-banner').evaluate(el=>Number(getComputedStyle(el).zIndex)));
- const box=await panel.boundingBox();expect(box!.width).toBeLessThanOrEqual(page.viewportSize()!.width);expect(box!.height).toBeLessThanOrEqual(page.viewportSize()!.height);
- expect(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
- await page.getByRole('button',{name:'Close notifications'}).click();await expect(panel).toBeHidden();await expect(page.getByTestId('critical-alert-banner')).toBeVisible();
+test('failed acknowledgement keeps the count and is retryable only inside the centre',async({page})=>{
+ await page.goto(path+'?long=1&ack-fails=1');
+ const bell=page.getByRole('button',{name:'Notifications, 2 unread, 2 critical'});
+ await bell.click();
+ const panel=page.getByRole('dialog',{name:'Notification centre'});
+ await panel.getByRole('button',{name:'Acknowledge all'}).click();
+ await expect(panel.getByRole('button',{name:'Acknowledging…'})).toBeDisabled();
+ await expect(panel.getByText('Could not acknowledge. Please try again.')).toBeVisible();
+ await expect(panel.getByRole('button',{name:'Acknowledge all'})).toBeEnabled();
+ await expect(page.getByTestId('notification-unread')).toHaveText('2');
+ await panel.getByRole('button',{name:'Close notifications'}).click();
+ await expect(panel).toBeHidden();await expect(bell).toBeVisible();
+ await expect(page.getByTestId('critical-alert-banner')).toHaveCount(0);
 });
