@@ -47,6 +47,8 @@ class Entry:
     underlying_stop: float
     units: int
     revision: str
+    lot_size: int | None = None
+    underlying_token: int | None = None
 
     def validate(self):
         from datetime import date
@@ -60,6 +62,8 @@ class Entry:
                 and self.asset in ("STOCK","INDEX") and self.side in ("CE","PE")
                 and self.horizon in ("INTRADAY","BURST","SWING","BTST")
                 and type(self.token) is int and self.token>0 and type(self.units) is int and self.units>0
+                and (self.lot_size is None or (type(self.lot_size) is int and self.lot_size>0 and self.units%self.lot_size==0))
+                and (self.underlying_token is None or (type(self.underlying_token) is int and self.underlying_token>0))
                 and _ms(self.timestamp_ms) and _ms(self.entry_deadline_ms)
                 and self.entry_deadline_ms>self.timestamp_ms
                 and all(_positive(x) for x in (self.strike,self.entry_ask,self.entry_bid,
@@ -78,14 +82,19 @@ class Progress:
     reason: str
     option_bid: float | None = None
     underlying: float | None = None
+    management: dict | None = None
 
     def validate(self):
         if not (type(self.sequence) is int and self.sequence>0 and _ms(self.timestamp_ms)
-                and self.kind in ("TRACKING","EXIT","UNCONFIRMED","PROTECTION")
+                and self.kind in ("TRACKING","EXIT","UNCONFIRMED","PROTECTION","PARTIAL")
                 and _text(self.reason)
                 and (self.option_bid is None or _positive(self.option_bid))
                 and (self.underlying is None or _positive(self.underlying))):
             raise ValueError("invalid progress")
+        if self.management is not None and not isinstance(self.management,dict):
+            raise ValueError("invalid management snapshot")
+        if self.kind=="PARTIAL" and (self.management is None or self.option_bid is None):
+            raise ValueError("partial requires management snapshot and observed bid")
         if self.kind=="TRACKING" and (self.option_bid is None or self.underlying is None):
             raise ValueError("tracking requires paired observations")
 
@@ -161,9 +170,13 @@ class Journal:
                     raise ValueError("conflicting event")
                 db.commit()
                 return False
-            last=db.execute("""SELECT sequence,timestamp_ms,kind FROM vector_events
+            last=db.execute("""SELECT sequence,timestamp_ms,kind,payload FROM vector_events
                 WHERE scope=? AND signal_id=? ORDER BY sequence DESC LIMIT 1""",(scope,sid)).fetchone()
-            previous_seq,previous_time,previous_kind=last or (0,entry[0],"ENTRY")
+            previous_seq,previous_time,previous_kind,previous_payload=last or (0,entry[0],"ENTRY",None)
+            if previous_payload is not None:
+                was_managed=json.loads(previous_payload).get("management") is not None
+                if was_managed!=(event.management is not None):
+                    raise ValueError("cannot mix legacy and managed lifecycle")
             if (event.sequence!=previous_seq+1 or event.timestamp_ms<previous_time
                     or previous_kind=="EXIT"):
                 raise ValueError("invalid transition")
@@ -183,6 +196,21 @@ class Journal:
         entry=Entry(**json.loads(row[0]))
         entry.validate()
         return entry
+
+    def latest(self,owner: str,account: str,sid: str) -> Progress | None:
+        scope=scope_key(owner,account)
+        with closing(sqlite3.connect(self.path.resolve().as_uri()+"?mode=ro",
+                                     uri=True,timeout=3)) as db:
+            if not db.execute("SELECT 1 FROM vector_entries WHERE scope=? AND signal_id=?",
+                              (scope,sid)).fetchone():
+                raise ValueError("signal unavailable")
+            row=db.execute("""SELECT payload FROM vector_events WHERE scope=? AND signal_id=?
+                ORDER BY sequence DESC LIMIT 1""",(scope,sid)).fetchone()
+        if not row:
+            return None
+        p=Progress(**json.loads(row[0]))
+        p.validate()
+        return p
 
     def recent(self,owner: str,account: str,*,limit: int=100) -> list[dict]:
         """Read only. Missing journal is distinguishable from recorded emptiness."""
