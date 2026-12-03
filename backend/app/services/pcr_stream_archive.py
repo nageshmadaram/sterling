@@ -100,3 +100,33 @@ def read_batch(owner,account,capture_id,first_seq):
         if hashlib.sha256(row[0].encode("utf-8")).hexdigest()!=row[1]:
             raise store.ResearchError("Passive stream archive integrity mismatch")
         return json.loads(row[0])
+
+
+def read_capture(owner,account,capture_id,*,max_frames=2000):
+    """A complete bounded saved slice, never silently truncate an experiment."""
+    if type(max_frames) is not int or not 1<=max_frames<=2000:
+        raise store.ResearchError("Invalid replay observation bound")
+    with store.connection() as conn:
+        _schema(conn)
+        index=conn.execute("""SELECT first_seq,last_seq,digest,LENGTH(CAST(payload AS BLOB))
+            FROM pcr_stream_batches WHERE owner=? AND account=? AND capture_id=?
+            ORDER BY first_seq""",(owner,account,capture_id)).fetchall()
+        if not index:
+            return []
+        # The span includes missing sequence numbers; refuse oversized or
+        # discontinuous research slices instead of selecting favorable rows.
+        if index[0][0]!=1 or index[-1][1]>max_frames or sum(x[3] for x in index)>2*1024*1024:
+            raise store.ResearchError("Capture exceeds bounded complete replay or begins after a gap")
+        result=[]
+        for first,last,digest,_ in index:
+            row=conn.execute("""SELECT payload FROM pcr_stream_batches
+                WHERE owner=? AND account=? AND capture_id=? AND first_seq=?""",
+                (owner,account,capture_id,first)).fetchone()
+            if first!=len(result)+1 or hashlib.sha256(row[0].encode("utf-8")).hexdigest()!=digest:
+                raise store.ResearchError("Capture sequence gap or integrity mismatch")
+            rows=json.loads(row[0])
+            if not isinstance(rows,list) or len(rows)!=last-first+1 or any(
+                    not isinstance(r,dict) or r.get("sequence")!=first+i for i,r in enumerate(rows)):
+                raise store.ResearchError("Capture payload sequence mismatch")
+            result.extend(rows)
+        return result
