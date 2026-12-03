@@ -111,7 +111,9 @@ function AccountResearchPane({initialScreen='all',researchSurface='chain-oi',ini
   const exchangeScope=String(nfoEnabled)+':'+String(bfoEnabled);
   const [monitorScope,setMonitorScope]=useState('');
   const currentMonitorScope=JSON.stringify([brokerAccountId,expectedVenue,symbol,marketDate]);
-  const monitorEnabled=researchSurface==='pcr'&&screen==='chain'&&brokerVerified&&chainExchangeEnabled&&effectiveChainVersion==='enhanced'&&extendedVersionEnabled&&monitorScope===currentMonitorScope;
+  const monitorAllowed=researchSurface==='pcr'&&screen==='chain'&&brokerVerified&&chainExchangeEnabled&&effectiveChainVersion==='enhanced'&&extendedVersionEnabled;
+  const monitorEnabled=monitorAllowed&&monitorScope===currentMonitorScope;
+  useEffect(()=>{setMonitorScope(previous=>monitorAllowed&&previous===currentMonitorScope?previous:'');},[monitorAllowed,currentMonitorScope]);
   const chainQuery=useKiteResearchOptionChain(
     symbol,
     extendedVersionEnabled && brokerVerified && screen==='chain' &&

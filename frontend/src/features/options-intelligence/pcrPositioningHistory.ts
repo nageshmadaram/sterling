@@ -8,7 +8,7 @@ export const PCR_HISTORY_MAX_LEG_SKEW_MS=30_000;
 export type History={frames:PcrObservation[];reason:string};
 export const emptyHistory=():History=>({frames:[],reason:'Waiting for a timestamped snapshot'});
 const finite=(x:unknown):x is number=>typeof x==='number'&&Number.isFinite(x);
-const validTime=(x:unknown):x is number=>finite(x)&&Number.isSafeInteger(x)&&x>0;
+const validTime=(x:unknown):x is number=>finite(x)&&Number.isSafeInteger(x)&&x>0&&x<=8.64e15;
 function aligned(o:PcrObservation,now:number){
   if(!validTime(now)||!validTime(o.sourceTime)||o.sourceTime>now||now-o.sourceTime>PCR_HISTORY_MAX_GAP_MS||!o.rows.length)return false;
   return o.rows.every(r=>[r.call,r.put].every(l=>validTime(l.quoteTime)&&l.quoteTime>=o.sourceTime&&l.quoteTime<=now&&
@@ -25,6 +25,9 @@ function sameContracts(a:PcrObservation,b:PcrObservation){
 }
 export function appendObservation(h:History,o:PcrObservation,now:number):History{
   if(!aligned(o,now)||!ratio(o))return {frames:[],reason:'Snapshot rejected: invalid OI, source time or leg alignment'};
+  // A future-dated spot is never admitted to aligned price research even if
+  // the broader research adapter tolerated broker clock skew for display.
+  if(o.spotTime!=null&&(!validTime(o.spotTime)||o.spotTime>now))o={...o,spotTime:null};
   const last=h.frames[h.frames.length-1];
   if(!last)return {frames:[o],reason:'Baseline captured'};
   if(!sameScope(last,o)||!sameContracts(last,o)||indiaMarketDate(new Date(last.sourceTime))!==indiaMarketDate(new Date(o.sourceTime)))

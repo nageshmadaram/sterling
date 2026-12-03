@@ -40,4 +40,5 @@ it('requires advancing aligned spot timestamps for price return',()=>{
  const h=appendObservation(emptyHistory(),a,t);
  expect(summarizeHistory(appendObservation(h,b,t+60_000))?.spotReturn).toBeCloseTo(1);
  expect(summarizeHistory(appendObservation(h,{...b,spotTime:null},t+60_000))?.spotReturn).toBeNull();
+ expect(summarizeHistory(appendObservation(h,{...b,spotTime:t+61_000},t+60_000))?.spotReturn).toBeNull();
 });

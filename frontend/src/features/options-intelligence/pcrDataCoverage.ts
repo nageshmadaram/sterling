@@ -31,9 +31,10 @@ export function pcrCoverage(s:PcrSourceSnapshot|undefined,baseline:PcrObservatio
   const comparison=baseline&&observation?comparePcr(baseline,observation):null;
   const nearest=observation?closestStrike(observation):null;
   const pair=nearest?quotePair(s,nearest.strike,now):null;
+  const spotTimeValid=positive(s?.spotTime)&&Number.isSafeInteger(s.spotTime)&&s.spotTime<=now&&now-s.spotTime<=180_000;
   return [
-    staticRow('Underlying price','API',!s?'Not checked':positive(s.spot)?'Received':'Missing',(positive(s?.spot)?s.spot.toLocaleString('en-IN',{maximumFractionDigits:2})+' · ':'')+(positive(s?.spotTime)&&Number.isSafeInteger(s.spotTime)?'Full quote source time supplied.':'Spot source timestamp missing; no aligned price analysis.')),
-    staticRow('Underlying quote timestamp','API',!s?'Not checked':positive(s.spotTime)&&Number.isSafeInteger(s.spotTime)?'Received':'Missing','Required for aligned underlying and option analysis.'),
+    staticRow('Underlying price','API',!s?'Not checked':positive(s.spot)?'Received':'Missing',(positive(s?.spot)?s.spot.toLocaleString('en-IN',{maximumFractionDigits:2})+' · ':'')+(spotTimeValid?'Fresh full quote source time supplied.':'Spot source timestamp missing, stale or future-dated; no current aligned price analysis.')),
+    staticRow('Underlying quote timestamp','API',!s?'Not checked':spotTimeValid?'Received':'Missing','Required for aligned underlying and option analysis; ≤180s research age, no future time.'),
     staticRow('Underlying quote OHLC','API',!s?'Not checked':validOhlc(s.spotOhlc)?'Received':'Missing','Session open/high/low and previous close; not a historical candle series.'),
     field('Option LTP','API',x=>positive(x.ltp),'Last trade price; not a fill price.'),
     field('Open interest (OI)','API',x=>count(x.oi),'Reported outstanding quantity, not signed seller positions.'),
