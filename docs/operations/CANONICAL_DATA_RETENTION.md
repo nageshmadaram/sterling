@@ -26,7 +26,7 @@ When configured, the post-market scheduler captures once, generates its daily re
 
 Use a single scheduler: disable the obsolete host full-backup timer after the new flow is verified; do not run parallel daily full-copy jobs. The legacy date-only pruning API is now non-destructive. With no recovery configuration and no REQUIRED flag, legacy backup creation still works for existing installations pending their migration. Do not treat that compatibility mode as policy acceptance.
 
-The doctor reports recovery age and historical proof honestly (not a fresh restore). Release certification materializes the exact recorded snapshot and runs the original exact-SHA, age, checksum, fresh restore and frozen-contract checks. The maintenance gate remains unchanged. For release updates, use a compatible verified recovery point before restart and create a deduplicated post-freeze recovery point for the new release, never a synthetic PASS.
+The doctor reports recovery age and historical proof honestly (not a fresh restore). Full release/live-entry certification still materializes the exact recorded snapshot and runs the original exact-SHA, age, checksum, fresh restore and frozen-contract checks. Routine private-development deployments follow the [project-wide routine deployment recovery policy](ROUTINE_DEPLOYMENT_RECOVERY.md): no automatic pre/post capture or duplicate restoration; only explicitly reviewed maintenance profiles may reuse a valid previous proof with fresh runtime safety checks. New-release recovery is deferred to a separate scheduled or explicit recovery workflow, not reported as PASS until actually verified. All stricter recovery paths remain available and mandatory where applicable.
 
 ## Recovery performance and independent mirroring
 
