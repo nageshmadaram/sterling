@@ -425,3 +425,19 @@ def pcr_batch_range(owner, account, underlying, exchange, start, end):
             raise ResearchError("Selected range exceeds 120 captures; narrow the date range; no records were silently omitted")
         rows=conn.execute("SELECT id,payload FROM research_snapshots WHERE "+where+" ORDER BY asof,id",args).fetchall()
     return [{"id":r["id"],**json.loads(r["payload"])} for r in rows]
+
+
+def comparison_index(owner,account,underlying,exchange):
+    """Small account-scoped chain/curve index; no raw archive payloads."""
+    symbol(underlying)
+    if exchange not in ("NFO","BFO"):
+        raise ResearchError("Invalid research venue")
+    result={"account_id":account,"underlying":underlying,"exchange":exchange}
+    with connection() as conn:
+        for kind in ("chain","curve"):
+            rows=conn.execute("""SELECT id,asof FROM research_snapshots WHERE owner=? AND account=?
+                AND symbol=? AND exchange=? AND kind=? ORDER BY asof DESC,id DESC LIMIT 201""",
+                (owner,account,underlying,exchange,kind)).fetchall()
+            result[kind]=[{"id":r["id"],"asof_ms":r["asof"]} for r in reversed(rows[:200])]
+            result[kind+"_truncated"]=len(rows)>200
+    return result
