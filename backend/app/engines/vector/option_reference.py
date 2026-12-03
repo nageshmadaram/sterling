@@ -55,8 +55,13 @@ def choose(c: Candidate, spot: float, quotes: tuple[ContractQuote, ...],
     Selection is a research baseline: nearest strike, tighter spread, then
     earlier eligible expiry and stable token. No default policy or limits.
     """
-    d = evaluate(c)
-    if not d.eligible or not _positive(spot):
+    return _choose_qualified(c.underlying, c.as_of, evaluate(c), spot, quotes, policy)
+
+
+def _choose_qualified(underlying: str, as_of: datetime, d: Decision, spot: float,
+                      quotes: tuple[ContractQuote, ...], policy: Policy) -> Reference | None:
+    """Internal research selector; caller must use a real qualification decision."""
+    if not d.eligible or not _aware(as_of) or not _positive(spot):
         return None
     if not (isinstance(policy.revision, str) and policy.revision.strip()
             and all(_positive(x) for x in (policy.max_age_seconds,
@@ -64,11 +69,11 @@ def choose(c: Candidate, spot: float, quotes: tuple[ContractQuote, ...],
                     policy.max_strike_distance_pct))
             and type(policy.lots) is int and policy.lots > 0
             and type(policy.last_holding_date) is date
-            and policy.last_holding_date >= c.as_of.date()):
+            and policy.last_holding_date >= as_of.date()):
         return None
     # Overnight policies must specify a later calendar date. Session/expiry
     # calendar and full-horizon eligibility are separate adapter requirements.
-    if d.horizon != "INTRADAY" and policy.last_holding_date <= c.as_of.date():
+    if d.horizon != "INTRADAY" and policy.last_holding_date <= as_of.date():
         return None
     candidates = []
     # Duplicate tokens are ambiguous; reject them rather than taking a
@@ -78,16 +83,16 @@ def choose(c: Candidate, spot: float, quotes: tuple[ContractQuote, ...],
         counts[q.token] = counts.get(q.token, 0) + 1
     for q in quotes:
         if (type(q.token) is not int or q.token <= 0 or counts[q.token] != 1
-                or q.underlying != c.underlying or q.side != d.option_side
+                or q.underlying != underlying or q.side != d.option_side
                 or not isinstance(q.symbol, str) or not q.symbol.strip()
                 or type(q.expiry) is not date or q.expiry < policy.last_holding_date
                 or type(q.lot_size) is not int or q.lot_size <= 0
                 or not all(_positive(x) for x in (q.strike, q.bid, q.ask))
                 or q.ask <= q.bid
                 or not _aware(q.observed_at) or not _aware(q.exchange_at)
-                or not q.exchange_at <= q.observed_at <= c.as_of):
+                or not q.exchange_at <= q.observed_at <= as_of):
             continue
-        if (c.as_of-q.exchange_at).total_seconds() > policy.max_age_seconds:
+        if (as_of-q.exchange_at).total_seconds() > policy.max_age_seconds:
             continue
         units = q.lot_size * policy.lots
         if (type(q.bid_quantity) is not int or type(q.ask_quantity) is not int
