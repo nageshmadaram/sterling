@@ -45,6 +45,10 @@ The user can modify operational preferences, not GitHub branch protection or
 live-trading approvals. Advisory CI never means tests passed. Production backend
 rollouts still require their own approval, recovery and risk procedure.
 
+## Routine recovery policy
+
+The project-wide [routine recovery policy](../operations/ROUTINE_DEPLOYMENT_RECOVERY.md) forbids automatic backup, full restore or certification solely for compatible presentation publication. Preserve backend PID and existing safety controls. Coordinated backend updates need an explicit reviewed maintenance scope; a routine identity freeze is not restart authorization. The full recovery and go-live commands remain separate.
+
 ## Unconditional invariants
 
 - Verified host services and backend process identity.
