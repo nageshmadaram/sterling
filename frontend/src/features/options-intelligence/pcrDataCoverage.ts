@@ -10,6 +10,11 @@ export type CoverageRow={field:string;origin:Origin;status:State;detail:string};
 const positive=(x:unknown):x is number=>typeof x==='number'&&Number.isFinite(x)&&x>0;
 const finite=(x:unknown):x is number=>typeof x==='number'&&Number.isFinite(x);
 const count=(x:unknown)=>typeof x==='number'&&Number.isSafeInteger(x)&&x>=0;
+function validOhlc(x:unknown){
+  if(!x||typeof x!=='object')return false;
+  const r=x as Record<string,unknown>;
+  return positive(r.open)&&positive(r.high)&&positive(r.low)&&positive(r.close)&&r.low<=r.open&&r.open<=r.high;
+}
 export function pcrCoverage(s:PcrSourceSnapshot|undefined,baseline:PcrObservation|null=null,now=Date.now(),timeline:ReturnType<typeof summarizeHistory>=null):CoverageRow[]{
   const rows=Array.isArray(s?.rows)?s.rows:[];
   const legs=rows.flatMap(row=>[row?.call,row?.put]);
@@ -27,14 +32,17 @@ export function pcrCoverage(s:PcrSourceSnapshot|undefined,baseline:PcrObservatio
   const nearest=observation?closestStrike(observation):null;
   const pair=nearest?quotePair(s,nearest.strike,now):null;
   return [
-    staticRow('Underlying price','API',!s?'Not checked':positive(s.spot)?'Received':'Missing',(positive(s?.spot)?s.spot.toLocaleString('en-IN',{maximumFractionDigits:2})+' · ':'')+'Spot timestamp is not independently supplied in this snapshot.'),
+    staticRow('Underlying price','API',!s?'Not checked':positive(s.spot)?'Received':'Missing',(positive(s?.spot)?s.spot.toLocaleString('en-IN',{maximumFractionDigits:2})+' · ':'')+(positive(s?.spotTime)&&Number.isSafeInteger(s.spotTime)?'Full quote source time supplied.':'Spot source timestamp missing; no aligned price analysis.')),
+    staticRow('Underlying quote timestamp','API',!s?'Not checked':positive(s.spotTime)&&Number.isSafeInteger(s.spotTime)?'Received':'Missing','Required for aligned underlying and option analysis.'),
+    staticRow('Underlying quote OHLC','API',!s?'Not checked':validOhlc(s.spotOhlc)?'Received':'Missing','Session open/high/low and previous close; not a historical candle series.'),
     field('Option LTP','API',x=>positive(x.ltp),'Last trade price; not a fill price.'),
     field('Open interest (OI)','API',x=>count(x.oi),'Reported outstanding quantity, not signed seller positions.'),
     field('Session volume','API',x=>count(x.volume),'Cumulative volume; zero is valid.'),
     field('Option quote timestamp','API',x=>positive(x.quote_timestamp_ms)&&Number.isSafeInteger(x.quote_timestamp_ms)&&(!s||x.quote_timestamp_ms>=s.sourceTime),'Quote time, not an independent OI-update time.'),
     field('Best bid / ask','API',x=>positive(x.bid)&&positive(x.ask)&&x.bid<=x.ask,'Observed two-sided quote; depth size and fill are not certified.'),
     field('Market depth (up to five levels)','API',x=>readBook(x)!==null,'Validated two-sided nonzero price/quantity/order levels; displayed liquidity is not guaranteed execution.'),
-    staticRow('OHLC / OHLCV','API','Not exposed','Quote and historical endpoints exist; not in selected chain payload.'),
+    field('Option quote OHLC','API',x=>validOhlc(x.ohlc),'Session open/high/low and previous close; not a historical candle series.'),
+    staticRow('Historical OHLCV','API','Not checked','Historical endpoint coverage must be audited separately.'),
     staticRow('Strike / expiry','Instrument master',!s?'Not checked':rows.length&&rows.every(x=>x&&positive(x.strike))?'Received':'Missing','Selected returned contracts only; no full-market coverage claim.'),
     field('Lot size / tick size','Instrument master',x=>positive(x.lot_size)&&count(x.lot_size)&&positive(x.tick_size),'Both master fields required for quantity and rounding.'),
     field('Implied volatility (IV)',s?.ivOrigin==='provider'?'API':'Calculated',x=>positive(x.iv),'Kite raw quote lacks IV. Current adapter may return zero for unavailable IV; zero is not accepted.'),
@@ -44,7 +52,8 @@ export function pcrCoverage(s:PcrSourceSnapshot|undefined,baseline:PcrObservatio
     staticRow('Fresh OI / reductions','Calculated',comparison?'Calculated':baseline?'Missing':'Not checked',comparison?'CE additions '+comparison.callAdds+' / reductions '+comparison.callReductions+'; PE additions '+comparison.putAdds+' / reductions '+comparison.putReductions+'. Snapshot difference, not classified writing.':'Use a newer same-provider, same-contract comparison in Signals.'),
     staticRow('OI walls / max pain','Calculated',!s?'Not checked':metrics?.maxPainVisible!=null?'Calculated':'Missing',metrics?.maxPainVisible!=null?'Visible max pain '+metrics.maxPainVisible+'; returned strikes only.':'Needs complete observed OI.'),
     staticRow('PCR velocity / concentration shifts','Calculated',timeline?.velocity!=null?'Calculated':!s?'Not checked':'Missing',timeline?.velocity!=null?'Velocity '+timeline.velocity.toFixed(4)+' / min; concentration changes are not identified position migration.':'Needs multiple ordered aligned snapshots with stable contract coverage.'),
-    staticRow('Price action / futures correlation','Calculated','Not exposed','Requires synchronized spot/futures observations and historical windows.'),
+    staticRow('Aligned spot / PCR changes','Calculated',timeline?.spotReturn!=null?'Calculated':!s?'Not checked':'Missing',timeline?.spotReturn!=null?'Spot return '+timeline.spotReturn.toFixed(4)+'% across the latest aligned snapshot interval; descriptive only.':'Requires timestamped and aligned spot and option snapshots.'),
+    staticRow('Futures correlation','Calculated','Not exposed','Requires synchronized futures observations and historical windows.'),
     staticRow('Combined CE+PE displayed-book valuation','Calculated',!s?'Not checked':pair?'Calculated':'Missing',pair?'One lot: buy '+pair.entry.toFixed(2)+' / sell '+pair.exit.toFixed(2)+' points; excludes fees and fill risk.':'Needs same-strike equal lot sizes, valid depth, quote age ≤30s and leg skew ≤2s. Not a fill guarantee.'),
     staticRow('Positioning stress','Inferred','Not implemented','Research hypothesis only; seller identity and hedges unknown.'),
     staticRow('Expired option history / depth archive','API','Not checked','Audit existing archives and provider entitlements separately.'),

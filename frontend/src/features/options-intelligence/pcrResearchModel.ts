@@ -4,7 +4,7 @@ type Leg = {symbol:string; oi:number; premium:number|null; iv:number|null; volum
 type Row = {strike:number; call:Leg; put:Leg};
 export type PcrObservation = {
   provider:PcrSourceSnapshot['provider']; account:string; venue:string; underlying:string; expiry:string;
-  sourceTime:number; spot:number|null; rows:Row[];
+  sourceTime:number; spot:number|null; spotTime?:number|null; rows:Row[];
 };
 const finitePositive=(x:unknown):x is number=>typeof x==='number'&&Number.isFinite(x)&&x>0;
 const nonnegative=(x:unknown):x is number=>typeof x==='number'&&Number.isFinite(x)&&x>=0;
@@ -36,6 +36,7 @@ export function observePcr(snapshot:PcrSourceSnapshot|undefined):PcrObservation|
   }
   return {provider:snapshot.provider,account:snapshot.account,venue:snapshot.venue,underlying:snapshot.underlying,expiry:snapshot.expiry,
     sourceTime:snapshot.sourceTime,spot:finitePositive(snapshot.spot)?snapshot.spot:null,
+    spotTime:finitePositive(snapshot.spotTime)&&Number.isSafeInteger(snapshot.spotTime)?snapshot.spotTime:null,
     rows:rows.sort((a,b)=>a.strike-b.strike)};
 }
 export function closestStrike(observation:PcrObservation):Row|null {

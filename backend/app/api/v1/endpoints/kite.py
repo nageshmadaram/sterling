@@ -1436,13 +1436,18 @@ async def _option_chain_payload(underlying: str, user: UserContext, *, research:
         spot = await c.get_index_price(inst)
         if not research:
             # Original path; never change what Classic strategy/UI receives.
-            return float(spot or 0.0), await c.get_option_chain(inst), True
+            return float(spot or 0.0), await c.get_option_chain(inst), True, None
         reader = getattr(c, "get_research_option_chain", None)
         if not callable(reader):
-            return float(spot or 0.0), [], False
-        return float(spot or 0.0), await reader(inst), True
+            return float(spot or 0.0), [], False, None
+        raw = await reader(inst)
+        spot_reader = getattr(c, "get_research_spot_quote", None)
+        reference = await spot_reader(inst) if callable(spot_reader) else None
+        if reference is not None:
+            spot = reference["price"]
+        return float(spot or 0.0), raw, True, reference
 
-    spot, raw, supported = await _run(user, _build, expected_account_id=account_id) if account_id is not None else await _run(user, _build)
+    spot, raw, supported, reference = await _run(user, _build, expected_account_id=account_id) if account_id is not None else await _run(user, _build)
     if research and not supported:
         raise HTTPException(503, "An exchange-aware research option-chain reader is not available on this backend")
     if research:
@@ -1483,6 +1488,7 @@ async def _option_chain_payload(underlying: str, user: UserContext, *, research:
                 lot_size=getattr(o, "lot_size", None),
                 tick_size=getattr(o, "tick_size", None),
                 depth=getattr(o, "depth", None),
+                ohlc=getattr(o, "ohlc", None),
             )
         strikes = by_expiry.setdefault(o.expiry_date, {})
         row = strikes.setdefault(o.strike, {"strike": o.strike, "call": None, "put": None})
@@ -1520,6 +1526,9 @@ async def _option_chain_payload(underlying: str, user: UserContext, *, research:
             "BFO" if str(inst.zerodha_index_symbol or "").upper().startswith("BSE:") else "NFO"
         )
         reply["research_adapter_version"] = 1
+        reply["spot_quote_timestamp_ms"] = reference["timestamp_ms"] if reference else None
+        reply["spot_ohlc"] = reference["ohlc"] if reference else None
+        reply["spot_price_origin"] = "full_quote" if reference else "ltp_without_source_time"
         # A source-timestamped lower bound; the browser must expire this
         # research snapshot independently of React Query cache lifetime.
         reply["oldest_quote_timestamp_ms"] = min(

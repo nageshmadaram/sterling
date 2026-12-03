@@ -192,12 +192,27 @@ def _research_book(raw):
     return result if result["buy"][0]["price"] <= result["sell"][0]["price"] else None
 
 
+def _research_ohlc(raw):
+    """Kite quote OHLC: session open/high/low and previous close.
+    Missing fields remain unknown. No candle reconstruction.
+    """
+    if not isinstance(raw, dict):
+        return None
+    values = {k: raw.get(k) for k in ("open", "high", "low", "close")}
+    if not all(type(v) in (int, float) and isfinite(v) and v > 0 for v in values.values()):
+        return None
+    if not values["low"] <= values["open"] <= values["high"]:
+        return None
+    return values
+
+
 def _research_contract_metadata(row, quote):
     lot, tick = row.get("lot_size"), row.get("tick_size")
     return {
         "lot_size": lot if type(lot) is int and 0 < lot <= 2**53-1 else None,
         "tick_size": tick if type(tick) in (int, float) and isfinite(tick) and tick > 0 else None,
         "depth": _research_book(quote.get("depth")),
+        "ohlc": _research_ohlc(quote.get("ohlc")),
     }
 
 
@@ -1342,6 +1357,30 @@ class KiteClient(TradingExchangeAdapter):
             return float((data.get(sym) or {}).get("last_price") or 0.0)
         except Exception:
             return 0.0
+
+    async def get_research_spot_quote(self, instrument: InstrumentMeta):
+        """Read-only full quote for timestamped spot research, no fallback."""
+        symbol = instrument.zerodha_index_symbol
+        if not symbol or not symbol.startswith(("NSE:", "BSE:")):
+            return None
+        try:
+            quotes = await self.get_quote([symbol])
+            q = quotes.get(symbol)
+            if not isinstance(q, dict):
+                return None
+            token = q.get("instrument_token")
+            if type(token) is not int or token <= 0:
+                return None
+            if instrument.zerodha_token is not None and token != instrument.zerodha_token:
+                return None
+            price = q.get("last_price")
+            stamp = _research_quote_source_ms(q.get("timestamp"), int(time.time()*1000))
+            if type(price) not in (int, float) or not isfinite(price) or price <= 0 or stamp is None:
+                return None
+            return {"symbol": symbol, "price": price, "timestamp_ms": stamp,
+                    "ohlc": _research_ohlc(q.get("ohlc"))}
+        except Exception:
+            return None
 
     async def get_spot_price(self, instrument: InstrumentMeta) -> float:
         return await self.get_index_price(instrument)

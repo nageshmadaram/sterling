@@ -60,6 +60,12 @@ export function summarizeHistory(h:History){
     if(old&&old.pcr!==null&&prior.pcr!==null&&prevDt>0)acceleration=(velocity-(prior.pcr-old.pcr)/prevDt)/((prevDt+dt)/2);
   }
   const shift=(x:number|null,y:number|null)=>x===null||y===null?null:x-y;
+  // Source-time correlation requires timestamped spot in both frames, aligned
+  // to each option leg; older LTP-only spot values cannot qualify.
+  const spotAligned=(o:PcrObservation)=>validTime(o.spotTime)&&o.spot!==null&&o.spot>0&&
+    o.rows.every(r=>[r.call,r.put].every(l=>validTime(l.quoteTime)&&Math.abs(l.quoteTime-o.spotTime!)<=PCR_HISTORY_MAX_LEG_SKEW_MS))&&
+    indiaMarketDate(new Date(o.spotTime))===indiaMarketDate(new Date(o.sourceTime));
+  const spotReturn=spotAligned(a)&&spotAligned(b)&&b.spotTime!>a.spotTime!?(b.spot!/a.spot!-1)*100:null;
   let callVolume=0,putVolume=0,volumeValid=true;
   const rows=b.rows.map((r,i)=>{
     const old=a.rows[i];
@@ -74,5 +80,5 @@ export function summarizeHistory(h:History){
   return {change,velocity:finite(velocity)?velocity:null,acceleration:finite(acceleration)?acceleration:null,
     callWallShift:shift(m.callWall,prior.callWall),putWallShift:shift(m.putWall,prior.putWall),
     intervalVolumePcr:volumeValid&&Number.isSafeInteger(callVolume)&&Number.isSafeInteger(putVolume)&&callVolume>0?putVolume/callVolume:null,
-    intervalSeconds:dt*60,rows};
+    spotReturn:finite(spotReturn)?spotReturn:null,intervalSeconds:dt*60,rows};
 }

@@ -33,3 +33,11 @@ describe('PCR observation history',()=>{
   expect(premiumOiState({premium:null,oi:5},{premium:4,oi:4})).toBe('Unknown');
  });
 });
+
+it('requires advancing aligned spot timestamps for price return',()=>{
+ const a={...frame(t,100,100,10),spot:100,spotTime:t};
+ const b={...frame(t+60_000,100,150,20),spot:101,spotTime:t+60_000};
+ const h=appendObservation(emptyHistory(),a,t);
+ expect(summarizeHistory(appendObservation(h,b,t+60_000))?.spotReturn).toBeCloseTo(1);
+ expect(summarizeHistory(appendObservation(h,{...b,spotTime:null},t+60_000))?.spotReturn).toBeNull();
+});

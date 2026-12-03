@@ -10,7 +10,7 @@ import type {KiteOptionChain,ChainLeg,ChainRow} from './useKiteOptionChain';
 type ResearchLeg = Omit<ChainLeg,'delta'|'theta'|'vega'|'gamma'> & {
   delta:number|null;theta:number|null;vega:number|null;gamma:number|null;
   volume?:number|null;quote_timestamp_ms?:number|null;bid?:number|null;ask?:number|null;
-  lot_size?:number|null;tick_size?:number|null;depth?:{buy:{price:number;quantity:number;orders:number}[];sell:{price:number;quantity:number;orders:number}[]}|null;
+  lot_size?:number|null;tick_size?:number|null;ohlc?:{open:number;high:number;low:number;close:number}|null;depth?:{buy:{price:number;quantity:number;orders:number}[];sell:{price:number;quantity:number;orders:number}[]}|null;
 };
 type ResearchRow = Omit<ChainRow,'call'|'put'> & {
   call:ResearchLeg|null;put:ResearchLeg|null;
@@ -22,6 +22,9 @@ export type ResearchOptionChain = Omit<KiteOptionChain,'chain'> & {
   research_adapter_version:1;
   /** Oldest broker-source timestamp among returned option legs. Null if none. */
   oldest_quote_timestamp_ms:number|null;
+  spot_quote_timestamp_ms?:number|null;
+  spot_price_origin?:'full_quote'|'ltp_without_source_time';
+  spot_ohlc?:{open:number;high:number;low:number;close:number}|null;
 };
 
 export function useKiteResearchOptionChain(symbol:string,enabled:boolean,accountId:string,monitor=false) {

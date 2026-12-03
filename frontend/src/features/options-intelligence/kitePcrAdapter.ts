@@ -10,6 +10,8 @@ export function adaptKitePcr(chain:ResearchOptionChain|undefined,expiry:string):
     chain.oldest_quote_timestamp_ms<=0||!Array.isArray(chain.expiries)||
     !chain.expiries.some(x=>x.date===expiry)||!Array.isArray(chain.chain?.[expiry]))return undefined;
   return {provider:'kite',account:chain.account_id,venue:chain.option_exchange,underlying:chain.underlying,
-    expiry,sourceTime:chain.oldest_quote_timestamp_ms,spot:chain.spot,rows:chain.chain[expiry],
+    expiry,sourceTime:chain.oldest_quote_timestamp_ms,spot:chain.spot,
+    spotTime:chain.spot_price_origin==='full_quote'?chain.spot_quote_timestamp_ms:null,
+    spotOhlc:chain.spot_price_origin==='full_quote'?chain.spot_ohlc:null,rows:chain.chain[expiry],
     transport:'rest-snapshot',ivOrigin:'calculated'};
 }

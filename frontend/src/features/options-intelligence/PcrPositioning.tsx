@@ -23,6 +23,7 @@ export function PcrPositioning({history,available}:{history:History;available:bo
       <div><dt>Put concentration shift</dt><dd>{fmt(summary.putWallShift)}</dd></div>
       <div><dt>Interval volume PCR</dt><dd>{fmt(summary.intervalVolumePcr)}</dd></div>
       <div><dt>Interval (seconds)</dt><dd>{fmt(summary.intervalSeconds)}</dd></div>
+      <div><dt>Aligned spot return (%)</dt><dd>{fmt(summary.spotReturn)}</dd></div>
     </dl><div className="pcr-coverage-scroll"><table><caption>Strike changes between the latest two admitted observations</caption><thead><tr><th scope="col">Strike</th><th scope="col">CE ΔOI</th><th scope="col">PE ΔOI</th><th scope="col">CE behavior</th><th scope="col">PE behavior</th></tr></thead><tbody>{summary.rows.map(r=><tr key={r.strike}><th scope="row">{r.strike}</th><td>{fmt(r.callDelta)}</td><td>{fmt(r.putDelta)}</td><td>{r.callState}</td><td>{r.putState}</td></tr>)}</tbody></table></div></>:<p role="status">At least two aligned, distinct snapshots with identical contracts are required.</p>}
     <p>Concentration shifts do not establish that positions moved between strikes. Premium/OI combinations do not identify writers, buyers or underlying direction. No validated signal is generated.</p>
   </section>;

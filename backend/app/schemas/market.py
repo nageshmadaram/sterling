@@ -53,3 +53,4 @@ class ResearchOptionSummary(OptionSummary):
     lot_size: int | None = None
     tick_size: float | None = None
     depth: dict | None = None
+    ohlc: dict | None = None
