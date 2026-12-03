@@ -1,6 +1,7 @@
 import {useRef,useState} from 'react';
 import {api} from '../../utils/api';
 import {PcrBatch} from './PcrBatch';
+import {PcrFrozenStudy} from './PcrFrozenStudy';
 import {PcrStrikeComparison} from './PcrStrikeComparison';
 import {PcrSixPrinciples,validEvidence,type EvidenceReply} from './PcrSixPrinciples';
 import {explicitNumber,replaySequence,type ReplayIndexRow} from './pcrReplaySelection';
@@ -23,6 +24,7 @@ const money=(x:number|null)=>x===null||!Number.isFinite(x)?'Unavailable':x.toLoc
 const initial={expiry:'',strike:'',lots:'1',cost:'',target:'',stop:'',gap:'',delay:'',maxDelay:'',minSpot:'',minImbalance:''};
 export function PcrReplay({scope}:{scope:ReplayScope}){
   const [batchMode,setBatchMode]=useState(false);
+  const [studyMode,setStudyMode]=useState(false);
   const [comparisonMode,setComparisonMode]=useState(false);
   const [index,setIndex]=useState<Index|null>(null);
   const [start,setStart]=useState(''),[end,setEnd]=useState('');
@@ -97,10 +99,12 @@ export function PcrReplay({scope}:{scope:ReplayScope}){
     {key:'minImbalance',label:'Minimum OI imbalance (0–1)',type:'number',step:'any'},
     {key:'delay',label:'Minimum entry delay (ms)',type:'number',step:'1'},
     {key:'maxDelay',label:'Maximum entry delay (ms)',type:'number',step:'1'}];
+  if(studyMode)return <section className="pcr-coverage"><button type="button" onClick={()=>setStudyMode(false)}>Back to sampled replay</button><PcrFrozenStudy key={JSON.stringify(scope)} scope={scope}/></section>;
   if(comparisonMode)return <section className="pcr-coverage"><button type="button" onClick={()=>setComparisonMode(false)}>Back to sampled replay</button><PcrStrikeComparison key={JSON.stringify(scope)} scope={scope}/></section>;
   if(batchMode)return <section className="pcr-coverage"><button type="button" onClick={()=>setBatchMode(false)}>Back to sampled replay</button><PcrBatch scope={scope}/></section>;
   return <section className="pcr-coverage" aria-label="PCR sampled replay">
     <button type="button" disabled={busy} onClick={()=>setBatchMode(true)}>Chronological batch comparison</button>
+    <button type="button" disabled={busy} onClick={()=>setStudyMode(true)}>Frozen research studies</button>
     <button type="button" disabled={busy} onClick={()=>setComparisonMode(true)}>Comparative strike research</button>
     <h3>Historical replay</h3><p>{scope.underlying} · {scope.venue} · Kite saved observations</p>
     <p>Manual sample evaluation, not an automated backtest. No live quote substitution or interpolation.</p>
