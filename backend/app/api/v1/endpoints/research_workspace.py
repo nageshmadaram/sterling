@@ -701,3 +701,28 @@ def pcr_continuation_lifecycle(body:PcrLifecycle,user:UserContext=Depends(get_cu
     return {"account_id":body.account_id,"underlying":body.underlying,"exchange":body.exchange,
             "request":body.model_dump(),"later_snapshot_ids":[x["id"] for x in later],
             "calendar_policy":POLICY_VERSION,"result":result}
+
+
+@router.post("/pcr/opportunities/evaluate")
+def pcr_publish_opportunity(body:PcrLifecycle,user:UserContext=Depends(get_current_user)):
+    """Recompute from owned archives on the server; never accept result JSON."""
+    from app.services import pcr_opportunity_ledger
+    reply=pcr_continuation_lifecycle(body,user)
+    saved=safe(lambda:pcr_opportunity_ledger.publish_continuation(user.user_id,body.account_id,reply))
+    return {"account_id":body.account_id,**saved}
+
+
+@router.get("/pcr/opportunities")
+def pcr_opportunities(account_id:str=Query(min_length=1,max_length=128),
+                      user:UserContext=Depends(get_current_user)):
+    from app.services import pcr_opportunity_ledger
+    owned(user,account_id)
+    return safe(lambda:pcr_opportunity_ledger.index(user.user_id,account_id))
+
+
+@router.get("/pcr/opportunities/{identity}")
+def pcr_opportunity_detail(identity:str,account_id:str=Query(min_length=1,max_length=128),
+                           user:UserContext=Depends(get_current_user)):
+    from app.services import pcr_opportunity_ledger
+    owned(user,account_id)
+    return safe(lambda:pcr_opportunity_ledger.get(user.user_id,account_id,identity))
