@@ -2,11 +2,13 @@ import React, {useState, useEffect} from 'react';
 import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query';
 import {api} from '../../../utils/api';
 import './ApexBoard.css';
+import {useUnsavedDraftGuard} from '../config/unsavedDraftGuard';
+import {ConfigNote, PanelCard, PanelSectionHeading} from '../config/ConfigPrimitives';
 import {useKiteStatusCardStore} from '../../../store/useKiteStatusCardStore';
 
 type Signal = {session_date?:string;signal_id?:string;symbol:string;token:number;underlying:string;side:'CE'|'PE';lot_size:number;entry:string;target:string;stop:string;velocity:string;spread:string;timestamp_ms:number;sequence:number;strike?:string;expiry?:string;spot_at_signal?:string;option_bid?:string;option_ltp?:string|null;spot_ltp?:string;target_reached?:number;exit_reference?:string;targets?:string[];outcome_state?:string;last_observed_option_ltp?:string|null;last_quote_ms?:number;spot_paired_quote_ms?:number};
 type ScanData = {signals:Signal[];tracked_signals?:Signal[];recent_signals:Signal[];generated:number;frames:number;rejected:number;contracts:number;stocks:number;diagnostics?:Record<string,number>};
-type ScanStatus = {connection_reason?:string|null;session_expires_at_ms?:number|null;reference_stocks?:number|null;fresh_reference_stocks?:number|null;eligible_stocks?:number|null;eligible_contracts?:number|null;account_scope:string|null;session_date:string;market_phase:string;phase:string;reason:string|null;capture:{connected?:boolean;token_count?:number;sequence?:number;dropped?:number}|null;data:ScanData|null;mode:'SIGNALS';live_execution:false};
+type ScanStatus = {connection_reason?:string|null;session_expires_at_ms?:number|null;reference_stocks?:number|null;fresh_reference_stocks?:number|null;eligible_stocks?:number|null;eligible_contracts?:number|null;account_scope:string|null;session_date:string;market_phase:string;phase:string;reason:string|null;capture:{connected?:boolean;transport_connected?:boolean;token_count?:number;sequence?:number;dropped?:number}|null;data:ScanData|null;mode:'SIGNALS';live_execution:false};
 type Coverage = {state:'OBSERVED_FRAMES'|'NO_OBSERVED_FRAMES';frames:number;rejected:number;stocks:number;contracts:number;attempts:number;last_phase:string;last_reason:string|null;last_updated_ms:number;complete_session:false;diagnostics?:Record<string,number>|null};
 type SignalHistory = {range?:'PREVIOUS_FIVE';session_dates?:string[];calendar_state?:string;coverage?:Coverage|null;coverage_state?:string;historical_replay?:string;account_scope:string|null;session_date:string;state:'RECORDED'|'ACCOUNT_REQUIRED';signals:Signal[];total:number};
 type HistorySession = {session_date:string;total:number;coverage_state:'OBSERVED_FRAMES'|'NO_OBSERVED_FRAMES'|'UNKNOWN'};
@@ -31,6 +33,14 @@ const reasons:Record<string,string>={
   EXISTING_APEX_CAPTURE:'An existing Apex capture is active. Stop it before starting the signal scanner.',
   CAPTURE_ENDED_OR_ACCOUNT_CHANGED:'Market-data capture ended or the selected account changed.',
   MARKET_DATA_OR_DISCOVERY_UNAVAILABLE:'Market data or instrument discovery is unavailable. Check your broker session and retry.',
+  DISCOVERY_TIMEOUT:'Market-data discovery timed out. Automatic quote-only recovery is bounded.',
+  NO_FRESH_REFERENCE_QUOTES:'No fresh underlying reference quotes. Check the market-data connection.',
+  NO_ELIGIBLE_STOCK_OPTIONS:'No stock options met the universe and lot-size rules. Check the lot preference.',
+  NO_FRESH_OPTION_FRAMES:'No fresh full option quotes for 90 seconds.',
+  NO_VALID_OPTION_BOOKS:'No valid fresh full-lot option depth for 90 seconds.',
+  NO_VALID_STOCK_QUOTES:'No valid fresh underlying quotes for 90 seconds.',
+  BROKER_MARKET_DATA_REQUEST_REJECTED:'Broker rejected the market-data request. Verify configuration before restarting.',
+  SCANNER_INTERNAL_ERROR:'Unexpected scanner fault. Review diagnostics before restarting.',
   SIGNAL_STORAGE_OR_IO_UNAVAILABLE:'Signal storage or market-data I/O is unavailable. Scanner stopped; retry after resolving the fault.',
   CAPTURE_CLEANUP_REQUIRED:'Market-data capture cleanup requires operator attention.',
   closed:'Market closed.',calendar_unknown:'Exchange calendar unavailable.',
@@ -58,7 +68,7 @@ const priceMove=(original:string|null|undefined,current:string|null|undefined)=>
 const forbidden=(e:unknown)=>[401,403].includes((e as {status?:number}|null)?.status??0);
 type LotPreferences={enabled:boolean;minimum:number};
 type SettingsResponse={account_scope:string|null;preferences:LotPreferences|null;effective:LotPreferences|null};
-function ApexLotSettings({scope}:{scope:string}){
+function ApexLotSettings({scope,guardDraft=false}:{scope:string;guardDraft?:boolean}){
   const qc=useQueryClient();
   const settings=useQuery({queryKey:['apex-signal-settings',scope],queryFn:({signal})=>api.get<SettingsResponse>(base+'/settings',{signal}),retry:false,gcTime:0,refetchOnMount:'always'});
   const prefs=settings.isSuccess&&!settings.isError&&settings.data.account_scope===scope?settings.data.preferences:null;
@@ -68,7 +78,9 @@ function ApexLotSettings({scope}:{scope:string}){
   const save=useMutation({mutationFn:()=>api.post<SettingsResponse>(base+'/settings',{account_scope:scope,enabled,minimum:enabled?Number(minimum):prefs?.minimum??1000}),onSuccess:()=>{void qc.invalidateQueries({queryKey:['apex-signal-settings',scope]});void qc.invalidateQueries({queryKey:['apex-live-signals']});}});
   const valid=/^[0-9]+$/.test(minimum)&&Number.isSafeInteger(Number(minimum))&&Number(minimum)>=1&&Number(minimum)<=2147483647;
   const dirty=!!prefs&&(enabled!==prefs.enabled||(enabled&&Number(minimum)!==prefs.minimum));
-  if(!prefs)return <p role="status">{settings.isError?'Settings unavailable.':'Loading strategy settings…'}</p>;
+  const draftId=React.useId();
+  useUnsavedDraftGuard(draftId,guardDraft&&dirty);
+  if(!prefs)return <p role="status">{settings.isError?'Settings unavailable.':settings.isSuccess?'Settings unavailable for the selected account.':'Loading strategy settings…'} <button type="button" onClick={()=>void settings.refetch()}>Retry</button></p>;
   return <form onSubmit={e=>{e.preventDefault();if((valid||!enabled)&&dirty&&!save.isPending)save.mutate();}} className="apx-settings">
     <label className="apx-check"><input type="checkbox" checked={enabled} disabled={save.isPending} onChange={e=>{save.reset();setEnabled(e.target.checked);}} />Enable minimum lot quantity</label>
     <label>Minimum units per exchange lot <input type="number" inputMode="numeric" min={1} max={2147483647} step={1} value={minimum} disabled={!enabled||save.isPending} onChange={e=>{save.reset();setMinimum(e.target.value);}} /></label>
@@ -77,6 +89,69 @@ function ApexLotSettings({scope}:{scope:string}){
     {save.isError&&<p role="alert">Settings request failed. Reopen settings to verify the saved value.</p>}
     {save.isSuccess&&save.data.account_scope===scope&&<p role="status">Preferences saved. Scanner status reflects the refreshed run.</p>}
   </form>;
+}
+// Reuse the board's account-scoped settings and scanner query; no separate preference store.
+export function ApexSettingsPanel(){
+  const qc=useQueryClient();
+  const requestLogin=useKiteStatusCardStore(state=>state.requestLogin);
+  const status=useQuery({queryKey:['apex-live-signals'],queryFn:({signal})=>api.get<ScanStatus>(base+'/status',{signal}),refetchInterval:q=>forbidden(q.state.error)?false:2000,retry:false,gcTime:0,refetchOnMount:'always'});
+  const action=useMutation({mutationFn:(verb:'start'|'stop')=>api.post<ScanStatus>(base+'/'+verb,{}),onSettled:()=>{void qc.invalidateQueries({queryKey:['apex-live-signals']});}});
+  const s=status.isSuccess&&status.isFetchedAfterMount&&!status.isError?status.data:undefined;
+  const realScope=s?.account_scope&&!['NO_ACTIVE_ACCOUNT','REAL_MARKET_DATA_REQUIRED'].includes(s.connection_reason??'')?s.account_scope:null;
+  const canStart=!!s&&!!realScope&&s.market_phase==='continuous'&&(['READY','STOPPED','UNAVAILABLE'].includes(s.phase)||(s.phase==='BLOCKED'&&['EXISTING_APEX_CAPTURE','BROKER_MARKET_DATA_PERMISSION_REQUIRED'].includes(s.reason??'')))&&!action.isPending;
+  const canStop=!!s&&!!realScope&&['RUNNING','STARTING'].includes(s.phase)&&!action.isPending;
+  const reconnect=!!s&&[s.reason,s.connection_reason].some(reason=>['NO_ACTIVE_ACCOUNT','REAL_MARKET_DATA_REQUIRED','BROKER_CREDENTIALS_REQUIRED','BROKER_LOGIN_REQUIRED','BROKER_SESSION_EXPIRED_OR_UNKNOWN','BROKER_SESSION_REJECTED','CONNECT_MARKET_DATA_ACCOUNT'].includes(reason??''));
+  const content:React.CSSProperties={padding:'0 18px 16px',display:'grid',gap:10,minWidth:0};
+  return <section className="apex-board" aria-label="Apex engine settings">
+    <PanelCard>
+      <PanelSectionHeading title="Scanner" description="Quote-only signals. No live execution." />
+      <div style={content}>
+        <p role="status">Scanner: {s?.phase?.replaceAll('_',' ')??'Unknown'} · Feed: {s?.capture?.connected?'Connected':s?.capture?.transport_connected?'Synchronizing':'Not connected'} · Market: {s?.market_phase??'Unknown'}</p>
+        {status.isError&&<p role="alert">{forbidden(status.error)?'Sign in again to access Apex.':'Scanner status unavailable.'}</p>}
+        {s?.reason&&<p>{reasons[s.reason]??s.reason}</p>}
+        {action.isError&&<p role="alert">Scanner request failed. Refresh status before retrying.</p>}
+        <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>
+          <button type="button" disabled={!canStart} onClick={()=>action.mutate('start')}>Start scanner</button>
+          <button type="button" disabled={!canStop} onClick={()=>action.mutate('stop')}>Pause scanner for session</button>
+          <button type="button" onClick={()=>{action.reset();void status.refetch();}}>Refresh status</button>
+          {reconnect&&<button type="button" onClick={()=>requestLogin()}>Connect Zerodha</button>}
+        </div>
+      </div>
+    </PanelCard>
+    <PanelCard>
+      <PanelSectionHeading title="Opportunity selection" description="Preferences apply to the selected real market-data account." />
+      <div style={content}>
+        {realScope?<ApexLotSettings key={realScope} scope={realScope} guardDraft/>:<p>{status.isPending?'Loading account…':'Select a real market-data account to edit preferences.'}</p>}
+      </div>
+    </PanelCard>
+    <PanelCard>
+      <PanelSectionHeading title="Strategy baseline" description="Read-only quote-observation rules, not profitability guarantees." />
+      <div style={content}>
+        <dl style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) minmax(0,1fr)',gap:8,margin:0}}>
+          {[
+            ['Universe','Stock options; nearest strike per side; cap 512 tokens'],
+            ['Minimum premium velocity','0.50 points/s'],
+            ['Minimum directional stock return','0.01%'],
+            ['Full-lot book friction cap','0.50 points'],
+            ['Quote freshness / exchange age / gap','5 seconds each'],
+            ['Entry window','15 seconds'],
+            ['Initial stop distance','1 point'],
+            ['Target distances','1 / 2 / 3 / 4 points'],
+            ['Outcome observation horizon','15 minutes']
+          ].map(([label,value])=><React.Fragment key={label}><dt>{label}</dt><dd style={{margin:0,overflowWrap:'anywhere'}}>{value}</dd></React.Fragment>)}
+        </dl>
+        <ConfigNote>These are uncalibrated release parameters, not editable trading settings. Targets and stops are observed quote references.</ConfigNote>
+      </div>
+    </PanelCard>
+    <PanelCard>
+      <PanelSectionHeading title="Diagnostics" description="Unavailable observations are not treated as zero." />
+      <div style={content}>
+        <p>Stocks: {s?.data?.stocks??'—'} · Contracts: {s?.data?.contracts??'—'} · Frames: {s?.data?.frames??'—'} · Rejected: {s?.data?.rejected??'—'} · Generated: {s?.data?.generated??'—'}</p>
+        {s?.data?.diagnostics&&<dl style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) auto',gap:6}}>{Object.entries(s.data.diagnostics).sort(([a],[b])=>a.localeCompare(b)).map(([key,value])=><React.Fragment key={key}><dt style={{overflowWrap:'anywhere'}}>{key.replaceAll('_',' ')}</dt><dd style={{margin:0}}>{value}</dd></React.Fragment>)}</dl>}
+        <ConfigNote>Signals and observed target/stop references do not establish executable fills or guaranteed profit.</ConfigNote>
+      </div>
+    </PanelCard>
+  </section>;
 }
 export function ApexBoard(){
   const qc=useQueryClient();
@@ -268,7 +343,7 @@ export function ApexBoard(){
     <details className="apx-disclosure">
       <summary>Diagnostics</summary>
       <div className="apx-disclosure-body apx-diagnostics">
-        <p>Scanner: {s?.phase?.replaceAll('_',' ')??'Unknown'} · Feed: {s?.capture?.connected?'Connected':'Not connected'}</p>
+        <p>Scanner: {s?.phase?.replaceAll('_',' ')??'Unknown'} · Feed: {s?.capture?.connected?'Connected':s?.capture?.transport_connected?'Synchronizing':'Not connected'}</p>
         <p>Market: {s?.market_phase??'Unknown'} · Session: {today||'—'}</p>
         <p>Active: {active?signals.length:'—'} · Generated today: {todayTotal??'—'}</p>
         <p>Stocks: {coverage?.stocks??d?.stocks??'—'} · Contracts: {coverage?.contracts??d?.contracts??'—'} · Frames: {coverage?.frames??d?.frames??'—'} · Rejected: {coverage?.rejected??d?.rejected??'—'}</p>

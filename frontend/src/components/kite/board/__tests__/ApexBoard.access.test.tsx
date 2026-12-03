@@ -2,7 +2,7 @@ import React from 'react';
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {cleanup,fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
-import {ApexBoard} from '../ApexBoard';
+import {ApexBoard,ApexSettingsPanel} from '../ApexBoard';
 import {useKiteStatusCardStore} from '../../../../store/useKiteStatusCardStore';
 const mocks=vi.hoisted(()=>({get:vi.fn(),post:vi.fn()}));
 vi.mock('../../../../utils/api',()=>({api:mocks}));
@@ -340,6 +340,48 @@ describe('Apex signals-first view',()=>{
     mocks.get.mockRejectedValue(Object.assign(new Error('Sign in required'),{status:401}));
     const client=board();
     await screen.findByText(/Sign in again to access signals/);
+    expect(mocks.post).not.toHaveBeenCalled();
+    client.clear();
+  });
+});
+
+describe('APEX central settings',()=>{
+  function panel(){
+    const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+    render(<QueryClientProvider client={client}><ApexSettingsPanel/></QueryClientProvider>);
+    return client;
+  }
+  it('loads the shared lot preferences without starting a scanner',async()=>{
+    mockData();
+    const client=panel();
+    expect(await screen.findByRole('checkbox',{name:'Enable minimum lot quantity'})).not.toBeChecked();
+    expect(mocks.post).not.toHaveBeenCalled();
+    client.clear();
+  });
+  it('writes the same account-scoped preferences as the board',async()=>{
+    mockData();
+    mocks.post.mockResolvedValue({account_scope:'fixture',preferences:{enabled:true,minimum:1500},effective:null});
+    const client=panel();
+    fireEvent.click(await screen.findByRole('checkbox',{name:'Enable minimum lot quantity'}));
+    fireEvent.change(screen.getByRole('spinbutton'),{target:{value:'1500'}});
+    fireEvent.click(screen.getByRole('button',{name:'Save settings'}));
+    await waitFor(()=>expect(mocks.post).toHaveBeenCalledWith('/api/v1/apex/signals/settings',{account_scope:'fixture',enabled:true,minimum:1500}));
+    client.clear();
+  });
+  it('does not start outside the exchange session',async()=>{
+    mockData({...fixture,phase:'MARKET_CLOSED',market_phase:'closed',reason:'closed'});
+    const client=panel();
+    await screen.findByText(/Scanner: MARKET CLOSED/);
+    expect(screen.getByRole('button',{name:'Start scanner'})).toBeDisabled();
+    expect(mocks.post).not.toHaveBeenCalled();
+    client.clear();
+  });
+  it('does not show lot preferences for a simulated account',async()=>{
+    mockData({...fixture,phase:'BLOCKED',account_scope:null,reason:'REAL_MARKET_DATA_REQUIRED',connection_reason:'REAL_MARKET_DATA_REQUIRED'});
+    const client=panel();
+    await screen.findByRole('button',{name:'Connect Zerodha'});
+    expect(screen.queryByRole('checkbox',{name:'Enable minimum lot quantity'})).toBeNull();
+    expect(screen.getByRole('button',{name:'Start scanner'})).toBeDisabled();
     expect(mocks.post).not.toHaveBeenCalled();
     client.clear();
   });

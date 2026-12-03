@@ -16,7 +16,7 @@ from app.services.auth import user_store
 from app.services.exchanges.kite import accounts, ticker_manager as ticker
 from app.services.kite_engine.market_hours import session_phase, is_trading_day, calendar_covers
 from app.core.exchange_calendar import special_session
-from app.services.exchanges.kite.errors import KiteTokenError, KitePermissionError
+from app.services.exchanges.kite.errors import KiteError, KiteNetworkError, KiteTokenError, KitePermissionError
 
 IST = ZoneInfo("Asia/Kolkata")
 _states = {}
@@ -27,7 +27,19 @@ _log = logging.getLogger(__name__)
 MAX_AUTO_ATTEMPTS = 3
 NO_FRESH_FRAME_TIMEOUT = 90
 AUTO_RETRY_SECONDS = 60
-_RETRYABLE = {"MARKET_DATA_OR_DISCOVERY_UNAVAILABLE", "CAPTURE_ENDED_OR_ACCOUNT_CHANGED", "NO_FRESH_MARKET_FRAMES"}
+_RETRYABLE = {"MARKET_DATA_OR_DISCOVERY_UNAVAILABLE", "DISCOVERY_TIMEOUT", "NO_FRESH_REFERENCE_QUOTES", "CAPTURE_ENDED_OR_ACCOUNT_CHANGED", "NO_FRESH_MARKET_FRAMES", "NO_FRESH_OPTION_FRAMES", "NO_VALID_OPTION_BOOKS", "NO_VALID_STOCK_QUOTES"}
+
+
+def _feed_stall_reason(now, last_fresh, last_option, last_valid_book=None, last_valid_stock=None):
+    if now-last_fresh >= NO_FRESH_FRAME_TIMEOUT:
+        return "NO_FRESH_MARKET_FRAMES"
+    if now-last_option >= NO_FRESH_FRAME_TIMEOUT:
+        return "NO_FRESH_OPTION_FRAMES"
+    if last_valid_book is not None and now-last_valid_book >= NO_FRESH_FRAME_TIMEOUT:
+        return "NO_VALID_OPTION_BOOKS"
+    if last_valid_stock is not None and now-last_valid_stock >= NO_FRESH_FRAME_TIMEOUT:
+        return "NO_VALID_STOCK_QUOTES"
+    return None
 
 
 def _now():
@@ -39,7 +51,7 @@ def _account(owner):
 
 
 def _usable(acct):
-    return bool(acct and acct.connected and not acct.is_paper and not accounts.is_sim_account(acct))
+    return _connection_reason(acct) is None
 
 
 def _connection_reason(acct):
@@ -91,7 +103,7 @@ def status(owner):
     acct = _account(owner)
     account = str(acct.id) if acct else None
     state = _states.get(owner)
-    scope = scope_key(owner, account)
+    scope = scope_key(owner, account) if acct and not acct.is_paper and not accounts.is_sim_account(acct) else None
     result = {"account_scope":scope,"session_date":now.date().isoformat(),
               "market_phase":market,"mode":"SIGNALS","live_execution":False,
               "phase":"READY","reason":None,"capture":None,"data":None}
@@ -101,15 +113,20 @@ def status(owner):
     if reason:
         result.update(phase="BLOCKED", reason=reason)
         return result
-    if state and state["account"] != account and not state["task"].done():
+    if state and not state["task"].done() and (state["account"] != account
+            or state.get("login_stamp") != getattr(acct,"last_login_at_ms",None)):
         result.update(phase="BLOCKED",reason="ACCOUNT_TRANSITION")
         return result
-    if state and state["account"] == account and state["date"] == now.date():
+    if (state and state["account"] == account and state["date"] == now.date()
+            and state.get("login_stamp") == getattr(acct,"last_login_at_ms",None)):
         engine = state.get("engine")
         health = ticker.apex_capture_status(owner,account) if state.get("captured") else {}
         connected = bool(market=="continuous" and state["phase"]=="RUNNING" and health.get("connected")
                          and engine is not None and engine.epoch==health.get("epoch"))
-        result.update(phase=state["phase"],reason=state.get("reason"),capture=health or None,
+        # A connected socket is not evidence of a synchronized scanner epoch.
+        capture = {**health, "transport_connected": bool(health.get("connected")),
+                   "connected": connected} if health else None
+        result.update(phase=state["phase"],reason=state.get("reason"),capture=capture,
                       data=engine.snapshot(int(now.timestamp()*1000),connected) if engine else None,
                       reference_stocks=state.get("reference_stocks"),
                       fresh_reference_stocks=state.get("fresh_reference_stocks"),
@@ -139,10 +156,32 @@ async def _scan(owner, state):
         client = await accounts.acquire_client(acct)
         prefs = state.get("preferences", {"enabled":False,"minimum":1000})
         min_lot = prefs["minimum"] if prefs["enabled"] else MIN_LOT
-        snap = await asyncio.wait_for(prepare(client,session_date=day,min_lot=min_lot,allow_partial=True),timeout=60)
-        universe = await asyncio.to_thread(discover,snap["nse_rows"],snap["nfo_rows"],snap["spots"],
-            session_date=day,master_date=date.fromisoformat(snap["master_date"]),
-            min_lot=min_lot,strikes_per_side=1,max_tokens=512,bounded_selection=True)
+        # TimeoutError is an OSError subclass. Classify only preparation
+        # timeouts here so storage/capture timeouts still fail closed.
+        try:
+            snap = await asyncio.wait_for(prepare(client,session_date=day,min_lot=min_lot,allow_partial=True),timeout=60)
+        except asyncio.TimeoutError:
+            state.update(phase="UNAVAILABLE",reason="DISCOVERY_TIMEOUT")
+            return
+        except ValueError as exc:
+            if str(exc) == "no fresh stock reference quotes":
+                state.update(phase="UNAVAILABLE",reason="NO_FRESH_REFERENCE_QUOTES")
+                return
+            if str(exc) == "no eligible listed stock options":
+                state.update(phase="UNAVAILABLE",reason="NO_ELIGIBLE_STOCK_OPTIONS")
+                return
+            raise
+        state["reference_stocks"] = snap["requested_reference_stocks"]
+        state["fresh_reference_stocks"] = snap["reference_stocks"]
+        try:
+            universe = await asyncio.to_thread(discover,snap["nse_rows"],snap["nfo_rows"],snap["spots"],
+                session_date=day,master_date=date.fromisoformat(snap["master_date"]),
+                min_lot=min_lot,strikes_per_side=1,max_tokens=512,bounded_selection=True)
+        except ValueError as exc:
+            if str(exc) == "no eligible listed stock options":
+                state.update(phase="UNAVAILABLE",reason="NO_ELIGIBLE_STOCK_OPTIONS")
+                return
+            raise
         scope = scope_key(owner, account)
         state["engine"] = SignalEngine(universe,day,on_signal=lambda row: apex_signal_history.record(scope,day,row),min_lot=min_lot,
             on_progress=lambda signal_id, progress: apex_signal_history.record_progress(scope,day,signal_id,progress))
@@ -165,11 +204,23 @@ async def _scan(owner, state):
             state.update(phase="BLOCKED",reason="EXISTING_APEX_CAPTURE")
             return
         tokens = sorted(set(state["engine"].contracts)|state["engine"].stock_ids)
-        await ticker.start_apex_capture(owner,account,tokens,forward_partial_ticks=True)
+        try:
+            await ticker.start_apex_capture(owner,account,tokens,forward_partial_ticks=True)
+        except ValueError as exc:
+            # These are explicit ticker lifecycle outcomes, not generic software faults.
+            known = {"capture already started": ("BLOCKED", "EXISTING_APEX_CAPTURE"),
+                     "active Kite account mismatch": ("BLOCKED", "ACCOUNT_CHANGED"),
+                     "Kite account changed during capture start": ("BLOCKED", "ACCOUNT_CHANGED"),
+                     "Kite feed unavailable": ("UNAVAILABLE", "MARKET_DATA_OR_DISCOVERY_UNAVAILABLE")}
+            if str(exc) not in known:
+                raise
+            phase, reason = known[str(exc)]
+            state.update(phase=phase,reason=reason)
+            return
         captured = state["captured"] = True
         state.update(phase="RUNNING",reason=None)
         await _persist_run(owner,state)
-        last_checkpoint=last_fresh=monotonic()
+        last_checkpoint=last_fresh=last_option=last_valid_book=last_valid_stock=monotonic()
         while not state["stop"].is_set():
             now = _now()
             if now.date()!=day or session_phase(now,exchange="NFO")!="continuous":
@@ -190,16 +241,32 @@ async def _scan(owner, state):
                 value = health.get(key)
                 if type(value) is int and value >= 0:
                     engine.diagnostics["capture_" + key] = value
-            frames = ticker.drain_apex_capture(owner,account)
+            try:
+                frames = ticker.drain_apex_capture(owner,account)
+            except ValueError as exc:
+                if str(exc) != "capture account mismatch or inactive capture":
+                    raise
+                state.update(phase="BLOCKED",reason="CAPTURE_ENDED_OR_ACCOUNT_CHANGED")
+                break
             before_frames=engine.frames
+            before_options=engine.diagnostics['option_frame']
+            before_valid_books=engine.diagnostics['valid_depth']
+            before_valid_stocks=engine.diagnostics['valid_stock_frame']
             for frame in frames:
                 engine.consume(frame,now_ms=int(_now().timestamp()*1000),
                                connected=bool(health.get("connected")),epoch=health["epoch"])
             engine.advance_clock(int(_now().timestamp()*1000))
             if engine.frames>before_frames:
                 last_fresh=monotonic()
-            if monotonic()-last_fresh>=NO_FRESH_FRAME_TIMEOUT:
-                state.update(phase="UNAVAILABLE",reason="NO_FRESH_MARKET_FRAMES")
+            if engine.diagnostics['option_frame']>before_options:
+                last_option=monotonic()
+            if engine.diagnostics['valid_depth']>before_valid_books:
+                last_valid_book=monotonic()
+            if engine.diagnostics["valid_stock_frame"]>before_valid_stocks:
+                last_valid_stock=monotonic()
+            stall_reason=_feed_stall_reason(monotonic(),last_fresh,last_option,last_valid_book,last_valid_stock)
+            if stall_reason:
+                state.update(phase="UNAVAILABLE",reason=stall_reason)
                 break
             if monotonic()-last_checkpoint>=30:
                 await _persist_run(owner,state)
@@ -214,10 +281,19 @@ async def _scan(owner, state):
         state.update(phase="BLOCKED",reason="BROKER_SESSION_REJECTED")
     except KitePermissionError:
         state.update(phase="BLOCKED",reason="BROKER_MARKET_DATA_PERMISSION_REQUIRED")
+    except KiteNetworkError:
+        state.update(phase="UNAVAILABLE",reason="MARKET_DATA_OR_DISCOVERY_UNAVAILABLE")
+    except KiteError as exc:
+        if exc.status_code == 429 or (type(exc.status_code) is int and 500 <= exc.status_code < 600):
+            state.update(phase="UNAVAILABLE",reason="MARKET_DATA_OR_DISCOVERY_UNAVAILABLE")
+        else:
+            state.update(phase="BLOCKED",reason="BROKER_MARKET_DATA_REQUEST_REJECTED")
     except (sqlite3.Error, OSError):
         state.update(phase="UNAVAILABLE",reason="SIGNAL_STORAGE_OR_IO_UNAVAILABLE")
     except Exception:
-        state.update(phase="UNAVAILABLE",reason="MARKET_DATA_OR_DISCOVERY_UNAVAILABLE")
+        # Do not silently retry unknown implementation faults as transient I/O.
+        state.update(phase="UNAVAILABLE",reason="SCANNER_INTERNAL_ERROR")
+        _log.error("Apex scanner stopped on an unexpected internal error")
     finally:
         if state.get("engine"):
             try:
@@ -225,6 +301,10 @@ async def _scan(owner, state):
             except (sqlite3.Error, OSError):
                 state.update(phase="UNAVAILABLE",reason="SIGNAL_STORAGE_OR_IO_UNAVAILABLE")
                 _log.warning("Apex outcome persistence failed during shutdown")
+            except Exception:
+                # Cleanup must still run even when an invariant fails in reset.
+                state.update(phase="UNAVAILABLE",reason="SCANNER_INTERNAL_ERROR")
+                _log.error("Apex outcome finalization failed during shutdown")
         if captured:
             try:
                 await ticker.stop_apex_capture(owner,account)

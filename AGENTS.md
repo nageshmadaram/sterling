@@ -1,3 +1,5 @@
+> **Private-development release timing — owner-directed, 2026-12-03.** No market-hours or time-of-day freeze applies to development merges, publication, routine deployments, necessary service restarts or release-identity verification while Sterling is in private development with live entry disabled. This supersedes earlier timed release restrictions. It does not waive fresh broker flatness, no active automation, durable HALT, SAFE MODE, kill switch, authentication, tenant isolation, storage/recovery safeguards, or actual build and publication verification. Do not activate live trading. Re-establish an explicit owner-approved operational release-window policy before live-trading authorization or customer launch.
+
 > **Mandatory feature-branch lifecycle — owner-directed, 2026-12-03.** `main` and `dev` are the only permanent development branches. After a feature/fix/ops branch has been merged into canonical history, `dev` is synchronized, and its changes are verified deployed to production, delete the merged branch from origin and any safely removable local copy. This is part of completing every deployment, not a separate approval or backup job. Never delete `main`, `dev`, tags, explicitly retained recovery/archive refs, a checked-out branch, or a branch with commits not reachable from the deployed revision and both canonical branches. Do not delete on merge alone or on a failed/unverified deployment. Use the routine post-publication cleanup in `scripts/cleanup_merged_branches.py`; report deletion failures separately without rebuilding or restarting services. Squash/rebase or otherwise ambiguous history requires proof of equivalent integration before deletion; do not force-delete unique work.
 
 > **Project-wide routine deployment — owner-directed, 2026-12-03 (current).** Use `bash scripts/deploy.sh` for private-development releases. Once the host is enrolled with `bash scripts/deploy.sh --install`, pushes to canonical `main` are followed automatically. No mandatory PR, independent review, CI/CD checks, test suites, full backup, restore drill, recovery receipt or release certification is part of the routine path. Keep existing tests and backups; schedule recovery independently. Report checks as NOT RUN rather than fabricating passes. Build and actual publication verification are necessary to deliver runnable code. Compatible UI updates do not restart the backend; routine backend restarts require fresh broker flatness, no active automation, durable HALT and SAFE MODE. Dependency installation, explicit schema migration and service-unit changes retain their technical procedures. Never waive live-entry authorization, order protection, tenant isolation, or authentication. See [routine deploy policy](docs/operations/SIMPLE_DEPLOYMENT.md). This rule supersedes conflicting earlier routine-deployment instructions, not live-trading or customer-launch rules.
@@ -45,28 +47,6 @@ Fall back to Grep/Glob/Read **only** when the graph doesn't cover what you need.
 3. Use `get_affected_flows` to understand impact.
 4. Use `query_graph` pattern="tests_for" to check coverage.
 
-
-## Temporary release-window override — November 2026
-
-The user explicitly authorized overriding the market-hours freeze on 6 November
-2026 and keeping that override through the end of the month. Through **30 November
-2026, inclusive, in Asia/Kolkata**, authorized merges, deployments and publication
-may proceed during 09:00–15:45 IST. The user's current request explicitly
-authorizes merging and publishing the unified-navigation implementation and
-attempting its frontend deployment; do not ask for that authorization again.
-
-This is a timing exception, not a blanket operational override. Preserve normal
-branch protection and release validation. Do not place, modify or cancel broker
-orders, release the kill switch or SAFE_MODE, change live trading settings, enter
-credentials, or perform unrequested backend restarts or re-freezes. Keep code
-work in isolated worktrees and distinguish source publication from verified live
-deployment. Use the existing frontend-only compatibility gate for UI promotion.
-
-This exception expires automatically at **1 December 2026, 00:00 IST**
-(`2026-12-01T00:00:00+05:30`). At that time, reinstate the prior prohibition on
-merges, deployments, service restarts and re-freezes during 09:00–15:45 IST,
-Monday–Friday, unless the user issues a new explicit override. No manual cleanup
-of this historical instruction is required for it to expire.
 
 ## Mandatory AI tracking, release notes, and verification
 

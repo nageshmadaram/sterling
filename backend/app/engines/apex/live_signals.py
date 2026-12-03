@@ -26,6 +26,8 @@ ENTRY_REFERENCE_DEADLINE_MS = 5000
 SPOT_HISTORY_LIMIT = 128
 # Separate entry freshness from the provisional quote-observation horizon.
 OBSERVATION_HORIZON_MS = 15 * 60 * 1000
+# Persist observation clocks even if no target or stop changes, at a bounded rate.
+PROGRESS_CHECKPOINT_MS = 2000
 
 # Fixed categories only; never persist arbitrary exception text.
 _REJECTION_REASONS = {
@@ -68,6 +70,7 @@ class SignalEngine:
         self.on_signal = on_signal
         self.on_progress = on_progress
         self.tracking = {}
+        self.last_persisted_quote = {}
         self.last_clock_ms = None
         self.spots = {}
         self.hist = {}
@@ -82,18 +85,33 @@ class SignalEngine:
 
     def _publish_progress(self, row):
         if self.on_progress is not None and row.get("signal_id"):
-            self.on_progress(row["signal_id"], {
+            progress = {
                 key: row[key] for key in ("target_reached", "outcome_state",
                     "last_quote_ms", "option_bid", "last_observed_option_ltp",
                     "outcome_at_ms", "exit_reference", "target_first_observed_ms",
                     "min_observed_bid", "max_observed_bid", "coverage_end_reason",
                     "trailing_reference", "entry_latency_reference") if key in row
-            })
+            }
+            try:
+                self.on_progress(row["signal_id"], progress)
+                self.last_persisted_quote[row["token"]] = row["last_quote_ms"]
+            except (ValueError, KeyError, TypeError, ArithmeticError) as exc:
+                # A persistence invariant failure is not a market-data rejection.
+                raise OSError("Apex outcome persistence failed") from exc
 
     def _finish(self, token, state, now_ms, *, exit_reference=None, reason=None):
-        row = self.tracking.pop(token, None)
+        row = self.tracking.get(token)
         if row is None:
             return
+        if row["outcome_state"] != "OBSERVING":
+            # Retry the already observed terminal outcome, never replace it with a censor.
+            self.active.pop(token, None)
+            self._publish_progress(row)
+            self.tracking.pop(token, None)
+            self.last_persisted_quote.pop(token, None)
+            return
+        # Invalid or regressed packet clocks cannot backdate terminal evidence.
+        now_ms = max(now_ms, row["last_quote_ms"])
         row = {**row, "outcome_state": state, "outcome_at_ms": now_ms}
         if exit_reference is not None:
             row["exit_reference"] = str(exit_reference)
@@ -108,14 +126,24 @@ class SignalEngine:
                 "state": "NO_VALID_DELAYED_QUOTE", "ended_at_ms": now_ms,
                 "reason": reason or state}
         self.active.pop(token, None)
+        # Retain the observation until its terminal state is durably recorded.
+        self.tracking[token] = row
+        self._publish_progress(row)
+        self.tracking.pop(token, None)
+        self.last_persisted_quote.pop(token, None)
         self.diagnostics["outcome_" + state.lower()] += 1
         if reason is not None:
             self.diagnostics["coverage_end_" + reason.lower()] += 1
-        self._publish_progress(row)
 
     def advance_clock(self, now_ms):
-        if self.last_clock_ms is not None and 0 <= now_ms - self.last_clock_ms < 1000:
-            return
+        if self.last_clock_ms is not None:
+            elapsed = now_ms - self.last_clock_ms
+            if elapsed < 0:
+                # A backwards wall-clock jump invalidates the freshness boundary.
+                self.diagnostics["wall_clock_regression"] += 1
+                self.reset(reason="WALL_CLOCK_REGRESSION")
+            elif elapsed < 1000:
+                return
         self.last_clock_ms = now_ms
         for token, row in list(self.tracking.items()):
             if now_ms - row["last_quote_ms"] > MAX_AGE_MS:
@@ -126,6 +154,9 @@ class SignalEngine:
     def _observe_outcome(self, token, candidate, frame, now_ms):
         row = self.tracking.get(token)
         if row is None:
+            return
+        if row["outcome_state"] != "OBSERVING":
+            self._finish(token, row["outcome_state"], now_ms)
             return
         quote_ms = frame.received_unix_ms
         if quote_ms < row["last_quote_ms"] or quote_ms - row["last_quote_ms"] > MAX_AGE_MS:
@@ -173,7 +204,8 @@ class SignalEngine:
             self._finish(token, "STOP_OBSERVED", quote_ms, exit_reference=bid)
         elif reached == len(row["targets"]):
             self._finish(token, "FINAL_TARGET_OBSERVED", quote_ms, exit_reference=bid)
-        elif reached > previous or trail != previous_trail or latency != previous_latency:
+        elif (reached > previous or trail != previous_trail or latency != previous_latency
+                or quote_ms - self.last_persisted_quote.get(token, row["timestamp_ms"]) >= PROGRESS_CHECKPOINT_MS):
             self._publish_progress(row)
 
     def reset(self, reason="STREAM_RESET_OR_SHUTDOWN"):
@@ -259,6 +291,11 @@ class SignalEngine:
             self.diagnostics["stale_or_disconnected"] += 1
             self.diagnostics["obsolete_epoch_frame" if connected else "disconnected_frame"] += 1
             return
+        if self.sequence is not None and frame.sequence <= self.sequence:
+            # Reject a replay/regression without moving the sequence high-water mark.
+            self.diagnostics["sequence_replay_or_regression"] += 1
+            self.reset(reason="STREAM_SEQUENCE_REGRESSION")
+            return
         if self.sequence is not None and frame.sequence != self.sequence + 1:
             self.diagnostics["epoch_or_sequence_reset"] += 1
             self.diagnostics["sequence_reset"] += 1
@@ -282,7 +319,19 @@ class SignalEngine:
         self.frames += 1
         if token in self.stock_ids:
             self.diagnostics['stock_frame'] += 1
+            ts = x.tick.get("exchange_timestamp")
+            if (x.tick.get("tradable") is not True or type(ts) is not int or ts <= 0
+                    or not 0 <= now_ms - ts * 1000 <= MAX_EXCHANGE_AGE_MS
+                    or _optional_price(x.tick.get("last_price")) is None):
+                self.diagnostics["invalid_stock_quote"] += 1
+                self._invalidate_instrument(token, frame.received_unix_ms, "INVALID_STOCK_QUOTE")
+                return
             history = self.spots.setdefault(token, deque(maxlen=SPOT_HISTORY_LIMIT))
+            if history and x.received_ms < history[-1].received_ms:
+                self.diagnostics["stock_receipt_regression"] += 1
+                self._invalidate_instrument(token, frame.received_unix_ms, "STOCK_RECEIPT_REGRESSION")
+                return
+            self.diagnostics["valid_stock_frame"] += 1
             history.append(x)
             while history and x.received_ms - history[0].received_ms > MAX_AGE_MS:
                 history.popleft()
@@ -394,9 +443,13 @@ class SignalEngine:
                 or bid >= Decimal(previous["target"])):
                 self.active.pop(token,None)
             else:
-                self.active[token] = {**previous,"last_quote_ms":frame.received_unix_ms,
-                                      "spot_ltp":str(obs.underlying_price),"option_ltp":_optional_price(x.tick.get('last_price')),
-                                      "option_bid":str(bid)}
+                # Keep immutable emission metadata separate from current observations.
+                # The tracking row already contains the current paired bid and clock.
+                current = self.tracking.get(token)
+                if current is not None and current["outcome_state"] == "OBSERVING":
+                    self.active[token] = current
+                else:
+                    self.active.pop(token, None)
         if not onset or token in self.tracking:
             self.diagnostics['episode_deduplicated'] += 1
             return
@@ -455,10 +508,14 @@ class SignalEngine:
                "velocity":str(m.option_velocity),"spread":str(m.spread),
                "timestamp_ms":frame.received_unix_ms,"last_quote_ms":frame.received_unix_ms,"sequence":frame.sequence}
         if self.on_signal is not None:
-            signal_id = self.on_signal(row)
+            try:
+                signal_id = self.on_signal(row)
+            except (ValueError, KeyError, TypeError, ArithmeticError) as exc:
+                raise OSError("Apex emission persistence failed") from exc
             if isinstance(signal_id, str):
                 row = {**row, "signal_id": signal_id}
         self.tracking[token] = row
+        self.last_persisted_quote[token] = row["timestamp_ms"]
         self.active[token] = row
         self.recent.appendleft(row)
         self.signals += 1
@@ -466,9 +523,13 @@ class SignalEngine:
 
     def snapshot(self, now_ms, connected):
         current = [r for r in self.active.values()
-                   if connected and 0 <= now_ms-r["timestamp_ms"] <= SIGNAL_TTL_MS
+                   if connected and r["outcome_state"] == "OBSERVING"
+                   and 0 <= now_ms-r["timestamp_ms"] <= SIGNAL_TTL_MS
+                   and 0 <= now_ms-r["last_quote_ms"] <= MAX_AGE_MS
+                   and r.get("spot_paired_quote_ms") == r["last_quote_ms"]]
+        tracked = [r for r in self.tracking.values() if connected
+                   and r["outcome_state"] == "OBSERVING"
                    and 0 <= now_ms-r["last_quote_ms"] <= MAX_AGE_MS]
-        tracked = [r for r in self.tracking.values() if connected and 0 <= now_ms-r["last_quote_ms"] <= MAX_AGE_MS]
         return {"signals":sorted(current,key=lambda r:r["timestamp_ms"],reverse=True),
                 "tracked_signals":sorted(tracked,key=lambda r:r["timestamp_ms"],reverse=True),
                 "recent_signals":list(self.recent),"generated":self.signals,

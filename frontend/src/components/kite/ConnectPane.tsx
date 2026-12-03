@@ -40,6 +40,7 @@ import { ProductionSettingsPanel } from './ProductionSettingsPanel';
 import { KiteExchangeSettingsCard } from './KiteExchangeSettingsCard';
 import { DataLakeSettingsPanel } from '../datalake/DataLakeSettingsPanel';
 import { GammaMoveSettingsPanel } from './GammaMoveSettingsPanel';
+import { ApexSettingsPanel } from './board/ApexBoard';
 import { ArchivedStrategiesPanel } from './ArchivedStrategiesPanel';
 import { SnapbackSettings } from '../SnapbackSettings';
 import { EmaTrendSettings } from '../EmaTrendSettings';
@@ -1144,6 +1145,7 @@ const SECTION_ICONS: Record<ConnectSection, React.ReactNode> = {
   engine: <Icons.Chart />,
   gammaMove: <Icons.Pulse />,
   snapback: <Icons.Chart />,
+  apex: <Icons.Pulse />,
   emaTrend: <Icons.Chart />,
   priceRules: <Icons.Chart />,
   archived: <Icons.Basket />,
@@ -1179,6 +1181,8 @@ const SECTION_DEFS: (SectionDef & { pageDescription: string })[] = [
   { id: 'snapback', label: 'Snapback', eyebrow: 'Stretched-breakout fade', group: 'Signal engines',
     pageDescription: 'Daily and intraday Snapback scans, history and replay.' },
   { id: 'emaTrend', label: 'EMA Trend', eyebrow: '10/21 EMA · ST10,3', group: 'Signal engines', pageDescription: 'Original Daily/Weekly EMA strategy, partial exits and add-backs. Practice only.' },
+  { id: 'apex', label: 'APEX', eyebrow: 'Stock-option momentum', group: 'Signal engines',
+    pageDescription: 'Quote-only signals, scanner diagnostics and account preferences.' },
   { id: 'priceRules', label: 'Price Rules', eyebrow: 'Manual & one-shot entries', group: 'Signal engines',
     pageDescription: 'Exact option contracts, individually armed price conditions and owned exits.' },
   { id: 'archived', label: 'Archived', eyebrow: 'Optional strategy scanners', group: 'Signal engines',
@@ -1455,6 +1459,8 @@ export function ConnectPane() {
             )}
 
             {section === 'emaTrend' && <EmaTrendSettings />}
+
+            {section === 'apex' && (sim ? <SimDeniedNote what="APEX market-data settings"/> : <ApexSettingsPanel />)}
 
             {section === 'priceRules' && <PriceRulesPanel />}
 
