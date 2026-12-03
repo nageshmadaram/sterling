@@ -37,7 +37,7 @@ def sweep(levels, size):
     return None
 
 
-def selected_frame(snapshot, expiry, strike, sides, lots):
+def selected_frame(snapshot, expiry, strike, sides, lots, session_allowed):
     if (snapshot.get("kind") != "chain" or snapshot.get("provider") != "kite"
             or snapshot.get("quote_evidence_version") != 1):
         raise ReplayError("Versioned Kite chain evidence required")
@@ -56,6 +56,8 @@ def selected_frame(snapshot, expiry, strike, sides, lots):
             raise ReplayError("Verified contract identity and lot size required")
         if not units(stamp) or stamp < snapshot["asof_ms"] or day(stamp) > expiry:
             raise ReplayError("Invalid or expired leg timestamp")
+        if not session_allowed(stamp, snapshot.get("exchange")):
+            raise ReplayError("Quote outside admitted research session")
         size = lot * lots
         if size > 1_000_000:
             raise ReplayError("Research quantity exceeds bound")
@@ -84,8 +86,8 @@ def selected_frame(snapshot, expiry, strike, sides, lots):
 
 
 def replay(snapshots, *, expiry, strike, side, lots, cost_rupees, target_rupees,
-           stop_rupees, max_gap_ms, min_delay_ms, max_entry_delay_ms):
-    if (not isinstance(snapshots, list) or not 3 <= len(snapshots) <= 120
+           stop_rupees, max_gap_ms, min_delay_ms, max_entry_delay_ms, session_allowed):
+    if (not callable(session_allowed) or not isinstance(snapshots, list) or not 3 <= len(snapshots) <= 120
             or side not in ("call","put","dual") or not positive(strike)
             or type(lots) is not int or not 1 <= lots <= 20
             or not nonnegative(cost_rupees) or not positive(target_rupees)
@@ -103,7 +105,7 @@ def replay(snapshots, *, expiry, strike, side, lots, cost_rupees, target_rupees,
         raise ReplayError("Unverified research scope")
     if side=="dual" and scope[1].upper() not in ("NIFTY","NIFTY 50","SENSEX"):
         raise ReplayError("Dual research currently limited to NIFTY/SENSEX")
-    decision = selected_frame(first,expiry,strike,sides,lots)
+    decision = selected_frame(first,expiry,strike,sides,lots,session_allowed)
     session = day(decision["stamp"])
     if side=="dual" and session!=expiry:
         raise ReplayError("Dual replay currently restricted to expiry session")
@@ -121,7 +123,7 @@ def replay(snapshots, *, expiry, strike, side, lots, cost_rupees, target_rupees,
         if tuple(s.get(k) for k in ("provider","underlying","exchange")) != scope:
             return incomplete("Source or underlying changed")
         try:
-            f=selected_frame(s,expiry,strike,sides,lots)
+            f=selected_frame(s,expiry,strike,sides,lots,session_allowed)
         except ReplayError as error:
             return incomplete(str(error))
         if (f["identity"] != decision["identity"] or day(f["stamp"]) != session

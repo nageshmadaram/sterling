@@ -344,3 +344,11 @@ def test_pcr_capture_preserves_quote_evidence_without_imputation():
     assert store.chain_snapshot(raw,"NIFTY","a",NOW)["expiries"][0]["rows"][0]["call_depth"] is None
     raw["spot_price_origin"]="ltp_without_source_time"
     assert store.chain_snapshot(raw,"NIFTY","a",NOW)["spot_asof_ms"] is None
+
+
+def test_replay_archive_sequence_is_ordered_and_owner_bound(isolated):
+    ids=[store.archive("owner","a",snapshot(NOW+i*1000))["id"] for i in range(3)]
+    got=store.find_many("owner","a",list(reversed(ids)))
+    assert [s["asof_ms"] for s in got]==[NOW+2000,NOW+1000,NOW]
+    for owner,account,keys in (("other","a",ids),("owner","b",ids),("owner","a",[ids[0]]*3),("owner","a",ids[:2]+["0"*64])):
+        with pytest.raises(store.ResearchError):store.find_many(owner,account,keys)

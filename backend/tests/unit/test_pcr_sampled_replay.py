@@ -1,7 +1,7 @@
 import pytest
 from app.engines.pcr.sampled_replay import replay, ReplayError
 
-T=1796263200000  # 2026-12-03, IST session
+T=1796272200000  # 2026-12-03 10:00 IST
 EXP="2026-12-03"
 
 def frame(t, bid=9, ask=10, *, token=1, depth=True):
@@ -16,7 +16,8 @@ def frame(t, bid=9, ask=10, *, token=1, depth=True):
 
 def run(frames, **kw):
     args=dict(expiry=EXP,strike=100,side="call",lots=1,cost_rupees=10,target_rupees=50,
-              stop_rupees=100,max_gap_ms=30000,min_delay_ms=1000,max_entry_delay_ms=20000)
+              stop_rupees=100,max_gap_ms=30000,min_delay_ms=1000,max_entry_delay_ms=20000,
+              session_allowed=lambda stamp, exchange: T <= stamp <= T+60000 and exchange=="NFO")
     return replay(frames,**{**args,**kw})
 
 def test_later_entry_and_net_target():
@@ -45,3 +46,9 @@ def test_fixed_last_exit_and_stop():
 
 def test_no_assumed_cost():
     with pytest.raises(ReplayError):run([frame(T),frame(T+1000),frame(T+2000)],cost_rupees=-1)
+
+
+def test_session_admission_required_for_all_legs():
+    r=run([frame(T),frame(T+1000),frame(T+2000)],session_allowed=lambda stamp, exchange: stamp<T+2000)
+    assert r["status"]=="incomplete" and r["reason"]=="Quote outside admitted research session"
+    with pytest.raises(ReplayError):run([frame(T),frame(T+1000),frame(T+2000)],session_allowed=None)

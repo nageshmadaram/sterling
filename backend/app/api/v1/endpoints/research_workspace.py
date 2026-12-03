@@ -300,6 +300,7 @@ class PcrSampledReplay(BaseModel):
 def pcr_sampled_replay(body: PcrSampledReplay, user: UserContext = Depends(get_current_user)):
     import re
     from app.engines.pcr.sampled_replay import replay, ReplayError
+    from app.services.kite_engine.market_hours import is_market_open, POLICY_VERSION
     owned(user, body.account_id)
     if len(set(body.snapshot_ids)) != len(body.snapshot_ids) or any(
         not re.fullmatch(r"[a-f0-9]{64}", identity) for identity in body.snapshot_ids
@@ -308,14 +309,23 @@ def pcr_sampled_replay(body: PcrSampledReplay, user: UserContext = Depends(get_c
     # Use one bounded archive read transaction; never accept client market prices.
     observations = safe(lambda: store.find_many(user.user_id, body.account_id, body.snapshot_ids))
     try:
-        result = replay(observations, **body.model_dump(exclude={"account_id","snapshot_ids"}))
+        def session_allowed(stamp, exchange):
+            # Deliberately use a conservative 15:30 IST research bound even
+            # if the general session policy allows later trading. This is
+            # not a statement of contract-specific exchange expiry rules.
+            moment = datetime.fromtimestamp(stamp/1000, store.IST)
+            return moment.hour*60+moment.minute < 930 and is_market_open(
+                moment, exchange=exchange, include_special=False)
+        result = replay(observations, session_allowed=session_allowed,
+                        **body.model_dump(exclude={"account_id","snapshot_ids"}))
     except ReplayError as error:
         raise HTTPException(422, str(error)) from None
     return {"account_id":body.account_id,"snapshot_ids":body.snapshot_ids,
             "underlying":observations[0]["underlying"],"exchange":observations[0]["exchange"],
-            "expiry":body.expiry,"strike":body.strike,"result":result,
+            "expiry":body.expiry,"strike":body.strike,"result":result,"calendar_policy":POLICY_VERSION,
             "limitations":["Selected sample sequence only; no interpolation or intrainterval barrier ordering",
                            "Hypothetical displayed-depth fills, not actual execution; no atomic paired fill assumption",
                            "Explicit assumed round-trip additional charges/slippage, excluding already modeled spread",
                            "Source timestamps do not establish local capture availability or uninterrupted feed",
+                           "Regular-session calendar guard and conservative 15:30 IST research cutoff; not contract expiry verification",
                            "Single-session research only; not a validated signal or performance estimate"]}
