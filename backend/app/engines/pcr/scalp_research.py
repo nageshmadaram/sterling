@@ -66,6 +66,7 @@ class Rules:
     exit_mode: str
     trail_activation_points: float
     trail_distance_points: float
+    structure_exit: bool
 
 
 def bounded_ms(value, maximum):
@@ -89,7 +90,8 @@ def validate_rules(r):
     bounded_ms(r.min_entry_delay_ms,30_000)
     bounded_ms(r.max_entry_delay_ms,60_000)
     bounded_ms(r.max_hold_ms,600_000)
-    if r.min_entry_delay_ms > r.max_entry_delay_ms or r.exit_mode not in ("fixed_target","trailing"):
+    if (r.min_entry_delay_ms > r.max_entry_delay_ms or r.exit_mode not in ("fixed_target","trailing")
+            or type(r.structure_exit) is not bool):
         raise EconomicsError("Invalid timing or exit mode")
     if r.trail_activation_points < r.target_points:
         raise EconomicsError("Trailing activation cannot precede the net target")
@@ -193,7 +195,7 @@ def discover(ticks,*,rules,session_allowed):
             "quantity":size,"preferred_lot_size":c.contract.lot_size>1000,
             "bid_velocity_points_per_second":float(v1),"bid_acceleration_points_per_second2":float(acc),
             "entry_cap":float(cap),"decision_ask_vwap":float(books[-1]["buy"]["vwap"]),
-            "scenario_exit_price":rules.scenario_exit_price,
+            "scenario_exit_price":rules.scenario_exit_price,"decision_spot":c.spot,
             "pcr_context":None,"scenario_validated":False}
 
 
@@ -224,7 +226,11 @@ def evaluate(ticks,*,rules,session_allowed):
         except EconomicsError as exc:
             return finish("incomplete",str(exc))
         last=tick
+        direction=1 if tick.contract.side=="call" else -1
+        structure_failed=direction*(scalar(tick.spot)-scalar(decision["decision_spot"]))<0
         if entry is None:
+            if rules.structure_exit and structure_failed:
+                return finish("missed_entry","Decision spot structure invalidated before entry")
             elapsed=tick.receipt_ms-decision["decision_receipt_ms"]
             if elapsed>rules.max_entry_delay_ms:
                 return finish("missed_entry","No observed admissible entry before deadline")
@@ -248,6 +254,8 @@ def evaluate(ticks,*,rules,session_allowed):
         reason=None
         if mark<=-scalar(rules.stop_points):
             reason="observed_stop"
+        elif rules.structure_exit and structure_failed:
+            reason="observed_structure_exit"
         elif rules.exit_mode=="fixed_target" and mark>=scalar(rules.target_points):
             reason="observed_net_target"
         elif (rules.exit_mode=="trailing" and peak>=scalar(rules.trail_activation_points)
