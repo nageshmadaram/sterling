@@ -18,7 +18,7 @@ const row={id:'a'.repeat(64),created_ms:t,strategy:'Intraday',subtype:'continuat
 const waiting={...row,id:'b'.repeat(64),status:'wait',result:{...row.result,card:null,setup_state:'INVALIDATED',
  sampled_state:'not_entered',reason:'Original gate failed'}};
 const index={account_id:'a',rows:[row,waiting],truncated:false,coverage:'saved_historical_results_only',
- qualified_count:0,connected_strategies:['Intraday','Scalp'],market_wide:false};
+ qualified_count:0,connected_strategies:['Intraday','Scalp','BTST','Expiry','Dual'],market_wide:false};
 beforeEach(()=>{get.mockReset();get.mockResolvedValue(index);});
 afterEach(cleanup);
 
@@ -35,7 +35,7 @@ it('filters actual archived results without labeling unknown classes as stocks o
  fireEvent.click(screen.getByRole('button',{name:'Unknown class'}));
  expect(screen.getByText(/2 matching \/ 2 loaded/)).toBeTruthy();
  rerender(<PcrSavedOpportunities account="a" strategy="BTST"/>);
- expect(screen.getByText('BTST publication adapter not connected.')).toBeTruthy();
+ expect(screen.getByText('No matching saved research outcomes.')).toBeTruthy();
  expect(screen.getByText(/0 matching \/ 2 loaded/)).toBeTruthy();
 });
 it('rejects mixed account evidence and qualified or live records',async()=>{
@@ -67,6 +67,27 @@ it('shows saved scalp outcomes under the stock filter and retains missing P&L',a
  fireEvent.click(screen.getByRole('button',{name:'Stocks'}));
  expect(screen.getByText(/1 matching \/ 2 loaded/)).toBeTruthy();
  expect(screen.getByText('Insufficient later observations for replay')).toBeTruthy();
+ expect(screen.getByText('Actual P&L')).toBeTruthy();
+ expect(screen.queryByText('100 CE')).toBeNull();
+});
+
+
+it('renders contextual dual outcomes separately from live or actual P&L',async()=>{
+ const ids=['1','2','3','4','5'].map(v=>v.repeat(64));
+ const dual={...row,id:'d'.repeat(64),strategy:'Dual',subtype:'context_dual',
+  request:{account_id:'a',underlying:'NIFTY',exchange:'NFO',expiry:'2026-11-26',mode:'dual',
+    start_ms:t,end_ms:t+4000,rules:{lots:1},decision_ids:ids.slice(0,3),
+    receipt_evidence:ids.map(id=>({id,receipt:{ready_ms:t}}))},
+  later_snapshot_ids:ids.slice(3),result:{version:'pcr-contextual-archive-outcome-v1',
+    qualified:false,live_entry_authorized:false,actual_net_pnl:null,status:'candidate',reason:'net_target',
+    performance_verified:false,receipt_causality_verified:false,context_authority_verified:false,
+    selection:{strike:100,side:'dual'},outcome:{qualified:false,status:'completed',reason:'net_target',
+      entry_ms:t+3000,exit_ms:t+4000,entry_debit:1100,exit_credit:1300,net_pnl:190}}};
+ get.mockResolvedValue({...index,rows:[row,dual]});
+ render(<PcrSavedOpportunities account="a" strategy="Dual"/>);
+ fireEvent.click(screen.getByRole('button',{name:'Load saved opportunities'}));
+ await screen.findByText('100 CE + PE');
+ expect(screen.getByText('190')).toBeTruthy();
  expect(screen.getByText('Actual P&L')).toBeTruthy();
  expect(screen.queryByText('100 CE')).toBeNull();
 });
