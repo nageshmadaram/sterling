@@ -164,7 +164,8 @@ describe('manual re-scan across the release strategies', () => {
     gammaEnabled = false;
     snapbackEnabled = false;
     renderPane();
-    expect(screen.getAllByRole('tab')).toHaveLength(5);
+    expect(screen.getAllByRole('tab')).toHaveLength(6);
+    expect(screen.getByRole('tab', { name: 'Open Apex signals strategy' })).toBeTruthy();
     expect(screen.getByRole('tab', { name: 'Open Price Rules strategy' })).toBeTruthy();
   });
 
