@@ -165,3 +165,40 @@ def test_pair_partial_fill_stress_preserves_unmatched_exposure():
     assert r["hypothetical_unwind_pnl"]==-180 and r["full_loss_bound"]==-760
     assert r["actual_fills_verified"] is False and r["automatic_retry"] is False
     assert pair_partial_fill_scenario(**{**args,"put_unwind":None})["hypothetical_unwind_pnl"] is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode,expected",[("directional",90),("dual",190),("hero_zero",90)])
+async def test_contextual_expiry_publication_uses_owned_receipts(monkeypatch,tmp_path,mode,expected):
+
+    from app.services import db,research_workspace as store,pcr_opportunity_ledger as ledger
+    from app.services.pcr_contextual_publication import evaluate_and_publish
+    from app.engines.pcr.recorder import Receipt
+    monkeypatch.setattr(db,"_DB_PATH",str(tmp_path/"contextual.db"))
+    monkeypatch.setattr(db,"_available",True)
+    async def allow(*args):
+        return True
+
+    data=sample()
+    ids=[]
+    for o in data:
+        a=o.available_ms
+        monkeypatch.setattr(store.time,"time",lambda:a/1000+1)
+        ids.append(store.archive("u","a",o.frame,receipt=Receipt(a-100,a-50,a))["id"])
+        store.archive("other","a",o.frame)
+    async def load(*args):
+        assert args[-1]==data[2].available_ms
+        return {"valuations":[CE,PE] if mode=="dual" else [CE]}
+    rules=replace(RULES,planning_scenarios=("up","down")) if mode=="dual" else RULES
+    kw=dict(underlying="NIFTY",exchange="NFO",expiry_date=EXP,mode=mode,start_ms=T,end_ms=T+4000,
+            authorize=allow,load_context=load,rules=rules,plan=PLAN,scenarios=SCENARIOS,
+            calendar_allows=lambda s,p:True,session_allowed=lambda t,e:True)
+    saved=await evaluate_and_publish("u","a",**kw)
+    r=saved["reply"]["result"]
+    assert r["outcome"]["net_pnl"]==expected,r
+    assert saved["reply"]["request"]["decision_ids"]==ids[:3]
+    assert saved["reply"]["later_snapshot_ids"]==ids[3:]
+    assert r["actual_net_pnl"] is None and not r["qualified"]
+    assert await evaluate_and_publish("u","a",**kw)==saved
+    assert ledger.index("other","a")["rows"]==[]
+    assert ledger.index("u","a")["rows"][0]["result"]["selection"]["strike"]==100
