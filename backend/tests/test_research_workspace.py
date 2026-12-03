@@ -628,3 +628,97 @@ def test_comparison_index_and_continuation_selection_scope(api_client,monkeypatc
     assert client.post(url,json={**body,"account_id":"b"}).status_code==403
     user.view="simulation"
     assert client.get(base+"/comparison-index",params=scope).status_code==403
+
+
+def frozen_study_body():
+    return {"account_id":"a","underlying":"NIFTY","exchange":"NFO",
+            "train_from":"2026-11-17","train_to":"2026-11-17",
+            "validation_from":"2026-11-19","validation_to":"2026-11-19",
+            "test_from":"2026-11-23","test_to":"2026-11-23","embargo_days":1,
+            "expiry":"2026-11-26","window_size":5,"min_spot_bps":10.0,
+            "min_imbalance":.2,"lots":1,"cost_rupees":10.0,
+            "target_rupees":50.0,"stop_rupees":50.0,"max_gap_ms":60000,
+            "min_delay_ms":1000,"max_entry_delay_ms":30000}
+
+
+def test_frozen_study_register_run_and_immutable_result(api_client,monkeypatch):
+    from app.services import pcr_frozen_study as studies
+    class FixedDateTime(datetime):
+        @classmethod
+        def now(cls,tz=None):
+            return cls.fromtimestamp(NOW/1000+7*86400,tz)
+    monkeypatch.setattr(studies,"datetime",FixedDateTime)
+    client,user=api_client
+    base="/api/v1/kite/research-workspace/pcr/studies"
+    body=frozen_study_body()
+    r=client.post(base,json=body)
+    assert r.status_code==200,r.text
+    registered=r.json()
+    identity=registered["id"]
+    assert registered["state"]=="registered" and registered["result"] is None
+    assert registered["manifest"]["plan"]["cost_rupees"]==10
+    assert client.post(base,json=body).json()==registered
+    ids=[]
+    for offset in (0,1,2,6):
+        ids.append(store.archive("owner","a",snapshot(NOW+offset*86400000))["id"])
+    store.archive("other","a",snapshot(NOW+1000))
+    out=client.post(base+"/run",json={"account_id":"a","study_id":identity})
+    assert out.status_code==200,out.text
+    completed=out.json()
+    assert completed["state"]=="completed" and not completed["qualified"]
+    result=completed["result"]
+    assert result["capture_count"]==4
+    assert result["embargo_snapshot_ids"]==[ids[1]]
+    assert result["folds"]["train"]["snapshot_ids"]==[ids[0]]
+    assert result["folds"]["validation"]["snapshot_ids"]==[ids[2]]
+    assert result["folds"]["test"]["snapshot_ids"]==[ids[3]]
+    assert result["folds"]["train"]["result"]["unused_tail_captures"]==1
+    assert result["folds"]["test"]["result"]["baseline"]["observed_net_pnl"] is None
+    assert all(x["receipt"] is None for x in result["observations"])
+    assert not result["unseen_test_verified"] and not result["walk_forward_verified"]
+    store.archive("owner","a",snapshot(NOW+2000))
+    assert client.post(base+"/run",json={"account_id":"a","study_id":identity}).json()==completed
+    assert client.get(base+"/"+identity,params={"account_id":"a"}).json()==completed
+    assert client.get(base+"/"+identity,params={"account_id":"b"}).status_code==403
+    user.view="simulation"
+    assert client.get(base+"/"+identity,params={"account_id":"a"}).status_code==403
+
+
+@pytest.mark.parametrize("changes",[
+    {"validation_from":"2026-11-18"},{"embargo_days":2},
+    {"test_to":"2026-11-27"},{"min_delay_ms":60001},
+    {"snapshot_ids":[]},{"cost_rupees":-1},
+])
+def test_frozen_study_refuses_invalid_plans(api_client,changes):
+    client,_=api_client
+    assert client.post("/api/v1/kite/research-workspace/pcr/studies",
+                       json={**frozen_study_body(),**changes}).status_code==422
+
+
+def test_frozen_study_rejects_changed_implementation_and_foreign_owner(isolated,monkeypatch):
+    from app.services import pcr_frozen_study as studies
+    plan=frozen_study_body()
+    plan.pop("account_id")
+    registered=studies.register("owner","a",plan)
+    identity=registered["id"]
+    with pytest.raises(store.ResearchError,match="unavailable"):
+        studies.run("other","a",identity)
+    monkeypatch.setattr(studies,"implementation",lambda:{"version":"different"})
+    with pytest.raises(store.ResearchError,match="implementation changed"):
+        studies.run("owner","a",identity)
+    assert studies.get("owner","a",identity)["state"]=="registered"
+
+
+def test_frozen_study_quota_and_integrity(isolated,monkeypatch):
+    from app.services import pcr_frozen_study as studies
+    plan=frozen_study_body()
+    plan.pop("account_id")
+    registered=studies.register("owner","a",plan)
+    monkeypatch.setattr(studies,"MAX_STUDIES",1)
+    with pytest.raises(store.ResearchError,match="quota"):
+        studies.register("owner","a",{**plan,"cost_rupees":11})
+    assert studies.get("owner","a",registered["id"])==registered
+    with store.connection() as conn:
+        conn.execute("UPDATE pcr_frozen_studies SET manifest='{}' WHERE id=?",(registered["id"],))
+    with pytest.raises(store.ResearchError,match="integrity"):
+        studies.get("owner","a",registered["id"])
