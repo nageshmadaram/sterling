@@ -18,7 +18,7 @@ const row={id:'a'.repeat(64),created_ms:t,strategy:'Intraday',subtype:'continuat
 const waiting={...row,id:'b'.repeat(64),status:'wait',result:{...row.result,card:null,setup_state:'INVALIDATED',
  sampled_state:'not_entered',reason:'Original gate failed'}};
 const index={account_id:'a',rows:[row,waiting],truncated:false,coverage:'saved_historical_results_only',
- qualified_count:0,connected_strategies:['Intraday'],market_wide:false};
+ qualified_count:0,connected_strategies:['Intraday','Scalp'],market_wide:false};
 beforeEach(()=>{get.mockReset();get.mockResolvedValue(index);});
 afterEach(cleanup);
 
@@ -47,5 +47,26 @@ it('rejects mixed account evidence and qualified or live records',async()=>{
  get.mockResolvedValue({...index,rows:[{...row,live:true}]});
  fireEvent.click(screen.getByRole('button',{name:'Load saved opportunities'}));
  await screen.findByRole('alert');
+ expect(screen.queryByText('100 CE')).toBeNull();
+});
+
+
+it('shows saved scalp outcomes under the stock filter and retains missing P&L',async()=>{
+ const scalp={...row,id:'c'.repeat(64),strategy:'Scalp',subtype:'stock_stream',instrument_class:'stock',
+  underlying:'AXISBANK',request:{account_id:'a',underlying:'AXISBANK',exchange:'NFO',expiry:'2026-11-26',
+   mode:'stock_stream',window_policy:'first_three_then_later',capture_id:'a'.repeat(32),capture_digest:'c'.repeat(64),
+   recording_state:'stopped',rules:{lots:1},contract:{account:'a',provider:'kite',instrument_kind:'stock_option',
+   underlying:'AXISBANK',venue:'NFO',expiry:'2026-11-26',symbol:'AXIS-FIXTURE-CE',token:123,lot_size:1200,tick_size:.05,side:'call'}},
+  result:{version:'pcr-scalp-archive-outcome-v1',qualified:false,live_entry_authorized:false,actual_net_pnl:null,
+   status:'candidate',reason:'Insufficient later observations for replay',exchange_sequence_verified:false,
+   performance_verified:false,signal:{source_ms:t,callback_ms:t+100,spot:100,bid:10,ask:10.1,entry_cap:12,quantity:1200},replay:null}};
+ get.mockResolvedValue({...index,rows:[row,scalp]});
+ render(<PcrSavedOpportunities account="a" strategy="Scalp"/>);
+ fireEvent.click(screen.getByRole('button',{name:'Load saved opportunities'}));
+ await screen.findByText('AXIS-FIXTURE-CE');
+ fireEvent.click(screen.getByRole('button',{name:'Stocks'}));
+ expect(screen.getByText(/1 matching \/ 2 loaded/)).toBeTruthy();
+ expect(screen.getByText('Insufficient later observations for replay')).toBeTruthy();
+ expect(screen.getByText('Actual P&L')).toBeTruthy();
  expect(screen.queryByText('100 CE')).toBeNull();
 });
