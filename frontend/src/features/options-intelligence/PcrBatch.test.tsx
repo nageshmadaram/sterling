@@ -29,7 +29,9 @@ function fill(overrides:Record<string,string>={}){
   }
   return screen.getByRole('button',{name:'Run chronological batch'}) as HTMLButtonElement;
 }
-beforeEach(()=>post.mockReset());
+// Vitest treats a returned function as a hook cleanup callback.
+// mockReset returns the mock; do not return it from this hook.
+beforeEach(()=>{post.mockReset();});
 afterEach(cleanup);
 describe('PCR chronological batch',()=>{
   it('requires explicit assumptions and refuses invalid chronology',()=>{
