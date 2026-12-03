@@ -167,6 +167,9 @@ def discover(frames, *, mode, expiry, rules, market_context, session_allowed):
 def experiment(frames, *, mode, expiry, rules, market_context, session_allowed, replay_rules):
     if not 5<=len(frames)<=120:
         raise ReplayError("Three decision observations and at least two later observations required")
+    allowed={"lots","cost_rupees","target_rupees","stop_rupees","max_gap_ms","min_delay_ms","max_entry_delay_ms"}
+    if not isinstance(replay_rules,dict) or set(replay_rules)!=allowed:
+        raise ReplayError("Explicit replay rules only; decision scope cannot be overridden")
     decision=discover(frames[:3],mode=mode,expiry=expiry,rules=rules,
                       market_context=market_context,session_allowed=session_allowed)
     outcome=None
