@@ -115,3 +115,48 @@ def test_no_arbitrage_iv_failure_and_unequal_pair_quantity_remain_wait():
                            "sell":[{"price":111,"quantity":50,"orders":1}]})
     r=run((chain,curve),mode="dual")
     assert [x["status"] for x in r["rows"]]==["wait","wait","candidate"]
+
+
+def continuation_frames():
+    chain,curve=sample()
+    frames=[]
+    for i in range(3):
+        c=deepcopy(chain)
+        t=T-(2-i)*1000
+        c.update(asof_ms=t,spot_asof_ms=t,spot=97+i)
+        for row in c["expiries"][0]["rows"]:
+            for side in ("call","put"):
+                row[side+"_asof_ms"]=t
+                row[side+"_oi"]=100+i*10 if side=="put" else 100-i*10
+                row[side+"_price"]=8+i if side=="call" else 8-i
+        frames.append(c)
+    return frames,curve
+
+
+def test_continuation_selection_preserves_atm_and_requires_contract_confirmation():
+    from app.engines.pcr.continuation_selection import select
+    frames,curve=continuation_frames()
+    # Non-ATM strike has good scenario economics but no premium confirmation.
+    frames[-1]["expiries"][0]["rows"][2]["call_price"]=8
+    r=select(frames,curve,expiry=EXP,rules=R,min_spot_bps=10,min_imbalance=.1,
+             session_allowed=lambda t,e:True)
+    assert r["atm_baseline"]["strike"]==100
+    assert r["atm_baseline"]["challenger_candidate"]
+    assert r["comparison"]["candidate_count"]==3
+    assert 105 not in r["eligible_ranked_strikes"]
+    assert r["rows"][-1]["economic_status"]=="candidate"
+    assert r["rows"][-1]["premium_confirmation"] is False
+    assert r["selected_strike"] in (95,100)
+    assert r["qualified"] is False
+
+
+def test_failed_original_gate_cannot_be_rescued_by_economics():
+    from app.engines.pcr.continuation_selection import select
+    frames,curve=continuation_frames()
+    for row in frames[-1]["expiries"][0]["rows"]:
+        row["put_oi"]=110
+        row["call_oi"]=90
+    r=select(frames,curve,expiry=EXP,rules=R,min_spot_bps=10,min_imbalance=.1,
+             session_allowed=lambda t,e:True)
+    assert r["status"]=="wait" and r["selected_strike"] is None
+    assert r["comparison"] is None and r["eligible_ranked_strikes"]==[]
