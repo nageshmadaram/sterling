@@ -100,7 +100,13 @@ export function ApexSettingsPanel(){
   const s=status.isSuccess&&status.isFetchedAfterMount&&!status.isError?status.data:undefined;
   const realScope=s?.account_scope&&!['NO_ACTIVE_ACCOUNT','REAL_MARKET_DATA_REQUIRED'].includes(s.connection_reason??'')?s.account_scope:null;
   const canStart=!!s&&!!realScope&&s.market_phase==='continuous'&&(['READY','STOPPED','UNAVAILABLE'].includes(s.phase)||(s.phase==='BLOCKED'&&['EXISTING_APEX_CAPTURE','BROKER_MARKET_DATA_PERMISSION_REQUIRED'].includes(s.reason??'')))&&!action.isPending;
-  const canStop=!!s&&!!realScope&&['RUNNING','STARTING'].includes(s.phase)&&!action.isPending;
+  // A paper run needs a durable pause even when the scanner never started
+  // or discovery failed. Do not require a running scanner just to pause it.
+  const canStop=!!s&&!!realScope&&s.market_phase==='continuous'&&
+    s.reason!=='PAUSED_FOR_SESSION'&&s.reason!=='ACCOUNT_TRANSITION'&&
+    !s.connection_reason&&
+    (['RUNNING','STARTING','READY','STOPPED','UNAVAILABLE'].includes(s.phase)||
+      (s.phase==='BLOCKED'&&s.reason==='EXISTING_APEX_CAPTURE'))&&!action.isPending;
   const reconnect=!!s&&[s.reason,s.connection_reason].some(reason=>['NO_ACTIVE_ACCOUNT','REAL_MARKET_DATA_REQUIRED','BROKER_CREDENTIALS_REQUIRED','BROKER_LOGIN_REQUIRED','BROKER_SESSION_EXPIRED_OR_UNKNOWN','BROKER_SESSION_REJECTED','CONNECT_MARKET_DATA_ACCOUNT'].includes(reason??''));
   const content:React.CSSProperties={padding:'0 18px 16px',display:'grid',gap:10,minWidth:0};
   return <section className="apex-board" aria-label="Apex engine settings">
