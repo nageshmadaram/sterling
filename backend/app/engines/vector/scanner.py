@@ -85,11 +85,13 @@ class Scanner:
         """
         def reject(*reasons):
             return Result(None,False,reasons)
+        if not isinstance(c,(Candidate,IndexCandidate)):
+            return reject("INVALID_CANDIDATE")
         if not (_aware(now) and _aware(trigger_at) and _aware(c.as_of)
                 and trigger_at<=c.as_of<=now
                 and (now-trigger_at).total_seconds()<=self.policy.max_trigger_age_seconds):
             return reject("STALE_OR_INVALID_TRIGGER")
-        if not _fresh_spot(spot,c.underlying,now,option_policy.max_age_seconds) or spot.observed_at<trigger_at:
+        if not _fresh_spot(spot,c.underlying,now,option_policy.max_age_seconds) or spot.observed_at<trigger_at or spot.exchange_at<trigger_at:
             return reject("STALE_OR_INVALID_UNDERLYING")
         if isinstance(c,IndexCandidate):
             if index_profile is None:
@@ -99,8 +101,12 @@ class Scanner:
             d=evaluate_index(c,index_profile)
             asset="INDEX"
             setup=c.playbook
-            level=c.structural_break.trigger
-            stop=c.structural_break.invalidation
+            if c.playbook=="INDEX_ORB" and c.opening_trigger is not None:
+                level=c.opening_trigger.level
+                stop=c.opening_trigger.stop
+            else:
+                level=c.structural_break.trigger
+                stop=c.structural_break.invalidation
         elif isinstance(c,Candidate):
             d=evaluate(c)
             asset=c.asset
@@ -122,9 +128,13 @@ class Scanner:
         if 100*sign*(spot.price-level)/level>self.policy.max_chase_pct:
             return reject("CHASE_LIMIT")
         paired=tuple(q for q in quotes if _aware(q.exchange_at) and _aware(q.observed_at)
-                     and q.observed_at>=trigger_at
+                     and q.observed_at>=trigger_at and q.exchange_at>=trigger_at
                      and abs((q.exchange_at-spot.exchange_at).total_seconds())
                      <=self.policy.max_pair_skew_seconds)
+        # Exclude settlement-risk contracts before ranking, rather than
+        # rejecting a valid later expiry because the nearest expiry won.
+        if asset=="STOCK":
+            paired=tuple(q for q in paired if q.expiry>option_policy.last_holding_date)
         ref=_choose_qualified(c.underlying,now,d,spot.price,paired,option_policy)
         if ref is None:
             return reject("NO_ELIGIBLE_PAIRED_OPTION")
