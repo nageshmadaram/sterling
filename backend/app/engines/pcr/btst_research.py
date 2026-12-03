@@ -62,6 +62,12 @@ class Scenario:
 
 @dataclass(frozen=True)
 class Valuation:
+    provider: str
+    underlying: str
+    exchange: str
+    expiry: str
+    strike: float
+    side: str
     forward: float
     iv_pct: float
     annual_rate: float
@@ -161,8 +167,10 @@ def quote(obs,expiry,strike,side,r,session_allowed):
             "available":obs.available_ms,"scope":tuple(f.get(k) for k in ("provider","underlying","exchange"))}
 
 
-def scenario_values(v,scenarios,decision,plan,strike,side,r):
+def scenario_values(v,scenarios,decision,plan,strike,side,r,scope,expiry):
     if (not isinstance(v,Valuation) or not label(v.source_id)
+            or (v.provider,v.underlying,v.exchange)!=scope or v.expiry!=expiry
+            or v.strike!=strike or v.side!=side
             or not bounded(v.forward,.000001,1e12) or not bounded(v.iv_pct,.000001,500)
             or not bounded(v.annual_rate,-.1,.5)
             or not timestamp(v.asof_ms) or not timestamp(v.available_ms)
@@ -245,7 +253,7 @@ def discover(observations,*,expiry,rules,plan,daily,valuation,scenarios,next_ses
         spot=ctx[-1]["spot"]
         loc=(spot-daily.day_low)/(daily.day_high-daily.day_low)
         q=quote(observations[-1],expiry,d["strike"],side,rules,session_allowed)
-        values=scenario_values(valuation,scenarios,decision,plan,d["strike"],side,rules)
+        values=scenario_values(valuation,scenarios,decision,plan,d["strike"],side,rules,scope,expiry)
         exit_scenario=next(x["model_exit_price"] for x in values if x["name"]==rules.planning_scenario)
         cap=entry_cap(exit_scenario=exit_scenario,target_points=rules.target_points,
                       round_trip_cost=rules.round_trip_cost,size=q["quantity"],tick_size=q["tick"],loss_budget=rules.loss_budget)
