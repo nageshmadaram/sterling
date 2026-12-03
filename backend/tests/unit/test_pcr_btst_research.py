@@ -141,3 +141,30 @@ def test_scope_and_carry_to_expiry_refused():
         o.frame["expiries"][0]["expiry"]="2026-11-18"
     assert run(obs,decision_only=True,expiry="2026-11-18",
                plan=replace(PLAN,expiry_cutoff_ms=OPEN+21600000))["status"]=="wait"
+
+
+@pytest.mark.asyncio
+async def test_contextual_btst_publication_preserves_overnight_exit(monkeypatch,tmp_path):
+
+    from app.services import db,research_workspace as store,pcr_opportunity_ledger as ledger
+    from app.services.pcr_contextual_publication import evaluate_and_publish
+    from app.engines.pcr.recorder import Receipt
+    monkeypatch.setattr(db,"_DB_PATH",str(tmp_path/"contextual.db"))
+    monkeypatch.setattr(db,"_available",True)
+    async def allow(*args):
+        return True
+
+    data=sample()
+    for o in data:
+        a=o.available_ms
+        monkeypatch.setattr(store.time,"time",lambda:a/1000+1)
+        store.archive("u","a",o.frame,receipt=Receipt(a-100,a-50,a))
+    async def load(*args):
+        return {"daily":DAILY,"valuation":VALUE}
+    saved=await evaluate_and_publish("u","a",underlying="NIFTY",exchange="NFO",expiry_date=EXP,
+        mode="btst",start_ms=T,end_ms=OPEN+1000,authorize=allow,load_context=load,rules=RULES,
+        plan=PLAN,scenarios=SCENARIOS,next_session=lambda d,e:"2026-11-18",session_allowed=lambda t,e:True)
+    r=saved["reply"]["result"]
+    assert r["outcome"]["net_pnl"]==-160,r
+    assert r["outcome"]["overnight_stop_guaranteed"] is False
+    assert saved["strategy"]=="BTST" and not saved["live"]
