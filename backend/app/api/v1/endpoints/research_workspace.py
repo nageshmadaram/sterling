@@ -141,9 +141,22 @@ async def option_history(body: OptionHistory, user: UserContext = Depends(get_cu
     except ValueError:
         raise HTTPException(422, "Choose at most31 calendar days ending no later than today or contract expiry") from None
     async def read_option(client):
-        # Archived token is bound to the recorded contract; do not query after its expiry,
-        # when an exchange can reuse the number for another instrument.
-        raw = await client.get_historical(row[body.side + "_token"], body.interval, start.isoformat()+" 00:00:00",end.isoformat()+" 23:59:59",continuous=False,oi=True)
+        from app.engines.pcr.archive_evidence import archived_contract_matches
+        # Archived tokens are not permanent identities. Refuse expired contracts
+        # and revalidate the exact listed instrument before a historical read.
+        if date.fromisoformat(body.expiry) < datetime.fromtimestamp(time.time(), store.IST).date():
+            raise HTTPException(422, "Expired Kite contract history cannot be verified; use existing saved candles")
+        name, token = row[body.side + "_symbol"], row[body.side + "_token"]
+        key = observation["exchange"] + ":" + name
+        try:
+            current = await client.get_research_contract_metadata([key])
+        except ValueError:
+            raise HTTPException(422, "Current option master identity is ambiguous") from None
+        if not isinstance(current, dict) or not archived_contract_matches(
+            current.get(key), symbol=name, exchange=observation["exchange"],
+            expiry=body.expiry, strike=body.strike, side=body.side, token=token):
+            raise HTTPException(422, "Archived option token no longer matches the current broker master")
+        raw = await client.get_historical(token, body.interval, start.isoformat()+" 00:00:00",end.isoformat()+" 23:59:59",continuous=False,oi=True)
         result = safe(lambda: store.historical_snapshot(raw,row[body.side+"_symbol"],observation["underlying"],observation["exchange"],body.interval,start,end,int(time.time()*1000)))
         result.update(option_type=body.side,expiry=body.expiry,strike=body.strike,metadata_source_snapshot=body.snapshot_id)
         return result

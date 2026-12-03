@@ -283,7 +283,7 @@ def test_option_history_uses_owned_recorded_token_and_caps_at_expiry(api_client,
     reader=AsyncMock(return_value={'candles':candles()})
     async def run(user,fn,*,expected_account_id):
         assert expected_account_id=='a'
-        return await fn(SimpleNamespace(get_historical=reader))
+        return await fn(SimpleNamespace(get_historical=reader,get_research_contract_metadata=AsyncMock(return_value={'NFO:OPT100CE':{**raw['contract_metadata']['NFO:OPT100CE'],'tradingsymbol':'OPT100CE'}})))
     monkeypatch.setattr(kite,'_run',run)
     body={'account_id':'a','snapshot_id':recorded['id'],'expiry':'2026-11-26','strike':100,'side':'call','interval':'day','from_date':'2026-11-16','to_date':'2026-11-17'}
     result=client.post('/api/v1/kite/research-workspace/option-history',json=body)
@@ -327,3 +327,20 @@ def test_single_observation_read_is_owner_and_account_scoped(api_client):
     other=store.archive('owner','b',snapshot(NOW+2000))
     assert client.get('/api/v1/kite/research-workspace/observation/'+other['id']+'?account_id=a').status_code==422
     assert client.get('/api/v1/kite/research-workspace/observation/'+recorded['id']+'?account_id=b').status_code==403
+
+def test_pcr_capture_preserves_quote_evidence_without_imputation():
+    raw=chain()
+    raw.update(spot_quote_timestamp_ms=NOW,spot_price_origin="full_quote",spot_ohlc={"open":100,"high":105,"low":99,"close":98})
+    leg=raw["chain"]["2026-11-26"][0]["call"]
+    leg.update(symbol="OPT100CE",ltp=10,volume=0,quote_timestamp_ms=NOW,bid=9,ask=10,tick_size=.05,
+               depth={"buy":[{"price":9,"quantity":50,"orders":1}],"sell":[{"price":10,"quantity":30,"orders":2}]})
+    raw["contract_metadata"]={"NFO:OPT100CE":{"expiry":"2026-11-26","strike":100,"lot_size":50,"instrument_token":321,"instrument_type":"CE","segment":"NFO-OPT"}}
+    got=store.chain_snapshot(raw,"NIFTY","a",NOW)
+    row=got["expiries"][0]["rows"][0]
+    assert got["spot_asof_ms"]==NOW and got["provider"]=="kite"
+    assert row["call_bid"]==9 and row["call_depth"]["sell"][0]["quantity"]==30
+    assert row["call_tick_size"]==.05 and row["put_depth"] is None
+    leg["depth"]["sell"][0]["quantity"]=0
+    assert store.chain_snapshot(raw,"NIFTY","a",NOW)["expiries"][0]["rows"][0]["call_depth"] is None
+    raw["spot_price_origin"]="ltp_without_source_time"
+    assert store.chain_snapshot(raw,"NIFTY","a",NOW)["spot_asof_ms"] is None

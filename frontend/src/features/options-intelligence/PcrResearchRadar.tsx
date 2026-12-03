@@ -1,4 +1,5 @@
-import {useEffect,useMemo,useState} from 'react';
+import {useEffect,useMemo,useState,useRef} from 'react';
+import {api} from '../../utils/api';
 import type {ResearchOptionChain} from '../../hooks/useKiteResearchOptionChain';
 import {closestStrike,comparePcr,observePcr,volumePcr,type PcrObservation} from './pcrResearchModel';
 import {adaptKitePcr} from './kitePcrAdapter';
@@ -21,6 +22,21 @@ export function PcrResearchRadar({chain,expiry,marketDate,now}:{chain?:ResearchO
   const snapshot=useMemo(()=>adaptKitePcr(chain,expiry),[chain,expiry]);
   const observation=useMemo(()=>observePcr(snapshot),[snapshot]);
   const [history,setHistory]=useState(emptyHistory);
+  const [captureStatus,setCaptureStatus]=useState('');
+  const [captureBusy,setCaptureBusy]=useState(false);
+  const captureLock=useRef(false);
+  async function saveObservation(){
+    if(!snapshot||!observation||captureLock.current)return;
+    captureLock.current=true;setCaptureBusy(true);setCaptureStatus('');
+    try{
+      const result=await api.post<{account_id:string;snapshot:{id:string}}>('/api/v1/kite/research-workspace/capture',{
+        account_id:snapshot.account,underlying:snapshot.underlying.toUpperCase(),exchange:snapshot.venue,kind:'chain'
+      });
+      if(result.account_id!==snapshot.account||!result.snapshot||! /^[a-f0-9]{64}$/.test(result.snapshot.id))throw new Error('Archive receipt not verified');
+      setCaptureStatus('Server-fetched observation saved: '+result.snapshot.id.slice(0,12));
+    }catch(e){setCaptureStatus(e instanceof Error?e.message:'Observation was not confirmed saved');}
+    finally{captureLock.current=false;setCaptureBusy(false);}
+  }
   useEffect(()=>{if(observation&&expiry>=marketDate)setHistory(h=>appendObservation(h,observation,now));},[observation,expiry,marketDate,now]);
   const historyCurrent=Boolean(observation&&expiry>=marketDate&&history.frames[history.frames.length-1]?.sourceTime===observation.sourceTime&&now-observation.sourceTime<=180_000);
   const comparison=baseline&&observation?comparePcr(baseline,observation):null;
@@ -50,6 +66,9 @@ export function PcrResearchRadar({chain,expiry,marketDate,now}:{chain?:ResearchO
       {baseline&&<button type="button" onClick={()=>setBaseline(null)}>Clear</button>}
     </div>
     <p>Session volume PCR: {fmt(volumeRatio)} · returned contracts only</p>
+    <button type="button" disabled={captureBusy||!snapshot||!observation} onClick={()=>void saveObservation()}>{captureBusy?'Capturing…':'Save broker observation to research archive'}</button>
+    {captureStatus&&<p role="status">{captureStatus}</p>}
+    <p>Save requests a new server-side broker capture, not the currently displayed browser snapshot. Existing archive quotas apply.</p>
     {baseline&&<div className="pcr-radar-comparison">
       <p>Baseline oldest quote: {time(baseline.sourceTime)} IST</p>
       {comparison?<><dl>
