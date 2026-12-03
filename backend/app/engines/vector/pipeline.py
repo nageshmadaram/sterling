@@ -65,7 +65,15 @@ def consider_stock_structure(buffer:HistoryBuffer,scanner:Scanner,context:Contex
     ev=measured(context.underlying,"STOCK",play,pattern,anchor)
     if ev is None:
         return reject("PATTERN_MEASUREMENT_UNAVAILABLE")
-    c=stock_candidate(ev,context.regime,context.as_of,context.facts,**context.numeric)
+    numeric=dict(context.numeric)
+    if play is Play.MID_VCP:
+        first=pre.bars[pattern.base.first_index].bar.start
+        end=pre.bars[pattern.base.last_index].bar.start+pre.interval
+        duration=(end-first).total_seconds()/60
+        if "base_minutes" in numeric and numeric["base_minutes"]!=duration:
+            return reject("BASE_DURATION_EVIDENCE_CONFLICT")
+        numeric["base_minutes"]=duration
+    c=stock_candidate(ev,context.regime,context.as_of,context.facts,**numeric)
     if c is None:
         return reject("SOURCE_EVIDENCE_UNAVAILABLE")
     return scanner.consider(c,spot,quotes,option_policy,episode=anchor,
