@@ -1,6 +1,6 @@
 import {cleanup,fireEvent,render,screen} from '@testing-library/react';
 import {afterEach,beforeEach,expect,it,vi} from 'vitest';
-import {PcrFrozenStudy} from './PcrFrozenStudy';
+import {PcrFrozenStudy,parseStudyPlan} from './PcrFrozenStudy';
 
 const {get,post}=vi.hoisted(()=>({get:vi.fn(),post:vi.fn()}));
 vi.mock('../../utils/api',()=>({api:{get,post}}));
@@ -75,4 +75,41 @@ it('rejects a response from another account',async()=>{
   fireEvent.click(fill());
   await screen.findByRole('alert');
   expect(screen.queryByRole('button',{name:'Evaluate frozen study'})).toBeNull();
+});
+
+
+it('constructs a complete numeric plan only after validation and preserves explicit zero costs',()=>{
+  const draft={train_from:'2026-11-17',train_to:'2026-11-17',
+    validation_from:'2026-11-19',validation_to:'2026-11-19',
+    test_from:'2026-11-23',test_to:'2026-11-23',expiry:'2026-11-26',
+    embargo_days:'1',window_size:'5',min_spot_bps:'10',min_imbalance:'0',
+    lots:'1',cost_rupees:'0',target_rupees:'50',stop_rupees:'50',
+    max_gap_ms:'60000',min_delay_ms:'1000',max_entry_delay_ms:'30000'};
+  expect(parseStudyPlan(draft,scope)).toEqual({
+    underlying:'NIFTY',exchange:'NFO',expiry:'2026-11-26',
+    train_from:'2026-11-17',train_to:'2026-11-17',
+    validation_from:'2026-11-19',validation_to:'2026-11-19',
+    test_from:'2026-11-23',test_to:'2026-11-23',
+    embargo_days:1,window_size:5,min_spot_bps:10,min_imbalance:0,lots:1,cost_rupees:0,
+    target_rupees:50,stop_rupees:50,max_gap_ms:60000,min_delay_ms:1000,max_entry_delay_ms:30000,
+  });
+  for(const key of Object.keys(draft)){
+    expect(parseStudyPlan({...draft,[key]:''},scope)).toBeNull();
+  }
+  expect(parseStudyPlan({...draft,lots:'1.5'},scope)).toBeNull();
+});
+it('rejects a completed response that alters the registered rules',async()=>{
+  let s:ReturnType<typeof registered>;
+  post.mockImplementation(async(url,body)=>{
+    if(url.endsWith('/run')){
+      const r=complete(s);
+      return {...r,manifest:{...r.manifest,plan:{...r.manifest.plan,cost_rupees:999}}};
+    }
+    s=registered(body);return s;
+  });
+  fireEvent.click(fill());
+  await screen.findByText('Registered — not evaluated');
+  fireEvent.click(screen.getByRole('button',{name:'Evaluate frozen study'}));
+  await screen.findByRole('alert');
+  expect(screen.queryByText('Completed — unqualified research')).toBeNull();
 });
