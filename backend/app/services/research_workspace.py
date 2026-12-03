@@ -441,3 +441,27 @@ def comparison_index(owner,account,underlying,exchange):
             result[kind]=[{"id":r["id"],"asof_ms":r["asof"]} for r in reversed(rows[:200])]
             result[kind+"_truncated"]=len(rows)>200
     return result
+
+
+def lifecycle_slice(owner,account,underlying,exchange,chain_id,end_ms):
+    """Read every later saved chain in the selected same-session source range."""
+    symbol(underlying)
+    with connection() as conn:
+        anchor=conn.execute("""SELECT asof,payload FROM research_snapshots
+            WHERE owner=? AND account=? AND symbol=? AND exchange=? AND kind='chain' AND id=?""",
+            (owner,account,underlying,exchange,chain_id)).fetchone()
+        if not anchor:
+            raise ResearchError("Lifecycle decision capture unavailable to this scope")
+        start=anchor["asof"]
+        if (type(end_ms) is not int or not start<end_ms<=4102444800000
+                or datetime.fromtimestamp(start/1000,IST).date()!=datetime.fromtimestamp(end_ms/1000,IST).date()):
+            raise ResearchError("Explicit later endpoint within the same session required")
+        rows=conn.execute("""SELECT id,asof,payload FROM research_snapshots
+            WHERE owner=? AND account=? AND symbol=? AND exchange=? AND kind='chain'
+            AND asof>=? AND asof<=? AND id<>? ORDER BY asof,id LIMIT 118""",
+            (owner,account,underlying,exchange,start,end_ms,chain_id)).fetchall()
+        if len(rows)>117:
+            raise ResearchError("Lifecycle range exceeds 117 later observations; no truncation")
+        if any(r["asof"]==start for r in rows):
+            raise ResearchError("Ambiguous duplicate decision source timestamp")
+        return [{"id":r["id"],"frame":json.loads(r["payload"])} for r in rows]
