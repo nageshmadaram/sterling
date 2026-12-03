@@ -216,10 +216,15 @@ def breakout(pre: Series, trigger: Closed, p: GeometryPolicy, direction="UP") ->
     if base is None or not _aware(trigger.known_at) or not _bar_valid(trigger.bar):
         return None
     b=trigger.bar
+    # This is a close-confirmed research trigger, not an intrabar order.
+    # Provider delivery of the prior closed bar may lag the next bar's
+    # opening; requiring receipt before that open would reject valid
+    # causal closed-bar observations. Require pre-trigger geometry to be
+    # known before the trigger is observed, with no future base bars.
     if (b.start < pre.bars[-1].bar.start+pre.interval
-            or b.start < base.confirmed_at
             or trigger.known_at < b.start+pre.interval
-            or trigger.known_at < base.confirmed_at):
+            or trigger.known_at <= base.confirmed_at
+            or pre.as_of >= trigger.known_at):
         return None
     # For this primitive the trigger must immediately follow the last base
     # bar; cross-session gaps need a separate verified session adapter.
