@@ -63,9 +63,10 @@ def evaluate_environment(series:Series,breaks:dict[datetime,Break],*,
             previous_side=side
             continue
         b=breaks.get(row.bar.start)
-        direction="UP" if side is Regime.BULL else "DOWN"
-        if (isinstance(b,Break) and side is not Regime.UNKNOWN
-                and b.direction==direction and b.base.direction==direction
+        direction=b.direction if isinstance(b,Break) else None
+        break_side=Regime.BULL if direction=="UP" else Regime.BEAR
+        if (isinstance(b,Break) and direction in ("UP","DOWN")
+                and b.base.direction==direction
                 and b.base.volume_contraction is True
                 and _aware(b.base.confirmed_at) and _aware(b.known_at)
                 and b.base.confirmed_at<b.known_at==row.known_at
@@ -73,7 +74,7 @@ def evaluate_environment(series:Series,breaks:dict[datetime,Break],*,
                 and all(_positive(x) for x in (b.trigger,b.invalidation,b.observed_close))
                 and (b.invalidation<b.trigger<b.observed_close if direction=="UP"
                      else b.observed_close<b.trigger<b.invalidation)):
-            confirmed_breaks.append((i,side,b))
+            confirmed_breaks.append((i,break_side,b))
         confirmed_breaks=[x for x in confirmed_breaks if i-x[0]<=confirmation_bars]
         if side is Regime.UNKNOWN:
             current=Environment(Regime.UNKNOWN,"ON_SMA")
@@ -88,7 +89,10 @@ def evaluate_environment(series:Series,breaks:dict[datetime,Break],*,
             else:
                 eligible=[x for x in confirmed_breaks
                           if x[1]==side and abs(x[0]-cross_i)<=confirmation_bars
-                          and x[2].base.confirmed_at<cross_time]
+                          and x[2].base.confirmed_at<cross_time
+                          and all((r.bar.close>x[2].invalidation if side is Regime.BULL
+                                   else r.bar.close<x[2].invalidation)
+                                  for r in rows[x[0]:i+1])]
                 if eligible:
                     current=Environment(side,"BASE_AND_SMA_CONFIRMED",
                                         row.known_at,cross_time)
