@@ -1,5 +1,6 @@
 import {useRef,useState} from 'react';
 import {api} from '../../utils/api';
+import {PcrBatch} from './PcrBatch';
 import {explicitNumber,replaySequence,type ReplayIndexRow} from './pcrReplaySelection';
 
 export type ReplayScope={account:string;underlying:string;venue:'NFO'|'BFO'};
@@ -19,6 +20,7 @@ const time=(x:number|null)=>x===null?'Unavailable':new Date(x).toLocaleString('e
 const money=(x:number|null)=>x===null||!Number.isFinite(x)?'Unavailable':x.toLocaleString('en-IN',{style:'currency',currency:'INR'});
 const initial={expiry:'',strike:'',lots:'1',cost:'',target:'',stop:'',gap:'',delay:'',maxDelay:'',minSpot:'',minImbalance:''};
 export function PcrReplay({scope}:{scope:ReplayScope}){
+  const [batchMode,setBatchMode]=useState(false);
   const [index,setIndex]=useState<Index|null>(null);
   const [start,setStart]=useState(''),[end,setEnd]=useState('');
   const [side,setSide]=useState<'call'|'put'|'dual'>('call');
@@ -84,7 +86,9 @@ export function PcrReplay({scope}:{scope:ReplayScope}){
     {key:'minImbalance',label:'Minimum OI imbalance (0–1)',type:'number',step:'any'},
     {key:'delay',label:'Minimum entry delay (ms)',type:'number',step:'1'},
     {key:'maxDelay',label:'Maximum entry delay (ms)',type:'number',step:'1'}];
+  if(batchMode)return <section className="pcr-coverage"><button type="button" onClick={()=>setBatchMode(false)}>Back to sampled replay</button><PcrBatch scope={scope}/></section>;
   return <section className="pcr-coverage" aria-label="PCR sampled replay">
+    <button type="button" disabled={busy} onClick={()=>setBatchMode(true)}>Chronological batch comparison</button>
     <h3>Historical replay</h3><p>{scope.underlying} · {scope.venue} · Kite saved observations</p>
     <p>Manual sample evaluation, not an automated backtest. No live quote substitution or interpolation.</p>
     <button type="button" disabled={busy} onClick={()=>void load()}>Load saved observation index</button>
