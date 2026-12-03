@@ -44,11 +44,15 @@ if action == "on":
     db.init()
 
 if action == "status":
-    # Initialize the database before observing SAFE_MODE: init can engage a halt.
+    # Observation must not negotiate WAL or run schema migrations.
+    # Leave initialization and fault recovery to runtime/explicit actions.
+    # Missing, uninitialized or unreadable control state is still fail-closed.
     from app.services import db
     try:
-        if not db.init():
-            raise RuntimeError("trading database unavailable")
+        db.begin_maintenance_inspection()
+        control = db.get_execution_control(scope="global", uid="default", account_id="default")
+        if control.get("initialized") != 1:
+            raise RuntimeError("global execution control is uninitialized")
         halts = db.halted_execution_controls()
         halt_error = None
     except Exception as exc:  # noqa: BLE001
