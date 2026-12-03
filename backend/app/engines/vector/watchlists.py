@@ -123,3 +123,53 @@ def midmarket_due(now:datetime,session_start:datetime,last_scan:datetime|None,
         return False
     return last_scan is None or (_aware(last_scan) and
         session_start<=last_scan<=now and now-last_scan>=timedelta(minutes=cadence_minutes))
+
+
+def structural_context(*,symbol,daily,day,now,previous_session,calendar_verified,
+                       watchlist,play,breadth,breaks,index_identity,expected_index,
+                       confirmation_bars,breadth_max_age_seconds,volume_source_verified,
+                       stock_max_age_seconds,reviewed_facts,reviewed_numeric,revision):
+    """Construct the measurable subset of stock context for structural playbooks.
+
+    Does not certify discretionary facts such as stock nature, sector strength,
+    setup location or extension. Those still require reviewed evidence. Refuse
+    conflicts instead of overriding supplied evidence. All inputs are internal
+    server observations, not client assertions.
+    """
+    from . import Fact,Play,Regime
+    from .environment import evaluate_environment
+    from .pipeline import Context
+    if play not in (Play.MID_VCP,Play.BURST,Play.SWING):
+        return None
+    if not isinstance(revision,str) or not revision.strip():
+        return None
+    m=metrics(symbol,daily,day,now,previous_session=previous_session,
+              calendar_verified=calendar_verified)
+    if m is None or not watchlist_valid(watchlist,now):
+        return None
+    lanes=scan_membership(m,watchlist,now,max_age_seconds=stock_max_age_seconds)
+    env=evaluate_environment(breadth,breaks,index_identity=index_identity,
+        expected_index=expected_index,confirmation_bars=confirmation_bars,
+        max_age_seconds=breadth_max_age_seconds,now=now,
+        calendar_verified=calendar_verified,volume_source_verified=volume_source_verified)
+    active=(any(x in lanes for x in ("MIDMARKET_RVOL30","DEDICATED_LIQUIDITY_WATCH"))
+            if play is Play.MID_VCP else "LEADER_READY_OR_NEAR_READY" in lanes)
+    derived={
+        "regime_confirmed":Fact(env.regime is not Regime.UNKNOWN,breadth.as_of,
+                                "25m environment:"+index_identity+":"+env.reason),
+        "active_universe":Fact(active,m.known_at,"watchlist lanes:"+watchlist.provenance),
+        "leader":Fact(symbol in watchlist.leaders,watchlist.known_at,watchlist.provenance),
+        "validated_liquid_watchlist":Fact(symbol in watchlist.liquidity,
+                                          watchlist.known_at,watchlist.provenance),
+    }
+    facts=dict(reviewed_facts)
+    for k,v in derived.items():
+        if k in facts and (not isinstance(facts[k],Fact) or facts[k].value is not v.value):
+            return None
+        facts[k]=v
+    numeric=dict(reviewed_numeric)
+    for k,v in {"gain_pct":m.current_gain_pct,"rvol20":m.rvol20,"rvol30":m.rvol30}.items():
+        if k in numeric and numeric[k]!=v:
+            return None
+        numeric[k]=v
+    return Context(symbol,now,env.regime,facts,numeric,revision)
