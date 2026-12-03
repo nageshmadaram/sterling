@@ -101,10 +101,16 @@ except Exception:
     sys.exit(1)
 PY
 then
-  [[ "$mode" == --poll ]] && exit 0
+  if [[ "$mode" == --poll ]]; then
+    # No rebuild/restart for an already serving release. Cleanup verifies public
+    # identity itself and does nothing when no safely merged candidates exist.
+    python3 scripts/cleanup_merged_branches.py "$target" || echo 'Branch cleanup deferred; deployment unchanged' >&2
+    exit 0
+  fi
   python3 scripts/sterling_release.py verify --sha "$target"
 else
   python3 scripts/sterling_release.py deploy --sha "$target" --yes --updates auto --ci advisory --public required
 fi
 printf 'DEPLOYED=%s\n' "$target"
+python3 scripts/cleanup_merged_branches.py "$target" || echo 'Branch cleanup deferred; deployment unchanged' >&2
 printf '%s\n' 'No full tests, CI approval, independent review, backup capture or restore drill requested by routine deploy.'
