@@ -5,7 +5,7 @@ The authority and context providers remain deployment prerequisites. Missing
 receipt evidence is never replaced by a source timestamp.
 """
 import asyncio
-from dataclasses import asdict
+from dataclasses import asdict, is_dataclass
 from datetime import date
 import hashlib
 import json
@@ -43,7 +43,7 @@ def dataset(owner,account,underlying,exchange,start_ms,end_ms):
 
 
 async def evaluate_and_publish(owner,account,*,underlying,exchange,expiry_date,mode,start_ms,end_ms,
-                               authorize,load_context,rules,session_allowed,replay_rules=None,
+                               authorize,load_context,rules,session_allowed,
                                plan=None,scenarios=(),next_session=None,calendar_allows=None):
     """One preselected bounded range, first three captures are the decision.
 
@@ -87,9 +87,14 @@ async def evaluate_and_publish(owner,account,*,underlying,exchange,expiry_date,m
             # ready_ms includes normalization. Not the wire arrival clock.
             if any(not r or not btst.timestamp(r.get("ready_ms")) for r in receipts[:3]):
                 raise ReplayError("Stored decision availability evidence missing")
-            available=receipts[2]["ready_ms"]
+            decision_times=[r["ready_ms"] for r in receipts[:3]]
+            if any(t<f["asof_ms"] for t,f in zip(decision_times,frames[:3])) or any(y<=x for x,y in zip(decision_times,decision_times[1:])):
+                raise ReplayError("Decision availability chronology failed")
+            available=decision_times[-1]
             evidence=await asyncio.wait_for(load_context(*scope,expiry_date,available),5)
-            if not isinstance(evidence,dict):
+            expected={"market_context"} if mode in ("continuation","breakout","reversal") else {"daily","valuation"} if mode=="btst" else {"valuations"}
+            if not isinstance(evidence,dict) or set(evidence)!=expected:
+                evidence=None
                 raise ReplayError("Trusted contextual evidence unavailable")
             if mode in ("continuation","breakout","reversal"):
                 m=evidence.get("market_context")
@@ -104,7 +109,10 @@ async def evaluate_and_publish(owner,account,*,underlying,exchange,expiry_date,m
             else:
                 if any(not r or not btst.timestamp(r.get("ready_ms")) for r in receipts):
                     raise ReplayError("Stored availability evidence missing in capture range")
-                obs=[btst.Observation(f,r["ready_ms"]) for f,r in zip(frames,receipts)]
+                times=[r["ready_ms"] for r in receipts]
+                if any(t<f["asof_ms"] for t,f in zip(times,frames)) or any(y<=x for x,y in zip(times,times[1:])):
+                    raise ReplayError("Capture availability chronology failed")
+                obs=[btst.Observation(f,t) for f,t in zip(frames,times)]
                 if mode=="btst":
                     kwargs=dict(expiry=expiry_date,rules=rules,plan=plan,daily=evidence.get("daily"),
                                 valuation=evidence.get("valuation"),scenarios=scenarios,
@@ -127,7 +135,8 @@ async def evaluate_and_publish(owner,account,*,underlying,exchange,expiry_date,m
         if x is None:return None
         if isinstance(x,(list,tuple)):return [serialize(v) for v in x]
         if isinstance(x,dict):return {k:serialize(v) for k,v in x.items()}
-        return asdict(x)
+        if is_dataclass(x):return asdict(x)
+        raise store.ResearchError("Unsupported trusted context evidence")
     request={"account_id":account,"underlying":underlying,"exchange":exchange,"expiry":expiry_date,
              "mode":mode,"start_ms":start_ms,"end_ms":end_ms,"rules":asdict(rules),
              "plan":serialize(plan),"scenarios":serialize(scenarios),"context":serialize(evidence),
