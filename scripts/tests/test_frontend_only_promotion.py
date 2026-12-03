@@ -263,6 +263,50 @@ def test_reviewed_test_and_ci_only_changes_preserve_runtime_proof(history,path):
     assert stack.frontend_only_release_compatible(target,old) is True
 
 
+@pytest.mark.parametrize('path', [
+    'scripts/cleanup_merged_branches.py',
+    'scripts/deploy.sh',
+    'scripts/deploy_apex_history_20261203.sh',
+    'scripts/maintenance_reuse.py',
+    'scripts/operator_progress.py',
+    'scripts/recover_frozen_identity_and_deploy.sh',
+    'scripts/release_checkpoint.py',
+    'scripts/release_probe.py',
+    'scripts/sterling-safe-mode',
+    'scripts/sterling_release.py',
+    'scripts/sterlingctl',
+    'scripts/tests/test_frozen_restore_deploy_contract.py',
+    'scripts/tests/test_operator_progress.py',
+    'scripts/tests/test_release_probe.py',
+    'scripts/tests/test_routine_deployment_recovery.py',
+    'scripts/tests/test_sterling_release_v2.py',
+    'scripts/tests/test_web_release_reliability.py',
+    'scripts/verify_release_ops_candidate.sh',
+    'scripts/web_entrypoint.py',
+    'scripts/web_release_lock.sh',
+])
+def test_reviewed_routine_operator_paths_do_not_block_compatible_ui(history,path):
+    repo,old,_=history
+    write(repo,path,'# operator-only source change\n')
+    target=commit(repo,'reviewed routine deployment utility')
+    assert stack.frontend_only_release_compatible(target,old) is True
+
+
+def test_operator_utility_exemption_cannot_mask_backend_change(history):
+    repo,old,_=history
+    write(repo,'scripts/cleanup_merged_branches.py','# operator-only utility\n')
+    write(repo,'backend/app/core/config.py','SAFE=False\n')
+    target=commit(repo,'mixed operator and backend runtime change')
+    assert stack.frontend_only_release_compatible(target,old) is False
+
+
+def test_unknown_operator_script_remains_blocked(history):
+    repo,old,_=history
+    write(repo,'scripts/unreviewed_operator.py','# unknown executable\n')
+    target=commit(repo,'unreviewed operator source')
+    assert stack.frontend_only_release_compatible(target,old) is False
+
+
 def test_nonruntime_only_release_reuses_identical_frontend_git_tree(history):
     repo,old,_=history
     write(repo,'backend/tests/test_telegram_login_upgrade.py','# no runtime import\n')
