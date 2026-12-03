@@ -25,6 +25,7 @@ class Tap:
     deadline_ms: int
     pending: tuple = ()
     invalidated: bool = False
+    flushing: bool = False
 
 
 _taps = {}
@@ -109,7 +110,7 @@ def acknowledge(owner,account,capture_id,frames):
 def close(owner,account):
     t=binding(owner,account)
     invalidate(owner)
-    if t.pending or t.capture.status()["buffered"]:
+    if t.flushing or t.pending or t.capture.status()["buffered"]:
         raise ValueError("Persist buffered frames before closing")
     del _taps[owner]
 
